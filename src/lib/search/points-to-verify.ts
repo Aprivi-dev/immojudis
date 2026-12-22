@@ -1,5 +1,5 @@
-import { isPastParisDay } from "@/lib/paris-time";
 import { isClosedSaleStatus, stateListingStatus } from "@/lib/property-characteristics";
+import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
 import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 
@@ -40,7 +40,7 @@ export function pointsToVerify(
   options: { occupancyVisible: boolean; now?: Date },
 ): PointToVerify[] {
   const now = options.now ?? new Date();
-  if (isClosedSaleStatus(sale.status) || isPastParisDay(sale.sale_date, now)) return [];
+  if (isClosedSaleStatus(sale.status) || isPastDueDate(saleDueDate(sale), now)) return [];
 
   const points: PointToVerify[] = [];
   if (sale.app_surface_m2 !== undefined && getDisplaySurface(sale).value == null) {

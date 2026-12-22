@@ -60,6 +60,9 @@ const SALE_CARD_COLUMN_NAMES = [
   "property_type",
   "starting_price_eur",
   "sale_date",
+  // Le seul calendrier de la procédure (`cardRows`) : le reste est lourd et se lit sur la fiche.
+  "sale_window:sale_procedure->sale_window",
+  "sale_session:sale_procedure->sale_session",
   "latitude",
   "longitude",
   "occupancy_status",
@@ -79,6 +82,19 @@ const SALE_CARD_COLUMN_NAMES = [
 ] as const;
 
 const SALE_CARD_COLUMNS = SALE_CARD_COLUMN_NAMES.join(",");
+
+/** Lignes de `SALE_CARD_COLUMNS`, leur calendrier remis à sa place dans `sale_procedure`. */
+function cardRows(data: unknown): AuctionSale[] {
+  return saleRows(data).map((row) => {
+    const { sale_window, sale_session, ...sale } = row as AuctionSale & {
+      sale_window?: unknown;
+      sale_session?: unknown;
+    };
+    return sale_window || sale_session
+      ? { ...sale, sale_procedure: { sale_window, sale_session } }
+      : sale;
+  });
+}
 
 const SALE_PREVIEW_COLUMNS = [
   "id",
@@ -440,7 +456,8 @@ export async function getSaleRowsByIds(
   if (!options.client && !assertCloudConfigured()) return [];
   const db = options.client ?? (await getSupabase());
   const catalogView = options.discovery ? DISCOVERY_SEARCH_VIEW : SEARCH_VIEW;
-  return fetchSaleRowsByIds(db, catalogView, SALE_ROW_COLUMNS[columns], {}, ids);
+  const rows = await fetchSaleRowsByIds(db, catalogView, SALE_ROW_COLUMNS[columns], {}, ids);
+  return columns === "card" ? cardRows(rows) : rows;
 }
 
 export async function getSalesForSearch(
@@ -472,7 +489,7 @@ export async function getSalesForSearch(
       { ...filters, ids: undefined },
       ids,
     );
-    return orderSalesByIds(rows, ids);
+    return orderSalesByIds(cardRows(rows), ids);
   }
 
   let q = applySearchOrder(db.from(catalogView).select(SALE_CARD_COLUMNS), sort).range(
@@ -484,7 +501,7 @@ export async function getSalesForSearch(
 
   const { data, error } = await q;
   if (error) throw error;
-  return saleRows(data);
+  return cardRows(data);
 }
 
 export async function getSalesCount(

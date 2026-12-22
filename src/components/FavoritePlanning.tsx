@@ -25,7 +25,7 @@ import { saleHeading } from "@/lib/sale-heading";
 import { userMessage } from "@/lib/user-messages";
 
 /**
- * « Mon planning » (`/favoris`) : les ventes suivies ou débloquées par prochaine audience, avec
+ * « Mon planning » (`/favoris`) : les ventes suivies ou débloquées par prochaine échéance, avec
  * « J-x », le statut et le plafond de « Mon dossier » pour un favori, et le bouton agenda. Un seul
  * fichier `.ics` réunit les audiences des favoris ; ceux marqués « Archivé » sont à part, en bas.
  */
@@ -162,7 +162,7 @@ function PlannedSaleNote({ planned: { saleId, favorite } }: { planned: PlannedSa
 }
 
 function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleReview }) {
-  const { saleId, sale, favorite } = entry;
+  const { saleId, sale, due, favorite } = entry;
   // Un champ retenu par la relecture n'entre ni dans le titre ni dans la ligne ; une commune retenue
   // n'y laisse pas non plus son département (comme sur les cartes).
   const blocked = saleBlockedFields(review);
@@ -170,7 +170,7 @@ function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleRevi
   const place = blocked.city
     ? null
     : [heading.city, sale.department ? `(${sale.department})` : null].filter(Boolean).join(" ");
-  const date = formatDate(sale.sale_date, null);
+  const date = formatDate(due.date, null);
   const visits = favorite ? listingVisits(favorite.sale) : [];
   return (
     <Card as="article" className="!py-3">
@@ -181,6 +181,7 @@ function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleRevi
               {planningDaysLabel(entry.daysUntil)}
             </Badge>
             <span className="text-sm font-semibold text-brand-navy">
+              {due.closing ? "Clôture le " : ""}
               {date}
               {entry.time ? ` à ${entry.time}` : ""}
             </span>
@@ -213,7 +214,7 @@ function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleRevi
           ) : null}
           <PlannedSaleNote planned={entry} />
         </div>
-        {entry.tribunal ? <SaleCalendarButton saleId={saleId} /> : null}
+        {entry.tribunal && !due.closing ? <SaleCalendarButton saleId={saleId} /> : null}
       </div>
     </Card>
   );

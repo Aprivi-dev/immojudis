@@ -210,6 +210,13 @@ describe("UnlockedSalesPage", () => {
     expect(item.textContent).toMatch(/Mise à prix 90\s000/);
   });
 
+  it("dit la clôture d'une vente ouverte aux offres plusieurs jours", async () => {
+    mocks.overview.mockResolvedValue(overview([{ ...lyon, closesAt: "2026-11-27T17:00:00.000Z" }]));
+    renderPage();
+    const link = await screen.findByRole("link", { name: "Appartement à Lyon" });
+    expect(link.closest("li")!.textContent).toContain("Clôture le 27 novembre 2026");
+  });
+
   it("explains how to unlock when nothing is unlocked yet", async () => {
     mocks.overview.mockResolvedValue(overview([]));
     renderPage();

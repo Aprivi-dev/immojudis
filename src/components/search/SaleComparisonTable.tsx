@@ -61,7 +61,11 @@ const ROWS: {
   { label: "Commune", value: (sale) => sale.city || "À préciser" },
   { label: "Département", value: (sale) => sale.department || "Non renseigné" },
   { label: "Type de vente", value: (sale) => VENUE_LABELS[sale.venueType] },
-  { label: "Date de vente", value: (sale) => formatDate(sale.saleDate) },
+  {
+    label: "Date de vente",
+    value: ({ saleDate, closesAt }) =>
+      closesAt ? `Clôture le ${formatDate(closesAt)}` : formatDate(saleDate),
+  },
   { label: "Occupation", value: (sale) => occupancyLabel(sale.occupancy) },
   { label: "Mise à prix", value: (sale) => formatStartingPrice(sale.startingPriceEur) },
   {

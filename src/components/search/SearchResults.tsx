@@ -42,6 +42,7 @@ import {
   LISTING_LAUNCH_OFFER_LINE,
   listingAccessLine,
   listingDateLabel,
+  listingDateLead,
   listingDepartmentLine,
   listingLinkLabel,
   listingPricePerM2,
@@ -268,6 +269,7 @@ export const ListingCard = memo(function ListingCard({
       {stateListing ? stateListing.label : listingShortDateLabel(sale)}
     </AiReviewField>
   );
+  const dateLead = listingDateLead(sale, blocked.date);
   // La ligne d'accès n'apparaît que lorsqu'elle dit quelque chose de propre à la vente : l'offre de
   // lancement est dite une fois au-dessus de la liste, et « Voir la fiche » répète le lien.
   const accessLine = listingAccessLine(sale, {
@@ -426,7 +428,7 @@ export const ListingCard = memo(function ListingCard({
             </div>
           )}
           <div className="min-w-0 border-l border-line-soft py-2.5 pl-3">
-            <dt className="text-xs text-ink-soft">Vente le</dt>
+            <dt className="text-xs text-ink-soft">{dateLead}</dt>
             <dd className="mt-0.5 truncate text-sm font-semibold text-brand-navy tabular-nums">
               {dateFact}
             </dd>
@@ -441,7 +443,7 @@ export const ListingCard = memo(function ListingCard({
               <span className={occupancyTone}>{occupancyFact}</span>
             ) : null,
             <Fragment key="date">
-              {stateListing ? null : "vente le "}
+              {stateListing ? null : `${dateLead.toLowerCase()} `}
               {dateFact}
             </Fragment>,
           ])}

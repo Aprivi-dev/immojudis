@@ -10,13 +10,13 @@ import {
   propertyTypeLabel,
 } from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
-import { parisDateKey } from "@/lib/paris-time";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { saleBlockedFields, type SaleReview } from "@/lib/ai-review-guard";
 import { saleHeading } from "@/lib/sale-heading";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { ACCOUNT_ACCESS_LINE } from "@/lib/sale-unlock-account-texts";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
+import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
 import { getDisplaySurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 
@@ -157,16 +157,27 @@ export function listingAccessLine(
 export const PAST_SALE_LABEL = "Vente passée";
 
 /**
- * Date affichée sur une carte : la date de la vente, ou « Vente passée » quand ce jour est derrière
- * nous. La comparaison se fait au jour près (Paris), comme le compte à rebours : une vente
- * d'aujourd'hui garde sa date jusqu'à minuit. `now` est injectable pour les tests.
+ * Date affichée sur une carte : la date de la vente (sa clôture quand elle reste ouverte plusieurs
+ * jours, `saleDueDate`), ou « Vente passée » quand elle est derrière nous. Un jour de vente se compare
+ * au jour près (Paris) : une vente d'aujourd'hui garde sa date jusqu'à minuit. `now` est injectable
+ * pour les tests.
  */
 export function listingDateLabel(sale: AuctionSale, now: Date = new Date()): string {
-  const date = sale.sale_date ? new Date(sale.sale_date) : null;
-  if (date && Number.isFinite(date.getTime()) && parisDateKey(date) < parisDateKey(now)) {
-    return PAST_SALE_LABEL;
-  }
-  return formatDate(sale.sale_date);
+  const due = saleDueDate(sale);
+  return isPastDueDate(due, now) ? PAST_SALE_LABEL : formatDate(due.date);
+}
+
+/**
+ * Ce qui introduit la date : « Clôture le » pour une vente encore ouverte aux offres pendant plusieurs
+ * jours, sinon « Vente le ». Une date retenue par la relecture ne dit pas non plus qu'elle est une
+ * clôture.
+ */
+export function listingDateLead(
+  sale: AuctionSale,
+  dateBlocked: boolean,
+): "Vente le" | "Clôture le" {
+  const due = saleDueDate(sale);
+  return due.closing && !dateBlocked && !isPastDueDate(due) ? "Clôture le" : "Vente le";
 }
 
 /**
@@ -176,7 +187,7 @@ export function listingDateLabel(sale: AuctionSale, now: Date = new Date()): str
 export function listingShortDateLabel(sale: AuctionSale): string {
   const long = listingDateLabel(sale);
   if (long === PAST_SALE_LABEL) return long;
-  return formatShortDate(sale.sale_date, long);
+  return formatShortDate(saleDueDate(sale).date, long);
 }
 
 /**
@@ -237,9 +248,9 @@ function baseListingLinkLabel(
     // Prix positif : le texte est celui de la mise à prix, jamais « Prix non publié ».
     return `Voir ${title}, ${formatStartingPrice(sale.starting_price_eur)}`;
   }
-  if (!blocked.date && sale.sale_date) {
+  if (!blocked.date && saleDueDate(sale).date) {
     const date = listingDateLabel(sale);
-    return `Voir ${title}, ${date === PAST_SALE_LABEL ? "vente passée" : `vente le ${date}`}`;
+    return `Voir ${title}, ${date === PAST_SALE_LABEL ? "vente passée" : `${listingDateLead(sale, false).toLowerCase()} ${date}`}`;
   }
   return `Voir ${title}`;
 }

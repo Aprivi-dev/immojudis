@@ -43,7 +43,7 @@ function UnlockedSaleItem({
     : heading.city && sale.department
       ? `${heading.city} (${sale.department})`
       : (heading.city ?? sale.department);
-  const date = blocked.date ? null : sale.saleDate;
+  const date = blocked.date ? null : (sale.closesAt ?? sale.saleDate);
   const price = blocked.price ? null : sale.startingPriceEur;
   return (
     <li className="rounded-xl border border-border bg-card p-4">
@@ -55,7 +55,7 @@ function UnlockedSaleItem({
       </Link>
       <p className="mt-1 text-sm text-muted-foreground">{place || "—"}</p>
       <p className="mt-1 text-sm text-muted-foreground">
-        {date ? `Vente le ${formatDate(date)} · ` : ""}
+        {date ? `${sale.closesAt ? "Clôture" : "Vente"} le ${formatDate(date)} · ` : ""}
         {price != null && price > 0
           ? `Mise à prix ${formatStartingPrice(price)}`
           : "Mise à prix à confirmer"}

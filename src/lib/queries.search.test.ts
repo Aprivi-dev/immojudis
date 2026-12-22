@@ -133,6 +133,36 @@ describe("Supabase sale search query", () => {
     expect(client.builders[0].calls).toContainEqual(["in", "id", ["a"]]);
   });
 
+  it("remet le calendrier d'une carte dans `sale_procedure`, sans lire le reste de la procédure", async () => {
+    const sale_window = { opens_at: "2026-12-21T13:00:00Z", closes_at: "2026-12-27T17:00:00Z" };
+    const rows = [
+      { id: "a", sale_window, sale_session: null },
+      { id: "b", sale_window: null, sale_session: null },
+    ];
+    const expected = [
+      { id: "a", sale_procedure: { sale_window, sale_session: null } },
+      { id: "b" },
+    ];
+    const discovery = new QueryClient([rows]);
+    expect(
+      await getSalesForSearch({}, 24, "date_asc", 0, {
+        discovery: true,
+        client: discovery as never,
+      }),
+    ).toEqual(expected);
+    const analysis = new QueryClient([[{ id: "a" }, { id: "b" }], rows]);
+    expect(await getSalesForSearch({}, 24, "date_asc", 0, { client: analysis as never })).toEqual(
+      expected,
+    );
+    const cards = new QueryClient([rows]);
+    expect(await getSaleRowsByIds(["a", "b"], "card", { client: cards as never })).toEqual(
+      expected,
+    );
+    const columns = String(cards.builders[0].calls.find((call) => call[0] === "select")?.[1]);
+    expect(columns.split(",")).toContain("sale_window:sale_procedure->sale_window");
+    expect(columns.split(",")).not.toContain("sale_procedure");
+  });
+
   it("la seconde lecture d'une recherche Analyse ne renvoie pas la liste d'identifiants", async () => {
     const client = new QueryClient([[{ id: "p1" }], [{ id: "p1" }]]);
     await getSalesForSearch({ ids: ["p1", "p2"] }, 24, "score_desc", 0, {

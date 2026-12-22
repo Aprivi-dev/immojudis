@@ -18,6 +18,7 @@ const sale: ComparedSale = {
   propertyType: "apartment",
   venueType: "tribunal",
   saleDate: "2026-10-12T09:00:00.000Z",
+  closesAt: "2026-11-27T17:00:00.000Z",
   startingPriceEur: 50_000,
   surfaceM2: 42,
   surfaceKind: "habitable",
@@ -87,7 +88,7 @@ describe("saved sale comparison snapshot", () => {
 
 describe("surface comparée et sa nature, pour le prix au m²", () => {
   const compare = (overrides: Partial<AuctionSale>) =>
-    toggleComparedSale([], { ...EXAMPLE_SALE, ...overrides } as AuctionSale)[0];
+    toggleComparedSale([], { ...EXAMPLE_SALE, ...overrides } as AuctionSale, null)[0];
 
   it("la surface publiée est une mesure", () => {
     expect(comparedSaleSurface(compare({ app_surface_m2: 42 }))).toEqual({

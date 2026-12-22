@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isActiveComparableSale, saleWindow } from "./sale-window";
+import {
+  isActiveComparableSale,
+  isPastDueDate,
+  saleClosesAt,
+  saleDueDate,
+  saleWindow,
+} from "./sale-window";
 import { listingSaleStatus } from "./listing-evidence";
 import type { AuctionSale } from "./types";
 import { EXAMPLE_SALE } from "./example-sale";
@@ -49,6 +55,55 @@ describe("source bidding window", () => {
     ]) {
       expect(saleWindow(sale(value))).toBeNull();
     }
+  });
+});
+
+describe("échéance : la clôture d'une vente ouverte plusieurs jours, sinon la date de vente", () => {
+  const SALE_DATE = "2026-12-21T13:00:00Z";
+  const range = (opens_at: string, closes_at: string) => ({ opens_at, closes_at });
+  const several = range(SALE_DATE, "2026-12-27T17:00:00Z");
+  const due = (sale_procedure: AuctionSale["sale_procedure"]) =>
+    saleDueDate({ sale_date: SALE_DATE, sale_procedure });
+
+  it("suit la clôture de la fenêtre, ou de la séance à défaut de fenêtre lisible", () => {
+    const closing = { date: several.closes_at, closing: true };
+    expect(due({ sale_window: several })).toEqual(closing);
+    expect(due({ sale_session: several })).toEqual(closing);
+    expect(due({ sale_window: { opens_at: "bientôt" }, sale_session: several })).toEqual(closing);
+  });
+
+  it.each([
+    ["sans procédure", null],
+    ["un seul jour", { sale_window: range(SALE_DATE, "2026-12-21T17:00:00Z") }],
+    ["clôture sans fuseau", { sale_window: range(SALE_DATE, "2026-12-27T17:00:00") }],
+    ["clôture illisible", { sale_window: range(SALE_DATE, "2026-13-45T17:00:00Z") }],
+    ["clôture avant l'ouverture", { sale_window: range(SALE_DATE, "2026-12-20T17:00:00Z") }],
+  ])("garde la date de vente : %s", (_, procedure) => {
+    expect(due(procedure)).toEqual({ date: SALE_DATE, closing: false });
+  });
+
+  it.each([
+    // Deux jours en UTC, un seul à Paris ; puis l'inverse, en hiver et en été.
+    ["2026-12-20T23:30:00Z", "2026-12-21T17:00:00Z", false],
+    ["2026-12-21T22:30:00Z", "2026-12-21T23:30:00Z", true],
+    ["2026-07-10T21:30:00Z", "2026-07-10T22:30:00Z", true],
+    // Le jour du passage à l'heure d'hiver dure 25 heures, celui de l'heure d'été 23.
+    ["2026-10-24T22:00:00Z", "2026-10-25T22:59:00Z", false],
+    ["2026-03-28T23:00:00Z", "2026-03-29T22:00:00Z", true],
+  ])("compte les jours de Paris : %s → %s", (opens, closes, isClosing) => {
+    expect(saleClosesAt({ sale_procedure: { sale_window: range(opens, closes) } })).toBe(
+      isClosing ? closes : null,
+    );
+  });
+
+  it("passe une clôture à son heure, un jour de vente au minuit de Paris qui le suit", () => {
+    const closing = due({ sale_window: several });
+    expect(isPastDueDate(closing, new Date("2026-12-27T16:59:00Z"))).toBe(false);
+    expect(isPastDueDate(closing, new Date(several.closes_at))).toBe(true);
+    const day = due(null);
+    expect(isPastDueDate(day, new Date("2026-12-21T22:59:00Z"))).toBe(false);
+    expect(isPastDueDate(day, new Date("2026-12-21T23:00:00Z"))).toBe(true);
+    expect(isPastDueDate({ date: null, closing: false })).toBe(false);
   });
 });
 

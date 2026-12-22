@@ -317,7 +317,11 @@ function ComparisonItem({ item }: { item: SaleAnalysisItem }) {
             <p className="font-semibold text-muted-foreground">{saleLabel}</p>
           )}
           <p className="mt-1 text-xs text-muted-foreground">
-            {sale?.saleDate ? `Audience : ${formatDate(sale.saleDate)}` : "Audience à confirmer"}
+            {sale?.closesAt
+              ? `Clôture le ${formatDate(sale.closesAt)}`
+              : sale?.saleDate
+                ? `Audience : ${formatDate(sale.saleDate)}`
+                : "Audience à confirmer"}
             {item.decision_status ? ` · ${DECISION_STATUS_LABELS[item.decision_status]}` : ""}
           </p>
         </div>

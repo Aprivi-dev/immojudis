@@ -384,8 +384,10 @@ const ListingRow = memo(function ListingRow({
         </td>
       ) : null}
       <td className="px-3 py-3">
-        {facts.procedure.venueType === "tribunal" ? (
-          <span className="block text-xs text-ink-soft">Audience</span>
+        {facts.closing || facts.procedure.venueType === "tribunal" ? (
+          <span className="block text-xs text-ink-soft">
+            {facts.closing ? "Clôture le" : "Audience"}
+          </span>
         ) : null}
         <AiReviewField fieldKey="sale.sale_date" {...review}>
           {facts.dateText}

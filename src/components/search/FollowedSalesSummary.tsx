@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { saleDetailPath } from "@/lib/navigation";
+import { saleDueDate } from "@/lib/sale-window";
 import { saleHearingTime } from "@/lib/seo";
 import {
   useFollowedSales,
@@ -94,7 +95,7 @@ export function FollowedSalesSummary({ followed }: { followed: FollowedSales }) 
 
   if (todaySales.length > 0) {
     const only = todaySales.length === 1 ? todaySales[0] : null;
-    const time = only ? saleHearingTime(only.sale.sale_date) : null;
+    const time = only ? saleHearingTime(saleDueDate(only.sale).date) : null;
     const place = only?.sale.city?.trim() || null;
     const detail = [place, time].filter(Boolean).join(", ");
     cases.push({

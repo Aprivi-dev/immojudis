@@ -156,6 +156,31 @@ describe("buildPlanning", () => {
     expect(undated).toEqual([]);
   });
 
+  it("range une vente ouverte plusieurs jours à sa clôture, puis la passe à la clôture", () => {
+    const closes_at = "2026-10-27T17:00:00Z";
+    const range = { opens_at: "2026-10-19T08:00:00Z", closes_at };
+    const planned = sales(
+      [
+        favorite("fenetre", { sale_date: range.opens_at, sale_procedure: { sale_window: range } }),
+        favorite("apres", { sale_date: "2026-10-28T09:00:00Z" }),
+        favorite("avant", { sale_date: "2026-10-22T09:00:00Z" }),
+      ],
+      [unlocked("debloquee", { saleDate: range.opens_at, closesAt: closes_at })],
+    );
+    const { dated } = buildPlanning({ now: NOW, sales: planned });
+    expect(dated.map((entry) => entry.saleId)).toEqual(["avant", "debloquee", "fenetre", "apres"]);
+    expect(dated[2]).toMatchObject({ daysUntil: 7, time: "18 h 00", due: { closing: true } });
+    // Le serveur n'exporte pas une vente ouverte plusieurs jours : le fichier reste le même.
+    expect(planningCalendarSaleIds(dated).saleIds).toEqual(["avant", "apres"]);
+
+    const closed = buildPlanning({ now: new Date(closes_at), sales: planned });
+    expect(closed.dated.map((entry) => entry.saleId)).toEqual(["apres"]);
+    expect(closed.undated).toEqual([]);
+
+    const held = buildPlanning({ now: NOW, sales: planned, dateBlocked: () => true });
+    expect(held.dated).toEqual([]);
+  });
+
   it("donne l'heure seulement quand l'annonce la publie", () => {
     const { dated } = buildPlanning({
       now: NOW,

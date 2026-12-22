@@ -4,6 +4,7 @@ import { saleVenueMatchesType } from "@/lib/sale-types";
 import { isHouseWithLand } from "@/lib/alerts";
 import { dpeMatches, extractDpe } from "@/lib/dpe";
 import { listingVisits, saleHasVisitSoon } from "@/lib/sale-listing";
+import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
 import { getSaleSurface } from "@/lib/surface";
 import { occupancyLabel, propertyTypeLabel } from "@/lib/format/property-labels";
 import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
@@ -21,7 +22,6 @@ import {
   matchesFrenchSearchText,
   resolveFrenchGeoSearch,
 } from "./french-geo-search";
-import { isPastParisDay } from "@/lib/paris-time";
 import { pointsToVerify } from "./points-to-verify";
 import type { SalesSearchParams, SearchSortKey, ViewportBounds } from "./search-url-state";
 
@@ -448,11 +448,11 @@ function matchesStatus(value: string | null | undefined, accepted: string[]) {
   });
 }
 
-/** Même règle que « Date de vente passée » de la fiche : le jour de la vente, à Paris, est passé. */
+/** Même règle que « Vente passée » des cartes (`isPastDueDate`). */
 function isSoldLike(sale: AuctionSale, now: Date | undefined) {
   const status = sale.status?.toLowerCase();
   if (status && ["sold", "adjudicated", "past"].includes(status)) return true;
-  return isPastParisDay(sale.sale_date, now);
+  return isPastDueDate(saleDueDate(sale), now);
 }
 
 function intersectDepartmentScopes(

@@ -33,6 +33,15 @@ describe("ventes passées (`transactionType: sold`)", () => {
     expect(sold(hearing("2026-10-19T12:00:00Z"))).toBe(false);
     expect(sold(hearing("2026-10-19T07:00:00Z"))).toBe(false);
   });
+
+  it("suit la clôture d'une vente ouverte aux offres plusieurs jours", () => {
+    const until = (closes_at: string) => {
+      const opens_at = "2026-10-12T08:00:00Z";
+      return { ...hearing(opens_at), sale_procedure: { sale_window: { opens_at, closes_at } } };
+    };
+    expect(sold(until("2026-10-22T16:00:00Z"))).toBe(false);
+    expect(sold(until("2026-10-19T09:00:00Z"))).toBe(true);
+  });
 });
 
 describe("filtre « prix au m² maximal »", () => {

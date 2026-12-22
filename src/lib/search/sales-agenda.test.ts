@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
 import { listingRowFacts } from "@/components/search/listing-row-facts";
@@ -149,6 +149,31 @@ describe("salesAgenda : les ventes d'une page regroupées par jour de vente", ()
       { today: TODAY, page: 1, pageSize: 24, pageLength: 3, totalCount: 3 },
     );
     expect(agendaSales(agenda).map(({ id }) => id)).toEqual(["a", "b", "n"]);
+  });
+});
+
+describe("salesAgenda : une vente ouverte aux offres plusieurs jours", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("est au jour de sa clôture, puis passée dès que la clôture est derrière nous", () => {
+    const sale = {
+      id: "fenetre",
+      sale_date: "2026-12-21T13:00:00Z",
+      sale_procedure: {
+        sale_window: { opens_at: "2026-12-21T13:00:00Z", closes_at: "2026-12-27T17:00:00Z" },
+      },
+    } as unknown as AuctionSale;
+    const keysAt = (now: string) => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+      return salesAgenda([sale], NO_REVIEW, {
+        today: now.slice(0, 10),
+        page: 1,
+        pageSize: 24,
+        pageLength: 1,
+      }).groups.map(({ key }) => key);
+    };
+    expect(keysAt("2026-12-22T09:00:00Z")).toEqual(["2026-12-27"]);
+    expect(keysAt("2026-12-27T17:00:00Z")).toEqual(["past"]);
   });
 });
 

@@ -167,6 +167,37 @@ describe("/sales : abonné de l'offre Analyse", () => {
     expect(screen.queryByText(/réunies au même endroit/)).toBeNull();
   });
 
+  it("compte aujourd'hui une vente à sa clôture, pas à son ouverture", async () => {
+    const DAY = 86_400_000;
+    const at = (offset: number) => new Date(Date.now() + offset).toISOString();
+    const closing = (id: string, opens_at: string, closes_at: string) => ({
+      id: `fav-${id}`,
+      saleId: id,
+      sale: {
+        ...rows[0],
+        id,
+        city: id,
+        sale_date: opens_at,
+        sale_procedure: { sale_window: { opens_at, closes_at } },
+      },
+    });
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T09:00:00Z") });
+    try {
+      state.fetchFavoriteSales.mockResolvedValue({
+        favorites: [
+          closing("Ouverte", at(-3_600_000), at(5 * DAY)),
+          closing("Close", at(-5 * DAY), at(-3_600_000)),
+          closing("Finale", at(-5 * DAY), at(3_600_000)),
+        ],
+      });
+      renderPage();
+      const today = await screen.findByText(/aujourd’hui · /, {}, { timeout: PANEL_TIMEOUT });
+      expect(today.textContent).toBe("vente suivie aujourd’hui · Finale, 11 h 00");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("met « Mon dossier » et le dernier changement sur la carte de la vente suivie seulement", async () => {
     renderPage();
     const dossier = await screen.findByTestId("card-dossier", {}, { timeout: PANEL_TIMEOUT });

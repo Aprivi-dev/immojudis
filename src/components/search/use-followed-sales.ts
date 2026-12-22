@@ -13,7 +13,8 @@ import {
 import { favoriteDossierStatusLabel } from "@/lib/favorite-dossier-shared";
 import type { FavoriteSale } from "@/lib/favorites";
 import * as queryKeys from "@/lib/query-keys";
-import { parisDateKey } from "@/lib/paris-time";
+import { parisDateKeyOrNull } from "@/lib/paris-time";
+import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
 import {
   recentSaleChanges,
   type DescribedSaleChange,
@@ -46,7 +47,7 @@ type FollowedAlertNews = {
 export type FollowedSales = {
   /** Ventes suivies (favoris), `null` tant que la liste n'est pas lue ou en cas d'échec. */
   favorites: readonly FavoriteSale[] | null;
-  /** Ventes suivies dont la vente a lieu aujourd'hui (jour de Paris). */
+  /** Ventes suivies dont la vente a lieu, ou se clôture, aujourd'hui (jour de Paris). */
   todaySales: readonly FavoriteSale[];
   dossierBySaleId: ReadonlyMap<string, FollowedSaleDossier>;
   /** Changements récents des ventes suivies (30 jours), `null` tant qu'ils ne sont pas lus. */
@@ -130,8 +131,8 @@ export function useFollowedSales({
   const todaySales = useMemo(() => {
     if (!favorites?.length) return NO_FAVORITES;
     return favorites.filter(({ sale }) => {
-      const date = sale.sale_date ? new Date(sale.sale_date) : null;
-      return date != null && Number.isFinite(date.getTime()) && parisDateKey(date) === today;
+      const due = saleDueDate(sale);
+      return parisDateKeyOrNull(due.date) === today && !(due.closing && isPastDueDate(due));
     });
   }, [favorites, today]);
 
