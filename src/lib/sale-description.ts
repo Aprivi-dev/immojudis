@@ -9,7 +9,7 @@ import {
   listingValuationConflict,
   listingSaleStatus,
 } from "./listing-evidence";
-import { saleSession, saleWindow } from "./sale-window";
+import { saleEndDate, saleSession, saleWindow } from "./sale-window";
 import { listingDate, listingVisits } from "./sale-listing";
 import { extractDpe } from "./dpe";
 import { landSurface, roomsPhrase, saleAmenities } from "./public-sale-description";
@@ -60,9 +60,9 @@ export function buildStructuredDescription(sale: AuctionSale, now = new Date()):
           ? `Date annoncée dans le dossier : ${saleDate}.`
           : "La date exacte reste à confirmer."
         : window
-          ? `Les enchères ouvrent le ${listingDate(window.opens_at)} et clôturent le ${listingDate(window.closes_at)}.`
+          ? `Les enchères ouvrent le ${listingDate(window.opens_at)} et clôturent le ${listingDate(saleEndDate(window.closes_at))}.`
           : session
-            ? `La séance est annoncée du ${listingDate(session.opens_at)} au ${listingDate(session.closes_at)}. L’heure de passage du lot reste à confirmer.`
+            ? `La séance est annoncée du ${listingDate(session.opens_at)} au ${listingDate(saleEndDate(session.closes_at))}. L’heure de passage du lot reste à confirmer.`
             : saleDate !== "Date à confirmer"
               ? `La vente est prévue le ${saleDate}${venueSentence(procedure.venueType, venue)}.`
               : "La date de vente reste à confirmer.",

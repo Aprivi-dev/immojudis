@@ -126,6 +126,20 @@ function fact(definition: ReturnType<typeof buildNotaryPilot>, label: string) {
 }
 
 describe("notarial professional pilot", () => {
+  it("writes a window end at Paris midnight as the day it closes", () => {
+    const end = (closes_at: string) =>
+      buildNotaryPilot(
+        sale({
+          sale_procedure: procedure({
+            sale_window: { opens_at: "2026-12-20T08:00:00Z", closes_at },
+          }),
+        }),
+      ).milestones[0].date?.split(" → ")[1];
+
+    expect(end("2026-12-24T23:00:00Z")).toBe("24 décembre 2026");
+    expect(end("2026-12-24T16:00:00Z")).toContain("17 h 00");
+  });
+
   it("builds an interactive notarial decision brief with its online window", () => {
     const definition = buildNotaryPilot(sale());
 

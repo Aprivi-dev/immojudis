@@ -3,7 +3,7 @@ import { formatDateTime, formatPrice } from "@/lib/format";
 import { occupancyLabel, propertyTypeLabel } from "@/lib/format/property-labels";
 import { propertyFamily } from "@/lib/property-type-family";
 import { listingDate, listingVisits } from "@/lib/sale-listing";
-import { saleSession, saleWindow } from "@/lib/sale-window";
+import { parseSaleWindow, saleEndDate, saleSession, saleWindow } from "@/lib/sale-window";
 import { getDisplaySurface } from "@/lib/surface";
 import { collectSaleDocuments } from "@/lib/sale-documents";
 import {
@@ -1121,7 +1121,8 @@ function formatSaleDate(value: unknown): string | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return formatScalar(value);
   const record = value as Record<string, unknown>;
   const opens = formatHumanDate(record.opens_at);
-  const closes = formatHumanDate(record.closes_at);
+  const window = parseSaleWindow(value);
+  const closes = formatHumanDate(window ? saleEndDate(window.closes_at) : record.closes_at);
   if (opens && closes) return `Du ${opens} au ${closes}`;
   return opens ?? closes ?? formatScalar(value);
 }

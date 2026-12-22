@@ -1,5 +1,5 @@
 import { listingDate } from "./sale-listing";
-import { parseSaleWindow } from "./sale-window";
+import { parseSaleWindow, saleEndDate } from "./sale-window";
 
 /** Shared by PDF and public report; older snapshots retain their single date. */
 export function reportSaleSchedule(
@@ -12,7 +12,7 @@ export function reportSaleSchedule(
         { label: window ? "Ouverture" : "Début de séance", value: listingDate(schedule.opens_at) },
         {
           label: window ? "Clôture" : "Fin de séance annoncée",
-          value: listingDate(schedule.closes_at),
+          value: listingDate(saleEndDate(schedule.closes_at)),
         },
       ]
     : [

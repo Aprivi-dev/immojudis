@@ -334,6 +334,22 @@ describe("getListingPublicInformation", () => {
     expect(date?.sources).toEqual([]);
   });
 
+  it("writes a window end at Paris midnight as the day it closes", () => {
+    const value = (closes_at: string) =>
+      item(
+        getListingPublicInformation(
+          sale({
+            sale_date: null,
+            sale_procedure: { sale_window: { opens_at: "2026-12-20T08:00:00Z", closes_at } },
+          }),
+        ),
+        "sale_date",
+      )?.value;
+
+    expect(value("2026-12-24T23:00:00Z")).toMatch(/au 24 décembre 2026$/);
+    expect(value("2026-12-24T16:00:00Z")).toMatch(/au 24 décembre 2026 à 17 h 00$/);
+  });
+
   it("keeps the canonical sale date and only its matching evidence when a schedule differs", () => {
     const result = getListingPublicInformation(
       sale({

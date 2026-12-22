@@ -5,13 +5,12 @@ from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dateutil import parser
 
 from src.admission import is_date_only, licitor_lot_count, sale_date_has_passed
 from src.department_inference import department_from_geocode_evidence
-from src.french_dates import MONTH_NUMBERS
+from src.french_dates import MONTH_NUMBERS, civil_time_to_utc
 from src.land_parcels import read_parcel_land_surface
 from src.listing_location import recover_listing_address, reject_monetary_address
 from src.lot_scope import fact_view as _fact_view
@@ -519,25 +518,14 @@ def source_sale_timezone(raw_sale: dict[str, object]) -> str:
     return clean_text(_field_or_source_block(raw_sale, "sale_timezone", "sale_timezone", "audience_timezone")) or "Europe/Paris"
 
 
-def _civil_time_to_utc(parsed: datetime, *, has_time: bool, local_timezone: str) -> datetime | None:
-    if not has_time:
-        return parsed.replace(tzinfo=UTC)
-    try:
-        zone = ZoneInfo(local_timezone)
-    except (ZoneInfoNotFoundError, ValueError, TypeError):
-        return None
-    local = parsed.replace(tzinfo=zone)
-    # Neither choose a repeated DST hour nor silently move a nonexistent hour.
-    if local.utcoffset() != local.replace(fold=1).utcoffset():
-        return None
-    result = local.astimezone(UTC)
-    if result.astimezone(zone).replace(tzinfo=None) != parsed:
-        return None
-    return result
+def parse_french_datetime(
+    value: object | None, *, local_timezone: str = "Europe/Paris", end_of_day: bool = False
+) -> datetime | None:
+    """Parse metropolitan French civil times; keep explicit offsets and date-only storage.
 
-
-def parse_french_datetime(value: object | None, *, local_timezone: str = "Europe/Paris") -> datetime | None:
-    """Parse metropolitan French civil times; keep explicit offsets and date-only storage."""
+    ``end_of_day`` reads the end of a sale window: a day published without a time ends at the following local
+    midnight instead of taking the date-only storage. A published time, « 00:00 » included, reads the same.
+    """
     text = clean_text(value)
     if not text:
         return None
@@ -554,9 +542,9 @@ def parse_french_datetime(value: object | None, *, local_timezone: str = "Europe
             if parsed.tzinfo is None:
                 # Published French sale times are local civil times. Preserve the
                 # existing date-only convention until dates have their own field.
-                return _civil_time_to_utc(
+                return civil_time_to_utc(
                     parsed, has_time=bool(re.search(r"[T\s]\d{2}:\d{2}", iso_match.group(1))),
-                    local_timezone=local_timezone,
+                    local_timezone=local_timezone, end_of_day=end_of_day,
                 )
             return parsed.astimezone(UTC)
     lowered = text.lower()
@@ -588,8 +576,9 @@ def parse_french_datetime(value: object | None, *, local_timezone: str = "Europe
     if parsed is None:
         return None
     if parsed.tzinfo is None:
-        return _civil_time_to_utc(
+        return civil_time_to_utc(
             parsed, has_time=bool(re.search(r"\d{1,2}:\d{2}", lowered)), local_timezone=local_timezone,
+            end_of_day=end_of_day,
         )
     return parsed.astimezone(UTC)
 

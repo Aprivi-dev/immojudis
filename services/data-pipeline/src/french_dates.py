@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from zoneinfo import ZoneInfo
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -49,3 +50,25 @@ MONTH_ABBREVIATIONS: dict[str, int] = {
 
 # Alternative d'expression régulière des noms complets (aucun n'est le début d'un autre).
 MONTH_PATTERN = "|".join(MONTH_NUMBERS)
+
+
+def civil_time_to_utc(
+    parsed: datetime, *, has_time: bool, local_timezone: str, end_of_day: bool = False
+) -> datetime | None:
+    """Instant d'une heure civile ; sans heure, minuit UTC du jour, ou minuit local suivant avec ``end_of_day``."""
+    if not has_time and not end_of_day:
+        return parsed.replace(tzinfo=UTC)
+    try:
+        zone = ZoneInfo(local_timezone)
+        if not has_time:
+            parsed += timedelta(days=1)  # the local midnight that ends the published day
+    except (ZoneInfoNotFoundError, ValueError, TypeError, OverflowError):
+        return None
+    local = parsed.replace(tzinfo=zone)
+    # Neither choose a repeated DST hour nor silently move a nonexistent hour.
+    if local.utcoffset() != local.replace(fold=1).utcoffset():
+        return None
+    result = local.astimezone(UTC)
+    if result.astimezone(zone).replace(tzinfo=None) != parsed:
+        return None
+    return result
