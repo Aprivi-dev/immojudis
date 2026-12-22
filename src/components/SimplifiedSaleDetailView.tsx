@@ -826,7 +826,7 @@ function SaleDetailWorkspace({
         announce={justUnlocked}
         purchaseReturn={purchaseReturn}
         offer={purchaseOffer}
-        onStatusStale={onUnlockStatusStale}
+        onStatusStale={(next) => onUnlockStatusStale?.(next)}
         onUnlocked={(result) => {
           onSaleUnlocked?.(result);
           // Le plafond est ce que le déblocage ouvre : on y va, la confirmation reste en haut.
