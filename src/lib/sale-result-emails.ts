@@ -14,7 +14,7 @@ import { emailLayout, emailNoReplyText, emailParagraph, emailSaleCard } from "@/
  * a eu lieu : résultat connu ou non », « retirée ou annulée », « remise en vente ».
  *
  * JAMAIS DE PRIX dans cet email (règle Licitor) : ni mise à prix, ni prix d'adjudication, ni montant
- * de surenchère. Il dit seulement qu'un résultat est connu et renvoie vers la fiche ou « Mes favoris »,
+ * de surenchère. Il dit seulement qu'un résultat est connu et renvoie vers la fiche ou « Mes ventes »,
  * où l'affichage applique les droits du compte. Aucune adresse du bien.
  *
  * Même gabarit que les rappels d'audience : carte blanche, lien de désinscription signé (portée
@@ -42,7 +42,7 @@ export type SaleResultItem = {
    */
   surenchere: SurenchereWindow | null;
   /**
-   * Où mène le lien : la fiche de la vente (encore en ligne), ou « Mes favoris » (la vente a quitté
+   * Où mène le lien : la fiche de la vente (encore en ligne), ou « Mes ventes » (la vente a quitté
    * le catalogue : son résumé est dans « Ventes passées »).
    */
   link: "sale" | "favorites";
@@ -58,7 +58,7 @@ export const SALE_RESULT_HEADLINES: Record<SaleResultKind, string> = {
 export const SALE_RESULT_DETAILS: Record<SaleResultKind, { sale: string; favorites: string }> = {
   result_known: {
     sale: "Consultez la fiche de la vente.",
-    favorites: "Retrouvez cette vente dans « Mes favoris », rubrique « Ventes passées ».",
+    favorites: "Retrouvez cette vente dans « Mes ventes », rubrique « Ventes passées ».",
   },
   result_unknown: {
     sale: "Immojudis ne connaît pas encore le résultat de l’adjudication. Vérifiez-le auprès de l’avocat poursuivant.",
@@ -166,7 +166,7 @@ export function buildSaleResultMessage({
   const prepared = items.map((item) => ({
     ...item,
     url: linkOf(item),
-    linkLabel: item.link === "favorites" ? "Voir mes favoris" : "Voir l’annonce",
+    linkLabel: item.link === "favorites" ? "Voir mes ventes" : "Voir l’annonce",
     surenchereText: item.surenchere ? surenchereLines(item.surenchere) : null,
   }));
 

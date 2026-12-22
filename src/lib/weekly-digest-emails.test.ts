@@ -83,6 +83,7 @@ describe("email du récapitulatif hebdomadaire", () => {
     expect(message.text).toContain("Ce qui a changé sur vos ventes suivies (7 derniers jours)");
     expect(message.text).toContain("Mise à prix abaissée : Appartement à Lyon");
     expect(message.text).toContain("… et 2 autres : https://immojudis.com/favoris");
+    expect(message.html).toMatch(/href="https:\/\/immojudis\.com\/favoris"[^>]*>Mes ventes<\/a>/);
     expect(message.text).toContain(
       "Nouvelles ventes dans votre département (33), 6 ventes en 7 jours",
     );

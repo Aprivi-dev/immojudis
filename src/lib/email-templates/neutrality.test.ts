@@ -176,12 +176,18 @@ import { EMAIL_TEMPLATES } from "./registry";
  * devient « … à compter de votre souscription : » suivi du lien « Renoncer au contrat ici » vers
  * /renoncer-au-contrat (en texte : le libellé, puis l'adresse de la page sur la ligne suivante). Avec l'ancien
  * code, le rendu redonne l'empreinte d'avant (29a7398e…, vérifié).
+ *
+ * Mise à jour explicite du 22/12/2026 (la page « Mes favoris » s'appelle « Mes ventes », validée par le
+ * propriétaire) : les empreintes de weekly_digest et sale_result ont changé, et SEULEMENT celles-là. Seul le
+ * libellé du lien vers /favoris diffère : « Mes favoris » devient « Mes ventes » (weekly_digest, en HTML), « Voir
+ * mes favoris » devient « Voir mes ventes » (sale_result, en HTML et en texte). En remettant les anciens
+ * libellés, chaque rendu redonne l'empreinte d'avant (bb81d1fb… et 6e59feec…, vérifié).
  */
 const BASELINE: Record<string, string> = {
   alert: "e5edf96964d49e74667515e78a52b1853863b288b42023e733b41bc5090c1b0f",
   sale_reminder: "22f4c77f81437dd81cd3e47cce98b6d59a38990de74c7f49f5076b9dca30835e",
-  weekly_digest: "bb81d1fb70de6f9c9923ea88ebe9aebe4f3796a2dcb68524dfff578d4f3194e8",
-  sale_result: "6e59feec579c7e609dab8c4c209a36c5c56bef554bb0fe924f77b3b0abb84c57",
+  weekly_digest: "f9bff3f930a885cb6f7658e754b7cc1fe5c02f107c208d34dcb21fe3a0c05623",
+  sale_result: "c0a1a8b39ca2ca1f0ba070f98534bc4e18d892d278628fcf22ed33cac8208c83",
   trial_end: "f2e540570c97bdfb8abf403c5eaf5eaa583a12c0f99be36ffc4f092556387eab",
   onboarding: "0fa8110a1fb649fb98b151e4122ee4ec29127b278356eb0d7b92ddbbc0cbbfe4",
   offer_opening: "cd130735e7b8cc848a6788046f77d40f8a2e9893da17bd6be2654291cf935bee",

@@ -70,7 +70,7 @@ export function SaleComparisonBar({
           <div className="flex items-center gap-2">
             {userId ? (
               <Link href="/favoris" className="px-2 py-3 text-sm font-semibold underline">
-                Mes favoris
+                Mes ventes
               </Link>
             ) : null}
             {items.length > 0 ? (

@@ -54,7 +54,7 @@ export function FavoritePlanning({
         <Card className="mt-3">
           <p className="font-semibold">Aucune audience à venir</p>
           <p className="mt-1 text-sm text-ink-soft">
-            Les ventes suivies dont l’audience est datée apparaissent ici, par ordre de date.
+            Vos ventes dont l’audience est datée apparaissent ici, par ordre de date.
           </p>
         </Card>
       ) : null}

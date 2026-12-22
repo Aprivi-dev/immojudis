@@ -323,8 +323,12 @@ export async function toggleFavoriteSale({
         return [...nextFavoriteSaleIds];
       },
     );
-    void queryClient.invalidateQueries({ queryKey: queryKeys.favorites(userId) });
-    await queryClient.invalidateQueries({ queryKey: searchFavoriteQueryKey });
+    // L'appelant garde son bouton désactivé jusqu'ici : le cœur du planning tient son état de la liste
+    // relue. `invalidateQueries` ne rejette pas quand une relecture échoue : la bascule reste acquise.
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.favorites(userId) }),
+      queryClient.invalidateQueries({ queryKey: searchFavoriteQueryKey }),
+    ]);
   } catch (error) {
     void queryClient.invalidateQueries({ queryKey: searchFavoriteQueryKey });
     toast.error(userMessage(error));

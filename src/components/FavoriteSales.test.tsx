@@ -954,6 +954,9 @@ describe("FavoriteSales : « Mon planning »", () => {
     await client.invalidateQueries({ queryKey: ["favorites", "user-1"] });
 
     expect(await screen.findByText("Aucune audience à venir")).toBeTruthy();
+    expect(
+      screen.getByText("Vos ventes dont l’audience est datée apparaissent ici, par ordre de date."),
+    ).toBeTruthy();
     expect(selectedTab()).toBe("Mon planning");
   });
 

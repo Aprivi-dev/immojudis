@@ -158,10 +158,10 @@ export function FavoriteSales() {
     if (asked) setView(asked.id);
     else if (defaultView) setView(defaultView);
   }, [view, defaultView]);
-  // Les rubriques arrivent après les données : le navigateur n'a pas pu défiler seul jusqu'à celle
-  // que vise l'adresse (`#favorite-changes-title`).
   /** L'onglet dont le panneau est affiché : aucun pendant la vérification des dates du planning. */
   const shownPanel = view === "planning" && checkingDates ? null : view;
+  // Les rubriques arrivent après les données : le navigateur n'a pas pu défiler seul jusqu'à celle
+  // que vise l'adresse (`#favorite-changes-title`).
   const viewChosen = view !== null;
   useEffect(() => {
     const target = window.location.hash.slice(1);

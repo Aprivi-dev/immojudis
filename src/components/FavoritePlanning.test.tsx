@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { FavoriteSales } from "./FavoriteSales";
@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   unlocks: vi.fn(),
   add: vi.fn(),
   remove: vi.fn(),
+  track: vi.fn(),
   read: vi.fn(async () => ({ data: null, error: null })),
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
@@ -29,6 +30,7 @@ vi.mock("@/lib/client-api", () => ({
   fetchFavoriteDossier: vi.fn(async () => ({ dossier: null })),
 }));
 vi.mock("@/hooks/use-analysis-checkout-open", () => ({ useAnalysisCheckoutOpen: () => true }));
+vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 vi.mock("@/lib/toast", () => ({ toast: mocks.toast }));
 vi.mock("@/hooks/use-viewed-sales", () => ({ useViewedSales: () => ({ isViewed: () => false }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -133,6 +135,44 @@ describe("FavoritePlanning : mettre en favori une vente débloquée", () => {
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
     expect(document.activeElement?.contains(status)).toBe(true);
     expect(screen.getByRole("article").contains(document.activeElement)).toBe(true);
+  });
+
+  it("garde le cœur désactivé tant que la liste n'est pas relue : un second clic n'ajoute rien", async () => {
+    let answer!: (value: unknown) => void;
+    mocks.add.mockImplementation(async () => {
+      mocks.favorites.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      return { favorite: null, created: true, plan: { limit: null } };
+    });
+    await touchHeart();
+    await waitFor(() => expect(mocks.favorites).toHaveBeenCalledTimes(2));
+    // Laisse finir tout ce qui n'attend pas la liste.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    const heart = screen.getByRole<HTMLButtonElement>("button", { name: "Ajouter aux favoris" });
+    expect(heart.disabled).toBe(true);
+    fireEvent.click(heart);
+    await act(async () => answer(list([FAVORITE])));
+
+    expect(await screen.findByText("Mon statut :")).toBeTruthy();
+    expect(mocks.add).toHaveBeenCalledTimes(1);
+    expect(mocks.track.mock.calls).toEqual([["favorite_added"]]);
+  });
+
+  it("rend le cœur sans annoncer d'échec quand la relecture de la liste échoue", async () => {
+    mocks.add.mockImplementation(async () => {
+      mocks.favorites.mockRejectedValue(new Error("indisponible"));
+      return { favorite: null, created: true, plan: { limit: null } };
+    });
+    await touchHeart();
+    await waitFor(() => expect(mocks.favorites).toHaveBeenCalledTimes(2));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole<HTMLButtonElement>("button", { name: "Ajouter aux favoris" }).disabled,
+      ).toBe(false),
+    );
+    expect(mocks.toast.success).toHaveBeenCalledTimes(1);
+    expect(mocks.toast.error).not.toHaveBeenCalled();
   });
 
   it("propose toujours l'ajout après un retrait depuis « Mes favoris »", async () => {

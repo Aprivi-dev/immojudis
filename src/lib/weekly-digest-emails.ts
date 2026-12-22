@@ -245,7 +245,7 @@ function sectionHtml(title: string, body: string): string {
 function moreHtml(count: number, href: string): string {
   return count > 0
     ? emailParagraph(
-        `… et ${escapeHtml(plural(count, "autre", "autres"))} : ${emailLink(href, "Mes favoris")}`,
+        `… et ${escapeHtml(plural(count, "autre", "autres"))} : ${emailLink(href, "Mes ventes")}`,
         { size: "fact", marginBottom: 12 },
       )
     : "";

@@ -33,6 +33,12 @@ const SPACE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   "/comparaisons": "Vos ventes mises côte à côte.",
 };
 
+/** Un compte gratuit retrouve aussi dans « Mes ventes » celles qu'il a débloquées une à une. */
+const FREE_ACCOUNT_SPACE_DESCRIPTIONS: typeof SPACE_DESCRIPTIONS = {
+  ...SPACE_DESCRIPTIONS,
+  "/favoris": "Vos ventes suivies et débloquées, sur tous vos appareils.",
+};
+
 export function AccountPage() {
   const { user } = useAuth();
   // Section suivante : reçoit le focus quand « Mes liens de partage » disparaît avec son dernier lien.
@@ -49,6 +55,8 @@ export function AccountPage() {
   const spaceLinks = accountLinksFor(plan?.hasAnalysisAccess).filter(
     (link) => link.href in SPACE_DESCRIPTIONS,
   );
+  const spaceDescriptions =
+    plan && !plan.hasAnalysisAccess ? FREE_ACCOUNT_SPACE_DESCRIPTIONS : SPACE_DESCRIPTIONS;
   const pastDue = plan?.billing?.status === "past_due";
   const graceEnd = plan?.billing?.graceEndsAt ? formatDate(plan.billing.graceEndsAt) : null;
   const periodEnd = plan?.currentPeriodEnd ? formatDate(plan.currentPeriodEnd) : null;
@@ -99,7 +107,7 @@ export function AccountPage() {
                   id={`space-description-${index}`}
                   className="mt-0.5 block text-xs leading-relaxed text-muted-foreground"
                 >
-                  {SPACE_DESCRIPTIONS[link.href]}
+                  {spaceDescriptions[link.href]}
                 </span>
               </Link>
             </li>
