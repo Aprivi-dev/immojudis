@@ -148,6 +148,9 @@ test.describe("visiteur sans compte", () => {
         json: route.request().url().endsWith("_details") ? details : band(id),
       });
     });
+    await page.route("**/api/catalogue/pepites", (route) =>
+      route.fulfill({ json: { ids: [], exposedIds: [] } }),
+    );
     await page.goto("/sales?city=Lyon");
 
     // Le premier clic peut précéder l'hydratation : on le rejoue jusqu'à ce qu'il soit pris.
