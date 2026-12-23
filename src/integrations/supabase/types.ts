@@ -15943,6 +15943,7 @@ export type Database = {
           user_id: string;
         }[];
       };
+      admin_withheld_sales_summary: { Args: never; Returns: Json };
       anil_department_medians: {
         Args: { p_departments: string[] };
         Returns: {
@@ -16627,6 +16628,10 @@ export type Database = {
         Returns: Json;
       };
       evaluate_stripe_webhook_signals: {
+        Args: { p_now?: string };
+        Returns: Json;
+      };
+      evaluate_withheld_sales_health: {
         Args: { p_now?: string };
         Returns: Json;
       };
