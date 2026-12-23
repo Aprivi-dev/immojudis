@@ -4,7 +4,10 @@
  * les deux modules en dépendent sans dépendre l'un de l'autre.
  */
 export type BillingDiscrepancyKind =
-  /** Stripe facture un abonnement qui ouvre l'accès, aucune ligne ne le porte en base. */
+  /**
+   * Stripe facture un abonnement qui ouvre l'accès, aucune ligne ne le porte en base ; ou un abonnement
+   * impayé ou en pause dont ni lui ni son client n'ont de ligne (compte supprimé).
+   */
   | "stripe_access_without_row"
   /** Stripe facture un abonnement qui ouvre l'accès, la base n'ouvre pas l'accès. */
   | "stripe_access_database_closed"
@@ -58,6 +61,11 @@ export type BillingDiscrepancyKind =
   | "user_mismatch"
   /** Session d'achat à l'unité payée chez Stripe, sans achat payé en base (déblocage non accordé). */
   | "sale_unlock_paid_without_purchase"
+  /**
+   * Achat à l'unité dont le paiement a été confirmé après la suppression du compte : rien n'a été
+   * débloqué, le paiement est à rembourser. Signalé tant que l'achat reste payé.
+   */
+  | "sale_unlock_paid_after_account_deletion"
   /** Achat à l'unité déduit d'un premier mois d'abonnement, puis remboursé, contesté ou litige perdu. */
   | "sale_unlock_deducted_then_refunded"
   /**

@@ -76,14 +76,25 @@ clôture, email de clôture. Le compte visé est gardé dans `metadata.erasure.a
 une relance après une clôture manquée (compte déjà supprimé) termine ce qui ne dépend pas du compte et clôt la
 demande au lieu d'échouer.
 
+Ce qui reste, détaché du compte (`user_id` vidé par la base à la suppression du compte Auth) : l'acceptation des
+conditions (`commercial_acceptances`), les achats, paiements et accès payés (`RETAINED_PROOF_TABLES` :
+`sale_unlock_purchases`, `stripe_payment_lifecycle`, `stripe_checkout_access_grants`), 10 ans au plus
+(`docs/data-retention-matrix.md`). Ces lignes sont pseudonymisées, pas anonymes : leurs identifiants Stripe
+peuvent mener à la personne, et l'acceptation garde l'empreinte SHA-256 de l'adresse et du navigateur
+(`requester_email_hash`, `user_agent_hash`) : à partir d'une adresse, on peut vérifier si elle lui correspond. Un
+achat jamais payé part à la purge hebdomadaire, 35 jours après sa création. Un remboursement ou un litige reçu
+après l'effacement met à jour la ligne détachée. Un achat à l'unité payé après l'effacement n'ouvre rien : il est à
+rembourser (`sale_unlock_paid_after_account_deletion`, `docs/runbooks/billing-reconciliation-mismatch.md`).
+
 « Traitée » à la main : refusé pour un effacement non exécuté, sauf code `erasure_not_applicable` (rien à
 effacer) ou `erasure_refused`. Un refus (« Rejetée ») exige la réponse au demandeur (motifs).
 
 ## Export d'un compte (accès, portabilité)
 
-Bouton « Télécharger les données du compte (JSON) » : les tables de l'effacement (même liste), le compte, ses
-demandes, le journal des emails et les invitations reçues à son adresse. Sans secret, jeton, empreinte ni
-identifiant Stripe ou Resend brut. Le fichier se remet à l'adresse du demandeur, et à elle seule.
+Bouton « Télécharger les données du compte (JSON) » : les tables de l'effacement (même liste), les achats
+et paiements gardés (`RETAINED_PROOF_TABLES`), le compte, ses demandes, le journal des emails et les invitations
+reçues à son adresse. Sans secret, jeton, empreinte ni identifiant Stripe ou Resend brut. Le fichier se remet à
+l'adresse du demandeur, et à elle seule.
 
 ## Rétractation
 
@@ -205,6 +216,12 @@ pas.
    entier si l'opérateur retient la rétractation (le webhook `charge.refunded` passe l'achat à `refunded` et retire
    le déblocage). Envoyée après le dernier jour du délai : ne rembourser qu'après la décision explicite que la
    case de confirmation du panneau exige dans ce cas.
+   **Compte déjà effacé** : l'adresse n'est plus dans l'administration, et le client Stripe est supprimé. Retrouver
+   l'achat ou le paiement par la référence de l'email de confirmation (`cs_…`) ou par les éléments du paiement
+   (étape 4), dans Stripe, puis dans la preuve gardée (`sale_unlock_purchases.checkout_session_id`,
+   `commercial_acceptances.checkout_session_id`). L'empreinte de l'adresse gardée avec l'acceptation
+   (`requester_email_hash`) permet de vérifier que l'adresse de la personne est celle de la commande. Rembourser
+   depuis Stripe, avec les mêmes règles ; un achat à l'unité détaché passe à `refunded`.
 7. **Trace** : garder l'email reçu, la confirmation éventuelle, la réponse envoyée et la référence du
    remboursement Stripe. Le panneau n'en garde aucune.
 

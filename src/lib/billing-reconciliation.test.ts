@@ -109,6 +109,22 @@ describe("rapprochement Stripe / base (lecture seule)", () => {
     ]);
   });
 
+  it.each(["unpaid", "paused"] as const)(
+    "signale un abonnement %s d'un compte supprimé, pas l'ancien abonnement d'un compte existant",
+    (stripeStatus) => {
+      const dormant = stripeSub({ stripeStatus, planStatus: "paused" });
+      expect(compare([dormant], [])).toEqual([
+        expect.objectContaining({
+          kind: "stripe_access_without_row",
+          stripeSubscriptionId: "sub_1",
+        }),
+      ]);
+      expect(
+        compare([dormant], [row({ stripe_subscription_id: "sub_other", status: "cancelled" })]),
+      ).toEqual([]);
+    },
+  );
+
   it("signale une ligne qui porte un autre abonnement du même client", () => {
     const result = compare(
       [stripeSub()],
@@ -329,7 +345,7 @@ describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
     ).toEqual(["stripe_access_database_closed"]);
   });
 
-  it("reprend la règle de la base sur les paiements inversés (migration de l'abonnement remplacé)", () => {
+  it("reprend la règle de la base sur les paiements inversés (dernière migration de la fonction)", () => {
     const migrations = readdirSync(resolve("supabase/migrations"))
       .filter((name) => name.endsWith(".sql"))
       .sort();
@@ -339,7 +355,7 @@ describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
       ),
     );
     // Une nouvelle définition de la fonction impose de relire `classifyByPaymentLifecycle`.
-    expect(definitions.at(-1)).toBe("20261021100000_stripe_superseded_subscription.sql");
+    expect(definitions.at(-1)).toBe("20270103100000_billing_proofs_survive_account_erasure.sql");
     const sql = readFileSync(resolve("supabase/migrations", definitions.at(-1)!), "utf8");
     const sqlStates = /lifecycle\.state in \(([^)]*)\)/
       .exec(sql)?.[1]
@@ -1011,6 +1027,7 @@ describe("rapprochement des achats à l'unité", () => {
     checkout_session_id: "cs_1",
     state: "paid",
     deducted_checkout_session_id: null,
+    paid_after_detachment: false,
     updated_at: beforeNow(DAY_MS),
     ...overrides,
   });
@@ -1025,6 +1042,45 @@ describe("rapprochement des achats à l'unité", () => {
         purchases: [purchase(), purchase({ checkout_session_id: "cs_2", state: "refunded" })],
       }),
     ).toEqual([]);
+  });
+
+  it("reconnaît l'achat d'un compte supprimé, détaché, et signale son inversion sans compte", () => {
+    expect(
+      compareSaleUnlockPurchases({
+        paidSessions: [{ id: "cs_1", userId: "user-1" }],
+        purchases: [
+          purchase({ user_id: null, state: "refunded", deducted_checkout_session_id: "cs_sub" }),
+        ],
+        now: NOW,
+      }),
+    ).toMatchObject([{ kind: "sale_unlock_deducted_then_refunded", userId: null }]);
+  });
+
+  it("signale un achat payé après la suppression du compte jusqu'à son remboursement, sans conseiller un rejeu", () => {
+    const late = purchase({
+      user_id: null,
+      paid_after_detachment: true,
+      updated_at: beforeNow(90 * DAY_MS),
+    });
+    const compare = (item: ReturnType<typeof purchase>) =>
+      compareSaleUnlockPurchases({
+        paidSessions: [{ id: "cs_1", userId: "user-1" }],
+        purchases: [item],
+        now: NOW,
+      });
+
+    const [discrepancy, ...others] = compare(late);
+    expect(others).toEqual([]);
+    expect(discrepancy).toMatchObject({
+      kind: "sale_unlock_paid_after_account_deletion",
+      stripeCheckoutSessionId: "cs_1",
+      userId: null,
+    });
+    expect(discrepancy!.detail).toContain("à rembourser");
+    expect(discrepancy!.detail).not.toMatch(/rejouer|user-1/);
+    expect(compare({ ...late, state: "refunded" })).toEqual([]);
+    // Crédit d'un compte supprimé ensuite : payé avant, rien à signaler.
+    expect(compare({ ...late, paid_after_detachment: false })).toEqual([]);
   });
 
   it("signale une session payée dont l'achat est absent, en attente ou expiré", () => {

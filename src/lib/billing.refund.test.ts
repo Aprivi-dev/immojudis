@@ -67,7 +67,13 @@ function stubTables(
               error: null,
             },
       );
+    // Paiement détaché d'un compte supprimé : aucun ici (voir `billing.deleted-account.test.ts`).
+    const noDetachedPayment: Record<string, unknown> = {
+      select: async () => ({ data: [], error: null }),
+    };
+    for (const method of ["eq", "is", "neq"]) noDetachedPayment[method] = () => noDetachedPayment;
     const query: Record<string, unknown> = {
+      update: () => noDetachedPayment,
       select: () => query,
       limit: () => query,
       eq: (column: string, value: unknown) => {

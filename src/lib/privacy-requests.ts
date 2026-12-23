@@ -362,8 +362,9 @@ export async function updatePrivacyRequestForAdmin({
 // before the auth user is removed; every one of these also cascades from auth.users, except
 // sale_workspace_collaborators.collaborator_user_id (`on delete set null`: the invitation would stay,
 // with the invited address). Records the law obliges us to keep stay out: data_subject_requests
-// (proof of handling), commercial_acceptances and valuation_estimates are detached (user_id set null)
-// by their foreign keys. `privacy-erasure-tables.test.ts` compares this list with the schema.
+// (proof of handling), commercial_acceptances, RETAINED_PROOF_TABLES and valuation_estimates are
+// detached (user_id set null) by their foreign keys. CASCADED_ACCOUNT_TABLES leave with the auth user.
+// `privacy-erasure-tables.test.ts` compares these lists with the schema.
 export const ERASURE_TABLES: ReadonlyArray<readonly [table: string, column: string]> = [
   ["user_alerts", "user_id"],
   ["user_alert_matches", "user_id"],
@@ -382,9 +383,6 @@ export const ERASURE_TABLES: ReadonlyArray<readonly [table: string, column: stri
   ["onboarding_email_optouts", "user_id"],
   ["user_watched_zones", "user_id"],
   ["user_sale_change_events", "user_id"],
-  ["user_sale_unlocks", "user_id"],
-  // Achats à l'unité : après les déblocages, qui les référencent.
-  ["sale_unlock_purchases", "user_id"],
   ["user_sale_watch_snapshots", "user_id"],
   ["user_sale_analysis_items", "user_id"],
   ["user_sale_analysis_sets", "user_id"],
@@ -407,10 +405,28 @@ export const ERASURE_TABLES: ReadonlyArray<readonly [table: string, column: stri
   ["information_agent_messages", "user_id"],
   ["information_agent_missions", "user_id"],
   ["information_agent_case_subscribers", "user_id"],
-  ["stripe_checkout_access_grants", "user_id"],
-  ["stripe_payment_lifecycle", "user_id"],
   ["user_subscriptions", "user_id"],
   ["user_profiles", "user_id"],
+];
+
+/**
+ * Tables du compte que seule la cascade depuis `auth.users` supprime, dans la même transaction que le compte.
+ * Un achat payé redevient un crédit dès que son déblocage n'existe plus : le déblocage part donc avec le
+ * compte, jamais avant lui. Remises par l'export d'un compte.
+ */
+export const CASCADED_ACCOUNT_TABLES: ReadonlyArray<readonly [table: string, column: string]> = [
+  ["user_sale_unlocks", "user_id"],
+];
+
+/**
+ * Preuves d'achat du compte : l'effacement les garde, détachées (`user_id` vidé par leur clé à la suppression
+ * du compte), et `purge_expired_billing_proofs` les supprime 10 ans après le paiement. L'export d'un compte
+ * les remet avec les tables de `ERASURE_TABLES`.
+ */
+export const RETAINED_PROOF_TABLES: ReadonlyArray<readonly [table: string, column: string]> = [
+  ["sale_unlock_purchases", "user_id"],
+  ["stripe_checkout_access_grants", "user_id"],
+  ["stripe_payment_lifecycle", "user_id"],
 ];
 
 /**

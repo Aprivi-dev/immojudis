@@ -101,6 +101,11 @@ export type StripeSubscriptionView = {
 };
 
 const ACCESS_STRIPE_STATUSES = new Set(["trialing", "active", "past_due"]);
+/**
+ * Vivant chez Stripe sans ouvrir l'accès, et qui peut reprendre : un écart seulement quand ni l'abonnement
+ * ni son client n'ont de ligne (compte supprimé). `incomplete` n'y est pas : Stripe le clôt en 23 heures.
+ */
+const DORMANT_STRIPE_STATUSES = new Set(["unpaid", "paused"]);
 
 /**
  * L'abonnement ouvre-t-il l'accès, comme la base le lirait ? La décision part de l'état converti
@@ -300,7 +305,11 @@ export function compareStripeWithDatabase({
     if (subscription.collectionPaused && !stripeSubscriptionTerminated(subscription.stripeStatus)) {
       discrepancies.push(collectionPauseDiscrepancy(subscription, row));
     }
-    if (!ACCESS_STRIPE_STATUSES.has(subscription.stripeStatus)) continue;
+    const sameCustomer =
+      !row && subscription.customerId ? rowsByCustomer.get(subscription.customerId) : undefined;
+    const dormantWithoutAccount =
+      DORMANT_STRIPE_STATUSES.has(subscription.stripeStatus) && !row && !sameCustomer;
+    if (!ACCESS_STRIPE_STATUSES.has(subscription.stripeStatus) && !dormantWithoutAccount) continue;
     // Fermé par défaut (n° 47), comme `isAnalysisSubscriptionPrice` : sans Price configuré ou sans
     // Price sur l'abonnement, rien n'est reconnu et l'écart est signalé.
     const priceKnown =
@@ -317,9 +326,6 @@ export function compareStripeWithDatabase({
       });
     }
     if (!row) {
-      const sameCustomer = subscription.customerId
-        ? rowsByCustomer.get(subscription.customerId)
-        : undefined;
       discrepancies.push({
         kind: "stripe_access_without_row",
         stripeSubscriptionId: subscription.id,
@@ -391,7 +397,7 @@ export type PaymentLifecycleRow = {
 
 /**
  * États d'un paiement inversé qui interdisent de rouvrir l'accès. Règle reprise de
- * `public.apply_stripe_subscription_state` (migration `20261021100000_stripe_superseded_subscription.sql`) :
+ * `public.apply_stripe_subscription_state` (migration `20270103100000_billing_proofs_survive_account_erasure.sql`) :
  * un état d'abonnement qui ouvre l'accès est refusé (`payment_reversed`) quand un paiement du compte
  * est `refunded` ou `dispute_lost` avec `last_event_created >= coalesce(stripe_event_created, 0)`
  * de la ligne. Un test compare cette règle à la migration.
@@ -739,10 +745,13 @@ export type SaleUnlockPaidSession = { id: string; userId: string | null };
 /** Ligne de `sale_unlock_purchases` lue par le rapprochement. */
 export type SaleUnlockPurchaseRow = {
   id: string;
-  user_id: string;
+  /** Nul : compte supprimé, achat détaché. */
+  user_id: string | null;
   checkout_session_id: string | null;
   state: string;
   deducted_checkout_session_id: string | null;
+  /** Paiement confirmé après la suppression du compte : rien n'a été débloqué. */
+  paid_after_detachment: boolean;
   updated_at: string;
 };
 
@@ -780,7 +789,10 @@ export function compareSaleUnlockPurchases({
   now = new Date(),
 }: {
   paidSessions: SaleUnlockPaidSession[];
-  /** Achats des sessions de `paidSessions`, et achats déduits puis remboursés ou perdus. */
+  /**
+   * Achats des sessions de `paidSessions`, achats déduits puis remboursés ou perdus, et achats payés
+   * après la suppression du compte.
+   */
   purchases: SaleUnlockPurchaseRow[];
   now?: Date;
 }): BillingDiscrepancy[] {
@@ -802,6 +814,15 @@ export function compareSaleUnlockPurchases({
   }
   const reportedSince = deductionReversalReportedSince(now).getTime();
   for (const purchase of purchases) {
+    if (purchase.paid_after_detachment && purchase.state === "paid") {
+      discrepancies.push({
+        kind: "sale_unlock_paid_after_account_deletion",
+        stripeSubscriptionId: null,
+        stripeCheckoutSessionId: purchase.checkout_session_id,
+        userId: null,
+        detail: `Achat ${purchase.id} payé après la suppression du compte : rien n'a été débloqué, paiement à rembourser dans Stripe.`,
+      });
+    }
     if (!purchase.deducted_checkout_session_id) continue;
     if (!DEDUCTION_REVERSAL_STATES.has(purchase.state)) continue;
     // Un achat de session récente remonte aussi par sa session : même fenêtre de signalement.
@@ -879,11 +900,12 @@ async function readInChunks<Row>(
 }
 
 const SALE_UNLOCK_PURCHASE_COLUMNS =
-  "id,user_id,checkout_session_id,state,deducted_checkout_session_id,updated_at";
+  "id,user_id,checkout_session_id,state,deducted_checkout_session_id,paid_after_detachment,updated_at";
 
 /**
- * Achats des sessions payées, et achats déduits puis inversés depuis moins de 8 jours (client de
- * service). Un achat présent dans les deux lectures n'est gardé qu'une fois.
+ * Achats des sessions payées, achats déduits puis inversés depuis moins de 8 jours, et achats payés
+ * après la suppression du compte, sans limite de date (client de service). Un achat présent dans
+ * plusieurs lectures n'est gardé qu'une fois.
  */
 async function readSaleUnlockPurchases(
   sessionIds: string[],
@@ -907,7 +929,19 @@ async function readSaleUnlockPurchases(
       .gte("updated_at", deductionReversalReportedSince(now).toISOString()),
     "Reversed sale unlock purchases",
   );
-  return [...new Map([...bySession, ...reversed].map((row) => [row.id, row])).values()];
+  const paidAfterDeletion = rowsOrThrow<SaleUnlockPurchaseRow>(
+    await supabaseAdmin
+      .from("sale_unlock_purchases")
+      .select(SALE_UNLOCK_PURCHASE_COLUMNS)
+      .eq("paid_after_detachment", true)
+      .eq("state", "paid"),
+    "Sale unlock purchases of deleted accounts",
+  );
+  return [
+    ...new Map(
+      [...bySession, ...reversed, ...paidAfterDeletion].map((row) => [row.id, row]),
+    ).values(),
+  ];
 }
 
 async function reconcileSaleUnlockPurchases(): Promise<{

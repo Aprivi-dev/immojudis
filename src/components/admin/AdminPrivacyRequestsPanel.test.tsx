@@ -375,6 +375,7 @@ describe("AdminPrivacyRequestsPanel : garde avant effacement (M2)", () => {
     });
     const button = screen.getByRole("button", { name: "Exécuter l'effacement" });
     expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Les preuves d'achat .* détachées du compte\./)).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Je confirme l'effacement malgré ces éléments."));
     fireEvent.click(button);
     await waitFor(() => expect(mocks.erase).toHaveBeenCalledTimes(1));
@@ -397,6 +398,7 @@ describe("AdminPrivacyRequestsPanel : export d'un titulaire de compte (M3) et re
     fireEvent.click(
       await screen.findByRole("button", { name: "Télécharger les données du compte (JSON)" }),
     );
+    expect(screen.getByText(/les achats et paiements que l'effacement garde/)).toBeTruthy();
     await waitFor(() => expect(mocks.accountExport).toHaveBeenCalledTimes(1));
     expect(mocks.accountExport.mock.calls[0][0]).toBe(REQUEST_ID);
   });

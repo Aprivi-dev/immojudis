@@ -9,7 +9,8 @@ const querySchema = z.object({ requestId: z.string().guid() });
 
 /**
  * Copie des données d'un titulaire de compte pour sa demande d'accès ou de portabilité : les tables de
- * l'effacement (`ERASURE_TABLES`), le compte et ses demandes, sans secret ni identifiant interne.
+ * l'effacement, les achats et paiements qu'il garde, le compte et ses demandes, sans secret ni
+ * identifiant interne.
  */
 export const GET = adminRoute(
   {

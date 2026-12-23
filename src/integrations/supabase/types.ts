@@ -11429,12 +11429,13 @@ export type Database = {
           last_event_created: number | null;
           last_event_id: string | null;
           outcome: string | null;
+          paid_after_detachment: boolean;
           paid_at: string | null;
           payment_intent_id: string | null;
           sale_id: string | null;
           state: string;
           updated_at: string;
-          user_id: string;
+          user_id: string | null;
         };
         Insert: {
           amount_cents: number;
@@ -11449,12 +11450,13 @@ export type Database = {
           last_event_created?: number | null;
           last_event_id?: string | null;
           outcome?: string | null;
+          paid_after_detachment?: boolean;
           paid_at?: string | null;
           payment_intent_id?: string | null;
           sale_id?: string | null;
           state?: string;
           updated_at?: string;
-          user_id: string;
+          user_id?: string | null;
         };
         Update: {
           amount_cents?: number;
@@ -11469,12 +11471,13 @@ export type Database = {
           last_event_created?: number | null;
           last_event_id?: string | null;
           outcome?: string | null;
+          paid_after_detachment?: boolean;
           paid_at?: string | null;
           payment_intent_id?: string | null;
           sale_id?: string | null;
           state?: string;
           updated_at?: string;
-          user_id?: string;
+          user_id?: string | null;
         };
         Relationships: [
           {
@@ -12355,7 +12358,7 @@ export type Database = {
           paid_at: string;
           plan_code: string;
           stripe_customer_id: string | null;
-          user_id: string;
+          user_id: string | null;
         };
         Insert: {
           access_end: string;
@@ -12367,7 +12370,7 @@ export type Database = {
           paid_at: string;
           plan_code?: string;
           stripe_customer_id?: string | null;
-          user_id: string;
+          user_id?: string | null;
         };
         Update: {
           access_end?: string;
@@ -12379,7 +12382,7 @@ export type Database = {
           paid_at?: string;
           plan_code?: string;
           stripe_customer_id?: string | null;
-          user_id?: string;
+          user_id?: string | null;
         };
         Relationships: [];
       };
@@ -12394,7 +12397,7 @@ export type Database = {
           payment_intent_id: string;
           state: string;
           updated_at: string;
-          user_id: string;
+          user_id: string | null;
         };
         Insert: {
           checkout_session_id?: string | null;
@@ -12406,7 +12409,7 @@ export type Database = {
           payment_intent_id: string;
           state: string;
           updated_at?: string;
-          user_id: string;
+          user_id?: string | null;
         };
         Update: {
           checkout_session_id?: string | null;
@@ -12418,7 +12421,7 @@ export type Database = {
           payment_intent_id?: string;
           state?: string;
           updated_at?: string;
-          user_id?: string;
+          user_id?: string | null;
         };
         Relationships: [];
       };
@@ -17212,6 +17215,7 @@ export type Database = {
         Args: { p_limit?: number; p_now?: string };
         Returns: Json;
       };
+      purge_expired_billing_proofs: { Args: { p_now?: string }; Returns: Json };
       purge_followed_sale_dossiers: { Args: { p_now?: string }; Returns: Json };
       purge_information_agent_autopilot: {
         Args: { p_now?: string };
