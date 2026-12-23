@@ -19,6 +19,7 @@ from src.commune_insee import (
 from src.config import load_settings
 from src.department_bounds import coordinates_in_department
 from src.geocode_query import (
+    address_postal_codes,
     build_geocode_query,
     clean_address_for_geocoding,
     geocode_postcode,
@@ -38,6 +39,7 @@ from src.municipality_location import (
 )
 from src.normalize import clean_text, extract_department
 from src.position_quality import (
+    GEO_PRECISION_BY_TYPE,
     GEOCODE_COMMUNE_MISMATCH,
     GEOCODE_OUTSIDE_DEPARTMENT,
     IMPLAUSIBLE_COORDINATES,
@@ -79,12 +81,6 @@ DELEGATED_COMMUNE_ALIASES = {
 }
 # Paris, Lyon et Marseille : la BAN renvoie la ville puis ses arrondissements (limit=3 suffit à les atteindre).
 ARRONDISSEMENT_SEARCH_LIMIT = 3
-GEO_PRECISION_BY_TYPE = {
-    "housenumber": "address",
-    "street": "street",
-    "locality": "street",
-    "municipality": "municipality",
-}
 
 
 @dataclass(frozen=True)
@@ -103,7 +99,10 @@ class GeocodeResult:
 
 
 def restore_accepted_geocode(sale: AuctionSale) -> bool:
-    """Copy an accepted BAN result stored in ``raw_payload['geocode']`` into the empty coordinates.
+    """Copy an accepted BAN result stored in ``raw_payload['geocode']`` into the coordinates.
+
+    Empty coordinates take any accepted result; an existing point only gives way to one that prevails over it
+    (``_ban_evidence_prevails_over_point``): re-reading a page brings back the raw point of the source.
 
     A commune-level result (``type`` municipality) used to stay in the evidence while
     ``latitude``/``longitude`` were empty. The point keeps its precision in ``geo_precision``
@@ -112,25 +111,72 @@ def restore_accepted_geocode(sale: AuctionSale) -> bool:
     A result that no longer holds for the department or commune of the sale is never copied; refusing it (flag,
     ``accepted`` false) is the job of ``reject_incoherent_stored_geocode``, which the callers run first.
     """
-    if sale.latitude is not None and sale.longitude is not None:
-        return False
     evidence = _accepted_ban_evidence(sale)
     point = _stored_point(evidence) if evidence is not None else None
     if evidence is None or point is None or stored_geocode_rejection_reason(sale, evidence) is not None:
         return False
-    if GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or "")) != "municipality" and sale.raw_payload.get(
-        "invalid_address_evidence"
-    ):
+    has_point = sale.latitude is not None and sale.longitude is not None
+    if has_point and not _ban_evidence_prevails_over_point(sale, evidence):
+        return False
+    precision = GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or ""))
+    if precision != "municipality" and sale.raw_payload.get("invalid_address_evidence"):
         # Les coordonnées d'une adresse écartée (prix, bloc de cabinet) ont été retirées exprès.
         return False
     if _municipality_result_has_richer_query(sale, evidence):
         # Un centre de commune trouvé avec une requête sans la rue ne vaut plus : le géocodage est à refaire.
         return False
     sale.latitude, sale.longitude = point
-    precision = GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or ""))
     if precision:
         sale.raw_payload["geo_precision"] = precision
     return True
+
+
+def _ban_evidence_prevails_over_point(sale: AuctionSale, evidence: dict) -> bool:
+    """Le résultat BAN stocké vaut mieux que le point actuel de la vente, qui n'est pas le sien.
+
+    Comme pour un géocodage neuf, la BAN prime sur le point brut de la source et sur un centre de commune. Le résultat
+    doit être un numéro ou une rue, trouvé avec l'adresse actuelle de la vente et dans la même voie. Un point qui porte
+    une autre précision (parcelle, adresse, rue) vient d'une autre preuve : il reste.
+    """
+    if coordinates_are_verified(sale):
+        return False
+    if sale.raw_payload.get("geo_precision") and not is_municipality_point(sale):
+        return False
+    return (
+        evidence.get("type") in ADDRESS_RESULT_TYPES
+        and evidence.get("query") == _build_query(sale)
+        and _stored_street_matches(sale, evidence)
+    )
+
+
+def drop_precision_of_another_point(sale: AuctionSale) -> None:
+    """Retire ``geo_precision`` quand elle vient du résultat BAN stocké et que le point de la vente n'est pas le sien.
+
+    La fusion de deux sources peut garder le point de l'une et la preuve BAN de l'autre. Une précision que cette preuve
+    ne donne pas (parcelle) reste, comme celle d'un point de la source promu, qui a sa propre preuve.
+    """
+    evidence = _accepted_ban_evidence(sale)
+    if evidence is None or _stored_point(evidence) is None or sale.latitude is None or sale.longitude is None:
+        return
+    if _is_evidence_point(sale, evidence):
+        return
+    if sale.raw_payload.get("geo_precision") == GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or "")):
+        sale.raw_payload.pop("geo_precision", None)
+
+
+def _stored_street_matches(sale: AuctionSale, evidence: dict) -> bool:
+    """Le nom de voie de la preuve stockée est celui de l'adresse ; faux quand rien ne permet de le contrôler.
+
+    La preuve ne garde pas le nom de voie seul : il se lit dans son libellé (« 12 Rue Foch 33000 Bordeaux »), avant le
+    code postal. Plus strict que ``_result_street_matches``, qui accepte un résultat neuf sans voie à comparer : ici un
+    point existe déjà, il reste dans le doute.
+    """
+    label = str(evidence.get("label") or "")
+    wanted = _address_street_tokens(sale)
+    found = street_name_tokens(label, require_street_type=False) if address_postal_codes(label) else None
+    if wanted is None or found is None:
+        return False
+    return street_names_match(wanted, found, float(evidence.get("score") or 0))
 
 
 def reject_incoherent_stored_geocode(sale: AuctionSale) -> bool:
@@ -364,14 +410,7 @@ def _restore_precision_from_evidence(sale: AuctionSale) -> None:
     if evidence.get("provider") not in {"ban_geoplateforme", MUNICIPALITY_PROVIDER}:
         return
     precision = GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or ""))
-    try:
-        same_point = (
-            abs(float(sale.latitude) - float(evidence["latitude"])) <= 0.000001
-            and abs(float(sale.longitude) - float(evidence["longitude"])) <= 0.000001
-        )
-    except (KeyError, TypeError, ValueError):
-        return
-    if precision and same_point:
+    if precision and _is_evidence_point(sale, evidence):
         payload["geo_precision"] = precision
 
 
@@ -433,9 +472,12 @@ def _result_street_matches(sale: AuctionSale, result: GeocodeResult) -> bool:
     """Le nom de voie trouvé est celui de l'adresse (vrai quand l'un des deux est introuvable ou sans voie)."""
     if result.result_type not in ADDRESS_RESULT_TYPES:
         return True
-    wanted = street_name_tokens(clean_address_for_geocoding(sale.address), require_street_type=True)
     found = street_name_tokens(result.street, require_street_type=False)
-    return street_names_match(wanted, found, result.score)
+    return street_names_match(_address_street_tokens(sale), found, result.score)
+
+
+def _address_street_tokens(sale: AuctionSale) -> frozenset[str] | None:
+    return street_name_tokens(clean_address_for_geocoding(sale.address), require_street_type=True)
 
 
 def _geocode_commune_fallback(sale: AuctionSale, *, api_url: str, min_score: float) -> GeocodeResult | None:
@@ -510,15 +552,18 @@ def coordinates_are_verified(sale: AuctionSale) -> bool:
         return False
     if evidence.get("provider") not in {"ban_geoplateforme", CADASTRE_PROVIDER} or evidence.get("accepted") is not True:
         return False
+    return _is_evidence_point(sale, evidence)
+
+
+def _is_evidence_point(sale: AuctionSale, evidence: dict) -> bool:
+    """Le point de la vente (présent) est celui de la preuve ; faux si la preuve n'a pas de point lisible."""
     try:
-        evidence_latitude = float(evidence["latitude"])
-        evidence_longitude = float(evidence["longitude"])
+        return (
+            abs(float(sale.latitude) - float(evidence["latitude"])) <= 0.000001
+            and abs(float(sale.longitude) - float(evidence["longitude"])) <= 0.000001
+        )
     except (KeyError, TypeError, ValueError):
         return False
-    return (
-        abs(float(sale.latitude) - evidence_latitude) <= 0.000001
-        and abs(float(sale.longitude) - evidence_longitude) <= 0.000001
-    )
 
 
 def geocode_address(
@@ -712,7 +757,7 @@ def _municipality_result_has_richer_query(sale: AuctionSale, evidence: object) -
         return False
     if GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or "")) != "municipality":
         return False
-    if not has_street_or_place(sale.address):
+    if not has_street_or_place(sale.address, commune=sale.city or sale.postal_code):
         return False
     query = _build_query(sale)
     return bool(query) and evidence.get("query") != query

@@ -25,7 +25,7 @@ import { hearingDayOf } from "@/lib/surenchere-window";
 const LEGIFRANCE = "https://www.legifrance.gouv.fr";
 const CPCE = "LEGITEXT000025024948";
 
-export const RELEASE_CALENDAR_SOURCES = {
+const RELEASE_CALENDAR_SOURCES = {
   surenchere: {
     label: SURENCHERE_DEADLINE_TEXTS.step.reference,
     url: `${LEGIFRANCE}/codes/section_lc/${CPCE}/LEGISCTA000025939111/`,
@@ -68,12 +68,11 @@ export const RELEASE_CALENDAR_SOURCES = {
   },
 } as const;
 
-export type ReleaseSource =
-  (typeof RELEASE_CALENDAR_SOURCES)[keyof typeof RELEASE_CALENDAR_SOURCES];
+type ReleaseSource = (typeof RELEASE_CALENDAR_SOURCES)[keyof typeof RELEASE_CALENDAR_SOURCES];
 
 /** Délais légaux, d'après notre lecture des textes (non relus sur Légifrance, voir l'en-tête). */
-export const QUIT_NOTICE_MONTHS = 2; // L. 412-1 : deux mois après le commandement de quitter les lieux
-export const PREFECT_SILENCE_MONTHS = 2; // silence du préfet sur le concours de la force publique
+const QUIT_NOTICE_MONTHS = 2; // L. 412-1 : deux mois après le commandement de quitter les lieux
+const PREFECT_SILENCE_MONTHS = 2; // silence du préfet sur le concours de la force publique
 /** Trêve hivernale (L. 412-6) : du 1er novembre au 31 mars. */
 const TRUCE_FIRST_MONTH = 11;
 const TRUCE_LAST_MONTH = 3;
@@ -88,7 +87,7 @@ export type ReleaseSituation =
   /** Occupé sans droit ni titre. */
   | "squatted";
 
-export type ReleaseStep = {
+type ReleaseStep = {
   title: string;
   detail: string;
   /** Date (AAAA-MM-JJ), quand elle se calcule, et ce qu'elle est : « Le », « Au plus tard le »… */
@@ -144,7 +143,7 @@ function addMonths(date: Ymd, months: number): Ymd {
 }
 
 /** Une expulsion ne s'exécute pas du 1er novembre au 31 mars : elle est repoussée au 1er avril. */
-export function afterWinterTruce(date: Ymd): Ymd {
+function afterWinterTruce(date: Ymd): Ymd {
   if (date.m >= TRUCE_FIRST_MONTH) return { y: date.y + 1, m: TRUCE_LAST_MONTH + 1, d: 1 };
   if (date.m <= TRUCE_LAST_MONTH) return { y: date.y, m: TRUCE_LAST_MONTH + 1, d: 1 };
   return date;

@@ -6,6 +6,7 @@ import pytest
 
 from src.geocode_query import (
     address_postal_codes,
+    address_type,
     build_geocode_query,
     clean_address_for_geocoding,
     geocode_postcode,
@@ -150,3 +151,45 @@ def test_the_same_postal_code_written_twice_is_not_a_second_code() -> None:
 )
 def test_street_or_place(address: str | None, expected: bool) -> None:
     assert has_street_or_place(address) is expected
+
+
+@pytest.mark.parametrize(
+    ("address", "kind"),
+    [
+        ("12 rue Foch, 75008 Paris", "housenumber"),
+        ("Résidence Les Pins, 12 rue Truc", "housenumber"),
+        ("12 Grande Rue", "housenumber"),
+        # Un morceau réduit au numéro s'applique à la voie qui le suit.
+        ("12, rue Foch, 06130 Grasse", "housenumber"),
+        ("12 bis, avenue Foch", "housenumber"),
+        ("N°12, rue Foch", "housenumber"),
+        ("12 - rue Foch", "housenumber"),
+        ("12 - 14 rue Foch", "housenumber"),
+        ("12, 14, rue Foch", "housenumber"),
+        ("8, Grande Rue", "housenumber"),
+        ("45, La Canebière", "housenumber"),
+        ("45, La Canebière, 13001 Marseille", "housenumber"),
+        ("06130, rue Foch", "street"),
+        ("rue Foch, 12, Grasse", "street"),
+        ("12, 06130 Grasse", None),
+        ("45, La Canebière, 83000 Toulon", None),
+        # Une référence du cadastre n'est pas une route.
+        ("12, RN 7, 06130 Grasse", "housenumber"),
+        ("Section RD 12, 06130 Grasse", None),
+        ("RD 12, section AB, 06130 Grasse", None),
+        ("cadastrée RN n° 7", None),
+        ("3 rue Foch, parcelle RD 12", "housenumber"),
+        ("rue Foch 75008 Paris", "street"),
+        ("RN 7", "street"),
+        ("Lieu-dit Le Moulin 06130 Grasse", "locality"),
+        ("06130 Grasse", None),
+        (None, None),
+    ],
+)
+def test_address_type_uses_the_ban_vocabulary(address: str | None, kind: str | None) -> None:
+    assert address_type(address) == kind
+
+
+@pytest.mark.parametrize(("commune", "kind"), [("Marseille", "street"), ("13001", "street"), ("Toulon", None), (None, "street")])
+def test_la_canebiere_is_a_street_only_in_marseille(commune: str | None, kind: str | None) -> None:
+    assert address_type("La Canebière", commune=commune) == kind

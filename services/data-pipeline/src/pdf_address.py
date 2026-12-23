@@ -76,7 +76,9 @@ def apply_pdf_address(sale: Any, pdf_texts: list[dict[str, object]] | list[str])
         return
     raw_payload[PDF_ADDRESS_CANDIDATES_KEY] = candidates[:10]
     chosen = _consistent_candidate(candidates)
-    if chosen is None or "multi_lot_sale" in (sale.quality_flags or []) or has_street_or_place(sale.address):
+    if chosen is None or "multi_lot_sale" in (sale.quality_flags or []):
+        return
+    if has_street_or_place(sale.address, commune=sale.city or sale.postal_code):
         return
     city = clean_text(sale.city) or str(chosen["city"])
     postal_code = clean_text(sale.postal_code) or str(chosen["postal_code"])
@@ -108,7 +110,7 @@ def _candidate_after(text: str, start: int) -> dict[str, object] | None:
     street = clean_text(window[:match.start()].strip(" ,;-–")) or ""
     if not street or len(street) > _MAX_STREET_CHARS or _FORBIDDEN.search(street):
         return None
-    if not has_street_or_place(street):
+    if not has_street_or_place(street, commune=match.group(1)):
         return None
     return {
         "street": street,

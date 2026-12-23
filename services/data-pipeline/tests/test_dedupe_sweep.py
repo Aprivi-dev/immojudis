@@ -7,7 +7,10 @@ plus de 5 annonces ; un groupe de plus de 5 lignes n'est jamais fusionné automa
 from contextlib import nullcontext
 from types import SimpleNamespace
 
-from src import merge_guards
+import pytest
+
+from src import catalogue_lock, merge_guards
+from src.catalogue_lock import CatalogueLockHandle, CatalogueLockLost
 from src.dedupe import SWEEP_STRICT_EXCLUDED_SOURCES, SWEEP_STRICT_MAX_GROUP, merge_duplicate_sales
 from src.normalize import normalize_sale
 from src.storage import supabase_client
@@ -96,10 +99,9 @@ def _direct_writes(monkeypatch, on_upsert, deleted=None) -> None:
     )
 
 
-def _run_sweep(monkeypatch, sales):
+def _prepare_sweep(monkeypatch, sales, on_upsert) -> None:
     monkeypatch.setattr(merge_guards, "merge_trigger_deployed", lambda db_url: True)
     rows = _rows(sales)
-    captured: dict[str, object] = {}
     monkeypatch.setattr(
         supabase_client,
         "load_settings",
@@ -111,9 +113,14 @@ def _run_sweep(monkeypatch, sales):
     )
     monkeypatch.setattr(supabase_client.httpx, "get", lambda *args, **kwargs: _Response(rows))
     monkeypatch.setattr(supabase_client, "_fetch_reviewed_alias_registry", lambda url, key: _EmptyRegistry())
-    _direct_writes(monkeypatch, lambda payload: captured.setdefault("payload", payload))
+    _direct_writes(monkeypatch, on_upsert)
     monkeypatch.setattr(supabase_client, "_sync_normalized_sale_tables", lambda *args, **kwargs: None)
     monkeypatch.setattr(supabase_client, "_upsert_asset_tables", lambda *args, **kwargs: None)
+
+
+def _run_sweep(monkeypatch, sales):
+    captured: dict[str, object] = {}
+    _prepare_sweep(monkeypatch, sales, lambda payload: captured.setdefault("payload", payload))
     return supabase_client.reconcile_duplicate_sales_in_supabase(limit=20), captured
 
 
@@ -622,3 +629,65 @@ def test_the_kept_sale_takes_the_partial_rights_said_by_the_absorbed_one() -> No
     plan = build_plan([silent, speaking], _EmptyRegistry(), max_merges=None)
 
     assert [sale.raw_payload["property_rights"]["kinds"] for sale in plan.impacted_sales] == [["undivided_share"]]
+
+
+class _Cursor:
+    """La base au moment de la suppression : une fiche secondaire supprimable, et le journal des requêtes."""
+
+    def __init__(self, on_select):
+        self.statements: list[str] = []
+        self._on_select = on_select
+        self._urls: list[str] = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+    def execute(self, statement, params=None):
+        self.statements.append(" ".join(statement.split()))
+        if "for update" in statement:
+            self._urls = list(params[0])
+            self._on_select()
+        return self
+
+    def fetchall(self):
+        return [(f"id-{index}", url) for index, url in enumerate(self._urls)]
+
+
+@pytest.mark.parametrize("lost_during", ["plan", "delete", None])
+def test_nothing_is_deleted_once_the_lock_is_lost(monkeypatch, lost_during) -> None:
+    lock = CatalogueLockHandle("test")
+    monkeypatch.setattr(catalogue_lock, "_HELD", {lock})
+    delete_rows = supabase_client._delete_secondary_sale_rows_with_postgres
+    cursor = _Cursor(lambda: lock.mark_lost() if lost_during == "delete" else None)
+    written: list[object] = []
+    plan = supabase_client.plan_duplicate_reconciliation
+
+    def slow_plan(**kwargs):
+        result = plan(**kwargs)
+        if lost_during == "plan":
+            lock.mark_lost()
+        return result
+
+    def run():
+        monkeypatch.setattr(supabase_client, "plan_duplicate_reconciliation", slow_plan)
+        monkeypatch.setattr(supabase_client, "load_reviewed_aliases", lambda _cursor: _EmptyRegistry())
+        return supabase_client.reconcile_duplicate_sales_in_supabase(limit=20)
+
+    _, by_key = _pairs()
+    _prepare_sweep(monkeypatch, by_key, written.append)
+    monkeypatch.setattr(supabase_client, "_delete_secondary_sale_rows_with_postgres", delete_rows)
+    connection = SimpleNamespace(cursor=lambda: cursor, execute=lambda *args, **kwargs: None)
+    monkeypatch.setattr(supabase_client, "_postgres_connect", lambda *_args, **_kwargs: nullcontext(connection))
+
+    if lost_during is None:
+        assert run() == 1
+        assert any(statement.startswith("delete from public.auction_sales") for statement in cursor.statements)
+        return
+    with pytest.raises(CatalogueLockLost) as stopped:
+        run()
+    assert not any(statement.startswith("delete") for statement in cursor.statements)
+    assert len(written) == (1 if lost_during == "delete" else 0)
+    assert getattr(stopped.value, "updated_rows", 0) == len(written)

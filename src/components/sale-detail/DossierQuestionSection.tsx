@@ -16,7 +16,7 @@ import styles from "./DossierInsights.module.css";
 import { ClosedForSale } from "./UnlockCallToAction";
 
 /** Questions qu'un acheteur pose le plus souvent : un clic remplit la zone, rien n'est envoyé. */
-export const DOSSIER_QUESTION_EXAMPLES = [
+const DOSSIER_QUESTION_EXAMPLES = [
   "Le bien est-il occupé, et par qui ?",
   "Quelle surface les pièces indiquent-elles ?",
   "Y a-t-il des charges de copropriété impayées ?",

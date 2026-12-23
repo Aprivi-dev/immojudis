@@ -275,7 +275,8 @@ describe("DeferredGoogleAnalytics : pages exclues de la mesure", () => {
     expect(await screen.findByTestId("cookie-consent-banner")).toBeTruthy();
     const bannerHeight = () =>
       document.documentElement.style.getPropertyValue("--cookie-banner-height");
-    expect(bannerHeight()).not.toBe("");
+    // La hauteur est publiée par un effet, juste après l'affichage du bandeau.
+    await waitFor(() => expect(bannerHeight()).not.toBe(""));
 
     mocks.pathname = "/compte";
     view.rerender(<DeferredGoogleAnalytics />);

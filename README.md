@@ -159,7 +159,6 @@ immojudis/
 │  └─ types/                  # Types partagés
 ├─ services/data-pipeline/    # Pipeline Python (scraping → Supabase) — voir son README
 ├─ supabase/migrations/       # Migrations SQL versionnées
-├─ sql/                       # Script d'amorçage historique (vercel_app_setup.sql), OBSOLÈTE : ne plus l'exécuter
 ├─ docs/                      # Documentation (index : docs/README.md) : déploiement, ops, runbooks, référence
 ├─ scripts/                   # Outils de dev, de CI et d'exploitation (dev-ready, contrôles de migrations, test de fumée)
 └─ .github/workflows/         # CI (ci.yml) et workflows d'exploitation, de collecte et de migrations
@@ -172,8 +171,8 @@ puis `public.v_auction_sales_app` pour les comptes connectés. Les détails
 d'annonce, documents, risques, cartes et tables `user_favorites` / `user_alerts`
 sont protégés par RLS. **La seule source de vérité du schéma est
 [`supabase/migrations/`](supabase/migrations/)** (plus de quatre cents migrations, rejouables depuis zéro).
-[`sql/vercel_app_setup.sql`](sql/vercel_app_setup.sql) est obsolète et ne doit plus être exécuté : il ne
-reflète plus la base. Les règles d'écriture d'une migration sont dans [`supabase/README.md`](supabase/README.md).
+Pour lire les schémas de l'application sans rejouer les migrations : l'artefact `database-schema` d'un run de la CI
+sur `main` (structure seule, hors `auth`, `storage` et `cron`, gardé 90 jours). Les règles d'écriture d'une migration sont dans [`supabase/README.md`](supabase/README.md).
 Les droits admin reposent sur `auth.users.raw_app_meta_data.role = admin`.
 
 ### Base de données locale

@@ -124,6 +124,8 @@ jobs:
 
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Enforce Encheres Publiques refresh gate
         if: inputs.source == 'encheres_publiques' || (inputs.refresh_unknown_only && inputs.source == 'all')
@@ -175,6 +177,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # Read only: the commune centres that the check of the source coordinates needs.
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           REQUESTED_SOURCE: ${{ inputs.source }}
           REQUESTED_LIMIT: ${{ inputs.limit }}
         run: |

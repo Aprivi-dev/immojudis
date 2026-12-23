@@ -26,7 +26,7 @@ import re
 from src.french_dates import MONTH_PATTERN
 from src.models import AuctionSale
 from src.normalize import clean_text
-from src.position_quality import street_name_tokens
+from src.position_quality import clarify_street_names, has_street_number, is_street_number, segment_street_tokens
 from src.reference_data.names import has_cedex
 
 _POSTAL_CODE = re.compile(r"(?<!\d)\d{5}(?!\d)")
@@ -143,15 +143,29 @@ def _drop_second_postal_code(text: str) -> str:
     return text
 
 
-def has_street_or_place(address: str | None) -> bool:
-    """L'adresse nomme une voie (« 12 rue Foch ») ou un lieu-dit ; une ville seule n'est pas une adresse."""
-    cleaned = clean_address_for_geocoding(address)
-    if not cleaned:
-        return False
-    for segment in _SEGMENT_SEPARATOR.split(cleaned)[::2]:
-        if street_name_tokens(segment, require_street_type=True) is not None or _PLACE_SEGMENT.match(segment):
-            return True
-    return False
+def address_type(address: str | None, *, commune: str | None = None) -> str | None:
+    """Ce que l'adresse désigne au plus précis, dans les types de la BAN.
+
+    ``housenumber`` (« 12 rue Foch »), ``street`` (« rue Foch »), ``locality`` (lieu-dit), ou ``None`` : une ville
+    seule n'est pas une adresse. ``commune`` : nom ou code postal connus en dehors de l'adresse.
+    """
+    found: set[str] = set()
+    number_before = False  # « 12, rue Foch » : le numéro seul s'applique au morceau suivant
+    for segment in _SEGMENT_SEPARATOR.split(clarify_street_names(clean_address_for_geocoding(address), commune))[::2]:
+        if is_street_number(segment):
+            number_before = True
+            continue
+        if segment_street_tokens(segment, require_street_type=True) is not None:
+            found.add("housenumber" if number_before or has_street_number(segment) else "street")
+        elif _PLACE_SEGMENT.match(segment):
+            found.add("locality")
+        number_before = False
+    return next((kind for kind in ("housenumber", "street", "locality") if kind in found), None)
+
+
+def has_street_or_place(address: str | None, *, commune: str | None = None) -> bool:
+    """L'adresse nomme une voie (« 12 rue Foch ») ou un lieu-dit."""
+    return address_type(address, commune=commune) is not None
 
 
 def build_geocode_query(sale: AuctionSale) -> str | None:

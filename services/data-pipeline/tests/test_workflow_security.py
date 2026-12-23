@@ -124,6 +124,15 @@ def test_every_workflow_declares_read_only_contents_at_workflow_level(path: Path
 
 
 @pytest.mark.parametrize("path", _workflows(), ids=lambda path: path.name)
+def test_no_checkout_leaves_its_token_on_disk(path: Path) -> None:
+    # No workflow relies on the token a checkout leaves behind (advance-production-branch.mjs brings its own), so a
+    # later step (an install script, a test) must not find it.
+    steps = [step for job in parse_jobs(path.read_text(encoding="utf-8")) for step in job.steps]
+    checkouts = [step for step in steps if step.uses.startswith("actions/checkout@")]
+    assert [step.text for step in checkouts if "          persist-credentials: false" not in step.text] == []
+
+
+@pytest.mark.parametrize("path", _workflows(), ids=lambda path: path.name)
 def test_default_working_directory_is_not_used_before_the_checkout(path: Path) -> None:
     # The runner cannot start a step in a directory that the checkout has not created yet.
     offenders = []
@@ -359,15 +368,15 @@ def _assert_main_only_without_persisted_credentials(text: str) -> None:
     )
 
 
-def test_dedupe_sweep_is_manual_serialised_with_the_pipeline_and_gives_secrets_to_one_step() -> None:
+def test_dedupe_sweep_is_manual_serialised_by_the_catalogue_lock_and_gives_secrets_to_one_step() -> None:
     text = (WORKFLOWS / "dedupe-sweep.yml").read_text(encoding="utf-8")
     jobs = parse_jobs(text)
 
     assert [job.name for job in jobs] == ["sweep"]
     assert re.search(r"^    environment: Production$", text, re.M)
     assert "workflow_dispatch" in text and "pull_request" not in text and "schedule" not in text
-    # Même groupe que la collecte : le balayage supprime des fiches et ne doit pas la chevaucher.
-    assert re.search(r"^  group: immojudis-data-pipeline$", text, re.M)
+    # Pas le groupe de la collecte : ils s'annuleraient. Le verrou du catalogue (src/dedupe_apply.py) les sérialise.
+    assert re.search(r"^  group: immojudis-dedupe-sweep$", text, re.M)
     assert re.search(r"^  cancel-in-progress: false$", text, re.M)
     assert [job.name for job in jobs if SECRET.search(job.env)] == []
     assert [step.name for step in jobs[0].steps if SECRET.search(step.env)] == [
@@ -423,8 +432,9 @@ def test_probable_duplicate_flags_is_manual_serialised_and_dry_by_default() -> N
     assert [job.name for job in jobs] == ["flag"]
     assert re.search(r"^    environment: Production$", text, re.M)
     assert "workflow_dispatch" in text and "pull_request" not in text and "schedule" not in text
-    # Même groupe que la collecte : les deux réécrivent les mêmes lignes.
-    assert re.search(r"^  group: immojudis-data-pipeline$", text, re.M)
+    # Pas le groupe de la collecte : le verrou du catalogue (src/probable_duplicates.py) les sérialise.
+    assert re.search(r"^  group: immojudis-probable-duplicate-flags$", text, re.M)
+    assert "SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}" in text
     assert re.search(r"^  cancel-in-progress: false$", text, re.M)
     # Essai à blanc par défaut : la case « write » est décochée tant qu'on ne la coche pas.
     assert re.search(r"^      write:\n(?:        .*\n)*?        default: false$", text, re.M)

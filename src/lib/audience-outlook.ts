@@ -20,9 +20,9 @@ import type { SaleLegalFramework } from "@/lib/types";
 const LEGIFRANCE = "https://www.legifrance.gouv.fr/codes/section_lc";
 const CPCE = `${LEGIFRANCE}/LEGITEXT000025024948`;
 
-export type OutlookSource = { label: string; url: string };
+type OutlookSource = { label: string; url: string };
 
-export const OUTLOOK_SOURCES = {
+const OUTLOOK_SOURCES = {
   report: {
     label: "Code des procédures civiles d’exécution, art. R. 322-27 à R. 322-29",
     url: `${CPCE}/LEGISCTA000025939113/`,
@@ -53,7 +53,7 @@ export const OUTLOOK_SOURCES = {
   },
 } as const satisfies Record<string, OutlookSource>;
 
-export type OutlookSignalKind =
+type OutlookSignalKind =
   | "cancelled"
   | "postponed"
   | "date_moved"
@@ -81,7 +81,7 @@ export type ObservedFees = {
   scope: "tribunal" | "national";
 };
 
-export type OutlookFees = {
+type OutlookFees = {
   /** Montant publié pour cette vente, en euros. */
   published: number | null;
   /** Ce que l'annonce écrit quand elle ne chiffre pas encore les frais. */
@@ -105,9 +105,9 @@ export type AudienceOutlookResponse =
     };
 
 /** En dessous, une fourchette ne dit rien : elle n'est pas donnée. */
-export const OBSERVED_FEES_MIN_SAMPLE = 10;
+const OBSERVED_FEES_MIN_SAMPLE = 10;
 /** Une fourchette par tribunal demande au moins ce nombre de ventes de ce tribunal. */
-export const OBSERVED_FEES_MIN_TRIBUNAL_SAMPLE = 5;
+const OBSERVED_FEES_MIN_TRIBUNAL_SAMPLE = 5;
 /** Bornes de vraisemblance d'un montant de frais préalables (les mêmes que la lecture de l'annonce). */
 const FEES_MIN_EUR = 300;
 const FEES_MAX_EUR = 60_000;

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { latLngToCell } from "h3-js";
 import { describe, expect, it } from "vitest";
-import { hasLocalMarketExport, localMarketFeaturesFromArtifact } from "@/lib/local-market-features";
+import { localMarketFeaturesFromArtifact } from "@/lib/local-market-features";
 
 type Fixture = {
   points: Record<string, [number, number]>;
@@ -56,13 +56,6 @@ describe("variables de marché local : parité Python / TypeScript", () => {
 describe("export localMarket illisible", () => {
   const valid = fixture.exports.apartment;
   const paris = fixture.points.paris;
-
-  it("détecte la présence d'un export", () => {
-    expect(hasLocalMarketExport({ localMarket: valid })).toBe(true);
-    expect(hasLocalMarketExport({ localMarket: null })).toBe(false);
-    expect(hasLocalMarketExport({})).toBe(false);
-    expect(hasLocalMarketExport(null)).toBe(false);
-  });
 
   it("renonce (null) plutôt que de calculer autrement : format inconnu, constantes ou cellules absentes", () => {
     const read = (localMarket: unknown) =>

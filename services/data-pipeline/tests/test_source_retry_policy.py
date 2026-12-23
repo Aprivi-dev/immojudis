@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
 import httpx
@@ -64,3 +64,14 @@ def test_persistent_access_refusals_open_circuit():
     with pytest.raises(RuntimeError, match='suspended'):
         client._request('GET', 'https://example.test/third')
     assert client._client.request.call_count == 2
+
+
+def test_an_elapsed_retry_after_no_longer_blocks_the_client():
+    client = client_with([])
+    client._retry_not_before = (datetime.now(UTC) + timedelta(minutes=5)).isoformat()
+    with pytest.raises(RuntimeError, match='deferred'):
+        client._ensure_retry_after_elapsed()
+
+    client._retry_not_before = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+    client._ensure_retry_after_elapsed()
+    assert client._retry_not_before is None

@@ -9,24 +9,24 @@
  */
 
 /** Longueur d'une question : assez pour une phrase précise, trop court pour y glisser un texte entier. */
-export const DOSSIER_QUESTION_MIN_CHARS = 8;
+const DOSSIER_QUESTION_MIN_CHARS = 8;
 export const DOSSIER_QUESTION_MAX_CHARS = 400;
 
 /**
  * Taille du texte des pièces envoyé avec une question (caractères). Un dossier médian tient en entier ;
  * au-delà, les pages les plus proches de la question sont retenues (`selectDossierPages`).
  */
-export const DOSSIER_CONTEXT_MAX_CHARS = 150_000;
+const DOSSIER_CONTEXT_MAX_CHARS = 150_000;
 /** Une page plus longue (tableau numérisé, annexe) est coupée : elle ne chasse pas les autres. */
-export const DOSSIER_PAGE_MAX_CHARS = 6_000;
+const DOSSIER_PAGE_MAX_CHARS = 6_000;
 /** En dessous, une page numérisée n'est que du bruit (même seuil que la lecture des pièces). */
-export const DOSSIER_PAGE_MIN_CHARS = 40;
+const DOSSIER_PAGE_MIN_CHARS = 40;
 export const DOSSIER_ANSWER_MAX_CHARS = 1_200;
 export const DOSSIER_QUOTE_MIN_CHARS = 15;
 export const DOSSIER_QUOTE_MAX_CHARS = 400;
 export const DOSSIER_MAX_CITATIONS = 4;
 
-export type DossierPage = { page: number; text: string };
+type DossierPage = { page: number; text: string };
 
 export type DossierDocument = {
   /** Rang de la pièce dans le dossier, à partir de 1 : « D1 », « D2 »… dans la demande au modèle. */

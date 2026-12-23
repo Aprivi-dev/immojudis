@@ -1,4 +1,5 @@
-import { clamp } from "@/lib/guards";
+import { clamp } from "./guards.ts";
+
 type LightGbmTreeNode = {
   split_feature?: number;
   threshold?: number | string;
@@ -67,8 +68,46 @@ export function predictLightGbmQuantiles(
   };
 }
 
+/**
+ * Vrai si chaque nœud de chaque arbre est lisible par `predictLightGbmQuantiles`. Une prédiction ne suit qu'un
+ * chemin par arbre : seul ce parcours complet dit qu'aucun bien ne tombera sur une branche illisible.
+ */
+export function everyTreeNodeIsReadable(artifact: unknown): boolean {
+  if (!isQuantileArtifact(artifact)) return false;
+  const { p10, p50, p90 } = artifact.models;
+  return [p10, p50, p90].every((dump) => {
+    const trees = treesOf(dump);
+    return trees.length > 0 && trees.every((tree) => nodeIsReadable(tree.tree_structure));
+  });
+}
+
+function nodeIsReadable(node: LightGbmTreeNode | undefined): boolean {
+  if (!node) return false;
+  if (typeof node.leaf_value === "number") return Number.isFinite(node.leaf_value);
+  return (
+    typeof node.split_feature === "number" &&
+    splitDecision(node) !== null &&
+    nodeIsReadable(node.left_child) &&
+    nodeIsReadable(node.right_child)
+  );
+}
+
+function treesOf(dump: LightGbmDump) {
+  return Array.isArray(dump.tree_info) ? dump.tree_info : [];
+}
+
+/** Le test numérique d'un nœud (« aller à gauche ? »), ou `null` si sa décision ou son seuil est illisible. */
+function splitDecision(node: LightGbmTreeNode): ((value: number) => boolean) | null {
+  const threshold = Number(node.threshold);
+  if (!Number.isFinite(threshold)) return null;
+  const decisionType = node.decision_type ?? "<=";
+  if (decisionType === "<=") return (value) => value <= threshold;
+  if (decisionType === "<") return (value) => value < threshold;
+  return null;
+}
+
 function predictDump(dump: LightGbmDump, features: number[]): number {
-  const trees = Array.isArray(dump.tree_info) ? dump.tree_info : [];
+  const trees = treesOf(dump);
   if (!trees.length) return Number.NaN;
   const values = trees.map((tree) => evaluateNode(tree.tree_structure, features));
   if (values.some((value) => !Number.isFinite(value))) return Number.NaN;
@@ -85,11 +124,9 @@ function evaluateNode(node: LightGbmTreeNode | undefined, features: number[]): n
   const missing = !Number.isFinite(value);
   let goLeft = Boolean(node.default_left);
   if (!missing) {
-    const threshold = Number(node.threshold);
-    if (!Number.isFinite(threshold)) return Number.NaN;
-    const decisionType = node.decision_type ?? "<=";
-    if (decisionType !== "<=" && decisionType !== "<") return Number.NaN;
-    goLeft = decisionType === "<" ? value < threshold : value <= threshold;
+    const decide = splitDecision(node);
+    if (!decide) return Number.NaN;
+    goLeft = decide(value);
   }
   return evaluateNode(goLeft ? node.left_child : node.right_child, features);
 }

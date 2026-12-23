@@ -112,7 +112,7 @@ async function readPositionExtras(): Promise<Map<string, PositionExtras>> {
  * Refus de la base sur la table d'inondation ou son bail. Seul le code SQL est gardé : le message de la base peut
  * citer une ligne.
  */
-export class FloodRiskStoreError extends Error {
+class FloodRiskStoreError extends Error {
   readonly code: string;
 
   constructor(operation: string, code: string | undefined) {

@@ -162,7 +162,7 @@ def has_street_or_lieu_dit(address: str | None, city: str | None = None) -> bool
     text = (address or "").strip()
     if not text:
         return False
-    if street_name_tokens(text, require_street_type=True) is not None:
+    if street_name_tokens(text, require_street_type=True, commune=city) is not None:
         return True
     # Lu AVANT le retrait de la commune : « Le Prieuré, Sossais » sans la commune n'a plus de partie après la virgule.
     if is_named_place_before_commune(text, city):

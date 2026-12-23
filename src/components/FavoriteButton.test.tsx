@@ -29,14 +29,7 @@ vi.mock("@/lib/client-api", () => ({
   fetchFavoriteDossier: mocks.fetchDossier,
 }));
 vi.mock("@/lib/toast", () => ({ toast: { success: mocks.toastSuccess, error: vi.fn() } }));
-vi.mock("@/integrations/supabase/client", () => ({
-  supabase: {
-    from: () => {
-      const query = { select: () => query, eq: () => query, maybeSingle: mocks.read };
-      return query;
-    },
-  },
-}));
+vi.mock("@/lib/favorite-lookups", () => ({ readFollowedSaleIds: mocks.read }));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -64,20 +57,20 @@ describe("favorite account isolation", () => {
             resolveAlice = resolve;
           }),
       )
-      .mockResolvedValueOnce({ data: null, error: null });
+      .mockResolvedValueOnce([]);
     const view = setup();
     mocks.auth.user = { id: "bob" };
     view.rerender();
     await waitFor(() =>
       expect((screen.getByRole("button") as HTMLButtonElement).disabled).toBe(false),
     );
-    await act(async () => resolveAlice({ data: { sale_id: "sale" }, error: null }));
+    await act(async () => resolveAlice(["sale"]));
     expect(screen.getByRole("button").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("does not apply an old account's mutation result to the next account", async () => {
     let resolveAdd!: () => void;
-    mocks.read.mockResolvedValue({ data: null, error: null });
+    mocks.read.mockResolvedValue([]);
     mocks.add.mockImplementationOnce(
       () =>
         new Promise<void>((resolve) => {
@@ -103,7 +96,7 @@ describe("favorite account isolation", () => {
   });
 
   it("updates any cached catalogue favorite status after a detail toggle", async () => {
-    mocks.read.mockResolvedValue({ data: null, error: null });
+    mocks.read.mockResolvedValue([]);
     mocks.add.mockResolvedValue({ favorite: { saleId: "sale" } });
     const view = setup();
     view.client.setQueryData(queryKeys.searchFavoriteStatus("alice", ["sale"]), []);
@@ -123,7 +116,7 @@ describe("favorite account isolation", () => {
 
 describe("favorite vocabulary and onboarding", () => {
   it("uses « Ajouter aux favoris » then « Retirer des favoris »", async () => {
-    mocks.read.mockResolvedValue({ data: { sale_id: "sale" }, error: null });
+    mocks.read.mockResolvedValue(["sale"]);
     setup();
     const button = await screen.findByRole("button", { name: "Retirer des favoris" });
     expect(button.getAttribute("aria-pressed")).toBe("true");
@@ -150,7 +143,7 @@ describe("favorite vocabulary and onboarding", () => {
   });
 
   it("tells a Découverte account how many favourites it uses and links to the alerts", async () => {
-    mocks.read.mockResolvedValue({ data: null, error: null });
+    mocks.read.mockResolvedValue([]);
     mocks.add.mockResolvedValue({
       favorite: { saleId: "sale" },
       created: true,
@@ -179,7 +172,7 @@ describe("favorite vocabulary and onboarding", () => {
   });
 
   it("does not show a count when the plan has no limit", async () => {
-    mocks.read.mockResolvedValue({ data: null, error: null });
+    mocks.read.mockResolvedValue([]);
     mocks.add.mockResolvedValue({
       favorite: { saleId: "sale" },
       created: true,
@@ -210,7 +203,7 @@ describe("retrait d'un favori qui porte « Mon dossier »", () => {
   });
 
   it("retire sans dialogue quand le dossier est vide", async () => {
-    mocks.read.mockResolvedValue({ data: { sale_id: "sale" }, error: null });
+    mocks.read.mockResolvedValue(["sale"]);
     mocks.fetchDossier.mockResolvedValue(dossier());
     mocks.remove.mockResolvedValue({ ok: true, removed: true, dossier: null });
     setup();
@@ -220,7 +213,7 @@ describe("retrait d'un favori qui porte « Mon dossier »", () => {
   });
 
   it("demande confirmation quand le dossier n'est pas vide, et ne retire pas si on garde", async () => {
-    mocks.read.mockResolvedValue({ data: { sale_id: "sale" }, error: null });
+    mocks.read.mockResolvedValue(["sale"]);
     mocks.fetchDossier.mockResolvedValue(dossier({ bidCeilingEur: 120_000 }));
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Retirer des favoris" }));
@@ -233,7 +226,7 @@ describe("retrait d'un favori qui porte « Mon dossier »", () => {
   });
 
   it("retire après confirmation", async () => {
-    mocks.read.mockResolvedValue({ data: { sale_id: "sale" }, error: null });
+    mocks.read.mockResolvedValue(["sale"]);
     mocks.fetchDossier.mockResolvedValue(dossier({ personalStatus: "reviewing" }));
     mocks.remove.mockResolvedValue({ ok: true, removed: true, dossier: null });
     setup();
@@ -243,7 +236,7 @@ describe("retrait d'un favori qui porte « Mon dossier »", () => {
   });
 
   it("ouvre le dialogue, en termes généraux, quand la lecture du dossier échoue", async () => {
-    mocks.read.mockResolvedValue({ data: { sale_id: "sale" }, error: null });
+    mocks.read.mockResolvedValue(["sale"]);
     mocks.fetchDossier.mockRejectedValue(new Error("réseau"));
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Retirer des favoris" }));
@@ -255,7 +248,7 @@ describe("retrait d'un favori qui porte « Mon dossier »", () => {
 
 describe("favorite touch target", () => {
   it("garde une hauteur tactile d'au moins 44 px, y compris dans sa version non compacte", () => {
-    mocks.read.mockResolvedValue({ data: null, error: null });
+    mocks.read.mockResolvedValue([]);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>

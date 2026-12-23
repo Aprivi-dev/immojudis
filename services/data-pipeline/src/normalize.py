@@ -11,6 +11,7 @@ from dateutil import parser
 from src.admission import is_date_only, licitor_lot_count, sale_date_has_passed
 from src.config import FRANCE_DEPARTMENTS
 from src.department_inference import department_from_geocode_evidence
+from src.department_names import department_from_name, department_slug
 from src.french_dates import MONTH_NUMBERS, civil_time_to_utc
 from src.hearing_timezone import PARIS_TIMEZONE, hearing_timezone
 from src.land_parcels import read_parcel_land_surface
@@ -289,7 +290,7 @@ def normalize_visit_text(value: object | None) -> str | None:
 
 
 def normalize_department(value: object | None) -> str | None:
-    """Return a French department code (« 33 », « 2A », « 974 ») from a loose field."""
+    """Return a French department code (« 33 », « 2A », « 974 ») from a loose field: a code, or an exact name."""
     text = clean_text(value)
     if not text:
         return None
@@ -300,7 +301,8 @@ def normalize_department(value: object | None) -> str | None:
             return token
         if token in FRANCE_DEPARTMENTS:
             return token
-    return None
+    # « Corse » seul nomme la région, pas l'un de ses deux départements.
+    return None if department_slug(text) == "corse" else department_from_name(text)
 
 
 def parse_price(value: object | None) -> Decimal | None:
@@ -877,11 +879,7 @@ def normalize_sale(raw_sale: dict[str, object]) -> AuctionSale:
     description = clean_text(_field_or_source_block(raw_sale, "description", "description", "detail_description"))
     if description and re.fullmatch(r"\$[a-z0-9][a-z0-9_]*", description, re.I):
         description = None
-    address = normalize_listing_address(
-        _field_or_source_block(raw_sale, "address", "adresse", "detail_adresse", "address", "localisation")
-    )
-    raw_sale, address = reject_monetary_address(raw_sale, address)
-    address = recover_listing_address(raw_sale, address)
+    raw_sale, address = read_listing_address(raw_sale)
     explicit_postal_code = extract_postal_code(
         _field_or_source_block(raw_sale, "postal_code", "code_postal", "codePostal", "postal_code")
     )
@@ -1465,6 +1463,15 @@ def _suppress_info_encheres_mixed_text_inference(
     return property_type == "mixed" or (
         isinstance(quality_flags, list) and "multi_lot_sale" in quality_flags
     )
+
+
+def read_listing_address(raw_sale: dict[str, object]) -> tuple[dict[str, object], str | None]:
+    """L'adresse de la vente telle que la fiche la donne, et la fiche avec la trace d'une adresse écartée."""
+    address = normalize_listing_address(
+        _field_or_source_block(raw_sale, "address", "adresse", "detail_adresse", "address", "localisation")
+    )
+    raw_sale, address = reject_monetary_address(raw_sale, address)
+    return raw_sale, recover_listing_address(raw_sale, address)
 
 
 def _field_or_source_block(raw_sale: dict[str, object], field: str, *source_block_keys: str) -> object | None:

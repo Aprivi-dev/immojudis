@@ -39,13 +39,6 @@ DOWNLOAD_TIMEOUT_SECONDS = 180
 MAX_LOCALS_PER_MUTATION = 40
 MAIN_LOCAL_TYPES = {"1": "house", "2": "apartment", "4": "commercial"}
 DEPENDENCY_LOCAL_TYPE = "3"
-# Paris, Lyon and Marseille: DVF gives the arrondissement, the Justice registry
-# may only list the city.
-_CITY_OF_ARRONDISSEMENT = (
-    (re.compile(r"^751(?:0[1-9]|1\d|20)$"), "75056"),
-    (re.compile(r"^6938[1-9]$"), "69123"),
-    (re.compile(r"^132(?:0[1-9]|1[0-6])$"), "13055"),
-)
 _DEPARTMENT_FILE_RE = re.compile(r'href="(?:[^"]*/)?((?:\d{2,3}|2[AB]))\.csv\.gz"')
 
 
@@ -174,16 +167,6 @@ def _finalise(accumulator: MutationAccumulator) -> DvfAdjudication | None:
     )
 
 
-def court_code_for(insee_code: str, resolve: Callable[[str], Any]) -> str | None:
-    assignment = resolve(insee_code)
-    if assignment is None:
-        for pattern, city in _CITY_OF_ARRONDISSEMENT:
-            if pattern.fullmatch(insee_code):
-                assignment = resolve(city)
-                break
-    return getattr(assignment, "court_code", None) if assignment is not None else None
-
-
 def department_files(year: int, html: str) -> list[str]:
     del year
     return sorted(set(_DEPARTMENT_FILE_RE.findall(html)))
@@ -250,7 +233,8 @@ def import_years(
                     continue
                 rows = []
                 for adjudication in adjudications:
-                    court_code = court_code_for(adjudication.insee_code, resolve)
+                    court = resolve(adjudication.insee_code)
+                    court_code = court.court_code if court is not None else None
                     counts["with_court"] += court_code is not None
                     rows.append(adjudication.row(court_code, year))
                 if rows:

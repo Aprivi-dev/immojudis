@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from src.commune_insee import stored_geocode_rejection_reason
+from src.commune_insee import commune_codes, stored_geocode_rejection_reason
 from src.config import RAW_DIR
 from src.models import AuctionSale
 from src.official_sources.justice_open_data import (
@@ -280,7 +280,12 @@ class CourtCompetenceReference:
         cleaned = insee_code.strip().upper()
         if not _INSEE_CODE_RE.fullmatch(cleaned):
             return None
-        return self._assignments.get(cleaned)
+        assignment = self._assignments.get(cleaned)
+        if assignment is not None:
+            return assignment
+        # Paris, Lyon et Marseille : la BAN donne l'arrondissement, le référentiel peut ne lister que la commune.
+        codes = commune_codes(cleaned)
+        return self._assignments.get(codes[0]) if codes is not None else None
 
     def resolve_label(self, label: object) -> OfficialCourt | None:
         return self._label_index.resolve(label)

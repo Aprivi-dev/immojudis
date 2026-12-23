@@ -3,7 +3,7 @@
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import type * as React from "react";
 import { AdminPanel } from "@/components/admin/AdminShell";
-import { formatInteger, queryErrorMessage, runStatusLabel } from "@/components/admin/admin-format";
+import { queryErrorMessage, runStatusLabel } from "@/components/admin/admin-format";
 import { AdminPill } from "@/components/admin/admin-pill";
 
 export function AdminPanelLoading({ label }: { label: string }) {
@@ -72,25 +72,6 @@ export function OverviewMetric({
         </strong>
         <span className="mt-0.5 block text-sm text-ink-soft">{label}</span>
       </span>
-    </div>
-  );
-}
-
-export function PipelineStat({
-  label,
-  value,
-  danger = false,
-}: {
-  label: string;
-  value: number | null;
-  danger?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between py-4 text-sm">
-      <span className="text-ink-soft">{label}</span>
-      <strong className={`text-xl tabular-nums ${danger ? "text-red-600" : "text-info"}`}>
-        {value == null ? "—" : formatInteger(value)}
-      </strong>
     </div>
   );
 }

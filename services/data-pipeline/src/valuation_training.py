@@ -1270,7 +1270,7 @@ def write_model_bundle(bundle: ModelBundle, output_dir: Path) -> Path:
         "featureNames": list(bundle.feature_names),
         "artifact": bundle.artifact,
         "calibration": bundle.calibration,
-        "metrics": asdict(bundle.metrics),
+        "metrics": published_training_metrics(bundle),
         "trainingRows": bundle.training_rows,
         "trainingPeriodStart": bundle.training_period_start,
         "trainingPeriodEnd": bundle.training_period_end,

@@ -10,8 +10,10 @@ différents) ; la colonne n'est exposée aux comptes que par la liste blanche de
 
 * Aucune fusion, aucune suppression : seule la colonne ``quality_flags`` des lignes qui changent est écrite, une ligne
   à la fois (``PATCH``), et uniquement avec ``--write``. Sans cette option, le passage est un essai à blanc.
-* L'écriture passe par REST, hors du verrou d'écriture du catalogue : le workflow ne reçoit pas ``SUPABASE_DB_URL``.
-  Elle se rejoue sur les erreurs passagères (``postgrest_request_with_retries``) : la liste écrite est complète.
+* Avec ``--write``, le plan est lu et les drapeaux sont écrits sous le verrou d'écriture du catalogue
+  (``src.catalogue_lock``, donc ``SUPABASE_DB_URL``) : une collecte ne réécrit pas les lignes entre les deux.
+* L'écriture passe par REST et se rejoue sur les erreurs passagères (``postgrest_request_with_retries``) : la liste
+  écrite est complète.
 * Le drapeau est retiré dès que la condition disparaît : ligne qui n'est plus candidate (annonce corrigée, groupe
   devenu trop gros, alias relu), ligne conservée après une fusion, ligne qui a quitté les statuts publiés.
 * Un balayage partiel (plafond de lecture atteint, erreur de lecture) ne retire jamais un drapeau : rien ne prouve
@@ -32,7 +34,13 @@ from typing import Any
 
 import httpx
 
-from src.config import load_settings
+from src.catalogue_lock import (
+    CatalogueLockLost,
+    CatalogueLockTimeout,
+    catalogue_writer_lock,
+    ensure_catalogue_lock_held,
+)
+from src.config import load_settings, write_step_summary
 from src.position_quality import PROBABLE_DUPLICATE
 from src.storage.duplicate_sweep import DuplicateSweepPlan
 from src.storage.postgrest_helpers import postgrest_request_with_retries, rest_headers
@@ -153,12 +161,23 @@ def flag_probable_duplicates(*, write: bool = False) -> int:
     if not url or not key:
         LOGGER.error("Probable duplicate flag: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
         return 1
+    if not write:
+        return _flag_probable_duplicates(str(url), str(key), write=False)
+    try:
+        with catalogue_writer_lock(label="probable duplicate flags"):
+            return _flag_probable_duplicates(str(url), str(key), write=True)
+    except CatalogueLockTimeout as exc:
+        LOGGER.error("Probable duplicate flag did not start: %s", exc)
+        return 1
+
+
+def _flag_probable_duplicates(url: str, key: str, *, write: bool) -> int:
     plan = plan_duplicate_reconciliation(max_merges=None)
     if plan is None:
         LOGGER.error("Probable duplicate flag: the duplicate plan is unavailable.")
         return 1
     try:
-        flagged = fetch_flagged_rows(str(url), str(key))
+        flagged = fetch_flagged_rows(url, key)
     except httpx.HTTPError as exc:
         LOGGER.error("Probable duplicate flag: reading the flagged rows failed (%s); nothing is written.", exc)
         return 1
@@ -182,7 +201,21 @@ def flag_probable_duplicates(*, write: bool = False) -> int:
         if written >= MAX_WRITES_PER_PASS:
             LOGGER.warning("Probable duplicate flag: write cap (%s) reached; the rest waits for the next pass.", written)
             break
-        if _write_flags(str(url), str(key), row_id, flags):
+        try:
+            ensure_catalogue_lock_held()
+        except CatalogueLockLost as exc:
+            planned = len(updates.remove) + len(updates.add)
+            LOGGER.error(
+                "Probable duplicate flag stopped: written=%s failed=%s planned=%s, nothing more is written: %s",
+                written, failures, planned, exc,
+            )
+            write_step_summary(
+                "### Drapeau « doublon probable »\n"
+                "- Arrêté : le verrou du catalogue a été perdu en cours de passage. Relancer plus tard.\n"
+                f"- Lignes écrites : {written} sur {planned} prévues ; échecs : {failures}\n"
+            )
+            return 1
+        if _write_flags(url, key, row_id, flags):
             written += 1
         else:
             failures += 1

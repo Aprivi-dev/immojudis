@@ -1,4 +1,4 @@
-"""Cause 4 : un point publié par la source, vérifié et loin du centre de sa commune, reçoit la précision « address »."""
+"""Un point publié par la source, vérifié et loin du centre de sa commune, reçoit la précision de l'adresse de la vente."""
 
 from __future__ import annotations
 
@@ -55,8 +55,8 @@ def test_a_source_point_far_from_the_commune_centre_is_promoted(communes) -> Non
     assert evidence["distance_to_commune_m"] > MIN_DISTANCE_FROM_COMMUNE_M
     assert evidence["commune_code"] == "06069"
     assert (evidence["latitude"], evidence["longitude"]) == (43.662, 6.929)
-    # La preuve ne porte ni type ni score de la BAN : l'application la lit comme un point sans réserve.
-    assert "type" not in evidence and "score" not in evidence
+    # Pas de score de la BAN : l'application lit un numéro sans score comme un point sans réserve.
+    assert evidence["type"] == "housenumber" and "score" not in evidence
     assert sale.quality_flags == []
 
 
@@ -182,12 +182,40 @@ def test_the_promotion_is_idempotent(communes) -> None:
     assert sale.raw_payload["geo_precision"] == "address"
 
 
-def test_a_non_numbered_source_point_is_promoted_like_any_other(communes) -> None:
-    sale = _sale("43.6620", "6.9290", address="Lieu-dit Le Moulin 06130 Grasse")
+@pytest.mark.parametrize(
+    ("address", "kind"),
+    [("rue Exemple 06130 Grasse", "street"), ("Lieu-dit Le Moulin 06130 Grasse", "locality")],
+)
+def test_without_a_street_number_the_point_stays_but_announces_the_street(communes, address, kind) -> None:
+    sale = _sale("43.6620", "6.9290", address=address)
+
+    verify_source_coordinates(sale)
+
+    assert (sale.latitude, sale.longitude) == (Decimal("43.6620"), Decimal("6.9290"))
+    assert sale.raw_payload["geo_precision"] == "street"
+    assert sale.raw_payload["geocode"]["type"] == kind
+
+
+@pytest.mark.parametrize("address", ["12, rue Exemple, 06130 Grasse", "N°12 bis, rue Exemple 06130 Grasse"])
+def test_a_street_number_followed_by_a_comma_keeps_the_address_precision(communes, address) -> None:
+    sale = _sale("43.6620", "6.9290", address=address)
 
     verify_source_coordinates(sale)
 
     assert sale.raw_payload["geo_precision"] == "address"
+    assert sale.raw_payload["geocode"]["type"] == "housenumber"
+
+
+def test_a_stored_address_promotion_is_lowered_at_the_next_check(communes) -> None:
+    sale = _sale("43.6620", "6.9290", address="rue Exemple 06130 Grasse")
+    sale.raw_payload["geo_precision"] = "address"
+    sale.raw_payload["geocode"] = {
+        "provider": PROVIDER, "accepted": True, "precision": "address", "latitude": 43.662, "longitude": 6.929,
+    }
+
+    verify_source_coordinates(sale)
+
+    assert sale.raw_payload["geo_precision"] == "street"
 
 
 @pytest.mark.parametrize("address", ["06130 Grasse", "Grasse", "06130 GRASSE", None])

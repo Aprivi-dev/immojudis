@@ -35,6 +35,7 @@ from src.asset_normalization import (
     build_auction_surfaces_row,
     extract_risk_occurrences_from_text,
 )
+from src.catalogue_lock import CatalogueLockLost, ensure_catalogue_lock_held
 from src.catalogue_readiness import apply_catalogue_readiness
 from src.config import (
     LLM_EXTRACTIONS_DIR,
@@ -2532,6 +2533,14 @@ def plan_duplicate_reconciliation(
     )
 
 
+class DuplicateMergeInterrupted(CatalogueLockLost):
+    """The catalogue lock was lost after the kept rows were updated and before anything was deleted."""
+
+    def __init__(self, updated_rows: int) -> None:
+        super().__init__(f"The catalogue lock was lost: {updated_rows} kept rows updated, no duplicate row deleted.")
+        self.updated_rows = updated_rows
+
+
 def reconcile_duplicate_sales_in_supabase(
     *,
     statuses: tuple[str, ...] = ("active", "upcoming", "unknown"),
@@ -2597,8 +2606,13 @@ def reconcile_duplicate_sales_in_supabase(
         row["last_seen_at"] = data.get("last_seen_at") or now
         payload.append(row)
 
+    # Reading the plan can take minutes: the lock may be gone since the caller checked it.
+    ensure_catalogue_lock_held()
     _postgres_upsert(db_url, "auction_sales", payload, on_conflict="source_url")
-    deleted = _delete_secondary_sale_rows_with_postgres(db_url, impacted_sales)
+    try:
+        deleted = _delete_secondary_sale_rows_with_postgres(db_url, impacted_sales)
+    except CatalogueLockLost as exc:
+        raise DuplicateMergeInterrupted(len(payload)) from exc
     # Same child-table writers as the publication, in their own transaction: the
     # rows of the kept sales are replaced together or not at all.
     with _postgres_connect(db_url) as connection:
@@ -2897,6 +2911,8 @@ def _delete_secondary_sale_rows_with_postgres(
                 return 0
             deletable_ids = [sale_id for sale_id, _source_url in deletable]
             deletable_urls = [source_url for _sale_id, source_url in deletable]
+            # Last check after every wait above; raising here rolls the transaction back.
+            ensure_catalogue_lock_held()
             cursor.execute(
                 "delete from public.auction_observations where source_url = any(%s)",
                 (deletable_urls,),

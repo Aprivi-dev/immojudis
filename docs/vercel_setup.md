@@ -405,9 +405,7 @@ n'est mis en ligne.
 
 Le schéma de la base (vues `public.v_auction_sales_app_preview` et `public.v_auction_sales_app`, tables
 `public.user_favorites` et `public.user_alerts`, RLS, droits, index et fonctions) vient **uniquement** de
-[`supabase/migrations/`](../supabase/migrations/), rejouées dans l'ordre. L'ancien script
-`sql/vercel_app_setup.sql` est obsolète (il ne reflète plus la base) : **ne pas l'exécuter**, ni dans le
-SQL editor ni ailleurs.
+[`supabase/migrations/`](../supabase/migrations/), rejouées dans l'ordre.
 
 ### Base locale (développement et tests)
 

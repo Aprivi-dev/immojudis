@@ -29,6 +29,7 @@ from src.source_task_deadline import (
 )
 from src.sources import robots_policy_copies, robots_policy_store
 from src.sources.cloud_transport import configured_transport
+from src.timestamps import aware_timestamp
 
 LOGGER = logging.getLogger(__name__)
 REDIRECT_STATUS_CODES = {301, 302, 303, 307, 308}
@@ -981,10 +982,16 @@ class PoliteHttpClient:
         if not self._robots_for_url(url).can_fetch(url):
             raise RuntimeError(f"robots.txt does not allow fetching {url}")
 
+    def _ensure_retry_after_elapsed(self) -> None:
+        """Refuse a request before the source's ``Retry-After`` deadline; an elapsed deadline is forgotten."""
+        deadline = aware_timestamp(self._retry_not_before)
+        if deadline is not None and deadline > datetime.now(UTC):
+            raise RuntimeError(f"Source deferred until {self._retry_not_before}")
+        self._retry_not_before = None
+
     def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
         ensure_source_task_deadline("admitting source request")
-        if self._retry_not_before:
-            raise RuntimeError(f"Source deferred until {self._retry_not_before}")
+        self._ensure_retry_after_elapsed()
         if self._access_denials >= 2:
             raise RuntimeError("Source suspended after repeated access refusals")
         delay_seconds = self._request_delay(url)

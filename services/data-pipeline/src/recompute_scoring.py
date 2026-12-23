@@ -4,6 +4,7 @@ import argparse
 import logging
 import time
 from collections import Counter
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any
@@ -108,7 +109,7 @@ def recompute_scoring(
                 LOGGER.exception("Scoring recompute failed for %s: %s", row.get("source_url"), exc)
 
     if dry_run:
-        _print_summary(sales, dry_run=True, failures=failures)
+        _print_summary(rows, sales, dry_run=True, failures=failures)
         return 1 if failures else 0
 
     # La règle d'admission du catalogue n'écrit jamais une vente expirée ou sans mise à prix ni surface
@@ -117,23 +118,26 @@ def recompute_scoring(
     writable: list[Any] = []
     refused: Counter[str] = Counter()
     for sale in sales:
-        reason = catalogue_write_rejection(sale)
-        if reason is None or closes_expired_offer_deadline(sale):
+        reason = _write_refusal(sale)
+        if reason is None:
             writable.append(sale)
         else:
             refused[reason] += 1
     if refused:
         LOGGER.info("Recompute leaves %s sales to the catalogue admission rule: %s", sum(refused.values()), dict(refused))
+    versions = _versions(writable)
     upserted = 0
     for batch in _chunks(writable, max(1, batch_size)):
         upserted += _upsert_batch_with_lock_retry(batch)
-    _print_summary(sales, dry_run=False, upserted=upserted, failures=failures)
-    if failures or upserted != len(writable):
+    _print_summary(rows, sales, dry_run=False, upserted=upserted, failures=failures)
+    missing = _unwritten(versions)
+    if failures or missing:
         LOGGER.error(
-            "Incomplete scoring recompute: selected=%s computed=%s writable=%s upserted=%s failures=%s",
+            "Incomplete scoring recompute: selected=%s computed=%s writable=%s missing=%s upserted=%s failures=%s",
             len(rows),
             len(sales),
             len(writable),
+            len(missing),
             upserted,
             len(failures),
         )
@@ -277,6 +281,7 @@ def repair_invalid_sale_procedures(
             failures.append(identifier)
             LOGGER.exception("Procedure repair preparation failed for %s: %s", identifier, exc)
 
+    versions = _versions(sale for sale in repairs if _write_refusal(sale) is None)
     repaired = 0
     for sale in repairs:
         try:
@@ -289,7 +294,7 @@ def repair_invalid_sale_procedures(
     print(f"- candidates: {len(repairs)}")
     print(f"- repaired: {repaired}")
     print(f"- failures: {len(failures)}")
-    return 1 if failures or repaired != len(repairs) else 0
+    return 1 if failures or _unwritten(versions) else 0
 
 
 def refresh_unknown_sale_procedures(
@@ -338,6 +343,7 @@ def refresh_unknown_sale_procedures(
             failures.append(identifier)
             LOGGER.exception("Procedure source refresh failed for %s: %s", identifier, exc)
 
+    versions = _versions(sale for sale in refreshed_sales if _write_refusal(sale) is None)
     upserted = 0
     for sale in refreshed_sales:
         try:
@@ -352,7 +358,7 @@ def refresh_unknown_sale_procedures(
     print(f"- refreshed: {upserted}")
     print(f"- unresolved: {unresolved}")
     print(f"- failures: {len(failures)}")
-    return 1 if failures or upserted != len(refreshed_sales) else 0
+    return 1 if failures or _unwritten(versions) else 0
 
 
 def _procedure_refresh_clients() -> dict[str, Any]:
@@ -528,12 +534,53 @@ def _upsert_batch_with_lock_retry(batch: list[Any], *, sleep=time.sleep) -> int:
     return 0
 
 
+def _write_refusal(sale: Any) -> str | None:
+    """Motif pour lequel ``upsert_sales_to_supabase`` n'écrira pas la vente recalculée, ou ``None``."""
+    return None if closes_expired_offer_deadline(sale) else catalogue_write_rejection(sale)
+
+
+def _versions(sales: Iterable[Any]) -> list[tuple[Any, datetime | None]]:
+    """Chaque vente à écrire avec sa version (``updated_at``), à noter avant l'envoi pour ``_unwritten``."""
+    return [(sale, sale.updated_at) for sale in sales]
+
+
+def _unwritten(versions: list[tuple[Any, datetime | None]]) -> list[Any]:
+    """Les ventes dont l'écriture n'a pas été validée.
+
+    ``upsert_sales_to_supabase`` n'avance ``updated_at`` qu'une fois la transaction validée, vente masquée comprise. Ni
+    le nombre qu'il rend (une vente masquée n'y compte pas) ni le statut (posé avant la validation) ne le disent.
+    """
+    return [sale for sale, before in versions if sale.updated_at == before]
+
+
 def _chunks(items: list[Any], size: int):
     for index in range(0, len(items), size):
         yield items[index : index + size]
 
 
+def _print_position_changes(rows: list[dict[str, Any]], sales: list[Any]) -> None:
+    """Points ajoutés, retirés ou déplacés et précisions reclassées par le recalcul, comptés aussi à blanc (``--dry-run``)."""
+    stored_by_url = {row["source_url"]: sale_from_storage_row(row) for row in rows if row.get("source_url")}
+    points: Counter[str] = Counter()
+    precisions: Counter[str] = Counter()
+    for sale in sales:
+        stored = stored_by_url.get(sale.source_url)
+        if stored is None:
+            continue
+        old, new = ((item.latitude, item.longitude) for item in (stored, sale))
+        if old != new:
+            points["added" if None in old else "removed" if None in new else "moved"] += 1
+        before, after = (item.raw_payload.get("geo_precision") or "none" for item in (stored, sale))
+        if before != after:
+            precisions[f"{before} -> {after}"] += 1
+    print("Position changes")
+    for change in ("added", "removed", "moved"):
+        print(f"- {change}_points: {points[change]}")
+    print(f"- precision_changes: {dict(precisions)}")
+
+
 def _print_summary(
+    rows: list[dict[str, Any]],
     sales: list[Any],
     *,
     dry_run: bool,
@@ -589,6 +636,7 @@ def _print_summary(
     print(f"- tribunal_competence_unresolved: {court_unresolved}")
     print(f"- tribunal_competence_unverified: {court_unverified}")
     print(f"- sale_procedure_statuses: {procedure_statuses}")
+    _print_position_changes(rows, sales)
 
 
 def parse_args() -> argparse.Namespace:

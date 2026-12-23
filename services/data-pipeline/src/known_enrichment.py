@@ -2,8 +2,9 @@
 
 Une fiche relue (liste ou détail) ne porte pas l'enrichissement de la vente (lecture des pièces, IA, géocodage) ni
 les champs établis par les pièces : ils sont recopiés de la ligne publiée quand la fiche ne les donne pas, sauf si la
-liste des pièces a changé (l'analyse est alors à refaire). Partagé par la collecte (``src.main``) et la relecture
-d'une fiche (``src.source_detail``).
+liste des pièces a changé (l'analyse est alors à refaire ; la preuve de géocodage, qui ne vient pas des pièces,
+reste si l'adresse est la même). Partagé par la collecte (``src.main``) et la relecture d'une fiche
+(``src.source_detail``).
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ from src.known_document_backfill import (
     is_missing_raw_value,
 )
 from src.lot_scope import other_commune
+from src.normalize import read_listing_address
+from src.text_folding import ascii_alnum_words, to_ascii
 
 KNOWN_ENRICHMENT_PAYLOAD_FIELDS = (
     "source_presence",
@@ -156,34 +159,15 @@ def preserve_known_enrichment_payloads(
             and "documents" in sale
             and document_list_changed(sale.get("documents") or [], known, source_url)
         )
+        preserved += backfill_payload_fields_from_known(
+            sale, known, keys=_carried_payload_fields(sale, known, documents_changed=documents_changed)
+        )
         if documents_changed:
             sale["superseded_document_analysis"] = known_payload.get("document_analysis")
             sale["llm_display_status"] = "pending"
             sale["source_content_changed"] = True
             sale["source_content_changed_at"] = datetime.now(UTC).isoformat()
             continue
-        payload_fields = KNOWN_ENRICHMENT_PAYLOAD_FIELDS
-        if (
-            sale.get("source_detail_status") == "complete"
-            and base_reads.was_reread(sale)
-        ):
-            payload_fields = tuple(
-                key
-                for key in payload_fields
-                if key not in KNOWN_SOURCE_REFRESH_METADATA_FIELDS
-            )
-        # Le géocodage d'une autre commune n'est pas une preuve pour celle-ci (lot Licitor autrefois lu comme le premier).
-        foreign_geocode = other_commune(sale.get("city"), known.get("city"))
-        preserved += backfill_payload_fields_from_known(
-            sale,
-            known,
-            keys=tuple(
-                key
-                for key in payload_fields
-                if (sale.get("source_detail_status") not in {"complete", "restricted"}
-                    or key not in {"source_images", "raw_image_url"}) and not (foreign_geocode and key == "geocode")
-            ),
-        )
         preserved += backfill_document_surface_fields_from_known(sale, known)
         preserved += backfill_document_price_from_known(sale, known)
         preserved += backfill_document_facts_version_from_known(sale, known)
@@ -191,6 +175,33 @@ def preserve_known_enrichment_payloads(
         preserved += backfill_document_occupancy_from_known(sale, known)
         preserved += backfill_document_vision_fields_from_known(sale, known)
     return preserved
+
+
+def _carried_payload_fields(
+    sale: dict[str, object], known: dict[str, object], *, documents_changed: bool
+) -> tuple[str, ...]:
+    """Les clés d'enrichissement que la fiche relue peut reprendre de la ligne connue."""
+    dropped: set[str] = set()
+    detail_status = sale.get("source_detail_status")
+    if other_commune(sale.get("city"), known.get("city")):
+        # Le géocodage d'une autre commune n'est pas une preuve pour celle-ci (lot Licitor autrefois lu comme le premier).
+        dropped.add("geocode")
+    if documents_changed and not _same_address(sale, known):
+        dropped.add("geocode")
+    if detail_status == "complete" and base_reads.was_reread(sale):
+        dropped.update(KNOWN_SOURCE_REFRESH_METADATA_FIELDS)
+    if detail_status in {"complete", "restricted"}:
+        dropped.update({"source_images", "raw_image_url"})
+    # Des pièces ajoutées ou retirées périment l'analyse ; la preuve de géocodage ne vient pas d'elles.
+    fields = ("geocode",) if documents_changed else KNOWN_ENRICHMENT_PAYLOAD_FIELDS
+    return tuple(key for key in fields if key not in dropped)
+
+
+def _same_address(sale: dict[str, object], known: dict[str, object]) -> bool:
+    """La fiche relue donne l'adresse de la ligne connue, à la casse, aux accents et à la ponctuation près."""
+    _, address = read_listing_address(sale)
+    read, stored = (ascii_alnum_words(to_ascii(str(value or "")).lower()) for value in (address, known.get("address")))
+    return read == stored
 
 
 def backfill_payload_fields_from_known(

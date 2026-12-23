@@ -203,7 +203,7 @@ export function getAiReviewFieldResult(
 }
 
 /** Returns the first blocked key in a grouped field, useful for one fallback label. */
-export function firstBlockedAiReviewField(
+function firstBlockedAiReviewField(
   projections: readonly AiReviewProjectionReadModel[] | null | undefined,
   fieldKeys: readonly AiReviewFieldKey[],
   requestStatus: AiReviewRequestStatus = "ready",
