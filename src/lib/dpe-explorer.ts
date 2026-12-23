@@ -19,7 +19,7 @@ import { recordFeatureUsageEvent } from "@/lib/usage";
 import type { SelectedRow } from "@/lib/supabase-select";
 import { dpeDiagnosticRowToStructured as dpeDiagnosticRowToExplorer } from "@/lib/dpe-diagnostic-row";
 import { emptyDpeCounts } from "@/lib/dpe-counts";
-import { escapeLikePattern } from "@/lib/information-agent-professional-rights";
+import { escapeLikePattern } from "@/lib/like-pattern";
 import { ForbiddenError } from "@/lib/api-errors";
 
 type AppSaleRow = Database["public"]["Views"]["v_auction_sales_app"]["Row"];

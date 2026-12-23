@@ -2,6 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizeSignedLinkEmail } from "@/lib/information-agent-signed-link";
 import { chunks } from "@/lib/chunks";
+import { escapeLikePattern } from "@/lib/like-pattern";
 import {
   NOTIFIABLE_COLUMNS,
   notifyPrivacyRequestReceived,
@@ -27,15 +28,6 @@ const OPEN_STATUSES = ["received", "identity_verification", "in_review"];
 
 export function isProfessionalRequestType(value: unknown): value is ProfessionalRequestType {
   return (PROFESSIONAL_REQUEST_TYPES as readonly unknown[]).includes(value);
-}
-
-/**
- * Échappe `\`, `%` et `_` : une adresse contient souvent `_`, qui joindrait une autre adresse. PostgREST
- * lit `*` comme `%` dans `like`/`ilike`, sans échappement possible : il devient `_` (un seul caractère).
- * Le motif reste plus large que l'adresse : l'appelant ne retient que l'égalité exacte.
- */
-export function escapeLikePattern(value: string): string {
-  return value.replace(/[\\%_*]/g, (char) => (char === "*" ? "_" : `\\${char}`));
 }
 
 type PageResult<T> = PromiseLike<{ data: T[] | null; error: { message?: string } | null }>;

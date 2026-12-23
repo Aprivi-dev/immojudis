@@ -12,10 +12,10 @@ import {
 import {
   collectProfessionalData,
   eraseProfessionalData,
-  escapeLikePattern,
   type ProfessionalDataExport,
   type ProfessionalErasureReport,
 } from "@/lib/information-agent-professional-rights";
+import { escapeLikePattern } from "@/lib/like-pattern";
 import { privacyDeadlineStatus, type PrivacyDeadlineStatus } from "@/lib/privacy-deadline";
 import {
   notifyPrivacyRequestClosed,
