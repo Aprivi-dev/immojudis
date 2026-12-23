@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from src.admission import catalogue_write_rejection, closes_expired_offer_deadline
+from src.admission import catalogue_write_rejection, closes_expired_offer_deadline, quarantine_reason
 from src.catalogue_readiness import apply_catalogue_readiness
 from src.config import load_settings, require_encheres_publiques_access
 from src.geocode import geocode_sale, locate_sale_by_cadastre
@@ -117,8 +117,8 @@ def recompute_scoring(
     writable: list[Any] = []
     refused: Counter[str] = Counter()
     for sale in sales:
-        reason = catalogue_write_rejection(sale)
-        if reason is None or closes_expired_offer_deadline(sale):
+        reason = _write_refusal(sale)
+        if reason is None:
             writable.append(sale)
         else:
             refused[reason] += 1
@@ -128,12 +128,14 @@ def recompute_scoring(
     for batch in _chunks(writable, max(1, batch_size)):
         upserted += _upsert_batch_with_lock_retry(batch)
     _print_summary(rows, sales, dry_run=False, upserted=upserted, failures=failures)
-    if failures or upserted != len(writable):
+    expected = _expected_write_count(writable)
+    if failures or upserted != expected:
         LOGGER.error(
-            "Incomplete scoring recompute: selected=%s computed=%s writable=%s upserted=%s failures=%s",
+            "Incomplete scoring recompute: selected=%s computed=%s writable=%s expected=%s upserted=%s failures=%s",
             len(rows),
             len(sales),
             len(writable),
+            expected,
             upserted,
             len(failures),
         )
@@ -289,7 +291,7 @@ def repair_invalid_sale_procedures(
     print(f"- candidates: {len(repairs)}")
     print(f"- repaired: {repaired}")
     print(f"- failures: {len(failures)}")
-    return 1 if failures or repaired != len(repairs) else 0
+    return 1 if failures or repaired != _expected_write_count(repairs) else 0
 
 
 def refresh_unknown_sale_procedures(
@@ -352,7 +354,7 @@ def refresh_unknown_sale_procedures(
     print(f"- refreshed: {upserted}")
     print(f"- unresolved: {unresolved}")
     print(f"- failures: {len(failures)}")
-    return 1 if failures or upserted != len(refreshed_sales) else 0
+    return 1 if failures or upserted != _expected_write_count(refreshed_sales) else 0
 
 
 def _procedure_refresh_clients() -> dict[str, Any]:
@@ -526,6 +528,23 @@ def _upsert_batch_with_lock_retry(batch: list[Any], *, sleep=time.sleep) -> int:
             )
             sleep(delay)
     return 0
+
+
+def _write_refusal(sale: Any) -> str | None:
+    """Motif pour lequel ``upsert_sales_to_supabase`` n'écrira pas la vente recalculée, ou ``None``."""
+    return None if closes_expired_offer_deadline(sale) else catalogue_write_rejection(sale)
+
+
+def _expected_write_count(sales: list[Any]) -> int:
+    """Nombre que ``upsert_sales_to_supabase`` doit avoir rendu pour ces ventes ; à lire après l'écriture.
+
+    Une vente que l'admission refuse n'est pas écrite ; une vente en quarantaine est écrite, masquée, sans être comptée.
+    C'est l'écriture qui pose le statut de quarantaine : une vente à masquer dont l'écriture a été écartée garde le
+    sien, reste attendue et fait échouer le recalcul.
+    """
+    return sum(
+        _write_refusal(sale) is None and not (sale.status == "quarantined" and quarantine_reason(sale)) for sale in sales
+    )
 
 
 def _chunks(items: list[Any], size: int):

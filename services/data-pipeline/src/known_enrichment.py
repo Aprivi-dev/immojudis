@@ -2,8 +2,8 @@
 
 Une fiche relue (liste ou détail) ne porte pas l'enrichissement de la vente (lecture des pièces, IA, géocodage) ni
 les champs établis par les pièces : ils sont recopiés de la ligne publiée quand la fiche ne les donne pas, sauf si la
-liste des pièces a changé (l'analyse est alors à refaire). Partagé par la collecte (``src.main``) et la relecture
-d'une fiche (``src.source_detail``).
+liste des pièces a changé (l'analyse est alors à refaire ; la preuve de géocodage, qui ne vient pas des pièces, reste).
+Partagé par la collecte (``src.main``) et la relecture d'une fiche (``src.source_detail``).
 """
 
 from __future__ import annotations
@@ -156,7 +156,11 @@ def preserve_known_enrichment_payloads(
             and "documents" in sale
             and document_list_changed(sale.get("documents") or [], known, source_url)
         )
+        # Le géocodage d'une autre commune n'est pas une preuve pour celle-ci (lot Licitor autrefois lu comme le premier).
+        foreign_geocode = other_commune(sale.get("city"), known.get("city"))
         if documents_changed:
+            if not foreign_geocode:
+                preserved += backfill_payload_fields_from_known(sale, known, keys=("geocode",))
             sale["superseded_document_analysis"] = known_payload.get("document_analysis")
             sale["llm_display_status"] = "pending"
             sale["source_content_changed"] = True
@@ -172,8 +176,6 @@ def preserve_known_enrichment_payloads(
                 for key in payload_fields
                 if key not in KNOWN_SOURCE_REFRESH_METADATA_FIELDS
             )
-        # Le géocodage d'une autre commune n'est pas une preuve pour celle-ci (lot Licitor autrefois lu comme le premier).
-        foreign_geocode = other_commune(sale.get("city"), known.get("city"))
         preserved += backfill_payload_fields_from_known(
             sale,
             known,

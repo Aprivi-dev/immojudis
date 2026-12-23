@@ -1,3 +1,5 @@
+from contextlib import nullcontext
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -8,7 +10,9 @@ from src import sale_finalization, stored_sales
 from src.asset_normalization import normalize_asset_features
 from src.models import AuctionSale
 from src.recompute_scoring import _validate_persisted_sale_procedure
+from src.storage import supabase_client as storage
 from src.stored_sales import sale_from_storage_row
+from tests.fake_publication import NoRows, direct_publication
 
 
 def _fake_postgrest(monkeypatch, sales):
@@ -204,6 +208,7 @@ def test_refresh_unknown_sale_procedures_refetches_only_supported_unknowns(monke
         source_name="licitor",
         source_url="https://www.licitor.com/annonce/example/123.html",
         sale_venue_type="tribunal",
+        starting_price_eur=Decimal("1000"),
     )
     writes: list[str] = []
 
@@ -755,7 +760,7 @@ def test_recompute_is_complete_when_the_admission_rule_refuses_expired_sales(mon
     """05/11/2026 : chaque recalcul complet concluait à un échec (1 369 écrites sur 1 501) ; l'écart était fait des
     ventes que la règle d'admission n'écrit jamais (expirées, sans mise à prix ni surface)."""
     rows = [{"source_url": "https://example.test/live"}, {"source_url": "https://example.test/expired"}]
-    sales = {row["source_url"]: SimpleNamespace(source_url=row["source_url"]) for row in rows}
+    sales = {row["source_url"]: AuctionSale(source_name="test", source_url=row["source_url"]) for row in rows}
     written: list[str] = []
     monkeypatch.setattr(recompute_module, "fetch_sales", lambda **_kwargs: rows)
     monkeypatch.setattr(
@@ -784,7 +789,7 @@ def test_recompute_still_fails_when_a_writable_sale_is_not_written(monkeypatch) 
     monkeypatch.setattr(
         recompute_module,
         "_recomputed_sale_from_storage_row",
-        lambda row, geocode=False: SimpleNamespace(source_url=row["source_url"]),
+        lambda row, geocode=False: AuctionSale(source_name="test", source_url=row["source_url"]),
     )
     monkeypatch.setattr(recompute_module, "catalogue_write_rejection", lambda _sale: None)
     monkeypatch.setattr(recompute_module, "_upsert_batch_with_lock_retry", lambda batch: len(batch) - 1)
@@ -811,3 +816,69 @@ def test_the_recompute_counts_moved_points_and_changed_precisions(capsys) -> Non
     output = capsys.readouterr().out
     assert "- added_points: 1\n- removed_points: 1\n- moved_points: 1\n" in output
     assert "'address -> street': 1" in output and "'none -> address': 1" in output
+
+
+# --- ventes masquées : écrites, mais pas comptées par l'écriture ----------------------------------------------------
+
+
+READ_AT = datetime(2026, 11, 1, 8, tzinfo=UTC)
+VISIBLE_URL, HIDDEN_URL = "https://example.test/visible", "https://example.test/masquee"
+
+
+def _recompute_modes():
+    return [
+        recompute_module.recompute_scoring,
+        recompute_module.repair_invalid_sale_procedures,
+        recompute_module.refresh_unknown_sale_procedures,
+    ]
+
+
+@pytest.fixture
+def stored_catalogue(monkeypatch):
+    """Une vente visible et une vente à masquer, écrites par le vrai ``upsert_sales_to_supabase`` sur une fausse
+    connexion ; le dictionnaire rendu donne la date de chaque ligne en base (une autre date : écriture écartée)."""
+    versions = {VISIBLE_URL: READ_AT, HIDDEN_URL: READ_AT}
+    rows = [
+        {"id": url, "source_name": "licitor", "source_url": url, "sale_venue_type": "unknown", "updated_at": READ_AT}
+        for url in versions
+    ]
+
+    def recomputed(row, geocode=False):
+        sale = AuctionSale(
+            id=row["id"], source_name=row["source_name"], source_url=row["source_url"], status="upcoming",
+            starting_price_eur=Decimal("1000"), updated_at=row["updated_at"],
+        )
+        if sale.source_url == HIDDEN_URL:
+            sale.quality_flags = ["property_identity_conflict"]
+        return sale
+
+    class Rows(NoRows):
+        def execute(self, statement, params=None):
+            if "for no key update" in str(statement):
+                return SimpleNamespace(fetchone=lambda: (versions[params[0]],))
+            return super().execute(statement, params)
+
+    direct_publication(monkeypatch)
+    monkeypatch.setattr(storage, "_postgres_connect", lambda *_args, **_kwargs: nullcontext(Rows()))
+    for writer in ("_sync_normalized_sale_tables", "_upsert_asset_tables", "_enqueue_due_enrichment"):
+        monkeypatch.setattr(storage, writer, lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(storage.internal_contacts, "write_safely", lambda *_args: None)
+    monkeypatch.setattr(recompute_module, "fetch_sales", lambda **_kwargs: rows)
+    monkeypatch.setattr(recompute_module, "_recomputed_sale_from_storage_row", recomputed)
+    monkeypatch.setattr(recompute_module, "_procedure_refresh_clients", dict)
+    monkeypatch.setattr(recompute_module, "_fetch_procedure_source_details", lambda *_args: {"raw_text": "Fiche"})
+    return versions
+
+
+@pytest.mark.parametrize("mode", _recompute_modes(), ids=lambda mode: mode.__name__)
+def test_a_sale_written_hidden_is_not_a_missing_write(stored_catalogue, mode) -> None:
+    assert mode() == 0
+
+
+@pytest.mark.parametrize("discarded", [VISIBLE_URL, HIDDEN_URL], ids=["visible", "to_hide"])
+@pytest.mark.parametrize("mode", _recompute_modes(), ids=lambda mode: mode.__name__)
+def test_a_discarded_write_still_fails_the_recompute(stored_catalogue, mode, discarded) -> None:
+    # Ligne modifiée depuis sa lecture : l'écriture l'écarte. Une vente à masquer reste alors visible en base.
+    stored_catalogue[discarded] = READ_AT + timedelta(hours=1)
+
+    assert mode() == 1
