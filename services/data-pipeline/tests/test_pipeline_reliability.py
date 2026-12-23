@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import threading
+from contextlib import nullcontext
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -674,6 +675,8 @@ def test_distinct_lots_at_same_address_are_not_merged():
 
 def test_publication_failure_rolls_back_without_rest_fallback(monkeypatch):
     monkeypatch.setattr("src.publication_identity.resolve_publication_identities", lambda connection, sales: sales)
+    # Lecture seule, sur sa propre connexion, avant la transaction jugée ici.
+    monkeypatch.setattr("src.publication_identity.readings_ahead", lambda _connect, _sales: nullcontext())
     events = []
     class Connection:
         def __enter__(self):

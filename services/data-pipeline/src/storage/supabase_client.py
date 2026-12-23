@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -493,9 +493,14 @@ def upsert_sales_to_supabase(
         return committed
     # All product tables of a bounded batch commit together.
     submitted_sales = sales
+    from src.publication_identity import readings_ahead
+    def connect_once() -> Any:
+        return _postgres_connect(db_url, connect_timeout=5, retry_delays=())
+
+    ahead = readings_ahead(connect_once, sales) if refresh_last_seen else nullcontext()
     # La portée entoure la transaction : ce que la base a gardé des lignes écrites ne devient l'état de
     # référence de la garde d'écho qu'une fois la transaction validée, et n'en laisse rien si elle est annulée.
-    with base_reads.written_scope(), _postgres_connect(db_url) as connection:
+    with ahead, base_reads.written_scope(), _postgres_connect(db_url) as connection:
         connection.execute("select set_config('app.pipeline_queue_owner', 'python', true)")
         connection.execute("set local lock_timeout = '15s'")
         connection.execute("set local statement_timeout = '120s'")

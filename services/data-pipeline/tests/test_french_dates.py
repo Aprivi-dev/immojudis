@@ -14,11 +14,11 @@ from zoneinfo import ZoneInfo
 
 from src import (
     admission,
-    dedupe,
     information_agent_semantic,
     normalize,
     pdf_offer_deadline,
     personal_data,
+    sale_schedule,
 )
 from src.enrichment import display_consistency, display_evidence
 from src.reference_data import tension
@@ -124,11 +124,11 @@ def test_paris_time_zone_is_one_shared_constant() -> None:
     assert PARIS == ZoneInfo("Europe/Paris")
     for module in (
         admission,
-        dedupe,
         display_consistency,
         licitor_extraction,
         encheres_immobilieres_payload,
         cessions_etat_procedure,
+        sale_schedule,
     ):
         assert module.PARIS is PARIS, module.__name__
     assert encheres_publiques.PARIS is PARIS

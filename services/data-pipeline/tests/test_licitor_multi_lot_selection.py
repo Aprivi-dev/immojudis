@@ -212,9 +212,13 @@ def test_reading_the_url_lot_is_not_an_identity_conflict_with_the_old_first_lot_
 
     assert not conflicting_identity(existing, incoming)
     # Une ligne déjà lue lot par lot garde la règle ordinaire : une autre adresse est un conflit.
-    relabelled = incoming.model_copy(deep=True)
-    relabelled.address = "12, rue de l'Exemple, Exempleville"
+    other_place = {"address": "12, rue de l'Exemple, Exempleville", "city": "Exempleville", "postal_code": None}
+    relabelled = normalize_sale({**parse_licitor_detail_html(_html(), SECOND, _cards(SECOND)), **other_place})
     assert conflicting_identity(relabelled, incoming)
+    # Même commune, autre voie, autres faits : un autre bien aussi.
+    other_street = {"address": "3, quai du Modèle", "habitable_surface_m2": "12", "starting_price_eur": "1000"}
+    moved = normalize_sale({**parse_licitor_detail_html(_html(), SECOND, _cards(SECOND)), **other_street})
+    assert conflicting_identity(moved, incoming)
 
 
 def test_a_known_geocode_of_another_commune_is_not_carried_over() -> None:

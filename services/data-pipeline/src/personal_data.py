@@ -736,12 +736,34 @@ def redact_payload(payload: Any) -> Any:
     return redacted
 
 
+def _redact_columns(row: dict[str, Any]) -> dict[str, Any]:
+    """Les colonnes texte d'une vente, filtrées ; ``row`` n'est pas modifiée."""
+    redacted = {
+        name: redact_personal_text(value) if name in SALE_TEXT_COLUMNS and isinstance(value, str) else value
+        for name, value in row.items()
+    }
+    if isinstance(redacted.get("description"), str):
+        redacted["description"] = redact_email_addresses(redacted["description"])
+    return redacted
+
+
+def _redact_reading(value: Any) -> Any:
+    """Les faits d'une lecture (``source_readings``) portent les colonnes de la vente, à tout niveau."""
+    if isinstance(value, list):
+        return [_redact_reading(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    return _redact_columns({name: _redact_reading(item) for name, item in value.items()})
+
+
 def _redact_observation(observation: Any) -> Any:
     if not isinstance(observation, dict):
         return observation
     redacted = redact_payload(observation)
     if isinstance(redacted.get("raw_payload"), dict):
         redacted["raw_payload"] = redact_payload(redacted["raw_payload"])
+    if "reading" in redacted:
+        redacted["reading"] = _redact_reading(redacted["reading"])
     return redacted
 
 
@@ -751,11 +773,7 @@ def redact_storage_row(row: dict[str, Any]) -> dict[str, Any]:
     Retire aussi les clés techniques du passage de collecte (`rejected_listings.TECHNICAL_KEYS`) de `raw_payload` et des
     observations : elles ne sont jamais écrites en base.
     """
-    for column in SALE_TEXT_COLUMNS:
-        if isinstance(row.get(column), str):
-            row[column] = redact_personal_text(row[column])
-    if isinstance(row.get("description"), str):
-        row["description"] = redact_email_addresses(row["description"])
+    row.update(_redact_columns(row))
     if isinstance(row.get("raw_payload"), dict):
         row["raw_payload"] = redact_payload(row["raw_payload"])
     if isinstance(row.get("observations"), list):

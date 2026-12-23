@@ -307,7 +307,10 @@ def test_same_source_refresh_replaces_stale_embedded_observation():
 
     result = merge_revision(existing, incoming)
 
-    assert result.observations == [incoming.observations[0]]
+    [observation] = result.observations
+    # Les faits lus sur la page accompagnent la vente brute.
+    assert observation.pop('reading')['facts']['title'] == 'new'
+    assert observation == incoming.observations[0]
 
 
 def test_room_bedroom_merge_conflict_is_null_and_recorded():
@@ -423,7 +426,7 @@ def test_alias_does_not_replace_primary_source_external_identity():
     assert 'https://example.test/alias' in result.source_urls
 
 
-def test_ambiguous_alias_is_held_without_blocking_unrelated_publication():
+def test_ambiguous_alias_is_set_aside_alone_and_the_published_rows_stay_visible():
     url = os.getenv('PIPELINE_TEST_DB_URL')
     if not url:
         pytest.skip('Requires disposable PostgreSQL')
@@ -445,7 +448,7 @@ def test_ambiguous_alias_is_held_without_blocking_unrelated_publication():
             result = resolve_publication_identities(db, [incoming, unrelated])
             assert [row.source_url for row in result] == [unrelated.source_url]
             assert incoming.status == 'quarantined'
-            assert db.execute("select count(*) from auction_sales where status='quarantined'").fetchone()[0] == 2
+            assert db.execute("select count(*) from auction_sales where status='quarantined'").fetchone()[0] == 0
             assert db.execute("select count(*) from auction_sales").fetchone()[0] == 2
         finally:
             db.rollback()

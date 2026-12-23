@@ -4,13 +4,16 @@ import hashlib
 import re
 from collections.abc import Iterable
 from copy import deepcopy
-from datetime import UTC, date, datetime, time
+from datetime import date
 from typing import Any
 
-from src.french_dates import PARIS
+from src.base_reads import was_reread
 from src.freshness import is_new_source_change
 from src.models import AuctionSale
-from src.normalize import clean_text, normalize_documents
+from src.normalize import clean_text, is_generic_listing_title, normalize_documents
+from src.sale_schedule import History, Result, Statement, apply_result, civil_day, disagree, settle
+from src.sale_schedule import apply as apply_schedule
+from src.source_text import section_name, with_source_text
 from src.text_folding import to_ascii
 
 _STREET_NUMBER_RE = re.compile(r"\d")
@@ -43,6 +46,12 @@ STREET_TOKEN_REPLACEMENTS = (
     (r"\bfg\b", "faubourg"),
     (r"\bst\b", "saint"),
     (r"\bste\b", "sainte"),
+    # Un grade ne s'abrège que devant un nom : « rue des Prés » et « chemin du Mal » gardent leur mot.
+    (r"\bgal\b(?= [a-z])", "general"),
+    (r"(?<!\bde )(?<!\bdes )\bmal\b(?= [a-z])", "marechal"),
+    (r"\bcdt\b(?= [a-z])", "commandant"),
+    (r"(?<!\bdes )(?<!\bles )\b(?:pdt|pres)\b(?= [a-z])", "president"),
+    (r"\bdr\b(?= [a-z])", "docteur"),
 )
 
 FRENCH_ADDRESS_PARTICLES_RE = re.compile(r"\b(?:d|de|du|des|la|le|les|l)\b")
@@ -211,6 +220,115 @@ _LOCATION_FIELDS = frozenset({"address", "postal_code", "city", "department", "l
 _POSITION_FIELDS = frozenset({"latitude", "longitude"})
 
 
+def record_conflict(
+    target: AuctionSale, source: AuctionSale, field: str, current: Any, incoming: Any, *, incoming_selected: bool
+) -> None:
+    """Garde la trace de deux valeurs contradictoires, celle qui est retenue et l'autre."""
+    selected, alternative = (incoming, current) if incoming_selected else (current, incoming)
+    selected_from, alternative_from = (source, target) if incoming_selected else (target, source)
+    conflict = {
+        "field": field,
+        "selected": str(selected),
+        "observed_primary": str(current),
+        "alternative": str(alternative),
+        "selected_source": selected_from.source_url,
+        "alternative_source": alternative_from.source_url,
+        "observed_primary_source": target.source_url,
+    }
+    conflicts = target.raw_payload.setdefault("source_conflicts", [])
+    if conflict not in conflicts:
+        conflicts.append(conflict)
+
+
+_VAGUE_WORDS = frozenset({"other", "unknown", "autre", "autres", "inconnu", "inconnue"})
+_VAGUE_TITLES = frozenset({
+    "annonce", "bien immobilier", "vente", "vente aux encheres immobilieres", "vente immobiliere",
+})
+
+
+def is_vague(field: str, value: Any) -> bool:
+    """« Autre », « inconnu » ou un titre passe-partout : la source répond sans rien dire du bien."""
+    if not isinstance(value, str):
+        return False
+    text = to_ascii(value).strip().lower()
+    return text in _VAGUE_WORDS or (field == "title" and (is_generic_listing_title(value) or text in _VAGUE_TITLES))
+
+
+_LAWYER_FIELDS = ("lawyer_name", "lawyer_contact")
+_LAWYER_TITLES_RE = re.compile(r"\b(?:maitre|me|mes|maitres|avocats?|avocates?)\b")
+
+
+def _lawyer_words(name: str | None) -> frozenset[str]:
+    folded = _LAWYER_TITLES_RE.sub(" ", to_ascii(name or "").lower())
+    return frozenset(re.findall(r"[a-z0-9]+", folded))
+
+
+def same_lawyer(first: str | None, second: str | None) -> bool:
+    words = _lawyer_words(first)
+    return bool(words) and words == _lawyer_words(second)
+
+
+def _merge_lawyer(target: AuctionSale, source: AuctionSale, *, prevails: bool | None = None) -> None:
+    """Nom et contact forment un bloc : jamais le nom d'un avocat avec le contact d'un autre.
+
+    ``prevails`` : entre deux blocs aussi complets, celui de ``source`` l'emporte ; par défaut, le plus récemment lu.
+    """
+    if prevails is None:
+        prevails = _field_authority(source, "lawyer_name") > _field_authority(target, "lawyer_name")
+    current = (target.lawyer_name, target.lawyer_contact)
+    incoming = (source.lawyer_name, source.lawyer_contact)
+    if current == incoming or not any(incoming):
+        return
+    if same_lawyer(current[0], incoming[0]):
+        contact_selected = not current[1] or (bool(incoming[1]) and prevails)
+        if current[1] and incoming[1] and current[1] != incoming[1]:
+            record_conflict(target, source, "lawyer_contact", current[1], incoming[1], incoming_selected=contact_selected)
+        target.lawyer_contact = incoming[1] if contact_selected else current[1]
+        return
+    if not any(current):
+        selected = True
+    elif all(current) != all(incoming):
+        selected = all(incoming)
+    else:
+        selected = prevails
+    for field, before, after in zip(_LAWYER_FIELDS, current, incoming, strict=True):
+        if before and after and before != after:
+            record_conflict(target, source, field, before, after, incoming_selected=selected)
+    if selected:
+        target.lawyer_name, target.lawyer_contact = incoming
+
+
+def named_internal_contacts(sale: AuctionSale) -> list[dict[str, str]]:
+    """Adresses internes de la vente, chacune avec le nom de son avocat.
+
+    Une adresse sans nom prend celui de l'avocat de la même source ; sans lui, elle serait lue plus tard comme celle de
+    l'avocat d'une autre source : elle n'est pas reportée.
+    """
+    named = [{**contact, "name": contact.get("name") or sale.lawyer_name or ""} for contact in sale.internal_contacts]
+    return [contact for contact in named if contact["name"]]
+
+
+def _merge_schedule(target: AuctionSale, source: AuctionSale) -> None:
+    held, heard = Statement.of(target), Statement.of(source)
+    chosen = settle(
+        held, heard, History(), prevails=_field_authority(source, "sale_date") > _field_authority(target, "sale_date")
+    )
+    if disagree(held, heard):
+        record_conflict(
+            target,
+            source,
+            "sale_date",
+            held.sale_date,
+            heard.sale_date,
+            incoming_selected=chosen.sale_date == heard.sale_date,
+        )
+    apply_schedule(target, chosen, held, source.source_url)
+
+
+# Champs décidés ensemble, hors de la fusion champ par champ.
+_JOINTLY_MERGED_FIELDS = frozenset({*_LAWYER_FIELDS, "status", "sale_date"})
+
+
 def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> AuctionSale:
     keep_location = street_class(target) == "street" and street_class(source) == "none"
     target.primary_source = target.primary_source or target.source_name
@@ -221,34 +339,34 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
 
     target.observations.extend(_new_observations(target, source))
     # Adresses internes (non persistées sur la vente) : celles de la source fusionnée suivent la survivante.
+    target.internal_contacts = named_internal_contacts(target)
     known_contacts = {contact["email"] for contact in target.internal_contacts}
     target.internal_contacts.extend(
-        contact for contact in source.internal_contacts if contact["email"] not in known_contacts
+        contact for contact in named_internal_contacts(source) if contact["email"] not in known_contacts
     )
+    _merge_lawyer(target, source)
+    results = Result.announced((target, source))
+    _merge_schedule(target, source)
 
     for field in _mergeable_fields():
+        if field in _JOINTLY_MERGED_FIELDS:
+            continue
         current = getattr(target, field)
         incoming = getattr(source, field)
         if keep_location and field in _LOCATION_FIELDS and (field in _POSITION_FIELDS or not _is_empty(current)):
             continue
         if _is_empty(current) and not _is_empty(incoming):
             setattr(target, field, incoming)
-        elif (
-            field == "sale_date"
-            and not _is_empty(incoming)
-            and (timed := _timed_same_day_sale_date(current, incoming)) is not None
-        ):
-            # Même jour civil à Paris, une seule heure connue : ce n'est pas un désaccord entre sources,
-            # la date horodatée l'emporte sur la date seule (minuit UTC) quelle que soit sa source.
-            setattr(target, field, timed)
         elif field not in {"raw_payload", "raw_text"} and not _is_empty(incoming) and current != incoming and not isinstance(current, (list, dict)):
-            conflicts = target.raw_payload.setdefault("source_conflicts", [])
+            if is_vague(field, incoming):
+                continue
+            if is_vague(field, current):
+                setattr(target, field, incoming)
+                continue
             incoming_selected = _field_authority(source, field) > _field_authority(target, field)
+            record_conflict(target, source, field, current, incoming, incoming_selected=incoming_selected)
             if incoming_selected:
                 setattr(target, field, incoming)
-            conflict = {"field": field, "selected": str(getattr(target, field)), "observed_primary": str(current), "alternative": str(current if incoming_selected else incoming), "selected_source": source.source_url if incoming_selected else target.source_url, "alternative_source": target.source_url if incoming_selected else source.source_url, "observed_primary_source": target.source_url}
-            if conflict not in conflicts:
-                conflicts.append(conflict)
         elif field in {"documents", "quality_flags", "score_factors"} and isinstance(current, list) and isinstance(incoming, list):
             if field == "score_factors":
                 setattr(target, field, _merge_score_factors(current, incoming))
@@ -287,32 +405,12 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
             summary = _observation_summary(source, slim_payload=True)
             current["merged_sources"] = _with_merged_source(current["merged_sources"], summary)
 
-    if source.raw_text and source.raw_text not in (target.raw_text or ""):
-        target.raw_text = clean_text(f"{target.raw_text or ''}\n\n--- SOURCE {source.source_name.upper()} ---\n{source.raw_text}")
+    apply_result(target, results)
+    section = section_name(source.source_url, source.source_name, target.observations, target.source_url)
+    target.raw_text = with_source_text(
+        target.raw_text, section, source.raw_text, reread=was_reread(source.raw_payload)
+    )
     return target
-
-
-def _has_known_time(value: datetime) -> bool:
-    """Vrai si la date porte une heure : un minuit UTC est une date seule (le jour sans l'heure)."""
-    utc_value = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-    return utc_value.time() != time(0, 0)
-
-
-def _timed_same_day_sale_date(first: Any, second: Any) -> datetime | None:
-    """La date horodatée, si les deux dates tombent le même jour civil à Paris et qu'une seule a une heure.
-
-    Petites Affiches publie souvent le jour seul (minuit UTC) d'une vente que Vench donne à 14 h : la
-    date seule ne doit pas écraser l'heure. Dans tous les autres cas (jours différents, deux heures
-    connues et différentes, aucune heure) renvoie None et la règle d'autorité des champs s'applique.
-    """
-    if not isinstance(first, datetime) or not isinstance(second, datetime):
-        return None
-    if _civil_day(first) != _civil_day(second):
-        return None
-    first_timed, second_timed = _has_known_time(first), _has_known_time(second)
-    if first_timed == second_timed:
-        return None
-    return first if first_timed else second
 
 
 def _ensure_observation_metadata(sale: AuctionSale) -> None:
@@ -428,7 +526,7 @@ def _address_dedupe_keys(sale: AuctionSale) -> list[str]:
         localities.append(postal_code.lower())
     if city:
         localities.append(_normalize_street_text(city))
-    return [f"{street_key}|{locality}" for locality in _unique_values(localities) if locality]
+    return [f"{street_key}|{_locality}" for _locality in _unique_values(localities) if _locality]
 
 
 _ARRONDISSEMENT_RE = re.compile(r"\b\d{1,2}\s?(?:er|ere|e|eme)\b|\barrondissement\b")
@@ -504,6 +602,12 @@ def _prices_close(first: Any, second: Any, tolerance: float = 0.02) -> bool:
     return abs(left - right) <= tolerance * max(left, right)
 
 
+def different_lots(first: AuctionSale, second: AuctionSale) -> bool:
+    """Deux numéros de lot connus et différents."""
+    lots = ((first.raw_payload.get(key), second.raw_payload.get(key)) for key in ("lot_number", "lot_id"))
+    return any(before and after and str(before) != str(after) for before, after in lots)
+
+
 def _same_property(first: AuctionSale, second: AuctionSale) -> bool:
     if first.source_name == second.source_name and first.source_url != second.source_url:
         # Separate listings from one publisher can be separate lots in the same building.
@@ -522,7 +626,7 @@ def _same_property(first: AuctionSale, second: AuctionSale) -> bool:
     # bien peut être remis en vente (surenchère, folle enchère). Deux dates d'audience
     # (jour civil de Paris) ou deux prix connus et différents ne fusionnent jamais ;
     # il faut ensuite date ET prix identiques, ou une même surface.
-    first_day, second_day = _civil_day(first.sale_date), _civil_day(second.sale_date)
+    first_day, second_day = civil_day(first.sale_date), civil_day(second.sale_date)
     if first_day and second_day and first_day != second_day:
         return False
     first_price, second_price = _whole_euros(first.starting_price_eur), _whole_euros(second.starting_price_eur)
@@ -531,14 +635,6 @@ def _same_property(first: AuctionSale, second: AuctionSale) -> bool:
     if first_day and second_day and first_price is not None and second_price is not None:
         return True
     return bool(first_surface and second_surface and round(first_surface, 1) == round(second_surface, 1))
-
-
-def _civil_day(value: datetime | None) -> date | None:
-    if value is None:
-        return None
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=UTC)
-    return value.astimezone(PARIS).date()
 
 
 def _whole_euros(value: Any) -> int | None:
@@ -656,7 +752,7 @@ def same_shared_listing(first: AuctionSale, second: AuctionSale) -> bool:
         first_lot, second_lot = first.raw_payload.get(key), second.raw_payload.get(key)
         if first_lot and second_lot and str(first_lot) != str(second_lot):
             return False
-    first_day, second_day = _civil_day(first.sale_date), _civil_day(second.sale_date)
+    first_day, second_day = civil_day(first.sale_date), civil_day(second.sale_date)
     if first_day and second_day and first_day != second_day:
         return False
     first_price, second_price = _whole_euros(first.starting_price_eur), _whole_euros(second.starting_price_eur)
@@ -702,7 +798,6 @@ def _merge_by_shared_listing_id(sales: list[AuctionSale]) -> list[AuctionSale]:
 
 
 _STRICT_SURFACE_TOLERANCE = 0.05
-_GENERIC_PROPERTY_TYPES = frozenset({"", "other", "unknown", "autre"})
 
 
 def _is_multi_lot(sale: AuctionSale) -> bool:
@@ -759,7 +854,7 @@ def strict_duplicate_key_match(first: AuctionSale, second: AuctionSale) -> bool:
         first_lot, second_lot = first.raw_payload.get(key), second.raw_payload.get(key)
         if first_lot and second_lot and str(first_lot) != str(second_lot):
             return False
-    first_day, second_day = _civil_day(first.sale_date), _civil_day(second.sale_date)
+    first_day, second_day = civil_day(first.sale_date), civil_day(second.sale_date)
     if not first_day or first_day != second_day:
         return False
     first_price, second_price = _whole_euros(first.starting_price_eur), _whole_euros(second.starting_price_eur)
@@ -775,9 +870,10 @@ def strict_duplicate_key_match(first: AuctionSale, second: AuctionSale) -> bool:
         gap = abs(float(first_surface) - float(second_surface)) / max(float(first_surface), float(second_surface))
         return gap <= _STRICT_SURFACE_TOLERANCE
     first_type, second_type = (first.property_type or "").lower(), (second.property_type or "").lower()
-    return (
-        first_type == second_type
-        and first_type not in _GENERIC_PROPERTY_TYPES
+    return bool(
+        first_type
+        and first_type == second_type
+        and not is_vague("property_type", first_type)
         and _same_commune(first, second)
     )
 
@@ -800,7 +896,7 @@ def _merge_by_strict_key(
     partners: dict[int, list[AuctionSale]] = {id(sale): [] for sale in sales}
     buckets: dict[tuple[date, int], list[AuctionSale]] = {}
     for sale in sales:
-        day, price = _civil_day(sale.sale_date), _whole_euros(sale.starting_price_eur)
+        day, price = civil_day(sale.sale_date), _whole_euros(sale.starting_price_eur)
         if day is not None and price is not None:
             buckets.setdefault((day, price), []).append(sale)
     for full_bucket in buckets.values():

@@ -38,8 +38,8 @@ from copy import deepcopy
 from typing import Any
 
 from src.dedupe import (
+    _JOINTLY_MERGED_FIELDS,
     _city_from_address,
-    _civil_day,
     _distinct_shared_listings,
     _is_empty,
     _is_multi_lot,
@@ -49,14 +49,16 @@ from src.dedupe import (
     _postal_code_from_text,
     _prices_close,
     _surface_for_comparison,
-    _timed_same_day_sale_date,
     _whole_euros,
+    same_lawyer,
     street_class,
 )
 from src.models import AuctionSale
 from src.municipality_location import find_commune
 from src.normalize import clean_text
 from src.reference_data.names import commune_lookup_name
+from src.sale_schedule import INTERRUPTED, History, Statement, civil_day, settle
+from src.sale_schedule import apply as apply_schedule
 
 STREETLESS_CONFIDENCE = "streetless"
 STREETLESS_PRICE_TOLERANCE = 0.01
@@ -159,8 +161,8 @@ def types_compatible(first: AuctionSale, second: AuctionSale) -> bool:
 
 def core_match(streetless: AuctionSale, other: AuctionSale) -> bool:
     """Les concordances (tribunal, jour, commune, mise à prix, type), sans les gardes d'exclusion."""
-    day = _civil_day(streetless.sale_date)
-    if day is None or day != _civil_day(other.sale_date):
+    day = civil_day(streetless.sale_date)
+    if day is None or day != civil_day(other.sale_date):
         return False
     if not _prices_close(streetless.starting_price_eur, other.starting_price_eur, STREETLESS_PRICE_TOLERANCE):
         return False
@@ -200,7 +202,7 @@ def merge_streetless_sales(sales: list[AuctionSale]) -> list[AuctionSale]:
     """Rattache chaque annonce sans voie à l'unique vente qui a sa voie et concorde, sinon ne fait rien."""
     by_day: dict[Any, list[AuctionSale]] = {}
     for sale in sales:
-        if (day := _civil_day(sale.sale_date)) is not None:
+        if (day := civil_day(sale.sale_date)) is not None:
             by_day.setdefault(day, []).append(sale)
 
     candidates: dict[int, list[AuctionSale]] = {}
@@ -230,26 +232,33 @@ def merge_streetless_sales(sales: list[AuctionSale]) -> list[AuctionSale]:
 
 
 def absorb_streetless(anchor: AuctionSale, streetless: AuctionSale) -> AuctionSale:
-    """Fusionne ``streetless`` dans ``anchor`` en ne remplissant que les champs vides de ``anchor``."""
+    """Fusionne ``streetless`` dans ``anchor`` en ne remplissant que les champs vides de ``anchor``.
+
+    Seule exception : une annulation, un retrait ou un report, que ``_merge_into`` a retenu avec sa date.
+    """
     before = {
         field: getattr(anchor, field)
         for field in _mergeable_fields()
         if field not in _MERGED_COLLECTIONS and not _is_empty(getattr(anchor, field))
     }
     never_imported = {field: deepcopy(getattr(anchor, field)) for field in _NEVER_IMPORTED}
-    sale_date_before = anchor.sale_date
+    schedule_before = Statement.of(anchor)
+    lawyer_before = (anchor.lawyer_name, anchor.lawyer_contact)
     conflicts_before = deepcopy(anchor.raw_payload.get("source_conflicts"))
 
     _merge_into(anchor, streetless, confidence=STREETLESS_CONFIDENCE)
 
     for field, value in before.items():
-        if getattr(anchor, field) != value:
+        if field not in _JOINTLY_MERGED_FIELDS:
             setattr(anchor, field, value)
+    if any(lawyer_before) and not same_lawyer(lawyer_before[0], anchor.lawyer_name):
+        anchor.lawyer_name, anchor.lawyer_contact = lawyer_before
     for field, value in never_imported.items():
         setattr(anchor, field, value)
-    # Même jour, une seule heure connue : l'heure d'audience manquante est le seul écart accepté.
-    if not _is_empty(sale_date_before):
-        anchor.sale_date = _timed_same_day_sale_date(sale_date_before, streetless.sale_date) or sale_date_before
+    if anchor.status not in INTERRUPTED:
+        # Même jour, une seule heure connue : l'heure d'audience manquante est le seul écart accepté.
+        kept = settle(schedule_before, Statement.of(streetless), History(), prevails=False)
+        apply_schedule(anchor, kept, schedule_before, streetless.source_url)
 
     if conflicts_before is None:
         anchor.raw_payload.pop("source_conflicts", None)

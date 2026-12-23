@@ -76,6 +76,7 @@ from src.run_finalizer import register_run
 from src.sale_finalization import finalize_sale_for_app
 from src.source_health import SOURCE_WARNING_EXIT_CODE, failed_sources, warning_annotations
 from src.source_process import kill_live_source_processes, run_source_in_subprocess
+from src.source_readings import remember_reading
 from src.sources.agrasc import scrape_agrasc_aquitaine_result
 from src.sources.avoventes import scrape_avoventes_aquitaine_result
 from src.sources.cessions_etat import scrape_cessions_etat_aquitaine_result
@@ -533,6 +534,7 @@ def _normalize_and_deduplicate(run: _PipelineRun) -> None:
     for raw_sale in run.raw_sales:
         try:
             sale = normalize_sale(raw_sale)
+            remember_reading(sale)
             normalized_observations.append(sale)
         except Exception as exc:
             # The message cannot cite an internal address: ``normalize_internal_contacts`` only returns
@@ -1348,6 +1350,7 @@ def publish_factual_batch(run_id: str, raws: list, known: dict, errors: dict) ->
     for raw in raws:
         try:
             sale = normalize_sale(raw)
+            remember_reading(sale)
             sale.last_run_id = run_id
             finalize_sale_for_app(sale, geocode=False)
             normalized.append(sale)

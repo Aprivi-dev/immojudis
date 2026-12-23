@@ -254,6 +254,17 @@ def is_multi_lot_with_first_lot_values(sale: AuctionSale) -> bool:
 MISSING_PRICE_AND_SURFACE_QUARANTINE = "missing_price_and_surface"
 
 
+# Sur une vente que plusieurs sources annoncent : le motif jugé sur la seule source principale, ou ``None``. Le titre et la
+# description retenus peuvent venir d'une autre source, qui ne parle que d'un lot.
+MAIN_SOURCE_LOTS_KEY = "main_source_multi_lot"
+
+
+def multi_lot_quarantine(sale: AuctionSale) -> str | None:
+    if not is_multi_lot_with_first_lot_values(sale):
+        return None
+    return LICITOR_MULTI_LOT_QUARANTINE if sale.source_name == "licitor" else MULTI_LOT_QUARANTINE
+
+
 def quarantine_reason(sale: AuctionSale) -> str | None:
     """Only positive evidence of inconsistency blocks publication, never a missing secondary fact.
 
@@ -270,8 +281,10 @@ def quarantine_reason(sale: AuctionSale) -> str | None:
     for flag in ("property_identity_conflict", "lot_identity_conflict", "source_identity_mismatch"):
         if flag in sale.quality_flags:
             return flag
-    if is_multi_lot_with_first_lot_values(sale):
-        return LICITOR_MULTI_LOT_QUARANTINE if sale.source_name == "licitor" else MULTI_LOT_QUARANTINE
+    known = MAIN_SOURCE_LOTS_KEY in sale.raw_payload
+    lots = sale.raw_payload[MAIN_SOURCE_LOTS_KEY] if known else multi_lot_quarantine(sale)
+    if lots:
+        return lots
     if sale.id and not has_price_or_surface(sale):
         return MISSING_PRICE_AND_SURFACE_QUARANTINE
     return None
