@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import logging
-from contextlib import nullcontext
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from datetime import UTC, datetime
 from itertools import combinations
 
@@ -11,6 +12,7 @@ from psycopg.types.json import Jsonb
 from src import base_reads, listing_minimum, rejected_listings
 from src.admission import (
     LICITOR_MULTI_LOT_QUARANTINE,
+    MAIN_SOURCE_LOTS_KEY,
     MISSING_PRICE_AND_SURFACE_QUARANTINE,
     MULTI_LOT_QUARANTINE,
     licitor_lot_count,
@@ -21,20 +23,36 @@ from src.dedupe import (
     PRIMARY_SOURCE_PRIORITY,
     _address_dedupe_keys,
     _merge_into,
-    _observation_summary,
     _same_property,
+    _with_merged_source,
+    different_lots,
+    named_internal_contacts,
+    observation_summary,
     same_shared_listing,
     shared_listing_id,
 )
 from src.freshness import invalidate_analysis, is_new_source_change
 from src.information_sufficiency import publication_gate
 from src.models import AuctionSale
+from src.page_identity import is_another_property
 from src.retention_tombstones import drop_retired
 from src.reviewed_aliases import (
     ReviewedAlias,
     ReviewedAliasRegistryError,
     load_reviewed_aliases,
 )
+from src.source_readings import (
+    READING_KEY,
+    READING_VERSION,
+    SOURCED_COLUMNS,
+    Exchange,
+    SourceKey,
+    last_check,
+    last_facts_of_page,
+    readings_kept_ahead,
+    separate,
+)
+from src.source_text import with_main_text
 from src.storage.known_sale_projection import DATA_REFRESH_SALE_SELECT
 from src.timestamps import aware_timestamp, sale_window
 
@@ -53,11 +71,11 @@ _REVIEWED_ALIAS_IDENTITY_FLAGS = frozenset({
 
 
 def _merge_observations(
-    existing: AuctionSale,
-    incoming: AuctionSale,
-    current: list[dict] | None = None,
+    existing: AuctionSale, incoming: AuctionSale, readings: dict[SourceKey, dict]
 ) -> list[dict]:
     """Keep same-URL evidence when two collectors report one catalogue row.
+
+    Each kept report carries what its own page gave (``readings``, see ``src.source_readings``).
 
     The database observation table is keyed by URL, so the embedded evidence
     is the place where a same-URL report from a second collector must remain
@@ -95,9 +113,8 @@ def _merge_observations(
     observations: list[dict] = []
     positions: dict[tuple[object, ...], int] = {}
     candidates = [
-        *(existing.observations or [_observation_summary(existing)]),
-        *(current or []),
-        *(incoming.observations or [_observation_summary(incoming)]),
+        *(existing.observations or [observation_summary(existing)]),
+        *(incoming.observations or [observation_summary(incoming)]),
     ]
     for observation in candidates:
         if not isinstance(observation, dict) or not observation.get('source_url'):
@@ -109,11 +126,18 @@ def _merge_observations(
             observations.append(observation)
             continue
         previous = observations[previous_position]
+        # Une fiche non relue est complétée avec la vente enregistrée : ces valeurs ne sont pas celles de la source.
+        if existing.observations and not base_reads.was_reread(observation.get('raw_payload') or {}):
+            continue
         # Candidate order ends with the incoming report, so equal or newer
         # timestamps intentionally replace stale embedded evidence.
         if observation_time(observation) >= observation_time(previous):
             observations[previous_position] = observation
-    return observations
+    return [
+        {**observation, READING_KEY: reading} if (reading := readings.get(
+            (observation['source_url'], observation.get('source_name') or incoming.source_name))) else observation
+        for observation in observations
+    ]
 
 
 def _merge_source_check_provenance(
@@ -230,13 +254,21 @@ def _urls(sale: AuctionSale) -> set[str]:
 
 
 def conflicting_identity(existing: AuctionSale, incoming: AuctionSale) -> bool:
-    """Legacy aliases are claims, not proof that two properties are identical."""
+    """Legacy aliases are claims, not proof that two properties are identical.
+
+    A page the sale already knows only has to agree with the sale, or with its own last reading: detailing an address
+    is not a conflict.
+    """
     if _corrects_first_lot_reading(existing, incoming):
         return False
-    for key in ('lot_number', 'lot_id'):
-        before, after = existing.raw_payload.get(key), incoming.raw_payload.get(key)
-        if before and after and str(before) != str(after):
-            return True
+    if incoming.source_url in _urls(existing):
+        # Conforme à la vente : inutile de relire ce que la page disait.
+        if not is_another_property(existing, incoming):
+            return False
+        page_before = last_facts_of_page(existing, incoming.source_url, incoming.source_name)
+        return page_before is None or is_another_property(page_before, incoming)
+    if different_lots(existing, incoming):
+        return True
     before = set(_address_dedupe_keys(existing))
     after = set(_address_dedupe_keys(incoming))
     return bool(before and after and not before.intersection(after))
@@ -260,23 +292,117 @@ def _corrects_first_lot_reading(existing: AuctionSale, incoming: AuctionSale) ->
     return 'source_lot_selection' not in existing.raw_payload and licitor_lot_count(existing.raw_payload) > 1
 
 
-def hold_identity(connection, incoming: AuctionSale, matches: list[AuctionSale], reason: str) -> None:
-    from src.collection_evidence import record_sale_decisions
+_LIFTABLE_HOLDS = frozenset({'ambiguous_persisted_identity', 'verified_detail_identity_conflict'})
 
+
+def set_aside(connection, incoming: AuctionSale, matches: list[AuctionSale], reason: str) -> dict:
+    """L'annonce entrante n'est pas publiée ; les ventes déjà publiées ne changent pas."""
     evidence = {'source_url': incoming.source_url, 'reason': reason,
                 'candidate_urls': [row.source_url for row in matches]}
-    for row in [incoming, *matches]:
-        row.quality_flags = sorted(set(row.quality_flags) | {'property_identity_conflict'})
-        row.status = 'quarantined'
-        row.raw_payload['publication_identity_conflict'] = evidence
-    # Retain the existing rows and their evidence, but hide uncertain identities.
+    _mark_held(incoming, evidence)
+    record_sale_decisions(incoming.last_run_id, [incoming], decision='quarantined',
+                          reason=reason, connection=connection)
+    return evidence
+
+
+def hold_evidence(sale: AuctionSale, evidence: dict) -> dict:
+    """Le masquage à écrire : un motif qui ne se lève pas seul n'est jamais remplacé par un motif qui se lève."""
+    held = sale.raw_payload.get('publication_identity_conflict')
+    settled = held and (not isinstance(held, dict) or held.get('reason') not in _LIFTABLE_HOLDS)
+    return held if settled else evidence
+
+
+def _mark_held(sale: AuctionSale, evidence: dict) -> None:
+    sale.quality_flags = sorted(set(sale.quality_flags) | {'property_identity_conflict'})
+    sale.status = 'quarantined'
+    sale.raw_payload['publication_identity_conflict'] = evidence
+
+
+def hold_identity(connection, incoming: AuctionSale, row: AuctionSale, reason: str) -> None:
+    """La page contredit la vente qu'elle décrivait : la vente est masquée aussi, avec ses preuves."""
+    evidence = hold_evidence(row, set_aside(connection, incoming, [row], reason))
+    _mark_held(row, evidence)
     connection.execute("""update public.auction_sales set status='quarantined',updated_at=now(),
         quality_flags=case when coalesce(quality_flags,'[]'::jsonb) ? 'property_identity_conflict'
           then quality_flags else coalesce(quality_flags,'[]'::jsonb)||'["property_identity_conflict"]'::jsonb end,
         raw_payload=coalesce(raw_payload,'{}'::jsonb)||jsonb_build_object('publication_identity_conflict',%s::jsonb)
-        where source_url=any(%s)""", (Jsonb(evidence), [row.source_url for row in matches]))
-    record_sale_decisions(incoming.last_run_id, [incoming], decision='quarantined',
-                          reason=reason, connection=connection)
+        where source_url=any(%s)""", (Jsonb(evidence), [row.source_url]))
+
+
+def carry_hold(result: AuctionSale, existing: AuctionSale, incoming: AuctionSale) -> bool:
+    """Garde le masquage de la vente, ou le lève (vrai) si la page en cause vient d'être relue sans contradiction.
+
+    À appeler une fois l'identité admise. Un masquage dû à une page étrangère à la vente ne la concerne pas : toute
+    relecture le lève. Une décision de revue ne se lève jamais seule.
+    """
+    hold = existing.raw_payload.get('publication_identity_conflict')
+    if not hold:
+        return False
+    evidence = hold if isinstance(hold, dict) else {}
+    concerned = evidence.get('source_url') == incoming.source_url or evidence.get('source_url') not in _urls(existing)
+    lifted = evidence.get('reason') in _LIFTABLE_HOLDS and concerned and base_reads.was_reread(incoming.raw_payload)
+    flags = set(result.quality_flags) - {'property_identity_conflict'}
+    if lifted:
+        result.raw_payload.pop('publication_identity_conflict', None)
+    else:
+        result.raw_payload['publication_identity_conflict'] = hold
+        flags.add('property_identity_conflict')
+    result.quality_flags = sorted(flags)
+    return lifted
+
+
+def _merged_sources(existing: AuctionSale, incoming: AuctionSale, *, from_main: bool) -> list:
+    """Copies allégées des autres sources : la source principale est déjà le premier niveau de ``raw_payload``."""
+    kept = existing.raw_payload.get('merged_sources') or []
+    if from_main:
+        return kept
+    known = any(isinstance(item, dict) and item.get('source_url') == incoming.source_url for item in kept)
+    if known and not base_reads.was_reread(incoming.raw_payload):
+        return kept
+    return _with_merged_source(kept, observation_summary(incoming, slim_payload=True))
+
+
+def _as_main_reading(merged: AuctionSale, incoming: AuctionSale, payload: dict) -> AuctionSale:
+    """La nouvelle lecture de la source principale, avec les valeurs que la fusion a retenues."""
+    result = incoming.model_copy(deep=True)
+    for column in SOURCED_COLUMNS:
+        setattr(result, column, getattr(merged, column))
+    result.quality_flags = merged.quality_flags
+    result.internal_contacts = named_internal_contacts(incoming)
+    result.raw_text = with_main_text(merged.raw_text, incoming.raw_text)
+    result.raw_payload = payload
+    for key in ('source_conflicts', 'merged_sources'):
+        if merged.raw_payload.get(key):
+            result.raw_payload[key] = merged.raw_payload[key]
+    return result
+
+
+def _absorb_secondary_change(result: AuctionSale, existing: AuctionSale, incoming: AuctionSale) -> None:
+    """Un vrai changement d'une source secondaire périme l'analyse de la vente fusionnée."""
+    result.raw_payload['source_content_changed_at'] = incoming.raw_payload.get('source_content_changed_at')
+    incoming_is_operational = (
+        incoming.raw_payload.get('source_operational_changed') is True
+        and incoming.raw_payload.get('source_content_change_reason') == 'source_operational_changed'
+    )
+    previous_content_changed = existing.raw_payload.get('source_content_changed') is True
+    previous_reason = existing.raw_payload.get('source_content_change_reason')
+    previous_documentary_or_unknown = previous_content_changed and previous_reason != 'source_operational_changed'
+    if incoming_is_operational and previous_documentary_or_unknown:
+        # The primary row already carries a documentary (or
+        # unexplained) invalidation.  Keep that conservative reason
+        # while clearing any stale facts through the same documentary
+        # invalidation contract.
+        invalidate_analysis(
+            result.raw_payload,
+            previous_reason or 'source_revision_changed',
+        )
+        result.raw_payload['source_operational_changed'] = True
+    else:
+        invalidate_analysis(
+            result.raw_payload,
+            'source_operational_changed' if incoming_is_operational else 'source_revision_changed',
+            preserve_facts=incoming_is_operational,
+        )
 
 
 def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
@@ -287,70 +413,45 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     incoming_url = incoming.source_url
     previous_checks = existing.raw_payload.get('source_checks') or {}
     new_checks = incoming.raw_payload.get('source_checks') or {}
-    old_time = str((previous_checks.get(incoming_url) or {}).get('checked_at') or '')
-    new_time = str((new_checks.get(incoming_url) or {}).get('checked_at') or '')
-    # A resumed old checkpoint must not replace a newer source observation.
-    if existing.source_name == incoming.source_name and old_time and new_time:
-        old_checked = datetime.fromisoformat(old_time)
-        new_checked = datetime.fromisoformat(new_time)
-        if old_checked > new_checked:
-            return existing.model_copy(deep=True, update={'last_run_id': incoming.last_run_id})
+    # A resumed old checkpoint must not replace a newer observation of the same source.
+    key = (incoming_url, incoming.source_name)
+    stored_check, new_check = last_check(existing.raw_payload, key), last_check(incoming.raw_payload, key)
+    if stored_check and new_check and stored_check > new_check:
+        return existing.model_copy(deep=True, update={'last_run_id': incoming.last_run_id})
+    exchange = Exchange(existing, incoming)
+    from_main = existing.source_url == incoming_url and existing.source_name == incoming.source_name
+    if from_main and not exchange.is_shared:
+        # Une seule source : sa nouvelle lecture remplace l'ancienne, champs retirés compris.
+        result = incoming.model_copy(deep=True)
+    else:
+        baseline, news = separate(exchange)
+        result = _merge_into(
+            baseline, news, confidence='source_url' if existing.source_url == incoming_url else 'persisted_identity'
+        )
+        result.raw_payload['merged_sources'] = _merged_sources(existing, incoming, from_main=from_main)
+        if from_main:
+            result = _as_main_reading(result, incoming, news.raw_payload)
+    result.raw_payload['source_checks'] = _merge_latest_source_checks(previous_checks, new_checks)
+    # The catalogue URL and id stay stable even if another source is richer.
+    result.source_url = existing.source_url
+    result.source_name = existing.source_name
+    result.primary_source = existing.primary_source or existing.source_name
+    result.source_urls = sorted(_urls(existing) | _urls(incoming))
+    result.observations = _merge_observations(existing, incoming, exchange.kept_readings(result))
+    _merge_source_check_provenance(result, [existing, incoming])
+    result.raw_payload.pop(MAIN_SOURCE_LOTS_KEY, None)
+    result.raw_payload.update(exchange.main_source_lots())
+    if from_main:
+        for key in ('source_presence', 'source_conflicts'):
+            if existing.raw_payload.get(key) and not result.raw_payload.get(key):
+                result.raw_payload[key] = existing.raw_payload[key]
     if existing.source_url == incoming_url:
-        # A same-source refresh keeps the historical replacement semantics:
-        # fields removed from the source must be allowed to disappear.  A
-        # different collector needs a factual merge so its richer evidence is
-        # retained, while the persisted source identity stays immutable.
-        if existing.source_name == incoming.source_name:
-            result = incoming.model_copy(deep=True)
-            result.raw_payload['source_checks'] = {**previous_checks, **new_checks}
-            for key in ('source_presence', 'source_conflicts'):
-                if existing.raw_payload.get(key) and not result.raw_payload.get(key):
-                    result.raw_payload[key] = existing.raw_payload[key]
-        else:
-            result = _merge_into(existing.model_copy(deep=True), incoming, confidence='source_url')
-            result.raw_payload['source_checks'] = _merge_latest_source_checks(previous_checks, new_checks)
-        result.source_url = existing.source_url
-        result.source_name = existing.source_name
-        result.primary_source = existing.primary_source or existing.source_name
-        result.source_urls = sorted(_urls(existing) | _urls(incoming))
-        result.observations = _merge_observations(existing, incoming, result.observations)
-        _merge_source_check_provenance(result, [existing, incoming])
         if set(_address_dedupe_keys(existing)) & set(_address_dedupe_keys(incoming)):
             for field in ('latitude', 'longitude'):
                 if getattr(result, field) is None:
                     setattr(result, field, getattr(existing, field))
-    else:
-        result = _merge_into(existing.model_copy(deep=True), incoming, confidence='persisted_identity')
-        # The catalogue URL and id stay stable even if another source is richer.
-        result.source_url = existing.source_url
-        result.source_name = existing.source_name
-        result.primary_source = existing.primary_source or existing.source_name
-        _merge_source_check_provenance(result, [existing, incoming])
-        if is_new_source_change(incoming.raw_payload, existing.raw_payload):
-            result.raw_payload['source_content_changed_at'] = incoming.raw_payload.get('source_content_changed_at')
-            incoming_is_operational = (
-                incoming.raw_payload.get('source_operational_changed') is True
-                and incoming.raw_payload.get('source_content_change_reason') == 'source_operational_changed'
-            )
-            previous_content_changed = existing.raw_payload.get('source_content_changed') is True
-            previous_reason = existing.raw_payload.get('source_content_change_reason')
-            previous_documentary_or_unknown = previous_content_changed and previous_reason != 'source_operational_changed'
-            if incoming_is_operational and previous_documentary_or_unknown:
-                # The primary row already carries a documentary (or
-                # unexplained) invalidation.  Keep that conservative reason
-                # while clearing any stale facts through the same documentary
-                # invalidation contract.
-                invalidate_analysis(
-                    result.raw_payload,
-                    previous_reason or 'source_revision_changed',
-                )
-                result.raw_payload['source_operational_changed'] = True
-            else:
-                invalidate_analysis(
-                    result.raw_payload,
-                    'source_operational_changed' if incoming_is_operational else 'source_revision_changed',
-                    preserve_facts=incoming_is_operational,
-                )
+    elif is_new_source_change(incoming.raw_payload, existing.raw_payload):
+        _absorb_secondary_change(result, existing, incoming)
     ensure_room_bedroom_consistency(result, existing, incoming)
     reason = quarantine_reason(incoming)
     # La quarantaine multi-lots est recalculée à chaque collecte : pas un conflit d'identité à conserver.
@@ -363,9 +464,7 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     result.first_seen_at = existing.first_seen_at
     result.created_at = existing.created_at
     result.last_run_id = incoming.last_run_id
-    if existing.raw_payload.get('publication_identity_conflict'):
-        result.raw_payload['publication_identity_conflict'] = existing.raw_payload['publication_identity_conflict']
-        result.quality_flags = sorted(set(result.quality_flags) | {'property_identity_conflict'})
+    carry_hold(result, existing, incoming)
     if result.source_url == incoming_url and sale_window(incoming.raw_payload.get('source_sale_schedule')):
         result.raw_payload['source_conflicts'] = [c for c in result.raw_payload.get('source_conflicts') or []
             if not (c.get('code') == 'closing_time_unverified' and c.get('selected_source') == incoming_url)]
@@ -396,7 +495,8 @@ def _alias_merge_input(existing: AuctionSale, incoming: AuctionSale) -> AuctionS
     rules still apply.
     """
     candidate = incoming.model_copy(deep=True)
-    candidate.status = existing.status
+    if candidate.status == 'quarantined':
+        candidate.status = existing.status
     candidate.quality_flags = [
         flag for flag in candidate.quality_flags
         if flag not in _REVIEWED_ALIAS_RESOLVED_FLAGS
@@ -493,6 +593,43 @@ def _record_refusals(connection, refused: list[AuctionSale]) -> None:
             LOGGER.warning("Unable to record the refusal of %s listings", len(group), exc_info=True)
 
 
+@contextmanager
+def readings_ahead(connect: Callable[[], AbstractContextManager], sales: list[AuctionSale]) -> Iterator[None]:
+    """Relit avant la transaction les pages dont une ligne d'avant n'a pas gardé les faits.
+
+    Relire une page prend jusqu'à une seconde : sous le verrou, un lot entier ferait renoncer les autres écrivains. Ici
+    les lignes sont lues sans verrou et la fusion jouée une fois à blanc. Sous le verrou, une observation au contenu
+    identique reprend sa relecture ; une autre est relue. Un échec ici ne coûte que ce temps, jamais la publication.
+    """
+    with readings_kept_ahead():
+        try:
+            _rehearse(_rows_to_read_again(connect, sales), sales)
+        except Exception as exc:  # noqa: BLE001 - simple avance : la transaction refait tout ce qui manque
+            LOGGER.warning("Unable to read old observations ahead error=%s", type(exc).__name__)
+        yield
+
+
+def _rows_to_read_again(connect: Callable[[], AbstractContextManager], sales: list[AuctionSale]) -> list[AuctionSale]:
+    urls = sorted(set().union(*(_urls(sale) for sale in sales)))
+    with connect() as connection:
+        connection.execute("set local lock_timeout = '1s'")
+        connection.execute("set local statement_timeout = '10s'")
+        rows = connection.execute(f"""select to_jsonb(s) from (
+              select {LOCKED_SALE_SELECT} from public.auction_sales
+              where (source_url=any(%s) or source_urls ?| %s)
+                and (not jsonb_path_exists(coalesce(observations, '[]'), '$[*]')
+                     or jsonb_path_exists(observations, '$[*] ? (!(@.{READING_KEY}.version == {READING_VERSION}))'))
+            ) s""", (urls, urls)).fetchall()
+    return [_from_row(row[0]) for row in rows]
+
+
+def _rehearse(rows: list[AuctionSale], sales: list[AuctionSale]) -> None:
+    for sale in sales:
+        for position, row in enumerate(rows):
+            if _urls(row) & _urls(sale) and not conflicting_identity(row, sale):
+                rows[position] = merge_revision(row, sale)
+
+
 def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list[AuctionSale]:
     if not sales:
         return []
@@ -581,7 +718,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
                 flag in sale.quality_flags
                 for flag in _REVIEWED_ALIAS_IDENTITY_FLAGS
             ):
-                hold_identity(connection, sale, [canonical], 'reviewed_alias_identity_conflict')
+                hold_identity(connection, sale, canonical, 'reviewed_alias_identity_conflict')
                 resolved.pop(canonical.source_url, None)
                 continue
             result = merge_revision(canonical, _alias_merge_input(canonical, sale))
@@ -598,10 +735,19 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
             if set(_address_dedupe_keys(row)) & set(_address_dedupe_keys(sale)) and _same_property(row, sale)]
         if len(matches) > 1 and (primary := _shared_listing_primary(matches, sale)) is not None:
             matches = [primary]
-        if len(matches) > 1 or any(conflicting_identity(row, sale) for row in matches):
-            hold_identity(connection, sale, matches, 'ambiguous_persisted_identity')
-            for row in matches:
-                resolved.pop(row.source_url, None)
+        if len(matches) > 1 and _urls(sale) == {sale.source_url}:
+            # Une page que plusieurs ventes citent met à jour celle qu'elle a fondée. Une annonce déjà réunie à une
+            # autre ne le peut pas : elle porte aussi les faits de l'autre vente.
+            matches = [row for row in matches if row.source_url == sale.source_url] or matches
+        if len(matches) > 1:
+            set_aside(connection, sale, matches, 'ambiguous_persisted_identity')
+            continue
+        if matches and conflicting_identity(matches[0], sale):
+            if exact:
+                hold_identity(connection, sale, matches[0], 'ambiguous_persisted_identity')
+                resolved.pop(matches[0].source_url, None)
+            else:
+                set_aside(connection, sale, matches, 'ambiguous_persisted_identity')
             continue
         if matches:
             result = merge_revision(matches[0], sale)

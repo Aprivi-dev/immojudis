@@ -10,6 +10,9 @@ from src.null_text import is_null_text, null_if_placeholder
 
 # Clé de la vente brute qui porte les adresses internes (jamais publiées, jamais sérialisées).
 INTERNAL_CONTACTS_KEY = "internal_contacts"
+# Clé de ``raw_payload`` : la page annonce un résultat, mais pour une audience que la vente a remplacée par une autre.
+# Son prix, encore dans le texte de la page, n'est alors pas celui de la vente.
+OTHER_HEARING_RESULT_KEY = "result_of_another_hearing"
 
 # Free-text columns: a literal « nan » or « None » means "missing", never a value.
 NULLABLE_TEXT_FIELDS = (

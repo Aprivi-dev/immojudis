@@ -105,24 +105,24 @@ def test_primary_row_does_not_depend_on_arrival_order(db) -> None:
     assert [(row.source_url, row.id) for row in result] == [(VENCH_URL, vench_id)]
 
 
-def test_rows_claimed_together_without_a_shared_listing_link_stay_ambiguous(db) -> None:
+def test_rows_claimed_together_without_a_shared_listing_link_stay_apart_and_visible(db) -> None:
     _insert(db, "licitor", "https://example.test/a")
     _insert(db, "avoventes", "https://example.test/b")
     incoming = _incoming("licitor", "https://example.test/a")
     incoming.source_urls = ["https://example.test/a", "https://example.test/b"]
 
     assert resolve_publication_identities(db, [incoming]) == []
-    assert set(_statuses(db).values()) == {"quarantined"}
+    assert "quarantined" not in _statuses(db).values()
 
 
-def test_persisted_rows_with_the_same_listing_id_in_two_places_are_still_held(db) -> None:
+def test_persisted_rows_with_the_same_listing_id_in_two_places_stay_apart_and_visible(db) -> None:
     _insert(db, "vench", VENCH_URL)
     _insert(db, "petites_affiches", PA_URL, city="Lyon", postal_code="69003")
     incoming = _incoming("vench", VENCH_URL)
     incoming.source_urls = [VENCH_URL, PA_URL]
 
     assert resolve_publication_identities(db, [incoming]) == []
-    assert set(_statuses(db).values()) == {"quarantined"}
+    assert "quarantined" not in _statuses(db).values()
 
 
 def test_listing_id_lookup_finds_the_other_source_row_without_postal_code(db) -> None:

@@ -120,11 +120,13 @@ def fetch_public_detail(source: str, source_url: str, settings: dict, clients: d
 
 def prepare_source_revision(existing, raw: dict):
     """Reconcile a verified detail without losing identity or advancing a DB lease."""
+    from src.dedupe import named_internal_contacts
     from src.freshness import SOURCE_EXTRACTION_VERSION, record_source_checks
     from src.known_enrichment import preserve_known_enrichment_payloads
     from src.normalize import normalize_sale
-    from src.publication_identity import conflicting_identity, merge_revision
+    from src.publication_identity import carry_hold, conflicting_identity, hold_evidence, merge_revision
     from src.sale_finalization import finalize_sale_for_app
+    from src.source_readings import remember_reading
 
     fetched_url = str(raw.get('source_url') or '')
     if not fetched_url or raw.get('_detail_fetch_failed'):
@@ -133,6 +135,7 @@ def prepare_source_revision(existing, raw: dict):
     preserve_known_enrichment_payloads([raw], known)
     record_source_checks([raw], known, capture='source_detail')
     incoming = normalize_sale(raw)
+    remember_reading(incoming)
     incoming.last_run_id = existing.last_run_id
     finalize_sale_for_app(incoming, geocode=False)
     old_check = (existing.raw_payload.get('source_checks') or {}).get(fetched_url) or {}
@@ -142,10 +145,10 @@ def prepare_source_revision(existing, raw: dict):
         result = existing.model_copy(deep=True)
         result.status = 'quarantined'
         result.quality_flags = sorted(set(result.quality_flags) | {'property_identity_conflict'})
-        result.raw_payload['publication_identity_conflict'] = {
+        result.raw_payload['publication_identity_conflict'] = hold_evidence(existing, {
             'source_url': fetched_url, 'reason': 'verified_detail_identity_conflict',
             'incoming_address': incoming.address, 'incoming_lot': incoming.raw_payload.get('lot_number'),
-        }
+        })
     elif unchanged:
         # Re-fetching the same source must not erase a later documentary or
         # manual qualification merely by normalizing the original card again.
@@ -156,19 +159,24 @@ def prepare_source_revision(existing, raw: dict):
         # `existing` comes from the database, where the internal registry is not
         # stored (excluded from the model dump): only the re-read detail carries
         # the decoded addresses, and the registry refresh needs them.
-        result.internal_contacts = list(incoming.internal_contacts)
+        result.internal_contacts = named_internal_contacts(incoming)
         _adopt_fuller_gallery(result, incoming)
+        if carry_hold(result, existing, incoming):
+            result.status = incoming.status
     else:
         result = merge_revision(existing, incoming)
         # The registry follows the freshly read detail, whichever merge branch ran.
-        result.internal_contacts = list(incoming.internal_contacts)
+        result.internal_contacts = named_internal_contacts(incoming)
     # This version is compared under the existing publication row lock.
     result.updated_at = existing.updated_at
     for key, value in existing.raw_payload.items():
         if key.startswith('qualification_'):
             result.raw_payload.setdefault(key, value)
     if any(key.startswith('qualification_') for key in existing.raw_payload):
-        result.quality_flags = sorted(set(result.quality_flags) | set(existing.quality_flags))
+        kept = set(existing.quality_flags)
+        if not result.raw_payload.get('publication_identity_conflict'):
+            kept.discard('property_identity_conflict')
+        result.quality_flags = sorted(set(result.quality_flags) | kept)
         if 'occupation_conflict' in result.quality_flags and result.occupancy_status == 'vacant':
             result.occupancy_status = 'unknown'
     return result

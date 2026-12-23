@@ -38,25 +38,28 @@ from copy import deepcopy
 from typing import Any
 
 from src.dedupe import (
+    _JOINTLY_MERGED_FIELDS,
     _city_from_address,
-    _civil_day,
     _distinct_shared_listings,
-    _is_empty,
     _is_multi_lot,
-    _locality,
     _merge_into,
     _mergeable_fields,
     _postal_code_from_text,
     _prices_close,
-    _surface_for_comparison,
-    _timed_same_day_sale_date,
-    _whole_euros,
+    different_lots,
+    is_empty,
+    locality,
+    same_lawyer,
     street_class,
+    surface_for_comparison,
+    whole_euros,
 )
 from src.models import AuctionSale
 from src.municipality_location import find_commune
 from src.normalize import clean_text
 from src.reference_data.names import commune_lookup_name
+from src.sale_schedule import INTERRUPTED, History, Statement, civil_day, settle
+from src.sale_schedule import apply as apply_schedule
 
 STREETLESS_CONFIDENCE = "streetless"
 STREETLESS_PRICE_TOLERANCE = 0.01
@@ -120,7 +123,7 @@ def _commune_insee(sale: AuctionSale) -> str | None:
 
 def _arrondissement_postal_code(sale: AuctionSale) -> str | None:
     """Code postal d'arrondissement connu, ni absent ni générique (« 75000 », « 69000 », « 13000 »)."""
-    postal_code = _locality(sale)[0]
+    postal_code = locality(sale)[0]
     if not postal_code or not re.fullmatch(r"\d{5}", postal_code) or postal_code.endswith("000"):
         return None
     return postal_code
@@ -140,7 +143,7 @@ def same_commune(first: AuctionSale, second: AuctionSale) -> bool:
     """Même code INSEE (géocodé ou résolu), ou même nom de commune normalisé avec le même code postal."""
     if _same_insee(first, second):
         return True
-    (first_postal, _), (second_postal, _) = _locality(first), _locality(second)
+    (first_postal, _), (second_postal, _) = locality(first), locality(second)
     first_name, second_name = _commune_name(first), _commune_name(second)
     if first_name in _ARRONDISSEMENT_NAMES and first_postal and first_postal.endswith("000"):
         return False  # « 75000 Paris » : un code générique ne désigne aucun arrondissement
@@ -159,8 +162,8 @@ def types_compatible(first: AuctionSale, second: AuctionSale) -> bool:
 
 def core_match(streetless: AuctionSale, other: AuctionSale) -> bool:
     """Les concordances (tribunal, jour, commune, mise à prix, type), sans les gardes d'exclusion."""
-    day = _civil_day(streetless.sale_date)
-    if day is None or day != _civil_day(other.sale_date):
+    day = civil_day(streetless.sale_date)
+    if day is None or day != civil_day(other.sale_date):
         return False
     if not _prices_close(streetless.starting_price_eur, other.starting_price_eur, STREETLESS_PRICE_TOLERANCE):
         return False
@@ -171,8 +174,8 @@ def core_match(streetless: AuctionSale, other: AuctionSale) -> bool:
         return first_court == second_court and same_commune(streetless, other)
     if first_court or second_court:
         # Tribunal inconnu d'un seul côté : tout le reste doit concorder strictement.
-        price = _whole_euros(streetless.starting_price_eur)
-        return price is not None and price == _whole_euros(other.starting_price_eur) and _same_insee(streetless, other)
+        price = whole_euros(streetless.starting_price_eur)
+        return price is not None and price == whole_euros(other.starting_price_eur) and _same_insee(streetless, other)
     return False
 
 
@@ -184,11 +187,9 @@ def _vetoed(streetless: AuctionSale, anchor: AuctionSale) -> bool:
         return True
     if _is_multi_lot(streetless) or _is_multi_lot(anchor):
         return True
-    for key in ("lot_number", "lot_id"):
-        first_lot, second_lot = streetless.raw_payload.get(key), anchor.raw_payload.get(key)
-        if first_lot and second_lot and str(first_lot) != str(second_lot):
-            return True
-    first_surface, second_surface = _surface_for_comparison(streetless), _surface_for_comparison(anchor)
+    if different_lots(streetless, anchor):
+        return True
+    first_surface, second_surface = surface_for_comparison(streetless), surface_for_comparison(anchor)
     if first_surface and second_surface:
         gap = abs(float(first_surface) - float(second_surface)) / max(float(first_surface), float(second_surface))
         if gap > _SURFACE_VETO:
@@ -200,7 +201,7 @@ def merge_streetless_sales(sales: list[AuctionSale]) -> list[AuctionSale]:
     """Rattache chaque annonce sans voie à l'unique vente qui a sa voie et concorde, sinon ne fait rien."""
     by_day: dict[Any, list[AuctionSale]] = {}
     for sale in sales:
-        if (day := _civil_day(sale.sale_date)) is not None:
+        if (day := civil_day(sale.sale_date)) is not None:
             by_day.setdefault(day, []).append(sale)
 
     candidates: dict[int, list[AuctionSale]] = {}
@@ -230,26 +231,33 @@ def merge_streetless_sales(sales: list[AuctionSale]) -> list[AuctionSale]:
 
 
 def absorb_streetless(anchor: AuctionSale, streetless: AuctionSale) -> AuctionSale:
-    """Fusionne ``streetless`` dans ``anchor`` en ne remplissant que les champs vides de ``anchor``."""
+    """Fusionne ``streetless`` dans ``anchor`` en ne remplissant que les champs vides de ``anchor``.
+
+    Seule exception : une annulation, un retrait ou un report, que ``_merge_into`` a retenu avec sa date.
+    """
     before = {
         field: getattr(anchor, field)
         for field in _mergeable_fields()
-        if field not in _MERGED_COLLECTIONS and not _is_empty(getattr(anchor, field))
+        if field not in _MERGED_COLLECTIONS and not is_empty(getattr(anchor, field))
     }
     never_imported = {field: deepcopy(getattr(anchor, field)) for field in _NEVER_IMPORTED}
-    sale_date_before = anchor.sale_date
+    schedule_before = Statement.of(anchor)
+    lawyer_before = (anchor.lawyer_name, anchor.lawyer_contact)
     conflicts_before = deepcopy(anchor.raw_payload.get("source_conflicts"))
 
     _merge_into(anchor, streetless, confidence=STREETLESS_CONFIDENCE)
 
     for field, value in before.items():
-        if getattr(anchor, field) != value:
+        if field not in _JOINTLY_MERGED_FIELDS:
             setattr(anchor, field, value)
+    if any(lawyer_before) and not same_lawyer(lawyer_before[0], anchor.lawyer_name):
+        anchor.lawyer_name, anchor.lawyer_contact = lawyer_before
     for field, value in never_imported.items():
         setattr(anchor, field, value)
-    # Même jour, une seule heure connue : l'heure d'audience manquante est le seul écart accepté.
-    if not _is_empty(sale_date_before):
-        anchor.sale_date = _timed_same_day_sale_date(sale_date_before, streetless.sale_date) or sale_date_before
+    if anchor.status not in INTERRUPTED:
+        # Même jour, une seule heure connue : l'heure d'audience manquante est le seul écart accepté.
+        kept = settle(schedule_before, Statement.of(streetless), History(), prevails=False)
+        apply_schedule(anchor, kept, schedule_before, streetless.source_url)
 
     if conflicts_before is None:
         anchor.raw_payload.pop("source_conflicts", None)
@@ -264,7 +272,7 @@ def _record_kept_values(anchor: AuctionSale, streetless: AuctionSale, before: di
     conflicts = anchor.raw_payload.setdefault("source_conflicts", [])
     for field, kept in before.items():
         alternative = getattr(streetless, field)
-        if field in _NOT_RECORDED_AS_CONFLICT or _is_empty(alternative) or alternative == kept:
+        if field in _NOT_RECORDED_AS_CONFLICT or is_empty(alternative) or alternative == kept:
             continue
         if isinstance(kept, (list, dict)):
             continue

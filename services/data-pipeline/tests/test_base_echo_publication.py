@@ -346,7 +346,7 @@ def test_a_stale_second_source_neither_refills_a_released_column_nor_records_a_c
     assert not [item for item in conflicts if item.get("field") in {"rooms_count", "occupancy_status"}]
 
 
-def test_without_the_guard_the_stale_second_source_refills_and_conflicts(monkeypatch) -> None:
+def test_without_the_guard_the_stale_second_source_refills_the_released_column(monkeypatch) -> None:
     monkeypatch.setattr(base_reads, "suppress_echo", lambda existing, incoming: incoming)
     fake = FakeSaleBase([stored_row(**POSED, source_urls=[URL, OTHER_URL])])
     patch_publication(monkeypatch, fake)
@@ -358,8 +358,8 @@ def test_without_the_guard_the_stale_second_source_refills_and_conflicts(monkeyp
 
     row = fake.rows[URL]
     assert row["rooms_count"] == 3
-    fields = [item["field"] for item in row["raw_payload"]["source_conflicts"]]
-    assert "occupancy_status" in fields
+    # Une vignette dont la fiche n'a pas été relue ne remplace ni ne contredit une valeur présente, garde ou non.
+    assert row["occupancy_status"] == "occupied" and not row["raw_payload"].get("source_conflicts")
 
 
 def test_every_locked_row_is_noted_as_a_read_of_the_run(base) -> None:

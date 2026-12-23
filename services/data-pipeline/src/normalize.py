@@ -15,7 +15,7 @@ from src.land_parcels import read_parcel_land_surface
 from src.listing_location import recover_listing_address, reject_monetary_address
 from src.lot_scope import fact_view as _fact_view
 from src.lot_scope import is_lot_scoped
-from src.models import INTERNAL_CONTACTS_KEY, AuctionSale, add_quality_flag
+from src.models import INTERNAL_CONTACTS_KEY, OTHER_HEARING_RESULT_KEY, AuctionSale, add_quality_flag
 from src.multi_unit_type import is_multi_unit_building_text
 from src.null_text import clean_text
 from src.occupancy_statements import (
@@ -414,6 +414,8 @@ _ADJUDICATION_PATTERNS = (
 
 
 def extract_adjudication_price(raw_sale: dict[str, object]) -> Decimal | None:
+    if raw_sale.get(OTHER_HEARING_RESULT_KEY):
+        return None
     explicit = parse_price(
         _field_or_source_block(
             raw_sale,
@@ -857,9 +859,9 @@ def normalize_sale(raw_sale: dict[str, object]) -> AuctionSale:
         source_text = _normalization_text(_fact_view(raw_sale))
     title =clean_text(raw_sale.get("title"))
     detail_title = clean_text(_source_block_lookup(raw_sale, "titre_detail", "detail_titre", "asset_title"))
-    if _is_generic_listing_title(title) and detail_title:
+    if is_generic_listing_title(title) and detail_title:
         title = detail_title
-    if _is_generic_listing_title(title):
+    if is_generic_listing_title(title):
         title = _extract_asset_title_from_text(source_text) or title
     if title is None:
         title = clean_text(_source_block_lookup(raw_sale, "titre", "title"))
@@ -1691,7 +1693,7 @@ def _has_value(value: object | None) -> bool:
     return True
 
 
-def _is_generic_listing_title(value: str | None) -> bool:
+def is_generic_listing_title(value: str | None) -> bool:
     text = strip_accents(clean_text(value) or "").lower()
     return text in {"", "autre", "autres", "bien", "vente aux encheres"}
 
@@ -1740,7 +1742,7 @@ def _extract_asset_title_from_text(text: str) -> str | None:
 
 def _looks_like_asset_title(value: str | None) -> bool:
     title = clean_text(value)
-    if not title or _is_generic_listing_title(title):
+    if not title or is_generic_listing_title(title):
         return False
     lowered = strip_accents(title).lower()
     if re.match(r"^(?:mise\s+a\s+prix|date\s+de\s+la\s+vente|frais|adjudication|surenchere)\b", lowered):

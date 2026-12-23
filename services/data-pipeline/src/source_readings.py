@@ -1,0 +1,718 @@
+"""Dernière lecture de chaque source d'une vente, et part de chacune dans ses valeurs.
+
+La ligne enregistrée ne dit pas de quelle source vient chaque valeur. Chaque observation garde donc, à côté de la vente
+brute, les faits que sa page donnait (``READING_KEY``), normalisés au moment de la lecture. D'où la règle de relecture :
+une source qui se répète ne change rien ; une source qui change retire ce qu'elle seule avait apporté, puis apporte sa
+nouvelle valeur ; une page déjà connue dont la lecture précédente est perdue ne remplace pas ce qu'une autre source
+donne encore.
+
+« Se répète » se juge sur le contenu lu, jamais sur des heures : les faits, ou l'empreinte de la page. Une observation
+dont l'empreinte n'est plus celle de la dernière preuve de lecture est inconnue ; une ligne d'avant, sans faits
+enregistrés, est relue une fois par ``normalize_sale``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
+from decimal import Decimal
+from functools import cached_property
+from typing import Any
+
+from src.admission import MAIN_SOURCE_LOTS_KEY, multi_lot_quarantine
+from src.base_reads import SOURCE_SNAPSHOT_KEY, relayed_fields, snapshot_relayed_fields, was_reread
+from src.dedupe import (
+    LOCATION_FIELDS,
+    field_authority,
+    is_empty,
+    is_vague,
+    merge_lawyer,
+    named_internal_contacts,
+    observation_summary,
+    record_conflict,
+    same_lawyer,
+    street_class,
+)
+from src.models import OTHER_HEARING_RESULT_KEY, AuctionSale
+from src.normalize import normalize_sale
+from src.personal_data import SALE_TEXT_COLUMNS, redact_email_addresses, redact_payload, redact_personal_text
+from src.sale_schedule import (
+    RAW_SCHEDULE_KEYS,
+    History,
+    Result,
+    Statement,
+    apply_result,
+    civil_day,
+    disagree,
+    not_passed,
+    settle,
+    without_quarantine,
+)
+from src.sale_schedule import apply as apply_schedule
+from src.timestamps import assumed_utc_timestamp
+
+LOGGER = logging.getLogger(__name__)
+
+SourceKey = tuple[str, str]
+
+READING_KEY = "reading"
+# À augmenter à chaque changement de la forme d'une lecture ou d'une règle de lecture (``normalize_sale`` et ce qu'elle
+# appelle, ``_published_by_page``) : les lectures enregistrées sont alors refaites avec la nouvelle règle.
+READING_VERSION = 1
+# Ce que la chaîne ajoute à la vente brute après la lecture de la page : jamais un fait de la source.
+_ENRICHMENT_PREFIXES = ("llm_", "pdf_", "document_", "superseded_", "investment_", "qualification_")
+_ENRICHMENT_KEYS = frozenset({
+    OTHER_HEARING_RESULT_KEY, "geocode", "land_surface_extraction", "merged_sources", "observations", "source_checks", "source_checks_by_source",
+    "source_conflicts", "starting_price_extraction", "surface_analysis", "surface_extraction", "tribunal_assignment",
+})
+_REDACTED_TEXTS = frozenset(SALE_TEXT_COLUMNS)
+# Clés brutes que l'identité et le calendrier lisent sur une lecture.
+_KEPT_RAW_KEYS = ("lot_number", "lot_id", *RAW_SCHEDULE_KEYS)
+# Seuls faits qu'une vignette donne quand la fiche n'a pas pu être lue (``sources.common.listing_signature``), avec le
+# statut et la date. Le reste y est abrégé, ou repris de la vente enregistrée.
+_CARD_FACT = "starting_price_eur"
+
+
+@dataclass(frozen=True)
+class _Fact:
+    """Des colonnes qui disent une seule chose (``columns``) et celles qui la décrivent (``followers``)."""
+
+    columns: tuple[str, ...]
+    followers: tuple[str, ...] = ()
+
+
+_LAWYER = _Fact(("lawyer_name", "lawyer_contact"))
+_FACTS = (
+    _Fact(("tribunal",), ("tribunal_code",)),
+    _Fact(("department",)),
+    _Fact(("city",)),
+    _Fact(("postal_code",)),
+    _Fact(("address",), ("latitude", "longitude")),
+    _Fact(("property_type",)),
+    _Fact(("title",)),
+    _Fact(("description",)),
+    _Fact(("surface_m2",)),
+    _Fact(("habitable_surface_m2",)),
+    _Fact(("land_surface_m2",)),
+    _Fact(("carrez_surface_m2",)),
+    _Fact(
+        ("app_surface_m2",),
+        ("app_surface_kind", "surface_scope", "surface_source", "surface_confidence", "surface_evidence"),
+    ),
+    _Fact(("rooms_count",)),
+    _Fact(("bedrooms_count",)),
+    _Fact(("bathrooms_count",)),
+    _Fact(("parking_count",)),
+    _Fact(("has_garden",)),
+    _Fact(("has_terrace",)),
+    _Fact(("has_garage",)),
+    _Fact(("has_pool",)),
+    _Fact(("has_air_conditioning",)),
+    _Fact(("has_double_glazing",)),
+    _Fact(("starting_price_eur",)),
+    _Fact(("visit_dates",)),
+    _LAWYER,
+    _Fact(("adjudication_price_eur",)),
+    _Fact(("occupancy_status",)),
+    _Fact(("risk_notes",)),
+)
+_SCHEDULE = _Fact(("sale_date",), ("status",))
+# Faits dont le retour à l'identique, après une absence, n'est pas un changement.
+_RETURNING = (*_FACTS, _SCHEDULE)
+# Colonnes que la fusion décide source par source. Les autres (scores, préparation) se recalculent.
+SOURCED_COLUMNS = (
+    *(column for fact in _FACTS for column in (*fact.columns, *fact.followers)), "status", "sale_date", "documents",
+)
+
+
+@dataclass(frozen=True)
+class Absence:
+    """Un fait que la page ne donne plus. La vente l'a perdu ; son retour à l'identique n'est pas une nouvelle."""
+
+    given: AuctionSale  # la vente telle que la page la donnait en dernier avec ce fait
+    replaced_by: AuctionSale | None = None  # la vente qui a pris la valeur d'une autre source à cause de l'absence
+
+
+def _dumped(sale: AuctionSale, columns: set[str]) -> dict[str, Any]:
+    facts = sale.model_dump(mode="json", include=columns, exclude_none=True)
+    for name in _REDACTED_TEXTS & facts.keys():
+        facts[name] = _canonical(name, facts[name])
+    return {name: value for name, value in facts.items() if not is_empty(value)}
+
+
+def _kept_raw(sale: AuctionSale) -> dict[str, Any]:
+    return {name: sale.raw_payload[name] for name in _KEPT_RAW_KEYS if sale.raw_payload.get(name) is not None}
+
+
+def _loaded(key: SourceKey, facts: Mapping[str, Any], raw: Mapping[str, Any]) -> AuctionSale:
+    return AuctionSale.model_validate(
+        {**facts, "source_url": key[0], "source_name": key[1], "raw_payload": dict(raw)}
+    )
+
+
+@dataclass(frozen=True)
+class Reading:
+    """Ce qu'une source donnait à sa dernière lecture."""
+
+    facts: AuctionSale
+    read_at: datetime | None = None
+    fingerprint: str | None = None
+    # Champs que la page ne donnait pas et que la collecte a repris de la vente enregistrée.
+    relayed: frozenset[str] = field(default_factory=frozenset)
+    # Faits que la page a donnés et ne donne plus, par première colonne.
+    absent: Mapping[str, Absence] = field(default_factory=dict)
+
+    def stored(self) -> dict[str, Any]:
+        absent = {}
+        for fact in _RETURNING:
+            if absence := self.absent.get(fact.columns[0]):
+                columns, substitute = {*fact.columns, *fact.followers}, absence.replaced_by
+                absent[fact.columns[0]] = {
+                    "facts": _dumped(absence.given, columns),
+                    "raw": _kept_raw(absence.given),
+                    "replaced_by": _dumped(substitute, columns) if substitute else None,
+                }
+        return {
+            "version": READING_VERSION,
+            "facts": _dumped(self.facts, {*SOURCED_COLUMNS, "quality_flags"}),
+            "raw": _kept_raw(self.facts),
+            "read_at": self.read_at.isoformat() if self.read_at else None,
+            "fingerprint": self.fingerprint,
+            "relayed": sorted(self.relayed),
+            **({"absent": absent} if absent else {}),
+        }
+
+    @classmethod
+    def restored(cls, key: SourceKey, stored: Any) -> Reading | None:
+        """La lecture enregistrée ; ``None`` si elle est à refaire (autre version, ou forme illisible)."""
+        try:
+            if stored.get("version") != READING_VERSION:
+                return None
+            absent = {
+                name: Absence(
+                    _loaded(key, item["facts"], item["raw"]),
+                    _loaded(key, item["replaced_by"], {}) if item["replaced_by"] else None,
+                )
+                for name, item in (stored.get("absent") or {}).items()
+            }
+            return cls(
+                _loaded(key, stored["facts"], stored["raw"]), assumed_utc_timestamp(stored.get("read_at")),
+                stored.get("fingerprint"), frozenset(stored.get("relayed") or ()), absent,
+            )
+        except (AttributeError, KeyError, TypeError, ValueError):
+            LOGGER.warning("Unusable stored reading, page to be read again source_name=%s", key[1])
+            return None
+
+
+def _last_proof(payload: Mapping[str, Any], key: SourceKey) -> tuple[datetime | None, str | None]:
+    """Heure et empreinte de la dernière lecture de cette page par cette source."""
+    url, source_name = key
+    by_source = payload.get("source_checks_by_source")
+    own = by_source.get(source_name) if isinstance(by_source, Mapping) else None
+    proofs = []
+    for checks in (payload.get("source_checks"), own):
+        check = checks.get(url) if isinstance(checks, Mapping) else None
+        if isinstance(check, Mapping) and check.get("source_name") in (None, source_name):
+            proofs.append((assumed_utc_timestamp(check.get("checked_at")), check.get("fingerprint")))
+    return max(proofs, key=lambda proof: proof[0] or _NEVER, default=(None, None))
+
+
+_NEVER = datetime.min.replace(tzinfo=UTC)
+
+
+def last_check(payload: Mapping[str, Any], key: SourceKey) -> datetime | None:
+    """Quand cette source a lu cette page pour la dernière fois, d'après les preuves de lecture."""
+    return _last_proof(payload, key)[0]
+
+
+def _published_by_page(payload: Mapping[str, Any]) -> tuple[dict[str, Any], frozenset[str]]:
+    """(la vente brute telle que la page la donnait, les champs repris de la vente enregistrée)."""
+    raw = {
+        name: value for name, value in payload.items()
+        if name not in _ENRICHMENT_KEYS and not name.startswith(_ENRICHMENT_PREFIXES)
+    }
+    snapshot = raw.pop(SOURCE_SNAPSHOT_KEY, None)
+    relayed = relayed_fields(raw) | snapshot_relayed_fields(snapshot)
+    if isinstance(snapshot, Mapping):
+        raw.update(snapshot)
+    return {name: value for name, value in raw.items() if name not in relayed}, relayed
+
+
+def _reading(facts: AuctionSale, key: SourceKey, payload: Mapping[str, Any], relayed: frozenset[str]) -> Reading:
+    read_at, fingerprint = _last_proof(payload, key)
+    return Reading(facts, read_at, fingerprint, relayed)
+
+
+_READ_AHEAD: ContextVar[dict[tuple[SourceKey, str], Reading | None] | None] = ContextVar("read_ahead", default=None)
+
+
+@contextmanager
+def readings_kept_ahead() -> Iterator[None]:
+    """Dans ce bloc, une observation déjà relue ne l'est plus : même page, même source, même contenu."""
+    token = _READ_AHEAD.set({})
+    try:
+        yield
+    finally:
+        _READ_AHEAD.reset(token)
+
+
+def _read_again(key: SourceKey, payload: Mapping[str, Any]) -> Reading | None:
+    ahead = _READ_AHEAD.get()
+    if ahead is None:
+        return _normalized_again(key, payload)
+    content = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+    if (key, content) not in ahead:
+        ahead[key, content] = _normalized_again(key, payload)
+    reading = ahead[key, content]
+    return replace(reading, facts=reading.facts.model_copy(deep=True)) if reading else None
+
+
+def _normalized_again(key: SourceKey, payload: Mapping[str, Any]) -> Reading | None:
+    try:
+        raw, relayed = _published_by_page(redact_payload(dict(payload)))
+        facts = normalize_sale({**deepcopy(raw), "source_url": key[0], "source_name": key[1]})
+        return _reading(facts, key, payload, relayed)
+    except Exception:  # noqa: BLE001 - une vieille observation illisible est une lecture inconnue, pas un échec
+        LOGGER.warning("Unreadable source observation kept as unknown source_name=%s", key[1])
+        return None
+
+
+def remember_reading(sale: AuctionSale) -> None:
+    """Écrit dans l'observation de la vente les faits de sa page. À appeler juste après ``normalize_sale``.
+
+    Fait ici, hors de la transaction de publication : la fusion, sous verrou, ne normalise plus aucune page.
+    """
+    if sale.observations or not was_reread(sale.raw_payload):
+        return
+    key, payload = (sale.source_url, sale.source_name), sale.raw_payload
+    published, relayed = _published_by_page(payload)
+    snapshot = payload.get(SOURCE_SNAPSHOT_KEY) or {}
+    completed = relayed or "document_vision" in payload or any(payload.get(name) != snapshot[name] for name in snapshot)
+    # Sans champ repris de la vente enregistrée, la vente normalisée est déjà ce que la page donne.
+    reading = _read_again(key, payload) if completed else _reading(sale, key, payload, relayed)
+    summary = observation_summary(sale)
+    sale.observations = [{**summary, READING_KEY: reading.stored()} if reading else summary]
+
+
+class _Source:
+    """Une source de la vente. Sa lecture n'est relue que si une décision en dépend."""
+
+    def __init__(self, key: SourceKey, observations: list[Mapping[str, Any]], sale_payload: Mapping[str, Any]) -> None:
+        self.key = key
+        self._observations = observations
+        self._sale_payload = sale_payload
+
+    @cached_property
+    def reading(self) -> Reading | None:
+        found = [reading for item in self._observations if (reading := self._of(item)) is not None]
+        return max(found, key=_age, default=None)
+
+    def _of(self, observation: Mapping[str, Any]) -> Reading | None:
+        payload = observation.get("raw_payload")
+        payload = payload if isinstance(payload, dict) else {}
+        stored = Reading.restored(self.key, observation[READING_KEY]) if READING_KEY in observation else None
+        fingerprint = stored.fingerprint if stored else _last_proof(payload, self.key)[1]
+        proven = _last_proof(self._sale_payload, self.key)[1]
+        if fingerprint and proven and fingerprint != proven:
+            return None
+        return stored or _read_again(self.key, payload)
+
+
+def _sources(sale: AuctionSale) -> dict[SourceKey, _Source]:
+    """Les sources de la vente. Celle d'une adresse sans aucune observation n'a pas de lecture connue."""
+    embedded: dict[SourceKey, list[Mapping[str, Any]]] = {}
+    for item in sale.observations:
+        if isinstance(item, dict) and item.get("source_url") and isinstance(item.get("raw_payload"), dict):
+            embedded.setdefault((item["source_url"], item.get("source_name") or sale.source_name), []).append(item)
+    embedded.setdefault((sale.source_url, sale.source_name), [{"raw_payload": sale.raw_payload}])
+    read_urls = {url for url, _ in embedded}
+    for url in sale.source_urls:
+        if url and url not in read_urls:
+            embedded[(url, "")] = []
+    return {key: _Source(key, items, sale.raw_payload) for key, items in embedded.items()}
+
+
+def last_facts_of_page(sale: AuctionSale, source_url: str, source_name: str) -> AuctionSale | None:
+    """Ce que cette page donnait à sa dernière lecture, si la vente la connaît."""
+    source = _sources(sale).get((source_url, source_name))
+    return source.reading.facts if source and source.reading else None
+
+
+def _age(reading: Reading) -> datetime:
+    return reading.read_at or _NEVER
+
+
+def _canonical(column: str, value: Any) -> Any:
+    if is_empty(value):
+        return None
+    if isinstance(value, str):
+        if column in _REDACTED_TEXTS:
+            value = redact_personal_text(value)
+        return redact_email_addresses(value) if column == "description" else value
+    if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
+        return Decimal(str(value)).normalize()
+    return value
+
+
+def _value(sale: AuctionSale, fact: _Fact) -> tuple[Any, ...]:
+    return tuple(_canonical(column, getattr(sale, column)) for column in fact.columns)
+
+
+def _is_given(value: tuple[Any, ...]) -> bool:
+    return any(item is not None for item in value)
+
+
+def _gives(reading: Reading, fact: _Fact, value: tuple[Any, ...]) -> bool:
+    given = _value(reading.facts, fact)
+    if fact is _LAWYER and value[1] is not None and given[1] == value[1]:
+        # Un bloc complété par une autre source du même avocat : le contact vient de celle qui le donne.
+        return given[0] is None or value[0] is None or same_lawyer(given[0], value[0])
+    return given == value
+
+
+class Exchange:
+    """La vente enregistrée et une nouvelle lecture, vues source par source."""
+
+    def __init__(self, existing: AuctionSale, incoming: AuctionSale) -> None:
+        self.existing = existing
+        self.incoming = incoming
+        self._now = _sources(incoming)
+        read_urls = {url for url, _ in self._now}
+        before = _sources(existing)
+        # La page n'avait encore jamais contribué à la vente.
+        self.new_page = not any(key in self._now or key == (key[0], "") and key[0] in read_urls for key in before)
+        self._before = {key: source for key, source in before.items() if key[1] or key[0] not in read_urls}
+        self.from_main = (existing.source_url, existing.source_name) in self._now
+        self.reread = was_reread(incoming.raw_payload)
+        # Une autre source que celle qui vient d'être lue a contribué à la vente.
+        self.is_shared = bool(self._before.keys() - self._now.keys())
+
+    @cached_property
+    def now(self) -> dict[SourceKey, Reading | None]:
+        """La nouvelle lecture ; pour une vignette seule, la précédente avec le prix, le statut et la date annoncés."""
+        if self.reread:
+            return {key: source.reading for key, source in self._now.items()}
+        return {key: self._with_card(self._before[key].reading) for key in self._now if key in self._before}
+
+    def _with_card(self, before: Reading | None) -> Reading | None:
+        if before is None:
+            return None
+        card = self.incoming
+        announced = {name: getattr(card, name) for name in (_CARD_FACT, "sale_date") if getattr(card, name) is not None}
+        if "sale_date" in announced:
+            raw = {name: card.raw_payload.get(name) for name in RAW_SCHEDULE_KEYS}
+            announced.update(status=card.status, raw_payload={**before.facts.raw_payload, **raw})
+            if civil_day(card.sale_date) != civil_day(before.facts.sale_date):
+                announced["adjudication_price_eur"] = None
+        return replace(before, facts=before.facts.model_copy(update=announced))
+
+    @cached_property
+    def previous(self) -> list[Reading]:
+        return [self._before[key].reading for key in self._now if key in self._before and self._before[key].reading]
+
+    @cached_property
+    def _others(self) -> list[Reading | None]:
+        return [source.reading for key, source in self._before.items() if key not in self._now]
+
+    @cached_property
+    def others(self) -> list[Reading]:
+        return sorted((reading for reading in self._others if reading), key=_age, reverse=True)
+
+    @property
+    def others_known(self) -> bool:
+        return None not in self._others
+
+    @cached_property
+    def same_content(self) -> bool:
+        """La page n'a pas changé : une valeur différente vient alors de nos règles de lecture."""
+        proofs = [(reading, self._reading_before(key)) for key, reading in self.now.items()]
+        return self.reread and all(
+            now and before and now.fingerprint and now.fingerprint == before.fingerprint for now, before in proofs
+        )
+
+    def _reading_before(self, key: SourceKey) -> Reading | None:
+        return self._before[key].reading if key in self._before else None
+
+    def last_given(self, before: Reading, fact: _Fact) -> AuctionSale:
+        """Ce que la page disait de ce fait, qu'elle donne maintenant : avant une absence, sa valeur d'alors."""
+        absence = before.absent.get(fact.columns[0])
+        if absence is None:
+            return before.facts
+        substitute = absence.replaced_by
+        # La vente porte encore la valeur prise faute de mieux : le retour de la page la reprend.
+        restores = substitute is not None and _value(substitute, fact) == _value(self.existing, fact)
+        return before.facts if restores else absence.given
+
+    def repeats(self, fact: _Fact) -> bool:
+        for key, reading in self.now.items():
+            before = self._reading_before(key)
+            if reading is None or before is None:
+                return False
+            if set(fact.columns) & reading.relayed:
+                continue
+            now = _value(reading.facts, fact)
+            if now != _value(self.last_given(before, fact) if _is_given(now) else before.facts, fact):
+                return False
+        return bool(self.now)
+
+    def kept_readings(self, merged: AuctionSale) -> dict[SourceKey, dict[str, Any]]:
+        """Les lectures à garder sur la vente fusionnée. Une ligne d'avant les reçoit au passage qui les a relues."""
+        known = {key: source.reading for key, source in self._before.items() if "reading" in vars(source)}
+        now = {key: self._with_absences(key, reading, merged) for key, reading in self.now.items() if reading}
+        return {key: reading.stored() for key, reading in {**known, **now}.items() if reading is not None}
+
+    def _with_absences(self, key: SourceKey, reading: Reading, merged: AuctionSale) -> Reading:
+        before = self._reading_before(key)
+        if before is None:
+            return reading
+        absent = dict(before.absent)
+        for fact in _RETURNING:
+            given = _value(before.facts, fact)
+            if _is_given(_value(reading.facts, fact)):
+                absent.pop(fact.columns[0], None)
+            elif _is_given(given):
+                kept, value = _value(self.existing, fact), _value(merged, fact)
+                left = kept == given and value != kept and _is_given(value)
+                absent[fact.columns[0]] = Absence(before.facts, merged if left else None)
+        return replace(reading, absent=absent)
+
+    def main_source_lots(self) -> dict[str, str | None]:
+        """Annonce en plusieurs lots : jugée sur la dernière lecture de la source principale, pas sur la fusion."""
+        key = (self.existing.source_url, self.existing.source_name)
+        reading = self.now.get(key) or self._reading_before(key)
+        if reading is None or not self.is_shared:
+            return {}
+        texts = {name: getattr(reading.facts, name) for name in ("title", "description")}
+        described = self.incoming if self.from_main and self.reread else self.existing
+        return {MAIN_SOURCE_LOTS_KEY: multi_lot_quarantine(described.model_copy(update=texts))}
+
+
+def separate(exchange: Exchange) -> tuple[AuctionSale, AuctionSale]:
+    """(la vente avec ce que la source y change, ce qu'il lui reste à compléter)."""
+    baseline = exchange.existing.model_copy(deep=True)
+    news = exchange.incoming.model_copy(deep=True)
+    # Avant toute décision sur l'avocat : une adresse interne prend le nom de celui de sa propre source.
+    news.internal_contacts = named_internal_contacts(exchange.incoming)
+    for fact in _FACTS:
+        _separate_fact(exchange, fact, baseline, news)
+    _separate_documents(exchange, baseline, news)
+    _separate_flags(exchange, baseline)
+    _settle_schedule(exchange, baseline, news)
+    return baseline, news
+
+
+def _separate_fact(exchange: Exchange, fact: _Fact, baseline: AuctionSale, news: AuctionSale) -> None:
+    """Décide la valeur du fait. Seule une valeur absente de la vente est laissée à compléter par la fusion."""
+    kept, heard = _value(exchange.existing, fact), _value(exchange.incoming, fact)
+    if not _is_given(kept):
+        return
+    if kept == heard or (not exchange.reread and _CARD_FACT not in fact.columns):
+        _mute(news, fact, baseline)
+        return
+    origin = _origin(exchange, fact, kept)
+    if not _is_given(heard):
+        # Une valeur établie par une pièce tient tant que les pièces n'ont pas changé.
+        unproven = not origin.document or "superseded_document_analysis" in exchange.incoming.raw_payload
+        if exchange.reread and not origin.supported and (origin.own or (origin.orphan and unproven)):
+            _fall_back(exchange, fact, baseline)
+        return
+    repeated = exchange.repeats(fact) or (exchange.same_content and not origin.own)
+    wins = _prevails(exchange, fact, origin, repeated=repeated)
+    if wins and not origin.supported and (origin.own or origin.orphan):
+        _fall_back(exchange, fact, baseline)
+    remaining = _value(baseline, fact)
+    if _is_given(remaining):
+        _replace(fact, baseline, news, remaining == heard, wins=wins, repeated=repeated)
+        _mute(news, fact, baseline)
+
+
+@dataclass(frozen=True)
+class _Origin:
+    """D'où vient la valeur que la vente porte."""
+
+    own: bool  # la source entendue la donnait à sa lecture précédente
+    supported: bool  # une autre source la donne encore
+    document: bool  # une pièce l'établit
+    orphan: bool  # aucune source ne la donne : la principale en répond, comme pour une vente à une seule source
+
+
+def _origin(exchange: Exchange, fact: _Fact, kept: tuple[Any, ...]) -> _Origin:
+    own = any(_gives(reading, fact, kept) for reading in exchange.previous)
+    supported = any(_gives(reading, fact, kept) for reading in exchange.others)
+    return _Origin(
+        own=own,
+        supported=supported,
+        document=bool(field_authority(exchange.existing, fact.columns[0])[0]),
+        orphan=exchange.from_main and exchange.others_known and not own and not supported,
+    )
+
+
+def _prevails(exchange: Exchange, fact: _Fact, origin: _Origin, *, repeated: bool) -> bool:
+    """La valeur entendue, différente, remplace-t-elle celle de la vente ?"""
+    column = fact.columns[0]
+    if origin.document and not field_authority(exchange.incoming, column)[0]:
+        return False
+    if column in LOCATION_FIELDS and not origin.own and _is_less_located(exchange):
+        return False
+    if repeated:
+        more_precise = is_vague(column, getattr(exchange.existing, column)) and not is_vague(
+            column, getattr(exchange.incoming, column)
+        )
+        return more_precise or (origin.orphan and not origin.document)
+    return bool(exchange.previous) or exchange.new_page or not origin.supported
+
+
+def _replace(
+    fact: _Fact, baseline: AuctionSale, news: AuctionSale, same: bool, *, wins: bool, repeated: bool
+) -> None:
+    column = fact.columns[0]
+    if same or (repeated and not wins):
+        return
+    if fact is _LAWYER:
+        merge_lawyer(baseline, news, prevails=wins)
+        return
+    vague_before, vague_now = (is_vague(column, getattr(sale, column)) for sale in (baseline, news))
+    if vague_now and not vague_before:
+        return
+    if not repeated and not vague_before:
+        before, after = getattr(baseline, column), getattr(news, column)
+        record_conflict(baseline, news, column, before, after, incoming_selected=wins)
+    if wins:
+        for name in (*fact.columns, *fact.followers):
+            setattr(baseline, name, getattr(news, name))
+
+
+def _is_less_located(exchange: Exchange) -> bool:
+    """Une annonce sans voie ne remplace pas le lieu d'une vente qui en a une."""
+    return street_class(exchange.existing) == "street" and street_class(exchange.incoming) == "none"
+
+
+def _mute(news: AuctionSale, fact: _Fact, baseline: AuctionSale) -> None:
+    """La source n'apporte rien de neuf : elle dit comme la vente, donc la fusion ne voit aucun écart."""
+    for column in fact.columns:
+        setattr(news, column, getattr(baseline, column))
+    for column in fact.followers:
+        # Une description manquante de la valeur gardée peut encore être complétée.
+        if not is_empty(getattr(baseline, column)):
+            setattr(news, column, getattr(baseline, column))
+
+
+def _fall_back(exchange: Exchange, fact: _Fact, baseline: AuctionSale) -> None:
+    """La valeur quitte la vente : celle de l'autre source la plus récente la remplace, sinon rien."""
+    candidates = [reading for reading in exchange.others if _is_given(_value(reading.facts, fact))]
+    precise = [
+        reading for reading in candidates if not is_vague(fact.columns[0], getattr(reading.facts, fact.columns[0]))
+    ]
+    source = next(iter([*precise, *candidates]), None)
+    for column in (*fact.columns, *fact.followers):
+        setattr(baseline, column, getattr(source.facts, column) if source else _nothing(baseline, column))
+
+
+def _nothing(sale: AuctionSale, column: str) -> Any:
+    return [] if isinstance(getattr(sale, column), list) else None
+
+
+def _document_keys(sale: AuctionSale) -> set[tuple[str, str]]:
+    return {_document_key(item) for item in sale.documents if isinstance(item, dict)}
+
+
+def _document_key(document: Mapping[str, Any]) -> tuple[str, str]:
+    return str(document.get("url") or ""), str(document.get("label") or "")
+
+
+def _separate_documents(exchange: Exchange, baseline: AuctionSale, news: AuctionSale) -> None:
+    given = _document_keys(exchange.incoming)
+    if exchange.reread and "documents" in exchange.incoming.raw_payload and _document_keys(baseline) - given:
+        before = set().union(*(_document_keys(reading.facts) for reading in exchange.previous))
+        elsewhere = set().union(*(_document_keys(reading.facts) for reading in exchange.others))
+        retired = before - given - elsewhere
+        baseline.documents = [item for item in baseline.documents if _document_key(item) not in retired]
+    kept = _document_keys(baseline)
+    news.documents = [item for item in news.documents if _document_key(item) not in kept]
+
+
+def _separate_flags(exchange: Exchange, baseline: AuctionSale) -> None:
+    silent = set(baseline.quality_flags) - set(exchange.incoming.quality_flags)
+    if not exchange.reread or not silent:
+        return
+    # La vente se rejuge à chaque lecture de sa source principale : seules restent les alertes d'autres sources.
+    if not exchange.from_main:
+        silent &= set().union(*(reading.facts.quality_flags for reading in exchange.previous))
+    dropped = silent.difference(*(reading.facts.quality_flags for reading in exchange.others))
+    baseline.quality_flags = [flag for flag in baseline.quality_flags if flag not in dropped]
+
+
+def _settle_schedule(exchange: Exchange, baseline: AuctionSale, news: AuctionSale) -> None:
+    """Décide une fois statut, date et résultat, et les pose des deux côtés : la fusion n'a plus rien à en dire."""
+    stored, heard = Statement.of(exchange.existing), Statement.of(exchange.incoming)
+    if stored == heard and not_passed(heard):
+        chosen = held = stored
+    else:
+        chosen, held = _chosen_schedule(exchange, baseline, news, stored, heard)
+    told = Result.announced(reading.facts for reading in (*exchange.now.values(), *exchange.others) if reading)
+    price = baseline.adjudication_price_eur or news.adjudication_price_eur
+    for sale in (baseline, news):
+        apply_schedule(sale, chosen, held, news.source_url)
+        sale.adjudication_price_eur = price
+        apply_result(sale, told)
+
+
+def _chosen_schedule(
+    exchange: Exchange, baseline: AuctionSale, news: AuctionSale, stored: Statement, heard: Statement
+) -> tuple[Statement, Statement]:
+    """(le couple retenu, celui de la vente avant cette lecture)."""
+    previous = max(exchange.previous, key=_age, default=None)
+    spoken = None
+    if previous:
+        spoken = Statement.of(exchange.last_given(previous, _SCHEDULE) if heard.sale_date else previous.facts)
+    others = [Statement.of(reading.facts) for reading in exchange.others]
+    elsewhere = next((statement for statement in others if statement.interrupted), None)
+    held = without_quarantine(stored, elsewhere if elsewhere and elsewhere.day == stored.day else None)
+    supported = any(statement.day == held.day for statement in others)
+    own = spoken is not None and spoken.day == held.day
+    authority = field_authority(exchange.existing, "sale_date")[0], field_authority(exchange.incoming, "sale_date")[0]
+    orphan = exchange.from_main and exchange.others_known and not own and not supported and not authority[0]
+    repeated = spoken is not None and all(
+        reading is not None and Statement.of(reading.facts) == spoken for reading in exchange.now.values()
+    )
+    retired = own and not repeated and not supported
+    if retired and heard.sale_date is None and exchange.reread and not held.interrupted:
+        held = next((statement for statement in others if statement.day), Statement(heard.status, None, heard.payload))
+    closed = heard.sale_date and ((heard.status == "adjudicated" and (orphan or retired)) or (
+        heard.status == "past" and retired and not held.interrupted
+    ))
+    if closed:
+        # La source retire la date qu'elle seule donnait : l'audience passée ne se compare qu'à ce que disent les autres.
+        held = next((statement for statement in others if statement.day), replace(held, sale_date=None))
+    # Entre deux premières annonces, la plus tardive : une source en retard affiche l'ancienne date.
+    first_and_older = spoken is None and supported and heard.day and held.day and heard.day < held.day
+    chosen = settle(
+        held,
+        heard,
+        History(
+            previous=spoken,
+            repeated=repeated and not orphan,
+            reread=exchange.reread,
+            announced_elsewhere=elsewhere,
+            others_known=exchange.others_known,
+            new_page=exchange.new_page,
+        ),
+        prevails=authority[1] >= authority[0] and not first_and_older,
+    )
+    if disagree(held, heard) and not repeated and (supported or not (own or orphan)):
+        record_conflict(
+            baseline, news, "sale_date", held.sale_date, heard.sale_date,
+            incoming_selected=chosen.sale_date == heard.sale_date,
+        )
+    if chosen.may_be_replaced_once_passed and not not_passed(chosen):
+        # Filet : une vente ne sort pas du catalogue tant qu'une source connue annonce une audience à venir.
+        coming = [statement for statement in (heard, *others) if statement.day and not_passed(statement)]
+        chosen = next(iter(coming), chosen)
+    return chosen, held

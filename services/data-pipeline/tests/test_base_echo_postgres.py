@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -30,6 +31,8 @@ from src.asset_normalization import normalize_asset_features
 from src.freshness import record_source_checks
 from src.models import AuctionSale
 from src.normalize import normalize_sale
+from src.publication_identity import _rows_to_read_again
+from src.source_readings import READING_VERSION
 from src.storage import supabase_client as storage
 
 URL = "https://www.licitor.com/annonce/09/99/99/vente-aux-encheres/une-maison/alphaville/gironde/099997.html"
@@ -321,3 +324,46 @@ def test_a_surface_retained_by_the_database_never_looks_like_a_move(base, monkey
 
     row = base.row()
     assert (row["surface_m2"], row["app_surface_m2"], row["surface_source"]) == (Decimal("54.5"), Decimal("54.5"), "declared")
+
+
+def test_old_rows_are_read_again_before_the_lock(base, monkeypatch) -> None:
+    """La lecture d'avance trouve les lignes sans faits enregistrés, et elles seules, par leurs vraies colonnes."""
+    base.seed(**LISTING)
+    sale = collect_reread(description="Une maison de 50 m² habitables.")
+
+    def connect():
+        return storage._postgres_connect(base.url)
+
+    assert [row.source_url for row in _rows_to_read_again(connect, [sale])] == [URL]
+    for version, found in ((READING_VERSION, []), (READING_VERSION + 1, [URL])):
+        base.move(observations=Jsonb([{"source_url": URL, "raw_payload": {}, "reading": {"version": version}}]))
+        assert [row.source_url for row in _rows_to_read_again(connect, [sale])] == found
+
+
+def test_an_adjudication_price_that_leaves_the_sale_leaves_the_row(base) -> None:
+    """Le vide est écrit : l'écriture n'ignore pas les valeurs nulles, l'ancien prix ne reste pas en base."""
+    base.seed(adjudication_price_eur=Decimal("120000"))
+    sale = collect_reread(description="Une maison d'habitation.")
+    assert sale.adjudication_price_eur is None
+    assert storage.upsert_sales_to_supabase([sale]) == 1
+    assert base.row("adjudication_price_eur")["adjudication_price_eur"] is None
+
+
+def test_a_locked_table_only_costs_a_moment_to_the_reading_ahead(base, monkeypatch) -> None:
+    base.seed(**LISTING)
+    sale = collect_reread(description="Une maison de 50 m² habitables.")
+    attempts: list[dict[str, Any]] = []
+    connect, blocker = storage._postgres_connect, storage._postgres_connect(base.url)
+    blocker.execute("lock table public.auction_sales in access exclusive mode")
+
+    def recorded(url: str, **options: Any) -> Any:
+        attempts.append(options)
+        if len(attempts) == 2:  # la transaction de publication : l'autre écrivain a fini
+            blocker.close()
+        return connect(url, **options)
+
+    monkeypatch.setattr(storage, "_postgres_connect", recorded)
+    started = time.monotonic()
+    assert storage.upsert_sales_to_supabase([sale]) == 1
+    assert time.monotonic() - started < 8  # sans délai propre, la lecture attendrait la fin de l'autre écrivain
+    assert [options.get("retry_delays") for options in attempts] == [(), None]

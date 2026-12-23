@@ -296,3 +296,16 @@ def test_first_names_are_the_same_as_in_the_typescript_mirror() -> None:
 
     assert len(_FIRST_NAMES.split(" ")) > 300
     assert _FIRST_NAMES == typescript
+
+
+def test_the_facts_kept_with_a_reading_are_filtered_like_the_columns() -> None:
+    named = "Appartement occupé par Monsieur Pierre DUPONT suivant bail."
+    facts = {"title": named, "description": f"{named} Contact exemple@exemple.test", "risk_notes": named,
+             "surface_evidence": named, "city": "Villeneuve"}
+    expected = redact_storage_row(dict(facts))
+    reading = {"version": 1, "facts": dict(facts), "raw": {"description": facts["description"]},
+               "absent": {"title": {"facts": dict(facts), "raw": {}, "replaced_by": None}}}
+    kept = redact_storage_row({"observations": [{"raw_payload": {}, "reading": reading}]})["observations"][0]["reading"]
+    assert expected != facts and "exemple@" not in expected["description"]
+    assert kept["facts"] == kept["absent"]["title"]["facts"] == expected
+    assert kept["raw"]["description"] == expected["description"]
