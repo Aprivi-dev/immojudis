@@ -16,7 +16,7 @@ from src import information_agent_auto_publication_arbiter as arbiter
 from src.information_agent_act_wording import orientation_verdict
 from src.information_agent_evidence_analysis import _completed_analysis, _page_reading
 from src.information_agent_evidence_facts import EvidenceFact, extract_evidence_facts
-from src.information_agent_evidence_model import merge_semantic_facts
+from src.information_agent_evidence_model import LAND_SURFACE, merge_semantic_facts
 from src.information_agent_evidence_progress import EvidenceAnalysis, reading_progress
 from src.information_agent_fact_candidates import (
     candidate_facts_for_insertion,
@@ -320,7 +320,7 @@ SHARED_PLOT = "Copropriété : terrain cadastré AB 12 pour 00 ha 31 a 00 ca, 50
 
 
 def _arbiter_blocks(facts: list[EvidenceFact], metadata: dict[str, object] | None = None) -> set[str]:
-    fact = {"id": "f", "sale_id": "s", "message_id": "m", "fact_key": "land_surface_m2", "evidence_asset_id": "a",
+    fact = {"id": "f", "sale_id": "s", "message_id": "m", "fact_key": LAND_SURFACE, "evidence_asset_id": "a",
             "source_page": 1, "extraction_method": "semantic_x", "evidence_excerpt": PLOT, "metadata": metadata or {}}  # fmt: skip
     extraction = {
         "status": "completed", "document_kind": "cahier_conditions_vente", "rule_signals": [],
@@ -351,7 +351,7 @@ def test_a_contrary_plot_on_another_page_still_blocks_publication(
     page_2: str, read_on_page_2: list[tuple[int, str]], two_passes: bool
 ) -> None:
     def raw(value: int, citation: str, page: int) -> dict[str, object]:
-        return {"fact_key": "land_surface_m2", "proposed_value": {"value": value}, "evidence_excerpt": citation,
+        return {"fact_key": LAND_SURFACE, "proposed_value": {"value": value}, "evidence_excerpt": citation,
                 "source_page": page, "confidence": 0.95}  # fmt: skip
 
     pages = [{"page": 1, "text": PLOT}, {"page": 2, "text": page_2}]
@@ -429,7 +429,7 @@ def test_a_word_elsewhere_on_the_page_does_not_send_a_clear_ai_plot_to_review() 
 def test_the_land_is_the_same_in_one_or_two_passes(contenance: str, value: float, passes: int) -> None:
     def land(*groups: list[str]) -> list[object]:
         facts = _read_in_passes(*groups, passes=passes).facts
-        return [fact.value for fact in facts if fact.fact_key == "land_surface_m2"]
+        return [fact.value for fact in facts if fact.fact_key == LAND_SURFACE]
 
     lots, neighbour = "Vente en deux lots. Lot n° 2 : une grange.", "Ainsi qu'un terrain attenant cadastré section AB n° 13."
     assert land([contenance], ["Texte sans parcelle."]) == [value]
@@ -439,7 +439,7 @@ def test_the_land_is_the_same_in_one_or_two_passes(contenance: str, value: float
 
 @pytest.mark.parametrize("passes", [1, 2])
 def test_an_attached_parcel_without_area_sends_the_clear_ai_plot_to_review(passes: int) -> None:
-    raw = {"fact_key": "land_surface_m2", "proposed_value": {"value": 420}, "evidence_excerpt": PLOT, "source_page": 1,
+    raw = {"fact_key": LAND_SURFACE, "proposed_value": {"value": 420}, "evidence_excerpt": PLOT, "source_page": 1,
            "confidence": 0.95}  # fmt: skip
     [read] = validate_semantic_facts([raw], [{"page": 1, "text": PLOT}])
     assert read.review_reasons == ()

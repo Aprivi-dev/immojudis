@@ -49,3 +49,11 @@ a7f1232d955ce7143a197946f2fa41e6e76d0056:src/lib/billing-revocation.test.ts:stri
 f295990be113ec93452a8043c805f2b97eb3fe93:supabase/tests/951_operational_alerts_minimisation.sql:generic-api-key:187
 f295990be113ec93452a8043c805f2b97eb3fe93:supabase/tests/951_operational_alerts_minimisation.sql:generic-api-key:200
 f295990be113ec93452a8043c805f2b97eb3fe93:supabase/tests/951_operational_alerts_minimisation.sql:generic-api-key:208
+
+# Faux positifs (23/12/2026) : le nom de champ `land_surface_m2` comparé à `fact_key`, pas un secret. Passé par une
+# constante depuis ; le commit reste dans l'historique de la branche de la PR jusqu'à sa fusion.
+6a183f548087ef1d8992763f66c1c039a3615ad9:services/data-pipeline/src/information_agent_evidence_model.py:generic-api-key:183
+6a183f548087ef1d8992763f66c1c039a3615ad9:services/data-pipeline/tests/test_information_agent_act_reading.py:generic-api-key:323
+6a183f548087ef1d8992763f66c1c039a3615ad9:services/data-pipeline/tests/test_information_agent_act_reading.py:generic-api-key:354
+6a183f548087ef1d8992763f66c1c039a3615ad9:services/data-pipeline/tests/test_information_agent_act_reading.py:generic-api-key:432
+6a183f548087ef1d8992763f66c1c039a3615ad9:services/data-pipeline/tests/test_information_agent_act_reading.py:generic-api-key:442

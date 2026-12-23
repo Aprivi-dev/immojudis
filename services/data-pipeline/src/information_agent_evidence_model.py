@@ -27,6 +27,7 @@ from src.information_agent_semantic import (
     SemanticFact,
 )
 
+LAND_SURFACE = "land_surface_m2"
 # Passages de la lecture par l'IA d'une pièce : de quoi lire ses MAX_SEMANTIC_WINDOWS fenêtres, MAX_SEMANTIC_WINDOWS_PER_PASS
 # par passage, plus deux passages pour un plafond horaire ou une échéance. Au dernier, la lecture se termine, partielle si
 # l'IA n'a pas tout lu.
@@ -180,7 +181,7 @@ def _piece_review_reasons(analysis: EvidenceAnalysis, fact: SemanticFact) -> tup
     """Motifs de la page, plus celui d'une contenance à laquelle une autre page s'oppose (parcelle sans contenance, lot)."""
     opposed = (
         (analysis.reading or {}).get("contenance_opposed") is True
-        and fact.fact_key == "land_surface_m2"
+        and fact.fact_key == LAND_SURFACE
         and contenance_span(fact.evidence_excerpt, float(fact.value)) is not None
     )
     return tuple(dict.fromkeys([*fact.review_reasons, *(["land_plot_unverified"] if opposed else [])]))
