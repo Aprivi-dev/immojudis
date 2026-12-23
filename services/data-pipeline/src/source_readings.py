@@ -29,13 +29,13 @@ from typing import Any
 from src.admission import MAIN_SOURCE_LOTS_KEY, multi_lot_quarantine
 from src.base_reads import SOURCE_SNAPSHOT_KEY, relayed_fields, snapshot_relayed_fields, was_reread
 from src.dedupe import (
-    _LOCATION_FIELDS,
-    _field_authority,
-    _is_empty,
-    _merge_lawyer,
-    _observation_summary,
+    LOCATION_FIELDS,
+    field_authority,
+    is_empty,
     is_vague,
+    merge_lawyer,
     named_internal_contacts,
+    observation_summary,
     record_conflict,
     same_lawyer,
     street_class,
@@ -144,7 +144,7 @@ def _dumped(sale: AuctionSale, columns: set[str]) -> dict[str, Any]:
     facts = sale.model_dump(mode="json", include=columns, exclude_none=True)
     for name in _REDACTED_TEXTS & facts.keys():
         facts[name] = _canonical(name, facts[name])
-    return {name: value for name, value in facts.items() if not _is_empty(value)}
+    return {name: value for name, value in facts.items() if not is_empty(value)}
 
 
 def _kept_raw(sale: AuctionSale) -> dict[str, Any]:
@@ -297,7 +297,7 @@ def remember_reading(sale: AuctionSale) -> None:
     completed = relayed or "document_vision" in payload or any(payload.get(name) != snapshot[name] for name in snapshot)
     # Sans champ repris de la vente enregistrée, la vente normalisée est déjà ce que la page donne.
     reading = _read_again(key, payload) if completed else _reading(sale, key, payload, relayed)
-    summary = _observation_summary(sale)
+    summary = observation_summary(sale)
     sale.observations = [{**summary, READING_KEY: reading.stored()} if reading else summary]
 
 
@@ -350,7 +350,7 @@ def _age(reading: Reading) -> datetime:
 
 
 def _canonical(column: str, value: Any) -> Any:
-    if _is_empty(value):
+    if is_empty(value):
         return None
     if isinstance(value, str):
         if column in _REDACTED_TEXTS:
@@ -549,7 +549,7 @@ def _origin(exchange: Exchange, fact: _Fact, kept: tuple[Any, ...]) -> _Origin:
     return _Origin(
         own=own,
         supported=supported,
-        document=bool(_field_authority(exchange.existing, fact.columns[0])[0]),
+        document=bool(field_authority(exchange.existing, fact.columns[0])[0]),
         orphan=exchange.from_main and exchange.others_known and not own and not supported,
     )
 
@@ -557,9 +557,9 @@ def _origin(exchange: Exchange, fact: _Fact, kept: tuple[Any, ...]) -> _Origin:
 def _prevails(exchange: Exchange, fact: _Fact, origin: _Origin, *, repeated: bool) -> bool:
     """La valeur entendue, différente, remplace-t-elle celle de la vente ?"""
     column = fact.columns[0]
-    if origin.document and not _field_authority(exchange.incoming, column)[0]:
+    if origin.document and not field_authority(exchange.incoming, column)[0]:
         return False
-    if column in _LOCATION_FIELDS and not origin.own and _is_less_located(exchange):
+    if column in LOCATION_FIELDS and not origin.own and _is_less_located(exchange):
         return False
     if repeated:
         more_precise = is_vague(column, getattr(exchange.existing, column)) and not is_vague(
@@ -576,7 +576,7 @@ def _replace(
     if same or (repeated and not wins):
         return
     if fact is _LAWYER:
-        _merge_lawyer(baseline, news, prevails=wins)
+        merge_lawyer(baseline, news, prevails=wins)
         return
     vague_before, vague_now = (is_vague(column, getattr(sale, column)) for sale in (baseline, news))
     if vague_now and not vague_before:
@@ -600,7 +600,7 @@ def _mute(news: AuctionSale, fact: _Fact, baseline: AuctionSale) -> None:
         setattr(news, column, getattr(baseline, column))
     for column in fact.followers:
         # Une description manquante de la valeur gardée peut encore être complétée.
-        if not _is_empty(getattr(baseline, column)):
+        if not is_empty(getattr(baseline, column)):
             setattr(news, column, getattr(baseline, column))
 
 
@@ -677,7 +677,7 @@ def _chosen_schedule(
     held = without_quarantine(stored, elsewhere if elsewhere and elsewhere.day == stored.day else None)
     supported = any(statement.day == held.day for statement in others)
     own = spoken is not None and spoken.day == held.day
-    authority = _field_authority(exchange.existing, "sale_date")[0], _field_authority(exchange.incoming, "sale_date")[0]
+    authority = field_authority(exchange.existing, "sale_date")[0], field_authority(exchange.incoming, "sale_date")[0]
     orphan = exchange.from_main and exchange.others_known and not own and not supported and not authority[0]
     repeated = spoken is not None and all(
         reading is not None and Statement.of(reading.facts) == spoken for reading in exchange.now.values()

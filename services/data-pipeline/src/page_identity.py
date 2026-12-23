@@ -10,12 +10,12 @@ from __future__ import annotations
 import re
 
 from src.dedupe import (
-    _locality,
-    _street_remainder,
-    _surface_for_comparison,
-    _whole_euros,
     different_lots,
     is_vague,
+    locality,
+    street_remainder,
+    surface_for_comparison,
+    whole_euros,
 )
 from src.models import AuctionSale
 from src.sale_schedule import civil_day
@@ -50,7 +50,7 @@ def is_another_property(before: AuctionSale, after: AuctionSale) -> bool:
 
 def _places(sale: AuctionSale) -> dict[str, set[str]]:
     places: dict[str, set[str]] = {}
-    for name, value in _PLACE.findall(_street_remainder(sale)):
+    for name, value in _PLACE.findall(street_remainder(sale)):
         places.setdefault(_PLACE_NAMES.get(name, name), set()).add(value)
     return places
 
@@ -62,7 +62,7 @@ def _changes_place(before: AuctionSale, after: AuctionSale) -> bool:
 
 
 def _changes_commune(before: AuctionSale, after: AuctionSale) -> bool:
-    (first_postal, first_city), (second_postal, second_city) = _locality(before), _locality(after)
+    (first_postal, first_city), (second_postal, second_city) = locality(before), locality(after)
     if not first_city or not second_city:
         return bool(first_postal and second_postal and first_postal != second_postal)
     if first_city == second_city:
@@ -75,7 +75,7 @@ def _changes_commune(before: AuctionSale, after: AuctionSale) -> bool:
 
 
 def _numbers_and_words(sale: AuctionSale) -> tuple[tuple[int, int] | None, frozenset[str]]:
-    street = " ".join(_PLACE.sub(" ", _street_remainder(sale)).split())
+    street = " ".join(_PLACE.sub(" ", street_remainder(sale)).split())
     match = _NUMBERS.search(street) or _LEADING_NUMBERS.search(street)
     numbers = None
     if match:
@@ -99,7 +99,7 @@ def _changes_street(before: AuctionSale, after: AuctionSale) -> bool:
 def _same_facts(before: AuctionSale, after: AuctionSale) -> bool:
     """Même jour d'audience, même mise à prix et même surface, tous connus : l'adresse seule est corrigée."""
     facts = [
-        (civil_day(sale.sale_date), _whole_euros(sale.starting_price_eur), _surface_for_comparison(sale))
+        (civil_day(sale.sale_date), whole_euros(sale.starting_price_eur), surface_for_comparison(sale))
         for sale in (before, after)
     ]
     return all(facts[0]) and facts[0] == facts[1]
@@ -114,8 +114,8 @@ def _changes_nature(before: AuctionSale, after: AuctionSale) -> bool:
     if documents[0] & documents[1]:
         return False
     types = [None if is_vague("property_type", sale.property_type) else sale.property_type for sale in (before, after)]
-    surfaces = [_surface_for_comparison(sale) for sale in (before, after)]
-    prices = [_whole_euros(sale.starting_price_eur) for sale in (before, after)]
+    surfaces = [surface_for_comparison(sale) for sale in (before, after)]
+    prices = [whole_euros(sale.starting_price_eur) for sale in (before, after)]
     changes = (
         all(types) and types[0] != types[1],
         all(surfaces) and abs(surfaces[0] - surfaces[1]) / max(surfaces) > _SURFACE_GAP,

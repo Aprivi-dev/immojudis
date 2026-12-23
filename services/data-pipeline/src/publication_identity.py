@@ -23,11 +23,11 @@ from src.dedupe import (
     PRIMARY_SOURCE_PRIORITY,
     _address_dedupe_keys,
     _merge_into,
-    _observation_summary,
     _same_property,
     _with_merged_source,
     different_lots,
     named_internal_contacts,
+    observation_summary,
     same_shared_listing,
     shared_listing_id,
 )
@@ -113,8 +113,8 @@ def _merge_observations(
     observations: list[dict] = []
     positions: dict[tuple[object, ...], int] = {}
     candidates = [
-        *(existing.observations or [_observation_summary(existing)]),
-        *(incoming.observations or [_observation_summary(incoming)]),
+        *(existing.observations or [observation_summary(existing)]),
+        *(incoming.observations or [observation_summary(incoming)]),
     ]
     for observation in candidates:
         if not isinstance(observation, dict) or not observation.get('source_url'):
@@ -359,7 +359,7 @@ def _merged_sources(existing: AuctionSale, incoming: AuctionSale, *, from_main: 
     known = any(isinstance(item, dict) and item.get('source_url') == incoming.source_url for item in kept)
     if known and not base_reads.was_reread(incoming.raw_payload):
         return kept
-    return _with_merged_source(kept, _observation_summary(incoming, slim_payload=True))
+    return _with_merged_source(kept, observation_summary(incoming, slim_payload=True))
 
 
 def _as_main_reading(merged: AuctionSale, incoming: AuctionSale, payload: dict) -> AuctionSale:

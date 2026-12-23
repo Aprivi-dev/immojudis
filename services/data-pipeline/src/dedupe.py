@@ -195,7 +195,7 @@ def _choose_primary(first: AuctionSale, second: AuctionSale) -> AuctionSale:
 
 
 def _richness_score(sale: AuctionSale) -> int:
-    score = sum(not _is_empty(getattr(sale, field)) for field in RICHNESS_FIELDS)
+    score = sum(not is_empty(getattr(sale, field)) for field in RICHNESS_FIELDS)
     score += min(len(sale.documents), 3)
     score += min(len(sale.score_factors), 3)
     score -= min(len(sale.quality_flags), 3)
@@ -204,7 +204,7 @@ def _richness_score(sale: AuctionSale) -> int:
     return score
 
 
-def _field_authority(sale: AuctionSale, field: str) -> tuple[int, str]:
+def field_authority(sale: AuctionSale, field: str) -> tuple[int, str]:
     payload = sale.raw_payload
     documentary = int(bool(payload.get(f"pdf_{field}_extraction")))
     if "surface" in field:
@@ -216,7 +216,7 @@ def _field_authority(sale: AuctionSale, field: str) -> tuple[int, str]:
 
 # Position et lieu : une annonce sans voie (« Nice », « 06000 Nice ») ne les écrase jamais sur une vente qui a
 # une voie, et n'apporte jamais de coordonnées (un centre de commune n'est pas l'adresse de la vente).
-_LOCATION_FIELDS = frozenset({"address", "postal_code", "city", "department", "latitude", "longitude"})
+LOCATION_FIELDS = frozenset({"address", "postal_code", "city", "department", "latitude", "longitude"})
 _POSITION_FIELDS = frozenset({"latitude", "longitude"})
 
 
@@ -268,13 +268,13 @@ def same_lawyer(first: str | None, second: str | None) -> bool:
     return bool(words) and words == _lawyer_words(second)
 
 
-def _merge_lawyer(target: AuctionSale, source: AuctionSale, *, prevails: bool | None = None) -> None:
+def merge_lawyer(target: AuctionSale, source: AuctionSale, *, prevails: bool | None = None) -> None:
     """Nom et contact forment un bloc : jamais le nom d'un avocat avec le contact d'un autre.
 
     ``prevails`` : entre deux blocs aussi complets, celui de ``source`` l'emporte ; par défaut, le plus récemment lu.
     """
     if prevails is None:
-        prevails = _field_authority(source, "lawyer_name") > _field_authority(target, "lawyer_name")
+        prevails = field_authority(source, "lawyer_name") > field_authority(target, "lawyer_name")
     current = (target.lawyer_name, target.lawyer_contact)
     incoming = (source.lawyer_name, source.lawyer_contact)
     if current == incoming or not any(incoming):
@@ -311,7 +311,7 @@ def named_internal_contacts(sale: AuctionSale) -> list[dict[str, str]]:
 def _merge_schedule(target: AuctionSale, source: AuctionSale) -> None:
     held, heard = Statement.of(target), Statement.of(source)
     chosen = settle(
-        held, heard, History(), prevails=_field_authority(source, "sale_date") > _field_authority(target, "sale_date")
+        held, heard, History(), prevails=field_authority(source, "sale_date") > field_authority(target, "sale_date")
     )
     if disagree(held, heard):
         record_conflict(
@@ -344,7 +344,7 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
     target.internal_contacts.extend(
         contact for contact in named_internal_contacts(source) if contact["email"] not in known_contacts
     )
-    _merge_lawyer(target, source)
+    merge_lawyer(target, source)
     results = Result.announced((target, source))
     _merge_schedule(target, source)
 
@@ -353,17 +353,17 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
             continue
         current = getattr(target, field)
         incoming = getattr(source, field)
-        if keep_location and field in _LOCATION_FIELDS and (field in _POSITION_FIELDS or not _is_empty(current)):
+        if keep_location and field in LOCATION_FIELDS and (field in _POSITION_FIELDS or not is_empty(current)):
             continue
-        if _is_empty(current) and not _is_empty(incoming):
+        if is_empty(current) and not is_empty(incoming):
             setattr(target, field, incoming)
-        elif field not in {"raw_payload", "raw_text"} and not _is_empty(incoming) and current != incoming and not isinstance(current, (list, dict)):
+        elif field not in {"raw_payload", "raw_text"} and not is_empty(incoming) and current != incoming and not isinstance(current, (list, dict)):
             if is_vague(field, incoming):
                 continue
             if is_vague(field, current):
                 setattr(target, field, incoming)
                 continue
-            incoming_selected = _field_authority(source, field) > _field_authority(target, field)
+            incoming_selected = field_authority(source, field) > field_authority(target, field)
             record_conflict(target, source, field, current, incoming, incoming_selected=incoming_selected)
             if incoming_selected:
                 setattr(target, field, incoming)
@@ -402,7 +402,7 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
             ):
                 current["source_content_change_reason"] = incoming_reason
             current.setdefault("merged_sources", [])
-            summary = _observation_summary(source, slim_payload=True)
+            summary = observation_summary(source, slim_payload=True)
             current["merged_sources"] = _with_merged_source(current["merged_sources"], summary)
 
     apply_result(target, results)
@@ -419,12 +419,12 @@ def _ensure_observation_metadata(sale: AuctionSale) -> None:
     if sale.source_url not in sale.source_urls:
         sale.source_urls.append(sale.source_url)
     if not sale.observations:
-        sale.observations.append(_observation_summary(sale))
+        sale.observations.append(observation_summary(sale))
 
 
 def _new_observations(target: AuctionSale, source: AuctionSale) -> list[dict[str, Any]]:
     existing_urls = {item.get("source_url") for item in target.observations if isinstance(item, dict)}
-    observations = source.observations or [_observation_summary(source)]
+    observations = source.observations or [observation_summary(source)]
     return [item for item in observations if isinstance(item, dict) and item.get("source_url") not in existing_urls]
 
 
@@ -445,7 +445,7 @@ def _merged_source_payload(payload: Any) -> dict[str, Any]:
     return deepcopy({key: value for key, value in payload.items() if key in MERGED_SOURCE_PAYLOAD_KEYS})
 
 
-def _observation_summary(sale: AuctionSale, *, slim_payload: bool = False) -> dict[str, Any]:
+def observation_summary(sale: AuctionSale, *, slim_payload: bool = False) -> dict[str, Any]:
     return {
         "source_name": sale.source_name,
         "source_url": sale.source_url,
@@ -526,7 +526,7 @@ def _address_dedupe_keys(sale: AuctionSale) -> list[str]:
         localities.append(postal_code.lower())
     if city:
         localities.append(_normalize_street_text(city))
-    return [f"{street_key}|{_locality}" for _locality in _unique_values(localities) if _locality]
+    return [f"{street_key}|{locality}" for locality in _unique_values(localities) if locality]
 
 
 _ARRONDISSEMENT_RE = re.compile(r"\b\d{1,2}\s?(?:er|ere|e|eme)\b|\barrondissement\b")
@@ -537,7 +537,7 @@ _STREET_WORD_RE = re.compile(
 )
 
 
-def _street_remainder(sale: AuctionSale) -> str:
+def street_remainder(sale: AuctionSale) -> str:
     """Ce qui reste de l'adresse une fois retirés code postal, commune, département et Cedex (normalisé)."""
     address = clean_text(sale.address)
     if not address:
@@ -571,7 +571,7 @@ def street_class(sale: AuctionSale) -> str:
     """
     if _address_dedupe_keys(sale):
         return "street"
-    remainder = _street_remainder(sale)
+    remainder = street_remainder(sale)
     if not remainder or not re.search(r"[a-z]", remainder):
         return "none"
     return "street" if _STREET_WORD_RE.search(remainder) else "other"
@@ -614,10 +614,8 @@ def _same_property(first: AuctionSale, second: AuctionSale) -> bool:
         return False
     if _distinct_shared_listings(first, second):
         return False
-    for key in ("lot_number", "lot_id"):
-        first_lot, second_lot = first.raw_payload.get(key), second.raw_payload.get(key)
-        if first_lot and second_lot and str(first_lot) != str(second_lot):
-            return False
+    if different_lots(first, second):
+        return False
     first_surface = first.app_surface_m2 or first.habitable_surface_m2 or first.carrez_surface_m2
     second_surface = second.app_surface_m2 or second.habitable_surface_m2 or second.carrez_surface_m2
     if first_surface and second_surface and abs(first_surface - second_surface) / max(first_surface, second_surface) > 0.2:
@@ -629,7 +627,7 @@ def _same_property(first: AuctionSale, second: AuctionSale) -> bool:
     first_day, second_day = civil_day(first.sale_date), civil_day(second.sale_date)
     if first_day and second_day and first_day != second_day:
         return False
-    first_price, second_price = _whole_euros(first.starting_price_eur), _whole_euros(second.starting_price_eur)
+    first_price, second_price = whole_euros(first.starting_price_eur), whole_euros(second.starting_price_eur)
     if first_price is not None and second_price is not None and first_price != second_price:
         return False
     if first_day and second_day and first_price is not None and second_price is not None:
@@ -637,7 +635,7 @@ def _same_property(first: AuctionSale, second: AuctionSale) -> bool:
     return bool(first_surface and second_surface and round(first_surface, 1) == round(second_surface, 1))
 
 
-def _whole_euros(value: Any) -> int | None:
+def whole_euros(value: Any) -> int | None:
     try:
         euros = round(float(value))
     except (TypeError, ValueError):
@@ -711,7 +709,7 @@ def shared_listing_id(sale: AuctionSale) -> str | None:
     return match.group(1) if match else None
 
 
-def _locality(sale: AuctionSale) -> tuple[str | None, str | None]:
+def locality(sale: AuctionSale) -> tuple[str | None, str | None]:
     """Code postal et commune normalisée connus d'une vente (champs, sinon adresse)."""
     address = clean_text(sale.address)
     postal_code = clean_text(sale.postal_code) or (_postal_code_from_text(address) if address else None)
@@ -723,7 +721,7 @@ def _locality(sale: AuctionSale) -> tuple[str | None, str | None]:
 
 def _same_locality_known_on_both_sides(first: AuctionSale, second: AuctionSale) -> bool:
     """Même code postal ou même commune normalisée, connus des deux côtés (sinon faux)."""
-    (first_postal, first_city), (second_postal, second_city) = _locality(first), _locality(second)
+    (first_postal, first_city), (second_postal, second_city) = locality(first), locality(second)
     if first_postal and second_postal and first_postal == second_postal:
         return True
     return bool(first_city and second_city and first_city == second_city)
@@ -748,14 +746,12 @@ def same_shared_listing(first: AuctionSale, second: AuctionSale) -> bool:
         return False
     if not _same_locality_known_on_both_sides(first, second):
         return False
-    for key in ("lot_number", "lot_id"):
-        first_lot, second_lot = first.raw_payload.get(key), second.raw_payload.get(key)
-        if first_lot and second_lot and str(first_lot) != str(second_lot):
-            return False
+    if different_lots(first, second):
+        return False
     first_day, second_day = civil_day(first.sale_date), civil_day(second.sale_date)
     if first_day and second_day and first_day != second_day:
         return False
-    first_price, second_price = _whole_euros(first.starting_price_eur), _whole_euros(second.starting_price_eur)
+    first_price, second_price = whole_euros(first.starting_price_eur), whole_euros(second.starting_price_eur)
     if first_price is not None and second_price is not None and first_price != second_price:
         return False
     same_day = bool(first_day and second_day)
@@ -821,7 +817,7 @@ def _court_keys(sale: AuctionSale) -> set[str]:
     return keys
 
 
-def _surface_for_comparison(sale: AuctionSale):
+def surface_for_comparison(sale: AuctionSale):
     return sale.app_surface_m2 or sale.habitable_surface_m2 or sale.carrez_surface_m2 or sale.surface_m2
 
 
@@ -850,14 +846,12 @@ def strict_duplicate_key_match(first: AuctionSale, second: AuctionSale) -> bool:
         return False
     if _is_multi_lot(first) or _is_multi_lot(second):
         return False
-    for key in ("lot_number", "lot_id"):
-        first_lot, second_lot = first.raw_payload.get(key), second.raw_payload.get(key)
-        if first_lot and second_lot and str(first_lot) != str(second_lot):
-            return False
+    if different_lots(first, second):
+        return False
     first_day, second_day = civil_day(first.sale_date), civil_day(second.sale_date)
     if not first_day or first_day != second_day:
         return False
-    first_price, second_price = _whole_euros(first.starting_price_eur), _whole_euros(second.starting_price_eur)
+    first_price, second_price = whole_euros(first.starting_price_eur), whole_euros(second.starting_price_eur)
     if first_price is None or first_price != second_price:
         return False
     if not _court_keys(first) & _court_keys(second):
@@ -865,7 +859,7 @@ def strict_duplicate_key_match(first: AuctionSale, second: AuctionSale) -> bool:
     first_keys, second_keys = set(_address_dedupe_keys(first)), set(_address_dedupe_keys(second))
     if first_keys and second_keys and not first_keys & second_keys:
         return False
-    first_surface, second_surface = _surface_for_comparison(first), _surface_for_comparison(second)
+    first_surface, second_surface = surface_for_comparison(first), surface_for_comparison(second)
     if first_surface and second_surface:
         gap = abs(float(first_surface) - float(second_surface)) / max(float(first_surface), float(second_surface))
         return gap <= _STRICT_SURFACE_TOLERANCE
@@ -896,7 +890,7 @@ def _merge_by_strict_key(
     partners: dict[int, list[AuctionSale]] = {id(sale): [] for sale in sales}
     buckets: dict[tuple[date, int], list[AuctionSale]] = {}
     for sale in sales:
-        day, price = civil_day(sale.sale_date), _whole_euros(sale.starting_price_eur)
+        day, price = civil_day(sale.sale_date), whole_euros(sale.starting_price_eur)
         if day is not None and price is not None:
             buckets.setdefault((day, price), []).append(sale)
     for full_bucket in buckets.values():
@@ -1029,7 +1023,7 @@ def _mergeable_fields() -> tuple[str, ...]:
     )
 
 
-def _is_empty(value: Any) -> bool:
+def is_empty(value: Any) -> bool:
     return value is None or value == [] or value == {} or value == ""
 
 
