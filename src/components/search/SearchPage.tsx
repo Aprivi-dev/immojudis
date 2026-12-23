@@ -140,8 +140,11 @@ import { capMapPoints } from "@/lib/search/map-points";
  */
 const DESKTOP_QUERY = "(min-width: 64rem)";
 
-/** The map draws at most this many points: more would make clusters and popups sluggish. */
-const MAP_POINT_LIMIT = 500;
+/**
+ * Plafond des points dessinés. Le déplacement de la carte reste fluide à ce nombre (mesuré) ; ce qui
+ * limite est la relecture IA, un appel pour 100 ventes (`RATE_LIMIT_POLICIES.aiReviewBatch`).
+ */
+const MAP_POINT_LIMIT = 1_000;
 
 /** Liens d'évitement : invisibles tant qu'ils n'ont pas le focus clavier. */
 const SKIP_LINK_CLASSES =

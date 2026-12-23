@@ -5,8 +5,8 @@ type WithId = Pick<AuctionSale, "id">;
 /**
  * Points que la carte dessine quand la recherche en compte plus que `limit` : les pépites d'abord,
  * puis les ventes de la page affichée dans la liste (`pageSales`), puis les autres ventes dans l'ordre
- * reçu. Sans ce tri, couper la liste au plafond écarterait des pépites au niveau France (environ
- * 1 700 ventes pour 500 points), et la liste pourrait montrer une vente absente de la carte.
+ * reçu. Sans ce tri, couper la liste au plafond écarterait des pépites au niveau France, et la liste
+ * pourrait montrer une vente absente de la carte.
  * La page garde l'ordre de la liste, quel que soit l'ordre des points reçus : plus de ventes de la
  * page que de place après les pépites, la page perd sa fin, pas son haut.
  * La vente sélectionnée (bulle ouverte) garde sa place juste après les pépites, même hors de la page,

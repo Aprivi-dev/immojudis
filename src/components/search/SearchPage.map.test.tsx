@@ -251,20 +251,20 @@ describe("/sales : cadrage de départ de la carte", () => {
     expect(vi.mocked(window.history.replaceState).mock.calls.length).toBe(before);
   });
 
-  it("au plafond de 500 points, garde les ventes de la page, même d'identifiant le plus grand", async () => {
+  it("au plafond de 1 000 points, garde les ventes de la page, même d'identifiant le plus grand", async () => {
     // Les points arrivent triés par identifiant : les ventes de la page (« sale-… ») en dernier.
-    const others = Array.from({ length: 500 }, (_, index) => ({
+    const others = Array.from({ length: 1_000 }, (_, index) => ({
       ...rows[0],
-      id: `pt-${String(index).padStart(3, "0")}`,
+      id: `pt-${String(index).padStart(4, "0")}`,
     }));
     state.fetchSearchMapResults.mockResolvedValue([...others, ...rows]);
     await startMap({});
-    await waitFor(() => expect((state.mapProps?.sales as AuctionSale[]).length).toBe(500));
+    await waitFor(() => expect((state.mapProps?.sales as AuctionSale[]).length).toBe(1_000));
     const drawn = (state.mapProps!.sales as AuctionSale[]).map((sale) => sale.id);
     expect(drawn).toEqual(expect.arrayContaining(["sale-a", "sale-b"]));
-    // Page et carte réunies : la relecture IA ne demande pas plus que les 500 points dessinés.
+    // Page et carte réunies : la relecture IA ne demande pas plus que les 1 000 points dessinés.
     await waitFor(() =>
-      expect(state.fetchSalesAiReviewProjections.mock.calls.at(-1)?.[0]).toHaveLength(500),
+      expect(state.fetchSalesAiReviewProjections.mock.calls.at(-1)?.[0]).toHaveLength(1_000),
     );
   });
 
