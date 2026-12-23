@@ -36,15 +36,36 @@ set local lock_timeout = '2s';
 --
 -- Retour arrière : supabase/maintenance/20270103100000_restore_billing_proofs_cascade.sql.
 
--- Prérequis de apply_stripe_subscription_state : « for key share » demande le droit UPDATE sur auth.users.
+-- Prérequis : deux rôles lisent auth.users pour savoir si un compte existe, le propriétaire de
+-- apply_stripe_subscription_state (« for key share » demande aussi UPDATE) et celui de commercial_acceptances, sous
+-- lequel sa clé étrangère vide user_id. Chacun doit voir tous les comptes, sécurité par ligne comprise.
 do $$
 begin
-  if not exists (
-    select 1 from pg_catalog.pg_proc p
-    where p.oid = 'public.apply_stripe_subscription_state(uuid, text, text, text, text, timestamptz, bigint, jsonb)'::regprocedure
-      and pg_catalog.has_table_privilege(p.proowner, 'auth.users', 'UPDATE')
+  if exists (
+    select 1
+    from (
+      select p.proowner, true from pg_catalog.pg_proc p
+      where p.oid = 'public.apply_stripe_subscription_state(uuid, text, text, text, text, timestamptz, bigint, jsonb)'::regprocedure
+      union all
+      select c.relowner, false from pg_catalog.pg_class c
+      where c.oid = 'public.commercial_acceptances'::regclass
+    ) as reader(role_id, locks)
+    join pg_catalog.pg_roles reader_role on reader_role.oid = reader.role_id
+    join pg_catalog.pg_class accounts on accounts.oid = 'auth.users'::regclass
+    where not pg_catalog.has_table_privilege(reader.role_id, accounts.oid, 'SELECT')
+      or (reader.locks and not pg_catalog.has_table_privilege(reader.role_id, accounts.oid, 'UPDATE'))
+      or (
+        accounts.relrowsecurity
+        and not reader_role.rolsuper
+        and not reader_role.rolbypassrls
+        -- The owner of a table is exempt, unless row security is forced.
+        and (
+          accounts.relforcerowsecurity
+          or not pg_catalog.pg_has_role(reader.role_id, accounts.relowner, 'USAGE')
+        )
+      )
   ) then
-    raise exception 'The owner of apply_stripe_subscription_state cannot lock auth.users.';
+    raise exception 'The owners of apply_stripe_subscription_state and commercial_acceptances must read every row of auth.users.';
   end if;
 end;
 $$;
@@ -74,12 +95,13 @@ begin
 
   -- Account deleted: the foreign key (on delete set null, a nested trigger) empties user_id and nothing
   -- else. The evidence stays, detached. The account is looked up in its own block: only this path reads
-  -- auth.users, which the service role cannot.
+  -- auth.users, which the service role cannot. A role that row security would hide accounts from is refused.
   if pg_catalog.pg_trigger_depth() > 1
     and old.user_id is not null
     and new.user_id is null
     and (pg_catalog.to_jsonb(new) - 'user_id') = (pg_catalog.to_jsonb(old) - 'user_id') then
-    if not exists (select 1 from auth.users account where account.id = old.user_id) then
+    if not pg_catalog.row_security_active('auth.users')
+      and not exists (select 1 from auth.users account where account.id = old.user_id) then
       return new;
     end if;
   end if;
@@ -517,16 +539,16 @@ comment on function public.purge_expired_billing_proofs(timestamptz) is
   'Data-retention job: deletes the billing proofs (sale_unlock_purchases, stripe_payment_lifecycle, stripe_checkout_access_grants) 10 years after the payment, and the never-paid purchases of deleted accounts 35 days after their creation. Returns the number of rows deleted. service_role only.';
 
 -- 2. Achats, paiements et accès payés ----------------------------------------------------------------------------------
--- The foreign key looks purchases up by account; the existing indexes only cover pending and paid ones.
-create index if not exists sale_unlock_purchases_user_idx
-  on public.sale_unlock_purchases (user_id)
-  where user_id is not null;
-
 lock table
   public.sale_unlock_purchases,
   public.stripe_payment_lifecycle,
   public.stripe_checkout_access_grants
 in access exclusive mode;
+
+-- The foreign key looks purchases up by account; the existing indexes only cover pending and paid ones.
+create index if not exists sale_unlock_purchases_user_idx
+  on public.sale_unlock_purchases (user_id)
+  where user_id is not null;
 
 alter table public.sale_unlock_purchases
   alter column user_id drop not null,

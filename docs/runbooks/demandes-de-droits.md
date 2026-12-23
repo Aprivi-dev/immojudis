@@ -83,8 +83,9 @@ conditions (`commercial_acceptances`), les achats, paiements et accès payés (`
 peuvent mener à la personne, et l'acceptation garde l'empreinte SHA-256 de l'adresse et du navigateur
 (`requester_email_hash`, `user_agent_hash`) : à partir d'une adresse, on peut vérifier si elle lui correspond. Un
 achat jamais payé part à la purge hebdomadaire, 35 jours après sa création. Un remboursement ou un litige reçu
-après l'effacement met à jour la ligne détachée. Un achat à l'unité payé après l'effacement n'ouvre rien : il est à
-rembourser (`sale_unlock_paid_after_account_deletion`, `docs/runbooks/billing-reconciliation-mismatch.md`).
+après l'effacement met à jour la ligne détachée s'il en existe une ; sinon la trace reste chez Stripe. Un achat à
+l'unité payé après l'effacement n'ouvre rien : il est à rembourser
+(`sale_unlock_paid_after_account_deletion`, `docs/runbooks/billing-reconciliation-mismatch.md`).
 
 « Traitée » à la main : refusé pour un effacement non exécuté, sauf code `erasure_not_applicable` (rien à
 effacer) ou `erasure_refused`. Un refus (« Rejetée ») exige la réponse au demandeur (motifs).

@@ -6,7 +6,7 @@
 export type BillingDiscrepancyKind =
   /**
    * Stripe facture un abonnement qui ouvre l'accès, aucune ligne ne le porte en base ; ou un abonnement
-   * impayé ou en pause dont ni lui ni son client n'ont de ligne (compte supprimé).
+   * impayé ou en pause sans ligne pour lui, son client ni son compte (compte supprimé).
    */
   | "stripe_access_without_row"
   /** Stripe facture un abonnement qui ouvre l'accès, la base n'ouvre pas l'accès. */

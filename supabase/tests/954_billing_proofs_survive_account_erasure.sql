@@ -3,7 +3,7 @@
 -- reçus après coup ; purge.
 begin;
 
-select plan(53);
+select plan(54);
 
 -- Fixtures -------------------------------------------------------------------------------------------------
 -- 01 client supprimé ; 02 client gardé.
@@ -160,6 +160,22 @@ select is(
   ),
   4,
   'the four functions are security definer with an empty search_path, for the service role only'
+);
+
+select ok(
+  (
+    select bool_and(
+      reader.rolsuper or reader.rolbypassrls or not accounts.relrowsecurity
+      or (pg_has_role(reader.oid, accounts.relowner, 'USAGE') and not accounts.relforcerowsecurity)
+    )
+    from pg_roles reader
+    join pg_class accounts on accounts.oid = 'auth.users'::regclass
+    where reader.oid in (
+      (select proowner from pg_proc where oid = 'public.apply_stripe_subscription_state(uuid, text, text, text, text, timestamptz, bigint, jsonb)'::regprocedure),
+      (select relowner from pg_class where oid = 'public.commercial_acceptances'::regclass)
+    )
+  ),
+  'row security hides no account from the roles that look for a deleted one'
 );
 
 -- Immuabilité de l'acceptation -----------------------------------------------------------------------------

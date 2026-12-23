@@ -103,7 +103,7 @@ export type StripeSubscriptionView = {
 const ACCESS_STRIPE_STATUSES = new Set(["trialing", "active", "past_due"]);
 /**
  * Vivant chez Stripe sans ouvrir l'accès, et qui peut reprendre : un écart seulement quand ni l'abonnement
- * ni son client n'ont de ligne (compte supprimé). `incomplete` n'y est pas : Stripe le clôt en 23 heures.
+ * ni son client ni son compte n'ont de ligne (compte supprimé). `incomplete` n'y est pas : Stripe le clôt en 23 heures.
  */
 const DORMANT_STRIPE_STATUSES = new Set(["unpaid", "paused"]);
 
@@ -275,13 +275,17 @@ function collectionPauseDiscrepancy(
 export function compareStripeWithDatabase({
   stripeSubscriptions,
   rows,
+  dormantAccountIds = [],
   acceptedPriceIds,
   currentPriceId = null,
   listComplete = true,
   now = new Date(),
 }: {
   stripeSubscriptions: StripeSubscriptionView[];
+  /** Lignes qui portent un abonnement Stripe. */
   rows: SubscriptionRow[];
+  /** Comptes d'abonnements impayés ou en pause qui ont une ligne, même sans abonnement Stripe. */
+  dormantAccountIds?: string[];
   acceptedPriceIds: string[];
   /** Price courant (`STRIPE_ANALYSIS_PRICE_ID`) : son montant doit valoir 59 € (comme `isRecognisedAnalysisPrice`). */
   currentPriceId?: string | null;
@@ -299,6 +303,7 @@ export function compareStripeWithDatabase({
     rows.flatMap((row) => (row.stripe_customer_id ? [[row.stripe_customer_id, row] as const] : [])),
   );
   const stripeById = new Map(stripeSubscriptions.map((item) => [item.id, item]));
+  const accountsWithRow = new Set([...rows.map((row) => row.user_id), ...dormantAccountIds]);
 
   for (const subscription of stripeSubscriptions) {
     const row = rowsBySubscription.get(subscription.id);
@@ -308,7 +313,10 @@ export function compareStripeWithDatabase({
     const sameCustomer =
       !row && subscription.customerId ? rowsByCustomer.get(subscription.customerId) : undefined;
     const dormantWithoutAccount =
-      DORMANT_STRIPE_STATUSES.has(subscription.stripeStatus) && !row && !sameCustomer;
+      DORMANT_STRIPE_STATUSES.has(subscription.stripeStatus) &&
+      !row &&
+      !sameCustomer &&
+      !(subscription.userId && accountsWithRow.has(subscription.userId));
     if (!ACCESS_STRIPE_STATUSES.has(subscription.stripeStatus) && !dormantWithoutAccount) continue;
     // Fermé par défaut (n° 47), comme `isAnalysisSubscriptionPrice` : sans Price configuré ou sans
     // Price sur l'abonnement, rien n'est reconnu et l'écart est signalé.
@@ -1028,6 +1036,21 @@ function readPaymentLifecycle(userIds: string[]): Promise<PaymentLifecycleRow[]>
   );
 }
 
+/** Parmi les comptes des abonnements impayés ou en pause, ceux qui ont une ligne (client de service). */
+async function readDormantAccountIds(subscriptions: StripeSubscriptionView[]): Promise<string[]> {
+  const userIds = subscriptions.flatMap((subscription) =>
+    DORMANT_STRIPE_STATUSES.has(subscription.stripeStatus) && subscription.userId
+      ? [subscription.userId]
+      : [],
+  );
+  const rows = await readInChunks<Pick<SubscriptionRow, "user_id">>(
+    [...new Set(userIds)],
+    "Accounts of dormant subscriptions",
+    (chunk) => supabaseAdmin.from("user_subscriptions").select("user_id").in("user_id", chunk),
+  );
+  return rows.map((row) => row.user_id);
+}
+
 /** Le rapprochement sans contrôle d'accès : réservé à la tâche planifiée et à `reconcileBillingReadOnly`. */
 async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
   const [stripeResult, rowsRead, saleUnlocks, openInvoices] = await Promise.all([
@@ -1043,6 +1066,7 @@ async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
   const subscriptionDiscrepancies = compareStripeWithDatabase({
     stripeSubscriptions: stripeResult.subscriptions,
     rows,
+    dormantAccountIds: await readDormantAccountIds(stripeResult.subscriptions),
     acceptedPriceIds: analysisSubscriptionPriceIds(),
     currentPriceId: analysisPriceId() ?? null,
     listComplete: !stripeResult.truncated,

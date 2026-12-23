@@ -122,6 +122,19 @@ describe("rapprochement Stripe / base (lecture seule)", () => {
       expect(
         compare([dormant], [row({ stripe_subscription_id: "sub_other", status: "cancelled" })]),
       ).toEqual([]);
+      // Compte à deux clients Stripe : sa ligne porte l'autre client.
+      expect(
+        compare(
+          [dormant],
+          [
+            row({
+              stripe_customer_id: "cus_other",
+              stripe_subscription_id: "sub_other",
+              status: "cancelled",
+            }),
+          ],
+        ),
+      ).toEqual([]);
     },
   );
 
