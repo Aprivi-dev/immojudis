@@ -401,9 +401,10 @@ describe("relecture juridique du 19/10/2026", () => {
 
   it("date de la relecture les articles dont le texte a été corrigé", () => {
     // Repris le 26/10/2026 : frais taxés (art. R. 322-42, rendu applicable par l'art. 1278 du CPC) et
-    // caution du dixième du surenchérisseur (art. R. 322-51).
+    // caution du dixième du surenchérisseur (art. R. 322-51). Repris le 23/12/2026 : décret n° 2026-964
+    // (partage judiciaire), qui permet aussi au juge commis d'ordonner la vente.
     const licitation = getResourceArticle("licitation-vente-bien-indivis-encheres-acheteur")!;
-    expect(licitation.updatedAt).toBe("2026-10-26");
+    expect(licitation.updatedAt).toBe("2026-12-23");
     const licitationText = visibleText(licitation);
     expect(licitationText).toContain("R. 322-42");
     expect(licitationText).toContain("publiquement annoncés avant l’ouverture des enchères");
