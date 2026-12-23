@@ -1,9 +1,18 @@
-import { isInMetropolitanFrance } from "@/lib/search/map-framing";
-
 type Box = { south: number; north: number; west: number; east: number };
 
+/**
+ * La France métropolitaine (Corse comprise), jamais l'Afrique du Nord ni l'Atlantique que produisent
+ * des coordonnées inversées ou erronées.
+ */
+export const METROPOLITAN_FRANCE_BOUNDS: Box = {
+  west: -5.8,
+  south: 41.0,
+  east: 9.8,
+  north: 51.5,
+};
+
 /** Départements et régions d'outre-mer : des rectangles serrés autour de chaque territoire. */
-const OVERSEAS_BOXES: readonly Box[] = [
+export const OVERSEAS_TERRITORIES: readonly Box[] = [
   // Guadeloupe, Saint-Barthélemy, Saint-Martin
   { south: 15.8, north: 18.2, west: -63.2, east: -60.9 },
   // Martinique
@@ -18,19 +27,25 @@ const OVERSEAS_BOXES: readonly Box[] = [
   { south: 46.7, north: 47.2, west: -56.5, east: -56.0 },
 ];
 
+/** Vrai si le point tombe dans le rectangle ; toujours faux pour une coordonnée non finie. */
+export function isInTerritory(box: Box, latitude: number, longitude: number): boolean {
+  return (
+    latitude >= box.south && latitude <= box.north && longitude >= box.west && longitude <= box.east
+  );
+}
+
+export function isInMetropolitanFrance(latitude: number, longitude: number): boolean {
+  return isInTerritory(METROPOLITAN_FRANCE_BOUNDS, latitude, longitude);
+}
+
 /**
  * Vrai si le point tombe en France métropolitaine (Corse comprise) ou dans un territoire d'outre-mer
  * (DROM). Écarte (0, 0), les coordonnées inversées (latitude et longitude échangées) et les points
  * sans rapport avec la France, que ±90/±180 laissent passer.
  */
 export function isInFrance(latitude: number, longitude: number): boolean {
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return false;
-  if (isInMetropolitanFrance(latitude, longitude)) return true;
-  return OVERSEAS_BOXES.some(
-    (box) =>
-      latitude >= box.south &&
-      latitude <= box.north &&
-      longitude >= box.west &&
-      longitude <= box.east,
+  return (
+    isInMetropolitanFrance(latitude, longitude) ||
+    OVERSEAS_TERRITORIES.some((territory) => isInTerritory(territory, latitude, longitude))
   );
 }

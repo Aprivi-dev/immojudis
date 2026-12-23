@@ -1,30 +1,20 @@
+import { isInMetropolitanFrance, isInTerritory, OVERSEAS_TERRITORIES } from "@/lib/france-bounds";
+
 /**
- * Cadrage de la carte du catalogue : la France métropolitaine (Corse comprise), jamais
- * l'Afrique du Nord ni l'Atlantique que produisent des coordonnées inversées ou erronées.
+ * Les points qui servent à cadrer la carte : ceux de métropole s'il y en a, sinon ceux du territoire
+ * d'outre-mer qui en compte le plus (à égalité, le premier de `OVERSEAS_TERRITORIES`). Jamais deux
+ * territoires à la fois : la carte dézoomerait sur le monde. Vide si aucun point n'est en France.
  */
-export const METROPOLITAN_FRANCE_BOUNDS = {
-  west: -5.8,
-  south: 41.0,
-  east: 9.8,
-  north: 51.5,
-} as const;
-
-export function isInMetropolitanFrance(latitude: number, longitude: number): boolean {
-  return (
-    Number.isFinite(latitude) &&
-    Number.isFinite(longitude) &&
-    latitude >= METROPOLITAN_FRANCE_BOUNDS.south &&
-    latitude <= METROPOLITAN_FRANCE_BOUNDS.north &&
-    longitude >= METROPOLITAN_FRANCE_BOUNDS.west &&
-    longitude <= METROPOLITAN_FRANCE_BOUNDS.east
-  );
-}
-
-/** Les points qui servent à cadrer la carte : ceux qui sont plausiblement en métropole. */
 export function framingPoints<T extends { latitude: number; longitude: number }>(
   points: readonly T[],
 ): T[] {
-  return points.filter((point) => isInMetropolitanFrance(point.latitude, point.longitude));
+  const metropolitan = points.filter((point) =>
+    isInMetropolitanFrance(point.latitude, point.longitude),
+  );
+  if (metropolitan.length > 0) return metropolitan;
+  return OVERSEAS_TERRITORIES.map((territory) =>
+    points.filter((point) => isInTerritory(territory, point.latitude, point.longitude)),
+  ).reduce((largest, group) => (group.length > largest.length ? group : largest), []);
 }
 
 /** Libellé d'un groupe de ventes sur la carte : un nombre de ventes, jamais un prix. */

@@ -869,7 +869,7 @@ function fitSalesOnMap(
   container: HTMLDivElement | null,
   gesture: GestureEventData,
 ) {
-  // Seuls les points plausiblement en métropole servent au cadrage (jamais l'Afrique du Nord).
+  // La métropole, à défaut un seul territoire d'outre-mer ; aucun point en France : la France.
   const points = framingPoints(sales);
   const duration = 520;
   const padding = isMobileMap(container) ? MOBILE_FIT_PADDING : FIT_PADDING;
