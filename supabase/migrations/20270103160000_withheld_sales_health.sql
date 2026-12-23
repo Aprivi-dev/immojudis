@@ -31,7 +31,7 @@ set local lock_timeout = '5s';
 -- Procédure : docs/runbooks/ventes-masquees-en-hausse.md.
 --
 -- Cadence et coût : public.evaluate_withheld_sales_health est appelée par la tâche operational-health (30 minutes). Elle
--- lit une fois les ventes à venir par leurs colonnes étroites ; raw_payload n'est lu que pour les ventes masquées, une fois par vente. Les
+-- lit une fois les ventes par leurs colonnes étroites ; raw_payload n'est lu que pour les ventes masquées, une fois par vente. Les
 -- annonces d'un passage se lisent par la clé primaire (run_id, source_name). Un cliché par jour UTC est ajouté à
 -- public.auction_pipeline_observations (source_name « withheld-sales »), purgé à 90 jours par
 -- public.observe_autonomous_pipeline.
@@ -125,11 +125,11 @@ as $$
     offset 0
   ) motive
   left join app_private.withheld_sales_reasons() known on known.code = motive.code
-  where coalesce(sale.status, 'unknown') in ('upcoming', 'unknown', 'postponed', 'quarantined')
-    and (sale.catalogue_quarantined or sale.status = 'quarantined')
-    and app_private.sale_catalogue_projection_is_live(
-      sale.catalogue_expiry_materialized, sale.catalogue_expiry_deadline, sale.sale_date,
-      sale.catalogue_expiry_fallback, sale.catalogue_state_observed_at, sale.catalogue_state_end_estimate
+  where (sale.catalogue_quarantined or sale.status = 'quarantined')
+    -- La règle de visibilité du catalogue, sans la quarantaine.
+    and app_private.auction_sale_columns_are_catalogue_visible(
+      nullif(sale.status, 'quarantined'), false, sale.catalogue_expiry_materialized, sale.catalogue_expiry_deadline,
+      sale.sale_date, sale.catalogue_expiry_fallback, sale.catalogue_state_observed_at, sale.catalogue_state_end_estimate
     );
 $$;
 
