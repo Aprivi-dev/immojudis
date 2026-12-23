@@ -34,8 +34,13 @@ from typing import Any
 
 import httpx
 
-from src.catalogue_lock import CatalogueLockTimeout, catalogue_writer_lock, ensure_catalogue_lock_held
-from src.config import load_settings
+from src.catalogue_lock import (
+    CatalogueLockLost,
+    CatalogueLockTimeout,
+    catalogue_writer_lock,
+    ensure_catalogue_lock_held,
+)
+from src.config import load_settings, write_step_summary
 from src.position_quality import PROBABLE_DUPLICATE
 from src.storage.duplicate_sweep import DuplicateSweepPlan
 from src.storage.postgrest_helpers import postgrest_request_with_retries, rest_headers
@@ -196,7 +201,20 @@ def _flag_probable_duplicates(url: str, key: str, *, write: bool) -> int:
         if written >= MAX_WRITES_PER_PASS:
             LOGGER.warning("Probable duplicate flag: write cap (%s) reached; the rest waits for the next pass.", written)
             break
-        ensure_catalogue_lock_held()
+        try:
+            ensure_catalogue_lock_held()
+        except CatalogueLockLost as exc:
+            planned = len(updates.remove) + len(updates.add)
+            LOGGER.error(
+                "Probable duplicate flag stopped: written=%s failed=%s planned=%s, nothing more is written: %s",
+                written, failures, planned, exc,
+            )
+            write_step_summary(
+                "### Drapeau « doublon probable »\n"
+                "- Arrêté : le verrou du catalogue a été perdu en cours de passage. Relancer plus tard.\n"
+                f"- Lignes écrites : {written} sur {planned} prévues ; échecs : {failures}\n"
+            )
+            return 1
         if _write_flags(url, key, row_id, flags):
             written += 1
         else:

@@ -707,7 +707,7 @@ def _municipality_result_has_richer_query(sale: AuctionSale, evidence: object) -
         return False
     if GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or "")) != "municipality":
         return False
-    if not has_street_or_place(sale.address):
+    if not has_street_or_place(sale.address, commune=sale.city or sale.postal_code):
         return False
     query = _build_query(sale)
     return bool(query) and evidence.get("query") != query

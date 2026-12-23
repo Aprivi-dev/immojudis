@@ -44,7 +44,8 @@ jobs:
     # Writes to the production database with the service_role key: same deployment rules as
     # apply-supabase-migrations.yml (the "Production" environment, its protections and secrets).
     environment: Production
-    timeout-minutes: 30
+    # The wait for the catalogue lock (PIPELINE_LOCK_WAIT_SECONDS) can take 15 of these minutes.
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: services/data-pipeline

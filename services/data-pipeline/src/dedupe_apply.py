@@ -23,7 +23,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from src.catalogue_lock import CatalogueLockTimeout, catalogue_writer_lock
+from src.catalogue_lock import CatalogueLockLost, CatalogueLockTimeout, catalogue_writer_lock
 from src.config import load_settings, write_step_summary
 from src.dedupe_candidates import report_duplicate_candidates
 from src.merge_guards import MergeGuardRefused, merge_trigger_deployed, merges_cap, refusal_message
@@ -75,8 +75,9 @@ def apply_duplicate_sweep(*, candidates_only: bool = False, output: Path | None 
         bridge_auction_sales_before_cleanup,
     )
     from src.reviewed_aliases import ReviewedAliasRegistryError
-    from src.storage.supabase_client import reconcile_duplicate_sales_in_supabase
+    from src.storage.supabase_client import DuplicateMergeInterrupted, reconcile_duplicate_sales_in_supabase
 
+    bridge = None
     try:
         # Le plan de fusion est lu puis écrit sous le verrou : aucune collecte ne change les lignes entre les deux.
         with catalogue_writer_lock(label="dedupe sweep") as lock:
@@ -93,6 +94,19 @@ def apply_duplicate_sweep(*, candidates_only: bool = False, output: Path | None 
     except CatalogueLockTimeout as exc:
         LOGGER.error("Dedupe sweep did not start: %s", exc)
         _write_summary(["### Balayage des doublons", "- Non lancé : le catalogue est resté occupé. Relancer plus tard."])
+        return 1
+    except CatalogueLockLost as exc:
+        LOGGER.error("Dedupe sweep stopped, no duplicate row deleted: %s", exc)
+        updated = exc.updated_rows if isinstance(exc, DuplicateMergeInterrupted) else 0
+        _write_summary(
+            [
+                "### Balayage des doublons",
+                "- Arrêté : le verrou du catalogue a été perdu en cours de passage. Relancer plus tard.",
+                "- Lignes secondaires supprimées : 0",
+                f"- Fiches conservées déjà mises à jour : {updated} (sans leurs tables de détail)",
+                f"- Fiches nouvellement rattachées au graphe des issues : {bridge.created_count if bridge else 0}",
+            ]
+        )
         return 1
     except (OutcomeCatalogueBridgeError, ReviewedAliasRegistryError, MergeGuardRefused) as exc:
         LOGGER.error("Dedupe sweep stopped before deleting anything it could not protect: %s", exc)

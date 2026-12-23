@@ -121,7 +121,8 @@ Deux étages, appliqués par `train_frame_if_eligible`.
 Le workflow publie en brouillon par défaut (`activate=false`) ; l'activation demande
 `confirm_target=production`, ne tourne que depuis `main`, et le script de publication
 `publish-valuation-models.mjs` refuse tout lot dont le rapport ne porte pas
-`promotion.activate = true`.
+`promotion.activate = true`, ainsi que tout lot que le service ignorerait : sans couverture mesurée par la
+porte, sans export du marché local ou avec un arbre illisible (`scripts/lib/valuation-serving-check.mjs`).
 
 ## Mélange servi
 

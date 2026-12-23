@@ -367,21 +367,6 @@ jobs:
           fi
       - name: Detect migration drift
         run: npm run check:schema-drift
-      # Le schéma complet de main, tel que les migrations le laissent (structure seule, aucune donnée) : à télécharger
-      # sur la page du run au lieu de rejouer les migrations. Simple confort de lecture, jamais bloquant.
-      - name: Dump the schema
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
-        run: npx --yes supabase@2.110.0 db dump --local --file "$RUNNER_TEMP/schema.sql"
-      - name: Keep the schema as an artifact
-        if: github.ref == 'refs/heads/main'
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: database-schema
-          path: ${{ runner.temp }}/schema.sql
-          retention-days: 90
-          if-no-files-found: ignore
       - name: Apply local concurrent index operations
         env:
           POSTGRES_SSL: disable
@@ -393,6 +378,26 @@ jobs:
           database_url="$(jq -r '.DB_URL // empty' "$status_path")"
           test -n "$database_url"
           SUPABASE_DB_URL="$database_url" node scripts/apply-supabase-concurrent-index-operations.mjs
+      # Les schémas de l'application sur main, tels que les migrations les laissent (structure seule, aucune donnée ;
+      # ni `auth`, ni `storage`, ni `cron`) : à télécharger sur la page du run au lieu de rejouer les migrations.
+      # Simple confort de lecture, jamais bloquant.
+      - name: Dump the application schemas
+        id: schema-dump
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: npx --yes supabase@2.110.0 db dump --local --file "$RUNNER_TEMP/schema.sql"
+      - name: Keep the application schemas as an artifact
+        # A failed dump leaves an empty file.
+        if: steps.schema-dump.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: database-schema
+          path: ${{ runner.temp }}/schema.sql
+          retention-days: 90
+          if-no-files-found: ignore
       - name: Run concurrent quota test
         run: npm run test:db-concurrency
       - name: Run database tests

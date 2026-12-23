@@ -188,7 +188,7 @@ def select_candidates(rows: list[tuple[Any, ...]], *, limit: int) -> tuple[list[
             # Une adresse écartée (prix, bloc de cabinet) n'est jamais géocodée.
             counts["invalid_address"] += 1
             continue
-        if not has_street_or_place(sale.address):
+        if not has_street_or_place(sale.address, commune=sale.city or sale.postal_code):
             counts["no_street"] += 1
             continue
         query = build_geocode_query(sale)

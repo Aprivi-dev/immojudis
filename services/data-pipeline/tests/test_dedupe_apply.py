@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from src import dedupe_apply, merge_guards
-from src.catalogue_lock import CatalogueLockTimeout
+from src.catalogue_lock import CatalogueLockLost, CatalogueLockTimeout
 from src.outcome_ingestion import catalogue_bridge
 from src.storage import supabase_client
 
@@ -76,6 +76,26 @@ def test_a_catalogue_that_stays_busy_stops_the_sweep(calls, monkeypatch) -> None
 
     assert dedupe_apply.apply_duplicate_sweep() == 1
     assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("error", "updated"), [(CatalogueLockLost("lost"), 0), (supabase_client.DuplicateMergeInterrupted(4), 4)]
+)
+def test_a_lock_lost_during_the_sweep_says_what_was_written(calls, monkeypatch, tmp_path, error, updated) -> None:
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    def interrupted(**_kwargs):
+        raise error
+
+    monkeypatch.setattr(supabase_client, "reconcile_duplicate_sales_in_supabase", interrupted)
+
+    assert dedupe_apply.apply_duplicate_sweep() == 1
+    text = summary.read_text(encoding="utf-8")
+    assert "verrou du catalogue a été perdu" in text
+    assert "Lignes secondaires supprimées : 0" in text
+    assert f"déjà mises à jour : {updated} " in text
+    assert "rattachées au graphe des issues : 1" in text
 
 
 def test_the_pass_cap_can_be_lowered_but_never_raised(calls) -> None:

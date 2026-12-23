@@ -797,14 +797,17 @@ def test_the_recompute_counts_moved_points_and_changed_precisions(capsys) -> Non
     def row(name, precision, latitude=43.6):
         return {
             "source_name": "licitor", "source_url": f"https://example.test/{name}", "latitude": latitude,
-            "longitude": 6.9, "raw_payload": {"geo_precision": precision} if precision else {},
+            "longitude": latitude and 6.9, "raw_payload": {"geo_precision": precision} if precision else {},
         }
 
-    stored = [row("same", "address"), row("lowered", "address"), row("found", None)]
-    recomputed = [row("same", "address"), row("lowered", "street"), row("found", "address", 43.7)]
+    stored = [row("same", "address"), row("lowered", "address"), row("found", None, None), row("lost", None), row("corrected", None)]
+    recomputed = [
+        row("same", "address"), row("lowered", "street"), row("found", "address"), row("lost", None, None),
+        row("corrected", None, 43.7),
+    ]
 
     recompute_module._print_position_changes(stored, [sale_from_storage_row(item) for item in recomputed])
 
     output = capsys.readouterr().out
-    assert "- moved_points: 1" in output
+    assert "- added_points: 1\n- removed_points: 1\n- moved_points: 1\n" in output
     assert "'address -> street': 1" in output and "'none -> address': 1" in output

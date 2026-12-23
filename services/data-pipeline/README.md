@@ -925,7 +925,9 @@ confirmation explicite de la cible `production`.
 
 `scripts/publish-valuation-models.mjs` n'active un bundle que si son rapport
 (`<segment>-<version>.report.json`, à garder à côté du bundle) déclare la porte
-franchie et que ses chiffres la respectent (`scripts/lib/valuation-promotion-gate.mjs`).
+franchie, que ses chiffres la respectent (`scripts/lib/valuation-promotion-gate.mjs`)
+et que le service saurait s'en servir (`scripts/lib/valuation-serving-check.mjs` : couverture
+mesurée, export du marché local, arbres lisibles).
 Retour à la version précédente : `docs/runbooks/modeles-valorisation-retour-arriere.md`.
 
 ## Enrichissement cadastre

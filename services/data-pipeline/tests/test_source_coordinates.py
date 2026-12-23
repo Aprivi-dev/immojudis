@@ -196,6 +196,16 @@ def test_without_a_street_number_the_point_stays_but_announces_the_street(commun
     assert sale.raw_payload["geocode"]["type"] == kind
 
 
+@pytest.mark.parametrize("address", ["12, rue Exemple, 06130 Grasse", "N°12 bis, rue Exemple 06130 Grasse"])
+def test_a_street_number_followed_by_a_comma_keeps_the_address_precision(communes, address) -> None:
+    sale = _sale("43.6620", "6.9290", address=address)
+
+    verify_source_coordinates(sale)
+
+    assert sale.raw_payload["geo_precision"] == "address"
+    assert sale.raw_payload["geocode"]["type"] == "housenumber"
+
+
 def test_a_stored_address_promotion_is_lowered_at_the_next_check(communes) -> None:
     sale = _sale("43.6620", "6.9290", address="rue Exemple 06130 Grasse")
     sale.raw_payload["geo_precision"] = "address"

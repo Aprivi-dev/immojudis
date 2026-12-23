@@ -1,5 +1,4 @@
 import { getSupabase } from "@/integrations/supabase/lazy";
-import { START_FAVORITES_LIMIT, startProgress, type StartProgress } from "@/lib/start-checklist";
 
 /**
  * Lectures légères des favoris depuis le navigateur (la RLS les limite au compte), pour les écrans qui n'ont
@@ -21,14 +20,14 @@ export async function readFollowedSaleIds(
   return data.map(({ sale_id }) => sale_id);
 }
 
-/** Avancement de « Mon démarrage », d'après les favoris les plus récents. */
-export async function readStartProgress(userId: string): Promise<StartProgress> {
+/** Les favoris les plus récents du compte, avec ce que « Mon dossier » en sait (statut, plafond). */
+export async function readRecentFavorites(userId: string, limit: number) {
   const { data, error } = await (await getSupabase())
     .from("user_favorites")
     .select("sale_id,personal_status,bid_ceiling_eur")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
-    .limit(START_FAVORITES_LIMIT);
+    .limit(limit);
   if (error) throw error;
-  return startProgress(data);
+  return data;
 }

@@ -534,20 +534,23 @@ def _chunks(items: list[Any], size: int):
 
 
 def _print_position_changes(rows: list[dict[str, Any]], sales: list[Any]) -> None:
-    """Points déplacés et précisions reclassées par le recalcul, comptés aussi à blanc (``--dry-run``)."""
+    """Points ajoutés, retirés ou déplacés et précisions reclassées par le recalcul, comptés aussi à blanc (``--dry-run``)."""
     stored_by_url = {row["source_url"]: sale_from_storage_row(row) for row in rows if row.get("source_url")}
-    moved = 0
+    points: Counter[str] = Counter()
     precisions: Counter[str] = Counter()
     for sale in sales:
         stored = stored_by_url.get(sale.source_url)
         if stored is None:
             continue
-        moved += (stored.latitude, stored.longitude) != (sale.latitude, sale.longitude)
+        old, new = ((item.latitude, item.longitude) for item in (stored, sale))
+        if old != new:
+            points["added" if None in old else "removed" if None in new else "moved"] += 1
         before, after = (item.raw_payload.get("geo_precision") or "none" for item in (stored, sale))
         if before != after:
             precisions[f"{before} -> {after}"] += 1
     print("Position changes")
-    print(f"- moved_points: {moved}")
+    for change in ("added", "removed", "moved"):
+        print(f"- {change}_points: {points[change]}")
     print(f"- precision_changes: {dict(precisions)}")
 
 

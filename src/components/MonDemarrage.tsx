@@ -11,12 +11,14 @@ import { SaleRemindersToggle } from "@/components/SaleRemindersToggle";
 import { Card } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
-import { readStartProgress } from "@/lib/favorite-lookups";
+import { readRecentFavorites } from "@/lib/favorite-lookups";
 import { saleDetailPath } from "@/lib/navigation";
 import * as queryKeys from "@/lib/query-keys";
 import {
+  START_FAVORITES_LIMIT,
   readStartCardClosed,
   startComplete,
+  startProgress,
   startSteps,
   writeStartCardClosed,
 } from "@/lib/start-checklist";
@@ -68,7 +70,7 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
 
   const favoritesQuery = useQuery({
     queryKey: queryKeys.accountStart(userId),
-    queryFn: () => readStartProgress(userId!),
+    queryFn: async () => startProgress(await readRecentFavorites(userId!, START_FAVORITES_LIMIT)),
     enabled: active,
     // Un dossier rempli sur une fiche doit se voir au retour sur la liste : relue à chaque affichage.
     staleTime: 0,

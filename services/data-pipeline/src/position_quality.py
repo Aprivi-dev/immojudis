@@ -117,13 +117,23 @@ _STREET_ADJECTIVES = frozenset(
         "haut", "haute", "bas", "basse",
     }
 )
-# Voies dont le nom officiel n'a aucun type de voie : rien dans leur écriture ne les distingue d'un lieu-dit.
-_STREETS_WITHOUT_TYPE = frozenset({"canebiere"})
 _LEADING_ARTICLES = frozenset({"la", "le", "les"})
+# La Canebière, à Marseille : une voie dont le nom officiel n'a aucun type de voie.
+_CANEBIERE = re.compile(r"\b(?:la\s+)?canebi[eè]re\b", re.IGNORECASE)
+_MARSEILLE = re.compile(r"\bmarseille\b|\b130(?:0[1-9]|1[0-6])\b", re.IGNORECASE)
 # « RN 7 », « RD906 » : route désignée par son numéro. La BAN écrit aussi « N 7 » et « D 906 », trop ambigus dans une
 # annonce (« D 12 » peut être une parcelle) pour y nommer une voie.
-_ROAD_NUMBER = re.compile(r"^(?P<road>r\.?\s*)?(?P<network>[nd])\.?\s*(?P<number>\d{1,4})\b", re.IGNORECASE)
+_ROAD_NUMBER = re.compile(
+    r"^(?P<road>r\.?\s*)?(?P<network>[nd])\.?\s*(?:n[°o]\s*)?(?P<number>\d{1,4})\b", re.IGNORECASE
+)
 _ROAD_NETWORKS = {"n": "nationale", "d": "departementale"}
+_NUMBERED_ROAD = re.compile(r"\broute (nationale|departementale) (?:(?:n|no|numero) )?(\d{1,4})\b")
+# « section RD 12 », « RD 12, parcelle 45 » : une référence du cadastre, pas une route.
+_CADASTRE_WORD = r"\b(?:section|parcelle|cadastr)\w*"
+_ROAD_ANYWHERE = r"\br\.?\s*[nd]\.?\s*(?:n[°o]\s*)?\d{1,4}\b"
+_CADASTRAL_ROAD = re.compile(
+    rf"(?P<before>{_CADASTRE_WORD}\W*(?:n[°o]\W*)?){_ROAD_ANYWHERE}|{_ROAD_ANYWHERE}(?=\W*{_CADASTRE_WORD})", re.IGNORECASE
+)
 _STOP_WORDS = frozenset({"de", "du", "des", "la", "le", "les", "l", "d", "et", "au", "aux", "en", "a"})
 # Titres et prénoms de rues : leur omission ou leur ajout ne change pas la voie (« rue Jaurès » / « rue Jean Jaurès »
 # n'en font pas partie : un prénom ordinaire ne se devine pas).
@@ -215,9 +225,7 @@ def _starts_with_a_street(words: list[str]) -> bool:
         words = words[1:]
     if not words:
         return False
-    return words[0] in _STREETS_WITHOUT_TYPE or (
-        words[0] in _STREET_ADJECTIVES and len(words) > 1 and words[1] in _LEADING_STREET_TYPES
-    )
+    return words[0] in _STREET_ADJECTIVES and len(words) > 1 and words[1] in _LEADING_STREET_TYPES
 
 
 def has_street_number(text: str) -> bool:
@@ -225,26 +233,65 @@ def has_street_number(text: str) -> bool:
     return _LEADING_NUMBERS.match(text) is not None
 
 
-def street_name_tokens(text: str | None, *, require_street_type: bool) -> frozenset[str] | None:
+def is_street_number(text: str) -> bool:
+    """Le texte n'est qu'un numéro de voie (« 12 bis », « N° 12 », « 12 - 14 »), pas un code postal."""
+    return _LEADING_NUMBERS.fullmatch(text) is not None and _POSTAL_CODE.search(text) is None
+
+
+def clarify_street_names(address: str, commune: str | None = None) -> str:
+    """Lève les deux ambiguïtés que seule l'adresse entière tranche, avant de la découper.
+
+    Une référence du cadastre écrite comme une route est retirée, et « La Canebière » reçoit un type de voie, sauf
+    quand ``commune`` (nom ou code postal) ou le code postal de l'adresse la situe ailleurs qu'à Marseille.
+    """
+    address = _CADASTRAL_ROAD.sub(lambda match: match["before"] or "", address)
+    elsewhere = bool(commune or _POSTAL_CODE.search(address)) and not _MARSEILLE.search(f"{address} {commune or ''}")
+    return address if elsewhere else _CANEBIERE.sub("rue La Canebière", address)
+
+
+def street_name_tokens(
+    text: str | None, *, require_street_type: bool, commune: str | None = None
+) -> frozenset[str] | None:
     """Mots significatifs du nom de voie, ou ``None`` quand il n'y a pas de voie à comparer.
 
     ``"5 rue du Château, 33000 Bordeaux"`` -> ``{"chateau"}`` ; ``"Rue du Château d'Eau"`` -> ``{"chateau", "eau"}``.
     Avec ``require_street_type``, une adresse qui ne commence pas par une voie (lieu-dit, « Résidence Les Pins »)
-    n'a pas de voie comparable ; « Grande Rue », « La Canebière » et « RN 7 » en sont.
+    n'a pas de voie comparable ; « Grande Rue », « La Canebière » (à Marseille, voir ``clarify_street_names``) et
+    « RN 7 » en sont. Une route numérotée ne donne qu'un mot : « RN 7 » -> ``{"nationale 7"}``.
     """
     if not text:
         return None
-    segment = _POSTAL_CODE.split(str(text), maxsplit=1)[0]
+    if require_street_type:
+        text = clarify_street_names(str(text), commune)
+    return segment_street_tokens(str(text), require_street_type=require_street_type)
+
+
+def segment_street_tokens(text: str, *, require_street_type: bool) -> frozenset[str] | None:
+    """``street_name_tokens`` pour un morceau d'une adresse déjà passée par ``clarify_street_names``."""
+    segment = _POSTAL_CODE.split(text, maxsplit=1)[0]
     segment = _LEADING_NUMBERS.sub("", segment, count=1)
     segment = _spell_out_road_number(segment.split(",", 1)[0], require_road_prefix=require_street_type)
     words = _drop_rank_suffix(_words(segment))
     if require_street_type and not _starts_with_a_street(words):
         return None
-    tokens = frozenset(word for word in words if word not in _STREET_TYPES and word not in _STOP_WORDS)
-    return tokens or None
+    phrase = " ".join(words)
+    roads = {f"{network} {number}" for network, number in _NUMBERED_ROAD.findall(phrase)}
+    names = _NUMBERED_ROAD.sub(" ", phrase).split()
+    tokens = roads | {word for word in names if word not in _STREET_TYPES and word not in _STOP_WORDS}
+    return frozenset(tokens) or None
+
+
+def _numbered_roads(tokens: frozenset[str] | None) -> set[str]:
+    return {token for token in tokens or () if " " in token}
+
+
+def _has_digit(token: str) -> bool:
+    return any(character.isdigit() for character in token)
 
 
 def _same_token(left: str, right: str) -> bool:
+    if _has_digit(left) or _has_digit(right):
+        return left == right
     return left == right or (len(left) > 4 and len(right) > 4 and SequenceMatcher(None, left, right).ratio() >= 0.85)
 
 
@@ -255,7 +302,12 @@ def street_names_match(query_tokens: frozenset[str] | None, result_tokens: froze
     fautes de frappe près ; les mots en trop ou en moins sont tolérés s'ils ne sont que des titres (« Général »,
     « Saint »), ou, quand la BAN est sûre d'elle (score 0,85 et plus), si la moitié des mots se retrouve (prénom
     omis). Un score de 0,6 ne suffit pas : « 5 rue du Château » ne devient pas « rue du Château d'Eau ».
+
+    Un nombre n'est jamais négligeable : « RN 7 » n'est que la route nationale 7 (ni « rue Nationale », ni « RN 6 »),
+    et deux voies qui portent des nombres différents ne sont pas la même.
     """
+    if _numbered_roads(query_tokens) != _numbered_roads(result_tokens) and query_tokens:
+        return False
     if not query_tokens or not result_tokens:
         return True
     unmatched_query = {token for token in query_tokens if not any(_same_token(token, other) for other in result_tokens)}
@@ -263,7 +315,9 @@ def street_names_match(query_tokens: frozenset[str] | None, result_tokens: froze
     extra = unmatched_query | unmatched_result
     if not extra:
         return True
-    if all(token in _TITLES or len(token) == 1 for token in extra):
+    if any(map(_has_digit, unmatched_query)) and any(map(_has_digit, unmatched_result)):
+        return False
+    if all(token in _TITLES or (len(token) == 1 and not token.isdigit()) for token in extra):
         return True
     shared = len(query_tokens) - len(unmatched_query)
     union = shared + len(unmatched_query) + len(unmatched_result)

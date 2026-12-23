@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from src import probable_duplicates
+from src.catalogue_lock import CatalogueLockLost
 from src.normalize import normalize_sale
 from src.position_quality import PROBABLE_DUPLICATE, preserved_position_flags, remove_flags
 from src.probable_duplicates import MAX_WRITES_PER_PASS, flag_probable_duplicates, plan_flag_updates
@@ -292,6 +293,25 @@ def test_a_write_still_failing_after_the_retries_is_reported(monkeypatch) -> Non
 
     assert code == 1
     assert len(patches) == postgrest_helpers.POSTGREST_REQUEST_ATTEMPTS
+
+
+def test_a_lock_lost_between_two_rows_stops_the_writes_and_says_how_many_went_through(monkeypatch, tmp_path) -> None:
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    checks = iter([None, CatalogueLockLost("lost")])
+
+    def check():
+        if (error := next(checks)) is not None:
+            raise error
+
+    monkeypatch.setattr(probable_duplicates, "ensure_catalogue_lock_held", check)
+    plan = _plan((_summary("kept"), (_summary("copy-1"), _summary("copy-2"), _summary("copy-3"))))
+
+    code, patches, _ = _run(monkeypatch, plan=plan, flagged_pages=[[]], write=True)
+
+    assert code == 1
+    assert len(patches) == 1
+    assert "Lignes écrites : 1 sur 3 prévues" in summary.read_text(encoding="utf-8")
 
 
 def test_the_number_of_writes_per_pass_is_capped(monkeypatch) -> None:

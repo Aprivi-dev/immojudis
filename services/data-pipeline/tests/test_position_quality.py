@@ -181,9 +181,11 @@ def test_an_accepted_geocode_clears_every_position_flag(communes, monkeypatch) -
         ("12 Grande Rue", {"grande"}),
         ("3 bis Vieux Chemin de Nice", {"vieux", "nice"}),
         ("45 La Canebière 13001 Marseille", {"canebiere"}),
-        ("RN 7", {"nationale", "7"}),
-        ("12 RD906, 71000 Mâcon", {"departementale", "906"}),
+        ("RN 7", {"nationale 7"}),
+        ("12 RD906, 71000 Mâcon", {"departementale 906"}),
         ("D 12", None),  # peut être une parcelle
+        ("parcelle RD 12", None),
+        ("RD 12 section AB", None),
         ("Ancienne école", None),
         ("La Bastide", None),
         ("Lieu-dit Le Moulin", None),
@@ -242,6 +244,33 @@ def test_street_names_survive_abbreviations_and_word_order(wanted: str, found: s
     found_tokens = street_name_tokens(found, require_street_type=False)
 
     assert street_names_match(wanted_tokens, found_tokens, 0.6) is same
+
+
+@pytest.mark.parametrize("score", [0.6, 0.95])
+@pytest.mark.parametrize(
+    ("wanted", "found", "same"),
+    [
+        ("12 RN 7", "Route Nationale 7", True),
+        ("12 RN 7", "N 7", True),
+        ("12 Route Nationale n° 7", "RN 7", True),
+        ("8 RD 5", "D5", True),
+        ("8 RD 5", "Route Départementale 5", True),
+        ("12 RN 7", "Rue Nationale", False),
+        ("12 RN 7", "Route Nationale 6", False),
+        ("12 RN 7", "D 7", False),
+        ("8 RD 5", "D 9", False),
+        ("12 RN 7", None, False),
+        ("12 rue Nationale", "RN 7", False),
+        ("12 rue Nationale", "Rue Nationale", True),
+        ("3 rue du 8 mai 1945", "Rue du 19 mai 1945", False),
+        ("3 allée des Pins 4", "Allée des Pins 5", False),
+    ],
+)
+def test_a_number_is_never_a_negligible_word(wanted: str, found: str | None, same: bool, score: float) -> None:
+    wanted_tokens = street_name_tokens(wanted, require_street_type=True)
+    found_tokens = street_name_tokens(found, require_street_type=False)
+
+    assert street_names_match(wanted_tokens, found_tokens, score) is same
 
 
 def test_an_abbreviated_street_type_still_counts_as_a_street() -> None:

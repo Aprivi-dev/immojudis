@@ -91,7 +91,7 @@ def promote_source_coordinates(sale: AuctionSale, *, distance_km: float, commune
         return False
     if distance_km * 1000 <= MIN_DISTANCE_FROM_COMMUNE_M or payload.get("geo_precision"):
         return False
-    kind = address_type(sale.address)
+    kind = address_type(sale.address, commune=sale.city or sale.postal_code)
     if kind is None:
         return False
     if any(flag in POSITION_FLAGS for flag in sale.quality_flags):

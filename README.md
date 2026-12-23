@@ -171,8 +171,8 @@ puis `public.v_auction_sales_app` pour les comptes connectés. Les détails
 d'annonce, documents, risques, cartes et tables `user_favorites` / `user_alerts`
 sont protégés par RLS. **La seule source de vérité du schéma est
 [`supabase/migrations/`](supabase/migrations/)** (plus de quatre cents migrations, rejouables depuis zéro).
-Pour lire le schéma complet sans rejouer les migrations : l'artefact `database-schema` d'un run de la CI sur `main`
-(structure seule, gardé 90 jours). Les règles d'écriture d'une migration sont dans [`supabase/README.md`](supabase/README.md).
+Pour lire les schémas de l'application sans rejouer les migrations : l'artefact `database-schema` d'un run de la CI
+sur `main` (structure seule, hors `auth`, `storage` et `cron`, gardé 90 jours). Les règles d'écriture d'une migration sont dans [`supabase/README.md`](supabase/README.md).
 Les droits admin reposent sur `auth.users.raw_app_meta_data.role = admin`.
 
 ### Base de données locale
