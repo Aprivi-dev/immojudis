@@ -65,6 +65,12 @@ describe("filtre « prix au m² maximal »", () => {
       measured,
     ]);
   });
+
+  it("écarte un droit partiel, qui reste dans la recherche ordinaire", () => {
+    const partial = { ...studio, app_surface_m2: 25, partial_rights: true } as AuctionSale;
+    expect(applyClientSearchFilters([partial], { maxPricePerM2: 6_000 }, null)).toEqual([]);
+    expect(applyClientSearchFilters([partial], { maxPrice: 200_000 }, null)).toEqual([partial]);
+  });
 });
 
 describe("filtre « rendement minimal »", () => {
@@ -105,6 +111,14 @@ describe("filtre « rendement minimal »", () => {
 
     expect(
       applyClientSearchFilters([land], { minYield: 1 }, null, { rents: () => reference(40) }),
+    ).toEqual([]);
+  });
+
+  it("écarte un droit partiel, dont le loyer serait celui d'une pleine propriété", () => {
+    const partial = { ...sale, partial_rights: true } as AuctionSale;
+
+    expect(
+      applyClientSearchFilters([partial], { minYield: 1 }, null, { rents: () => reference(12) }),
     ).toEqual([]);
   });
 

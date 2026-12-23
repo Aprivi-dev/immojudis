@@ -85,6 +85,21 @@ describe("alert match snapshots", () => {
     });
   });
 
+  it("n'enregistre ni rendement ni prix au m² pour un droit partiel", () => {
+    const alert = makeAlert();
+    const summary = buildAlertMatchSummary({
+      alert,
+      sale: EXAMPLE_SALE,
+      reasons: [],
+      marketDiscountPct: null,
+      matchedAt: "2026-09-09",
+    });
+    const read = (partial_rights: boolean) =>
+      buildAlertMatchSnapshot({ alert, sale: { ...EXAMPLE_SALE, partial_rights }, summary }).sale;
+    expect(read(true)).toMatchObject({ pricePerM2: null, grossYieldPct: null });
+    expect(read(false)).toMatchObject({ pricePerM2: expect.any(Number) });
+  });
+
   it("builds a stable smart-alert match summary and snapshot", () => {
     const sale = {
       ...EXAMPLE_SALE,

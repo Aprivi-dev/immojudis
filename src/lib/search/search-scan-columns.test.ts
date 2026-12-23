@@ -51,6 +51,7 @@ const rows: AuctionSale[] = [
     latitude: 48.86,
     longitude: 2.38,
   },
+  { ...base, id: "f3d6a1c2-0000-4000-8000-000000000005", partial_rights: true },
 ];
 
 const center = { lat: 44.84, lng: -0.58 };

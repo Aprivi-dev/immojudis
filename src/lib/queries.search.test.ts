@@ -3,6 +3,7 @@ import {
   getSaleMapPoints,
   getSaleRowsByIds,
   getSales,
+  getSalesForAlertEvaluation,
   getSalesForCompleteSearch,
   getSalesForSearch,
 } from "./queries";
@@ -237,6 +238,42 @@ describe("Supabase sale search query", () => {
         ).rejects.toEqual(failure);
         expect(client.builders).toHaveLength(1);
       }
+    });
+  });
+
+  describe("base sans la colonne partial_rights : relue sans elle, une seule fois", () => {
+    const missing = {
+      code: "42703",
+      message: "column v_auction_sales_app_search.partial_rights does not exist",
+    };
+    const columns = (builder: QueryRecorder) =>
+      String(builder.calls.find((call) => call[0] === "select")?.[1]).split(",");
+    const reads = {
+      "liste de l'export et des statistiques": (client: never) =>
+        getSales({}, 24, "date_asc", 0, { client }),
+      "carte de résultat (Découverte)": (client: never) =>
+        getSalesForSearch({}, 24, "date_asc", 0, { discovery: true, client }),
+      "carte de résultat par identifiants": (client: never) =>
+        getSaleRowsByIds(["a"], "card", { client }),
+      "balayage des filtres avancés": (client: never) =>
+        getSalesForCompleteSearch({}, 24, "date_asc", 0, { client }),
+      alertes: (client: never) => getSalesForAlertEvaluation({}, 24, 0, { client }),
+    };
+
+    it.each(Object.entries(reads))("%s", async (_name, read) => {
+      const row = { id: "a", sale_venue_type: "tribunal", department: "33" };
+      const client = new QueryClient([[], [row]], [missing]);
+
+      expect((await read(client as never)).map((sale) => sale.id)).toEqual(["a"]);
+
+      const [first, second] = client.builders.map(columns);
+      expect(client.builders).toHaveLength(2);
+      expect(second).toEqual(first.filter((column) => column !== "partial_rights"));
+      expect(second).not.toEqual(first);
+      // Mêmes filtres, tri et page que la première lecture.
+      const others = (builder: QueryRecorder) =>
+        builder.calls.filter(([name]) => name !== "select");
+      expect(others(client.builders[1])).toEqual(others(client.builders[0]));
     });
   });
 

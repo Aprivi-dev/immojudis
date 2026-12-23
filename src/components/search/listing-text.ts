@@ -10,7 +10,7 @@ import {
   isQualifiedPropertyType,
   propertyTypeLabel,
 } from "@/lib/format";
-import { pricePerM2 } from "@/lib/geo";
+import { salePricePerM2 } from "@/lib/geo";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
 import { saleBlockedFields, type SaleReview } from "@/lib/ai-review-guard";
 import { saleHeading } from "@/lib/sale-heading";
@@ -88,9 +88,7 @@ export function listingPricePerM2(sale: AuctionSale, review: SaleReview): number
   const blocked = saleBlockedFields(review);
   if (stateSaleWithoutPrice(sale) || blocked.price || blocked.surface) return null;
   const surface = getDisplaySurface(sale);
-  return surface.kind === "recorded"
-    ? pricePerM2(sale.starting_price_eur, surface.value, surface.kind)
-    : null;
+  return surface.kind === "recorded" ? salePricePerM2(sale, surface) : null;
 }
 
 /**

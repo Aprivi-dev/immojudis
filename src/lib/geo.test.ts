@@ -7,6 +7,7 @@ import {
   geocodeAddress,
   geocodeAdministrativeArea,
   pricePerM2,
+  salePricePerM2,
 } from "./geo";
 import { getSaleSurface } from "./surface";
 import { defaultRentPerM2, rentReferenceFromAnilRow } from "./rent-reference";
@@ -164,6 +165,24 @@ describe("estimateGrossYieldPct", () => {
     expect(estimateGrossYieldPct(100_000, 50, "33", null)).toBe(
       estimateGrossYieldPct(100_000, 50, "33"),
     );
+  });
+});
+
+describe("droit partiel : ni rendement, ni prix au m²", () => {
+  const sale = { starting_price_eur: 100_000, department: "33", property_type: "apartment" };
+  const surface = { value: 50, kind: "recorded" as const };
+
+  it("tait les deux chiffres, et les garde quand aucune mention n'est lue", () => {
+    expect(estimateSaleGrossYieldPct({ ...sale, partial_rights: true }, 50)).toBeNull();
+    expect(salePricePerM2({ ...sale, partial_rights: true }, surface)).toBeNull();
+    for (const partial_rights of [false, null, undefined]) {
+      expect(estimateSaleGrossYieldPct({ ...sale, partial_rights }, 50)).not.toBeNull();
+      expect(salePricePerM2({ ...sale, partial_rights }, surface)).toBe(2_000);
+    }
+  });
+
+  it("laisse la fourchette à la fiche, qui écrit le motif à sa place", () => {
+    expect(estimateSaleGrossYieldRange({ ...sale, partial_rights: true }, 50)).not.toBeNull();
   });
 });
 

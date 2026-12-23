@@ -134,6 +134,17 @@ describe("public preview search", () => {
     expect(low.completeness_tier).toBe(0);
   });
 
+  it("transmet la mention d'un droit partiel, absente d'une base pas encore migrée", () => {
+    const [partial, none, older] = mapPreviewRows([
+      { ...row, partial_rights: true },
+      { ...row, partial_rights: false },
+      row,
+    ]);
+    expect(partial.partial_rights).toBe(true);
+    expect(none).not.toHaveProperty("partial_rights");
+    expect(older).not.toHaveProperty("partial_rights");
+  });
+
   it("ignores a thumbnail that is not a property photo", () => {
     expect(mapPreviewRows([{ ...row, thumbnail_url: "javascript:alert(1)" }])[0].media).toEqual([]);
     expect(mapPreviewRows([{ ...row, thumbnail_url: null }])[0].media).toEqual([]);

@@ -40,11 +40,13 @@ describe("partialRightKinds", () => {
       ...pipeline.matchAll(/^(?:BARE_OWNERSHIP|USUFRUCT|UNDIVIDED_SHARE) = "([a-z_]+)"$/gm),
     ].map((match) => match[1]);
     expect(written).toEqual(KINDS);
-    const migration = readFileSync(
-      "supabase/migrations/20270103110000_public_market_gap_band_partial_rights.sql",
-      "utf8",
-    );
-    expect(migration).toContain(`?| array[${KINDS.map((kind) => `'${kind}'`).join(", ")}]`);
+    for (const name of [
+      "20270103110000_public_market_gap_band_partial_rights.sql",
+      "20270103200000_sale_partial_rights_column.sql",
+    ]) {
+      const migration = readFileSync(`supabase/migrations/${name}`, "utf8");
+      expect(migration, name).toContain(`?| array[${KINDS.map((kind) => `'${kind}'`).join(", ")}]`);
+    }
   });
 
   it("demande la liste des codes, jamais l'extrait de l'annonce", () => {

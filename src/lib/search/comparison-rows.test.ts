@@ -103,6 +103,16 @@ describe("lignes du comparateur", () => {
     ]);
   });
 
+  it("n'a pas de prix au m² pour un droit partiel, dit par la vente ou par le repère du marché", () => {
+    const sales = [sale("a", { partialRights: true }), sale("b"), sale("c")];
+    const bands = [ready("occupied"), ready("partial_rights"), ready("under")];
+    expect(cells("Mise à prix / m²", sales, facts(3, { bands }))).toEqual([
+      "Non calculable",
+      "Non calculable",
+      "1 875 €/m²",
+    ]);
+  });
+
   it("compare l'enchère plafond enregistrée à la mise à prix", () => {
     const read = facts(4, {
       ceilings: [ready(125_000), ready(80_000), ready(90_000), ready(null)],

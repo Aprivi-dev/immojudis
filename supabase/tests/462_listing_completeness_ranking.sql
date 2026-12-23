@@ -146,11 +146,11 @@ select is(
       where attrelid = 'public.v_auction_sales_app_search'::regclass
         and attnum > 0 and not attisdropped
       order by attnum desc
-      limit 2
+      limit 3
     ) attribute
   ),
-  array['coordinates_rank', 'completeness_tier']::text[],
-  'v_auction_sales_app_search ends with coordinates_rank then completeness_tier'
+  array['coordinates_rank', 'completeness_tier', 'partial_rights']::text[],
+  'v_auction_sales_app_search ends with coordinates_rank, completeness_tier then partial_rights'
 );
 select is(
   (
@@ -161,11 +161,11 @@ select is(
       where attrelid = 'public.v_auction_sales_discovery_search'::regclass
         and attnum > 0 and not attisdropped
       order by attnum desc
-      limit 2
+      limit 3
     ) attribute
   ),
-  array['coordinates_rank', 'completeness_tier']::text[],
-  'v_auction_sales_discovery_search ends with coordinates_rank then completeness_tier'
+  array['coordinates_rank', 'completeness_tier', 'partial_rights']::text[],
+  'v_auction_sales_discovery_search ends with coordinates_rank, completeness_tier then partial_rights'
 );
 select ok(
   not exists (
@@ -377,9 +377,9 @@ select is(
     'id','starting_price_eur','total_count','sale_venue_type','sale_verification_status',
     'city','department','property_type','sale_date','app_surface_m2','app_surface_kind',
     'rooms_count','bedrooms_count','bathrooms_count','latitude','longitude','thumbnail_url',
-    'completeness_tier'
+    'completeness_tier','partial_rights'
   ]) key),
-  'the RPC adds the tier to the approved public fields, and nothing else'
+  'the RPC adds the tier and the partial rights flag to the approved public fields, and nothing else'
 );
 
 -- La RPC publique v4 ---------------------------------------------------------------------------

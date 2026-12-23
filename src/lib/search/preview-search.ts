@@ -23,11 +23,13 @@ type GeneratedPreviewSearchRow =
 
 /**
  * Le générateur de types déclare les colonnes de `RETURNS TABLE` non nulles ; la miniature
- * peut pourtant être absente, et `mapPreviewRows` la filtre.
+ * peut pourtant être absente, et `mapPreviewRows` la filtre. `partial_rights` manque sur une base
+ * sans la migration 20270103200100.
  */
-export type PreviewSearchRow = Omit<GeneratedPreviewSearchRow, "thumbnail_url"> &
+export type PreviewSearchRow = Omit<GeneratedPreviewSearchRow, "thumbnail_url" | "partial_rights"> &
   TimeZoneCarrier & {
     thumbnail_url: string | null;
+    partial_rights?: boolean;
   };
 
 /** Minimal surface of a Supabase client needed to run the public search RPC. */
@@ -109,6 +111,7 @@ export function mapPreviewRows(rows: PreviewSearchRow[]): AuctionSale[] {
     property_type: row.property_type,
     sale_date: row.sale_date,
     ...(row.sale_procedure && { sale_procedure: row.sale_procedure }),
+    ...(row.partial_rights && { partial_rights: true }),
     completeness_tier: row.completeness_tier,
     app_surface_m2: row.app_surface_m2,
     app_surface_kind: row.app_surface_kind,

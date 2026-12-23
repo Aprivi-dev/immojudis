@@ -67,6 +67,11 @@ describe("estimateMarketDiscountPct : garde-fou « écart non significatif »", 
     expect(await estimateMarketDiscountPct(sale)).toBeNull();
   });
 
+  it("rend null pour un droit partiel, même si une ancienne estimation est encore prête", async () => {
+    withEstimate(100_000);
+    expect(await estimateMarketDiscountPct({ ...sale, partial_rights: true })).toBeNull();
+  });
+
   it("applique le garde-fou aussi à la valeur reconstruite depuis le prix au m²", async () => {
     withEstimate(null, { medianPricePerM2: 6_667 }); // 60 m² : ~400 000 €
     expect(await estimateMarketDiscountPct(sale)).toBeNull();

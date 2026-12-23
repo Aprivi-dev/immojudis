@@ -82,6 +82,13 @@ const SALE_LIST_COLUMN_NAMES = [
   "updated_at",
 ] as const;
 
+/**
+ * Droit partiel (`AuctionSale.partial_rights`), pour les lectures qui calculent un rendement, un écart ou un prix au
+ * m². Hors de `SALE_LIST_COLUMNS` : seules les lectures de `queries.ts` savent s'en passer sur une base qui n'a pas
+ * encore la colonne (`readSaleRows`).
+ */
+export const SALE_PARTIAL_RIGHTS_COLUMN = "partial_rights";
+
 // Littéral typé : le client Supabase infère ainsi les lignes sélectionnées.
 export const SALE_LIST_COLUMNS = joinColumns(SALE_LIST_COLUMN_NAMES);
 
@@ -118,9 +125,10 @@ const ALERT_SKIPPED_COLUMN_NAMES: ReadonlySet<string> = new Set([
  * avec toutes les colonnes de la liste dépassait le délai de 8 s d'une requête (environ 17 s) ; sans
  * les colonnes ci-dessus, elle prend moins d'une seconde.
  */
-export const ALERT_EVALUATION_COLUMNS = SALE_LIST_COLUMN_NAMES.filter(
-  (column) => !ALERT_SKIPPED_COLUMN_NAMES.has(column),
-).join(",");
+export const ALERT_EVALUATION_COLUMNS = [
+  ...SALE_LIST_COLUMN_NAMES.filter((column) => !ALERT_SKIPPED_COLUMN_NAMES.has(column)),
+  SALE_PARTIAL_RIGHTS_COLUMN,
+].join(",");
 export const ALERT_DETAIL_COLUMNS = ["id", ...ALERT_DETAIL_COLUMN_NAMES].join(",");
 
 /**

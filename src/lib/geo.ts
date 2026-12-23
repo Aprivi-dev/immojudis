@@ -150,14 +150,26 @@ export function estimateGrossYieldPct(
  * parking, local…), sans loyer de référence ou pour un bien occupé
  * (`rentalYieldWithheldReason`) ; sinon `estimateGrossYieldPct` avec la référence de la
  * vente (carte ANIL à la commune) ou, à défaut, le loyer départemental, et les frais du RÉGIME de la vente
- * (tribunal, bougie, vente interactive : `saleYieldFeeOptions`), comme le rapport.
+ * (tribunal, bougie, vente interactive : `saleYieldFeeOptions`), comme le rapport. `null` aussi pour un droit
+ * partiel (`partial_rights`) : le loyer est celui d'une pleine propriété.
  */
 export function estimateSaleGrossYieldPct(
-  sale: Partial<AuctionSale> & {
-    starting_price_eur?: number | null;
-    department?: string | null;
-    property_type?: string | null;
-  },
+  sale: YieldSale,
+  surface: number | null | undefined,
+  rent?: RentReference | null,
+): number | null {
+  return sale.partial_rights ? null : fullOwnershipYieldPct(sale, surface, rent);
+}
+
+type YieldSale = Partial<AuctionSale> & {
+  starting_price_eur?: number | null;
+  department?: string | null;
+  property_type?: string | null;
+};
+
+/** Le rendement de `estimateSaleGrossYieldPct`, sans regarder si la vente porte sur un droit partiel. */
+function fullOwnershipYieldPct(
+  sale: YieldSale,
   surface: number | null | undefined,
   rent?: RentReference | null,
 ): number | null {
@@ -185,14 +197,15 @@ export type GrossYieldRange = {
 /**
  * Rendement brut à la mise à prix d'une vente, avec sa fourchette : le loyer de référence est remplacé par les bornes
  * de l'intervalle de prédiction de l'ANIL (`lowPerM2`, `highPerM2`), avec les mêmes frais d'acquisition que
- * `estimateSaleGrossYieldPct`. Rend `null` dans les mêmes cas que lui.
+ * `estimateSaleGrossYieldPct`. Rend `null` dans les mêmes cas que lui, sauf pour un droit partiel : la fiche écrit
+ * alors elle-même le motif à la place du rendement (`YIELD_WITHHELD_PARTIAL_RIGHTS`).
  */
 export function estimateSaleGrossYieldRange(
-  sale: Parameters<typeof estimateSaleGrossYieldPct>[0],
+  sale: YieldSale,
   surface: number | null | undefined,
   rent?: RentReference | null,
 ): GrossYieldRange | null {
-  const centralPct = estimateSaleGrossYieldPct(sale, surface, rent);
+  const centralPct = fullOwnershipYieldPct(sale, surface, rent);
   if (centralPct == null || !surface || !sale.starting_price_eur) return null;
   const { totalCost } = computeAcquisitionCosts({
     ...saleYieldFeeOptions(sale),
@@ -221,4 +234,17 @@ export function pricePerM2(
   if (kind !== "recorded" && kind !== "land") return null;
   if (!price || !surface || surface <= 0) return null;
   return price / surface;
+}
+
+/**
+ * Prix au m² de la mise à prix d'une vente du catalogue (cartes, carte, filtre, alertes, export, statistiques).
+ * `null` aussi pour un droit partiel : il se lirait comme celui d'une pleine propriété.
+ */
+export function salePricePerM2(
+  sale: Pick<AuctionSale, "starting_price_eur" | "partial_rights">,
+  surface: Pick<SaleSurface, "value" | "kind">,
+): number | null {
+  return sale.partial_rights
+    ? null
+    : pricePerM2(sale.starting_price_eur, surface.value, surface.kind);
 }

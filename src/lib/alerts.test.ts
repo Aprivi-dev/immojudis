@@ -146,6 +146,8 @@ describe("alert price per m² criterion", () => {
   it("rapproche un studio dont la surface est publiée", () => {
     const measured = makeSale({ ...studio, app_surface_m2: 25, app_surface_kind: "habitable" });
     expect(alertMatchesSale(alert, measured).matches).toBe(true);
+    // Un droit partiel n'a pas de prix au m² à comparer.
+    expect(alertMatchesSale(alert, { ...measured, partial_rights: true }).matches).toBe(false);
   });
 });
 
@@ -181,6 +183,11 @@ describe("alert yield criterion", () => {
     observations: 100,
     vintage: 2025,
     sourceUpdatedOn: "2025-12-11",
+  });
+
+  it("ne retient pas un droit partiel", () => {
+    const partial = { ...sale, partial_rights: true };
+    expect(alertMatchesSale(alert, partial, { rents: () => reference(12) }).matches).toBe(false);
   });
 
   it("measures the yield with the commune rent of the context", () => {

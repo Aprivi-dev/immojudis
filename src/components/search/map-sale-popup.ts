@@ -6,7 +6,7 @@ import {
   formatStartingPrice,
   propertyTypeLabel,
 } from "@/lib/format";
-import { pricePerM2 } from "@/lib/geo";
+import { salePricePerM2 } from "@/lib/geo";
 import { escapeHtml } from "@/lib/guards";
 import { mapboxSatelliteImageUrl } from "@/lib/mapbox";
 import {
@@ -102,7 +102,7 @@ function buildPopupHtml(sale: MappedSale, access: PopupAccess) {
   const dpeTheme = dpeColor(dpe.class);
   const surface = getSaleSurface(sale);
   const displaySurface = getDisplaySurface(sale);
-  const pricePerSquareMeter = pricePerM2(sale.starting_price_eur, surface.value, surface.kind);
+  const pricePerSquareMeter = salePricePerM2(sale, surface);
   const score =
     sale.investment_score == null ? "non calculé" : `${Math.round(sale.investment_score)}`;
   const riskCount = sale.risks?.length ?? 0;

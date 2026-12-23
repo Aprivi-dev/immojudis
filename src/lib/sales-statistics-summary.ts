@@ -1,6 +1,6 @@
 import { extractDpe, type DpeClass } from "@/lib/dpe";
 import { emptyDpeCounts } from "@/lib/dpe-counts";
-import { pricePerM2 } from "@/lib/geo";
+import { salePricePerM2 } from "@/lib/geo";
 import { averageRounded, round } from "@/lib/rounding";
 import { getSaleSurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
@@ -21,10 +21,7 @@ export type SalesSampleSummary = {
 export function summarizeSalesSample(sales: AuctionSale[]): SalesSampleSummary {
   const prices = sales.map((sale) => sale.starting_price_eur).filter(isPositiveNumber);
   const pricePerM2Values = sales
-    .map((sale) => {
-      const surface = getSaleSurface(sale);
-      return pricePerM2(sale.starting_price_eur, surface.value, surface.kind);
-    })
+    .map((sale) => salePricePerM2(sale, getSaleSurface(sale)))
     .filter(isPositiveNumber);
   const scores = sales.map((sale) => sale.investment_score).filter(isFiniteNumber);
   const dpeCounts = emptyDpeCounts();

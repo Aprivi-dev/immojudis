@@ -28,6 +28,13 @@ describe("prix au m² d'un studio sans surface publiée (CSV)", () => {
 
     expect(row.split(",")[header.split(",").indexOf("prix_m2")]).toBe("4000");
   });
+
+  it("n'exporte aucun prix au m² pour un droit partiel", () => {
+    const partial = { ...studio, app_surface_m2: 25, partial_rights: true };
+    const [header, row] = buildSalesCsv([partial]).split("\n");
+
+    expect(row.split(",")[header.split(",").indexOf("prix_m2")]).toBe("");
+  });
 });
 
 describe("sales CSV export", () => {

@@ -13,11 +13,8 @@ import { RPC_LIMITS } from "./preview-search-request";
  */
 const MIGRATIONS = path.join(process.cwd(), "supabase", "migrations");
 const VALIDATION_MESSAGE = "Invalid or oversized preview search parameters.";
-/** Dernière migration qui définit chaque fonction. */
-const LAST_DEFINITIONS = {
-  3: "20261228100000_search_strict_chosen_sort.sql",
-  4: "20270103180000_search_preview_pepite_filter.sql",
-} as const;
+/** Dernière migration qui définit les deux fonctions. */
+const LAST_DEFINITION = "20270103200100_sale_partial_rights_in_catalogue.sql";
 
 const migrationNames = () =>
   readdirSync(MIGRATIONS)
@@ -27,11 +24,11 @@ const read = (name: string) => readFileSync(path.join(MIGRATIONS, name), "utf8")
 
 /** Corps de `app_private.search_auction_sales_preview_v<version>` dans la dernière définition. */
 function functionBody(version: 3 | 4): string {
-  const source = read(LAST_DEFINITIONS[version]);
+  const source = read(LAST_DEFINITION);
   const start = source.indexOf(
     `function app_private.search_auction_sales_preview_v${version}(\n  p_departments`,
   );
-  if (start < 0) throw new Error(`v${version} introuvable dans ${LAST_DEFINITIONS[version]}`);
+  if (start < 0) throw new Error(`v${version} introuvable dans ${LAST_DEFINITION}`);
   return source.slice(start, source.indexOf("$function$;", start));
 }
 
@@ -52,11 +49,10 @@ describe("bornes de la fonction SQL de recherche publique", () => {
     // échouer ici plutôt que de comparer en silence à une définition périmée. 20261027100200
     // réécrit le corps des fonctions de recherche (visibilité sans raw_payload) en relisant leur
     // définition en base (pg_get_functiondef) : les bornes sont conservées et le message de
-    // validation n'apparaît pas dans son texte. Les migrations de LAST_DEFINITIONS récrivent
-    // ensuite les corps en entier.
+    // validation n'apparaît pas dans son texte. LAST_DEFINITION récrit ensuite les corps en entier.
     const names = migrationNames();
     const defining = names.filter((name) => read(name).includes(VALIDATION_MESSAGE));
-    expect(defining.slice(-2)).toEqual(Object.values(LAST_DEFINITIONS));
+    expect(defining.at(-1)).toBe(LAST_DEFINITION);
     const rewrite = names.find((name) => name.startsWith("20261027100200_"));
     expect(rewrite).toBeDefined();
     expect(read(rewrite!)).toContain("search_auction_sales_preview_v3");

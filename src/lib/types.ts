@@ -177,6 +177,12 @@ export type AuctionSale = {
    */
   location_precision?: string | null;
   /**
+   * L'annonce mentionne une nue-propriété, un usufruit ou une quote-part : ni rendement, ni écart au marché, ni prix
+   * au m² (`salePricePerM2`, `estimateSaleGrossYieldPct`). Servi par les vues du catalogue ; absent ailleurs (résumé
+   * public, base sans la colonne). Faux ou absent : aucune mention connue, jamais « pleine propriété ».
+   */
+  partial_rights?: boolean | null;
+  /**
    * Conditions d'une vente notariale lues par le pipeline (procédure, honoraires de négociation,
    * garantie…), liste blanche `app_private.public_sale_conditions`. Servie par la vue de la fiche
    * (Analyse) et par la vue des ventes débloquées ; absente pour un compte Découverte.
