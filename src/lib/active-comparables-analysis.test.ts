@@ -46,6 +46,21 @@ describe("active comparables analysis", () => {
     expect(analysis.items[0].reasons[0]).toContain("Hors du secteur");
     expect(analysis.summary).not.toContain("proche(s)");
   });
+  it("n'a pas de prix au m² pour un comparable en droit partiel", () => {
+    const candidate = { ...EXAMPLE_SALE, starting_price_eur: 95_000, app_surface_m2: 50 };
+    const { items } = buildActiveComparablesAnalysis({
+      sale: EXAMPLE_SALE,
+      candidates: [
+        { ...candidate, id: "partial", partial_rights: true },
+        { ...candidate, id: "full", partial_rights: false },
+      ],
+      scopeLabel: "Même ville",
+      now,
+    });
+    const prices = Object.fromEntries(items.map((item) => [item.id, item.pricePerM2]));
+    expect(prices).toEqual({ partial: null, full: 1_900 });
+  });
+
   it("ranks active sales by type, location, surface, price and upcoming audience", () => {
     const analysis = buildActiveComparablesAnalysis({
       sale: EXAMPLE_SALE,

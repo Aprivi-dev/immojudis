@@ -19,6 +19,7 @@ PHANTOM = REPAIRS / "20261020130002_clear_info_encheres_phantom_point.sql"
 LICITOR = REPAIRS / "20261020130003_quarantine_licitor_multi_lot_annonces.sql"
 DOUBLED_TRIBUNALS = REPAIRS / "20261025100001_repair_doubled_tribunal_names.sql"
 OUTSIDE_DEPARTMENT = REPAIRS / "20261101110100_clear_points_outside_their_department.sql"
+PARTIAL_RIGHTS = REPAIRS / "20270103200200_fill_sale_partial_rights.sql"
 
 SCHEMA = """
 do $$ begin
@@ -461,11 +462,106 @@ def test_doubled_tribunal_names_count_by_default_and_repair_on_demand(repair_dat
         assert db.execute("select * from public.tribunals order by code").fetchall() == names_after
 
 
+# --- droits partiels ------------------------------------------------------------------------------
+
+
+def _migration_function(migration: str, name: str) -> str:
+    text = next((REPAIRS.parent / "migrations").glob(f"{migration}_*.sql")).read_text(encoding="utf-8")
+    start = text.index(f"create or replace function app_private.{name}(")
+    return text[start : text.index("\n$$;", start) + len("\n$$;")]
+
+
+def _seed_partial_rights(db, *, view_column: bool = True) -> None:
+    """Les vraies fonctions des migrations ; le contrôle du registre, hors sujet ici, est neutralisé."""
+    db.execute(_migration_function("20270103200000", "partial_rights_from_payload"))
+    db.execute(_migration_function("20261119100000", "suspend_ordinary_sale_triggers"))
+    db.execute(_migration_function("20261119100000", "resume_ordinary_sale_triggers"))
+    db.execute("create function app_private.assert_fact_registry_triggers() returns void language sql as 'select'")
+    db.execute("alter table public.auction_sales add catalogue_partial_rights boolean not null default false")
+    db.execute("create table app_private.catalogue_view_backups (view_name text primary key, definition text)")
+    # Une jointure, comme la vraie vue : la forme que le script sait compléter.
+    source = "from public.auction_sales s left join public.tribunals t on t.code = s.tribunal_code"
+    db.execute(f"create view public.v_auction_sales_app as select s.id, s.city {source}")
+    db.execute(
+        "insert into app_private.catalogue_view_backups "
+        "select 'v_auction_sales_app', pg_get_viewdef('public.v_auction_sales_app'::regclass, true)"
+    )
+    if view_column:
+        db.execute(
+            "create or replace view public.v_auction_sales_app as "
+            f"select s.id, s.city, s.catalogue_partial_rights as partial_rights {source}"
+        )
+    _insert_sale(db, "partial", raw_payload={"property_rights": {"kinds": ["usufruct"]}})
+    _insert_sale(db, "none", raw_payload={"property_rights": {"kinds": []}})
+    # Un déclencheur ordinaire, qui ne doit pas jouer pendant le remplissage.
+    db.execute(
+        "create function public.refuse() returns trigger language plpgsql as "
+        "$$ begin raise exception 'trigger fired'; end $$"
+    )
+    db.execute("create trigger ordinary before update on public.auction_sales for each row execute function refuse()")
+
+
+def _partial_rights_state(db) -> tuple:
+    flags = dict(db.execute("select source_url, catalogue_partial_rights from public.auction_sales").fetchall())
+    trigger = db.execute("select tgenabled::text from pg_trigger where tgname = 'ordinary'").fetchone()[0]
+    return flags, trigger, db.execute("select definition from app_private.catalogue_view_backups").fetchone()[0]
+
+
+def _psql_error(url: str) -> str:
+    command = ["psql", "-X", "-q", "-v", "apply=1", "-f", str(PARTIAL_RIGHTS), url]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert result.returncode != 0
+    return result.stderr
+
+
+def test_partial_rights_fill_counts_by_default_and_applies_on_demand(repair_database) -> None:
+    import psycopg
+
+    with psycopg.connect(repair_database, autocommit=True) as db:
+        _seed_partial_rights(db)
+        before = _partial_rights_state(db)
+
+        assert "Comptage seulement" in _psql(repair_database, PARTIAL_RIGHTS)
+        assert _partial_rights_state(db) == before
+
+        _psql(repair_database, PARTIAL_RIGHTS, apply=True)
+        after = _partial_rights_state(db)
+        assert after[:2] == ({"partial": True, "none": False}, "O")
+        # La définition complétée se rétablit sur la vue qui a gagné la colonne.
+        db.execute(f"create or replace view public.v_auction_sales_app as {after[2]}")
+
+        _psql(repair_database, PARTIAL_RIGHTS, apply=True)
+        assert _partial_rights_state(db) == after
+
+
+def test_partial_rights_fill_refuses_a_view_without_the_column(repair_database) -> None:
+    import psycopg
+
+    with psycopg.connect(repair_database, autocommit=True) as db:
+        _seed_partial_rights(db, view_column=False)
+        before = _partial_rights_state(db)
+
+        assert "appliquer d'abord la migration 20270103200100" in _psql_error(repair_database)
+        assert _partial_rights_state(db) == before
+
+
+def test_partial_rights_fill_writes_nothing_when_the_saved_view_cannot_take_the_column(repair_database) -> None:
+    import psycopg
+
+    with psycopg.connect(repair_database, autocommit=True) as db:
+        _seed_partial_rights(db)
+        db.execute("update app_private.catalogue_view_backups set definition = 'select 1 as id'")
+        before = _partial_rights_state(db)
+
+        assert "rien n'est écrit" in _psql_error(repair_database)
+        assert _partial_rights_state(db) == before
+
+
 def test_repair_files_do_not_live_in_the_migrations_folder() -> None:
     migrations = REPAIRS.parent / "migrations"
     assert not list(migrations.glob("20261020130*"))
     assert not list(migrations.glob("20261025100001*"))
-    assert {LOCATION, PHANTOM, LICITOR, DOUBLED_TRIBUNALS} <= set(REPAIRS.glob("*.sql"))
+    assert {LOCATION, PHANTOM, LICITOR, DOUBLED_TRIBUNALS, PARTIAL_RIGHTS} <= set(REPAIRS.glob("*.sql"))
 
 
 def test_doubled_tribunal_repair_defaults_to_counting_only() -> None:

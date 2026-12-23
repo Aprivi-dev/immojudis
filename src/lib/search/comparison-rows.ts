@@ -128,9 +128,7 @@ export function comparisonGroups(
         ),
         row(
           "Mise à prix / m²",
-          reviewed(["price", "surface"], (sale, index) =>
-            perM2Text(sale, facts.bands[index].data === PARTIAL_RIGHTS_BAND),
-          ),
+          reviewed(["price", "surface"], (sale, index) => perM2Cell(sale, facts.bands[index])),
         ),
         ...(viewer.kind === "account"
           ? [
@@ -265,15 +263,18 @@ function showsPepites(
 }
 
 /**
- * `partialRightsBand` : le repère du marché dit « droit partiel ». Une vente ajoutée par son résumé public ou
- * enregistrée avant `partialRights` ne le dit que par là.
+ * Une vente lue par la recherche dit elle-même si elle porte sur un droit partiel. Sans `partialRights` (résumé public,
+ * comparaison enregistrée avant ce champ), seul le repère du marché le dit : pas de prix au m² avant de l'avoir lu.
  */
-function perM2Text(sale: SelectedSale, partialRightsBand: boolean): string {
+function perM2Cell(sale: SelectedSale, band: FactRead<string | null>): string | ComparisonCell {
   const { value, kind } = comparedSaleSurface(sale);
   if (value == null) return "Surface non renseignée";
-  const perM2 =
-    sale.partialRights || partialRightsBand ? null : pricePerM2(sale.startingPriceEur, value, kind);
-  return perM2 == null ? "Non calculable" : formatPricePerM2(perM2);
+  const perM2 = pricePerM2(sale.startingPriceEur, value, kind);
+  if (perM2 == null || sale.partialRights || band.data === PARTIAL_RIGHTS_BAND) {
+    return "Non calculable";
+  }
+  const text = formatPricePerM2(perM2);
+  return sale.partialRights === false ? text : readCell(band, () => text);
 }
 
 function bandCell(band: string | null, viewer: ComparisonViewer): string | ComparisonCell {

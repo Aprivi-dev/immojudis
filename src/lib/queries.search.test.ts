@@ -217,19 +217,24 @@ describe("Supabase sale search query", () => {
     };
     const columns = (builder: QueryRecorder) =>
       String(builder.calls.find((call) => call[0] === "select")?.[1]).split(",");
+    const filters = { city: "Bordeaux", max_price: 150_000 };
+    const filterCalls: unknown[][] = [
+      ["ilike", "city", "%Bordeaux%"],
+      ["lte", "starting_price_eur", 150_000],
+    ];
     const reads = {
       "liste de l'export et des statistiques": (client: never) =>
-        getSales({}, 24, "date_asc", 0, { client }),
+        getSales(filters, 24, "date_asc", 0, { client }),
       "carte de résultat (Découverte)": (client: never) =>
-        getSalesForSearch({}, 24, "date_asc", 0, { discovery: true, client }),
+        getSalesForSearch(filters, 24, "date_asc", 0, { discovery: true, client }),
       "carte de résultat par identifiants": (client: never) =>
         getSaleRowsByIds(["a"], "card", { client }),
       "balayage des filtres avancés": (client: never) =>
-        getSalesForCompleteSearch({}, 24, "date_asc", 0, { client }),
-      alertes: (client: never) => getSalesForAlertEvaluation({}, 24, 0, { client }),
+        getSalesForCompleteSearch(filters, 24, "date_asc", 0, { client }),
+      alertes: (client: never) => getSalesForAlertEvaluation(filters, 24, 0, { client }),
     };
 
-    it.each(Object.entries(reads))("%s", async (_name, read) => {
+    it.each(Object.entries(reads))("%s", async (name, read) => {
       const row = { id: "a", sale_venue_type: "tribunal", department: "33" };
       const client = new QueryClient([[], [row]], [missing]);
 
@@ -241,8 +246,14 @@ describe("Supabase sale search query", () => {
       expect(second).not.toEqual(first);
       // Mêmes filtres, tri et page que la première lecture.
       const others = (builder: QueryRecorder) =>
-        builder.calls.filter(([name]) => name !== "select");
+        builder.calls.filter(([method]) => method !== "select");
       expect(others(client.builders[1])).toEqual(others(client.builders[0]));
+      // La lecture par identifiants n'a pas de filtre : elle garde ses identifiants.
+      expect(client.builders[1].calls).toEqual(
+        expect.arrayContaining(
+          name === "carte de résultat par identifiants" ? [["in", "id", ["a"]]] : filterCalls,
+        ),
+      );
     });
   });
 

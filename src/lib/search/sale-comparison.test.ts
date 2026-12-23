@@ -90,12 +90,14 @@ describe("saved sale comparison snapshot", () => {
   });
 
   it("garde la mention d'un droit partiel, du catalogue à la sauvegarde", () => {
-    const compared = toComparedSale(
-      { ...EXAMPLE_SALE, id: sale.id, partial_rights: true } as AuctionSale,
-      null,
-    );
-    const [kept] = readSaleComparisonSnapshot(buildSaleComparisonSnapshot([compared]));
-    expect(kept.partialRights).toBe(true);
+    for (const partial_rights of [true, false]) {
+      const compared = toComparedSale(
+        { ...EXAMPLE_SALE, id: sale.id, partial_rights } as AuctionSale,
+        null,
+      );
+      const [kept] = readSaleComparisonSnapshot(buildSaleComparisonSnapshot([compared]));
+      expect(kept.partialRights).toBe(partial_rights);
+    }
     expect(toComparedSale(EXAMPLE_SALE, null)).not.toHaveProperty("partialRights");
   });
 

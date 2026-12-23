@@ -1,27 +1,32 @@
 -- Droits partiels dans la recherche (migrations 20270103200000 et 20270103200100) :
 --   * catalogue_partial_rights suit raw_payload.property_rights.kinds à l'ajout et à la modification d'une vente ;
 --   * une liste vide, un code inconnu, une forme inattendue ou une clé absente valent faux ;
---   * un changement de cette seule colonne n'écrit rien dans l'historique de la vente ;
+--   * une réécriture identique de raw_payload ne corrige pas une ligne restée à faux, une modification si ;
+--   * ni ce changement de la colonne ni la colonne seule n'écrivent dans l'historique ou la file d'invalidation, ni
+--     ne touchent updated_at et content_changed_at ;
 --   * les vues du catalogue et la recherche publique servent le booléen partial_rights, jamais l'extrait de
 --     l'annonce ; la vente reste visible ;
 --   * les rôles du navigateur ne lisent pas la colonne sur la table.
 begin;
 
-select plan(15);
+select plan(17);
 
 -- Fixtures -------------------------------------------------------------------------------------
 insert into public.auction_sales (
   id, source_name, source_url, title, address, city, department, property_type,
   starting_price_eur, sale_date, app_surface_m2, app_surface_kind,
   rooms_count, bedrooms_count, bathrooms_count, status, latitude, longitude,
-  sale_venue_type, sale_verification_status, occupancy_status, raw_payload
+  sale_venue_type, sale_verification_status, occupancy_status, raw_payload,
+  updated_at, content_changed_at
 )
 select
   ('c9630000-2000-4000-8000-' || lpad(f.n::text, 12, '0'))::uuid,
   'partial-rights-in-catalogue-test', 'https://example.test/c963/' || f.n,
   'Vente ' || f.n, 'Adresse privée ' || f.n, 'Droitville', '33', 'apartment',
   60000, now() + interval '30 days', 50, 'habitable', 2, 1, 1, 'upcoming', 44.837812, -0.579234,
-  'tribunal', 'pending', 'vacant', f.payload::jsonb
+  'tribunal', 'pending', 'vacant', f.payload::jsonb,
+  -- Dates passées : now() ne bouge pas dans la transaction, une date réécrite doit se voir.
+  now() - interval '10 days', now() - interval '10 days'
 from (
   values
     (1, '{"property_rights":{"kinds":["bare_ownership"],"evidence":[{"kind":"bare_ownership","field":"title","quote":"SECRET-QUOTE"}]}}'),
@@ -58,19 +63,28 @@ update public.auction_sales
    set raw_payload = '{"property_rights":{"kinds":["usufruct"]}}' where id = pg_temp.sale(5);
 select is(pg_temp.flags(2, 5), array[false, true], 'a new payload updates the column');
 
--- Sans bruit --------------------------------------------------------------------------------------
-create temp table before_flag as
-  select s.updated_at,
-         (select count(*) from public.auction_sale_history h where h.source_url = s.source_url) as events
-    from public.auction_sales s where s.id = pg_temp.sale(6);
-update public.auction_sales set catalogue_partial_rights = true where id = pg_temp.sale(6);
-select ok(
-  (select s.updated_at = b.updated_at
-          and (select count(*) from public.auction_sale_history h where h.source_url = s.source_url) = b.events
-     from public.auction_sales s, before_flag b where s.id = pg_temp.sale(6)),
-  'a change of the flag alone writes no history and keeps updated_at'
+-- Une vente déjà en base, restée à faux ----------------------------------------------------------
+create function pg_temp.trace(n integer) returns jsonb language sql stable as
+  $$ select jsonb_build_object(
+       'updated_at', s.updated_at,
+       'content_changed_at', s.content_changed_at,
+       'history', (select count(*) from public.auction_sale_history h where h.source_url = s.source_url),
+       'invalidations', (select count(*) from app_private.catalogue_invalidations i where i.sale_id = s.id))
+     from public.auction_sales s where s.id = pg_temp.sale(n) $$;
+create temp table trace_before as select pg_temp.trace(3) as trace;
+
+update public.auction_sales set catalogue_partial_rights = false where id = pg_temp.sale(3);
+update public.auction_sales set raw_payload = raw_payload where id = pg_temp.sale(3);
+select is(pg_temp.flags(3), array[false], 'rewriting the same payload does not correct a row left at false');
+select is(pg_temp.trace(3), (select trace from trace_before),
+  'the flag alone writes no history and no invalidation, and keeps updated_at and content_changed_at');
+
+update public.auction_sales set raw_payload = raw_payload || '{"note":"changed"}' where id = pg_temp.sale(3);
+select is(
+  pg_temp.flags(3) || (pg_temp.trace(3) - 'history' = (select trace - 'history' from trace_before)),
+  array[true, true],
+  'a changed payload corrects it, without any invalidation nor a new updated_at or content_changed_at'
 );
-update public.auction_sales set catalogue_partial_rights = false where id = pg_temp.sale(6);
 
 -- Lecture --------------------------------------------------------------------------------------------
 select ok(

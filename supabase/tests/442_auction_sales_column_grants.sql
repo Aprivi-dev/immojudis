@@ -128,7 +128,8 @@ set definition = regexp_replace(
   '\n(\s+FROM (public\.)?auction_sales s\n)',
   E',\n    s.catalogue_partial_rights AS partial_rights\n\\1'
 )
-where view_name = 'v_auction_sales_app';
+where view_name = 'v_auction_sales_app'
+  and definition !~ 'catalogue_partial_rights';
 
 select is(
   app_private.set_catalogue_raw_columns_hidden(false),

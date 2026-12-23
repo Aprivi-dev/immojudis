@@ -324,6 +324,7 @@ export function SalePublicPreview({
   rentReference = null,
   housingTension = null,
   rentalYield = null,
+  partialRights = null,
   startingPriceFees = null,
   guides,
   nextSalePrices,
@@ -347,6 +348,8 @@ export function SalePublicPreview({
   housingTension?: HousingTension | null;
   /** Rendement brut à la mise à prix (ou loyer estimé s'il n'est pas significatif), calculé par le serveur (`publicRentalYield`) ; absent : aucun. */
   rentalYield?: PublicRentalYield | null;
+  /** L'annonce mentionne un droit partiel, lu par le serveur (`saleMentionsPartialRights`) ; `null` : on ne sait pas. */
+  partialRights?: boolean | null;
   /** Frais de la vente à la mise à prix, calculés par le serveur (`publicStartingPriceFees`) ; absents : non chiffrés. */
   startingPriceFees?: PublicStartingPriceFees | null;
   /** Articles du blog proposés en bas de fiche, choisis par le serveur ; absents : liens communs seuls. */
@@ -405,10 +408,15 @@ export function SalePublicPreview({
     .filter(Boolean)
     .join(" ");
   // Prix au m² de la mise à prix : seulement avec une surface publiée (ni estimée, ni de terrain),
-  // comme sur les cartes de /sales.
+  // comme sur les cartes de /sales. Avec un droit partiel, ou sans savoir : rien, comme le rendement
+  // (`publicRentalYield`).
   const displaySurface = getDisplaySurface(preview);
   const startingPricePerM2 =
-    price && displaySurface.kind === "recorded" && displaySurface.value
+    partialRights === false &&
+    preview.market_gap_band !== PARTIAL_RIGHTS_BAND &&
+    price &&
+    displaySurface.kind === "recorded" &&
+    displaySurface.value
       ? (preview.starting_price_eur as number) / displaySurface.value
       : null;
   const rooms = preview.rooms_count != null && preview.rooms_count > 0 ? preview.rooms_count : null;

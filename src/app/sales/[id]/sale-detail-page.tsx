@@ -495,6 +495,7 @@ function SaleDetailContent({
         rentReference={rentReference}
         housingTension={housingTension}
         rentalYield={rentalYield}
+        partialRights={partialRights}
         startingPriceFees={startingPriceFees}
         guides={guides}
         nextSalePrices={nextSalePrices}
@@ -569,6 +570,7 @@ function SaleDetailContent({
         rentReference={rentReference}
         housingTension={housingTension}
         rentalYield={rentalYield}
+        partialRights={partialRights}
         startingPriceFees={startingPriceFees}
         guides={guides}
         nextSalePrices={nextSalePrices}
@@ -593,6 +595,7 @@ function SaleDetailContent({
         rentReference={rentReference}
         housingTension={housingTension}
         rentalYield={rentalYield}
+        partialRights={partialRights}
         startingPriceFees={startingPriceFees}
         guides={guides}
         nextSalePrices={nextSalePrices}

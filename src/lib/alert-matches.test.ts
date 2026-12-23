@@ -94,10 +94,15 @@ describe("alert match snapshots", () => {
       marketDiscountPct: null,
       matchedAt: "2026-09-09",
     });
+    // Bien libre en Gironde : la mention est la seule raison de taire le rendement.
+    const vacant = { ...EXAMPLE_SALE, occupancy_status: "vacant", department: "33" };
     const read = (partial_rights: boolean) =>
-      buildAlertMatchSnapshot({ alert, sale: { ...EXAMPLE_SALE, partial_rights }, summary }).sale;
+      buildAlertMatchSnapshot({ alert, sale: { ...vacant, partial_rights }, summary }).sale;
     expect(read(true)).toMatchObject({ pricePerM2: null, grossYieldPct: null });
-    expect(read(false)).toMatchObject({ pricePerM2: expect.any(Number) });
+    expect(read(false)).toMatchObject({
+      pricePerM2: expect.any(Number),
+      grossYieldPct: expect.any(Number),
+    });
   });
 
   it("builds a stable smart-alert match summary and snapshot", () => {

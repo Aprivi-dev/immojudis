@@ -1,6 +1,6 @@
 begin;
 
-set local lock_timeout = '5s';
+set local lock_timeout = '2s';
 
 -- Droits partiels dans la recherche, 2/2 : la colonne catalogue_partial_rights (20270103200000) est servie sous le
 -- nom partial_rights, en dernière colonne :
@@ -22,8 +22,14 @@ set local lock_timeout = '5s';
 -- migration déjà appliquée, la fait échouer sans effet. Pour les vues, create or replace view refuse de lui-même
 -- une liste de colonnes qui ne serait plus celle attendue.
 --
--- Compatible avec le code en ligne avant elle : mêmes noms, mêmes paramètres, une colonne de plus qu'il ignore.
--- Verrous : ceux des vues et des fonctions, quelques millisecondes ; aucune ligne n'est lue ni écrite.
+-- À APPLIQUER SEULEMENT QUAND LE CODE EN LIGNE IGNORE DÉJÀ partial_rights À FAUX dans l'empreinte des rapports
+-- (factOnlyWhenTrueColumns, src/lib/property-report/source-integrity.ts). Cette empreinte couvre toute la ligne de
+-- v_auction_sales_app : sans ce code, tous les rapports enregistrés et leurs liens partagés deviendraient périmés. Le
+-- reste du code en ligne avant elle est compatible : mêmes noms, mêmes paramètres, une colonne de plus qu'il ignore.
+--
+-- Verrous : ceux des vues et des fonctions, quelques millisecondes ; aucune ligne n'est lue ni écrite. Une lecture de la
+-- recherche verrouille la vue _search, puis la vue qu'elle lit : la migration prend ses verrous dans cet ordre (sinon,
+-- interblocage possible). Les lectures attendent derrière un verrou attendu, d'où lock_timeout à 2 s ; relancer.
 --
 -- La vue gagne une colonne : la définition sauvegardée pour le retour arrière de 20261110120000
 -- (app_private.catalogue_view_backups) ne peut plus être rétablie telle quelle. Une migration n'écrit pas de lignes :
@@ -66,6 +72,10 @@ begin
   end if;
 end;
 $guard$;
+
+-- Verrous des vues de recherche d'abord (voir l'en-tête) : leurs options actuelles, donc aucun changement.
+alter view public.v_auction_sales_app_search set (security_invoker = true);
+alter view public.v_auction_sales_discovery_search set (security_invoker = false, security_barrier = true);
 
 -- Vues de l'offre Analyse ------------------------------------------------------------------------------------
 create or replace view public.v_auction_sales_app

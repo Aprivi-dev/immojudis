@@ -1,6 +1,6 @@
 begin;
 
-set local lock_timeout = '5s';
+set local lock_timeout = '2s';
 
 -- Droits partiels dans la recherche, 1/2 : la colonne et sa tenue à jour.
 --
@@ -9,9 +9,10 @@ set local lock_timeout = '5s';
 -- pose que dans raw_payload.property_rights.kinds, qu'elle ne lit jamais (volumineux).
 --   * 20270103200000 (ce fichier) : la colonne, la règle et le déclencheur ;
 --   * 20270103200100 : les vues du catalogue et la recherche publique la servent, sous le nom partial_rights.
--- Toute écriture de raw_payload tient ensuite la colonne à jour. Les ventes déjà en base se remplissent à la main,
--- après ces deux migrations : supabase/repairs/20270103200200_fill_sale_partial_rights.sql (une migration n'écrit
--- pas de lignes). Tout s'applique hors collecte.
+-- Le déclencheur remplit la colonne à l'ajout d'une vente, puis quand raw_payload CHANGE : une réécriture identique
+-- ne la recalcule pas. Les ventes déjà en base se remplissent donc à la main, après ces deux migrations :
+-- supabase/repairs/20270103200200_fill_sale_partial_rights.sql (une migration n'écrit pas de lignes). Tout
+-- s'applique hors collecte.
 --
 -- Un booléen suffit : la recherche tait les mêmes chiffres pour les trois droits et ne les nomme pas. Rien
 -- d'autre ne sort de raw_payload.property_rights, surtout pas l'extrait de l'annonce (evidence). Faux veut dire
@@ -20,7 +21,9 @@ set local lock_timeout = '5s';
 -- Le préfixe catalogue_ compte : public.log_auction_sale_change ne journalise pas ces colonnes.
 --
 -- Verrou : ACCESS EXCLUSIVE sur auction_sales pendant quelques millisecondes. Une colonne à valeur par défaut
--- constante ne réécrit pas la table, et aucune ligne n'est lue.
+-- constante ne réécrit pas la table, et aucune ligne n'est lue. Tant que ce verrou est ATTENDU (une lecture longue le
+-- retient), toutes les lectures suivantes de la table attendent derrière lui : lock_timeout est donc à 2 s, pas 5. Un
+-- échec est sans effet, relancer.
 --
 -- Garde : seul le corps de 20261028110200 (md5 de pg_proc.prosrc) est remplacé, ou celui-ci (migration rejouée).
 

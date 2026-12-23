@@ -11,10 +11,13 @@
 -- Ce qu'il fait :
 --   1. auction_sales.catalogue_partial_rights des ventes déjà en base, là où elle diffère de la règle
 --      (app_private.partial_rights_from_payload) : les seules ventes qui mentionnent une nue-propriété, un usufruit ou
---      une quote-part. Tant qu'il n'a pas tourné, une telle vente garde ses chiffres dans la recherche jusqu'à la
---      prochaine écriture de son raw_payload.
+--      une quote-part. Tant qu'il n'a pas tourné, une telle vente garde ses chiffres dans la recherche jusqu'à ce que
+--      son raw_payload change : une réécriture identique ne déclenche rien.
 --   2. La définition de v_auction_sales_app gardée pour le retour arrière du masquage (20261110120000) reçoit la
 --      colonne que la vue a gagnée, sinon app_private.set_catalogue_raw_columns_hidden(false) ne la rétablirait plus.
+--      Si elle ne peut pas la recevoir (forme inattendue), rien n'est écrit, ventes comprises.
+--
+-- Refuse de tourner, comptage compris, tant que v_auction_sales_app n'a pas la colonne partial_rights.
 --
 -- Verrous : le comptage lit raw_payload de toute la table, sans verrou bloquant. L'application prend ensuite SHARE ROW
 -- EXCLUSIVE sur auction_sales, le temps d'écrire ces quelques lignes : le catalogue reste lisible, les écritures
@@ -31,6 +34,18 @@
 
 begin;
 set local lock_timeout = '5s';
+
+do $guard$
+begin
+  if not exists (
+    select 1 from pg_catalog.pg_attribute
+     where attrelid = pg_catalog.to_regclass('public.v_auction_sales_app')
+       and attname = 'partial_rights' and not attisdropped
+  ) then
+    raise exception 'v_auction_sales_app n''a pas la colonne partial_rights : appliquer d''abord la migration 20270103200100.';
+  end if;
+end;
+$guard$;
 
 create temporary table partial_rights_rows on commit drop as
 select sale.id
@@ -72,6 +87,17 @@ select (select count(*) from partial_rights_rows) as ventes_a_remplir,
          )
     from partial_rights_view_backup planned
    where backup.view_name = planned.view_name;
+
+  do $check$
+  begin
+    if exists (
+      select 1 from app_private.catalogue_view_backups
+       where view_name = 'v_auction_sales_app' and definition !~ 'catalogue_partial_rights'
+    ) then
+      raise exception 'La définition gardée de v_auction_sales_app n''a pas la forme attendue : rien n''est écrit.';
+    end if;
+  end;
+  $check$;
 
   -- Échec fermé : rien n'est validé si un déclencheur du registre des pièces n'est plus en mode « always ».
   select app_private.assert_fact_registry_triggers();
