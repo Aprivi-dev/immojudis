@@ -12,6 +12,7 @@ import MapPin from "lucide-react/dist/esm/icons/map-pin.js";
 import Minus from "lucide-react/dist/esm/icons/minus.js";
 import Navigation from "lucide-react/dist/esm/icons/navigation.js";
 import Plus from "lucide-react/dist/esm/icons/plus.js";
+import { isInFrance } from "@/lib/france-bounds";
 import type { GeographicBoundary } from "@/lib/geographic-boundary";
 import {
   disableMapboxTelemetry,
@@ -45,7 +46,7 @@ import {
 } from "./map-sale-popup";
 import { saleForSearchReview } from "@/lib/search/reviewed-sale";
 import { hasCoordinates } from "@/lib/search/search-filters";
-import { framingPoints, isInMetropolitanFrance } from "@/lib/search/map-framing";
+import { framingPoints } from "@/lib/search/map-framing";
 import type { ViewportBounds } from "@/lib/search/search-url-state";
 import type { AuctionSale } from "@/lib/types";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
@@ -154,6 +155,8 @@ export function MapPanel({
   const mappedSalesByIdRef = useRef<Map<string, MappedSale>>(new Map());
   const hasUserInteractedRef = useRef(false);
   const mapGestureRef = useRef(false);
+  // Contour sur lequel la carte est cadrée ; `null` dès que le lieu change. Tant qu'il est là, le
+  // point géocodé du même lieu ne déplace plus la carte, quel que soit l'ordre des réponses.
   const boundaryLabelRef = useRef<string | null>(null);
   const initialViewportRef = useRef(initialViewport);
   const geographicLabelRef = useRef(geographicLabel);
@@ -166,7 +169,16 @@ export function MapPanel({
   const [mapError, setMapError] = useState<string | null>(null);
   // Chaque « Réessayer » relance le démarrage de la carte (téléchargement de Mapbox compris).
   const [attempt, setAttempt] = useState(0);
-  const [boundary, setBoundary] = useState<GeographicBoundary | null>(null);
+  const [loadedBoundary, setLoadedBoundary] = useState<{
+    searchedLabel: string;
+    boundary: GeographicBoundary;
+  } | null>(null);
+  // Au changement de lieu, le contour du lieu précédent est encore en mémoire le temps d'un rendu :
+  // il ne doit ni s'afficher ni cadrer la carte pour le nouveau lieu.
+  const boundary =
+    loadedBoundary && loadedBoundary.searchedLabel === geographicLabel?.trim()
+      ? loadedBoundary.boundary
+      : null;
   const [boundaryLoading, setBoundaryLoading] = useState(false);
   const [viewportDirty, setViewportDirty] = useState(false);
   const accessToken = useMemo(() => getMapboxAccessToken(), []);
@@ -282,14 +294,14 @@ export function MapPanel({
     setViewportDirty(false);
 
     if (!label) {
-      setBoundary(null);
+      setLoadedBoundary(null);
       setBoundaryLoading(false);
       return;
     }
 
     const controller = new AbortController();
     setBoundaryLoading(true);
-    setBoundary(null);
+    setLoadedBoundary(null);
 
     fetch(`/api/geographic-boundary?label=${encodeURIComponent(label)}`, {
       signal: controller.signal,
@@ -300,10 +312,11 @@ export function MapPanel({
         return (await response.json()) as { boundary?: GeographicBoundary | null };
       })
       .then((payload) => {
-        if (!controller.signal.aborted) setBoundary(payload?.boundary ?? null);
+        if (!controller.signal.aborted && payload?.boundary)
+          setLoadedBoundary({ searchedLabel: label, boundary: payload.boundary });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setBoundary(null);
+        if (!controller.signal.aborted) setLoadedBoundary(null);
       })
       .finally(() => {
         if (!controller.signal.aborted) setBoundaryLoading(false);
@@ -318,6 +331,7 @@ export function MapPanel({
     let cleanup: (() => void) | undefined;
     framingDoneRef.current = false;
     restoredForLabelRef.current = null;
+    boundaryLabelRef.current = null;
     // Le délai court dès le démarrage de l'effet, téléchargement de Mapbox compris : un réseau qui
     // ne répond pas laisse un message et « Réessayer », pas une roue qui tourne sans fin.
     const loadTimeout = window.setTimeout(() => {
@@ -592,7 +606,8 @@ export function MapPanel({
       if ((geographicLabelRef.current?.trim() ?? "") === restoredForLabelRef.current) return;
       restoredForLabelRef.current = null;
     }
-    if (locationCenter && isInMetropolitanFrance(locationCenter.lat, locationCenter.lng))
+    if (boundaryLabelRef.current !== null) return;
+    if (locationCenter && isInFrance(locationCenter.lat, locationCenter.lng))
       map.easeTo({
         center: [locationCenter.lng, locationCenter.lat],
         zoom: locationCenter.zoom ?? 10,

@@ -1186,6 +1186,144 @@ describe("cadrage de départ : la zone de l'adresse l'emporte sur la France", ()
   });
 });
 
+describe("cadrage sur le lieu cherché : point géocodé et contour officiel", () => {
+  type Bbox = [number, number, number, number];
+  const FRANCE = [
+    [-5.6, 41],
+    [9.7, 51.5],
+  ];
+  const SAINT_DENIS = { lat: -20.88, lng: 55.45, zoom: 10 };
+  const SAINT_DENIS_BBOX: Bbox = [55.38, -21.0, 55.53, -20.86];
+  const PAU = { lat: 43.3, lng: -0.37, zoom: 10 };
+  const PAU_BBOX: Bbox = [-0.4, 43.28, -0.29, 43.36];
+
+  let answerBoundary: Map<string, (bbox: Bbox | null) => void>;
+
+  beforeEach(() => {
+    answerBoundary = new Map();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        const label = new URL(url, "http://localhost").searchParams.get("label") ?? "";
+        return new Promise<Response>((resolve) => {
+          answerBoundary.set(label, (bbox) => {
+            const boundary = bbox && {
+              type: "FeatureCollection",
+              features: [],
+              label,
+              level: "commune",
+              bbox,
+              sourceUrl: "https://example.test/contours",
+            };
+            resolve(new Response(JSON.stringify({ boundary }), { status: 200 }));
+          });
+        });
+      }),
+    );
+  });
+
+  /** Carte chargée sur un lieu dont ni le point ni le contour ne sont encore arrivés. */
+  async function searchPlace(geographicLabel: string) {
+    let props: Partial<MapPanelProps> = { geographicLabel, locationCenter: null };
+    const view = await showMap(props);
+    act(() => mocks.handlers.get("load")?.());
+    clearCamera();
+    return {
+      update(next: Partial<MapPanelProps>) {
+        props = { ...props, ...next };
+        act(() => view.rerender(mapElement(props)));
+      },
+      async receiveBoundary(label: string, bbox: Bbox | null) {
+        await act(async () => {
+          answerBoundary.get(label)?.(bbox);
+          for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
+        });
+      },
+    };
+  }
+
+  function clearCamera() {
+    mocks.fitBounds.mockClear();
+    mocks.easeTo.mockClear();
+  }
+
+  /** Dernière position demandée à la carte : une emprise ou un centre. */
+  function lastCamera() {
+    const moves = [
+      ...mocks.fitBounds.mock.calls.map(([bounds], index) => ({
+        order: mocks.fitBounds.mock.invocationCallOrder[index],
+        target: bounds as unknown,
+      })),
+      ...mocks.easeTo.mock.calls.map(([options], index) => ({
+        order: mocks.easeTo.mock.invocationCallOrder[index],
+        target: (options as { center: unknown }).center,
+      })),
+    ].sort((a, b) => a.order - b.order);
+    return moves.at(-1)?.target;
+  }
+
+  it("centre la carte sur un lieu d'outre-mer sans contour, à un zoom que la carte permet", async () => {
+    const map = await searchPlace("Saint-Denis de La Réunion");
+    await map.receiveBoundary("Saint-Denis de La Réunion", null);
+    map.update({ locationCenter: SAINT_DENIS });
+    expect(lastCamera()).toEqual([55.45, -20.88]);
+    expect(mocks.fitBounds).not.toHaveBeenCalled();
+    expect(mocks.mapOptions[0]).not.toHaveProperty("maxBounds");
+    expect(mocks.mapOptions[0].minZoom).toBeLessThanOrEqual(6);
+  });
+
+  it.each([
+    ["Saint-Denis de La Réunion", SAINT_DENIS, SAINT_DENIS_BBOX],
+    ["Pau", PAU, PAU_BBOX],
+  ])("%s : finit sur le contour, quel que soit l'ordre d'arrivée", async (label, point, bbox) => {
+    const pointFirst = await searchPlace(label);
+    pointFirst.update({ locationCenter: point });
+    await pointFirst.receiveBoundary(label, bbox);
+    expect(lastCamera()).toEqual(bbox);
+    cleanup();
+
+    const boundaryFirst = await searchPlace(label);
+    await boundaryFirst.receiveBoundary(label, bbox);
+    boundaryFirst.update({ locationCenter: point });
+    expect(lastCamera()).toEqual(bbox);
+    expect(mocks.easeTo).not.toHaveBeenCalled();
+  });
+
+  it("au changement de lieu, l'ancien contour ne cadre rien et ne retient pas le nouveau point", async () => {
+    const map = await searchPlace("Pau");
+    await map.receiveBoundary("Pau", PAU_BBOX);
+    map.update({ locationCenter: PAU });
+    clearCamera();
+
+    map.update({ geographicLabel: "Saint-Denis de La Réunion" });
+    expect(lastCamera()).toBeUndefined();
+    expect(screen.queryByTestId("map-boundary-label")).toBeNull();
+    map.update({ locationCenter: SAINT_DENIS });
+    expect(lastCamera()).toEqual([55.45, -20.88]);
+    await map.receiveBoundary("Saint-Denis de La Réunion", SAINT_DENIS_BBOX);
+    expect(lastCamera()).toEqual(SAINT_DENIS_BBOX);
+  });
+
+  it("lieu effacé : revient à la France, puis se cadre sur le lieu suivant", async () => {
+    const map = await searchPlace("Pau");
+    map.update({ locationCenter: PAU });
+    await map.receiveBoundary("Pau", PAU_BBOX);
+    map.update({ geographicLabel: "" });
+    map.update({ locationCenter: null });
+    expect(lastCamera()).toEqual(FRANCE);
+    map.update({ geographicLabel: "Saint-Denis de La Réunion" });
+    map.update({ locationCenter: SAINT_DENIS });
+    expect(lastCamera()).toEqual([55.45, -20.88]);
+  });
+
+  it("un point hors de France cadre toujours la France", async () => {
+    const map = await searchPlace("Alger");
+    map.update({ locationCenter: { lat: 36.75, lng: 3.06, zoom: 10 } });
+    expect(lastCamera()).toEqual(FRANCE);
+    expect(mocks.easeTo).not.toHaveBeenCalled();
+  });
+});
+
 describe("regroupements et légende", () => {
   it("replie la légende derrière un bouton « Légende » de 44 px, fermée par défaut", async () => {
     await showMap();
