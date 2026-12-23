@@ -95,6 +95,19 @@ function descend(
 const SALE_CONDITIONS_COLUMN_SINCE = Date.parse("2026-11-03T11:00:00Z");
 
 /**
+ * Colonnes booléennes de la vue qui ne disent un fait que quand elles valent `true` : toute autre valeur vaut une
+ * colonne absente, dans les trois versions.
+ *
+ * L'empreinte couvre TOUTE la ligne de `v_auction_sales_app`, lue par `select("*")` : une colonne ajoutée à la vue y
+ * entre sans que rien ne le dise. Vide (`null`), elle ne change rien en `v3`. Avec une valeur sur chaque vente (un
+ * booléen `not null default false`), elle périmerait d'un coup tous les rapports enregistrés et leurs liens
+ * partagés : l'inscrire ici, et mettre ce code en ligne AVANT la migration de la vue.
+ * - `partial_rights` : droit partiel mentionné par l'annonce (migration 20270103200100). `false` ne dit que « aucune
+ *   mention lue » ; `true` est un fait nouveau, qui périme le rapport.
+ */
+const factOnlyWhenTrueColumns: ReadonlySet<string> = new Set(["partial_rights"]);
+
+/**
  * - `v1` laisse de côté `sale_conditions` quand elle est vide ;
  * - `v2` l'inclut toujours, même nulle : un rapport enregistré conditions vides n'est plus « à jour »
  *   une fois les conditions remplies ;
@@ -129,6 +142,7 @@ function canonical(
   if (value && typeof value === "object") {
     const entries = Object.entries(value)
       .filter(([key]) => !ignoredKeys.has(key))
+      .filter(([key, item]) => depth > 0 || item === true || !factOnlyWhenTrueColumns.has(key))
       .filter(([key, item]) => version !== "v1" || key !== "sale_conditions" || item != null)
       .filter(([, item]) => version !== "v3" || item != null)
       .map(([key, item]): [string, unknown, PathPattern[]] => [
