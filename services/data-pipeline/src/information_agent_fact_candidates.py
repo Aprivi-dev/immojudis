@@ -161,16 +161,21 @@ def flag_signature_photo(client: httpx.Client, base_url: str, key: str, asset_id
     response = client.get(url, headers=rest_headers(key), params={"select": "id,metadata", **filters})
     response.raise_for_status()
     for row in response.json():
-        metadata = row["metadata"] if isinstance(row.get("metadata"), dict) else {}
-        previous = metadata.get("review_reasons") if isinstance(metadata.get("review_reasons"), list) else []
-        reasons = list(dict.fromkeys([*previous, "probable_signature_image"]))
         response = client.patch(
             url,
             headers=rest_headers(key, prefer="return=minimal"),
             params={"id": f"eq.{row['id']}", **filters},
-            json={"metadata": {**metadata, "review_reasons": reasons}},
+            json={"metadata": _metadata_with_reasons(row, ("probable_signature_image",))},
         )
         response.raise_for_status()
+
+
+def _metadata_with_reasons(row: dict[str, Any], added: tuple[str, ...]) -> dict[str, Any]:
+    """``metadata`` d'un candidat déjà écrit, ses motifs de relecture gardés et complétés."""
+    metadata = row["metadata"] if isinstance(row.get("metadata"), dict) else {}
+    previous = metadata.get("review_reasons") if isinstance(metadata.get("review_reasons"), list) else []
+    reasons = list(dict.fromkeys([*(str(reason) for reason in previous), *added]))
+    return {**metadata, "review_reasons": reasons} if reasons else metadata
 
 
 def _is_semantic(fact: EvidenceFact) -> bool:
@@ -196,16 +201,12 @@ def _complete_rules_candidate(
     candidate_id = str(existing.get("id") or "")
     if not candidate_id:
         return
-    metadata = existing.get("metadata") if isinstance(existing.get("metadata"), dict) else {}
-    previous = metadata.get("review_reasons") if isinstance(metadata.get("review_reasons"), list) else []
-    reasons = list(dict.fromkeys([*(str(reason) for reason in previous), *fact.review_reasons]))
     updated = {
-        **metadata,
+        **_metadata_with_reasons(existing, fact.review_reasons),
         "semantic_extraction_method": fact.extraction_method,
         "semantic_agreement": not fact.review_reasons,
-        **({"review_reasons": reasons} if reasons else {}),
     }
-    if updated == metadata:
+    if updated == existing.get("metadata"):
         return
     response = client.patch(
         f"{base_url}/rest/v1/information_agent_fact_candidates",
