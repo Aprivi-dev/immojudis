@@ -19,6 +19,7 @@ vi.mock("@/lib/email-alerts", () => ({
 import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
 import {
   recordSaleUnlockAcceptance,
+  retryFailedCommercialConfirmations,
   saleUnlockConsentSchema,
   sendCommercialConfirmation,
 } from "@/lib/commercial-acceptance";
@@ -198,6 +199,55 @@ describe("sendCommercialConfirmation", () => {
 
     const { html } = mocks.sendResendEmail.mock.calls[0]![0].message;
     expect(html).toContain(">Renoncer &lt;ici&gt; &amp; là</a>");
+  });
+});
+
+describe("retryFailedCommercialConfirmations", () => {
+  it("relance les comptes existants, même derrière un lot entier d'acceptations détachées", async () => {
+    vi.clearAllMocks();
+    mocks.resolveConfig.mockReturnValue({
+      configured: true,
+      missing: [],
+      apiKey: "re_test",
+      from: "Immojudis <contact@example.test>",
+      appUrl: "https://immojudis.example",
+    });
+    mocks.getUserById.mockResolvedValue({
+      data: { user: { email: "client@example.test" } },
+      error: null,
+    });
+    mocks.sendResendEmail.mockResolvedValue({ id: "email_1" });
+    mocks.upsert.mockResolvedValue({ error: null });
+    const failed = (index: number, userId: string | null) => ({
+      acceptance_id: `acceptance-${index}`,
+      attempt_count: 1,
+      checkout_session_id: `cs_${index}`,
+      paid_at: "2026-10-13T10:00:00.000Z",
+      commercial_acceptances: { user_id: userId },
+    });
+    // Les plus anciennes d'abord : 25 détachées, puis celle d'un compte existant.
+    const queue = [
+      ...Array.from({ length: 25 }, (_, index) => failed(index, null)),
+      failed(25, "user-1"),
+    ];
+    mocks.from.mockImplementation((name: string) => {
+      if (name !== "commercial_confirmation_deliveries") return table({ data: null });
+      let rows = queue;
+      const query: Record<string, unknown> = { ...table({ data: null }), upsert: mocks.upsert };
+      for (const method of ["select", "eq", "lt", "lte", "order"]) query[method] = () => query;
+      query.not = (column: string, operator: string, value: unknown) => {
+        expect([column, operator, value]).toEqual(["commercial_acceptances.user_id", "is", null]);
+        rows = rows.filter((row) => row.commercial_acceptances.user_id !== null);
+        return query;
+      };
+      query.limit = async (count: number) => ({ data: rows.slice(0, count), error: null });
+      return query;
+    });
+
+    const summary = await retryFailedCommercialConfirmations({ limit: 25 });
+
+    expect(summary).toMatchObject({ candidateCount: 1, sentCount: 1, skippedCount: 0 });
+    expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
   });
 });
 

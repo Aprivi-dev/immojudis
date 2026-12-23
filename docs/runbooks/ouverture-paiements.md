@@ -568,9 +568,11 @@ traiter avec la même règle.
 ### Rapprochement
 
 `/api/cron/billing-reconciliation` signale `sale_unlock_paid_without_purchase` (session payée chez Stripe depuis
-plus de 2 heures, sans achat payé en base : rejouer l'événement depuis Stripe → Webhooks) et
+plus de 2 heures, sans achat payé en base : rejouer l'événement depuis Stripe → Webhooks),
+`sale_unlock_paid_after_account_deletion` (achat payé après la suppression du compte : le rembourser dans Stripe,
+sans rejouer l'événement) et
 `sale_unlock_deducted_then_refunded` (achat déduit d'un premier mois puis remboursé, contesté ou perdu en litige :
-décision humaine, voir ci-dessus). Ce second écart est signalé pendant 8 jours après le remboursement ou le
+décision humaine, voir ci-dessus). Ce dernier écart est signalé pendant 8 jours après le remboursement ou le
 litige, puis il disparaît : traiter dans la semaine. Au paiement d'un premier mois, le webhook journalise aussi
 `unit_deduction_settlement_mismatch` (journaux Vercel, préfixe `[billing]`) quand la base a réglé moins d'achats
 que le bon appliqué (achat remboursé ou contesté entre le checkout et le paiement) : même décision humaine.

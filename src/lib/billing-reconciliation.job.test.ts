@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   rows: vi.fn(),
+  accountRows: vi.fn(),
   subscriptionsList: vi.fn(),
   sessionsList: vi.fn(),
   invoicesList: vi.fn(),
   disputesList: vi.fn(),
   purchasesBySession: vi.fn(),
   deductedRefunded: vi.fn(),
+  paidAfterDeletion: vi.fn(),
   lifecycle: vi.fn(),
   lifecycleColumns: vi.fn(),
   rowsColumns: vi.fn(),
@@ -25,6 +27,19 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         return {
           select: () => ({
             in: async () => mocks.purchasesBySession(),
+            // Achats payés après la suppression du compte : les deux filtres, comme la base.
+            eq: (flag: string, flagValue: unknown) => ({
+              eq: async (column: string, value: unknown) => {
+                const result = await mocks.paidAfterDeletion();
+                return {
+                  ...result,
+                  data: result.data.filter(
+                    (purchase: Record<string, unknown>) =>
+                      purchase[flag] === flagValue && purchase[column] === value,
+                  ),
+                };
+              },
+            }),
             not: () => ({
               in: () => ({
                 // Applique la borne de date comme la base, sur les lignes rendues par le faux.
@@ -53,7 +68,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       return {
         select: (columns: string) => {
           mocks.rowsColumns(columns);
-          return { not: async () => mocks.rows() };
+          return {
+            not: async () => mocks.rows(),
+            in: async (_column: string, ids: string[]) => mocks.accountRows(ids),
+          };
         },
       };
     },
@@ -113,6 +131,8 @@ function row(overrides: Record<string, unknown> = {}) {
 describe("rapprochement Stripe quotidien", () => {
   beforeEach(() => {
     for (const mock of Object.values(mocks)) mock.mockReset();
+    mocks.paidAfterDeletion.mockResolvedValue({ data: [], error: null });
+    mocks.accountRows.mockResolvedValue({ data: [], error: null });
     mocks.rpc.mockResolvedValue({ data: null, error: null });
     mocks.sessionsList.mockResolvedValue({ data: [], has_more: false });
     mocks.invoicesList.mockResolvedValue({ data: [], has_more: false });
@@ -802,6 +822,24 @@ describe("rapprochement Stripe quotidien", () => {
     await expect(runBillingReconciliationJob()).rejects.toThrow("function does not exist");
   });
 
+  it("abonnement impayé : signalé pour un compte supprimé, pas pour un compte dont la ligne n'a pas d'abonnement", async () => {
+    mocks.rows.mockResolvedValue({ data: [], error: null });
+    mocks.subscriptionsList.mockResolvedValue({
+      data: [
+        stripeSubscription({ id: "sub_deleted", status: "unpaid", metadata: { user_id: "gone" } }),
+        stripeSubscription({ id: "sub_live", status: "unpaid", metadata: { user_id: "user-1" } }),
+      ],
+      has_more: false,
+    });
+    mocks.accountRows.mockResolvedValue({ data: [{ user_id: "user-1" }], error: null });
+
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+      discrepancyCount: 1,
+      kinds: { stripe_access_without_row: 1 },
+    });
+    expect(mocks.accountRows).toHaveBeenCalledWith(["gone", "user-1"]);
+  });
+
   describe("achats à l'unité", () => {
     beforeEach(() => {
       mocks.subscriptionsList.mockResolvedValue({ data: [], has_more: false });
@@ -868,6 +906,33 @@ describe("rapprochement Stripe quotidien", () => {
         },
       });
       expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    });
+
+    it("signale un achat payé après la suppression du compte, même hors des sessions lues, jusqu'à son remboursement", async () => {
+      const late = (id: string, state: string) => ({
+        ...reversed(id, 90),
+        user_id: null,
+        state,
+        deducted_checkout_session_id: null,
+        paid_after_detachment: true,
+      });
+      mocks.paidAfterDeletion.mockResolvedValue({
+        data: [late("due", "paid"), late("done", "refunded")],
+        error: null,
+      });
+
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+        alert: "open",
+        discrepancyCount: 1,
+        kinds: { sale_unlock_paid_after_account_deletion: 1 },
+      });
+      expect(mocks.rpc.mock.calls[0]![1]).toMatchObject({
+        p_details: {
+          sample: [
+            { kind: "sale_unlock_paid_after_account_deletion", session: "cs_due", user: null },
+          ],
+        },
+      });
     });
 
     it("signale un achat déduit puis remboursé pendant 8 jours, puis plus", async () => {

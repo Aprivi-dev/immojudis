@@ -227,7 +227,8 @@ export async function handleChargeRefunded(
   }
   const userId = await stripeUserIdFromPaymentObject(charge);
   const paymentIntentId = stripeObjectId(charge.payment_intent);
-  if (!userId || !paymentIntentId) return false;
+  if (!paymentIntentId) return false;
+  if (!userId) return recordDetachedPaymentState(paymentIntentId, "refunded", event);
   // Hors de la dernière facture de l'abonnement en cours, rien n'est enregistré : l'état `refunded`
   // ferait refuser à la base les renouvellements suivants du même compte (`payment_reversed`).
   const subscriptionId = (await subscriptionRowOfUser(userId))?.stripe_subscription_id ?? null;
@@ -264,7 +265,8 @@ export async function handleChargeDispute(
   }
   const userId = await stripeUserIdFromPaymentObject(charge);
   const paymentIntentId = stripeObjectId(charge.payment_intent);
-  if (!userId || !paymentIntentId) return false;
+  if (!paymentIntentId) return false;
+  if (!userId) return recordDetachedPaymentState(paymentIntentId, state, event);
 
   const data = await subscriptionRowOfUser(userId);
   // Litige clos en faveur du compte et abonnement Stripe connu : l'état d'accès vient de
@@ -414,4 +416,33 @@ async function recordStripePaymentState({
     recorded: data?.[0]?.recorded === true,
     effectiveState: data?.[0]?.effective_state ?? null,
   };
+}
+
+/**
+ * Aucun compte pour ce paiement : si sa ligne est une preuve détachée (compte supprimé), son état suit
+ * l'événement, et rien d'autre ne change. Même ordre que `record_stripe_payment_state` : un paiement
+ * remboursé le reste, un événement plus ancien que le dernier appliqué est ignoré, un remboursement
+ * s'applique toujours. Faux quand aucune ligne n'est mise à jour.
+ */
+async function recordDetachedPaymentState(
+  paymentIntentId: string,
+  state: StripePaymentLifecycleState,
+  event: Stripe.Event,
+): Promise<boolean> {
+  const update = supabaseAdmin
+    .from("stripe_payment_lifecycle")
+    .update({
+      state,
+      last_event_id: event.id,
+      last_event_type: event.type,
+      last_event_created: event.created,
+    })
+    .eq("payment_intent_id", paymentIntentId)
+    .is("user_id", null)
+    .neq("state", "refunded");
+  const { data, error } = await (
+    state === "refunded" ? update : update.lt("last_event_created", event.created)
+  ).select("payment_intent_id");
+  if (error) throw new Error(error.message || "Detached Stripe payment update failed.");
+  return data.length > 0;
 }

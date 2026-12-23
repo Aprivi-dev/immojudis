@@ -6,27 +6,33 @@ import { normalizeEmail } from "@/lib/account";
 import { PublicApiError } from "@/lib/api-errors";
 import { escapeLikePattern } from "@/lib/information-agent-professional-rights";
 import { privacyRequestSubjectKind } from "@/lib/privacy-request-types";
-import { ERASURE_TABLES } from "@/lib/privacy-requests";
+import {
+  CASCADED_ACCOUNT_TABLES,
+  ERASURE_TABLES,
+  RETAINED_PROOF_TABLES,
+} from "@/lib/privacy-requests";
 
 /**
  * Copie des données d'un titulaire de compte (demande d'accès ou de portabilité), remise par
  * l'administrateur à l'adresse du demandeur.
  *
- * Elle parcourt la MÊME liste que l'effacement (`ERASURE_TABLES`, seule source : une table ajoutée à
- * l'effacement entre dans l'export, `privacy-account-export.test.ts` le vérifie), plus le compte
- * lui-même, ses demandes de droits et ce que l'effacement retrouve par l'adresse (journal des emails,
- * invitations reçues sans compte).
+ * Elle parcourt les MÊMES listes que l'effacement (`EXPORTED_TABLES`, `privacy-account-export.test.ts` le
+ * vérifie), plus le compte lui-même, ses demandes de droits et ce que l'effacement retrouve par l'adresse
+ * (journal des emails, invitations reçues sans compte).
  *
  * Règle des colonnes (art. 15.4 RGPD : la copie ne porte pas atteinte aux droits des tiers) :
  * - `EXCLUDED_KEY`, partout (colonnes et clés des JSON, à toute profondeur) : secrets, jetons, empreintes,
  *   clés d'idempotence, identifiants bruts de Stripe, de Resend et des autres fournisseurs, acteurs
  *   d'administration ;
- * - `ACCOUNT_EXPORT_RULES`, par table (déclaration obligatoire pour chaque table de `ERASURE_TABLES`,
+ * - `ACCOUNT_EXPORT_RULES`, par table (déclaration obligatoire pour chaque table de ces listes,
  *   vérifiée par `privacy-account-export.test.ts`) : notes et colonnes internes retirées, personnes
  *   masquées (identifiant ou adresse qui ne désigne pas le titulaire), contenu écrit par un tiers masqué ;
  * - `PERSON_JSON_KEY`, dans les JSON : adresse, nom ou identité d'une personne, masqués sauf s'ils
  *   désignent le titulaire.
  */
+
+/** Tables du compte : effacées une à une, parties en cascade avec lui, ou preuves d'achat gardées. */
+const EXPORTED_TABLES = [...ERASURE_TABLES, ...CASCADED_ACCOUNT_TABLES, ...RETAINED_PROOF_TABLES];
 
 const PAGE_SIZE = 1000;
 /** Au-delà, la table est marquée `truncated` : l'administrateur complète à la main. */
@@ -59,7 +65,7 @@ function notSentForAccount(row: Row): boolean {
 }
 
 /**
- * Règle d'export de chaque table de `ERASURE_TABLES`. `{}` déclare une table sans colonne de tiers ni
+ * Règle d'export de chaque table exportée. `{}` déclare une table sans colonne de tiers ni
  * colonne interne au-delà de `EXCLUDED_KEY`. Les choix marqués « à trancher » sont masqués par défaut.
  */
 export const ACCOUNT_EXPORT_RULES: Readonly<Record<string, ExportRule>> = {
@@ -136,7 +142,7 @@ export type AccountDataExport = {
     emailConfirmedAt: string | null;
     lastSignInAt: string | null;
   };
-  /** Une entrée par élément de `ERASURE_TABLES`, clé `table.colonne`. */
+  /** Une entrée par élément de `EXPORTED_TABLES`, clé `table.colonne`. */
   tables: Record<string, TableExport>;
   /** Retrouvé par l'adresse du compte, comme à l'effacement. */
   byAddress: {
@@ -242,7 +248,7 @@ export async function collectAccountData(userId: string): Promise<AccountDataExp
   const client = supabaseAdmin as unknown as SelectBuilder;
 
   const tables: Record<string, TableExport> = {};
-  for (const [table, column] of ERASURE_TABLES) {
+  for (const [table, column] of EXPORTED_TABLES) {
     tables[`${table}.${column}`] = await readAll(table, account, (from, to) =>
       client.from(table).select("*").eq(column, userId).range(from, to),
     );

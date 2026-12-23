@@ -57,6 +57,7 @@ import {
   retrieveStripeSubscriptionIfExists,
   stripeObjectId,
   stripeSecretKey,
+  stripeSubscriptionTerminated,
   userIdOfStripeCustomer,
 } from "@/lib/billing-stripe";
 import {
@@ -1029,6 +1030,8 @@ export function isRecognisedAnalysisPrice(
 
 /** `apply_stripe_subscription_state` refusal for an old subscription id that no longer matters. */
 const SUPERSEDED_SUBSCRIPTION_REASON = "superseded_subscription";
+/** `apply_stripe_subscription_state` refusal when the account no longer exists: nothing is stored. */
+const ACCOUNT_DELETED_REASON = "account_deleted";
 
 /**
  * Store the state Stripe holds now, not the one in the (possibly late or
@@ -1138,6 +1141,11 @@ async function syncStripeSubscription(
       subscription: current.id,
       reason: result.reason,
     });
+  }
+  // Deleted account: nobody to write to. A terminated subscription is settled. A live one is not
+  // reported as handled; the daily reconciliation lists it (`stripe_access_without_row`).
+  if (result?.reason === ACCOUNT_DELETED_REASON) {
+    return stripeSubscriptionTerminated(current.status);
   }
   // The confirmation does not depend on the event being the newest one applied (a stale event
   // may be the only one carrying the cancellation), but never concerns a replaced subscription.

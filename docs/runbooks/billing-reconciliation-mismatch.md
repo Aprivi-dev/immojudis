@@ -369,6 +369,9 @@ vérifier lors de la recette.
 4. **Aucune ligne** : l'événement du paiement a échoué ou n'est jamais arrivé. Chercher l'événement
    `checkout.session.completed` dans Stripe : s'il est en échec, le renvoyer une fois ; s'il est déjà traité ou
    ignoré, le renvoi ne fera rien : au développeur.
+5. **Compte supprimé** (le `user_id` des métadonnées de l'abonnement n'existe plus) : résilier l'abonnement dans
+   Stripe et rembourser ce qui a été prélevé depuis la suppression. Un abonnement impayé (`unpaid`) ou en pause
+   (`paused`) n'est signalé que dans ce cas.
 
 ### `unknown_price` : Price non reconnu
 
@@ -439,6 +442,16 @@ Dans la journée : le client a payé 19 € sans obtenir le déblocage. La sessi
 1. Chercher dans Stripe l'événement `checkout.session.completed` de la session (`cs_…`).
 2. S'il est en échec : le renvoyer une fois.
 3. S'il est déjà traité ou ignoré : le renvoi ne fera rien ; au développeur.
+
+### `sale_unlock_paid_after_account_deletion` : achat payé après la suppression du compte
+
+Dans la journée : la personne a payé 19 € et rien n'a été débloqué, son compte n'existant plus. Ne pas renvoyer
+l'événement : le paiement est déjà enregistré.
+
+1. Ouvrir dans Stripe la session (`cs_…`), puis son paiement.
+2. Rembourser le paiement en entier depuis Stripe.
+3. L'événement `charge.refunded` passe l'achat à `refunded` : l'écart disparaît au contrôle suivant. Il reste
+   signalé tant que l'achat est payé.
 
 ### `sale_unlock_deducted_then_refunded` : achat déduit d'un premier mois, puis remboursé ou contesté
 

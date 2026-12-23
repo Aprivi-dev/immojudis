@@ -651,7 +651,11 @@ export async function retryFailedCommercialConfirmations({
   const retryBefore = new Date(now.getTime() - 15 * 60_000).toISOString();
   const { data: candidates, error } = await supabaseAdmin
     .from("commercial_confirmation_deliveries")
-    .select("acceptance_id,attempt_count,checkout_session_id,paid_at")
+    // Compte supprimé : plus de destinataire. Filtré dès la lecture : le lot ne compte que des comptes existants.
+    .select(
+      "acceptance_id,attempt_count,checkout_session_id,paid_at,commercial_acceptances!inner(user_id)",
+    )
+    .not("commercial_acceptances.user_id", "is", null)
     .eq("status", "failed")
     .lt("attempt_count", 8)
     .lte("updated_at", retryBefore)
@@ -663,13 +667,8 @@ export async function retryFailedCommercialConfirmations({
   let failedCount = 0;
   let skippedCount = 0;
   for (const candidate of candidates ?? []) {
-    const { data: acceptance, error: acceptanceError } = await supabaseAdmin
-      .from("commercial_acceptances")
-      .select("user_id")
-      .eq("id", candidate.acceptance_id)
-      .maybeSingle();
-    if (acceptanceError) throw acceptanceError;
-    if (!acceptance?.user_id) {
+    const userId = candidate.commercial_acceptances.user_id;
+    if (!userId) {
       skippedCount += 1;
       continue;
     }
@@ -677,7 +676,7 @@ export async function retryFailedCommercialConfirmations({
     const outcome = await sendCommercialConfirmation({
       acceptanceId: candidate.acceptance_id,
       checkoutSessionId: candidate.checkout_session_id,
-      userId: acceptance.user_id,
+      userId,
       paidAt: candidate.paid_at,
     });
     if (outcome === "sent") sentCount += 1;

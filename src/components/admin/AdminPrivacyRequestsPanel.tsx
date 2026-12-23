@@ -391,8 +391,9 @@ function PrivacyRequestEditor({
         <div className="mt-4 rounded-lg border border-border p-3">
           <p className="text-xs text-muted-foreground">
             Titulaire d'un compte : l'export reprend les données effacées avec le compte (même
-            liste), le compte et ses demandes, sans secret ni identifiant technique. Le fichier est
-            à envoyer à l'adresse du demandeur, pas ailleurs.
+            liste), les achats et paiements que l'effacement garde, le compte et ses demandes, sans
+            secret ni identifiant technique. Le fichier est à envoyer à l'adresse du demandeur, pas
+            ailleurs.
           </p>
           <button
             type="button"
@@ -619,7 +620,7 @@ function ErasureSection({
         {professional
           ? "Exécuter l'effacement supprime définitivement les messages, dossiers et pièces de l'agent d'information liés à cette adresse, qui reste sur la liste des contacts à ne plus solliciter. Traitez d'abord les « Retraits à faire » de cette adresse : après l'effacement, les valeurs affichées ne peuvent plus être listées."
           : request.userId
-            ? "Exécuter l'effacement supprime définitivement les clients Stripe, les données applicatives et le compte."
+            ? "Exécuter l'effacement supprime définitivement les clients Stripe, les données applicatives et le compte. Les preuves d'achat (acceptation des conditions, achats, paiements) sont gardées jusqu'à 10 ans, détachées du compte."
             : "Le compte n'existe plus : l'exécution termine ce qui ne dépend pas de lui (clients Stripe, journal des emails et invitations à cette adresse) et clôt la demande."}{" "}
         Identité vérifiée requise ; action irréversible. Le demandeur reçoit un email de clôture.
       </p>

@@ -5,7 +5,12 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/billing", () => ({ getStripe: () => ({}) }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
 
-import { ERASURE_BLOCKING_REFERENCES, ERASURE_TABLES } from "./privacy-requests";
+import {
+  CASCADED_ACCOUNT_TABLES,
+  ERASURE_BLOCKING_REFERENCES,
+  ERASURE_TABLES,
+  RETAINED_PROOF_TABLES,
+} from "./privacy-requests";
 
 /**
  * Compare `ERASURE_TABLES` aux tables du schéma public qui ont une clé étrangère vers `auth.users`,
@@ -19,10 +24,13 @@ const MIGRATIONS_DIR = join(process.cwd(), "supabase", "migrations");
 const CASCADE_ONLY: Readonly<Record<string, string>> = {
   api_rate_limit_buckets:
     "compteurs de limitation de débit (clé de bucket, horodatage) : aucun contenu du compte, expirés en continu",
+  ...Object.fromEntries(
+    CASCADED_ACCOUNT_TABLES.map(([table]) => [
+      table,
+      "déblocage : part avec le compte, jamais avant (commentaire de CASCADED_ACCOUNT_TABLES)",
+    ]),
+  ),
 };
-
-/** Tables conservées ou détachées (`on delete set null`) : preuve de traitement, obligations légales. */
-const RETAINED_TABLES = ["data_subject_requests", "commercial_acceptances", "valuation_estimates"];
 
 /**
  * Colonnes `on delete set null` vers les comptes qui ne sont PAS effacées explicitement : la ligne reste,
@@ -48,6 +56,12 @@ const ADMIN_ACTOR_COLUMNS = [
 const RETAINED_SET_NULL: Readonly<Record<string, string>> = {
   "data_subject_requests.user_id": "preuve du traitement de la demande (5 ans après clôture)",
   "commercial_acceptances.user_id": "preuve contractuelle (10 ans), détachée du compte",
+  ...Object.fromEntries(
+    RETAINED_PROOF_TABLES.map(([table, column]) => [
+      `${table}.${column}`,
+      "preuve d'achat (10 ans après le paiement), détachée du compte",
+    ]),
+  ),
   "valuation_estimates.user_id":
     "trace détachée du compte, déjà retenue avant ce contrôle (commentaire de ERASURE_TABLES)",
   "auction_fact_claims.created_by":
@@ -207,15 +221,6 @@ describe("ERASURE_TABLES face au schéma", () => {
     expect(ERASURE_TABLES).toContainEqual(["user_followed_sale_snapshots", "user_id"]);
   });
 
-  it("n'efface pas les traces que la loi oblige à garder", () => {
-    for (const table of RETAINED_TABLES) {
-      expect(erased.has(table)).toBe(false);
-      expect(
-        schema.foreignKeys.some((key) => key.table === table && key.onDelete === "set null"),
-      ).toBe(true);
-    }
-  });
-
   it("efface ou justifie chaque colonne `on delete set null` vers les comptes (M5)", () => {
     const listed = new Set(ERASURE_TABLES.map(([table, column]) => `${table}.${column}`));
     const unjustified = schema.foreignKeys
@@ -237,6 +242,23 @@ describe("ERASURE_TABLES face au schéma", () => {
       expect(setNull.has(key), key).toBe(true);
       expect(listed.has(key), key).toBe(false);
     }
+  });
+
+  it("chaque preuve gardée est purgée à terme par `purge_expired_billing_proofs`", () => {
+    const start = "create or replace function public.purge_expired_billing_proofs(";
+    const purge = readdirSync(MIGRATIONS_DIR)
+      .filter((name) => name.endsWith(".sql"))
+      .sort()
+      .map((name) => stripComments(readFileSync(join(MIGRATIONS_DIR, name), "utf8")))
+      .filter((sql) => sql.includes(start))
+      .at(-1)!
+      .split(start)[1]!
+      .split("$function$;")[0]!;
+    // Terme de la preuve : le seuil des 10 ans. Les achats jamais payés ont leur propre suppression.
+    const purged = [...purge.matchAll(/delete from public\.(\w+) where \w+ <= v_threshold;/g)].map(
+      (match) => match[1],
+    );
+    expect(purged.sort()).toEqual(RETAINED_PROOF_TABLES.map(([table]) => table).sort());
   });
 
   it("contrôle avant l'effacement chaque clé `restrict` ou `no action` vers les comptes (F2)", () => {

@@ -440,6 +440,27 @@ describe("operational cron errors", () => {
     );
   });
 
+  it("purges the expired billing proofs through their dedicated function, and fails when it fails", async () => {
+    const billingProofs = {
+      sale_unlock_purchases: 1,
+      sale_unlock_purchases_never_paid: 2,
+      stripe_payment_lifecycle: 3,
+      stripe_checkout_access_grants: 4,
+    };
+    retentionRpc({}, { purge_expired_billing_proofs: { data: billingProofs, error: null } });
+    await expect(runDataRetention(new Date("2026-12-20T04:15:00.000Z"))).resolves.toMatchObject({
+      deleted: billingProofs,
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("purge_expired_billing_proofs", {
+      p_now: "2026-12-20T04:15:00.000Z",
+    });
+
+    retentionRpc({}, { purge_expired_billing_proofs: missingFunction });
+    await expect(runDataRetention()).rejects.toThrow(
+      "Data retention: purge failed: purge_expired_billing_proofs (PGRST202).",
+    );
+  });
+
   it("runs every dedicated purge after one fails, and names all the failures with their code", async () => {
     retentionRpc(
       { purge_errors: { purge_sale_unlocks: "57014" } },
@@ -467,6 +488,7 @@ describe("operational cron errors", () => {
       "purge_dossier_ai_call_outcomes",
       "purge_dossier_ai_request_outcomes",
       "purge_followed_sale_dossiers",
+      "purge_expired_billing_proofs",
     ]);
   });
 

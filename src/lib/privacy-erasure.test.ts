@@ -224,12 +224,20 @@ describe("erasure execution (P4-10)", () => {
       "sale_workspaces",
       "user_subscriptions",
       "offer_opening_notifications",
-      "user_sale_unlocks",
       "launch_offer_end_notices",
       "launch_offer_end_notice_optouts",
       "email_send_log",
     ]) {
       expect(tables).toContain(table);
+    }
+    // Preuves d'achat : gardées, détachées par leur clé à la suppression du compte.
+    for (const table of [
+      "sale_unlock_purchases",
+      "stripe_payment_lifecycle",
+      "stripe_checkout_access_grants",
+      "commercial_acceptances",
+    ]) {
+      expect(tables).not.toContain(table);
     }
     // Chaque suppression vise le compte, sauf celles par adresse (minuscules) : journal des emails et
     // invitations reçues sans compte (M5).
@@ -313,6 +321,17 @@ describe("erasure execution (P4-10)", () => {
 
     expect(state.deletes).toEqual([]);
     expect(state.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("les déblocages partent avec le compte, jamais avant ; une reprise termine l'effacement", async () => {
+    state.deleteUser.mockRejectedValueOnce(new Error("auth down"));
+
+    await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow("auth down");
+    expect(state.deletes.map((entry) => entry.table)).not.toContain("user_sale_unlocks");
+
+    const report = await executePrivacyErasure({ auth: admin, input });
+    expect(state.deletes.map((entry) => entry.table)).not.toContain("user_sale_unlocks");
+    expect(report.request.status).toBe("completed");
   });
 
   it("tolerates a Stripe customer that no longer exists", async () => {

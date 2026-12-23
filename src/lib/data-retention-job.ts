@@ -48,6 +48,9 @@ export async function runDataRetention(now = new Date()): Promise<Record<string,
   const dossierAiRequestPurge = await purge("purge_dossier_ai_request_outcomes", { p_now });
   // « Mon dossier » des ventes suivies, 6 mois après l'audience (migration 20261215100000).
   const dossierPurge = await purge("purge_followed_sale_dossiers", { p_now });
+  // Preuves d'achat, 10 ans après le paiement, et achats jamais payés d'un compte supprimé
+  // (migration 20270103100000).
+  const billingProofPurge = await purge("purge_expired_billing_proofs", { p_now });
 
   if (failed.length) {
     const message = `Data retention: purge failed: ${failed.join(", ")}.`;
@@ -63,6 +66,7 @@ export async function runDataRetention(now = new Date()): Promise<Record<string,
       dossier_ai_request_outcomes: dossierAiRequestPurge ?? 0,
       ...report(autopilotPurge),
       ...report(dossierPurge),
+      ...report(billingProofPurge),
     },
   };
 }

@@ -78,7 +78,9 @@ import {
   exportRow,
   THIRD_PARTY_MASK,
 } from "./privacy-account-export";
-import { ERASURE_TABLES } from "./privacy-requests";
+import { CASCADED_ACCOUNT_TABLES, ERASURE_TABLES, RETAINED_PROOF_TABLES } from "./privacy-requests";
+
+const EXPORTED_TABLES = [...ERASURE_TABLES, ...CASCADED_ACCOUNT_TABLES, ...RETAINED_PROOF_TABLES];
 
 const admin = { userId: "admin", isAdmin: true } as unknown as SupabaseAuthContext;
 
@@ -97,18 +99,18 @@ beforeEach(() => {
 });
 
 describe("collectAccountData (M3)", () => {
-  it("couvre chaque table de ERASURE_TABLES, la même liste que l'effacement", async () => {
+  it("couvre chaque table effacée avec le compte et chaque preuve d'achat gardée", async () => {
     const result = await collectAccountData(USER_ID);
-    for (const [table, column] of ERASURE_TABLES) {
+    for (const [table, column] of EXPORTED_TABLES) {
       expect(result.tables, `${table}.${column}`).toHaveProperty([`${table}.${column}`]);
       expect(state.reads).toContainEqual({ table, column, value: USER_ID });
     }
-    expect(Object.keys(result.tables)).toHaveLength(ERASURE_TABLES.length);
+    expect(Object.keys(result.tables)).toHaveLength(EXPORTED_TABLES.length);
   });
 
   it("lit chaque table en entier sans nommer de colonne : la suppression d'une colonne ne la casse pas", async () => {
     await collectAccountData(USER_ID);
-    const copied = new Set(ERASURE_TABLES.map(([table]) => table));
+    const copied = new Set(EXPORTED_TABLES.map(([table]) => table));
     const reads = state.selects.filter(({ table }) => copied.has(table));
 
     // Les rapports enregistrés ont perdu `title` (20261225100000) : la copie n'en dépend pas.
@@ -151,8 +153,8 @@ describe("export : données de tiers et champs internes (art. 15.4 RGPD)", () =>
   const account = { id: USER_ID, email: "client@example.test" };
   const rule = (table: string) => ACCOUNT_EXPORT_RULES[table]!;
 
-  it("chaque table de ERASURE_TABLES a une règle d'export déclarée, et seulement elles", () => {
-    const tables = new Set(ERASURE_TABLES.map(([table]) => table));
+  it("chaque table exportée a une règle d'export déclarée, et seulement elles", () => {
+    const tables = new Set(EXPORTED_TABLES.map(([table]) => table));
     for (const table of tables) {
       expect(ACCOUNT_EXPORT_RULES, `règle d'export manquante : ${table}`).toHaveProperty([table]);
     }
