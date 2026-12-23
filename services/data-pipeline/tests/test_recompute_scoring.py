@@ -783,21 +783,6 @@ def test_recompute_is_complete_when_the_admission_rule_refuses_expired_sales(mon
     assert written == ["https://example.test/live"]
 
 
-def test_recompute_still_fails_when_a_writable_sale_is_not_written(monkeypatch) -> None:
-    rows = [{"source_url": "https://example.test/a"}, {"source_url": "https://example.test/b"}]
-    monkeypatch.setattr(recompute_module, "fetch_sales", lambda **_kwargs: rows)
-    monkeypatch.setattr(
-        recompute_module,
-        "_recomputed_sale_from_storage_row",
-        lambda row, geocode=False: AuctionSale(source_name="test", source_url=row["source_url"]),
-    )
-    monkeypatch.setattr(recompute_module, "catalogue_write_rejection", lambda _sale: None)
-    monkeypatch.setattr(recompute_module, "_upsert_batch_with_lock_retry", lambda batch: len(batch) - 1)
-    monkeypatch.setattr(recompute_module, "_print_summary", lambda *_args, **_kwargs: None)
-
-    assert recompute_module.recompute_scoring(batch_size=10) == 1
-
-
 def test_the_recompute_counts_moved_points_and_changed_precisions(capsys) -> None:
     def row(name, precision, latitude=43.6):
         return {

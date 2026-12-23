@@ -118,16 +118,14 @@ def restore_accepted_geocode(sale: AuctionSale) -> bool:
     has_point = sale.latitude is not None and sale.longitude is not None
     if has_point and not _ban_evidence_prevails_over_point(sale, evidence):
         return False
-    if GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or "")) != "municipality" and sale.raw_payload.get(
-        "invalid_address_evidence"
-    ):
+    precision = GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or ""))
+    if precision != "municipality" and sale.raw_payload.get("invalid_address_evidence"):
         # Les coordonnées d'une adresse écartée (prix, bloc de cabinet) ont été retirées exprès.
         return False
     if _municipality_result_has_richer_query(sale, evidence):
         # Un centre de commune trouvé avec une requête sans la rue ne vaut plus : le géocodage est à refaire.
         return False
     sale.latitude, sale.longitude = point
-    precision = GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or ""))
     if precision:
         sale.raw_payload["geo_precision"] = precision
     return True
@@ -397,14 +395,7 @@ def _restore_precision_from_evidence(sale: AuctionSale) -> None:
     if evidence.get("provider") not in {"ban_geoplateforme", MUNICIPALITY_PROVIDER}:
         return
     precision = GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or ""))
-    try:
-        same_point = (
-            abs(float(sale.latitude) - float(evidence["latitude"])) <= 0.000001
-            and abs(float(sale.longitude) - float(evidence["longitude"])) <= 0.000001
-        )
-    except (KeyError, TypeError, ValueError):
-        return
-    if precision and same_point:
+    if precision and _is_evidence_point(sale, evidence):
         payload["geo_precision"] = precision
 
 
@@ -546,15 +537,18 @@ def coordinates_are_verified(sale: AuctionSale) -> bool:
         return False
     if evidence.get("provider") not in {"ban_geoplateforme", CADASTRE_PROVIDER} or evidence.get("accepted") is not True:
         return False
+    return _is_evidence_point(sale, evidence)
+
+
+def _is_evidence_point(sale: AuctionSale, evidence: dict) -> bool:
+    """Le point de la vente (présent) est celui de la preuve ; faux si la preuve n'a pas de point lisible."""
     try:
-        evidence_latitude = float(evidence["latitude"])
-        evidence_longitude = float(evidence["longitude"])
+        return (
+            abs(float(sale.latitude) - float(evidence["latitude"])) <= 0.000001
+            and abs(float(sale.longitude) - float(evidence["longitude"])) <= 0.000001
+        )
     except (KeyError, TypeError, ValueError):
         return False
-    return (
-        abs(float(sale.latitude) - evidence_latitude) <= 0.000001
-        and abs(float(sale.longitude) - evidence_longitude) <= 0.000001
-    )
 
 
 def geocode_address(
