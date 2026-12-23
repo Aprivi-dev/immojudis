@@ -60,7 +60,7 @@ reste silencieuse.
 | Pépites des ventes (filet quotidien)                                                                                | Vercel Cron        | 05:42, sans effet si `pg_cron` a réussi dans les 2 h                         | `/api/cron/sale-pepites`                | oui (même tâche, même seuil)                                                                 | 3 h                           |
 | Rapprochement Stripe / droits (lecture seule)                                                                       | Vercel Cron        | 05:20, rattrapage 07:20, sans effet si Stripe n'est pas configuré            | `/api/cron/billing-reconciliation`      | oui, et une seule alerte `billing.reconciliation.mismatch`, renotifiée à chaque nouvel écart | 27 h                          |
 | Contrôle du registre des pièces (alertes `fact_registry.*` ; relance planifiée de la projection, fermée par défaut) | Vercel Cron        | 05:28, sans effet tant que la migration `20261117100500` n'est pas appliquée | `/api/cron/fact-registry-check`         | oui                                                                                          | 27 h                          |
-| Résumé quotidien des réponses à relire                                                                              | Vercel Cron        | 07:05, sans rattrapage                                                       | `/api/cron/replies-review-digest`       | oui (un passage sans effet, mode `off`, compte comme un succès)                              | 27 h                          |
+| Résumé quotidien des réponses à relire                                                                              | Vercel Cron        | 07:05, rattrapage 09:05                                                      | `/api/cron/replies-review-digest`       | oui (un passage sans effet, mode `off`, compte comme un succès)                              | 27 h                          |
 | Santé opérationnelle                                                                                                | Supabase `pg_cron` | tick toutes les 15 min, passage toutes les 30 min                            | `/api/cron/operational-health`          | oui                                                                                          | 65 min                        |
 | Purge des ventes                                                                                                    | Supabase `pg_cron` | tick toutes les 5 min, passage toutes les 15 min                             | `/api/cron/sale-retention`              | oui                                                                                          | 35 min                        |
 | Pré-calcul des valorisations                                                                                        | Supabase `pg_cron` | tick toutes les 5 min, passage si dossier dû, sinon 1 h                      | `/api/cron/precompute-valuations`       | non (déclenchement géré par la file de valorisation)                                         | —                             |
@@ -412,7 +412,7 @@ politique de confidentialité et du registre des traitements.
   puis `needsReview`) que l'email de fin d'essai. Journal purgé à 24 mois par la tâche `data-retention`.
 
 - **Résumé quotidien « N réponses à relire »** (`REPLIES_REVIEW_DIGEST_MODE`, `/api/cron/replies-review-digest`,
-  07:05, sans rattrapage) : un email d'exploitation aux adresses de `OPERATIONS_ALERT_EMAIL_TO` (trois au plus,
+  07:05, rattrapage 09:05 sans effet si le passage du jour a réussi) : un email d'exploitation aux adresses de `OPERATIONS_ALERT_EMAIL_TO` (trois au plus,
   même canal Resend que les incidents) qui compte les réponses de l'agent en relecture (traitement à l'état
   `review`, non marquées comme traitées, et encore à décider : `information_agent_replies_waiting_review`) et les messages non rattachés à traiter (reçus à l'adresse de réponse
   sans dossier ouvert, table `information_agent_unrouted_messages`). Il liste au plus dix expéditeurs et objets
@@ -431,8 +431,8 @@ même quand l'envoi est fermé. Les deux tâches sont dans la liste attendue de 
 interrupteurs sont à `off`, la supervision ne surveille que le déclenchement). Ordre de mise en production et
 alerte transitoire à l'ouverture : « Ajouter une tâche supervisée » plus bas.
 
-Les quatre tâches Vercel quotidiennes, le rapprochement Stripe, l'email de fin d'essai et l'email de prise en main ont
-un second passage deux heures plus tard : il ne fait rien si la tâche a déjà réussi dans les 20 dernières heures (`catchUpSchedule` de `runMonitoredCron`).
+Les quatre tâches Vercel quotidiennes, le rapprochement Stripe, l'email de fin d'essai, l'email de prise en main et le
+résumé des réponses à relire ont un second passage deux heures plus tard : il ne fait rien si la tâche a déjà réussi dans les 20 dernières heures (`catchUpSchedule` de `runMonitoredCron`).
 Chaque passage réessaie 3 fois (5 s, 20 s, 60 s) sur une erreur réseau ou 5xx.
 
 ## Contrôle quotidien du registre des pièces (lot R2a, 11/11/2026)

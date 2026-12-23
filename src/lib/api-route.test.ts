@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AuthRequiredError, ForbiddenError, NotFoundError } from "@/lib/api-errors";
+import { AuthRequiredError, ForbiddenError, NotFoundError, PublicApiError } from "@/lib/api-errors";
 import { apiRoute } from "./api-route";
 
 const report = vi.hoisted(() => vi.fn());
@@ -10,13 +10,14 @@ vi.mock("@/lib/error-reporting", async (importOriginal) => ({
 
 const request = (headers: HeadersInit = {}) =>
   new Request("https://example.test/api/x", { headers });
-const failing = (error: unknown) =>
-  apiRoute({ scope: "api.test", fallbackMessage: "Diagnostic indisponible" }, async () => {
+const failing = (error: unknown, scope = "api.test") =>
+  apiRoute({ scope, fallbackMessage: "Diagnostic indisponible" }, async () => {
     throw error;
   });
 
 describe("apiRoute", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     report.mockReset();
   });
@@ -146,8 +147,42 @@ describe("apiRoute", () => {
 
   it("garde la réponse quand le signalement échoue", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    report.mockResolvedValue(null);
-    expect((await failing(new Error("boom"))(request())).status).toBe(500);
+    const { reportError } =
+      await vi.importActual<typeof import("@/lib/error-reporting")>("@/lib/error-reporting");
+    const fetchImpl = vi.fn().mockRejectedValue(new Error("collecteur injoignable"));
+    report.mockImplementation((error, context) =>
+      reportError(error, context, { dsn: "https://cle@collecteur.test/1", fetchImpl }),
+    );
+    expect((await failing(new Error("boom"), "api.report-down")(request())).status).toBe(500);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await expect(report.mock.results[0]?.value).resolves.toBeNull();
+  });
+
+  it("signale une panne une fois par minute, par route et par code", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const outage = (code: string, scope = "api.outage") =>
+      failing(Object.assign(new Error("panne"), { code }), scope)(request());
+
+    for (let call = 0; call < 60; call += 1) await outage("57014");
+    expect(report).toHaveBeenCalledTimes(1);
+    await outage("08006");
+    await outage("57014", "api.outage-other");
+    expect(report).toHaveBeenCalledTimes(3);
+
+    vi.advanceTimersByTime(60_000);
+    await outage("57014");
+    expect(report).toHaveBeenCalledTimes(4);
+  });
+
+  it("ne signale pas un 503 voulu, mais signale celui qui cache une panne", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const closed = await failing(new PublicApiError("Fermé.", 503), "api.closed")(request());
+    expect(closed.status).toBe(503);
+    expect(report).not.toHaveBeenCalled();
+
+    const cause = new TypeError("fetch failed");
+    await failing(new PublicApiError("Indisponible.", 503, { cause }), "api.closed")(request());
     expect(report).toHaveBeenCalledTimes(1);
   });
 });

@@ -131,6 +131,10 @@ function withoutCitedReferences(
     );
 }
 
+function notFoundAnswer(partial: boolean): DossierAnswer {
+  return { status: "not_found", answer: DOSSIER_NOT_FOUND_ANSWER, citations: [], partial };
+}
+
 /**
  * Réponse rendue au compte à partir de celle du modèle. Les textes sont lus sous leur forme affichée
  * (`displayedModelText` : entités HTML décodées une fois, caractères invisibles retirés, NFKC). Une
@@ -173,12 +177,7 @@ export function groundDossierAnswer(
       document: { label: document.label, url: document.url, documentType: document.documentType },
     });
   }
-  const notFound: DossierAnswer = {
-    status: "not_found",
-    answer: DOSSIER_NOT_FOUND_ANSWER,
-    citations: [],
-    partial,
-  };
+  const notFound = notFoundAnswer(partial);
   const quotes = citations.map((citation) => citation.quote);
   if ([answer, ...quotes].some((text) => unsafeModelText(text) !== null)) return notFound;
   if (!raw.found || !answer) {
@@ -190,7 +189,10 @@ export function groundDossierAnswer(
   return { status: citations.length ? "answered" : "unverified", answer, citations, partial };
 }
 
-/** Réponse à `question` d'après `documents` (déjà filtrés) ; les citations sont vérifiées page par page. */
+/**
+ * Réponse à `question` d'après `documents` (déjà filtrés) ; les citations sont vérifiées page par page. Une
+ * réponse dont le filtre des données personnelles ne laisse rien est rendue comme introuvable.
+ */
 export async function answerDossierQuestion(
   documents: readonly DossierDocument[],
   question: string,
@@ -204,5 +206,6 @@ export async function answerDossierQuestion(
     schema: answerSchema,
   });
   const grounded = groundDossierAnswer(raw, selection.documents, selection.partial);
-  return { ...grounded, answer: redactPersonalText(grounded.answer) };
+  const answer = redactPersonalText(grounded.answer);
+  return answer.trim() ? { ...grounded, answer } : notFoundAnswer(selection.partial);
 }

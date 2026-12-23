@@ -4,6 +4,7 @@ import { z } from "zod";
 import { adjudicationEnrichmentSchema } from "@/lib/adjudication-distributions";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { serverEnv } from "@/lib/env";
+import { escapeLikePattern } from "@/lib/like-pattern";
 import {
   ADJUDICATION_PRICE_STATISTICS_WARNING,
   adjudicationPriceStatisticsDirectoryResponseSchema,
@@ -233,7 +234,7 @@ async function fetchTribunalRow(buildId: string, courtCode: string) {
     .select(STORED_COLUMNS)
     .eq("build_id", buildId)
     .eq("scope_type", "tribunal")
-    .ilike("court_code", escapeIlikeLiteral(courtCode.trim()))
+    .ilike("court_code", escapeLikePattern(courtCode.trim()))
     .limit(1)
     .maybeSingle();
   if (result.error) {
@@ -318,8 +319,4 @@ function parseStoredRow(
   } catch {
     throw unavailable(`The reviewed ${scope} statistics row failed publication validation.`);
   }
-}
-
-function escapeIlikeLiteral(value: string): string {
-  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
 }

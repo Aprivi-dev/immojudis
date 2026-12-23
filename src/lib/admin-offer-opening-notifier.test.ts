@@ -261,6 +261,17 @@ describe("destinataires et aperçu", () => {
     expect(audience.preview.text).not.toMatch(/token=/);
   });
 
+  it("dit si l'offre Analyse peut être souscrite", async () => {
+    database({ recipients: 1, notified: 0 });
+    expect(await getOfferOpeningAudience({ authToken: "t", env })).toMatchObject({
+      checkoutOpen: true,
+    });
+    mocks.readiness.mockReturnValue({ open: false });
+    expect(await getOfferOpeningAudience({ authToken: "t", env })).toMatchObject({
+      checkoutOpen: false,
+    });
+  });
+
   it("sans la fonction de file, l'erreur remonte au lieu d'un ancien décompte", async () => {
     database({ recipients: 9, notified: 1, rpcMissing: true });
     await expect(getOfferOpeningAudience({ authToken: "t", env })).rejects.toMatchObject({

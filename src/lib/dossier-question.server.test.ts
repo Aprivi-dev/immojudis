@@ -108,6 +108,20 @@ describe("answerDossierQuestion", () => {
       expect.objectContaining({ operation: "dossier_question" }),
     );
   });
+
+  it("answers « not found », without citation, when the personal data filter leaves nothing", async () => {
+    vi.mocked(askDossierAi).mockResolvedValueOnce({
+      found: true,
+      answer: "Le bien est occupé.",
+      citations: [],
+    });
+    mocks.redact.mockReturnValueOnce(" ");
+    expect(await answerDossierQuestion(documents, "Le bien est-il occupé ?")).toMatchObject({
+      status: "not_found",
+      answer: DOSSIER_NOT_FOUND_ANSWER,
+      citations: [],
+    });
+  });
 });
 
 describe("groundDossierAnswer", () => {

@@ -77,6 +77,8 @@ export type OfferOpeningAudience = {
   /** L'envoi d'email est configuré (clé, expéditeur, adresse du site). */
   configured: boolean;
   missing: string[];
+  /** L'offre Analyse peut être souscrite : sans cela, l'envoi à la liste est refusé (l'essai reste possible). */
+  checkoutOpen: boolean;
   /** Ce que recevra chaque destinataire (le lien de désinscription y est un repère). */
   preview: { subject: string; text: string };
 };
@@ -242,6 +244,7 @@ export async function getOfferOpeningAudience({
     batchSize: OFFER_OPENING_BATCH_SIZE,
     configured: config.configured,
     missing: config.missing,
+    checkoutOpen: analysisCheckoutReadiness(env).open,
     preview: { subject: preview.subject, text: preview.text },
   };
 }

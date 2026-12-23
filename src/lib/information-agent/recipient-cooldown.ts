@@ -6,6 +6,7 @@ import {
 } from "@/lib/information-agent-compliance";
 import { PublicApiError } from "@/lib/api-errors";
 import { requireInformationAgentContactEmail } from "@/lib/information-agent/contacts";
+import { escapeLikePattern } from "@/lib/like-pattern";
 
 const COOLDOWN_BLOCKING_MISSION_STATUSES = [
   "approved",
@@ -16,10 +17,6 @@ const COOLDOWN_BLOCKING_MISSION_STATUSES = [
 ] as const;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function escapeIlike(value: string): string {
-  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
 
 /**
  * One email per recipient and per 30 days, all sales combined (plan P4-12). Counts every other
@@ -67,7 +64,7 @@ export async function assertInformationAgentRecipientCooldown({
       : base.in("status", [...COOLDOWN_BLOCKING_MISSION_STATUSES]);
     query =
       match === "email"
-        ? query.ilike("recipient_email", escapeIlike(normalized))
+        ? query.ilike("recipient_email", escapeLikePattern(normalized))
         : query.overlaps("recipient_identity_keys", [...identityKeys]);
     if (missionId) query = query.neq("id", missionId);
     if (approvedAt) query = query.lte("approved_at", approvedAt);

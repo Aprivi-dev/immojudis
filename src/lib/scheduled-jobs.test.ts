@@ -145,6 +145,7 @@ describe("scheduled jobs inventory", () => {
       "sale-change-monitor",
       "sale-reminders",
       "billing-reconciliation",
+      "replies-review-digest",
     ]) {
       const schedules = vercel.crons.filter((cron) => cron.path === `/api/cron/${route}`);
       expect(schedules, route).toHaveLength(2);

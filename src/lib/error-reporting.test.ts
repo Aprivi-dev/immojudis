@@ -77,6 +77,37 @@ describe("error reporting", () => {
     expect(errorWithoutMessage("Mme Martin").stack).toBe("Error: unknown");
   });
 
+  it("ne garde de la pile que des lignes de fichier quand le message a changé depuis la création", () => {
+    for (const later of ["", "Mme Martin"]) {
+      const error = new Error("Mme Martin\n    at 3 rue des Lilas\n    at 12:30:45");
+      error.message = later;
+      const { stack } = errorWithoutMessage(error);
+      expect(stack).toMatch(/\n\s+at .*error-reporting\.test\.ts/);
+      expect(stack).not.toMatch(/Martin|Lilas|12:30:45/);
+    }
+  });
+
+  it("abandonne l'envoi après trois secondes", async () => {
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(AbortSignal.abort(new Error("délai dépassé")));
+    const pending = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          if (init.signal?.aborted) reject(init.signal.reason);
+        }),
+    );
+    try {
+      await expect(
+        reportError(new Error("x"), {}, { dsn, fetchImpl: pending as unknown as typeof fetch }),
+      ).resolves.toBeNull();
+      expect(timeout).toHaveBeenCalledWith(3_000);
+      expect(pending).toHaveBeenCalledTimes(1);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
   it("borne la taille du message", () => {
     const { body } = buildErrorEnvelope(new Error("a".repeat(5_000)));
     const event = JSON.parse(body.split("\n")[2]);

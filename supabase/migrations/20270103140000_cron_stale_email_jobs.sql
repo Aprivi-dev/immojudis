@@ -17,9 +17,8 @@ set local statement_timeout = '60s';
 -- (le défaut), la route passe chaque jour, ne lit ni n'envoie rien, et runMonitoredJob enregistre un succès : aucune
 -- alerte, comme pour sale-results et weekly-digest. La supervision ne porte alors que sur le déclenchement.
 --
--- Rattrapage : trial-end-email (14:30 UTC) et onboarding-email (15:30) ont un second passage le même jour ;
--- replies-review-digest n'en a pas, donc un passage manqué ouvre l'alerte environ trois heures après l'heure prévue,
--- jusqu'au passage suivant ou à un appel de la route.
+-- Rattrapage : les trois tâches ont un second passage le même jour, deux heures après le premier (14:30 UTC pour
+-- trial-end-email, 15:30 pour onboarding-email, 09:05 pour replies-review-digest).
 --
 -- Nombre de notifications (20261216100000) : l'ensemble notifié de cron.stale ne dépasse pas les dix-huit tâches
 -- attendues, donc au plus dix-sept « Incident aggravé » entre deux remplacements de cet ensemble.

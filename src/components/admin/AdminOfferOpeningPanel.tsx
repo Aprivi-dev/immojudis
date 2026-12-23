@@ -108,6 +108,16 @@ export function AdminOfferOpeningPanel() {
                   ).
                 </p>
               )}
+              {audience.checkoutOpen ? null : (
+                <p
+                  id="opening-checkout-closed"
+                  role="status"
+                  className="mt-2 text-sm text-amber-800"
+                >
+                  Les paiements de l’offre Analyse ne sont pas ouverts : l’envoi à la liste est
+                  bloqué. L’envoi d’essai reste possible.
+                </p>
+              )}
               <details className="mt-3 rounded-lg bg-gold/10 p-3 text-sm leading-6">
                 <summary className="cursor-pointer font-semibold">Aperçu du message</summary>
                 <p className="mt-2 font-semibold" data-testid="opening-preview-subject">
@@ -149,7 +159,15 @@ export function AdminOfferOpeningPanel() {
               <button
                 type="button"
                 className="admin-button-primary"
-                disabled={!audience?.configured || audience.recipients === 0 || busy}
+                disabled={
+                  !audience?.configured ||
+                  !audience.checkoutOpen ||
+                  audience.recipients === 0 ||
+                  busy
+                }
+                aria-describedby={
+                  audience && !audience.checkoutOpen ? "opening-checkout-closed" : undefined
+                }
                 onClick={sendBatch}
               >
                 {send.isPending

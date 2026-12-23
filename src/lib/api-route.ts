@@ -7,7 +7,9 @@ import {
   createApiRequestContext,
   withApiHeaders,
 } from "@/lib/api-observability";
+import { PublicApiError } from "@/lib/api-errors";
 import { errorWithoutMessage, reportError } from "@/lib/error-reporting";
+import { errorCode } from "@/lib/log-error-code";
 
 /** En-têtes d'une réponse propre au compte qui l'a demandée : jamais gardée par un cache partagé. */
 const PRIVATE_NO_STORE_HEADERS = {
@@ -42,13 +44,33 @@ export type ApiRouteContext<Params> = {
   params: Params;
 };
 
+const REPORT_INTERVAL_MS = 60_000;
+/** Heure du dernier signalement par route et code d'erreur, dans cette instance. */
+const lastReports = new Map<string, number>();
+
+/**
+ * Faut-il signaler cette erreur 5xx ? Pas un 503 voulu (vente ou souscription fermée : `PublicApiError` sans
+ * `cause`), et une fois par minute au plus pour une même route et un même code : une panne extérieure
+ * touche toutes les requêtes à la fois.
+ */
+function shouldReport(error: unknown, status: number, scope: string): boolean {
+  if (status === 503 && error instanceof PublicApiError && error.cause === undefined) return false;
+  const now = Date.now();
+  for (const [key, at] of lastReports) if (now - at >= REPORT_INTERVAL_MS) lastReports.delete(key);
+  const key = `${scope} ${errorCode(error)}`;
+  if (lastReports.has(key)) return false;
+  lastReports.set(key, now);
+  return true;
+}
+
 type NextRouteContext<Params> = { params: Promise<Params> };
 
 /**
  * Enveloppe commune des routes `/api` : le contexte de requête est créé à l'entrée, le succès et
  * l'erreur sont journalisés une fois avec la durée réelle et portent `x-request-id`, et une réponse
  * sans `cache-control` posé par la route est privée (`private, no-store`, `vary: authorization`). Une
- * erreur rendue en 5xx est aussi signalée au suivi d'erreurs, sans son message, une fois la réponse envoyée.
+ * erreur rendue en 5xx est aussi signalée au suivi d'erreurs (`shouldReport`), sans son message, une fois la
+ * réponse envoyée.
  *
  * Le handler rend une `Response` (en-têtes propres, fichier, redirection) ou un corps JSON.
  */
@@ -86,7 +108,7 @@ export function apiRoute<Params = Record<string, never>>(
       })) {
         response.headers.set(name, value);
       }
-      if (response.status >= 500) {
+      if (response.status >= 500 && shouldReport(error, response.status, options.scope)) {
         // Rattrapée ici, l'erreur n'atteint pas `onRequestError` (`src/instrumentation.ts`).
         runAfterResponse(async () => {
           await reportError(errorWithoutMessage(error), {
