@@ -141,6 +141,26 @@ describe("saved alert management", () => {
     );
   });
 
+  it("signale une alerte « Occupé » avec un rendement minimal, qui ne peut rien trouver", async () => {
+    const alertWith = (id: string, occupancy_status: string) => ({
+      id,
+      name: `Alerte ${id}`,
+      is_active: true,
+      alert_frequency: "daily",
+      min_yield_pct: 6,
+      occupancy_status,
+      dpe_classes: [],
+      advanced_criteria: {},
+    });
+    state.list.mockResolvedValue([alertWith("occupe", "occupied"), alertWith("loue", "rented")]);
+    setup();
+    const conflict = "le rendement d’un bien occupé n’est pas estimé";
+    const article = async (name: string) =>
+      (await screen.findByRole("article", { name })).textContent;
+    expect(await article("Alerte occupe")).toContain(conflict);
+    expect(await article("Alerte loue")).not.toContain(conflict);
+  });
+
   it("change la fréquence et réserve le quotidien à l'offre Analyse", async () => {
     const weeklyAlert = async (id: string) => [
       {

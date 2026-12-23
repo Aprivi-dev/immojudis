@@ -1,13 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ lookup: vi.fn(), rent: vi.fn(), tension: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  lookup: vi.fn(),
+  rent: vi.fn(),
+  tension: vi.fn(),
+  partialRights: vi.fn(async (): Promise<boolean | null> => false),
+}));
 
 vi.mock("@/lib/public-sale.server", () => ({ lookupPublicSale: mocks.lookup }));
 vi.mock("@/lib/rent-reference.server", () => ({
   loadSaleRentReference: mocks.rent,
   loadSaleHousingTension: mocks.tension,
 }));
+vi.mock("@/lib/partial-rights.server", () => ({ saleMentionsPartialRights: mocks.partialRights }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw Object.assign(new Error("NEXT_HTTP_ERROR_FALLBACK;404"), {
@@ -26,15 +32,21 @@ vi.mock("./sale-detail-page", () => ({
     id,
     rentReference,
     housingTension,
+    rentalYield,
+    partialRights,
   }: {
     id: string;
     rentReference?: { source: string } | null;
     housingTension?: { zoning: string } | null;
+    rentalYield?: { kind: string } | null;
+    partialRights?: boolean | null;
   }) => (
     <div
       data-testid="detail"
       data-rent-source={rentReference?.source ?? "none"}
       data-tension={housingTension?.zoning ?? "none"}
+      data-yield={rentalYield?.kind ?? "none"}
+      data-partial-rights={String(partialRights)}
     >
       {id}
     </div>
@@ -185,6 +197,29 @@ describe("public sale page", () => {
     expect(html).toContain('data-tension="tendue"');
     mocks.tension.mockResolvedValue(null);
     expect(renderToStaticMarkup(await Page({ params }))).toContain('data-tension="none"');
+  });
+
+  it("retire le rendement d'un droit partiel lu dans l'annonce, même si la bande publique est ancienne", async () => {
+    mocks.lookup.mockResolvedValue({
+      status: "found",
+      sale: { ...sale, market_gap_band: "around", occupancy_status: "vacant" },
+    });
+    mocks.rent.mockResolvedValue({
+      source: "anil_commune",
+      rentPerM2: 9,
+      reliability: "reliable",
+    });
+    const shown = async () =>
+      /data-yield="(\w+)" data-partial-rights="(\w+)"/
+        .exec(renderToStaticMarkup(await Page({ params })))
+        ?.slice(1);
+
+    expect(await shown()).toEqual(["yield", "false"]);
+    expect(mocks.partialRights).toHaveBeenCalledWith(ID);
+    mocks.partialRights.mockResolvedValueOnce(true);
+    expect(await shown()).toEqual(["withheld", "true"]);
+    mocks.partialRights.mockResolvedValueOnce(null);
+    expect(await shown()).toEqual(["none", "null"]);
   });
 
   it("gives up on the rent reference after 1.5 s and renders with the department fallback", async () => {

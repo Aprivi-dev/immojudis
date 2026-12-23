@@ -41,6 +41,12 @@
       "bullets": [
         "Séparez logements, stationnements, terrains et lots qui ne se comparent pas.",
         "Signalez toute surface provisoire ; un prix rénové ne vaut pas automatiquement pour un bien à rénover."
+      ],
+      "links": [
+        {
+          "label": "Mise à prix et valeur de marché : lire l’écart",
+          "href": "/ressources/mise-a-prix-valeur-de-marche-dvf-lire-ecart-encheres"
+        }
       ]
     },
     {

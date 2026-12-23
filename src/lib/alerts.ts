@@ -20,6 +20,7 @@ import {
 } from "@/lib/search/french-geo-search";
 import { parseSaleType, saleVenueMatchesType } from "@/lib/sale-types";
 import { estimateSaleGrossYieldPct, pricePerM2 } from "@/lib/geo";
+import { activeMinYield } from "@/lib/min-yield";
 import type { RentLookup } from "@/lib/rent-reference";
 import { getSaleSurface } from "@/lib/surface";
 import type { AuctionSale, UserAlert, UserWatchedZone } from "@/lib/types";
@@ -99,6 +100,7 @@ export function alertMatchesSale(
   const surface = saleSurface.value;
   const ppm2 = pricePerM2(sale.starting_price_eur, surface, saleSurface.kind);
   const yieldPct = estimateSaleGrossYieldPct(sale, surface, context.rents?.(sale));
+  const minYield = activeMinYield(alert.min_yield_pct);
   const dpe = extractDpe(sale).class;
   const acceptedDpeClasses = alert.dpe_classes ?? [];
 
@@ -134,8 +136,9 @@ export function alertMatchesSale(
   if (alert.max_price_per_m2 != null && (ppm2 == null || ppm2 > alert.max_price_per_m2)) {
     return noMatch("prix au m² trop élevé");
   }
-  if (alert.min_yield_pct != null && (yieldPct == null || yieldPct < alert.min_yield_pct)) {
-    return noMatch("rendement estimé insuffisant");
+  if (minYield != null) {
+    if (yieldPct == null) return noMatch("pas de rendement estimé");
+    if (yieldPct < minYield) return noMatch("rendement estimé insuffisant");
   }
   if (!dpeMatches(dpe, acceptedDpeClasses)) return noMatch("classe DPE différente");
   if (alert.require_house_with_land && !isHouseWithLand(sale)) {
@@ -149,7 +152,7 @@ export function alertMatchesSale(
   }
 
   if (alert.max_price_per_m2 != null && ppm2 != null) reasons.push("prix au m²");
-  if (alert.min_yield_pct != null && yieldPct != null) reasons.push(RENT_YIELD_ALERT_REASON);
+  if (minYield != null) reasons.push(RENT_YIELD_ALERT_REASON);
   if (acceptedDpeClasses.length && dpe) reasons.push(`DPE ${dpe}`);
   if (alert.require_house_with_land) reasons.push("terrain");
   if (alert.min_market_discount_pct != null) reasons.push(MARKET_GAP_ALERT_REASON);

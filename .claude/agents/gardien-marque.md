@@ -50,8 +50,8 @@ du reste.
    invérifiables, pas d'urgence artificielle, pas de promesse de rentabilité.
 8. **Vocabulaire** : termes juridiques employés de façon constante et juste (adjudication,
    mise à prix, surenchère, cahier des conditions de vente) ; noms des offres
-   « Découverte » et « Analyse », prix « 59 € TTC par mois » et offre de lancement
-   présentés de la même façon partout.
+   « Découverte » et « Analyse », prix « 59 € TTC par mois » et achat d'une vente à
+   l'unité présentés de la même façon partout (offres en vigueur : `PRODUCT.md`).
 9. **Points de contact hors site** : emails Resend, image Open Graph, manifeste
    d'application, pages d'erreur.
 

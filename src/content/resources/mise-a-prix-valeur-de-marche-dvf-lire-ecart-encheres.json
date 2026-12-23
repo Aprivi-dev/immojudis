@@ -10,6 +10,12 @@
     "Une mise à prix très inférieure aux prix du marché semble avantageuse. C’est la première impression à mettre à distance. La mise à prix est le prix de départ des enchères : elle ne mesure pas la valeur du bien. Quant à la valeur de marché, personne ne la connaît avec certitude : elle s’estime à partir de ventes passées.",
     "Cet article explique pourquoi la mise à prix est basse, ce que la base de prix DVF mesure et ignore, ce que l’écart ne dit pas et comment lire le repère de la fiche Immojudis. Pour construire une enchère plafond à partir d’une valeur de marché, voir « Fixer son enchère plafond : raisonner par le coût complet avant d’enchérir ». Le calcul exact de l’écart est décrit sur la page « Comment est calculé l’écart avec le marché »."
   ],
+  "introLinks": [
+    {
+      "label": "Fixer son enchère plafond",
+      "href": "/ressources/prix-plafond-encheres-immobilieres"
+    }
+  ],
   "takeaways": [
     "En saisie immobilière, la mise à prix est fixée par le créancier poursuivant, qui devient adjudicataire d’office à ce prix faute d’enchère (art. L. 322-6 du Code des procédures civiles d’exécution) : le Code ne la rattache pas à la valeur du bien, sauf demande du débiteur en cas d’insuffisance manifeste (art. L. 322-6).",
     "Une mise à prix basse sert d’abord l’intérêt du créancier, qui peut devenir adjudicataire à ce prix ; elle peut aussi inciter à enchérir. Aucun texte ne l’impose. L’écart entre mise à prix et valeur de marché est donc habituel et ne mesure pas une aubaine.",
@@ -26,6 +32,16 @@
         "Le Code ne relie donc pas la mise à prix à la valeur du bien. Seul le débiteur peut demander au juge, en cas d’insuffisance manifeste, de fixer une mise à prix en rapport avec la valeur vénale de l’immeuble et les conditions du marché ; même alors, le créancier ne peut être déclaré adjudicataire d’office que pour la mise à prix initiale (art. L. 322-6). Si le juge a modifié la mise à prix et qu’aucune enchère n’est portée, le bien est remis en vente sur baisses successives, jusqu’à la mise à prix initiale (art. R. 322-47).",
         "Un prix de départ bas a aussi un effet : il peut inciter plusieurs personnes à enchérir, et ce sont les enchères qui forment le prix. Dans la pratique, la mise à prix est souvent inférieure à la valeur de marché : le commentaire officiel de la décision n° 2011-206 QPC relève qu’« en pratique, le créancier n’a aucun intérêt à fixer une première enchère élevée ». Aucune statistique officielle ne mesure l’ampleur de l’écart. Retenez l’essentiel : un écart entre la mise à prix et le marché est normal. Il n’annonce ni un prix final bas, ni un gain.",
         "Hors saisie, ce n’est pas toujours le créancier qui fixe la mise à prix. En liquidation judiciaire, c’est le juge-commissaire (voir « Liquidation judiciaire : quand l’immeuble d’une entreprise est vendu aux enchères »). Chez un notaire ou dans une vente de l’État, d’autres règles s’appliquent (voir « Ventes notariales et ventes domaniales : en quoi elles diffèrent d’une vente au tribunal »)."
+      ],
+      "links": [
+        {
+          "label": "La liquidation judiciaire",
+          "href": "/ressources/liquidation-judiciaire-vente-immeuble-entreprise-encheres"
+        },
+        {
+          "label": "Ventes notariales et ventes domaniales",
+          "href": "/ressources/ventes-notariales-domaniales-differences-tribunal"
+        }
       ]
     },
     {
@@ -53,7 +69,13 @@
       "callout": {
         "title": "Ce que cela veut dire",
         "text": "Une valeur estimée à partir de DVF n’est ajustée ni à l’état ni à l’occupation du bien visé. Un bien à rénover, occupé ou mal situé dans l’immeuble peut valoir moins que cette valeur."
-      }
+      },
+      "links": [
+        {
+          "label": "Acheter un bien occupé aux enchères",
+          "href": "/ressources/acheter-bien-occupe-encheres"
+        }
+      ]
     },
     {
       "id": "ce-que-lecart-ne-dit-pas",
@@ -100,6 +122,20 @@
         "L’état, les travaux et l’occupation, absents de DVF.",
         "Les droits de tiers et les charges : droit de préemption d’une collectivité, charges de copropriété. Voir « Préemption : la commune peut-elle vous évincer ? » et « Copropriété aux enchères : charges et assemblées ».",
         "La fiabilité de la valeur estimée. Une surface erronée ou un type de bien mal qualifié fausse l’estimation. Au-delà de seuils fixés par la méthode, Immojudis n’affiche aucun pourcentage : un écart extrême vient plus souvent d’une estimation fausse que d’une affaire exceptionnelle."
+      ],
+      "links": [
+        {
+          "label": "Frais d’une vente aux enchères judiciaire",
+          "href": "/ressources/frais-vente-encheres-judiciaire"
+        },
+        {
+          "label": "Préemption : la commune peut-elle vous évincer ?",
+          "href": "/ressources/droit-de-preemption-encheres-commune-acheteur"
+        },
+        {
+          "label": "Copropriété aux enchères : charges et assemblées",
+          "href": "/ressources/copropriete-encheres-charges-assemblees"
+        }
       ]
     },
     {
@@ -166,7 +202,17 @@
       "callout": {
         "title": "À garder en tête",
         "text": "Le repère aide à poser les bonnes questions. Il ne prédit pas le prix d’adjudication, ne promet aucun gain et ne remplace pas l’avis d’un avocat ou d’un professionnel de l’évaluation."
-      }
+      },
+      "links": [
+        {
+          "label": "Frais d’une vente aux enchères judiciaire",
+          "href": "/ressources/frais-vente-encheres-judiciaire"
+        },
+        {
+          "label": "Fixer son enchère plafond",
+          "href": "/ressources/prix-plafond-encheres-immobilieres"
+        }
+      ]
     }
   ],
   "sources": [

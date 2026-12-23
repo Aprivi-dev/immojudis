@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { activeFilterChips } from "./active-filter-chips";
 import { NoResultsState } from "./SearchFilters";
 
 afterEach(cleanup);
@@ -76,6 +77,17 @@ describe("NoResultsState", () => {
     expect(screen.getByRole("heading", { name: "Aucune vente trouvée" })).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
+});
+
+it("dit quels critères ne peuvent rien donner ensemble, au lieu de proposer d'élargir", () => {
+  render(
+    <NoResultsState
+      filters={activeFilterChips({ minYield: 6, occupancy: "occupied" })}
+      onRemoveFilter={vi.fn()}
+    />,
+  );
+  expect(screen.getByText(/Aucune vente ne peut correspondre à « Occupé »/)).toBeTruthy();
+  expect(screen.queryByText(/élargissez votre budget/)).toBeNull();
 });
 
 describe("NoResultsState avec « Pépites seulement »", () => {

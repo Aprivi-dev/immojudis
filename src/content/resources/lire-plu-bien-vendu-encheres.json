@@ -9,6 +9,16 @@
     "Un terrain, un immeuble à diviser, un local commercial à transformer en logement : ce que vous pourrez faire d’un bien acheté aux enchères dépend d’abord des règles d’urbanisme de la commune. Ces règles figurent dans le plan local d’urbanisme (PLU), le document qui fixe, sur un plan et dans un règlement écrit, ce qui peut être construit ou transformé. Il peut être établi par une commune ou, à l’échelle d’un groupement de communes, sous la forme d’un PLU intercommunal (PLUi).",
     "Cet article explique comment lire un PLU quand on prépare une enchère : ses pièces, les quatre grandes zones (U, AU, A et N), le règlement, les servitudes, les sources à consulter et le certificat d’urbanisme. Il s’appuie sur le Code de l’urbanisme et sur des sites officiels. Il ne dit pas ce que vous pouvez faire d’un bien précis : seule l’autorité qui instruit les demandes, le plus souvent la mairie, peut répondre pour votre projet. Pour la suite, voir « Lire le cahier des conditions de vente et préparer la visite » et « Préemption : la commune peut-elle vous évincer ? »."
   ],
+  "introLinks": [
+    {
+      "label": "Lire le cahier et préparer la visite",
+      "href": "/ressources/lire-cahier-conditions-vente-preparer-visite"
+    },
+    {
+      "label": "Préemption : la commune peut-elle vous évincer ?",
+      "href": "/ressources/droit-de-preemption-encheres-commune-acheteur"
+    }
+  ],
   "takeaways": [
     "Un PLU comprend un rapport de présentation, un projet d’aménagement et de développement durables, des orientations d’aménagement et de programmation, un règlement et des annexes (art. L. 151-2 du Code de l’urbanisme). Les travaux doivent être conformes au règlement et à ses documents graphiques, et compatibles avec les orientations d’aménagement (art. L. 152-1).",
     "Le règlement répartit le territoire en zones urbaines (U), à urbaniser (AU), agricoles (A) et naturelles et forestières (N) (art. R. 151-17). Une zone U n’autorise pas tout, et les zones A et N ne sont pas fermées à toute construction : lisez le règlement de la zone.",
@@ -126,6 +136,16 @@
         "Une servitude d’utilité publique est une limitation administrative au droit de propriété, décidée dans l’intérêt général : service-public.fr cite les mines, les canalisations et les captages d’eau. Le PLU comporte en annexe les servitudes d’utilité publique qui affectent l’utilisation du sol et figurent sur une liste fixée par décret en Conseil d’État (art. L. 151-43). Un an après l’approbation du PLU, seules les servitudes annexées au plan ou publiées sur le portail national de l’urbanisme peuvent être opposées aux demandes d’autorisation d’occupation du sol (art. L. 152-7).",
         "Ne confondez pas ces servitudes avec celles du cahier des conditions de vente. En saisie immobilière, le cahier mentionne les servitudes qui grèvent l’immeuble (art. R. 322-10), par exemple un droit de passage au profit d’un voisin. Les servitudes d’utilité publique du PLU ne figurent pas forcément dans cette rubrique : vérifiez les deux.",
         "Les annexes recensent aussi des périmètres utiles à un acheteur aux enchères. Les périmètres du droit de préemption urbain et les zones d’aménagement différé y figurent (art. R. 151-52, 7°) : voir « Préemption : la commune peut-elle vous évincer ? ». Les secteurs d’information sur les sols, les secteurs soumis à l’obligation de débroussaillement et les dispositions d’un projet de plan de prévention des risques naturels rendues opposables par anticipation y figurent aussi (art. R. 151-53, 9°, 10° et 13°) : voir « Risques naturels et Géorisques avant d’enchérir »."
+      ],
+      "links": [
+        {
+          "label": "Préemption : la commune peut-elle vous évincer ?",
+          "href": "/ressources/droit-de-preemption-encheres-commune-acheteur"
+        },
+        {
+          "label": "Risques naturels et Géorisques avant d’enchérir",
+          "href": "/ressources/risques-georisques-avant-encherir"
+        }
       ]
     },
     {
@@ -153,7 +173,13 @@
       "callout": {
         "title": "Ce que le certificat ne fait pas",
         "text": "Le certificat d’urbanisme n’est pas une autorisation d’urbanisme (service-public.fr). Il ne permet pas de commencer des travaux. Il doit aussi mentionner un éventuel sursis à statuer, c’est-à-dire une décision différée sur une demande de permis (art. L. 410-1 et L. 424-1)."
-      }
+      },
+      "links": [
+        {
+          "label": "Adresse, parcelle et cadastre",
+          "href": "/ressources/adresse-parcelle-cadastre-encheres"
+        }
+      ]
     },
     {
       "id": "limites-et-questions",
@@ -170,7 +196,13 @@
       "callout": {
         "title": "Cinq questions à poser avant d’enchérir",
         "text": "Dans quelle zone et quel secteur se trouve la parcelle ? Le règlement admet-il l’usage que j’envisage ? Le bien est-il concerné par une servitude d’utilité publique, un emplacement réservé, une OAP ou un périmètre de préemption ? Le document consulté est-il la version en vigueur, avec sa date d’approbation et sa dernière modification ? Ai-je demandé un certificat d’urbanisme, et la réponse arrivera-t-elle avant l’audience ? Ni le PLU ni le certificat ne valent autorisation de construire ou de transformer : ils donnent les règles selon lesquelles votre projet sera instruit."
-      }
+      },
+      "links": [
+        {
+          "label": "Mise à prix et valeur de marché : lire l’écart",
+          "href": "/ressources/mise-a-prix-valeur-de-marche-dvf-lire-ecart-encheres"
+        }
+      ]
     }
   ],
   "sources": [

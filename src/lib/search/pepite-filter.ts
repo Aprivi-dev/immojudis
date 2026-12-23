@@ -1,3 +1,5 @@
+import { keptList, saleIdSet } from "./kept-list";
+
 /**
  * Filtre « Pépites seulement » de `/sales` et pastilles « Pépite » des cartes, du tableau et de la carte :
  * une seule lecture de la liste publique des identifiants (`GET /api/catalogue/pepites`, qui lit
@@ -17,19 +19,7 @@ export const PEPITE_IDS_API_PATH = "/api/catalogue/pepites";
 const PEPITE_FILTER_UNAVAILABLE_MESSAGE =
   "Le filtre « Pépites seulement » est momentanément indisponible. Retirez-le ou réessayez dans un instant.";
 
-const CACHE_MS = 5 * 60_000;
-
 type PepiteLists = { ids: ReadonlySet<string>; exposedIds: ReadonlySet<string> };
-
-let cached: { at: number; lists: Promise<PepiteLists> } | null = null;
-
-function idSet(value: unknown): Set<string> {
-  return new Set(
-    (Array.isArray(value) ? value : [])
-      .filter((id): id is string => typeof id === "string")
-      .map((id) => id.toLowerCase()),
-  );
-}
 
 async function readPepiteLists(): Promise<PepiteLists> {
   const response = await fetch(PEPITE_IDS_API_PATH, { headers: { accept: "application/json" } });
@@ -39,19 +29,10 @@ async function readPepiteLists(): Promise<PepiteLists> {
     exposedIds?: unknown;
   } | null;
   if (!Array.isArray(body?.ids)) throw new Error(PEPITE_FILTER_UNAVAILABLE_MESSAGE);
-  return { ids: idSet(body.ids), exposedIds: idSet(body.exposedIds) };
+  return { ids: saleIdSet(body.ids), exposedIds: saleIdSet(body.exposedIds) };
 }
 
-function readLists(now: number): Promise<PepiteLists> {
-  if (cached && now - cached.at < CACHE_MS) return cached.lists;
-  const entry = { at: now, lists: readPepiteLists() };
-  cached = entry;
-  entry.lists.catch(() => {
-    // Une panne n'est pas gardée : le prochain appel relit la liste.
-    if (cached === entry) cached = null;
-  });
-  return entry.lists;
-}
+const pepiteLists = keptList(readPepiteLists);
 
 /**
  * Identifiants (en minuscules) des pépites publiables. Une erreur (429, 503, réseau) est LEVÉE et n'est pas gardée :
@@ -59,7 +40,7 @@ function readLists(now: number): Promise<PepiteLists> {
  * Une base sans la fonction, ou un mode qui n'est pas « on », donnent une liste vide, que la route rend en 200.
  */
 export async function fetchPepiteSaleIds(now = Date.now()): Promise<ReadonlySet<string>> {
-  return (await readLists(now)).ids;
+  return (await pepiteLists.get(now)).ids;
 }
 
 /**
@@ -67,7 +48,7 @@ export async function fetchPepiteSaleIds(now = Date.now()): Promise<ReadonlySet<
  * (mention courte « zonage à vérifier ») : la même lecture, gardée avec la liste.
  */
 export async function fetchPepiteFloodExposedIds(now = Date.now()): Promise<ReadonlySet<string>> {
-  return (await readLists(now)).exposedIds;
+  return (await pepiteLists.get(now)).exposedIds;
 }
 
 /** Les pépites sont ouvertes au public : la liste n'est pas vide (elle l'est tant que le mode n'est pas « on »). */
@@ -76,6 +57,4 @@ export function pepitesActive(ids: ReadonlySet<string> | undefined): boolean {
 }
 
 /** Pour les tests : oublie la liste gardée. */
-export function resetPepiteSaleIdsCache(): void {
-  cached = null;
-}
+export const resetPepiteSaleIdsCache = pepiteLists.reset;

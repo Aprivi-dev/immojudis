@@ -28,7 +28,7 @@ vi.mock("@/lib/queries", () => ({
   getSaleMapPoints,
 }));
 
-import { buildMapboxSaleFeatureCollection, isUnverifiedPrecision } from "@/lib/mapbox-sales";
+import { buildMapboxSaleFeatureCollection } from "@/lib/mapbox-sales";
 import { forgetRememberedPhotoMirrors } from "@/lib/photo-mirror";
 import { SEARCH_SCAN_COLUMNS } from "@/lib/sale-views";
 import { retryUnlessRefused } from "@/lib/query-retry";
@@ -43,6 +43,7 @@ import {
   fetchSearchPhotoMirrors,
   fetchSearchResults,
 } from "./search-service";
+import type { SalesSearchParams } from "./search-url-state";
 
 // Colonnes de la carte de résultat relues pour la page d'un balayage : aucune par défaut.
 beforeEach(() => {
@@ -582,22 +583,58 @@ describe("complete scan for advanced filters", () => {
     });
   });
 
-  it("ne dessine pas en pointillé les points d'un balayage, dont la vue n'expose pas la précision", async () => {
+  it("dessine le même tracé avec et sans filtre avancé, même si la vue du balayage n'a pas la précision", async () => {
     // Les vues de recherche (`v_auction_sales_app_search`, `…_discovery_search`) n'ont pas
-    // `location_precision` : la colonne n'est pas lue (`undefined`), ce qui n'affirme rien.
+    // `location_precision` : la carte la relit avec les points des mêmes critères.
     expect(SEARCH_SCAN_COLUMNS.split(",")).not.toContain("location_precision");
     const scanned = { id: "sale-scan", starting_price_eur: 1000, app_surface_m2: 50 };
     getSales.mockImplementation(async (_filters, limit: number, _sort, offset: number) =>
       offset === 0 ? [{ ...scanned, latitude: 44.84, longitude: -0.58 }].slice(0, limit) : [],
     );
     getSalesCount.mockResolvedValue(1);
+    const approx = async (criteria: SalesSearchParams, location_precision: string | null) => {
+      getSaleMapPoints.mockReset().mockResolvedValue([
+        { ...scanned, latitude: 44.84, longitude: -0.58, location_precision, quality_flags: [] },
+        // Un point que les critères avancés écartent ne revient pas sur la carte.
+        ...(criteria === search ? [{ id: "ecartee", location_precision }] : []),
+      ]);
+      const points = await fetchSearchMapResults(criteria);
+      expect(points.map((sale) => sale.id)).toEqual(["sale-scan"]);
+      expect(getSaleMapPoints).toHaveBeenCalledTimes(1);
+      return buildMapboxSaleFeatureCollection(points).features[0]!.properties.approx;
+    };
+
+    for (const precision of [null, "unknown", "municipality", "address"]) {
+      const expected = precision === "address" ? 0 : 1;
+      expect(await approx(search, precision), `avancé, ${precision}`).toBe(expected);
+      expect(await approx({ department: "33" }, precision), `simple, ${precision}`).toBe(expected);
+    }
+  });
+
+  it("garde les points, en pointillé, quand la lecture de leur précision échoue", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const scanned = { id: "sale-scan", starting_price_eur: 1000, app_surface_m2: 50 };
+    getSales.mockImplementation(async (_filters, limit: number, _sort, offset: number) =>
+      offset === 0 ? [{ ...scanned, latitude: 44.84, longitude: -0.58 }].slice(0, limit) : [],
+    );
+    getSalesCount.mockResolvedValue(1);
+    getSaleMapPoints.mockReset().mockRejectedValue({ code: "57014", message: "détail interne" });
 
     const points = await fetchSearchMapResults(search);
 
     expect(points.map((sale) => sale.id)).toEqual(["sale-scan"]);
-    expect(points[0]).not.toHaveProperty("location_precision");
-    expect(isUnverifiedPrecision(points[0])).toBe(false);
-    expect(buildMapboxSaleFeatureCollection(points).features[0].properties.approx).toBe(0);
+    expect(buildMapboxSaleFeatureCollection(points).features[0]!.properties.approx).toBe(1);
+    expect(String(warn.mock.calls[0])).not.toContain("détail interne");
+    warn.mockRestore();
+  });
+
+  it("ne relit aucun point quand les filtres avancés n'en laissent aucun", async () => {
+    getSales.mockResolvedValue([]);
+    getSalesCount.mockResolvedValue(0);
+    getSaleMapPoints.mockReset();
+
+    expect(await fetchSearchMapResults(search)).toEqual([]);
+    expect(getSaleMapPoints).not.toHaveBeenCalled();
   });
 
   it("still refuses a search of 10 000 sales or more", async () => {
@@ -709,6 +746,19 @@ describe("balayage : colonnes légères, colonnes lourdes relues pour peu de ven
       expect(getSaleRowsByIds).toHaveBeenCalledWith(["a"], "detail", { discovery: false });
     },
   );
+
+  it("« rendement minimal » écarte un bien occupé, pas un bien loué", async () => {
+    const home = { department: "33", property_type: "apartment", app_surface_m2: 50 };
+    getSales.mockResolvedValue([
+      row("loue", { ...home, occupancy_status: "rented" }),
+      row("occupe", { ...home, occupancy_status: "occupied" }),
+    ]);
+    getSalesCount.mockResolvedValue(2);
+
+    const rows = await fetchSearchResults({ search: { minYield: 1 }, preview: false });
+
+    expect(rows.map((sale) => sale.id)).toEqual(["loue"]);
+  });
 
   it("sans critère de DPE, de visite ni de texte, aucune colonne lourde n'est relue", async () => {
     getSales.mockResolvedValue([row("a"), row("b", { starting_price_eur: 900_000 })]);

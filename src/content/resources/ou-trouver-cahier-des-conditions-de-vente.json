@@ -10,6 +10,12 @@
     "Le cahier des conditions de vente est le document qui décrit le bien et fixe les règles d’une vente aux enchères au tribunal. Il n’est pas affiché avec l’annonce : il faut aller le chercher, ou le demander.",
     "Cet article dit où il se trouve, comment le repérer dans l’avis de vente, ce qu’il est utile de demander et ce qu’il faut vérifier sur la copie reçue. Pour la lecture elle-même, voir « Lire un cahier des conditions de vente »."
   ],
+  "introLinks": [
+    {
+      "label": "Lire un cahier des conditions de vente",
+      "href": "/ressources/cahier-des-conditions-de-vente"
+    }
+  ],
   "takeaways": [
     "Deux lieux officiels de consultation en saisie immobilière : le greffe du juge de l’exécution et le cabinet de l’avocat du créancier poursuivant (art. R. 322-11).",
     "Le cahier est déposé au greffe au plus tard le cinquième jour ouvrable suivant l’assignation du débiteur (art. R. 322-10) : il existe avant la publicité de la vente.",

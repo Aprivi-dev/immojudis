@@ -392,6 +392,21 @@ describe("useCreateAlert", () => {
     );
   });
 
+  it("dit qu'une alerte « Occupé » avec un rendement minimal ne trouvera rien", async () => {
+    mocks.plan.mockResolvedValue({
+      plan: {
+        hasAnalysisAccess: true,
+        features: { smartAlerts: "included", watchedZones: "included" },
+      },
+    });
+    const hook = setup();
+    const conflict = expect.stringContaining("le rendement d’un bien occupé n’est pas estimé");
+    await create(hook, { department: "33", minYield: 6, occupancy: "rented" });
+    expect(mocks.toast.message).not.toHaveBeenCalledWith(conflict);
+    await create(hook, { department: "33", minYield: 6, occupancy: "occupied" });
+    expect(mocks.toast.message).toHaveBeenCalledWith(conflict);
+  });
+
   it("accepte ces critères pour un compte Analyse, en alerte quotidienne", async () => {
     mocks.plan.mockResolvedValue({
       plan: {

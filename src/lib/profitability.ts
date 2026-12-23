@@ -307,6 +307,8 @@ export type RentabilityScoreInputs = AcquisitionCostOptions & {
    * départemental sert de repli.
    */
   rentReference?: RentReference | null;
+  /** Pourquoi aucun loyer ne s'applique à ce bien (`rentalYieldWithheldReason`) : pas de score, cette raison. */
+  rentWithheldReason?: string | null;
   vacancyPct?: number;
   annualNonRecoverableCharges?: number | null;
   annualPropertyTax?: number | null;
@@ -390,6 +392,13 @@ export function computeRentabilityScore(inputs: RentabilityScoreInputs): Rentabi
   // un rendement calculé dessus dépasserait 100 %. Le prix manquant se dit, il ne se remplace pas par 0.
   if (!(inputs.price != null && Number.isFinite(inputs.price) && inputs.price > 0)) {
     return unavailableRentabilityResult(RENTABILITY_PRICE_MISSING, 0, assumptions);
+  }
+  if (inputs.rentWithheldReason) {
+    return unavailableRentabilityResult(
+      inputs.rentWithheldReason,
+      acquisition.totalCost,
+      assumptions,
+    );
   }
   if (acquisition.totalCost <= 0 || !monthlyRent) {
     return unavailableRentabilityResult(

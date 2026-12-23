@@ -12,7 +12,6 @@ import {
   publicRentalYield,
   publicRentalYieldFromRange,
   publicYieldText,
-  rentalYieldWithheld,
 } from "./public-rental-yield";
 
 /** Espaces insécables du format français remplacées par des espaces simples. */
@@ -52,48 +51,57 @@ describe("rendement brut de la fiche publique (calculé par le serveur)", () => 
     expect(plain(publicYieldText(noBounds, "reliable") ?? undefined)).toBe("6,0 %");
     expect(publicYieldText(noBounds, "indicative")).toBeNull();
     const computed = estimateSaleGrossYieldRange(SALE, 50, RELIABLE)!;
-    expect(publicRentalYield(SALE, RELIABLE)).toEqual({
+    expect(publicRentalYield(SALE, RELIABLE, false)).toEqual({
       kind: "yield",
       text: publicYieldText(computed, "reliable"),
     });
-    expect(publicRentalYield(SALE, RELIABLE)?.text).toMatch(
+    expect(publicRentalYield(SALE, RELIABLE, false)?.text).toMatch(
       /^\d+,\d % \(de \d+,\d % à \d+,\d % selon la fourchette de loyer\)$/,
     );
   });
 
   it("ne donne rien sans loyer ANIL, sans mise à prix, sans surface ni régime de frais connu", () => {
-    expect(publicRentalYield(SALE, null)).toBeNull();
-    expect(publicRentalYield(SALE, { ...RELIABLE, source: "department_estimate" })).toBeNull();
-    expect(publicRentalYield({ ...SALE, starting_price_eur: null }, RELIABLE)).toBeNull();
-    expect(publicRentalYield({ ...SALE, app_surface_m2: null }, RELIABLE)).toBeNull();
-    expect(publicRentalYield({ ...SALE, sale_venue_type: "notary" }, RELIABLE)).toBeNull();
+    expect(publicRentalYield(SALE, null, false)).toBeNull();
+    expect(
+      publicRentalYield(SALE, { ...RELIABLE, source: "department_estimate" }, false),
+    ).toBeNull();
+    expect(publicRentalYield({ ...SALE, starting_price_eur: null }, RELIABLE, false)).toBeNull();
+    expect(publicRentalYield({ ...SALE, app_surface_m2: null }, RELIABLE, false)).toBeNull();
+    expect(publicRentalYield({ ...SALE, sale_venue_type: "notary" }, RELIABLE, false)).toBeNull();
   });
 
   it("dit pourquoi à la place du rendement quand l'annonce mentionne un droit partiel", () => {
     const partial = { ...SALE, market_gap_band: "partial_rights" } as AuctionSale;
-    expect(publicRentalYield(partial, RELIABLE)).toEqual({
+    expect(publicRentalYield(partial, RELIABLE, false)).toEqual({
       kind: "withheld",
       text: "non calculé, l’annonce mentionne une nue-propriété, un usufruit ou une quote-part",
     });
     // Rien à retenir quand aucun rendement ne s'afficherait.
-    expect(publicRentalYield({ ...partial, starting_price_eur: null }, RELIABLE)).toBeNull();
+    expect(publicRentalYield({ ...partial, starting_price_eur: null }, RELIABLE, false)).toBeNull();
+    // Bande pas encore recalculée : la mention de l'annonce suffit. Illisible, aucun rendement.
+    expect(publicRentalYield(SALE, RELIABLE, true)?.kind).toBe("withheld");
+    expect(publicRentalYield({ ...SALE, starting_price_eur: null }, RELIABLE, true)).toBeNull();
+    expect(publicRentalYield(SALE, RELIABLE, null)).toBeNull();
+    expect(publicRentalYield(partial, RELIABLE, null)?.kind).toBe("withheld");
   });
 
   it("ne donne ni rendement ni loyer pour un bien occupé, occupé par son propriétaire ou squatté", () => {
     for (const occupancy_status of ["occupied", "owner_occupied", "squatted", "Bien occupé"]) {
       expect(
-        publicRentalYield({ ...SALE, occupancy_status }, RELIABLE),
+        publicRentalYield({ ...SALE, occupancy_status }, RELIABLE, false),
         occupancy_status,
       ).toBeNull();
       expect(
-        publicRentalYield({ ...SALE, occupancy_status, starting_price_eur: 10_000 }, RELIABLE),
+        publicRentalYield(
+          { ...SALE, occupancy_status, starting_price_eur: 10_000 },
+          RELIABLE,
+          false,
+        ),
         occupancy_status,
       ).toBeNull();
-      expect(rentalYieldWithheld(occupancy_status)).toBe(true);
     }
     for (const occupancy_status of ["vacant", "rented", "unknown", null]) {
-      expect(publicRentalYield({ ...SALE, occupancy_status }, RELIABLE)?.kind).toBe("yield");
-      expect(rentalYieldWithheld(occupancy_status)).toBe(false);
+      expect(publicRentalYield({ ...SALE, occupancy_status }, RELIABLE, false)?.kind).toBe("yield");
     }
   });
 });
@@ -153,7 +161,7 @@ describe("rendement à la mise à prix invraisemblable (P6)", () => {
   it("remplace le rendement d'une mise à prix très basse par le loyer, calculé par le serveur", () => {
     const cheap = { ...SALE, starting_price_eur: 10_000 };
     expect(estimateSaleGrossYieldRange(cheap, 50, RELIABLE)!.highPct!).toBeGreaterThan(15);
-    const result = publicRentalYield(cheap, RELIABLE);
+    const result = publicRentalYield(cheap, RELIABLE, false);
     expect(result?.kind).toBe("rent");
     expect(plain(result?.text)).toBe("800 € (de 610 € à 1 040 € selon la fourchette de loyer)");
     expect(result?.text).not.toContain("%");
@@ -161,9 +169,11 @@ describe("rendement à la mise à prix invraisemblable (P6)", () => {
 
   it("ne donne rien quand le loyer est indisponible", () => {
     const cheap = { ...SALE, starting_price_eur: 10_000 };
-    expect(publicRentalYield(cheap, null)).toBeNull();
-    expect(publicRentalYield(cheap, { ...RELIABLE, source: "department_estimate" })).toBeNull();
-    expect(publicRentalYield({ ...cheap, app_surface_m2: null }, RELIABLE)).toBeNull();
+    expect(publicRentalYield(cheap, null, false)).toBeNull();
+    expect(
+      publicRentalYield(cheap, { ...RELIABLE, source: "department_estimate" }, false),
+    ).toBeNull();
+    expect(publicRentalYield({ ...cheap, app_surface_m2: null }, RELIABLE, false)).toBeNull();
     const indicativeNoBounds = { ...INDICATIVE, lowPerM2: null, highPerM2: null };
     expect(
       publicRentalYieldFromRange(

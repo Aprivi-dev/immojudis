@@ -190,7 +190,30 @@ describe("alert yield criterion", () => {
       reasons: expect.arrayContaining(["rendement"]),
     });
     // 6 EUR/m²: about 3 %.
-    expect(alertMatchesSale(alert, sale, { rents: () => reference(6) }).matches).toBe(false);
+    expect(alertMatchesSale(alert, sale, { rents: () => reference(6) })).toEqual({
+      matches: false,
+      reasons: ["rendement estimé insuffisant"],
+    });
+  });
+
+  it("un rendement minimal de 0 ne demande rien, même dans une alerte déjà enregistrée", () => {
+    const result = alertMatchesSale(
+      { ...alert, min_yield_pct: 0 },
+      { ...sale, occupancy_status: "occupied" },
+      { rents: () => reference(12) },
+    );
+    expect(result.matches).toBe(true);
+    expect(result.reasons).not.toContain("rendement");
+  });
+
+  it("distingue un rendement trop bas d'un rendement qui n'est pas estimé (bien occupé)", () => {
+    expect(
+      alertMatchesSale(
+        alert,
+        { ...sale, occupancy_status: "occupied" },
+        { rents: () => reference(12) },
+      ),
+    ).toEqual({ matches: false, reasons: ["pas de rendement estimé"] });
   });
 
   it("gives no yield, so no match, to a property that is not a dwelling", () => {

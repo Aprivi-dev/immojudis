@@ -5,6 +5,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   OBSERVATORY_DATA_PATH,
+  OBSERVATORY_LAST_UPDATED,
   OBSERVATORY_PATH,
   OBSERVATORY_PDF_PATH,
   OBSERVATORY_TITLE,
@@ -39,6 +40,34 @@ describe("observatory page", () => {
       expect(years).toEqual(Array.from({ length: 11 }, (_, index) => String(2014 + index)));
     }
     expect(screen.getAllByRole("table")).toHaveLength(2);
+  });
+
+  it("rend chaque tableau défilant atteignable au clavier, avec un nom", () => {
+    render(<Page />);
+    for (const table of screen.getAllByRole("table")) {
+      const region = table.parentElement!;
+      expect(region.getAttribute("role")).toBe("region");
+      expect(region.tabIndex).toBe(0);
+      expect(region.getAttribute("aria-label")).toBe(table.querySelector("caption")!.textContent);
+    }
+  });
+
+  it("décrit le lot de données (`Dataset`) sans licence ni chiffre contesté", () => {
+    const { container } = render(<Page />);
+    const datasets = [...container.querySelectorAll('script[type="application/ld+json"]')]
+      .map((script) => JSON.parse(script.textContent!) as Record<string, unknown>)
+      .filter((data) => data["@type"] === "Dataset");
+    expect(datasets).toHaveLength(1);
+    const [dataset] = datasets;
+    expect(dataset).toMatchObject({
+      name: OBSERVATORY_TITLE,
+      temporalCoverage: "2014/2024",
+      datePublished: "2026-12-04",
+      dateModified: OBSERVATORY_LAST_UPDATED,
+      distribution: { contentUrl: expect.stringMatching(`^https?://.+${OBSERVATORY_DATA_PATH}$`) },
+    });
+    expect(dataset).not.toHaveProperty("license");
+    expect(JSON.stringify(dataset)).not.toMatch(/€|%/);
   });
 
   it("states that the price gap is not a saving and that the study is not advice", () => {

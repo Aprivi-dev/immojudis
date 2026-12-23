@@ -114,6 +114,7 @@ export function NoResultsState({
   };
 }) {
   const others = filters.filter((filter) => filter.key !== "pepite");
+  const conflict = filters.find((filter) => filter.conflict)?.conflict;
   return (
     <div className="rounded-md border border-line-soft bg-white p-6 text-center shadow-sm sm:p-10">
       <SearchIcon className="mx-auto h-8 w-8 text-brand-navy" />
@@ -121,7 +122,8 @@ export function NoResultsState({
       <p className="mt-2 text-sm font-medium text-ink-soft">
         {pepite
           ? "Aucune pépite avec ces critères pour le moment."
-          : "Aucune annonce référencée ne correspond à ces critères pour le moment. Essayez un autre type de vente, une autre zone ou élargissez votre budget."}
+          : (conflict ??
+            "Aucune annonce référencée ne correspond à ces critères pour le moment. Essayez un autre type de vente, une autre zone ou élargissez votre budget.")}
       </p>
       {filters.length > 0 && onRemoveFilter ? (
         <ul aria-label="Critères actifs" className="mt-4 flex flex-wrap justify-center gap-2">

@@ -9,6 +9,14 @@ import {
   type ResourceArticle,
 } from "./resource-articles";
 import { GUIDE_READING_MINUTES } from "./guide-dates";
+import { formatShareAsPercent } from "./format/numbers";
+import {
+  DMTO_DEFAULT_RATE,
+  DMTO_RATE_BY_DEPARTMENT,
+  DMTO_RATE_REDUCED_DEPARTMENT,
+  DMTO_RATE_UNCHANGED_DEPARTMENT,
+  DMTO_TABLE_DATE,
+} from "./profitability";
 
 /** Suffixe ajouté au `<title>` par `app/layout.tsx` et longueur maximale d'un titre de résultat. */
 const TITLE_SUFFIX = " - Immojudis";
@@ -120,6 +128,54 @@ describe("registre des articles de /ressources", () => {
   it("n'emploie ni « décote » ni « bonne affaire » dans le texte lu", () => {
     for (const article of RESOURCE_ARTICLES) {
       expect(visibleText(article), article.slug).not.toMatch(/d[ée]cote|bonnes? affaires?/i);
+    }
+  });
+});
+
+describe("renvois « voir « Titre » » entre articles", () => {
+  const REFERENCE = /voir (?:aussi )?(?:l’article )?((?:« [^»]+ »(?: et )?)+)/gi;
+
+  /** Adresses des articles cités par un « voir « Titre » », le titre pouvant être abrégé à son début. */
+  function referencedHrefs(content: unknown, slug: string): string[] {
+    const text = JSON.stringify(content).replace(/[\u00a0\u202f]/g, " ");
+    return [...text.matchAll(REFERENCE)].flatMap((match) =>
+      [...match[1].matchAll(/« ([^»]+) »/g)].map(([, title]) => {
+        const target = RESOURCE_ARTICLES.find((article) => article.title.startsWith(title));
+        expect(target, `${slug} : « ${title} »`).toBeDefined();
+        return target!.href;
+      }),
+    );
+  }
+
+  it("place un lien vers chaque article cité, sous la section ou l'introduction qui le cite", () => {
+    let references = 0;
+    for (const article of RESOURCE_ARTICLES) {
+      const blocks = [
+        { content: article.intro, links: article.introLinks },
+        ...article.sections.map((section) => ({ content: section, links: section.links })),
+      ];
+      for (const { content, links = [] } of blocks) {
+        const hrefs = links.map((link) => link.href);
+        expect(new Set(hrefs).size, `${article.slug} : lien en double`).toBe(hrefs.length);
+        for (const href of referencedHrefs(content, article.slug)) {
+          references += 1;
+          expect(hrefs, article.slug).toContain(href);
+        }
+      }
+    }
+    expect(references).toBeGreaterThan(0);
+  });
+
+  it("ne mène qu'à des articles qui existent", () => {
+    const known = new Set(RESOURCE_ARTICLES.map((article) => article.href));
+    for (const article of RESOURCE_ARTICLES) {
+      const links = [
+        ...(article.introLinks ?? []),
+        ...article.sections.flatMap((section) => section.links ?? []),
+      ];
+      for (const { href } of links) {
+        if (href.startsWith("/ressources/")) expect(known.has(href), href).toBe(true);
+      }
     }
   });
 });
@@ -718,5 +774,48 @@ describe("trois articles du 31/10/2026 : fiscalité, glossaire, DPE (n° 83)", (
     expect(text).toContain("enchère plafond");
     expect(article.sources.some((source) => /vosdroits\/F2042$/.test(source.url))).toBe(true);
     expect(article.sources.some((source) => /L\. 271-4/.test(source.label))).toBe(true);
+  });
+});
+
+describe("barème des droits de mutation : l'article dit la même chose que la table du simulateur", () => {
+  const article = getResourceArticle("frais-vente-encheres-judiciaire")!;
+  const text = visibleText(article).replace(/[\u00a0\u202f]/g, " ");
+  const share = (rate: number) => formatShareAsPercent(rate, 2).replace(/[\u00a0\u202f]/g, " ");
+  const codesAt = (wanted: number) =>
+    Object.entries(DMTO_RATE_BY_DEPARTMENT)
+      .filter(([, rate]) => rate === wanted)
+      .map(([code]) => code)
+      .sort();
+  const paragraph = article.sections
+    .flatMap((section) => section.paragraphs)
+    .find((item) => item.includes("restées à 4,50 %"))!
+    .replace(/[\u00a0\u202f]/g, " ");
+
+  it("cite les mêmes départements et leur nombre", () => {
+    const listed = [...paragraph.matchAll(/\((\d{2,3}|2[AB])\)/g)].map((match) => match[1]).sort();
+    const unchanged = codesAt(DMTO_RATE_UNCHANGED_DEPARTMENT);
+    expect(listed).toEqual(unchanged);
+    expect(unchanged).toHaveLength(11);
+    expect(paragraph).toContain("Onze collectivités");
+    expect(text).toContain("les onze collectivités restées à 4,50 %");
+    expect(codesAt(DMTO_RATE_REDUCED_DEPARTMENT)).toEqual(["36"]);
+    expect(paragraph).toContain("L’Indre est le seul département au taux de 3,80 %");
+  });
+
+  it("cite les mêmes taux et la même date", () => {
+    for (const rate of [
+      DMTO_DEFAULT_RATE,
+      DMTO_RATE_UNCHANGED_DEPARTMENT,
+      DMTO_RATE_REDUCED_DEPARTMENT,
+    ]) {
+      expect(paragraph).toContain(`${share(rate)} au total`);
+    }
+    expect(new Set(Object.values(DMTO_RATE_BY_DEPARTMENT))).toEqual(
+      new Set([DMTO_RATE_UNCHANGED_DEPARTMENT, DMTO_RATE_REDUCED_DEPARTMENT]),
+    );
+    const [day, month, year] = DMTO_TABLE_DATE.split("/").map(Number);
+    const months = new Intl.DateTimeFormat("fr-FR", { month: "long", timeZone: "UTC" });
+    const written = `${day === 1 ? "1er" : day} ${months.format(Date.UTC(year!, month! - 1, day))} ${year}`;
+    expect(paragraph).toContain(`Finances publiques au ${written}`);
   });
 });

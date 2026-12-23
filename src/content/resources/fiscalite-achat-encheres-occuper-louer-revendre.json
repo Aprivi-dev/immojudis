@@ -63,6 +63,12 @@
         "Le propriétaire paie chaque année la taxe foncière sur les propriétés bâties. Son montant dépend de la commune : demandez-le à la mairie, au vendeur du bien ou aux impôts avant d’enchérir, car il entre dans votre budget de portage, c’est-à-dire les coûts que vous supportez tant que le bien ne vous rapporte rien.",
         "Si le bien devient votre résidence principale, la plus-value que vous réaliserez à la revente est totalement exonérée d’impôt sur le revenu et de prélèvements sociaux, d’après Service-Public (page vérifiée le 15 avril 2026). Les conditions précises, par exemple en cas de vente peu après l’achat, sont à faire confirmer par le notaire.",
         "Rappelons un point lié à l’adjudication : tant que le délai de surenchère n’est pas écoulé, l’achat n’est pas définitif, et le bien n’est pas libre si un occupant a un droit opposable. Voir l’article « Acheter un bien occupé aux enchères : sécuriser son analyse avant de miser »."
+      ],
+      "links": [
+        {
+          "label": "Acheter un bien occupé aux enchères",
+          "href": "/ressources/acheter-bien-occupe-encheres"
+        }
       ]
     },
     {
@@ -73,6 +79,12 @@
         "En régime réel, un déficit foncier peut venir en déduction. La part qui ne provient pas des intérêts d’emprunt s’impute sur le revenu global dans la limite de 10 700 € par an ; le reste se reporte sur les revenus fonciers des années suivantes. Service-Public indique aussi qu’une rénovation énergétique qui fait passer un logement de la classe E, F ou G à une classe A à D relève ce plafond à 21 400 €, sous réserve de délais qui se terminent au 31 décembre 2027. Ces avantages sont soumis à des conditions de durée de location : demandez-les à un expert-comptable ou à un avocat fiscaliste.",
         "Une location meublée suit d’autres règles, celles des bénéfices industriels et commerciaux, avec un régime simplifié ou réel selon les recettes. Ces règles ont été modifiées récemment et dépendent de la nature de la location : demandez à un expert-comptable quel régime s’applique, avant de bâtir votre plan de rendement.",
         "Louer suppose aussi que le logement respecte le calendrier de performance énergétique. Voir l’article « DPE, diagnostics et travaux : ce qu’un bien énergivore change à votre plafond »."
+      ],
+      "links": [
+        {
+          "label": "DPE, diagnostics et travaux",
+          "href": "/ressources/dpe-diagnostics-travaux-bien-energivore-plafond"
+        }
       ]
     },
     {
@@ -99,6 +111,12 @@
       "paragraphs": [
         "Un achat par une société civile immobilière (SCI) ou une autre société change le régime : l’impôt sur le revenu ou l’impôt sur les sociétés selon le cas, la comptabilité, la sortie des associés. En saisie immobilière, le Code impose à l’avocat de déclarer l’identité de son mandant et, pour une société, sa dénomination et son numéro SIREN : la structure doit donc exister avant l’audience. Voir l’article « Enchérir au tribunal : l’avocat obligatoire, comment le choisir, quel mandat lui donner ».",
         "Le choix d’une société relève d’un conseil personnalisé : consultez un expert-comptable ou un avocat fiscaliste avant de l’acter."
+      ],
+      "links": [
+        {
+          "label": "Enchérir au tribunal : le rôle de l’avocat",
+          "href": "/ressources/avocat-obligatoire-encherir-tribunal-choisir-mandat-cout"
+        }
       ]
     },
     {

@@ -1,6 +1,11 @@
 import { getMapboxAccessToken } from "@/lib/mapbox";
 import { computeAcquisitionCosts, type AcquisitionCostOptions } from "@/lib/profitability";
-import { defaultRentPerM2, isRentApplicable, type RentReference } from "@/lib/rent-reference";
+import {
+  defaultRentPerM2,
+  isRentApplicable,
+  rentalYieldWithheldReason,
+  type RentReference,
+} from "@/lib/rent-reference";
 import { saleYieldFeeOptions } from "@/lib/sale-yield-fees";
 import type { SaleSurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
@@ -136,7 +141,8 @@ export function estimateGrossYieldPct(
 
 /**
  * Rendement brut indicatif d'une vente : `null` pour un bien qui n'est pas un logement (terrain,
- * parking, local…), sans loyer de référence ; sinon `estimateGrossYieldPct` avec la référence de la
+ * parking, local…), sans loyer de référence ou pour un bien occupé
+ * (`rentalYieldWithheldReason`) ; sinon `estimateGrossYieldPct` avec la référence de la
  * vente (carte ANIL à la commune) ou, à défaut, le loyer départemental, et les frais du RÉGIME de la vente
  * (tribunal, bougie, vente interactive : `saleYieldFeeOptions`), comme le rapport.
  */
@@ -151,6 +157,7 @@ export function estimateSaleGrossYieldPct(
 ): number | null {
   // Un type inconnu ou absent n'a de loyer de référence que si la vente a une surface (celle passée ici).
   if (!isRentApplicable({ ...sale, app_surface_m2: sale.app_surface_m2 ?? surface })) return null;
+  if (rentalYieldWithheldReason(sale) != null) return null;
   return estimateGrossYieldPct(
     sale.starting_price_eur,
     surface,

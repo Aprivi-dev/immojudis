@@ -13,9 +13,8 @@ import { loginPathWithRedirect } from "@/lib/navigation";
  * création du compte. Les cartes n'ont que la ligne courte `LISTING_LAUNCH_OFFER_LINE`. Un compte
  * connecté voit son offre dans Mon compte, pas cette invitation.
  *
- * Jamais rendue côté serveur : tant que l'état n'est pas lu (rendu serveur compris), seule une
- * hauteur est réservée, pour que la liste ne descende pas quand la bannière arrive ; la coupure de
- * l'offre doit se voir en moins de 60 s.
+ * La page donne l'état lu par le serveur (`renderSalesCatalogue`), que le navigateur relit au montage.
+ * Une hauteur n'est réservée que si le serveur n'a pas pu le lire.
  */
 export function LaunchOfferListBanner() {
   const { user } = useAuth();

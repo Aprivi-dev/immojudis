@@ -184,7 +184,9 @@ describe("sitemap.xml (static pages)", () => {
     mocks.loadSitemapSales.mockResolvedValue([]);
     const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));
     expect(byUrl.get("https://immojudis.com/offres")).toBe("2026-10-28");
-    expect(byUrl.get("https://immojudis.com/ressources")).toBe("2026-10-28");
+    const articleDates = resourcesSitemap().map((entry) => String(entry.lastModified));
+    expect(articleDates).toContain(byUrl.get("https://immojudis.com/ressources"));
+    expect(byUrl.get("https://immojudis.com/ressources")).toBe([...articleDates].sort().at(-1));
     expect(byUrl.get("https://immojudis.com/tribunaux")).toBe("2026-10-19");
     expect(byUrl.get("https://immojudis.com/annonce-exemple")).toBe("2026-10-28");
   });

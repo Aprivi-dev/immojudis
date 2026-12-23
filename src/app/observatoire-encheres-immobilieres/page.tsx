@@ -4,6 +4,7 @@ import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { MethodSection as Section } from "@/components/MethodSection";
 import { Card, PageShell } from "@/components/ui/primitives";
 import { formatNumber, formatPercent } from "@/lib/format";
+import { jsonLdString } from "@/lib/json-ld";
 import {
   OBSERVATORY_DATA_PATH,
   OBSERVATORY_EDITION,
@@ -11,8 +12,10 @@ import {
   OBSERVATORY_PDF_PATH,
   OBSERVATORY_PRICE_GAP,
   OBSERVATORY_TITLE,
+  observatoryDatasetStructuredData,
 } from "@/lib/observatory";
 import { pageMetadata } from "@/lib/page-metadata";
+import { siteOrigin } from "@/lib/site-url";
 
 export const metadata: Metadata = pageMetadata({
   path: OBSERVATORY_PATH,
@@ -93,7 +96,12 @@ function DataTable({
   rows: readonly (readonly string[])[];
 }) {
   return (
-    <div className="overflow-x-auto">
+    <div
+      role="region"
+      aria-label={caption}
+      tabIndex={0}
+      className="overflow-x-auto outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-gold-soft"
+    >
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -128,6 +136,12 @@ export default function Page() {
   return (
     <>
       <BreadcrumbJsonLd trail={[{ name: OBSERVATORY_TITLE, path: OBSERVATORY_PATH }]} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: jsonLdString(observatoryDatasetStructuredData(siteOrigin())),
+        }}
+      />
       <PageShell
         eyebrow={`Étude · ${OBSERVATORY_EDITION}`}
         title={OBSERVATORY_TITLE}

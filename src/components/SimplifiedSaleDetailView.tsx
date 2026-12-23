@@ -170,6 +170,11 @@ type SaleDetailProps = {
   rentReference?: RentReference | null;
   /** Zonage « zone tendue » de la commune, lu par le serveur ; `null` : inconnu. */
   housingTension?: HousingTension | null;
+  /**
+   * L'annonce mentionne un droit partiel, lu par le serveur ; `null` : lecture en échec, le rendement est
+   * caché sans motif. Absent (annonce exemple) : aucune mention.
+   */
+  partialRights?: boolean | null;
   aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
   /**
    * Repère « Pépite » déjà lu par le serveur avec la fiche publique (`preview.pepite`, vrai
@@ -200,6 +205,7 @@ export function AnalysisSaleDetailView({
   openFeeRegimes,
   rentReference = null,
   housingTension = null,
+  partialRights,
   aiReviewProjections = null,
   pepiteKnown,
 }: SaleDetailProps) {
@@ -218,6 +224,7 @@ export function AnalysisSaleDetailView({
       openFeeRegimes={openFeeRegimes}
       rentReference={rentReference}
       housingTension={housingTension}
+      partialRights={partialRights}
       aiReviewProjections={aiReviewProjections}
       pepiteKnown={pepiteKnown}
       access="analysis"
@@ -232,6 +239,7 @@ export function FreeSaleDetailView({
   openFeeRegimes,
   rentReference = null,
   housingTension = null,
+  partialRights,
   aiReviewProjections = null,
   unlockStatus = null,
   justUnlocked = false,
@@ -249,6 +257,7 @@ export function FreeSaleDetailView({
       openFeeRegimes={openFeeRegimes}
       rentReference={rentReference}
       housingTension={housingTension}
+      partialRights={partialRights}
       aiReviewProjections={aiReviewProjections}
       unlockStatus={unlockStatus}
       justUnlocked={justUnlocked}
@@ -269,6 +278,7 @@ export function UnlockedSaleDetailView({
   openFeeRegimes,
   rentReference = null,
   housingTension = null,
+  partialRights,
   aiReviewProjections = null,
   unlockStatus = null,
   justUnlocked = false,
@@ -283,6 +293,7 @@ export function UnlockedSaleDetailView({
       openFeeRegimes={openFeeRegimes}
       rentReference={rentReference}
       housingTension={housingTension}
+      partialRights={partialRights}
       aiReviewProjections={aiReviewProjections}
       unlockStatus={unlockStatus}
       justUnlocked={justUnlocked}
@@ -310,6 +321,7 @@ function SaleDetailWorkspace({
   openFeeRegimes,
   rentReference = null,
   housingTension = null,
+  partialRights: serverPartialRights,
   aiReviewProjections = null,
   unlockStatus = null,
   justUnlocked = false,
@@ -699,8 +711,12 @@ function SaleDetailWorkspace({
     ceilingPlan,
     feeRegime,
   });
-  // Avant le déblocage, l'estimation n'est pas lue : la bande de la vente dit le droit partiel.
-  const bandSaysPartialRights = marketGapBand === PARTIAL_RIGHTS_BAND;
+  // Avant le déblocage, l'estimation n'est pas lue : la mention lue par le serveur, ou la bande de la
+  // vente (qui attend le recalcul de l'estimation), dit le droit partiel.
+  const listingSaysPartialRights =
+    serverPartialRights === true || marketGapBand === PARTIAL_RIGHTS_BAND;
+  // Mention illisible côté serveur, et estimation (qui la relit) pas encore reçue.
+  const partialRightsUnknown = serverPartialRights === null && marketQuery.data == null;
   // Ce qui empêchera (avant le déblocage) ou empêche (après) le plafond d'être chiffré : la carte du
   // déblocage le dit avant la confirmation et ne titre pas « plafond débloqué ». Avant le déblocage,
   // seules les gardes lisibles sur la vente gratuite comptent (surface, droit partiel dit par la
@@ -711,7 +727,7 @@ function SaleDetailWorkspace({
           inputs: ceilingInputs,
           gap: fullData ? ceilingMissing : null,
           pending: !fullData || marketPending || aiReviewStatus === "loading",
-          partialRights: !fullData && bandSaysPartialRights,
+          partialRights: !fullData && listingSaysPartialRights,
         })
       : null;
   // Action principale du haut de page : créer un compte (visiteur), sinon préparer l'enchère. Ouvrir
@@ -976,7 +992,8 @@ function SaleDetailWorkspace({
         marketComputedAt={marketQuery.data?.computedAt ?? null}
         marketLoading={marketLoading}
         marketActionable={marketEstimate?.actionable === true}
-        partialRights={partialRights || bandSaysPartialRights}
+        partialRights={partialRights || listingSaysPartialRights}
+        yieldHidden={partialRightsUnknown}
         ceilingOpen={ceilingOpen}
         startingPrice={startingPrice}
         rentReference={rentReference}

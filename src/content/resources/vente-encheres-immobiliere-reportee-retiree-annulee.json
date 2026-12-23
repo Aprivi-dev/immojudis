@@ -125,7 +125,21 @@
       "callout": {
         "title": "À garder en tête",
         "text": "Cet article décrit des règles générales de la saisie immobilière. Il ne remplace pas la consultation d’un avocat, seul à connaître l’état exact d’un dossier. Pour les étapes qui précèdent l’audience, voir « La saisie immobilière : de la dette à la vente aux enchères, les étapes vues par l’acheteur » ; pour le jour de la vente, « Le jour de l’audience : déroulé et rôle de l’avocat » ; pour les ventes chez un notaire ou de l’État, « Ventes notariales et ventes domaniales : en quoi elles diffèrent d’une vente au tribunal »."
-      }
+      },
+      "links": [
+        {
+          "label": "La saisie immobilière, étape par étape",
+          "href": "/ressources/saisie-immobiliere-etapes-vente-forcee-acheteur"
+        },
+        {
+          "label": "Le jour de l’audience",
+          "href": "/ressources/jour-audience-encheres-role-avocat"
+        },
+        {
+          "label": "Ventes notariales et ventes domaniales",
+          "href": "/ressources/ventes-notariales-domaniales-differences-tribunal"
+        }
+      ]
     }
   ],
   "sources": [

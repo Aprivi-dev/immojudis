@@ -4,13 +4,14 @@ import {
   type SalesSearchParams,
   type SalesSearchUrlRecord,
 } from "@/lib/search/search-url-state";
+import { activeMinYield } from "@/lib/min-yield";
 import type { UserAlert } from "@/lib/types";
 
 /** Critères publics seulement : ni note, rendement, écart au marché, occupation, DPE, terrain ni texte libre. */
 function hasPublicAlertCriteriaOnly(alert: UserAlert): boolean {
   return (
     alert.min_investment_score == null &&
-    alert.min_yield_pct == null &&
+    activeMinYield(alert.min_yield_pct) == null &&
     alert.min_market_discount_pct == null &&
     alert.occupancy_status == null &&
     !alert.dpe_classes?.length &&

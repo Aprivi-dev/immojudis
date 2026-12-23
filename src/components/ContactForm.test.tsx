@@ -69,6 +69,33 @@ describe("ContactForm", () => {
     expect(screen.getByLabelText("Adresse email").getAttribute("aria-invalid")).toBe("true");
   });
 
+  it("dit que tous les champs sont obligatoires", () => {
+    render(<ContactForm action={vi.fn()} />);
+    expect(screen.getByText("Tous les champs sont obligatoires.")).toBeTruthy();
+    for (const label of ["Nom", "Adresse email", "Sujet", "Message"]) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).required, label).toBe(true);
+    }
+  });
+
+  it("place le focus sur le premier champ à corriger, à chaque envoi refusé", async () => {
+    const action = vi
+      .fn<() => Promise<ContactState>>()
+      .mockResolvedValueOnce({
+        status: "error",
+        fieldErrors: { message: "Écrivez votre message.", email: "Adresse non valide." },
+      })
+      .mockResolvedValue({ status: "error", fieldErrors: { message: "Écrivez votre message." } });
+    render(<ContactForm action={action} />);
+    const form = screen.getByRole("form", { name: "Formulaire de contact" });
+
+    fireEvent.submit(form);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText("Adresse email")),
+    );
+    fireEvent.submit(form);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Message")));
+  });
+
   it("confirme l'envoi", async () => {
     const action = vi.fn(
       async (): Promise<ContactState> => ({ status: "sent", message: "Merci, c’est envoyé." }),

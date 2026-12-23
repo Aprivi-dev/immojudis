@@ -4,7 +4,6 @@ import { estimateSaleGrossYieldRange, type GrossYieldRange } from "@/lib/geo";
 import { PARTIAL_RIGHTS_BAND } from "@/lib/market-gap-band";
 import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import type { RentReference } from "@/lib/rent-reference";
-import { occupancyClass } from "@/lib/occupancy-status";
 import { isAnilRentReference } from "@/lib/rent-source-notice";
 import type { AuctionSale } from "@/lib/types";
 
@@ -17,15 +16,6 @@ import type { AuctionSale } from "@/lib/types";
 export const PUBLIC_YIELD_LABEL = "Rendement brut à la mise à prix (charges comprises)";
 
 const percent = (value: number) => formatPercent(value, 1, 1);
-
-/**
- * Bien occupé, occupé par son propriétaire ou squatté : ni rendement ni loyer estimé. Le loyer de la
- * carte de l'ANIL est celui d'un bien libre mis en location ; celui d'un bien occupé dépend du bail
- * en cours ou de la libération. Même règle pour la fiche publique et le bloc des comptes.
- */
-export function rentalYieldWithheld(occupancyStatus: string | null | undefined): boolean {
-  return occupancyClass(occupancyStatus) === "occupied";
-}
 
 /**
  * Une référence fiable donne la valeur centrale et sa fourchette ; une référence indicative ne donne
@@ -128,23 +118,28 @@ export function publicRentalYieldFromRange(
 }
 
 /**
- * Le rendement brut à la mise à prix, ou `null` : bien occupé (`rentalYieldWithheld`), pas de loyer
+ * Le rendement brut à la mise à prix, ou `null` : bien occupé (`rentalYieldWithheldReason`), pas de loyer
  * de la carte de l'ANIL, pas de mise à prix, régime de frais inconnu (vente notariale aux conditions
  * illisibles, vente domaniale) ou surface absente. Au-delà de `PUBLIC_YIELD_SIGNIFICANCE_MAX_PCT`, le
  * loyer mensuel estimé à la place ; avec un droit partiel, le motif à la place des deux.
+ *
+ * `partialRights` : ce que dit l'annonce (`saleMentionsPartialRights`), car la bande publique attend le
+ * recalcul de l'estimation. `null`, mention illisible : rien, plutôt qu'un rendement peut-être faux.
  */
 export function publicRentalYield(
   sale: AuctionSale,
   reference: RentReference | null | undefined,
+  partialRights: boolean | null,
 ): PublicRentalYield | null {
-  if (rentalYieldWithheld(sale.occupancy_status)) return null;
   const anil = isAnilRentReference(reference) ? reference : null;
   const price = sale.starting_price_eur;
   if (!anil || price == null || price <= 0 || feeRegimeKeyForSale(sale) == null) return null;
   const surface = sale.app_surface_m2 ?? null;
   const range = estimateSaleGrossYieldRange(sale, surface, anil);
   const shown = range && surface ? publicRentalYieldFromRange(range, anil, surface) : null;
-  return shown && sale.market_gap_band === PARTIAL_RIGHTS_BAND
-    ? { kind: "withheld", text: YIELD_WITHHELD_PARTIAL_RIGHTS }
-    : shown;
+  if (!shown) return null;
+  if (partialRights || sale.market_gap_band === PARTIAL_RIGHTS_BAND) {
+    return { kind: "withheld", text: YIELD_WITHHELD_PARTIAL_RIGHTS };
+  }
+  return partialRights == null ? null : shown;
 }

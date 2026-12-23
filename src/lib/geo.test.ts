@@ -70,6 +70,21 @@ describe("estimateSaleGrossYieldPct", () => {
   });
 });
 
+describe("bien occupé : pas de rendement estimé", () => {
+  const sale = { starting_price_eur: 80_000, department: "33", property_type: "apartment" };
+
+  it.each(["occupied", "owner_occupied", "squatted", "Bien occupé"])("%s : aucun", (status) => {
+    expect(estimateSaleGrossYieldPct({ ...sale, occupancy_status: status }, 50)).toBeNull();
+    expect(estimateSaleGrossYieldRange({ ...sale, occupancy_status: status }, 50)).toBeNull();
+  });
+
+  it.each(["rented", "loué", "vacant", "unknown", null])("%s : garde son rendement", (status) => {
+    expect(estimateSaleGrossYieldPct({ ...sale, occupancy_status: status }, 50)).toBe(
+      estimateGrossYieldPct(80_000, 50, "33"),
+    );
+  });
+});
+
 describe("estimateGrossYieldPct", () => {
   it("rapporte le loyer de référence au coût total d'acquisition, pas au prix + 10 %", () => {
     const total = computeAcquisitionCosts({ price: 100_000, department: "33" }).totalCost;

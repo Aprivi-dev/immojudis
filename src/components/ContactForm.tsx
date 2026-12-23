@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { sendContactMessage } from "@/app/contact/actions";
 import {
   CONTACT_LIMITS,
@@ -25,6 +25,12 @@ export function ContactForm({
   prefill?: { subject?: ContactSubject; message?: string };
 }) {
   const [state, formAction, pending] = useActionState(action, INITIAL);
+  const formRef = useRef<HTMLFormElement>(null);
+  // Envoi refusé : le premier champ à corriger, dans l'ordre du formulaire.
+  useEffect(() => {
+    if (!state.fieldErrors) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [state]);
   const errors: ContactFieldErrors = state.fieldErrors ?? {};
   const values = state.values ?? {};
   const publisher = publicLegalPublisher();
@@ -41,7 +47,14 @@ export function ContactForm({
   }
 
   return (
-    <form action={formAction} noValidate className="grid gap-4" aria-label="Formulaire de contact">
+    <form
+      ref={formRef}
+      action={formAction}
+      noValidate
+      className="grid gap-4"
+      aria-label="Formulaire de contact"
+    >
+      <p className="text-sm text-ink-soft">Tous les champs sont obligatoires.</p>
       {state.status === "error" && state.message ? (
         <p
           role="alert"

@@ -61,7 +61,13 @@
             "Avant le paiement, l’adjudicataire ne peut disposer du bien, sauf pour constituer l’hypothèque garantissant le prêt qui finance l’acquisition (art. L. 322-9). Après paiement des frais et du prix, il peut revendre."
           ]
         ]
-      }
+      },
+      "links": [
+        {
+          "label": "Après l’adjudication",
+          "href": "/ressources/apres-adjudication-surenchere-paiement-titre-vente"
+        }
+      ]
     },
     {
       "id": "offre-de-pret",
@@ -87,6 +93,12 @@
         "Séparer l’apport (argent disponible) du montant à emprunter.",
         "Prévoir une réserve pour les imprévus : frais plus élevés qu’estimé, intérêts de retard, travaux.",
         "Ne pas compter sur une revente ou un loyer pour rembourser : le bien ne peut être revendu avant le paiement du prix et des frais."
+      ],
+      "links": [
+        {
+          "label": "Frais d’une vente aux enchères judiciaire",
+          "href": "/ressources/frais-vente-encheres-judiciaire"
+        }
       ]
     },
     {

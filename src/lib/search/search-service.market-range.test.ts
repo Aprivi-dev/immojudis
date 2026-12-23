@@ -12,7 +12,7 @@ vi.mock("@/lib/queries", () => ({
   getSaleRowsByIds: mocks.getSaleRowsByIds,
   getSalesCount: mocks.getSalesCount,
   getSalesForSearch: vi.fn(),
-  getSaleMapPoints: vi.fn(),
+  getSaleMapPoints: async () => [],
 }));
 vi.mock("./market-range-filter", () => ({ fetchUnderRangeSaleIds: mocks.underRange }));
 

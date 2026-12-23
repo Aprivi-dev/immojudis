@@ -13,6 +13,7 @@ import {
   updateNotificationPreferences,
 } from "@/lib/client-api";
 import { ALERT_CREATION_PATH } from "@/lib/discovery-alerts";
+import { yieldOccupancyConflict } from "@/lib/yield-criteria";
 import type { GeoPoint } from "@/lib/geo";
 import { OFFERS_PATH, loginPathWithRedirect } from "@/lib/navigation";
 import { trackProductEvent, type AlertSurface } from "@/lib/product-events";
@@ -264,6 +265,8 @@ export function useCreateAlert({
             "L'écart minimal avec le marché ne s'applique qu'aux biens déclarés libres : les biens occupés ou d'occupation inconnue n'y correspondent pas.",
           );
         }
+        const yieldConflict = yieldOccupancyConflict(search.minYield, search.occupancy);
+        if (yieldConflict) toast.message(yieldConflict);
         trackProductEvent("alert_created", {
           email_consent: emailConsent,
           pepite_only: search.pepite === true,

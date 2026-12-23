@@ -1,4 +1,5 @@
 import { getSupabase } from "@/integrations/supabase/lazy";
+import { keptList, saleIdSet } from "./kept-list";
 
 /**
  * Filtre de `/sales` « Mise à prix sous la fourchette des ventes comparables » (point 71).
@@ -17,10 +18,6 @@ import { getSupabase } from "@/integrations/supabase/lazy";
 export const UNDER_RANGE_FILTER_UNAVAILABLE_MESSAGE =
   "Le filtre « sous la fourchette » est momentanément indisponible. Retirez-le ou réessayez dans un instant.";
 
-const CACHE_MS = 5 * 60_000;
-
-let cached: { at: number; ids: Promise<ReadonlySet<string>> } | null = null;
-
 async function readUnderRangeSaleIds(): Promise<ReadonlySet<string>> {
   const client = await getSupabase();
   const { data, error } = await client.rpc("list_public_sale_ids_under_market_range");
@@ -28,28 +25,19 @@ async function readUnderRangeSaleIds(): Promise<ReadonlySet<string>> {
     console.warn("[search] liste des ventes sous la fourchette indisponible:", error.code);
     throw new Error(UNDER_RANGE_FILTER_UNAVAILABLE_MESSAGE);
   }
-  const ids = Array.isArray(data) ? data : [];
-  return new Set(
-    ids.filter((id): id is string => typeof id === "string").map((id) => id.toLowerCase()),
-  );
+  return saleIdSet(data);
 }
+
+const underRangeSaleIds = keptList(readUnderRangeSaleIds);
 
 /**
  * Identifiants (en minuscules) des ventes dont la mise à prix est sous la fourchette des ventes
  * comparables. Lève, avec un message lisible, quand la liste n'a pas pu être lue : le filtre n'affiche
  * jamais « toutes les ventes » à sa place.
  */
-export async function fetchUnderRangeSaleIds(now = Date.now()): Promise<ReadonlySet<string>> {
-  if (cached && now - cached.at < CACHE_MS) return cached.ids;
-  const entry = { at: now, ids: readUnderRangeSaleIds() };
-  cached = entry;
-  entry.ids.catch(() => {
-    if (cached === entry) cached = null;
-  });
-  return entry.ids;
+export function fetchUnderRangeSaleIds(now = Date.now()): Promise<ReadonlySet<string>> {
+  return underRangeSaleIds.get(now);
 }
 
 /** Pour les tests : oublie la liste gardée. */
-export function resetUnderRangeSaleIdsCache(): void {
-  cached = null;
-}
+export const resetUnderRangeSaleIdsCache = underRangeSaleIds.reset;

@@ -4,8 +4,10 @@ import hashlib
 import json
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -2007,30 +2009,60 @@ def test_a_batch_claims_a_piece_only_when_a_whole_pass_fits_in_its_budget(monkey
     assert [row["metadata"].get("reading", {}).get("next_page") for row in queue.rows] == [59, 59, 59, None, None]
 
 
-def _hostile_text_pdf(pages: int, repetitions: int) -> bytes:
-    """Pages qui partagent un même flux de contenu très compressé : chaque lecture de texte natif le décompresse."""
-    document = pymupdf.open()
-    page = document.new_page()
-    page.insert_text((10, 10), "x")
-    font = page.get_fonts()[0][4]
-    contents = page.get_contents()[0]
-    resources = document.xref_get_key(page.xref, "Resources")[1]
-    document.update_stream(contents, f"BT /{font} 1 Tf 1 0 0 1 10 10 Tm (AB) Tj ET\n".encode() * repetitions)
-    for _ in range(pages - 1):
-        document.new_page()
-    for index in range(1, pages):
-        document.xref_set_key(document.page_xref(index), "Contents", f"{contents} 0 R")
-        document.xref_set_key(document.page_xref(index), "Resources", resources)
-    content = document.tobytes(garbage=0, deflate=True)
-    document.close()
-    return content
+# Le vrai enfant de lecture (``python -m src.information_agent_evidence``), dont la quatrième page demandée ne rend pas la
+# main : il le signale par un fichier, puis attend. S'il n'est pas tué, il lit la suite et le test échoue.
+_BLOCKED_TEXT_CHILD = """
+import pathlib, runpy, sys, time
+import pymupdf
+blocked = pathlib.Path(sys.argv.pop(1))
+blocked_page = int(sys.argv[3]) + 3
+get_text = pymupdf.Page.get_text
+def blocking_get_text(page, *args, **kwargs):
+    if page.number + 1 == blocked_page:
+        blocked.touch()
+        time.sleep(30)
+    return get_text(page, *args, **kwargs)
+pymupdf.Page.get_text = blocking_get_text
+runpy.run_module("src.information_agent_evidence", run_name="__main__")
+"""
 
 
-def test_a_slow_native_text_is_cut_at_its_deadline_and_the_batch_goes_on(monkeypatch) -> None:
-    # Environ 0,4 s de texte natif par page : le délai d'une seconde n'en laisse lire que quelques-unes. Le processus
-    # enfant est tué, la lecture reprendra à la première page non atteinte, et la pièce suivante du lot est lue.
-    monkeypatch.setattr(evidence, "PDF_TEXT_READ_SECONDS", 1.0)
-    queue = _ExtractionQueue([_hostile_text_pdf(20, 200_000), _long_pdf(3)])
+def _install_blocked_text_child(monkeypatch, tmp_path: Path) -> list[subprocess.Popen]:
+    """Lance ``_BLOCKED_TEXT_CHILD`` à la place de l'enfant de lecture ; rend les enfants lancés.
+
+    Le délai du parent ne part qu'une fois l'enfant bloqué : il tombe toujours après trois pages, quelle que soit la
+    vitesse de la machine. Un enfant qui n'atteint pas la page bloquante se termine seul, sans délai.
+    """
+    children: list[subprocess.Popen] = []
+
+    class BlockedTextChild(subprocess.Popen):
+        def __init__(self, command, **kwargs) -> None:
+            assert command[1:4] == ["-m", "src.information_agent_evidence", "--read-pdf-text"]
+            self.blocked = tmp_path / f"blocked-{len(children)}"
+            super().__init__(
+                [command[0], "-c", _BLOCKED_TEXT_CHILD, str(self.blocked), *command[3:]], **kwargs
+            )
+            children.append(self)
+
+        def communicate(self, input=None, timeout=None):
+            for _ in range(6_000):  # une minute au plus
+                if self.blocked.exists():
+                    return super().communicate(input, timeout=timeout)
+                if self.poll() is not None:
+                    return super().communicate(input)
+                time.sleep(0.01)
+            raise AssertionError("the reading child neither blocked nor ended")
+
+    monkeypatch.setattr(evidence_pdf.subprocess, "Popen", BlockedTextChild)
+    return children
+
+
+def test_a_slow_native_text_is_cut_at_its_deadline_and_the_batch_goes_on(monkeypatch, tmp_path) -> None:
+    # Le processus enfant est tué au délai, la lecture reprendra à la première page non atteinte, et la pièce suivante du
+    # lot est lue.
+    monkeypatch.setattr(evidence, "PDF_TEXT_READ_SECONDS", 0.2)
+    children = _install_blocked_text_child(monkeypatch, tmp_path)
+    queue = _ExtractionQueue([_long_pdf(20), _long_pdf(3)])
     monkeypatch.setattr(
         evidence,
         "load_settings",
@@ -2045,28 +2077,23 @@ def test_a_slow_native_text_is_cut_at_its_deadline_and_the_batch_goes_on(monkeyp
         evidence.httpx, "Client", lambda **kwargs: real_client(transport=httpx.MockTransport(queue.respond))
     )
 
-    import time
-
-    started = time.monotonic()
     assert evidence.run_information_agent_evidence_batch(limit=5) == 2
-    assert time.monotonic() - started < 15
 
     hostile, ordinary = queue.row(0), queue.row(1)
     reading = hostile["metadata"]["reading"]
-    read = [page["page"] for page in hostile["pages"]]
+    assert [child.returncode for child in children] == [-signal.SIGKILL, 0]
     assert (hostile["status"], hostile["attempts"]) == ("queued", 0)
-    assert 1 <= len(read) <= 10 and read == list(range(1, len(read) + 1))
-    assert reading["next_page"] == len(read) + 1 and reading["unread_pages"] == []  # aucune page non lue pour de bon
+    assert [page["page"] for page in hostile["pages"]] == [1, 2, 3]
+    assert reading["next_page"] == 4 and reading["unread_pages"] == []  # aucune page non lue pour de bon
     # Toutes ses pages sont lues ; la lecture par l'IA est fermée ici, la pièce n'est donc pas déclarée complète.
     assert ordinary["status"] == "completed" and ordinary["metadata"]["reading"]["pages_read"] == 3
     assert ordinary["metadata"]["reading"]["complete"] is False
 
     # Le passage suivant reprend à la première page non atteinte, sans relire les précédentes.
     queue.run_pass(monkeypatch, settings={"information_agent_evidence_ocr_enabled": False})
-    resumed = [page["page"] for page in hostile["pages"]]
-    assert resumed[: len(read)] == read and len(resumed) > len(read)
-    assert resumed == list(range(1, len(resumed) + 1))
-    assert hostile["metadata"]["reading"]["passes"] == 2
+    assert children[2].args[-2:] == ["4", "20"] and children[2].returncode == -signal.SIGKILL
+    assert [page["page"] for page in hostile["pages"]] == [1, 2, 3, 4, 5, 6]
+    assert hostile["metadata"]["reading"]["next_page"] == 7 and hostile["metadata"]["reading"]["passes"] == 2
 
 
 def test_without_ocr_a_page_without_native_text_is_not_read(monkeypatch) -> None:

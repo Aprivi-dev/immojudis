@@ -11,7 +11,7 @@ import { fetchLaunchOffer } from "@/lib/client-billing";
  * fermée », qui clignoterait avant d'être remplacée. Sans fournisseur (composant testé seul), l'offre
  * est considérée comme absente et aucune requête n'est faite.
  *
- * Une page rendue côté serveur (accueil, /offres) lit l'état dans la base et le donne en valeur
+ * Une page rendue côté serveur (accueil, /offres, /sales) lit l'état dans la base et le donne en valeur
  * initiale au fournisseur (`initialActive`) : le HTML serveur et l'hydratation partent alors de
  * l'état réel, non de « pas encore lu ». La lecture du navigateur le corrige ensuite si la page est
  * plus ancienne que l'état.

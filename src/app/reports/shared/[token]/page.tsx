@@ -286,7 +286,7 @@ export default async function SharedReportPage({ params }: PageParams) {
               label="Échantillon DVF"
               value={
                 refused ??
-                `${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`
+                formatKnownCount(valueEstimate.sampleSize, " vente(s) comparable(s)", NOT_COMPUTED)
               }
             />
           )}
@@ -426,7 +426,7 @@ export default async function SharedReportPage({ params }: PageParams) {
               />
               <SharedMetric
                 label="Score"
-                value={`${stringOrNumberValue(valuationAudit.score, "0")}/100`}
+                value={formatKnownCount(valuationAudit.score, "/100", NOT_COMPUTED)}
               />
               <SharedMetric
                 label="Impact décision"
@@ -507,11 +507,15 @@ export default async function SharedReportPage({ params }: PageParams) {
               />
               <SharedMetric
                 label="Progression"
-                value={`${stringOrNumberValue(audienceReadinessAnalysis.progressPct, "0")} %`}
+                value={formatKnownCount(audienceReadinessAnalysis.progressPct, " %", NOT_COMPUTED)}
               />
               <SharedMetric
                 label="Points prioritaires"
-                value={stringOrNumberValue(audienceReadinessAnalysis.highPriorityOpenCount, "0")}
+                value={formatKnownCount(
+                  audienceReadinessAnalysis.highPriorityOpenCount,
+                  "",
+                  NOT_COMPUTED,
+                )}
               />
               <SharedMetric
                 label="Impact décision"
@@ -552,22 +556,15 @@ export default async function SharedReportPage({ params }: PageParams) {
             value={
               apparentDiscountPct != null
                 ? formatReportMarketGap(apparentDiscountPct)
-                : stringOrNumberValue(
-                    opportunity.apparentDiscountNote,
-                    formatReportPercent(opportunity.apparentDiscountPct),
-                  )
+                : stringOrNumberValue(opportunity.apparentDiscountNote, NOT_COMPUTED)
             }
           />
           <SharedMetric
             label="Valeur médiane estimée"
-            value={
-              numberValue(opportunity.estimatedMarketValue) != null
-                ? formatPrice(numberValue(opportunity.estimatedMarketValue))
-                : stringOrNumberValue(
-                    opportunity.estimatedMarketValueNote,
-                    formatPrice(numberValue(opportunity.estimatedMarketValue)),
-                  )
-            }
+            value={formatComputedPrice(
+              opportunity.estimatedMarketValue,
+              stringOrNumberValue(opportunity.estimatedMarketValueNote, NOT_COMPUTED),
+            )}
           />
           <SharedMetric
             label={
@@ -575,29 +572,31 @@ export default async function SharedReportPage({ params }: PageParams) {
                 ? "Rendement brut potentiel, charges comprises"
                 : "Rendement brut potentiel"
             }
-            value={formatReportPercent(opportunity.grossYieldPct)}
+            value={formatComputedPercent(opportunity.grossYieldPct)}
           />
           <SharedMetric
             label="Score rentabilité"
             value={
               rentabilityScoreValue != null
                 ? `${rentabilityScoreValue}/100 · ${rentabilityLabel(rentabilityScoreValue)}`
-                : "À compléter"
+                : typeof rentabilityScore.reason === "string"
+                  ? `${NOT_COMPUTED} (${rentabilityScore.reason})`
+                  : NOT_COMPUTED
             }
           />
           <SharedMetric
             label={rentReference ? "Rendement estimé, charges comprises" : "Rendement net estimé"}
-            value={formatReportPercent(rentabilityScore.netYieldPct)}
+            value={formatComputedPercent(rentabilityScore.netYieldPct)}
           />
           <SharedMetric
             label="Cashflow mensuel"
-            value={formatPrice(numberValue(rentabilityScore.cashflowMonthly))}
+            value={formatComputedPrice(rentabilityScore.cashflowMonthly)}
           />
           <SharedMetric
             label="Frais estimés"
             value={stringOrNumberValue(
               auctionCostAnalysis.summary,
-              formatPrice(numberValue(acquisitionCosts.acquisitionFeesTotal)),
+              formatComputedPrice(acquisitionCosts.acquisitionFeesTotal),
             )}
           />
           <SharedMetric
@@ -606,7 +605,7 @@ export default async function SharedReportPage({ params }: PageParams) {
           />
           <SharedMetric
             label="Coût complet"
-            value={formatPrice(numberValue(acquisitionCosts.totalCost))}
+            value={formatComputedPrice(acquisitionCosts.totalCost)}
           />
           {rentReference ? (
             <RentSourceNotice
@@ -663,7 +662,7 @@ export default async function SharedReportPage({ params }: PageParams) {
           />
           <SharedMetric
             label="Documents"
-            value={`${stringOrNumberValue(analysis.documentsCount, "0")} pièce(s)`}
+            value={formatKnownCount(analysis.documentsCount, " pièce(s)", "Non renseigné")}
           />
           <SharedMetric label="Vues du lien" value={String(report.viewCount)} />
         </section>
@@ -1134,6 +1133,23 @@ function SharedExternalLink({ href, label }: { href: string; label: string }) {
       {label}
     </a>
   );
+}
+
+/** Ce que le rapport n'a pas pu calculer : ni zéro, ni « prix non communiqué ». */
+const NOT_COMPUTED = "Non calculé";
+
+function formatComputedPrice(value: unknown, missing = NOT_COMPUTED): string {
+  const amount = numberValue(value);
+  return amount == null ? missing : formatPrice(amount);
+}
+
+function formatComputedPercent(value: unknown): string {
+  return numberValue(value) == null ? NOT_COMPUTED : formatReportPercent(value);
+}
+
+function formatKnownCount(value: unknown, suffix: string, missing: string): string {
+  const count = stringOrNumberValue(value, "");
+  return count ? `${count}${suffix}` : missing;
 }
 
 function formatKnownPrice(value: number | null): string {

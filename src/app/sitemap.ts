@@ -10,6 +10,7 @@ import { PREPARATION_PATH } from "@/lib/auction-preparation";
 import { GUIDE_LAST_UPDATED } from "@/lib/guide-dates";
 import { OBSERVATORY_LAST_UPDATED, OBSERVATORY_PATH } from "@/lib/observatory";
 import { CONTENT_PAGES } from "@/lib/page-content";
+import { newestResourceDate } from "@/lib/resource-articles";
 import { loadIndexableSaleLandingPaths } from "@/lib/sale-landing-pages.server";
 import { siteOrigin } from "@/lib/site-url";
 import { loadTribunalAndHearingPaths } from "@/lib/sitemap-tribunal-hearing-pages.server";
@@ -46,7 +47,7 @@ const PUBLIC_ROUTES = [
   ["/offres", "2026-10-28"],
   ["/comment-ca-marche", "2026-10-13"],
   [PREPARATION_PATH, "2026-12-09"],
-  ["/ressources", "2026-10-28"],
+  ["/ressources", newestResourceDate()], // the index lists every article
   ["/tribunaux", "2026-10-19"],
   ["/annonce-exemple", "2026-10-28"],
   ["/ventes-immobilieres-judiciaires", GUIDE_LAST_UPDATED], // same date as the guide page
@@ -61,7 +62,7 @@ const PUBLIC_ROUTES = [
   ["/legal", "2026-10-26"],
   ["/conditions-generales", "2026-10-26"],
   ["/privacy", "2026-10-21"],
-  ["/accessibilite", "2026-12-09"],
+  ["/accessibilite", "2026-12-23"],
   ["/renoncer-au-contrat", "2026-12-21"],
   // Pages of `src/content/pages/`: path and date of their JSON file.
   ...CONTENT_PAGES.map((page) => [page.path, page.updatedAt] as const),

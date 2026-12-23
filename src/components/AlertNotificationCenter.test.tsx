@@ -92,6 +92,34 @@ describe("notification panel", () => {
       consentSource: "settings",
     });
   });
+  it("Échap ferme le panneau et rend le focus à la cloche", async () => {
+    setup();
+    const bell = screen.getByRole("button", { name: "Notifications" });
+    fireEvent.click(bell);
+    const checkbox = await screen.findByRole("checkbox");
+    await waitFor(() => expect((checkbox as HTMLInputElement).disabled).toBe(false));
+    checkbox.focus();
+    fireEvent.keyDown(checkbox, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(bell);
+  });
+  it.each([
+    [1, "Notifications, 1 non lue"],
+    [3, "Notifications, 3 non lues"],
+    [12, "Notifications, plus de 9 non lues"],
+  ])("%i non lue(s) : la cloche s'annonce « %s »", async (count, name) => {
+    state.list.mockResolvedValue({
+      notifications: [
+        { ...unreadNotification, id: "lue", readAt: "2026-10-20T08:00:00Z" },
+        ...Array.from({ length: count }, (_, index) => ({
+          ...unreadNotification,
+          id: `n${index}`,
+        })),
+      ],
+    });
+    setup();
+    expect(await screen.findByRole("button", { name })).toBeTruthy();
+  });
   it("reports fetch errors without presenting an empty inbox", async () => {
     state.list.mockRejectedValue(new Error("offline"));
     setup();

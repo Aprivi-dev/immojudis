@@ -1,3 +1,4 @@
+import { activeMinYield } from "@/lib/min-yield";
 import { validCalendarDay } from "@/lib/calendar-day";
 import { useSearchParams } from "next/navigation";
 import { DPE_CLASSES, type DpeClass } from "@/lib/dpe";
@@ -152,7 +153,7 @@ export function draftToSearch(draft: SearchDraft, current: SalesSearchParams): S
     dpeClasses: draft.dpeClasses.length ? draft.dpeClasses : undefined,
     minScore: draftNumber(draft.minScore),
     maxPricePerM2: draftPrice(draft.maxPricePerM2),
-    minYield: draftNumber(draft.minYield),
+    minYield: activeMinYield(draftNumber(draft.minYield)) ?? undefined,
     minMarketDiscount: draftNumber(draft.minMarketDiscount),
     houseWithLand: draft.houseWithLand || undefined,
     aroundAddress: cleanString(draft.aroundAddress),

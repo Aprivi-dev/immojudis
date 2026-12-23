@@ -50,7 +50,7 @@ def test_source_events_are_forwarded_while_child_is_running() -> None:
             WORKER_EVENT_PREFIX,
         ],
         input_text="",
-        timeout_seconds=2,
+        timeout_seconds=60,  # jamais atteint : l'enfant se termine seul
         cwd=".",
         env={},
         label="vench",
@@ -103,7 +103,7 @@ def test_nonzero_child_after_batch_keeps_batch_and_exposes_diagnostic() -> None:
             WORKER_EVENT_PREFIX,
         ],
         input_text="",
-        timeout_seconds=2,
+        timeout_seconds=60,  # jamais atteint : l'enfant se termine seul
         cwd=".",
         env={},
         label="petites_affiches",

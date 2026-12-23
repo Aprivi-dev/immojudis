@@ -10,6 +10,12 @@
     "Être déclaré gagnant à l’audience ne règle pas tout. L’adjudication est l’attribution du bien au dernier enchérisseur. Elle transfère la propriété (art. L. 322-10 du Code des procédures civiles d’exécution), mais elle peut encore être remise en cause par une surenchère, et elle doit être suivie du paiement du prix et des frais dans des délais courts.",
     "Cet article décrit la chronologie d’une saisie immobilière jugée au tribunal. Les ventes notariales et domaniales suivent d’autres règles : voir l’article « Ventes notariales et ventes domaniales : en quoi elles diffèrent d’une vente au tribunal ». Les dates et montants applicables à votre dossier figurent dans le cahier des conditions de vente et doivent être confirmés par votre avocat."
   ],
+  "introLinks": [
+    {
+      "label": "Ventes notariales et ventes domaniales",
+      "href": "/ressources/ventes-notariales-domaniales-differences-tribunal"
+    }
+  ],
   "takeaways": [
     "Pendant dix jours, toute personne peut surenchérir d’au moins un dixième du prix principal : l’adjudication n’est définitive qu’à l’issue de ce délai.",
     "Le prix, versé sur un compte séquestre ou consigné à la Caisse des dépôts, et les frais doivent être réglés dans les deux mois de l’adjudication définitive.",
@@ -96,6 +102,12 @@
         "Le jugement d’adjudication est notifié aux parties. Seul le jugement qui tranche une contestation peut faire l’objet d’un appel, dans les quinze jours de la notification (art. R. 322-60).",
         "Le jugement d’adjudication vaut titre d’expulsion contre le débiteur saisi (art. L. 322-13).",
         "L’adjudicataire peut aussi mettre ce titre à exécution contre « tout occupant de son chef n’ayant aucun droit qui lui soit opposable », à partir du versement du prix ou de sa consignation et du paiement des frais taxés, sauf si le cahier prévoit le maintien dans les lieux du saisi (art. R. 322-64). Un locataire dont le bail s’impose à l’acheteur n’est pas visé : voir l’article « Acheter un bien occupé aux enchères ». L’exécution du titre suppose un commandement de quitter les lieux ; un délai de deux mois et la trêve hivernale peuvent différer l’expulsion (art. L. 411-1, L. 412-1 et L. 412-6 du CPCE)."
+      ],
+      "links": [
+        {
+          "label": "Acheter un bien occupé aux enchères",
+          "href": "/ressources/acheter-bien-occupe-encheres"
+        }
       ]
     },
     {

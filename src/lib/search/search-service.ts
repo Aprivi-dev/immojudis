@@ -25,6 +25,7 @@ import {
   previewSearchPageOutOfRange,
   type PreviewSearchApiResponse,
 } from "./preview-search-request";
+import { errorCode } from "@/lib/log-error-code";
 import { fetchUnderRangeSaleIds } from "./market-range-filter";
 import { fetchPepiteSaleIds } from "./pepite-filter";
 import { SearchRejectedError } from "./search-errors";
@@ -333,12 +334,31 @@ export async function fetchSearchMapResults(
   const discovery = options.discovery ?? false;
   const plan = await searchPlan(search, discovery, options.rowFilter);
   if (plan.kind === "none") return [];
-  if (plan.kind === "scan")
-    return (
-      await fetchCompleteFilteredSearch(search, discovery, options.rowFilter, plan.total)
-    ).rows
+  if (plan.kind === "scan") {
+    const { rows } = await fetchCompleteFilteredSearch(
+      search,
+      discovery,
+      options.rowFilter,
+      plan.total,
+    );
+    const mapped = rows
       .filter((sale) => sale.latitude != null && sale.longitude != null)
       .slice(0, MAX_MAP_RESULTS);
+    if (!mapped.length) return mapped;
+    // Les vues du balayage n'ont ni la précision ni les signalements de position, que la carte dessine
+    // en pointillé. Les points des mêmes critères, par pages de 1 000, coûtent moins qu'une lecture par
+    // identifiants. Lecture en échec : les points restent, de précision inconnue (`null`).
+    const points = await getSaleMapPoints(dataFiltersFromSearch(search), {
+      discovery: options.discovery,
+    }).catch((error: unknown) => {
+      console.warn("[search] précision des points de la carte indisponible:", errorCode(error));
+      return [];
+    });
+    return mergeRows(
+      mapped.map((sale) => ({ ...sale, location_precision: null })),
+      points,
+    );
+  }
   // Tous les points de la recherche (identifiant, position, prix), pas un échantillon de 300.
   return excludeHomepageExampleSales(
     await getSaleMapPoints(plan.filters, { discovery: options.discovery }),

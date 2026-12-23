@@ -164,6 +164,13 @@ describe("article page", () => {
     expect(html).toContain('href="/simulateur-frais-encheres"');
   });
 
+  it("affiche sous l'introduction les liens vers les articles qu'elle cite", async () => {
+    const slug = "risques-georisques-avant-encherir";
+    const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ slug }) }));
+    const beforeTakeaways = html.slice(0, html.indexOf("L’essentiel à retenir"));
+    expect(beforeTakeaways).toContain('href="/ressources/lire-plu-bien-vendu-encheres"');
+  });
+
   it("n'annonce aucun auteur nommé : la rédaction Immojudis", async () => {
     const html = renderToStaticMarkup(await Page({ params }));
     expect(html).toContain("Par la rédaction Immojudis");

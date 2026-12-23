@@ -68,6 +68,18 @@ describe("statistiques de la recherche (route /api/sales/statistics)", () => {
     expect(mocks.loadRents).not.toHaveBeenCalled();
   });
 
+  it("« rendement minimal » écarte les biens occupés, pas les biens loués", async () => {
+    mocks.getSales.mockResolvedValue(
+      ["rented", "vacant", "occupied", "squatted"].map((id) =>
+        makeSale({ id, department: "33", occupancy_status: id }),
+      ),
+    );
+
+    const response = await getSalesStatistics({ auth, search: { minYield: 1 } });
+
+    expect(response.summary.sampleSize).toBe(2);
+  });
+
   it("ne lit les loyers de la carte ANIL que pour le filtre « rendement minimal »", async () => {
     await getSalesStatistics({ auth, search: { minYield: 5 } });
 

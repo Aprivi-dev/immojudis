@@ -3,6 +3,7 @@ import { PEPITE_FILTER_LABEL } from "@/lib/pepite-copy";
 import { saleTypeFilterLabel } from "@/lib/sale-types";
 import { compactPrice } from "@/lib/search/search-filters";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
+import { YIELD_CRITERIA_SCOPE_SHORT, yieldOccupancyConflict } from "@/lib/yield-criteria";
 
 /** Un critère actif de la recherche, avec de quoi le retirer seul. */
 export type ActiveFilterChip = {
@@ -13,6 +14,8 @@ export type ActiveFilterChip = {
    * recherche par la carte (`LEAVE_MAP_SEARCH`).
    */
   clear: Partial<SalesSearchParams>;
+  /** Pourquoi ce critère ne peut rien donner avec les autres : l'état « aucun résultat » le dit. */
+  conflict?: string;
 };
 
 /**
@@ -102,8 +105,9 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
     key: string,
     label: string | null | undefined,
     clear: Partial<SalesSearchParams>,
+    conflict?: string | null,
   ) => {
-    if (label) chips.push({ key, label, clear });
+    if (label) chips.push({ key, label, clear, ...(conflict ? { conflict } : {}) });
   };
   const addPlace = (key: keyof typeof PLACE_CLEARS, label: string | null | undefined) =>
     add(key, label, { ...PLACE_CLEARS[key], ...LEAVE_MAP_SEARCH });
@@ -154,11 +158,12 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
   add(
     "minYield",
     search.minYield != null
-      ? `Rendement brut à la mise à prix ≥ ${plain(search.minYield)} %`
+      ? `Rendement brut à la mise à prix ≥ ${plain(search.minYield)} %, ${YIELD_CRITERIA_SCOPE_SHORT}`
       : null,
     {
       minYield: undefined,
     },
+    yieldOccupancyConflict(search.minYield, search.occupancy),
   );
   add(
     "minMarketDiscount",

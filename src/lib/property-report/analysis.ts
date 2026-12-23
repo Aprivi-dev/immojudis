@@ -31,7 +31,11 @@ import { cleanSaleTitle } from "@/lib/sale-title";
 import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import { getStoredSaleMarketContext } from "@/lib/sale-market-estimates";
 import { computeRentabilityScore } from "@/lib/profitability";
-import { isRentApplicable, type RentReference } from "@/lib/rent-reference";
+import {
+  isRentApplicable,
+  rentalYieldWithheldReason,
+  type RentReference,
+} from "@/lib/rent-reference";
 import { isAnilRentReference } from "@/lib/rent-source-notice";
 import { buildCeilingSnapshot } from "./ceiling-snapshot";
 import { buildReportTraceability } from "@/lib/source-traceability";
@@ -96,7 +100,9 @@ export function buildOpportunityAnalysis({
   rentReference?: RentReference | null;
 }) {
   // Un bien qui n'est pas un logement n'a aucune référence de loyer.
-  const rentReference = isRentApplicable(sale) ? givenRentReference : null;
+  const rentApplicable = isRentApplicable(sale);
+  const yieldWithheld = rentApplicable ? (marketRefusal ?? rentalYieldWithheldReason(sale)) : null;
+  const rentReference = rentApplicable && !yieldWithheld ? givenRentReference : null;
   const startingPrice = positiveNumber(sale.starting_price_eur);
   const surface = positiveNumber(surfaceM2);
   const startingPricePerM2 = roundedNumber(pricePerM2(startingPrice, surface, surfaceKind));
@@ -151,13 +157,15 @@ export function buildOpportunityAnalysis({
           gapWithheld,
         })
       : null;
-  const grossYieldPct = roundPercent(
-    estimateSaleGrossYieldPct(
-      { ...sale, starting_price_eur: startingPrice },
-      surface,
-      rentReference,
-    ),
-  );
+  const grossYieldPct = yieldWithheld
+    ? null
+    : roundPercent(
+        estimateSaleGrossYieldPct(
+          { ...sale, starting_price_eur: startingPrice },
+          surface,
+          rentReference,
+        ),
+      );
   // A missing or withdrawn documentary score must remain unavailable.
   const score = roundedNumber(sale.investment_score);
   const scoreConfidence = roundPercent(
@@ -174,8 +182,9 @@ export function buildOpportunityAnalysis({
     works: acquisition.works,
     fpt: acquisition.fpt,
     // Un bien qui n'est pas un logement n'a aucun loyer de référence : « indisponible ».
-    department: isRentApplicable(sale) ? sale.department : null,
+    department: rentApplicable ? sale.department : null,
     rentReference,
+    rentWithheldReason: yieldWithheld,
     // Les frais du régime de la vente (notaire : émoluments du notaire, organisation, négociation).
     acquisition,
     marketMarginPerM2: ceilingSnapshot.available ? ceilingSnapshot.marginPerM2 : null,
