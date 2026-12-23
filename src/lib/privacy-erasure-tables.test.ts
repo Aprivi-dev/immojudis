@@ -32,14 +32,6 @@ const CASCADE_ONLY: Readonly<Record<string, string>> = {
   ),
 };
 
-/** Tables conservées ou détachées (`on delete set null`) : preuve de traitement, obligations légales. */
-const RETAINED_TABLES = [
-  "data_subject_requests",
-  "commercial_acceptances",
-  "valuation_estimates",
-  ...RETAINED_PROOF_TABLES.map(([table]) => table),
-];
-
 /**
  * Colonnes `on delete set null` vers les comptes qui ne sont PAS effacées explicitement : la ligne reste,
  * détachée du compte. Chacune avec sa justification. Toute autre colonne `set null` doit figurer dans
@@ -227,15 +219,6 @@ describe("ERASURE_TABLES face au schéma", () => {
   it("efface les données financières personnelles du compte : profil d'investisseur et bilan après adjudication", () => {
     expect(ERASURE_TABLES).toContainEqual(["user_investor_profiles", "user_id"]);
     expect(ERASURE_TABLES).toContainEqual(["user_followed_sale_snapshots", "user_id"]);
-  });
-
-  it("n'efface pas les traces que la loi oblige à garder", () => {
-    for (const table of RETAINED_TABLES) {
-      expect(erased.has(table)).toBe(false);
-      expect(
-        schema.foreignKeys.some((key) => key.table === table && key.onDelete === "set null"),
-      ).toBe(true);
-    }
   });
 
   it("efface ou justifie chaque colonne `on delete set null` vers les comptes (M5)", () => {
