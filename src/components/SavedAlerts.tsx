@@ -21,6 +21,7 @@ import {
 } from "@/lib/alert-criteria-labels";
 import { formatDate } from "@/lib/format";
 import { PRESUMED_SURFACE_CRITERIA_NOTE } from "@/lib/presumed-surface";
+import { activeMinYield, yieldOccupancyConflict } from "@/lib/yield-criteria";
 import type { UserAlert, UserWatchedZone } from "@/lib/types";
 import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";
@@ -56,7 +57,7 @@ function alertPayload(alert: UserAlert) {
     occupancy_status: alert.occupancy_status,
     min_investment_score: alert.min_investment_score,
     max_price_per_m2: alert.max_price_per_m2,
-    min_yield_pct: alert.min_yield_pct,
+    min_yield_pct: activeMinYield(alert.min_yield_pct),
     min_market_discount_pct: alert.min_market_discount_pct,
     dpe_classes: alert.dpe_classes,
     require_house_with_land: alert.require_house_with_land,
@@ -328,6 +329,7 @@ function AlertCard({
   onAction: (action: AlertAction) => void;
 }) {
   const criteria = alertCriteriaSummary(alert);
+  const yieldConflict = yieldOccupancyConflict(alert.min_yield_pct, alert.occupancy_status);
   const frequency = normalizeAlertFrequency(alert.alert_frequency);
   return (
     <Card as="article" aria-label={alert.name}>
@@ -378,8 +380,9 @@ function AlertCard({
         ) : (
           <p className="mt-1 text-sm text-ink-soft">Toutes les nouvelles ventes.</p>
         )}
+        {yieldConflict ? <p className="mt-2 text-sm font-semibold">{yieldConflict}</p> : null}
         {/* Seuls ces deux critères comptent la surface présumée d'une vente (`alertMatchesSale`). */}
-        {alert.min_surface_m2 != null || alert.min_yield_pct != null ? (
+        {alert.min_surface_m2 != null || activeMinYield(alert.min_yield_pct) != null ? (
           <p className="mt-2 text-xs leading-relaxed text-ink-soft">
             {PRESUMED_SURFACE_CRITERIA_NOTE}
           </p>

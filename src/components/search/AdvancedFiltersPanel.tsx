@@ -21,7 +21,8 @@ import {
   OCCUPANCY_OPTIONS,
   STATUS_OPTIONS,
 } from "@/lib/search/search-filters";
-import { type SearchDraft, surfaceRangeError, toggleValue } from "./search-page-state";
+import { YIELD_CRITERIA_SCOPE, yieldOccupancyConflict } from "@/lib/yield-criteria";
+import { draftNumber, type SearchDraft, surfaceRangeError, toggleValue } from "./search-page-state";
 import { SaleTypeFilter } from "./SaleTypeFilter";
 import { DateRangeFields } from "./DateRangeFields";
 import { BedsBathsFilter, InlineTextFilter, PriceFilter } from "./SearchHeader";
@@ -119,6 +120,7 @@ export function MobileFilterDrawer({
 }) {
   const surfaceError = surfaceRangeError(draft);
   const surfaceErrorId = useId();
+  const yieldConflict = yieldOccupancyConflict(draftNumber(draft.minYield), draft.occupancy);
   return (
     <aside className="relative ml-auto flex h-full w-full max-w-3xl flex-col overflow-hidden bg-white shadow-2xl sm:rounded-md">
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-brand-navy/10 px-4">
@@ -323,11 +325,17 @@ export function MobileFilterDrawer({
                 />
               </FilterField>
               <p className="text-xs leading-relaxed text-ink-soft">
-                Rendement brut calculé sur la mise à prix, avec un repère de loyer départemental
-                (indicatif). La fiche, les alertes, les exports et les statistiques utilisent la
-                carte des loyers de l’ANIL (par commune, charges comprises) : une même vente peut
-                donc donner deux chiffres différents. {PRESUMED_SURFACE_CRITERIA_NOTE}
+                Rendement brut calculé sur la mise à prix, {YIELD_CRITERIA_SCOPE}, avec un repère de
+                loyer départemental (indicatif). La fiche, les alertes, les exports et les
+                statistiques utilisent la carte des loyers de l’ANIL (par commune, charges
+                comprises) : une même vente peut donc donner deux chiffres différents.{" "}
+                {PRESUMED_SURFACE_CRITERIA_NOTE}
               </p>
+              {yieldConflict ? (
+                <p role="status" className="text-sm font-semibold text-brand-navy">
+                  {yieldConflict}
+                </p>
+              ) : null}
 
               <label className="flex cursor-pointer items-center gap-3 rounded-md border border-line-soft bg-surface-muted px-3 py-2 text-sm font-semibold text-brand-navy">
                 <input

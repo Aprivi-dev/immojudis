@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ load: vi.fn() }));
 
+vi.mock("@/lib/launch-offer.server", () => ({
+  readLaunchOfferState: async () => ({ active: false, degraded: false }),
+}));
 vi.mock("@/lib/public-catalogue.server", async () => {
   const actual = await vi.importActual<typeof import("@/lib/public-catalogue.server")>(
     "@/lib/public-catalogue.server",

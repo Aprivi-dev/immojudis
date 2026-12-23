@@ -165,6 +165,10 @@ vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
+vi.mock("@/components/sale-detail/RentalMarketBlockLazy", async () => ({
+  RentalMarketBlockLazy: (await import("@/components/sale-detail/RentalMarketBlock"))
+    .RentalMarketBlock,
+}));
 vi.mock("next/dynamic", () => ({
   default: () =>
     function LazyDetail(props: {
@@ -2384,6 +2388,51 @@ describe("the free unlock on the sale page", () => {
     const warning = screen.getByTestId("unlock-ceiling-gap").textContent;
     expect(warning).toContain(`Plafond non calculé : ${PARTIAL_RIGHTS_MENTION}.`);
     expect(warning).not.toMatch(/surface|compléter/);
+  });
+
+  it("avant le déblocage, un droit partiel lu par le serveur retire le rendement malgré une bande ancienne", async () => {
+    const block = async (partialRights: boolean | null) => {
+      mocks.authUser = { id: "free-account" };
+      mocks.fetchValuePreview.mockReset();
+      mocks.fetchValuePreview.mockResolvedValue({
+        access: "teaser",
+        band: "around",
+        comparables: null,
+      });
+      render(
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <FreeSaleDetailView
+            sale={{ ...EXAMPLE_SALE_RECORDS.bordeaux.sale, occupancy_status: "vacant" }}
+            unlockStatus={unlockStatus()}
+            rentReference={{
+              rentPerM2: 15,
+              lowPerM2: 12,
+              highPerM2: 20,
+              source: "anil_commune",
+              reliability: "reliable",
+              segment: "apt_all",
+              communeCode: "33063",
+              observations: 100,
+              vintage: 2025,
+              sourceUpdatedOn: "2025-12-11",
+            }}
+            partialRights={partialRights}
+          />
+        </QueryClientProvider>,
+      );
+      const text = (await screen.findByTestId("rental-market-block")).textContent!;
+      cleanup();
+      return text;
+    };
+
+    expect(await block(false)).toMatch(/Rendement brut à la mise à prix .*\d %/);
+    const partial = await block(true);
+    expect(partial).toContain(`non calculé, ${PARTIAL_RIGHTS_MENTION}`);
+    expect(partial).not.toMatch(/\d %/);
+    // Lecture en échec : ni rendement, ni motif.
+    expect(await block(null)).not.toContain("Rendement brut");
   });
 
   it("keeps the credit on the card at the top: its own button, nothing in the hero, never a price", () => {

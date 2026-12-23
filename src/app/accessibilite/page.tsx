@@ -6,6 +6,7 @@ import { legalValue, publicLegalPublisher } from "@/lib/legal-documents";
 import { pageMetadata } from "@/lib/page-metadata";
 
 const ACCESSIBILITY_STATEMENT_DATE = "9 décembre 2026";
+const ACCESSIBILITY_LAST_UPDATED = "23 décembre 2026";
 
 export const metadata: Metadata = pageMetadata({
   path: "/accessibilite",
@@ -28,10 +29,6 @@ const KNOWN_ISSUES = [
     text: "Neuf courtes vidéos tournent en boucle sur la page d’accueil, sans bouton pour les mettre en pause. Elles ne s’arrêtent que si votre appareil est réglé pour réduire les animations.",
   },
   {
-    title: "Formulaire de contact",
-    text: "Rien n’indique que tous les champs sont obligatoires. Après un envoi refusé, le focus clavier n’est pas placé sur le premier champ à corriger : il faut le chercher.",
-  },
-  {
     title: "Affichage sur un écran très étroit",
     text: "Sur un écran de 320 pixels de large, la liste de tri de la recherche d’annonces peut dépasser de la page et obliger à faire défiler horizontalement. Nos mesures ne concordent pas encore sur ce point : nous le vérifions.",
   },
@@ -41,15 +38,11 @@ const KNOWN_ISSUES = [
   },
   {
     title: "Observatoire des enchères",
-    text: "Sur mobile, les tableaux de l’observatoire qui défilent horizontalement ne peuvent pas être atteints au clavier. Le rapport en PDF est déclaré en anglais : un lecteur d’écran risque de le lire avec une voix anglaise.",
+    text: "Le rapport en PDF est déclaré en anglais : un lecteur d’écran risque de le lire avec une voix anglaise.",
   },
   {
     title: "Contrastes insuffisants",
     text: "Le texte des messages d’erreur a un contraste d’environ 3,6 pour 1 avec le fond, trop faible pour une personne malvoyante. Sur fond sombre, l’élément actif du sommaire d’une fiche et la vignette choisie dans la galerie de photos ont un contour peu visible (contraste d’environ 2,7 pour 1, et 1,5 pour 1 pour l’anneau de la vignette).",
-  },
-  {
-    title: "Cloche des notifications (compte connecté)",
-    text: "La touche Échap ferme le panneau des notifications sans ramener le focus sur la cloche, et le nombre de notifications non lues n’est pas annoncé par les lecteurs d’écran.",
   },
 ] as const;
 
@@ -74,7 +67,8 @@ function PageContent() {
       width="narrow"
     >
       <p className="mb-5 text-sm text-ink-soft">
-        Déclaration établie le {ACCESSIBILITY_STATEMENT_DATE}. Elle porte sur le site immojudis.com.
+        Déclaration établie le {ACCESSIBILITY_STATEMENT_DATE}, mise à jour le{" "}
+        {ACCESSIBILITY_LAST_UPDATED}. Elle porte sur le site immojudis.com.
       </p>
 
       <div className="grid gap-6">

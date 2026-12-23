@@ -58,6 +58,17 @@ describe("activeFilterChips", () => {
     expect(next.city).toBe("Lyon");
   });
 
+  it("dit que le rendement minimal écarte les biens occupés, et qu'il ne donne rien avec « Occupé »", () => {
+    const chipFor = (occupancy?: string) =>
+      activeFilterChips({ minYield: 6, occupancy }).find((item) => item.key === "minYield")!;
+    expect(chipFor().label).toBe("Rendement brut à la mise à prix ≥ 6 %, hors biens occupés");
+    expect(chipFor().conflict).toBeUndefined();
+    expect(chipFor("rented").conflict).toBeUndefined();
+    expect(chipFor("occupied").conflict).toContain(
+      "le rendement d’un bien occupé n’est pas estimé",
+    );
+  });
+
   it("groups a min and a max under one removable chip", () => {
     const chips = activeFilterChips({ minPrice: 50_000, maxPrice: 100_000 });
     expect(chips).toHaveLength(1);

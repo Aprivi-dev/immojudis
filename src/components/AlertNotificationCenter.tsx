@@ -42,6 +42,7 @@ function AccountNotificationCenter({
   const NOTIFICATION_QUERY_KEY = queryKeys.alertNotifications(userId);
 
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const bellRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(openOnMount);
   const notificationsQuery = useQuery({
     queryKey: NOTIFICATION_QUERY_KEY,
@@ -50,6 +51,8 @@ function AccountNotificationCenter({
   });
   const notifications = notificationsQuery.data?.notifications ?? EMPTY_NOTIFICATIONS;
   const unreadCount = notifications.filter((notification) => !notification.readAt).length;
+  const unreadLabel =
+    unreadCount > 9 ? "plus de 9 non lues" : `${unreadCount} non lue${unreadCount > 1 ? "s" : ""}`;
 
   // L'action « Voir » d'un message ouvre la cloche. La cloche de la barre n'est affichée qu'à
   // partir de « lg » : en dessous, c'est celle du menu mobile (montée seulement menu ouvert).
@@ -70,7 +73,9 @@ function AccountNotificationCenter({
     }
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      bellRef.current?.focus();
     }
 
     document.addEventListener("pointerdown", onPointerDown);
@@ -84,8 +89,9 @@ function AccountNotificationCenter({
   return (
     <div ref={panelRef} className={mobile ? "relative w-full" : "relative"}>
       <button
+        ref={bellRef}
         type="button"
-        aria-label="Notifications"
+        aria-label={unreadCount ? `Notifications, ${unreadLabel}` : "Notifications"}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}

@@ -50,6 +50,7 @@ beforeEach(() => {
   vi.setSystemTime(clock);
   for (const mock of Object.values(queries)) mock.mockReset();
   queries.getSaleRowsByIds.mockResolvedValue([]);
+  queries.getSaleMapPoints.mockResolvedValue([]);
 });
 afterEach(() => {
   vi.useRealTimers();

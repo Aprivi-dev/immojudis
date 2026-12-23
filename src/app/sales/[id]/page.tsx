@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { serverEnv } from "@/lib/env";
 import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
 import { publicNextSalePricesText } from "@/lib/next-sale-prices.server";
+import { saleMentionsPartialRights } from "@/lib/partial-rights.server";
 import { publicRentalYield } from "@/lib/public-rental-yield";
 import { publicStartingPriceFees } from "@/lib/public-starting-price-fees";
 import { lookupPublicSale } from "@/lib/public-sale.server";
@@ -64,6 +65,9 @@ function rentReferenceWithinDeadline(
  * cache 15 minutes ; cache expiré et base lente, la fiche part sans bandeau plutôt que d'attendre.
  */
 const HEARINGS_TIMEOUT_MS = 1_500;
+
+/** Délai maximal de la lecture d'un droit partiel dans l'annonce : au-delà, la fiche part sans rendement. */
+const PARTIAL_RIGHTS_TIMEOUT_MS = 1_500;
 
 function salePath(saleId: string): string {
   return `/sales/${saleId.toLowerCase()}`;
@@ -148,17 +152,18 @@ export default async function Page({ params }: PageProps) {
   // Les audiences publiques des 30 prochains jours (une lecture mise en cache, partagée avec
   // « Audiences à venir ») : la fiche y retrouve les autres ventes de son audience. Base en panne ou
   // vente hors de la liste : pas de bandeau.
-  const [rentReference, housingTension, hearings] = sale
+  const [rentReference, housingTension, hearings, partialRights] = sale
     ? await Promise.all([
         rentReferenceWithinDeadline(sale),
         loadSaleHousingTension(sale),
         withinDeadline(tryLoadUpcomingHearings(), HEARINGS_TIMEOUT_MS),
+        withinDeadline(saleMentionsPartialRights(sale.id), PARTIAL_RIGHTS_TIMEOUT_MS),
       ])
-    : [null, null, null];
+    : [null, null, null, null];
   const hearing =
     sale && hearings?.status === "ok" ? saleHearing(hearings.hearings, sale.id) : null;
   // Rendement brut de la fiche publique, calculé ici : le navigateur n'embarque pas le calcul des frais.
-  const rentalYield = sale ? publicRentalYield(sale, rentReference) : null;
+  const rentalYield = sale ? publicRentalYield(sale, rentReference, partialRights) : null;
   const openFeeRegimes = openFeeRegimesFromEnv();
   // Frais de la vente à la mise à prix (calcul en cascade de la fiche publique), calculés ici pour la même raison.
   const startingPriceFees = sale ? publicStartingPriceFees(sale, openFeeRegimes) : null;
@@ -197,6 +202,7 @@ export default async function Page({ params }: PageProps) {
         rentReference={rentReference}
         housingTension={housingTension}
         rentalYield={rentalYield}
+        partialRights={partialRights}
         startingPriceFees={startingPriceFees}
         guides={guides}
         hearingNav={hearing ? <SaleHearingNav hearing={hearing} /> : null}

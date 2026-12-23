@@ -33,6 +33,11 @@ describe("montants et valeurs ignorées dans l'adresse", () => {
     }
   });
 
+  it("lit un rendement minimal de 0 comme l'absence de filtre", () => {
+    expect(validateSalesSearch({ minYield: "0" }).minYield).toBeUndefined();
+    expect(validateSalesSearch({ min_yield: "0.5" }).minYield).toBe(0.5);
+  });
+
   it("ignore une valeur négative ou illisible", () => {
     const search = validateSalesSearch({ minPrice: "-5", maxPrice: "abc", minBeds: "-1" });
     expect(search.minPrice).toBeUndefined();

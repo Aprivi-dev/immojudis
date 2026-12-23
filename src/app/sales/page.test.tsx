@@ -1,16 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ load: vi.fn(), count: vi.fn() }));
+const mocks = vi.hoisted(() => ({ load: vi.fn(), count: vi.fn(), launchOffer: vi.fn() }));
 
 vi.mock("@/lib/public-catalogue.server", () => ({
   loadInitialCatalogue: mocks.load,
   loadInitialCount: mocks.count,
 }));
+vi.mock("@/lib/launch-offer.server", () => ({ readLaunchOfferState: mocks.launchOffer }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
 vi.mock("./sales-page", () => ({
   SalesPage: ({ serverSeeded }: { serverSeeded: boolean }) => (
     <main data-seeded={String(serverSeeded)}>
       <h1>Ventes immobilières aux enchères</h1>
+      <LaunchOfferListBanner />
     </main>
   ),
 }));
@@ -27,6 +30,7 @@ vi.mock("@tanstack/react-query", async () => {
 });
 
 import Page, { generateMetadata } from "./page";
+import { LaunchOfferListBanner } from "@/components/search/LaunchOfferListBanner";
 import { salesSearchCountQueryKey, salesSearchQueryKey } from "@/lib/search/catalog-placeholder";
 import { salesSearchSignature } from "@/lib/search/search-url-state";
 
@@ -40,6 +44,27 @@ describe("/sales server page", () => {
   beforeEach(() => {
     mocks.load.mockReset();
     mocks.count.mockReset().mockResolvedValue(null);
+    mocks.launchOffer.mockReset().mockResolvedValue({ active: false, degraded: false });
+  });
+
+  it("décide côté serveur de la bannière de l'essai : rien, pas même une hauteur, quand il est fermé", async () => {
+    mocks.load.mockResolvedValue({ signature: "[]", items: [], count: 3 });
+    const render = async () =>
+      renderToStaticMarkup(await Page({ searchParams: Promise.resolve({}) }));
+
+    expect(await render()).not.toContain("launch-offer-list-banner");
+    mocks.launchOffer.mockResolvedValue({ active: true, degraded: false });
+    expect(await render()).toContain('data-testid="launch-offer-list-banner"');
+    // Base qui ne répond pas : la page n'attend que 1,5 s, puis fait comme pour un état illisible.
+    vi.useFakeTimers();
+    mocks.launchOffer.mockReturnValue(new Promise(() => undefined));
+    const slow = render();
+    await vi.advanceTimersByTimeAsync(1_500);
+    vi.useRealTimers();
+    expect(await slow).toContain("launch-offer-list-banner-placeholder");
+    // État illisible : la hauteur reste réservée, le navigateur relit l'état.
+    mocks.launchOffer.mockResolvedValue({ active: false, degraded: true });
+    expect(await render()).toContain("launch-offer-list-banner-placeholder");
   });
 
   it("compte aussi les ventes des sept prochains jours pour le titre, sous la clé du comptage", async () => {

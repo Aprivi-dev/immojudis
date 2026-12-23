@@ -127,6 +127,8 @@ type SaleDetailPageProps = {
   housingTension?: HousingTension | null;
   /** Rendement brut à la mise à prix de la fiche publique (ou loyer estimé s'il n'est pas significatif), calculé par le serveur (`publicRentalYield`). */
   rentalYield?: PublicRentalYield | null;
+  /** L'annonce mentionne un droit partiel, lu par le serveur ; `null` : lecture en échec, on ne sait pas. */
+  partialRights?: boolean | null;
   /** Frais de la vente à la mise à prix, pour le calcul de la fiche publique, calculés par le serveur (`publicStartingPriceFees`). */
   startingPriceFees?: PublicStartingPriceFees | null;
   /** Articles du blog proposés en bas de la fiche publique, choisis par le serveur. */
@@ -157,6 +159,7 @@ function SaleDetailContent({
   rentReference = null,
   housingTension = null,
   rentalYield = null,
+  partialRights,
   startingPriceFees = null,
   guides,
   nextSalePrices,
@@ -534,6 +537,7 @@ function SaleDetailContent({
           openFeeRegimes={openFeeRegimes}
           rentReference={rentReference}
           housingTension={housingTension}
+          partialRights={partialRights}
           unlockStatus={unlockQuery.data ?? null}
           justUnlocked={justUnlocked}
           onSaleUnlocked={handleSaleUnlocked}
@@ -629,6 +633,7 @@ function SaleDetailContent({
           openFeeRegimes={openFeeRegimes}
           rentReference={rentReference}
           housingTension={housingTension}
+          partialRights={partialRights}
           unlockStatus={unlockQuery.data ?? null}
           justUnlocked={justUnlocked}
           pepiteKnown={serverPreview?.sale.pepite}
@@ -661,6 +666,7 @@ function SaleDetailContent({
         openFeeRegimes={openFeeRegimes}
         rentReference={rentReference}
         housingTension={housingTension}
+        partialRights={partialRights}
         unlockStatus={unlockQuery.data ?? null}
         onSaleUnlocked={handleSaleUnlocked}
         onUnlockStatusStale={refreshUnlockStatus}
@@ -676,6 +682,7 @@ function SaleDetailContent({
       openFeeRegimes={openFeeRegimes}
       rentReference={rentReference}
       housingTension={housingTension}
+      partialRights={partialRights}
       pepiteKnown={serverPreview?.sale.pepite}
     />
   );

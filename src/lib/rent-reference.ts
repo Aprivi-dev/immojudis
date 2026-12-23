@@ -1,4 +1,5 @@
 import { departmentCode } from "@/lib/department-code";
+import { occupancyClass } from "@/lib/occupancy-status";
 import { propertyFamily, type PropertyFamily } from "@/lib/property-type-family";
 
 // Loyer de référence en €/m²/mois : carte des loyers de l'ANIL à la commune (table `anil_rents`,
@@ -159,6 +160,23 @@ export function isRentApplicable(sale: RentApplicableSale): boolean {
     return typeof surface === "number" && Number.isFinite(surface) && surface > 0;
   }
   return false;
+}
+
+/**
+ * Pourquoi un logement n'a pas de rendement estimé, ou `null`. Un bien occupé, occupé par son propriétaire
+ * ou squatté : le loyer de la carte de l'ANIL est celui d'un bien libre mis en location, celui d'un bien
+ * occupé dépend du bail en cours ou de la libération (un bien loué garde son rendement). Règle commune à
+ * la fiche, à la recherche, aux alertes et au rapport (`estimateSaleGrossYieldPct`).
+ *
+ * Un droit partiel retire aussi le rendement, mais seulement là où la vente est lue une à une (fiche,
+ * rapport) : les lignes du catalogue ne portent pas cette mention.
+ */
+export function rentalYieldWithheldReason(sale: {
+  occupancy_status?: string | null;
+}): string | null {
+  return occupancyClass(sale.occupancy_status) === "occupied"
+    ? "bien occupé, le loyer de référence est celui d’un bien libre"
+    : null;
 }
 
 export function rentReliability(row: {

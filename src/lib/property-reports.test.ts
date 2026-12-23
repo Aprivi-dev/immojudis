@@ -3,6 +3,7 @@ import { buildPropertyReportShare, buildPublicSharedPropertyReport } from "@/lib
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import type { Json } from "@/integrations/supabase/types";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
+import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { getSaleSurface } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
@@ -31,11 +32,17 @@ describe("report rent reference", () => {
     starting_price_eur: 100_000,
     app_surface_m2: 50,
     app_surface_kind: "habitable" as const,
+    occupancy_status: "rented",
     investment_score: 70,
   };
-  const build = (rentReference?: typeof anilReference | null) =>
+  const build = (
+    rentReference?: typeof anilReference | null,
+    occupancy_status = sale.occupancy_status,
+    marketRefusal: string | null = null,
+  ) =>
     buildOpportunityAnalysis({
-      sale,
+      sale: { ...sale, occupancy_status },
+      marketRefusal,
       surfaceM2: 50,
       surfaceKind: "recorded",
       marketEstimate: null,
@@ -63,6 +70,26 @@ describe("report rent reference", () => {
     });
     expect(opportunity.rentabilityScore.rentSource).toBe("anil_commune");
   });
+
+  it.each([
+    ["occupied", null, "bien occupé, le loyer de référence est celui d’un bien libre"],
+    ["squatted", null, "bien occupé, le loyer de référence est celui d’un bien libre"],
+    ["vacant", PARTIAL_RIGHTS_MENTION, PARTIAL_RIGHTS_MENTION],
+  ])(
+    "%s, droit partiel %s : ni rendement ni score de rentabilité, et pourquoi",
+    (status, refusal, reason) => {
+      const opportunity = build(anilReference, status, refusal);
+
+      expect(opportunity.grossYieldPct).toBeNull();
+      expect(opportunity.rentReference).toBeNull();
+      expect(opportunity.rentabilityScore).toMatchObject({
+        available: false,
+        score: null,
+        cashflowMonthly: null,
+        reason,
+      });
+    },
+  );
 
   it("gives no yield and no rent source to a property that is not a dwelling", () => {
     const land = { ...sale, department: "33", property_type: "land" };

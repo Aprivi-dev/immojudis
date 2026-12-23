@@ -108,9 +108,11 @@ export const REPORT_PDF_HEADINGS = [
  * « Prix non communiqué / mois » : un 0 imprimé se lit comme une mesure. Un 0 réel reste un 0.
  */
 const NOT_PROVIDED = FINANCING_NOT_PROVIDED;
+/** Ce que le modèle n'a pas pu calculer, comme sur la page partagée : le lecteur n'a rien à compléter. */
+const NOT_COMPUTED = "non calculé";
 
-function formatPercent(value: unknown): string {
-  return numberValue(value) != null ? formatReportPercent(value) : NOT_PROVIDED;
+function formatPercent(value: unknown, missing = NOT_PROVIDED): string {
+  return numberValue(value) != null ? formatReportPercent(value) : missing;
 }
 
 /** Montant en euros, avec son unité (« / mois », « / an »), ou « non renseigné ». */
@@ -119,10 +121,10 @@ function formatAmount(value: unknown, unit = ""): string {
   return amount != null ? `${formatPrice(amount)}${unit}` : NOT_PROVIDED;
 }
 
-/** Nombre entier ou texte du rapport suivi d'un suffixe (« /100 »), ou « non renseigné ». */
-function formatCount(value: unknown, suffix = ""): string {
+/** Nombre entier ou texte du rapport suivi d'un suffixe (« /100 »), ou `missing`. */
+function formatCount(value: unknown, suffix = "", missing = NOT_COMPUTED): string {
   const text = stringOrNumberValue(value, "");
-  return text ? `${text}${suffix}` : NOT_PROVIDED;
+  return text ? `${text}${suffix}` : missing;
 }
 
 /** Ligne « libellé: valeur », ou aucune ligne quand la valeur manque. */
@@ -321,7 +323,7 @@ export function reportToPdfLines(
                       numberValue(valueEstimate.p75PricePerM2),
                     )}`
                   : "Prix des comparables, intervalle P25-P75: à compléter",
-                `Échantillon: ${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`,
+                `Échantillon: ${formatCount(valueEstimate.sampleSize, " vente(s) comparable(s)")}`,
               ]),
           `Qualité: ${stringOrNumberValue(valueEstimate.qualityLabel, "fragile")}`,
           // Un repli agrégé n'a pas de rayon : son échelle, et aucune ligne pour une ancienne médiane
@@ -422,11 +424,11 @@ export function reportToPdfLines(
     `Écart avec le marché: ${
       apparentDiscountPct != null
         ? formatReportMarketGap(apparentDiscountPct)
-        : stringOrNumberValue(opportunity.apparentDiscountNote, NOT_PROVIDED)
+        : stringOrNumberValue(opportunity.apparentDiscountNote, NOT_COMPUTED)
     }`,
     opportunity.estimatedMarketValue
       ? `Valeur médiane estimée: ${formatPrice(numberValue(opportunity.estimatedMarketValue))}`
-      : `Valeur médiane estimée: ${stringOrNumberValue(opportunity.estimatedMarketValueNote, "à compléter")}`,
+      : `Valeur médiane estimée: ${stringOrNumberValue(opportunity.estimatedMarketValueNote, NOT_COMPUTED)}`,
     opportunity.estimatedMarketLow && opportunity.estimatedMarketHigh
       ? `${stringOrNumberValue(opportunity.estimatedMarketRangeLabel, "Fourchette de valeur")}: ${formatPrice(numberValue(opportunity.estimatedMarketLow))} - ${formatPrice(
           numberValue(opportunity.estimatedMarketHigh),
@@ -435,7 +437,7 @@ export function reportToPdfLines(
     ...(hasPersonalRentalScenario
       ? []
       : [
-          `${rentNotice ? "Rendement brut potentiel, charges comprises" : "Rendement brut potentiel"}: ${formatPercent(opportunity.grossYieldPct)}`,
+          `${rentNotice ? "Rendement brut potentiel, charges comprises" : "Rendement brut potentiel"}: ${formatPercent(opportunity.grossYieldPct, NOT_COMPUTED)}`,
         ]),
     // Mention de la carte des loyers de l'ANIL, avec le lien vers la source : obligatoire avec le rendement.
     ...(rentNotice && !hasPersonalRentalScenario
@@ -466,13 +468,11 @@ export function reportToPdfLines(
           "Hypothèses: loyer estimé par défaut et paramètres de vacance, charges, taxe foncière, assurance et financement du modèle.",
           rentabilityScoreValue != null
             ? `Score de rentabilité : ${rentabilityScoreValue}/100 - ${rentabilityLabel(rentabilityScoreValue)}`
-            : `Score de rentabilité : indisponible (${stringOrNumberValue(rentabilityScore.reason, "données incomplètes")})`,
-          rentabilityScore.netYieldPct != null
-            ? `${rentNotice ? "Rendement estimé, charges comprises" : "Rendement net estimé"} : ${formatPercent(rentabilityScore.netYieldPct)}`
-            : `${rentNotice ? "Rendement estimé, charges comprises" : "Rendement net estimé"} : à compléter`,
+            : `Score de rentabilité : ${NOT_COMPUTED} (${stringOrNumberValue(rentabilityScore.reason, "données incomplètes")})`,
+          `${rentNotice ? "Rendement estimé, charges comprises" : "Rendement net estimé"} : ${formatPercent(rentabilityScore.netYieldPct, NOT_COMPUTED)}`,
           rentabilityScore.cashflowMonthly != null
             ? `Cash-flow mensuel estimé : ${formatPrice(numberValue(rentabilityScore.cashflowMonthly))}`
-            : "Cash-flow mensuel estimé : à compléter",
+            : `Cash-flow mensuel estimé : ${NOT_COMPUTED}`,
         ]),
     `${wording.feesHeading}: ${stringOrNumberValue(
       auctionCostAnalysis.summary,
@@ -482,10 +482,10 @@ export function reportToPdfLines(
     `Garantie: ${reportGuaranteeText(reportGuarantee(sale, consignation)) ?? "à confirmer"}`,
     acquisitionCosts.acquisitionFeesTotal
       ? `Frais estimés hors travaux: ${formatPrice(numberValue(acquisitionCosts.acquisitionFeesTotal))}`
-      : "Frais estimés hors travaux: à compléter",
+      : `Frais estimés hors travaux: ${NOT_COMPUTED}`,
     acquisitionCosts.totalCost
       ? `Coût complet à la ${wording.referencePriceLower}: ${formatPrice(numberValue(acquisitionCosts.totalCost))}`
-      : `Coût complet à la ${wording.referencePriceLower}: à compléter`,
+      : `Coût complet à la ${wording.referencePriceLower}: ${NOT_COMPUTED}`,
     `Travaux / état: ${stringOrNumberValue(renovationAnalysis.summary, "état à qualifier")}`,
     `Priorité travaux: ${stringOrNumberValue(renovationAnalysis.priorityLabel, "à qualifier")}`,
     renovationBudgetRange
@@ -550,7 +550,7 @@ export function reportToPdfLines(
     wording.audiencePreparation,
     `Synthèse: ${stringOrNumberValue(audienceReadinessAnalysis.summary, "préparation à compléter")}`,
     `Statut: ${stringOrNumberValue(audienceReadinessAnalysis.label, "à vérifier")}`,
-    `Progression: ${formatPercent(audienceReadinessAnalysis.progressPct)}`,
+    `Progression: ${formatPercent(audienceReadinessAnalysis.progressPct, NOT_COMPUTED)}`,
     `Points prioritaires ouverts: ${formatCount(audienceReadinessAnalysis.highPriorityOpenCount)}`,
     ...(audienceChecklistItems.length
       ? audienceChecklistItems.slice(0, 8).map((item) => `- ${item}`)
@@ -642,7 +642,7 @@ export function reportToPdfLines(
           `Comparables actifs: ${stringOrNumberValue(activeComparablesAnalysis.summary, "à rechercher")}`,
         ]
       : []),
-    `Documents: ${stringOrNumberValue(analysis.documentsCount, "0")} pièce(s)`,
+    `Documents: ${formatCount(analysis.documentsCount, " pièce(s)", NOT_PROVIDED)}`,
     ...(occupancyEvidence.length
       ? ["Indices occupation", ...occupancyEvidence.slice(0, 4).map((item) => `- ${item}`)]
       : []),

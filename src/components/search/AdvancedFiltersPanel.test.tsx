@@ -52,12 +52,27 @@ describe("filtre « rendement minimal »", () => {
     const note = screen.getByText(/Rendement brut calculé sur la mise à prix/);
     // Le rendement d'un studio ou d'un T1 sans surface publiée est calculé sur 20 m² présumés : l'aide le dit.
     expect(note.textContent).toBe(
-      "Rendement brut calculé sur la mise à prix, avec un repère de loyer départemental (indicatif). La fiche, les alertes, les exports et les statistiques utilisent la carte des loyers de l’ANIL (par commune, charges comprises) : une même vente peut donc donner deux chiffres différents. Un studio ou un appartement d'une pièce sans surface publiée compte pour une surface provisoire de 20 m².",
+      "Rendement brut calculé sur la mise à prix, hors biens occupés (les biens loués restent inclus), avec un repère de loyer départemental (indicatif). La fiche, les alertes, les exports et les statistiques utilisent la carte des loyers de l’ANIL (par commune, charges comprises) : une même vente peut donc donner deux chiffres différents. Un studio ou un appartement d'une pièce sans surface publiée compte pour une surface provisoire de 20 m².",
     );
     // La mention de la Licence Ouverte n'apparaît qu'à côté de ce qui vient réellement de l'ANIL.
     expect(document.querySelector("[data-rent-source-notice]")).toBeNull();
     expect(screen.queryByText(/Estimations ANIL/)).toBeNull();
   });
+});
+
+it("dit, dans les filtres, qu'« Occupé » avec un rendement minimal ne donne rien", () => {
+  const conflict = /Aucune vente ne peut correspondre à « Occupé » avec un rendement minimal/;
+  for (const [minYield, occupancy] of [
+    ["6", "rented"],
+    ["0", "occupied"],
+    ["abc", "occupied"],
+  ]) {
+    renderDrawer({ draft: { ...emptySearchDraft(), minYield, occupancy } });
+    expect(screen.queryByText(conflict)).toBeNull();
+    cleanup();
+  }
+  renderDrawer({ draft: { ...emptySearchDraft(), minYield: "6", occupancy: "occupied" } });
+  expect(screen.getByText(conflict)).toBeTruthy();
 });
 
 describe("filtres « sous la fourchette » et « sans point à vérifier »", () => {

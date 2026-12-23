@@ -17,7 +17,6 @@ import { rentNature } from "@/lib/rent-nature";
 import {
   PUBLIC_YIELD_LABEL,
   publicYieldText,
-  rentalYieldWithheld,
   YIELD_WITHHELD_PARTIAL_RIGHTS,
 } from "@/lib/public-rental-yield";
 import { presumedSurfaceNote } from "@/lib/presumed-surface";
@@ -55,11 +54,12 @@ export function RentalMarketBlock({
   reference,
   tension,
   partialRights = false,
+  yieldHidden = false,
   className = "mx-auto w-full max-w-[1380px] px-4 sm:px-6 lg:px-8",
 }: {
   /**
    * La vente (type, département, conditions) : détermine les frais d’acquisition du rendement ; un
-   * bien occupé n’en a pas (`rentalYieldWithheld`).
+   * bien occupé n’en a pas (`rentalYieldWithheldReason`).
    */
   sale: MarketSale & { occupancy_status?: string | null };
   /** Mise à prix lisible par ce compte ; `null` : non lisible, aucun rendement. */
@@ -70,6 +70,8 @@ export function RentalMarketBlock({
   tension: HousingTension | null;
   /** L'annonce mentionne un droit partiel : le motif à la place du rendement. */
   partialRights?: boolean;
+  /** On ne sait pas si elle en mentionne un : pas de rendement, sans motif. */
+  yieldHidden?: boolean;
   className?: string;
 }) {
   const anil = isAnilRentReference(reference) ? reference : null;
@@ -79,11 +81,7 @@ export function RentalMarketBlock({
   // seraient ceux d’un autre type de vente.
   const regimeKnown = feeRegimeKeyForSale(sale as AuctionSale) != null;
   const range =
-    anil &&
-    regimeKnown &&
-    !rentalYieldWithheld(sale.occupancy_status) &&
-    startingPriceEur != null &&
-    startingPriceEur > 0
+    anil && regimeKnown && startingPriceEur != null && startingPriceEur > 0
       ? estimateSaleGrossYieldRange(
           { ...sale, starting_price_eur: startingPriceEur },
           surface.value,
@@ -127,7 +125,7 @@ export function RentalMarketBlock({
               <p>
                 {PUBLIC_YIELD_LABEL} : {YIELD_WITHHELD_PARTIAL_RIGHTS}.
               </p>
-            ) : yieldValue ? (
+            ) : yieldValue && !yieldHidden ? (
               <p>
                 {PUBLIC_YIELD_LABEL} : <strong>{yieldValue}</strong>
                 {surfaceNote ? (

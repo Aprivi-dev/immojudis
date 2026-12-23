@@ -39,6 +39,7 @@ export function SaleDetailMarketSection({
   marketLoading,
   marketActionable,
   partialRights,
+  yieldHidden,
   ceilingOpen,
   startingPrice,
   rentReference,
@@ -61,6 +62,8 @@ export function SaleDetailMarketSection({
   marketActionable: boolean;
   /** L'annonce mentionne un droit partiel : la vente n'est pas estimée. */
   partialRights: boolean;
+  /** On ne sait pas si l'annonce mentionne un droit partiel : pas de rendement, sans motif. */
+  yieldHidden: boolean;
   ceilingOpen: boolean;
   startingPrice: number | null;
   rentReference: RentReference | null;
@@ -104,6 +107,7 @@ export function SaleDetailMarketSection({
             reference={rentReference}
             tension={housingTension}
             partialRights={partialRights}
+            yieldHidden={yieldHidden}
           />
         ) : null}
       </div>

@@ -1,3 +1,4 @@
+import { activeMinYield } from "@/lib/yield-criteria";
 import { validCalendarDay } from "@/lib/calendar-day";
 import { asFiniteNumber } from "@/lib/types";
 import { parseSaleType, type SaleTypeFilter } from "@/lib/sale-types";
@@ -226,7 +227,7 @@ export function validateSalesSearch(search: Record<string, unknown>): SalesSearc
     dpeClasses: listValue(search.dpe ?? search.dpeClasses),
     minScore: nonNegativeNumber(search.minScore ?? search.min_score),
     maxPricePerM2: boundedPrice(search.maxPricePerM2 ?? search.max_price_per_m2),
-    minYield: nonNegativeNumber(search.minYield ?? search.min_yield),
+    minYield: activeMinYield(nonNegativeNumber(search.minYield ?? search.min_yield)) ?? undefined,
     minMarketDiscount: nonNegativeNumber(search.minMarketDiscount ?? search.min_market_discount),
     houseWithLand: booleanValue(search.houseWithLand ?? search.house_with_land),
     aroundAddress: optionalText(search.aroundAddress ?? search.around_address),

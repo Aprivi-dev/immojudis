@@ -51,6 +51,15 @@ describe("alertCriteriaSummary", () => {
     ]);
   });
 
+  it("dit que le rendement minimal écarte les biens occupés", () => {
+    expect(alertCriteriaSummary({ ...base, min_yield_pct: 6 })).toEqual([
+      "Rendement brut minimal à la mise à prix : 6 %, hors biens occupés (les biens loués restent inclus)",
+    ]);
+    // 0 ne demande rien, même dans une alerte déjà enregistrée.
+    expect(alertCriteriaSummary({ ...base, min_yield_pct: 0 })).toEqual([]);
+    expect(alertSalesPath({ ...base, min_yield_pct: 0 })).toBe("/sales");
+  });
+
   it("n'emploie aucun jargon interne", () => {
     const text = alertCriteriaSummary({
       ...base,

@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query";
+import { LaunchOfferProvider } from "@/components/LaunchOfferProvider";
+import { readLaunchOfferState } from "@/lib/launch-offer.server";
+import { withTimeout } from "@/lib/with-timeout";
 import { pageMetadata } from "@/lib/page-metadata";
 import { loadInitialCatalogue, loadInitialCount } from "@/lib/public-catalogue.server";
 import {
@@ -52,6 +55,9 @@ export function salesPageMetadata(search: SalesSearchParams): Metadata {
   });
 }
 
+/** Délai maximal de la lecture de l'état de l'essai : la liste ne l'attend pas plus longtemps. */
+const LAUNCH_OFFER_TIMEOUT_MS = 1_500;
+
 /**
  * Le catalogue d'un visiteur déconnecté pour `search`. Le HTML contient déjà les annonces (liens
  * vers chaque vente compris) ; le navigateur garde les mêmes clés React Query, donc l'hydratation
@@ -82,6 +88,9 @@ export function salesPageMetadata(search: SalesSearchParams): Metadata {
  * variante statique, servie jusqu'à 5 minutes après sa génération, garde le jour de sa génération
  * pour l'hydratation, puis le navigateur prend le sien. Une panne de ce comptage ne bloque rien :
  * le titre n'affiche que le total, et le navigateur refait le comptage.
+ *
+ * L'état de l'essai gratuit est lu ici : la bannière de la liste est dans le HTML quand il est ouvert,
+ * et aucune hauteur n'est réservée pour elle quand il est fermé.
  */
 export async function renderSalesCatalogue(
   search: SalesSearchParams,
@@ -99,11 +108,17 @@ export async function renderSalesCatalogue(
 ) {
   const today = parisDateKey(new Date());
   const week = upcomingWeekScope(search, today);
-  const [initial, weekCount] = await Promise.all([
+  const [initial, weekCount, launchOffer] = await Promise.all([
     photoMirrorTimeoutMs === undefined
       ? loadInitialCatalogue(search)
       : loadInitialCatalogue(search, { photoMirrorTimeoutMs }),
     week.kind === "count" ? loadInitialCount(week.search) : Promise.resolve(null),
+    // Base lente : état inconnu, comme une lecture en échec ; le navigateur relit.
+    withTimeout(
+      readLaunchOfferState(),
+      LAUNCH_OFFER_TIMEOUT_MS,
+      () => new Error("État de l'essai trop long à lire."),
+    ).catch(() => ({ active: false, degraded: true })),
   ]);
   if (!initial && requireServerSeed) {
     throw new Error(
@@ -134,7 +149,9 @@ export async function renderSalesCatalogue(
 
   return (
     <HydrationBoundary state={dehydrate(queryClient)}>
-      <SalesPage serverSeeded={initial !== null} staticQuery={staticQuery} today={today} />
+      <LaunchOfferProvider initialActive={launchOffer.degraded ? undefined : launchOffer.active}>
+        <SalesPage serverSeeded={initial !== null} staticQuery={staticQuery} today={today} />
+      </LaunchOfferProvider>
     </HydrationBoundary>
   );
 }

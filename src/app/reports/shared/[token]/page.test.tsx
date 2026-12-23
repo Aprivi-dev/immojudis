@@ -354,6 +354,63 @@ describe("shared report notice and score labels (P5, J1)", () => {
   });
 });
 
+describe("valeurs absentes du rapport", () => {
+  async function metrics(analysis: Record<string, unknown>) {
+    mocks.report.mockResolvedValue({
+      title: "Rapport",
+      updatedAt: "2026-12-20",
+      sharedAt: null,
+      sale: { startingPrice: 80_000 },
+      analysis,
+      sourceTrace: [],
+      limitations: [],
+    });
+    const html = renderToStaticMarkup(
+      await SharedReportPage({ params: Promise.resolve({ token: "test" }) }),
+    );
+    return html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  }
+
+  it("dit « Non calculé » au lieu d'un prix, d'un zéro ou d'un tiret", async () => {
+    const text = await metrics({
+      valuationAudit: { available: true, score: null },
+      audienceReadinessAnalysis: { available: true },
+      opportunity: { rentabilityScore: { available: false, reason: "bien occupé" } },
+    });
+
+    for (const label of [
+      "Échantillon DVF",
+      "Score",
+      "Progression",
+      "Points prioritaires",
+      "Écart avec le marché",
+      "Valeur médiane estimée",
+      "Rendement brut potentiel",
+      "Rendement net estimé",
+      "Cashflow mensuel",
+      "Frais estimés",
+      "Coût complet",
+    ]) {
+      expect(text, label).toContain(`|${label}|Non calculé|`);
+    }
+    expect(text).toContain("|Score rentabilité|Non calculé (bien occupé)|");
+    expect(text).toContain("|Documents|Non renseigné|");
+    expect(text).not.toMatch(/Prix non communiqué|\|0\/100|\|0 pièce/);
+  });
+
+  it("garde un vrai zéro", async () => {
+    const text = await metrics({
+      documentsCount: 0,
+      valuationAudit: { available: true, score: 0 },
+      opportunity: { rentabilityScore: { cashflowMonthly: 0 } },
+    });
+
+    expect(text).toContain("|Documents|0 pièce(s)|");
+    expect(text).toContain("|Score|0/100|");
+    expect(text).toMatch(/\|Cashflow mensuel\|0\s€\|/);
+  });
+});
+
 describe("shared report rent source", () => {
   async function rentMarkup(rentReference: unknown) {
     mocks.report.mockResolvedValue({

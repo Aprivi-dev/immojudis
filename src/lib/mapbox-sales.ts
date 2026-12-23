@@ -52,7 +52,7 @@ function normalizedPrecision(sale: Partial<Pick<AuctionSale, "location_precision
 /**
  * Vrai si la précision de la position est nulle ou inconnue (`null`, valeur non reconnue) : rien ne
  * dit que le point est celui du bien. Le contrôle d'inondation la classe aussi « approximative »
- * (`classifyFloodPosition`). Une colonne non lue (`undefined` : vues de recherche et d'aperçu, qui
+ * (`classifyFloodPosition`). Une colonne non lue (`undefined` : lignes de recherche et d'aperçu, qui
  * n'exposent pas `location_precision`) n'affirme rien : ni pointillé ni mention.
  */
 export function isUnverifiedPrecision(

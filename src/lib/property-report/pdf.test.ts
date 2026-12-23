@@ -188,7 +188,7 @@ describe("property report rental PDF", () => {
 
     expect(lines.some((line) => line.startsWith("Première offre possible: 150"))).toBe(true);
     expect(lines).toContain("Frais de l’opération: frais et garantie à confirmer");
-    expect(lines).toContain("Coût complet à la première offre possible: à compléter");
+    expect(lines).toContain("Coût complet à la première offre possible: non calculé");
     expect(lines).toContain(
       "Plafond inférieur à la première offre possible : ce scénario ne permet pas de faire une offre.",
     );
@@ -465,11 +465,11 @@ describe("rapport au snapshot clairsemé", () => {
     expect(text()).not.toMatch(/\bnull\b|undefined|NaN|- 0\s€/);
   });
 
-  it("écrit « non renseigné » au lieu d'un score, d'une progression ou d'un montant inventés", () => {
+  it("écrit « non calculé » ou « non renseigné » au lieu d'un score, d'une progression ou d'un montant inventés", () => {
     const out = text();
-    expect(out).toContain("Score audit: non renseigné");
-    expect(out).toContain("Progression: non renseigné");
-    expect(out).toContain("Points prioritaires ouverts: non renseigné");
+    expect(out).toContain("Score audit: non calculé");
+    expect(out).toContain("Progression: non calculé");
+    expect(out).toContain("Points prioritaires ouverts: non calculé");
     expect(out).toContain("Loyer hors charges: non renseigné");
     expect(out).toContain("Taxe foncière: non renseigné");
     expect(out).not.toMatch(/0\/100|\b0 point|Prix non communiqué \/ /);
@@ -660,6 +660,34 @@ describe("libellés des scores d'un rapport enregistré avant le 08/11/2026", ()
     expect(text).toContain("Score de rentabilité : 82/100 - Score élevé (hypothèses à confirmer)");
     expect(text).not.toMatch(/Très favorable|Très rentable/);
   });
+});
+
+it("dit « non calculé », comme la page partagée, de ce que le modèle n'a pas, et ne compte pas zéro pièce faute de décompte", () => {
+  const report = reportWithRentalScenario();
+  report.report_snapshot = {
+    generatedAt: "2026-12-20T10:00:00.000Z",
+    sale: { title: "Maison test" },
+    analysis: {
+      opportunity: { rentabilityScore: { available: false, reason: "bien occupé" } },
+    },
+  } as Json;
+  report.ceiling_snapshot = { available: true, maxBid: 80_000 } as Json;
+  const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
+
+  expect(lines).toEqual(
+    expect.arrayContaining([
+      "Rendement brut potentiel: non calculé",
+      "Score de rentabilité : non calculé (bien occupé)",
+      "Rendement net estimé : non calculé",
+      "Cash-flow mensuel estimé : non calculé",
+      "Échantillon: non calculé",
+      "Écart avec le marché: non calculé",
+      "Valeur médiane estimée: non calculé",
+      "Frais estimés hors travaux: non calculé",
+      "Coût complet à la mise à prix: non calculé",
+      "Documents: non renseigné",
+    ]),
+  );
 });
 
 describe("property report PDF: cadastre and valuation audit", () => {

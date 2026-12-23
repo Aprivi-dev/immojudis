@@ -10,6 +10,8 @@
 export const OBSERVATORY_PATH = "/observatoire-encheres-immobilieres";
 export const OBSERVATORY_TITLE = "Observatoire des ventes aux enchères immobilières";
 export const OBSERVATORY_EDITION = "décembre 2026";
+/** Mise en ligne de l'étude ; ne bouge plus, à la différence de `OBSERVATORY_LAST_UPDATED`. */
+const OBSERVATORY_PUBLISHED = "2026-12-04";
 export const OBSERVATORY_LAST_UPDATED = "2026-12-04";
 export const OBSERVATORY_PDF_PATH = "/observatoire/observatoire-encheres-immobilieres-2026.pdf";
 export const OBSERVATORY_DATA_PATH = "/observatoire/observatoire-donnees-et-scripts-2026.zip";
@@ -39,3 +41,31 @@ export const OBSERVATORY_PRICE_GAP: ReadonlyArray<{
   { year: 2023, compared: 2082, q1: 44, median: 60, q3: 78 },
   { year: 2024, compared: 1817, q1: 45, median: 62, q3: 78 },
 ];
+
+/**
+ * Données structurées `Dataset` du lot à télécharger. Aucun chiffre : certains prix médians diffèrent
+ * entre la page et le fichier CSV. Pas de champ `license` : aucune licence n'est choisie pour ce lot.
+ */
+export function observatoryDatasetStructuredData(origin: string): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Dataset",
+    "@id": `${origin}${OBSERVATORY_PATH}#donnees`,
+    name: OBSERVATORY_TITLE,
+    description:
+      "Séries par année, par mois et par département des adjudications immobilières enregistrées en France, et rapport entre le prix au m² adjugé et celui des ventes de la même commune, calculés à partir de DVF et de DVF+ open data. Hors Alsace, Moselle et Mayotte ; 2024 provisoire.",
+    url: `${origin}${OBSERVATORY_PATH}`,
+    inLanguage: "fr-FR",
+    isAccessibleForFree: true,
+    datePublished: OBSERVATORY_PUBLISHED,
+    dateModified: OBSERVATORY_LAST_UPDATED,
+    temporalCoverage: "2014/2024",
+    spatialCoverage: { "@type": "Place", name: "France" },
+    creator: { "@type": "Organization", "@id": `${origin}/#organisation`, name: "Immojudis" },
+    distribution: {
+      "@type": "DataDownload",
+      contentUrl: `${origin}${OBSERVATORY_DATA_PATH}`,
+      encodingFormat: "application/zip",
+    },
+  };
+}

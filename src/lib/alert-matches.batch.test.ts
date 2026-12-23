@@ -779,6 +779,28 @@ describe("smart alert batch", () => {
       expect(snapshot.sale.grossYieldPct).toBeCloseTo(6.2, 1);
     });
 
+    it("un bien occupé n'a pas de rendement : ni correspondance, ni chiffre dans le résumé", async () => {
+      state.userAlerts = [
+        alertRow(1, { department: "23", min_yield_pct: 6 }),
+        alertRow(2, { department: "23" }),
+      ];
+      state.salesPool = [
+        { ...home("loue"), occupancy_status: "rented" },
+        { ...home("occupe"), occupancy_status: "occupied" },
+      ];
+      rents.references = { loue: reference(12), occupe: reference(12) };
+
+      await runSmartAlertEvaluationBatch();
+
+      const rows = state.upserts.flat().map((row) => ({
+        alert: row.alert_id,
+        sale: row.sale_id,
+        yield: (row.match_snapshot as { sale: Row }).sale.grossYieldPct != null,
+      }));
+      expect(rows.filter((row) => row.yield).map((row) => row.sale)).toEqual(["loue", "loue"]);
+      expect(rows.filter((row) => !row.yield).map((row) => row.sale)).toEqual(["occupe"]);
+    });
+
     it("une alerte sans critère de rendement ne lit les loyers que des ventes retenues, pour son résumé", async () => {
       state.userAlerts = [alertRow(1, { department: "23" })];
       state.salesPool = [home("sale-a"), home("sale-33", "33")];

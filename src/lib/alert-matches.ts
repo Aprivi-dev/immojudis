@@ -23,6 +23,7 @@ import { featureIncluded, hasStandingAnalysisAccess } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
 import { getSaleAlertDetails, getSalesForAlertEvaluation } from "@/lib/queries";
+import { activeMinYield } from "@/lib/yield-criteria";
 import { systemAuthForUser } from "@/lib/system-auth";
 import { getPrecomputedMarketEstimate } from "@/lib/sale-market-estimates";
 import { cleanSaleTitle } from "@/lib/sale-title";
@@ -287,7 +288,7 @@ export function isRentBasisSilentPass(
   env?: EnvSource,
 ): boolean {
   return (
-    alert.min_yield_pct != null &&
+    activeMinYield(alert.min_yield_pct) != null &&
     isSilentPass(serverEnv(env).alertRentBasis.switchAt, alert.last_evaluated_at, evaluatedAt)
   );
 }
@@ -484,7 +485,7 @@ async function collectAlertMatches({
   // alerte à critère de rendement ne le lit que pour les ventes qu'elle retient sur ses autres critères ;
   // les autres alertes, seulement pour leurs ventes retenues (résumé enregistré).
   let rents: RentLookup | undefined;
-  if (!discovery && alert.min_yield_pct != null) {
+  if (!discovery && activeMinYield(alert.min_yield_pct) != null) {
     const withoutYield = { ...alert, min_yield_pct: null, min_market_discount_pct: null };
     const candidates = sales.filter(
       (sale) =>

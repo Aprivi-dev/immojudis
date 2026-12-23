@@ -1,3 +1,4 @@
+import { activeMinYield, YIELD_CRITERIA_SCOPE } from "@/lib/yield-criteria";
 import { formatDate, formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { currentFilterValue } from "@/lib/legacy-filter-values";
 import { pathWithSearch } from "@/lib/navigation";
@@ -69,8 +70,11 @@ export function alertCriteriaSummary(
   }
   if (alert.occupancy_status)
     criteria.push(`Occupation : ${occupancyLabel(currentFilterValue(alert.occupancy_status))}`);
-  if (alert.min_yield_pct != null)
-    criteria.push(`Rendement brut minimal à la mise à prix : ${alert.min_yield_pct} %`);
+  const minYield = activeMinYield(alert.min_yield_pct);
+  if (minYield != null)
+    criteria.push(
+      `Rendement brut minimal à la mise à prix : ${minYield} %, ${YIELD_CRITERIA_SCOPE}`,
+    );
   if (alert.min_market_discount_pct != null) {
     criteria.push(
       `Mise à prix au moins ${alert.min_market_discount_pct} % sous la valeur estimée (seulement pour les biens déclarés libres)`,
@@ -130,7 +134,7 @@ function alertToSalesSearch(alert: AlertSearchCriteria): SalesSearchParams {
     occupancy: alert.occupancy_status || undefined,
     minScore: alert.min_investment_score ?? undefined,
     maxPricePerM2: alert.max_price_per_m2 ?? undefined,
-    minYield: alert.min_yield_pct ?? undefined,
+    minYield: activeMinYield(alert.min_yield_pct) ?? undefined,
     minMarketDiscount: alert.min_market_discount_pct ?? undefined,
     dpeClasses: alert.dpe_classes?.length ? alert.dpe_classes : undefined,
     houseWithLand: alert.require_house_with_land ? true : undefined,

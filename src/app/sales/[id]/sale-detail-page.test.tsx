@@ -89,15 +89,18 @@ vi.mock("@/components/SimplifiedSaleDetailView", () => ({
     onSaleUnlocked,
     onUnlockStatusStale,
     purchaseReturn,
+    partialRights,
   }: {
     unlockStatus?: { remaining: number | null } | null;
     onSaleUnlocked?: (result: unknown) => void;
     onUnlockStatusStale?: (status?: unknown) => void;
     purchaseReturn?: string | null;
+    partialRights?: boolean | null;
   }) => (
     <div>
       Offre Découverte
       <span data-testid="remaining">{String(unlockStatus?.remaining ?? "inconnu")}</span>
+      <span data-testid="partial-rights">{String(partialRights)}</span>
       <span data-testid="purchase-return">{purchaseReturn ?? "aucun"}</span>
       <button type="button" onClick={() => onUnlockStatusStale?.()}>
         Relire l’état
@@ -630,7 +633,7 @@ describe("the free unlock on the sale page", () => {
   ) =>
     render(
       <QueryClientProvider client={client}>
-        <SaleDetailPage id="sale" />
+        <SaleDetailPage id="sale" partialRights />
       </QueryClientProvider>,
     );
 
@@ -643,6 +646,8 @@ describe("the free unlock on the sale page", () => {
 
     await screen.findByText("Offre Découverte");
     expect(screen.getByTestId("remaining").textContent).toBe("1");
+    // La mention d'un droit partiel lue par le serveur arrive à la fiche du compte.
+    expect(screen.getByTestId("partial-rights").textContent).toBe("true");
     expect(mocks.sale).toHaveBeenCalledWith("sale", { discovery: true, unlocked: false });
     expect(mocks.sale).not.toHaveBeenCalledWith("sale", { discovery: false, unlocked: false });
     // Les pièces de l'avocat ne sont lues que pour un compte qui reçoit les pièces de la vente.
