@@ -269,9 +269,9 @@ describe("article sur l'enchère plafond", () => {
 describe("article sur les frais d'une vente judiciaire", () => {
   const article = getResourceArticle("frais-vente-encheres-judiciaire")!;
 
-  it("est daté de sa mise à jour du 09/12/2026 (FAQ alignée sur les onze collectivités à 4,50 %)", () => {
+  it("est daté de sa mise à jour du 23/12/2026 (taux de base de la part départementale à 3,80 %)", () => {
     expect(article.publishedAt).toBe("2026-10-13");
-    expect(article.updatedAt).toBe("2026-12-09");
+    expect(article.updatedAt).toBe("2026-12-23");
   });
 
   it("n'a plus de « à vérifier » ni d'avertissement sur des barèmes non validés", () => {
