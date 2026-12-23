@@ -7,7 +7,7 @@ import pymupdf
 import pytest
 
 from src import document_vision as vision
-from src.document_reading import ReadingDocument, SoldLot
+from src.document_reading import ReadingDocument
 from src.document_vision import (
     ACCEPTED,
     CANDIDATE,
@@ -19,6 +19,7 @@ from src.document_vision import (
     Reading,
     SaleContext,
 )
+from src.sold_lot import SoldLot
 
 TODAY = date(2026, 11, 21)
 FILLER = "Le présent cahier est déposé au greffe du tribunal judiciaire. " * 2

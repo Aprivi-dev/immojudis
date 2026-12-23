@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from src import document_reading as reading
+from src.sold_lot import SoldLot, sold_lot_from_sale
 from src.storage.supabase_client import _postgres_connect
 
 V3 = reading.DOCUMENT_READING_VERSION
@@ -611,28 +612,12 @@ LOTS_RESPONSE = {
 }
 
 
-def test_sold_lot_is_known_only_when_the_listing_designates_it() -> None:
-    lot = reading.sold_lot_from_sale("apartment", "Nice", LOT_1)
-    assert lot == reading.SoldLot(1, 2, "1er lot de vente", "apartment", "Nice")
+def test_the_sold_lot_is_named_in_the_prompt() -> None:
+    lot = SoldLot(1, 2, "1er lot de vente", "apartment", "Nice")
     assert reading.sold_lot_line(lot) == "Bien vendu : lot 1 (1er lot de vente), appartement, Nice"
-    assert reading.sold_lot_from_sale("apartment", "Nice", None) is None  # one-lot sale
-    assert reading.sold_lot_from_sale("apartment", "Nice", {"status": "ambiguous", "lot_count": 2}) is None
-    assert reading.sold_lot_from_sale(None, None, {"status": "selected", "lot_number": "x"}) is None
-    assert reading.sold_lot_from_sale(None, None, {"status": "selected", "lot_number": 3, "lot_count": 2}) is None
 
 
-def test_lot_numbers_named_by_a_quote() -> None:
-    assert reading.lot_numbers_named("Le lot n° 2 est loué") == {2}
-    assert reading.lot_numbers_named("Lots 1 et 2 : libres") == {1, 2}
-    assert reading.lot_numbers_named("Le 2ème lot de vente et le premier lot") == {1, 2}
-    assert reading.lot_numbers_named("Vente en 2019, 3 pièces") == set()
-    lot_1 = reading.SoldLot(1, 2)
-    assert reading.names_another_lot("Le lot 2 est loué", lot_1) is True
-    assert reading.names_another_lot("Lots 1 et 2 : libres", lot_1) is False
-    assert reading.names_another_lot("le lot n° 45 de la copropriété", lot_1) is False  # not a lot of the sale
-
-
-def _read(sold_lot: reading.SoldLot | None) -> tuple[list[str], str]:
+def _read(sold_lot: SoldLot | None) -> tuple[list[str], str]:
     prompts: list[str] = []
 
     def generator(_system: str, user: str):
@@ -655,17 +640,17 @@ def test_one_lot_sale_reads_as_before_v3() -> None:
 
 
 def test_uncertain_lot_reads_as_before_v3() -> None:
-    sold_lot = reading.sold_lot_from_sale("apartment", "Nice", {"status": "ambiguous", "lot_count": 2})
+    sold_lot = sold_lot_from_sale("apartment", "Nice", {"status": "ambiguous", "lot_count": 2})
     assert _read(sold_lot) == _read(None)
 
 
 def test_point_on_another_lot_is_dropped_for_the_lot_sold() -> None:
-    titles, prompt = _read(reading.sold_lot_from_sale("apartment", "Nice", LOT_1))
+    titles, prompt = _read(sold_lot_from_sale("apartment", "Nice", LOT_1))
     # « Le lot 2 est loué » on the sale of lot 1: dropped by the fixed rule even though the model says
     # ce_lot; the point the model places on another lot is dropped too.
     assert titles == ["Lot libre"]
     assert prompt.startswith("Bien vendu : lot 1 (1er lot de vente), appartement, Nice\nPièces du dossier")
-    lot_1 = reading.sold_lot_from_sale("apartment", "Nice", LOT_1)
+    lot_1 = sold_lot_from_sale("apartment", "Nice", LOT_1)
     assert reading.input_fingerprint(LOTS_MANIFEST, sold_lot=lot_1) != reading.input_fingerprint(LOTS_MANIFEST)
 
 
@@ -682,7 +667,7 @@ def test_run_passes_the_lot_of_the_sale_to_the_reading(monkeypatch) -> None:
     assert counts["completed"] == 1
     assert prompts[0].startswith("Bien vendu : lot 1")
     assert [point["title"] for point in json.loads(upserts[0][6])] == ["Lot libre"]
-    lot_1 = reading.sold_lot_from_sale("apartment", "Nice", LOT_1)
+    lot_1 = sold_lot_from_sale("apartment", "Nice", LOT_1)
     assert upserts[0][2] == reading.input_fingerprint(LOTS_MANIFEST, sold_lot=lot_1)
     assert upserts[0][3] == "document_reading_v4"
     assert "sale.raw_payload -> 'source_lot_selection'" in reading.CANDIDATES_SQL
@@ -710,18 +695,6 @@ def test_stored_v2_points_of_another_lot_are_dropped_by_the_revalidation(monkeyp
     assert [point["title"] for point in json.loads(params[0])] == ["Lot libre"]
 
 
-def test_co_ownership_lot_numbers_are_not_lots_of_the_sale() -> None:
-    lot_1 = reading.SoldLot(1, 3)
-    assert reading.names_another_lot("lots n° 1 et 2 de l'état descriptif de division", lot_1) is False
-    # Before 08/11/2026 these quotes on the sale of lot 1 were dropped as being about lot 3 or lot 2.
-    assert reading.names_another_lot("Le bien forme le lot n° 3 de l'état descriptif de division", lot_1) is False
-    assert reading.names_another_lot("le lot 2 et les 120/1000èmes tantièmes des parties communes", lot_1) is False
-    assert reading.names_another_lot("Dans la copropriété, lot n° 3 : un appartement", lot_1) is False
-    # A lot of the sale is still told apart.
-    assert reading.names_another_lot("Le lot 2 est loué suivant un bail d'habitation", lot_1) is True
-    assert reading.sale_lot_numbers_named("Le 2ème lot de vente ; lot 3 de la copropriété") == {2}
-
-
 def test_co_ownership_lots_quote_is_kept_for_the_lot_sold() -> None:
     page = "Les biens vendus forment les lots n° 1 et 2 de l'état descriptif de division de l'immeuble."
     manifest = [{"label": "Cahier", "document_type": "cahier_conditions_vente", "pages": [{"page": 1, "text": page}]}]
@@ -730,7 +703,7 @@ def test_co_ownership_lots_quote_is_kept_for_the_lot_sold() -> None:
     result = reading.read_sale_documents(
         reading.documents_from_manifest(manifest),
         generate_json=lambda _s, _u: response,
-        sold_lot=reading.sold_lot_from_sale("apartment", "Nice", LOT_1),
+        sold_lot=sold_lot_from_sale("apartment", "Nice", LOT_1),
     )
 
     assert [point["title"] for point in result.points] == ["Lots de copropriété"]

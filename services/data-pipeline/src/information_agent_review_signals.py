@@ -20,9 +20,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from src.document_reading import SoldLot, names_another_lot
 from src.information_agent_act_wording import is_visit_template_clause
 from src.occupancy_statements import fold
+from src.sold_lot import SoldLot, names_another_lot
 
 # Codes des motifs de relecture et leurs libellés. Même liste, mêmes libellés, dans
 # `src/lib/information-agent-review-reasons.ts` (onglet Réponses et règles TypeScript).

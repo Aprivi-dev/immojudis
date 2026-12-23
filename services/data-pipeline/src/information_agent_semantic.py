@@ -24,7 +24,6 @@ from typing import TYPE_CHECKING
 from src.citation_grounding import contenance_span, grounded_span
 from src.citation_grounding import normalized as _normalized
 from src.config import is_true_value
-from src.document_reading import sold_lot_from_sale
 from src.french_dates import MONTH_ABBREVIATIONS, MONTH_NUMBERS
 from src.information_agent_act_wording import building_word_states_the_type, orientation_verdict
 from src.information_agent_evidence_facts import STARTING_PRICE_EUR_RANGE
@@ -43,6 +42,7 @@ from src.information_agent_review_signals import (
 )
 from src.normalize import clean_text
 from src.personal_data import redact_personal_text
+from src.sold_lot import sold_lot_from_sale
 
 if TYPE_CHECKING:
     from src.enrichment.anthropic_reader import AnthropicTextClient

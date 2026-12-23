@@ -50,8 +50,9 @@ from src.enrichment.display_evidence import (
 )
 from src.enrichment.display_facts import PROPERTY_TYPE_LABELS
 from src.normalize import clean_text
-from src.occupancy_statements import CERTAIN_STATUSES, fold, occupancy_from_text
+from src.occupancy_statements import CERTAIN_STATUSES, occupancy_from_text
 from src.personal_data import redact_personal_text
+from src.sold_lot import SoldLot, names_another_lot, sold_lot_from_sale
 from src.text_folding import strip_accents
 
 LOGGER = logging.getLogger(__name__)
@@ -272,45 +273,6 @@ class ReadingDocument:
         return f"D{self.index}"
 
 
-@dataclass(frozen=True)
-class SoldLot:
-    """The lot sold by a sale of a multi-lot listing, when the listing designates it for certain."""
-
-    number: int
-    lot_count: int | None = None
-    label: str | None = None
-    property_type: str | None = None
-    city: str | None = None
-
-
-def sold_lot_from_sale(property_type: object, city: object, lot_selection: object) -> SoldLot | None:
-    """The lot of a sale whose listing has several (``source_lot_selection``, src.lot_scope).
-
-    None for a one-lot sale and for an uncertain lot: the reading then works as before v3, without
-    a « Bien vendu » line nor a lot rule (same principle as ``multi_lot_sale`` in
-    pdf_fact_extraction: an unbound lot is never invented).
-    """
-    if not isinstance(lot_selection, Mapping) or lot_selection.get("status") != "selected":
-        return None
-    try:
-        number = int(lot_selection.get("lot_number"))  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
-    try:
-        lot_count: int | None = int(lot_selection.get("lot_count"))  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        lot_count = None
-    if number < 1 or (lot_count is not None and (lot_count < 2 or number > lot_count)):
-        return None
-    return SoldLot(
-        number=number,
-        lot_count=lot_count,
-        label=clean_text(lot_selection.get("lot_label")),
-        property_type=clean_text(property_type),
-        city=clean_text(city),
-    )
-
-
 def sold_lot_line(lot: SoldLot) -> str:
     """« Bien vendu : lot 2 (2ème lot de vente), appartement, Nice »."""
     label = _prompt_attribute(lot.label, MAX_DOCUMENT_LABEL_CHARS) if lot.label else ""
@@ -321,61 +283,6 @@ def sold_lot_line(lot: SoldLot) -> str:
     if lot.city:
         parts.append(_prompt_attribute(lot.city, MAX_DOCUMENT_TYPE_CHARS * 2))
     return "Bien vendu : " + ", ".join(parts)
-
-
-_LOT_ORDINAL_WORDS = {
-    "premier": 1, "premiere": 1, "second": 2, "seconde": 2, "deuxieme": 2, "troisieme": 3,
-    "quatrieme": 4, "cinquieme": 5, "sixieme": 6, "septieme": 7, "huitieme": 8, "neuvieme": 9,
-    "dixieme": 10,
-}  # fmt: skip
-_LOT_NUMBERS = re.compile(
-    r"\blots?\s*(?:n(?:umeros?|os?)?\.?\s*)?(?P<numbers>\d{1,3}(?:\s*(?:,|et|&|a|-)\s*\d{1,3})*)\b"
-)
-_LOT_ORDINAL = re.compile(
-    r"\b(?:(?P<digits>\d{1,2})\s*(?:er|ere|re|e|eme|nd|nde)|(?P<word>"
-    + "|".join(_LOT_ORDINAL_WORDS)
-    + r"))\s+lot\b"
-)
-
-
-def lot_numbers_named(text: str) -> set[int]:
-    """Lot numbers a quote names: « lot 2 », « lot n° 2 », « lots 1 et 2 », « 2ème lot », « second lot »."""
-    folded = fold(text)
-    numbers = {int(value) for match in _LOT_NUMBERS.finditer(folded) for value in re.findall(r"\d+", match["numbers"])}
-    for match in _LOT_ORDINAL.finditer(folded):
-        numbers.add(int(match["digits"]) if match["digits"] else _LOT_ORDINAL_WORDS[match["word"]])
-    return numbers
-
-
-# A lot number written next to these words is a co-ownership lot (« lots n° 1 et 2 de l'état descriptif de
-# division », « lot 3 et les 120 tantièmes »), not a lot of the sale.
-_CO_OWNERSHIP_LOT_CONTEXT = re.compile(r"copropriete|etat descriptif|tantiemes")
-CO_OWNERSHIP_LOT_WINDOW_CHARS = 30
-
-
-def sale_lot_numbers_named(text: str) -> set[int]:
-    """Like :func:`lot_numbers_named`, without the numbers that a nearby word marks as co-ownership lots."""
-    folded = fold(text)
-    numbers: set[int] = set()
-    for match in [*_LOT_NUMBERS.finditer(folded), *_LOT_ORDINAL.finditer(folded)]:
-        before = folded[max(0, match.start() - CO_OWNERSHIP_LOT_WINDOW_CHARS) : match.start()]
-        after = folded[match.end() : match.end() + CO_OWNERSHIP_LOT_WINDOW_CHARS]
-        if _CO_OWNERSHIP_LOT_CONTEXT.search(before) or _CO_OWNERSHIP_LOT_CONTEXT.search(after):
-            continue
-        numbers |= lot_numbers_named(match.group())
-    return numbers
-
-
-def names_another_lot(quote: str, lot: SoldLot) -> bool:
-    """The quote names another lot of the sale and not the lot sold (« Le lot 2 est loué » on lot 1).
-
-    Only numbers of the sale's own lots count (1 to ``lot_count``): « lot n° 45 » of a co-ownership
-    is not a lot of the sale, nor a number that « copropriété », « état descriptif » or « tantièmes »
-    follows or precedes closely (« lots n° 1 et 2 de l'état descriptif de division »).
-    """
-    highest = lot.lot_count or 9
-    named = {number for number in sale_lot_numbers_named(quote) if 1 <= number <= highest}
-    return bool(named) and lot.number not in named
 
 
 @dataclass
@@ -466,7 +373,8 @@ def injected_pages(documents: Sequence[ReadingDocument]) -> dict[int, frozenset[
     page never reaches the model (:func:`read_sale_documents`) and no point may cite it
     (:func:`validate_reading_points`), stored points included.
     """
-    # Imported here: ``information_agent_semantic`` imports this module (``sold_lot_from_sale``).
+    # Imported here: ``information_agent_semantic`` leads back to this module (``information_agent_evidence_facts``
+    # imports ``is_standard_clause``).
     from src.information_agent_semantic import contains_prompt_injection
 
     flagged: dict[int, frozenset[int]] = {}

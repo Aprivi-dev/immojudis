@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import pytest
 
-from src.document_reading import SoldLot
 from src.information_agent_semantic import (
     SEMANTIC_PROCESSOR_VERSION,
     SEMANTIC_REVIEW_REASONS,
@@ -22,6 +21,7 @@ from src.information_agent_semantic import (
     semantic_lot_context,
     validate_semantic_facts,
 )
+from src.sold_lot import SoldLot
 
 REJECTED = "rejected"
 NET = "net"

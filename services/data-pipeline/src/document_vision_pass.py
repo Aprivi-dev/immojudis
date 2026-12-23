@@ -84,7 +84,7 @@ from typing import Any
 from psycopg.types.json import Jsonb
 
 from src.config import load_settings
-from src.document_reading import ReadingDocument, documents_from_manifest, sold_lot_from_sale
+from src.document_reading import ReadingDocument, documents_from_manifest
 from src.document_reading_exclusions import SALES_OF_URL_SQL, is_sale_excluded_from_document_reading
 from src.document_vision import (
     ACCEPTED,
@@ -102,6 +102,7 @@ from src.document_vision_reading import CANDIDATE_SALES_SQL, NO_FIELD_PAGE, PRIM
 from src.models import AuctionSale
 from src.pdf_fact_scope import _clear_pdf_fact_projections, _pdf_values_match, pdf_record_fact_projection
 from src.sale_finalization import derive_sale_facts
+from src.sold_lot import sold_lot_from_sale
 
 LOGGER = logging.getLogger(__name__)
 
