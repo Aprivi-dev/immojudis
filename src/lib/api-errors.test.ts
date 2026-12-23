@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 import { z as zm } from "zod/mini";
 import { NotFoundError, PublicApiError, RateLimitError } from "./api-errors";
-import { isPublicErrorMessage } from "./api-error-detail";
+import { isPublicErrorMessage, parseStored } from "./api-error-detail";
 import { apiRouteError } from "./api-observability";
 import { AuthRequiredError, ForbiddenError } from "@/lib/api-errors";
 
@@ -154,6 +154,31 @@ describe("apiRouteError", () => {
       error: "Requête invalide.",
       code: "INVALID_REQUEST",
     });
+  });
+
+  it("answers a stored value outside its contract with a 503, its fields in the log, its values nowhere", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const schema = zm.object({ month: zm.string() });
+    expect(parseStored(schema, { month: "2026-12" }, "statistiques")).toEqual({ month: "2026-12" });
+    let thrown: unknown;
+    try {
+      parseStored(schema, { month: 424242 }, "statistiques");
+    } catch (error) {
+      thrown = error;
+    }
+    expect((thrown as Error).message).toBe(
+      "Donnée enregistrée illisible, statistiques : month (invalid_type)",
+    );
+
+    const response = apiRouteError(thrown, request(), "test.scope", {
+      fallbackMessage: "Action impossible.",
+      fallbackStatus: 400,
+    });
+
+    expect(response.status).toBe(503);
+    const body = JSON.stringify(await response.json());
+    expect(body).not.toContain("month");
+    expect(body + JSON.stringify(log.mock.calls)).not.toContain("424242");
   });
 
   it("returns 429 with Retry-After for a rate limit error", async () => {

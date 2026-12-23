@@ -102,11 +102,11 @@ beforeEach(() => {
   };
 });
 
-function renderActions(props: Parameters<typeof BillingActions>[0] = {}) {
+function renderActions(props: Partial<Parameters<typeof BillingActions>[0]> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <BillingActions {...props} />
+      <BillingActions openingSource="offers_page" {...props} />
     </QueryClientProvider>,
   );
 }
@@ -556,7 +556,9 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
     expect(screen.getByText(/En cliquant, vous demandez à recevoir un seul email/)).toBeTruthy();
     expect(screen.queryByText(/Votre demande est enregistrée/)).toBeNull();
     fireEvent.click(requestButton);
-    await waitFor(() => expect(mocks.updateOfferOpeningNotification).toHaveBeenCalledWith(true));
+    await waitFor(() =>
+      expect(mocks.updateOfferOpeningNotification).toHaveBeenCalledWith("offers_page"),
+    );
     expect(await screen.findByText(/Votre demande est enregistrée/)).toBeTruthy();
     expect(
       screen.getByText(/nous vous écrirons une seule fois à l’ouverture de l’offre Analyse/),
@@ -569,7 +571,7 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Retirer ma demande" }));
     await waitFor(() =>
-      expect(mocks.updateOfferOpeningNotification).toHaveBeenLastCalledWith(false),
+      expect(mocks.updateOfferOpeningNotification).toHaveBeenLastCalledWith(null),
     );
     expect(await screen.findByRole("button", { name: "Me prévenir de l’ouverture" })).toBeTruthy();
     // Retirer sa demande n'est pas une demande d'ouverture.
@@ -613,7 +615,7 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
     // Motif « ouverture » : la demande est enregistrée au retour, une fois le compte créé.
     await waitFor(() =>
       expect(mocks.navigate).toHaveBeenCalledWith(
-        "/login?redirect=%2Foffres%3Fdemande%3Douverture&mode=investor&reason=ouverture",
+        "/login?redirect=%2Foffres%3Fdemande%3Douverture%26origine%3Doffers_page&mode=investor&reason=ouverture",
       ),
     );
     expect(mocks.updateOfferOpeningNotification).not.toHaveBeenCalled();
@@ -632,10 +634,25 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
     window.history.replaceState(null, "", "/offres?demande=ouverture");
     renderActions();
 
-    await waitFor(() => expect(mocks.updateOfferOpeningNotification).toHaveBeenCalledWith(true));
+    await waitFor(() =>
+      expect(mocks.updateOfferOpeningNotification).toHaveBeenCalledWith("offers_page"),
+    );
     expect(await screen.findByText(/Votre demande est enregistrée/)).toBeTruthy();
     expect(window.location.search).toBe("");
     expect(mocks.track).toHaveBeenCalledWith("opening_notification_requested");
+  });
+
+  it.each([
+    ["sale_page", "sale_page"],
+    ["autre-chose", "offers_page"],
+  ])("garde la page du clic au retour (%s → %s)", async (origine, enregistree) => {
+    window.history.replaceState(null, "", `/offres?demande=ouverture&origine=${origine}`);
+    renderActions();
+
+    await waitFor(() =>
+      expect(mocks.updateOfferOpeningNotification).toHaveBeenCalledWith(enregistree),
+    );
+    expect(window.location.search).toBe("");
   });
 
   it("n'enregistre rien au retour si le compte avait déjà demandé", async () => {
@@ -981,7 +998,10 @@ describe("BillingActions : retour de Stripe", () => {
     expect(window.location.search).toBe("");
     await screen.findByRole("button", { name: "Démarrer l’essai Analyse" });
     expect(mocks.fetchAccessPlan).toHaveBeenCalledTimes(1);
-    expect(mocks.track).toHaveBeenCalledWith("checkout_returned", { status: "cancelled" });
+    expect(mocks.track).toHaveBeenCalledWith("checkout_returned", {
+      status: "cancelled",
+      product: "subscription",
+    });
   });
 
   it("ignores the return parameters when the page does not ask for them", async () => {

@@ -17839,6 +17839,7 @@ export type Database = {
           p_north?: number;
           p_occupancy_status?: string;
           p_offset?: number;
+          p_pepite_only?: boolean;
           p_postal_code?: string;
           p_property_types?: string[];
           p_sale_venue_type?: string;

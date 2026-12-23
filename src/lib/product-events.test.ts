@@ -142,13 +142,13 @@ describe("product events", () => {
     it("sends the typed properties of alert_created and checkout_returned", () => {
       trackProductEvent("alert_created", { email_consent: true });
       trackProductEvent("alert_created", { email_consent: false });
-      trackProductEvent("checkout_returned", { status: "success" });
-      trackProductEvent("checkout_returned", { status: "cancelled" });
+      trackProductEvent("checkout_returned", { status: "success", product: "subscription" });
+      trackProductEvent("checkout_returned", { status: "cancelled", product: "unit" });
       expect(track.mock.calls).toEqual([
         ["alert_created", { email_consent: true }],
         ["alert_created", { email_consent: false }],
-        ["checkout_returned", { status: "success" }],
-        ["checkout_returned", { status: "cancelled" }],
+        ["checkout_returned", { status: "success", product: "subscription" }],
+        ["checkout_returned", { status: "cancelled", product: "unit" }],
       ]);
     });
 

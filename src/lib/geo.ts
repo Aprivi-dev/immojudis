@@ -1,3 +1,4 @@
+import { isInFrance } from "@/lib/france-bounds";
 import { getMapboxAccessToken } from "@/lib/mapbox";
 import { computeAcquisitionCosts, type AcquisitionCostOptions } from "@/lib/profitability";
 import {
@@ -13,7 +14,12 @@ import type { AuctionSale } from "@/lib/types";
 export type GeoPoint = { lat: number; lng: number; label?: string };
 
 const EARTH_KM = 6371;
-const FRANCE_GEOCODING_BBOX = "-5.6,41.0,9.7,51.5";
+/** La France et ses territoires d'outre-mer, que Mapbox range chacun sous son propre code de pays. */
+const GEOCODING_COUNTRIES = "fr,gp,mq,gf,re,yt,pm,bl,mf";
+/** Centre de la métropole : entre deux lieux du même nom, celui de métropole passe devant. */
+const GEOCODING_PROXIMITY = "2.5,46.6";
+/** Score du géocodeur public (0 à 1) sous lequel sa réponse n'est pas le lieu cherché. */
+const FRENCH_API_MIN_SCORE = 0.6;
 
 export function haversineKm(a: GeoPoint, b: GeoPoint): number {
   const toRad = (d: number) => (d * Math.PI) / 180;
@@ -46,8 +52,8 @@ async function geocodeAddressWithMapbox(
     q,
     access_token: token,
     autocomplete: "false",
-    bbox: FRANCE_GEOCODING_BBOX,
-    country: "fr",
+    country: GEOCODING_COUNTRIES,
+    proximity: GEOCODING_PROXIMITY,
     language: "fr",
     limit: "1",
     types: administrative
@@ -73,7 +79,7 @@ async function geocodeAddressWithMapbox(
     const coordinates = feature?.geometry?.coordinates;
     if (!coordinates) return null;
     const [lng, lat] = coordinates;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    if (!isInFrance(lat, lng)) return null;
 
     const label =
       feature.properties?.full_address ||
@@ -100,11 +106,11 @@ async function geocodeAddressWithFrenchApi(q: string): Promise<GeoPoint | null> 
     const json = (await res.json()) as {
       features?: Array<{
         geometry: { coordinates: [number, number] };
-        properties: { label: string };
+        properties: { label: string; score?: number };
       }>;
     };
     const f = json.features?.[0];
-    if (!f) return null;
+    if (!f || !((f.properties.score ?? 0) >= FRENCH_API_MIN_SCORE)) return null;
     return {
       lat: f.geometry.coordinates[1],
       lng: f.geometry.coordinates[0],

@@ -228,7 +228,12 @@ export function classifyApiError(
     return { code: "INVALID_REQUEST", status: 400, message: "Requête invalide." };
   }
   if (error instanceof ServiceUnavailableError) {
-    return { code: "INTERNAL_ERROR", status: 503, message: options.fallbackMessage };
+    return {
+      code: "INTERNAL_ERROR",
+      status: 503,
+      message: options.fallbackMessage,
+      retryAfterSeconds: error.retryAfterSeconds,
+    };
   }
   if (error instanceof ResponseSchemaViolationError) {
     // The server broke its own published contract: a server fault, logged at error level.

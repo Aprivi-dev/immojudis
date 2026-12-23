@@ -98,12 +98,15 @@ export class AuthRequiredError extends Error {
 
 /**
  * 503 : a dependency (database, provider) failed or timed out. The message is a detail for the logs;
- * the response carries the route's fallback message.
+ * the response carries the route's fallback message, and a Retry-After header when the delay is known.
  */
 export class ServiceUnavailableError extends Error {
-  constructor(detail: string, options?: ErrorOptions) {
+  readonly retryAfterSeconds?: number;
+
+  constructor(detail: string, options?: ErrorOptions & { retryAfterSeconds?: number }) {
     super(detail, options);
     this.name = "ServiceUnavailableError";
+    if (options?.retryAfterSeconds) this.retryAfterSeconds = Math.ceil(options.retryAfterSeconds);
   }
 }
 

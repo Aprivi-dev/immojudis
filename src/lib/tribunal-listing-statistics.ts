@@ -2,6 +2,7 @@
 // Mêmes règles que l'écriture chaînée de zod (objets `strict` devenus `strictObject`, `.refine`
 // devenu `.check(z.refine(...))`), avec bien moins de code envoyé au navigateur.
 import { z } from "zod/mini";
+import { parseApiResponse } from "@/lib/api-error-detail";
 import { occupancyClass } from "@/lib/occupancy-status";
 import { propertyFamily } from "@/lib/property-type-family";
 import { median, wilsonInterval95 } from "@/lib/stats";
@@ -569,7 +570,7 @@ export function buildTribunalListingStatistics(input: {
       ],
     },
   };
-  return tribunalListingStatisticsResponseSchema.parse(response);
+  return parseApiResponse(tribunalListingStatisticsResponseSchema, response);
 }
 
 function buildOccupation(sales: ParsedSale[]) {

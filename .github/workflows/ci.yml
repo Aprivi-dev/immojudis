@@ -437,8 +437,8 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$publishable_key"
             echo "IMMOJUDIS_LOCAL_INTEGRATION=true"
           } >> "$GITHUB_ENV"
-      - name: Run information-agent local integration
-        run: npx vitest run src/lib/information-agent-local.integration.test.ts --reporter=verbose
+      - name: Run information-agent and report share local integration
+        run: npx vitest run src/lib/information-agent-local.integration.test.ts src/lib/property-reports-share-local.integration.test.ts --reporter=verbose
       # Contrat entre le pipeline Python et le schéma migré : chaque colonne que le pipeline écrit
       # (services/data-pipeline/src/storage/column_sets.py et constructeurs de ligne) existe dans la base
       # rejouée depuis zéro, avec un type compatible. Lecture seule, base locale uniquement.

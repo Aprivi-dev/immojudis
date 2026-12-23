@@ -95,7 +95,7 @@ export function PremiumAdjudicationExplorer({
             Accédez aux prix médians, aux répartitions des résultats, aux comparaisons par type de
             bien et au tableau des tribunaux avec export CSV.
           </p>
-          <BillingActions className="mt-5" hideHelper />
+          <BillingActions openingSource="statistics_page" className="mt-5" hideHelper />
         </div>
       ) : statisticsQuery.isLoading ? (
         <StatisticsLoading />

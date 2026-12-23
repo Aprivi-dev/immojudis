@@ -60,6 +60,7 @@ async function loadUpcomingCandidates(now: Date): Promise<ProsecutionSaleCandida
     return candidateCache.sales;
   }
 
+  const nowIso = now.toISOString();
   const { rows } = await readPagedRows<CandidateRow>({
     pageSize: CANDIDATE_PAGE_SIZE,
     maxRows: CANDIDATE_MAX_ROWS,
@@ -68,7 +69,12 @@ async function loadUpcomingCandidates(now: Date): Promise<ProsecutionSaleCandida
         .from("auction_sales")
         .select(`id,lawyer_name,tribunal,sale_date,${PUBLICATION_QUARANTINE_SELECT}` as const)
         .eq("status", "upcoming")
-        .gte("sale_date", now.toISOString())
+        // Fin de la vente au catalogue (`sale_catalogue_projection_is_live`) : `sale_date` ne suffit pas, une
+        // audience annoncée sans heure y est à minuit.
+        .or(
+          `catalogue_expiry_deadline.gt.${nowIso},and(catalogue_expiry_deadline.is.null,catalogue_expiry_fallback.gt.${nowIso})`,
+        )
+        .not("sale_date", "is", null)
         .not("lawyer_name", "is", null)
         .order("sale_date", { ascending: true })
         .order("id", { ascending: true })
@@ -101,14 +107,13 @@ type PublicSummaryRow = {
 };
 
 /** Faits publics d'une vente, ou `null` si elle n'est pas (ou plus) dans le catalogue public. */
-async function readPublicSale(saleId: string, now: Date): Promise<LawyerDirectorySale | null> {
+async function readPublicSale(saleId: string): Promise<LawyerDirectorySale | null> {
   const { data, error } = await supabaseAdmin.rpc("get_public_sale_summary", {
     p_sale_id: saleId,
   });
   if (error) throw error;
   const row = (Array.isArray(data) ? data[0] : data) as PublicSummaryRow | null | undefined;
   if (!row || row.sale_venue_type !== "tribunal") return null;
-  if (row.sale_date && new Date(row.sale_date).getTime() < now.getTime()) return null;
   return {
     id: row.id,
     city: row.city,
@@ -149,9 +154,9 @@ export async function loadUpcomingProsecutedSales(
 
   await Promise.all(
     reads.map(async ({ lawyerId, saleIds }) => {
-      const sales = (
-        await Promise.all(saleIds.map((saleId) => readPublicSale(saleId, now)))
-      ).filter((sale): sale is LawyerDirectorySale => sale !== null);
+      const sales = (await Promise.all(saleIds.map((saleId) => readPublicSale(saleId)))).filter(
+        (sale): sale is LawyerDirectorySale => sale !== null,
+      );
       if (sales.length) {
         result.set(lawyerId, {
           sales: sales.slice(0, MAX_PROSECUTED_SALES_PER_LAWYER),

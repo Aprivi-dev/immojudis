@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/BrandMark";
+import { SaleSearchForm } from "@/components/SaleSearchForm";
 import { Skeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
 import { Card, Eyebrow, buttonClasses } from "@/components/ui/primitives";
@@ -43,11 +44,15 @@ export function SaleNotFoundComponent() {
         </h1>
         <p className="mx-auto mt-3 max-w-md text-ink-soft">
           Cette vente n’existe plus ou a été retirée. Elle peut avoir été adjugée ou supprimée par
-          la source.
+          la source. Cherchez une autre vente par ville, département ou région.
         </p>
+        <SaleSearchForm />
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link href="/sales" className={buttonClasses({ variant: "primary" })}>
             Voir les ventes
+          </Link>
+          <Link href="/tribunaux" className={buttonClasses()}>
+            Ventes par tribunal
           </Link>
           <Link href="/" className={buttonClasses()}>
             Retour à l’accueil

@@ -64,7 +64,7 @@ export const GET = apiRoute(
       bucketKey: "catalogue.preview",
       ...RATE_LIMIT_POLICIES.catalogPreviewIp,
     });
-    // « Pépites seulement » balaie le catalogue : un seau de débit de plus, plus serré.
+    // « Pépites seulement » relit les gardes de chaque pépite : un seau de débit de plus, plus serré.
     if (parsed.search.pepite) {
       await enforceIpRateLimit({
         request,

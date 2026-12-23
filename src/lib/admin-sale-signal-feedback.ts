@@ -2,6 +2,7 @@ import "server-only";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { parseStored } from "@/lib/api-error-detail";
 import type { SaleSignal } from "@/lib/sale-signal-feedback";
 
 /**
@@ -90,7 +91,7 @@ export function unavailableSaleSignalFeedback(): SaleSignalFeedbackSummary {
 
 /** Lit la réponse JSON de `admin_sale_signal_feedback_summary`. Un signal absent vaut « non mesuré ». */
 export function parseSaleSignalFeedbackSummary(raw: unknown): SaleSignalFeedbackSummary {
-  const summary = summarySchema.parse(raw);
+  const summary = parseStored(summarySchema, raw, "retours par signal");
   const bySignal = new Map(summary.signals.map((entry) => [entry.signal, entry]));
   const read = (signal: SaleSignal): SignalFeedbackCounts => {
     const entry = bySignal.get(signal);
@@ -178,7 +179,7 @@ export function unavailableSaleFeedbackBySale(): SaleFeedbackBySale {
 
 /** Lit la réponse JSON de `admin_sale_signal_feedback_by_sale`. */
 export function parseSaleFeedbackBySale(raw: unknown): SaleFeedbackBySale {
-  const parsed = bySaleSchema.parse(raw);
+  const parsed = parseStored(bySaleSchema, raw, "retours par vente");
   return {
     generatedAt: parsed.generated_at ?? null,
     windowDays: parsed.window_days ?? 90,

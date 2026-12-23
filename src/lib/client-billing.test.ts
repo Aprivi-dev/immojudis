@@ -23,6 +23,7 @@ import {
   openBillingPortal,
   openSubscriptionCancellation,
   startAnalyseCheckout,
+  updateOfferOpeningNotification,
   updateOfferOpeningSurvey,
 } from "./client-billing";
 import { TIMEOUT_ERROR_MESSAGE } from "./fetch-error-messages";
@@ -95,6 +96,22 @@ describe("client billing API", () => {
       surveyTextVersion: "2026-10-28.3",
     });
     expect(init.headers).toMatchObject({ Authorization: "Bearer test-access-token" });
+  });
+
+  it("envoie la page de la demande avec la version du texte, et rien au retrait", async () => {
+    mocks.getSession.mockResolvedValue({
+      data: { session: { access_token: "test-access-token" } },
+      error: null,
+    });
+    mocks.fetch.mockImplementation(async () => jsonResponse({ notification: { requested: true } }));
+    await updateOfferOpeningNotification("sale_page");
+    await updateOfferOpeningNotification(null);
+    expect(
+      mocks.fetch.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body))),
+    ).toEqual([
+      { enabled: true, consentTextVersion: "2026-10-21", consentSource: "sale_page" },
+      { enabled: false },
+    ]);
   });
 
   it("transmet le token au endpoint du plan", async () => {

@@ -2,6 +2,7 @@
 // (`tribunal-judicial-activity-directory-client`). Mêmes règles que l'écriture chaînée de zod,
 // avec bien moins de code envoyé au navigateur.
 import { z } from "zod/mini";
+import { parseApiResponse } from "@/lib/api-error-detail";
 import {
   buildTribunalJudicialActivity,
   judicialActivityPeriod,
@@ -236,7 +237,7 @@ export function buildTribunalJudicialActivityDirectory(input: {
       aggregationOrder: "national_region_tribunal",
     },
   };
-  return tribunalJudicialActivityDirectoryResponseSchema.parse(response);
+  return parseApiResponse(tribunalJudicialActivityDirectoryResponseSchema, response);
 }
 
 function buildScopeOverview(input: {
@@ -263,7 +264,7 @@ function buildScopeOverview(input: {
   ).length;
   const trackedCourts = input.tribunals.length;
 
-  return scopeOverviewSchema.parse({
+  return parseApiResponse(scopeOverviewSchema, {
     observedPastSales: aggregate.activity.observedPastSales,
     upcomingSales: aggregate.activity.upcomingSales,
     upcomingSales90Days: aggregate.activity.upcomingSales90Days,

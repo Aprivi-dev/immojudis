@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
+import { parseStored } from "@/lib/api-error-detail";
 import { featureIncluded } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import type { UserWatchedZone } from "@/lib/types";
@@ -315,7 +316,11 @@ function mergeWatchedZone(
     alertDefaults:
       patch.alertDefaults !== undefined
         ? patch.alertDefaults
-        : watchedZoneAlertDefaultsSchema.parse(current.alert_defaults),
+        : parseStored(
+            watchedZoneAlertDefaultsSchema,
+            current.alert_defaults,
+            "réglages de la zone suivie",
+          ),
     isActive: patch.isActive !== undefined ? patch.isActive : current.is_active,
   };
 }

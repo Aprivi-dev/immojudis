@@ -1,4 +1,5 @@
 import { z } from "zod/mini";
+import { parseStored } from "@/lib/api-error-detail";
 import { parisDateKey } from "@/lib/paris-time";
 
 /**
@@ -48,19 +49,16 @@ const statementRowSchema = z.object({
 
 /** Lit les lignes de `admin_lawyer_monthly_statement` ; toute ligne hors contrat est refusée. */
 export function parseLawyerStatement(month: string, raw: unknown): LawyerStatement {
-  const rows = z
-    .array(statementRowSchema)
-    .parse(raw ?? [])
-    .map(
-      (row): LawyerStatementRow => ({
-        lawyerId: row.lawyer_id,
-        displayName: row.display_name,
-        firmName: row.firm_name ?? null,
-        impressions: row.impressions,
-        ctaClicks: row.cta_clicks,
-        referralRequestsSent: row.referral_requests_sent,
-      }),
-    );
+  const rows = parseStored(z.array(statementRowSchema), raw ?? [], "relevé des avocats").map(
+    (row): LawyerStatementRow => ({
+      lawyerId: row.lawyer_id,
+      displayName: row.display_name,
+      firmName: row.firm_name ?? null,
+      impressions: row.impressions,
+      ctaClicks: row.cta_clicks,
+      referralRequestsSent: row.referral_requests_sent,
+    }),
+  );
   return {
     month,
     rows,

@@ -4,15 +4,11 @@ import { RateLimitError } from "@/lib/api-errors";
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   enforceIp: vi.fn(),
-  cacheDeclarations: [] as Array<{ keyParts: string[]; options: unknown }>,
 }));
 
 vi.mock("next/cache", () => ({
-  // Le cache de données de Next est remplacé par un passe-plat dans les tests unitaires ; ses déclarations sont notées.
-  unstable_cache: (load: (...args: unknown[]) => unknown, keyParts: string[], options: unknown) => {
-    mocks.cacheDeclarations.push({ keyParts, options });
-    return load;
-  },
+  // Le cache de données de Next est remplacé par un passe-plat dans les tests unitaires.
+  unstable_cache: (load: (...args: unknown[]) => unknown) => load,
 }));
 vi.mock("@/lib/supabase-public.server", () => ({
   createPublicSupabaseClient: () => ({ rpc: mocks.rpc }),
@@ -358,14 +354,11 @@ describe("GET /api/catalogue/preview", () => {
 
   describe("« Pépites seulement »", () => {
     beforeEach(() => {
-      mocks.cacheDeclarations.length = 0;
       mocks.rpc.mockImplementation((name: string) =>
         Promise.resolve(
-          name === "list_public_pepite_sale_ids"
-            ? { data: ["b"], error: null }
-            : name === "sale_photo_mirrors"
-              ? { data: [], error: null }
-              : { data: searchRows, error: null },
+          name === "sale_photo_mirrors"
+            ? { data: [], error: null }
+            : { data: searchRows, error: null },
         ),
       );
     });
@@ -388,7 +381,7 @@ describe("GET /api/catalogue/preview", () => {
       ]);
     });
 
-    it("répond 429 avec Retry-After, sans cache et sans balayer le catalogue, au-delà de ce quota", async () => {
+    it("répond 429 avec Retry-After, sans cache et sans lire la base, au-delà de ce quota", async () => {
       mocks.enforceIp.mockImplementation(async ({ bucketKey }: { bucketKey: string }) => {
         if (bucketKey === "catalogue.preview.pepite") throw new RateLimitError(undefined, 17);
       });
@@ -399,57 +392,33 @@ describe("GET /api/catalogue/preview", () => {
       expect(mocks.rpc).not.toHaveBeenCalled();
     });
 
-    it("garde la lecture complète (sans la pagination) en cache, par recherche de base, sous le tag du catalogue", async () => {
-      await GET(request("/api/catalogue/preview?pepite=true&city=Pau&page=2&limit=50"));
-      const scan = mocks.cacheDeclarations.find(({ keyParts }) => keyParts[1] === "pepite-scan");
-      expect(scan).toBeDefined();
-      // Ni la page ni la taille de page ne font partie de la clé : une lecture pour toutes les pages.
-      expect(scan!.keyParts.join("|")).not.toMatch(/page|limit/);
-      expect(scan!.keyParts.join("|")).toContain("Pau");
-      expect(scan!.options).toMatchObject({ revalidate: 120, tags: ["public-catalogue"] });
-    });
-
-    it("filtre la liste par les pépites et pagine le résultat filtré", async () => {
-      // Un catalogue de deux ventes : une seule page lue.
+    it("rend ce que la base a filtré et compté", async () => {
       mocks.rpc.mockImplementation((name: string) =>
-        Promise.resolve(
-          name === "list_public_pepite_sale_ids"
-            ? { data: ["b"], error: null }
-            : name === "sale_photo_mirrors"
-              ? { data: [], error: null }
-              : { data: searchRows.map((row) => ({ ...row, total_count: 2 })), error: null },
-        ),
+        Promise.resolve({
+          data:
+            name === "search_auction_sales_preview_v4"
+              ? [{ ...searchRows[1], total_count: 1 }]
+              : [],
+          error: null,
+        }),
       );
       const body = await (await GET(request("/api/catalogue/preview?pepite=true"))).json();
+      expect(rpcCalls("search_auction_sales_preview_v4")[0]![1]).toMatchObject({
+        p_pepite_only: true,
+      });
       expect(body.items.map((sale: { id: string }) => sale.id)).toEqual(["b"]);
       expect(body.count).toBe(1);
     });
 
-    it("une panne de la liste des pépites répond 503 sans cache, jamais « aucune pépite »", async () => {
-      mocks.rpc.mockImplementation((name: string) =>
-        Promise.resolve(
-          name === "list_public_pepite_sale_ids"
-            ? { data: null, error: { code: "57014", message: "statement timeout" } }
-            : { data: searchRows, error: null },
-        ),
-      );
+    it("une panne de la lecture répond 503 sans cache, jamais « aucune pépite »", async () => {
+      mocks.rpc.mockResolvedValue({
+        data: null,
+        error: { code: "57014", message: "statement timeout" },
+      });
       const response = await GET(request("/api/catalogue/preview?pepite=true"));
       expect(response.status).toBe(503);
       expect(response.headers.get("cache-control")).toBe("private, no-store");
       expect(JSON.stringify(await response.json())).not.toContain("statement timeout");
-    });
-
-    it("répond 400 « recherche trop large » au lieu de tronquer, au-delà de 3 000 lignes", async () => {
-      mocks.rpc.mockImplementation((name: string) =>
-        Promise.resolve(
-          name === "list_public_pepite_sale_ids"
-            ? { data: ["b"], error: null }
-            : { data: [{ id: "a", total_count: 3_001 }], error: null },
-        ),
-      );
-      const response = await GET(request("/api/catalogue/preview?pepite=true"));
-      expect(response.status).toBe(400);
-      expect((await response.json()).error).toContain("trop large");
     });
   });
 

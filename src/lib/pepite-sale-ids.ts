@@ -3,8 +3,8 @@
  * identifiants des ventes publiables, jamais un montant. La base ne rend RIEN tant que le mode des pépites
  * n'est pas « on » : en mode « shadow » ou « off », la liste est vide et rien ne change sur le site.
  *
- * Module sans import serveur : partagé par la route `/api/catalogue/pepites` et par la recherche d'aperçu
- * (`runPreviewSearch`), qui lisent la liste avec le client anonyme du serveur.
+ * Module sans import serveur : la route `/api/catalogue/pepites` lit la liste avec le client anonyme du serveur, les
+ * alertes et les exports avec celui de service. La recherche d'aperçu filtre dans la base (`p_pepite_only`).
  *
  * Toute erreur est levée, pour que l'appelant ne garde jamais en cache une panne.
  */

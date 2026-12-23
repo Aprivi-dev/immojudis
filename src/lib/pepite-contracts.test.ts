@@ -61,7 +61,9 @@ describe("délai de 36 heures de la lecture publique (TypeScript et SQL)", () =>
   it("get_public_sale_pepite ne publie qu'une évaluation de moins de PEPITE_MAX_EVALUATION_AGE_HOURS heures", () => {
     const { name, body } = latestDefinition("app_private.get_public_sale_pepite");
     const hours = [
-      ...body.matchAll(/evaluated_at\s*>\s*pg_catalog\.now\(\)\s*-\s*interval '(\d+) hours'/g),
+      ...body.matchAll(
+        /evaluated_at\s*>\s*greatest\([\s\S]*?\n\s*\)\s*-\s*interval '(\d+) hours'/g,
+      ),
     ];
     expect(hours, `${name} : garde d'âge de l'évaluation introuvable`).toHaveLength(1);
     expect(Number(hours[0][1])).toBe(PEPITE_MAX_EVALUATION_AGE_HOURS);

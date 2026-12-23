@@ -2,6 +2,7 @@
 // statistiques de la fiche). Mêmes règles que l'écriture chaînée de zod (objets `strict` devenus
 // `strictObject`, `.refine` devenu `.check(z.refine(...))`), avec bien moins de code envoyé.
 import { z } from "zod/mini";
+import { parseApiResponse } from "@/lib/api-error-detail";
 import { occupancyClass } from "@/lib/occupancy-status";
 import { median, quantile } from "@/lib/stats";
 import { addUtcCalendarMonths } from "@/lib/calendar-months";
@@ -488,7 +489,7 @@ export function buildTribunalJudicialActivity(input: {
       mergedDuplicateAnnouncements: merged.mergedDuplicates,
     },
   };
-  return tribunalJudicialActivityResponseSchema.parse(response);
+  return parseApiResponse(tribunalJudicialActivityResponseSchema, response);
 }
 
 function occupationStats(sales: ParsedTribunalJudicialActivitySale[]) {

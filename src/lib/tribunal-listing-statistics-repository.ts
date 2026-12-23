@@ -1,4 +1,5 @@
 import "server-only";
+import { parseStored } from "@/lib/api-error-detail";
 import { ServiceUnavailableError } from "@/lib/api-errors";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -298,10 +299,16 @@ async function resolveListingSaleCourtCode(saleId: string): Promise<string> {
       `Répertoire des alias judiciaires indisponible : ${(referenceResult.error ?? officialResult.error)?.message}`,
     );
   }
-  const references = z.array(storedTribunalReferenceSchema).parse(referenceResult.data ?? []);
-  const officialReferences = z
-    .array(storedOfficialCourtReferenceSchema)
-    .parse(officialResult.data ?? []);
+  const references = parseStored(
+    z.array(storedTribunalReferenceSchema),
+    referenceResult.data ?? [],
+    "références des tribunaux",
+  );
+  const officialReferences = parseStored(
+    z.array(storedOfficialCourtReferenceSchema),
+    officialResult.data ?? [],
+    "noms officiels des tribunaux",
+  );
   if (references.length > 250) {
     throw new TribunalListingStatisticsUnavailableError(
       "Le répertoire borné des alias judiciaires dépasse 250 tribunaux.",
@@ -346,7 +353,7 @@ async function fetchCourt(courtCode: string) {
       `Référence tribunal indisponible : ${result.error.message}`,
     );
   }
-  if (result.data) return storedCourtSchema.parse(result.data);
+  if (result.data) return parseStored(storedCourtSchema, result.data, "tribunal");
 
   // Older auction rows may carry a legacy code such as `tj-bordeaux`, while
   // outcome_courts stores the canonical justice code. Resolve this only
@@ -366,7 +373,11 @@ async function fetchCourt(courtCode: string) {
 
   const legacyAliases = legacyResult.data
     ? (() => {
-        const reference = storedTribunalReferenceSchema.parse(legacyResult.data);
+        const reference = parseStored(
+          storedTribunalReferenceSchema,
+          legacyResult.data,
+          "référence du tribunal",
+        );
         return [reference.canonical_name, ...aliasesFromJson(reference.aliases)];
       })()
     : [];
@@ -388,7 +399,11 @@ async function fetchCourt(courtCode: string) {
       `Répertoire officiel des tribunaux indisponible : ${courtsResult.error.message}`,
     );
   }
-  const courts = z.array(storedCourtSchema).parse(courtsResult.data ?? []);
+  const courts = parseStored(
+    z.array(storedCourtSchema),
+    courtsResult.data ?? [],
+    "répertoire des tribunaux",
+  );
   const candidates = courts.filter((candidate) =>
     (legacyAliases.length ? legacyAliases : [codeLabel!]).some((label) =>
       matchesOfficialCourt(candidate.name, new Set([label])),
@@ -432,12 +447,20 @@ async function fetchCourtAliases(court: z.infer<typeof storedCourtSchema>): Prom
   }
   const values = new Set<string>([court.name]);
   if (legacyResult.data) {
-    const reference = storedTribunalReferenceSchema.parse(legacyResult.data);
+    const reference = parseStored(
+      storedTribunalReferenceSchema,
+      legacyResult.data,
+      "référence du tribunal",
+    );
     values.add(reference.canonical_name);
     for (const alias of aliasesFromJson(reference.aliases)) values.add(alias);
   }
   if (officialResult.data) {
-    const reference = storedOfficialCourtReferenceSchema.parse(officialResult.data);
+    const reference = parseStored(
+      storedOfficialCourtReferenceSchema,
+      officialResult.data,
+      "nom officiel du tribunal",
+    );
     values.add(reference.official_name);
   }
   return values;
@@ -479,7 +502,7 @@ async function loadPagedRows(input: {
         `Annonces judiciaires indisponibles : ${result.error.message}`,
       );
     }
-    const page = z.array(storedSaleSchema).parse(result.data ?? []);
+    const page = parseStored(z.array(storedSaleSchema), result.data ?? [], "annonces judiciaires");
     for (const row of page) {
       if (isPublicationQuarantinedMarker(row.publication_quarantine, row.status)) continue;
       const mapped = mapStoredSale(row);
@@ -518,7 +541,11 @@ async function loadNullCodeRows(input: {
         `Scan national des tribunaux indisponible : ${result.error.message}`,
       );
     }
-    const page = z.array(storedSaleScanSchema).parse(result.data ?? []);
+    const page = parseStored(
+      z.array(storedSaleScanSchema),
+      result.data ?? [],
+      "annonces sans code tribunal",
+    );
     for (const row of page) {
       if (isPublicationQuarantinedMarker(row.publication_quarantine, row.status)) continue;
       if (matchesOfficialCourt(row.tribunal, input.officialAliases)) matchingIds.push(row.id);
@@ -540,7 +567,7 @@ async function loadNullCodeRows(input: {
         `Détails des annonces sans code tribunal indisponibles : ${result.error.message}`,
       );
     }
-    const page = z.array(storedSaleSchema).parse(result.data ?? []);
+    const page = parseStored(z.array(storedSaleSchema), result.data ?? [], "annonces judiciaires");
     for (const row of page) {
       if (isPublicationQuarantinedMarker(row.publication_quarantine, row.status)) continue;
       const mapped = mapStoredSale(row);
@@ -964,7 +991,7 @@ async function loadMarketEstimates(
         `Estimations DVF indisponibles : ${result.error.message}`,
       );
     }
-    const rows = z.array(storedEstimateSchema).parse(result.data ?? []);
+    const rows = parseStored(z.array(storedEstimateSchema), result.data ?? [], "estimations");
     const byId = new Map(rows.map((row) => [row.auction_sale_id, row]));
     for (const sale of chunk) {
       const row = byId.get(sale.id);

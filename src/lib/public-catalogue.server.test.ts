@@ -47,6 +47,30 @@ describe("comptage seul (« dont M cette semaine » du titre)", () => {
   });
 });
 
+describe("« Pépites seulement » rendu par le serveur", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://supabase.test");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "cle-publique");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("garde chaque page deux minutes, sous le tag du catalogue ; une autre recherche ne l'est pas", async () => {
+    const before = cacheDeclarations.length;
+    await loadInitialCount({ city: "Bordeaux" });
+    expect(cacheDeclarations).toHaveLength(before);
+    await loadInitialCount({ pepite: true, page: 2 });
+    const [declaration] = cacheDeclarations.splice(before);
+    expect(declaration!.keyParts.at(-1)).toBe(salesSearchSignature({ pepite: true, page: 2 }));
+    expect(declaration!.options).toEqual({ revalidate: 120, tags: ["public-catalogue"] });
+  });
+});
+
 describe("cache of the first page", () => {
   it("passe en v2 : l'ordre par défaut (complétude) et le palier de chaque carte ont changé", () => {
     expect(FIRST_PAGE_CACHE_KEY).toEqual(["public-catalogue", "first-page", "v2"]);
