@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from src.config import load_settings
 
 LOGGER = logging.getLogger(__name__)
+#: Annonce vue dans la liste d'une source, dont ni le département ni le lieu ne disent si elle est à collecter.
+UNPLACED_REASON = 'department_missing'
 
 
 def identity(raw: dict) -> str:
@@ -50,6 +52,12 @@ def record_items(run_id: str | None, raws: list[dict], *, decision: str = 'disco
               published_at=coalesce(auction_collection_items.published_at,excluded.published_at)
             where auction_collection_items.decision <> 'published' or excluded.decision='published'
             """, (Jsonb(rows),))
+
+
+def record_unplaced_listings(run_id: str | None, source: str, urls: list[str]) -> None:
+    """Note que ces annonces ont été vues sans être collectées : leur vente en base n'est pas comptée absente."""
+    record_items(run_id, [{'source_name': source, 'source_url': url} for url in urls],
+                 decision='excluded', reason=UNPLACED_REASON)
 
 
 def record_sale_decisions(run_id: str | None, sales: list, *, decision: str, reason: str | None = None, connection=None) -> None:

@@ -22,6 +22,7 @@ from psycopg.types.json import Jsonb
 
 from src import collection_priority, inventory_size, source_suspension, source_traffic, source_withdrawal
 from src.catalogue_lock import LOCK_WAIT_ENV, CatalogueLockTimeout, catalogue_writer_lock
+from src.collection_evidence import UNPLACED_REASON
 from src.config import (
     ANTHROPIC_API_KEY_ENV,
     ANTHROPIC_PROVIDER,
@@ -232,7 +233,10 @@ def _schedule_evidence_rows(db: Any, run_id: str, source: str) -> list[dict[str,
           on s.source_url=coalesce(i.canonical_source_url,i.source_url)
         left join public.auction_collection_checkpoints c
           on c.run_id=i.run_id and c.source_url=i.source_url
-        where i.run_id=%s and i.source_name=%s""", (run_id, source)).fetchall()
+        where i.run_id=%s and i.source_name=%s
+          -- Une annonce non placée n'est pas republiée : la date de contrôle de sa vente, qui ne bouge plus, ferait
+          -- relancer la collecte sans cesse.
+          and i.reason is distinct from %s""", (run_id, source, UNPLACED_REASON)).fetchall()
     return [
         {
             'source_url': row[0],

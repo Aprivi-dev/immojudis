@@ -321,10 +321,11 @@ FRENCH_COMMUNE = {"code_insee": "33999", "name_normalized": "villeneuve", "depar
     (FRANCE_DEPARTMENTS, [FRENCH_COMMUNE], "Villeneuve", None, 2, True),
     (("33",), [FRENCH_COMMUNE], "Villeneuve", "33990", 2, True),
     (("75",), [FRENCH_COMMUNE], "Villeneuve", "33990", 0, True),
-    # Rien ne tranche : ni gardée, ni prise pour une annonce écartée.
-    (FRANCE_DEPARTMENTS, [FRENCH_COMMUNE], "Madrid", "33990", 1, False),
-    (FRANCE_DEPARTMENTS, [FRENCH_COMMUNE], "Bruxelles", None, 1, False),
-    (FRANCE_DEPARTMENTS, [FRENCH_COMMUNE], "Gustavia", "97133", 1, False),
+    # Rien ne tranche : non gardée, sans faire douter du reste de la liste.
+    (FRANCE_DEPARTMENTS, [FRENCH_COMMUNE], "Madrid", "33990", 1, True),
+    (FRANCE_DEPARTMENTS, [FRENCH_COMMUNE], "Bruxelles", None, 1, True),
+    (FRANCE_DEPARTMENTS, [FRENCH_COMMUNE], "Gustavia", "97133", 1, True),
+    # Table des communes illisible : l'inventaire reste incomplet.
     (FRANCE_DEPARTMENTS, [], "Madrid", "28001", 1, False),
 ])
 def test_a_notary_sale_abroad_is_left_out(monkeypatch, zone, communes, city, postal_code, emitted, complete) -> None:

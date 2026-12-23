@@ -10,7 +10,8 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable
 from typing import Any
 
-from src.municipality_location import find_commune, is_in_france
+from src.collection_evidence import UNPLACED_REASON
+from src.municipality_location import communes_are_readable, find_commune, is_in_france
 from src.sources.common import PaginationCoverage, in_collected_zone, is_known_department
 
 _INVENTORY_SHIFT_REASONS = frozenset({"advertised_total_changed", "advertised_page_count_changed"})
@@ -118,8 +119,7 @@ def record_validated_results(
                 else "returned_validated_missing"
             )
             # A validation failure is a public row that was not returned.  It
-            # is deliberately unhandled, rather than a successful exclusion:
-            # only an explicit configured-department filter can exclude a URL.
+            # is deliberately unhandled, rather than a successful exclusion.
             state["unhandled_urls"].add(url)
             state["unhandled_reasons"][url] = reason
 
@@ -128,7 +128,7 @@ def notary_sale_in_zone(sale: dict[str, Any], department: object, zone: Collecti
     """Comme ``in_collected_zone`` ; sans département lisible, le lieu de l'annonce dit si elle est en France.
 
     Le site publie aussi des biens à l'étranger, sans département : leur code postal passerait pour un code français
-    (28001 Madrid pour l'Eure-et-Loir). Un lieu qui ne se vérifie pas ne s'écarte pas : l'inventaire est incomplet.
+    (28001 Madrid pour l'Eure-et-Loir). ``None`` : le lieu ne se vérifie pas (``record_unplaced_listing``).
     """
     city, postal_code = sale.get("city"), sale.get("postal_code")
     if is_known_department(department) or not (city or postal_code):
@@ -138,6 +138,23 @@ def notary_sale_in_zone(sale: dict[str, Any], department: object, zone: Collecti
         return in_france
     commune = find_commune(city, postal_code, None)
     return in_collected_zone(commune and commune["department_code"], zone)
+
+
+def record_unplaced_listing(state: dict[str, Any], url: str) -> None:
+    """Annonce au lieu indécidable : vue mais non collectée, elle ne fait pas douter du reste de l'inventaire.
+
+    Sauf quand la table des communes est illisible : rien n'est alors décidable, et l'inventaire reste incomplet.
+    """
+    if communes_are_readable():
+        state["department_exclusions"][url] = {"url": url, "reason": UNPLACED_REASON}
+    else:
+        state["unhandled_urls"].add(url)
+        state["unhandled_reasons"][url] = UNPLACED_REASON
+
+
+def unplaced_urls(certificate: dict[str, Any]) -> list[str]:
+    """Les annonces vues mais non collectées, à noter au passage (``record_unplaced_listings``)."""
+    return sorted(url for url, reason in certificate["exclusion_reasons"].items() if reason == UNPLACED_REASON)
 
 
 def partition_metrics(state: dict[str, Any], departments: Iterable[str]) -> dict[str, Any]:

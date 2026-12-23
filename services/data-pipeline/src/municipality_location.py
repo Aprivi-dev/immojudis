@@ -96,6 +96,11 @@ def _index() -> _Index:
         return _INDEX
 
 
+def communes_are_readable() -> bool:
+    """La table des communes est lue : une commune introuvable l'est vraiment, ce n'est pas une panne de lecture."""
+    return bool(_index().names)
+
+
 def find_commune(city: object, postal_code: object, department: object) -> dict[str, Any] | None:
     """La commune de ``city`` si elle est sans ambiguïté, sinon ``None`` (jamais une supposition)."""
     # The lookup name drops what a sale label adds to the commune name (« Paris 8ème », « Lyon Cedex 03 »,
@@ -133,7 +138,7 @@ def is_in_france(city: object, postal_code: object) -> bool | None:
         return True if known_name else None
     # Les collectivités d'outre-mer (97133, 98800) ne sont pas toutes dans la table.
     overseas = re.match(r"97\d{3}$|98[678]\d{2}$", str(postal_code).strip())
-    if not _index().names or not name or known_name or overseas or postal_code_is_known(postal_code):
+    if not communes_are_readable() or not name or known_name or overseas or postal_code_is_known(postal_code):
         return None
     return False
 

@@ -58,7 +58,9 @@ from src.sources.notaires_inventory import (
     new_inventory_partition,
     notary_sale_in_zone,
     partition_metrics,
+    record_unplaced_listing,
     record_validated_results,
+    unplaced_urls,
 )
 from src.sources.notaires_price_nature import starting_price_nature
 from src.sources.notaires_text_terms import (
@@ -290,8 +292,7 @@ def scrape_notaires_aquitaine_result(max_pages: int | None = None, known: dict[s
                                 "configured_departments": sorted(TARGET_DEPARTMENTS),
                             }
                         elif source_url:
-                            state["unhandled_urls"].add(source_url)
-                            state["unhandled_reasons"][source_url] = "department_missing"
+                            record_unplaced_listing(state, source_url)
                     if pagination.exhausted:
                         break
 
@@ -320,6 +321,7 @@ def scrape_notaires_aquitaine_result(max_pages: int | None = None, known: dict[s
             "coverage_complete": certificate["all_discovered_announcements_emitted"],
             "partitions": partitions,
             "certificate": certificate,
+            "unplaced_urls": unplaced_urls(certificate),
             "source_emitted_before_filters": sum(
                 state["source_emitted_rows"] for state in partition_states
             ),

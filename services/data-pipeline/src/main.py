@@ -17,7 +17,7 @@ from src.admission import admit_sales, has_price_or_surface, is_expired, publica
 from src.cadastre import enrich_cadastre_sales
 from src.catalogue_lock import catalogue_lock_lost, ensure_catalogue_lock_held
 from src.collection_evidence import identity as collection_identity
-from src.collection_evidence import record_items, record_sale_decisions
+from src.collection_evidence import record_items, record_sale_decisions, record_unplaced_listings
 from src.config import (
     PROCESS_ISOLATED_SOURCES,
     SOURCE_NAMES,
@@ -473,6 +473,7 @@ def _scrape_sources(run: _PipelineRun) -> dict[str, Callable[..., Any]]:
             }
             if options.upsert:
                 record_items(run_id, result.sales)
+                record_unplaced_listings(run_id, name, result.coverage.get("unplaced_urls") or [])
             run.raw_sales.extend(result.sales)
             LOGGER.info("Source complete source=%s rows=%s seconds=%.1f errors=%s", name, len(result.sales), seconds, len(result.errors))
             if options.upsert:
