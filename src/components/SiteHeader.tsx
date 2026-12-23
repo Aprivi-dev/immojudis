@@ -6,12 +6,8 @@ import { usePublicPathname } from "@/hooks/use-public-pathname";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import {
-  buttonBase,
   HeaderLogo,
-  lightGhost,
   MenuBars,
-  primaryButton,
-  quietButton,
   SignupLink,
   SITE_HEADER_PILL_CLASSES,
   SITE_HEADER_PILL_SHELL_CLASSES,
@@ -19,6 +15,7 @@ import {
 } from "@/components/site-header-shared";
 import { MobileMenuDialog } from "@/components/SiteHeaderMobileMenu";
 import { SectionNav } from "@/components/SiteHeaderSectionNav";
+import { headerButtonClasses } from "@/components/ui/primitives";
 import { MOBILE_MENU_UNREAD_ID } from "@/components/mobile-menu-unread";
 import { useAuth } from "@/hooks/use-auth";
 import { getAccountType, isAdminAccount } from "@/lib/account";
@@ -251,10 +248,10 @@ function SitePill({
 function VisitorActions() {
   return (
     <>
-      <Link href="/login" prefetch={false} className={cn(buttonBase, quietButton)}>
+      <Link href="/login" prefetch={false} className={headerButtonClasses("quiet")}>
         Connexion
       </Link>
-      <Link href="/login?mode=investor" prefetch={false} className={cn(buttonBase, primaryButton)}>
+      <Link href="/login?mode=investor" prefetch={false} className={headerButtonClasses("primary")}>
         Créer un compte
       </Link>
     </>
@@ -375,7 +372,7 @@ function HeaderNavLink({
 /** Même bouton que « Mon compte », le temps que le menu (Radix Popover) se charge. */
 function AccountMenuPlaceholder() {
   return (
-    <button type="button" aria-busy className={cn(buttonBase, lightGhost)}>
+    <button type="button" aria-busy className={headerButtonClasses("outline")}>
       Mon compte
       <ChevronDown className="size-4" aria-hidden />
     </button>

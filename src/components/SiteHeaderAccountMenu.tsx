@@ -5,12 +5,11 @@ import Link from "next/link";
 import { useState } from "react";
 import LogOut from "lucide-react/dist/esm/icons/log-out.js";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
-import { buttonBase, lightGhost } from "@/components/site-header-shared";
+import { headerButtonClasses } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { getSupabase } from "@/integrations/supabase/lazy";
 import { visibleAccountLinks, type AccountLink } from "@/lib/navigation";
-import { cn } from "@/lib/utils";
 
 /** Menu « Mon compte » (personnes connectées) : Radix Popover n'est chargé que pour elles. */
 export function AccountMenu({ links }: { links: AccountLink[] }) {
@@ -20,7 +19,7 @@ export function AccountMenu({ links }: { links: AccountLink[] }) {
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger asChild>
-        <button type="button" className={cn(buttonBase, lightGhost)}>
+        <button type="button" className={headerButtonClasses("outline")}>
           Mon compte
           <ChevronDown className="size-4" aria-hidden />
         </button>
