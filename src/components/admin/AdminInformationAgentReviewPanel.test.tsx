@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { informationAgentFactSource } from "@/lib/admin-information-agent";
+import { reviewReasonLabels } from "@/lib/information-agent-review-reasons";
 import { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
 import { AdminInformationAgentReviewPanel } from "./AdminInformationAgentReviewPanel";
 
@@ -120,6 +121,40 @@ describe("AdminInformationAgentReviewPanel", () => {
         "Information douteuse, à vérifier avant de l’accepter : valeur au conditionnel ou approximative ; fourchette de valeurs.",
       ),
     ).toBeTruthy();
+  });
+
+  it("shows a probable signature image with its reason, still to be reviewed", async () => {
+    const metadata = { review_reasons: ["probable_signature_image"] };
+    mocks.fetchReview.mockResolvedValue({
+      facts: [
+        {
+          id: "44444444-4444-4444-8444-444444444444",
+          case_id: "33333333-3333-4333-8333-333333333333",
+          sale_id: "11111111-1111-4111-8111-111111111111",
+          fact_key: "photo",
+          display_value: "image001.png",
+          confidence: 1,
+          extraction_method: null,
+          evidence_asset_id: null,
+          evidence_excerpt: null,
+          metadata,
+          review_reason_labels: reviewReasonLabels(metadata),
+        },
+      ],
+      cases: [{ id: "33333333-3333-4333-8333-333333333333", recipient_email: "a@example.test" }],
+      assets: [],
+      extractions: [],
+    });
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AdminInformationAgentReviewPanel />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText(/probablement une image de signature/)).toBeTruthy();
+    expect(screen.getByText("image001.png")).toBeTruthy();
   });
 
   it("shows the simulated engine decision next to each fact, and nothing when the mode is off", async () => {

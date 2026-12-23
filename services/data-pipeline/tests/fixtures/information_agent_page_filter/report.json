@@ -765,7 +765,9 @@
        "land_surface_m2": {
         "attendu": null,
         "fausses_publiables": [],
-        "motifs_relecture_ia": [],
+        "motifs_relecture_ia": [
+         "land_plot_unverified"
+        ],
         "pages_verite": [],
         "pages_verite_exclues_a": {},
         "pages_verite_retenues": [],
@@ -1422,7 +1424,9 @@
        "land_surface_m2": {
         "attendu": null,
         "fausses_publiables": [],
-        "motifs_relecture_ia": [],
+        "motifs_relecture_ia": [
+         "land_plot_unverified"
+        ],
         "pages_verite": [],
         "pages_verite_exclues_a": {},
         "pages_verite_retenues": [],
@@ -2049,7 +2053,9 @@
        "land_surface_m2": {
         "attendu": null,
         "fausses_publiables": [],
-        "motifs_relecture_ia": [],
+        "motifs_relecture_ia": [
+         "land_plot_unverified"
+        ],
         "pages_verite": [],
         "pages_verite_exclues_a": {},
         "pages_verite_retenues": [],
@@ -2764,7 +2770,9 @@
        "land_surface_m2": {
         "attendu": "publiable",
         "fausses_publiables": [],
-        "motifs_relecture_ia": [],
+        "motifs_relecture_ia": [
+         "land_plot_unverified"
+        ],
         "pages_verite": [
          6
         ],

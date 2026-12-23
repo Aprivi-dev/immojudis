@@ -5231,25 +5231,6 @@
      },
      "source_page": null,
      "status": "pending"
-    },
-    {
-     "display_value": "building",
-     "evidence_asset_id": "F5-20-asset-body",
-     "fact_key": "property_type",
-     "id": "F5-20-py-001",
-     "message_id": "F5-20-message",
-     "metadata": {
-      "content_trust": "untrusted_external_evidence",
-      "processor_version": "evidence_v1",
-      "review_reasons": [
-       "rules_only_attachment"
-      ]
-     },
-     "proposed_value": {
-      "value": "building"
-     },
-     "source_page": 1,
-     "status": "pending"
     }
    ],
    "semantic": [
@@ -8481,7 +8462,28 @@
    ]
   },
   "F9-08": {
-   "candidates": [],
+   "candidates": [
+    {
+     "display_value": "1520 m²",
+     "evidence_asset_id": "F9-08-asset-body",
+     "fact_key": "land_surface_m2",
+     "id": "F9-08-py-001",
+     "message_id": "F9-08-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "unit": "m2",
+      "value": 1520.0
+     },
+     "source_page": 1,
+     "status": "pending"
+    }
+   ],
    "semantic": [
     {
      "asset": "corps",
@@ -8707,5 +8709,5 @@
  "rules_stage_sha256": "47736d581d6e9c67bb41f81b4e6b12b996bacec8ada741d9546aced0ddabd53f",
  "semantic_processor_version": "semantic_evidence_v3",
  "source": null,
- "system_prompt_sha256": "c4e40a8d858b32b5f3f0ec279322795f73324560158da1201844d4860a5244cf"
+ "system_prompt_sha256": "efe9ceb0c97d22c534aa24d1275a2140d1330c552bc9f6f18f37b682f6239ab2"
 }

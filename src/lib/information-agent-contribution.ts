@@ -574,10 +574,11 @@ export async function submitInformationAgentContribution({
     }
   }
 
+  const now = new Date().toISOString();
   await persistFactCandidates({
     sharedCase: informationCase,
     messageId,
-    facts: extractInformationAgentFacts(input.note),
+    facts: extractInformationAgentFacts(input.note, now),
     assets,
   });
 
@@ -590,7 +591,6 @@ export async function submitInformationAgentContribution({
     });
   }
 
-  const now = new Date().toISOString();
   const { data: updatedCase, error: caseUpdateError } = await supabaseAdmin
     .from("information_agent_cases")
     .update({ status: "review", replied_at: now })

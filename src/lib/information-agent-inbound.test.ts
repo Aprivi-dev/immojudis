@@ -6,9 +6,12 @@ import {
 } from "@/lib/information-agent-inbound/reply-intent";
 import {
   conflictsWithSale,
-  extractInformationAgentFacts,
+  extractInformationAgentFacts as extractFacts,
 } from "@/lib/information-agent-inbound/fact-extraction";
 import { normalizeEmail, replyTextForExtraction } from "@/lib/information-agent-inbound/text";
+
+/** Texte lu sans date de réception. */
+const extractInformationAgentFacts = (text: string) => extractFacts(text, null);
 
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: vi.fn(), storage: { from: vi.fn() } },

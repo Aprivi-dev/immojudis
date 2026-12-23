@@ -2,7 +2,10 @@
 
 from decimal import Decimal
 
+import pytest
+
 from src.land_parcels import read_parcel_land_surface
+from src.normalize import _extract_land_surface_from_text
 
 _20CB5DBC_PAGE = (
     "cadastrés dite commune sous les références suivantes : - section Q n° 1160 d'une contenance de 00ha 01a "
@@ -81,3 +84,53 @@ def test_repeated_identical_lists_agree() -> None:
 
 def test_text_without_cadastral_units_gives_nothing() -> None:
     assert read_parcel_land_surface("Il y a 3 a été vendu ; maison de 90 m²") is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Une maison d'habitation, d'une contenance de 4 a 20 ca. Figurant au cadastre : Section AB n° 12, lieudit Le "
+        "Bourg, surface 00 ha 04 a 20 ca.",
+        "Maison sur terrain d'une contenance de 4 a 20 ca. Figurant au cadastre : Section AB n° 12, contenance 4 a 20 ca",
+        # Un numéro de dossier en tête de page ne désigne pas une parcelle.
+        "Dossier n° 2612. " + "Le créancier poursuit la vente du bien saisi. " * 12
+        + "Maison d'une contenance de 4 a 20 ca. Figurant au cadastre : Section AB n° 12, contenance 4 a 20 ca",
+        "Maison cadastrée section AB n° 12 pour une contenance de 4 a 20 ca. Rappel : section AB n° 12, contenance de "
+        "4 a 20 ca.",
+    ],
+)
+def test_the_same_parcel_proven_twice_is_not_added(text: str) -> None:
+    assert _value(text) == Decimal("420")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Section AB 12 pour une contenance de 4 a 20 ca et section AB 13 pour une contenance de 4 a 20 ca",
+        "Terrain cadastré section ZA 12 pour une contenance de 4 a 20 ca et section ZA 13A pour une contenance de 4 a 20 ca.",
+        "Terrains cadastrés section DE 12 pour une contenance de 4 a 20 ca et DE 13 pour une contenance de 4 a 20 ca.",
+        "Terrains cadastrés section C n° 201 (contenance 4 a 20 ca) et 202 (contenance 4 a 20 ca).",
+        "Deux terrains : parcelle n° 12 d'une contenance de 4 a 20 ca et parcelle 13 d'une contenance de 4 a 20 ca.",
+        "Maison et pré cadastrés section C n° 1012 à 1013, contenance 4 a 20 ca et contenance 4 a 20 ca.",
+        # Première référence illisible (suite, partie, lettre) : la seconde désignation n'est pas un rappel.
+        "Une maison cadastrée section AB n° 12 et 13 pour une contenance de 4 a 20 ca. Cadastrée section AB n° 20 pour "
+        "une contenance de 4 a 20 ca.",
+        "Un garage cadastré section AB n° 727p pour une contenance de 4 a 20 ca. Cadastré section AB n° 734 pour une "
+        "contenance de 4 a 20 ca.",
+        "Une grange AB 13A, contenance de 4 a 20 ca. Cadastrée section AB n° 20, contenance de 4 a 20 ca.",
+        "Une grange AB 249/250, contenance de 4 a 20 ca. Cadastrée section AB n° 251, contenance de 4 a 20 ca.",
+        "Une grange 1212 C, contenance de 4 a 20 ca, cadastrée AB n° 1215, contenance de 4 a 20 ca.",
+        "Une grange 0A 315, 316, contenance de 4 a 20 ca. Figurant au cadastre : section AB n° 322, contenance 4 a 20 ca.",
+        # Désignation loin avant la première contenance.
+        "Biens cadastrés section AB n° 12 et 13. " + "Maison avec cour et dépendances. " * 6
+        + "Le tout d'une contenance de 4 a 20 ca. Cadastrée section AB n° 20, contenance 4 a 20 ca.",
+        # Référence partielle : « 727 p » et « 727 q » ne sont pas la même parcelle.
+        "Section AB n° 727 p, contenance 4 a 20 ca. Section AB n° 727 q, contenance 4 a 20 ca.",
+        "Section AB n° 727, contenance 4 a 20 ca. Section AB n° 727p, contenance 4 a 20 ca.",
+        "Maison d'une contenance de 4 a 20 ca. Un terrain cadastré AB 12 d'une contenance de 4 a 20 ca.",
+        "Commune d'Exempleville : AB 12, contenance 4 a 20 ca ; commune de Bourg-Modèle : AB 12, contenance 4 a 20 ca.",
+    ],
+)
+def test_an_unproven_repetition_is_added_as_before(text: str) -> None:
+    assert _value(text) == Decimal("840")
+    assert _extract_land_surface_from_text(text) == Decimal("840")

@@ -1,0 +1,170 @@
+{
+  "_comment": "Verdict commun de orientation_verdict (Python) et orientationVerdict (TypeScript) pour une date : orientation (refusée), doubt (gardée avec un motif) ou nul. Exemples inventés.",
+  "cas": [
+    {
+      "texte": "Audience d'orientation de Madame le juge de l'exécution, statuant en matière de vente immobilière, du mardi 6 octobre 2026.",
+      "date": "6 octobre 2026",
+      "verdict": "orientation"
+    },
+    {
+      "texte": "Audience d'orientation : 06/10/2026.",
+      "date": "06/10/2026",
+      "verdict": "orientation"
+    },
+    {
+      "texte": "Audience d'orientation fixée au mardi 6 octobre 2026.",
+      "date": "6 octobre 2026",
+      "verdict": "orientation"
+    },
+    {
+      "texte": "Date de vente fixée par jugement d'orientation du 03/03/2026.",
+      "date": "03/03/2026",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Date de l'audience : 06/10/2027 (audience d'orientation).",
+      "date": "06/10/2027",
+      "verdict": "orientation"
+    },
+    {
+      "texte": "Date d'audience : 06/10/2027 à 9 h devant le juge de l'orientation.",
+      "date": "06/10/2027",
+      "verdict": "orientation"
+    },
+    {
+      "texte": "Audience d'adjudication fixée par jugement d'orientation du 3 mars 2026 au 14 janvier 2027.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Vente aux enchères le 14 janvier 2027, après l'audience d'orientation du 3 mars 2026.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Vente aux enchères : jeudi 14 janvier 2027. Audience d'orientation passée.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Jugement d'orientation fixant la vente au 14 janvier 2027.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Par jugement d'orientation, le juge a ordonné la vente forcée à l'audience du 14 janvier 2027.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Jugement d'orientation du trois mars deux mille vingt-six : vente le 14 janvier 2027.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Mise en vente le 14 janvier 2027 (jugement d'orientation du 3 mars 2026).",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Date de vente (jugement d'orientation) : 14/01/2027",
+      "date": "14/01/2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Date de vente après orientation : 14.01.2027",
+      "date": "14.01.2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Jugement d'orientation rendu en mars. Date d'audience : 14 janvier 2027",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Date de vente : 14/01/2027.",
+      "date": "14/01/2027",
+      "verdict": null
+    },
+    {
+      "texte": "Jugement d'orientation du tribunal d'Exempleville rendu le 3 mars 2026.",
+      "date": "3 mars 2026",
+      "verdict": "orientation"
+    },
+    {
+      "texte": "Suivant jugement d'orientation du 3 mars 2026, les biens sont mis aux enchères.",
+      "date": "3 mars 2026",
+      "verdict": "orientation"
+    },
+    {
+      "texte": "Vente aux enchères sur jugement d'orientation, le jeudi 14 janvier 2027 à 14 h.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Suite au jugement d'orientation, le 14 janvier 2027 à 10 h aura lieu l'adjudication.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Vente suivant jugement d'orientation : le 14 janvier 2027.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Vente après jugement d'orientation du tribunal d'Exempleville, le 14 janvier 2027.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Date d'adjudication, suite au jugement d'orientation, le 14 janvier 2027.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Date de vente suite au jugement d'orientation, le 14/01/2027.",
+      "date": "14/01/2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Date de vente suivant jugement d'orientation : le 14/01/2027.",
+      "date": "14/01/2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Date de la vente suite à l'audience d'orientation : 14/01/2027.",
+      "date": "14/01/2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Date de vente après l'audience d'orientation, le 14/01/2027.",
+      "date": "14/01/2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Vente après audience d'orientation, le 14 janvier 2027 à 14 h.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Vente aux enchères sur audience d'orientation : le jeudi 14 janvier 2027.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Suite à l'audience d'orientation, le 14 janvier 2027 à 10 h aura lieu la vente.",
+      "date": "14 janvier 2027",
+      "verdict": "doubt"
+    },
+    {
+      "texte": "Date de la vente : audience d'orientation du 06/10/2026.",
+      "date": "06/10/2026",
+      "verdict": "orientation"
+    },
+    {
+      "texte": "Audience d'orientation en matière de vente immobilière : le 06/10/2026.",
+      "date": "06/10/2026",
+      "verdict": "orientation"
+    }
+  ]
+}

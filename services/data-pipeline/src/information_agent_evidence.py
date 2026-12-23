@@ -75,6 +75,7 @@ from src.information_agent_evidence_rows import (
 )
 from src.information_agent_fact_candidates import (
     fetch_existing_message_fact_values,
+    flag_signature_photo,
     insert_fact_candidates,
 )
 from src.information_agent_semantic import (
@@ -86,6 +87,7 @@ from src.information_agent_semantic import (
     run_configured_photo_analysis,
     run_configured_semantic_analysis,
 )
+from src.information_agent_signature_images import is_signature_image
 from src.normalize import clean_text
 from src.pdf_document_types import classify_document_type
 from src.storage.postgrest_helpers import rest_headers
@@ -793,6 +795,10 @@ def _process_job(
             else:
                 photo_analysis = PhotoSemanticAnalysis("disabled")
             analysis = _append_photo_summary(analysis, photo_analysis)
+            if is_signature_image(asset_metadata, photo_analysis):
+                flag_signature_photo(client, base_url, key, asset_id)
+                note = " Probablement une image de signature (portrait, logo ou bandeau), à vérifier."
+                analysis = replace(analysis, summary=((analysis.summary or "") + note)[:4_000])
         if analysis.status == "completed" and analysis.facts:
             case_status = fetch_case_status(client, base_url, key, str(job.get("case_id") or ""))
             if case_status in FACT_CANDIDATE_CASE_STATUSES:

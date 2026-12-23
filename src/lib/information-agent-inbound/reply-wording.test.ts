@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mentionsDoNotPublish } from "@/lib/information-agent/auto-publication-text";
-import { extractInformationAgentFacts } from "./fact-extraction";
+import { extractInformationAgentFacts as extractFacts } from "./fact-extraction";
 import { SIGNAL_WORD_RE, tokenize } from "./own-message";
 import { reviewReceivedReply } from "./reception-review";
 import {
@@ -10,6 +10,9 @@ import {
   detectWrongRecipientSignal,
 } from "./reply-intent";
 import { detectSaleStatusChange } from "./sale-status-change";
+
+/** Texte lu sans date de réception. */
+const extractInformationAgentFacts = (text: string) => extractFacts(text, null);
 
 const review = (bodyText: string) =>
   reviewReceivedReply({

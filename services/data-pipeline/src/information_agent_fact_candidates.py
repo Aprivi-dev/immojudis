@@ -11,10 +11,12 @@ from __future__ import annotations
 import json
 import math
 import re
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from src.french_dates import PARIS
 from src.information_agent_semantic import UNCERTAIN_EVIDENCE_RE
 from src.normalize import clean_text
 from src.storage.postgrest_helpers import rest_headers
@@ -91,7 +93,7 @@ def insert_fact_candidates(
     skip_values: dict[tuple[str, str], dict[str, Any]] | None = None,
 ) -> None:
     payload = []
-    for fact in candidate_facts_for_insertion(facts):
+    for fact in candidate_facts_for_insertion(facts_after_reception(facts, _reception_day(job))):
         existing = skip_values.get((fact.fact_key, _fact_value_key(fact.value))) if skip_values else None
         if existing is not None:
             # Valeur déjà proposée par les règles du corps du message : la lecture par l'IA complète cette
@@ -136,6 +138,46 @@ def insert_fact_candidates(
     response.raise_for_status()
 
 
+def _reception_day(job: dict[str, Any]) -> date | None:
+    """Jour (Paris) où la pièce est arrivée : ``created_at`` de sa ligne d'extraction, inchangé par une remise en file."""
+    created_at = job.get("created_at")
+    return datetime.fromisoformat(str(created_at)).astimezone(PARIS).date() if created_at else None
+
+
+def facts_after_reception(facts: list[EvidenceFact], reception_day: date | None) -> list[EvidenceFact]:
+    """Sans les dates de vente d'avant la réception : la pièce raconte la procédure passée. Retirées avant la recherche
+    des valeurs contraires, pour qu'une date passée n'écarte pas la vraie."""
+    if reception_day is None:
+        return facts
+    return [
+        fact for fact in facts if fact.fact_key != "sale_date" or date.fromisoformat(str(fact.value)) >= reception_day
+    ]
+
+
+def flag_signature_photo(client: httpx.Client, base_url: str, key: str, asset_id: str) -> None:
+    """Pose le motif « probablement une image de signature » sur la photo proposée à la réception ; elle reste à relire."""
+    filters = {"evidence_asset_id": f"eq.{asset_id}", "fact_key": "eq.photo", "status": "eq.pending"}
+    url = f"{base_url}/rest/v1/information_agent_fact_candidates"
+    response = client.get(url, headers=rest_headers(key), params={"select": "id,metadata", **filters})
+    response.raise_for_status()
+    for row in response.json():
+        response = client.patch(
+            url,
+            headers=rest_headers(key, prefer="return=minimal"),
+            params={"id": f"eq.{row['id']}", **filters},
+            json={"metadata": _metadata_with_reasons(row, ("probable_signature_image",))},
+        )
+        response.raise_for_status()
+
+
+def _metadata_with_reasons(row: dict[str, Any], added: tuple[str, ...]) -> dict[str, Any]:
+    """``metadata`` d'un candidat déjà écrit, ses motifs de relecture gardés et complétés."""
+    metadata = row["metadata"] if isinstance(row.get("metadata"), dict) else {}
+    previous = metadata.get("review_reasons") if isinstance(metadata.get("review_reasons"), list) else []
+    reasons = list(dict.fromkeys([*(str(reason) for reason in previous), *added]))
+    return {**metadata, "review_reasons": reasons} if reasons else metadata
+
+
 def _is_semantic(fact: EvidenceFact) -> bool:
     return fact.extraction_method.startswith("semantic")
 
@@ -159,16 +201,12 @@ def _complete_rules_candidate(
     candidate_id = str(existing.get("id") or "")
     if not candidate_id:
         return
-    metadata = existing.get("metadata") if isinstance(existing.get("metadata"), dict) else {}
-    previous = metadata.get("review_reasons") if isinstance(metadata.get("review_reasons"), list) else []
-    reasons = list(dict.fromkeys([*(str(reason) for reason in previous), *fact.review_reasons]))
     updated = {
-        **metadata,
+        **_metadata_with_reasons(existing, fact.review_reasons),
         "semantic_extraction_method": fact.extraction_method,
         "semantic_agreement": not fact.review_reasons,
-        **({"review_reasons": reasons} if reasons else {}),
     }
-    if updated == metadata:
+    if updated == existing.get("metadata"):
         return
     response = client.patch(
         f"{base_url}/rest/v1/information_agent_fact_candidates",

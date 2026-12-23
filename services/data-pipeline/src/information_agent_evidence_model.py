@@ -15,6 +15,7 @@ import re
 from collections.abc import Callable
 from dataclasses import replace
 
+from src.citation_grounding import contenance_span
 from src.information_agent_evidence_facts import EvidenceFact, deduplicate_facts
 from src.information_agent_evidence_page_filter import filtered_model_pages, is_selection
 from src.information_agent_evidence_progress import EvidenceAnalysis, ModelReading
@@ -26,6 +27,7 @@ from src.information_agent_semantic import (
     SemanticFact,
 )
 
+LAND_SURFACE = "land_surface_m2"
 # Passages de la lecture par l'IA d'une pièce : de quoi lire ses MAX_SEMANTIC_WINDOWS fenêtres, MAX_SEMANTIC_WINDOWS_PER_PASS
 # par passage, plus deux passages pour un plafond horaire ou une échéance. Au dernier, la lecture se termine, partielle si
 # l'IA n'a pas tout lu.
@@ -175,6 +177,16 @@ def _number(value: int) -> str:
     return f"{value:,}".replace(",", " ")
 
 
+def _piece_review_reasons(analysis: EvidenceAnalysis, fact: SemanticFact) -> tuple[str, ...]:
+    """Motifs de la page, plus celui d'une contenance à laquelle une autre page s'oppose (parcelle sans contenance, lot)."""
+    opposed = (
+        (analysis.reading or {}).get("contenance_opposed") is True
+        and fact.fact_key == LAND_SURFACE
+        and contenance_span(fact.evidence_excerpt, float(fact.value)) is not None
+    )
+    return tuple(dict.fromkeys([*fact.review_reasons, *(["land_plot_unverified"] if opposed else [])]))
+
+
 def merge_semantic_facts(
     analysis: EvidenceAnalysis,
     semantic_facts: list[SemanticFact],
@@ -194,7 +206,7 @@ def merge_semantic_facts(
             confidence=fact.confidence,
             source_page=fact.source_page,
             extraction_method=fact.extraction_method,
-            review_reasons=fact.review_reasons,
+            review_reasons=_piece_review_reasons(analysis, fact),
             sample_page=fact.source_page in sample,
         )
         for fact in semantic_facts

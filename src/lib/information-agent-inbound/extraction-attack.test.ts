@@ -2,11 +2,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  extractInformationAgentFacts,
+  extractInformationAgentFacts as extractFacts,
   factSourceAnchor,
 } from "@/lib/information-agent-inbound/fact-extraction";
 import { reviewLot, type LotContext } from "@/lib/information-agent-inbound/review-signals";
 import { saleLotContext } from "@/lib/information-agent-inbound/attachments";
+
+/** Texte lu sans date de réception. */
+const extractInformationAgentFacts = (text: string) => extractFacts(text, null);
 
 /**
  * Cas d'attaque de l'extraction (relecture du 10/11/2026), communs avec le validateur de la lecture par

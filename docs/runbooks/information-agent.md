@@ -872,6 +872,21 @@ règles par motifs lisent toujours toutes les pages, et le corps du message n’
   centiares retrouvée et convertie (« 00 ha 12 a 30 ca » : 1 230 m²). « Occupé par la partie saisie » n’est plus lu
   comme un état passé (« parti »).
 
+- **Terrain** (`information_agent_land_reading.py`) : une contenance (hectares, ares, centiares) n’est le terrain que si
+  le compte y est (total écrit égal à la somme, ou autant de contenances que de parcelles nommées) et si sa phrase ne
+  parle pas d’un autre terrain ou d’une copropriété. Sinon la lecture par l’IA garde la valeur avec le motif
+  `land_plot_unverified` (elle reste une valeur contraire) ; les règles ne proposent rien. Les règles demandent en plus
+  une phrase qui décrit le bien. Un lot, des tantièmes ou une parcelle sans contenance ailleurs dans la pièce, même à un
+  autre passage (`reading.contenance_opposed`) : rien pour les règles, le motif pour l’IA.
+- **Formules d’un acte** (`information_agent_act_wording.py`) : une date n’est refusée que si « audience » ou
+  « jugement d’orientation » la qualifie directement ; citée autour, l’orientation laisse la date en relecture (motif
+  `orientation_hearing_nearby`), comme une vente nommée avant le jugement, ou dans la
+  phrase quand l’audience n’est reliée à la date que par une virgule, un deux-points ou « le ». Une date de vente antérieure à la réception n’est pas proposée. Seule la clause « le
+  juge déterminera les modalités de visite », sans donnée pratique, n’est pas une visite. « L’immeuble » seul n’est pas
+  un immeuble de rapport.
+- **Images de signature** (`information_agent_signature_images.py`) : une image intégrée au corps, dont le sujet décrit
+  est un portrait, un logo ou un bandeau, reste à relire avec le motif `probable_signature_image`. Jamais rejetée seule.
+
 ### Occupation lue par l’IA et par les règles (01/12/2026, relectures de la PR #601)
 
 Principe : la sécurité prime sur le rappel. Une relecture humaine de trop est acceptable, une publication fausse non.

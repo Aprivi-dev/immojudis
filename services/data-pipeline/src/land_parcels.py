@@ -59,7 +59,7 @@ class ParcelReading:
 
 
 @dataclass(frozen=True)
-class _Amount:
+class CadastralAmount:
     start: int
     end: int
     value: Decimal
@@ -70,7 +70,7 @@ def read_parcel_land_surface(text: str | None) -> ParcelReading | None:
     """Terrain du bien d'après les contenances cadastrales du texte ; ``None`` sans contenance écrite."""
     if not text:
         return None
-    amounts = _amounts(text)
+    amounts = cadastral_amounts(text)
     if not amounts:
         return None
     evidence = _evidence(text, amounts[0].start, amounts[-1].end)
@@ -94,8 +94,9 @@ def read_parcel_land_surface(text: str | None) -> ParcelReading | None:
     return ParcelReading(value, run_evidence, "cadastral_contenance")
 
 
-def _amounts(text: str) -> list[_Amount]:
-    found: list[_Amount] = []
+def cadastral_amounts(text: str) -> list[CadastralAmount]:
+    """Contenances écrites en hectares, ares et centiares, dans l'ordre du texte."""
+    found: list[CadastralAmount] = []
     for match in _AMOUNT_RE.finditer(text):
         if not match.group(0).strip():
             continue
@@ -108,12 +109,12 @@ def _amounts(text: str) -> list[_Amount]:
             continue
         before = text[max(0, match.start() - 60) : match.start()]
         is_total = bool(_TOTAL_BEFORE_RE.search(before))
-        found.append(_Amount(match.start(), match.end(), value, is_total))
+        found.append(CadastralAmount(match.start(), match.end(), value, is_total))
     return found
 
 
-def _runs(text: str, amounts: list[_Amount]) -> list[list[_Amount]]:
-    runs: list[list[_Amount]] = []
+def _runs(text: str, amounts: list[CadastralAmount]) -> list[list[CadastralAmount]]:
+    runs: list[list[CadastralAmount]] = []
     for amount in amounts:
         if runs and amount.start - runs[-1][-1].end <= _RUN_GAP_CHARS:
             runs[-1].append(amount)
@@ -122,7 +123,7 @@ def _runs(text: str, amounts: list[_Amount]) -> list[list[_Amount]]:
     return runs
 
 
-def _read_run(text: str, run: list[_Amount]) -> tuple[Decimal | None, bool, str]:
+def _read_run(text: str, run: list[CadastralAmount]) -> tuple[Decimal | None, bool, str]:
     evidence = _evidence(text, run[0].start, run[-1].end)
     totals = [item for item in run if item.is_total]
     if totals:
@@ -139,7 +140,60 @@ def _read_run(text: str, run: list[_Amount]) -> tuple[Decimal | None, bool, str]
         # « Section AO 91 pour 5a 71ca ; AO 95 pour 10a 5ca ; jardin AO 88 pour 5a 62ca » : rien ne dit que ces
         # parcelles forment ensemble le terrain vendu.
         return None, False, evidence
+    if _same_parcel_repeated(text, run, tail):
+        return run[0].value, False, evidence
     return sum((item.value for item in run), Decimal("0")), False, evidence
+
+
+_REFERENCE_BEFORE_RE = re.compile(
+    r"\b(?:(?P<prefix>\d{3})\s+)?(?:(?i:section)\s+(?P<named>[A-Za-z]{1,2})|(?P<bare>[A-Z]{1,2}))\s*,?\s*(?i:n\s*[°ºo]|num[ée]ro)?\s*"
+    r"(?P<number>\d{1,4})\b(?P<rest>\D*)$"
+)
+# « … contenance de 4 a 20 ca. Figurant au cadastre : Section AB n° 12 … » : la suite redit le même bien.
+_CADASTRAL_RECAP_RE = re.compile(r"^[\s.,;:]*(?:figurant\s+au\s+cadastre|cadastr[ée]e?)\b(?P<rest>.*)$", re.I | re.S)
+_SEVERAL_PLOTS_RE = re.compile(
+    r"\b(?:cadastr[ée]e?s|parcelles|terrains|maisons|communes?|deux|trois|quatre|et|ainsi|[àa])\b", re.I
+)
+
+
+# Une parcelle déjà désignée, même par une référence que le motif ci-dessus ne lit pas (« 12 et 13 », « 727p »,
+# « 1212 C »). Cherchée assez loin avant la contenance, sans remonter aux numéros de l'en-tête de la page.
+_DESIGNATION_WINDOW = 400
+_DESIGNATION_RE = re.compile(r"(?i:cadastr|\bsections?\b|\bn\s*[°ºo]\s*\d|\bnum[ée]ros?\s*\d)|\b[A-Z]{1,2}\s*[-.]?\s*\d|\d\s*[A-Z]{1,2}\b")
+# « 727 p », « 13-A », « 727 pour partie » : une partie de la parcelle, pas la parcelle « 727 » ou « 13 ».
+_PARTIAL_REFERENCE_RE = re.compile(r"^\s*(?:[-./(]\s*)?(?:[a-z]\b(?!\s*['’])|(?:pour\s+|en\s+)?partie\b)", re.I)
+
+
+def _same_parcel_repeated(text: str, run: list[CadastralAmount], tail: str) -> bool:
+    """La même contenance dite deux fois pour la même parcelle, prouvée par le texte ; sinon les contenances
+    s'additionnent. Preuve : la même référence devant chacune, ou un seul rappel cadastral après la première."""
+    if len(run) < 2 or len({item.value for item in run}) > 1:
+        return False
+    starts = [max(0, run[0].start - 160), *(item.end for item in run[:-1])]
+    leads = [text[start : item.start] for start, item in zip(starts, run, strict=True)]
+    references = [_REFERENCE_BEFORE_RE.search(lead) for lead in leads]
+    if all(references):
+        keys = {
+            (match["prefix"], (match["named"] or match["bare"]).upper(), int(match["number"]))
+            for match in references
+            if match is not None
+        }
+        rests = [match["rest"] for match in references if match is not None]
+        if any(_PARTIAL_REFERENCE_RE.match(rest) for rest in rests):
+            return False
+        return len(keys) == 1 and not _SEVERAL_PLOTS_RE.search(" ".join([*rests, *leads[1:]]))
+    recap = _CADASTRAL_RECAP_RE.match(leads[-1])
+    return bool(
+        len(run) == 2
+        and recap
+        and not _DESIGNATION_RE.search(text[max(0, run[0].start - _DESIGNATION_WINDOW) : run[0].start])
+        and references[1] is not None
+        and not _PARTIAL_REFERENCE_RE.match(references[1]["rest"])
+        and len(re.findall(r"\d+", recap["rest"])) == 1
+        and not re.search(r"\d", tail)
+        and not _SEVERAL_PLOTS_RE.search(recap["rest"])
+        and not re.search(r"\b(?:parcelles|terrains|deux|trois|quatre)\b", leads[0], re.I)
+    )
 
 
 def _evidence(text: str, start: int, end: int) -> str:
