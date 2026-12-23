@@ -52,6 +52,22 @@ export function isDayOnly(value: Date | string): boolean {
   );
 }
 
+const ZONED_TIME = /T.*(?:Z|[+-]\d{2}:?\d{2})$/;
+
+/**
+ * Deux dates de vente égales : même texte, ou même instant écrit avec deux décalages
+ * (`2027-01-14T20:00:00-04:00` et `2027-01-15T00:00:00+00:00`). Un jour seul ou un texte illisible n'est
+ * égal qu'à lui-même.
+ */
+export function isSameSaleDate(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || !ZONED_TIME.test(a) || !ZONED_TIME.test(b)) return false;
+  return Date.parse(a) === Date.parse(b);
+}
+
 /**
  * Fuseau dans lequel écrire cette date : celui du lieu, sinon Paris. Un jour sans heure (`isDayOnly`) se
  * lit à Paris, où il reste ce jour ; lu aux Antilles il deviendrait la veille.

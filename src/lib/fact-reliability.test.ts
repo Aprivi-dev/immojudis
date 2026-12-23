@@ -466,6 +466,28 @@ describe("fact reliability", () => {
     expect(displayed.detail).toContain("modalités de vente");
   });
 
+  it.each([
+    ["le même instant, au décalage du lieu", "2027-01-20T20:00:00-04:00", "observed"],
+    ["le même instant, écrit en Z", "2027-01-21T00:00:00Z", "observed"],
+    ["une autre heure", "2027-01-20T21:00:00-04:00", "to_confirm"],
+    ["un jour sans heure", "2027-01-21", "to_confirm"],
+    ["une date illisible", "bientôt", "to_confirm"],
+  ])("compares the displayed date with the sale date as instants: %s", (_, displayed, status) => {
+    const overseas = sale({
+      sale_date: "2027-01-21T00:00:00+00:00",
+      source_checks: { sale_date: { checked_at: "2026-12-12T10:00:00Z" } },
+    });
+    const facts = getKeyFactReliabilities(overseas);
+    expect(facts.sale_date.status).toBe("observed");
+    expect(getFactReliability(overseas, "sale_date", displayed).status).toBe(status);
+    expect(getFactReliabilityForDisplay(overseas, "sale_date", displayed, facts).status).toBe(
+      status,
+    );
+    expect(getFactPresentation(overseas, "sale_date", displayed, facts).kind).toBe(
+      status === "observed" ? "documented" : "review",
+    );
+  });
+
   it("scopes land claims out of a displayed built surface", () => {
     const builtSale = sale({
       app_surface_m2: 80,

@@ -6,7 +6,7 @@ import {
 import { formatClock, occupancyLabel } from "./format";
 import type { AuctionSale } from "./types";
 import { saleSession, saleWindow } from "./sale-window";
-import { localDateKey, localToday } from "@/lib/paris-time";
+import { localDateKey, localDateKeyOrNull, localToday } from "@/lib/paris-time";
 import { clockZone, saleTimeZone } from "@/lib/sale-timezone";
 
 export function listingValuationConflict(sale: AuctionSale): string | null {
@@ -66,9 +66,10 @@ const normalize = (value: string) =>
  * sale takes place (`saleTimeZone`), in Paris without a zone.
  */
 export function publishedDay(value: string, timeZone?: string): string | null {
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value.trim())) {
-    const instant = new Date(value);
-    return Number.isFinite(instant.getTime()) ? localDateKey(instant, timeZone) : null;
+  const written = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(written)) {
+    // Le texte, pas un `Date` : son décalage distingue 20 h aux Antilles d'un jour seul (`isDayOnly`).
+    return localDateKeyOrNull(written, timeZone);
   }
   const text = normalize(value);
   const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text);

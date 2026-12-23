@@ -82,12 +82,14 @@ export function nextLocalMidnight(dateOnly: string, timeZone?: string): Date {
 
 /**
  * Jours civils (sur le lieu de la vente) de `now` au jour de l'échéance : le jour d'une date seule est `dateOnly` (sa
- * cible est le minuit qui suit) ; `null` sans cible lisible.
+ * cible est le minuit qui suit) ; `null` sans cible lisible. Sans `dateOnly`, une clôture a une vraie heure,
+ * même à minuit UTC (20 h la veille en Martinique) : son jour est celui de l'instant sur place.
  */
 export function saleDeadlineCalendarDays(resolved: SaleCountdownTarget, now: Date): number | null {
   if (!resolved.target || !Number.isFinite(resolved.target.getTime())) return null;
-  const { target, dateOnly, timeZone } = resolved;
-  return calendarDaysBetween(localToday(now, timeZone), dateOnly ?? localDateKey(target, timeZone));
+  const { target, kind, dateOnly, timeZone } = resolved;
+  const dayOf = kind === "window" ? localToday : localDateKey;
+  return calendarDaysBetween(localToday(now, timeZone), dateOnly ?? dayOf(target, timeZone));
 }
 
 /**

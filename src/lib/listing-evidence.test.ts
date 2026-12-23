@@ -45,6 +45,8 @@ describe("listing evidence and chronology", () => {
   });
   it("uses the Paris calendar day for zoned timestamps near midnight", () => {
     expect(publishedDay("2026-09-09T23:30:00Z")).toBe("2026-09-10");
+    // 20 h en Martinique, minuit UTC : le décalage écrit garde le jour du lieu.
+    expect(publishedDay("2027-01-20T20:00:00-04:00", "America/Martinique")).toBe("2027-01-20");
     expect(visitHasPassed("2026-09-09T23:30:00Z", new Date("2026-09-10T06:00:00Z"))).toBe(false);
   });
   it("suggests a unique contact without choosing between multiple source recipients", () => {

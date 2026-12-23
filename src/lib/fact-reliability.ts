@@ -1,6 +1,7 @@
 import { formatNumericDate } from "@/lib/format/dates";
 import { getDisplaySurface } from "@/lib/surface";
 import { INTERRUPTED_SALE_STATUSES, saleTimeConflict } from "@/lib/listing-evidence";
+import { isSameSaleDate } from "@/lib/sale-timezone";
 import type { AuctionSale } from "@/lib/types";
 import { KEY_FACT_FIELDS, normalizeFactKey as normalize } from "@/lib/key-fact-fields";
 
@@ -160,6 +161,19 @@ function hasRelevantSurfaceEvidence(sale: AuctionSale): boolean {
   return Boolean(evidence && displayKind && surfaceEvidenceKind(evidence) === displayKind);
 }
 
+/** La date affichée vient des modalités de vente : ce n'est pas la date de la vente. */
+function isDerivedSaleDate(
+  sale: AuctionSale,
+  field: KeyFact,
+  displayedValue: string | null | undefined,
+): boolean {
+  return (
+    field === "sale_date" &&
+    Boolean(displayedValue) &&
+    !isSameSaleDate(displayedValue, sale.sale_date)
+  );
+}
+
 export function getFactReliability(
   sale: AuctionSale,
   field: KeyFact,
@@ -180,7 +194,7 @@ export function getFactReliability(
     );
   }
 
-  if (field === "sale_date" && displayedValue && displayedValue !== sale.sale_date) {
+  if (isDerivedSaleDate(sale, field, displayedValue)) {
     return result(
       field,
       "to_confirm",
@@ -303,12 +317,7 @@ export function getFactReliabilityForDisplay(
   claims?: FactReliabilityMap | null,
 ): FactReliability {
   const fact = claims?.[field] ?? getFactReliability(sale, field, displayedValue);
-  if (
-    field === "sale_date" &&
-    displayedValue &&
-    displayedValue !== sale.sale_date &&
-    fact.status === "observed"
-  ) {
+  if (isDerivedSaleDate(sale, field, displayedValue) && fact.status === "observed") {
     return result(
       field,
       "to_confirm",
@@ -383,7 +392,7 @@ function factForPresentation(
 ): FactReliability {
   if (fact.status === "conflict") return fact;
 
-  if (field === "sale_date" && displayedValue && displayedValue !== sale.sale_date) {
+  if (isDerivedSaleDate(sale, field, displayedValue)) {
     return { ...fact, reasonCode: "derived_display" };
   }
 
