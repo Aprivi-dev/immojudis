@@ -29,7 +29,7 @@ from src.sources.agrasc_urls import (
     TROCADERO_ORIGIN,
     classify_agrasc_operator_url,
 )
-from src.sources.common import PoliteHttpClient, is_allowed_origin_url, parse_html
+from src.sources.common import DetailReadError, PoliteHttpClient, is_allowed_origin_url, parse_html
 from src.sources.notaires import API_URL, BASE_URL, parse_notaires_detail_json
 
 IMMO_ORIGIN = "https://www.immo-interactif.fr"
@@ -137,7 +137,7 @@ def enrich_agrasc_operator(
         sale["operator_detail_status"] = "failed"
         sale["source_detail_status"] = "failed"
         sale["_detail_fetch_failed"] = True
-        errors.append(f"operator detail {endpoint}: {exc}")
+        errors.append(DetailReadError(f"operator detail {endpoint}: {exc}"))
 
 
 def parse_immo_operator_json(payload: str, expected_id: str) -> dict[str, Any]:

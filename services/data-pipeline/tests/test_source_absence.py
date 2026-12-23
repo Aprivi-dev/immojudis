@@ -396,6 +396,7 @@ def _presence_schema(db) -> None:
     db.execute(
         """create table public.auction_sales(
             id uuid primary key, source_url text not null, source_name text,
+            source_urls jsonb not null default '[]'::jsonb,
             observations jsonb not null default '[]'::jsonb)"""
     )
     db.execute("create table public.auction_collection_items(run_id text, source_url text, canonical_source_url text)")

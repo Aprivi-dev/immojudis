@@ -26,7 +26,7 @@ INTERRUPTED = frozenset({"cancelled", "withdrawn", "postponed"})
 # Report connu parce qu'une source a déplacé sa propre date : l'interruption qu'il remplace, encore affichée
 # ailleurs pour l'ancienne audience, ne revient pas.
 REPORT_KEY = "schedule_report"
-_DATE_KEYS = ("sale_date", "date_precision", "sale_date_precision", "source_sale_schedule")
+_DATE_KEYS = ("sale_date", "date_precision", "sale_date_precision", "sale_timezone", "source_sale_schedule")
 # Ce que la vente brute dit du calendrier : suit toujours le couple retenu.
 RAW_SCHEDULE_KEYS = ("status", *_DATE_KEYS)
 

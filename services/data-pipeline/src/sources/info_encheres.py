@@ -20,10 +20,12 @@ from src.occupancy_statements import occupancy_status_from_text
 from src.raw_models import validate_raw_sales
 from src.source_checkpoint import CheckpointSales
 from src.sources.common import (
+    ListPageFailures,
     PoliteHttpClient,
     ScrapeResult,
     extract_surface,
     fetch_detail_html,
+    in_collected_zone,
     normalize_surface_number,
     parse_html,
     should_fetch_detail,
@@ -44,6 +46,7 @@ from src.sources.source_features import normalize_document_text as _normalize_do
 BASE_URL = "https://www.info-encheres.com"
 LIST_URL = f"{BASE_URL}/vente-encheres-immobilieres-annonces.html"
 LOGGER = logging.getLogger(__name__)
+_DEPARTMENT_CODE = r"(?:\d{2,3}|2[AB])"
 DETAIL_OVERRIDE_FIELDS = {
     "property_type",
     "title",
@@ -99,22 +102,28 @@ def scrape_info_encheres_aquitaine_result(
     exclusions: dict[str, str] = {}
     pagination = LinkedPages(LIST_URL, "snr", 0, max_pages,
                              ("/vente-encheres-immobilieres-annonces.html", "/recherche.php"))
+    page_failures = ListPageFailures()
+    rows_ignored = 0
     for page_url in pagination:
         try:
             html = client.get(page_url)
         except Exception as exc:
             LOGGER.error("Info Encheres list fetch failed for %s: %s", page_url, exc)
             errors.append(f"{page_url}: {exc}")
-            break
+            if page_failures.must_stop(exc):
+                break
+            continue
+        page_failures.page_read()
         pagination.observe(html, page_url)
         page_sales = parse_info_encheres_list_html(html, page_url=page_url)
         # Observe the complete public table before the configured department
         # filter. A filtered row count cannot certify the source catalogue.
-        catalogue.observe(html, page_url, page_sales)
+        rows_ignored += catalogue.observe(html, page_url, page_sales)["card_nodes"] - len(page_sales)
         for sale in page_sales:
-            if sale.get("department") not in TARGET_DEPARTMENTS:
+            in_zone = in_collected_zone(sale.get("department"), TARGET_DEPARTMENTS)
+            if not in_zone:
                 source_url = sale.get("source_url")
-                if source_url:
+                if source_url and in_zone is False:
                     exclusions[canonical(str(source_url))] = "department_filter"
                 continue
             if should_fetch_detail(sale, known) or known_detail_lacks_characteristics(sale, known_details):
@@ -123,6 +132,8 @@ def scrape_info_encheres_aquitaine_result(
             elif restore_known_detail_blocks(sale, known_details):
                 _attach_source_property_features(sale)
             raw_sales.append(sale)
+    if rows_ignored:
+        LOGGER.warning("Info Encheres: %s list rows could not be read", rows_ignored)
     pagination_metrics = pagination.metrics()
     validated_sales = validate_raw_sales("info_encheres", unique_dicts(raw_sales, "source_url"), errors)
     catalogue_metrics = catalogue.metrics(
@@ -137,7 +148,8 @@ def scrape_info_encheres_aquitaine_result(
         errors,
         {**getattr(client, "coverage_metrics", lambda: {})(),
          **pagination_metrics,
-         **catalogue_metrics},
+         **catalogue_metrics,
+         "list_rows_ignored": rows_ignored},
     )
 
 
@@ -148,8 +160,8 @@ def parse_info_encheres_list_html(html: str, page_url: str = LIST_URL) -> list[d
         cells = [_text(cell.get_text(" ", strip=True)) for cell in row.find_all("td")]
         if len(cells) < 7 or not re.fullmatch(r"\d+", cells[0] or ""):
             continue
-        department = cells[2]
-        if not department or not re.fullmatch(r"\d{2,3}", department):
+        department = (cells[2] or "").upper()
+        if not re.fullmatch(_DEPARTMENT_CODE, department):
             continue
         link = row.find("a", href=True)
         if link is None:
@@ -775,8 +787,8 @@ def _extract_postal_city(address: str | None) -> tuple[str | None, str | None]:
 
 
 def _extract_department_from_url(source_url: str) -> str | None:
-    match = re.search(r"-(\d{2,3})-ref-", source_url)
-    return match.group(1) if match else None
+    match = re.search(rf"-({_DEPARTMENT_CODE})-ref-", source_url, re.I)
+    return match.group(1).upper() if match else None
 
 
 def _join_title(property_type: str | None, city: str | None) -> str | None:

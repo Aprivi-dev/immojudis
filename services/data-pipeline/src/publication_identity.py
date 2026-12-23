@@ -469,6 +469,9 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     if result.source_url == incoming_url and sale_window(incoming.raw_payload.get('source_sale_schedule')):
         result.raw_payload['source_conflicts'] = [c for c in result.raw_payload.get('source_conflicts') or []
             if not (c.get('code') == 'closing_time_unverified' and c.get('selected_source') == incoming_url)]
+    zone, conflicts = (result.raw_payload.get(key) for key in ('sale_timezone', 'source_conflicts'))
+    if zone and conflicts:
+        result.raw_payload['source_conflicts'] = exchange.without_former_hours(conflicts, zone)
     # Les copies de la valeur retenue (premier niveau de raw_payload, observations embarquées) suivent la valeur écrite.
     base_reads.align_copies(result, submitted, incoming)
     # D'après la dernière page de chaque source : la mention dure tant que l'une d'elles la donne, puis disparaît.

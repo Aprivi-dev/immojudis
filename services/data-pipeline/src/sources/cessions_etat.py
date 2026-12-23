@@ -14,17 +14,20 @@ from bs4 import BeautifulSoup, Tag
 
 from src.catalogue_proof import CatalogueEvidence, canonical
 from src.config import FRENCH_POSTAL_CODE_PATTERN, TARGET_DEPARTMENTS, load_settings
-from src.normalize import clean_text, normalize_property_type
+from src.hearing_timezone import hearing_timezone
+from src.normalize import clean_text, extract_department, normalize_property_type
 from src.raw_models import validate_raw_sales
 from src.source_checkpoint import CheckpointSales
 from src.sources.cessions_etat_extraction import REPLACED_FIELDS, apply_cessions_fields, extract_cessions_fields
 from src.sources.cessions_etat_page import parse_map_popup
 from src.sources.common import (
+    ListPageFailures,
     PaginationCoverage,
     PoliteHttpClient,
     ScrapeResult,
     extract_surface,
     fetch_detail_html,
+    in_collected_zone,
     normalize_surface_number,
     parse_html,
     should_fetch_detail,
@@ -106,13 +109,17 @@ def scrape_cessions_etat_aquitaine_result(
     pagination = PaginationCoverage()
     advertised_last_page: int | None = None
     seen_sales: set[str] = set()
+    page_failures = ListPageFailures()
     for page_url in _list_urls(max_pages):
         try:
             html = client.get(page_url)
         except Exception as exc:
             LOGGER.error("Cessions Etat list fetch failed for %s: %s", page_url, exc)
             errors.append(f"{page_url}: {exc}")
-            break
+            if page_failures.must_stop(exc):
+                break
+            continue
+        page_failures.page_read()
         page_sales = parse_cessions_etat_html(html, page_url=page_url)
         # The source publishes a last-page link on the listing. Use it as the
         # terminal assertion; reaching a repeated page remains a hard failure.
@@ -124,9 +131,10 @@ def scrape_cessions_etat_aquitaine_result(
         if not pagination.accept(page_sales, terminal=page_is_terminal):
             break
         for sale in page_sales:
-            if sale.get("department") not in TARGET_DEPARTMENTS:
+            in_zone = in_collected_zone(sale.get("department"), TARGET_DEPARTMENTS)
+            if not in_zone:
                 source_url = sale.get("source_url")
-                if source_url:
+                if source_url and in_zone is False:
                     exclusions[canonical(str(source_url))] = "department_filter"
                 continue
             url = canonical(str(sale.get("source_url") or ""))
@@ -212,7 +220,9 @@ def parse_cessions_etat_detail_html(html: str, source_url: str) -> dict[str, Any
             chrome.decompose()
         date_scope = fallback_scope.get_text("\n", strip=True)
         sale_date = _extract_sale_date(date_scope)
-    source_sale_schedule = _extract_sale_schedule(date_scope or raw_text)
+    map_widget = _map_widget(soup)
+    local_timezone = hearing_timezone(None, extract_department(postal_code or map_widget.get("insee_code")))
+    source_sale_schedule = _extract_sale_schedule(date_scope or raw_text, local_timezone)
     sale_date_kind = _sale_date_kind(date_scope or raw_text, source_sale_schedule)
     visit_dates = _visit_dates(raw_text)
     documents = _documents(soup, source_url)
@@ -304,9 +314,11 @@ def parse_cessions_etat_detail_html(html: str, source_url: str) -> dict[str, Any
     # Fiche au gabarit actuel : la lecture structurée du texte (caractéristiques,
     # procédure, surfaces par portée, pièces jointes…) remplace les heuristiques
     # ci-dessus, qui restent le repli des pages minimales.
-    map_widget = _map_widget(soup)
     extracted = extract_cessions_fields(
-        raw_text, observed_at=datetime.now(UTC), insee_fallback=map_widget.get("insee_code")
+        raw_text,
+        observed_at=datetime.now(UTC),
+        insee_fallback=map_widget.get("insee_code"),
+        local_timezone=local_timezone,
     )
     if extracted is not None:
         for key in ("surface_m2", "land_surface_m2"):
@@ -924,7 +936,7 @@ def _extract_sale_date(text: str) -> str | None:
     return None
 
 
-def _extract_sale_schedule(text: str) -> dict[str, str] | None:
+def _extract_sale_schedule(text: str, local_timezone: str) -> dict[str, str] | None:
     """Keep an explicit online sale window as source evidence.
 
     Cessions also publishes offer windows using the labels "Début de vente"
@@ -940,8 +952,8 @@ def _extract_sale_schedule(text: str) -> dict[str, str] | None:
         return None
     window = sale_window(
         {
-            "opens_at": parse_french_datetime(opening.group(1)),
-            "closes_at": parse_french_datetime(closing.group(1), end_of_day=True),
+            "opens_at": parse_french_datetime(opening.group(1), local_timezone=local_timezone),
+            "closes_at": parse_french_datetime(closing.group(1), local_timezone=local_timezone, end_of_day=True),
         }
     )
     if window is None:

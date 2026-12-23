@@ -43,6 +43,7 @@ SOURCE_PRESENCE_TABLE = '''create table app_private.auction_sale_source_presence
 def create_source_presence(db):
     """The projection ``record_source_presence`` writes (migrations 20261008102630 and 20261028110100)."""
     db.execute('alter table auction_sales add column id uuid not null default gen_random_uuid() unique')
+    db.execute("alter table auction_sales add column if not exists source_urls jsonb not null default '[]'::jsonb")
     db.execute(SOURCE_PRESENCE_TABLE)
     db.execute('''create view public.auction_sale_source_presence as
         select * from app_private.auction_sale_source_presence''')
@@ -367,7 +368,7 @@ def test_source_presence_compact_insert_and_conflict_update_run_in_postgres():
             db.execute('create schema if not exists app_private')
             db.execute('''create table public.auction_sales(
                 id uuid primary key, source_url text not null, source_name text,
-                observations jsonb not null default '[]'::jsonb)''')
+                source_urls jsonb not null default '[]'::jsonb, observations jsonb not null default '[]'::jsonb)''')
             db.execute('''create table public.auction_collection_items(
                 run_id text, source_url text, canonical_source_url text)''')
             db.execute('''create table public.auction_runs(

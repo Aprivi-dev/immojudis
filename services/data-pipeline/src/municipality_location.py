@@ -47,6 +47,7 @@ class _Index:
         self.by_postal_code: dict[str, list[dict[str, Any]]] = {}
         self.by_department_name: dict[tuple[str, str], list[dict[str, Any]]] = {}
         self.postal_codes_by_insee: dict[str, set[str]] = {}
+        self.names = {row["name_normalized"] for row in rows}
         for row in rows:
             self.postal_codes_by_insee.setdefault(row["code_insee"], set()).update(row["postal_codes"])
             for postal_code in row["postal_codes"]:
@@ -95,6 +96,11 @@ def _index() -> _Index:
         return _INDEX
 
 
+def communes_are_readable() -> bool:
+    """La table des communes est lue : une commune introuvable l'est vraiment, ce n'est pas une panne de lecture."""
+    return bool(_index().names)
+
+
 def find_commune(city: object, postal_code: object, department: object) -> dict[str, Any] | None:
     """La commune de ``city`` si elle est sans ambiguïté, sinon ``None`` (jamais une supposition)."""
     # The lookup name drops what a sale label adds to the commune name (« Paris 8ème », « Lyon Cedex 03 »,
@@ -117,6 +123,24 @@ def find_commune(city: object, postal_code: object, department: object) -> dict[
     if not matches and by_department and dept:
         matches = index.by_department_name.get((dept, name), [])
     return matches[0] if len(matches) == 1 else None
+
+
+def is_in_france(city: object, postal_code: object) -> bool | None:
+    """Le lieu est en France, ou à l'étranger quand ni sa ville ni son code postal n'y existent (« Madrid », 28001).
+
+    ``None`` quand rien ne tranche : ville ou code postal connu seul, lieu incomplet, table illisible.
+    """
+    name = commune_lookup_name(str(city or ""))
+    if find_commune(city, postal_code, None):
+        return True
+    known_name = name in _index().names
+    if not str(postal_code or "").strip():
+        return True if known_name else None
+    # Les collectivités d'outre-mer (97133, 98800) ne sont pas toutes dans la table.
+    overseas = re.match(r"97\d{3}$|98[678]\d{2}$", str(postal_code).strip())
+    if not communes_are_readable() or not name or known_name or overseas or postal_code_is_known(postal_code):
+        return None
+    return False
 
 
 def commune_name_for_postal_code(postal_code: object) -> str | None:

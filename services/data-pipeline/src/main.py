@@ -17,7 +17,7 @@ from src.admission import admit_sales, has_price_or_surface, is_expired, publica
 from src.cadastre import enrich_cadastre_sales
 from src.catalogue_lock import catalogue_lock_lost, ensure_catalogue_lock_held
 from src.collection_evidence import identity as collection_identity
-from src.collection_evidence import record_items, record_sale_decisions
+from src.collection_evidence import record_items, record_sale_decisions, record_unplaced_listings
 from src.config import (
     PROCESS_ISOLATED_SOURCES,
     SOURCE_NAMES,
@@ -473,6 +473,7 @@ def _scrape_sources(run: _PipelineRun) -> dict[str, Callable[..., Any]]:
             }
             if options.upsert:
                 record_items(run_id, result.sales)
+                record_unplaced_listings(run_id, name, result.coverage.get("unplaced_urls") or [])
             run.raw_sales.extend(result.sales)
             LOGGER.info("Source complete source=%s rows=%s seconds=%.1f errors=%s", name, len(result.sales), seconds, len(result.errors))
             if options.upsert:
@@ -497,7 +498,12 @@ def _hydrate_collected_payloads(run: _PipelineRun) -> bool:
 def _assess_collection(run: _PipelineRun, scrapers: dict[str, Callable[..., Any]]) -> None:
     """Stage 5: judge the collection (failed sources, coverage)."""
     errors = run.errors
-    run.collection_failed = any(errors.get(name) for name in scrapers)
+    # A detail page in error leaves its sale in the inventory. Only the global scan, which deletes catalogue rows,
+    # still stops at the slightest error.
+    tolerated = {} if run.options.source == "all" else {
+        name: int(coverage.get("detail_errors") or 0) for name, coverage in run.scrape_coverage.items()
+    }
+    run.collection_failed = any(len(errors.get(name) or ()) > tolerated.get(name, 0) for name in scrapers)
     # Judge sources on what collection returned. Errors recorded later (PDF,
     # LLM, publication) are attributed to a source name but are not collection
     # failures.

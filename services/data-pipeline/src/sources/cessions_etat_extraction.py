@@ -13,8 +13,11 @@ import re
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from src.cadastre_references import designation, parse_cadastral_references, ref_label, references_signature
+from src.hearing_timezone import PARIS_TIMEZONE
+from src.normalize import source_sale_timezone
 from src.occupancy_statements import occupancy_status_from_text
 from src.sources.cessions_etat_labels import (
     CATEGORY_TYPES,
@@ -339,15 +342,20 @@ def _display_block(
 
 
 def extract_cessions_fields(
-    page_text: str | None, *, observed_at: datetime | None = None, insee_fallback: str | None = None
+    page_text: str | None,
+    *,
+    observed_at: datetime | None = None,
+    insee_fallback: str | None = None,
+    local_timezone: str = PARIS_TIMEZONE,
 ) -> dict[str, Any] | None:
     """Champs bruts d'une vente à partir du texte de la fiche ; ``None`` si la fiche n'est pas structurée."""
     page = parse_cessions_page(page_text)
     if not page.is_structured:
         return None
     reference: date | None = page.modified_on or page.published_on or (observed_at.date() if observed_at else None)
-    procedure = analyse_procedure(page.procedure_lines, page.description, reference=reference)
-    attach_adjudication_time(procedure, reference)
+    zone = ZoneInfo(local_timezone)
+    procedure = analyse_procedure(page.procedure_lines, page.description, reference=reference, zone=zone)
+    attach_adjudication_time(procedure, reference, zone)
     natures = _natures(page)
     property_type = property_type_for(page)
     surfaces = _surfaces(page, natures)
@@ -544,6 +552,7 @@ def refresh_cessions_raw_sale(raw_sale: dict[str, Any]) -> bool:
         observed_at=observed_at_for(raw_sale),
         # Code INSEE lu à la collecte dans la carte de la fiche (absent du texte stocké).
         insee_fallback=str(blocks.get("code_insee_carte") or "") or None,
+        local_timezone=source_sale_timezone(raw_sale),
     )
     if extracted is None:
         return False

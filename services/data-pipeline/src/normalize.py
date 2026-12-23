@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
@@ -9,8 +9,10 @@ from urllib.parse import urlparse
 from dateutil import parser
 
 from src.admission import is_date_only, licitor_lot_count, sale_date_has_passed
+from src.config import FRANCE_DEPARTMENTS
 from src.department_inference import department_from_geocode_evidence
 from src.french_dates import MONTH_NUMBERS, civil_time_to_utc
+from src.hearing_timezone import PARIS_TIMEZONE, hearing_timezone
 from src.land_parcels import read_parcel_land_surface
 from src.listing_location import recover_listing_address, reject_monetary_address
 from src.lot_scope import fact_view as _fact_view
@@ -26,6 +28,7 @@ from src.occupancy_statements import (
     reconcile_occupancy,
     vacancy_lacks_evidence,
 )
+from src.price_mentions import has_rival_prices, is_dvf_comparable_price, is_lot_scoped_price, is_lowered_price
 from src.room_counts import (
     _parse_count_token,
     extract_bedrooms_count_from_text,
@@ -176,6 +179,15 @@ def make_sale_signature(sale_date: object, price: object, status: object = None)
 MIN_PLAUSIBLE_PRICE_EUR = Decimal("100")
 # A number optionally scaled by « k€ » or « M€ » (parse_price applies the factor).
 _PRICE_TOKEN = r"[0-9][0-9\s.,]*(?:\s*(?:[kM]\s*€|millions?\s+d['’]\s*euros?))?"
+_STARTING_PRICE_PATTERNS = tuple(
+    re.compile(rf"{label}(?P<price>{_PRICE_TOKEN})\s*(?:€|euros?)?", re.I)
+    for label in (
+        r"(?P<label>mise\s+[àa]\s+prix(?:\s+initiale)?)\s*:?\s*",
+        r"(?P<label>prix\s+de\s+vente)\s*:\s*",
+        r"(?P<label>prix\s+plancher)\s*:?\s*",
+        r"(?P<label>premi[èe]re\s+offre\s+(?:possible\s+)?(?:à\s+partir\s+de\s+)?)",
+    )
+)
 _PRICE_SCALES = (
     (re.compile(r"\s*(?:M\s*€|millions?\b)", re.I), Decimal("1000000")),
     (re.compile(r"\s*(?:k\s*€|k\s*euros?\b)", re.I), Decimal("1000")),
@@ -277,16 +289,16 @@ def normalize_visit_text(value: object | None) -> str | None:
 
 
 def normalize_department(value: object | None) -> str | None:
-    """Return a two/three digit French department code from a loose field."""
+    """Return a French department code (« 33 », « 2A », « 974 ») from a loose field."""
     text = clean_text(value)
     if not text:
         return None
-    for token in re.findall(r"\b\d{2,5}\b", text):
+    for token in re.findall(r"\b(?:\d{2,5}|2[AB])\b", text.upper()):
         if len(token) == 5:
             return extract_department(token)
         if len(token) == 3 and token.startswith(("97", "98")):
             return token
-        if len(token) == 2:
+        if token in FRANCE_DEPARTMENTS:
             return token
     return None
 
@@ -350,55 +362,36 @@ def resolve_starting_price(raw_sale: dict[str, object]) -> tuple[Decimal | None,
             ),
         )
     )
-    text_price = None
-    lot_scoped = False
-    for pattern in (
-        rf"(?P<label>mise\s+[àa]\s+prix(?:\s+initiale)?)\s*:?\s*(?P<price>{_PRICE_TOKEN})\s*(?:€|euros?)?",
-        rf"(?P<label>prix\s+de\s+vente)\s*:\s*(?P<price>{_PRICE_TOKEN})\s*(?:€|euros?)?",
-        rf"(?P<label>prix\s+plancher)\s*:?\s*(?P<price>{_PRICE_TOKEN})\s*(?:€|euros?)?",
-        r"(?P<label>premi[èe]re\s+offre\s+(?:possible\s+)?(?:à\s+partir\s+de\s+)?)"
-        rf"(?P<price>{_PRICE_TOKEN})\s*(?:€|euros?)?",
-    ):
-        match = re.search(pattern, text, re.I)
-        if match:
-            if _is_dvf_comparable_price_context(text, match.start(), match.end(), match.group("label")):
-                continue
-            text_price = parse_price(match.group("price"))
-            lot_scoped = _is_lot_scoped_price(text, match.start(), match.end())
-            break
-    if explicit is None or text_price is None:
-        return explicit or text_price, False
-    # The text may correct a mistyped explicit value only when both describe the
-    # same lot. A price attached to “lot 2” (or any price of a multi-lot sale)
-    # says nothing about the explicit value, which is then kept and flagged.
+    text_price, lot_scoped, lowered = _starting_price_in_text(text)
+    if explicit is None:
+        return text_price, lowered or has_rival_prices(text, _stated_prices(text, _STARTING_PRICE_PATTERNS[:1]))
+    if text_price is None or lowered:
+        return explicit, False
+    # The text corrects two mistakes of the explicit value only, an extra zero and cents read as euros, and only when
+    # both describe the same lot. Any other difference keeps the explicit value and is flagged.
     same_lot = not lot_scoped and "multi_lot_sale" not in (raw_sale.get("quality_flags") or [])
-    if same_lot:
-        if explicit == text_price * Decimal("10"):
-            return text_price, False
-        if explicit > Decimal("1000000") and text_price < explicit:
-            return text_price, False
+    if same_lot and explicit in (text_price * Decimal("10"), text_price * Decimal("100")):
+        return text_price, False
     return explicit or text_price, bool(explicit) and explicit != text_price
 
 
-def _is_lot_scoped_price(text: str, start: int, end: int) -> bool:
-    context = text[max(0, start - 60) : min(len(text), end + 40)]
-    return bool(re.search(r"\blots?\s*(?:n[°o.]?\s*)?\d+", context, re.I))
+def _starting_price_in_text(text: str) -> tuple[Decimal | None, bool, bool]:
+    """The first starting price the text states, whether it is attached to one lot, and whether it is only the price
+    after a sale without bids: such a price is kept, and flagged, when the text states no other."""
+    lowered: tuple[Decimal, bool, bool] | None = None
+    for price, start, end in _stated_prices(text, _STARTING_PRICE_PATTERNS):
+        lot_scoped = is_lot_scoped_price(text, start, end)
+        if not is_lowered_price(text, start, end):
+            return price, lot_scoped, False
+        lowered = lowered or (price, lot_scoped, True)
+    return lowered or (None, False, False)
 
 
-def _is_dvf_comparable_price_context(text: str, start: int, end: int, label: str) -> bool:
-    if strip_accents(label).lower() != "prix de vente":
-        return False
-    before = text[max(0, start - 220) : start]
-    after = text[end : min(len(text), end + 80)]
-    context = strip_accents(f"{before} {after}").lower()
-    if re.search(r"\bdonnees?\s+des\s+valeurs\s+foncieres\b", context):
-        return True
-    dvf_headers = (
-        r"\btype\s+de\s+bien\b",
-        r"\bdate\s+de\s+vente\b",
-        r"\bnb\s+de\s+pieces\b",
-    )
-    return sum(bool(re.search(pattern, context)) for pattern in dvf_headers) >= 2
+def _stated_prices(text: str, patterns: Iterable[re.Pattern[str]]) -> Iterator[tuple[Decimal, int, int]]:
+    for match in (match for pattern in patterns for match in pattern.finditer(text)):
+        price = parse_price(match.group("price"))
+        if price is not None and not is_dvf_comparable_price(text, *match.span(), match.group("label")):
+            yield price, *match.span()
 
 
 _ADJUDICATION_MIN_EUR = Decimal("1000")
@@ -516,14 +509,27 @@ def parse_confidence(value: object | None) -> Decimal | None:
 
 
 def source_sale_timezone(raw_sale: dict[str, object]) -> str:
-    # Use an explicit source timezone when provided; never infer it from the property's address.
-    return clean_text(_field_or_source_block(raw_sale, "sale_timezone", "sale_timezone", "audience_timezone")) or "Europe/Paris"
+    """The timezone the source declares, otherwise that of the place of the sale (src.hearing_timezone)."""
+    declared = clean_text(_field_or_source_block(raw_sale, "sale_timezone", "sale_timezone", "audience_timezone"))
+    if declared:
+        return declared
+    postal_code = extract_postal_code(
+        _field_or_source_block(raw_sale, "postal_code", "code_postal"), _field_or_source_block(raw_sale, "address", "adresse")
+    )
+    department = normalize_department(_field_or_source_block(raw_sale, "department", "departement"))
+    return hearing_timezone(_published_tribunal(raw_sale), extract_department(postal_code) or department)
+
+
+def _published_tribunal(raw_sale: dict[str, object]) -> str | None:
+    return clean_text(_field_or_source_block(
+        raw_sale, "tribunal", "tribunal", "detail_au_tribunal_judiciaire_de", "au_tribunal_judiciaire_de"
+    ))
 
 
 def parse_french_datetime(
-    value: object | None, *, local_timezone: str = "Europe/Paris", end_of_day: bool = False
+    value: object | None, *, local_timezone: str = PARIS_TIMEZONE, end_of_day: bool = False
 ) -> datetime | None:
-    """Parse metropolitan French civil times; keep explicit offsets and date-only storage.
+    """Parse French civil times of ``local_timezone``; keep explicit offsets and date-only storage.
 
     ``end_of_day`` reads the end of a sale window: a day published without a time ends at the following local
     midnight instead of taking the date-only storage. A published time, « 00:00 » included, reads the same.
@@ -921,7 +927,11 @@ def normalize_sale(raw_sale: dict[str, object]) -> AuctionSale:
         "date_de_l_audience",
         "seance_date",
     )
-    sale_date = parse_french_datetime(raw_sale_date, local_timezone=source_sale_timezone(raw_sale))
+    timezone = source_sale_timezone(raw_sale)
+    if timezone != PARIS_TIMEZONE:
+        # The PDF passes read their dates in the same timezone, without the place that gave it.
+        raw_sale["sale_timezone"] = timezone
+    sale_date = parse_french_datetime(raw_sale_date, local_timezone=timezone)
     sale_date_only = False
     if sale_date is not None:
         precision = clean_text(raw_sale.get("date_precision")) or clean_text(raw_sale.get("sale_date_precision"))
@@ -1183,15 +1193,7 @@ def normalize_sale(raw_sale: dict[str, object]) -> AuctionSale:
         source_urls=normalize_source_urls(raw_sale.get("source_urls"), source_url),
         dedupe_confidence=clean_text(raw_sale.get("dedupe_confidence")),
         external_id=clean_text(raw_sale.get("external_id")),
-        tribunal=clean_text(
-            _field_or_source_block(
-                raw_sale,
-                "tribunal",
-                "tribunal",
-                "detail_au_tribunal_judiciaire_de",
-                "au_tribunal_judiciaire_de",
-            )
-        ),
+        tribunal=_published_tribunal(raw_sale),
         tribunal_code=clean_text(raw_sale.get("tribunal_code")),
         department=department,
         city=city,

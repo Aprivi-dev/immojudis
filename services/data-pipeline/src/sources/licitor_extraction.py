@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from src.cadastre_references import designation, parse_cadastral_references
 from src.department_names import (
@@ -31,7 +32,7 @@ from src.department_names import (
     departments_named_in_text,
 )
 from src.french_dates import MONTH_NUMBERS, PARIS
-from src.normalize import clean_text, extract_department
+from src.normalize import clean_text, extract_department, source_sale_timezone
 from src.occupancy_statements import read_occupancy_statements, resolve_occupancy
 from src.pdf_document_types import classify_document_type
 from src.text_folding import ascii_lower_single_spaced
@@ -69,7 +70,7 @@ GROUPS = {
 
 _PUBLISHED_RE = re.compile(r"^Annonce\s+publi[ée]e\s+le$", re.I)
 _REFERENCE_RE = re.compile(r"^\d{5,7}$")
-_SALE_DATE_RE = re.compile(
+HEARING_RE = re.compile(
     r"\b(?P<day>\d{1,2})\s*(?:er)?\s+(?P<month>[a-zéûô]+)\s+(?P<year>20\d{2})\s+à\s+(?P<hour>\d{1,2})\s*h\s*(?P<minute>\d{2})?",
     re.I,
 )
@@ -155,7 +156,7 @@ def _paragraphs(lines: list[str]) -> list[str]:
     return [paragraph for paragraph in paragraphs if paragraph]
 
 
-def _french_date(text: str | None) -> date | None:
+def french_date(text: str | None) -> date | None:
     match = re.search(r"\b(\d{1,2})\s*(?:er)?\s+([a-zéûô]+)\s+(20\d{2})\b", _join([text or ""]), re.I)
     if not match:
         return None
@@ -168,8 +169,14 @@ def _french_date(text: str | None) -> date | None:
         return None
 
 
-def _sale_datetime(text: str | None) -> datetime | None:
-    match = _SALE_DATE_RE.search(_join([text or ""]))
+def _hearing_at(text: str | None, zone: ZoneInfo) -> str | None:
+    """L'audience d'une ligne en ISO, au jour seul si l'heure manque."""
+    moment = _sale_datetime(text, zone) or french_date(text)
+    return moment.isoformat() if moment else None
+
+
+def _sale_datetime(text: str | None, zone: ZoneInfo = PARIS) -> datetime | None:
+    match = HEARING_RE.search(_join([text or ""]))
     if not match:
         return None
     month = MONTH_NUMBERS.get(_fold(match.group("month")))
@@ -178,7 +185,7 @@ def _sale_datetime(text: str | None) -> datetime | None:
     try:
         return datetime(
             int(match.group("year")), month, int(match.group("day")),
-            int(match.group("hour")), int(match.group("minute") or 0), tzinfo=PARIS,
+            int(match.group("hour")), int(match.group("minute") or 0), tzinfo=zone,
         )
     except ValueError:
         return None
@@ -265,7 +272,6 @@ class LicitorPage:
     reference: str | None = None
     court: str | None = None
     sale_type: str | None = None
-    sale_at: datetime | None = None
     sale_date_text: str | None = None
     lots: list[LicitorLot] = field(default_factory=list)
     lawyers: list[LicitorLawyer] = field(default_factory=list)
@@ -360,7 +366,7 @@ def _header(lines: list[str], page: LicitorPage) -> int | None:
     while cursor < len(lines) and cursor < start + 6 and not _REFERENCE_RE.match(lines[cursor]):
         published_parts.append(lines[cursor])
         cursor += 1
-    page.published_on = _french_date(" ".join(published_parts))
+    page.published_on = french_date(" ".join(published_parts))
     if cursor >= len(lines) or not _REFERENCE_RE.match(lines[cursor]):
         return None
     page.reference = lines[cursor]
@@ -369,9 +375,8 @@ def _header(lines: list[str], page: LicitorPage) -> int | None:
     while cursor < len(lines) and len(header) < 6:
         line = lines[cursor]
         cursor += 1
-        if _SALE_DATE_RE.search(line):
+        if HEARING_RE.search(line):
             page.sale_date_text = line
-            page.sale_at = _sale_datetime(line)
             break
         header.append(line)
     else:
@@ -839,8 +844,11 @@ def extract_licitor_fields(page_text: str | None, raw_sale: dict[str, Any] | Non
         procedure_view["visits"] = visits
     if prices:
         procedure_view["prices"] = prices
-    if page.sale_at:
-        procedure_view["deadline"] = {"at": page.sale_at.isoformat(), "kind": "adjudication"}
+    # La date retenue pour la vente (celle d'un report), à défaut celle de l'en-tête.
+    zone = ZoneInfo(source_sale_timezone(raw_sale))
+    sale_at = _hearing_at(raw_sale.get("sale_date"), zone) or _hearing_at(page.sale_date_text, zone)
+    if sale_at:
+        procedure_view["deadline"] = {"at": sale_at, "kind": "adjudication"}
 
     display = {
         "schema_version": DISPLAY_SCHEMA_VERSION,
@@ -921,7 +929,7 @@ def extract_licitor_fields(page_text: str | None, raw_sale: dict[str, Any] | Non
                 "court": page.court_name,
                 "court_line": page.court,
                 "venue": page.venue,
-                "sale_at": page.sale_at.isoformat() if page.sale_at else None,
+                "sale_at": sale_at,
                 "greffe_reference": page.greffe_reference,
                 "ccv_notice": page.ccv_notice,
                 "visits": visits or None,

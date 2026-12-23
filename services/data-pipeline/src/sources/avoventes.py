@@ -8,7 +8,7 @@ from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup, Tag
 
 from src.catalogue_proof import CatalogueEvidence, canonical
-from src.config import FRANCE_DEPARTMENTS, TARGET_DEPARTMENTS, load_settings
+from src.config import TARGET_DEPARTMENTS, load_settings
 from src.french_dates import MONTH_PATTERN
 from src.listing_location import classify_address
 from src.normalize import clean_text, extract_department, parse_surface
@@ -21,9 +21,11 @@ from src.sources.avoventes_extraction import (
     extract_avoventes_text_fields,
 )
 from src.sources.common import (
+    DetailReadError,
     PoliteHttpClient,
     ScrapeResult,
     SourceParseLimitExceeded,
+    in_collected_zone,
     is_allowed_origin_url,
     parse_html,
 )
@@ -85,7 +87,7 @@ def scrape_avoventes_aquitaine_result(known: dict[str, str] | None = None) -> Sc
     # detail page do not give is kept (the department is inferred later, from its city or its geocoding) instead
     # of being "discovered but not emitted", which left the catalogue inventory incomplete and failed every run of
     # the source while that single listing stayed online.
-    keeps_unlocated = set(FRANCE_DEPARTMENTS) <= set(TARGET_DEPARTMENTS)
+    keeps_unlocated = in_collected_zone(None, TARGET_DEPARTMENTS)
     # Avoventes ignore le paramètre ?departement= et sert la liste nationale
     # complète sur une seule page : on la récupère une fois et on filtre les
     # départements en local (au lieu de re-télécharger la même page par dépt).
@@ -304,7 +306,7 @@ def _enrich_sale_from_detail(client: AvoventesClient, sale: dict[str, Any], erro
         details = parse_avoventes_detail_html(html, source_url)
     except Exception as exc:
         LOGGER.warning("Avoventes detail fetch failed for %s: %s", source_url, exc)
-        errors.append(f"detail {source_url}: {exc}")
+        errors.append(DetailReadError(f"detail {source_url}: {exc}"))
         sale["_detail_fetch_failed"] = True
         sale["source_detail_status"] = "failed"
         return

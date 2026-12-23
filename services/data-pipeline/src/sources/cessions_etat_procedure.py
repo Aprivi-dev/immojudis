@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from src.french_dates import MONTH_NUMBERS, MONTH_PATTERN, PARIS
 from src.sources.cessions_etat_labels import fold
@@ -75,21 +76,22 @@ _DAY_RANGE_RE = re.compile(
 class FoundDate:
     start: int
     end: int
-    moment: datetime  # heure civile de Paris (naïve) ; minuit si l'heure manque
+    moment: datetime  # heure civile de ``zone`` (naïve) ; minuit si l'heure manque
     has_time: bool
     year_inferred: bool
+    zone: ZoneInfo
 
     def iso(self) -> str:
         if not self.has_time:
             return self.moment.date().isoformat()
-        return self.moment.replace(tzinfo=PARIS).isoformat()
+        return self.moment.replace(tzinfo=self.zone).isoformat()
 
 
 def _reference_date(reference: date | None) -> date:
     return reference or datetime.now(PARIS).date()
 
 
-def find_dates(text: str, reference: date | None = None) -> list[FoundDate]:
+def find_dates(text: str, reference: date | None = None, zone: ZoneInfo = PARIS) -> list[FoundDate]:
     """Dates citées dans un texte, dans l'ordre ; années manquantes déduites de ``reference``."""
     found: list[FoundDate] = []
     taken: list[tuple[int, int]] = []
@@ -97,7 +99,7 @@ def find_dates(text: str, reference: date | None = None) -> list[FoundDate]:
         for match in pattern.finditer(text):
             if any(start <= match.start() < end for start, end in taken):
                 continue
-            parsed = _match_date(match, reference)
+            parsed = _match_date(match, reference, zone)
             if parsed is None:
                 continue
             found.append(parsed)
@@ -105,7 +107,7 @@ def find_dates(text: str, reference: date | None = None) -> list[FoundDate]:
     return sorted(found, key=lambda item: item.start)
 
 
-def _match_date(match: re.Match[str], reference: date | None) -> FoundDate | None:
+def _match_date(match: re.Match[str], reference: date | None, zone: ZoneInfo) -> FoundDate | None:
     day = int(match.group("day"))
     raw_month = match.group("month")
     month = int(raw_month) if raw_month.isdigit() else MONTH_NUMBERS.get(fold(raw_month))
@@ -132,7 +134,7 @@ def _match_date(match: re.Match[str], reference: date | None) -> FoundDate | Non
         return None
     if not 2000 <= year <= 2100:
         return None
-    return FoundDate(match.start(), match.end(), moment, bool(hour), inferred)
+    return FoundDate(match.start(), match.end(), moment, bool(hour), inferred, zone)
 
 
 def _sentences(lines: list[str]) -> list[str]:
@@ -216,6 +218,7 @@ def analyse_procedure(
     description: str | None,
     *,
     reference: date | None = None,
+    zone: ZoneInfo = PARIS,
 ) -> dict[str, Any]:
     """Profil de procédure lu dans le bloc « Procédure de vente » puis le descriptif."""
     head = procedure_lines[0] if procedure_lines else ""
@@ -243,9 +246,9 @@ def analyse_procedure(
             found = find_dates(sold.group(1), reference)
             if found:
                 result["sold_on"] = found[0].moment.date().isoformat()
-    _collect_dates(result, procedure_lines, reference, scope="procedure")
+    _collect_dates(result, procedure_lines, reference, zone, scope="procedure")
     if description:
-        _collect_dates(result, description.splitlines(), reference, scope="description")
+        _collect_dates(result, description.splitlines(), reference, zone, scope="description")
     prices = extract_prices(procedure_text)
     for key, value in extract_prices(description or "").items():
         prices.setdefault(key, value)
@@ -281,13 +284,15 @@ def _day_range_window(sentence: str, reference: date | None) -> dict[str, Any] |
             **({"year_inferred": True} if closing[0].year_inferred else {})}
 
 
-def _collect_dates(result: dict[str, Any], lines: list[str], reference: date | None, *, scope: str) -> None:
+def _collect_dates(
+    result: dict[str, Any], lines: list[str], reference: date | None, zone: ZoneInfo, *, scope: str
+) -> None:
     for sentence in _sentences(lines):
         window = _day_range_window(sentence, reference)
         if window:
             result.setdefault("windows", []).append({**window, "scope": scope, "quote": sentence[:300]})
             continue
-        dates = find_dates(sentence, reference)
+        dates = find_dates(sentence, reference, zone)
         if not dates:
             continue
         for role, found in _classify(sentence, dates):
@@ -325,13 +330,13 @@ def _keep_adjudication(result: dict[str, Any], found: FoundDate, sentence: str, 
     result["adjudication"] = {"at": found.iso(), "scope": scope, "quote": sentence[:300]}
 
 
-def attach_adjudication_time(result: dict[str, Any], reference: date | None) -> None:
+def attach_adjudication_time(result: dict[str, Any], reference: date | None, zone: ZoneInfo) -> None:
     """« Date d'adjudication : 26/10/2026 » + commentaire « … le 26 octobre 2026 à 14h30 »."""
     adjudication = result.get("adjudication")
     if not isinstance(adjudication, dict) or "T" in str(adjudication.get("at")):
         return
     day = str(adjudication.get("at"))[:10]
-    for found in find_dates(str(result.get("comment") or ""), reference):
+    for found in find_dates(str(result.get("comment") or ""), reference, zone):
         if found.has_time and found.moment.date().isoformat() == day:
             adjudication["at"] = found.iso()
             return

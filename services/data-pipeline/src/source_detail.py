@@ -78,7 +78,7 @@ def fetch_public_detail(source: str, source_url: str, settings: dict, clients: d
         client_kwargs = {
             "base_url": base,
             "user_agent": str(settings["user_agent"]),
-            "delay_seconds": 1,
+            "delay_seconds": float(settings["request_delay_seconds"]),
             "timeout_seconds": 30,
             "tls_context": cessions_tls_context() if source == "cessions_etat" else None,
             "accept": (

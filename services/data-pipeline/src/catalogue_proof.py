@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import parse_qs, urljoin, urlparse
 
-from src.sources.common import parse_html
+from src.sources.common import inventory_errors, parse_html
 
 COUNTERS = {
     'avoventes': r'(?<!\d)(\d{1,3}(?:[ \u00a0\u202f]\d{3})*|\d+)\s+résultats',
@@ -16,6 +17,23 @@ COUNTERS = {
     'licitor': r'(?<!\d)(\d{1,3}(?:[ \u00a0\u202f]\d{3})*|\d+)\s+annonces\b',
     'encheres_immobilieres': r'(?<!\d)(\d{1,3}(?:[ \u00a0\u202f]\d{3})*|\d+)\s+biens en ventes?',
 }
+
+
+# Certifiée par sa dernière page, sans total annoncé, et dont toutes les pages sauf la dernière portent le même nombre de
+# cartes. Pas AGRASC ni Petites Affiches, certifiées de même : leur nombre de cartes par page n'est pas établi.
+FULL_PAGE_SOURCES = frozenset({'cessions_etat'})
+
+
+def _has_short_page(pages: list[dict]) -> bool:
+    """Une page a moins de cartes que la taille de page de la liste : elle a été servie tronquée.
+
+    La taille de page est le nombre de cartes le plus fréquent, le plus grand à égalité. La dernière page ne compte pas.
+    """
+    cards = {page['page_index']: page.get('card_nodes', 0) for page in pages}
+    last = max([*cards, *(index for page in pages for index in page['advertised_last_pages'])])
+    counts = Counter(count for index, count in cards.items() if index < last)
+    page_size = max(counts, key=lambda count: (counts[count], count), default=0)
+    return any(count < page_size for count in counts)
 
 
 def record_id(url: str, text: str) -> str:
@@ -242,6 +260,8 @@ def certify_catalogue(
             reasons.append('public_cards_without_identifiers')
         if missing_pages:
             reasons.append('advertised_pages_not_fetched')
+        if source in FULL_PAGE_SOURCES and not count_proof and _has_short_page(group):
+            reasons.append('list_page_shorter_than_the_others')
         if not count_proof and not page_proof:
             reasons.append('no_matching_total_or_terminal_page_proof')
         unlinked_records = [r for p in group for r in p.get('unlinked_records', [])]
@@ -342,7 +362,7 @@ class CatalogueEvidence:
             self.pages,
             self.parsed,
             {canonical(str(r['source_url'])) for r in rows if r.get('source_url')},
-            errors,
+            inventory_errors(errors),
             budget_exhausted,
             coverage or {},
             self.records,

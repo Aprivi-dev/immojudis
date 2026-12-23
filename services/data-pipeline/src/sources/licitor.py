@@ -20,6 +20,7 @@ from src.normalize import (
 from src.raw_models import validate_raw_sales
 from src.source_checkpoint import CheckpointSales
 from src.sources.common import (
+    DetailReadError,
     PoliteHttpClient,
     ScrapeResult,
     extract_cloudflare_emails,
@@ -32,9 +33,11 @@ from src.sources.common import (
 )
 from src.sources.image_candidates import html_image_candidates
 from src.sources.licitor_extraction import (
+    HEARING_RE,
     apply_licitor_fields,
     dedupe_licitor_images,
     extract_licitor_fields,
+    french_date,
     licitor_department,
 )
 from src.sources.licitor_lots import apply_licitor_lot
@@ -198,7 +201,7 @@ def scrape_licitor_aquitaine_result(max_pages: int | None = None, fetch_details:
             detail_html = client.get(detail_url)
         except Exception as exc:
             LOGGER.error("Licitor detail fetch failed for %s: %s", detail_url, exc)
-            errors.append(f"{detail_url}: {exc}")
+            errors.append(DetailReadError(f"{detail_url}: {exc}"))
             summary["_detail_fetch_failed"] = True
             summary["source_detail_status"] = "failed"
             raw_sales.append(summary)
@@ -451,17 +454,8 @@ def parse_licitor_detail_html(
     # Une phrase lue à la fois : « Les biens sont, semble-t-il, occupés » n'est pas un statut certain (03/11/2026).
     occupancy_status = facts["occupancy_status"]
     documents, virtual_tours = _extract_attachments(soup, source_url)
-    status = "unknown"
-    for line in lines:
-        if re.fullmatch(r"Vente\s+non\s+requise\.?", line, re.I):
-            status = "withdrawn"
-            break
-        if re.fullmatch(r"Vente\s+report[ée]e(?:\s+.*)?", line, re.I):
-            status = "postponed"
-            break
-        if re.fullmatch(r"Vente\s+annul[ée]e\.?", line, re.I):
-            status = "cancelled"
-            break
+    # La dernière mention de la page l'emporte : une annulation écrite après un report, ou l'inverse.
+    status = next(filter(None, map(_interruption, reversed(lines))), "unknown")
 
     sale = {
         "source_name": "licitor",
@@ -890,15 +884,40 @@ def _extract_coordinates(soup: Any) -> tuple[str | None, str | None]:
     return None, None
 
 
+def _interruption(line: str) -> str | None:
+    if re.fullmatch(r"Vente\s+non\s+requise\.?", line, re.I):
+        return "withdrawn"
+    if re.fullmatch(r"Vente\s+annul[ée]e\.?", line, re.I):
+        return "cancelled"
+    return "postponed" if _REPORT_LINE.match(line) else None
+
+
+_REPORT_LINE = re.compile(r"Vente\s+report[ée]e\b", re.I)
+# Dans une ligne de report, les dates qui suivent ces mots ne sont plus celles de l'audience.
+_OTHER_DATE = re.compile(r"\b(?:visites?\b|surench|d[ée]p[ôo]|cahier|annonces?\b)", re.I)
+
+
 def _extract_sale_date(lines: list[str]) -> str | None:
+    """L'audience la plus tardive entre l'en-tête et tous les reports : l'un ou l'autre peut dater d'avant."""
+    header = next(
+        (line for line in lines if HEARING_RE.search(line) and not _is_visit(line) and not _REPORT_LINE.match(line)), None
+    )
+    announced = [header] if header else []
     for line in lines:
-        if re.search(r"\b(?:\d{1,2}|1er)\s+\w+\s+20\d{2}\s+à\s+\d{1,2}h", line, re.I):
-            return line
-    return None
+        if _REPORT_LINE.match(line):
+            # « au 11 février puis au 11 mars 2027 à 14h » : chaque date, avec l'heure qui la suit.
+            hearings = _OTHER_DATE.split(line, maxsplit=1)[0]
+            announced += [part for part in re.split(r"(?=\b(?:au|du)\s)", hearings) if part[:3].lower() == "au " and french_date(part)]
+    # Un même jour se garde avec son heure.
+    return max(announced, key=lambda text: (french_date(text), bool(HEARING_RE.search(text))), default=None)
+
+
+def _is_visit(line: str) -> bool:
+    return line.lower().startswith("visite")
 
 
 def _extract_visit_dates(lines: list[str]) -> list[str]:
-    visits = [line for line in lines if line.lower().startswith("visite")]
+    visits = [line for line in lines if _is_visit(line)]
     return visits
 
 

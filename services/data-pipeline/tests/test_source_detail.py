@@ -5,7 +5,7 @@ import pytest
 from src import source_detail
 from src.config import EncheresPubliquesAccessNotAuthorized
 
-SETTINGS = {'user_agent': 'Immojudis source verification'}
+SETTINGS = {'user_agent': 'Immojudis source verification', 'request_delay_seconds': 1.5}
 
 
 @pytest.mark.parametrize('scenario', ['current', 'reclaimed', 'expired_lease', 'newer_revision', 'deleted', 'write_failure', 'reused_attempt'])
@@ -96,6 +96,23 @@ def test_detail_uses_existing_licitor_parser_after_robots_check(monkeypatch):
     assert endpoint == raw['source_url'] == url
     assert raw['status'] == 'withdrawn'
     assert 'Vente non requise' in body
+
+
+def test_a_reread_page_waits_the_configured_delay(monkeypatch):
+    built = []
+
+    class Client:
+        def __init__(self, **kwargs):
+            built.append(kwargs['delay_seconds'])
+
+        def get(self, url):
+            return 'User-agent: *\nAllow: /' if url.endswith('/robots.txt') else '<h1>Une maison</h1><p>jeudi 10 septembre 2026 à 14h</p>'
+
+    monkeypatch.setattr(source_detail, 'PoliteHttpClient', Client)
+    settings = {**SETTINGS, 'request_delay_seconds': 4.5}
+    source_detail.fetch_public_detail('licitor', 'https://www.licitor.com/annonce/109001.html', settings, {})
+
+    assert built == [4.5]
 
 
 @pytest.mark.parametrize('source', ['licitor','notaires'])

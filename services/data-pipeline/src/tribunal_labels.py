@@ -62,6 +62,12 @@ def _court_words(label: object) -> list[str]:
     return text.split()
 
 
+def named_court(label: object) -> str | None:
+    """Nom du tribunal d'un libellé « TJ … » ou « Tribunal judiciaire de … » ; ``None`` pour une commune seule."""
+    words = _court_words(label)
+    return " ".join(words) if words and len(words) < len(_fold(label).split()) else None
+
+
 def court_name_candidates(label: object) -> list[str]:
     """Noms de tribunal possibles dans ``label``, du plus long au plus court.
 

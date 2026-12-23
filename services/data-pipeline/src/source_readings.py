@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -40,6 +40,7 @@ from src.dedupe import (
     same_lawyer,
     street_class,
 )
+from src.hearing_timezone import read_in_paris
 from src.models import OTHER_HEARING_RESULT_KEY, AuctionSale
 from src.normalize import normalize_sale
 from src.null_text import clean_text
@@ -52,6 +53,7 @@ from src.sale_schedule import (
     apply_result,
     civil_day,
     disagree,
+    has_known_time,
     not_passed,
     settle,
     without_quarantine,
@@ -66,7 +68,7 @@ SourceKey = tuple[str, str]
 READING_KEY = "reading"
 # À augmenter à chaque changement de la forme d'une lecture ou d'une règle de lecture (``normalize_sale`` et ce qu'elle
 # appelle, ``_published_by_page``) : les lectures enregistrées sont alors refaites avec la nouvelle règle.
-READING_VERSION = 1
+READING_VERSION = 2
 # Ce que la chaîne ajoute à la vente brute après la lecture de la page : jamais un fait de la source.
 _ENRICHMENT_PREFIXES = ("llm_", "pdf_", "document_", "superseded_", "investment_", "qualification_")
 _ENRICHMENT_KEYS = frozenset({
@@ -437,6 +439,21 @@ class Exchange:
         # Une autre source que celle qui vient d'être lue a contribué à la vente.
         self.is_shared = bool(self._before.keys() - self._now.keys())
 
+    def without_former_hours(self, conflicts: Iterable[Mapping[str, Any]], zone: object) -> list[Mapping[str, Any]]:
+        """Les désaccords, sauf celui que créait l'heure du lieu de la vente lue comme une heure de Paris.
+
+        Cette heure n'est plus donnée par personne une fois les pages relues ; un horaire encore annoncé reste discuté.
+        """
+        given = {reading.facts.sale_date for reading in (*self.now.values(), *self.others) if reading}
+        kept = []
+        for conflict in conflicts:
+            dates = {assumed_utc_timestamp(conflict.get(name)) for name in ("selected", "alternative")}
+            former = {read_in_paris(date, zone) for date in dates & given if date}
+            obsolete = conflict.get("field") == "sale_date" and self.others_known and dates & former - given
+            if not obsolete:
+                kept.append(conflict)
+        return kept
+
     @cached_property
     def now(self) -> dict[SourceKey, Reading | None]:
         """La nouvelle lecture ; pour une vignette seule, la précédente avec le prix, le statut et la date annoncés."""
@@ -725,6 +742,15 @@ def _chosen_schedule(
     repeated = spoken is not None and all(
         reading is not None and Statement.of(reading.facts) == spoken for reading in exchange.now.values()
     )
+    # L'heure de la vente que plus aucune lecture ne donne (règle de lecture corrigée depuis) ne tient pas.
+    unspoken_time = (
+        own
+        and exchange.others_known
+        and not authority[0]
+        and held.sale_date is not None
+        and has_known_time(held.sale_date)
+        and held.sale_date not in {statement.sale_date for statement in (spoken, *others)}
+    )
     retired = own and not repeated and not supported
     if retired and heard.sale_date is None and exchange.reread and not held.interrupted:
         held = next((statement for statement in others if statement.day), Statement(heard.status, None, heard.payload))
@@ -741,7 +767,7 @@ def _chosen_schedule(
         heard,
         History(
             previous=spoken,
-            repeated=repeated and not orphan,
+            repeated=repeated and not orphan and not unspoken_time,
             reread=exchange.reread,
             announced_elsewhere=elsewhere,
             others_known=exchange.others_known,

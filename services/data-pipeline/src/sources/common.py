@@ -7,7 +7,7 @@ import signal
 import ssl
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -18,7 +18,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from bs4 import BeautifulSoup, Tag
 
-from src.config import source_budget_seconds
+from src.config import FRANCE_DEPARTMENTS, source_budget_seconds
 from src.host_turn import BUSY_RETRY_DELAY_SECONDS, HostTurnWaitExceeded, host_turn
 from src.source_task_deadline import (
     HostTurnBusy,
@@ -355,6 +355,64 @@ class PaginationCoverage:
                 else "empty_page_unverified" if self.empty_unverified else "page_limit_or_count_mismatch"}
 
 
+_ABROAD = "99"
+
+
+def is_known_department(department: object) -> bool:
+    """Le département se lit : un code français, ou celui de l'étranger."""
+    return department in FRANCE_DEPARTMENTS or department == _ABROAD
+
+
+def in_collected_zone(department: object, zone: Collection[str]) -> bool | None:
+    """L'annonce est dans la zone collectée ; ``None`` si son département, illisible, ne permet pas de le dire.
+
+    Quand la zone est toute la France, une annonce sans département lisible en fait partie : la collecte la garde et le
+    trouve plus tard (fiche, commune, géocodage). Sinon elle ne s'écarte pas comme une annonce hors zone : sans motif
+    d'exclusion, elle rend l'inventaire incomplet au lieu de passer pour retirée du site.
+    """
+    if is_known_department(department):
+        return department in zone
+    return True if set(FRANCE_DEPARTMENTS) <= set(zone) else None
+
+
+class ListPageFailures:
+    """Pages de liste en erreur : une seule n'arrête pas la lecture, deux de suite l'arrêtent.
+
+    Un refus d'accès, une erreur 4xx ou un certificat invalide arrête dès la première : insister ne sert à rien.
+    """
+
+    MAX_CONSECUTIVE = 2
+
+    def __init__(self) -> None:
+        self._consecutive = 0
+
+    def page_read(self) -> None:
+        self._consecutive = 0
+
+    def must_stop(self, exc: Exception) -> bool:
+        self._consecutive += 1
+        return self._consecutive >= self.MAX_CONSECUTIVE or not _may_be_transient(exc)
+
+
+def _may_be_transient(exc: Exception) -> bool:
+    if isinstance(exc, (RobotsAccessRefusedError, RobotsUnavailableError)):
+        return False
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code >= 500
+    if any(marker in str(exc).casefold() for marker in ("certificate_verify_failed", "ssl", "tls")):
+        return False
+    return isinstance(exc, (TimeoutError, ConnectionError, httpx.TransportError))
+
+
+class DetailReadError(str):
+    """Échec de lecture d'une seule fiche. La vente reste listée et émise : l'inventaire n'y perd rien."""
+
+
+def inventory_errors(errors: Iterable[str]) -> list[str]:
+    """Les erreurs qui peuvent cacher une annonce : tout sauf la lecture d'une fiche."""
+    return [error for error in errors if not isinstance(error, DetailReadError)]
+
+
 @dataclass
 class ScrapeResult:
     sales: list[dict[str, Any]]
@@ -364,9 +422,11 @@ class ScrapeResult:
     def __post_init__(self) -> None:
         self.coverage.setdefault("listings_emitted", len(self.sales))
         self.coverage.setdefault("errors", len(self.errors))
+        # Le compte traverse le processus de collecte ; le type des erreurs, non.
+        self.coverage.setdefault("detail_errors", len(self.errors) - len(inventory_errors(self.errors)))
         self.coverage.setdefault("coverage_complete", None)
         self.coverage.setdefault("stop_reason", "source_finished")
-        if self.errors:
+        if len(self.errors) > self.coverage["detail_errors"]:
             self.coverage["coverage_complete"] = False
             self.coverage["stop_reason"] = "source_errors"
 
@@ -1180,7 +1240,7 @@ def fetch_detail_html(
         return client.get(source_url)
     except Exception as exc:
         LOGGER.warning("%s detail fetch failed for %s: %s", label, source_url, exc)
-        errors.append(f"detail {source_url}: {exc}")
+        errors.append(DetailReadError(f"detail {source_url}: {exc}"))
         sale["_detail_fetch_failed"] = True
         sale["source_detail_status"] = "failed"
         return None

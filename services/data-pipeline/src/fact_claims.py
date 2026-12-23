@@ -15,6 +15,7 @@ from datetime import datetime
 from uuid import UUID, uuid5
 
 from src.base_reads import SNAPSHOT_RELAYED_FIELDS_KEY, SOURCE_SNAPSHOT_KEY
+from src.hearing_timezone import PARIS_TIMEZONE
 from src.models import AuctionSale
 from src.normalize import clean_text, normalize_occupancy_status, parse_french_datetime, parse_price, parse_surface
 from src.sha256_digest import is_sha256
@@ -164,11 +165,12 @@ def build_fact_claim_candidates(sale: AuctionSale) -> list[dict[str, object]]:
             continue
         if not isinstance(payload, dict):
             payload = {}
+        local_timezone = clean_text(payload.get("sale_timezone")) or PARIS_TIMEZONE
         for field_key, value_key, aliases in _FIELD_SPECS:
             for evidence_kind, locator, confidence, evidence_value, evidence_source_url in _field_provenances(
                 value_key, aliases, payload, source_url=source_url, sale=sale
             ):
-                candidate_value = _normalized_value(value_key, evidence_value)
+                candidate_value = _normalized_value(value_key, evidence_value, local_timezone)
                 if candidate_value is None:
                     continue
                 candidate_source_url = evidence_source_url or source_url
@@ -286,7 +288,7 @@ def _own_snapshot(payload: dict[str, object], source_url: str) -> dict[str, obje
     return {} if owner and owner != source_url else snapshot
 
 
-def _normalized_value(field: str, fallback: object) -> object | None:
+def _normalized_value(field: str, fallback: object, local_timezone: str) -> object | None:
     # Only use a scalar carried by the evidence path itself.  Falling back to
     # the canonical sale value would attach a value extracted from another
     # source or observation to this source URL's quote.
@@ -294,7 +296,11 @@ def _normalized_value(field: str, fallback: object) -> object | None:
     if not _has_value(raw_value):
         return None
     if field == "sale_date":
-        parsed = raw_value if isinstance(raw_value, datetime) else parse_french_datetime(raw_value)
+        parsed = (
+            raw_value
+            if isinstance(raw_value, datetime)
+            else parse_french_datetime(raw_value, local_timezone=local_timezone)
+        )
         return parsed.isoformat() if parsed is not None else None
     if field in _NUMERIC_FIELDS:
         parsed = parse_price(raw_value) if field == "starting_price_eur" else parse_surface(raw_value)

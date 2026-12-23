@@ -1,4 +1,8 @@
+from datetime import UTC, datetime
 from decimal import Decimal
+
+import pytest
+import time_machine
 
 from src.normalize import normalize_sale
 from src.sources import licitor
@@ -541,3 +545,66 @@ def test_unknown_adjudication_result_remains_unknown():
     )
     assert raw['status'] == 'unknown'
     assert normalize_sale(raw).adjudication_price_eur is None
+
+
+@pytest.mark.parametrize("report, expected", [
+    ("Vente reportée au jeudi 15 octobre 2026 à 14h30", "2026-10-15T12:30:00+00:00"),
+    ("Vente reportée au 15 octobre 2026 à 9 h 30", "2026-10-15T07:30:00+00:00"),
+    ("Vente reportée au 15 octobre 2026", "2026-10-15T00:00:00+00:00"),
+    ("Vente reportée du 10 septembre 2026 au 15 octobre 2026 à 14h", "2026-10-15T12:00:00+00:00"),
+    # Sans nouvelle date, celle de l'audience reste connue.
+    ("Vente reportée", "2026-09-10T12:00:00+00:00"),
+    ("Vente reportée à une date ultérieure", "2026-09-10T12:00:00+00:00"),
+])
+@pytest.mark.parametrize("report_first", [True, False])
+def test_the_reported_date_is_read_before_the_former_one(report, expected, report_first):
+    former = "jeudi 10 septembre 2026 à 14h"
+    first, second = (report, former) if report_first else (former, report)
+    raw = parse_licitor_detail_html(
+        f"<h1>Une maison</h1><p>{first}</p><p>{second}</p>", "https://www.licitor.com/annonce/109004.html"
+    )
+
+    with time_machine.travel(datetime(2026, 8, 1, tzinfo=UTC)):
+        sale = normalize_sale(raw)
+    assert sale.sale_date.isoformat() == expected
+    assert sale.status == "postponed"
+
+
+HEADER = "jeudi 14 janvier 2027 à 14h"
+
+
+@pytest.mark.parametrize("lines, day, status", [
+    ((HEADER, "Vente reportée au 11 février 2027 à 14h", "Vente reportée au 11 mars 2027 à 14h"), "2027-03-11", "postponed"),
+    ((HEADER, "Vente reportée au 11 février 2027 puis au 11 mars 2027 à 14h"), "2027-03-11", "postponed"),
+    ((HEADER, "Vente reportée au 11 mars 2027 à 14h au lieu du 11 avril 2027"), "2027-03-11", "postponed"),
+    # Les autres dates de la ligne de report ne sont pas l'audience.
+    ((HEADER, "Vente reportée au 11 février 2027 à 14h, visite reportée au 1er mars 2027 à 10h"), "2027-02-11", "postponed"),
+    ((HEADER, "Vente reportée au 11 février 2027 à 14h, surenchère possible jusqu'au 21 février 2027"), "2027-02-11", "postponed"),
+    ((HEADER, "Vente reportée au 11 février 2027 à 14h, dépôt des offres au 1er mars 2027"), "2027-02-11", "postponed"),
+    ((HEADER, "Vente reportée au 11 février 2027 à 14h, cahier consultable au 1er mars 2027"), "2027-02-11", "postponed"),
+    ((HEADER, "Vente reportée au 11 février 2027 à 14h (annonce publiée au 1er mars 2027)"), "2027-02-11", "postponed"),
+    # L'en-tête a été mis à jour, l'ancien report est resté.
+    (("jeudi 11 mars 2027 à 14h", "Vente reportée au 11 février 2027 à 14h"), "2027-03-11", "postponed"),
+    ((HEADER, "Vente reportée au 10 décembre 2026 à 14h"), "2027-01-14", "postponed"),
+    (("Visite le mardi 4 mai 2027 à 14h", HEADER), "2027-01-14", "upcoming"),
+    ((HEADER, "Vente reportée au 11 février 2027 à 14h", "Vente annulée"), "2027-02-11", "cancelled"),
+    ((HEADER, "Vente annulée", "Vente reportée au 11 février 2027 à 14h"), "2027-02-11", "postponed"),
+])
+def test_the_latest_hearing_and_the_last_mention_prevail(lines, day, status):
+    raw = parse_licitor_detail_html(
+        "<h1>Une maison</h1>" + "".join(f"<p>{line}</p>" for line in lines), "https://www.licitor.com/annonce/109006.html"
+    )
+
+    with time_machine.travel(datetime(2026, 11, 1, tzinfo=UTC)):
+        sale = normalize_sale(raw)
+    assert (sale.sale_date.isoformat(), sale.status) == (f"{day}T13:00:00+00:00", status)
+
+
+@pytest.mark.parametrize("text, hour", [("à 9 h 30", "07:30"), ("à 9h30", "07:30"), ("à 9 h", "07:00"), ("à 14 heures", "12:00")])
+def test_an_hour_written_with_spaces_dates_the_sale(text, hour):
+    raw = parse_licitor_detail_html(
+        f"<h1>Une maison</h1><p>jeudi 10 septembre 2026 {text}</p>", "https://www.licitor.com/annonce/109005.html"
+    )
+
+    with time_machine.travel(datetime(2026, 8, 1, tzinfo=UTC)):
+        assert normalize_sale(raw).sale_date.isoformat() == f"2026-09-10T{hour}:00+00:00"
