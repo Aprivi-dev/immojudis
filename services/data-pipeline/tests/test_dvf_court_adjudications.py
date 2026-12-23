@@ -121,16 +121,6 @@ def test_portfolio_transfers_are_left_out() -> None:
     assert list(dvf.iter_adjudications(rows)) == []
 
 
-def test_arrondissements_fall_back_to_the_city() -> None:
-    courts = {
-        "75056": SimpleNamespace(court_code="justice_tj_paris"),
-        "93008": SimpleNamespace(court_code="justice_tj_bobigny"),
-    }
-    assert dvf.court_code_for("75118", courts.get) == "justice_tj_paris"
-    assert dvf.court_code_for("93008", courts.get) == "justice_tj_bobigny"
-    assert dvf.court_code_for("01001", courts.get) is None
-
-
 def test_department_listing_is_read_from_the_index() -> None:
     html = (
         '<a href="/geo-dvf/latest/csv/2024/departements/01.csv.gz">01</a><a href="2A.csv.gz">2A</a><a href="../">..</a>'

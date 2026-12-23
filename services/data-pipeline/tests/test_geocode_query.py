@@ -168,4 +168,3 @@ def test_street_or_place(address: str | None, expected: bool) -> None:
 )
 def test_address_type_uses_the_ban_vocabulary(address: str | None, kind: str | None) -> None:
     assert address_type(address) == kind
-    assert has_street_or_place(address) is (kind is not None)

@@ -4,9 +4,9 @@
  * par ici, donc un lot publié est essayé avec le calcul qui le servira. Le script est lancé par Node seul :
  * les imports de ce module et des siens restent relatifs, avec leur extension (pas d'alias `@/`).
  */
-import { asRecord } from "./guards.ts";
+import { asRecord, numberValue } from "./guards.ts";
 import { predictLightGbmQuantiles, type LightGbmQuantilePrediction } from "./lightgbm-inference.ts";
-import { hasLocalMarketExport, localMarketFeaturesFromArtifact } from "./local-market-features.ts";
+import { localMarketFeaturesFromArtifact } from "./local-market-features.ts";
 import { VALUATION_MODEL_MIN_COVERAGE_PCT } from "./market-comparable-minimums.ts";
 
 export type ValuationModelInput = {
@@ -44,7 +44,7 @@ export function predictWithValuationModel(
  */
 function coverageMeasuredByGate(trainingMetrics: unknown): boolean {
   const comparison = asRecord(asRecord(trainingMetrics).comparison);
-  const coverage = finiteNumber(comparison.served_interval_coverage_pct);
+  const coverage = numberValue(comparison.served_interval_coverage_pct);
   return coverage !== null && coverage >= VALUATION_MODEL_MIN_COVERAGE_PCT;
 }
 
@@ -62,7 +62,6 @@ function valuationFeatures(
 ): Record<string, number | null> | null {
   const now = input.now ?? new Date();
   const monthAngle = (2 * Math.PI * now.getUTCMonth()) / 12;
-  if (!hasLocalMarketExport(artifact)) return null;
   const local = localMarketFeaturesFromArtifact(artifact, input.latitude, input.longitude);
   if (!local) return null;
   return {
@@ -82,8 +81,4 @@ function valuationFeatures(
     annual_market_trend_pct: input.annualMarketTrendPct,
     radius_m: input.radiusM,
   };
-}
-
-function finiteNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }

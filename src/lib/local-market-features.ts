@@ -47,15 +47,6 @@ type LocalMarketExport = {
   cells: Record<string, Record<string, unknown>>;
 };
 
-/** Vrai si l'artefact porte une section `localMarket` (modèles entraînés depuis la correction). */
-export function hasLocalMarketExport(artifact: unknown): boolean {
-  return (
-    artifact != null &&
-    typeof artifact === "object" &&
-    (artifact as Record<string, unknown>).localMarket != null
-  );
-}
-
 /**
  * Variables locales d'un point, calculées comme à l'entraînement. Renvoie `null` si l'export est
  * absent, d'un format que ce code ne connaît pas ou mal formé : l'appelant n'applique alors pas le
