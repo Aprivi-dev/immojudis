@@ -25,8 +25,8 @@ import { userMessage } from "@/lib/user-messages";
  * Paramètre ajouté à l'adresse de retour de la connexion (motif `ouverture`) : au retour, la
  * demande cliquée avant la création du compte est enregistrée, puis le paramètre est retiré.
  */
-export const OPENING_REQUEST_PARAM = "demande";
-export const OPENING_REQUEST_VALUE = "ouverture";
+const OPENING_REQUEST_PARAM = "demande";
+const OPENING_REQUEST_VALUE = "ouverture";
 /** Page du clic, gardée pendant la création du compte ; seule une valeur de la liste est reprise. */
 const OPENING_SOURCE_PARAM = "origine";
 
