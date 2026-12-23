@@ -20,7 +20,7 @@ import {
 } from "@/lib/search/french-geo-search";
 import { parseSaleType, saleVenueMatchesType } from "@/lib/sale-types";
 import { estimateSaleGrossYieldPct, pricePerM2 } from "@/lib/geo";
-import { activeMinYield } from "@/lib/yield-criteria";
+import { activeMinYield } from "@/lib/min-yield";
 import type { RentLookup } from "@/lib/rent-reference";
 import { getSaleSurface } from "@/lib/surface";
 import type { AuctionSale, UserAlert, UserWatchedZone } from "@/lib/types";

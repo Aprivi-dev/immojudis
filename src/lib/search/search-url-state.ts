@@ -1,4 +1,4 @@
-import { activeMinYield } from "@/lib/yield-criteria";
+import { activeMinYield } from "@/lib/min-yield";
 import { validCalendarDay } from "@/lib/calendar-day";
 import { asFiniteNumber } from "@/lib/types";
 import { parseSaleType, type SaleTypeFilter } from "@/lib/sale-types";

@@ -23,7 +23,7 @@ import { featureIncluded, hasStandingAnalysisAccess } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
 import { getSaleAlertDetails, getSalesForAlertEvaluation } from "@/lib/queries";
-import { activeMinYield } from "@/lib/yield-criteria";
+import { activeMinYield } from "@/lib/min-yield";
 import { systemAuthForUser } from "@/lib/system-auth";
 import { getPrecomputedMarketEstimate } from "@/lib/sale-market-estimates";
 import { cleanSaleTitle } from "@/lib/sale-title";

@@ -1,4 +1,4 @@
-import { activeMinYield } from "@/lib/yield-criteria";
+import { activeMinYield } from "@/lib/min-yield";
 import { validCalendarDay } from "@/lib/calendar-day";
 import { useSearchParams } from "next/navigation";
 import { DPE_CLASSES, type DpeClass } from "@/lib/dpe";

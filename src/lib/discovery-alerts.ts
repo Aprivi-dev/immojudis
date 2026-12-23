@@ -4,7 +4,7 @@ import {
   type SalesSearchParams,
   type SalesSearchUrlRecord,
 } from "@/lib/search/search-url-state";
-import { activeMinYield } from "@/lib/yield-criteria";
+import { activeMinYield } from "@/lib/min-yield";
 import type { UserAlert } from "@/lib/types";
 
 /** Critères publics seulement : ni note, rendement, écart au marché, occupation, DPE, terrain ni texte libre. */

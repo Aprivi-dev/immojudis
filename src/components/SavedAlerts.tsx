@@ -21,7 +21,8 @@ import {
 } from "@/lib/alert-criteria-labels";
 import { formatDate } from "@/lib/format";
 import { PRESUMED_SURFACE_CRITERIA_NOTE } from "@/lib/presumed-surface";
-import { activeMinYield, yieldOccupancyConflict } from "@/lib/yield-criteria";
+import { activeMinYield } from "@/lib/min-yield";
+import { yieldOccupancyConflict } from "@/lib/yield-criteria";
 import type { UserAlert, UserWatchedZone } from "@/lib/types";
 import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";

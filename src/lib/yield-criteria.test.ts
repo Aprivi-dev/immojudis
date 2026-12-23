@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { estimateSaleGrossYieldPct } from "./geo";
 import { OCCUPANCY_OPTIONS } from "./search/search-filters";
-import { activeMinYield, yieldOccupancyConflict } from "./yield-criteria";
+import { activeMinYield } from "./min-yield";
+import { yieldOccupancyConflict } from "./yield-criteria";
 
 it("prévient pour les seules occupations du filtre dont le rendement n'est jamais estimé", () => {
   const sale = { starting_price_eur: 80_000, department: "33", property_type: "apartment" };

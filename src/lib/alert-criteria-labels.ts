@@ -1,4 +1,5 @@
-import { activeMinYield, YIELD_CRITERIA_SCOPE } from "@/lib/yield-criteria";
+import { activeMinYield } from "@/lib/min-yield";
+import { YIELD_CRITERIA_SCOPE } from "@/lib/yield-criteria";
 import { formatDate, formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { currentFilterValue } from "@/lib/legacy-filter-values";
 import { pathWithSearch } from "@/lib/navigation";
