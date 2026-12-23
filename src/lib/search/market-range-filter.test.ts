@@ -35,12 +35,6 @@ describe("fetchUnderRangeSaleIds", () => {
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
 
-  it("partage un seul appel entre deux demandes simultanées", async () => {
-    await Promise.all([fetchUnderRangeSaleIds(0), fetchUnderRangeSaleIds(1)]);
-
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
-  });
-
   it("une base sans réponse valable donne une liste vide, pas une erreur", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: null });
 

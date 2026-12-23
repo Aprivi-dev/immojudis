@@ -224,10 +224,8 @@ export function resourceLastModified(
 }
 
 /** The date of the article changed last (ISO dates compare as text). */
-export function newestResourceDate(
-  articles: ReadonlyArray<Pick<ResourceArticle, "publishedAt" | "updatedAt">> = RESOURCE_ARTICLES,
-): string {
-  return articles.map(resourceLastModified).reduce((a, b) => (a > b ? a : b));
+export function newestResourceDate(): string {
+  return RESOURCE_ARTICLES.map(resourceLastModified).reduce((a, b) => (a > b ? a : b));
 }
 
 export function getResourceArticle(slug: string): ResourceArticle | undefined {
