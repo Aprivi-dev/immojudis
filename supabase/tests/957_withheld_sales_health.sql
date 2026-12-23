@@ -207,8 +207,9 @@ select is(
   'le détail ne porte que la source, la mesure, les nombres et les codes'
 );
 
--- La hausse retombe : la fermeture attend deux heures sous le seuil.
-delete from public.auction_sales where source_name = 'pgtap-957-grande' and status = 'upcoming' and catalogue_quarantined;
+-- La hausse retombe, les ventes revenant au catalogue : la fermeture attend deux heures sous le seuil.
+update public.auction_sales set raw_payload = '{}'::jsonb
+where source_name = 'pgtap-957-grande' and status = 'upcoming' and catalogue_quarantined;
 select public.evaluate_withheld_sales_health(current_timestamp + interval '1 minute');
 select is(pg_temp.alert(), 'open:warning', 'l''alerte reste ouverte juste après la baisse');
 select public.evaluate_withheld_sales_health(current_timestamp + interval '3 hours');
