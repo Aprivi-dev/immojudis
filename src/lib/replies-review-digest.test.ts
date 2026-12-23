@@ -285,13 +285,14 @@ describe("contenu de l'email", () => {
 });
 
 describe("loadRepliesReviewDigest", () => {
-  it("ne sélectionne que l'expéditeur et l'objet, jamais le corps, et nettoie les valeurs", async () => {
+  it("ne rend que l'expéditeur et l'objet, jamais le corps ni l'heure, et nettoie les valeurs", async () => {
     mocks.results = {
       information_agent_replies_waiting_review: {
         data: [
           {
             from_email: "Maître\u0000 Dupont <maitre@cabinet.test>",
             subject: "Voir https://exemple.test/lien\nRe: vente",
+            received_at: "2027-01-02T09:30:00.000Z",
           },
         ],
         count: 4,
@@ -318,7 +319,7 @@ describe("loadRepliesReviewDigest", () => {
     ]);
     const selects = mocks.calls.filter((call) => call.method === "select");
     expect(selects.map((call) => [call.table, call.args[0]])).toEqual([
-      ["information_agent_replies_waiting_review", "from_email,subject"],
+      ["information_agent_replies_waiting_review", "from_email,subject,received_at"],
       ["information_agent_unrouted_messages", "sender,subject"],
     ]);
     const filters = mocks.calls.filter((call) => call.method === "eq" || call.method === "is");
@@ -333,6 +334,24 @@ describe("loadRepliesReviewDigest", () => {
         args: [undefined, { count: "exact" }],
       },
     ]);
+  });
+
+  it("ne trie le résultat de la fonction que sur des colonnes sélectionnées", async () => {
+    mocks.results = {
+      information_agent_replies_waiting_review: { data: [], count: 0, error: null },
+      information_agent_unrouted_messages: { data: [], count: 0, error: null },
+    };
+
+    await loadRepliesReviewDigest();
+
+    // Sinon PostgREST refuse la lecture (42703, colonne inconnue), ce que ce faux client ne reproduit pas.
+    const replyCalls = mocks.calls.filter(
+      (call) => call.table === "information_agent_replies_waiting_review",
+    );
+    const selected = String(replyCalls.find((call) => call.method === "select")?.args[0]);
+    const sorted = replyCalls.filter((call) => call.method === "order").map((call) => call.args[0]);
+    expect(sorted).not.toHaveLength(0);
+    expect(selected.split(",")).toEqual(expect.arrayContaining(sorted));
   });
 
   it("propage une erreur de lecture, pour que la supervision la voie", async () => {

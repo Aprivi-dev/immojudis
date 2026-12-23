@@ -14,6 +14,7 @@ import {
   processInformationAgentInboundWebhook,
   runInformationAgentInboundQueue,
 } from "@/lib/information-agent-inbound";
+import { loadRepliesReviewDigest } from "@/lib/replies-review-digest";
 import type { Database } from "@/integrations/supabase/types";
 
 const enabled = process.env.IMMOJUDIS_LOCAL_INTEGRATION === "true";
@@ -636,6 +637,14 @@ describeLocal("information-agent local integration", () => {
       caseId: mixed.conversation.caseId,
       processingStatus: "review",
     });
+
+    // Le résumé quotidien lit cette réponse à travers l'API réelle, avec sa sélection et son tri.
+    const digest = await loadRepliesReviewDigest();
+    expect(digest.replies.entries).toContainEqual({
+      sender: "Contact de test <contact@example.test>",
+      subject: "Re: Informations sur la vente mixed-attachments",
+    });
+
     for (const attachmentId of Object.values(mixed.attachmentIds)) {
       const { count, error } = await admin
         .from("information_agent_evidence_assets")

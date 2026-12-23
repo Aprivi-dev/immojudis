@@ -105,13 +105,14 @@ function section(rows: DigestRow[] | null, total: number | null): RepliesReviewD
   };
 }
 
-/** Lit les deux listes dans la base (service_role) : seuls l'expéditeur et l'objet sont sélectionnés. */
+/** Lit les deux listes dans la base (service_role) : seuls l'expéditeur et l'objet en ressortent, jamais le corps. */
 export async function loadRepliesReviewDigest(): Promise<RepliesReviewDigestContent> {
   const [replies, unrouted] = await Promise.all([
     supabaseAdmin
       // Seule définition d'une réponse en attente de relecture, partagée avec l'alerte des 48 heures.
       .rpc("information_agent_replies_waiting_review", undefined, { count: "exact" })
-      .select("from_email,subject")
+      // PostgREST ne peut trier le résultat d'une fonction que sur une colonne sélectionnée.
+      .select("from_email,subject,received_at")
       .order("received_at", { ascending: false, nullsFirst: false })
       .limit(REPLIES_REVIEW_DIGEST_MAX_LISTED),
     supabaseAdmin
