@@ -177,8 +177,9 @@ _ABBREVIATIONS = {
 # « Maréchal de France » est un grade, pas une partie du nom de la voie (« Av. Koenig Maréchal de France » est
 # l'avenue du Maréchal Koenig).
 _RANK_SUFFIX_AFTER = frozenset({"marechal"})
+# « 12 D 906 » est le numéro 12 de la départementale 906, pas le numéro « 12 D ».
 _LEADING_NUMBERS = re.compile(
-    r"^\s*(?:n[°o]\s*)?\d+\s*(?:bis|ter|quater|[a-d])?\b(?:\s*(?:,|et|-|/|à|a)\s*\d+\s*(?:bis|ter|quater|[a-d])?\b)*[\s,.-]*",
+    r"^\s*(?:n[°o]\s*)?\d+\s*(?:bis|ter|quater|[a-c]|d(?!\.?\s*\d))?\b(?:\s*(?:,|et|-|/|à|a)\s*\d+\s*(?:bis|ter|quater|[a-d])?\b)*[\s,.-]*",
     re.IGNORECASE,
 )
 _POSTAL_CODE = re.compile(r"\b\d{5}\b")

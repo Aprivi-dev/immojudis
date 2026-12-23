@@ -2,8 +2,9 @@
 
 Une fiche relue (liste ou détail) ne porte pas l'enrichissement de la vente (lecture des pièces, IA, géocodage) ni
 les champs établis par les pièces : ils sont recopiés de la ligne publiée quand la fiche ne les donne pas, sauf si la
-liste des pièces a changé (l'analyse est alors à refaire ; la preuve de géocodage, qui ne vient pas des pièces, reste).
-Partagé par la collecte (``src.main``) et la relecture d'une fiche (``src.source_detail``).
+liste des pièces a changé (l'analyse est alors à refaire ; la preuve de géocodage, qui ne vient pas des pièces,
+reste si l'adresse est la même). Partagé par la collecte (``src.main``) et la relecture d'une fiche
+(``src.source_detail``).
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ from src.known_document_backfill import (
     is_missing_raw_value,
 )
 from src.lot_scope import other_commune
+from src.normalize import read_listing_address
+from src.text_folding import ascii_alnum_words, to_ascii
 
 KNOWN_ENRICHMENT_PAYLOAD_FIELDS = (
     "source_presence",
@@ -183,6 +186,8 @@ def _carried_payload_fields(
     if other_commune(sale.get("city"), known.get("city")):
         # Le géocodage d'une autre commune n'est pas une preuve pour celle-ci (lot Licitor autrefois lu comme le premier).
         dropped.add("geocode")
+    if documents_changed and not _same_address(sale, known):
+        dropped.add("geocode")
     if detail_status == "complete" and base_reads.was_reread(sale):
         dropped.update(KNOWN_SOURCE_REFRESH_METADATA_FIELDS)
     if detail_status in {"complete", "restricted"}:
@@ -190,6 +195,13 @@ def _carried_payload_fields(
     # Des pièces ajoutées ou retirées périment l'analyse ; la preuve de géocodage ne vient pas d'elles.
     fields = ("geocode",) if documents_changed else KNOWN_ENRICHMENT_PAYLOAD_FIELDS
     return tuple(key for key in fields if key not in dropped)
+
+
+def _same_address(sale: dict[str, object], known: dict[str, object]) -> bool:
+    """La fiche relue donne l'adresse de la ligne connue, à la casse, aux accents et à la ponctuation près."""
+    _, address = read_listing_address(sale)
+    read, stored = (ascii_alnum_words(to_ascii(str(value or "")).lower()) for value in (address, known.get("address")))
+    return read == stored
 
 
 def backfill_payload_fields_from_known(

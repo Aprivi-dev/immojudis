@@ -4,13 +4,14 @@ import argparse
 import logging
 import time
 from collections import Counter
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 
-from src.admission import catalogue_write_rejection, closes_expired_offer_deadline, quarantine_reason
+from src.admission import catalogue_write_rejection, closes_expired_offer_deadline
 from src.catalogue_readiness import apply_catalogue_readiness
 from src.config import load_settings, require_encheres_publiques_access
 from src.geocode import geocode_sale, locate_sale_by_cadastre
@@ -124,18 +125,19 @@ def recompute_scoring(
             refused[reason] += 1
     if refused:
         LOGGER.info("Recompute leaves %s sales to the catalogue admission rule: %s", sum(refused.values()), dict(refused))
+    versions = _versions(writable)
     upserted = 0
     for batch in _chunks(writable, max(1, batch_size)):
         upserted += _upsert_batch_with_lock_retry(batch)
     _print_summary(rows, sales, dry_run=False, upserted=upserted, failures=failures)
-    expected = _expected_write_count(writable)
-    if failures or upserted != expected:
+    missing = _unwritten(versions)
+    if failures or missing:
         LOGGER.error(
-            "Incomplete scoring recompute: selected=%s computed=%s writable=%s expected=%s upserted=%s failures=%s",
+            "Incomplete scoring recompute: selected=%s computed=%s writable=%s missing=%s upserted=%s failures=%s",
             len(rows),
             len(sales),
             len(writable),
-            expected,
+            len(missing),
             upserted,
             len(failures),
         )
@@ -279,6 +281,7 @@ def repair_invalid_sale_procedures(
             failures.append(identifier)
             LOGGER.exception("Procedure repair preparation failed for %s: %s", identifier, exc)
 
+    versions = _versions(sale for sale in repairs if _write_refusal(sale) is None)
     repaired = 0
     for sale in repairs:
         try:
@@ -291,7 +294,7 @@ def repair_invalid_sale_procedures(
     print(f"- candidates: {len(repairs)}")
     print(f"- repaired: {repaired}")
     print(f"- failures: {len(failures)}")
-    return 1 if failures or repaired != _expected_write_count(repairs) else 0
+    return 1 if failures or _unwritten(versions) else 0
 
 
 def refresh_unknown_sale_procedures(
@@ -340,6 +343,7 @@ def refresh_unknown_sale_procedures(
             failures.append(identifier)
             LOGGER.exception("Procedure source refresh failed for %s: %s", identifier, exc)
 
+    versions = _versions(sale for sale in refreshed_sales if _write_refusal(sale) is None)
     upserted = 0
     for sale in refreshed_sales:
         try:
@@ -354,7 +358,7 @@ def refresh_unknown_sale_procedures(
     print(f"- refreshed: {upserted}")
     print(f"- unresolved: {unresolved}")
     print(f"- failures: {len(failures)}")
-    return 1 if failures or upserted != _expected_write_count(refreshed_sales) else 0
+    return 1 if failures or _unwritten(versions) else 0
 
 
 def _procedure_refresh_clients() -> dict[str, Any]:
@@ -535,16 +539,18 @@ def _write_refusal(sale: Any) -> str | None:
     return None if closes_expired_offer_deadline(sale) else catalogue_write_rejection(sale)
 
 
-def _expected_write_count(sales: list[Any]) -> int:
-    """Nombre que ``upsert_sales_to_supabase`` doit avoir rendu pour ces ventes ; à lire après l'écriture.
+def _versions(sales: Iterable[Any]) -> list[tuple[Any, datetime | None]]:
+    """Chaque vente à écrire avec sa version (``updated_at``), à noter avant l'envoi pour ``_unwritten``."""
+    return [(sale, sale.updated_at) for sale in sales]
 
-    Une vente que l'admission refuse n'est pas écrite ; une vente en quarantaine est écrite, masquée, sans être comptée.
-    C'est l'écriture qui pose le statut de quarantaine : une vente à masquer dont l'écriture a été écartée garde le
-    sien, reste attendue et fait échouer le recalcul.
+
+def _unwritten(versions: list[tuple[Any, datetime | None]]) -> list[Any]:
+    """Les ventes dont l'écriture n'a pas été validée.
+
+    ``upsert_sales_to_supabase`` n'avance ``updated_at`` qu'une fois la transaction validée, vente masquée comprise. Ni
+    le nombre qu'il rend (une vente masquée n'y compte pas) ni le statut (posé avant la validation) ne le disent.
     """
-    return sum(
-        _write_refusal(sale) is None and not (sale.status == "quarantined" and quarantine_reason(sale)) for sale in sales
-    )
+    return [sale for sale, before in versions if sale.updated_at == before]
 
 
 def _chunks(items: list[Any], size: int):

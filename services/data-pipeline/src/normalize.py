@@ -879,11 +879,7 @@ def normalize_sale(raw_sale: dict[str, object]) -> AuctionSale:
     description = clean_text(_field_or_source_block(raw_sale, "description", "description", "detail_description"))
     if description and re.fullmatch(r"\$[a-z0-9][a-z0-9_]*", description, re.I):
         description = None
-    address = normalize_listing_address(
-        _field_or_source_block(raw_sale, "address", "adresse", "detail_adresse", "address", "localisation")
-    )
-    raw_sale, address = reject_monetary_address(raw_sale, address)
-    address = recover_listing_address(raw_sale, address)
+    raw_sale, address = read_listing_address(raw_sale)
     explicit_postal_code = extract_postal_code(
         _field_or_source_block(raw_sale, "postal_code", "code_postal", "codePostal", "postal_code")
     )
@@ -1467,6 +1463,15 @@ def _suppress_info_encheres_mixed_text_inference(
     return property_type == "mixed" or (
         isinstance(quality_flags, list) and "multi_lot_sale" in quality_flags
     )
+
+
+def read_listing_address(raw_sale: dict[str, object]) -> tuple[dict[str, object], str | None]:
+    """L'adresse de la vente telle que la fiche la donne, et la fiche avec la trace d'une adresse écartée."""
+    address = normalize_listing_address(
+        _field_or_source_block(raw_sale, "address", "adresse", "detail_adresse", "address", "localisation")
+    )
+    raw_sale, address = reject_monetary_address(raw_sale, address)
+    return raw_sale, recover_listing_address(raw_sale, address)
 
 
 def _field_or_source_block(raw_sale: dict[str, object], field: str, *source_block_keys: str) -> object | None:

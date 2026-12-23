@@ -15,6 +15,14 @@ from src.stored_sales import sale_from_storage_row
 from tests.fake_publication import NoRows, direct_publication
 
 
+def _committed(sales, written: list[str]) -> int:
+    """Une écriture validée : la version des ventes avance."""
+    for sale in sales:
+        written.append(sale.source_url)
+        sale.updated_at = datetime.now(UTC)
+    return len(sales)
+
+
 def _fake_postgrest(monkeypatch, sales):
     monkeypatch.setattr(
         stored_sales,
@@ -227,7 +235,7 @@ def test_refresh_unknown_sale_procedures_refetches_only_supported_unknowns(monke
     monkeypatch.setattr(
         recompute_module,
         "upsert_sales_to_supabase",
-        lambda sales, refresh_last_seen: writes.extend(sale.source_url for sale in sales) or len(sales),
+        lambda sales, refresh_last_seen: _committed(sales, writes),
     )
 
     exit_code = recompute_module.refresh_unknown_sale_procedures()
@@ -775,7 +783,7 @@ def test_recompute_is_complete_when_the_admission_rule_refuses_expired_sales(mon
     monkeypatch.setattr(
         recompute_module,
         "_upsert_batch_with_lock_retry",
-        lambda batch: written.extend(sale.source_url for sale in batch) or len(batch),
+        lambda batch: _committed(batch, written),
     )
     monkeypatch.setattr(recompute_module, "_print_summary", lambda *_args, **_kwargs: None)
 
@@ -867,3 +875,61 @@ def test_a_discarded_write_still_fails_the_recompute(stored_catalogue, mode, dis
     stored_catalogue[discarded] = READ_AT + timedelta(hours=1)
 
     assert mode() == 1
+
+
+def test_a_write_discarded_after_a_lock_retry_fails_the_recompute(stored_catalogue, monkeypatch) -> None:
+    # Le premier essai a posé le statut de quarantaine en mémoire avant d'être annulé ; la ligne bouge avant le second.
+    attempts: list[int] = []
+
+    def locked_once(*_args, **_kwargs) -> None:
+        attempts.append(1)
+        if len(attempts) == 1:
+            stored_catalogue[HIDDEN_URL] = READ_AT + timedelta(hours=1)
+            raise LockNotAvailable("lock timeout")
+
+    monkeypatch.setattr(storage, "_upsert_asset_tables", locked_once)
+    with_retry = recompute_module._upsert_batch_with_lock_retry
+    monkeypatch.setattr(
+        recompute_module, "_upsert_batch_with_lock_retry", lambda batch: with_retry(batch, sleep=lambda _delay: None)
+    )
+
+    assert recompute_module.recompute_scoring() == 1
+    assert len(attempts) == 2
+
+
+@pytest.mark.parametrize("mode", _recompute_modes(), ids=lambda mode: mode.__name__)
+def test_a_discarded_write_of_an_already_hidden_sale_fails_the_recompute(stored_catalogue, monkeypatch, mode) -> None:
+    recomputed = recompute_module._recomputed_sale_from_storage_row
+
+    def already_hidden(row, geocode=False):
+        sale = recomputed(row)
+        if sale.source_url == HIDDEN_URL:
+            sale.status = "quarantined"
+        return sale
+
+    monkeypatch.setattr(recompute_module, "_recomputed_sale_from_storage_row", already_hidden)
+    stored_catalogue[HIDDEN_URL] = READ_AT + timedelta(hours=1)
+
+    assert mode() == 1
+
+
+@pytest.mark.parametrize("mode", _recompute_modes(), ids=lambda mode: mode.__name__)
+def test_a_written_sale_that_expires_during_the_pass_is_not_a_failure(stored_catalogue, monkeypatch, mode) -> None:
+    monkeypatch.setattr(
+        recompute_module,
+        "catalogue_write_rejection",
+        lambda sale: None if sale.updated_at == READ_AT else "expired",
+    )
+
+    assert mode() == 0
+
+
+@pytest.mark.parametrize("mode", _recompute_modes(), ids=lambda mode: mode.__name__)
+def test_a_sale_refused_by_the_admission_rule_is_not_a_missing_write(stored_catalogue, monkeypatch, mode) -> None:
+    def refuse(sale, now=None):
+        return "expired" if sale.source_url == VISIBLE_URL else None
+
+    monkeypatch.setattr(recompute_module, "catalogue_write_rejection", refuse)
+    monkeypatch.setattr(storage, "catalogue_write_rejection", refuse)
+
+    assert mode() == 0

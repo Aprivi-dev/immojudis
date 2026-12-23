@@ -183,6 +183,7 @@ def test_an_accepted_geocode_clears_every_position_flag(communes, monkeypatch) -
         ("45 La Canebière 13001 Marseille", {"canebiere"}),
         ("RN 7", {"nationale 7"}),
         ("12 RD906, 71000 Mâcon", {"departementale 906"}),
+        ("12 D rue Foch", {"foch"}),
         ("D 12", None),  # peut être une parcelle
         ("parcelle RD 12", None),
         ("RD 12 section AB", None),
@@ -259,6 +260,9 @@ def test_street_names_survive_abbreviations_and_word_order(wanted: str, found: s
         ("12 RN 7", "Route Nationale 6", False),
         ("12 RN 7", "D 7", False),
         ("8 RD 5", "D 9", False),
+        ("12 RD 906", "12 D 906 84000 X", True),
+        ("12 RD 906", "12 D. 906 84000 X", True),
+        ("12 RD 906", "12 D 907 84000 X", False),
         ("12 RN 7", None, False),
         ("12 rue Nationale", "RN 7", False),
         ("12 rue Nationale", "Rue Nationale", True),

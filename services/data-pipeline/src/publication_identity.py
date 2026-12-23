@@ -32,6 +32,7 @@ from src.dedupe import (
     shared_listing_id,
 )
 from src.freshness import invalidate_analysis, is_new_source_change
+from src.geocode import drop_precision_of_another_point
 from src.information_sufficiency import publication_gate
 from src.models import AuctionSale
 from src.page_identity import is_another_property
@@ -453,6 +454,7 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
                     setattr(result, field, getattr(existing, field))
     elif is_new_source_change(incoming.raw_payload, existing.raw_payload):
         _absorb_secondary_change(result, existing, incoming)
+    drop_precision_of_another_point(result)
     ensure_room_bedroom_consistency(result, existing, incoming)
     reason = quarantine_reason(incoming)
     # La quarantaine multi-lots est recalculée à chaque collecte : pas un conflit d'identité à conserver.

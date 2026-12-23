@@ -12,7 +12,7 @@ import pytest
 
 from src import court_competence, geocode, municipality_location
 from src.court_competence import verified_sale_insee_code
-from src.geocode import GeocodeResult, geocode_sale
+from src.geocode import GeocodeResult, geocode_sale, sale_needs_position
 from src.models import AuctionSale
 from src.recompute_scoring import _recomputed_sale_from_storage_row
 from src.sale_finalization import derive_sale_facts, finalize_sale_for_app
@@ -103,7 +103,7 @@ def test_the_point_of_the_source_does_not_replace_the_verified_address(url, chan
     assert position(catalogue.read({**first, **changes})) == VERIFIED
 
 
-@pytest.mark.parametrize("address", ["14 rue des Tilleuls", "48 avenue des Acacias"], ids=["number", "street"])
+@pytest.mark.parametrize("address", ["14 rue des Tilleuls", "12 bis rue des Tilleuls", "48 avenue des Acacias"])
 def test_the_verified_point_is_not_applied_to_a_corrected_address(address) -> None:
     first = page(ALPHA, **PLACE, **SOURCE_POINT)
     catalogue = verified_catalogue(first)
@@ -116,10 +116,10 @@ def test_the_verified_point_is_not_applied_to_a_corrected_address(address) -> No
 
 
 def test_the_evidence_of_another_commune_is_not_carried_with_new_documents() -> None:
-    first = page(ALPHA, **PLACE)
+    first = page(ALPHA, **{**PLACE, "address": "12 rue des Tilleuls"})
     catalogue = verified_catalogue(first)
     # Commune absente de la table de référence : aucun contrôle suivant ne refuserait la preuve de l'ancienne.
-    moved = {**first, "city": "Bourgfictif", "address": "12 rue des Tilleuls, 74998 Bourgfictif", "documents": [PIECE]}
+    moved = {**first, "city": "Bourgfictif", "documents": [PIECE]}
 
     assert position(catalogue.reading(moved)) == (None, None, None, None, None)
 
@@ -169,3 +169,80 @@ def test_an_old_result_on_an_address_without_a_comparable_street_leaves_the_poin
     sale = catalogue.read(first)
 
     assert (sale.latitude, sale.longitude) == (Decimal("45.905"), Decimal("6.125"))
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("12 rue des Tilleuls, 74998 Villefictive", "48 avenue des Acacias, 74998 Villefictive"),
+        ("rue des Tilleuls, 74998 Villefictive", "12 rue des Tilleuls, 74998 Villefictive"),
+        ("12 rue des Tilleuls, 74998 Villefictive", "74998 Villefictive"),
+    ],
+    ids=["other_street", "number_added", "commune_only"],
+)
+def test_new_documents_with_another_address_do_not_bring_back_the_old_point(before, after) -> None:
+    first = page(ALPHA, **{**PLACE, "address": before})
+    catalogue = verified_catalogue(first)
+
+    sale = catalogue.reading({**first, "address": after, "documents": [PIECE]})
+
+    assert (sale.latitude, sale.longitude) != VERIFIED[1:3]
+    assert sale.raw_payload["geo_precision"] == "municipality"
+    assert sale_needs_position(sale)
+
+
+@pytest.mark.parametrize(
+    "rewritten",
+    [
+        {"address": "12, RUE DES TILLEULS - 74998  VILLEFICTIVE"},
+        # La fiche ne donne l'adresse que dans ses blocs.
+        {"address": None, "source_blocks": {"adresse": PLACE["address"]}},
+    ],
+    ids=["punctuation", "source_block"],
+)
+def test_new_documents_keep_the_verified_address_written_another_way(rewritten) -> None:
+    first = page(ALPHA, **PLACE)
+    catalogue = verified_catalogue(first)
+
+    sale = catalogue.reading({**first, **rewritten, "documents": [PIECE]})
+
+    assert position(sale) == VERIFIED
+
+
+def test_the_verified_address_replaces_a_commune_centre() -> None:
+    catalogue = verified_catalogue(page(ALPHA, **PLACE))
+    catalogue.row.update(id="99900000-1000-4000-8000-000000000001", latitude="45.90", longitude="6.12")
+    catalogue.row["raw_payload"]["geo_precision"] = "municipality"
+
+    assert position(_recomputed_sale_from_storage_row(catalogue.row)) == VERIFIED
+
+
+@pytest.mark.parametrize("main_point", [{}, SOURCE_POINT], ids=["main_without_point", "main_with_point"])
+@pytest.mark.parametrize("address", ["rue des Tilleuls, 74998 Villefictive", "12 r. des Tilleuls 74998 Villefictive"])
+def test_the_point_of_another_source_never_takes_the_precision_of_the_verified_address(address, main_point) -> None:
+    main = page(ALPHA, **PLACE, **main_point)
+    other = page(BETA, **{**PLACE, "address": address}, latitude="45.92", longitude="6.14")
+    catalogue = verified_catalogue(main)
+
+    rounds = [catalogue.read(reading) for reading in (other, main, other, main, {**other, "documents": [PIECE]}, main)]
+
+    placed = [(sale.latitude, sale.longitude, sale.raw_payload.get("geo_precision")) for sale in rounds]
+    assert placed == [(Decimal("45.92"), Decimal("6.14"), None)] * len(rounds)
+
+
+@pytest.mark.parametrize(
+    ("precision", "evidence"),
+    [("parcel", {}), ("address", {"provider": "source_coordinates", "precision": "address"})],
+    ids=["parcel", "promoted_source_point"],
+)
+def test_a_merge_keeps_a_precision_established_by_another_evidence(precision, evidence) -> None:
+    first = page(ALPHA, **PLACE)
+    catalogue = verified_catalogue(first)
+    catalogue.row.update(latitude="45.907", longitude="6.127")
+    catalogue.row["raw_payload"]["geo_precision"] = precision
+    catalogue.row["raw_payload"]["geocode"].update(evidence)
+
+    sale = catalogue.read(page(BETA, **PLACE))
+
+    assert (sale.latitude, sale.longitude) == (Decimal("45.907"), Decimal("6.127"))
+    assert sale.raw_payload["geo_precision"] == precision

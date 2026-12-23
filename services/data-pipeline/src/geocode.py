@@ -135,8 +135,8 @@ def _ban_evidence_prevails_over_point(sale: AuctionSale, evidence: dict) -> bool
     """Le résultat BAN stocké vaut mieux que le point actuel de la vente, qui n'est pas le sien.
 
     Comme pour un géocodage neuf, la BAN prime sur le point brut de la source et sur un centre de commune. Le résultat
-    doit être un numéro ou une rue, trouvé avec l'adresse actuelle de la vente et dans la même voie. Un point qui porte une autre précision
-    (parcelle, adresse, rue) vient d'une autre preuve : il reste.
+    doit être un numéro ou une rue, trouvé avec l'adresse actuelle de la vente et dans la même voie. Un point qui porte
+    une autre précision (parcelle, adresse, rue) vient d'une autre preuve : il reste.
     """
     if coordinates_are_verified(sale):
         return False
@@ -147,6 +147,21 @@ def _ban_evidence_prevails_over_point(sale: AuctionSale, evidence: dict) -> bool
         and evidence.get("query") == _build_query(sale)
         and _stored_street_matches(sale, evidence)
     )
+
+
+def drop_precision_of_another_point(sale: AuctionSale) -> None:
+    """Retire ``geo_precision`` quand elle vient du résultat BAN stocké et que le point de la vente n'est pas le sien.
+
+    La fusion de deux sources peut garder le point de l'une et la preuve BAN de l'autre. Une précision que cette preuve
+    ne donne pas (parcelle) reste, comme celle d'un point de la source promu, qui a sa propre preuve.
+    """
+    evidence = _accepted_ban_evidence(sale)
+    if evidence is None or _stored_point(evidence) is None or sale.latitude is None or sale.longitude is None:
+        return
+    if _is_evidence_point(sale, evidence):
+        return
+    if sale.raw_payload.get("geo_precision") == GEO_PRECISION_BY_TYPE.get(str(evidence.get("type") or "")):
+        sale.raw_payload.pop("geo_precision", None)
 
 
 def _stored_street_matches(sale: AuctionSale, evidence: dict) -> bool:
