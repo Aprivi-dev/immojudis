@@ -11,6 +11,7 @@ from src import merge_guards
 from src.dedupe import SWEEP_STRICT_EXCLUDED_SOURCES, SWEEP_STRICT_MAX_GROUP, merge_duplicate_sales
 from src.normalize import normalize_sale
 from src.storage import supabase_client
+from src.storage.duplicate_sweep import build_plan
 
 
 def _sale(source_name: str, source_url: str, **extra: object):
@@ -612,3 +613,12 @@ def test_reconcile_in_candidates_mode_reports_the_pairs_and_writes_nothing(monke
 
     assert deleted == 0
     assert any("DUPLICATE_CANDIDATE" in record.getMessage() for record in caplog.records)
+
+
+def test_the_kept_sale_takes_the_partial_rights_said_by_the_absorbed_one() -> None:
+    silent, speaking = _pairs()[0]
+    speaking.title = speaking.raw_payload["title"] = "La moitié indivise d'une maison"
+
+    plan = build_plan([silent, speaking], _EmptyRegistry(), max_merges=None)
+
+    assert [sale.raw_payload["property_rights"]["kinds"] for sale in plan.impacted_sales] == [["undivided_share"]]

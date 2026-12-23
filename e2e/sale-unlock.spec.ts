@@ -531,6 +531,21 @@ function fakeJwt(payload: Record<string, unknown>) {
   })}.signature`;
 }
 
+test("compte Analyse sans estimation : le prix au m² se tape au clavier sans que le panneau se ferme", async ({
+  page,
+}) => {
+  await setup(page, { initial: status(0, { analysisAccess: true }), plan: "analyse" });
+  await page.goto(`/sales/${SALE_ID}#calculation`);
+
+  const field = page.getByLabel(/Prix au m² du bien/).locator("visible=true");
+  await expect(field).toBeVisible({ timeout: 15_000 });
+  await field.click();
+  await page.keyboard.type("2000", { delay: 50 });
+  await expect(field).toHaveValue("2000");
+  await expect(field).toBeFocused();
+  await expect(page.getByRole("button", { name: "Masquer les hypothèses" })).toBeVisible();
+});
+
 test("achat à l'unité fermé : déblocage utilisé, aucun bouton ni lien d'achat", async ({
   page,
 }) => {

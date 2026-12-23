@@ -1,7 +1,11 @@
 import { pricePerM2 } from "@/lib/geo";
 import type { MarketEstimate } from "@/lib/market.server";
 import { resolveMarketGap } from "@/lib/market-gap";
-import { marketGapWithheldReason, type PublicMarketGapBand } from "@/lib/market-gap-band";
+import {
+  marketGapWithheldReason,
+  type PARTIAL_RIGHTS_BAND,
+  type PublicMarketGapBand,
+} from "@/lib/market-gap-band";
 import {
   isAggregateFallbackEstimate,
   isReliableMarketEstimate,
@@ -101,9 +105,12 @@ export function buildValuePreview(
  * sale. `teaser`: any other signed-in account, without any value or gap figure: the qualitative band
  * of the public page (`get_public_sale_market_gap_band`, `MARKET_GAP_BAND_LABELS`) and how many
  * comparable sales the stored estimate rests on, within which radius.
+ *
+ * `full` has a `band` for one case only: the listing mentions partial rights, so the sale is not
+ * estimated (`available: false`) and the page says why where the range would be.
  */
 export type ValuePreviewResponse =
-  | ({ access: "full" } & ValuePreview)
+  | ({ access: "full"; band: typeof PARTIAL_RIGHTS_BAND | null } & ValuePreview)
   | {
       access: "teaser";
       band: PublicMarketGapBand | null;

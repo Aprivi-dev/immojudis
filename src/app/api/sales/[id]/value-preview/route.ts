@@ -7,10 +7,14 @@ import {
 } from "@/integrations/supabase/auth-middleware";
 import { apiRoute } from "@/lib/api-route";
 import { readSaleThroughDoor, saleFeatureDoor } from "@/lib/entitlements.server";
-import { isPublicMarketGapBand, type PublicMarketGapBand } from "@/lib/market-gap-band";
+import {
+  isPublicMarketGapBand,
+  PARTIAL_RIGHTS_BAND,
+  type PublicMarketGapBand,
+} from "@/lib/market-gap-band";
 import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
-import { getPrecomputedMarketEstimate } from "@/lib/sale-market-estimates";
+import { getStoredSaleMarketContext } from "@/lib/sale-market-estimates";
 import {
   buildValuePreview,
   valuePreviewComparables,
@@ -40,10 +44,12 @@ export const GET = apiRoute<{ id: string }>(
       starting_price_eur: number | null;
       occupancy_status: string | null;
     }>(auth, saleId, door, "id, starting_price_eur, occupancy_status");
-    const estimate = await getPrecomputedMarketEstimate(saleId);
+    const { estimate, code } = await getStoredSaleMarketContext(saleId);
+    const partialRights = code === "PARTIAL_RIGHTS" ? PARTIAL_RIGHTS_BAND : null;
     if (door) {
       const body: ValuePreviewResponse = {
         access: "full",
+        band: partialRights,
         ...buildValuePreview(estimate, sale.starting_price_eur, sale.occupancy_status),
       };
       // Through an unlock, not kept by the browser either: the right can end (unlock returned, sale
@@ -59,7 +65,8 @@ export const GET = apiRoute<{ id: string }>(
     }
     const body: ValuePreviewResponse = {
       access: "teaser",
-      band: await publicMarketGapBand(auth, saleId),
+      // La base le dit aussi, mais après le recalcul pour un bien occupé ou une estimation insuffisante.
+      band: partialRights ?? (await publicMarketGapBand(auth, saleId)),
       comparables: valuePreviewComparables(estimate),
     };
     // Not kept by the browser: once the account unlocks the sale, the next read must be the full one.

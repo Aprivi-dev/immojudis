@@ -713,6 +713,18 @@ describe("SalePublicPreview", () => {
       ).toBeTruthy();
     });
 
+    it("dit qu'une vente aux droits partiels mentionnés n'a pas de repère, et n'en promet pas", () => {
+      renderPreview({ sale_venue_type: "tribunal", market_gap_band: "partial_rights" });
+      const note = screen.getByTestId("market-gap-band");
+      expect(note.textContent).toContain(
+        "L’annonce mentionne une nue-propriété, un usufruit ou une quote-part : pas de repère marché, car il est calculé pour une pleine propriété",
+      );
+      expect(note.textContent).not.toMatch(/fourchette|volontairement basse/);
+      expect(screen.getByTestId("public-signup").textContent).toContain(
+        "Créez votre compte gratuit pour voir l’adresse, l’occupation et les photos de cette vente.",
+      );
+    });
+
     describe("occupation et écart à l'inscription quand la bande dit l'occupation", () => {
       const signupText = () => screen.getByTestId("public-signup").textContent ?? "";
       const PROMISE =

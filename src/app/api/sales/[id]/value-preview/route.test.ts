@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NotFoundError } from "@/lib/api-errors";
 
+/** `mocks.estimate` rend cette valeur pour une vente dont l'annonce mentionne un droit partiel. */
+const PARTIAL_RIGHTS = "PARTIAL_RIGHTS";
+
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   enforce: vi.fn(),
@@ -21,7 +24,14 @@ vi.mock("@/lib/entitlements.server", async (importOriginal) => ({
 vi.mock("@/lib/sale-publication-guard", () => ({
   assertSalePublicationVisible: mocks.publicationVisible,
 }));
-vi.mock("@/lib/sale-market-estimates", () => ({ getPrecomputedMarketEstimate: mocks.estimate }));
+vi.mock("@/lib/sale-market-estimates", () => ({
+  getStoredSaleMarketContext: async (id: string) => {
+    const value = await mocks.estimate(id);
+    return value === PARTIAL_RIGHTS
+      ? { estimate: null, code: value }
+      : { estimate: value, code: null };
+  },
+}));
 
 import { GET } from "./route";
 
@@ -119,6 +129,36 @@ describe("GET /api/sales/[id]/value-preview", () => {
       discountPct: expect.any(Number),
     });
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each(["plan", "unlock"])(
+    "says why there is no estimate when the listing mentions partial rights (%s)",
+    async (door) => {
+      mocks.saleFeatureDoor.mockResolvedValue(door);
+      mocks.estimate.mockResolvedValue(PARTIAL_RIGHTS);
+      accountSeeing({ v_auction_sales_app: true, v_auction_sales_unlocked: true });
+
+      const body = await (await call()).json();
+
+      expect(body).toMatchObject({
+        access: "full",
+        band: "partial_rights",
+        available: false,
+        lowEur: null,
+        highEur: null,
+        discountPct: null,
+      });
+    },
+  );
+
+  it("gives a free account the partial rights reason, never the band of an older estimate", async () => {
+    mocks.saleFeatureDoor.mockResolvedValue(null);
+    mocks.estimate.mockResolvedValue(PARTIAL_RIGHTS);
+    accountSeeing({ v_auction_sales_discovery: true }, { data: "under", error: null });
+
+    const body = await (await call()).json();
+
+    expect(body).toEqual({ access: "teaser", band: "partial_rights", comparables: null });
   });
 
   it("serves a free account without the unlock only the band and the size of the sample", async () => {

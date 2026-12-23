@@ -18,6 +18,7 @@ import {
   PUBLIC_YIELD_LABEL,
   publicYieldText,
   rentalYieldWithheld,
+  YIELD_WITHHELD_PARTIAL_RIGHTS,
 } from "@/lib/public-rental-yield";
 import { presumedSurfaceNote } from "@/lib/presumed-surface";
 import type { SaleSurface } from "@/lib/surface";
@@ -53,6 +54,7 @@ export function RentalMarketBlock({
   surface,
   reference,
   tension,
+  partialRights = false,
   className = "mx-auto w-full max-w-[1380px] px-4 sm:px-6 lg:px-8",
 }: {
   /**
@@ -66,6 +68,8 @@ export function RentalMarketBlock({
   surface: Pick<SaleSurface, "value" | "kind">;
   reference: RentReference | null;
   tension: HousingTension | null;
+  /** L'annonce mentionne un droit partiel : le motif à la place du rendement. */
+  partialRights?: boolean;
   className?: string;
 }) {
   const anil = isAnilRentReference(reference) ? reference : null;
@@ -119,7 +123,11 @@ export function RentalMarketBlock({
               </p>
             ) : null}
             <p className="text-ink-soft">{rentNature(anil)}</p>
-            {yieldValue ? (
+            {yieldValue && partialRights ? (
+              <p>
+                {PUBLIC_YIELD_LABEL} : {YIELD_WITHHELD_PARTIAL_RIGHTS}.
+              </p>
+            ) : yieldValue ? (
               <p>
                 {PUBLIC_YIELD_LABEL} : <strong>{yieldValue}</strong>
                 {surfaceNote ? (

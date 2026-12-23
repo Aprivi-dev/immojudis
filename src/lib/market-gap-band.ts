@@ -1,4 +1,5 @@
 import { isOccupiedOccupancyStatus, isVacantOccupancyStatus } from "@/lib/occupancy-status";
+import { PARTIAL_RIGHTS_SENTENCE_START } from "@/lib/partial-rights";
 import {
   MARKET_JACKKNIFE_MIN_COMPARABLES,
   MARKET_NON_JACKKNIFE_MIN_COMPARABLES,
@@ -26,6 +27,8 @@ import {
  * - `insufficient_surface`, `insufficient_type`, `insufficient` : une estimation a été tentée mais
  *   n'est pas assez fiable ; la raison est séparée (surface inconnue, type de bien non pris en
  *   charge, pas assez de ventes comparables fiables) ;
+ * - `partial_rights` : l'annonce mentionne une nue-propriété, un usufruit ou une quote-part ; la valeur
+ *   estimée est calculée comme pour une pleine propriété (migration 20270103110000) ;
  * - rien (`null`) : aucune estimation exploitable à dire.
  *
  * La porte de qualité est celle de l'estimation du code, durcie pour l'affichage public (voir
@@ -46,15 +49,20 @@ const MARKET_GAP_INSUFFICIENT_BANDS = [
 const MARKET_GAP_OCCUPANCY_BANDS = ["occupied", "occupancy_unknown"] as const;
 type MarketGapOccupancyBand = (typeof MARKET_GAP_OCCUPANCY_BANDS)[number];
 
-/** Ce que la fiche affiche : une bande, « bien occupé », « occupation inconnue » ou la raison d'une estimation insuffisante. */
+/** L'annonce mentionne un droit partiel : la vente n'est pas estimée. */
+export const PARTIAL_RIGHTS_BAND = "partial_rights";
+
+/** Ce que la fiche affiche : une bande, ou la raison pour laquelle elle n'en donne pas. */
 export type PublicMarketGapBand =
   | MarketGapBand
   | MarketGapOccupancyBand
+  | typeof PARTIAL_RIGHTS_BAND
   | (typeof MARKET_GAP_INSUFFICIENT_BANDS)[number];
 
 const PUBLIC_MARKET_GAP_BANDS: readonly string[] = [
   ...MARKET_GAP_BANDS,
   ...MARKET_GAP_OCCUPANCY_BANDS,
+  PARTIAL_RIGHTS_BAND,
   ...MARKET_GAP_INSUFFICIENT_BANDS,
 ];
 
@@ -219,6 +227,7 @@ export const MARKET_GAP_BAND_LABELS: Record<PublicMarketGapBand, string> = {
   occupied: "Bien occupé : la comparaison avec les ventes de biens libres n'est pas pertinente",
   occupancy_unknown:
     "Occupation du bien non précisée : la comparaison avec les ventes de biens libres ne peut pas être située",
+  partial_rights: `${PARTIAL_RIGHTS_SENTENCE_START} : pas de repère marché, car il est calculé pour une pleine propriété`,
   insufficient_surface:
     "Surface du bien inconnue : pas de comparaison possible avec les ventes du secteur",
   insufficient_type:

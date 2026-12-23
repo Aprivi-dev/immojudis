@@ -26,6 +26,7 @@ export type AuctionSale = {
     | "above"
     | "occupied"
     | "occupancy_unknown"
+    | "partial_rights"
     | "insufficient_surface"
     | "insufficient_type"
     | "insufficient"

@@ -6,6 +6,7 @@ import { MarketEvidence, MarketSnapshot } from "@/components/sale-detail/SaleDet
 import { RentalMarketBlockLazy } from "@/components/sale-detail/RentalMarketBlockLazy";
 import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
 import { ClosedForSaleBlock } from "@/components/sale-detail/UnlockCallToAction";
+import { MARKET_GAP_BAND_LABELS } from "@/lib/market-gap-band";
 import type { HousingTension } from "@/lib/housing-tension";
 import type { MarketEstimate } from "@/lib/market.server";
 import type { SaleAccessMode } from "@/lib/query-keys";
@@ -37,6 +38,7 @@ export function SaleDetailMarketSection({
   marketComputedAt,
   marketLoading,
   marketActionable,
+  partialRights,
   ceilingOpen,
   startingPrice,
   rentReference,
@@ -57,6 +59,8 @@ export function SaleDetailMarketSection({
   marketComputedAt: string | null;
   marketLoading: boolean;
   marketActionable: boolean;
+  /** L'annonce mentionne un droit partiel : la vente n'est pas estimée. */
+  partialRights: boolean;
   ceilingOpen: boolean;
   startingPrice: number | null;
   rentReference: RentReference | null;
@@ -73,12 +77,19 @@ export function SaleDetailMarketSection({
             estimate={detailedMarketEstimate}
             computedAt={marketComputedAt}
             loading={marketLoading}
+            partialRights={partialRights}
           />
           {marketActionable || ceilingOpen ? (
-            <MarketEvidence marketEstimate={detailedMarketEstimate} marketLoading={marketLoading} />
+            <MarketEvidence
+              marketEstimate={detailedMarketEstimate}
+              marketLoading={marketLoading}
+              partialRights={partialRights}
+            />
           ) : (
             <p id="market" className={layoutStyles.fineprint}>
-              Références insuffisantes pour afficher une estimation exploitable sur cette vente.
+              {partialRights
+                ? `${MARKET_GAP_BAND_LABELS.partial_rights}.`
+                : "Références insuffisantes pour afficher une estimation exploitable sur cette vente."}
             </p>
           )}
         </>
@@ -92,6 +103,7 @@ export function SaleDetailMarketSection({
             surface={getSaleSurface(displaySale)}
             reference={rentReference}
             tension={housingTension}
+            partialRights={partialRights}
           />
         ) : null}
       </div>

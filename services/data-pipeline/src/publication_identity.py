@@ -35,6 +35,7 @@ from src.freshness import invalidate_analysis, is_new_source_change
 from src.information_sufficiency import publication_gate
 from src.models import AuctionSale
 from src.page_identity import is_another_property
+from src.property_rights import record_property_rights
 from src.retention_tombstones import drop_retired
 from src.reviewed_aliases import (
     ReviewedAlias,
@@ -470,6 +471,8 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
             if not (c.get('code') == 'closing_time_unverified' and c.get('selected_source') == incoming_url)]
     # Les copies de la valeur retenue (premier niveau de raw_payload, observations embarquées) suivent la valeur écrite.
     base_reads.align_copies(result, submitted, incoming)
+    # D'après la dernière page de chaque source : la mention dure tant que l'une d'elles la donne, puis disparaît.
+    record_property_rights(result)
     return result
 
 

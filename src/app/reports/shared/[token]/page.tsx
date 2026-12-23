@@ -25,6 +25,7 @@ import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/g
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { reportIndicativeNotice, reportWording } from "@/lib/property-report/report-wording";
 import { RentSourceNotice } from "@/components/RentSourceNotice";
+import { unreliableEstimateNotes } from "@/lib/property-report/market-snapshot-reading";
 import { reportRentReference } from "@/lib/property-report/rent-notice";
 import {
   formatReportMarketGap,
@@ -134,6 +135,11 @@ export default async function SharedReportPage({ params }: PageParams) {
   const valuationRiskFlags = normalizeValuationRiskFlags(valuationAudit.riskFlags);
   const valuationLimitations = normalizeStringList(valuationAudit.limitations);
   const opportunity = asRecord(analysis.opportunity);
+  // Vente refusée (droit partiel) : ni prix ni échantillon à attendre, la raison à leur place.
+  const refused =
+    typeof opportunity.marketRefusal === "string"
+      ? unreliableEstimateNotes(opportunity.marketRefusal).gap
+      : null;
   const rentabilityScore = asRecord(opportunity.rentabilityScore);
   // Libellés recalculés depuis le score : un rapport enregistré avant le 08/11/2026 porte encore
   // « Très rentable à confirmer » ou « Très favorable » dans son instantané.
@@ -268,7 +274,7 @@ export default async function SharedReportPage({ params }: PageParams) {
             value={
               valueEstimate.medianPricePerM2
                 ? formatPricePerM2(numberValue(valueEstimate.medianPricePerM2))
-                : "À compléter"
+                : (refused ?? "À compléter")
             }
           />
           {/* Repli sur la médiane DVF agrégée : la médiane, son échelle et ses ventes, sans échantillon de
@@ -278,7 +284,10 @@ export default async function SharedReportPage({ params }: PageParams) {
           ) : (
             <SharedMetric
               label="Échantillon DVF"
-              value={`${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`}
+              value={
+                refused ??
+                `${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`
+              }
             />
           )}
           <SharedMetric

@@ -197,6 +197,7 @@ function source(overrides: Partial<PepiteSourceData> = {}): PepiteSourceData {
   return {
     sale: sale(),
     scoreStatus: null,
+    partialRights: false,
     aiProjections: null,
     aiReviewStatus: "ready",
     regimes: ["tribunal", "notary_auction", "notary_online"],
@@ -525,6 +526,7 @@ describe("buildPepiteInput", () => {
   describe("signaux", () => {
     it.each<[string, Partial<PepiteSourceData>]>([
       ["risques non qualifiés", { scoreStatus: "withheld_unqualified_risks" }],
+      ["droit partiel mentionné", { partialRights: true }],
       [
         "conflit de valorisation (terrain annoncé comme appartement)",
         {

@@ -63,6 +63,8 @@ export function SaleDetailPriceSection({
   priceBlocked,
   detailedMarketEstimate,
   marketError,
+  partialRights,
+  salePast,
   marketRetrying,
   onRetryMarket,
   marketLoading,
@@ -116,6 +118,10 @@ export function SaleDetailPriceSection({
   detailedMarketEstimate: MarketEstimate | null;
   /** Estimation de marché en échec, à relancer ; `null` : rien à signaler. */
   marketError: string | null;
+  /** L'annonce mentionne un droit partiel : rien à relancer, la vente n'est pas estimée. */
+  partialRights: boolean;
+  /** La vente est passée : l'estimation manquante ne sera plus calculée, rien à relancer non plus. */
+  salePast: boolean;
   marketRetrying: boolean;
   onRetryMarket: () => void;
   marketLoading: boolean;
@@ -161,6 +167,7 @@ export function SaleDetailPriceSection({
     ceilingTerm: feeRegime?.labels.ceilingTerm,
     byOffers: feeRegime?.labels.byOffers,
   });
+  const neverEstimated = partialRights || salePast;
   const dpeClass = useMemo(() => buildDpeAnalysis(displaySale).class, [displaySale]);
 
   return (
@@ -173,12 +180,16 @@ export function SaleDetailPriceSection({
       {marketError != null ? (
         <div className={panelStyles.warning} role="status" aria-live="polite">
           <div>
-            <strong>Estimation de marché à compléter</strong>
+            <strong>
+              {neverEstimated ? "Pas d’estimation de marché" : "Estimation de marché à compléter"}
+            </strong>
             <p>{marketError}</p>
           </div>
-          <button type="button" onClick={onRetryMarket} disabled={marketRetrying}>
-            {marketRetrying ? "Calcul en cours…" : "Relancer l’estimation"}
-          </button>
+          {neverEstimated ? null : (
+            <button type="button" onClick={onRetryMarket} disabled={marketRetrying}>
+              {marketRetrying ? "Calcul en cours…" : "Relancer l’estimation"}
+            </button>
+          )}
         </div>
       ) : null}
       {adjudicationLine ? (
@@ -257,6 +268,7 @@ export function SaleDetailPriceSection({
             sale={displaySale}
             marketEstimate={detailedMarketEstimate}
             marketLoading={marketLoading}
+            partialRights={partialRights}
             priceBlocked={priceBlocked}
           />
         ) : access === "discovery" ? (
@@ -275,6 +287,7 @@ export function SaleDetailPriceSection({
             onEditWorks={onEditWorks}
             marketLoading={marketPending}
             valueReason={valueReason}
+            partialRights={partialRights}
             dpeClass={dpeClass}
             surfaceEntryHref={surfaceEntryOpen && userId ? "#mon-dossier" : null}
             saveAction={saveAction}

@@ -127,11 +127,14 @@ export function opportunitySummary({
   grossYieldPct,
   score,
   ceilingAvailable,
+  marketRefusal = null,
 }: {
   apparentDiscountPct: number | null;
   grossYieldPct: number | null;
   score: number | null;
   ceilingAvailable: boolean;
+  /** Pourquoi la vente n'est pas estimée, quand elle ne le sera pas. */
+  marketRefusal?: string | null;
 }): string {
   const parts: string[] = [];
   if (score != null) parts.push(`score ${score}/100`);
@@ -145,7 +148,9 @@ export function opportunitySummary({
   }
   if (grossYieldPct != null)
     parts.push(`rendement brut estimé ${formatReportPercent(grossYieldPct)}`);
-  if (!ceilingAvailable) parts.push("plafond à compléter");
+  if (!ceilingAvailable) {
+    parts.push(marketRefusal ? `plafond non calculé (${marketRefusal})` : "plafond à compléter");
+  }
   return parts.length ? parts.join(" · ") : "Données à compléter avant décision.";
 }
 

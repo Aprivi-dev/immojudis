@@ -280,6 +280,7 @@ export type CeilingCoverageSale = {
 
 const CEILING_FAILURE_LABELS: Record<string, string> = {
   regime_closed: "Type de vente non ouvert au calcul",
+  partial_rights: "Droit partiel mentionné",
   valuation_conflict: "Conflit de valorisation",
   ai_block: "Donnée bloquée par la relecture IA",
   missing_surface: "Surface absente",
@@ -307,6 +308,8 @@ function venueKey(value: string | null): string {
 export function ceilingFailureReason(sale: CeilingCoverageSale): string {
   const codes = new Set(sale.reasonCodes);
   if (codes.has("fail:regime_open")) return "regime_closed";
+  // Avant le conflit de valorisation : un droit partiel l'allume aussi (`buildPepiteInput`).
+  if (sale.estimateErrorCode === "PARTIAL_RIGHTS") return "partial_rights";
   if (codes.has("fail:no_valuation_conflict")) return "valuation_conflict";
   if (codes.has("fail:no_ai_block")) return "ai_block";
   if (codes.has("pass:estimate_actionable")) return "other";

@@ -1,9 +1,12 @@
+import type { MarketContext } from "@/lib/market-server/types";
+
 /** Codes d'échec d'une estimation de marché, stockés dans `auction_sale_market_estimates.last_error_code`. */
 export const MARKET_ESTIMATE_ERROR_CODES = [
   "INVALID_INPUT",
   "MISSING_LOCATION",
   "MISSING_SURFACE",
   "UNSUPPORTED_SEGMENT",
+  "PARTIAL_RIGHTS",
   "NO_COMPARABLES",
   "UPSTREAM_UNAVAILABLE",
   "INTERNAL_ERROR",
@@ -35,4 +38,20 @@ export class MarketEstimateError extends Error {
     this.name = "MarketEstimateError";
     this.code = code;
   }
+}
+
+/** La réponse d'une estimation en échec : jamais de valeur, la raison pour l'utilisateur sauf en cas de panne. */
+export function failedMarketContext(code: MarketEstimateErrorCode, message: string): MarketContext {
+  const transient = isTransientMarketEstimateFailure(code);
+  return {
+    ok: false,
+    error: transient
+      ? "Estimation de marché temporairement indisponible."
+      : `Estimation automatique indisponible : ${message}.`,
+    estimate: null,
+    status: transient ? "failed" : "insufficient_data",
+    code,
+    retryAfterSeconds: code === "UPSTREAM_UNAVAILABLE" ? 3600 : null,
+    computedAt: null,
+  };
 }

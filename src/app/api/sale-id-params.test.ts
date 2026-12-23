@@ -58,7 +58,7 @@ vi.mock("@/lib/privacy-requests", () => ({
 vi.mock("@/lib/admin-route-deadline", async () => ({
   adminRoute: (await import("@/lib/api-route")).apiRoute,
 }));
-vi.mock("@/lib/sale-market-estimates", () => ({ getPrecomputedMarketEstimate: mocks.estimate }));
+vi.mock("@/lib/sale-market-estimates", () => ({ getStoredSaleMarketContext: mocks.estimate }));
 
 import { GET as valuePreviewGet } from "./sales/[id]/value-preview/route";
 import { DELETE as setDelete, PATCH as setPatch } from "./sale-analysis-sets/[id]/route";

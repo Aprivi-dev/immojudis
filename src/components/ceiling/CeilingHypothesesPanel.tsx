@@ -6,6 +6,7 @@ import { consignationAmount, marginPctFor, targetYieldPct } from "@/lib/bid-ceil
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { consignationRuleOf, labelsOf } from "@/lib/fee-regime-definitions";
 import { formatPercent } from "@/lib/format/numbers";
+import { PARTIAL_RIGHTS_PRICE_WARNING } from "@/lib/partial-rights";
 import { LazyRentSourceNotice } from "@/components/LazyRentSourceNotice";
 
 type ChoicesUpdate = (change: (choices: CeilingUserChoices) => CeilingUserChoices) => void;
@@ -25,12 +26,15 @@ export function CeilingHypothesesPanel({
   id,
   hypotheses: h,
   choices,
+  partialRights = false,
   onChoicesChange,
 }: {
   /** Identifiant du panneau, pour `aria-controls` du bouton qui l'ouvre. */
   id?: string;
   hypotheses: CeilingHypotheses;
   choices: CeilingUserChoices;
+  /** L'annonce mentionne un droit partiel : dit sous le prix au m². */
+  partialRights?: boolean;
   onChoicesChange: ChoicesUpdate;
 }) {
   const set = (field: NumberChoice, value: number | null) =>
@@ -68,6 +72,7 @@ export function CeilingHypothesesPanel({
             h.surfaceEnteredByUser
               ? `Appliqué à ${Math.round(surface)} m², surface saisie par vous dans « Mon dossier ».`
               : null,
+            partialRights ? PARTIAL_RIGHTS_PRICE_WARNING : null,
           ]
             .filter(Boolean)
             .join(" ")}

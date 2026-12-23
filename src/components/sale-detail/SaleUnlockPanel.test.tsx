@@ -863,6 +863,38 @@ describe("SaleUnlockPanel", () => {
       expect(screen.queryByTestId("unlock-ceiling-gap")).toBeNull();
     });
 
+    it("asks for nothing to complete when the listing mentions partial rights", () => {
+      const refused = {
+        ...opens,
+        ceilingGap: {
+          reason: "l’annonce mentionne un usufruit",
+          surface: false,
+          refused: true as const,
+        },
+      };
+      const panel = (unlocked: boolean) => (
+        <SaleUnlockPanel
+          saleId={saleId}
+          status={status(unlocked ? { unlocked, used: 1, remaining: 0 } : {})}
+          unlocked={unlocked}
+          opens={refused}
+          onUnlocked={vi.fn()}
+        />
+      );
+      const { unmount } = render(panel(false));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
+      );
+      expect(screen.getByTestId("unlock-ceiling-gap").textContent).toBe(
+        "Plafond non calculé : l’annonce mentionne un usufruit. Après le déblocage, vous pourrez saisir votre prix au m².",
+      );
+      unmount();
+      render(panel(true));
+      expect(screen.getByTestId("unlock-ceiling-gap").textContent).toBe(
+        "Plafond non calculé : l’annonce mentionne un usufruit. Vous pouvez saisir votre prix au m² dans les hypothèses du plafond.",
+      );
+    });
+
     it("does not title an unlocked sale « plafond débloqué » while the ceiling is not computed", () => {
       render(
         <SaleUnlockPanel

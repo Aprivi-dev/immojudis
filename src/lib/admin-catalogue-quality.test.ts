@@ -294,6 +294,7 @@ describe("buildCeilingCoverage (P7)", () => {
     expect(failing({ status: "insufficient_data", code: "MISSING_LOCATION" })).toBe(
       "missing_location",
     );
+    expect(failing({ status: "insufficient_data", code: "PARTIAL_RIGHTS" })).toBe("partial_rights");
     expect(failing({ status: "insufficient_data", code: "UNSUPPORTED_SEGMENT" })).toBe(
       "unsupported_segment",
     );

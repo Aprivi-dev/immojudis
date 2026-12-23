@@ -1,6 +1,8 @@
 import { feeRegimeKeyForSale } from "@/lib/fee-regime-key";
 import { formatPercent, formatPrice } from "@/lib/format/numbers";
 import { estimateSaleGrossYieldRange, type GrossYieldRange } from "@/lib/geo";
+import { PARTIAL_RIGHTS_BAND } from "@/lib/market-gap-band";
+import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import type { RentReference } from "@/lib/rent-reference";
 import { occupancyClass } from "@/lib/occupancy-status";
 import { isAnilRentReference } from "@/lib/rent-source-notice";
@@ -61,11 +63,15 @@ export const PUBLIC_MONTHLY_RENT_LABEL = "Loyer mensuel estimé (charges compris
 export const PUBLIC_YIELD_NOT_SIGNIFICANT_NOTE =
   "Rendement non significatif à la mise à prix : le prix final est souvent bien plus élevé.";
 
+/** À la place du rendement quand l'annonce mentionne un droit partiel : il suppose une pleine propriété. */
+export const YIELD_WITHHELD_PARTIAL_RIGHTS = `non calculé, ${PARTIAL_RIGHTS_MENTION}`;
+
 /**
- * Ce que la section « Marché local » affiche : le rendement brut à la mise à prix (`yield`) ou, quand
- * il dépasse `PUBLIC_YIELD_SIGNIFICANCE_MAX_PCT`, le loyer mensuel estimé du bien (`rent`).
+ * Ce que la section « Marché local » affiche : le rendement brut à la mise à prix (`yield`), le loyer
+ * mensuel estimé du bien (`rent`) quand il dépasse `PUBLIC_YIELD_SIGNIFICANCE_MAX_PCT`, ou pourquoi il
+ * n'est pas donné (`withheld` : droit partiel).
  */
-export type PublicRentalYield = { kind: "yield"; text: string } | { kind: "rent"; text: string };
+export type PublicRentalYield = { kind: "yield" | "rent" | "withheld"; text: string };
 
 /** Le pourcentage le plus haut que `publicYieldText` affiche ; `null` : il n'affiche rien. */
 function highestDisplayedPct(
@@ -125,7 +131,7 @@ export function publicRentalYieldFromRange(
  * Le rendement brut à la mise à prix, ou `null` : bien occupé (`rentalYieldWithheld`), pas de loyer
  * de la carte de l'ANIL, pas de mise à prix, régime de frais inconnu (vente notariale aux conditions
  * illisibles, vente domaniale) ou surface absente. Au-delà de `PUBLIC_YIELD_SIGNIFICANCE_MAX_PCT`, le
- * loyer mensuel estimé à la place.
+ * loyer mensuel estimé à la place ; avec un droit partiel, le motif à la place des deux.
  */
 export function publicRentalYield(
   sale: AuctionSale,
@@ -137,5 +143,8 @@ export function publicRentalYield(
   if (!anil || price == null || price <= 0 || feeRegimeKeyForSale(sale) == null) return null;
   const surface = sale.app_surface_m2 ?? null;
   const range = estimateSaleGrossYieldRange(sale, surface, anil);
-  return range && surface ? publicRentalYieldFromRange(range, anil, surface) : null;
+  const shown = range && surface ? publicRentalYieldFromRange(range, anil, surface) : null;
+  return shown && sale.market_gap_band === PARTIAL_RIGHTS_BAND
+    ? { kind: "withheld", text: YIELD_WITHHELD_PARTIAL_RIGHTS }
+    : shown;
 }

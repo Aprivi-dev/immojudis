@@ -20,6 +20,7 @@ import {
   observedMedianPricePerM2,
   passesPublicEstimateGate,
 } from "@/lib/market-estimate-display";
+import { MARKET_GAP_BAND_LABELS } from "@/lib/market-gap-band";
 import type { AuctionSale } from "@/lib/types";
 
 const OutcomeForecast = dynamic(
@@ -71,10 +72,13 @@ export function MarketSnapshot({
   estimate,
   loading,
   computedAt,
+  partialRights = false,
 }: {
   estimate: MarketEstimate | null;
   loading: boolean;
   computedAt: string | null;
+  /** L'annonce mentionne un droit partiel : la vente n'est pas estimée. */
+  partialRights?: boolean;
 }) {
   const confidence = marketReferenceConfidence(estimate);
   const hasRange =
@@ -123,7 +127,9 @@ export function MarketSnapshot({
                 ? NO_PRICE_RANGE_SENTENCE
                 : loading
                   ? "Calcul en cours…"
-                  : "Références à compléter"}
+                  : partialRights
+                    ? "Non donnée"
+                    : "Références à compléter"}
           </strong>
           <p>
             {estimate?.source ?? "DVF"}
@@ -156,9 +162,12 @@ export function MarketSnapshot({
 export function MarketEvidence({
   marketEstimate,
   marketLoading,
+  partialRights = false,
 }: {
   marketEstimate: MarketEstimate | null;
   marketLoading: boolean;
+  /** L'annonce mentionne un droit partiel : la vente n'est pas estimée. */
+  partialRights?: boolean;
 }) {
   const usesAddressHistory = marketEstimate?.comparableMode === "address_history";
   const comparables = usesAddressHistory
@@ -200,7 +209,9 @@ export function MarketEvidence({
                   ? NO_PRICE_RANGE_SENTENCE
                   : marketLoading
                     ? "Calcul…"
-                    : "À compléter"
+                    : partialRights
+                      ? "Non donnée"
+                      : "À compléter"
           }
         />
         <MarketFact
@@ -211,7 +222,9 @@ export function MarketEvidence({
               ? `Médiane ${formatPrice(marketEstimate.medianUnitPriceEur)} / place`
               : observedMedian
                 ? `Médiane ${formatPricePerM2(observedMedian)}`
-                : "Échantillon à compléter"
+                : partialRights
+                  ? "Non calculée"
+                  : "Échantillon à compléter"
           }
         />
         <MarketFact
@@ -312,7 +325,9 @@ export function MarketEvidence({
         <p className="mt-7 border-y border-brand-navy/12 py-5 text-sm leading-relaxed text-ink-soft">
           {usesAggregateStatistics && marketEstimate
             ? `${aggregateMedianSentence(marketEstimate) ?? ""} Les ventes détaillées apparaîtront dès qu’un échantillon local homogène sera disponible.`.trim()
-            : "Les ventes comparables seront affichées ici dès qu'un échantillon homogène est disponible."}
+            : partialRights
+              ? `${MARKET_GAP_BAND_LABELS.partial_rights}.`
+              : "Les ventes comparables seront affichées ici dès qu'un échantillon homogène est disponible."}
         </p>
       )}
       {marketEstimate ? <MarketPriceDistribution estimate={marketEstimate} /> : null}

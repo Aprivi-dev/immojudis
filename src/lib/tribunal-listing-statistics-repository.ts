@@ -29,6 +29,7 @@ import {
 } from "@/lib/tribunal-outcome-graph-history";
 import { archivedListingSales } from "@/lib/tribunal-listing-statistics/archived";
 import { asRecordOrNull } from "@/lib/guards";
+import { PARTIAL_RIGHTS_KINDS_SELECT } from "@/lib/partial-rights";
 import {
   normalizeLabel,
   normalizeLegalReference,
@@ -79,6 +80,7 @@ const SALE_COLUMNS = [
   "rooms_count",
   "bedrooms_count",
   "updated_at",
+  PARTIAL_RIGHTS_KINDS_SELECT,
   "publication_quarantine:raw_payload->>publication_quarantine",
 ].join(",");
 const SALE_SCAN_COLUMNS = [
@@ -160,6 +162,7 @@ const storedSaleSchema = z
     rooms_count: z.number().int().nullable().optional(),
     bedrooms_count: z.number().int().nullable().optional(),
     updated_at: z.string().nullable().optional(),
+    property_rights_kinds: z.unknown().nullable().optional(),
     publication_quarantine: z.string().nullable().optional(),
   })
   .passthrough();
@@ -607,6 +610,7 @@ function mapStoredSale(row: z.infer<typeof storedSaleSchema>): StoredListingSale
       rooms_count: row.rooms_count ?? null,
       bedrooms_count: row.bedrooms_count ?? null,
       updated_at: row.updated_at ?? new Date(0).toISOString(),
+      property_rights_kinds: row.property_rights_kinds ?? null,
     },
   };
 }

@@ -386,6 +386,28 @@ def test_unchanged_detail_still_brings_its_fuller_gallery(monkeypatch):
     assert again.raw_payload['source_images'] == gallery
 
 
+def test_unchanged_detail_reads_the_partial_rights_again(monkeypatch):
+    """Une mention posée par une ancienne règle disparaît à la relecture, même si la page n'a pas changé."""
+    from copy import deepcopy
+
+    from src import sale_finalization
+    from src.freshness import record_source_checks
+    from src.normalize import normalize_sale
+
+    monkeypatch.setattr(sale_finalization, 'finalize_sale_for_app', lambda sale, **kwargs: None)
+    raw = {'source_name': 'licitor', 'source_url': 'https://www.licitor.com/annonce/1', 'property_type': 'house',
+           'description': "Une maison et la moitié indivise d'une cour", 'starting_price_eur': 10000,
+           'source_detail_status': 'complete'}
+    first = deepcopy(raw)
+    record_source_checks([first], {})
+    existing = normalize_sale(first)
+    existing.raw_payload['property_rights'] = {'kinds': ['undivided_share'], 'evidence': []}
+
+    revised = source_detail.prepare_source_revision(existing, deepcopy(raw))
+
+    assert 'property_rights' not in revised.raw_payload
+
+
 @pytest.mark.parametrize('change,expected', [({'status':'withdrawn'},'withdrawn'), ({'habitable_surface_m2':70},70)])
 def test_structured_source_change_is_not_mistaken_for_unchanged_text(monkeypatch, change, expected):
     from copy import deepcopy

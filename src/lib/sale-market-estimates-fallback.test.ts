@@ -39,13 +39,15 @@ const SALE_ID = "11111111-1111-4111-8111-111111111111";
 /** Requête Supabase factice : chaque méthode se chaîne, l'attente rend `result`. */
 function query(result: unknown, updates: Record<string, unknown>[] = []) {
   const chain: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "in", "insert"]) {
+  for (const method of ["select", "eq", "in", "gt", "order", "insert"]) {
     chain[method] = vi.fn(() => chain);
   }
   chain.update = vi.fn((payload: Record<string, unknown>) => {
     updates.push(payload);
     return chain;
   });
+  // La lecture des refus à lever, avant la réservation : aucun.
+  chain.limit = vi.fn(async () => ({ data: [], error: null }));
   chain.maybeSingle = vi.fn(async () => result);
   chain.then = (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve);
   return chain;

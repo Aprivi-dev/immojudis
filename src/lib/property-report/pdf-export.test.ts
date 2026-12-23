@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { EXAMPLE_SALE_RECORDS } from "@/lib/example-sale";
 import { hashShareToken } from "@/lib/share-token";
+import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import type { AuctionSale } from "@/lib/types";
 import { buildPlanEntitlements } from "./entitlements";
 
@@ -13,6 +14,7 @@ import { buildPlanEntitlements } from "./entitlements";
  */
 
 const mocks = vi.hoisted(() => ({
+  partialRights: false,
   savedRow: null as Record<string, unknown> | null,
   recordPdfExport: vi.fn(),
   rpc: vi.fn(),
@@ -94,7 +96,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
 });
 vi.mock("@/lib/rate-limit", () => ({ enforceDailyOperationLimits: async () => undefined }));
 vi.mock("@/lib/sale-market-estimates", () => ({
-  getPrecomputedMarketEstimate: async () => marketEstimate,
+  getStoredSaleMarketContext: async () =>
+    mocks.partialRights
+      ? { ok: false, error: "refusée", estimate: null, code: "PARTIAL_RIGHTS" }
+      : { ok: true, error: null, estimate: marketEstimate },
 }));
 vi.mock("@/lib/rent-reference.server", () => ({ loadSaleRentReference: async () => null }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
@@ -180,6 +185,7 @@ async function guaranteeWording() {
 beforeEach(() => {
   sale = saleWithGuarantee;
   mocks.savedRow = null;
+  mocks.partialRights = false;
   mocks.recordPdfExport.mockReset().mockResolvedValue(undefined);
   mocks.rpc.mockReset().mockResolvedValue({ data: 1, error: null });
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -273,5 +279,39 @@ describe("export PDF d'un rapport enregistré", () => {
       ]),
     );
     expect(analyses.flatMap(misnamedConsignations)).toEqual([]);
+  });
+});
+
+describe("vente dont l'annonce mentionne un droit partiel", () => {
+  /** Ce qui demanderait encore de calculer ou de compléter l'estimation refusée. */
+  const ASKS =
+    /(?:calculer|renseigner|compléter|construire)[^.\n]*(?:estimation|fourchette|référence|marché|comparables)|(?:estimation|fourchette|référence|médiane|marché|comparables|plafond|P25-P75|Rayon DVF|cible)[^.\n]*à (?:compléter|calculer|construire)|élargir[^.\n]*comparables/i;
+
+  it("le PDF et la page partagée disent le motif, sans demander l'estimation", async () => {
+    mocks.partialRights = true;
+    const { text, page, analyses } = await guaranteeWording();
+    // Le PDF coupe ses lignes : la phrase se cherche sur le texte remis à plat.
+    const flat = text.replace(/\s+/g, " ");
+    for (const line of [
+      "Estimation automatique: non calculée",
+      "Fourchette de valeur: non calculée",
+      "Référence marché retenue: non calculée",
+      "Coût complet cible: non calculé",
+    ]) {
+      expect(flat, line).toContain(`${line} (${PARTIAL_RIGHTS_MENTION})`);
+    }
+    expect(analyses.join("\n")).toContain(`plafond non calculé (${PARTIAL_RIGHTS_MENTION})`);
+    const shown = page.replace(/<[^>]+>/g, "\n");
+    const said = [...text.split("\n"), ...shown.split("\n"), ...analyses];
+    expect(said.filter((line) => ASKS.test(line))).toEqual([]);
+    // Sur la page, l'intitulé et sa valeur sont deux paragraphes : ils se lisent ensemble.
+    const metrics = [...page.matchAll(/<p[^>]*>([^<]+)<\/p><p[^>]*>([^<]+)<\/p>/g)].map(
+      ([, label, value]) => `${label} : ${value}`,
+    );
+    for (const label of ["Prix/m² médian", "Échantillon DVF"]) {
+      expect(metrics).toContain(`${label} : non calculé (${PARTIAL_RIGHTS_MENTION})`);
+    }
+    expect(metrics.filter((line) => ASKS.test(line))).toEqual([]);
+    expect([...said, ...metrics].join("\n")).not.toContain("faute de localisation");
   });
 });

@@ -18,6 +18,7 @@ import { recordValuationEstimate } from "@/lib/valuation-model-registry";
 import { fetchCadastreSurfaceAtPoint } from "@/lib/market-cadastre";
 import type { BuildEstimateInput, MarketContext, MarketEstimate } from "@/lib/market-server/types";
 import {
+  failedMarketContext,
   MarketEstimateError,
   isTransientMarketEstimateFailure,
   type MarketEstimateErrorCode,
@@ -34,6 +35,7 @@ import {
   officialDvfCommuneCode,
   resolveMarketLocation,
 } from "@/lib/market-server/sources";
+import { partialRightsEstimateReason } from "@/lib/partial-rights";
 import { analyzeAtRadius } from "@/lib/market-server/radius-analysis";
 import { shouldWidenRadius } from "@/lib/market-server/radius-widening";
 import { buildParkingEstimate, isParkingProperty } from "@/lib/market-server/parking";
@@ -519,6 +521,12 @@ export async function getMarketEstimate(
 
   try {
     const data = inputSchema.parse(input);
+    if (data.partialRights?.length) {
+      throw new MarketEstimateError(
+        "PARTIAL_RIGHTS",
+        partialRightsEstimateReason(data.partialRights),
+      );
+    }
     const location = await resolveMarketLocation({
       lat: data.lat,
       lng: data.lng,
@@ -578,19 +586,8 @@ export async function getMarketEstimate(
   } catch (err) {
     const message = err instanceof Error ? err.message : "erreur inconnue";
     const code = marketEstimateErrorCode(err);
-    const transient = isTransientMarketEstimateFailure(code);
     logMarketEstimateFailure(code, message, err);
-    return {
-      ok: false,
-      error: transient
-        ? "Estimation de marché temporairement indisponible."
-        : `Estimation automatique indisponible : ${message}.`,
-      estimate: null,
-      status: transient ? "failed" : "insufficient_data",
-      code,
-      retryAfterSeconds: code === "UPSTREAM_UNAVAILABLE" ? 3600 : null,
-      computedAt: null,
-    };
+    return failedMarketContext(code, message);
   }
 }
 

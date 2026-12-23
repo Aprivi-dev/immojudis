@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildCeilingHypotheses, type CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { computeCeilingPlan, type CeilingHypotheses } from "@/lib/bid-ceiling-engine";
@@ -11,6 +12,7 @@ import {
   type FeeRegime,
 } from "@/lib/fee-regime";
 import type { MarketEstimate } from "@/lib/market.server";
+import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import type { AuctionSale } from "@/lib/types";
 import { CeilingPlanner } from "./CeilingPlanner";
 
@@ -42,6 +44,7 @@ function renderPlanner({
   tweak,
   valueReason,
   onEditWorks,
+  partialRights,
 }: {
   saleOverride?: AuctionSale;
   choices?: CeilingUserChoices;
@@ -49,6 +52,7 @@ function renderPlanner({
   tweak?: (hypotheses: CeilingHypotheses) => CeilingHypotheses;
   valueReason?: string;
   onEditWorks?: () => void;
+  partialRights?: boolean;
 } = {}) {
   const built = buildCeilingHypotheses(saleOverride, market, choices);
   const hypotheses = tweak ? tweak(built) : built;
@@ -61,6 +65,7 @@ function renderPlanner({
       onReset={() => undefined}
       valueReason={valueReason}
       onEditWorks={onEditWorks}
+      partialRights={partialRights}
     />,
   );
 }
@@ -72,6 +77,67 @@ describe("CeilingPlanner titre", () => {
   it("dit que le montant est une simulation, avec le profil choisi", () => {
     renderPlanner();
     expect(screen.getByText(/^Enchère plafond \(simulation\) · /)).toBeTruthy();
+  });
+});
+
+describe("CeilingPlanner droit partiel mentionné", () => {
+  it("calcule sur le prix au m² saisi, avec l'avertissement à côté du montant", () => {
+    renderPlanner({ market: null, choices: { manualPricePerM2: 2_000 }, partialRights: true });
+    expect(screen.getByTestId("partial-rights-price").textContent).toBe(
+      "L’annonce mentionne une nue-propriété, un usufruit ou une quote-part : votre prix au m² est appliqué comme pour une pleine propriété.",
+    );
+  });
+
+  it("n'avertit ni sans prix saisi, ni sans droit partiel", () => {
+    renderPlanner({ market: null, partialRights: true });
+    expect(screen.queryByTestId("partial-rights-price")).toBeNull();
+    cleanup();
+    renderPlanner({ market: null, choices: { manualPricePerM2: 2_000 } });
+    expect(screen.queryByTestId("partial-rights-price")).toBeNull();
+  });
+});
+
+describe("CeilingPlanner droit partiel sans prix saisi", () => {
+  it("dit « Non calculé », et que le prix au m² peut être saisi", () => {
+    renderPlanner({ market: null, partialRights: true });
+    expect(screen.getByText(`Non calculé : ${PARTIAL_RIGHTS_MENTION}`)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Saisissez votre prix au m² dans les hypothèses ci-dessous pour calculer un plafond.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/compléter|Complétez/i)).toBeNull();
+  });
+});
+
+describe("CeilingPlanner prix au m² saisi sans estimation", () => {
+  function Planner() {
+    const [choices, setChoices] = useState<CeilingUserChoices>({});
+    const hypotheses = buildCeilingHypotheses(sale, null, choices);
+    return (
+      <CeilingPlanner
+        hypotheses={hypotheses}
+        plan={computeCeilingPlan(hypotheses)}
+        choices={choices}
+        onChoicesChange={setChoices}
+        onReset={() => setChoices({})}
+      />
+    );
+  }
+
+  it("garde les hypothèses ouvertes et le même champ pendant toute la saisie", () => {
+    render(<Planner />);
+    const field = screen.getByLabelText<HTMLInputElement>(/Prix au m² du bien/);
+    field.focus();
+    for (const typed of ["2", "20", "200", "2000"]) {
+      fireEvent.change(field, { target: { value: typed } });
+      expect(screen.getByLabelText(/Prix au m² du bien/)).toBe(field);
+      expect(document.activeElement).toBe(field);
+    }
+    expect(field.value).toBe("2000");
+    // Le plafond est calculé : le bouton permet maintenant de fermer le panneau.
+    fireEvent.click(screen.getByRole("button", { name: "Masquer les hypothèses" }));
+    expect(screen.queryByLabelText(/Prix au m² du bien/)).toBeNull();
   });
 });
 

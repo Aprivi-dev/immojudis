@@ -75,9 +75,12 @@ export function buildNeighborhoodAnalysis({
   nearbyServices,
   streetFacade,
   environmentalContext,
+  marketRefusal = null,
 }: {
   sale: AuctionSale;
   marketEstimate: MarketEstimate | null;
+  /** Pourquoi la vente n'est pas estimée, quand elle ne le sera pas. */
+  marketRefusal?: string | null;
   nearbyServices: NearbyServicesAnalysis;
   streetFacade: StreetFacadeAnalysis;
   environmentalContext?: EnvironmentalContext | null;
@@ -116,13 +119,19 @@ export function buildNeighborhoodAnalysis({
     confidence,
     confidenceLabel: confidenceLabel({ status, confidence }),
     dimensions,
-    marketPositionLabel: marketPositionLabel(marketEstimate),
+    marketPositionLabel: marketPositionLabel(marketEstimate, marketRefusal),
     serviceCoverageLabel: serviceCoverageLabel(nearbyServices),
     locationQualityLabel: locationQualityLabel(streetFacade),
     signals: signals.slice(0, 10),
     summary: summary({ status, dimensions, signals }),
     decisionImpact: decisionImpact(status),
-    nextActions: nextActions({ status, marketEstimate, nearbyServices, streetFacade }),
+    nextActions: nextActions({
+      status,
+      marketEstimate,
+      marketRefusal,
+      nearbyServices,
+      streetFacade,
+    }),
     limitations: limitations(status),
   };
 }
@@ -282,7 +291,11 @@ function confidenceLabel({
   return "Indice faible, à enrichir";
 }
 
-function marketPositionLabel(marketEstimate: MarketEstimate | null): string {
+function marketPositionLabel(
+  marketEstimate: MarketEstimate | null,
+  marketRefusal: string | null,
+): string {
+  if (!marketEstimate && marketRefusal) return `Non calculée : ${marketRefusal}`;
   if (!marketEstimate) return "Marché local à calculer";
   return `${marketEstimate.qualityLabel} · ${marketEstimate.sampleSize} vente(s) · ${marketEstimate.radiusM} m`;
 }
@@ -340,16 +353,18 @@ function decisionImpact(status: NeighborhoodStatus): string {
 function nextActions({
   status,
   marketEstimate,
+  marketRefusal,
   nearbyServices,
   streetFacade,
 }: {
   status: NeighborhoodStatus;
   marketEstimate: MarketEstimate | null;
+  marketRefusal: string | null;
   nearbyServices: NearbyServicesAnalysis;
   streetFacade: StreetFacadeAnalysis;
 }): string[] {
   const actions: string[] = [];
-  if (!marketEstimate || marketEstimate.qualityLabel === "fragile") {
+  if (!marketRefusal && (!marketEstimate || marketEstimate.qualityLabel === "fragile")) {
     actions.push("Renforcer l'échantillon DVF ou élargir prudemment le rayon de comparables.");
   }
   if (!nearbyServices.mentionedCategories.length) {

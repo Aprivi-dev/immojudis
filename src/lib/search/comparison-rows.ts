@@ -80,6 +80,7 @@ const BAND_LABELS: Record<PublicMarketGapBand, string> = {
   above: "Au-dessus de la fourchette des ventes comparables",
   occupied: "Non situé : bien occupé",
   occupancy_unknown: "Non situé : occupation non précisée",
+  partial_rights: "Non situé : nue-propriété, usufruit ou quote-part",
   insufficient_surface: "Non situé : surface inconnue",
   insufficient_type: "Non situé : type de bien non pris en charge",
   insufficient: "Non situé : pas assez de ventes comparables",

@@ -209,8 +209,9 @@ export function SaleUnlockPanel({
                   data-testid="unlock-ceiling-gap"
                   className="mt-2 text-sm font-medium leading-relaxed text-brand-navy"
                 >
-                  {opens.ceilingTerm ? `Votre ${opens.ceilingTerm}` : "Votre plafond"} reste à
-                  compléter : {gap.reason}.
+                  {gap.refused
+                    ? `Plafond non calculé : ${gap.reason}. Vous pouvez saisir votre prix au m² dans les hypothèses du plafond.`
+                    : `${opens.ceilingTerm ? `Votre ${opens.ceilingTerm}` : "Votre plafond"} reste à compléter : ${gap.reason}.`}
                   {gap.surface
                     ? " Saisissez dans « Mon dossier » la surface lue dans les pièces pour la calculer."
                     : ""}
@@ -543,8 +544,8 @@ function NextSaleHint({ offer }: { offer: SaleUnlockPurchaseOfferState }) {
 }
 
 /**
- * Ce que l'ouverture de la vente lui ferait, dit avant tout bouton : le plafond restera à compléter
- * (`unlockCeilingGap`), avec le motif. Information seulement : ni le décompte ni le prix n'en dépendent.
+ * Ce que l'ouverture de la vente lui ferait, dit avant tout bouton : le plafond restera à compléter ou
+ * non calculé (`unlockCeilingGap`), avec le motif. Information seulement : ni le décompte ni le prix n'en dépendent.
  */
 function CeilingGapWarning({ subject, gap }: { subject: string; gap: UnlockCeilingGap }) {
   return (
@@ -552,7 +553,9 @@ function CeilingGapWarning({ subject, gap }: { subject: string; gap: UnlockCeili
       data-testid="unlock-ceiling-gap"
       className="mt-2 text-sm font-semibold leading-relaxed text-brand-navy"
     >
-      {subject} restera à compléter : {gap.reason}.
+      {gap.refused
+        ? `Plafond non calculé : ${gap.reason}. Après le déblocage, vous pourrez saisir votre prix au m².`
+        : `${subject} restera à compléter : ${gap.reason}.`}
       {gap.surface
         ? " Vous pourrez saisir dans « Mon dossier » la surface lue dans les pièces."
         : ""}

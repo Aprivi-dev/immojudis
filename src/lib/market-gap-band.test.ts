@@ -37,6 +37,11 @@ const VACANT_ONLY_MIGRATION =
   "supabase/migrations/20261101190000_public_market_gap_band_vacant_only.sql";
 const vacantOnlyCode = readFileSync(VACANT_ONLY_MIGRATION, "utf8").replace(/^\s*--.*$/gm, "");
 
+// La définition en vigueur de la fonction de lecture : la même, plus les deux branches « droit partiel ».
+const PARTIAL_RIGHTS_MIGRATION =
+  "supabase/migrations/20270103110000_public_market_gap_band_partial_rights.sql";
+const currentCode = readFileSync(PARTIAL_RIGHTS_MIGRATION, "utf8").replace(/^\s*--.*$/gm, "");
+
 const range = { valueLowEur: 100_000, valueEur: 120_000, valueHighEur: 140_000 };
 
 describe("marketGapBand", () => {
@@ -106,7 +111,7 @@ describe("band wording", () => {
     expect(MARKET_GAP_BAND_LABELS.insufficient_surface).toContain("Surface du bien inconnue");
     expect(MARKET_GAP_BAND_LABELS.insufficient_type).toContain("Type de bien non pris en charge");
     expect(MARKET_GAP_BAND_LABELS.insufficient).toContain("ventes comparables fiables");
-    expect(new Set(Object.values(MARKET_GAP_BAND_LABELS)).size).toBe(8);
+    expect(new Set(Object.values(MARKET_GAP_BAND_LABELS)).size).toBe(9);
   });
 
   it("states that the starting price is deliberately low at auctions", () => {
@@ -135,6 +140,7 @@ describe("band wording", () => {
       "near",
       "above",
       "occupied",
+      "partial_rights",
       "insufficient_surface",
       "insufficient_type",
       "insufficient",
@@ -155,6 +161,7 @@ describe("marketGapBandStatesOccupancy", () => {
       "under",
       "near",
       "above",
+      "partial_rights",
       "insufficient",
       "insufficient_surface",
       "insufficient_type",
@@ -212,6 +219,23 @@ describe("bien libre seulement", () => {
       "Occupation du bien non précisée : la comparaison avec les ventes de biens libres ne peut pas être située",
     );
     expect(MARKET_GAP_BAND_LABELS.occupancy_unknown).not.toMatch(/inférieure|au-dessus|\d/);
+  });
+
+  it("la migration 20270103110000 n'ajoute que les deux branches « droit partiel »", () => {
+    const readFunction = (code: string) => {
+      const start = code.indexOf(
+        "create or replace function app_private.get_public_sale_market_gap_band",
+      );
+      return code.slice(start).replace(/\s+/g, " ");
+    };
+    const refused =
+      "when g.status = 'insufficient_data' and g.last_error_code = 'PARTIAL_RIGHTS' then 'partial_rights' ";
+    const stillReady =
+      "when exists ( select 1 from public.auction_sales r where r.id = p_sale_id and jsonb_typeof(r.raw_payload -> 'property_rights' -> 'kinds') = 'array' and (r.raw_payload -> 'property_rights' -> 'kinds') ?| array['bare_ownership', 'usufruct', 'undivided_share'] ) then 'partial_rights' ";
+    const current = readFunction(currentCode);
+    expect(current).toContain(refused);
+    expect(current).toContain(`${stillReady}else b.band`);
+    expect(current.replace(refused, "").replace(stillReady, "")).toBe(readFunction(vacantOnlyCode));
   });
 
   it("la migration 20261101190000 neutralise toute bande hors bien libre", () => {

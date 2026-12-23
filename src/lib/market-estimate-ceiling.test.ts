@@ -139,6 +139,8 @@ describe("ceiling projection of the market estimate", () => {
       computedAt: "2026-10-01T00:00:00.000Z",
     };
     expect(ceilingMarketContext(context)).toEqual(context);
+    const past = { ok: false, error: "Vente passée.", estimate: null, salePast: true as const };
+    expect(ceilingMarketContext(past)).toEqual(past);
   });
 
   it("tells the detailed estimate from the projection", () => {

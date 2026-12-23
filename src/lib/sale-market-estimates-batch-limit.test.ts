@@ -1,7 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc: mocks.rpc } }));
+// Aucun refus à lever avant la réservation du lot.
+const noRefusal = {
+  select: () => noRefusal,
+  eq: () => noRefusal,
+  gt: () => noRefusal,
+  order: () => noRefusal,
+  limit: () => ({ data: [] }),
+};
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { rpc: mocks.rpc, from: () => noRefusal },
+}));
 
 import { runSaleValuationPrecomputeBatch } from "@/lib/sale-market-estimates";
 

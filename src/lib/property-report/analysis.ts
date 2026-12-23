@@ -27,7 +27,8 @@ import { buildOccupancyAnalysis } from "@/lib/occupation-analysis";
 import { buildRenovationAnalysis } from "@/lib/renovation-analysis";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { cleanSaleTitle } from "@/lib/sale-title";
-import { getPrecomputedMarketEstimate } from "@/lib/sale-market-estimates";
+import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
+import { getStoredSaleMarketContext } from "@/lib/sale-market-estimates";
 import { computeRentabilityScore } from "@/lib/profitability";
 import { isRentApplicable, type RentReference } from "@/lib/rent-reference";
 import { isAnilRentReference } from "@/lib/rent-source-notice";
@@ -65,8 +66,12 @@ import {
   roundPercent,
   roundedNumber,
 } from "./serialization";
-export async function buildMarketSnapshot(sale: AuctionSale): Promise<MarketEstimate | null> {
-  return getPrecomputedMarketEstimate(sale.id);
+/** L'estimation stockée de la vente ; `partialRights` : l'annonce mentionne un droit partiel, il n'y en a pas. */
+export async function buildMarketSnapshot(
+  sale: AuctionSale,
+): Promise<{ marketEstimate: MarketEstimate | null; partialRights: boolean }> {
+  const { estimate, code } = await getStoredSaleMarketContext(sale.id);
+  return { marketEstimate: estimate, partialRights: code === "PARTIAL_RIGHTS" };
 }
 
 export function buildOpportunityAnalysis({
@@ -74,6 +79,7 @@ export function buildOpportunityAnalysis({
   surfaceM2,
   surfaceKind,
   marketEstimate,
+  marketRefusal = null,
   ceilingSnapshot,
   rentReference: givenRentReference = null,
 }: {
@@ -82,6 +88,8 @@ export function buildOpportunityAnalysis({
   /** Nature de la surface (`getSaleSurface(sale).kind`) : une surface estimée ne donne pas de prix au m². */
   surfaceKind: SaleSurface["kind"];
   marketEstimate: MarketEstimate | null;
+  /** Pourquoi la vente n'est pas estimée (droit partiel), quand elle ne le sera pas. */
+  marketRefusal?: string | null;
   ceilingSnapshot: ReturnType<typeof buildCeilingSnapshot>;
   /** Référence de loyer de la vente (carte ANIL à la commune) ; absente, repli départemental. */
   rentReference?: RentReference | null;
@@ -97,7 +105,8 @@ export function buildOpportunityAnalysis({
   // Même règle que la fiche (`buildValuePreview`) : ni valeur du bien ni écart tirés d'une estimation
   // non fiable (repli agrégé, ventes comparables trop peu nombreuses ou incertaines). La raison est
   // dite à leur place.
-  const unreliableReason = medianPricePerM2 ? unreliableEstimateReason(marketEstimate) : null;
+  const unreliableReason =
+    marketRefusal ?? (medianPricePerM2 ? unreliableEstimateReason(marketEstimate) : null);
   const unreliableNotes = unreliableReason ? unreliableEstimateNotes(unreliableReason) : null;
   const estimatedMarketValue =
     surface && medianPricePerM2 && isReliableMarketEstimate(marketEstimate)
@@ -180,10 +189,12 @@ export function buildOpportunityAnalysis({
       grossYieldPct,
       score,
       ceilingAvailable: ceilingSnapshot.available,
+      marketRefusal,
     }),
     startingPricePerM2,
     estimatedMarketValue,
     estimatedMarketValueNote: unreliableNotes?.value ?? null,
+    marketRefusal,
     estimatedMarketLow,
     estimatedMarketHigh,
     estimatedMarketRangeLabel: hasValuationRange
@@ -226,6 +237,7 @@ export function buildOpportunityAnalysis({
 export function buildReportSnapshot({
   sale,
   marketEstimate,
+  partialRights = false,
   environmentalContext,
   activeComparables,
   cadastreParcels,
@@ -240,6 +252,8 @@ export function buildReportSnapshot({
   rentReference?: RentReference | null;
   sale: AuctionSale;
   marketEstimate: MarketEstimate | null;
+  /** L'annonce mentionne un droit partiel : la vente n'est pas estimée (`buildMarketSnapshot`). */
+  partialRights?: boolean;
   environmentalContext?: EnvironmentalContext | null;
   activeComparables: ActiveComparableSales;
   cadastreParcels: StructuredCadastralParcel[];
@@ -262,8 +276,9 @@ export function buildReportSnapshot({
   const risks = normalizeRisks(sale.risks).slice(0, 8);
   const documents = collectSaleDocuments(sale);
   sale = { ...sale, documents_rich: documents };
+  const marketRefusal = partialRights ? PARTIAL_RIGHTS_MENTION : null;
   const marketComparablesAnalysis = gateMarketComparablesAnalysis(
-    buildMarketComparablesAnalysis(marketEstimate),
+    buildMarketComparablesAnalysis(marketEstimate, marketRefusal),
     plan,
     door,
   );
@@ -271,10 +286,12 @@ export function buildReportSnapshot({
     sale,
     surfaceM2: surface.value,
     marketEstimate,
+    marketRefusal,
   });
   const sourceTraceability = buildReportTraceability({
     sale,
     marketEstimate,
+    marketRefusal,
     cadastreParcels,
     dpeDiagnostics,
     urbanPlanningSignals,
@@ -304,6 +321,7 @@ export function buildReportSnapshot({
         nearbyServices,
         streetFacade: streetFacadeAnalysis,
         environmentalContext,
+        marketRefusal,
       })
     : lockedNeighborhoodAnalysis();
   const activeComparablesAnalysis = open("property.activeComparables")
@@ -347,6 +365,7 @@ export function buildReportSnapshot({
     renovationAnalysis,
     legalAttentionAnalysis,
     bidCeilingAvailable: ceilingSnapshot.available,
+    marketRefusal,
     now: new Date(generatedAt),
   });
 
@@ -426,6 +445,7 @@ export function buildReportSnapshot({
         surfaceM2: surface.value,
         surfaceKind: surface.kind,
         marketEstimate,
+        marketRefusal,
         ceilingSnapshot,
         rentReference,
       }),

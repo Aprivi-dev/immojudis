@@ -40,12 +40,15 @@ export function buildValuationAudit({
   sale,
   surfaceM2,
   marketEstimate,
+  marketRefusal = null,
 }: {
   sale: AuctionSale;
   surfaceM2: number | null;
   marketEstimate: MarketEstimate | null;
+  /** Pourquoi la vente n'est pas estimée, quand elle ne le sera pas. */
+  marketRefusal?: string | null;
 }): ValuationAudit {
-  if (!marketEstimate) return missingAudit();
+  if (!marketEstimate) return missingAudit(marketRefusal);
 
   const checkpoints = [
     sampleCheckpoint(marketEstimate),
@@ -82,26 +85,36 @@ export function buildValuationAudit({
   };
 }
 
-function missingAudit(): ValuationAudit {
+function missingAudit(refusal: string | null): ValuationAudit {
+  const detail = refusal
+    ? `Estimation automatique non calculée : ${refusal}.`
+    : "Aucune estimation DVF exploitable.";
   return {
     available: false,
     status: "missing",
     score: 0,
-    confidenceLabel: "Estimation à construire",
+    confidenceLabel: refusal ? "Estimation non calculée" : "Estimation à construire",
     checkpoints: [
       {
         key: "market_reference",
         label: "Référence marché",
         status: "missing",
-        detail: "Aucune estimation DVF exploitable.",
-        action: "Calculer ou renseigner une fourchette de marché avant de fixer l’enchère plafond.",
+        detail,
+        action: refusal
+          ? "Vérifier dans les pièces de la vente quels droits sont vendus."
+          : "Calculer ou renseigner une fourchette de marché avant de fixer l’enchère plafond.",
       },
     ],
     riskFlags: ["Référence marché"],
-    summary: "Audit impossible : aucune référence marché exploitable.",
-    decisionImpact:
-      "Ne pas utiliser la médiane comme base de plafond tant que l'estimation manque.",
-    nextActions: ["Calculer une estimation DVF ou renseigner une hypothèse de marché documentée."],
+    summary: refusal
+      ? `Audit non réalisé : ${refusal}.`
+      : "Audit impossible : aucune référence marché exploitable.",
+    decisionImpact: refusal
+      ? "La médiane du secteur vaut pour une pleine propriété : elle ne sert pas de base au plafond."
+      : "Ne pas utiliser la médiane comme base de plafond tant que l'estimation manque.",
+    nextActions: refusal
+      ? []
+      : ["Calculer une estimation DVF ou renseigner une hypothèse de marché documentée."],
     limitations: ["Sans référence marché, tout écart avec le marché reste indicatif."],
   };
 }

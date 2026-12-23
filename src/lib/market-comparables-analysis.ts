@@ -36,8 +36,10 @@ export type MarketComparablesAnalysis = {
   limitations: string[];
 };
 
+/** `refusal` : pourquoi la vente n'est pas estimée, quand elle ne le sera pas. */
 export function buildMarketComparablesAnalysis(
   estimate: MarketEstimate | null,
+  refusal: string | null = null,
 ): MarketComparablesAnalysis {
   if (!estimate) {
     return {
@@ -47,7 +49,7 @@ export function buildMarketComparablesAnalysis(
       confidenceLabel: "Référence DVF non disponible",
       source: null,
       comparableMode: null,
-      comparableModeLabel: "À compléter",
+      comparableModeLabel: refusal ? "Non calculé" : "À compléter",
       sampleSize: 0,
       parcelSampleSize: 0,
       totalNearbySampleSize: 0,
@@ -60,13 +62,15 @@ export function buildMarketComparablesAnalysis(
       qualityWarnings: [],
       retainedComparables: [],
       addressHistory: [],
-      summary: "Aucune référence DVF exploitable n'est encore rattachée au rapport.",
-      nextActions: [
-        "Calculer ou renseigner une référence de marché avant de figer l’enchère plafond.",
-      ],
-      limitations: [
-        "Sans comparables DVF, la fourchette de valeur doit être considérée comme provisoire.",
-      ],
+      summary: refusal
+        ? `Pas de comparables DVF : ${refusal}.`
+        : "Aucune référence DVF exploitable n'est encore rattachée au rapport.",
+      nextActions: refusal
+        ? []
+        : ["Calculer ou renseigner une référence de marché avant de figer l’enchère plafond."],
+      limitations: refusal
+        ? []
+        : ["Sans comparables DVF, la fourchette de valeur doit être considérée comme provisoire."],
     };
   }
 

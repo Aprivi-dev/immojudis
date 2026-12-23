@@ -52,6 +52,7 @@ export function buildAudienceReadinessAnalysis({
   renovationAnalysis,
   legalAttentionAnalysis,
   bidCeilingAvailable,
+  marketRefusal,
   now = new Date(),
 }: {
   sale: AuctionSale;
@@ -60,6 +61,8 @@ export function buildAudienceReadinessAnalysis({
   renovationAnalysis: RenovationAnalysis;
   legalAttentionAnalysis: LegalAttentionAnalysis;
   bidCeilingAvailable: boolean;
+  /** Pourquoi la vente n'est pas estimée, quand elle ne le sera pas. */
+  marketRefusal?: string | null;
   now?: Date;
 }): AudienceReadinessAnalysis {
   const audienceDate = parseDate(sale.sale_date);
@@ -72,6 +75,7 @@ export function buildAudienceReadinessAnalysis({
     renovationAnalysis,
     legalAttentionAnalysis,
     bidCeilingAvailable,
+    marketRefusal,
     audienceDate,
     daysUntilAudience,
     visitDates,
@@ -122,6 +126,7 @@ function buildChecklist({
   renovationAnalysis,
   legalAttentionAnalysis,
   bidCeilingAvailable,
+  marketRefusal,
   audienceDate,
   daysUntilAudience,
   visitDates,
@@ -133,6 +138,8 @@ function buildChecklist({
   renovationAnalysis: RenovationAnalysis;
   legalAttentionAnalysis: LegalAttentionAnalysis;
   bidCeilingAvailable: boolean;
+  /** Pourquoi la vente n'est pas estimée, quand elle ne le sera pas. */
+  marketRefusal?: string | null;
   audienceDate: Date | null;
   daysUntilAudience: number | null;
   visitDates: string[];
@@ -284,10 +291,14 @@ function buildChecklist({
       source: "Calcul de plafond",
       detail: bidCeilingAvailable
         ? "Plafond calculable dans le rapport."
-        : "Plafond indisponible avec les données actuelles.",
+        : marketRefusal
+          ? `Plafond non calculé : ${marketRefusal}.`
+          : "Plafond indisponible avec les données actuelles.",
       action: bidCeilingAvailable
         ? "Tester le plafond avec plusieurs hypothèses de travaux et frais."
-        : "Compléter marché, surface, frais et travaux pour calculer le plafond.",
+        : marketRefusal
+          ? "Saisir votre prix au m² pour chiffrer un plafond."
+          : "Compléter marché, surface, frais et travaux pour calculer le plafond.",
     },
     {
       key: "legal_review",

@@ -78,6 +78,16 @@ describe("bloc « Marché locatif (estimation) »", () => {
     expect(screen.getAllByRole("link", { name: "Source : data.gouv.fr" })).toHaveLength(2);
   });
 
+  it("droit partiel mentionné : le motif à la place du rendement, le loyer reste", () => {
+    renderBlock({ partialRights: true });
+    const block = screen.getByTestId("rental-market-block").textContent;
+    expect(block).toContain(
+      `${PUBLIC_YIELD_LABEL} : non calculé, l’annonce mentionne une nue-propriété, un usufruit ou une quote-part`,
+    );
+    expect(block).toContain("16,0 €/m² par mois");
+    expect(block).not.toMatch(/\d %|promesse de gain/);
+  });
+
   it("rendement à la mise à prix : libellé exact, valeur centrale et fourchette pour une référence fiable", () => {
     renderBlock();
     const block = screen.getByTestId("rental-market-block");
