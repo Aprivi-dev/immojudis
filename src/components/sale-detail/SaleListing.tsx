@@ -38,9 +38,9 @@ import {
   listingContactLinks,
   listingAddress,
   listingCoordinates,
-  listingDate,
   listingVisits,
   positiveListingNumber,
+  saleMoment,
 } from "@/lib/sale-listing";
 import { guaranteeCheck, guaranteeOrigin, saleGuarantee } from "@/lib/auction-cost-analysis";
 import { getSaleProcedure } from "@/lib/sale-procedure";
@@ -98,6 +98,7 @@ import {
   type SaleBlockedFields,
   type SaleReview,
 } from "@/lib/ai-review-guard";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 export function ListingActions({
   sale,
@@ -216,6 +217,7 @@ export function ListingOverview({
   const publicFactsById = new Map(publicInformation.items.map((fact) => [fact.id, fact]));
   const price = positiveListingNumber(sale.starting_price_eur);
   const procedure = getSaleProcedure(sale);
+  const timeZone = saleTimeZone(sale);
   const schedule = saleWindow(sale) ?? saleSession(sale);
   const saleStatus = listingSaleStatus(sale);
   const sourceLink = saleSourceLinks(sale)[0];
@@ -230,7 +232,7 @@ export function ListingOverview({
   const ownDate = schedule && !saleScheduleEnd(sale, [schedule]) ? sale.sale_date : null;
   const eventDate = state
     ? schedule
-      ? saleEndDate(schedule.closes_at)
+      ? saleEndDate(schedule.closes_at, timeZone)
       : sale.sale_date
     : (closesAt ?? ownDate ?? schedule?.opens_at ?? sale.sale_date);
   const eventLabel = announcedSaleEventLabel(closesAt ? "unknown" : procedure.venueType);
@@ -405,7 +407,9 @@ export function ListingOverview({
                   sourceName={sale.source_name}
                   sourceUrl={sale.source_url}
                 >
-                  {closesAt ? `Clôture le ${listingDate(closesAt)}` : listingDate(eventDate)}
+                  {closesAt
+                    ? `Clôture le ${saleMoment(closesAt, timeZone)}`
+                    : saleMoment(eventDate, timeZone)}
                 </AiReviewField>
                 {publicDateFact ? <PublicListingFactSource fact={publicDateFact} compact /> : null}
               </span>
@@ -621,6 +625,7 @@ export function ListingPracticalDetails({
 }) {
   const status = listingSaleStatus(sale);
   const interrupted = INTERRUPTED_SALE_STATUSES.includes(sale.status ?? "");
+  const timeZone = saleTimeZone(sale);
   const window = saleWindow(sale);
   const session = saleSession(sale);
   const schedule = window ?? session;
@@ -689,7 +694,7 @@ export function ListingPracticalDetails({
                 sourceName={sale.source_name}
                 sourceUrl={sale.source_url}
               >
-                {listingDate(schedule?.opens_at ?? sale.sale_date)}
+                {saleMoment(schedule?.opens_at ?? sale.sale_date, timeZone)}
               </AiReviewField>
               {calendarExportable ? <SaleCalendarButton saleId={sale.id} /> : null}
               {timeConflict ? (
@@ -717,7 +722,7 @@ export function ListingPracticalDetails({
                   sourceName={sale.source_name}
                   sourceUrl={sale.source_url}
                 >
-                  {listingDate(saleEndDate(schedule.closes_at))}
+                  {saleMoment(saleEndDate(schedule.closes_at, timeZone), timeZone)}
                 </AiReviewField>
               </dd>
             </div>
@@ -756,7 +761,9 @@ export function ListingPracticalDetails({
             </dt>
             <dd>
               {visits.length
-                ? visits.map((visit) => <ListingVisit key={visit} text={visit} />)
+                ? visits.map((visit) => (
+                    <ListingVisit key={visit} text={visit} timeZone={timeZone} />
+                  ))
                 : acceptedVisit
                   ? null
                   : "Dates de visite non renseignées"}
@@ -816,7 +823,7 @@ export function ListingPracticalDetails({
   );
 }
 
-function ListingVisit({ text }: { text: string }) {
+function ListingVisit({ text, timeZone }: { text: string; timeZone: string | undefined }) {
   const conditionsStart = text.search(/\bconditions\s+de\s+la\s+vente\b/i);
   const slot = conditionsStart < 0 ? text : text.slice(0, conditionsStart).trim();
   const conditions = conditionsStart < 0 ? null : text.slice(conditionsStart);
@@ -825,7 +832,7 @@ function ListingVisit({ text }: { text: string }) {
       {slot ? (
         <p>
           {slot}
-          {visitHasPassed(slot) ? (
+          {visitHasPassed(slot, new Date(), timeZone) ? (
             <span className="ml-2 text-sm font-semibold text-amber-900">Visite passée</span>
           ) : null}
         </p>

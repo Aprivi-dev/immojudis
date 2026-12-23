@@ -3,7 +3,7 @@ import { useEffect, type ReactNode } from "react";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { saleDetailPath } from "@/lib/navigation";
 import { saleDueDate } from "@/lib/sale-window";
-import { saleHearingTime } from "@/lib/seo";
+import { saleDisplayTime } from "@/lib/seo";
 import {
   useFollowedSales,
   type FollowedSaleDossier,
@@ -96,7 +96,8 @@ export function FollowedSalesSummary({ followed }: { followed: FollowedSales }) 
   if (todaySales.length > 0) {
     const closings = todaySales.every(({ sale }) => saleDueDate(sale).closing);
     const only = todaySales.length === 1 ? todaySales[0] : null;
-    const time = only ? saleHearingTime(saleDueDate(only.sale).date) : null;
+    const due = only && saleDueDate(only.sale);
+    const time = due && saleDisplayTime(due.date, due.timeZone);
     const place = only?.sale.city?.trim() || null;
     const detail = [place, time].filter(Boolean).join(", ");
     cases.push({

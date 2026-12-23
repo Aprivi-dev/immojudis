@@ -7,7 +7,7 @@ import { weeklyDigestMode, type EmailFeatureMode } from "@/lib/email-feature-mod
 import { recentSaleChanges, type SaleChangeTopic } from "@/lib/sale-change-display";
 import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
-import { parisDateKey, startOfParisDay } from "@/lib/paris-time";
+import { localDateKey, localToday, parisDateKey, startOfParisDay } from "@/lib/paris-time";
 import { addDays, calendarDaysBetween } from "@/lib/calendar-day";
 import { formatWeekdayDate } from "@/lib/format/dates";
 import {
@@ -15,7 +15,6 @@ import {
   publicLocation,
   publicTitle,
   rotateRecipients,
-  type FollowedSale,
 } from "@/lib/sale-reminders";
 import { saleHearingTime, seoPropertyLabel } from "@/lib/seo";
 import {
@@ -26,10 +25,12 @@ import {
 } from "@/lib/weekly-digest-emails";
 import {
   EMAIL_PASS_BUDGET_MS,
+  followedCalendar,
   followedSalesInWindow,
-  readOncePerSale,
+  type FollowedSale,
   runEmailPass,
 } from "@/lib/email-campaign-pass";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 /**
  * Récapitulatif hebdomadaire « Ma semaine » : un seul email par semaine et par compte, envoyé par le
@@ -185,11 +186,12 @@ export function upcomingAudienceFor(
   if (!row.exportable || !row.sale_date) return null;
   const hearing = new Date(row.sale_date);
   if (!Number.isFinite(hearing.getTime())) return null;
-  const days = calendarDaysBetween(parisDateKey(now), parisDateKey(hearing));
+  const timeZone = saleTimeZone(row);
+  const days = calendarDaysBetween(localToday(now, timeZone), localDateKey(hearing, timeZone));
   if (days == null || days < 0 || days > AUDIENCE_WINDOW_DAYS) return null;
-  const dateText = formatWeekdayDate(row.sale_date, null);
+  const dateText = formatWeekdayDate(row.sale_date, null, timeZone);
   if (!dateText) return null;
-  const time = row.date_only === false ? saleHearingTime(row.sale_date) : null;
+  const time = row.date_only === false ? saleHearingTime(row.sale_date, timeZone) : null;
   return {
     saleDate: row.sale_date,
     item: {
@@ -224,7 +226,7 @@ export async function buildDigestContent({
     : new Set<string>();
   const followedVisible = followed.filter((sale) => visible.has(sale.id));
 
-  const calendarOf = readOncePerSale((saleId) => store.calendarEvent(saleId));
+  const calendarOf = followedCalendar(store, followedVisible);
 
   // 1. Audiences des 14 prochains jours : la date stockée tombe dans la fenêtre, puis la base confirme
   // que la date est sourcée et que la vente a été revérifiée à la source récemment.

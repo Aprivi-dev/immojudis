@@ -11,6 +11,7 @@ import type {
   UnlockedSaleSummary,
 } from "@/lib/sale-unlocks";
 import { SALE_UNLOCK_QUOTA_MESSAGE } from "@/lib/sale-unlock-quota-message";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 /**
  * Le déblocage du compte gratuit côté serveur. Tout passe par les RPC `unlock_sale`,
@@ -106,7 +107,7 @@ const unlockedSaleRowSchema = z.object({
   property_type: z.string().nullable(),
   starting_price_eur: z.number().nullable(),
   sale_date: z.string().nullable(),
-  // Lue ici pour la seule clôture : la procédure n'est pas envoyée au navigateur.
+  // Lue ici pour la clôture et le fuseau : la procédure n'est pas envoyée au navigateur.
   sale_procedure: z.record(z.string(), z.unknown()).nullable(),
   status: z.string().nullable(),
   sale_verification_status: z.string().nullable(),
@@ -145,6 +146,7 @@ export async function listUnlockedSales(auth: SupabaseAuthContext): Promise<Unlo
       startingPriceEur: row.starting_price_eur,
       saleDate: row.sale_date,
       closesAt: saleClosesAt(row),
+      timeZone: saleTimeZone(row),
       status: row.status,
       verificationStatus: row.sale_verification_status,
       venueType: row.sale_venue_type,

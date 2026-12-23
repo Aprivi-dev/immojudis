@@ -87,6 +87,8 @@ export type UnlockedSaleSummary = {
   saleDate: string | null;
   /** Clôture d'une vente ouverte aux offres sur plusieurs jours (`saleClosesAt`), sinon `null`. */
   closesAt?: string | null;
+  /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
+  timeZone?: string;
   status: string | null;
   /** Vérification de la vente (`conflict` : des sources se contredisent). */
   verificationStatus: string | null;

@@ -29,7 +29,13 @@ export type HearingDepartmentOption = { code: string; label: string; count: numb
  * Les audiences telles que le serveur les a mises en page (voir `hearings-rows.tsx`) : chaque ligne
  * est un élément déjà rendu, le navigateur ne fait que choisir lesquelles montrer.
  */
-export type ListedHearing = { id: string; department: string | null; row: ReactNode };
+export type ListedHearing = {
+  id: string;
+  department: string | null;
+  /** Fuseau du lieu d'une audience d'outre-mer ; absent à l'heure de Paris. */
+  timeZone?: string;
+  row: ReactNode;
+};
 export type ListedGroup = { key: string; heading: ReactNode; hearings: ListedHearing[] };
 export type ListedDay = { dayKey: string; label: string; groups: ListedGroup[] };
 export type ListedWindows = {
@@ -90,7 +96,13 @@ function Days({
           >
             <summary className="cursor-pointer list-none">
               <h3 id={`jour-${day.dayKey}`} className="inline font-display text-xl font-semibold">
-                <RelativeDay dayKey={day.dayKey} label={day.label} />{" "}
+                <RelativeDay
+                  dayKey={day.dayKey}
+                  label={day.label}
+                  timeZones={day.groups.flatMap((group) =>
+                    group.hearings.map((hearing) => hearing.timeZone),
+                  )}
+                />{" "}
                 <span className="text-base font-normal text-ink-soft">
                   · {count.format(day.count)} {hearingWord(day.count)}
                 </span>

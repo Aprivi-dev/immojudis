@@ -5,6 +5,7 @@ import { isUuid } from "@/lib/uuid";
 import { enforceIpRateLimit } from "@/lib/rate-limit";
 import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
 import { buildSaleCalendarFile, type SaleCalendarRow } from "@/lib/sale-calendar";
+import { withSaleTimeZones } from "@/lib/public-sale-timezones";
 import { siteOrigin } from "@/lib/site-url";
 import { createPublicSupabaseClient } from "@/lib/supabase-public.server";
 
@@ -58,7 +59,8 @@ export const GET = apiRoute<{ id: string }>(
       p_sale_id: id.toLowerCase(),
     });
     if (error) throw error;
-    const row = (Array.isArray(data) ? data[0] : data) as SaleCalendarRow | null | undefined;
+    const found = (Array.isArray(data) ? data[0] : data) as SaleCalendarRow | null | undefined;
+    const [row] = await withSaleTimeZones(client, found ? [found] : []);
     if (!row) throw new NotFoundError("Vente introuvable.");
 
     // Never derived from the request: the answer is kept by shared caches.

@@ -115,6 +115,7 @@ import {
   type SaleDetailSection,
 } from "@/components/sale-detail/sale-detail-anchors";
 import { useSalePriceSummary } from "@/components/sale-detail/use-sale-price-summary";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 // « Mon dossier » gratuit (point 68) : chargé à la demande, hors du JavaScript initial de la fiche.
 const SaleFileCard = dynamic(
@@ -864,8 +865,8 @@ function SaleDetailWorkspace({
   // Date courte pour une clôture : la barre tient sur une ligne. Une cession de l'État garde sa date de vente.
   const barClosesAt = venueType === "state" ? null : saleClosesAt(displaySale);
   const barDate = barClosesAt
-    ? `clôture le ${formatShortDate(barClosesAt)}`
-    : formatDate(displaySale.sale_date, null);
+    ? `clôture le ${formatShortDate(barClosesAt, "—", saleTimeZone(displaySale))}`
+    : formatDate(displaySale.sale_date, null, saleTimeZone(displaySale));
 
   // Les sections de la fiche, rangées dans leurs étapes par `SALE_DETAIL_STEPS`.
   const detailSections: Record<SaleDetailSection, ReactNode> = {

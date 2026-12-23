@@ -220,6 +220,16 @@ describe("windowHearings", () => {
     expect(HEARINGS_RPC_DAYS).toBe(29);
   });
 
+  it("compte les jours sur le lieu de l'audience", () => {
+    // 20 h le 19 en Martinique, déjà le 20 à Paris : l'audience du 19 est encore celle du jour.
+    const martinique = { sale_procedure: { sale_timezone: "America/Martinique" } };
+    const windows = windowHearings(
+      [at("2026-10-19", 14, martinique), at("2026-10-19", 14, { id: "paris" })],
+      new Date("2026-10-20T00:30:00Z"),
+    );
+    expect(windows.week.map((day) => [day.dayKey, day.count])).toEqual([["2026-10-19", 1]]);
+  });
+
   it("groupe par jour puis par tribunal, dans l'ordre des jours, des noms puis des heures", () => {
     const windows = windowHearings(
       [

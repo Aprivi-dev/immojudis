@@ -26,11 +26,12 @@ import {
   saleProcedureIsConfirmed,
 } from "@/lib/sale-procedure-labels";
 import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts, visitToPrepare } from "@/lib/sale-key-facts";
-import { saleHearingTime } from "@/lib/seo";
+import { saleDisplayTime } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 import { VISIT_CHECKLIST_TITLE } from "@/lib/visit-checks";
 import styles from "./SaleOverview.module.css";
 import type { OverviewAction } from "./SaleListing";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 /**
  * Une ligne de la liste. Une ligne liée n'a qu'un titre en texte : un `Terme` (un bouton) ne peut pas
@@ -198,7 +199,8 @@ export function preparationSteps({
     const readable = date != null && Number.isFinite(new Date(date).getTime());
     // Heure contredite par le texte source : le jour reste avec la mention du haut de page, mais la
     // liste n'écrit pas l'heure contestée.
-    const time = readable && !keyFacts.timeConflict ? saleHearingTime(date) : null;
+    const time =
+      readable && !keyFacts.timeConflict ? saleDisplayTime(date, saleTimeZone(sale)) : null;
     // Mise à prix en cours de vérification : la fiche la retire de la vente (`saleForAiReviewDisplay`),
     // aucun montant n'est donc calculé sur elle.
     const guarantee = saleGuarantee(sale);
@@ -264,7 +266,7 @@ export function preparationSteps({
           ]),
       {
         id: "audience",
-        when: readable ? formatDayMonth(date) : "Date à confirmer",
+        when: readable ? formatDayMonth(date, "—", saleTimeZone(sale)) : "Date à confirmer",
         title: <Terme terme="adjudication">Audience d’adjudication</Terme>,
         detail: [
           readable && keyFacts.timeConflict ? SALE_TIME_CONFLICT_NOTE : null,

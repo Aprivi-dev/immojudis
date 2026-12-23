@@ -42,7 +42,7 @@ import {
   LAWYER_SURFACE_LABEL,
   lawyerSourceForDisplayedValue,
 } from "@/lib/lawyer-fact-sources";
-import { isPastParisDay } from "@/lib/paris-time";
+import { isPastLocalDay } from "@/lib/paris-time";
 import { formatDate, formatPrice, formatPricePerM2, formatShortDate } from "@/lib/format";
 import {
   MARKET_GAP_BAND_CAUTION,
@@ -79,6 +79,7 @@ import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
 import type { SalePublicProcedure } from "@/lib/sale-procedure";
 import { lawyerRequirementLabel, saleVenueLabel } from "@/lib/sale-procedure-labels";
 import {
+  saleDisplayTime,
   saleHeadline,
   saleHearingTime,
   saleReference,
@@ -96,6 +97,7 @@ import type { PublicStartingPriceFees } from "@/lib/public-starting-price-fees";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import type { SaleGuideLink } from "@/components/SalePublicFurther";
 import styles from "./SalePublicPreview.module.css";
+import { localTimeNote, saleTimeZone } from "@/lib/sale-timezone";
 
 /**
  * « Marché local » chargé à part, rendu par le serveur comme le reste de la fiche ; le rendement y
@@ -381,7 +383,8 @@ export function SalePublicPreview({
   const photoCount = Math.max(0, preview.photo_count ?? 0);
   const morePhotos = photoCount > (photo?.url ? 1 : 0);
   const surface = seoSurface(preview.app_surface_m2);
-  const hearingDate = formatDate(preview.sale_date, null);
+  const timeZone = saleTimeZone(preview);
+  const hearingDate = formatDate(preview.sale_date, null, timeZone);
   // Vente dont le jour est passé : signal explicite, ni bouton d'agenda ni bande d'écart (le marché
   // qu'elle comparait à la mise à prix est celui d'un jour qui n'existe plus pour cette vente). Calculé
   // après l'hydratation : le serveur et le premier rendu du navigateur n'ont pas la même heure (à
@@ -390,10 +393,11 @@ export function SalePublicPreview({
   // lit sa propre date.
   const pastDate = useSyncExternalStore(
     subscribeNever,
-    () => isPastParisDay(preview.sale_date),
+    () => isPastLocalDay(preview.sale_date, timeZone),
     () => false,
   );
-  const hearingTime = saleHearingTime(preview.sale_date);
+  const hearingTime = saleHearingTime(preview.sale_date, timeZone);
+  const displayTime = saleDisplayTime(preview.sale_date, timeZone);
   const tribunal = procedure.venueType === "tribunal" ? tribunalDisplayName(preview) : null;
   const department = departmentFromCode(preview.department);
   const city = saleCityName(preview.city);
@@ -487,6 +491,7 @@ export function SalePublicPreview({
             <>
               {" "}
               <span className={styles.nowrap}>à {hearingTime}</span>
+              {localTimeNote(preview.sale_date, timeZone)}
             </>
           ) : null}
         </span>
@@ -672,7 +677,7 @@ export function SalePublicPreview({
         ? `Département ${preview.department}`
         : null,
     hearingDate
-      ? `${venueSentence}${procedure.venueType === "tribunal" ? ", audience" : ""} le ${hearingDate}${hearingTime ? ` à ${hearingTime}` : ""}`
+      ? `${venueSentence}${procedure.venueType === "tribunal" ? ", audience" : ""} le ${hearingDate}${displayTime ? ` à ${displayTime}` : ""}`
       : venueSentence,
   ]
     .filter(Boolean)
@@ -848,7 +853,7 @@ export function SalePublicPreview({
                 procedure={procedure}
                 hearingLabel={
                   hearingDate
-                    ? `${hearingDate}${hearingTime ? ` à ${hearingTime}` : ""}`
+                    ? `${hearingDate}${displayTime ? ` à ${displayTime}` : ""}`
                     : "Date à confirmer"
                 }
                 venueSentence={venueSentence}
@@ -966,7 +971,10 @@ export function SalePublicPreview({
                   : "À confirmer"}
             </p>
             <p className={styles.mobileBarNote}>
-              {[state ? "prix publié" : "mise à prix", formatShortDate(preview.sale_date, "")]
+              {[
+                state ? "prix publié" : "mise à prix",
+                formatShortDate(preview.sale_date, "", timeZone),
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </p>

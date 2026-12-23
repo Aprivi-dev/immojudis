@@ -18,6 +18,7 @@ import type { SalesSearchParams } from "@/lib/search/search-url-state";
 import { createPublicSupabaseClient } from "@/lib/supabase-public.server";
 import { tryPublicLoad, type PublicLoadResult } from "@/lib/public-load-result";
 import { publicSupabaseConfigurationError } from "@/lib/supabase-configuration-error";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 /**
  * Catalogue des ventes à venir par département, lu comme le visiteur de `/sales` : le même client
@@ -56,6 +57,7 @@ function saleRows(
     city: sale.city ?? null,
     propertyType: sale.property_type ?? null,
     saleDate: sale.sale_date ?? null,
+    timeZone: saleTimeZone(sale),
     startingPriceEur: sale.starting_price_eur ?? null,
     surfaceM2: sale.app_surface_m2 ?? null,
     venueType: getSaleProcedure(sale).venueType,
@@ -170,10 +172,10 @@ async function readDepartmentCatalogue(): Promise<DepartmentCatalogue> {
 // Partagé par l'index, les pages de département et le sitemap : une lecture par heure et par
 // instance. Une erreur n'est jamais mise en cache (`unstable_cache` ne garde que les succès).
 // « v2 » : les noms d'arrondissements y sont normalisés (`normalizeDepartmentCity`) ; un catalogue
-// mis en cache avant ne l'est pas.
+// mis en cache avant ne l'est pas. « v3 » : le fuseau des ventes d'outre-mer.
 const cachedDepartmentCatalogue = unstable_cache(
   readDepartmentCatalogue,
-  ["department-pages", "catalogue", "v2"],
+  ["department-pages", "catalogue", "v3"],
   {
     revalidate: DEPARTMENT_CATALOGUE_REVALIDATE_SECONDS,
     tags: [DEPARTMENT_CATALOGUE_CACHE_TAG],

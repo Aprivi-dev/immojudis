@@ -9,6 +9,7 @@ import { listingVisits, positiveListingNumber } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { announcedSaleEventLabel } from "@/lib/sale-procedure-labels";
 import { saleEndDate, saleSession, saleWindow } from "@/lib/sale-window";
+import { saleTimeZone } from "@/lib/sale-timezone";
 import type { AuctionSale } from "@/lib/types";
 
 /**
@@ -46,11 +47,12 @@ function visitSlot(text: string): string {
 
 /** The earliest visit not yet over. A visit whose day cannot be read is never called « next ». */
 export function nextVisit(sale: AuctionSale, now: Date = new Date()): string | null {
+  const timeZone = saleTimeZone(sale);
   const upcoming = listingVisits(sale)
-    .map((text) => ({ text, day: publishedDay(text) }))
+    .map((text) => ({ text, day: publishedDay(text, timeZone) }))
     .filter(
       (visit): visit is { text: string; day: string } =>
-        visit.day != null && !visitHasPassed(visit.text, now),
+        visit.day != null && !visitHasPassed(visit.text, now, timeZone),
     )
     .sort((a, b) => a.day.localeCompare(b.day));
   const slot = upcoming[0] ? visitSlot(upcoming[0].text) : "";
@@ -64,7 +66,8 @@ export function saleKeyFacts(sale: AuctionSale, now: Date = new Date()): SaleKey
   const state = procedure.venueType === "state";
   const schedule = saleWindow(sale) ?? saleSession(sale);
   const status = listingSaleStatus(sale, now);
-  const scheduledDate = schedule && (state ? saleEndDate(schedule.closes_at) : schedule.opens_at);
+  const scheduledDate =
+    schedule && (state ? saleEndDate(schedule.closes_at, saleTimeZone(sale)) : schedule.opens_at);
   const eventDate = scheduledDate ?? sale.sale_date ?? null;
   const venueName = (state ? (procedure.organizerName ?? procedure.venueName) : procedure.venueName)
     ?.toString()

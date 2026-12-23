@@ -6,6 +6,8 @@ import { TRIBUNAL_PAGE_LISTED_SALES } from "@/lib/tribunal-pages";
 import { dedupeHearings, mapHearingRows, type UpcomingHearingRow } from "@/lib/upcoming-hearings";
 import { parseFiniteNumber as finite } from "@/lib/finite-number";
 import { ConfigurationError } from "@/lib/api-errors";
+import { saleTimeZone, type TimeZoneCarrier } from "@/lib/sale-timezone";
+import { withSaleTimeZones } from "@/lib/public-sale-timezones";
 
 /**
  * Prochaines ventes d'un tribunal, lues comme un visiteur anonyme avec la fonction publique
@@ -17,7 +19,7 @@ export const TRIBUNAL_SALES_REVALIDATE_SECONDS = 3_600;
 export const TRIBUNAL_SALES_CACHE_TAG = "tribunal-pages";
 
 /** Ligne de `get_public_tribunal_sales` : numeric arrive parfois en chaîne de PostgREST. */
-export type TribunalSaleRow = {
+export type TribunalSaleRow = TimeZoneCarrier & {
   id: string;
   city: string | null;
   department: string | null;
@@ -96,17 +98,21 @@ function dedupeTribunalSaleRows(rows: readonly TribunalSaleRow[]): TribunalSaleR
  * fois (voir `dedupeTribunalSaleRows`).
  */
 export function mapTribunalSaleRows(rows: readonly TribunalSaleRow[]): DepartmentSale[] {
-  return dedupeTribunalSaleRows(rows).map((row) => ({
-    id: row.id,
-    city: row.city,
-    propertyType: row.property_type,
-    saleDate: row.sale_date,
-    startingPriceEur: finite(row.starting_price_eur),
-    surfaceM2: finite(row.surface_m2),
-    // La fonction ne rend que des ventes au tribunal.
-    venueType: "tribunal" as const,
-    status: tribunalSaleStatus(row.status),
-  }));
+  return dedupeTribunalSaleRows(rows).map((row) => {
+    const timeZone = saleTimeZone(row);
+    return {
+      id: row.id,
+      city: row.city,
+      propertyType: row.property_type,
+      saleDate: row.sale_date,
+      ...(timeZone && { timeZone }),
+      startingPriceEur: finite(row.starting_price_eur),
+      surfaceM2: finite(row.surface_m2),
+      // La fonction ne rend que des ventes au tribunal.
+      venueType: "tribunal" as const,
+      status: tribunalSaleStatus(row.status),
+    };
+  });
 }
 
 type ReadTribunalSales = {
@@ -123,12 +129,12 @@ async function readTribunalSales(tribunalCode: string): Promise<ReadTribunalSale
     { p_tribunal_code: tribunalCode, p_limit: TRIBUNAL_PAGE_LISTED_SALES },
   );
   if (error) throw error;
-  const rows = (data ?? []) as TribunalSaleRow[];
+  const rows = await withSaleTimeZones(client, (data ?? []) as TribunalSaleRow[]);
   return { sales: mapTribunalSaleRows(rows), received: rows.length };
 }
 
 // Une lecture par heure, tribunal par tribunal. Une erreur n'est jamais mise en cache.
-const cachedTribunalSales = unstable_cache(readTribunalSales, ["tribunal-pages", "sales", "v2"], {
+const cachedTribunalSales = unstable_cache(readTribunalSales, ["tribunal-pages", "sales", "v3"], {
   revalidate: TRIBUNAL_SALES_REVALIDATE_SECONDS,
   tags: [TRIBUNAL_SALES_CACHE_TAG],
 });

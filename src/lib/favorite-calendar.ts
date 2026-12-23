@@ -13,6 +13,8 @@ import { NO_SALE_DEADLINES_NOTICE, saleDeadlines } from "@/lib/sale-deadlines";
 import { DETAIL_VIEW } from "@/lib/sale-views";
 import { createPublicSupabaseClient } from "@/lib/supabase-public.server";
 import { visitSlots, type VisitSlot } from "@/lib/visit-slots";
+import { saleTimeZone } from "@/lib/sale-timezone";
+import { withSaleTimeZones } from "@/lib/public-sale-timezones";
 
 /**
  * Export `.ics` de toutes les audiences suivies, en un fichier (« Mon planning », `/favoris`).
@@ -76,7 +78,7 @@ async function readCalendarRows(saleIds: readonly string[]): Promise<SaleCalenda
       if (row) rows.push(row);
     }
   }
-  return rows;
+  return withSaleTimeZones(client, rows);
 }
 
 /**
@@ -92,12 +94,16 @@ async function readVisitSlots(
   if (saleIds.length === 0) return slots;
   const { data, error } = await auth.supabase
     .from("v_auction_sales_discovery" as typeof DETAIL_VIEW)
-    .select("id, visit_dates")
+    .select("id, visit_dates, sale_procedure")
     .in("id", [...saleIds]);
   if (error || !Array.isArray(data)) return slots;
-  for (const row of data as unknown as Array<{ id: string; visit_dates: unknown }>) {
+  for (const row of data as unknown as Array<{
+    id: string;
+    visit_dates: unknown;
+    sale_procedure: Record<string, unknown> | null;
+  }>) {
     if (typeof row?.id !== "string") continue;
-    const parsed = visitSlots(row.visit_dates);
+    const parsed = visitSlots(row.visit_dates, saleTimeZone(row));
     if (parsed.length > 0) slots.set(row.id.toLowerCase(), parsed);
   }
   return slots;

@@ -5,7 +5,7 @@ import { SaleCountdown } from "./SaleCountdown";
 import { saleDeadline } from "./SalePublicDeadline";
 import { buildPlanning, plannedSales, planningDaysLabel } from "@/lib/favorite-planning";
 import type { FavoriteSale } from "@/lib/favorites";
-import { nextParisMidnight, resolveSaleCountdownTarget } from "@/lib/sale-countdown";
+import { nextLocalMidnight, resolveSaleCountdownTarget } from "@/lib/sale-countdown";
 import type { AuctionSale } from "@/lib/types";
 
 function sale(fields: Partial<AuctionSale>): AuctionSale {
@@ -33,8 +33,8 @@ describe("sale countdown, vente passée", () => {
 
 describe("sale countdown deadline", () => {
   it("uses Paris midnight across both daylight-saving transitions", () => {
-    expect(nextParisMidnight("2026-03-29").toISOString()).toBe("2026-03-29T22:00:00.000Z");
-    expect(nextParisMidnight("2026-10-25").toISOString()).toBe("2026-10-25T23:00:00.000Z");
+    expect(nextLocalMidnight("2026-03-29").toISOString()).toBe("2026-03-29T22:00:00.000Z");
+    expect(nextLocalMidnight("2026-10-25").toISOString()).toBe("2026-10-25T23:00:00.000Z");
   });
 
   it("recognizes a historical date without an hour and uses its Paris civil day", () => {

@@ -79,7 +79,8 @@ select ok(
         'search_auction_sales_preview_v2', 'search_auction_sales_preview_v3',
         'search_auction_sales_preview_v4', 'list_public_sale_sitemap_entries',
         'get_public_sale_summary', 'get_public_sale_details', 'get_public_tribunal_activity',
-        'get_public_sale_indexability', 'get_public_sale_calendar_event', 'sale_photo_mirrors'
+        'get_public_sale_indexability', 'get_public_sale_calendar_event', 'sale_photo_mirrors',
+        'get_public_sale_timezones'
       )
       and (
         pg_get_functiondef(procedure_row.oid) ~* 'publication_quarantine'
@@ -115,7 +116,8 @@ select ok(
        'search_auction_sales_preview_v2', 'search_auction_sales_preview_v3',
        'search_auction_sales_preview_v4', 'list_public_sale_sitemap_entries',
        'get_public_sale_summary', 'get_public_sale_details', 'get_public_tribunal_activity',
-       'get_public_sale_indexability', 'get_public_sale_calendar_event', 'sale_photo_mirrors'
+       'get_public_sale_indexability', 'get_public_sale_calendar_event', 'sale_photo_mirrors',
+       'get_public_sale_timezones'
      ))
   and not exists (
     select 1
@@ -127,7 +129,8 @@ select ok(
         'search_auction_sales_preview_v2', 'search_auction_sales_preview_v3',
         'search_auction_sales_preview_v4', 'list_public_sale_sitemap_entries',
         'get_public_sale_summary', 'get_public_sale_details', 'get_public_tribunal_activity',
-        'get_public_sale_indexability', 'get_public_sale_calendar_event', 'sale_photo_mirrors'
+        'get_public_sale_indexability', 'get_public_sale_calendar_event', 'sale_photo_mirrors',
+        'get_public_sale_timezones'
       )
       and (
         not procedure_row.prosecdef

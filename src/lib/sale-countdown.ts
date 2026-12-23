@@ -2,14 +2,17 @@ import type { AuctionSale } from "./types";
 import { addDays, calendarDaysBetween, isCalendarDay } from "@/lib/calendar-day";
 import { saleScheduleEnd } from "./sale-window";
 import { asRecordOrNull } from "@/lib/guards";
-import { parisDateKey, parisMidnightUtc } from "@/lib/paris-time";
+import { localDateKey, localMidnightUtc, localToday } from "@/lib/paris-time";
+import { isDayOnly, saleTimeZone } from "@/lib/sale-timezone";
 
 export type SaleCountdownTarget = {
   target: Date | null;
   kind: "window" | "day" | "instant" | "unknown";
-  /** Jour de Paris de l'échéance quand son heure n'est pas connue. */
+  /** Jour civil de l'échéance quand son heure n'est pas connue. */
   dateOnly?: string;
   deadlineKnown?: boolean;
+  /** Fuseau du lieu de la vente (`saleTimeZone`) ; absent à l'heure de Paris. */
+  timeZone?: string;
 };
 
 const DATE_ONLY_PRECISIONS = new Set([
@@ -28,18 +31,20 @@ export function resolveSaleCountdownTarget(
 ): SaleCountdownTarget | null {
   const procedure = asRecordOrNull(sale.sale_procedure);
   const rawPayload = asRecordOrNull(sale.raw_payload);
+  const timeZone = saleTimeZone(sale);
+  const zone = timeZone && { timeZone };
   const end = saleScheduleEnd(sale, [
     procedure?.sale_window,
     procedure?.sale_session,
     rawPayload?.source_sale_schedule,
   ]);
   if (end) {
-    // Un jour seul, ou minuit UTC (heure inconnue, comme dans `saleHearingTime`) : pas d'heure à compter.
-    const endDate = new Date(end.at);
+    // Un jour sans heure (`isDayOnly`) : pas d'heure à compter.
     return {
-      target: isCalendarDay(end.at) ? nextParisMidnight(end.at) : endDate,
+      target: isCalendarDay(end.at) ? nextLocalMidnight(end.at, timeZone) : new Date(end.at),
       kind: "window",
-      dateOnly: endDate.getTime() % 86_400_000 ? undefined : parisDateKey(endDate),
+      dateOnly: isDayOnly(end.at) ? localDateKey(end.at, timeZone) : undefined,
+      ...zone,
     };
   }
 
@@ -57,30 +62,32 @@ export function resolveSaleCountdownTarget(
     /^\d{4}-\d{2}-\d{2}$/.test(sale.sale_date);
 
   if (isDayPrecision) {
-    const dateOnly = parisDateKey(saleDate);
+    const dateOnly = localDateKey(saleDate, timeZone);
     return {
-      target: nextParisMidnight(dateOnly),
+      target: nextLocalMidnight(dateOnly, timeZone),
       kind: "day",
       dateOnly,
       deadlineKnown: !options.precisionUnknown,
+      ...zone,
     };
   }
 
-  return { target: saleDate, kind: "instant" };
+  return { target: saleDate, kind: "instant", ...zone };
 }
 
-/** Following Paris midnight, including DST transitions. */
-export function nextParisMidnight(dateOnly: string): Date {
-  return parisMidnightUtc(addDays(dateOnly, 1));
+/** Following midnight where the sale takes place (Paris without a zone), including DST transitions. */
+export function nextLocalMidnight(dateOnly: string, timeZone?: string): Date {
+  return localMidnightUtc(addDays(dateOnly, 1), timeZone);
 }
 
 /**
- * Jours civils (Paris) de `now` au jour de l'échéance : le jour d'une date seule est `dateOnly` (sa
+ * Jours civils (sur le lieu de la vente) de `now` au jour de l'échéance : le jour d'une date seule est `dateOnly` (sa
  * cible est le minuit qui suit) ; `null` sans cible lisible.
  */
 export function saleDeadlineCalendarDays(resolved: SaleCountdownTarget, now: Date): number | null {
   if (!resolved.target || !Number.isFinite(resolved.target.getTime())) return null;
-  return calendarDaysBetween(parisDateKey(now), resolved.dateOnly ?? parisDateKey(resolved.target));
+  const { target, dateOnly, timeZone } = resolved;
+  return calendarDaysBetween(localToday(now, timeZone), dateOnly ?? localDateKey(target, timeZone));
 }
 
 /**

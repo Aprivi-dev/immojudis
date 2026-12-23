@@ -24,9 +24,9 @@ import {
   identicalSaleRanks,
   indexableDepartments,
   isDepartmentPageIndexable,
-  isParisToday,
+  isSaleToday,
   normalizeDepartmentCity,
-  parisDateBlock,
+  saleDateBlock,
   topCities,
   type DepartmentSaleInput,
 } from "./department-pages";
@@ -666,11 +666,11 @@ describe("lignes de la liste des ventes", () => {
 
   it("lit le jour à Paris pour le pavé de date et la vente du jour", () => {
     // 23 h 30 UTC le 6 novembre : déjà le 7 à Paris.
-    expect(parisDateBlock("2026-11-06T23:30:00Z")).toEqual({ day: "7", month: "nov." });
-    expect(parisDateBlock(null)).toBeNull();
-    expect(isParisToday("2026-11-06T17:00:00Z", NOW)).toBe(true);
-    expect(isParisToday("2026-11-06T23:30:00Z", NOW)).toBe(false);
-    expect(isParisToday(null, NOW)).toBe(false);
+    expect(saleDateBlock("2026-11-06T23:30:00Z", undefined)).toEqual({ day: "7", month: "nov." });
+    expect(saleDateBlock(null, undefined)).toBeNull();
+    expect(isSaleToday("2026-11-06T17:00:00Z", undefined, NOW)).toBe(true);
+    expect(isSaleToday("2026-11-06T23:30:00Z", undefined, NOW)).toBe(false);
+    expect(isSaleToday(null, undefined, NOW)).toBe(false);
   });
 });
 

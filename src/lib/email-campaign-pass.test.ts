@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   EMAIL_PASS_USER_CONCURRENCY,
+  followedCalendar,
   followedSalesInWindow,
-  readOncePerSale,
   runEmailPass,
 } from "@/lib/email-campaign-pass";
+import type { SaleCalendarRow } from "@/lib/sale-calendar";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 const users = (count: number) => Array.from({ length: count }, (_, index) => `user-${index + 1}`);
 const FAR = Number.MAX_SAFE_INTEGER;
@@ -88,16 +90,28 @@ describe("runEmailPass", () => {
   });
 });
 
-describe("readOncePerSale", () => {
+describe("followedCalendar", () => {
   it("lit chaque vente une seule fois, même pendant une lecture en cours", async () => {
-    const read = vi.fn(async (saleId: string) => `row-${saleId}`);
-    const readOnce = readOncePerSale(read);
+    const calendarEvent = vi.fn(async (id: string) => ({ id }) as SaleCalendarRow);
+    const calendarOf = followedCalendar({ calendarEvent }, []);
 
-    const [a, again] = await Promise.all([readOnce("a"), readOnce("a")]);
-    await readOnce("b");
+    const [a, again] = await Promise.all([calendarOf("a"), calendarOf("a")]);
+    await calendarOf("b");
 
-    expect([a, again]).toEqual(["row-a", "row-a"]);
-    expect(read.mock.calls).toEqual([["a"], ["b"]]);
+    expect([a, again]).toEqual([{ id: "a" }, { id: "a" }]);
+    expect(calendarEvent.mock.calls).toEqual([["a"], ["b"]]);
+  });
+
+  it("pose le fuseau lu avec les ventes suivies", async () => {
+    const calendarEvent = async (id: string) => ({ id }) as SaleCalendarRow;
+    const followed = [
+      { id: "a", saleDate: null, timeZone: "America/Cayenne" },
+      { id: "b", saleDate: null },
+    ];
+    const calendarOf = followedCalendar({ calendarEvent }, followed);
+
+    expect(saleTimeZone(await calendarOf("a"))).toBe("America/Cayenne");
+    expect(saleTimeZone(await calendarOf("b"))).toBeUndefined();
   });
 });
 
@@ -131,5 +145,19 @@ describe("followedSalesInWindow", () => {
 
     expect(result.sales.map((sale) => sale.id)).toEqual(["a", "b"]);
     expect(result.truncated).toBe(true);
+  });
+
+  it("compte les jours sur le lieu de la vente", () => {
+    // 20 h le 2 novembre en Guadeloupe, déjà le 3 à Paris ; il est encore 2 h le 3 sur place.
+    const past = {
+      id: "past",
+      saleDate: "2026-11-03T00:30:00Z",
+      timeZone: "America/Guadeloupe",
+    };
+    const tonight = { ...past, id: "tonight", saleDate: "2026-11-11T03:30:00Z" };
+
+    expect(followedSalesInWindow([past, tonight], NOW, { maxDays: 7, limit: 10 }).sales).toEqual([
+      tonight,
+    ]);
   });
 });

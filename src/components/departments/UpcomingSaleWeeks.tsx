@@ -7,12 +7,12 @@ import {
   departmentVenueLabel,
   groupDepartmentSalesByWeek,
   identicalSaleRanks,
-  isParisToday,
-  parisDateBlock,
+  isSaleToday,
+  saleDateBlock,
   type DepartmentSale,
 } from "@/lib/department-pages";
 import { formatStartingPrice, propertyTypeLabel } from "@/lib/format";
-import { saleHearingTime, seoSurface } from "@/lib/seo";
+import { saleDisplayTime, seoSurface } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 /**
@@ -46,8 +46,8 @@ function SaleRow({
   showDepartment: boolean;
 }) {
   const postponed = sale.status === "postponed";
-  const block = postponed ? null : parisDateBlock(sale.saleDate);
-  const today = !postponed && isParisToday(sale.saleDate, now);
+  const block = postponed ? null : saleDateBlock(sale.saleDate, sale.timeZone);
+  const today = !postponed && isSaleToday(sale.saleDate, sale.timeZone, now);
   const venue = departmentVenueLabel(sale.venueType);
   const departmentCode =
     showDepartment && sale.department ? departmentFromCode(sale.department)?.code : null;
@@ -55,7 +55,7 @@ function SaleRow({
   const details = [
     propertyTypeLabel(sale.propertyType),
     seoSurface(sale.surfaceM2),
-    departmentSaleTimeText(sale, saleHearingTime(sale.saleDate), now),
+    departmentSaleTimeText(sale, saleDisplayTime(sale.saleDate, sale.timeZone), now),
     identical ? `annonce ${identical.rank} sur ${identical.of} de même description` : null,
   ].filter(Boolean);
   return (

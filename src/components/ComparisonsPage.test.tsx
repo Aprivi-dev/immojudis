@@ -94,7 +94,7 @@ function comparisonSet(overrides: Partial<SaleAnalysisSet> = {}): SaleAnalysisSe
       pricedItemCount: 1,
       totalUserMaxBidEur: 120_000,
       averageInvestmentScore: 82,
-      earliestSaleDate: "2026-10-15T09:00:00.000Z",
+      earliestDue: { date: "2026-10-15T09:00:00.000Z", closing: false },
       cities: ["Bordeaux"],
     },
     sharing: { enabled: false, sharedAt: null, expiresAt: null },
@@ -178,6 +178,21 @@ describe("ComparisonsPage", () => {
     });
 
     expect(await screen.findByText("Total partiel : 2 biens sur 3")).toBeTruthy();
+  });
+
+  it("writes the first deadline on the day where the sale takes place", async () => {
+    // 20 h le 14 janvier en Martinique, minuit UTC le 15.
+    const earliestDue = {
+      date: "2027-01-14T20:00:00-04:00",
+      closing: true,
+      timeZone: "America/Martinique",
+    };
+    const summary = { ...comparisonSet().summary, earliestDue };
+    renderPage({ sets: [comparisonSet({ summary })], limit: 1, itemLimit: 3 });
+
+    expect((await screen.findByText("Première échéance")).parentElement?.textContent).toContain(
+      "14 janvier 2027",
+    );
   });
 
   it("shows no partial note when every property has a starting price", async () => {

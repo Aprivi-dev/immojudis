@@ -167,6 +167,29 @@ describe("/sales : abonné de l'offre Analyse", () => {
     expect(screen.queryByText(/réunies au même endroit/)).toBeNull();
   });
 
+  it("compte aujourd'hui une vente d'outre-mer au jour de son lieu, à l'heure du lieu", async () => {
+    // 20 h 30 le 14 à Cayenne, 0 h 30 le 15 à Paris.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-14T23:30:00Z") });
+    try {
+      const sale = (id: string, sale_procedure: object) => ({
+        id: `fav-${id}`,
+        saleId: id,
+        sale: { ...rows[0], id, city: id, sale_date: "2027-01-14T12:30:00Z", sale_procedure },
+      });
+      state.fetchFavoriteSales.mockResolvedValue({
+        favorites: [
+          sale("Alphaville", { sale_timezone: "America/Cayenne" }),
+          sale("Betaville", {}),
+        ],
+      });
+      renderPage();
+      const today = await screen.findByText(/aujourd’hui · /, {}, { timeout: PANEL_TIMEOUT });
+      expect(today.textContent).toContain("Alphaville, 9 h 30 (heure locale)");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("compte aujourd'hui une vente à sa clôture, pas à son ouverture", async () => {
     const DAY = 86_400_000;
     const at = (offset: number) => new Date(Date.now() + offset).toISOString();

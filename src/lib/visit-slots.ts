@@ -7,7 +7,8 @@ import { cleanVisitText } from "@/lib/listing-data-cleanup";
  * date structurée. Un créneau n'entre dans un agenda que si son jour est complet (jour, mois ET
  * année) : « mardi 20 octobre », « sur rendez-vous » ou un texte libre n'ont pas de jour sourcé, ils
  * ne produisent rien et ne sont jamais devinés. Un texte qui contient plusieurs dates est ambigu :
- * il est écarté lui aussi. L'heure est celle de l'annonce, lue comme heure de Paris.
+ * il est écarté lui aussi. L'heure est celle de l'annonce, lue comme heure de Paris, ou du lieu
+ * d'une vente d'outre-mer (`saleTimeZone`).
  */
 export type VisitSlot =
   | { kind: "instant"; at: Date }
@@ -46,37 +47,46 @@ function validParts(year: number, month: number, day: number): boolean {
   );
 }
 
-const PARIS_PARTS = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/Paris",
-  hourCycle: "h23",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+function wallClock(timeZone: string): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
-/** Décalage de Paris par rapport à UTC (en minutes) à cet instant. */
-function parisOffsetMinutes(at: Date): number {
+const PARIS_CLOCK = wallClock("Europe/Paris");
+
+/** Décalage de cette horloge par rapport à UTC (en minutes) à cet instant. */
+function offsetMinutes(clock: Intl.DateTimeFormat, at: Date): number {
   const parts = Object.fromEntries(
-    PARIS_PARTS.formatToParts(at).map((part) => [part.type, Number(part.value)]),
+    clock.formatToParts(at).map((part) => [part.type, Number(part.value)]),
   );
   const asUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
   return Math.round((asUtc - Math.floor(at.getTime() / 60_000) * 60_000) / 60_000);
 }
 
-/** L'instant d'une heure murale de Paris (`2026-10-02 14:00` donne 12:00 UTC en heure d'été). */
-export function parisWallTimeToInstant(
+/**
+ * L'instant d'une heure murale (`2026-10-02 14:00` à Paris donne 12:00 UTC en heure d'été), à Paris ou
+ * dans `timeZone`.
+ */
+export function wallTimeToInstant(
   year: number,
   month: number,
   day: number,
   hour: number,
   minute: number,
+  timeZone?: string,
 ): Date {
+  const clock = timeZone ? wallClock(timeZone) : PARIS_CLOCK;
   const wall = Date.UTC(year, month - 1, day, hour, minute);
   // Deux passes : le décalage se lit à l'instant cherché, qu'on ne connaît qu'à ce décalage près.
-  let instant = wall - parisOffsetMinutes(new Date(wall)) * 60_000;
-  instant = wall - parisOffsetMinutes(new Date(instant)) * 60_000;
+  let instant = wall - offsetMinutes(clock, new Date(wall)) * 60_000;
+  instant = wall - offsetMinutes(clock, new Date(instant)) * 60_000;
   return new Date(instant);
 }
 
@@ -106,7 +116,7 @@ function timeAfter(text: string, from: number): { hour: number; minute: number }
  * Le créneau de visite d'un texte d'annonce, ou `null` s'il n'a pas de jour complet et sans
  * ambiguïté. Formes lues : instant ISO avec fuseau, `AAAA-MM-JJ[ à HH:MM]`, `[jour] J mois AAAA[ à HHhMM]`.
  */
-export function parseVisitSlot(value: unknown): VisitSlot | null {
+export function parseVisitSlot(value: unknown, timeZone?: string): VisitSlot | null {
   const cleaned = cleanVisitText(value);
   if (!cleaned) return null;
 
@@ -145,7 +155,10 @@ export function parseVisitSlot(value: unknown): VisitSlot | null {
       isoDay: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
     };
   }
-  return { kind: "instant", at: parisWallTimeToInstant(year, month, day, time.hour, time.minute) };
+  return {
+    kind: "instant",
+    at: wallTimeToInstant(year, month, day, time.hour, time.minute, timeZone),
+  };
 }
 
 /** Les textes de `visit_dates` : une liste de textes, ou un seul texte. */
@@ -155,10 +168,10 @@ function visitDateTexts(value: unknown): string[] {
 }
 
 /** Les créneaux datés d'une vente, dédoublonnés et dans l'ordre. */
-export function visitSlots(value: unknown): VisitSlot[] {
+export function visitSlots(value: unknown, timeZone?: string): VisitSlot[] {
   const slots = new Map<string, VisitSlot>();
   for (const text of visitDateTexts(value)) {
-    const slot = parseVisitSlot(text);
+    const slot = parseVisitSlot(text, timeZone);
     if (!slot) continue;
     slots.set(slot.kind === "instant" ? slot.at.toISOString() : slot.isoDay, slot);
   }

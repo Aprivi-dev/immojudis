@@ -127,6 +127,8 @@ globalThis.fetch = async function e2eFetch(input, init) {
   if (pathname.endsWith("/rpc/get_public_sale_summary")) {
     return json(SALES[body.p_sale_id] ? [SALES[body.p_sale_id]] : []);
   }
+  // No overseas sale here: every hour stays in Paris time.
+  if (pathname.endsWith("/rpc/get_public_sale_timezones")) return json([]);
   if (pathname.endsWith("/rpc/get_public_sale_details")) return json([]);
   // The database verdict on indexing (the page reads it for its robots meta): a verified court
   // sale in the future is indexable. A failure here is thrown, not swallowed: it would be a 500.

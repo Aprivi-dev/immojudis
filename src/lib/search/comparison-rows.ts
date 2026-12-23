@@ -322,10 +322,10 @@ function dateCell(sales: readonly SelectedSale[], index: number): ComparisonCell
   };
 }
 
-/** Jour de la vente à Paris ; `null` pour une clôture, une vente reportée ou sans date. */
+/** Jour de la vente sur son lieu ; `null` pour une clôture, une vente reportée ou sans date. */
 function saleDay(sale: SelectedSale): string | null {
   const due = summaryDueDate(sale);
-  return sale.postponed || due.closing ? null : formatDate(due.date, null);
+  return sale.postponed || due.closing ? null : formatDate(due.date, null, due.timeZone);
 }
 
 function surfaceText(sale: SelectedSale): string {

@@ -248,7 +248,14 @@ function ComparisonCard({
             summary.averageInvestmentScore == null ? "—" : `${summary.averageInvestmentScore}/100`
           }
         />
-        <Metric label="Première échéance" value={formatDate(summary.earliestSaleDate)} />
+        <Metric
+          label="Première échéance"
+          value={formatDate(
+            summary.earliestDue?.date,
+            "Date à confirmer",
+            summary.earliestDue?.timeZone,
+          )}
+        />
       </dl>
 
       {summary.cities.length ? (

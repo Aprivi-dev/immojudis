@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), row: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), row: vi.fn(), select: vi.fn() }));
 vi.mock("@/integrations/supabase/lazy", () => ({
   getSupabase: async () => ({
     rpc: mocks.rpc,
     from: (view: string) => {
       mocks.from(view);
-      const query = { select: () => query, eq: () => query, maybeSingle: mocks.row };
+      const query = {
+        select: (columns: string) => (mocks.select(columns), query),
+        eq: () => query,
+        maybeSingle: mocks.row,
+      };
       return query;
     },
   }),
@@ -50,7 +54,18 @@ describe("faits lus à l'ouverture du comparateur", () => {
     await expect(fetchComparedVisits("a", { discovery: true })).resolves.toEqual([
       "2 janvier 2027 · 14 h 00",
     ]);
-    await fetchComparedVisits("a", { discovery: false });
+    mocks.row.mockResolvedValueOnce({
+      data: {
+        id: "a",
+        visit_dates: ["2027-01-08T06:00:00+00:00"],
+        sale_procedure: { sale_timezone: "Indian/Reunion" },
+      },
+      error: null,
+    });
+    await expect(fetchComparedVisits("a", { discovery: false })).resolves.toEqual([
+      "8 janvier 2027 à 10 h 00",
+    ]);
+    expect(mocks.select).toHaveBeenLastCalledWith(expect.stringContaining("sale_procedure"));
     expect(mocks.from.mock.calls).toEqual([["v_auction_sales_discovery"], ["v_auction_sales_app"]]);
   });
 });

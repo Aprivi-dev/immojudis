@@ -4,6 +4,7 @@ import type { SearchBlockedFields } from "@/lib/search/reviewed-sale";
 import type { SaleSurface } from "@/lib/surface";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { isUuid } from "@/lib/uuid";
+import { readTimeZone, saleTimeZone } from "@/lib/sale-timezone";
 
 export const MAX_COMPARED_SALES = 3;
 const MAX_SAVED_COMPARED_SALES = 12;
@@ -48,6 +49,8 @@ export type ComparedSale = {
   saleDate: string | null;
   /** Clôture (`saleClosesAt`) ; optionnel : absente des comparaisons enregistrées avant cet ajout. */
   closesAt?: string | null;
+  /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
+  timeZone?: string;
   startingPriceEur: number | null;
   surfaceM2: number | null;
   surfaceKind: string | null;
@@ -85,6 +88,7 @@ export type SaleToCompare = AuctionSale & { blocked?: SearchBlockedFields };
  */
 export function toComparedSale(sale: SaleToCompare, closesAt: string | null): ComparedSale {
   const surface = nonNegativeNumber(sale.app_surface_m2);
+  const timeZone = saleTimeZone(sale);
   const withheld = WITHHELD_FIELDS.filter((field) => sale.blocked?.[field]);
   return {
     id: sale.id,
@@ -96,6 +100,7 @@ export function toComparedSale(sale: SaleToCompare, closesAt: string | null): Co
       : "unknown",
     saleDate: dateOrNull(sale.sale_date),
     closesAt,
+    ...(timeZone && { timeZone }),
     startingPriceEur: nonNegativeNumber(sale.starting_price_eur),
     // Do not infer a studio's area or substitute private surface fields.
     surfaceM2: surface != null && surface > 0 ? surface : null,
@@ -195,6 +200,7 @@ function normalizeComparedSale(value: Record<string, unknown> | ComparedSale): C
   const raw = value as Record<string, unknown>;
   const kept: unknown[] = Array.isArray(raw.withheld) ? raw.withheld : [];
   const withheld = WITHHELD_FIELDS.filter((field) => kept.includes(field));
+  const timeZone = readTimeZone(raw.timeZone);
   return {
     id: typeof raw.id === "string" ? raw.id : "",
     city: boundedText(raw.city, 120),
@@ -203,6 +209,7 @@ function normalizeComparedSale(value: Record<string, unknown> | ComparedSale): C
     venueType: isSaleVenueType(raw.venueType) ? raw.venueType : "unknown",
     saleDate: dateOrNull(raw.saleDate),
     closesAt: dateOrNull(raw.closesAt),
+    ...(timeZone && { timeZone }),
     startingPriceEur: boundedNumber(raw.startingPriceEur, 1_000_000_000),
     surfaceM2: boundedNumber(raw.surfaceM2, 10_000_000, false),
     surfaceKind: boundedText(raw.surfaceKind, 40),

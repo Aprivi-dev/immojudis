@@ -219,12 +219,12 @@ describe("tribunal professional pilot", () => {
     expect(definition.milestones).toEqual([
       {
         label: "Audience d'adjudication",
-        date: "2026-09-15T09:00:00+02:00",
+        date: "15 septembre 2026 à 9 h 00",
         sourceUrl: LISTING_URL,
       },
       {
         label: "Créneau de visite publié",
-        date: "2026-09-04T14:00:00+02:00",
+        date: "4 septembre 2026 à 14 h 00",
         sourceUrl: LISTING_URL,
       },
     ]);

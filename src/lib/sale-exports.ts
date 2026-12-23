@@ -34,6 +34,7 @@ import type { AuctionSale } from "@/lib/types";
 import { recordFeatureUsageEvent } from "@/lib/usage";
 import { getPublicationVisibleSaleIds } from "@/lib/sale-publication-guard";
 import { asJson } from "@/lib/supabase-json";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 const EXPORT_SOURCE_LIMIT = 1_000;
 const EXPORT_ROW_LIMIT = 500;
@@ -251,7 +252,7 @@ function saleToCsvRow(sale: AuctionSale, origin?: string | null): Array<string |
     sale.property_type,
     sale.status,
     sale.starting_price_eur,
-    formatDate(sale.sale_date),
+    formatDate(sale.sale_date, "Date à confirmer", saleTimeZone(sale)),
     surface == null ? null : Math.round(surface * 100) / 100,
     ppm == null ? null : Math.round(ppm),
     dpe,

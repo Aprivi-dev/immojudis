@@ -12,12 +12,7 @@ import {
 } from "@/lib/sale-change-display";
 import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
-import {
-  publicLocation,
-  publicTitle,
-  rotateRecipients,
-  type FollowedSale,
-} from "@/lib/sale-reminders";
+import { publicLocation, publicTitle, rotateRecipients } from "@/lib/sale-reminders";
 import {
   buildSaleResultMessage,
   SALE_RESULT_DETAILS,
@@ -27,7 +22,7 @@ import {
 } from "@/lib/sale-result-emails";
 import { seoPropertyLabel, tribunalDisplayName } from "@/lib/seo";
 import { surenchereWindow } from "@/lib/surenchere-window";
-import { EMAIL_PASS_BUDGET_MS, runEmailPass } from "@/lib/email-campaign-pass";
+import { EMAIL_PASS_BUDGET_MS, runEmailPass, type FollowedSale } from "@/lib/email-campaign-pass";
 
 /**
  * Alerte de résultat ou de remise en vente d'une vente suivie (favoris et ventes débloquées),

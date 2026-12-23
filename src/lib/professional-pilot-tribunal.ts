@@ -12,6 +12,8 @@ import {
   saleProcedureIsConfirmed,
   saleVerificationLabel,
 } from "@/lib/sale-procedure-labels";
+import { listingDate, saleMoment } from "@/lib/sale-listing";
+import { saleTimeZone } from "@/lib/sale-timezone";
 import { safeDocumentUrl } from "@/lib/documents";
 import type { AuctionSale, SaleDocumentRich } from "@/lib/types";
 import type {
@@ -66,10 +68,13 @@ export function buildTribunalPilot(sale: AuctionSale): PilotDefinition {
   // Keep those rules out of the brief until the procedure itself is confirmed.
   const explicitRules = procedureConfirmed ? procedure.procedure?.rules : null;
   const structuredSource = procedureSource ?? listingSource;
-  const saleDate = listingSource ? validDateValue(sale.sale_date) : null;
+  const saleDate =
+    listingSource && validDateValue(sale.sale_date)
+      ? saleMoment(sale.sale_date, saleTimeZone(sale))
+      : null;
   const visitMilestones = visitValues(sale.visit_dates).map<PilotMilestone>((visit) => ({
     label: "Créneau de visite publié",
-    date: listingSource ? visit : null,
+    date: listingSource ? listingDate(visit, saleTimeZone(sale)) : null,
     sourceUrl: listingSource,
   }));
 

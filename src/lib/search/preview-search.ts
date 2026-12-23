@@ -1,7 +1,9 @@
 import type { Database } from "@/integrations/supabase/types";
 import { PublicApiError, ServiceUnavailableError } from "@/lib/api-errors";
 import { listPepiteSaleIds } from "@/lib/pepite-sale-ids";
+import { withSaleTimeZones } from "@/lib/public-sale-timezones";
 import { isLikelyPropertyImageUrl } from "@/lib/sale-media";
+import type { TimeZoneCarrier } from "@/lib/sale-timezone";
 import type { AuctionSale, SortKey } from "@/lib/types";
 import { departmentSearchValues, frenchSearchTerms } from "./french-geo-search";
 import { DEFAULT_SEARCH_LIMIT, dataFiltersFromSearch, dataSortFromSearch } from "./search-filters";
@@ -24,9 +26,10 @@ type GeneratedPreviewSearchRow =
  * Le générateur de types déclare les colonnes de `RETURNS TABLE` non nulles ; la miniature
  * peut pourtant être absente, et `mapPreviewRows` la filtre.
  */
-export type PreviewSearchRow = Omit<GeneratedPreviewSearchRow, "thumbnail_url"> & {
-  thumbnail_url: string | null;
-};
+export type PreviewSearchRow = Omit<GeneratedPreviewSearchRow, "thumbnail_url"> &
+  TimeZoneCarrier & {
+    thumbnail_url: string | null;
+  };
 
 /** Minimal surface of a Supabase client needed to run the public search RPC. */
 export type PreviewRpcClient = {
@@ -34,7 +37,8 @@ export type PreviewRpcClient = {
     fn:
       | "search_auction_sales_preview_v3"
       | "search_auction_sales_preview_v4"
-      | "list_public_pepite_sale_ids",
+      | "list_public_pepite_sale_ids"
+      | "get_public_sale_timezones",
     args: Record<string, unknown>,
   ) => PromiseLike<{ data: unknown; error: unknown }>;
 };
@@ -107,6 +111,7 @@ export function mapPreviewRows(rows: PreviewSearchRow[]): AuctionSale[] {
     department: row.department,
     property_type: row.property_type,
     sale_date: row.sale_date,
+    ...(row.sale_procedure && { sale_procedure: row.sale_procedure }),
     completeness_tier: row.completeness_tier,
     app_surface_m2: row.app_surface_m2,
     app_surface_kind: row.app_surface_kind,
@@ -153,7 +158,7 @@ async function readPreviewRows(
       })
     : client.rpc("search_auction_sales_preview_v3", args));
   if (error) throw previewSearchError(error);
-  return (data ?? []) as PreviewSearchRow[];
+  return withSaleTimeZones(client, (data ?? []) as PreviewSearchRow[]);
 }
 
 /**

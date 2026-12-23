@@ -1,23 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { parisWallTimeToInstant, parseVisitSlot, visitSlots } from "./visit-slots";
+import { wallTimeToInstant, parseVisitSlot, visitSlots } from "./visit-slots";
 
-describe("parisWallTimeToInstant", () => {
+describe("wallTimeToInstant", () => {
   it("lit l'heure de Paris : UTC+2 en été, UTC+1 en hiver", () => {
-    expect(parisWallTimeToInstant(2026, 10, 2, 14, 0).toISOString()).toBe(
-      "2026-10-02T12:00:00.000Z",
-    );
-    expect(parisWallTimeToInstant(2026, 12, 15, 9, 30).toISOString()).toBe(
-      "2026-12-15T08:30:00.000Z",
-    );
+    expect(wallTimeToInstant(2026, 10, 2, 14, 0).toISOString()).toBe("2026-10-02T12:00:00.000Z");
+    expect(wallTimeToInstant(2026, 12, 15, 9, 30).toISOString()).toBe("2026-12-15T08:30:00.000Z");
   });
 
   it("tient le jour du changement d'heure d'automne (25 octobre 2026, 3 h devient 2 h)", () => {
-    expect(parisWallTimeToInstant(2026, 10, 25, 10, 0).toISOString()).toBe(
-      "2026-10-25T09:00:00.000Z",
-    );
-    expect(parisWallTimeToInstant(2026, 10, 24, 10, 0).toISOString()).toBe(
-      "2026-10-24T08:00:00.000Z",
-    );
+    expect(wallTimeToInstant(2026, 10, 25, 10, 0).toISOString()).toBe("2026-10-25T09:00:00.000Z");
+    expect(wallTimeToInstant(2026, 10, 24, 10, 0).toISOString()).toBe("2026-10-24T08:00:00.000Z");
   });
 });
 

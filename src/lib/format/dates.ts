@@ -1,8 +1,11 @@
+import { clockZone } from "@/lib/sale-timezone";
+
 /**
- * Dates affichées, toujours à l'heure de Paris : le serveur (Vercel) est en UTC et le navigateur
- * peut être ailleurs. Un jour civil « AAAA-MM-JJ » est lu à minuit UTC, soit 1 h ou 2 h à Paris le
- * même jour : il n'est jamais décalé. Une valeur absente ou illisible rend `fallback`, qui peut être
- * `null` quand l'appelant omet la date plutôt que d'écrire un texte de repli.
+ * Dates affichées à l'heure de Paris : le serveur (Vercel) est en UTC et le navigateur peut être
+ * ailleurs. Seule une vente d'outre-mer s'écrit à l'heure de son lieu (`timeZone`, `saleTimeZone`). Un
+ * jour civil « AAAA-MM-JJ » est lu à minuit UTC, soit 1 h ou 2 h à Paris le même jour : il n'est jamais
+ * décalé. Une valeur absente ou illisible rend `fallback`, qui peut être `null` quand l'appelant omet la
+ * date plutôt que d'écrire un texte de repli.
  *
  * Seule règle du « 1er » : les formats où le mois s'écrit en toutes lettres écrivent le premier du
  * mois « 1er » (« 1er novembre 2026 ») ; les formats abrégés et numériques gardent « 1 »
@@ -11,7 +14,7 @@
  * L'heure des mêmes formats s'écrit à la française, « 9 h 30 » (décision du 14/11/2026) ; les formats
  * abrégés et numériques, réservés aux tableaux de l'administration, gardent « 09:30 ».
  *
- * Le fuseau est écrit en toutes lettres, comme `PARIS_TIME_ZONE` (`paris-time.ts`) : importer ce module
+ * Le fuseau vient de `sale-timezone.ts`, sans import, et non de `paris-time.ts` : importer ce dernier
  * ici change le découpage de Turbopack et alourdit le JavaScript client total d'environ 127 ko (mesuré
  * le 13/11/2026), au-delà du plafond de `scripts/check-build-budgets.mjs`.
  */
@@ -19,11 +22,15 @@ function formatParisDate<F extends string | null>(
   value: string | null | undefined,
   options: Intl.DateTimeFormatOptions,
   fallback: F,
+  timeZone?: string,
 ): string | F {
   if (!value) return fallback;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return fallback;
-  const format = new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "Europe/Paris" });
+  const format = new Intl.DateTimeFormat("fr-FR", {
+    ...options,
+    timeZone: clockZone(value, timeZone),
+  });
   if (options.month !== "long") return format.format(date);
   return format
     .formatToParts(date)
@@ -48,8 +55,14 @@ export function formatClock(hour: string | number, minute: string | number): str
 export function formatDate<F extends string | null = string>(
   value: string | null | undefined,
   fallback: F = "Date à confirmer" as F,
+  timeZone?: string,
 ): string | F {
-  return formatParisDate(value, { day: "numeric", month: "long", year: "numeric" }, fallback);
+  return formatParisDate(
+    value,
+    { day: "numeric", month: "long", year: "numeric" },
+    fallback,
+    timeZone,
+  );
 }
 
 /**
@@ -60,19 +73,21 @@ export function formatDate<F extends string | null = string>(
 export function summaryDueDate({
   saleDate,
   closesAt,
+  timeZone,
 }: {
   saleDate: string | null;
   closesAt?: string | null;
-}): { date: string | null; closing: boolean } {
-  return { date: closesAt ?? saleDate, closing: closesAt != null };
+  timeZone?: string;
+}): { date: string | null; closing: boolean; timeZone?: string } {
+  return { date: closesAt ?? saleDate, closing: closesAt != null, ...(timeZone && { timeZone }) };
 }
 
 /** Échéance d'une vente (`SaleDueDate`) : « 27 décembre 2026 », ou « Clôture le 27 décembre 2026 ». */
 export function formatDueDate<F extends string | null = string>(
-  { date, closing }: { date: string | null; closing: boolean },
+  { date, closing, timeZone }: { date: string | null; closing: boolean; timeZone?: string },
   fallback: F = "Date à confirmer" as F,
 ): string | F {
-  const day = formatDate(date, fallback);
+  const day = formatDate(date, fallback, timeZone);
   return closing ? `Clôture le ${day}` : day;
 }
 
@@ -88,11 +103,13 @@ export function formatDayLongMonth<F extends string | null = string>(
 export function formatDateTime<F extends string | null = string>(
   value: string | null | undefined,
   fallback: F = "—" as F,
+  timeZone?: string,
 ): string | F {
   return formatParisDate(
     value,
     { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" },
     fallback,
+    timeZone,
   );
 }
 
@@ -100,11 +117,13 @@ export function formatDateTime<F extends string | null = string>(
 export function formatWeekdayDate<F extends string | null = string>(
   value: string | null | undefined,
   fallback: F = "Date à confirmer" as F,
+  timeZone?: string,
 ): string | F {
   return formatParisDate(
     value,
     { weekday: "long", day: "numeric", month: "long", year: "numeric" },
     fallback,
+    timeZone,
   );
 }
 
@@ -112,21 +131,31 @@ export function formatWeekdayDate<F extends string | null = string>(
 export function formatWeekday<F extends string | null = string>(
   value: string | null | undefined,
   fallback: F = "—" as F,
+  timeZone?: string,
 ): string | F {
-  return formatParisDate(value, { weekday: "long" }, fallback);
+  return formatParisDate(value, { weekday: "long" }, fallback, timeZone);
 }
 
 /** « 5 nov. 2026 ». */
 export function formatShortDate<F extends string | null = string>(
   value: string | null | undefined,
   fallback: F = "—" as F,
+  timeZone?: string,
 ): string | F {
-  return formatParisDate(value, { dateStyle: "medium" }, fallback);
+  return formatParisDate(value, { dateStyle: "medium" }, fallback, timeZone);
 }
 
 /** « 5 nov. 26 » : pour une case étroite, à doubler d'une date complète pour les aides vocales. */
-export function formatNarrowDate(value: string | null | undefined): string | null {
-  return formatParisDate(value, { day: "numeric", month: "short", year: "2-digit" }, null);
+export function formatNarrowDate(
+  value: string | null | undefined,
+  timeZone?: string,
+): string | null {
+  return formatParisDate(
+    value,
+    { day: "numeric", month: "short", year: "2-digit" },
+    null,
+    timeZone,
+  );
 }
 
 /** « 5 nov. 2026, 14:30 ». */
@@ -157,6 +186,7 @@ export function formatNumericDateTime<F extends string | null = string>(
 export function formatDayMonth<F extends string | null = string>(
   value: string | null | undefined,
   fallback: F = "—" as F,
+  timeZone?: string,
 ): string | F {
-  return formatParisDate(value, { day: "numeric", month: "short" }, fallback);
+  return formatParisDate(value, { day: "numeric", month: "short" }, fallback, timeZone);
 }

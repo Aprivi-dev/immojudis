@@ -393,7 +393,9 @@ describe("Supabase sale search query", () => {
   });
 
   it("keeps discovery on one sorted request because its security barrier makes two phases slower", async () => {
-    const client = new QueryClient([[{ id: "discovery", sale_venue_type: "tribunal" }]]);
+    const client = new QueryClient([
+      [{ id: "discovery", sale_venue_type: "tribunal", department: "33" }],
+    ]);
 
     await getSalesForSearch({}, 1, "date_asc", 0, {
       discovery: true,
@@ -409,7 +411,7 @@ describe("Supabase sale search query", () => {
     const sale_window = { opens_at: "2026-12-21T13:00:00Z", closes_at: "2026-12-27T17:00:00Z" };
     const page = [
       { id: "notaire", sale_venue_type: "notary" },
-      { id: "tribunal", sale_venue_type: "tribunal" },
+      { id: "tribunal", sale_venue_type: "tribunal", department: "33" },
     ];
     const read = (client: QueryClient) =>
       getSalesForSearch({}, 24, "date_asc", 0, { discovery: true, client: client as never });
@@ -426,10 +428,17 @@ describe("Supabase sale search query", () => {
       expect(schedules).toEqual([
         [
           "select",
-          "id,sale_window:sale_procedure->sale_window,sale_session:sale_procedure->sale_session",
+          "id,sale_window:sale_procedure->sale_window,sale_session:sale_procedure->sale_session,sale_timezone:sale_procedure->sale_timezone",
         ],
         ["in", "id", ["notaire"]],
       ]);
+    });
+
+    it("lit le fuseau d'une audience d'outre-mer et le garde sur sa carte", async () => {
+      const overseas = { id: "loin", sale_venue_type: "tribunal", department: "973" };
+      const zone = { sale_timezone: "America/Cayenne" };
+      const client = new QueryClient([[overseas], [{ id: "loin", ...zone }]]);
+      expect(await read(client)).toEqual([{ ...overseas, sale_procedure: zone }]);
     });
 
     it("affiche la liste sans clôture quand cette lecture échoue", async () => {

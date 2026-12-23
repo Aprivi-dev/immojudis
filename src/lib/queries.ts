@@ -18,6 +18,7 @@ import { assertCloudConfigured } from "./query-configuration";
 import { sanitizeAuctionSaleForDisplay } from "./listing-data-cleanup";
 import { fetchPublicSaleSummary } from "./public-sale-summary";
 import { saleRows } from "./sale-rows";
+import { mayHaveTimeZone } from "@/lib/public-sale-timezones";
 import { saleClosesAt } from "./sale-window";
 import { readPagedRows } from "./paged-read";
 import {
@@ -79,25 +80,29 @@ const SALE_CARD_COLUMN_NAMES = [
   "completeness_tier",
 ] as const;
 
-/** Le seul calendrier de la procédure (`cardRows`) : le reste est lourd et se lit sur la fiche. */
+/** Le seul calendrier de la procédure et son fuseau (`cardRows`) : le reste est lourd et se lit sur la fiche. */
 const SALE_SCHEDULE_COLUMNS =
-  "sale_window:sale_procedure->sale_window,sale_session:sale_procedure->sale_session";
+  "sale_window:sale_procedure->sale_window,sale_session:sale_procedure->sale_session,sale_timezone:sale_procedure->sale_timezone";
 /** Sans calendrier : la seule liste à demander dans une requête triée de la vue Découverte. */
 const SALE_CARD_BASE_COLUMNS = SALE_CARD_COLUMN_NAMES.join(",");
 const SALE_CARD_COLUMNS = `${SALE_CARD_BASE_COLUMNS},${SALE_SCHEDULE_COLUMNS}`;
 
 /**
  * Lignes de `SALE_CARD_COLUMNS`. Le calendrier ne reste, dans `sale_procedure`, que s'il donne une
- * clôture (`saleClosesAt`) : une vente d'un seul jour garde la carte et la pastille de sa date.
+ * clôture (`saleClosesAt`) : une vente d'un seul jour garde la carte et la pastille de sa date. Le fuseau
+ * d'une vente d'outre-mer (`saleTimeZone`) y reste toujours.
  */
 function cardRows(data: unknown): AuctionSale[] {
   return saleRows(data).map((row) => {
-    const { sale_window, sale_session, ...sale } = row as AuctionSale & {
+    const { sale_window, sale_session, sale_timezone, ...sale } = row as AuctionSale & {
       sale_window?: unknown;
       sale_session?: unknown;
+      sale_timezone?: unknown;
     };
-    const dated = { ...sale, sale_procedure: { sale_window, sale_session } };
-    return saleClosesAt(dated) ? dated : sale;
+    const zone = sale_timezone ? { sale_timezone } : null;
+    const dated = { ...sale, sale_procedure: { sale_window, sale_session, ...zone } };
+    if (saleClosesAt(dated)) return dated;
+    return zone ? { ...sale, sale_procedure: zone } : sale;
   });
 }
 
@@ -510,17 +515,19 @@ export async function getSalesForSearch(
 }
 
 /**
- * Ajoute leur clôture aux cartes d'une page Découverte. Lue à part, par identifiants : dans la requête
+ * Ajoute leur clôture et leur fuseau aux cartes d'une page Découverte. Lue à part, par identifiants : dans la requête
  * triée, la vue calculerait `sale_procedure` pour tout le catalogue filtré avant de couper la page
- * (mesuré : plus de 2 s au lieu de 2 ms). Une audience au tribunal n'a pas de clôture : elle n'est pas
- * relue. Si cette lecture échoue, la liste s'affiche avec les dates de vente.
+ * (mesuré : plus de 2 s au lieu de 2 ms). Une audience au tribunal n'a pas de clôture : elle n'est
+ * relue que pour son fuseau, hors de métropole. Si cette lecture échoue, la liste s'affiche avec les dates de vente.
  */
 async function withSaleSchedules(
   db: SupabaseReader,
   catalogView: typeof DETAIL_VIEW,
   sales: AuctionSale[],
 ): Promise<AuctionSale[]> {
-  const ids = sales.filter((sale) => sale.sale_venue_type !== "tribunal").map(({ id }) => id);
+  const ids = sales
+    .filter((sale) => sale.sale_venue_type !== "tribunal" || mayHaveTimeZone(sale))
+    .map(({ id }) => id);
   try {
     const columns = `id,${SALE_SCHEDULE_COLUMNS}`;
     const schedules = await fetchSaleRowsByIds(db, catalogView, columns, {}, ids);
