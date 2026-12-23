@@ -124,6 +124,7 @@ def prepare_source_revision(existing, raw: dict):
     from src.freshness import SOURCE_EXTRACTION_VERSION, record_source_checks
     from src.known_enrichment import preserve_known_enrichment_payloads
     from src.normalize import normalize_sale
+    from src.property_rights import record_property_rights
     from src.publication_identity import carry_hold, conflicting_identity, hold_evidence, merge_revision
     from src.sale_finalization import finalize_sale_for_app
     from src.source_readings import remember_reading
@@ -161,6 +162,8 @@ def prepare_source_revision(existing, raw: dict):
         # the decoded addresses, and the registry refresh needs them.
         result.internal_contacts = named_internal_contacts(incoming)
         _adopt_fuller_gallery(result, incoming)
+        # Relu à chaque passage : une règle de détection corrigée vaut aussi pour une page inchangée.
+        record_property_rights(result)
         if carry_hold(result, existing, incoming):
             result.status = incoming.status
     else:

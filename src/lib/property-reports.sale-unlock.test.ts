@@ -67,7 +67,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 }));
 vi.mock("@/lib/rate-limit", () => ({ enforceDailyOperationLimits: mocks.daily }));
 vi.mock("@/lib/environmental-context", () => ({ getEnvironmentalContext: mocks.environment }));
-vi.mock("@/lib/sale-market-estimates", () => ({ getPrecomputedMarketEstimate: mocks.estimate }));
+vi.mock("@/lib/sale-market-estimates", () => ({
+  getStoredSaleMarketContext: async (saleId: string) => ({
+    estimate: await mocks.estimate(saleId),
+  }),
+}));
 vi.mock("@/lib/rent-reference.server", () => ({ loadSaleRentReference: async () => null }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
 vi.mock("@/lib/launch-offer.server", () => ({ hasActiveSignupTrial: async () => false }));

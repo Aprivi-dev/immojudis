@@ -76,6 +76,7 @@ import type { HousingTension } from "@/lib/housing-tension";
 import type { RentReference } from "@/lib/rent-reference";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { ceilingGap, unlockCeilingGap, valueGapReason } from "@/lib/bid-ceiling-gaps";
+import { PARTIAL_RIGHTS_BAND } from "@/lib/market-gap-band";
 import {
   choicesWithoutWorksBreakdown,
   useCeilingChoices,
@@ -557,32 +558,34 @@ function SaleDetailWorkspace({
       : null;
   const marketPending = ceilingMarketQuery.isLoading && marketEstimate == null;
   const marketLoading = marketQuery.isLoading && marketEstimate == null;
+  // L'annonce mentionne un droit partiel : pas d'estimation, donc pas de plafond, sauf sur un prix au
+  // m² saisi par l'utilisateur (avec un avertissement à côté). Les deux requêtes lisent la même annonce :
+  // l'une des deux suffit à le dire.
+  const partialRightsContext = [marketQuery.data, enteredSurfaceMarketQuery.data].find(
+    (context) => context?.code === "PARTIAL_RIGHTS",
+  );
+  const partialRights = partialRightsContext != null;
   // Estimation de l'annonce en échec, sans estimation de remplacement : la section du prix propose
-  // de la relancer.
+  // de la relancer (sauf pour un droit partiel).
+  const marketFailure = partialRightsContext?.error ?? marketQuery.data?.error;
   const marketError =
     fullData &&
     marketEstimateOverride == null &&
     !marketEstimate &&
-    (marketQuery.data?.error || marketQuery.error)
-      ? (marketQuery.data?.error ??
+    (marketFailure || marketQuery.error)
+      ? (marketFailure ??
         userMessage(marketQuery.error, "L’estimation est momentanément indisponible."))
       : null;
   const valueReason = marketPending
     ? "estimation en cours"
-    : valueGapReason({ surface, marketStatus: ceilingMarketQuery.data?.status });
-  const ceilingMissing = ceilingGap(ceilingPlan, valueReason);
-  // Ce qui empêchera (avant le déblocage) ou empêche (après) le plafond d'être chiffré : la carte du
-  // déblocage le dit avant la confirmation et ne titre pas « plafond débloqué ». Avant le déblocage,
-  // seules les gardes lisibles sur la vente gratuite comptent (surface) ; une estimation ou une
-  // relecture en cours n'est pas un manque.
-  const unlockGap =
-    ceilingTerms && !dossierQuery.isLoading
-      ? unlockCeilingGap({
-          inputs: ceilingInputs,
-          gap: fullData ? ceilingMissing : null,
-          pending: !fullData || marketPending || aiReviewStatus === "loading",
-        })
-      : null;
+    : valueGapReason({
+        surface,
+        marketStatus: ceilingMarketQuery.data?.status,
+      });
+  const ceilingMissing = ceilingGap(ceilingPlan, valueReason, {
+    partialRights,
+    manualPricePerM2: ceilingChoices.choices.manualPricePerM2,
+  });
   // Aucun travaux n'est supposé tant que l'utilisateur n'en a pas chiffré.
   const retainedWorks =
     !fullData || valuationConflict || criticalAnalysisInputsBlocked
@@ -695,6 +698,21 @@ function SaleDetailWorkspace({
     ceilingPlan,
     feeRegime,
   });
+  // Avant le déblocage, l'estimation n'est pas lue : la bande de la vente dit le droit partiel.
+  const bandSaysPartialRights = marketGapBand === PARTIAL_RIGHTS_BAND;
+  // Ce qui empêchera (avant le déblocage) ou empêche (après) le plafond d'être chiffré : la carte du
+  // déblocage le dit avant la confirmation et ne titre pas « plafond débloqué ». Avant le déblocage,
+  // seules les gardes lisibles sur la vente gratuite comptent (surface, droit partiel dit par la
+  // bande) ; une estimation ou une relecture en cours n'est pas un manque.
+  const unlockGap =
+    ceilingTerms && !dossierQuery.isLoading
+      ? unlockCeilingGap({
+          inputs: ceilingInputs,
+          gap: fullData ? ceilingMissing : null,
+          pending: !fullData || marketPending || aiReviewStatus === "loading",
+          partialRights: !fullData && bandSaysPartialRights,
+        })
+      : null;
   // Action principale du haut de page : créer un compte (visiteur), sinon préparer l'enchère. Ouvrir
   // une vente fermée se dit à un seul endroit, la carte du déblocage en tête de fiche.
   const heroAction: OverviewAction = signupHref
@@ -888,6 +906,8 @@ function SaleDetailWorkspace({
         priceBlocked={priceBlocked}
         detailedMarketEstimate={detailedMarketEstimate}
         marketError={marketError}
+        partialRights={partialRights}
+        salePast={marketQuery.data?.salePast === true}
         marketRetrying={marketQuery.isFetching}
         onRetryMarket={() => void marketQuery.refetch()}
         marketLoading={marketLoading}
@@ -955,6 +975,7 @@ function SaleDetailWorkspace({
         marketComputedAt={marketQuery.data?.computedAt ?? null}
         marketLoading={marketLoading}
         marketActionable={marketEstimate?.actionable === true}
+        partialRights={partialRights || bandSaysPartialRights}
         ceilingOpen={ceilingOpen}
         startingPrice={startingPrice}
         rentReference={rentReference}

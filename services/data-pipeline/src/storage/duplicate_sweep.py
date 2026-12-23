@@ -23,6 +23,7 @@ from src.config import write_step_summary
 from src.dedupe import SWEEP_STRICT_EXCLUDED_SOURCES, SWEEP_STRICT_MAX_GROUP, merge_duplicate_sales
 from src.models import AuctionSale
 from src.position_quality import PROBABLE_DUPLICATE
+from src.property_rights import record_property_rights
 from src.reviewed_aliases import ReviewedAliasRegistry
 from src.storage.column_sets import DEDUPLICATION_SALE_SELECT
 from src.storage.postgrest_helpers import _postgrest_in_filter, rest_headers
@@ -287,6 +288,8 @@ def build_plan(
         kept += len(secondary_urls)
         # La fusion recopie les drapeaux de la ligne absorbée : la survivante n'est pas une copie.
         sale.quality_flags = [flag for flag in sale.quality_flags if flag != PROBABLE_DUPLICATE]
+        # La mention d'une nue-propriété ou d'une part suit l'annonce absorbée, encore lue dans ses observations.
+        record_property_rights(sale)
         plan.impacted_sales.append(sale)
         plan.groups.append(
             DuplicateMergeGroup(

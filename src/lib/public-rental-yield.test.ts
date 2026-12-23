@@ -69,6 +69,16 @@ describe("rendement brut de la fiche publique (calculé par le serveur)", () => 
     expect(publicRentalYield({ ...SALE, sale_venue_type: "notary" }, RELIABLE)).toBeNull();
   });
 
+  it("dit pourquoi à la place du rendement quand l'annonce mentionne un droit partiel", () => {
+    const partial = { ...SALE, market_gap_band: "partial_rights" } as AuctionSale;
+    expect(publicRentalYield(partial, RELIABLE)).toEqual({
+      kind: "withheld",
+      text: "non calculé, l’annonce mentionne une nue-propriété, un usufruit ou une quote-part",
+    });
+    // Rien à retenir quand aucun rendement ne s'afficherait.
+    expect(publicRentalYield({ ...partial, starting_price_eur: null }, RELIABLE)).toBeNull();
+  });
+
   it("ne donne ni rendement ni loyer pour un bien occupé, occupé par son propriétaire ou squatté", () => {
     for (const occupancy_status of ["occupied", "owner_occupied", "squatted", "Bien occupé"]) {
       expect(

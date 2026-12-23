@@ -15,7 +15,7 @@ const ANALYSIS = buildPlanEntitlements("analyse");
 const { sale: exampleSale, marketEstimate } = EXAMPLE_SALE_RECORDS.bordeaux;
 const sale = { ...exampleSale, id: SALE_ID } as AuctionSale;
 
-const mocks = vi.hoisted(() => ({ db: null as unknown as FakeSupabase }));
+const mocks = vi.hoisted(() => ({ db: null as unknown as FakeSupabase, partialRights: false }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: new Proxy({}, { get: (_, key) => Reflect.get(mocks.db.client, key) }),
@@ -34,11 +34,15 @@ vi.mock("@/lib/property-report/repository", () => ({
 }));
 vi.mock("@/lib/rate-limit", () => ({ enforceDailyOperationLimits: async () => undefined }));
 vi.mock("@/lib/sale-market-estimates", () => ({
-  getPrecomputedMarketEstimate: async () => marketEstimate,
+  getStoredSaleMarketContext: async () =>
+    mocks.partialRights
+      ? { ok: false, error: "refusée", estimate: null, code: "PARTIAL_RIGHTS" }
+      : { ok: true, error: null, estimate: marketEstimate },
 }));
 vi.mock("@/lib/rent-reference.server", () => ({ loadSaleRentReference: async () => null }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
 
+import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import { savePropertyReport } from "./property-reports";
 
 const auth = {
@@ -52,6 +56,7 @@ const auth = {
 const request = new Request("https://immojudis.test/api/property-reports", { method: "POST" });
 
 beforeEach(() => {
+  mocks.partialRights = false;
   mocks.db = createFakeSupabase({
     saved_property_reports: [
       {
@@ -86,5 +91,25 @@ describe("enregistrement d'un rapport sur une ligne existante", () => {
     for (const leftover of ["LIEN-CLAIR", "EMPREINTE"]) {
       expect(response, leftover).not.toContain(leftover);
     }
+  });
+});
+
+describe("rapport d'une vente dont l'annonce mentionne un droit partiel", () => {
+  it("n'a ni valeur, ni écart, ni plafond, et dit pourquoi à chaque place", async () => {
+    mocks.partialRights = true;
+    await savePropertyReport({
+      auth,
+      input: { saleId: SALE_ID, reportKind: "opportunity" } as never,
+      request,
+    });
+
+    const saved = JSON.stringify(mocks.db.rows("saved_property_reports")[0]);
+    expect(saved).toContain(
+      `"estimatedMarketValueNote":"non calculée (${PARTIAL_RIGHTS_MENTION})"`,
+    );
+    expect(saved).toContain(`"apparentDiscountNote":"non calculé (${PARTIAL_RIGHTS_MENTION})"`);
+    expect(saved).toContain(`"reason":"${PARTIAL_RIGHTS_MENTION}"`);
+    expect(saved).toContain('"estimatedMarketValue":null');
+    expect(saved).toContain('"maxBid":null');
   });
 });

@@ -84,6 +84,7 @@ export function ceilingMarketContext(context: MarketContext): CeilingMarketConte
     ...(context.retryAfterSeconds !== undefined
       ? { retryAfterSeconds: context.retryAfterSeconds }
       : {}),
+    ...(context.salePast ? { salePast: true } : {}),
     ...(context.computedAt !== undefined ? { computedAt: context.computedAt } : {}),
   };
 }

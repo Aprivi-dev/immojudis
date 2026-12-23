@@ -351,12 +351,13 @@ describe("market estimate failure logging", () => {
       "MISSING_SURFACE",
       "MISSING_LOCATION",
       "UNSUPPORTED_SEGMENT",
+      "PARTIAL_RIGHTS",
       "NO_COMPARABLES",
     ] as const) {
       logMarketEstimateFailure(code, "cas métier", new Error("cas métier"));
     }
     expect(error).not.toHaveBeenCalled();
-    expect(info).toHaveBeenCalledTimes(4);
+    expect(info).toHaveBeenCalledTimes(5);
 
     logMarketEstimateFailure("UPSTREAM_UNAVAILABLE", "HTTP 503", new Error("HTTP 503"));
     logMarketEstimateFailure("INTERNAL_ERROR", "boom", new Error("boom"));
@@ -391,6 +392,13 @@ describe("market estimate failure codes", () => {
       propertyType: "appartement",
     });
     const noLocation = await getMarketEstimate({ propertyType: "appartement", surfaceM2: 40 });
+    // Un droit partiel passe avant tout le reste : ni adresse à chercher, ni surface à compléter.
+    const partialRights = await getMarketEstimate({
+      address: "1 rue de Rivoli",
+      city: "Paris",
+      propertyType: "appartement",
+      partialRights: ["undivided_share"],
+    });
 
     expect(unsupported).toMatchObject({
       ok: false,
@@ -401,6 +409,13 @@ describe("market estimate failure codes", () => {
     });
     expect(noSurface).toMatchObject({ status: "insufficient_data", code: "MISSING_SURFACE" });
     expect(noLocation).toMatchObject({ status: "insufficient_data", code: "MISSING_LOCATION" });
+    expect(partialRights).toMatchObject({
+      estimate: null,
+      status: "insufficient_data",
+      code: "PARTIAL_RIGHTS",
+      error:
+        "Estimation automatique indisponible : l’annonce mentionne une quote-part, et l’estimation est calculée pour une pleine propriété.",
+    });
     expect(fetch).not.toHaveBeenCalled();
     info.mockRestore();
   });

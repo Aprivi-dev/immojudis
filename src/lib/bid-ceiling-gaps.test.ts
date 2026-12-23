@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   ceilingGap,
+  ceilingGapText,
   unlockCeilingGap,
   UNLOCK_GAP_CONFLICT,
   UNLOCK_GAP_REVIEW,
   UNLOCK_GAP_SURFACE,
   valueGapReason,
 } from "@/lib/bid-ceiling-gaps";
+import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 
 describe("valueGapReason", () => {
   it("names the missing surface first", () => {
@@ -22,6 +24,36 @@ describe("valueGapReason", () => {
     );
     expect(valueGapReason({ surface: 60, marketStatus: "failed" })).toBe("estimation indisponible");
     expect(valueGapReason({ surface: 60 })).toBe("valeur de marché manquante");
+  });
+});
+
+describe("droit partiel mentionné par l'annonce", () => {
+  const noSurface = { available: false, reachable: false, reason: "Surface du bien manquante" };
+  const inputs = { valuationConflict: null, blocked: { critical: false }, surface: null };
+
+  const refused = { kind: "refused", reason: PARTIAL_RIGHTS_MENTION } as const;
+
+  it("passe avant la surface et l'état de l'estimation : rien à saisir n'y changerait", () => {
+    expect(ceilingGap(noSurface, "estimation en cours", { partialRights: true })).toEqual(refused);
+  });
+
+  it("n'est plus le motif dès qu'un prix au m² est saisi", () => {
+    const typed = { partialRights: true, manualPricePerM2: 2_000 };
+    expect(ceilingGap(noSurface, "valeur", typed)?.reason).toBe("surface manquante");
+    expect(ceilingGap({ available: true, reachable: true }, "valeur", typed)).toBeNull();
+  });
+
+  it("se dit avant et après le déblocage, sans proposer de saisir la surface", () => {
+    const said = { reason: PARTIAL_RIGHTS_MENTION, surface: false, refused: true };
+    expect(unlockCeilingGap({ inputs, pending: true, partialRights: true })).toEqual(said);
+    expect(unlockCeilingGap({ inputs, gap: refused })).toEqual(said);
+  });
+
+  it("ne demande jamais de compléter", () => {
+    expect(ceilingGapText(refused)).toBe(`Non calculé : ${PARTIAL_RIGHTS_MENTION}`);
+    expect(ceilingGapText({ kind: "incomplete", reason: "surface manquante" })).toBe(
+      "À compléter : surface manquante",
+    );
   });
 });
 

@@ -35,6 +35,7 @@ import {
   type PepiteStoredState,
   type PepiteStatus,
 } from "@/lib/pepite-policy";
+import { PARTIAL_RIGHTS_KINDS_SELECT, partialRightKinds } from "@/lib/partial-rights";
 import {
   SALE_INPUT_SELECT,
   buildSaleValuationInput,
@@ -198,7 +199,7 @@ export function keepsLastEvaluation(
 /**
  * Ventes à (ré)évaluer, les plus urgentes d'abord :
  *   0. les pépites DÉJÀ publiées dont la vente, l'estimation, le prix ou le verdict d'inondation ont changé,
- *      qui sont évaluées sous une autre version, ou qui n'ont plus de donnée (délai de tolérance en cours) :
+ *      dont l'annonce mentionne un droit partiel (elles ne peuvent que sortir), qui sont évaluées sous une autre version, ou qui n'ont plus de donnée (délai de tolérance en cours) :
  *      une pépite affichée ne doit pas attendre derrière les ventes jamais évaluées ;
  *   1. jamais évaluées, les plus récemment modifiées en premier ;
  *   2. évaluées avec une autre version (règle, moteur, régime), les plus anciennes d'abord ;
@@ -206,7 +207,8 @@ export function keepsLastEvaluation(
  *   4. évaluées il y a plus de 24 h (tables liées), les plus anciennes d'abord, sauf une vente « non
  *      applicable » qui n'est plus à venir : rien n'y changera.
  * `estimateComputedAt` : date de calcul de l'estimation stockée de chaque vente. `floodChangedAt` : date du dernier
- * changement du verdict d'inondation de chaque vente (règle v2 ; vide sous la règle v1).
+ * changement du verdict d'inondation de chaque vente (règle v2 ; vide sous la règle v1). `partialRights` : les
+ * pépites publiées dont l'annonce mentionne un droit partiel.
  */
 export function pickPendingSales(
   online: OnlineSale[],
@@ -215,6 +217,7 @@ export function pickPendingSales(
   versions: PepiteVersions = currentPepiteVersions(),
   now: Date = new Date(),
   floodChangedAt: ReadonlyMap<string, string | null> = new Map(),
+  partialRights: ReadonlySet<string> = new Set(),
 ): string[] {
   const evaluationBySale = new Map(evaluations.map((row) => [row.saleId, row]));
   const published: Array<{ id: string; evaluatedAt: number }> = [];
@@ -243,7 +246,10 @@ export function pickPendingSales(
       (evaluation.inputStartingPriceEur != null &&
         sale.startingPriceEur != null &&
         evaluation.inputStartingPriceEur !== sale.startingPriceEur);
-    if (evaluation.isPepite && (obsolete || changed || evaluation.dataMissingSince != null)) {
+    if (
+      evaluation.isPepite &&
+      (obsolete || changed || evaluation.dataMissingSince != null || partialRights.has(sale.id))
+    ) {
       published.push({ id: sale.id, evaluatedAt });
     } else if (obsolete) {
       outdated.push({ id: sale.id, evaluatedAt });
@@ -593,6 +599,21 @@ async function readStoredDetails(
   return kept;
 }
 
+/** Parmi ces ventes (les pépites publiées : une poignée), celles dont l'annonce mentionne un droit partiel. */
+async function readPartialRightsSales(saleIds: readonly string[]): Promise<Set<string>> {
+  if (!saleIds.length) return new Set();
+  const { data, error } = await supabaseAdmin
+    .from("auction_sales")
+    .select(`id,${PARTIAL_RIGHTS_KINDS_SELECT}` as const)
+    .in("id", [...saleIds]);
+  if (error) throw error;
+  return new Set(
+    (data ?? [])
+      .filter((sale) => partialRightKinds(sale.property_rights_kinds).length > 0)
+      .map((sale) => sale.id),
+  );
+}
+
 async function readEstimateDates(): Promise<Map<string, string | null>> {
   const dates = new Map<string, string | null>();
   for (let from = 0; from < MAX_ONLINE_SALES; from += PAGE_SIZE) {
@@ -709,7 +730,10 @@ async function runPass({
   if (mode === "off") return { ...result, skipped: "mode_off" };
 
   const [online, stored] = await Promise.all([readOnlineSales(), readStoredEvaluations()]);
-  const estimateDates = await readEstimateDates();
+  const [estimateDates, partialRights] = await Promise.all([
+    readEstimateDates(),
+    readPartialRightsSales(stored.filter((row) => row.isPepite).map((row) => row.saleId)),
+  ]);
 
   // Règles v2 et v2.1 : le verdict d'inondation de chaque vente, lu dans la table privée (aucun appel réseau).
   const v2 = pepiteRuleCapabilities(versions.rule).flood;
@@ -740,7 +764,15 @@ async function runPass({
   const storedBySale = new Map(stored.map((row) => [row.saleId, row]));
   const onlineBySale = new Map(online.map((sale) => [sale.id, sale]));
 
-  const pending = pickPendingSales(online, stored, estimateDates, versions, now, floodChangedAt);
+  const pending = pickPendingSales(
+    online,
+    stored,
+    estimateDates,
+    versions,
+    now,
+    floodChangedAt,
+    partialRights,
+  );
   const selected = pending.slice(0, Math.max(1, Math.min(2000, Math.floor(limit))));
   result.online = online.length;
   result.pending = pending.length;
@@ -832,6 +864,7 @@ async function runPass({
             {
               sale,
               scoreStatus: inputs?.score_status ?? null,
+              partialRights: partialRightKinds(inputs?.property_rights_kinds).length > 0,
               aiProjections: projections.get(sale.id) ?? [],
               aiReviewStatus: "ready",
               regimes,

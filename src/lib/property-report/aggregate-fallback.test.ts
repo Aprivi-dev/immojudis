@@ -12,7 +12,7 @@ import { buildCeilingSnapshot } from "./ceiling-snapshot";
 import { buildPlanEntitlements } from "./entitlements";
 import { REPORT_PDF_HEADINGS, reportToPdfLines } from "./pdf";
 
-vi.mock("@/lib/sale-market-estimates", () => ({ getPrecomputedMarketEstimate: vi.fn() }));
+vi.mock("@/lib/sale-market-estimates", () => ({ getStoredSaleMarketContext: vi.fn() }));
 // La page partagée lit le rapport par `getSharedPropertyReport` : il rend ici celui que la vraie
 // lecture publique (`buildPublicSharedPropertyReport`) construit.
 const shared = vi.hoisted(() => ({ report: vi.fn() }));

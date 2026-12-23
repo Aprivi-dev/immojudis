@@ -176,6 +176,8 @@ export type MarketContext = {
   status?: "ready" | "refreshing" | "queued" | "insufficient_data" | "failed";
   code?: MarketEstimateErrorCode | null;
   retryAfterSeconds?: number | null;
+  /** La vente est passée : l'estimation manquante ne sera plus calculée. */
+  salePast?: true;
   computedAt?: string | null;
 };
 

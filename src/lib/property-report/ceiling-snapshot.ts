@@ -10,6 +10,7 @@ import {
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { assessSaleCeilingInputs, computeSaleCeiling } from "@/lib/sale-ceiling";
 import type { MarketEstimate } from "@/lib/market.server";
+import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import { computeAcquisitionCosts, estimateWorksBudget } from "@/lib/profitability";
 import type { RentReference } from "@/lib/rent-reference";
 import type { AuctionSale } from "@/lib/types";
@@ -126,4 +127,21 @@ export function buildCeilingSnapshot(
       ...hypotheses.fees,
     }),
   };
+}
+
+/**
+ * Ce qu'un plafond enregistré dit d'une vente dont l'annonce mentionne un droit partiel : la raison de
+ * l'absence de valeur, ou, pour un plafond calculé sur le prix au m² saisi, la mention à côté de sa base.
+ */
+export function partialRightsCeilingNotes(
+  snapshot: Pick<
+    ReturnType<typeof buildCeilingSnapshot>,
+    "regime" | "targetTotalCost" | "reason" | "basisLabel"
+  >,
+): { reason: string | null; basisLabel: string } {
+  const { regime, targetTotalCost, reason, basisLabel } = snapshot;
+  if (regime == null) return { reason, basisLabel };
+  return targetTotalCost == null
+    ? { reason: PARTIAL_RIGHTS_MENTION, basisLabel }
+    : { reason, basisLabel: `${basisLabel} (${PARTIAL_RIGHTS_MENTION})` };
 }

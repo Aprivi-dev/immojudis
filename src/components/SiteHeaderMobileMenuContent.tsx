@@ -6,14 +6,12 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import LogOut from "lucide-react/dist/esm/icons/log-out.js";
 import {
-  buttonBase,
   HeaderLogo,
-  lightGhost,
   MenuBars,
-  primaryButton,
   SignupLink,
   SITE_HEADER_PILL_CLASSES,
 } from "@/components/site-header-shared";
+import { headerButtonClasses } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { getSupabase } from "@/integrations/supabase/lazy";
@@ -145,7 +143,7 @@ export function MobileMenu({
                 onNavigate();
                 void getSupabase().then((supabase) => supabase.auth.signOut());
               }}
-              className={cn(buttonBase, lightGhost, "w-full")}
+              className={headerButtonClasses("outline", "w-full")}
             >
               <LogOut className="size-4" aria-hidden />
               Déconnexion
@@ -156,14 +154,14 @@ export function MobileMenu({
             <Link
               href="/login"
               onClick={onNavigate}
-              className={cn(buttonBase, lightGhost, "w-full")}
+              className={headerButtonClasses("outline", "w-full")}
             >
               Connexion
             </Link>
             <Link
               href="/login?mode=investor"
               onClick={onNavigate}
-              className={cn(buttonBase, primaryButton, "w-full")}
+              className={headerButtonClasses("primary", "w-full")}
             >
               Créer un compte
             </Link>

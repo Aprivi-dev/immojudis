@@ -330,6 +330,24 @@ describe("ceilingConfidence", () => {
   });
 });
 
+describe("ceilingConfidence sans valeur du bien", () => {
+  it("ne parle pas de ventes comparables : aucune n'a peut-être été cherchée", () => {
+    const { gaps } = ceilingConfidence(
+      hypotheses({
+        value: {
+          ...hypotheses().value,
+          amount: null,
+          source: "absente",
+          reliability: "fragile",
+          sampleSize: null,
+        },
+      }),
+    );
+    expect(gaps).toContain("valeur du bien");
+    expect(gaps.join(" ")).not.toContain("ventes comparables");
+  });
+});
+
 describe("ceilingConfidence and preliminary fees", () => {
   it("is never « Solide » while the preliminary fees are a default value", () => {
     const confidence = ceilingConfidence(hypotheses());

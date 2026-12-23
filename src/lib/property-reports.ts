@@ -29,7 +29,10 @@ import { getPublicationVisibleSaleIds } from "@/lib/sale-publication-guard";
 import { DETAIL_VIEW, DISCOVERY_VIEW } from "@/lib/sale-views";
 import type { AuctionSale } from "@/lib/types";
 import { buildMarketSnapshot, buildReportSnapshot } from "./property-report/analysis";
-import { buildCeilingSnapshot } from "./property-report/ceiling-snapshot";
+import {
+  buildCeilingSnapshot,
+  partialRightsCeilingNotes,
+} from "./property-report/ceiling-snapshot";
 import {
   assertEntitlementIncluded,
   buildPlanEntitlements,
@@ -354,7 +357,7 @@ export async function savePropertyReport({
   const { sale, enrichmentKey } = await getSaleForDoor(auth, input.saleId, door);
   const valuationConflict = listingValuationConflict(sale);
   if (valuationConflict) throw new Error(valuationConflict);
-  const marketEstimatePromise = buildMarketSnapshot(sale);
+  const marketSnapshotPromise = buildMarketSnapshot(sale);
   const environmentalContextPromise =
     input.includeEnvironment && open("property.neighborhoodAnalysis")
       ? getEnvironmentalContext({
@@ -379,7 +382,7 @@ export async function savePropertyReport({
     ? getValuationBacktestForReport(sale)
     : Promise.resolve(null);
   const [
-    marketEstimate,
+    { marketEstimate, partialRights },
     environmentalContext,
     activeComparables,
     cadastreParcels,
@@ -387,7 +390,7 @@ export async function savePropertyReport({
     urbanPlanningSignals,
     valuationBacktest,
   ] = await Promise.all([
-    marketEstimatePromise,
+    marketSnapshotPromise,
     environmentalContextPromise,
     activeComparablesPromise,
     cadastreParcelsPromise,
@@ -411,10 +414,14 @@ export async function savePropertyReport({
     );
     Object.assign(ceilingSnapshot, personal, { personalSimulation: input.simulation });
   }
+  if (partialRights) {
+    Object.assign(ceilingSnapshot, partialRightsCeilingNotes(ceilingSnapshot));
+  }
   const reportSnapshot = {
     ...buildReportSnapshot({
       sale,
       marketEstimate,
+      partialRights,
       environmentalContext: environmentalContext?.context ?? null,
       activeComparables,
       cadastreParcels,

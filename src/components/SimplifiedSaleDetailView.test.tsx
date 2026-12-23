@@ -14,6 +14,8 @@ import {
   getExampleSaleRecords,
 } from "@/lib/example-sale";
 import { formatPrice } from "@/lib/format";
+import { MARKET_GAP_BAND_LABELS } from "@/lib/market-gap-band";
+import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import { userMessage } from "@/lib/user-messages";
 
 // Dated relative to today, like /annonce-exemple: the frozen records would turn into a past sale.
@@ -699,14 +701,14 @@ describe("après la vente : prix d'adjudication et plafond estimé", () => {
 describe("estimation de marché à compléter", () => {
   const FALLBACK = "L’estimation est momentanément indisponible.";
 
-  function renderWithoutOverride() {
+  function renderWithoutOverride(sale: AuctionSale = EXAMPLE_SALE_RECORDS.bordeaux.sale) {
     mocks.authUser = { id: "user-1" };
     mocks.pepite.mockReturnValue(null);
     mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
       <QueryClientProvider client={client}>
-        <AnalysisSaleDetailView sale={EXAMPLE_SALE_RECORDS.bordeaux.sale} publicDemo={false} />
+        <AnalysisSaleDetailView sale={sale} publicDemo={false} />
       </QueryClientProvider>,
     );
   }
@@ -732,6 +734,74 @@ describe("estimation de marché à compléter", () => {
     expect(banner.textContent).not.toContain(FALLBACK);
     fireEvent.click(within(banner).getByRole("button", { name: "Relancer l’estimation" }));
     await waitFor(() => expect(mocks.fetchMarket).toHaveBeenCalledTimes(2));
+  });
+
+  const PARTIAL_RIGHTS = {
+    ok: false,
+    error:
+      "Estimation automatique indisponible : l’annonce mentionne une nue-propriété, et l’estimation est calculée pour une pleine propriété.",
+    estimate: null,
+    status: "insufficient_data",
+    code: "PARTIAL_RIGHTS",
+  };
+
+  it("droit partiel mentionné : dit pourquoi, sans rien proposer de relancer ni de compléter", async () => {
+    mocks.fetchMarket.mockResolvedValue(PARTIAL_RIGHTS);
+    renderWithoutOverride();
+
+    const title = await screen.findByText("Pas d’estimation de marché");
+    const banner = title.closest<HTMLElement>('[role="status"]')!;
+    expect(banner.textContent).toContain(PARTIAL_RIGHTS.error);
+    expect(within(banner).queryByRole("button")).toBeNull();
+    expect(screen.queryByText("Estimation de marché à compléter")).toBeNull();
+    expect(document.body.textContent).toContain(PARTIAL_RIGHTS_MENTION);
+    expect(document.body.textContent).not.toMatch(/bientôt affichées|pleine propriété vérifiée/);
+    expect(document.body.textContent).toContain(`Non calculé : ${PARTIAL_RIGHTS_MENTION}`);
+    expect(document.body.textContent).not.toContain(`À compléter : ${PARTIAL_RIGHTS_MENTION}`);
+  });
+
+  it.each([
+    ["de l'annonce", false],
+    ["sur la surface saisie", true],
+  ])(
+    "droit partiel dit par la seule requête %s : jamais de bouton pour relancer",
+    async (_label, byEnteredSurface) => {
+      const { sale } = EXAMPLE_SALE_RECORDS.bordeaux;
+      mocks.favoriteDossier = { dossier: { userSurfaceM2: 62 } as FavoriteDossier };
+      const other = { ...PARTIAL_RIGHTS, code: null, error: "Estimation indisponible." };
+      mocks.fetchMarket.mockImplementation(
+        async ({ enteredSurface }: { enteredSurface?: boolean }) =>
+          Boolean(enteredSurface) === byEnteredSurface ? PARTIAL_RIGHTS : other,
+      );
+      renderWithoutOverride({
+        ...sale,
+        id: "51515151-5151-4515-8515-515151515151",
+        app_surface_m2: null,
+        habitable_surface_m2: null,
+        carrez_surface_m2: null,
+      } as AuctionSale);
+      const title = await screen.findByText("Pas d’estimation de marché");
+      expect(mocks.fetchMarket).toHaveBeenCalledTimes(2);
+      expect(title.closest('[role="status"]')!.textContent).toContain(PARTIAL_RIGHTS.error);
+      expect(screen.queryByRole("button", { name: "Relancer l’estimation" })).toBeNull();
+    },
+  );
+
+  it("vente passée : dit que l'estimation n'est plus calculée, sans rien à compléter ni relancer", async () => {
+    const error = "La vente est passée : son estimation n’est plus calculée.";
+    mocks.fetchMarket.mockResolvedValue({
+      ok: false,
+      error,
+      estimate: null,
+      status: "failed",
+      salePast: true,
+    });
+    renderWithoutOverride();
+
+    const title = await screen.findByText("Pas d’estimation de marché");
+    expect(title.closest('[role="status"]')!.textContent).toContain(error);
+    expect(screen.queryByText("Estimation de marché à compléter")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Relancer l’estimation" })).toBeNull();
   });
 
   it("sans réponse du serveur, dit l'échec de la requête", async () => {
@@ -2281,6 +2351,39 @@ describe("the free unlock on the sale page", () => {
     expect(
       screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
     ).toBeTruthy();
+  });
+
+  it("says before the unlock that partial rights leave no ceiling, without asking for a surface", async () => {
+    renderFree(unlockStatus());
+    expect(document.body.textContent).not.toContain(PARTIAL_RIGHTS_MENTION);
+    cleanup();
+    // « Mon dossier » est lu : la carte attend de savoir s'il porte une surface.
+    mocks.favoriteDossier = { dossier: {} as FavoriteDossier };
+    mocks.fetchValuePreview.mockReset();
+    mocks.authUser = { id: "free-account" };
+    mocks.fetchValuePreview.mockResolvedValue({
+      access: "teaser",
+      band: "partial_rights",
+      comparables: null,
+    });
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <FreeSaleDetailView
+          sale={EXAMPLE_SALE_RECORDS.bordeaux.sale}
+          adjudicationStatisticsEnabled
+          unlockStatus={unlockStatus()}
+        />
+      </QueryClientProvider>,
+    );
+    await screen.findAllByText(MARKET_GAP_BAND_LABELS.partial_rights, { exact: false });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
+    );
+    const warning = screen.getByTestId("unlock-ceiling-gap").textContent;
+    expect(warning).toContain(`Plafond non calculé : ${PARTIAL_RIGHTS_MENTION}.`);
+    expect(warning).not.toMatch(/surface|compléter/);
   });
 
   it("keeps the credit on the card at the top: its own button, nothing in the hero, never a price", () => {

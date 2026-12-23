@@ -12,6 +12,7 @@ import {
   withoutAggregateFallbackRange,
 } from "@/lib/market.server";
 import {
+  failedMarketContext,
   isMarketEstimateErrorCode,
   isTransientMarketEstimateFailure,
 } from "@/lib/market-server/errors";
@@ -19,6 +20,13 @@ import {
   isUnservedAggregateFallback,
   NO_MARKET_PRICE_SENTENCE,
 } from "@/lib/market-estimate-display";
+import {
+  PARTIAL_RIGHTS_KINDS_SELECT,
+  partialRightKinds,
+  partialRightsEstimateReason,
+  type PartialRightKind,
+} from "@/lib/partial-rights";
+import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
 import { assertPublicationVisibleSaleRow } from "@/lib/sale-publication-guard";
 import {
   acceptsEnteredBuiltSurface,
@@ -53,9 +61,12 @@ const SALE_INPUT_COLUMNS = [
 // Littéral (et non `SALE_INPUT_COLUMNS.join(",")`) pour que le client type les lignes ;
 // buildSaleValuationInput échoue à la compilation si une colonne de SALE_INPUT_COLUMNS manque ici.
 export const SALE_INPUT_SELECT =
-  "id,title,address,city,postal_code,property_type,latitude,longitude,app_surface_m2,habitable_surface_m2,carrez_surface_m2,land_surface_m2,app_surface_kind,surface_scope,rooms_count,bedrooms_count,updated_at";
+  `id,title,address,city,postal_code,property_type,latitude,longitude,app_surface_m2,habitable_surface_m2,carrez_surface_m2,land_surface_m2,app_surface_kind,surface_scope,rooms_count,bedrooms_count,updated_at,${PARTIAL_RIGHTS_KINDS_SELECT}` as const;
 
-type SaleValuationSource = Pick<AuctionSaleRow, (typeof SALE_INPUT_COLUMNS)[number]>;
+/** Une ligne lue par `SALE_INPUT_SELECT` ; `property_rights_kinds` y est obligatoire (`null` : aucune mention lue). */
+export type SaleValuationSource = Pick<AuctionSaleRow, (typeof SALE_INPUT_COLUMNS)[number]> & {
+  property_rights_kinds: Json;
+};
 
 export type SaleValuationInput = {
   saleId: string;
@@ -73,6 +84,8 @@ export type SaleValuationInput = {
   surfaceEstimated: boolean;
   surfaceAssumption: string | null;
   surfaceUncertaintyPct: number | null;
+  /** Droits partiels mentionnés par l'annonce ; absent (et non vide) quand il n'y en a pas. */
+  partialRights?: PartialRightKind[];
 };
 
 export type SaleValuationPrecomputeResult = {
@@ -97,8 +110,12 @@ const storedEstimateSchema = z
 
 const VALUATION_CONCURRENCY = 4;
 
+/** Les ventes que la file d'estimation accepte (`enqueue_auction_sale_market_estimate`). */
+const QUEUED_SALE_STATUSES = ["active", "upcoming"];
+
 export function buildSaleValuationInput(sale: SaleValuationSource): SaleValuationInput {
   const surfaces = getMarketValuationSurfaces(sale);
+  const partialRights = partialRightKinds(sale.property_rights_kinds);
   return {
     saleId: sale.id,
     lat: sale.latitude,
@@ -115,6 +132,9 @@ export function buildSaleValuationInput(sale: SaleValuationSource): SaleValuatio
     surfaceEstimated: surfaces.builtSurfaceEstimated,
     surfaceAssumption: surfaces.builtSurfaceAssumption,
     surfaceUncertaintyPct: surfaces.builtSurfaceUncertaintyPct,
+    // Aucune clé sans droit partiel : l'empreinte des autres ventes reste celle déjà stockée. Une clé
+    // vide la changerait, et toutes les estimations seraient à recalculer.
+    ...(partialRights.length ? { partialRights } : {}),
   };
 }
 
@@ -203,15 +223,38 @@ export function marketContextFromStoredRow(
 }
 
 export async function getStoredSaleMarketContext(saleId: string): Promise<MarketContext> {
+  return (await readStoredSaleMarket(saleId)).context;
+}
+
+/** L'estimation stockée d'une vente ; `past` : la vente est passée, il n'y a plus rien à calculer. */
+async function readStoredSaleMarket(
+  saleId: string,
+): Promise<{ context: MarketContext; past: boolean }> {
   const { data: sale, error: saleError } = await supabaseAdmin
     .from("auction_sales")
     .select(
-      "id,title,address,city,postal_code,property_type,latitude,longitude,app_surface_m2,habitable_surface_m2,carrez_surface_m2,land_surface_m2,app_surface_kind,surface_scope,rooms_count,bedrooms_count,updated_at,status,raw_payload",
+      `${SALE_INPUT_SELECT},status,sale_date,sale_venue_type,sale_procedure,raw_payload` as const,
     )
     .eq("id", saleId)
     .maybeSingle();
   if (saleError) throw saleError;
   assertPublicationVisibleSaleRow(sale);
+
+  const past =
+    !QUEUED_SALE_STATUSES.includes(sale.status ?? "") ||
+    isPastDueDate(saleDueDate(sale as Parameters<typeof saleDueDate>[0]));
+
+  // Dit tout de suite, sans attendre que l'estimation stockée (calculée avant la mention) soit refaite.
+  const input = buildSaleValuationInput(sale);
+  if (input.partialRights) {
+    return {
+      context: failedMarketContext(
+        "PARTIAL_RIGHTS",
+        partialRightsEstimateReason(input.partialRights),
+      ),
+      past,
+    };
+  }
 
   const { data, error } = await supabaseAdmin
     .from("auction_sale_market_estimates")
@@ -220,10 +263,12 @@ export async function getStoredSaleMarketContext(saleId: string): Promise<Market
     .maybeSingle();
 
   if (error) throw error;
-  if (!data?.estimate) return marketContextFromStoredRow(data);
-
-  const fingerprint = saleValuationFingerprint(buildSaleValuationInput(sale));
-  return marketContextFromStoredRow(data, fingerprint);
+  // L'annonce ne mentionne plus de droit partiel : l'ancien refus ne vaut plus, l'estimation est à calculer.
+  const row =
+    data?.last_error_code === "PARTIAL_RIGHTS"
+      ? { ...data, status: "pending", last_error_code: null }
+      : data;
+  return { context: marketContextFromStoredRow(row, saleValuationFingerprint(input)), past };
 }
 
 export async function getPrecomputedMarketEstimate(saleId: string): Promise<MarketEstimate | null> {
@@ -248,8 +293,18 @@ async function enqueueSaleValuation(
 }
 
 export async function refreshSaleValuationOnDemand(saleId: string): Promise<MarketContext> {
-  const existing = await getStoredSaleMarketContext(saleId);
-  if (existing.estimate) return existing;
+  const { context: existing, past } = await readStoredSaleMarket(saleId);
+  // Droit partiel : un nouveau calcul donnerait le même refus.
+  if (existing.estimate || existing.code === "PARTIAL_RIGHTS") return existing;
+  if (past) {
+    return {
+      ...existing,
+      error: "La vente est passée : son estimation n’est plus calculée.",
+      status: "failed",
+      salePast: true,
+      retryAfterSeconds: null,
+    };
+  }
 
   const now = new Date();
   await enqueueSaleValuation(saleId, { now });
@@ -294,6 +349,7 @@ export async function runSaleValuationPrecomputeBatch({
   limit?: number;
   now?: Date;
 } = {}): Promise<SaleValuationPrecomputeResult> {
+  await releaseLiftedPartialRights(now);
   const batchLimit = Math.max(1, Math.min(100, Math.floor(limit)));
   const { data: claimedRows, error: claimError } = await supabaseAdmin.rpc(
     "claim_auction_sale_market_estimates",
@@ -305,6 +361,44 @@ export async function runSaleValuationPrecomputeBatch({
   );
   if (claimError) throw claimError;
   return processClaimedValuations(claimedRows ?? [], now);
+}
+
+/**
+ * Les ventes refusées pour un droit partiel que l'annonce ne mentionne plus (texte corrigé, règle de
+ * lecture corrigée) redeviennent dues tout de suite, au lieu d'attendre la fin des 7 jours (`retryAt`).
+ */
+async function releaseLiftedPartialRights(now: Date): Promise<void> {
+  const { data, error } = await supabaseAdmin
+    .from("auction_sale_market_estimates")
+    .select(
+      `auction_sale_id,sale:auction_sales!inner(status,${PARTIAL_RIGHTS_KINDS_SELECT})` as const,
+    )
+    .eq("last_error_code", "PARTIAL_RIGHTS")
+    .gt("next_refresh_at", now.toISOString())
+    .order("auction_sale_id")
+    .limit(1000);
+  if (error) {
+    // Rien n'est levé cette fois ; le calcul des estimations dues, lui, continue.
+    console.warn(`[valuation] refus pour droit partiel non relus (${error.code})`);
+    return;
+  }
+  const lifted = (data ?? [])
+    .filter(
+      ({ sale }) =>
+        QUEUED_SALE_STATUSES.includes(sale.status ?? "") &&
+        !partialRightKinds(sale.property_rights_kinds).length,
+    )
+    .map((row) => row.auction_sale_id)
+    // Une requête courte ; le reste au passage suivant.
+    .slice(0, 100);
+  if (!lifted.length) return;
+  const { error: releaseError } = await supabaseAdmin
+    .from("auction_sale_market_estimates")
+    .update({ next_refresh_at: now.toISOString() })
+    .in("auction_sale_id", lifted)
+    // Un calcul commencé entre-temps a déjà effacé ce code : il n'est pas interrompu.
+    .eq("last_error_code", "PARTIAL_RIGHTS");
+  if (releaseError) throw releaseError;
 }
 
 async function runSaleValuationPrecomputeForSale(

@@ -12,7 +12,8 @@ import type { AuctionSale } from "@/lib/types";
  * du titre, ni surface présumée).
  *
  * Les droits partiels (nue-propriété, usufruit, quote-part) ne sont pas contrôlés : le pipeline les
- * range dans `raw_payload`, qu'aucune vue de la fiche ne transmet au navigateur.
+ * range dans `raw_payload`, qu'aucune vue de la fiche ne transmet au navigateur. Une vente dont l'annonce
+ * en mentionne un n'est pas estimée (`partial-rights.ts`) : elle n'a donc pas d'écart à contrôler.
  */
 export type SalePlausibilityInput = Pick<
   AuctionSale,

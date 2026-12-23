@@ -29,7 +29,7 @@ import {
   valuationCheckpointLines,
 } from "./shared-report-view";
 
-vi.mock("@/lib/sale-market-estimates", () => ({ getPrecomputedMarketEstimate: vi.fn() }));
+vi.mock("@/lib/sale-market-estimates", () => ({ getStoredSaleMarketContext: vi.fn() }));
 
 const { buildReportSnapshot } = await import("./analysis");
 

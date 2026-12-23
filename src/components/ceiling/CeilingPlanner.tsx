@@ -27,6 +27,7 @@ import {
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import {
   ceilingGap,
+  ceilingGapText,
   UNPROFITABLE_EXPLANATION,
   UNPROFITABLE_HEADLINE,
 } from "@/lib/bid-ceiling-gaps";
@@ -34,6 +35,7 @@ import { overrunCostShown } from "@/lib/ceiling-overrun-cost";
 import { describeCeilingStartGap } from "@/lib/ceiling-start-gap";
 import { labelsOf, type FeeRegimeLabels } from "@/lib/fee-regime-definitions";
 import { formatPercent, formatPrice } from "@/lib/format";
+import { PARTIAL_RIGHTS_PRICE_WARNING } from "@/lib/partial-rights";
 import { dpeRentalNote } from "@/lib/works-guidance";
 import { CeilingHypothesesPanel } from "@/components/ceiling/CeilingHypothesesPanel";
 import { EstimatedFeesBadge } from "@/components/ceiling/EstimatedFeesBadge";
@@ -60,6 +62,7 @@ export function CeilingPlanner({
   onEditWorks,
   marketLoading = false,
   valueReason,
+  partialRights = false,
   dpeClass = null,
   saveAction = null,
   surfaceEntryHref = null,
@@ -73,6 +76,8 @@ export function CeilingPlanner({
   marketLoading?: boolean;
   /** Pourquoi la valeur de marché manque (« estimation en cours », …), quand elle manque. */
   valueReason?: string;
+  /** L'annonce mentionne un droit partiel : dit à côté d'un calcul sur le prix au m² saisi. */
+  partialRights?: boolean;
   dpeClass?: string | null;
   /** « Enregistrer ce plafond dans mon dossier », sous le calcul et le tableau des travaux. */
   saveAction?: ReactNode;
@@ -89,7 +94,10 @@ export function CeilingPlanner({
   // Textes du régime de frais de la vente (ceux du tribunal sans régime).
   const regimeLabels = labelsOf(hypotheses);
   const labels = regimeLabels.planner;
-  const gap = ceilingGap(plan, valueReason);
+  const gap = ceilingGap(plan, valueReason, {
+    partialRights,
+    manualPricePerM2: choices.manualPricePerM2,
+  });
   // Un plafond chiffré et à jour : le coût d'un dépassement et la trésorerie s'y rapportent.
   const ceilingShown = gap == null && !marketLoading && plan.available && plan.reachable;
   const startGap = describeCeilingStartGap(
@@ -158,9 +166,7 @@ export function CeilingPlanner({
                 </div>
               ) : (
                 <div className="mt-3 max-w-md text-2xl font-semibold leading-tight text-foreground sm:text-3xl">
-                  {gap.kind === "unprofitable"
-                    ? UNPROFITABLE_HEADLINE
-                    : `À compléter : ${gap.reason}`}
+                  {gap.kind === "unprofitable" ? UNPROFITABLE_HEADLINE : ceilingGapText(gap)}
                 </div>
               )}
               {gap?.reason === "surface manquante" && surfaceEntryHref ? (
@@ -180,6 +186,14 @@ export function CeilingPlanner({
                   m²), lue dans les pièces.
                 </p>
               ) : null}
+              {gap == null && partialRights && hypotheses.value.source === "saisie" ? (
+                <p
+                  data-testid="partial-rights-price"
+                  className="mt-2 text-xs font-semibold text-ink-soft"
+                >
+                  {PARTIAL_RIGHTS_PRICE_WARNING}
+                </p>
+              ) : null}
               {gap == null && plan.available && propertyTaxMissing(hypotheses) ? (
                 <p
                   data-testid="property-tax-missing"
@@ -188,7 +202,12 @@ export function CeilingPlanner({
                   {PROPERTY_TAX_NOT_COUNTED}
                 </p>
               ) : null}
-              <Verdict hypotheses={hypotheses} plan={plan} labels={regimeLabels} />
+              <Verdict
+                hypotheses={hypotheses}
+                plan={plan}
+                labels={regimeLabels}
+                refused={gap?.kind === "refused"}
+              />
             </div>
           </div>
           <ConfidenceNote
@@ -236,7 +255,13 @@ export function CeilingPlanner({
             id={hypothesesPanelId}
             hypotheses={hypotheses}
             choices={choices}
-            onChoicesChange={onChoicesChange}
+            partialRights={partialRights}
+            onChoicesChange={(update) => {
+              // Le premier chiffre saisi peut suffire à chiffrer le plafond : le panneau, ouvert faute
+              // de plan, se fermerait sous le champ.
+              setHypothesesOpen(true);
+              onChoicesChange(update);
+            }}
           />
         ) : null}
 
@@ -444,10 +469,13 @@ function Verdict({
   hypotheses,
   plan,
   labels,
+  refused,
 }: {
   hypotheses: CeilingHypotheses;
   plan: CeilingPlan;
   labels: FeeRegimeLabels;
+  /** La vente n'est pas estimée (droit partiel) : seul un prix au m² saisi donne un plafond. */
+  refused: boolean;
 }) {
   const start = positiveAmount(hypotheses.startingPrice);
   const startGap = describeCeilingStartGap(plan, start, labels);
@@ -455,7 +483,9 @@ function Verdict({
   return (
     <>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-soft">
-        {!plan.available ? (
+        {refused ? (
+          "Saisissez votre prix au m² dans les hypothèses ci-dessous pour calculer un plafond."
+        ) : !plan.available ? (
           `${plan.reason}. Complétez-la dans les hypothèses ci-dessous pour obtenir votre plafond.`
         ) : !plan.reachable ? (
           UNPROFITABLE_EXPLANATION

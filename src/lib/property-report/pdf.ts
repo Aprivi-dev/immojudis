@@ -47,7 +47,8 @@ import {
   reportPresumedSurfaceNote,
   snapshotReportTitle,
 } from "./serialization";
-import { asRecord, numberValue, stringOrNumberValue } from "@/lib/guards";
+import { unreliableEstimateNotes } from "./market-snapshot-reading";
+import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
 import { rentabilityLabel } from "@/lib/profitability";
 export const REPORT_PDF_HEADINGS = [
   "Bien",
@@ -176,6 +177,9 @@ export function reportToPdfLines(
   const valuationActions = normalizeStringList(valuationAudit.nextActions);
   const valuationRiskFlags = normalizeValuationRiskFlags(valuationAudit.riskFlags);
   const opportunity = asRecord(analysis.opportunity);
+  // La vente n'est pas estimée (droit partiel) : le motif, jamais « à compléter ».
+  const marketRefusal = stringValue(opportunity.marketRefusal);
+  const refused = marketRefusal ? unreliableEstimateNotes(marketRefusal) : null;
   const rentabilityScore = asRecord(opportunity.rentabilityScore);
   // Libellés recalculés depuis le score : un rapport enregistré avant le 08/11/2026 porte encore
   // « Très rentable à confirmer » ou « Très favorable » dans son instantané.
@@ -301,31 +305,36 @@ export function reportToPdfLines(
     `${wording.referencePrice}: ${formatStartingPrice(numberValue(sale.startingPrice))}`,
     "",
     "Estimation marché",
-    valueEstimate.medianPricePerM2
-      ? `Référence médiane: ${formatPricePerM2(numberValue(valueEstimate.medianPricePerM2))}`
-      : "Référence médiane: à compléter",
-    // Repli sur la médiane DVF agrégée : la médiane, son échelle et ses ventes, sans intervalle (n° 50).
-    ...(typeof valueEstimate.aggregateMedianNote === "string"
-      ? [valueEstimate.aggregateMedianNote]
+    // Vente non estimée (droit partiel) : le motif, sans les lignes d'un calcul qui n'aura pas lieu.
+    ...(refused
+      ? [`Estimation automatique: ${refused.value}`]
       : [
-          valueEstimate.p25PricePerM2 && valueEstimate.p75PricePerM2
-            ? `Prix des comparables, intervalle P25-P75: ${formatPricePerM2(numberValue(valueEstimate.p25PricePerM2))} - ${formatPricePerM2(
-                numberValue(valueEstimate.p75PricePerM2),
-              )}`
-            : "Prix des comparables, intervalle P25-P75: à compléter",
-          `Échantillon: ${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`,
+          valueEstimate.medianPricePerM2
+            ? `Référence médiane: ${formatPricePerM2(numberValue(valueEstimate.medianPricePerM2))}`
+            : "Référence médiane: à compléter",
+          // Repli sur la médiane DVF agrégée : la médiane, son échelle et ses ventes, sans intervalle (n° 50).
+          ...(typeof valueEstimate.aggregateMedianNote === "string"
+            ? [valueEstimate.aggregateMedianNote]
+            : [
+                valueEstimate.p25PricePerM2 && valueEstimate.p75PricePerM2
+                  ? `Prix des comparables, intervalle P25-P75: ${formatPricePerM2(numberValue(valueEstimate.p25PricePerM2))} - ${formatPricePerM2(
+                      numberValue(valueEstimate.p75PricePerM2),
+                    )}`
+                  : "Prix des comparables, intervalle P25-P75: à compléter",
+                `Échantillon: ${stringOrNumberValue(valueEstimate.sampleSize, "0")} vente(s) comparable(s)`,
+              ]),
+          `Qualité: ${stringOrNumberValue(valueEstimate.qualityLabel, "fragile")}`,
+          // Un repli agrégé n'a pas de rayon : son échelle, et aucune ligne pour une ancienne médiane
+          // départementale, qui n'est plus retenue.
+          ...(isAggregateFallbackEstimate(market)
+            ? lineIfProvided("Échelle DVF", aggregateScope && `ventes ${aggregateScope}`)
+            : [market.radiusM ? `Rayon DVF: ${market.radiusM} m` : "Rayon DVF: à compléter"]),
         ]),
-    `Qualité: ${stringOrNumberValue(valueEstimate.qualityLabel, "fragile")}`,
-    // Un repli agrégé n'a pas de rayon : son échelle, et aucune ligne pour une ancienne médiane
-    // départementale, qui n'est plus retenue.
-    ...(isAggregateFallbackEstimate(market)
-      ? lineIfProvided("Échelle DVF", aggregateScope && `ventes ${aggregateScope}`)
-      : [market.radiusM ? `Rayon DVF: ${market.radiusM} m` : "Rayon DVF: à compléter"]),
     `Confiance DVF: ${stringOrNumberValue(marketComparables.confidenceLabel, "à vérifier")}`,
     `Audit estimation: ${stringOrNumberValue(valuationAudit.summary, "audit estimation à construire")}`,
     `Score audit: ${formatCount(valuationAudit.score, "/100")}`,
     `Impact audit: ${stringOrNumberValue(valuationAudit.decisionImpact, "estimation à recouper")}`,
-    ...(canShowSoldComparables
+    ...(canShowSoldComparables && !refused
       ? [
           `Backtest estimation: ${stringOrNumberValue(
             valuationBacktestSummary.interpretation,
@@ -422,7 +431,7 @@ export function reportToPdfLines(
       ? `${stringOrNumberValue(opportunity.estimatedMarketRangeLabel, "Fourchette de valeur")}: ${formatPrice(numberValue(opportunity.estimatedMarketLow))} - ${formatPrice(
           numberValue(opportunity.estimatedMarketHigh),
         )}`
-      : "Fourchette de valeur: à compléter",
+      : `Fourchette de valeur: ${refused?.value ?? "à compléter"}`,
     ...(hasPersonalRentalScenario
       ? []
       : [
@@ -533,10 +542,10 @@ export function reportToPdfLines(
       : []),
     ceiling.targetTotalCost
       ? `Coût complet cible: ${formatPrice(numberValue(ceiling.targetTotalCost))}`
-      : "Coût complet cible: à compléter",
+      : `Coût complet cible: ${refused?.gap ?? "à compléter"}`,
     ceiling.marketReferencePricePerM2
       ? `Référence marché retenue: ${formatPricePerM2(numberValue(ceiling.marketReferencePricePerM2))}`
-      : "Référence marché retenue: à compléter",
+      : `Référence marché retenue: ${refused?.value ?? "à compléter"}`,
     "",
     wording.audiencePreparation,
     `Synthèse: ${stringOrNumberValue(audienceReadinessAnalysis.summary, "préparation à compléter")}`,

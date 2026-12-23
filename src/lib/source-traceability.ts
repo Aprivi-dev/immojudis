@@ -60,6 +60,7 @@ const GENERIC_REPORT_LIMITATIONS = [
 export function buildReportTraceability({
   sale,
   marketEstimate,
+  marketRefusal = null,
   cadastreParcels = [],
   dpeDiagnostics = [],
   urbanPlanningSignals = [],
@@ -68,6 +69,8 @@ export function buildReportTraceability({
 }: {
   sale: AuctionSale;
   marketEstimate: MarketEstimate | null;
+  /** Pourquoi la vente n'est pas estimée (droit partiel), quand elle ne le sera pas. */
+  marketRefusal?: string | null;
   cadastreParcels?: StructuredCadastralParcel[];
   dpeDiagnostics?: StructuredDpeDiagnostic[];
   urbanPlanningSignals?: StructuredUrbanPlanningSignal[];
@@ -90,7 +93,7 @@ export function buildReportTraceability({
   return {
     generatedAt,
     entries,
-    limitations: buildLimitations({ marketEstimate, sale }),
+    limitations: buildLimitations({ marketEstimate, marketRefusal, sale }),
     complianceNotice: REPORT_COMPLIANCE_NOTICE,
   };
 }
@@ -375,14 +378,18 @@ function environmentEntries(environmentalContext: EnvironmentalContext | null): 
 
 function buildLimitations({
   marketEstimate,
+  marketRefusal,
   sale,
 }: {
   marketEstimate: MarketEstimate | null;
+  marketRefusal: string | null;
   sale: AuctionSale;
 }) {
   const limitations = new Set(GENERIC_REPORT_LIMITATIONS);
 
-  if (!marketEstimate) {
+  if (marketRefusal) {
+    limitations.add(`L'estimation de marché n'est pas calculée : ${marketRefusal}.`);
+  } else if (!marketEstimate) {
     limitations.add(
       "L'estimation marche n'a pas pu etre calculee faute de localisation ou surface exploitable.",
     );

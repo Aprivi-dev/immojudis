@@ -13,7 +13,7 @@ import {
   type CeilingHypotheses,
   type CeilingPlan,
 } from "@/lib/bid-ceiling-engine";
-import { UNPROFITABLE_HEADLINE, type CeilingGap } from "@/lib/bid-ceiling-gaps";
+import { ceilingGapText, UNPROFITABLE_HEADLINE, type CeilingGap } from "@/lib/bid-ceiling-gaps";
 import { fetchValuePreview } from "@/lib/client-api";
 import type { FeeRegime } from "@/lib/fee-regime";
 import { showsPointEstimate, type SaleMarketEstimate } from "@/lib/market-estimate-ceiling";
@@ -107,11 +107,12 @@ export function useSalePriceSummary({
   // Le serveur retient l'écart sur l'occupation brute ; la fiche le retient aussi quand l'occupation
   // affichée n'est pas un bien libre connu (relecture IA en cours : `displaySale` la met à `null`).
   const occupancyGapWithheld = marketGapWithheldReason(displaySale.occupancy_status);
-  const teaserBand = valuePreviewResponse?.access === "teaser" ? valuePreviewResponse.band : null;
+  // Le niveau d'écart d'une vente non débloquée, ou la raison d'une vente ouverte sans estimation.
+  const servedBand = valuePreviewResponse?.band ?? null;
   const marketGapBand: PublicMarketGapBand | null =
-    teaserBand && occupancyGapWithheld && isMarketGapPosition(teaserBand)
+    servedBand && occupancyGapWithheld && isMarketGapPosition(servedBand)
       ? occupancyGapWithheld
-      : teaserBand;
+      : servedBand;
   const valuePreview: ValuePreview | null =
     rawValuePreview && occupancyGapWithheld && !rawValuePreview.gapWithheld
       ? {
@@ -173,7 +174,7 @@ export function useSalePriceSummary({
             : ceilingEnabled && marketPending
               ? { kind: "note", note: "Calcul…" }
               : ceilingMissing
-                ? { kind: "note", note: `À compléter : ${ceilingMissing.reason}` }
+                ? { kind: "note", note: ceilingGapText(ceilingMissing) }
                 : null
       : signupHref
         ? {

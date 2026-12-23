@@ -54,7 +54,7 @@ export function SalePublicRentalMarket({
   tension: HousingTension | null;
   /**
    * Rendement brut à la mise à prix, calculé par le serveur (`publicRentalYield`), ou loyer mensuel
-   * estimé quand ce rendement n'est pas significatif ; `null` : aucun.
+   * estimé quand ce rendement n'est pas significatif, ou pourquoi il n'est pas donné ; `null` : aucun.
    */
   yieldValue: PublicRentalYield | null;
 }) {
@@ -111,6 +111,11 @@ export function SalePublicRentalMarket({
             <p className={styles.yield}>
               {PUBLIC_MONTHLY_RENT_LABEL} : <strong>{yieldValue.text}</strong>
               <span className={styles.fine}>{PUBLIC_YIELD_NOT_SIGNIFICANT_NOTE}</span>
+            </p>
+          ) : null}
+          {anil && yieldValue?.kind === "withheld" ? (
+            <p className={styles.yield}>
+              {PUBLIC_YIELD_LABEL} : {yieldValue.text}.
             </p>
           ) : null}
           {anil && yieldValue?.kind === "yield" ? (

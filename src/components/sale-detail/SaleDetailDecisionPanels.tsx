@@ -24,11 +24,14 @@ export function NonJudicialDecisionPanel({
   sale,
   marketEstimate,
   marketLoading,
+  partialRights = false,
   priceBlocked = false,
 }: {
   sale: AuctionSale;
   marketEstimate: MarketEstimate | null;
   marketLoading: boolean;
+  /** The listing mentions partial rights: the sale is not estimated, there is nothing to complete. */
+  partialRights?: boolean;
   /** The AI review blocks the price: `sale` then carries none, which is not « not published ». */
   priceBlocked?: boolean;
 }) {
@@ -50,7 +53,13 @@ export function NonJudicialDecisionPanel({
         <div>
           <dt>Valeur estimée</dt>
           <dd>
-            {value == null ? (marketLoading ? "Calcul…" : "À compléter") : formatPrice(value)}
+            {value != null
+              ? formatPrice(value)
+              : marketLoading
+                ? "Calcul…"
+                : partialRights
+                  ? "Non donnée"
+                  : "À compléter"}
           </dd>
         </div>
         <div>

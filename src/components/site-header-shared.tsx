@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/BrandMark";
+import { headerButtonClasses } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
 /** Éléments communs à l'en-tête et aux menus qu'il charge à la demande. */
@@ -20,15 +21,6 @@ export const SITE_HEADER_PILL_CLASSES =
  * site : sans cela, une page à fond blanc montrait une bande papier sous la pilule.
  */
 export const SITE_HEADER_PILL_SPACER_CLASSES = "site-pill-spacer h-24";
-
-export const buttonBase =
-  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft active:scale-[0.98]";
-export const lightGhost =
-  "border border-border bg-white text-foreground hover:border-gold hover:bg-gold/10";
-/** Action principale de la barre : fond marine, marine adouci au survol. */
-export const primaryButton = "bg-brand-navy text-white hover:bg-brand-navy-soft";
-/** Action secondaire de la barre, sans cadre (« Connexion »). */
-export const quietButton = "text-foreground hover:bg-gold/10 hover:text-gold-text";
 
 /**
  * Les deux traits du bouton de menu. « burger » : deux traits parallèles, qui se croisent quand
@@ -75,7 +67,7 @@ export function SignupLink({ onClick }: { onClick?: () => void }) {
       href="/login?mode=investor"
       prefetch={false}
       onClick={onClick}
-      className={cn(buttonBase, primaryButton)}
+      className={headerButtonClasses("primary")}
     >
       S’inscrire
     </Link>

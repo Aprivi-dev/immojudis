@@ -42,6 +42,7 @@ from src.dedupe import (
 )
 from src.models import OTHER_HEARING_RESULT_KEY, AuctionSale
 from src.normalize import normalize_sale
+from src.null_text import clean_text
 from src.personal_data import SALE_TEXT_COLUMNS, redact_email_addresses, redact_payload, redact_personal_text
 from src.sale_schedule import (
     RAW_SCHEDULE_KEYS,
@@ -314,6 +315,17 @@ class _Source:
         found = [reading for item in self._observations if (reading := self._of(item)) is not None]
         return max(found, key=_age, default=None)
 
+    @cached_property
+    def page(self) -> dict[str, Any] | None:
+        """La vente brute de sa dernière lecture, sans la normaliser ; ``None`` si la page a été relue depuis."""
+        proven = _last_proof(self._sale_payload, self.key)[1]
+        read = [(_last_proof(payload, self.key), payload) for item in self._observations
+                if isinstance(payload := item.get("raw_payload"), dict)]
+        current = [(at or _NEVER, payload) for (at, content), payload in read
+                   if not (content and proven and content != proven)]
+        newest = max(current, key=lambda found: found[0], default=None)
+        return _own_text(newest[1]) if newest else None
+
     def _of(self, observation: Mapping[str, Any]) -> Reading | None:
         payload = observation.get("raw_payload")
         payload = payload if isinstance(payload, dict) else {}
@@ -343,6 +355,37 @@ def last_facts_of_page(sale: AuctionSale, source_url: str, source_name: str) -> 
     """Ce que cette page donnait à sa dernière lecture, si la vente la connaît."""
     source = _sources(sale).get((source_url, source_name))
     return source.reading.facts if source and source.reading else None
+
+
+def pages_of_sources(sale: AuctionSale) -> list[AuctionSale]:
+    """La page de chaque source d'une vente qui en a plusieurs, source principale comprise ; vide pour une seule source.
+
+    Pour ce qui se lit dans le texte et vaut dès qu'une source le dit (``src.property_rights``) : la vente fusionnée ne
+    garde qu'un titre et qu'une description.
+    """
+    sources = _sources(sale)
+    main = (sale.source_url, sale.source_name)
+    if sources.keys() <= {main}:
+        return []
+    pages = {key: source.page for key, source in sources.items()}
+    # Le premier niveau de la vente est la dernière lecture de sa source principale.
+    pages[main] = _own_text(sale.raw_payload)
+    return [
+        AuctionSale(
+            source_url=url, source_name=source_name, title=clean_text(raw.get("title")),
+            description=clean_text(raw.get("description")), raw_text=clean_text(raw.get("raw_text")), raw_payload=raw,
+        )
+        for (url, source_name), raw in pages.items() if raw is not None
+    ]
+
+
+def _own_text(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """La vente brute telle que sa page la donnait, sans ``source_description``.
+
+    Aucun collecteur n'écrit cette clé : la chaîne y pose le plus long texte de toutes les sources, et la relecture le
+    recopie sur chaque page. S'il venait de cette page, sa description, ses blocs ou son texte le donnent encore.
+    """
+    return _published_by_page({**payload, "source_description": None})[0]
 
 
 def _age(reading: Reading) -> datetime:

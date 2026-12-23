@@ -132,6 +132,7 @@ function source(overrides: Partial<PepiteSourceData> = {}): PepiteSourceData {
   return {
     sale: sale(),
     scoreStatus: null,
+    partialRights: false,
     aiProjections: null,
     aiReviewStatus: "ready",
     regimes: ["tribunal", "notary_auction", "notary_online"],

@@ -56,6 +56,18 @@ def test_same_url_cross_source_keeps_canonical_source_and_source_evidence():
     assert result.raw_payload['source_checks_by_source']['notaires']['https://example.test/shared']['checked_at'] == '2026-09-12T12:00:00Z'
 
 
+def test_a_cross_source_merge_reads_the_partial_rights_again():
+    existing = sale('https://example.test/rights')
+    existing.source_name = existing.primary_source = 'agrasc'
+    existing.description = "Une maison et la moitié indivise d'une cour"
+    existing.raw_payload['property_rights'] = {'kinds': ['undivided_share'], 'evidence': []}
+    incoming = sale('https://example.test/other', checked='2026-09-12T12:00:00Z')
+
+    result = merge_revision(existing, incoming)
+
+    assert 'property_rights' not in result.raw_payload
+
+
 def test_same_url_cross_source_keeps_newer_canonical_check_when_incoming_is_old():
     existing = sale('https://example.test/shared-old', checked='2026-09-12T13:00:00Z')
     existing.source_name = 'agrasc'

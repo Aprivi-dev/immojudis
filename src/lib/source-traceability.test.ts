@@ -89,6 +89,18 @@ describe("source traceability", () => {
     );
   });
 
+  it("dit le motif d'une vente refusée, pas une localisation ou une surface manquante", () => {
+    const { limitations } = buildReportTraceability({
+      sale: EXAMPLE_SALE,
+      marketEstimate: null,
+      marketRefusal: "l’annonce mentionne une nue-propriété",
+    });
+    expect(limitations).toContain(
+      "L'estimation de marché n'est pas calculée : l’annonce mentionne une nue-propriété.",
+    );
+    expect(limitations.join(" ")).not.toContain("faute de localisation");
+  });
+
   it("adds explicit limitations when the market estimate or structured evidence is missing", () => {
     const traceability = buildReportTraceability({
       sale: {

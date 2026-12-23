@@ -6,6 +6,7 @@ import type {
   RadiusAnalysis,
   ResolvedMarketLocation,
 } from "@/lib/market-server/types";
+import { partialRightKinds } from "@/lib/partial-rights";
 
 // ─── DVF (Demandes de Valeurs Foncières) via API Cerema ─────────────────
 // Données ouvertes DGFiP, toutes les transactions immobilières de France.
@@ -71,4 +72,6 @@ export const inputSchema = z.object({
   surfaceEstimated: z.boolean().optional(),
   surfaceAssumption: z.string().max(300).nullable().optional(),
   surfaceUncertaintyPct: z.number().min(0).max(90).nullable().optional(),
+  // Droits partiels mentionnés par l'annonce : refusés par `getMarketEstimate`, jamais estimés.
+  partialRights: z.unknown().transform(partialRightKinds).optional(),
 });

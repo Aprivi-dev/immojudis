@@ -9,7 +9,7 @@ import { buildCeilingSnapshot } from "./ceiling-snapshot";
 import { buildPlanEntitlements } from "./entitlements";
 import { REPORT_PDF_HEADINGS, reportToPdfLines } from "./pdf";
 
-vi.mock("@/lib/sale-market-estimates", () => ({ getPrecomputedMarketEstimate: vi.fn() }));
+vi.mock("@/lib/sale-market-estimates", () => ({ getStoredSaleMarketContext: vi.fn() }));
 
 const { buildReportSnapshot } = await import("./analysis");
 

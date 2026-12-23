@@ -43,6 +43,8 @@ const db = vi.hoisted(() => ({
   /** La base ne connaît pas encore les colonnes de version de l'estimation (migration 20261108140000). */
   legacyColumns: false,
   /** Détails et motifs stockés des pépites publiées, par vente (lus pendant le gel). */
+  /** Ventes dont l'annonce mentionne un droit partiel. */
+  partialRights: new Set<string>(),
   storedDetails: new Map<string, { details: unknown; reason_codes: string[] }>(),
   /** Verdicts d'inondation stockés ; `null` : la table n'existe pas (migration non appliquée). */
   floodRows: [] as Row[] | null,
@@ -286,6 +288,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: unknown }> {
             .map((id) => ({
               id,
               score_status: null,
+              property_rights_kinds: db.partialRights.has(id) ? ["undivided_share"] : null,
               dpe_listing_class: db.listingDpe.get(id) ?? null,
             })),
           error: null,
@@ -479,6 +482,7 @@ beforeEach(() => {
   db.floodArgs = new Map();
   db.floodRows = [];
   db.communeRows = [];
+  db.partialRights = new Set();
   db.storedDetails = new Map();
   db.legacyColumns = false;
   db.dpeRows = [];
@@ -623,6 +627,24 @@ describe("pickPendingSales", () => {
       "never",
       "modified-not-published",
     ]);
+  });
+
+  it("une pépite publiée dont l'annonce mentionne un droit partiel sort au premier passage", () => {
+    const sales = [
+      online("never", { updatedAt: AFTER }),
+      online("published-stable"),
+      online("published-partial"),
+    ];
+    const evaluations = [
+      stored("published-stable", { isPepite: true }),
+      stored("published-partial", { isPepite: true }),
+    ];
+    const partialRights = new Set(["published-partial"]);
+
+    expect(pickPendingSales(sales, evaluations, dates, VERSIONS, NOW)).toEqual(["never"]);
+    expect(
+      pickPendingSales(sales, evaluations, dates, VERSIONS, NOW, new Map(), partialRights),
+    ).toEqual(["published-partial", "never"]);
   });
 
   it("une pépite publiée sans donnée ou évaluée sous une autre version passe en premier", () => {
@@ -1105,6 +1127,17 @@ describe("runSalePepitesBatch", () => {
     const result = await runSalePepitesBatch({ now: NOW, limit: 2 });
 
     expect(result).toMatchObject({ pending: 3, evaluated: 2, remaining: 1 });
+  });
+
+  it("une pépite publiée au droit partiel mentionné passe avant une vente jamais évaluée", async () => {
+    setSales(["never", "published"]);
+    db.stored = [storedRow("published", { isPepite: true, evaluatedAt: NOW.toISOString() })];
+    db.partialRights.add("published");
+
+    const result = await runSalePepitesBatch({ now: NOW, limit: 1 });
+
+    expect(result).toMatchObject({ pending: 2, evaluated: 1 });
+    expect(db.fullReads).toEqual([["published"]]);
   });
 
   it("n'écrit que dans la table des pépites : ni événement, ni mesure d'audience", async () => {

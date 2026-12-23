@@ -11,7 +11,7 @@ import type { SavedReportRow } from "@/lib/property-report/saved-report";
 import { applyClientSearchFilters } from "@/lib/search/search-filters";
 import type { AuctionSale } from "@/lib/types";
 
-vi.mock("@/lib/sale-market-estimates", () => ({ getPrecomputedMarketEstimate: vi.fn() }));
+vi.mock("@/lib/sale-market-estimates", () => ({ getStoredSaleMarketContext: vi.fn() }));
 
 const { buildReportSnapshot } = await import("@/lib/property-report/analysis");
 

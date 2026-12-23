@@ -51,6 +51,7 @@ import {
   MARKET_GAP_BAND_METHOD_PATH,
   MARKET_GAP_BAND_STARTING_PRICE_NOTE,
   marketGapBandStatesOccupancy,
+  PARTIAL_RIGHTS_BAND,
   type PublicMarketGapBand,
 } from "@/lib/market-gap-band";
 import { publicSaleDescription } from "@/lib/public-sale-description";
@@ -192,7 +193,7 @@ const BAND_POSITION: Partial<Record<PublicMarketGapBand, string>> = {
  */
 function MarketGapBandNote({ band, saleId }: { band: PublicMarketGapBand; saleId: string }) {
   // Une vraie bande (sous, dans, au-dessus) porte la phrase sur la mise à prix basse et la mise en
-  // garde ; « bien occupé » et les raisons d'insuffisance disent seulement pourquoi il n'y en a pas.
+  // garde ; « bien occupé », un droit partiel et les raisons d'insuffisance disent seulement pourquoi il n'y en a pas.
   const isBand = band === "under" || band === "near" || band === "above";
   return (
     <div className={styles.marketBand} data-testid="market-gap-band" data-band={band}>
@@ -573,7 +574,8 @@ export function SalePublicPreview({
   });
   // La bande affichée sous la mise à prix (aucune pour une vente passée). Quand son libellé dit
   // l'occupation, l'inscription ne promet pas le niveau d'écart avec le marché (le compte le retient
-  // aussi pour un bien occupé ou d'occupation inconnue) ; pour un bien occupé, elle promet le détail
+  // aussi pour un bien occupé ou d'occupation inconnue), pas plus que pour un droit partiel mentionné par
+  // l'annonce (la vente n'est pas estimée) ; pour un bien occupé, elle promet le détail
   // de l'occupation, que la bande ne dit pas.
   const shownMarketGapBand = price && !pastDate ? (preview.market_gap_band ?? null) : null;
   const occupancyShown =
@@ -581,7 +583,9 @@ export function SalePublicPreview({
   // Une photo est déjà visible : le compte ouvre « les autres », pas « les photos ».
   const photosLabel = photo?.url ? "les autres photos" : "les photos";
   const signupSentence = !occupancyShown
-    ? `Créez votre compte gratuit pour voir l’adresse, l’occupation, ${photosLabel} et le niveau d’écart avec le marché de cette vente.`
+    ? shownMarketGapBand === PARTIAL_RIGHTS_BAND
+      ? `Créez votre compte gratuit pour voir l’adresse, l’occupation et ${photosLabel} de cette vente.`
+      : `Créez votre compte gratuit pour voir l’adresse, l’occupation, ${photosLabel} et le niveau d’écart avec le marché de cette vente.`
     : shownMarketGapBand === "occupied"
       ? `Créez votre compte gratuit pour voir l’adresse, le détail de l’occupation et ${photosLabel} de cette vente.`
       : `Créez votre compte gratuit pour voir l’adresse et ${photosLabel} de cette vente.`;

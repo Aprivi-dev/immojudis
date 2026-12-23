@@ -138,7 +138,7 @@ export const PEPITE_CRITERION_LABELS: Record<PepiteCriterionId, { pass: string; 
   },
   no_valuation_conflict: {
     pass: "Aucun conflit de valorisation",
-    fail: "Conflit de valorisation entre les données de la vente",
+    fail: "Conflit de valorisation entre les données de la vente, ou droit partiel mentionné",
   },
   no_ai_block: {
     pass: "Aucune donnée importante contestée à la relecture automatique",

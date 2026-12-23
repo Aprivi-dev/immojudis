@@ -77,6 +77,30 @@ export function buttonClasses({
   );
 }
 
+/**
+ * Boutons de la barre du site (en-tête et ses menus) : `primary` pour l'action principale, `outline`
+ * avec un cadre (« Mon compte »), `quiet` sans cadre (« Connexion »).
+ *
+ * Rangées ici, elles font aussi importer ce module par l'en-tête, donc par le JavaScript commun :
+ * sinon Turbopack recopie tout le module dans le fichier de chaque page qui s'en sert (mesuré : 23
+ * copies de 3 Ko).
+ */
+type HeaderButtonVariant = "primary" | "outline" | "quiet";
+
+const HEADER_BUTTON_VARIANTS: Record<HeaderButtonVariant, string> = {
+  primary: "bg-brand-navy text-white hover:bg-brand-navy-soft",
+  outline: "border border-border bg-white text-foreground hover:border-gold hover:bg-gold/10",
+  quiet: "text-foreground hover:bg-gold/10 hover:text-gold-text",
+};
+
+export function headerButtonClasses(variant: HeaderButtonVariant, className?: string) {
+  return cn(
+    "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft active:scale-[0.98]",
+    HEADER_BUTTON_VARIANTS[variant],
+    className,
+  );
+}
+
 export function Button({
   variant,
   size,

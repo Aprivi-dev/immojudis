@@ -119,6 +119,8 @@ export type PepiteSourceData = {
   sale: AuctionSale;
   /** `raw_payload->>score_status` de la vente (`withheld_unqualified_risks` : risques non qualifiés). */
   scoreStatus: string | null;
+  /** L'annonce mentionne un droit partiel (`partialRightKinds`) : la vente n'est pas estimée. */
+  partialRights: boolean;
   aiProjections: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus: AiReviewRequestStatus;
   /** Régimes de frais ouverts (`openFeeRegimesFromEnv`). */
@@ -290,7 +292,9 @@ export function buildPepiteInput(
       landOrMixed: propertyType === "land" || propertyType === "mixed",
       occupancy: hypotheses.occupation.case,
       degradedCondition: DEGRADED_CONDITIONS.includes(renovation.status),
-      valuationConflict: inputs.valuationConflict != null,
+      // Un droit partiel sort la vente comme un conflit de valorisation : tout de suite, même gelée. Sans
+      // cela, l'estimation absente serait une « donnée manquante », tolérée un temps.
+      valuationConflict: inputs.valuationConflict != null || source.partialRights,
       aiBlocked: inputs.blocked.critical,
       verificationConflict:
         sale.sale_verification_status === "conflict" || procedure.verificationStatus === "conflict",

@@ -842,7 +842,9 @@ export function ceilingConfidence(h: CeilingHypotheses): CeilingConfidence {
   const reliability = fewSales ? "fragile" : h.value.reliability;
   const valuePoints = { forte: 40, correcte: 30, fragile: 15, saisie: 25 }[reliability];
   score += h.value.source === "absente" ? 0 : valuePoints;
-  if (reliability === "fragile") gaps.push("peu de ventes comparables autour du bien");
+  // Sans valeur, rien ne dit que des ventes comparables ont été cherchées.
+  if (h.value.source === "absente") gaps.push("valeur du bien");
+  else if (reliability === "fragile") gaps.push("peu de ventes comparables autour du bien");
   const notarial = h.regime?.kind === "notarial";
   if (h.value.surfaceEstimated) {
     score += 8;
