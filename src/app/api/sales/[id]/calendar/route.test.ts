@@ -65,6 +65,49 @@ describe("GET /api/sales/[id]/calendar", () => {
     });
   });
 
+  it("dates an overseas hearing without a known hour on its local day", async () => {
+    // 19 h le 20 en Martinique, minuit à Paris.
+    mocks.rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === "get_public_sale_timezones"
+          ? [{ sale_id: saleId, sale_timezone: "America/Martinique" }]
+          : [rpcRow({ sale_date: "2027-01-20T23:00:00+00:00", date_only: true })],
+      error: null,
+    }));
+    expect(await (await call()).text()).toContain("DTSTART;VALUE=DATE:20270120");
+  });
+
+  describe("when the time zones cannot be read", () => {
+    const answer = (department: unknown, summaryError: unknown = null) =>
+      mocks.rpc.mockImplementation(async (name: string) => {
+        if (name === "get_public_sale_timezones") return { data: null, error: { code: "57014" } };
+        if (name === "get_public_sale_summary")
+          return summaryError
+            ? { data: null, error: summaryError }
+            : { data: [{ id: saleId, department }], error: null };
+        return { data: [rpcRow()], error: null };
+      });
+    const asked = () => mocks.rpc.mock.calls.map(([name]) => name);
+
+    it("still exports a sale of metropolitan France, without asking for its zone", async () => {
+      answer("69");
+      const response = await call();
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("DTSTART:20261020T073000Z");
+      expect(asked()).not.toContain("get_public_sale_timezones");
+    });
+
+    it.each([
+      ["overseas", "972", null],
+      ["of an unknown department", null, null],
+      ["whose department cannot be read", null, { code: "57014" }],
+    ])("refuses a sale %s rather than write a wrong hour", async (_, department, error) => {
+      answer(department, error);
+      expect((await call()).status).toBe(500);
+      expect(asked()).toContain("get_public_sale_timezones");
+    });
+  });
+
   it("keeps the file one minute in the CDN and does not echo the request id on it", async () => {
     const response = await GET(
       new Request(`https://example.test/api/sales/${saleId}/calendar`, {
@@ -104,7 +147,10 @@ describe("GET /api/sales/[id]/calendar", () => {
     const limited = await call();
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBe("42");
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    const reads = mocks.rpc.mock.calls.filter(
+      ([name]) => name === "get_public_sale_calendar_event",
+    );
+    expect(reads).toHaveLength(1);
   });
 
   it("refuses a date the database does not consider reliable (postponed, conflict, unverified)", async () => {

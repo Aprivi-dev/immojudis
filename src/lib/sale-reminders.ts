@@ -13,7 +13,7 @@ import {
 import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
 import { SALE_CALENDAR_DISCLAIMER, type SaleCalendarRow } from "@/lib/sale-calendar";
 import { calendarDaysBetween } from "@/lib/calendar-day";
-import { parisDateKey } from "@/lib/paris-time";
+import { localDateKey, localToday } from "@/lib/paris-time";
 import {
   buildSaleReminderMessage,
   type SaleReminderItem,
@@ -23,10 +23,12 @@ import { saleRemindersMode, type EmailFeatureMode } from "@/lib/email-feature-mo
 import { saleHearingTime, seoPropertyLabel, tribunalDisplayName } from "@/lib/seo";
 import {
   EMAIL_PASS_BUDGET_MS,
+  followedCalendar,
   followedSalesInWindow,
-  readOncePerSale,
+  type FollowedSale,
   runEmailPass,
 } from "@/lib/email-campaign-pass";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 /**
  * Rappels d'audience (J-7, J-1) et avertissements graves sur les ventes qu'une personne suit
@@ -80,8 +82,6 @@ const MAX_SOURCE_CHECK_AGE_HOURS = 36;
 /** Au-delà de cette part de rappels d'audience écartés faute de vérification récente, le passage échoue. */
 const MAX_STALE_SKIP_SHARE = 0.2;
 const DATE_TO_CONFIRM = "Nouvelle date à confirmer auprès de l’avocat poursuivant.";
-
-export type FollowedSale = { id: string; saleDate: string | null };
 
 /**
  * Raison courte d'un envoi en échec, conservée au journal à la place du texte d'erreur (qui pouvait
@@ -231,7 +231,7 @@ export function publicLocation(
 
 /**
  * Le rappel d'audience du jour pour une date sourcée, ou `null`. Aujourd'hui et le jour de
- * l'audience sont comparés en jours civils de Paris : une audience sans heure connue se rappelle
+ * l'audience sont comparés en jours civils du lieu de la vente : une audience sans heure connue se rappelle
  * comme les autres, sans heure inventée.
  */
 export function audienceReminderFor(
@@ -241,12 +241,13 @@ export function audienceReminderFor(
   if (!row.exportable || !row.sale_date) return null;
   const hearing = parseDate(row.sale_date);
   if (!hearing) return null;
-  const dayKey = parisDateKey(hearing);
-  const days = calendarDaysBetween(parisDateKey(now), dayKey);
+  const timeZone = saleTimeZone(row);
+  const dayKey = localDateKey(hearing, timeZone);
+  const days = calendarDaysBetween(localToday(now, timeZone), dayKey);
   const match = REMINDER_DAYS.find((reminder) => reminder.days === days);
-  const dateText = formatWeekdayDate(row.sale_date, null);
+  const dateText = formatWeekdayDate(row.sale_date, null, timeZone);
   if (!match || !dateText) return null;
-  const time = row.date_only === false ? saleHearingTime(row.sale_date) : null;
+  const time = row.date_only === false ? saleHearingTime(row.sale_date, timeZone) : null;
   return {
     kind: match.kind,
     dayKey,
@@ -271,6 +272,7 @@ export function audienceReminderFor(
 export function graveWarningFor(
   event: SaleChangeEventSummary,
   now: Date,
+  timeZone?: string,
 ): {
   kind: "date_changed" | "status_changed";
   headline: string;
@@ -283,8 +285,8 @@ export function graveWarningFor(
     const previous = parseDate(event.changeSummary.previousValue);
     const current = parseDate(event.changeSummary.currentValue);
     if (!previous || !current) return null;
-    if (parisDateKey(previous) === parisDateKey(current)) return null;
-    if (parisDateKey(current) < parisDateKey(now)) return null;
+    if (localDateKey(previous, timeZone) === localDateKey(current, timeZone)) return null;
+    if (localDateKey(current, timeZone) < localToday(now, timeZone)) return null;
     return { kind: "date_changed", headline: "La date de l’audience a changé" };
   }
   if (event.eventKind === "status_changed") {
@@ -333,7 +335,7 @@ async function detectRemindersForUser({
     const key = `${reminder.saleId}|${reminder.kind}|${reminder.dedupeKey}`;
     if (!detected.has(key)) detected.set(key, reminder);
   };
-  const calendarOf = readOncePerSale((saleId) => store.calendarEvent(saleId));
+  const calendarOf = followedCalendar(store, followedVisible);
 
   // 1. Rappels d'audience : seulement les ventes dont la date stockée tombe dans la fenêtre (les plus
   // proches d'abord, MAX_FOLLOWED_SALES_PER_USER au plus), puis la base confirme que la date est
@@ -373,14 +375,18 @@ async function detectRemindersForUser({
     since,
   );
   for (const event of events) {
-    const warning = graveWarningFor(event, now);
+    const warning = graveWarningFor(
+      event,
+      now,
+      followedVisible.find(({ id }) => id === event.saleId)?.timeZone,
+    );
     if (!warning) continue;
     // Le type de bien, la commune et la nouvelle date viennent de la base publique : une date que
     // la base ne juge pas sourcée est annoncée « à confirmer », jamais recopiée.
     const row = await calendarOf(event.saleId);
     const newDate =
       warning.kind === "date_changed" && row?.exportable && row.sale_date
-        ? formatWeekdayDate(row.sale_date, null)
+        ? formatWeekdayDate(row.sale_date, null, saleTimeZone(row))
         : null;
     const detail =
       warning.kind === "date_changed"

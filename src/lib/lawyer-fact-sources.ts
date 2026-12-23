@@ -6,9 +6,10 @@
  * la valeur, l'extrait, l'expéditeur ni l'identifiant du fait.
  *
  * Une seule règle décide où la mention s'affiche (`lawyerSourceForDisplayedValue`), pour la fiche publique
- * comme pour la fiche des comptes. Module sans dépendance d'exécution, chargé par la fiche seule.
+ * comme pour la fiche des comptes. Module chargé par la fiche seule.
  */
 
+import { isSameSaleDate } from "@/lib/sale-timezone";
 import type { LawyerFactKey, LawyerFactSource } from "@/lib/types";
 
 export type { LawyerFactKey, LawyerFactSource };
@@ -204,7 +205,10 @@ export function lawyerSourceForDisplayedValue(
         : null;
     case "sale_date":
       if (!sale.sale_date) return null;
-      if (options.displayedDate !== undefined && options.displayedDate !== sale.sale_date)
+      if (
+        options.displayedDate !== undefined &&
+        !isSameSaleDate(options.displayedDate, sale.sale_date)
+      )
         return null;
       return sourceOf(sale, "sale_date");
   }

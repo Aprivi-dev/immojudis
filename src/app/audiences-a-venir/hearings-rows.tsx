@@ -32,6 +32,7 @@ function listDay(day: HearingDay, tribunalPaths: Readonly<Record<string, string>
         hearings: group.hearings.map((hearing) => ({
           id: hearing.id,
           department: hearing.department?.trim() || null,
+          timeZone: hearing.timeZone,
           row: (
             <SaleDetailLink
               saleId={hearing.id.toLowerCase()}

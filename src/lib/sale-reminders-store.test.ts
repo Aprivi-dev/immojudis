@@ -166,6 +166,24 @@ describe("magasin des rappels d'audience", () => {
     expect(callsOf("user_sale_unlocks", "not")[0].args).toEqual(["sale_id", "is", null]);
   });
 
+  it("lit le fuseau d'outre-mer avec la date ; un fuseau illisible laisse l'heure de Paris", async () => {
+    state.results.user_favorites = [{ data: [{ sale_id: "s1" }, { sale_id: "s2" }], error: null }];
+    const saleDate = "2027-01-14T12:30:00Z";
+    state.results.auction_sales = [
+      {
+        data: [
+          { id: "s1", sale_date: saleDate, sale_timezone: "America/Cayenne" },
+          { id: "s2", sale_date: saleDate, sale_timezone: { lieu: "illisible" } },
+        ],
+        error: null,
+      },
+    ];
+    expect(await createSupabaseSaleReminderStore().followedSales(USER)).toEqual([
+      { id: "s1", saleDate, timeZone: "America/Cayenne" },
+      { id: "s2", saleDate },
+    ]);
+  });
+
   it("lit tous les favoris et toutes les ventes débloquées, page par page, sans plafond de 500", async () => {
     const page = Array.from({ length: 1_000 }, (_, index) => ({ sale_id: `f${index}` }));
     state.results.user_favorites = [
@@ -284,13 +302,14 @@ describe("magasin des rappels d'audience", () => {
     });
   });
 
-  it("lit la date publique d'une vente (première ligne de la fonction publique)", async () => {
+  it("lit la date publique d'une vente (première ligne de la fonction publique), sans autre lecture", async () => {
     state.rpc.mockResolvedValueOnce({ data: [{ id: "s1", exportable: true }], error: null });
     state.rpc.mockResolvedValueOnce({ data: [], error: null });
     const store = createSupabaseSaleReminderStore();
-    expect(await store.calendarEvent("s1")).toMatchObject({ id: "s1", exportable: true });
+    expect(await store.calendarEvent("s1")).toEqual({ id: "s1", exportable: true });
     expect(state.rpc).toHaveBeenCalledWith("get_public_sale_calendar_event", { p_sale_id: "s1" });
     expect(await store.calendarEvent("s2")).toBeNull();
+    expect(state.rpc).toHaveBeenCalledTimes(2);
   });
 
   it("note l'envoi ou l'échec sur les lignes du journal", async () => {

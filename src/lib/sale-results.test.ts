@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
 import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
-import type { FollowedSale } from "@/lib/sale-reminders";
+import type { FollowedSale } from "@/lib/email-campaign-pass";
 import {
   MAX_RESULT_ITEMS_PER_EMAIL,
   assertSaleResultsComplete,

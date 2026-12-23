@@ -5,7 +5,11 @@ import { SaleCountdown } from "./SaleCountdown";
 import { saleDeadline } from "./SalePublicDeadline";
 import { buildPlanning, plannedSales, planningDaysLabel } from "@/lib/favorite-planning";
 import type { FavoriteSale } from "@/lib/favorites";
-import { nextParisMidnight, resolveSaleCountdownTarget } from "@/lib/sale-countdown";
+import {
+  nextLocalMidnight,
+  resolveSaleCountdownTarget,
+  saleDeadlineCalendarDays,
+} from "@/lib/sale-countdown";
 import type { AuctionSale } from "@/lib/types";
 
 function sale(fields: Partial<AuctionSale>): AuctionSale {
@@ -33,8 +37,8 @@ describe("sale countdown, vente passée", () => {
 
 describe("sale countdown deadline", () => {
   it("uses Paris midnight across both daylight-saving transitions", () => {
-    expect(nextParisMidnight("2026-03-29").toISOString()).toBe("2026-03-29T22:00:00.000Z");
-    expect(nextParisMidnight("2026-10-25").toISOString()).toBe("2026-10-25T23:00:00.000Z");
+    expect(nextLocalMidnight("2026-03-29").toISOString()).toBe("2026-03-29T22:00:00.000Z");
+    expect(nextLocalMidnight("2026-10-25").toISOString()).toBe("2026-10-25T23:00:00.000Z");
   });
 
   it("recognizes a historical date without an hour and uses its Paris civil day", () => {
@@ -215,5 +219,45 @@ describe("pastille « J-x » d'une vente à heure connue", () => {
       <SaleCountdown variant="block" sale={sale({ sale_date: "2026-12-24T09:00:00Z" })} />,
     );
     expect(container.textContent).toContain("2jours11h0min");
+  });
+});
+
+describe("clôture à minuit UTC pile", () => {
+  // Une vraie heure sur place : 20 h la veille en Martinique, 4 h à La Réunion, 1 h à Paris.
+  const closing = (sale_timezone?: string) =>
+    sale({
+      sale_date: "2027-01-18T13:00:00Z",
+      sale_venue_type: "notary",
+      status: "upcoming",
+      sale_procedure: {
+        sale_timezone,
+        sale_window: { opens_at: "2027-01-18T13:00:00Z", closes_at: "2027-01-21T00:00:00Z" },
+      },
+    });
+
+  it.each([
+    ["Martinique, le 20 à 11 h", "America/Martinique", "2027-01-20T15:00:00Z", 0, "9h 0m"],
+    ["Martinique, le 19 à 11 h", "America/Martinique", "2027-01-19T15:00:00Z", 1, "J-1"],
+    ["Cayenne, le 20 à 12 h", "America/Cayenne", "2027-01-20T15:00:00Z", 0, "9h 0m"],
+    ["La Réunion, le 20 à 19 h", "Indian/Reunion", "2027-01-20T15:00:00Z", 1, "9h 0m"],
+    ["La Réunion, le 21 à 1 h", "Indian/Reunion", "2027-01-20T21:00:00Z", 0, "3h 0m"],
+    ["Paris, le 20 à 16 h", undefined, "2027-01-20T15:00:00Z", 1, null],
+  ])("compte les jours du lieu : %s", (_, timeZone, now, days, text) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(now));
+    const item = closing(timeZone);
+    expect(saleDeadlineCalendarDays(resolveSaleCountdownTarget(item)!, new Date(now))).toBe(days);
+    const { container } = render(<SaleCountdown sale={item} variant="chip" />);
+    if (text) expect(container.textContent).toContain(text);
+    const chip = container.querySelector("[class*='text-danger'], [class*='text-warning']");
+    expect(chip?.className).toMatch(days === 0 ? /text-danger/ : /text-warning/);
+  });
+
+  it("dit « Clôture aujourd'hui » sur la fiche le jour même en Martinique", () => {
+    const label = saleDeadline(
+      closing("America/Martinique"),
+      new Date("2027-01-20T15:00:00Z"),
+    )?.label;
+    expect(label).toMatch(/aujourd/);
   });
 });

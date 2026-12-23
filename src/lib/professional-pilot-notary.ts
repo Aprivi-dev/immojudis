@@ -2,7 +2,7 @@ import { guaranteeLabel, saleGuarantee } from "@/lib/auction-cost-analysis";
 import { formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { safeDocumentUrl } from "@/lib/documents";
 import { collectSaleDocuments } from "@/lib/sale-documents";
-import { listingDate, listingVisits } from "@/lib/sale-listing";
+import { listingVisits, saleMoment } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
   overbidLabel,
@@ -12,6 +12,7 @@ import {
   saleVerificationLabel,
 } from "@/lib/sale-procedure-labels";
 import { saleEndDate, saleSession, saleWindow } from "@/lib/sale-window";
+import { saleTimeZone } from "@/lib/sale-timezone";
 import type { AuctionSale } from "@/lib/types";
 import type {
   PilotCheck,
@@ -147,6 +148,7 @@ export function buildNotaryPilot(sale: AuctionSale): PilotDefinition {
     },
   ];
 
+  const timeZone = saleTimeZone(sale);
   const onlineWindow = saleWindow(sale);
   const saleSessionWindow = saleSession(sale);
   const schedule = onlineWindow ?? saleSessionWindow;
@@ -158,9 +160,9 @@ export function buildNotaryPilot(sale: AuctionSale): PilotDefinition {
           ? "Séance notariale publiée"
           : "Date de la vente notariale",
       date: schedule
-        ? `${listingDate(schedule.opens_at)} → ${listingDate(saleEndDate(schedule.closes_at))}`
+        ? `${saleMoment(schedule.opens_at, timeZone)} → ${saleMoment(saleEndDate(schedule.closes_at, timeZone), timeZone)}`
         : validDateValue(sale.sale_date)
-          ? listingDate(sale.sale_date)
+          ? saleMoment(sale.sale_date, timeZone)
           : null,
       sourceUrl: listingSource ?? officialSource,
     },

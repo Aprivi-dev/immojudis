@@ -19,7 +19,7 @@ import {
   type PublicTribunalActivity,
 } from "@/lib/public-tribunal-activity";
 import { understandingAndRotatingResources } from "@/lib/resource-related";
-import { saleHearingTime, seoSurface } from "@/lib/seo";
+import { saleDisplayTime, seoSurface } from "@/lib/seo";
 import {
   TRIBUNAL_PAGES_PATH,
   atTribunalPhrase,
@@ -237,8 +237,8 @@ export function TribunalView({
             <ul className="mt-3 divide-y divide-line">
               {sales.map((sale) => {
                 const dateText = departmentSaleDateText(sale, {
-                  date: formatDate(sale.saleDate, null),
-                  time: saleHearingTime(sale.saleDate),
+                  date: formatDate(sale.saleDate, null, sale.timeZone),
+                  time: saleDisplayTime(sale.saleDate, sale.timeZone),
                 });
                 const surface = seoSurface(sale.surfaceM2);
                 return (

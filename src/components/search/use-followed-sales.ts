@@ -13,13 +13,13 @@ import {
 import { favoriteDossierStatusLabel } from "@/lib/favorite-dossier-shared";
 import type { FavoriteSale } from "@/lib/favorites";
 import * as queryKeys from "@/lib/query-keys";
-import { parisDateKeyOrNull } from "@/lib/paris-time";
 import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
 import {
   recentSaleChanges,
   type DescribedSaleChange,
   type SaleChangeTopic,
 } from "@/lib/sale-change-display";
+import { localDateKeyOrNull, localToday } from "@/lib/paris-time";
 
 /**
  * Nombre de notifications lues pour la case « nouvelles ventes de vos alertes » : la même lecture
@@ -132,7 +132,11 @@ export function useFollowedSales({
     if (!favorites?.length) return NO_FAVORITES;
     return favorites.filter(({ sale }) => {
       const due = saleDueDate(sale);
-      return parisDateKeyOrNull(due.date) === today && !(due.closing && isPastDueDate(due));
+      const saleToday = due.timeZone ? localToday(new Date(), due.timeZone) : today;
+      return (
+        localDateKeyOrNull(due.date, due.timeZone) === saleToday &&
+        !(due.closing && isPastDueDate(due))
+      );
     });
   }, [favorites, today]);
 

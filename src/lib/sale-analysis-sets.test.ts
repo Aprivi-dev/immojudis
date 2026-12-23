@@ -128,9 +128,27 @@ describe("sale analysis sets", () => {
       pricedItemCount: 2,
       totalUserMaxBidEur: 210_000,
       averageInvestmentScore: 75,
-      earliestSaleDate: "2026-07-20T09:00:00.000Z",
+      earliestDue: { date: "2026-07-20T09:00:00.000Z", closing: true },
       cities: ["Bordeaux", "Nantes"],
     });
+  });
+
+  it("keeps the time zone of the first deadline and sorts deadlines by instant", () => {
+    const { sale } = makeItem();
+    const overseas = {
+      saleDate: "2027-01-10T14:00:00Z",
+      closesAt: "2027-01-14T20:00:00-04:00",
+      timeZone: "America/Martinique",
+    };
+    const summary = buildSaleAnalysisSummary([
+      makeItem({ sale: { ...sale!, saleDate: "2027-01-14T23:30:00Z" } }),
+      makeItem({ sale: { ...sale!, ...overseas } }),
+      makeItem({ sale: { ...sale!, saleDate: "2027-01-15T09:00:00Z" } }),
+    ]);
+    expect(summary.earliestDue).toEqual({ date: "2027-01-14T23:30:00Z", closing: false });
+    expect(
+      buildSaleAnalysisSummary([makeItem({ sale: { ...sale!, ...overseas } })]).earliestDue,
+    ).toEqual({ date: overseas.closesAt, closing: true, timeZone: overseas.timeZone });
   });
 
   it("counts the priced items, so a partial starting-price total is not taken for a full one", () => {

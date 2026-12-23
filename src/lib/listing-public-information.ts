@@ -4,6 +4,7 @@ import { occupancyLabel, propertyTypeLabel } from "@/lib/format/property-labels"
 import { propertyFamily } from "@/lib/property-type-family";
 import { listingDate, listingVisits } from "@/lib/sale-listing";
 import { parseSaleWindow, saleEndDate, saleSession, saleWindow } from "@/lib/sale-window";
+import { localTimeNote, saleTimeZone } from "@/lib/sale-timezone";
 import { getDisplaySurface } from "@/lib/surface";
 import { collectSaleDocuments } from "@/lib/sale-documents";
 import {
@@ -335,7 +336,7 @@ const PUBLIC_FIELD_DEFINITIONS: readonly PublicField[] = [
     label: "Date du DPE",
     fieldIds: ["dpe_established_at"],
     importance: "high",
-    formatValue: formatHumanDate,
+    formatValue: (value) => formatHumanDate(value),
   },
   {
     id: "occupancy_status",
@@ -371,7 +372,7 @@ const PUBLIC_FIELD_DEFINITIONS: readonly PublicField[] = [
     label: "Échéance du bail",
     fieldIds: ["lease_end_date"],
     importance: "medium",
-    formatValue: formatHumanDate,
+    formatValue: (value) => formatHumanDate(value),
   },
   {
     id: "coownership",
@@ -424,7 +425,7 @@ const PUBLIC_FIELD_DEFINITIONS: readonly PublicField[] = [
     priority: 2,
     keyFact: "sale_date",
     readValue: readSaleDate,
-    formatValue: formatSaleDate,
+    formatValue: (value, sale) => formatSaleDate(value, saleTimeZone(sale)),
   },
   {
     id: "visits",
@@ -1116,13 +1117,16 @@ function formatBathrooms(value: unknown): string | null {
   return parts.length ? parts.join(" · ") : null;
 }
 
-function formatSaleDate(value: unknown): string | null {
-  if (typeof value === "string") return formatHumanDate(value);
+function formatSaleDate(value: unknown, timeZone: string | undefined): string | null {
+  if (typeof value === "string") return formatHumanDate(value, timeZone);
   if (!value || typeof value !== "object" || Array.isArray(value)) return formatScalar(value);
   const record = value as Record<string, unknown>;
-  const opens = formatHumanDate(record.opens_at);
+  const opens = formatHumanDate(record.opens_at, timeZone);
   const window = parseSaleWindow(value);
-  const closes = formatHumanDate(window ? saleEndDate(window.closes_at) : record.closes_at);
+  const closes = formatHumanDate(
+    window ? saleEndDate(window.closes_at, timeZone) : record.closes_at,
+    timeZone,
+  );
   if (opens && closes) return `Du ${opens} au ${closes}`;
   return opens ?? closes ?? formatScalar(value);
 }
@@ -1175,12 +1179,14 @@ function moneyValue(value: unknown): string | null {
   return isFiniteNumber(value) ? formatPrice(value) : null;
 }
 
-function formatHumanDate(value: unknown): string | null {
+function formatHumanDate(value: unknown, timeZone?: string): string | null {
   if (typeof value !== "string" || !cleanText(value)) return null;
   const parsed = Date.parse(value);
   if (Number.isFinite(parsed)) {
     const withTime = /T\d{2}:\d{2}/.test(value);
-    return withTime ? formatDateTime(value) : listingDate(value);
+    return withTime
+      ? `${formatDateTime(value, "—", timeZone)}${localTimeNote(value, timeZone)}`
+      : listingDate(value);
   }
   return listingDate(value);
 }

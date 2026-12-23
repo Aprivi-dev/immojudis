@@ -1,12 +1,13 @@
 import { formatStartingPrice } from "./format";
 import { buildCadastralAnalysis, formatCadastralReference } from "./cadastre-analysis";
-import { listingDate, listingVisits } from "./sale-listing";
+import { listingVisits, saleMoment } from "./sale-listing";
 import { collectSaleDocuments } from "./sale-documents";
 import { getSaleProcedure } from "./sale-procedure";
 import { saleVerificationLabel, stateSaleMethodLabel } from "./sale-procedure-labels";
 import type { AuctionSale } from "./types";
 import type { PilotCheck, PilotDefinition, PilotFact, PilotMilestone } from "./professional-pilots";
 import { firstSafeUrl } from "@/lib/professional-pilot-sources";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 /**
  * Build the domanial pilot from facts already present on the sale.
@@ -54,7 +55,7 @@ export function buildStatePilot(sale: AuctionSale): PilotDefinition {
     (fact) => fact.key === "state_sale_method",
   );
   const methodKnown = procedure.stateSaleMethod !== "unknown";
-  const deadline = sale.sale_date?.trim() ? listingDate(sale.sale_date) : null;
+  const deadline = sale.sale_date?.trim() ? saleMoment(sale.sale_date, saleTimeZone(sale)) : null;
   const visits = listingVisits(sale);
   const documentLabels = documents
     .map((document) => document.label?.trim() || document.name?.trim())

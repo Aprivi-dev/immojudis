@@ -16840,6 +16840,13 @@ export type Database = {
           tribunal_name: string;
         }[];
       };
+      get_public_sale_timezones: {
+        Args: { p_sale_ids: string[] };
+        Returns: {
+          sale_id: string;
+          sale_timezone: string;
+        }[];
+      };
       get_public_tribunal_activity: {
         Args: never;
         Returns: {

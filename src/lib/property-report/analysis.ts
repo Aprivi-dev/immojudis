@@ -1,4 +1,5 @@
 import { collectSaleDocuments } from "@/lib/sale-documents";
+import { saleTimeZone } from "@/lib/sale-timezone";
 import { saleSession, saleWindow } from "@/lib/sale-window";
 import { buildActiveComparablesAnalysis } from "@/lib/active-comparables-analysis";
 import { buildAudienceReadinessAnalysis } from "@/lib/audience-readiness-analysis";
@@ -387,6 +388,7 @@ export function buildReportSnapshot({
       saleDate: sale.sale_date,
       saleWindow: saleWindow(sale),
       saleSession: saleSession(sale),
+      saleTimeZone: saleTimeZone(sale),
       tribunal: sale.tribunal ?? sale.tribunal_name,
       // Type de vente (tribunal, notaire, État…) : la page « Dossier de financement » du PDF ne
       // cite la garantie de 10 % et le délai de deux mois que pour une vente au tribunal.

@@ -6,7 +6,8 @@ import {
 import { formatClock, occupancyLabel } from "./format";
 import type { AuctionSale } from "./types";
 import { saleSession, saleWindow } from "./sale-window";
-import { PARIS_TIME_ZONE, parisDateKey } from "@/lib/paris-time";
+import { localDateKey, localDateKeyOrNull, localToday } from "@/lib/paris-time";
+import { clockZone, saleTimeZone } from "@/lib/sale-timezone";
 
 export function listingValuationConflict(sale: AuctionSale): string | null {
   const blocks =
@@ -60,11 +61,15 @@ const normalize = (value: string) =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 
-/** Calendar dates only: a visit remains current for its whole published day. */
-export function publishedDay(value: string): string | null {
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value.trim())) {
-    const instant = new Date(value);
-    return Number.isFinite(instant.getTime()) ? parisDateKey(instant) : null;
+/**
+ * Calendar dates only: a visit remains current for its whole published day. An instant is read where the
+ * sale takes place (`saleTimeZone`), in Paris without a zone.
+ */
+export function publishedDay(value: string, timeZone?: string): string | null {
+  const written = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(written)) {
+    // Le texte, pas un `Date` : son décalage distingue 20 h aux Antilles d'un jour seul (`isDayOnly`).
+    return localDateKeyOrNull(written, timeZone);
   }
   const text = normalize(value);
   const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text);
@@ -97,9 +102,9 @@ export function listingContactEmail(sale: AuctionSale): string {
   return source.length === 1 ? source[0] : "";
 }
 
-export function visitHasPassed(value: string, now = new Date()): boolean {
-  const day = publishedDay(value);
-  return day != null && day < parisDateKey(now);
+export function visitHasPassed(value: string, now = new Date(), timeZone?: string): boolean {
+  const day = publishedDay(value, timeZone);
+  return day != null && day < localToday(now, timeZone);
 }
 
 export function sourceVisitExcerpt(sale: AuctionSale): string | null {
@@ -149,7 +154,7 @@ export function saleOverStatus(sale: AuctionSale, now = new Date()): string | nu
   const schedule = saleWindow(sale) ?? saleSession(sale);
   const elapsed = schedule
     ? now.getTime() >= Date.parse(schedule.closes_at)
-    : sale.sale_date && visitHasPassed(sale.sale_date, now);
+    : sale.sale_date && visitHasPassed(sale.sale_date, now, saleTimeZone(sale));
   if (sale.status === "past" || elapsed)
     return sale.adjudication_price_eur != null
       ? "Date de vente passée · résultat renseigné"
@@ -176,12 +181,13 @@ export function saleTimeConflict(sale: AuctionSale): string | null {
   const sourceDay = publishedDay(match[1]);
   const sourceTime = `${match[2].padStart(2, "0")}:${match[3] ?? "00"}`;
   if (Number(match[2]) > 23 || Number(match[3] ?? "0") > 59 || !sourceDay) return null;
+  const timeZone = saleTimeZone(sale);
   const actualTime = new Intl.DateTimeFormat("fr-FR", {
-    timeZone: PARIS_TIME_ZONE,
+    timeZone: clockZone(date, timeZone),
     hour: "2-digit",
     minute: "2-digit",
   }).format(date);
-  return sourceDay !== parisDateKey(date) || sourceTime !== actualTime
+  return sourceDay !== localDateKey(date, timeZone) || sourceTime !== actualTime
     ? `Date ou horaire contradictoire : le texte source indique le ${match[1]} à ${formatClock(match[2], match[3] ?? "00")}. Faites confirmer le rendez-vous par l’organisateur.`
     : null;
 }

@@ -238,6 +238,15 @@ describe("la règle : quelle source pour cette valeur affichée", () => {
     ).toBe("sale_date");
   });
 
+  it("couvre la date de la vente écrite avec le décalage du lieu", () => {
+    const overseas = { ...sale, sale_date: "2027-01-21T00:00:00+00:00" };
+    const keyFor = (displayedDate: string) =>
+      lawyerSourceForDisplayedValue(overseas, "sale_date", { displayedDate })?.key;
+    expect(keyFor("2027-01-20T20:00:00-04:00")).toBe("sale_date");
+    expect(keyFor("2027-01-20T21:00:00-04:00")).toBeUndefined();
+    expect(keyFor("2027-01-21")).toBeUndefined();
+  });
+
   it("ne dit rien sans source", () => {
     expect(
       lawyerSourceForDisplayedValue({ ...sale, lawyer_fact_sources: [] }, "surface"),

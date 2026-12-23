@@ -5,6 +5,7 @@ import { propertyImages } from "@/lib/sale-media";
 import { saleCityName } from "@/lib/search/city-name";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { parseDateOrNull as parseDate } from "@/lib/parse-date";
+import { clockZone, isDayOnly, localTimeNote, saleTimeZone } from "@/lib/sale-timezone";
 
 /**
  * Search-engine text for a public sale page.
@@ -29,7 +30,6 @@ const TITLE_SUFFIX_LENGTH = " - Immojudis".length;
 const TITLE_BUDGET = 60;
 export const SALE_TITLE_MAX_LENGTH = TITLE_BUDGET - TITLE_SUFFIX_LENGTH;
 
-const PARIS_TIME_ZONE = "Europe/Paris";
 const DESCRIPTION_MAX_LENGTH = 158;
 
 type SaleFacts = Pick<
@@ -90,21 +90,21 @@ function seoPrice(value: number): string {
  * gardée exprès : importer `format/dates` ici change le découpage de Turbopack et alourdit le
  * JavaScript client total d'environ 50 ko (mesuré le 13/11/2026). Les pages appellent `formatDate`.
  */
-function seoLongDate(value: string | null | undefined): string | null {
+function seoLongDate(value: string | null | undefined, timeZone?: string): string | null {
   const date = parseDate(value);
   if (!date) return null;
   return new Intl.DateTimeFormat("fr-FR", {
     day: "numeric",
     month: "long",
     year: "numeric",
-    timeZone: PARIS_TIME_ZONE,
+    timeZone: clockZone(date, timeZone),
   })
     .formatToParts(date)
     .map(({ type, value: part }) => (type === "day" && part === "1" ? "1er" : part))
     .join("");
 }
 
-function parisParts(date: Date) {
+function localParts(value: string, timeZone?: string) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
       day: "2-digit",
@@ -113,10 +113,10 @@ function parisParts(date: Date) {
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",
-      timeZone: PARIS_TIME_ZONE,
+      timeZone: clockZone(value, timeZone),
     })
-      .formatToParts(date)
-      .map(({ type, value }) => [type, value]),
+      .formatToParts(new Date(value))
+      .map(({ type, value: part }) => [type, part]),
   );
   return {
     date: `${parts.year}-${parts.month}-${parts.day}`,
@@ -127,23 +127,37 @@ function parisParts(date: Date) {
 
 /**
  * The public catalogue stores a date-only hearing as midnight (UTC or Paris).
- * A real time of day is only shown when it is neither of those.
+ * A real time of day is only shown when it is neither of those. `timeZone`: where an overseas sale
+ * takes place (`saleTimeZone`).
  */
-export function saleHearingTime(value: string | null | undefined): string | null {
+export function saleHearingTime(
+  value: string | null | undefined,
+  timeZone?: string,
+): string | null {
   const date = parseDate(value);
-  if (!date) return null;
-  const paris = parisParts(date);
-  const utcMidnight =
-    date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0;
-  if (utcMidnight || (paris.hour === 0 && paris.minute === 0)) return null;
-  return `${paris.hour} h ${String(paris.minute).padStart(2, "0")}`;
+  if (!value || !date) return null;
+  const local = localParts(value, timeZone);
+  if (isDayOnly(value) || (local.hour === 0 && local.minute === 0)) return null;
+  return `${local.hour} h ${String(local.minute).padStart(2, "0")}`;
+}
+
+/** L'heure d'une vente telle qu'un écran l'écrit : « 14 h 00 », ou « 14 h 00 (heure locale) » outre-mer. */
+export function saleDisplayTime(
+  value: string | null | undefined,
+  timeZone?: string,
+): string | null {
+  const time = saleHearingTime(value, timeZone);
+  return time && `${time}${localTimeNote(value, timeZone)}`;
 }
 
 /** Schema.org date: a plain day when the hour is unknown, an instant otherwise. */
-export function saleHearingStartDate(value: string | null | undefined): string | null {
+export function saleHearingStartDate(
+  value: string | null | undefined,
+  timeZone?: string,
+): string | null {
   const date = parseDate(value);
-  if (!date) return null;
-  return saleHearingTime(value) ? date.toISOString() : parisParts(date).date;
+  if (!value || !date) return null;
+  return saleHearingTime(value, timeZone) ? date.toISOString() : localParts(value, timeZone).date;
 }
 
 /**
@@ -238,7 +252,7 @@ function propertyLine(sale: SaleFacts, options: { surface?: boolean; department?
  */
 export function saleHeadline(sale: SaleFacts | null | undefined, venueType: SaleVenueType): string {
   if (!sale) return GENERIC_SALE_SEO_TITLE;
-  const date = seoLongDate(sale.sale_date);
+  const date = seoLongDate(sale.sale_date, saleTimeZone(sale));
   return `${propertyLine(sale)} – ${venuePhrase(venueType)}${date ? ` le ${date}` : ""}`;
 }
 
@@ -287,8 +301,8 @@ export function saleHeadingSubtitle(
   { withDate = true }: { withDate?: boolean } = {},
 ): string {
   const department = departmentFromCode(sale.department);
-  const date = withDate ? seoLongDate(sale.sale_date) : null;
-  const time = date ? saleHearingTime(sale.sale_date) : null;
+  const date = withDate ? seoLongDate(sale.sale_date, saleTimeZone(sale)) : null;
+  const time = date ? saleDisplayTime(sale.sale_date, saleTimeZone(sale)) : null;
   return [
     saleVenueSentence(venueType),
     department
@@ -352,7 +366,7 @@ export function saleSeoDescription(
     return "Vente aux enchères immobilière : organisation de la vente et règles de participation vérifiées par Immojudis.";
   }
   const tribunal = venueType === "tribunal" ? tribunalDisplayName(sale) : null;
-  const date = seoLongDate(sale.sale_date);
+  const date = seoLongDate(sale.sale_date, saleTimeZone(sale));
   const place = [
     {
       tribunal: tribunal ? `au ${lowerFirst(tribunal)}` : "au tribunal",
@@ -519,7 +533,7 @@ export function saleStructuredData(
       : {}),
   };
 
-  const startDate = saleHearingStartDate(sale.sale_date);
+  const startDate = saleHearingStartDate(sale.sale_date, saleTimeZone(sale));
   const tribunal = venueType === "tribunal" ? tribunalDisplayName(sale) : null;
   const tribunalCity =
     tribunalCityName(sale.tribunal_name ?? sale.tribunal) ?? cleanText(sale.tribunal_city);

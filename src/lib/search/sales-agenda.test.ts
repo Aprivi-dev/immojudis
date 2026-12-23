@@ -138,6 +138,21 @@ describe("salesAgenda : les ventes d'une page regroupées par jour de vente", ()
     expect(groupsOf(later, NO_REVIEW, "2099-10-21")[0].key).toBe("past");
   });
 
+  it("garde le jour en cours d'une vente d'outre-mer, déjà passé à Paris", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-15T00:30:00Z") });
+    const cayenne = {
+      ...sale("cayenne", "2027-01-14T13:00:00Z"),
+      sale_procedure: { sale_timezone: "America/Cayenne" },
+    } as AuctionSale;
+    const lyon = sale("lyon", "2027-01-14T13:00:00Z");
+    const groups = groupsOf([cayenne, lyon], NO_REVIEW, "2027-01-15");
+    vi.useRealTimers();
+    expect(summary(groups).map(({ key, ids }) => [key, ids])).toEqual([
+      ["past", ["lyon"]],
+      ["2027-01-14", ["cayenne"]],
+    ]);
+  });
+
   it("ne rend aucun groupe pour une page vide", () => {
     expect(groupsOf([])).toEqual([]);
   });

@@ -8,7 +8,7 @@ import {
   saleDeadlineCalendarDays,
   saleDeadlineTone,
 } from "@/lib/sale-countdown";
-import { saleHearingTime } from "@/lib/seo";
+import { saleDisplayTime } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 
 export type SaleDeadline = { label: string; tone: BadgeTone };
@@ -28,7 +28,8 @@ export function saleDeadline(sale: AuctionSale, now: Date): SaleDeadline | null 
   if (days == null || days < 0) return null;
   if (resolved.kind === "window" && resolved.target.getTime() <= now.getTime()) return null;
 
-  const time = resolved.kind === "instant" ? saleHearingTime(sale.sale_date) : null;
+  const time =
+    resolved.kind === "instant" ? saleDisplayTime(sale.sale_date, resolved.timeZone) : null;
   const tone: BadgeTone = saleDeadlineTone(days);
   if (resolved.kind === "window") {
     const label =

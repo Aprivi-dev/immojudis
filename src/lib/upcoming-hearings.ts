@@ -1,9 +1,10 @@
 import { calendarDaysBetween } from "@/lib/calendar-day";
-import { parisDateKey } from "@/lib/paris-time";
+import { localDateKey, localToday } from "@/lib/paris-time";
 import type { HearingDepartment } from "@/lib/hearings-department";
-import { saleHearingTime } from "@/lib/seo";
+import { saleDisplayTime } from "@/lib/seo";
 import { tribunalLongNameFromRaw } from "@/lib/tribunal-pages";
 import { parseFiniteNumber as finite } from "@/lib/finite-number";
+import { saleTimeZone, type TimeZoneCarrier } from "@/lib/sale-timezone";
 
 /**
  * Page « Audiences à venir » : les ventes au tribunal dont la date est sourcée, des 7 puis des 30
@@ -32,7 +33,7 @@ export const HEARINGS_RPC_DAYS = HEARINGS_WINDOW_DAYS - 1;
 const HEARINGS_PAGE_MIN_HEARINGS = 3;
 
 /** Ligne de `get_public_upcoming_hearings`. Les nombres arrivent parfois en chaîne de PostgREST. */
-export type UpcomingHearingRow = {
+export type UpcomingHearingRow = TimeZoneCarrier & {
   id: string;
   sale_date: string | null;
   date_only: boolean | null;
@@ -59,10 +60,12 @@ export type PublicHearing = {
   id: string;
   /** Instant de l'audience (ISO). */
   saleDate: string;
-  /** Jour à Paris (`AAAA-MM-JJ`) : le jour de l'audience pour un visiteur en France. */
+  /** Jour de l'audience sur son lieu (`AAAA-MM-JJ`). */
   dayKey: string;
-  /** Heure à Paris (« 14 h 00 »), ou `null` quand l'heure n'est pas connue. */
+  /** Heure du lieu (« 14 h 00 »), ou `null` quand l'heure n'est pas connue. */
   time: string | null;
+  /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
+  timeZone?: string;
   propertyType: string | null;
   city: string | null;
   department: string | null;
@@ -94,12 +97,14 @@ export function mapHearingRows(rows: readonly UpcomingHearingRow[]): PublicHeari
     const name = row.tribunal_name?.trim() || null;
     const tribunalKey = row.tribunal_code?.trim() || name;
     if (!tribunalKey) continue;
+    const timeZone = saleTimeZone(row);
     hearings.push({
       id: row.id,
       saleDate: date.toISOString(),
-      dayKey: parisDateKey(date),
+      dayKey: localDateKey(date, timeZone),
       // Une audience sans heure connue est datée du jour seulement : aucune heure inventée.
-      time: row.date_only === false ? saleHearingTime(row.sale_date) : null,
+      time: row.date_only === false ? saleDisplayTime(row.sale_date, timeZone) : null,
+      ...(timeZone && { timeZone }),
       propertyType: row.property_type,
       city: row.city?.trim() || null,
       department: row.department,
@@ -198,17 +203,16 @@ function groupByDay(hearings: readonly PublicHearing[]): HearingDay[] {
 
 /**
  * Les audiences réparties en deux fenêtres, jour par jour puis tribunal par tribunal. `now` donne
- * « aujourd'hui » à Paris ; une audience hors des 30 jours, ou d'hier, n'est dans aucune fenêtre.
+ * « aujourd'hui » sur le lieu de chaque audience ; une audience hors des 30 jours, ou d'hier, n'est dans aucune fenêtre.
  */
 export function windowHearings(
   hearings: readonly PublicHearing[],
   now: Date = new Date(),
 ): HearingWindows {
-  const today = parisDateKey(now);
   const week: PublicHearing[] = [];
   const later: PublicHearing[] = [];
   for (const hearing of hearings) {
-    const offset = calendarDaysBetween(today, hearing.dayKey);
+    const offset = calendarDaysBetween(localToday(now, hearing.timeZone), hearing.dayKey);
     if (offset == null || offset < 0 || offset >= HEARINGS_WINDOW_DAYS) continue;
     (offset < HEARINGS_WEEK_DAYS ? week : later).push(hearing);
   }

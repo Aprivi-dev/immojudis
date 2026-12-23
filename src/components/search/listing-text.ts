@@ -176,9 +176,9 @@ export function listingDate(sale: AuctionSale, now: Date = new Date()): ListingD
     return { text: "Vente passée", shortDay: null, narrowDay: null, past: true, closing: false };
   }
   return {
-    text: formatDate(due.date),
-    shortDay: formatShortDate(due.date, null),
-    narrowDay: formatNarrowDate(due.date),
+    text: formatDate(due.date, "Date à confirmer", due.timeZone),
+    shortDay: formatShortDate(due.date, null, due.timeZone),
+    narrowDay: formatNarrowDate(due.date, due.timeZone),
     past: false,
     closing: due.closing,
   };

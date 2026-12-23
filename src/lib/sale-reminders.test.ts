@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { FollowedSale } from "@/lib/email-campaign-pass";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
 import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
 import {
@@ -11,7 +12,6 @@ import {
   isSourceCheckStale,
   rotateRecipients,
   runSaleReminders,
-  type FollowedSale,
   type SaleReminderFailureCode,
   type SaleReminderStore,
 } from "@/lib/sale-reminders";

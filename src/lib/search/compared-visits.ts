@@ -17,7 +17,7 @@ export async function fetchComparedVisits(
   const client = await getSupabase();
   const { data, error } = await client
     .from((discovery ? DISCOVERY_VIEW : DETAIL_VIEW) as typeof DETAIL_VIEW)
-    .select("id,visit_dates,source_blocks,source_description,description")
+    .select("id,visit_dates,source_blocks,source_description,description,sale_procedure")
     .eq("id", saleId)
     .maybeSingle();
   if (error) throw error;

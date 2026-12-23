@@ -5,7 +5,8 @@ import { getDisplaySurface, getMarketValuationSurfaces } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 import { publishedDay, sourceVisitExcerpt } from "./listing-evidence";
 import { calendarDaysBetween } from "@/lib/calendar-day";
-import { parisDateKey } from "@/lib/paris-time";
+import { localToday } from "@/lib/paris-time";
+import { localTimeNote, saleTimeZone } from "@/lib/sale-timezone";
 import { cleanDateForListing, cleanListingAddress, cleanVisitText } from "./listing-data-cleanup";
 
 export function listingAddress(sale: AuctionSale): string {
@@ -70,7 +71,8 @@ export function listingCoordinates(sale: AuctionSale): { lat: number; lng: numbe
   return lat != null && lng != null && isInFrance(lat, lng) ? { lat, lng } : null;
 }
 
-export function listingDate(value: string | null | undefined): string {
+/** `timeZone` : fuseau du lieu de la vente (`saleTimeZone`), Paris sans lui. */
+export function listingDate(value: string | null | undefined, timeZone?: string): string {
   const cleaned = cleanDateForListing(value);
   if (!cleaned) return "Date non renseignée";
   const text = cleaned;
@@ -95,10 +97,18 @@ export function listingDate(value: string | null | undefined): string {
       const local = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(text);
       return local ? listingDate(`${local[1]} à ${local[2]}`) : text;
     }
-    const formatted = formatDateTime(text);
+    const formatted = formatDateTime(text, "—", timeZone);
     return formatted === "—" ? text : formatted;
   }
   return text;
+}
+
+/**
+ * Date ou heure d'une vente (audience, ouverture, clôture) telle qu'un écran l'écrit : `listingDate`, et
+ * « (heure locale) » après une heure d'outre-mer.
+ */
+export function saleMoment(value: string | null | undefined, timeZone: string | undefined): string {
+  return `${listingDate(value, timeZone)}${localTimeNote(value, timeZone)}`;
 }
 
 /** Visites publiées d'une vente : `visit_dates`, à défaut les blocs de la source. */
@@ -116,6 +126,7 @@ function retainedVisits(sale: AuctionSale): string[] {
 }
 
 export function listingVisits(sale: AuctionSale): string[] {
+  const timeZone = saleTimeZone(sale);
   const retained = retainedVisits(sale);
   const sourceVisit = retained.some((value) => publishedDay(value))
     ? null
@@ -125,7 +136,7 @@ export function listingVisits(sale: AuctionSale): string[] {
       [...(sourceVisit ? [sourceVisit] : []), ...retained]
         .map(cleanVisitText)
         .filter((value): value is string => Boolean(value))
-        .map(listingDate),
+        .map((value) => listingDate(value, timeZone)),
     ),
   ];
 }
@@ -134,15 +145,16 @@ export function listingVisits(sale: AuctionSale): string[] {
 const VISIT_SOON_DAYS = 7;
 
 /**
- * Jours (Europe/Paris, `AAAA-MM-JJ`) des visites publiées avec une date complète (jour, mois et
+ * Jours (sur le lieu de la vente, `AAAA-MM-JJ`) des visites publiées avec une date complète (jour, mois et
  * année, ou instant daté). Un créneau sans année (« mardi 20 octobre »), « sur rendez-vous » ou un
  * texte libre n'a pas de jour sourcé : il n'en donne aucun, on ne le devine jamais.
  */
 export function listingVisitDays(sale: AuctionSale): string[] {
+  const timeZone = saleTimeZone(sale);
   const days = retainedVisits(sale)
     .map(cleanVisitText)
     .filter((value): value is string => Boolean(value))
-    .map(publishedDay)
+    .map((value) => publishedDay(value, timeZone))
     .filter((day): day is string => Boolean(day));
   return [...new Set(days)].sort();
 }
@@ -153,7 +165,7 @@ export function saleHasVisitSoon(
   now: Date = new Date(),
   windowDays: number = VISIT_SOON_DAYS,
 ): boolean {
-  const today = parisDateKey(now);
+  const today = localToday(now, saleTimeZone(sale));
   return listingVisitDays(sale).some((day) => {
     const offset = calendarDaysBetween(today, day);
     return offset != null && offset >= 0 && offset < windowDays;

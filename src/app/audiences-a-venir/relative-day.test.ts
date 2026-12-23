@@ -9,10 +9,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function renderedAt(now: string, dayKey: string): string {
+function renderedAt(
+  now: string,
+  dayKey: string,
+  timeZones: (string | undefined)[] = [undefined],
+): string {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(now));
-  const { container } = render(createElement(RelativeDay, { dayKey, label: "le jour" }));
+  const { container } = render(createElement(RelativeDay, { dayKey, label: "le jour", timeZones }));
   return container.textContent ?? "";
 }
 
@@ -50,5 +54,13 @@ describe("calcul du jour de RelativeDay", () => {
     }
     // Fin d'année : le 31 décembre au soir, le 1er janvier est « demain ».
     expect(renderedAt("2026-12-31T08:00:00Z", "2027-01-01")).toBe("le jour (demain)");
+  });
+
+  it("prend le jour du lieu des audiences, et se tait quand elles ne s'accordent pas", () => {
+    // 22 h le 20 à Paris : déjà le 21 à La Réunion.
+    const now = "2026-10-20T20:00:00Z";
+    expect(renderedAt(now, "2026-10-21", ["Indian/Reunion"])).toBe("le jour (aujourd’hui)");
+    cleanup();
+    expect(renderedAt(now, "2026-10-21", ["Indian/Reunion", undefined])).toBe("le jour");
   });
 });

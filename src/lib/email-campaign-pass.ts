@@ -1,5 +1,14 @@
 import { calendarDaysBetween } from "@/lib/calendar-day";
-import { parisDateKey } from "@/lib/paris-time";
+import { localDateKey, localToday } from "@/lib/paris-time";
+import type { SaleCalendarRow } from "@/lib/sale-calendar";
+
+/** Un favori ou une vente débloquée, avec sa date d'audience stockée. */
+export type FollowedSale = {
+  id: string;
+  saleDate: string | null;
+  /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
+  timeZone?: string;
+};
 
 /**
  * Limites et boucle communes des passages d'envoi d'emails planifiés (rappels d'audience, alertes
@@ -41,35 +50,46 @@ export async function runEmailPass(
   return { truncated: false };
 }
 
-/** Lecture par vente faite une seule fois par passage (la date publique d'une vente suivie). */
-export function readOncePerSale<T>(read: (saleId: string) => Promise<T>) {
-  const cache = new Map<string, Promise<T>>();
-  return (saleId: string): Promise<T> => {
-    let cached = cache.get(saleId);
-    if (!cached) {
-      cached = read(saleId);
-      cache.set(saleId, cached);
-    }
+/**
+ * La date publique d'une vente suivie, lue une seule fois par passage. Son fuseau vient de la lecture des
+ * ventes suivies : aucune lecture de plus, donc aucune panne de plus qui bloquerait un email.
+ */
+export function followedCalendar(
+  store: { calendarEvent(saleId: string): Promise<SaleCalendarRow | null> },
+  followed: readonly FollowedSale[],
+): (saleId: string) => Promise<SaleCalendarRow | null> {
+  const zones = new Map(followed.map(({ id, timeZone }) => [id, timeZone]));
+  const read = async (saleId: string) => {
+    const row = await store.calendarEvent(saleId);
+    const sale_timezone = zones.get(saleId);
+    return row && sale_timezone ? { ...row, sale_procedure: { sale_timezone } } : row;
+  };
+  const cache = new Map<string, ReturnType<typeof read>>();
+  return (saleId) => {
+    const cached = cache.get(saleId) ?? read(saleId);
+    cache.set(saleId, cached);
     return cached;
   };
 }
 
 /**
- * Ventes suivies dont la date stockée tombe entre aujourd'hui et `maxDays` jours (jours de Paris),
+ * Ventes suivies dont la date stockée tombe entre aujourd'hui et `maxDays` jours (jours du lieu de la vente),
  * les plus proches d'abord, `limit` au plus ; `truncated` quand il y en avait davantage. Une date
  * absente ou illisible écarte la vente.
  */
-export function followedSalesInWindow<T extends { id: string; saleDate: string | null }>(
+export function followedSalesInWindow<T extends FollowedSale>(
   sales: readonly T[],
   now: Date,
   { maxDays, limit }: { maxDays: number; limit: number },
 ): { sales: T[]; truncated: boolean } {
-  const todayKey = parisDateKey(now);
   const inWindow: Array<{ sale: T; days: number }> = [];
   for (const sale of sales) {
     const stored = sale.saleDate ? new Date(sale.saleDate) : null;
     if (!stored || !Number.isFinite(stored.getTime())) continue;
-    const days = calendarDaysBetween(todayKey, parisDateKey(stored));
+    const days = calendarDaysBetween(
+      localToday(now, sale.timeZone),
+      localDateKey(stored, sale.timeZone),
+    );
     if (days == null || days < 0 || days > maxDays) continue;
     inWindow.push({ sale, days });
   }

@@ -1,4 +1,4 @@
-import { PARIS_TIME_ZONE, parisDateKey } from "@/lib/paris-time";
+import { localDateKey, localToday, parisDateKey } from "@/lib/paris-time";
 import { departmentCode } from "@/lib/department-code";
 import { FRENCH_DEPARTMENTS } from "@/lib/departments";
 import { formatDate, formatDayLongMonth } from "@/lib/format/dates";
@@ -8,6 +8,7 @@ import { normalizeFrenchSearchText } from "@/lib/search/french-geo-search";
 import { median } from "@/lib/stats";
 import type { SaleVenueType } from "@/lib/types";
 import { parseTimestamp as timestamp } from "@/lib/timestamp";
+import { clockZone } from "@/lib/sale-timezone";
 
 /**
  * Pages « Ventes aux enchères immobilières par département » : une page par département, qui
@@ -89,6 +90,8 @@ export type DepartmentSale = {
   city: string | null;
   propertyType: string | null;
   saleDate: string | null;
+  /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
+  timeZone?: string;
   startingPriceEur: number | null;
   surfaceM2: number | null;
   /** Type de vente (tribunal, notaire, État…) : il décide des mots et des prix affichés. */
@@ -115,6 +118,8 @@ export type DepartmentStats = {
    * valable). `null` sans date de ce genre.
    */
   nextSaleDate: string | null;
+  /** Fuseau du lieu de cette vente ; absent à l'heure de Paris. */
+  nextSaleTimeZone?: string;
   /** Type de la vente qui porte `nextSaleDate` : il décide du mot (audience, échéance…). */
   nextSaleVenueType: SaleVenueType | null;
   /**
@@ -308,30 +313,35 @@ export function normalizeDepartmentCity(city: string | null | undefined): string
 
 // ── Dates d'une liste de ventes (heure de Paris) ─────────────────────────
 
-/** Vrai quand la date tombe le même jour calendaire que `now`, à Paris. */
-export function isParisToday(value: string | null, now: Date = new Date()): boolean {
+/** Vrai quand la date tombe le même jour calendaire que `now`, sur le lieu de la vente. */
+export function isSaleToday(
+  value: string | null,
+  timeZone: string | undefined,
+  now: Date = new Date(),
+): boolean {
   const time = timestamp(value);
-  return time != null && parisDateKey(new Date(time)) === parisDateKey(now);
+  return time != null && localDateKey(new Date(time), timeZone) === localToday(now, timeZone);
 }
 
-/** Pavé de date d'une ligne de liste : « 6 » et « nov. », à Paris. `null` sans date. */
-export function parisDateBlock(value: string | null): { day: string; month: string } | null {
+/** Pavé de date d'une ligne de liste : « 6 » et « nov. », sur le lieu de la vente. `null` sans date. */
+export function saleDateBlock(
+  value: string | null,
+  timeZone: string | undefined,
+): { day: string; month: string } | null {
   const time = timestamp(value);
   if (time == null) return null;
   const date = new Date(time);
-  return {
-    day: new Intl.DateTimeFormat("fr-FR", { day: "numeric", timeZone: PARIS_TIME_ZONE }).format(
-      date,
-    ),
-    month: new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: PARIS_TIME_ZONE }).format(
-      date,
-    ),
-  };
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("fr-FR", {
+      ...options,
+      timeZone: clockZone(date, timeZone),
+    }).format(date);
+  return { day: part({ day: "numeric" }), month: part({ month: "short" }) };
 }
 
-/** Lundi de la semaine (à Paris) d'un instant, en jour UTC à minuit. */
-function parisWeekStart(time: number): Date {
-  const [year, month, day] = parisDateKey(new Date(time)).split("-").map(Number);
+/** Lundi de la semaine d'un jour civil (`AAAA-MM-JJ`), en jour UTC à minuit. */
+function weekStart(dayKey: string): Date {
+  const [year, month, day] = dayKey.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
   const fromMonday = (date.getUTCDay() + 6) % 7;
   date.setUTCDate(date.getUTCDate() - fromMonday);
@@ -355,7 +365,7 @@ export function groupDepartmentSalesByWeek<T extends DepartmentSale>(
   sales: readonly T[],
   now: Date = new Date(),
 ): DepartmentSaleWeek<T>[] {
-  const current = parisWeekStart(now.getTime());
+  const current = weekStart(parisDateKey(now));
   const currentKey = current.toISOString().slice(0, 10);
   const currentYear = Number(parisDateKey(now).slice(0, 4));
   const weeks = new Map<string, DepartmentSaleWeek<T>>();
@@ -366,7 +376,7 @@ export function groupDepartmentSalesByWeek<T extends DepartmentSale>(
       later.push(sale);
       continue;
     }
-    const start = parisWeekStart(time);
+    const start = weekStart(localDateKey(new Date(time), sale.timeZone));
     const key = start.toISOString().slice(0, 10);
     if (key < currentKey) {
       later.push(sale);
@@ -455,6 +465,7 @@ export function aggregateDepartments(
       code,
       upcomingCount: sorted.length,
       nextSaleDate: nextSale?.saleDate ?? null,
+      nextSaleTimeZone: nextSale?.timeZone,
       nextSaleVenueType: nextSale?.venueType ?? null,
       medianStartingPriceEur: median(tribunalPrices),
       medianSampleSize: tribunalPrices.length,
@@ -525,7 +536,11 @@ export function departmentPageDescription(
   department: Pick<DepartmentRef, "code" | "name">,
   stats: Pick<
     DepartmentStats,
-    "upcomingCount" | "nextSaleDate" | "nextSaleVenueType" | "medianStartingPriceEur"
+    | "upcomingCount"
+    | "nextSaleDate"
+    | "nextSaleTimeZone"
+    | "nextSaleVenueType"
+    | "medianStartingPriceEur"
   > | null,
 ): string {
   const place = `${department.name}, ${department.code}`;
@@ -534,7 +549,7 @@ export function departmentPageDescription(
     return `Aucune vente aux enchères immobilière à venir référencée pour le moment (${place}). Consultez les ventes des autres départements.`;
   }
   const head = `${count} ${count > 1 ? "ventes aux enchères immobilières" : "vente aux enchères immobilière"} à venir (${place})`;
-  const next = formatDate(stats.nextSaleDate, "");
+  const next = formatDate(stats.nextSaleDate, "", stats.nextSaleTimeZone);
   const nextWord =
     stats.nextSaleVenueType === "tribunal"
       ? "prochaine audience"

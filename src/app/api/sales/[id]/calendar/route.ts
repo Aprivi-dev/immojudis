@@ -5,6 +5,7 @@ import { isUuid } from "@/lib/uuid";
 import { enforceIpRateLimit } from "@/lib/rate-limit";
 import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
 import { buildSaleCalendarFile, type SaleCalendarRow } from "@/lib/sale-calendar";
+import { withSaleTimeZones } from "@/lib/public-sale-timezones";
 import { siteOrigin } from "@/lib/site-url";
 import { createPublicSupabaseClient } from "@/lib/supabase-public.server";
 
@@ -17,6 +18,10 @@ import { createPublicSupabaseClient } from "@/lib/supabase-public.server";
  * invalidation of its page. See docs/runbooks/catalogue-visibility-projection.md.
  */
 const CALENDAR_CACHE_SECONDS = 60;
+
+function firstRow<T>(data: unknown): T | undefined {
+  return ((Array.isArray(data) ? data[0] : data) as T | null | undefined) ?? undefined;
+}
 
 /**
  * « Ajouter à mon agenda » : the `.ics` file of the hearing of a sale, for everyone (no account).
@@ -54,11 +59,17 @@ export const GET = apiRoute<{ id: string }>(
 
     const client = createPublicSupabaseClient();
     if (!client) throw new ConfigurationError("Base de données non configurée.");
-    const { data, error } = await client.rpc("get_public_sale_calendar_event", {
-      p_sale_id: id.toLowerCase(),
-    });
+    const sale = { p_sale_id: id.toLowerCase() };
+    // La fonction de l'agenda ne rend pas le département, qui évite de lire le fuseau d'une vente de
+    // métropole. Illisible, il reste inconnu : le fuseau est alors demandé, et sa panne refuse l'export.
+    const [{ data, error }, summary] = await Promise.all([
+      client.rpc("get_public_sale_calendar_event", sale),
+      client.rpc("get_public_sale_summary", sale),
+    ]);
     if (error) throw error;
-    const row = (Array.isArray(data) ? data[0] : data) as SaleCalendarRow | null | undefined;
+    const found = firstRow<SaleCalendarRow>(data);
+    const department = firstRow<{ department: string | null }>(summary.data)?.department;
+    const [row] = await withSaleTimeZones(client, found ? [{ ...found, department }] : []);
     if (!row) throw new NotFoundError("Vente introuvable.");
 
     // Never derived from the request: the answer is kept by shared caches.

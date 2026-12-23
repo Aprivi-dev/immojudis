@@ -1,12 +1,12 @@
 import type { FavoriteSale } from "@/lib/favorites";
 import { calendarDaysBetween } from "@/lib/calendar-day";
 import { summaryDueDate } from "@/lib/format";
-import { parisDateKey } from "@/lib/paris-time";
 import { saleIsTribunalVenue } from "@/lib/sale-procedure";
 import type { UnlockedSaleSummary } from "@/lib/sale-unlocks";
 import { isPastDueDate, saleDueDate, type SaleDueDate } from "@/lib/sale-window";
-import { saleHearingTime } from "@/lib/seo";
+import { saleDisplayTime } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
+import { localDateKey, localToday } from "@/lib/paris-time";
 
 /**
  * « Mon planning » (`/favoris`) : les ventes suivies ou débloquées, rangées par prochaine échéance :
@@ -111,7 +111,6 @@ export function buildPlanning({
   /** Vrai quand la relecture de la fiche écarte la date de cette vente. */
   dateBlocked?: (saleId: string) => boolean;
 }): Planning {
-  const today = parisDateKey(now);
   const upcoming: PlanningEntry[] = [];
   const undated: PlannedSale[] = [];
 
@@ -128,11 +127,11 @@ export function buildPlanning({
       undated.push(planned);
       continue;
     }
-    const dayKey = parisDateKey(date);
-    const daysUntil = calendarDaysBetween(today, dayKey);
+    const dayKey = localDateKey(due.date as string, due.timeZone);
+    const daysUntil = calendarDaysBetween(localToday(now, due.timeZone), dayKey);
     // Une vente passée n'est pas « sans date » : les ventes passées ont leur propre section.
     if (daysUntil == null || isPastDueDate(due, now)) continue;
-    upcoming.push({ ...planned, dayKey, daysUntil, time: saleHearingTime(due.date) });
+    upcoming.push({ ...planned, dayKey, daysUntil, time: saleDisplayTime(due.date, due.timeZone) });
   }
 
   upcoming.sort(

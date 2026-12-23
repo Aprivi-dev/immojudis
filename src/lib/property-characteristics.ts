@@ -3,6 +3,7 @@ import { formatDate, formatDateTime, formatPrice } from "./format";
 import { asRecordOrNull, stringValue } from "./guards";
 import { GUARANTEE_CHECK_IN_CAHIER } from "./guarantee-check";
 import { consignationMention, guaranteeFactLabel } from "./sale-procedure-labels";
+import { localTimeNote, saleTimeZone } from "@/lib/sale-timezone";
 
 /**
  * Modèle d'affichage du bloc « Caractéristiques du bien ».
@@ -167,10 +168,12 @@ function surfaceText(value: unknown): string | null {
   return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(number)} m²`;
 }
 
-function dateText(value: unknown): string | null {
+function dateText(value: unknown, timeZone?: string): string | null {
   const raw = text(value);
   if (!raw) return null;
-  return /T\d{2}:\d{2}/.test(raw) ? formatDateTime(raw) : formatDate(raw);
+  return /T\d{2}:\d{2}/.test(raw)
+    ? `${formatDateTime(raw, "—", timeZone)}${localTimeNote(raw, timeZone)}`
+    : formatDate(raw);
 }
 
 function humanize(key: string): string {
@@ -183,6 +186,7 @@ function sourceCharacteristics(
   saleSource: string | null | undefined,
   venueType: SaleVenueType,
   overriddenEur: number | null,
+  timeZone: string | undefined,
 ): PropertyCharacteristics | null {
   const groupTitles = {
     ...DEFAULT_GROUPS,
@@ -259,9 +263,9 @@ function sourceCharacteristics(
   if (procedureRecord) {
     const facts: CharacteristicItem[] = [];
     const deadline = asRecordOrNull(procedureRecord.deadline);
-    const deadlineValue = dateText(deadline?.at);
+    const deadlineValue = dateText(deadline?.at, timeZone);
     const window = asRecordOrNull(procedureRecord.window);
-    const opens = dateText(window?.opens_at);
+    const opens = dateText(window?.opens_at, timeZone);
     if (opens) facts.push({ label: "Ouverture des enchères", value: opens });
     if (deadlineValue) {
       facts.push({
@@ -269,11 +273,11 @@ function sourceCharacteristics(
         value: deadlineValue,
       });
     }
-    const offerDeadline = dateText(procedureRecord.offer_deadline);
+    const offerDeadline = dateText(procedureRecord.offer_deadline, timeZone);
     if (offerDeadline && offerDeadline !== deadlineValue) {
       facts.push({ label: "Date limite de dépôt des offres", value: offerDeadline });
     }
-    const listingEnd = dateText(procedureRecord.listing_end_estimate);
+    const listingEnd = dateText(procedureRecord.listing_end_estimate, timeZone);
     if (listingEnd && !deadlineValue) {
       facts.push({ label: "Annonce en ligne jusqu’au (estimation)", value: listingEnd });
     }
@@ -418,7 +422,13 @@ export function getPropertyCharacteristics(
   const blocks = asRecordOrNull(sale.source_blocks);
   const block = asRecordOrNull(blocks?.caracteristiques_bien);
   if (block) {
-    const model = sourceCharacteristics(block, sale.source_name, venueType, overriddenEur);
+    const model = sourceCharacteristics(
+      block,
+      sale.source_name,
+      venueType,
+      overriddenEur,
+      saleTimeZone(sale),
+    );
     if (model) return model;
   }
   return genericCharacteristics(sale);
@@ -444,7 +454,10 @@ export function isClosedSaleStatus(status: string | null | undefined): boolean {
  * `null` pour toute vente datée ou d'une autre source.
  */
 export function stateListingStatus(
-  sale: Pick<AuctionSale, "sale_date" | "source_name" | "status" | "source_blocks"> & {
+  sale: Pick<
+    AuctionSale,
+    "sale_date" | "sale_procedure" | "source_name" | "status" | "source_blocks"
+  > & {
     sale_venue_type?: AuctionSale["sale_venue_type"];
   },
 ): StateListingStatus | null {
@@ -458,7 +471,7 @@ export function stateListingStatus(
     // Aperçu public : la carte ne porte pas le détail de la procédure.
     return { label: "Procédure à venir", detail: null };
   }
-  const listingEnd = dateText(procedure.listing_end_estimate);
+  const listingEnd = dateText(procedure.listing_end_estimate, saleTimeZone(sale));
   if (procedure.pending === true) {
     return {
       label: "Procédure à venir",

@@ -10,7 +10,8 @@ import {
   listingSaleStatus,
 } from "./listing-evidence";
 import { saleEndDate, saleSession, saleWindow } from "./sale-window";
-import { listingDate, listingVisits } from "./sale-listing";
+import { saleTimeZone } from "./sale-timezone";
+import { listingVisits, saleMoment } from "./sale-listing";
 import { extractDpe } from "./dpe";
 import { landSurface, roomsPhrase, saleAmenities } from "./public-sale-description";
 
@@ -24,7 +25,9 @@ export function buildStructuredDescription(sale: AuctionSale, now = new Date()):
     sale.starting_price_eur > 0
       ? ` avec une mise à prix de ${formatPrice(sale.starting_price_eur)}`
       : ", avec une mise à prix à confirmer";
-  const saleDate = formatDate(sale.sale_date);
+  const timeZone = saleTimeZone(sale);
+  const saleDate = formatDate(sale.sale_date, "Date à confirmer", timeZone);
+  const end = (closesAt: string) => saleMoment(saleEndDate(closesAt, timeZone), timeZone);
   const window = saleWindow(sale);
   const session = saleSession(sale);
   const valuationConflict = listingValuationConflict(sale);
@@ -60,9 +63,9 @@ export function buildStructuredDescription(sale: AuctionSale, now = new Date()):
           ? `Date annoncée dans le dossier : ${saleDate}.`
           : "La date exacte reste à confirmer."
         : window
-          ? `Les enchères ouvrent le ${listingDate(window.opens_at)} et clôturent le ${listingDate(saleEndDate(window.closes_at))}.`
+          ? `Les enchères ouvrent le ${saleMoment(window.opens_at, timeZone)} et clôturent le ${end(window.closes_at)}.`
           : session
-            ? `La séance est annoncée du ${listingDate(session.opens_at)} au ${listingDate(saleEndDate(session.closes_at))}. L’heure de passage du lot reste à confirmer.`
+            ? `La séance est annoncée du ${saleMoment(session.opens_at, timeZone)} au ${end(session.closes_at)}. L’heure de passage du lot reste à confirmer.`
             : saleDate !== "Date à confirmer"
               ? `La vente est prévue le ${saleDate}${venueSentence(procedure.venueType, venue)}.`
               : "La date de vente reste à confirmer.",

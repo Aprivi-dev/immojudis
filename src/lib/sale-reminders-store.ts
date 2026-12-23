@@ -6,8 +6,9 @@ import type { SaleCalendarRow } from "@/lib/sale-calendar";
 import { saleChangeEventRowToSummary } from "@/lib/sale-change-monitor";
 import { getPublicationVisibleSaleIds } from "@/lib/sale-publication-guard";
 import type { SaleReminderStore } from "@/lib/sale-reminders";
+import { readTimeZone } from "@/lib/sale-timezone";
 import { chunks } from "@/lib/chunks";
-import { EMAIL_PASS_MAX_CONSENTING_USERS } from "@/lib/email-campaign-pass";
+import { EMAIL_PASS_MAX_CONSENTING_USERS, type FollowedSale } from "@/lib/email-campaign-pass";
 
 const PAGE_SIZE = 1_000;
 /** Pages lues au plus pour les favoris puis pour les ventes débloquées d'une personne. */
@@ -147,14 +148,17 @@ export function createSupabaseSaleReminderStore(): SaleReminderStore {
         ),
       ]);
       const ids = [...new Set([...favoriteIds, ...unlockIds])];
-      const sales: Array<{ id: string; saleDate: string | null }> = [];
+      const sales: FollowedSale[] = [];
       for (const chunk of chunks(ids)) {
         const { data, error } = await supabaseAdmin
           .from("auction_sales")
-          .select("id,sale_date")
+          .select("id,sale_date,sale_timezone:sale_procedure->sale_timezone")
           .in("id", chunk);
         if (error) throw error;
-        for (const row of data ?? []) sales.push({ id: row.id, saleDate: row.sale_date });
+        for (const row of data ?? []) {
+          const timeZone = readTimeZone(row.sale_timezone);
+          sales.push({ id: row.id, saleDate: row.sale_date, ...(timeZone && { timeZone }) });
+        }
       }
       return sales;
     },

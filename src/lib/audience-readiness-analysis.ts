@@ -43,7 +43,8 @@ export type AudienceReadinessAnalysis = {
 import { publishedDay, sourceVisitExcerpt, visitHasPassed } from "./listing-evidence";
 import { safeDocumentUrl } from "./documents";
 import { dedupeStrings } from "@/lib/dedupe-strings";
-import { parisDateKey } from "@/lib/paris-time";
+import { localDateKey, localToday } from "@/lib/paris-time";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 export function buildAudienceReadinessAnalysis({
   sale,
@@ -65,8 +66,9 @@ export function buildAudienceReadinessAnalysis({
   marketRefusal?: string | null;
   now?: Date;
 }): AudienceReadinessAnalysis {
+  const timeZone = saleTimeZone(sale);
   const audienceDate = parseDate(sale.sale_date);
-  const daysUntilAudience = daysUntil(audienceDate, now);
+  const daysUntilAudience = daysUntil(audienceDate, now, timeZone);
   const visitDates = normalizeVisitDates(sale);
   const checklist = buildChecklist({
     documents,
@@ -76,6 +78,7 @@ export function buildAudienceReadinessAnalysis({
     legalAttentionAnalysis,
     bidCeilingAvailable,
     marketRefusal,
+    timeZone,
     audienceDate,
     daysUntilAudience,
     visitDates,
@@ -127,6 +130,7 @@ function buildChecklist({
   legalAttentionAnalysis,
   bidCeilingAvailable,
   marketRefusal,
+  timeZone,
   audienceDate,
   daysUntilAudience,
   visitDates,
@@ -140,6 +144,7 @@ function buildChecklist({
   bidCeilingAvailable: boolean;
   /** Pourquoi la vente n'est pas estimée, quand elle ne le sera pas. */
   marketRefusal?: string | null;
+  timeZone: string | undefined;
   audienceDate: Date | null;
   daysUntilAudience: number | null;
   visitDates: string[];
@@ -153,9 +158,9 @@ function buildChecklist({
     occupancyAnalysis.status === "rented";
   const hasDiagnostics = hasDocument(documents, /diagnostic|dpe|amiante|plomb|termite/i);
   const currentVisits = visitDates.filter(
-    (value) => publishedDay(value) && !visitHasPassed(value, now),
+    (value) => publishedDay(value, timeZone) && !visitHasPassed(value, now, timeZone),
   );
-  const pastVisits = visitDates.filter((value) => visitHasPassed(value, now));
+  const pastVisits = visitDates.filter((value) => visitHasPassed(value, now, timeZone));
   // Un montant calculé n'est pas un montant repéré ; quand la règle légale écarte un montant publié
   // autre que son minimum, l'écart reste à vérifier.
   const read = guarantee?.origin === "calculated" ? null : guarantee;
@@ -467,9 +472,9 @@ function parseDate(value: string | null): Date | null {
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
-function daysUntil(date: Date | null, now: Date): number | null {
+function daysUntil(date: Date | null, now: Date, timeZone: string | undefined): number | null {
   if (!date || !Number.isFinite(now.getTime())) return null;
-  return calendarDaysBetween(parisDateKey(now), parisDateKey(date));
+  return calendarDaysBetween(localToday(now, timeZone), localDateKey(date, timeZone));
 }
 
 function formatMoney(value: number): string {

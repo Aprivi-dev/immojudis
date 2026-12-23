@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
 import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
 import { startOfParisDay } from "@/lib/paris-time";
-import type { FollowedSale } from "@/lib/sale-reminders";
+import type { FollowedSale } from "@/lib/email-campaign-pass";
 import {
   AUDIENCE_WINDOW_DAYS,
   MAX_AUDIENCES,

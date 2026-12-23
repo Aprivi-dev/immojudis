@@ -1,9 +1,10 @@
 import { buildIcsCalendar, buildIcsCalendarMany, formatIcsUtc, type IcsEvent } from "@/lib/ical";
-import { parisDateKey } from "@/lib/paris-time";
 import { DEADLINES_CONFIRM_NOTICE, type SaleDeadline } from "@/lib/sale-deadlines";
 import { saleHearingTime, saleReference, seoPropertyLabel, tribunalDisplayName } from "@/lib/seo";
 import type { VisitSlot } from "@/lib/visit-slots";
 import { parseDateOrNull as validDate } from "@/lib/parse-date";
+import { localDateKey, localToday } from "@/lib/paris-time";
+import { saleTimeZone, type TimeZoneCarrier } from "@/lib/sale-timezone";
 
 /**
  * Row returned by `get_public_sale_calendar_event`: the few public facts the « Ajouter à mon
@@ -11,7 +12,7 @@ import { parseDateOrNull as validDate } from "@/lib/parse-date";
  * date is postponed, in conflict, unverified, has no usable day, or when the sale is not a
  * tribunal hearing: the server never writes a date it does not consider reliable.
  */
-export type SaleCalendarRow = {
+export type SaleCalendarRow = TimeZoneCarrier & {
   id: string;
   exportable: boolean;
   sale_date: string | null;
@@ -76,7 +77,7 @@ export function saleCalendarUid(saleId: string, origin: string): string {
  * The calendar event of one hearing, or `null` when the row must not be exported.
  *
  * - A hearing whose hour is unknown (`date_only`, or a stored midnight) becomes an all-day event
- *   on its Paris civil day: no hour is ever invented.
+ *   on its civil day where the sale takes place: no hour is ever invented.
  * - A timed hearing is written in UTC (`…Z`): every calendar converts it to the viewer's zone,
  *   and no VTIMEZONE block can be wrong.
  * - The location is the court only (its public name). The property address is never written: it
@@ -92,7 +93,8 @@ function saleCalendarEvent(
 
   const saleId = row.id.toLowerCase();
   const url = `${origin}/sales/${encodeURIComponent(saleId)}`;
-  const timed = row.date_only === false && saleHearingTime(row.sale_date) != null;
+  const timeZone = saleTimeZone(row);
+  const timed = row.date_only === false && saleHearingTime(row.sale_date, timeZone) != null;
   const city = row.city?.replace(/\s+/g, " ").trim();
   const summary = `Audience d’adjudication – ${seoPropertyLabel(row.property_type)}${
     city ? ` à ${city}` : ""
@@ -118,7 +120,9 @@ function saleCalendarEvent(
     stamp: now,
     lastModified,
     sequence: saleCalendarSequence(lastModified),
-    start: timed ? { kind: "instant", at: date } : { kind: "day", isoDay: parisDateKey(date) },
+    start: timed
+      ? { kind: "instant", at: date }
+      : { kind: "day", isoDay: localDateKey(date, timeZone) },
     end: timed ? new Date(date.getTime() + SALE_HEARING_DEFAULT_DURATION_HOURS * 3_600_000) : null,
     summary,
     description,
@@ -169,7 +173,7 @@ export function saleVisitEvents(
   const city = row.city?.replace(/\s+/g, " ").trim();
   const summary = `Visite – ${seoPropertyLabel(row.property_type)}${city ? ` à ${city}` : ""}`;
   const lastModified = validDate(row.updated_at);
-  const today = parisDateKey(now);
+  const today = localToday(now, saleTimeZone(row));
   const events: IcsEvent[] = [];
   for (const slot of slots) {
     const timed = slot.kind === "instant";

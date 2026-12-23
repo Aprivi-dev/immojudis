@@ -1,6 +1,8 @@
 import { isPublicMarketGapBand, type PublicMarketGapBand } from "@/lib/market-gap-band";
 import { isLikelyPropertyImageUrl } from "@/lib/sale-media";
 import { knownSourceLabel } from "@/lib/sale-source-links";
+import { withSaleTimeZones, type SaleTimeZonesClient } from "@/lib/public-sale-timezones";
+import type { TimeZoneCarrier } from "@/lib/sale-timezone";
 import type { AuctionSale } from "@/lib/types";
 import { isUuid } from "@/lib/uuid";
 
@@ -13,7 +15,7 @@ import { isUuid } from "@/lib/uuid";
 type ErrorLike = { code?: string; message?: string } | null;
 
 export type PublicSaleSummaryClient = {
-  rpc: (
+  rpc: ((
     fn:
       | "get_public_sale_summary"
       | "get_public_sale_details"
@@ -22,7 +24,8 @@ export type PublicSaleSummaryClient = {
       | "get_public_sale_pepite"
       | "get_public_sale_source_name",
     args: { p_sale_id: string },
-  ) => PromiseLike<{ data: unknown; error: unknown }>;
+  ) => PromiseLike<{ data: unknown; error: unknown }>) &
+    SaleTimeZonesClient["rpc"];
 };
 
 export type PublicSaleSummaryResult =
@@ -194,7 +197,7 @@ function warnMarketGapBand(saleId: string, code?: string, message?: string) {
   );
 }
 
-function mapPublicSaleSummary(row: SummaryRow): AuctionSale {
+function mapPublicSaleSummary(row: SummaryRow & TimeZoneCarrier): AuctionSale {
   return {
     id: row.id,
     starting_price_eur: row.starting_price_eur,
@@ -213,6 +216,7 @@ function mapPublicSaleSummary(row: SummaryRow): AuctionSale {
     tribunal_city: row.tribunal_city,
     tribunal_code: row.tribunal_code ?? null,
     content_changed_at: row.content_changed_at ?? null,
+    ...(row.sale_procedure && { sale_procedure: row.sale_procedure }),
     media: isLikelyPropertyImageUrl(row.thumbnail_url)
       ? [{ type: "image", url: row.thumbnail_url }]
       : [],
@@ -235,7 +239,8 @@ export async function fetchPublicSaleSummary(
       fetchPublicSalePepite(client, id),
     ]);
   if (error) throw error;
-  const row = (Array.isArray(data) ? data[0] : data) as SummaryRow | null | undefined;
+  const summary = (Array.isArray(data) ? data[0] : data) as SummaryRow | null | undefined;
+  const [row] = await withSaleTimeZones(client, summary ? [summary] : []);
   return row
     ? {
         kind: "found",

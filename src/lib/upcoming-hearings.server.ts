@@ -8,6 +8,7 @@ import {
   type PublicHearing,
   type UpcomingHearingRow,
 } from "@/lib/upcoming-hearings";
+import { withSaleTimeZones } from "@/lib/public-sale-timezones";
 
 /**
  * Audiences des 30 prochains jours, lues côté serveur (`service_role`) avec la fonction
@@ -60,12 +61,13 @@ async function readUpcomingHearings(): Promise<UpcomingHearingsRead> {
   );
   if (error) throw error;
   const { rows, total } = parseHearingsPayload(data ?? []);
-  return { hearings: mapHearingRows(rows), totalCount: total };
+  const located = await withSaleTimeZones(supabaseAdmin, rows);
+  return { hearings: mapHearingRows(located), totalCount: total };
 }
 
 // Une erreur n'est jamais mise en cache (`unstable_cache` ne garde que les succès). La clé change avec
 // la forme de la réponse : un ancien résultat en cache n'est pas relu.
-const cachedUpcomingHearings = unstable_cache(readUpcomingHearings, ["upcoming-hearings", "v3"], {
+const cachedUpcomingHearings = unstable_cache(readUpcomingHearings, ["upcoming-hearings", "v5"], {
   revalidate: HEARINGS_DATA_REVALIDATE_SECONDS,
   tags: [HEARINGS_CACHE_TAG],
 });

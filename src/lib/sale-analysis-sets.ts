@@ -23,7 +23,8 @@ import { summaryDueDate } from "@/lib/format";
 import { ForbiddenError, NotFoundError } from "@/lib/api-errors";
 import { asJson } from "@/lib/supabase-json";
 import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
-import { saleClosesAt } from "@/lib/sale-window";
+import { saleClosesAt, type SaleDueDate } from "@/lib/sale-window";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 type AnalysisSetRow = Database["public"]["Tables"]["user_sale_analysis_sets"]["Row"];
 type AnalysisSetInsert = Database["public"]["Tables"]["user_sale_analysis_sets"]["Insert"];
@@ -88,6 +89,8 @@ type SaleAnalysisSaleSummary = {
   saleDate: string | null;
   /** Clôture d'une vente ouverte aux offres sur plusieurs jours (`saleClosesAt`), sinon `null`. */
   closesAt?: string | null;
+  /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
+  timeZone?: string;
   investmentScore: number | null;
 };
 
@@ -105,8 +108,8 @@ export type SaleAnalysisSummary = {
   pricedItemCount: number;
   totalUserMaxBidEur: number | null;
   averageInvestmentScore: number | null;
-  /** La plus proche échéance (`summaryDueDate`) : une date de vente ou une clôture. */
-  earliestSaleDate: string | null;
+  /** La plus proche échéance : une date de vente ou une clôture, avec le fuseau de sa vente. */
+  earliestDue: SaleDueDate | null;
   cities: string[];
 };
 
@@ -425,10 +428,10 @@ export function buildSaleAnalysisSummary(items: SaleAnalysisItem[]): SaleAnalysi
   const scores = saleItems
     .map((item) => item.sale?.investmentScore)
     .filter((value): value is number => value != null && Number.isFinite(value));
-  const saleDates = saleItems
-    .map(({ sale }) => sale && summaryDueDate(sale).date)
-    .filter((value): value is string => Boolean(value))
-    .sort();
+  const dues = saleItems
+    .flatMap(({ sale }) => (sale ? [summaryDueDate(sale)] : []))
+    .filter(({ date }) => date)
+    .sort((a, b) => Date.parse(a.date ?? "") - Date.parse(b.date ?? ""));
   const cities = Array.from(
     new Set(
       saleItems.map((item) => item.sale?.city).filter((value): value is string => Boolean(value)),
@@ -441,7 +444,7 @@ export function buildSaleAnalysisSummary(items: SaleAnalysisItem[]): SaleAnalysi
     pricedItemCount: startingPrices.length,
     totalUserMaxBidEur: sumOrNull(userMaxBids),
     averageInvestmentScore: averageOrNull(scores),
-    earliestSaleDate: saleDates[0] ?? null,
+    earliestDue: dues[0] ?? null,
     cities,
   };
 }
@@ -541,7 +544,7 @@ async function fetchSaleSummaries(
           department: sale.department,
           startingPriceEur: sale.starting_price_eur,
           saleDate: sale.sale_date,
-          closesAt: closesAtOf(sale),
+          ...deadlineOf(sale),
           investmentScore: null,
         },
       ]),
@@ -574,7 +577,7 @@ async function fetchSaleSummaries(
           department: sale.department,
           startingPriceEur: sale.starting_price_eur,
           saleDate: sale.sale_date,
-          closesAt: closesAtOf(sale),
+          ...deadlineOf(sale),
           investmentScore: sale.investment_score,
         },
       ]),
@@ -809,10 +812,11 @@ export async function buildCanonicalComparisonSnapshot(
   );
 }
 
-function closesAtOf(sale: {
+function deadlineOf(sale: {
   sale_date: string | null;
   sale_procedure: unknown;
   sale_venue_type: string | null;
-}): string | null {
-  return saleClosesAt({ ...sale, sale_procedure: asRecordOrNull(sale.sale_procedure) });
+}): Pick<SaleAnalysisSaleSummary, "closesAt" | "timeZone"> {
+  const dated = { ...sale, sale_procedure: asRecordOrNull(sale.sale_procedure) };
+  return { closesAt: saleClosesAt(dated), timeZone: saleTimeZone(dated) };
 }

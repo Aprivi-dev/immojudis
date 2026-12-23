@@ -10,7 +10,7 @@ import {
   departmentFromCode,
   departmentNextDateLabel,
   departmentSearchPath,
-  isParisToday,
+  isSaleToday,
   type DepartmentRef,
   type DepartmentStats,
 } from "@/lib/department-pages";
@@ -22,7 +22,7 @@ import { pathWithSearch } from "@/lib/navigation";
 import type { PublicTribunalActivity } from "@/lib/public-tribunal-activity";
 import { EXISTING_GUIDE } from "@/lib/resource-articles";
 import { understandingAndRotatingResources } from "@/lib/resource-related";
-import { saleHearingTime } from "@/lib/seo";
+import { saleDisplayTime } from "@/lib/seo";
 import { hasReadableTribunalName, tribunalPagePath } from "@/lib/tribunal-pages";
 import { cn } from "@/lib/utils";
 
@@ -84,12 +84,12 @@ export function DepartmentView({
   const now = new Date();
   const sales = stats?.sales ?? [];
   const cities = stats?.cities ?? [];
-  const nextDate = formatDate(stats?.nextSaleDate);
-  const nextTime = saleHearingTime(stats?.nextSaleDate);
+  const nextDate = formatDate(stats?.nextSaleDate, "Date à confirmer", stats?.nextSaleTimeZone);
+  const nextTime = saleDisplayTime(stats?.nextSaleDate, stats?.nextSaleTimeZone);
   const nextDay = stats?.nextSaleDate
-    ? isParisToday(stats.nextSaleDate, now)
+    ? isSaleToday(stats.nextSaleDate, stats.nextSaleTimeZone, now)
       ? "aujourd’hui"
-      : formatWeekday(stats.nextSaleDate)
+      : formatWeekday(stats.nextSaleDate, "—", stats.nextSaleTimeZone)
     : null;
   const updated = formatDate(generatedAt, null);
   const searchHref = departmentSearchPath(department);
