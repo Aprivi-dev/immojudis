@@ -27,10 +27,12 @@ from src.sources.agrasc_urls import (
     is_allowed_agrasc_source_url,
 )
 from src.sources.common import (
+    ListPageFailures,
     PoliteHttpClient,
     RobotsAccessRefusedError,
     ScrapeResult,
     extract_surface,
+    in_collected_zone,
     normalize_surface_number,
     parse_html,
     unique_dicts,
@@ -84,6 +86,7 @@ def scrape_agrasc_aquitaine_result(max_pages: int | None = None) -> ScrapeResult
     operator_clients: dict[str, PoliteHttpClient] = {}
     pages = LinkedPages(LIST_URL, "page", 0, max_pages or 100)
     seen_sales: set[str] = set()
+    page_failures = ListPageFailures()
     for page_url in pages:
         try:
             html = client.get(page_url)
@@ -94,7 +97,10 @@ def scrape_agrasc_aquitaine_result(max_pages: int | None = None) -> ScrapeResult
                 # Page 0 en panne (5xx ou réseau, réessais épuisés) : agrasc.gouv.fr ne prouve rien. Les ventes
                 # restent découvrables par la page vendeur d'Agorastore, sans jamais certifier l'inventaire.
                 return _agorastore_seller_fallback(settings, client, errors, operator_clients)
-            break
+            if page_failures.must_stop(exc):
+                break
+            continue
+        page_failures.page_read()
         # The archive page contains separate paginated views for general
         # auctions and real estate.  They share the ``page`` query parameter,
         # so following every link in the full document would make the
@@ -134,12 +140,13 @@ def scrape_agrasc_aquitaine_result(max_pages: int | None = None) -> ScrapeResult
                 # (inventaire non certifié depuis le 30/10). Elle est écartée, tracée, sans valeur publiée.
                 exclusions[url] = "unsupported_operator_url"
                 continue
-            if sale.get("department") in TARGET_DEPARTMENTS:
+            in_zone = in_collected_zone(sale.get("department"), TARGET_DEPARTMENTS)
+            if in_zone:
                 from src.source_checkpoint import restore_detail
                 if not restore_detail(sale):
                     enrich_agrasc_operator(sale, operator_clients, settings, errors)
                 raw_sales.append(sale)
-            elif url:
+            elif url and in_zone is False:
                 exclusions[url] = "department_filter"
 
     pagination_metrics = pages.metrics()
@@ -212,7 +219,7 @@ def _agorastore_seller_fallback(
             )
         for sale in discovery.products:
             # Même filtre que le catalogue AGRASC : seuls les départements configurés sont enrichis et émis.
-            if sale.get("department") in TARGET_DEPARTMENTS:
+            if in_collected_zone(sale.get("department"), TARGET_DEPARTMENTS):
                 if not restore_detail(sale):
                     enrich_agrasc_operator(sale, operator_clients, settings, errors)
                 raw_sales.append(sale)

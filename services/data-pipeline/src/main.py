@@ -497,7 +497,12 @@ def _hydrate_collected_payloads(run: _PipelineRun) -> bool:
 def _assess_collection(run: _PipelineRun, scrapers: dict[str, Callable[..., Any]]) -> None:
     """Stage 5: judge the collection (failed sources, coverage)."""
     errors = run.errors
-    run.collection_failed = any(errors.get(name) for name in scrapers)
+    # A detail page in error leaves its sale in the inventory. Only the global scan, which deletes catalogue rows,
+    # still stops at the slightest error.
+    tolerated = {} if run.options.source == "all" else {
+        name: int(coverage.get("detail_errors") or 0) for name, coverage in run.scrape_coverage.items()
+    }
+    run.collection_failed = any(len(errors.get(name) or ()) > tolerated.get(name, 0) for name in scrapers)
     # Judge sources on what collection returned. Errors recorded later (PDF,
     # LLM, publication) are attributed to a source name but are not collection
     # failures.

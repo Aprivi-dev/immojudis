@@ -7,10 +7,11 @@ says whether every discovered announcement was returned, excluded for a stated r
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from typing import Any
 
-from src.sources.common import PaginationCoverage
+from src.municipality_location import find_commune, is_in_france
+from src.sources.common import PaginationCoverage, in_collected_zone, is_known_department
 
 _INVENTORY_SHIFT_REASONS = frozenset({"advertised_total_changed", "advertised_page_count_changed"})
 
@@ -121,6 +122,22 @@ def record_validated_results(
             # only an explicit configured-department filter can exclude a URL.
             state["unhandled_urls"].add(url)
             state["unhandled_reasons"][url] = reason
+
+
+def notary_sale_in_zone(sale: dict[str, Any], department: object, zone: Collection[str]) -> bool | None:
+    """Comme ``in_collected_zone`` ; sans département lisible, le lieu de l'annonce dit si elle est en France.
+
+    Le site publie aussi des biens à l'étranger, sans département : leur code postal passerait pour un code français
+    (28001 Madrid pour l'Eure-et-Loir). Un lieu qui ne se vérifie pas ne s'écarte pas : l'inventaire est incomplet.
+    """
+    city, postal_code = sale.get("city"), sale.get("postal_code")
+    if is_known_department(department) or not (city or postal_code):
+        return in_collected_zone(department, zone)
+    in_france = is_in_france(city, postal_code)
+    if not in_france:
+        return in_france
+    commune = find_commune(city, postal_code, None)
+    return in_collected_zone(commune and commune["department_code"], zone)
 
 
 def partition_metrics(state: dict[str, Any], departments: Iterable[str]) -> dict[str, Any]:

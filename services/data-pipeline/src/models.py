@@ -153,6 +153,12 @@ class AuctionSale(BaseModel):
                 data[key] = float(value)
             elif isinstance(value, datetime):
                 data[key] = value.isoformat()
+        # Le site lit le fuseau de l'heure de vente dans la procédure, la seule des deux colonnes que ses vues exposent.
+        # Écrit ici, il suit toujours la date retenue, y compris quand elle vient d'une autre source que la procédure.
+        if procedure := data.get("sale_procedure"):
+            zone = self.raw_payload.get("sale_timezone")
+            kept = {key: value for key, value in procedure.items() if key != "sale_timezone"}
+            data["sale_procedure"] = {**kept, "sale_timezone": zone} if zone else kept
         return data
 
 

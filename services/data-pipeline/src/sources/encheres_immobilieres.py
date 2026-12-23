@@ -7,7 +7,6 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urljoin, urlparse
 
-import httpx
 from bs4 import BeautifulSoup
 
 from src.catalogue_proof import public_page_proof
@@ -21,12 +20,12 @@ from src.occupancy_statements import occupancy_status_from_text
 from src.raw_models import validate_raw_sales
 from src.source_checkpoint import CheckpointSales
 from src.sources.common import (
+    ListPageFailures,
     PaginationCoverage,
     PoliteHttpClient,
-    RobotsAccessRefusedError,
-    RobotsUnavailableError,
     ScrapeResult,
     fetch_detail_html,
+    in_collected_zone,
     parse_html,
     should_fetch_detail,
     unique_dicts,
@@ -111,8 +110,9 @@ def scrape_encheres_immobilieres_aquitaine_result(
     list_fetch_failures: list[dict[str, str]] = []
     detail_failures: list[dict[str, Any]] = []
     raw_sales: list[dict[str, Any]] = CheckpointSales()
+    unlocated_urls: set[str] = set()
     pagination = PaginationCoverage()
-    consecutive_fetch_failures = 0
+    page_failures = ListPageFailures()
     for page_url in _list_urls(max_pages):
         try:
             html = client.get(page_url)
@@ -120,17 +120,10 @@ def scrape_encheres_immobilieres_aquitaine_result(
             LOGGER.error("EncheresImmobilieres list fetch failed for %s: %s", page_url, exc)
             errors.append(f"{page_url}: {exc}")
             list_fetch_failures.append({"url": page_url, "error": str(exc), "error_type": type(exc).__name__})
-            if not _continue_after_list_fetch_error(exc):
-                break
-            consecutive_fetch_failures += 1
-            # A single transient failure must not discard later pages that are
-            # still reachable. Stop after two consecutive transient failures
-            # to avoid a repeated timeout turning a bounded source run into a
-            # scan loop.
-            if consecutive_fetch_failures >= 2:
+            if page_failures.must_stop(exc):
                 break
             continue
-        consecutive_fetch_failures = 0
+        page_failures.page_read()
         page_sales = parse_encheres_immobilieres_html(html)
         page_proof = public_page_proof("encheres_immobilieres", html, page_url)
         advertised_totals = page_proof.get("advertised_totals") or []
@@ -153,17 +146,23 @@ def scrape_encheres_immobilieres_aquitaine_result(
         if not pagination.accept(page_sales, terminal=terminal, expected_total=expected_total):
             break
         for sale in page_sales:
-            if sale.get("department") in TARGET_DEPARTMENTS:
+            in_zone = in_collected_zone(sale.get("department"), TARGET_DEPARTMENTS)
+            if in_zone:
                 # A stored detail read before the structured extraction is read
                 # again once, otherwise it would never carry its characteristics.
                 if should_fetch_detail(sale, known) or known_detail_lacks_characteristics(sale, known_details):
                     sale.pop("_known_unchanged", None)
                     _enrich_sale_from_detail(client, sale, errors, detail_failures)
                 raw_sales.append(sale)
+            elif in_zone is None:
+                unlocated_urls.add(str(sale.get("source_url")))
         if pagination.exhausted:
             break
 
     coverage = pagination.metrics()
+    # Une annonce listée au département illisible n'est pas émise : l'inventaire n'est pas complet.
+    coverage["coverage_complete"] = coverage["coverage_complete"] and not unlocated_urls
+    coverage["unhandled_public_urls"] = sorted(unlocated_urls)
     coverage["list_fetch_failures"] = list_fetch_failures
     coverage["detail_failures"] = detail_failures
     coverage["detail_identity_mismatches"] = sum(
@@ -174,16 +173,6 @@ def scrape_encheres_immobilieres_aquitaine_result(
         errors,
         {**getattr(client, "coverage_metrics", lambda: {})(), **coverage},
     )
-
-
-def _continue_after_list_fetch_error(exc: Exception) -> bool:
-    """Continue only for bounded transport failures that may be transient."""
-    if isinstance(exc, (httpx.HTTPStatusError, RobotsAccessRefusedError, RobotsUnavailableError)):
-        return False
-    message = str(exc).casefold()
-    if any(marker in message for marker in ("certificate_verify_failed", "ssl", "tls")):
-        return False
-    return isinstance(exc, (TimeoutError, ConnectionError, httpx.TransportError))
 
 
 def parse_encheres_immobilieres_html(html: str) -> list[dict[str, Any]]:

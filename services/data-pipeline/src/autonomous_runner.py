@@ -20,7 +20,7 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
-from src import collection_priority, source_suspension, source_traffic, source_withdrawal
+from src import collection_priority, inventory_size, source_suspension, source_traffic, source_withdrawal
 from src.catalogue_lock import LOCK_WAIT_ENV, CatalogueLockTimeout, catalogue_writer_lock
 from src.config import (
     ANTHROPIC_API_KEY_ENV,
@@ -261,7 +261,7 @@ def _stop_cause(coverage: dict[str, Any]) -> str | None:
         return 'robots_refused'
     if isinstance(coverage.get('list_fetch_failures'), list) and coverage['list_fetch_failures']:
         return 'list_fetch_failed'
-    stop_reason = coverage.get('stop_reason')
+    stop_reason = coverage.get(inventory_size.REFUSAL_KEY) or coverage.get('stop_reason')
     return stop_reason if isinstance(stop_reason, str) else None
 
 
@@ -374,6 +374,12 @@ def finish_source(db_url: str, run_id: str, *, connect: Callable[[str], Any] = p
             )
         )
         global_complete = coverage.get('coverage_complete') is True
+        now = datetime.now(UTC)
+        refusal = inventory_size.refusal(coverage, previous_coverage, now=now)
+        if refusal and (global_complete or scoped_complete):
+            # Une page vide ou tronquée peut porter toutes les preuves de fin de liste.
+            global_complete = scoped_complete = coverage['coverage_complete'] = False
+            coverage[inventory_size.REFUSAL_KEY] = refusal
         has_progress = bool(
             coverage.get('listings_emitted')
             or publication_published
@@ -451,7 +457,6 @@ def finish_source(db_url: str, run_id: str, *, connect: Callable[[str], Any] = p
                   f'last_complete={coverage["publication_blocked_since"]} '
                   f'stop_reason={coverage.get("stop_reason")} '
                   f'stop_cause={_stop_cause(coverage)}')
-        now = datetime.now(UTC)
         if backoff:
             # Retry-After and persistent access refusals retain their existing
             # bounded policy and must not be shortened by freshness cadence.
@@ -475,6 +480,8 @@ def finish_source(db_url: str, run_id: str, *, connect: Callable[[str], Any] = p
         # `succeeded` compte comme inventaire complet, sinon le compteur d'absence avancerait, et
         # last_inventory_complete_at (qui autorise le retrait) non plus.
         inventory_complete = complete and status == 'succeeded'
+        if reference := inventory_size.reference_after(coverage, previous_coverage, complete=inventory_complete, now=now):
+            coverage[inventory_size.REFERENCE_KEY] = reference
         record_source_presence(db, run_id, source, availability, inventory_complete)
         # Agrasc ne certifie jamais l'inventaire public entier (cartes d'archive vendues sans lien : coverage_complete
         # reste faux). Son inventaire adressable certifié, lui, est complet : il prouve la fraîcheur de la source
@@ -554,7 +561,8 @@ def record_source_presence(db, run_id: str, source: str, availability: str, comp
       select s.id, %s::text, %s::text,
         case when %s then case when exists(
           select 1 from public.auction_collection_items i
-          where i.run_id=%s and (i.source_url=s.source_url or i.canonical_source_url=s.source_url)
+          where i.run_id=%s and (i.source_url=s.source_url or i.canonical_source_url=s.source_url
+            or s.source_urls ? i.source_url)
         ) then 'present' else 'absent' end else null end,
         now(), case when %s then now() else null end, %s::text,
         false

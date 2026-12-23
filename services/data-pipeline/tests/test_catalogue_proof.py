@@ -1,4 +1,6 @@
-from src.catalogue_proof import certify_catalogue, public_page_proof
+import pytest
+
+from src.catalogue_proof import _has_short_page, certify_catalogue, public_page_proof
 
 
 def certificate(pages, parsed, emitted=None):
@@ -226,3 +228,18 @@ def test_encheres_immobilieres_stops_on_unavailable_inventory(monkeypatch):
     assert calls == [source.LIST_URL, f'{source.LIST_URL}?page=2']
     assert result.errors and result.coverage['coverage_complete'] is False
     assert len(result.coverage['list_fetch_failures']) == 2
+
+
+@pytest.mark.parametrize("cards, short", [
+    ([10, 7, 10, 4], True),
+    # Une page plus longue que les autres ne fait pas passer les autres pour tronquées.
+    ([10, 11, 10, 10, 3], False),
+    # La dernière page ne donne pas la taille de page.
+    ([10, 10, 14], False),
+    ([10, 10, 3], False),
+    ([10], False),
+])
+def test_the_page_size_is_the_most_frequent_one_the_last_page_excluded(cards, short):
+    last = len(cards) - 1
+    pages = [{"page_index": index, "card_nodes": count, "advertised_last_pages": [last]} for index, count in enumerate(cards)]
+    assert _has_short_page(pages) is short

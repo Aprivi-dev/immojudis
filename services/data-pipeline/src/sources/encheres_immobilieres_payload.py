@@ -20,11 +20,13 @@ import json
 import re
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup
 
 from src.french_dates import MONTH_NAMES, PARIS
-from src.normalize import clean_text
+from src.hearing_timezone import hearing_timezone
+from src.normalize import clean_text, normalize_department
 
 BASE_URL = "https://encheresimmobilieres.fr"
 DOCUMENTS_URL = f"{BASE_URL}/documents"
@@ -116,19 +118,19 @@ def extract_vente_payload(html: str, vente_id: str | None = None) -> dict[str, A
     return None
 
 
-def _date(value: object) -> datetime | None:
+def _date(value: object, zone: ZoneInfo = PARIS) -> datetime | None:
     text = clean_text(value)
     if not text:
         return None
     text = text[2:] if text.startswith("$D") else text
     # Le site enregistre l'heure locale affichée suivie d'un « Z » : « 2026-11-19T09:00:00.000Z »
-    # s'affiche « jeudi 19 novembre 2026 à 09h00 ». L'heure est donc lue comme heure de Paris.
+    # s'affiche « jeudi 19 novembre 2026 à 09h00 ». L'heure est donc celle du lieu.
     text = re.sub(r"(?:Z|[+-]00:?00)$", "", text)
     try:
         parsed = datetime.fromisoformat(text)
     except ValueError:
         return None
-    return parsed.astimezone(PARIS) if parsed.tzinfo else parsed.replace(tzinfo=PARIS)
+    return parsed.astimezone(zone) if parsed.tzinfo else parsed.replace(tzinfo=zone)
 
 
 def _hour(value: datetime) -> str:
@@ -263,12 +265,13 @@ def vente_fields(vente: dict[str, Any]) -> dict[str, Any]:
     documents = vente_documents(vente)
     photos = vente_photos(vente)
     visits = vente_visits(vente)
-    sale_at = _date(vente.get("dateVente"))
-    published = _date(vente.get("dateParution"))
-    postponed = _date(vente.get("dateReportAdjudication"))
     lawyer = _contact(vente.get("avocat"))
     # L'adresse électronique publiée pour le tribunal est nominative (greffe) : non reprise.
     court = {key: value for key, value in _contact(vente.get("tgi")).items() if key != "email"}
+    zone = ZoneInfo(hearing_timezone(court.get("name"), normalize_department(vente.get("departement"))))
+    sale_at = _date(vente.get("dateVente"), zone)
+    published = _date(vente.get("dateParution"))
+    postponed = _date(vente.get("dateReportAdjudication"), zone)
     winning_lawyer = _contact(vente.get("avocatAdjudication"))
     trustee = _contact(vente.get("mandataire"))
     conditions = _conditions_reference(vente.get("ccv"))

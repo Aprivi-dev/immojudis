@@ -74,7 +74,7 @@ def _probes(word: str) -> dict[str, object]:
         "encheres_publiques_extraction.text_event_sale_date": encheres_publiques_extraction.text_event_sale_date(
             f"Vente immobilière au Tribunal judiciaire de Paris le 9 {word} 2026"
         ),
-        "licitor_extraction._french_date": _iso(licitor_extraction._french_date(f"3 {word} 2026")),
+        "licitor_extraction._french_date": _iso(licitor_extraction.french_date(f"3 {word} 2026")),
         "licitor_extraction._sale_datetime": _iso(licitor_extraction._sale_datetime(f"3 {word} 2026 à 14h30")),
         "notaires_text_terms.text_sale_date": notaires_text_terms.text_sale_date(
             f"La réception des offres se terminera le 3 {word} 2026 à 12h00"

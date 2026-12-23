@@ -20,6 +20,7 @@ from src.normalize import (
 from src.raw_models import validate_raw_sales
 from src.source_checkpoint import CheckpointSales
 from src.sources.common import (
+    DetailReadError,
     PoliteHttpClient,
     ScrapeResult,
     extract_surface,
@@ -282,7 +283,7 @@ def _enrich_sale_from_detail(client: PoliteHttpClient, sale: dict[str, Any], err
             raise ValueError("Requested detail did not contain the lot identified by its URL")
     except Exception as exc:
         LOGGER.warning("Encheres-Publiques detail fetch failed for %s: %s", source_url, exc)
-        errors.append(f"detail {source_url}: {exc}")
+        errors.append(DetailReadError(f"detail {source_url}: {exc}"))
         sale["_detail_fetch_failed"] = True
         sale["source_detail_status"] = "failed"
         return

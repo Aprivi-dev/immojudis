@@ -10,10 +10,25 @@ from urllib.parse import urlencode
 import httpx
 
 from src.config import FRANCE_DEPARTMENTS, TARGET_DEPARTMENTS, load_settings
-from src.normalize import LATIN_LETTERS_PATTERN, SURFACE_VALUE_PATTERN, clean_text, parse_french_datetime, parse_surface
+from src.hearing_timezone import hearing_timezone
+from src.normalize import (
+    LATIN_LETTERS_PATTERN,
+    SURFACE_VALUE_PATTERN,
+    clean_text,
+    normalize_department,
+    parse_french_datetime,
+    parse_surface,
+)
 from src.raw_models import validate_raw_sales
 from src.source_checkpoint import CheckpointSales
-from src.sources.common import PaginationCoverage, PoliteHttpClient, ScrapeResult, should_fetch_detail, unique_dicts
+from src.sources.common import (
+    DetailReadError,
+    PaginationCoverage,
+    PoliteHttpClient,
+    ScrapeResult,
+    should_fetch_detail,
+    unique_dicts,
+)
 from src.sources.notaires_extraction import (
     build_display,
     build_features,
@@ -41,6 +56,7 @@ from src.sources.notaires_inventory import (
     inventory_certificate,
     inventory_shifted,
     new_inventory_partition,
+    notary_sale_in_zone,
     partition_metrics,
     record_validated_results,
 )
@@ -256,7 +272,8 @@ def scrape_notaires_aquitaine_result(max_pages: int | None = None, known: dict[s
                         if source_url:
                             seen_sales[source_url] = sale
                         effective_department = listing_department or sale.get("department")
-                        if effective_department in TARGET_DEPARTMENTS:
+                        in_zone = notary_sale_in_zone(sale, effective_department, TARGET_DEPARTMENTS)
+                        if in_zone:
                             if source_url:
                                 state["in_scope_urls"].add(source_url)
                                 state["in_scope_departments"][source_url] = effective_department
@@ -265,19 +282,16 @@ def scrape_notaires_aquitaine_result(max_pages: int | None = None, known: dict[s
                                 # ON CONFLICT write fail (« cannot affect row a second time »).
                                 raw_sales.append(sale)
                                 emitted_urls.add(source_url)
-                        elif source_url:
-                            exclusion_department = effective_department
-                            reason = (
-                                "department_out_of_scope"
-                                if exclusion_department
-                                else "department_missing"
-                            )
+                        elif source_url and in_zone is False:
                             state["department_exclusions"][source_url] = {
                                 "url": source_url,
-                                "reason": reason,
-                                "department": exclusion_department,
+                                "reason": "department_out_of_scope",
+                                "department": effective_department,
                                 "configured_departments": sorted(TARGET_DEPARTMENTS),
                             }
+                        elif source_url:
+                            state["unhandled_urls"].add(source_url)
+                            state["unhandled_reasons"][source_url] = "department_missing"
                     if pagination.exhausted:
                         break
 
@@ -656,7 +670,9 @@ def parse_notaires_detail_json(
         office=extra_features.get("office"),
         notary=_notary_from_text(description_text),
     )
-    dated_transaction = with_text_end_time(transaction, description_text)
+    # Les heures de l'API portent leur fuseau ; celles de la description sont celles du lieu.
+    local_timezone = hearing_timezone(None, normalize_department(property_block.get("inseeDepartement")))
+    dated_transaction = with_text_end_time(transaction, description_text, local_timezone=local_timezone)
     return {
         "source_conflicts": conflicts,
         "department": clean_text(property_block.get("inseeDepartement")),
@@ -707,9 +723,10 @@ def parse_notaires_detail_json(
             _yes_no(property_block.get("climatisation")), description_features.get("has_air_conditioning")
         ),
         **notaires_price_fields(transaction, description_text),
-        "sale_date": _sale_date(dated_transaction, transaction_type) or text_sale_date(description_text),
+        "sale_date": _sale_date(dated_transaction, transaction_type)
+        or text_sale_date(description_text, local_timezone=local_timezone),
         "source_sale_schedule": text_offer_schedule(
-            _sale_schedule(dated_transaction, transaction_type), description_text
+            _sale_schedule(dated_transaction, transaction_type), description_text, local_timezone=local_timezone
         ),
         "visit_dates": visit_dates,
         "lawyer_name": lawyer_name,
@@ -996,7 +1013,7 @@ def fetch_immo_interactif_page(
 def _enrich_sale_from_detail(client: PoliteHttpClient, sale: dict[str, Any], errors: list[str]) -> bool:
     detail_url = _detail_api_url(sale)
     if not detail_url:
-        errors.append(f"missing detail url for {sale.get('source_url')}")
+        errors.append(DetailReadError(f"missing detail url for {sale.get('source_url')}"))
         return False
     try:
         payload = client.get(detail_url)
@@ -1009,10 +1026,10 @@ def _enrich_sale_from_detail(client: PoliteHttpClient, sale: dict[str, Any], err
         detail = parse_notaires_detail_json(payload, fallback=sale, operator_page=page)
     except Exception as exc:
         LOGGER.warning("Notaires detail fetch failed for %s: %s", detail_url, exc)
-        errors.append(f"detail {detail_url}: {exc}")
+        errors.append(DetailReadError(f"detail {detail_url}: {exc}"))
         return False
     if not detail:
-        errors.append(f"detail {detail_url}: empty or invalid JSON")
+        errors.append(DetailReadError(f"detail {detail_url}: empty or invalid JSON"))
         return False
     _merge_detail(sale, detail)
     return True
