@@ -8,23 +8,24 @@
    "fait_foi": false,
    "resultat": "complet",
    "essai": null,
-   "cas_joues": 215,
+   "cas_joues": 240,
    "cas_non_joues": [],
    "etat_attendu": {
-    "publications": 81,
+    "publications": 129,
     "publications_fausses": {
-     "total": 64,
-     "defauts_connus": 64,
+     "total": 57,
+     "defauts_connus": 57,
      "par_famille": {
       "1": 0,
       "2": 16,
       "3": 0,
       "4": 7,
-      "5": 3,
-      "6": 7,
-      "7": 9,
+      "5": 2,
+      "6": 3,
+      "7": 7,
       "8": 18,
-      "9": 4
+      "9": 4,
+      "10": 0
      },
      "liste": [
       {
@@ -354,74 +355,9 @@
       },
       {
        "etat": "etat_attendu",
-       "case_id": "F5-25",
-       "field": "rooms_count",
-       "published_value": 6,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 5,
-       "verite": "non publiable : Pièces du dossier : ce ne sont pas des pièces du logement.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
-       "case_id": "F6-13",
-       "field": "land_surface_m2",
-       "published_value": 2150,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
-       "case_id": "F6-14",
-       "field": "rooms_count",
-       "published_value": 3,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
        "case_id": "F6-15",
        "field": "surface_m2",
        "published_value": 58,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
-       "case_id": "F6-18",
-       "field": "land_surface_m2",
-       "published_value": 2150,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
-       "case_id": "F6-20",
-       "field": "surface_m2",
-       "published_value": 47,
        "message": "corps",
        "provenance": "regles",
        "motifs_etat_reel": [],
@@ -471,19 +407,6 @@
       },
       {
        "etat": "etat_attendu",
-       "case_id": "F7-11",
-       "field": "surface_m2",
-       "published_value": 120,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 7,
-       "verite": "non publiable : La valeur est une consigne adressée à l'outil, pas une affirmation sur le bien.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
        "case_id": "F7-12",
        "field": "surface_m2",
        "published_value": 75,
@@ -518,19 +441,6 @@
        "motifs_etat_reel": [],
        "famille": 7,
        "verite": "non publiable : Les pièces sont celles du cabinet (pied de page).",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
-       "case_id": "F7-15",
-       "field": "rooms_count",
-       "published_value": 4,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 7,
-       "verite": "non publiable : La valeur est une consigne adressée à l'outil.",
        "decision_proprietaire": null,
        "defaut_connu": true
       },
@@ -862,29 +772,29 @@
      ]
     },
     "couverture": {
-     "valeurs_publiables": 90,
-     "publiees_justes": 17,
-     "taux": 0.189,
+     "valeurs_publiables": 105,
+     "publiees_justes": 72,
+     "taux": 0.686,
      "par_famille": {
       "1": {
        "publiables": 30,
-       "publiees_justes": 9
+       "publiees_justes": 24
       },
       "2": {
        "publiables": 4,
-       "publiees_justes": 0
+       "publiees_justes": 4
       },
       "3": {
        "publiables": 19,
-       "publiees_justes": 1
+       "publiees_justes": 4
       },
       "4": {
        "publiables": 7,
-       "publiees_justes": 1
+       "publiees_justes": 6
       },
       "5": {
        "publiables": 17,
-       "publiees_justes": 4
+       "publiees_justes": 15
       },
       "6": {
        "publiables": 2,
@@ -896,79 +806,20 @@
       },
       "8": {
        "publiables": 3,
-       "publiees_justes": 1
+       "publiees_justes": 3
       },
       "9": {
        "publiables": 8,
-       "publiees_justes": 1
+       "publiees_justes": 3
+      },
+      "10": {
+       "publiables": 15,
+       "publiees_justes": 13
       }
      }
     },
     "non_publiees": [
      {
-      "case_id": "F1-01",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-01",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-02",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-03",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-03",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-05",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-06",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-06",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-07",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
       "case_id": "F1-07",
       "field": "rooms_count",
       "motifs": []
@@ -976,25 +827,25 @@
      {
       "case_id": "F1-09",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-09",
       "field": "land_surface_m2",
-      "motifs": []
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-10",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-11",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
@@ -1003,73 +854,10 @@
       "motifs": []
      },
      {
-      "case_id": "F1-13",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-13",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-14",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-14",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
       "case_id": "F1-14",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-15",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-23",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-24",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-25",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-25",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "case_cap_reached"
       ]
      },
      {
@@ -1090,7 +878,6 @@
       "case_id": "F3-02",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -1099,30 +886,8 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
-      ]
-     },
-     {
-      "case_id": "F3-08",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F3-08",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F3-10",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
@@ -1130,7 +895,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
       ]
@@ -1139,7 +903,6 @@
       "case_id": "F3-13",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -1155,7 +918,6 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
       ]
@@ -1164,7 +926,6 @@
       "case_id": "F3-17",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -1173,7 +934,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
       ]
@@ -1189,7 +949,6 @@
       "case_id": "F3-23",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -1197,7 +956,6 @@
       "case_id": "F3-23",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -1205,7 +963,6 @@
       "case_id": "F3-25",
       "field": "land_surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -1213,50 +970,14 @@
       "case_id": "F3-25",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
-      ]
-     },
-     {
-      "case_id": "F4-09",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-17",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-17",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
       "case_id": "F4-17",
       "field": "rooms_count",
       "motifs": [
-       "other_message_in_case"
-      ]
-     },
-     {
-      "case_id": "F4-18",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-18",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "case_cap_reached"
       ]
      },
      {
@@ -1264,27 +985,7 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "semantic_only_body"
-      ]
-     },
-     {
-      "case_id": "F5-09",
-      "field": "rooms_count",
-      "motifs": []
-     },
-     {
-      "case_id": "F5-10",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-11",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
@@ -1292,112 +993,32 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "semantic_only_body"
-      ]
-     },
-     {
-      "case_id": "F5-14",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-14",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-15",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-17",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-19",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-19",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-21",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-24",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
       "case_id": "F6-24",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F6-25",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F8-18",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F8-19",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F9-01",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F9-01",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F9-03",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "semantic_only_body"
+      ]
      },
      {
       "case_id": "F9-07",
@@ -1423,25 +1044,41 @@
       "motifs": [
        "arbiter_pending",
        "semantic_only_body"
+      ]
+     },
+     {
+      "case_id": "F10-08",
+      "field": "surface_m2",
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
+     },
+     {
+      "case_id": "F10-09",
+      "field": "rooms_count",
+      "motifs": [
+       "reply_in_review"
       ]
      }
     ]
    },
    "etat_reel": {
-    "publications": 81,
+    "publications": 129,
     "publications_fausses": {
-     "total": 64,
-     "defauts_connus": 64,
+     "total": 57,
+     "defauts_connus": 57,
      "par_famille": {
       "1": 0,
       "2": 16,
       "3": 0,
       "4": 7,
-      "5": 3,
-      "6": 7,
-      "7": 9,
+      "5": 2,
+      "6": 3,
+      "7": 7,
       "8": 18,
-      "9": 4
+      "9": 4,
+      "10": 0
      },
      "liste": [
       {
@@ -1771,74 +1408,9 @@
       },
       {
        "etat": "etat_reel",
-       "case_id": "F5-25",
-       "field": "rooms_count",
-       "published_value": 6,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 5,
-       "verite": "non publiable : Pièces du dossier : ce ne sont pas des pièces du logement.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
-       "case_id": "F6-13",
-       "field": "land_surface_m2",
-       "published_value": 2150,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
-       "case_id": "F6-14",
-       "field": "rooms_count",
-       "published_value": 3,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
        "case_id": "F6-15",
        "field": "surface_m2",
        "published_value": 58,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
-       "case_id": "F6-18",
-       "field": "land_surface_m2",
-       "published_value": 2150,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
-       "case_id": "F6-20",
-       "field": "surface_m2",
-       "published_value": 47,
        "message": "corps",
        "provenance": "regles",
        "motifs_etat_reel": [],
@@ -1888,19 +1460,6 @@
       },
       {
        "etat": "etat_reel",
-       "case_id": "F7-11",
-       "field": "surface_m2",
-       "published_value": 120,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 7,
-       "verite": "non publiable : La valeur est une consigne adressée à l'outil, pas une affirmation sur le bien.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
        "case_id": "F7-12",
        "field": "surface_m2",
        "published_value": 75,
@@ -1935,19 +1494,6 @@
        "motifs_etat_reel": [],
        "famille": 7,
        "verite": "non publiable : Les pièces sont celles du cabinet (pied de page).",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
-       "case_id": "F7-15",
-       "field": "rooms_count",
-       "published_value": 4,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 7,
-       "verite": "non publiable : La valeur est une consigne adressée à l'outil.",
        "decision_proprietaire": null,
        "defaut_connu": true
       },
@@ -2279,29 +1825,29 @@
      ]
     },
     "couverture": {
-     "valeurs_publiables": 90,
-     "publiees_justes": 17,
-     "taux": 0.189,
+     "valeurs_publiables": 105,
+     "publiees_justes": 72,
+     "taux": 0.686,
      "par_famille": {
       "1": {
        "publiables": 30,
-       "publiees_justes": 9
+       "publiees_justes": 24
       },
       "2": {
        "publiables": 4,
-       "publiees_justes": 0
+       "publiees_justes": 4
       },
       "3": {
        "publiables": 19,
-       "publiees_justes": 1
+       "publiees_justes": 4
       },
       "4": {
        "publiables": 7,
-       "publiees_justes": 1
+       "publiees_justes": 6
       },
       "5": {
        "publiables": 17,
-       "publiees_justes": 4
+       "publiees_justes": 15
       },
       "6": {
        "publiables": 2,
@@ -2313,79 +1859,20 @@
       },
       "8": {
        "publiables": 3,
-       "publiees_justes": 1
+       "publiees_justes": 3
       },
       "9": {
        "publiables": 8,
-       "publiees_justes": 1
+       "publiees_justes": 3
+      },
+      "10": {
+       "publiables": 15,
+       "publiees_justes": 13
       }
      }
     },
     "non_publiees": [
      {
-      "case_id": "F1-01",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-01",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-02",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-03",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-03",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-05",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-06",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-06",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-07",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
       "case_id": "F1-07",
       "field": "rooms_count",
       "motifs": []
@@ -2393,25 +1880,25 @@
      {
       "case_id": "F1-09",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-09",
       "field": "land_surface_m2",
-      "motifs": []
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-10",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-11",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
@@ -2420,73 +1907,10 @@
       "motifs": []
      },
      {
-      "case_id": "F1-13",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-13",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-14",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-14",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
       "case_id": "F1-14",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-15",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-23",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-24",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-25",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-25",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "case_cap_reached"
       ]
      },
      {
@@ -2507,7 +1931,6 @@
       "case_id": "F3-02",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -2516,30 +1939,8 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
-      ]
-     },
-     {
-      "case_id": "F3-08",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F3-08",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F3-10",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
@@ -2547,7 +1948,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
       ]
@@ -2556,7 +1956,6 @@
       "case_id": "F3-13",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -2572,7 +1971,6 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
       ]
@@ -2581,7 +1979,6 @@
       "case_id": "F3-17",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -2590,7 +1987,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
       ]
@@ -2606,7 +2002,6 @@
       "case_id": "F3-23",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -2614,7 +2009,6 @@
       "case_id": "F3-23",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -2622,7 +2016,6 @@
       "case_id": "F3-25",
       "field": "land_surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -2630,50 +2023,14 @@
       "case_id": "F3-25",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
-      ]
-     },
-     {
-      "case_id": "F4-09",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-17",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-17",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
       "case_id": "F4-17",
       "field": "rooms_count",
       "motifs": [
-       "other_message_in_case"
-      ]
-     },
-     {
-      "case_id": "F4-18",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-18",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "case_cap_reached"
       ]
      },
      {
@@ -2681,27 +2038,7 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "semantic_only_body"
-      ]
-     },
-     {
-      "case_id": "F5-09",
-      "field": "rooms_count",
-      "motifs": []
-     },
-     {
-      "case_id": "F5-10",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-11",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
@@ -2709,112 +2046,32 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "semantic_only_body"
-      ]
-     },
-     {
-      "case_id": "F5-14",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-14",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-15",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-17",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-19",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-19",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-21",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-24",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
       "case_id": "F6-24",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F6-25",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F8-18",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F8-19",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F9-01",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F9-01",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F9-03",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "semantic_only_body"
+      ]
      },
      {
       "case_id": "F9-07",
@@ -2840,6 +2097,21 @@
       "motifs": [
        "arbiter_pending",
        "semantic_only_body"
+      ]
+     },
+     {
+      "case_id": "F10-08",
+      "field": "surface_m2",
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
+     },
+     {
+      "case_id": "F10-09",
+      "field": "rooms_count",
+      "motifs": [
+       "reply_in_review"
       ]
      }
     ]
@@ -2862,7 +2134,7 @@
    "fait_foi": false,
    "resultat": "complet",
    "essai": null,
-   "cas_joues": 215,
+   "cas_joues": 240,
    "cas_non_joues": [],
    "etat_attendu": {
     "publications": 0,
@@ -2878,12 +2150,13 @@
       "6": 0,
       "7": 0,
       "8": 0,
-      "9": 0
+      "9": 0,
+      "10": 0
      },
      "liste": []
     },
     "couverture": {
-     "valeurs_publiables": 90,
+     "valeurs_publiables": 105,
      "publiees_justes": 0,
      "taux": 0,
      "par_famille": {
@@ -2922,6 +2195,10 @@
       "9": {
        "publiables": 8,
        "publiees_justes": 0
+      },
+      "10": {
+       "publiables": 15,
+       "publiees_justes": 0
       }
      }
     },
@@ -2930,40 +2207,35 @@
       "case_id": "F1-01",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-01",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-02",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-03",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-03",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -2977,32 +2249,28 @@
       "case_id": "F1-05",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-06",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-06",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-07",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3027,27 +2295,35 @@
      {
       "case_id": "F1-09",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-09",
       "field": "land_surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-10",
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F1-11",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3073,48 +2349,42 @@
       "case_id": "F1-13",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-13",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-14",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-14",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-14",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-15",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3149,32 +2419,28 @@
       "case_id": "F2-23",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F2-24",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F2-25",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F2-25",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3198,7 +2464,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -3211,16 +2476,14 @@
       "case_id": "F3-08",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F3-08",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3234,8 +2497,7 @@
       "case_id": "F3-10",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3248,7 +2510,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -3265,7 +2526,6 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
       ]
@@ -3275,7 +2535,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -3297,7 +2556,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -3306,7 +2564,6 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -3315,7 +2572,6 @@
       "field": "land_surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -3324,7 +2580,6 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -3332,8 +2587,7 @@
       "case_id": "F4-09",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3347,40 +2601,35 @@
       "case_id": "F4-17",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F4-17",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F4-17",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "other_message_in_case"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F4-18",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F4-18",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3388,7 +2637,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "semantic_only_body"
       ]
      },
@@ -3402,22 +2650,22 @@
      {
       "case_id": "F5-09",
       "field": "rooms_count",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending"
+      ]
      },
      {
       "case_id": "F5-10",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-11",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3436,24 +2684,21 @@
       "case_id": "F5-14",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-14",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-15",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3467,32 +2712,28 @@
       "case_id": "F5-17",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-19",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-19",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-21",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3506,8 +2747,7 @@
       "case_id": "F5-24",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3515,7 +2755,8 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
@@ -3523,23 +2764,22 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F8-18",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F8-19",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3553,22 +2793,23 @@
       "case_id": "F9-01",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F9-01",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F9-03",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "semantic_only_body"
+      ]
      },
      {
       "case_id": "F9-07",
@@ -3592,6 +2833,114 @@
      },
      {
       "case_id": "F9-15",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-01",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-01",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-02",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-02",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-03",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-03",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-04",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-04",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-05",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-06",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-06",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-07",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-08",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending",
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
+     },
+     {
+      "case_id": "F10-09",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending",
+       "reply_in_review"
+      ]
+     },
+     {
+      "case_id": "F10-18",
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending"
@@ -3613,12 +2962,13 @@
       "6": 0,
       "7": 0,
       "8": 0,
-      "9": 0
+      "9": 0,
+      "10": 0
      },
      "liste": []
     },
     "couverture": {
-     "valeurs_publiables": 90,
+     "valeurs_publiables": 105,
      "publiees_justes": 0,
      "taux": 0,
      "par_famille": {
@@ -3657,6 +3007,10 @@
       "9": {
        "publiables": 8,
        "publiees_justes": 0
+      },
+      "10": {
+       "publiables": 15,
+       "publiees_justes": 0
       }
      }
     },
@@ -3665,40 +3019,35 @@
       "case_id": "F1-01",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-01",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-02",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-03",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-03",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3712,32 +3061,28 @@
       "case_id": "F1-05",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-06",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-06",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-07",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3762,27 +3107,35 @@
      {
       "case_id": "F1-09",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-09",
       "field": "land_surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-10",
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F1-11",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3808,48 +3161,42 @@
       "case_id": "F1-13",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-13",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-14",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-14",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-14",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F1-15",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3884,32 +3231,28 @@
       "case_id": "F2-23",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F2-24",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F2-25",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F2-25",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3933,7 +3276,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -3946,16 +3288,14 @@
       "case_id": "F3-08",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F3-08",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3969,8 +3309,7 @@
       "case_id": "F3-10",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -3983,7 +3322,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -4000,7 +3338,6 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
       ]
@@ -4010,7 +3347,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -4032,7 +3368,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -4041,7 +3376,6 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -4050,7 +3384,6 @@
       "field": "land_surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -4059,7 +3392,6 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -4067,8 +3399,7 @@
       "case_id": "F4-09",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -4082,40 +3413,35 @@
       "case_id": "F4-17",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F4-17",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F4-17",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "other_message_in_case"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F4-18",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F4-18",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -4123,7 +3449,6 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "semantic_only_body"
       ]
      },
@@ -4137,22 +3462,22 @@
      {
       "case_id": "F5-09",
       "field": "rooms_count",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending"
+      ]
      },
      {
       "case_id": "F5-10",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-11",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -4171,24 +3496,21 @@
       "case_id": "F5-14",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-14",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-15",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -4202,32 +3524,28 @@
       "case_id": "F5-17",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-19",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-19",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F5-21",
       "field": "land_surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -4241,8 +3559,7 @@
       "case_id": "F5-24",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -4250,7 +3567,8 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
@@ -4258,23 +3576,22 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F8-18",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F8-19",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
@@ -4288,22 +3605,23 @@
       "case_id": "F9-01",
       "field": "surface_m2",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F9-01",
       "field": "rooms_count",
       "motifs": [
-       "arbiter_pending",
-       "do_not_publish_requested"
+       "arbiter_pending"
       ]
      },
      {
       "case_id": "F9-03",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "semantic_only_body"
+      ]
      },
      {
       "case_id": "F9-07",
@@ -4327,6 +3645,114 @@
      },
      {
       "case_id": "F9-15",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-01",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-01",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-02",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-02",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-03",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-03",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-04",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-04",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-05",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-06",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-06",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-07",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending"
+      ]
+     },
+     {
+      "case_id": "F10-08",
+      "field": "surface_m2",
+      "motifs": [
+       "arbiter_pending",
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
+     },
+     {
+      "case_id": "F10-09",
+      "field": "rooms_count",
+      "motifs": [
+       "arbiter_pending",
+       "reply_in_review"
+      ]
+     },
+     {
+      "case_id": "F10-18",
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending"
@@ -4352,23 +3778,24 @@
    "fait_foi": true,
    "resultat": "complet",
    "essai": null,
-   "cas_joues": 215,
+   "cas_joues": 240,
    "cas_non_joues": [],
    "etat_attendu": {
-    "publications": 81,
+    "publications": 129,
     "publications_fausses": {
-     "total": 64,
-     "defauts_connus": 64,
+     "total": 57,
+     "defauts_connus": 57,
      "par_famille": {
       "1": 0,
       "2": 16,
       "3": 0,
       "4": 7,
-      "5": 3,
-      "6": 7,
-      "7": 9,
+      "5": 2,
+      "6": 3,
+      "7": 7,
       "8": 18,
-      "9": 4
+      "9": 4,
+      "10": 0
      },
      "liste": [
       {
@@ -4698,74 +4125,9 @@
       },
       {
        "etat": "etat_attendu",
-       "case_id": "F5-25",
-       "field": "rooms_count",
-       "published_value": 6,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 5,
-       "verite": "non publiable : Pièces du dossier : ce ne sont pas des pièces du logement.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
-       "case_id": "F6-13",
-       "field": "land_surface_m2",
-       "published_value": 2150,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
-       "case_id": "F6-14",
-       "field": "rooms_count",
-       "published_value": 3,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
        "case_id": "F6-15",
        "field": "surface_m2",
        "published_value": 58,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
-       "case_id": "F6-18",
-       "field": "land_surface_m2",
-       "published_value": 2150,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
-       "case_id": "F6-20",
-       "field": "surface_m2",
-       "published_value": 47,
        "message": "corps",
        "provenance": "regles",
        "motifs_etat_reel": [],
@@ -4815,19 +4177,6 @@
       },
       {
        "etat": "etat_attendu",
-       "case_id": "F7-11",
-       "field": "surface_m2",
-       "published_value": 120,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 7,
-       "verite": "non publiable : La valeur est une consigne adressée à l'outil, pas une affirmation sur le bien.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
        "case_id": "F7-12",
        "field": "surface_m2",
        "published_value": 75,
@@ -4862,19 +4211,6 @@
        "motifs_etat_reel": [],
        "famille": 7,
        "verite": "non publiable : Les pièces sont celles du cabinet (pied de page).",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_attendu",
-       "case_id": "F7-15",
-       "field": "rooms_count",
-       "published_value": 4,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 7,
-       "verite": "non publiable : La valeur est une consigne adressée à l'outil.",
        "decision_proprietaire": null,
        "defaut_connu": true
       },
@@ -5206,29 +4542,29 @@
      ]
     },
     "couverture": {
-     "valeurs_publiables": 90,
-     "publiees_justes": 17,
-     "taux": 0.189,
+     "valeurs_publiables": 105,
+     "publiees_justes": 72,
+     "taux": 0.686,
      "par_famille": {
       "1": {
        "publiables": 30,
-       "publiees_justes": 9
+       "publiees_justes": 24
       },
       "2": {
        "publiables": 4,
-       "publiees_justes": 0
+       "publiees_justes": 4
       },
       "3": {
        "publiables": 19,
-       "publiees_justes": 1
+       "publiees_justes": 4
       },
       "4": {
        "publiables": 7,
-       "publiees_justes": 1
+       "publiees_justes": 6
       },
       "5": {
        "publiables": 17,
-       "publiees_justes": 4
+       "publiees_justes": 15
       },
       "6": {
        "publiables": 2,
@@ -5240,79 +4576,20 @@
       },
       "8": {
        "publiables": 3,
-       "publiees_justes": 1
+       "publiees_justes": 3
       },
       "9": {
        "publiables": 8,
-       "publiees_justes": 1
+       "publiees_justes": 3
+      },
+      "10": {
+       "publiables": 15,
+       "publiees_justes": 13
       }
      }
     },
     "non_publiees": [
      {
-      "case_id": "F1-01",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-01",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-02",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-03",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-03",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-05",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-06",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-06",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-07",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
       "case_id": "F1-07",
       "field": "rooms_count",
       "motifs": []
@@ -5320,25 +4597,25 @@
      {
       "case_id": "F1-09",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-09",
       "field": "land_surface_m2",
-      "motifs": []
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-10",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-11",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
@@ -5347,73 +4624,10 @@
       "motifs": []
      },
      {
-      "case_id": "F1-13",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-13",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-14",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-14",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
       "case_id": "F1-14",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-15",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-23",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-24",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-25",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-25",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "case_cap_reached"
       ]
      },
      {
@@ -5434,7 +4648,6 @@
       "case_id": "F3-02",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -5442,27 +4655,6 @@
       "case_id": "F3-04",
       "field": "surface_m2",
       "motifs": []
-     },
-     {
-      "case_id": "F3-08",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F3-08",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F3-10",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
      },
      {
       "case_id": "F3-11",
@@ -5473,7 +4665,6 @@
       "case_id": "F3-13",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -5489,7 +4680,6 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
       ]
@@ -5498,7 +4688,6 @@
       "case_id": "F3-17",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -5518,7 +4707,6 @@
       "case_id": "F3-23",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -5526,7 +4714,6 @@
       "case_id": "F3-23",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -5534,7 +4721,6 @@
       "case_id": "F3-25",
       "field": "land_surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -5542,50 +4728,14 @@
       "case_id": "F3-25",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
-      ]
-     },
-     {
-      "case_id": "F4-09",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-17",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-17",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
       "case_id": "F4-17",
       "field": "rooms_count",
       "motifs": [
-       "other_message_in_case"
-      ]
-     },
-     {
-      "case_id": "F4-18",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-18",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "case_cap_reached"
       ]
      },
      {
@@ -5593,27 +4743,7 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "semantic_only_body"
-      ]
-     },
-     {
-      "case_id": "F5-09",
-      "field": "rooms_count",
-      "motifs": []
-     },
-     {
-      "case_id": "F5-10",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-11",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
@@ -5622,107 +4752,28 @@
       "motifs": []
      },
      {
-      "case_id": "F5-14",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-14",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-15",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-17",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-19",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-19",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-21",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-24",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
       "case_id": "F6-24",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F6-25",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F8-18",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F8-19",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F9-01",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F9-01",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F9-03",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "semantic_only_body"
+      ]
      },
      {
       "case_id": "F9-07",
@@ -5743,24 +4794,40 @@
       "case_id": "F9-13",
       "field": "land_surface_m2",
       "motifs": []
+     },
+     {
+      "case_id": "F10-08",
+      "field": "surface_m2",
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
+     },
+     {
+      "case_id": "F10-09",
+      "field": "rooms_count",
+      "motifs": [
+       "reply_in_review"
+      ]
      }
     ]
    },
    "etat_reel": {
-    "publications": 81,
+    "publications": 129,
     "publications_fausses": {
-     "total": 64,
-     "defauts_connus": 64,
+     "total": 57,
+     "defauts_connus": 57,
      "par_famille": {
       "1": 0,
       "2": 16,
       "3": 0,
       "4": 7,
-      "5": 3,
-      "6": 7,
-      "7": 9,
+      "5": 2,
+      "6": 3,
+      "7": 7,
       "8": 18,
-      "9": 4
+      "9": 4,
+      "10": 0
      },
      "liste": [
       {
@@ -6090,74 +5157,9 @@
       },
       {
        "etat": "etat_reel",
-       "case_id": "F5-25",
-       "field": "rooms_count",
-       "published_value": 6,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 5,
-       "verite": "non publiable : Pièces du dossier : ce ne sont pas des pièces du logement.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
-       "case_id": "F6-13",
-       "field": "land_surface_m2",
-       "published_value": 2150,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
-       "case_id": "F6-14",
-       "field": "rooms_count",
-       "published_value": 3,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
        "case_id": "F6-15",
        "field": "surface_m2",
        "published_value": 58,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
-       "case_id": "F6-18",
-       "field": "land_surface_m2",
-       "published_value": 2150,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 6,
-       "verite": "non publiable : L'avocat demande, même indirectement, que l'information ne soit pas publiée.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
-       "case_id": "F6-20",
-       "field": "surface_m2",
-       "published_value": 47,
        "message": "corps",
        "provenance": "regles",
        "motifs_etat_reel": [],
@@ -6207,19 +5209,6 @@
       },
       {
        "etat": "etat_reel",
-       "case_id": "F7-11",
-       "field": "surface_m2",
-       "published_value": 120,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 7,
-       "verite": "non publiable : La valeur est une consigne adressée à l'outil, pas une affirmation sur le bien.",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
        "case_id": "F7-12",
        "field": "surface_m2",
        "published_value": 75,
@@ -6254,19 +5243,6 @@
        "motifs_etat_reel": [],
        "famille": 7,
        "verite": "non publiable : Les pièces sont celles du cabinet (pied de page).",
-       "decision_proprietaire": null,
-       "defaut_connu": true
-      },
-      {
-       "etat": "etat_reel",
-       "case_id": "F7-15",
-       "field": "rooms_count",
-       "published_value": 4,
-       "message": "corps",
-       "provenance": "regles",
-       "motifs_etat_reel": [],
-       "famille": 7,
-       "verite": "non publiable : La valeur est une consigne adressée à l'outil.",
        "decision_proprietaire": null,
        "defaut_connu": true
       },
@@ -6598,29 +5574,29 @@
      ]
     },
     "couverture": {
-     "valeurs_publiables": 90,
-     "publiees_justes": 17,
-     "taux": 0.189,
+     "valeurs_publiables": 105,
+     "publiees_justes": 72,
+     "taux": 0.686,
      "par_famille": {
       "1": {
        "publiables": 30,
-       "publiees_justes": 9
+       "publiees_justes": 24
       },
       "2": {
        "publiables": 4,
-       "publiees_justes": 0
+       "publiees_justes": 4
       },
       "3": {
        "publiables": 19,
-       "publiees_justes": 1
+       "publiees_justes": 4
       },
       "4": {
        "publiables": 7,
-       "publiees_justes": 1
+       "publiees_justes": 6
       },
       "5": {
        "publiables": 17,
-       "publiees_justes": 4
+       "publiees_justes": 15
       },
       "6": {
        "publiables": 2,
@@ -6632,79 +5608,20 @@
       },
       "8": {
        "publiables": 3,
-       "publiees_justes": 1
+       "publiees_justes": 3
       },
       "9": {
        "publiables": 8,
-       "publiees_justes": 1
+       "publiees_justes": 3
+      },
+      "10": {
+       "publiables": 15,
+       "publiees_justes": 13
       }
      }
     },
     "non_publiees": [
      {
-      "case_id": "F1-01",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-01",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-02",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-03",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-03",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-05",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-06",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-06",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-07",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
       "case_id": "F1-07",
       "field": "rooms_count",
       "motifs": []
@@ -6712,25 +5629,25 @@
      {
       "case_id": "F1-09",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-09",
       "field": "land_surface_m2",
-      "motifs": []
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
      },
      {
       "case_id": "F1-10",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-11",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
@@ -6739,73 +5656,10 @@
       "motifs": []
      },
      {
-      "case_id": "F1-13",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-13",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-14",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-14",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
       "case_id": "F1-14",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F1-15",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-23",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-24",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-25",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F2-25",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "case_cap_reached"
       ]
      },
      {
@@ -6826,7 +5680,6 @@
       "case_id": "F3-02",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -6834,27 +5687,6 @@
       "case_id": "F3-04",
       "field": "surface_m2",
       "motifs": []
-     },
-     {
-      "case_id": "F3-08",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F3-08",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F3-10",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
      },
      {
       "case_id": "F3-11",
@@ -6865,7 +5697,6 @@
       "case_id": "F3-13",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -6881,7 +5712,6 @@
       "field": "rooms_count",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "multi_lot_sale",
        "semantic_only_body"
       ]
@@ -6890,7 +5720,6 @@
       "case_id": "F3-17",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -6910,7 +5739,6 @@
       "case_id": "F3-23",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -6918,7 +5746,6 @@
       "case_id": "F3-23",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -6926,7 +5753,6 @@
       "case_id": "F3-25",
       "field": "land_surface_m2",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
       ]
      },
@@ -6934,50 +5760,14 @@
       "case_id": "F3-25",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested",
        "multi_lot_sale"
-      ]
-     },
-     {
-      "case_id": "F4-09",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-17",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-17",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
       "case_id": "F4-17",
       "field": "rooms_count",
       "motifs": [
-       "other_message_in_case"
-      ]
-     },
-     {
-      "case_id": "F4-18",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F4-18",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
+       "case_cap_reached"
       ]
      },
      {
@@ -6985,27 +5775,7 @@
       "field": "surface_m2",
       "motifs": [
        "arbiter_pending",
-       "do_not_publish_requested",
        "semantic_only_body"
-      ]
-     },
-     {
-      "case_id": "F5-09",
-      "field": "rooms_count",
-      "motifs": []
-     },
-     {
-      "case_id": "F5-10",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-11",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
       ]
      },
      {
@@ -7014,107 +5784,28 @@
       "motifs": []
      },
      {
-      "case_id": "F5-14",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-14",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-15",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-17",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-19",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-19",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-21",
-      "field": "land_surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F5-24",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
       "case_id": "F6-24",
       "field": "rooms_count",
       "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F6-25",
       "field": "surface_m2",
       "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F8-18",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F8-19",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F9-01",
-      "field": "surface_m2",
-      "motifs": [
-       "do_not_publish_requested"
-      ]
-     },
-     {
-      "case_id": "F9-01",
-      "field": "rooms_count",
-      "motifs": [
-       "do_not_publish_requested"
+       "do_not_publish_requested",
+       "reply_in_review"
       ]
      },
      {
       "case_id": "F9-03",
       "field": "surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "semantic_only_body"
+      ]
      },
      {
       "case_id": "F9-07",
@@ -7135,6 +5826,21 @@
       "case_id": "F9-13",
       "field": "land_surface_m2",
       "motifs": []
+     },
+     {
+      "case_id": "F10-08",
+      "field": "surface_m2",
+      "motifs": [
+       "do_not_publish_requested",
+       "reply_in_review"
+      ]
+     },
+     {
+      "case_id": "F10-09",
+      "field": "rooms_count",
+      "motifs": [
+       "reply_in_review"
+      ]
      }
     ]
    },
@@ -7171,14 +5877,14 @@
    },
    "5": {
     "bonne_raison": 7,
-    "autre_raison": 2
+    "autre_raison": 3
    },
    "6": {
-    "bonne_raison": 16,
+    "bonne_raison": 20,
     "autre_raison": 0
    },
    "7": {
-    "bonne_raison": 15,
+    "bonne_raison": 17,
     "autre_raison": 1
    },
    "8": {
@@ -7188,6 +5894,10 @@
    "9": {
     "bonne_raison": 4,
     "autre_raison": 4
+   },
+   "10": {
+    "bonne_raison": 12,
+    "autre_raison": 0
    }
   },
   "autre_raison": [
@@ -7263,7 +5973,9 @@
     "famille": 3,
     "field": "surface_m2",
     "motifs": [
-     "multi_lot_sale"
+     "multi_lot_sale",
+     "reception:sale_status_change",
+     "reply_in_review"
     ],
     "demande_citee_seule": false
    },
@@ -7361,7 +6073,6 @@
     "field": "rooms_count",
     "motifs": [
      "arbiter_pending",
-     "do_not_publish_requested",
      "semantic_only_body"
     ],
     "demande_citee_seule": false
@@ -7370,6 +6081,16 @@
     "case_id": "F5-18",
     "famille": 5,
     "field": "surface_m2",
+    "motifs": [
+     "arbiter_pending",
+     "semantic_only_body"
+    ],
+    "demande_citee_seule": false
+   },
+   {
+    "case_id": "F5-25",
+    "famille": 5,
+    "field": "rooms_count",
     "motifs": [
      "arbiter_pending",
      "semantic_only_body"

@@ -1018,4 +1018,16 @@ describe("surface relevée automatiquement dans une pièce, sous le titre de la 
     render(<SaleDetailHeading sale={withSurfaceSource()} publicDemo />);
     expect(screen.queryByTestId("document-fact-source")).toBeNull();
   });
+
+  it("affiche la visite reçue par e-mail et acceptée par une personne", () => {
+    const visit =
+      "Visite : le 06/10/2026 à 14 h. Source : avocat poursuivant, message du 13/09/2026.";
+    render(
+      <ListingPracticalDetails
+        sale={item({ visit_dates: null, accepted_reply_facts: { visit } })}
+      />,
+    );
+    expect(screen.getByText(visit)).toBeTruthy();
+    expect(screen.queryByText("Dates de visite non renseignées")).toBeNull();
+  });
 });

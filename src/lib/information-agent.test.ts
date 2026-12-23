@@ -599,13 +599,18 @@ describe("supervised information agent", () => {
       "surface",
       "cadastre",
     ]);
-    // Les modalités se lisent dans le cahier des conditions de vente, déjà demandé.
+    // Ce qui complète la fiche d'abord, puis le cahier (où se lisent les modalités) ; photos et cadastre après.
     expect(selectDefaultInformationAgentQuestionKeys(gaps)).toEqual([
-      "documents",
       "occupancy",
       "visit",
       "surface",
+      "documents",
     ]);
+    expect(
+      selectDefaultInformationAgentQuestionKeys(
+        gaps.filter((gap) => ["photos", "cadastre", "occupancy"].includes(gap.key)),
+      ),
+    ).toEqual(["occupancy", "photos", "cadastre"]);
     expect(gaps.find((gap) => gap.key === "documents")).toMatchObject({
       priority: 100,
       blocking: true,

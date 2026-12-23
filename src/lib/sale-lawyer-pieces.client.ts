@@ -9,7 +9,7 @@ import { assertCloudConfigured } from "@/lib/query-configuration";
  * levée, pour que la requête qui l'appelle ne la garde pas comme « aucune pièce » et la relise plus tard.
  */
 export async function getSaleLawyerPieces(saleId: string): Promise<LawyerPieces> {
-  if (!assertCloudConfigured()) return { pieces: [], facts: [] };
+  if (!assertCloudConfigured()) return { pieces: [], facts: [], accepted: {} };
   try {
     return await fetchLawyerPieces(await getSupabase(), saleId);
   } catch (error) {

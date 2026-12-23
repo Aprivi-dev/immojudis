@@ -219,7 +219,7 @@ export function getListingDataCoverage(
       hasMeaningfulText(occupation) && !["Non renseignée", "À confirmer"].includes(occupation),
     price: hasPublishedPrice(sale),
     schedule: hasSchedule(sale),
-    visits: listingVisits(sale).length > 0,
+    visits: listingVisits(sale).length > 0 || Boolean(sale.accepted_reply_facts?.visit),
     organizer: hasOrganizer(sale),
     participation: hasParticipationDetails(sale),
     documents: collectSaleDocuments(sale).length > 0,

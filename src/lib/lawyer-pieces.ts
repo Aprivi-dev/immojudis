@@ -5,19 +5,27 @@
  * `lawyer-pieces-read.ts`, chargé à la demande : ce module reste léger dans le JavaScript initial de la fiche.
  */
 
-import type { DocumentFactSource, LawyerPiece } from "@/lib/types";
+import type { AcceptedReplyFacts, DocumentFactSource, LawyerPiece } from "@/lib/types";
 
-export type LawyerPieces = { pieces: LawyerPiece[]; facts: DocumentFactSource[] };
+export type LawyerPieces = {
+  pieces: LawyerPiece[];
+  facts: DocumentFactSource[];
+  /** Visite et DPE reçus par e-mail et acceptés par une personne. */
+  accepted: AcceptedReplyFacts;
+};
 
 /** La vente avec ses pièces et leurs pages, inchangée (même objet) quand il n'y en a pas. */
 export function withLawyerPieces<T extends { document_fact_sources?: DocumentFactSource[] }>(
   sale: T,
   lawyer: LawyerPieces | null | undefined,
 ): T {
-  if (!lawyer?.pieces.length && !lawyer?.facts.length) return sale;
+  if (!lawyer) return sale;
+  const { visit, energy } = lawyer.accepted;
+  if (!lawyer.pieces.length && !lawyer.facts.length && !visit && !energy) return sale;
   return {
     ...sale,
     lawyer_pieces: lawyer.pieces,
+    accepted_reply_facts: lawyer.accepted,
     document_fact_sources: [...(sale.document_fact_sources ?? []), ...lawyer.facts],
   };
 }

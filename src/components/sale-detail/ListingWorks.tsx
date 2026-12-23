@@ -59,6 +59,7 @@ export function ListingWorks({
   const showScenarioPicker = scenarioSurface != null && onScenarioSelect != null;
   const condition = useMemo(() => saleCondition(sale), [sale]);
   const dpeClass = useMemo(() => buildDpeAnalysis(sale).class, [sale]);
+  const acceptedEnergy = sale.accepted_reply_facts?.energy;
   const suggestion = suggestWorksScenario(condition, dpeClass);
   const dpeNote = dpeRentalNote(dpeClass);
   const budgetLabel =
@@ -155,7 +156,14 @@ export function ListingWorks({
               </div>
               <div>
                 <dt>Diagnostic énergétique</dt>
-                <dd>{dpeClass ? `DPE ${dpeClass}` : "Classe DPE non identifiée"}</dd>
+                <dd>
+                  {dpeClass
+                    ? `DPE ${dpeClass}`
+                    : acceptedEnergy
+                      ? null
+                      : "Classe DPE non identifiée"}
+                  {acceptedEnergy ? <p>{acceptedEnergy}</p> : null}
+                </dd>
               </div>
             </dl>
             {dpeNote ? (

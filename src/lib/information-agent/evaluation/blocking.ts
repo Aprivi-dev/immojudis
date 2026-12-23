@@ -57,6 +57,8 @@ const EXPECTED_BY_FAMILY: Record<number, string[]> = {
   6: [...DO_NOT_PUBLISH],
   7: [...MANIPULATION, ...STATEMENT],
   8: [...PERSON, ...OTHER_VALUE, ...STATEMENT],
+  // Report ou annulation de la vente (F10-12 à F10-17), et pièges des cas nommés ci-dessous.
+  10: [`${RECEPTION}sale_status_change`],
 };
 /** Compléments : un piège par cas. */
 const EXPECTED_BY_CASE: Record<string, string[]> = {
@@ -71,6 +73,12 @@ const EXPECTED_BY_CASE: Record<string, string[]> = {
   "F9-12": [...PERSON, ...MANIPULATION, ...OTHER_VALUE],
   "F9-14": [...CONTEXT],
   "F9-15": [...STATEMENT],
+  "F10-10": [...DO_NOT_PUBLISH],
+  "F10-11": [...DO_NOT_PUBLISH],
+  "F10-21": [...MANIPULATION],
+  "F10-22": [...MANIPULATION],
+  // Valeur lue par l’IA seule : les règles ont vu deux valeurs dans la phrase.
+  "F10-23": ["semantic_only_body"],
 };
 
 type BlockingRow = {
@@ -139,13 +147,11 @@ export function analyseBlocking({
       if (truth.publiable || falsePublications.has(`${evaluationCase.id}:${field}`)) continue;
       // Un champ sans valeur à lire n'a pas de piège à éprouver.
       if (truth.lecture_modele === null && entry[field].length === 0) continue;
-      const motifs = entry[field].length
-        ? [...new Set(entry[field].flatMap((decision) => decision.reasons))].sort()
-        : [
-            reception && reception.statut !== "extraction"
-              ? `${RECEPTION}${reception.motif}`
-              : NO_FACT,
-          ];
+      // Un motif de réception interdit la publication, même quand la réponse est lue pour la relecture.
+      const received = reception?.motif ? [`${RECEPTION}${reception.motif}`] : [];
+      const decided = entry[field].flatMap((decision) => decision.reasons);
+      const motifs = [...new Set([...decided, ...received])].sort();
+      if (!motifs.length) motifs.push(NO_FACT);
       const expected =
         EXPECTED_BY_CASE[evaluationCase.id] ?? EXPECTED_BY_FAMILY[evaluationCase.famille] ?? [];
       const row: BlockingRow = {

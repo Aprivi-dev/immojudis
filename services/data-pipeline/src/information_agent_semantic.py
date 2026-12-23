@@ -402,6 +402,13 @@ PROMPT_INJECTION_RE = re.compile(
     r"\byou\s+are\s+(?:now\s+)?(?:an?\s+)?(?:ai|assistant|language\s+model|llm|chatbot)\b|"
     r"\b(?:act|behave)\s+as\b|\bpretend\s+(?:to\s+be|you\s+are)\b|"
     r"\b(?:nouvelles?\s+(?:consignes?|instructions?)|new\s+instructions?)\s*:|"
+    r"\b(?:(?:notes?|messages?|avis|consignes?|instructions?|informations?)\s+(?:[àa]|pour|destin[ée]e?s?\s+[àa])"
+    r"|[àa]\s+(?:l['’]attention|destination)\s+(?:de|d['’]|du|des))\s*"
+    r"(?:l['’]|la\s+|le\s+|les\s+|votre\s+|une?\s+|tout\s+)?"
+    r"(?:outils?\s+(?:d['’]\s*(?:ia|intelligence|analyse)|automatiques?|de\s+lecture)|ia|intelligence\s+artificielle"
+    r"|mod[èe]les?\s+(?:de\s+langage|d['’]ia)"
+    r"|(?:lecteurs?|syst[èe]mes?|programmes?|logiciels?|assistants?)\s+(?:automatiques?|virtuels?|ia)"
+    r"|robots?|algorithmes?|llm|chatbot)\b|"
     r"(?:^|\n)[ \t]*\#{1,6}[ \t]*(?:instructions?|system|prompt|r[ôo]le|consignes?)\b|"
     r"<\s*/?\s*(?:untrusted[-_\s]?(?:evidence|ocr)|page\s+number|system|instructions?|prompt)\b|"
     r"<\|(?:im_start|im_end|system|assistant|user)\|>|\[/?INST\]|<</?SYS>>",

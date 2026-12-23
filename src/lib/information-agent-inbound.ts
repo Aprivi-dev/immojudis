@@ -12,6 +12,7 @@ import {
 import {
   boundedInboundError,
   cleanInboundBody,
+  cleanInboundReply,
   mergeJsonObject,
   normalizeEmail,
   replyTextForExtraction,
@@ -21,14 +22,12 @@ import {
   type InboundJobLeaseGuard,
   InformationAgentInboundLeaseLostError,
 } from "@/lib/information-agent-inbound/lease";
-import {
-  inboundReviewReason,
-  normalizeInboundSenderAuthentication,
-} from "@/lib/information-agent-inbound/sender-authentication";
+import { normalizeInboundSenderAuthentication } from "@/lib/information-agent-inbound/sender-authentication";
 import {
   classifyInformationAgentReplyIntent,
   collectInboundTokens,
   detectInformationAgentContactOptOut,
+  detectOptOutWithoutOwnMessage,
   findInboundToken,
 } from "@/lib/information-agent-inbound/reply-intent";
 import {
@@ -37,6 +36,7 @@ import {
   updateInboundMessageMetadata,
   updateInboundProcessingState,
 } from "@/lib/information-agent-inbound/processing-state";
+import { reviewReceivedReply } from "@/lib/information-agent-inbound/reception-review";
 import { extractInformationAgentFacts } from "@/lib/information-agent-inbound/fact-extraction";
 import {
   fetchInboundAttachments,
@@ -92,16 +92,12 @@ import {
 import { ConfigurationError } from "@/lib/api-errors";
 import { readVerifiedResendWebhook } from "@/lib/resend-webhook";
 
-import {
-  detectPossibleInformationAgentContactOptOut,
-  detectWrongRecipientSignal,
-} from "@/lib/information-agent-inbound/reply-intent";
+import { detectWrongRecipientSignal } from "@/lib/information-agent-inbound/reply-intent";
 import {
   applyWrongRecipient,
   isAutopilotMission,
   stopAutopilotForUnverifiedWrongRecipient,
 } from "@/lib/information-agent-inbound/wrong-recipient";
-import { detectPossiblePromptInjection } from "@/lib/information-agent-inbound/prompt-injection";
 import { isAutomaticReply, replyMentionsLot } from "@/lib/information-agent-inbound/reply-signals";
 
 const providerMessageIdSchema = z.object({ message_id: optionalText });
@@ -275,9 +271,7 @@ async function settleUnroutedInboundEmail({
   );
   const unroutedBody = cleanInboundBody(email.text, email.html);
   const oppositionRecorded = Boolean(
-    senderEmail &&
-    authentication.status === "pass" &&
-    detectInformationAgentContactOptOut(unroutedBody),
+    senderEmail && authentication.status === "pass" && detectOptOutWithoutOwnMessage(unroutedBody),
   );
   // L'opposition d'abord : elle prime sur la conservation du message et se rejoue sans effet de bord.
   if (oppositionRecorded && senderEmail) {
@@ -309,8 +303,9 @@ type TokenlessReply = { caseToken: string | null; received?: ReceivedInboundEmai
 /**
  * Réponse reçue sans jeton : son dossier, si l'expéditeur est authentifié et que son adresse exacte, avec ce que le
  * message cite, ne désigne qu'un dossier envoyé et encore ouvert (`chooseTokenlessReplyCase`). Le message n'est lu
- * chez le fournisseur que si cette adresse a un dossier ouvert ; `received` évite une seconde lecture à l'appelant. Une opposition explicite est enregistrée ici, avant
- * tout rattachement : elle ne dépend ni de l'état du dossier, ni de la suite du traitement.
+ * chez le fournisseur que si cette adresse a un dossier ouvert ; `received` évite une seconde lecture à l'appelant. Une
+ * opposition explicite est enregistrée ici, avant tout rattachement : elle ne dépend ni de l'état du dossier, ni de la
+ * suite du traitement. Le libellé seul de notre lien attend la suite, qui connaît notre message.
  */
 async function locateTokenlessReply({
   event,
@@ -341,7 +336,7 @@ async function locateTokenlessReply({
   ) {
     return { caseToken: null, received };
   }
-  if (detectInformationAgentContactOptOut(cleanInboundBody(received.text, received.html))) {
+  if (detectOptOutWithoutOwnMessage(cleanInboundBody(received.text, received.html))) {
     await recordInboundContactOptOut(senderEmail, received.created_at || event.created_at);
   }
   return { caseToken, received };
@@ -400,7 +395,12 @@ async function ingestReceivedEmail({
     return unrouted("token_mismatch", received);
   }
 
-  const bodyText = cleanInboundBody(received.text, received.html);
+  // Notre propre message, cité dans la réponse, est retiré : la suite ne lit que ce que le professionnel a écrit.
+  const { bodyText: cleanedBody, receivedText } = cleanInboundReply(
+    received.text,
+    received.html,
+    sharedCase.body_text,
+  );
   const receivedAt = received.created_at || event.created_at;
   const senderEmail = normalizeEmail(received.from);
   const expectedRecipientEmail = normalizeEmail(sharedCase.normalized_recipient_email);
@@ -416,7 +416,7 @@ async function ingestReceivedEmail({
     from: received.from,
     to: receivedTo.join(", "),
     subject: received.subject || `Re: ${sharedCase.subject}`,
-    bodyText,
+    bodyText: cleanedBody,
     receivedAt,
     senderMatches,
     senderAuthentication,
@@ -425,7 +425,7 @@ async function ingestReceivedEmail({
     receivedFor,
     channel: tokenless ? TOKENLESS_REPLY_CHANNEL : undefined,
   });
-  const messageId = inboundMessage.id;
+  const { id: messageId, bodyText } = inboundMessage;
   const leaseFence = leaseId ? { leaseId, messageId } : undefined;
   // A worker may fetch a more complete provider result than the initial
   // receipt. Carry it into the next processing-state write without issuing a
@@ -477,20 +477,13 @@ async function ingestReceivedEmail({
     headers: receivedExtras.headers,
     subject: received.subject,
   });
-  // Motif de relecture : l'expéditeur d'abord, puis le contenu (vocabulaire d'une plainte ou d'une
-  // opposition sans demande explicite : aucune opposition n'est enregistrée, un humain lit). Une consigne
-  // adressée à un modèle (« ignore les consignes… ») envoie toute la réponse en relecture : aucune
-  // information n'en est extraite, ni par les règles ni par l'IA.
-  const reviewReason =
-    inboundReviewReason({
-      senderMatches,
-      senderAuthentication,
-    }) ??
-    (detectPossibleInformationAgentContactOptOut(bodyText) ? "possible_opposition" : null) ??
-    wrongRecipientReviewReason(bodyText, senderAuthentication.status === "pass") ??
-    (detectPossiblePromptInjection(received.subject) || detectPossiblePromptInjection(bodyText)
-      ? "possible_prompt_injection"
-      : null);
+  const { unreadReason: reviewReason, readingReason } = reviewReceivedReply({
+    subject: received.subject,
+    bodyText,
+    receivedText,
+    senderMatches,
+    senderAuthentication,
+  });
   // Dossier envoyé par le pilote automatique (mission initiatrice marquée `trigger = autopilot`). Pour lui, un signal
   // fort reçu par le jeton de réponse du dossier vaut dans le sens protecteur même si l'expéditeur n'est pas vérifié
   // (relecture sécurité de la PR #553) : un envoi automatique ne doit pas continuer sur un « STOP » ou un « mauvais
@@ -893,8 +886,12 @@ async function ingestReceivedEmail({
     );
     // P4-12: a reply that is neither a recognised opposition nor a recognised agreement/answer
     // is never closed automatically: a human reads it.
-    const replyIntent = classifyInformationAgentReplyIntent(bodyText, { hasEvidence });
-    const hasReviewableEvidence = hasEvidence || replyIntent === "ambiguous";
+    const replyIntent = classifyInformationAgentReplyIntent(bodyText, {
+      hasEvidence,
+      hasAnswer: Boolean(extractedFacts.length || storedAssets.length || rejected.length),
+    });
+    const hasReviewableEvidence =
+      hasEvidence || replyIntent === "ambiguous" || readingReason !== null;
     await ensureInboundJobLease(assertJobLease);
     const caseUpdated = await updateInboundReplyCase({
       sharedCase,
@@ -970,11 +967,12 @@ async function ingestReceivedEmail({
         completedAt: now,
         reason:
           processingStatus === "review"
-            ? replyIntent === "ambiguous"
-              ? "ambiguous_reply_review"
-              : lotUnidentified
-                ? "unidentified_lot_review"
-                : "candidate_or_attachment_review"
+            ? (readingReason ??
+              (replyIntent === "ambiguous"
+                ? "ambiguous_reply_review"
+                : lotUnidentified
+                  ? "unidentified_lot_review"
+                  : "candidate_or_attachment_review"))
             : undefined,
       },
       leaseId,
@@ -1337,20 +1335,4 @@ export async function runInformationAgentInboundQueue({
     expiredLinkRisk,
     errors,
   };
-}
-
-/**
- * Motif de relecture « mauvais destinataire ». Une formule sans ambiguïté d'un expéditeur authentifié donne
- * `wrong_recipient` (exclusion de l'identité du pilote, arrêt du pilote si le message venait de lui) ; tout le
- * reste (vocabulaire voisin, expéditeur non authentifié) est envoyé en relecture humaine, sans arrêt.
- */
-function wrongRecipientReviewReason(
-  bodyText: string,
-  senderAuthenticated: boolean,
-): "wrong_recipient" | "possible_wrong_recipient" | null {
-  const signal = detectWrongRecipientSignal(bodyText);
-  if (!signal) return null;
-  return signal === "strong" && senderAuthenticated
-    ? "wrong_recipient"
-    : "possible_wrong_recipient";
 }

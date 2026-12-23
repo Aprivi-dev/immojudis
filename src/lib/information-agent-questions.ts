@@ -102,12 +102,34 @@ const QUESTION_PRIORITY: Record<InformationAgentQuestionKey, { score: number; bl
 
 const MAX_DEFAULT_QUESTION_KEYS = 4;
 
+/**
+ * Rang de choix d'une question, avant son score. La réponse complète une donnée de la fiche (rang 0), dit où
+ * consulter le cahier (rang 1), ou n'y complète rien aujourd'hui (rang 2) : garantie, références cadastrales et
+ * photos ne sont demandées que s'il reste de la place, comme les diagnostics, que la question sur le cahier couvre.
+ */
+const QUESTION_RANK: Record<InformationAgentQuestionKey, 0 | 1 | 2> = {
+  surface: 0,
+  occupancy: 0,
+  composition: 0,
+  visit: 0,
+  starting_price_eur: 0,
+  sale_date: 0,
+  documents: 1,
+  diagnostics: 2,
+  sale_terms: 2,
+  cadastre: 2,
+  photos: 2,
+};
+
 export function selectDefaultInformationAgentQuestionKeys(
   gaps: readonly InformationAgentGap[],
 ): InformationAgentQuestionKey[] {
   if (!gaps.length) return [];
   return [...gaps]
-    .sort((left, right) => right.priority - left.priority)
+    .sort(
+      (left, right) =>
+        QUESTION_RANK[left.key] - QUESTION_RANK[right.key] || right.priority - left.priority,
+    )
     .map((gap) => gap.key)
     .filter((key, index, keys) => keys.indexOf(key) === index)
     .slice(0, MAX_DEFAULT_QUESTION_KEYS);

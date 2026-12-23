@@ -302,11 +302,11 @@ export async function insertOrLoadInboundMessage({
     received_at: receivedAt,
     metadata,
   });
-  if (!error) return { id, duplicate: false, metadata };
+  if (!error) return { id, duplicate: false, metadata, bodyText };
 
   const { data: existing, error: existingError } = await supabaseAdmin
     .from("information_agent_messages")
-    .select("id,case_id,metadata")
+    .select("id,case_id,metadata,body_text")
     .eq("provider_message_id", providerMessageId)
     .maybeSingle();
   if (existingError || !existing) throw error;
@@ -316,5 +316,12 @@ export async function insertOrLoadInboundMessage({
   // A replay must not write a stale metadata snapshot over a worker's newer
   // processing checkpoint. Authentication was recorded on the first receipt;
   // the current provider result is checked during every active replay.
-  return { id: existing.id, duplicate: true, metadata: existing.metadata ?? {} };
+  // Le corps déjà gardé fait foi : le retraitement d'un message lit le même texte que les garde-fous, même si le
+  // nettoyage a changé entre-temps (sinon la pièce « corps » déjà écrite serait refusée).
+  return {
+    id: existing.id,
+    duplicate: true,
+    metadata: existing.metadata ?? {},
+    bodyText: existing.body_text ?? bodyText,
+  };
 }

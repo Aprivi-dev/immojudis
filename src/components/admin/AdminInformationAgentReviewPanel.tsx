@@ -30,6 +30,10 @@ import {
 import type { InformationAgentFactSource } from "@/lib/admin-information-agent";
 import { asRecordOrNull as recordValue } from "@/lib/guards";
 import { AutoPublicationDecisionNote } from "@/components/admin/AdminInformationAgentAutoPublicationPanel";
+import {
+  DisplayedReplyFacts,
+  ReplyFactPreviewNote,
+} from "@/components/admin/AdminInformationAgentDisplayedFacts";
 import { fetchAdminRecentAutoPublications } from "@/lib/client-api/admin-auto-publication";
 import type { RecentAutoPublication } from "@/lib/admin-information-agent-auto-publication";
 import {
@@ -68,6 +72,8 @@ export function AdminInformationAgentReviewPanel() {
   const [redaction, setRedaction] = useState<Record<string, { confirmed: boolean; by: string }>>(
     {},
   );
+  // Visites dont le texte semble citer une personne : confirmation, par fait.
+  const [namedPersonConfirmed, setNamedPersonConfirmed] = useState<Record<string, boolean>>({});
   // Rattachement au lot de la décision du registre, par fait (obligatoire pour un fait du registre).
   const [lotAttachments, setLotAttachments] = useState<Record<string, FactClaimLotAttachment | "">>(
     {},
@@ -227,7 +233,8 @@ export function AdminInformationAgentReviewPanel() {
           sans validation. Accepter une pièce (document ou photo) en garde une copie privée, une
           fois ses droits autorisés : elle n’est jamais diffusée. Accepter une autre information
           l’inscrit au registre des pièces, à votre nom : surface, terrain, pièces et occupation
-          s’affichent sur la fiche et sont protégés contre la collecte, si le lot est identifié.
+          s’affichent sur la fiche et sont protégés contre la collecte, si le lot est identifié. Une
+          visite ou un DPE accepté s’affiche tel quel aux abonnés.
         </p>
         {autoPublication?.mode === "unavailable" ? (
           <p role="alert" className="mt-1 text-sm text-warning">
@@ -281,6 +288,7 @@ export function AdminInformationAgentReviewPanel() {
           ) : null}
         </section>
       ) : null}
+      <DisplayedReplyFacts items={page?.displayedReplyFacts} />
       {withdrawalTasks === null ? (
         <p role="alert" className="border-b bg-amber-50/60 px-5 py-3 text-sm text-amber-950">
           Retraits à faire après une opposition : liste indisponible. Rechargez la page avant de
@@ -559,6 +567,8 @@ export function AdminInformationAgentReviewPanel() {
             const canAccept =
               caseCanAccept &&
               !occupancyRefused &&
+              fact.reply_preview !== null &&
+              (!fact.reply_preview?.namesPerson || namedPersonConfirmed[fact.id] === true) &&
               (!registryFact || lotAttachment !== "") &&
               (!requiresRights ||
                 (asset?.rights_status === "authorized" &&
@@ -627,6 +637,19 @@ export function AdminInformationAgentReviewPanel() {
                     ) : null}
                     {fact.evidence_excerpt ? (
                       <p className="mt-2 text-sm text-ink-soft">« {fact.evidence_excerpt} »</p>
+                    ) : null}
+                    {fact.reply_preview !== undefined ? (
+                      <ReplyFactPreviewNote
+                        factKey={fact.fact_key}
+                        preview={fact.reply_preview}
+                        namedPersonConfirmed={namedPersonConfirmed[fact.id] === true}
+                        onNamedPersonConfirmed={(confirmed) =>
+                          setNamedPersonConfirmed((current) => ({
+                            ...current,
+                            [fact.id]: confirmed,
+                          }))
+                        }
+                      />
                     ) : null}
                     {requiresRights ? (
                       <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
@@ -872,6 +895,9 @@ export function AdminInformationAgentReviewPanel() {
                               }
                             : {}),
                           ...(registryFact && lotAttachment ? { lotAttachment } : {}),
+                          ...(fact.reply_preview?.namesPerson
+                            ? { namedPersonConfirmed: namedPersonConfirmed[fact.id] === true }
+                            : {}),
                         })
                       }
                     >
@@ -1035,6 +1061,12 @@ const PROCESSING_REASON_LABELS: Record<string, string> = {
   possible_wrong_recipient: "possible mauvais destinataire : à lire avant tout nouvel envoi",
   possible_opposition:
     "possible demande de ne plus être contacté ou de retrait de la fiche : à lire avant toute relance, aucune opposition enregistrée ; un retrait se fait dans le mois (runbook)",
+  sale_status_change:
+    "PRIORITAIRE : la réponse annonce un report, une annulation, une radiation ou une vente amiable ; à vérifier et à corriger sur la fiche sans attendre, rien n’est publié automatiquement",
+  text_in_own_message:
+    "texte ajouté ou modifié dans notre message cité : informations proposées à la relecture, jamais publiées automatiquement",
+  publication_wording:
+    "demande de ne pas publier, ou mention de confidentialité ou de RGPD, dans le message : informations proposées à la relecture, jamais publiées automatiquement",
   unidentified_lot_review: "vente à plusieurs lots : lot non identifié dans la réponse",
   ambiguous_reply_review: "réponse ambiguë à relire",
   possible_prompt_injection:
@@ -1060,7 +1092,11 @@ function ProcessingStatus({ processing }: { processing: Record<string, unknown> 
   const lastError = typeof processing?.last_error === "string" ? processing.last_error : null;
   return (
     <p
-      className={`mt-1 text-xs ${status === "failed" ? "font-medium text-red-800" : "text-ink-soft"}`}
+      className={`mt-1 text-xs ${
+        status === "failed" || reason === "sale_status_change"
+          ? "font-medium text-red-800"
+          : "text-ink-soft"
+      }`}
     >
       Traitement automatique : {PROCESSING_STATUS_LABELS[status] ?? status}
       {reason ? ` (${PROCESSING_REASON_LABELS[reason] ?? reason})` : ""}

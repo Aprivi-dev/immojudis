@@ -1485,10 +1485,14 @@ describe("invariants de sécurité : origine « lecture automatique des pièces 
 describe("invariants de sécurité : pièces transmises par l'avocat poursuivant, mentionnées sans fichier", () => {
   const name = "20261212100000_sale_lawyer_pieces_mention.sql";
   const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
-  // Remplacement par une fonction : les expressions régulières de la migration contiennent « $' ».
+  // Remplacement par une fonction : les expressions régulières de la migration contiennent « $' ». La migration qui
+  // redéfinit get_sale_lawyer_pieces plus tard est retirée : la définition contrôlée est la dernière.
   const mutated = (from, to) => {
     expect(original).toContain(from);
-    return runInvariants({ [name]: original.replace(from, () => to) }, [name]);
+    return runInvariants({ [name]: original.replace(from, () => to) }, [
+      name,
+      "20270102100000_information_agent_reply_reading.sql",
+    ]);
   };
   const piecesGate =
     "and ((select public.has_analysis_access()) or app_private.current_user_unlocked_sale(asset.sale_id))";
@@ -1617,6 +1621,94 @@ describe("invariants de sécurité : pièces transmises par l'avocat poursuivant
   });
 });
 
+describe("invariants de sécurité : visite et DPE acceptés, affichés sur la fiche", () => {
+  const name = "20270102100000_information_agent_reply_reading.sql";
+  const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
+  const identityGate =
+    /and not exists \(\s+select 1 from public\.information_agent_missions mission[\s\S]*?recipient_identity_keys\)\s+\)/;
+
+  it.each([
+    [
+      "les valeurs servies à tout appelant",
+      /and \(\(select public\.has_analysis_access\(\)\) or app_private\.current_user_unlocked_sale\(p_sale_id\)\)/,
+      "",
+      "get_sale_accepted_reply_facts answers a caller that does not receive the pieces of the sale",
+    ],
+    [
+      "une valeur pas encore acceptée",
+      "and fact.status = 'accepted'\n      and fact.reviewed_by is not null\n",
+      "and fact.reviewed_by is not null\n",
+      "get_sale_accepted_reply_facts does not require an accepted value read through the display rule",
+    ],
+    [
+      "une valeur que personne n'a relue",
+      "      and fact.reviewed_by is not null\n      and fact.fact_key",
+      "      and fact.fact_key",
+      "get_sale_accepted_reply_facts does not require a review by a person",
+    ],
+    [
+      "l'accès contrôlé seulement après la lecture du texte",
+      /( {6}and \(\(select public\.has_analysis_access\(\)\) or app_private\.current_user_unlocked_sale\(p_sale_id\)\)\n)([\s\S]*?where shown\.value is not null\n)/,
+      "$2$1",
+      "get_sale_accepted_reply_facts does not require the access of the caller before any text is read",
+    ],
+    [
+      "une vente hors du catalogue public",
+      "      and app_private.auction_sale_is_publicly_visible(p_sale_id)\n",
+      "",
+      "get_sale_accepted_reply_facts does not require the public catalogue",
+    ],
+    [
+      "une règle d'affichage qui lit d'autres informations que celles demandées",
+      "where fact.id = any (p_fact_ids)",
+      "where (p_fact_ids is null or fact.id = any (p_fact_ids))",
+      "information_agent_reply_facts_display does not require the identifiers chosen by its caller",
+    ],
+    [
+      "un droit donné à anon",
+      "grant execute on function public.get_sale_accepted_reply_facts(uuid) to authenticated, service_role;",
+      "grant execute on function public.get_sale_accepted_reply_facts(uuid) to anon, authenticated, service_role;",
+      "get_sale_accepted_reply_facts is granted to public or anon",
+    ],
+    [
+      "une opposition par identité ignorée",
+      identityGate,
+      "",
+      "information_agent_reply_facts_display does not require no opposition by identity",
+    ],
+    [
+      "un texte sans masque",
+      "app_private.information_agent_visit_display_text(fact.display_value)",
+      "fact.display_value",
+      "information_agent_reply_facts_display does not require the masked text of a visit",
+    ],
+    [
+      "le retrait ouvert à un compte",
+      "grant execute on function public.withdraw_sale_accepted_reply_fact(uuid, uuid) to service_role;",
+      "grant execute on function public.withdraw_sale_accepted_reply_fact(uuid, uuid) to authenticated;",
+      "public.withdraw_sale_accepted_reply_fact is open to an account or a visitor",
+    ],
+  ])("refuse %s", (_label, from, to, failure) => {
+    const changed = original.replace(from, (_match, first, second) =>
+      typeof from === "string" ? to : to.replace("$2$1", `${second}${first}`),
+    );
+    expect(changed).not.toBe(original);
+    const result = runInvariants({ [name]: changed }, [name]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(failure);
+  });
+
+  it("refuse une mention de pièce qui ignore une opposition par identité", () => {
+    const start = original.indexOf("function app_private.get_sale_lawyer_pieces");
+    const changed = original.slice(0, start) + original.slice(start).replace(identityGate, "");
+    expect(changed).not.toBe(original);
+    const result = runInvariants({ [name]: changed }, [name]);
+    expect(result.stderr).toContain(
+      "get_sale_lawyer_pieces does not require no opposition by identity",
+    );
+  });
+});
+
 describe("invariants de sécurité : la copie préparée d'une pièce, réservée aux administrateurs", () => {
   const routePath = "src/app/api/information-agent/evidence/route.ts";
   const route = readFileSync(join(repo, routePath), "utf8");
@@ -1660,10 +1752,12 @@ describe("invariants de sécurité : une pièce transmise à l'agent d'informati
   const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
 
   it("refuse le noyau de publication d'avant, qui écrivait la pièce dans auction_documents", () => {
-    // 20261212100700 redéfinit le noyau après 20261212100100 : les deux sont retirés pour retrouver celui d'avant.
+    // 20261212100700 et 20270102100000 redéfinissent le noyau après 20261212100100 : les trois sont retirées pour
+    // retrouver celui d'avant.
     const result = runInvariants({}, [
       name,
       "20261212100700_information_agent_attachment_trace_without_file_name.sql",
+      "20270102100000_information_agent_reply_reading.sql",
     ]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(

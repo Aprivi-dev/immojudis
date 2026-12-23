@@ -791,6 +791,7 @@ describe("passe du moteur v2 : analyses du message", () => {
   ) {
     db.information_agent_evidence_extractions!.push({
       id: uuid("extraction"),
+      case_id: db.information_agent_messages!.find((row) => row.id === messageId)!.case_id,
       message_id: messageId,
       status,
       attempts,
@@ -858,6 +859,38 @@ describe("passe du moteur v2 : analyses du message", () => {
       ]);
     },
   );
+
+  it("une pièce refusée à la réception : relecture « pièce illisible », jamais publiée", async () => {
+    db.information_agent_auto_publication_settings = [{ singleton: true, mode: "auto" }];
+    const { messageId } = seedCleanFact();
+    const message = db.information_agent_messages!.find((row) => row.id === messageId)!;
+    message.metadata = { ...(message.metadata as object), rejected_attachment_count: 1 };
+    await runAutoPublicationPass({ now: NOW });
+    expect(published()).toEqual([]);
+    expect(recorded()).toEqual([
+      expect.objectContaining({ p_outcome: "review", p_reasons: ["attachment_unreadable"] }),
+    ]);
+  });
+
+  it("un dépôt lu sur le lien du dossier n'arrête pas la réponse ; ses pièces à lire, si", async () => {
+    const { messageId } = seedCleanFact();
+    const message = db.information_agent_messages!.find((row) => row.id === messageId)!;
+    db.information_agent_messages!.push({
+      ...message,
+      id: "deposit",
+      body_text: "Voici le dossier.",
+      metadata: { channel: "portal" },
+    });
+    await runAutoPublicationPass({ now: NOW });
+    expect(recorded()).toEqual([expect.objectContaining({ p_outcome: "would_publish" })]);
+
+    mocks.rpc.mockClear();
+    analysis("deposit", "queued", 0);
+    await runAutoPublicationPass({ now: NOW });
+    expect(recorded()).toEqual([
+      expect.objectContaining({ p_outcome: "review", p_reasons: ["evidence_pending"] }),
+    ]);
+  });
 
   it("analyses illisibles : relecture, motif « données illisibles »", async () => {
     seedCleanFact();
@@ -1078,6 +1111,7 @@ describe("faits d'une pièce jointe, mise à prix et occupation (décision du 29
     db.information_agent_evidence_extractions!.push({
       id: uuid("extraction"),
       asset_id: assetId,
+      case_id: db.information_agent_messages!.find((row) => row.id === messageId)!.case_id,
       message_id: messageId,
       status: "completed",
       attempts: 1,

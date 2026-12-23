@@ -6,7 +6,7 @@ import type { InformationAgentAdminActionPayload } from "@/lib/information-agent
 import { detectInformationAgentContactOptOut } from "@/lib/information-agent-inbound/reply-intent";
 import { extractInformationAgentFacts } from "@/lib/information-agent-inbound/fact-extraction";
 import { persistFactCandidates } from "@/lib/information-agent-inbound/attachments";
-import { replyTextForExtraction } from "@/lib/information-agent-inbound/text";
+import { cleanInboundBody, replyTextForExtraction } from "@/lib/information-agent-inbound/text";
 import { recordInformationAgentContactOpposition } from "@/lib/information-agent/contacts";
 import { NotFoundError, PublicApiError } from "@/lib/api-errors";
 
@@ -55,16 +55,19 @@ export async function recordManualMissionReply({
   });
   const replyReceivedAt = message.received_at ?? receivedAt;
 
+  // Le message est gardé tel qu'il a été collé ; il est lu sans le nôtre, que l'administrateur a pu coller avec.
+  const replyText = cleanInboundBody(bodyText, null, sharedCase.body_text);
+
   // Une réponse consignée à la main qui demande de ne plus être contacté vaut opposition, comme
   // une réponse reçue par e-mail : l'adresse n'est plus jamais sollicitée.
-  if (detectInformationAgentContactOptOut(bodyText)) {
+  if (detectInformationAgentContactOptOut(replyText)) {
     await recordInformationAgentContactOpposition({
       email: mission.recipient_email,
       opposedAt: replyReceivedAt,
     });
   }
 
-  const extractedFacts = extractInformationAgentFacts(replyTextForExtraction(bodyText));
+  const extractedFacts = extractInformationAgentFacts(replyTextForExtraction(replyText));
   await persistFactCandidates({
     sharedCase,
     messageId: message.id,

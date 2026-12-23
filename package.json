@@ -71,6 +71,7 @@
     "zod": "^4.6.7"
   },
   "overrides": {
+    "domutils": "4.1.2",
     "esbuild": "0.28.1",
     "postcss": "8.5.23",
     "sharp": "0.35.5",

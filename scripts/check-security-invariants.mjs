@@ -1279,6 +1279,15 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
   ];
   const accessGate =
     /\(\s*\(\s*select\s+public\.has_analysis_access\(\)\s*\)\s+or\s+app_private\.current_user_unlocked_sale\([a-z_.]+\)\s*\)/i;
+  // Opposition d'une personne connue sous une autre adresse : ses clés d'identité, portées par la demande.
+  const identityOppositionGate =
+    /and\s+not\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_missions\s+mission\s+where\s+mission\.case_id\s*=\s*case_row\.id\s+and\s+app_private\.information_agent_identity_is_blocked\(mission\.recipient_identity_keys\)\s*\)/i;
+  // Condition posée dans la sélection des informations passées à la règle d'affichage, donc avant toute lecture de texte.
+  const inDisplaySelection = (condition) =>
+    new RegExp(
+      String.raw`from\s+app_private\.information_agent_reply_facts_display\(array\(\s*select\s+fact\.id\s+from\s+public\.information_agent_fact_candidates\s+fact\s+where\s+fact\.sale_id\s*=\s*p_sale_id\b(?:(?!\)\)\s*shown\b)[\s\S])*?\band\s+${condition}`,
+      "i",
+    );
   const lawyerPieceFunctions = [
     {
       name: "get_sale_lawyer_pieces",
@@ -1319,6 +1328,7 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
           /and\s+not\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_messages\s+other\s+where\s+other\.case_id\s*=\s*case_row\.id\s+and\s+coalesce\(other\.metadata\s*->>\s*'admin_handled_action',\s*''\)\s+in\s+\(\s*'record_opposition',\s*'wrong_recipient'\s*\)\s*\)/i,
           "no message of the case handled as an opposition or a wrong recipient",
         ],
+        [identityOppositionGate, "no opposition by identity"],
       ],
     },
     {
@@ -1330,6 +1340,31 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
         [
           /from\s+app_private\.get_public_sale_lawyer_fact_sources\(p_sale_id\)/i,
           "the rule of the public lawyer mention",
+        ],
+      ],
+    },
+    // Visite et DPE acceptés par une personne (20270102100000) : mêmes accès ; le texte, ses masques et les
+    // oppositions viennent de la fonction interne contrôlée plus bas.
+    {
+      name: "get_sale_accepted_reply_facts",
+      returns:
+        /returns\s+table\s*\(\s*fact_key\s+text\s*,\s*value\s+text\s*,\s*received_on\s+date\s*,\s*from_lawyer\s+boolean\s*,\s*document_type\s+text\s*,\s*page_number\s+integer\s*\)/i,
+      columns: "field, value, reception day, author kind, type and page",
+      required: [
+        [
+          inDisplaySelection(String.raw`fact\.status\s*=\s*'accepted'`),
+          "an accepted value read through the display rule",
+        ],
+        [
+          inDisplaySelection(
+            String.raw`app_private\.auction_sale_is_publicly_visible\(p_sale_id\)`,
+          ),
+          "the public catalogue",
+        ],
+        [inDisplaySelection(accessGate.source), "the access of the caller before any text is read"],
+        [
+          inDisplaySelection(String.raw`fact\.reviewed_by\s+is\s+not\s+null`),
+          "a review by a person",
         ],
       ],
     },
@@ -1396,6 +1431,59 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
       const roles = grant.replace(/^[\s\S]*?\bto\b/i, "");
       if (/\b(?:public|anon)\b/i.test(roles)) failures.push(`${name} is granted to public or anon`);
     }
+  }
+
+  // La règle d'affichage d'une visite ou d'un DPE : oppositions et masques. Ni elle, ni les fonctions
+  // d'administration qui la lisent ne sont ouvertes à un compte.
+  const displayPattern =
+    /create\s+or\s+replace\s+function\s+app_private\.information_agent_reply_facts_display\s*\([\s\S]*?\$function\$[\s\S]*?\$function\$\s*;/gi;
+  const display = migrationsSql.flatMap((sql) => sql.match(displayPattern) ?? []).at(-1) ?? "";
+  for (const [pattern, label] of [
+    [
+      /information_agent_reply_facts_display\s*\(\s*p_fact_ids\s+uuid\[\]\s*\)[\s\S]*\bwhere\s+fact\.id\s*=\s*any\s*\(\s*p_fact_ids\s*\)\s+and\b/i,
+      "the identifiers chosen by its caller",
+    ],
+    [identityOppositionGate, "no opposition by identity"],
+    [/contact\.opposition_status\s*=\s*'opposed'/i, "no opposed contact"],
+    [/'last_inbound_contact_opposed',\s*'false'\)\s*=\s*'false'/i, "no opposition on the case"],
+    [
+      /in\s+\(\s*'record_opposition',\s*'wrong_recipient'\s*\)/i,
+      "no message handled as an opposition",
+    ],
+    [
+      /app_private\.information_agent_visit_display_text\(fact\.display_value\)/i,
+      "the masked text of a visit",
+    ],
+  ]) {
+    if (!pattern.test(display)) {
+      failures.push(`information_agent_reply_facts_display does not require ${label}`);
+    }
+  }
+  for (const name of [
+    "app_private.information_agent_reply_facts_display",
+    "app_private.information_agent_visit_display_text",
+    "public.preview_information_agent_reply_facts",
+    "public.list_sale_accepted_reply_facts",
+    "public.withdraw_sale_accepted_reply_fact",
+  ]) {
+    const target = name.replace(".", "\\.");
+    const statements = (verb) =>
+      migrationsSql.flatMap(
+        (sql) =>
+          sql.match(
+            new RegExp(`${verb}\\s[^;]*\\bon\\s+function\\s+${target}\\s*\\([^;]*;`, "gi"),
+          ) ?? [],
+      );
+    const rolesOf = (statement) => statement.slice(statement.lastIndexOf(")"));
+    const closed = statements("revoke").some((statement) =>
+      ["public", "anon", "authenticated"].every((role) =>
+        new RegExp(`\\b${role}\\b`, "i").test(rolesOf(statement)),
+      ),
+    );
+    const opened = statements("grant").some((statement) =>
+      /\b(?:public|anon|authenticated)\b/i.test(rolesOf(statement)),
+    );
+    if (!closed || opened) failures.push(`${name} is open to an account or a visitor`);
   }
 }
 

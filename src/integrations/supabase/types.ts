@@ -16886,6 +16886,17 @@ export type Database = {
         }[];
       };
       get_public_upcoming_hearings: { Args: { p_days?: number }; Returns: Json };
+      get_sale_accepted_reply_facts: {
+        Args: { p_sale_id: string };
+        Returns: {
+          document_type: string | null;
+          fact_key: string;
+          from_lawyer: boolean;
+          page_number: number | null;
+          received_on: string;
+          value: string;
+        }[];
+      };
       get_sale_field_baselines: {
         Args: { p_sale_ids?: string[] };
         Returns: {
@@ -17071,6 +17082,20 @@ export type Database = {
           reviewed_by: string;
         }[];
       };
+      list_sale_accepted_reply_facts: {
+        Args: never;
+        Returns: {
+          document_type: string | null;
+          fact_id: string;
+          fact_key: string;
+          from_lawyer: boolean;
+          page_number: number | null;
+          received_on: string;
+          reviewed_at: string | null;
+          sale_id: string;
+          value: string;
+        }[];
+      };
       longtransactionsenabled: { Args: never; Returns: boolean };
       mark_elapsed_auction_sales: { Args: never; Returns: number };
       mark_information_agent_autopilot_simulated: {
@@ -17170,6 +17195,18 @@ export type Database = {
       purge_dossier_ai_request_outcomes: {
         Args: { p_now?: string };
         Returns: number;
+      };
+      preview_information_agent_reply_facts: {
+        Args: { p_fact_ids: string[] };
+        Returns: {
+          document_type: string | null;
+          fact_id: string;
+          fact_key: string;
+          from_lawyer: boolean;
+          page_number: number | null;
+          received_on: string;
+          value: string | null;
+        }[];
       };
       purge_expired_auction_sales: {
         Args: { p_limit?: number; p_now?: string };
@@ -18618,6 +18655,10 @@ export type Database = {
       user_id_for_email: { Args: { p_email: string }; Returns: string };
       withdraw_auction_fact_claim: {
         Args: { p_claim_id: string; p_reason_code: string };
+        Returns: Json;
+      };
+      withdraw_sale_accepted_reply_fact: {
+        Args: { p_fact_id: string; p_reviewer_id: string };
         Returns: Json;
       };
     };

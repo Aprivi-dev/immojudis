@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * l'administrateur), jamais avec le client de service.
  */
 const mocks = vi.hoisted(() => ({
-  fact: null as { fact_key: string; proposed_value: unknown } | null,
+  fact: null as { fact_key: string; display_value?: string; proposed_value: unknown } | null,
   claim: { id: "claim-1", auction_sale_id: "sale-1" } as {
     id: string;
     auction_sale_id: string;
@@ -165,7 +165,11 @@ describe("accepter une réponse d'avocat passe par le registre des pièces", () 
       authToken: "token",
       input: { factId: FACT_ID, decision: "rejected", notes: "Hors lot" },
     });
-    mocks.fact = { fact_key: "visit_information", proposed_value: { value: "Visite le 20" } };
+    mocks.fact = {
+      fact_key: "visit_information",
+      display_value: "Visite le 20",
+      proposed_value: { value: "Visite le 20" },
+    };
     const visit = await reviewAdminInformationAgentFact({
       authToken: "token",
       input: { factId: FACT_ID, decision: "accepted" },

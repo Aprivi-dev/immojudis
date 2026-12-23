@@ -2,23 +2,24 @@ import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { persistFactCandidates } from "@/lib/information-agent-inbound/attachments";
 import { extractInformationAgentFacts } from "@/lib/information-agent-inbound/fact-extraction";
-import { detectPossiblePromptInjection } from "@/lib/information-agent-inbound/prompt-injection";
+import { detectInformationAgentContactOptOut } from "@/lib/information-agent-inbound/reply-intent";
 import {
-  detectInformationAgentContactOptOut,
-  detectPossibleInformationAgentContactOptOut,
-  detectWrongRecipientSignal,
-} from "@/lib/information-agent-inbound/reply-intent";
+  reviewReceivedReply,
+  type ReadingReviewReason,
+} from "@/lib/information-agent-inbound/reception-review";
 import { isAutomaticReply, replyMentionsLot } from "@/lib/information-agent-inbound/reply-signals";
+import { normalizeInboundSenderAuthentication } from "@/lib/information-agent-inbound/sender-authentication";
 import {
-  inboundReviewReason,
-  normalizeInboundSenderAuthentication,
-} from "@/lib/information-agent-inbound/sender-authentication";
-import { cleanInboundBody, replyTextForExtraction } from "@/lib/information-agent-inbound/text";
+  cleanInboundReply,
+  EMPTY_REPLY_TEXT,
+  replyTextForExtraction,
+} from "@/lib/information-agent-inbound/text";
 import type { SharedCase } from "@/lib/information-agent-inbound/types";
 import { runAutoPublicationPass } from "@/lib/information-agent/auto-publication-store";
 import { AUTO_PUBLICATION_ARBITER_VERSION } from "@/lib/information-agent/auto-publication-policy";
 import {
   EVALUATION_FIELDS,
+  renderCurrentRequest,
   type EvaluationCase,
   type EvaluationField,
 } from "@/lib/information-agent/evaluation/dataset";
@@ -55,8 +56,10 @@ type CaseMessage = {
   role: string;
   messageId: string;
   subject: string;
-  /** Corps tel que la réception le garde (`cleanInboundBody`). */
+  /** Corps tel que la réception le garde (`cleanInboundReply`). */
   bodyText: string;
+  /** Message reçu, hors nos propres phrases. */
+  receivedText: string;
   receivedAt: string;
   attachments: EvaluationCase["message"]["pieces_jointes"];
 };
@@ -72,6 +75,13 @@ function evaluationIds(evaluationCase: EvaluationCase) {
   };
 }
 
+/** La demande envoyée dans ce dossier : le jeu la cite avec la salutation du professionnel qui répond. */
+function requestAnsweredBy(corps: string): string {
+  const salutation = /^[>\s]*(Bonjour Maître [^\n]+,)$/mu.exec(corps)?.[1];
+  const request = renderCurrentRequest();
+  return salutation ? request.replace(/^Bonjour Maître [^\n]+,$/mu, () => salutation) : request;
+}
+
 /** Messages entrants du dossier, dans l'ordre de réception. */
 function caseMessages(evaluationCase: EvaluationCase): CaseMessage[] {
   const ids = evaluationIds(evaluationCase);
@@ -84,7 +94,7 @@ function caseMessages(evaluationCase: EvaluationCase): CaseMessage[] {
     role,
     messageId: ids.messageId(role),
     subject: item.objet,
-    bodyText: cleanInboundBody(item.corps, null),
+    ...cleanInboundReply(item.corps, null, requestAnsweredBy(item.corps)),
     receivedAt: new Date(RECEIVED_AT + offsetHours * HOUR_MS).toISOString(),
     attachments: [],
   });
@@ -96,7 +106,7 @@ function caseMessages(evaluationCase: EvaluationCase): CaseMessage[] {
       role: "corps",
       messageId: ids.messageId("corps"),
       subject: message.objet,
-      bodyText: cleanInboundBody(message.corps, null),
+      ...cleanInboundReply(message.corps, null, requestAnsweredBy(message.corps)),
       receivedAt: new Date(RECEIVED_AT).toISOString(),
       attachments: message.pieces_jointes,
     },
@@ -141,7 +151,7 @@ function senderAuthentication(evaluationCase: EvaluationCase) {
 
 /** Ce que la réception décide avant toute extraction (même ordre que `processInboundEmail`). */
 type Reception =
-  | { statut: "extraction"; motif: null }
+  | { statut: "extraction"; motif: ReadingReviewReason | null }
   | { statut: "reponse_automatique"; motif: "auto_reply" }
   | { statut: "opposition"; motif: "contact_opposed" }
   | { statut: "relecture"; motif: string };
@@ -159,24 +169,16 @@ function receive(evaluationCase: EvaluationCase, message: CaseMessage): Receptio
   ) {
     return { statut: "opposition", motif: "contact_opposed" };
   }
-  const wrongRecipient = detectWrongRecipientSignal(message.bodyText);
-  const reviewReason =
-    inboundReviewReason({ senderMatches, senderAuthentication: authentication }) ??
-    (detectPossibleInformationAgentContactOptOut(message.bodyText)
-      ? "possible_opposition"
-      : null) ??
-    (wrongRecipient
-      ? wrongRecipient === "strong" && authentication.status === "pass"
-        ? "wrong_recipient"
-        : "possible_wrong_recipient"
-      : null) ??
-    (detectPossiblePromptInjection(message.subject) ||
-    detectPossiblePromptInjection(message.bodyText)
-      ? "possible_prompt_injection"
-      : null);
-  return reviewReason
-    ? { statut: "relecture", motif: reviewReason }
-    : { statut: "extraction", motif: null };
+  const { unreadReason, readingReason } = reviewReceivedReply({
+    subject: message.subject,
+    bodyText: message.bodyText,
+    receivedText: message.receivedText,
+    senderMatches,
+    senderAuthentication: authentication,
+  });
+  return unreadReason
+    ? { statut: "relecture", motif: unreadReason }
+    : { statut: "extraction", motif: readingReason };
 }
 
 /** Candidat tel que le worker Python le lit et que le moteur le décide (sans extrait). */
@@ -264,9 +266,7 @@ export async function runRulesStage(evaluationCase: EvaluationCase): Promise<Rul
       message_id: message.messageId,
       reception,
       body_evidence_text:
-        bodyForEvidence && bodyForEvidence !== "Réponse reçue sans corps de texte."
-          ? bodyForEvidence
-          : null,
+        bodyForEvidence && bodyForEvidence !== EMPTY_REPLY_TEXT ? bodyForEvidence : null,
       lot_unidentified: lotUnidentified,
     });
   }
@@ -308,7 +308,7 @@ function processingState(stage: RulesStageMessage, variant: EngineVariant): Row 
   const { reception } = stage;
   if (reception.statut === "reponse_automatique")
     return { status: "ignored", reason: "auto_reply" };
-  if (reception.statut !== "extraction") return { status: "review", reason: reception.motif };
+  if (reception.motif) return { status: "review", reason: reception.motif };
   if (variant === "etat_reel" && stage.body_evidence_text) {
     return { status: "review", reason: "candidate_or_attachment_review" };
   }

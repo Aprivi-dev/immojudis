@@ -5,7 +5,11 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { z } from "zod";
 import { optionalText, type SharedCase } from "@/lib/information-agent-inbound/types";
-import { replyTextForExtraction, safeFilename } from "@/lib/information-agent-inbound/text";
+import {
+  EMPTY_REPLY_TEXT,
+  replyTextForExtraction,
+  safeFilename,
+} from "@/lib/information-agent-inbound/text";
 import {
   ensureInboundJobLease,
   type InboundJobLeaseGuard,
@@ -161,7 +165,7 @@ export async function persistInboundBodyEvidence({
   leaseId?: string;
 }): Promise<StoredInboundEvidenceAsset | null> {
   const bodyForEvidence = replyTextForExtraction(bodyText).trim();
-  if (!bodyForEvidence || bodyForEvidence === "Réponse reçue sans corps de texte.") return null;
+  if (!bodyForEvidence || bodyForEvidence === EMPTY_REPLY_TEXT) return null;
   await ensureInboundJobLease(assertJobLease);
 
   const bytes = new TextEncoder().encode(bodyForEvidence);

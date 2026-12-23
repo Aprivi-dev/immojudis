@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { htmlToPlainText } from "@/lib/information-agent-inbound/html-text";
 import { describe, expect, it } from "vitest";
-import { extractInformationAgentFacts } from "./fact-extraction";
+import {
+  CONTRADICTION_FLAGS,
+  conflictsWithSale,
+  extractInformationAgentFacts,
+} from "./fact-extraction";
 import {
   classifyInformationAgentReplyIntent,
   detectInformationAgentContactOptOut,
@@ -7,12 +14,7 @@ import {
   detectPossibleInformationAgentContactOptOut,
 } from "./reply-intent";
 import { isAutomaticReply, replyMentionsLot } from "./reply-signals";
-import {
-  cleanInboundBody,
-  htmlToPlainText,
-  replyTextForExtraction,
-  stripInvisibleCharacters,
-} from "./text";
+import { cleanInboundBody, replyTextForExtraction, stripInvisibleCharacters } from "./text";
 import { unicodeWordBoundaries } from "./unicode-boundaries";
 
 describe("frontières de mot accentuées", () => {
@@ -369,5 +371,195 @@ describe("occupation : le présent, pas le passé", () => {
     const facts = extractInformationAgentFacts("Le bien était loué mais il est désormais libre.");
     const excerpt = facts.find((fact) => fact.factKey === "occupancy_status")?.evidenceExcerpt;
     expect(excerpt).toContain("désormais libre");
+  });
+});
+
+describe("tournures courantes d'une réponse", () => {
+  const values = (text: string) =>
+    Object.fromEntries(
+      extractInformationAgentFacts(text).map((fact) => [fact.factKey, fact.proposedValue.value]),
+    );
+
+  it.each([
+    ["Les lieux sont libres.", "vacant"],
+    ["Les lieux sont occupés par le débiteur.", "occupied"],
+    ["L'appartement est actuellement occupé par les propriétaires.", "occupied"],
+    ["Le bien est vendu occupé.", "occupied"],
+    ["Occupation : libre.", "vacant"],
+    ["1) Occupation : loué", "rented"],
+    ["[Sous notre question : Occupation]\nOccupé.", "occupied"],
+    ["[Sous notre question : Occupation]\nLibre", "vacant"],
+    ["[Sous notre question : Occupation]\n- Loué à ce jour.", "rented"],
+  ])("occupation : %s", (text, expected) => {
+    expect(values(text)).toEqual({ occupancy_status: expected });
+  });
+
+  it.each([
+    "Occupé.",
+    "Libre.",
+    "[Sous notre question : Visites]\nLibre.",
+    "[Sous notre question : Occupation]\nLibre ou occupé, je ne sais pas.",
+    "[Sous notre question : Occupation]\nLibre de toute hypothèque.",
+    "[Sous notre question : Occupation]\nOccupé en ce moment au tribunal.",
+    "Les lieux ne sont pas libres.",
+    "Les lieux seront libres.",
+    "Les lieux sont libres d'accès.",
+    "Le bien sera vendu libre.",
+  ])("aucune occupation : %s", (text) => {
+    expect(values(text)).not.toHaveProperty("occupancy_status");
+  });
+
+  it.each([
+    ["Il s'agit d'un T3.", 3],
+    ["Appartement F4 au deuxième étage.", 4],
+    ["C'est un logement de type 2.", 2],
+    ["L'appartement comprend trois pièces principales.", 3],
+    ["Appartement de quatre pièces.", 4],
+    ["Le bien est un T3, au deuxième étage.", 3],
+    ["[Sous notre question : Composition]\nT4", 4],
+  ])("nombre de pièces : %s", (text, expected) => {
+    expect(values(text)).toMatchObject({ rooms_count: expected });
+  });
+
+  it.each([
+    "Vous trouverez trois pièces jointes.",
+    "Je vous adresse trois pièces.",
+    "Bâtiment F3, escalier B.",
+    "T 05 99 01 02 03",
+    "T3 transformé en T4.",
+    "Les trois pièces du dossier sont au greffe.",
+    "La maison a une chaudière de type 2.",
+    "Le bail commercial est de type 3-6-9.",
+    "Palais de justice, bâtiment T2, salle 4.",
+    "Accès par le tramway T3, arrêt Exemple.",
+    "Il s'agit de la tranche T4 de la résidence.",
+    "Le compteur est de type 5.",
+    "Avocat au barreau de Valmont - Toque T3",
+    "Le bien est un T3 transformé en T4 par le débiteur.",
+    "Le dossier de la maison comprend trois pièces : le bail, le DPE et le plan.",
+    "La maison compte trois pièces : le bail, le DPE et le plan.",
+    "Pour cette maison, je vous envoie deux pièces.",
+    "Je vous envoie 3 pièces.",
+  ])("aucun nombre de pièces : %s", (text) => {
+    expect(values(text)).not.toHaveProperty("rooms_count");
+  });
+
+  it("surface en toutes lettres ou « loi Carrez » après la valeur", () => {
+    expect(values("L'appartement développe 62,40 mètres carrés.")).toEqual({ surface_m2: 62.4 });
+    expect(values("62,40 m² loi Carrez.")).toEqual({ surface_m2: 62.4 });
+    expect(values("62,40 m² (Carrez)")).toEqual({ surface_m2: 62.4 });
+  });
+
+  it("une surface Carrez n'est jamais lue comme terrain, même sous une question recopiée", () => {
+    expect(
+      values("Quelle est la surface habitable, Carrez, et celle du terrain ?\n62,40 m² Carrez"),
+    ).toEqual({ surface_m2: 62.4 });
+    expect(values("Terrain attenant de 300 m².")).toEqual({ land_surface_m2: 300 });
+    expect(values("Le terrain attenant, avec une maison de 84 m², est clos.")).not.toHaveProperty(
+      "land_surface_m2",
+    );
+  });
+
+  it("mise à prix abrégée et date annoncée par « aura lieu »", () => {
+    expect(values("MAP : 60 000 €")).toEqual({ starting_price_eur: 60000 });
+    expect(values("L'adjudication aura lieu le 14 janvier 2027.")).toEqual({
+      sale_date: "2027-01-14",
+    });
+    expect(values("Audience d'adjudication : 1er mars 2027")).toEqual({ sale_date: "2027-03-01" });
+  });
+});
+
+describe("classe du DPE", () => {
+  const dpe = (text: string) =>
+    extractInformationAgentFacts(text).find((fact) => fact.factKey === "energy_diagnostics")
+      ?.proposedValue.value;
+
+  it.each([
+    ["Le DPE a été réalisé en 2025, classe F.", "DPE F"],
+    ["DPE classe E", "DPE E"],
+    ["DPE : D, GES : C", "DPE D · GES C"],
+    ["DPE D et GES classe E", "DPE D · GES E"],
+  ])("%s", (text, expected) => {
+    expect(dpe(text)).toBe(expected);
+  });
+
+  it("sans lettre en majuscule, aucune classe n'est inventée", () => {
+    expect(dpe("Le DPE a été réalisé.")).toBe("DPE a été réalisé");
+    expect(dpe("Le DPE est en cours, à confirmer.")).toBeUndefined();
+    expect(dpe("DPE passé : classe F puis classe E.")).toBeUndefined();
+    expect(dpe("DPE A VENIR.")).toBeUndefined();
+    expect(dpe("DPE A REFAIRE, l'ancien est périmé.")).toBeUndefined();
+    expect(dpe("DPE en cours, amiante A, plomb classe B.")).toBeUndefined();
+    expect(dpe("DPE A ET GES B")).toBe("DPE A · GES B");
+  });
+});
+
+describe("case « inconnue » de la fiche", () => {
+  const sale = {
+    surface_m2: null,
+    app_surface_m2: null,
+    land_surface_m2: null,
+    rooms_count: null,
+    occupancy_status: "unknown",
+    sale_date: null,
+    starting_price_eur: null,
+    property_type: "unknown",
+    address: null,
+    quality_flags: [] as string[],
+  };
+  const [occupied] = extractInformationAgentFacts("Le logement est loué.");
+  const [apartment] = extractInformationAgentFacts("Le bien est un appartement.");
+
+  it("compte comme vide", () => {
+    expect(conflictsWithSale(occupied!, sale)).toBe(false);
+    expect(apartment?.factKey).toBe("property_type");
+    expect(conflictsWithSale(apartment!, sale)).toBe(false);
+  });
+
+  it("reste un conflit quand des sources se contredisent, ou quand la fiche dit autre chose", () => {
+    for (const flag of CONTRADICTION_FLAGS) {
+      expect(conflictsWithSale(occupied!, { ...sale, quality_flags: [flag] })).toBe(true);
+    }
+    expect(conflictsWithSale(occupied!, { ...sale, occupancy_status: "vacant" })).toBe(true);
+    expect(conflictsWithSale(apartment!, { ...sale, property_type: "house" })).toBe(true);
+  });
+
+  it("suit les mêmes signaux que le worker Python", () => {
+    const python = readFileSync(
+      join(process.cwd(), "services/data-pipeline/src/information_agent_fact_candidates.py"),
+      "utf8",
+    );
+    const listed = /OCCUPANCY_CONTRADICTION_FLAGS = \(([^)]*)\)/u.exec(python)?.[1] ?? "";
+    expect([...listed.matchAll(/"([a-z_]+)"/gu)].map((match) => match[1])).toEqual([
+      ...CONTRADICTION_FLAGS,
+    ]);
+  });
+});
+
+describe("refus de répondre", () => {
+  it.each([
+    "Je ne communique aucune information sur ce dossier.",
+    "Je ne peux vous communiquer ces éléments.",
+    "Nous ne souhaitons pas répondre.",
+    "Je suis tenu au secret professionnel.",
+  ])("n'est pas un accord : %s", (reply) => {
+    expect(
+      classifyInformationAgentReplyIntent(reply, { hasEvidence: true, hasAnswer: false }),
+    ).toBe("ambiguous");
+  });
+
+  it("une réponse utile qui réserve un point reste une réponse", () => {
+    expect(
+      classifyInformationAgentReplyIntent(
+        "Je ne peux pas vous communiquer les dates de visite. L'appartement compte 3 pièces.",
+        { hasEvidence: true, hasAnswer: true },
+      ),
+    ).toBe("agreement");
+    expect(
+      classifyInformationAgentReplyIntent("Je reviens vers vous demain.", {
+        hasEvidence: true,
+        hasAnswer: false,
+      }),
+    ).toBe("agreement");
   });
 });

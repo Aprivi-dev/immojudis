@@ -33,7 +33,7 @@ const mocks = vi.hoisted(() => ({
   lawyerReads: [] as string[],
   documentSources: [] as Array<{ key: string; documentType: string | null; page: number }>,
   documentReads: [] as string[],
-  lawyerPieces: { pieces: [] as unknown[], facts: [] as unknown[] },
+  lawyerPieces: { pieces: [] as unknown[], facts: [] as unknown[], accepted: {} },
   lawyerPieceReads: [] as string[],
   track: vi.fn(),
 }));
@@ -182,7 +182,7 @@ afterEach(() => {
   mocks.lawyerReads = [];
   mocks.documentSources = [];
   mocks.documentReads = [];
-  mocks.lawyerPieces = { pieces: [], facts: [] };
+  mocks.lawyerPieces = { pieces: [], facts: [], accepted: {} };
   mocks.lawyerPieceReads = [];
 });
 describe("listing access resolution", () => {
@@ -262,6 +262,7 @@ describe("listing access resolution", () => {
     mocks.sale.mockResolvedValue({ ...EXAMPLE_SALE, id: "sale" });
     mocks.documentSources = [{ key: "rooms_count", documentType: "bail", page: 2 }];
     mocks.lawyerPieces = {
+      accepted: {},
       pieces: [
         { documentType: "cahier_conditions_vente", receivedOn: "2026-11-13", pageCount: 48 },
       ],

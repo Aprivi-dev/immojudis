@@ -1,4 +1,5 @@
 import "server-only";
+import { ANSWER_MARKER_RE } from "@/lib/information-agent-inbound/answer-marker";
 import {
   excerptAround,
   normalizeWhitespace,
@@ -8,6 +9,8 @@ import { normalizeComparableText } from "@/lib/normalize-comparable-text";
 import { parisDateKeyOrNull } from "@/lib/paris-time";
 import { unicodeWordBoundaries } from "@/lib/information-agent-inbound/unicode-boundaries";
 import { reviewStatement } from "@/lib/information-agent-inbound/review-signals";
+import { factConflictFlags } from "@/lib/fact-reliability";
+import { INFORMATION_AGENT_QUESTIONS } from "@/lib/information-agent-questions";
 import type { ReviewReason } from "@/lib/information-agent-review-reasons";
 import { isBuiltSurfaceInBounds, SURFACE_NUMBER, surfaceNumberAt } from "@/lib/surface-in-text";
 
@@ -115,7 +118,9 @@ function reviewExtractedFacts(
 }
 
 export function extractInformationAgentFacts(bodyText: string): ExtractedInformationAgentFact[] {
-  const normalized = replyTextForExtraction(bodyText).replace(/\u00a0/g, " ");
+  const reply = replyTextForExtraction(bodyText).replace(/\u00a0/g, " ");
+  // Les repères de question ne sont pas des mots du professionnel : blanchis, à longueur égale.
+  const normalized = reply.replace(ANSWER_MARKER_RE, (marker) => " ".repeat(marker.length));
   const located: Array<{ fact: ExtractedInformationAgentFact; anchor: [number, number] }> = [];
   const facts = {
     push(fact: ExtractedInformationAgentFact, anchor: [number, number]) {
@@ -156,30 +161,21 @@ export function extractInformationAgentFacts(bodyText: string): ExtractedInforma
     );
   }
 
-  // « 3 pièces jointes », « 2 pièces du dossier » : des documents, pas des pièces du logement.
-  const roomsMatches = [
-    ...normalized.matchAll(
-      /(?<!\d)(\d{1,2})(?!\d)\s+pi[eè]ces?\b(?!\s+(?:jointes?|justificatives?|annexes?|demand[ée]es|compl[ée]mentaires|d['’]identit[ée]|d['’]eau|du\s+dossier|de\s+(?:la\s+)?proc[ée]dure|[àa]\s+conviction|n[ée]cessaires|requises|transmises|envoy[ée]es))/gi,
-    ),
-  ];
-  const roomValues = new Set(roomsMatches.map((match) => Number(match[1])));
+  const roomsMatches = roomsMentions(normalized, reply);
+  const roomValues = new Set(roomsMatches.map((match) => match.value));
   const roomsMatch = roomValues.size === 1 ? roomsMatches[0] : undefined;
   if (roomsMatch) {
-    const value = Number(roomsMatch[1]);
-    if (
-      value >= 1 &&
-      value <= 100 &&
-      !hasAmbiguousCorrectionNear(normalized, roomsMatch.index ?? 0)
-    ) {
+    const { value } = roomsMatch;
+    if (value >= 1 && value <= 100 && !hasAmbiguousCorrectionNear(normalized, roomsMatch.index)) {
       facts.push(
         {
           factKey: "rooms_count",
           proposedValue: { value },
           displayValue: `${value} pièce${value > 1 ? "s" : ""}`,
-          evidenceExcerpt: excerptAround(normalized, roomsMatch.index ?? 0),
+          evidenceExcerpt: excerptAround(normalized, roomsMatch.index),
           confidence: 0.86,
         },
-        [roomsMatch.index ?? 0, (roomsMatch.index ?? 0) + (roomsMatch[1]?.length ?? 1)],
+        [roomsMatch.index, roomsMatch.index + roomsMatch.length],
       );
     }
   }
@@ -236,6 +232,22 @@ export function extractInformationAgentFacts(bodyText: string): ExtractedInforma
       "Bien occupé",
     ],
     [/\bsquatt[ée]e?s?(?![\p{L}\p{N}])/iu, "occupied", "Bien occupé"],
+    // « Les lieux sont libres », « le bien est actuellement occupé par… », « vendu loué ».
+    ...(
+      [
+        [String.raw`libres?(?![\p{L}\p{N}])${notOccupancyFree}`, "vacant", "Bien libre"],
+        [String.raw`lou[ée]e?s?(?![\p{L}\p{N}])`, "rented", "Bien loué"],
+        [
+          String.raw`occup[ée]e?s?(?![\p{L}\p{N}])(?!\s+par\s+(?:un|une|des|le|la|les|son|ses)\s+locataires?)`,
+          "occupied",
+          "Bien occupé",
+        ],
+      ] as const
+    ).map(([state, value, label]): [RegExp, string, string] => [
+      new RegExp(String.raw`${OCCUPIED_PLACE}${state}`, "iu"),
+      value,
+      label,
+    ]),
   ];
   const occupancyMatches = occupancyPatterns.flatMap(([source, value, label]) => {
     // `\b` de JavaScript ne voit pas les lettres accentuées : « inoccupé » finissait sans frontière.
@@ -263,6 +275,22 @@ export function extractInformationAgentFacts(bodyText: string): ExtractedInforma
       }
       break;
     }
+  }
+
+  // Réponse d'un mot, qui n'a de sens que sous sa question.
+  const bareOccupancy = occupancyMatches.length ? null : occupancyUnderItsQuestion(reply);
+  if (bareOccupancy) {
+    const { value, label, index, length } = bareOccupancy;
+    facts.push(
+      {
+        factKey: "occupancy_status",
+        proposedValue: { value },
+        displayValue: label,
+        evidenceExcerpt: excerptAround(reply, index),
+        confidence: 0.82,
+      },
+      [index, index + length],
+    );
   }
 
   const visitObservation = extractVisitObservation(normalized);
@@ -363,6 +391,134 @@ export function extractInformationAgentFacts(bodyText: string): ExtractedInforma
   return reviewExtractedFacts(normalized, located);
 }
 
+/** « Les lieux sont », « le bien est actuellement », « vendu » : l'état suit immédiatement. */
+const OCCUPIED_PLACE = String.raw`(?:\b(?:bien|logement|maison|appartement|lieux|locaux|local|immeuble|studio|villa|pavillon|lot)\s+(?:est|sont)\s+(?:(?:actuellement|toujours|bien|[àa]\s+ce\s+jour|[àa]\s+pr[ée]sent)\s+)?|\bvendue?s?\s+)`;
+
+const OCCUPANCY_QUESTION = INFORMATION_AGENT_QUESTIONS.occupancy.label;
+const BARE_OCCUPANCY_RE =
+  /^[\s>]*(?:[-•*–—][ \t]*)?(?:occupation[ \t]*[:=][ \t]*)?(?:(?:oui|r[ée]ponse)[ \t]*[,:][ \t]*)?(?:(?:(?:le[ \t]+)?bien|il|c['’]est)[ \t]+)?(?:est[ \t]+)?(libre|vacant|inoccup[ée]|occup[ée]|lou[ée])(?:[ \t]+(?:[àa][ \t]+ce[ \t]+jour|actuellement|de[ \t]+toute[ \t]+occupation))?[ \t]*(?:[.!]|\n|$)/iu;
+const LABELLED_OCCUPANCY_RE =
+  /(?:^|\n)[ \t]*(?:[-•*–—][ \t]*|\d{1,2}[.)][ \t]*)?(?=occupation[ \t]*[:=])/iu;
+
+/** « Occupé. » juste sous notre question sur l'occupation, ou après l'étiquette « Occupation : ». */
+function occupancyUnderItsQuestion(
+  reply: string,
+): { value: string; label: string; index: number; length: number } | null {
+  const starts = [...reply.matchAll(ANSWER_MARKER_RE)]
+    .filter((marker) => marker[1] === OCCUPANCY_QUESTION)
+    .map((marker) => marker.index + marker[0].length);
+  const labelled = LABELLED_OCCUPANCY_RE.exec(reply);
+  if (labelled) starts.push(labelled.index + labelled[0].length);
+  const states = starts.flatMap((start) => {
+    const match = BARE_OCCUPANCY_RE.exec(reply.slice(start, start + 200));
+    const state = match?.[1];
+    return state
+      ? [{ state, index: start + match[0].toLowerCase().lastIndexOf(state.toLowerCase()) }]
+      : [];
+  });
+  const read = states.map(({ state, index }) => {
+    const [value, label] = /^lou/iu.test(state)
+      ? ["rented", "Bien loué"]
+      : /^occup/iu.test(state)
+        ? ["occupied", "Bien occupé"]
+        : ["vacant", "Bien libre"];
+    return { value: value!, label: label!, index, length: state.length };
+  });
+  return new Set(read.map((item) => item.value)).size === 1 ? read[0]! : null;
+}
+
+/** « 3 pièces jointes », « 2 pièces du dossier » : des documents, pas des pièces du logement. */
+const NOT_ROOMS = String.raw`(?!\s+(?:jointes?|justificatives?|annexes?|demand[ée]es|compl[ée]mentaires|d['’]identit[ée]|d['’](?:eau|accueil)|du\s+dossier|de\s+(?:la\s+)?proc[ée]dure|[àa]\s+conviction|n[ée]cessaires|requises|transmises|envoy[ée]es))`;
+const ROOM_WORDS = ["deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix"];
+const ROOMS_IN_DIGITS_RE = new RegExp(
+  String.raw`(?<!\d)(\d{1,2})(?!\d)\s+pi[eè]ces?\b${NOT_ROOMS}`,
+  "gi",
+);
+/** En lettres, seulement quand la phrase décrit le bien : « trois pièces » seul peut désigner des documents. */
+const ROOMS_IN_WORDS_RE = new RegExp(
+  String.raw`(?<=(?<!\p{L})(?:appartement|logement|maison|villa|pavillon|bien|type|compos\p{L}*|compt\p{L}*|compren\p{L}*|comport\p{L}*)(?!\p{L})[^.!?;\n]{0,40}?(?<!\p{L}))(${ROOM_WORDS.join("|")})\s+pi[eè]ces?(?!\p{L})${NOT_ROOMS}`,
+  "giu",
+);
+/** Pièces d'un dossier ou d'un envoi, ou locaux du cabinet, nommés avant dans la phrase. */
+const DOCUMENTS_BEFORE_RE =
+  /(?<!\p{L})(?:dossiers?|liasse|envoi\p{L}*|envoy\p{L}*|adress(?:e|ons|ez)|joins|joignons|transme\p{L}*|communiqu\p{L}*|trouver\p{L}*|cabinet|bureaux?\s+secondaires?)(?!\p{L})[^.!?;\n]*$/iu;
+/** « trois pièces : le bail, le DPE et le plan ». */
+const DOCUMENTS_AFTER_RE =
+  /^\s*:\s*(?:une?|les?|la|l['’])\s*(?:bail|baux|dpe|plan|pv|proc[èe]s|cahier|dossier|jugement|acte|diagnostic|annonce)/iu;
+
+const HOUSING = String.raw`(?:appartement|logement|studio|duplex|triplex|maison|villa|pavillon|bien)`;
+/** « T3 », « F3 », « type 3 » : un type de logement, mais aussi un tramway, un bâtiment, une chaudière, une toque. */
+const ROOMS_TYPE_RE =
+  /(?<![\p{L}\p{N}.])(?:[TF]\s?|[Tt]ype\s+[TF]?)([1-9])(?![\p{L}\p{N}])(?![.,-]\d)(?!\s+\d)/gu;
+/** Le logement est nommé juste avant : « appartement T3 », « le bien est un T3 », « maison de type 4 ». */
+const HOUSING_JUST_BEFORE_RE = new RegExp(
+  String.raw`(?:(?<!\p{L})${HOUSING}s?(?:\s*[:,(–-])?(?:\s+(?:est|de|du|un|une|en))*|(?<!\p{L})(?:il\s+s['’]agit\s+d['’]|c['’]est\s+)une?)\s*$`,
+  "iu",
+);
+
+function sentenceStart(text: string, index: number): number {
+  return index - (/[^.!?;\n]*$/u.exec(text.slice(0, index))?.[0].length ?? 0);
+}
+
+/**
+ * La ligne décrit plusieurs biens (« 2 lots de 3 pièces ») ou des pièces réunies ou divisées (« 5 pièces, réunies en
+ * 3 ») : aucun nombre de pièces n'est celui du bien.
+ */
+const SEVERAL_HOMES_RE =
+  /(?<!\p{L})(?:(?:\d{1,3}|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|plusieurs|les)\s+lots(?!\s+de\s+copropri)|appartements|logements|maisons|studios|chacune?|chaque|pi[èe]ces?[^\n]*?(?:r[ée]uni|regroup|fusionn|divis|transform|converti|ramen)\p{L}*\s+(?:en|[àa])\s+(?:\d|deux|trois|quatre|cinq|six|sept|huit|neuf|dix))(?!\p{L})/iu;
+
+function lineAt(text: string, index: number): string {
+  const end = text.indexOf("\n", index);
+  return text.slice(text.lastIndexOf("\n", index) + 1, end < 0 ? text.length : end);
+}
+
+function roomsMentions(text: string, reply: string): RoomsMention[] {
+  const mentions = (pattern: RegExp, read: (raw: string) => number): RoomsMention[] =>
+    [...text.matchAll(pattern)].map((match) => ({
+      value: read(match[1]!),
+      index: match.index + match[0].indexOf(match[1]!),
+      length: match[1]!.length,
+      from: match.index,
+    }));
+  const counted = [
+    ...mentions(ROOMS_IN_DIGITS_RE, Number),
+    ...mentions(ROOMS_IN_WORDS_RE, (word) => ROOM_WORDS.indexOf(word.toLowerCase()) + 2),
+  ].filter(
+    ({ from, index }) =>
+      !SEVERAL_HOMES_RE.test(lineAt(text, from)) &&
+      !DOCUMENTS_BEFORE_RE.test(text.slice(sentenceStart(text, from), from)) &&
+      !DOCUMENTS_AFTER_RE.test(text.slice(index).replace(/^\S+\s+pi[eè]ces?/iu, "")),
+  );
+  const types = mentions(ROOMS_TYPE_RE, Number).filter(
+    ({ from }) => !SEVERAL_HOMES_RE.test(lineAt(text, from)),
+  );
+  const housingTypes = types.filter(
+    ({ from, value }) =>
+      (HOUSING_JUST_BEFORE_RE.test(text.slice(sentenceStart(text, from), from)) ||
+        answersQuestion(reply, from, INFORMATION_AGENT_QUESTIONS.composition.label)) &&
+      // « un T3 transformé en T4 » : rien à choisir.
+      !types.some(
+        (other) =>
+          other.value !== value && sentenceStart(text, other.from) === sentenceStart(text, from),
+      ),
+  );
+  return [...counted, ...housingTypes];
+}
+
+type RoomsMention = { value: number; index: number; length: number; from: number };
+
+/** Ce qui est écrit à `index` ouvre-t-il la réponse posée juste sous cette question ? */
+function answersQuestion(reply: string, index: number, question: string): boolean {
+  return [...reply.matchAll(ANSWER_MARKER_RE)].some(
+    (marker) =>
+      marker[1] === question &&
+      /^[\s>•*–—-]*$/u.test(reply.slice(marker.index + marker[0].length, index)),
+  );
+}
+
+/** « m² », « m2 », « mètres carrés ». */
+const SQUARE_METRES = String.raw`(?:m(?:²|2)|m[èe]tres?\s+carr[ée]s?)`;
+
 type SurfaceObservation = { value: number; index: number; label: string | null };
 
 /** Début du nombre dans une correspondance dont l'étiquette ne contient aucun chiffre. */
@@ -370,16 +526,28 @@ function numberStart(match: RegExpMatchArray): number {
   return (match.index ?? 0) + Math.max(0, (match[0] ?? "").search(/\d/u));
 }
 
+const CARREZ_AFTER_PATTERN = new RegExp(
+  String.raw`(?<![\d.,])(${SURFACE_NUMBER})\s*${SQUARE_METRES}[\s,(]{1,3}(?:(?:en|de)\s+)?(?:(?:surface|superficie|loi)\s+)*carrez(?![\p{L}\p{N}])`,
+  "giu",
+);
+
 function extractSurfaceObservation(text: string): SurfaceObservation | null {
   const labelledPattern = new RegExp(
-    String.raw`\b(surface(?:\s+(?:habitable|carrez|privative|utile|totale|au\s+sol))?)[^\d]{0,45}(${SURFACE_NUMBER})\s*m(?:²|2)(?![\p{L}\p{N}])`,
+    String.raw`\b(surface(?:\s+(?:habitable|carrez|privative|utile|totale|au\s+sol))?)[^\d]{0,45}(${SURFACE_NUMBER})\s*${SQUARE_METRES}(?![\p{L}\p{N}])`,
     "giu",
   );
   const genericPattern = new RegExp(
-    String.raw`(?<![\d.,])(${SURFACE_NUMBER})\s*m(?:²|2)(?![\p{L}\p{N}])`,
+    String.raw`(?<![\d.,])(${SURFACE_NUMBER})\s*${SQUARE_METRES}(?![\p{L}\p{N}])`,
     "giu",
   );
   const labelled: SurfaceObservation[] = [];
+  // « 62,40 m² loi Carrez », « 62,40 m² Carrez » : l'étiquette suit la valeur.
+  for (const match of text.matchAll(CARREZ_AFTER_PATTERN)) {
+    const value = surfaceNumberAt(text, match.index, match[1] ?? "");
+    if (isBuiltSurfaceInBounds(value) && !isAnnexSurfaceContext(text, match.index)) {
+      labelled.push({ value, index: match.index, label: "surface Carrez" });
+    }
+  }
   for (const match of text.matchAll(labelledPattern)) {
     const rawValue = match[2];
     const matchIndex = match.index ?? 0;
@@ -420,7 +588,10 @@ function extractSurfaceObservation(text: string): SurfaceObservation | null {
           Math.min(text.length, index + (match[0]?.length ?? 0) + 70),
         ),
       ) ||
-      labelled.some((observation) => observation.index === index)
+      labelled.some(
+        (observation) =>
+          observation.index === index && !/^surface carrez$/iu.test(observation.label ?? ""),
+      )
     ) {
       continue;
     }
@@ -450,13 +621,21 @@ function extractSurfaceObservation(text: string): SurfaceObservation | null {
   return standalone[0] ?? null;
 }
 
+const BUILDING_ON_THE_LAND_RE =
+  /(?<!\p{L})(?:avec|une?|supportant|comprenant)\s[^\d]*(?:maison|villa|pavillon|appartement|logement|immeuble|b[âa]timent|habitation|construction|hangar|grange)/iu;
+
 function extractLandSurfaceObservation(text: string): { value: number; index: number } | null {
   const pattern = new RegExp(
-    String.raw`\b(?:surface\s+(?:du|de\s+la)\s+terrain|terrain|parcelle|contenance)[^\d]{0,60}(${SURFACE_NUMBER})\s*m(?:²|2)(?![\p{L}\p{N}])`,
+    String.raw`\b(?:surface\s+(?:du|de\s+la)\s+terrain|terrain|parcelle|contenance)[^\d?\n]{0,60}(${SURFACE_NUMBER})\s*${SQUARE_METRES}(?![\p{L}\p{N}])`,
     "giu",
   );
   const observations: Array<{ value: number; index: number }> = [];
+  const carrez = new Set([...text.matchAll(CARREZ_AFTER_PATTERN)].map((match) => match.index));
   for (const match of text.matchAll(pattern)) {
+    // « … la surface Carrez… 62 m² », « 62 m² Carrez » : la surface du bien, jamais celle du terrain.
+    if (/carrez|habitable/iu.test(match[0]) || carrez.has(numberStart(match))) continue;
+    // « Le terrain attenant, avec une maison de 84 m² » : la surface de la maison.
+    if (BUILDING_ON_THE_LAND_RE.test(match[0])) continue;
     const value = surfaceNumberAt(text, numberStart(match), match[1] ?? "");
     if (value !== null && Number.isFinite(value) && value > 0 && value <= 100_000_000) {
       observations.push({ value, index: match.index ?? 0 });
@@ -556,6 +735,31 @@ function hasVisitSignal(value: string): boolean {
   );
 }
 
+const ENERGY_CLASS_PATTERN =
+  /(?<![\p{L}\p{N}])(?:DPE|(?<!(?:GES|climat)[\s:,-]{1,3})classe(?:\s+(?:[ée]nerg(?:ie|[ée]tique)))?|[ée]tiquette\s+[ée]nergie)\s*[:-]?\s*([A-G])(?![\p{L}\p{N}'’])/giu;
+const CLIMATE_CLASS_PATTERN =
+  /(?<![\p{L}\p{N}])(?:GES|classe\s+climat)[\s:,-]{1,3}(?:classe\s+)?([A-G])(?![\p{L}\p{N}'’])/giu;
+
+/** « DPE A VENIR », « DPE A REFAIRE » : la préposition, pas la classe A. */
+const CAPITALISED_PREPOSITION_RE = /^\s+(?!(?:GES|CLASSE|CLIMAT|DPE|ET)(?!\p{L}))\p{Lu}{3,}/u;
+/** « plomb classe B » : le résultat d'un autre diagnostic. */
+const OTHER_DIAGNOSTIC_BEFORE_RE =
+  /(?<!\p{L})(?:amiante|plomb|termites?|[ée]lectri\p{L}*|gaz|assainissement|erp|m[ée]rule)(?!\p{L})[^,;]*$/iu;
+
+/** Classes lues, en majuscule seulement : « le DPE a été réalisé » ne dit pas « A ». */
+function diagnosticClasses(segment: string, pattern: RegExp): Set<string> {
+  return new Set(
+    [...segment.matchAll(pattern)]
+      .filter(
+        (match) =>
+          /[A-G]/.test(match[1]!) &&
+          !CAPITALISED_PREPOSITION_RE.test(segment.slice(match.index + match[0].length)) &&
+          !OTHER_DIAGNOSTIC_BEFORE_RE.test(segment.slice(0, match.index)),
+      )
+      .map((match) => match[1]!),
+  );
+}
+
 function extractEnergyDiagnosticObservation(
   text: string,
 ): { value: string; evidenceExcerpt: string; index: number } | null {
@@ -565,11 +769,12 @@ function extractEnergyDiagnosticObservation(
   for (const match of text.matchAll(diagnosticPattern)) {
     const segment = normalizeWhitespace(match[0] ?? "");
     if (containsUncertainQualifier(segment)) continue;
-    const dpe =
-      /\b(?:DPE|classe\s+(?:énerg(?:ie|étique)|energie|energetique)|étiquette\s+énergie)\s*[:-]?\s*([A-G])\b/iu
-        .exec(segment)?.[1]
-        ?.toUpperCase();
-    const ges = /\bGES\s*[:-]?\s*([A-G])\b/iu.exec(segment)?.[1]?.toUpperCase();
+    const dpeClasses = diagnosticClasses(segment, ENERGY_CLASS_PATTERN);
+    const gesClasses = diagnosticClasses(segment, CLIMATE_CLASS_PATTERN);
+    // Deux classes différentes (« passé de F à E ») : rien à choisir.
+    if (dpeClasses.size > 1 || gesClasses.size > 1) continue;
+    const [dpe] = dpeClasses;
+    const [ges] = gesClasses;
     if (!dpe && !ges && !/\b(?:disponible|réalis[ée]|a[nn]ex[ée]|joint|transmis)/iu.test(segment))
       continue;
     const value =
@@ -693,6 +898,9 @@ function extractAddressObservation(
   return unique.size === 1 ? (unique.values().next().value ?? null) : null;
 }
 
+/** Signaux posés par la collecte quand les sources se contredisent sur l'occupation (mêmes codes côté Python). */
+export const CONTRADICTION_FLAGS = factConflictFlags("occupancy_status");
+
 export function conflictsWithSale(
   fact: ExtractedInformationAgentFact,
   sale: {
@@ -705,6 +913,7 @@ export function conflictsWithSale(
     starting_price_eur: number | null;
     property_type: string | null;
     address: string | null;
+    quality_flags?: unknown;
   },
 ): boolean {
   const value = fact.proposedValue.value;
@@ -718,11 +927,20 @@ export function conflictsWithSale(
     case "land_surface_m2":
       return sale.land_surface_m2 != null && Math.abs(sale.land_surface_m2 - Number(value)) > 0.5;
     case "occupancy_status":
-      return sale.occupancy_status != null && sale.occupancy_status !== value;
+      // « unknown » est une case vide, sauf quand il vient de sources qui se contredisent : une personne relit.
+      return sale.occupancy_status === "unknown"
+        ? CONTRADICTION_FLAGS.some(
+            (flag) => Array.isArray(sale.quality_flags) && sale.quality_flags.includes(flag),
+          )
+        : sale.occupancy_status != null && sale.occupancy_status !== value;
     case "sale_date":
       return sale.sale_date != null && parisDateKeyOrNull(sale.sale_date) !== String(value);
     case "property_type":
-      return sale.property_type != null && sale.property_type !== String(value);
+      return (
+        sale.property_type != null &&
+        sale.property_type !== "unknown" &&
+        sale.property_type !== String(value)
+      );
     case "address":
       return (
         sale.address != null &&
@@ -742,16 +960,16 @@ type LabeledSaleDateObservation = { value: string; index: number };
 type LabeledStartingPriceObservation = { value: number; index: number };
 
 const SALE_DATE_LABEL_PATTERN =
-  /(?:date\s+(?:de\s+la\s+|de\s+)?vente|date\s+(?:d['’]|de\s+l['’]\s*)adjudication|date\s+(?:d['’]|de\s+l['’]\s*)audience|audience\s+d['’]adjudication|adjudication\s+(?:prévue|prevue)|vente\s+(?:prévue|prevue))\b/giu;
+  /(?:date\s+(?:de\s+la\s+|de\s+)?vente|date\s+(?:d['’]|de\s+l['’]\s*)adjudication|date\s+(?:d['’]|de\s+l['’]\s*)audience|audience\s+d['’]adjudication|(?:adjudication|vente)\s+(?:prévue|prevue|aura\s+lieu|se\s+tiendra))\b/giu;
 const FRENCH_MONTH_PATTERN =
   "(?:janv(?:ier)?|févr(?:ier)?|fevr(?:ier)?|mars|avr(?:il)?|mai|juin|juil(?:let)?|ao[uû]t|sept?(?:embre)?|oct(?:obre)?|nov(?:embre)?|déc(?:embre)?|dec(?:embre)?)";
 const DATE_TOKEN_PATTERN = new RegExp(
-  `(?<!\\d)(?:\\d{1,2}[/.\\-]\\d{1,2}[/.\\-]\\d{4}|\\d{4}[/.\\-]\\d{1,2}[/.\\-]\\d{1,2}|\\d{1,2}\\s+${FRENCH_MONTH_PATTERN}\\s+\\d{4})(?!\\d)`,
+  `(?<!\\d)(?:\\d{1,2}[/.\\-]\\d{1,2}[/.\\-]\\d{4}|\\d{4}[/.\\-]\\d{1,2}[/.\\-]\\d{1,2}|(?:1er|\\d{1,2})\\s+${FRENCH_MONTH_PATTERN}\\s+\\d{4})(?!\\d)`,
   "iu",
 );
 const DATE_TOKEN_GLOBAL_PATTERN = new RegExp(DATE_TOKEN_PATTERN.source, "giu");
 const STARTING_PRICE_LABEL_PATTERN =
-  /(?:mise\s+[àa]\s+prix|prix\s+(?:de\s+)?(?:départ|depart|initial|d['’]ouverture|ouverture))\b/giu;
+  /(?:mise\s+[àa]\s+prix|(?<![\p{L}\p{N}])M\.?A\.?P|prix\s+(?:de\s+)?(?:départ|depart|initial|d['’]ouverture|ouverture))\b/giu;
 const NEXT_INFORMATION_LABEL_PATTERN = new RegExp(
   `(?:${SALE_DATE_LABEL_PATTERN.source}|${STARTING_PRICE_LABEL_PATTERN.source})`,
   "iu",
@@ -871,9 +1089,10 @@ function parseFrenchDate(value: string): string | null {
   let year: number;
   const numeric = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(normalized);
   const iso = /^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/.exec(normalized);
-  const words = new RegExp(`^(\\d{1,2})\\s+(${FRENCH_MONTH_PATTERN})\\s+(\\d{4})$`, "iu").exec(
-    normalized,
-  );
+  const words = new RegExp(
+    `^(\\d{1,2})(?:er)?\\s+(${FRENCH_MONTH_PATTERN})\\s+(\\d{4})$`,
+    "iu",
+  ).exec(normalized);
   if (numeric?.[1] && numeric[2] && numeric[3]) {
     day = Number(numeric[1]);
     month = Number(numeric[2]);

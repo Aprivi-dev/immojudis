@@ -8,6 +8,8 @@ import {
   isAutoPublicationEligibleField,
   judgedValue,
   pageExcludedFromPiece,
+  hasRefusedAttachment,
+  isPortalDeposit,
   messageEvidenceState,
   planAutoPublicationDecisions,
   type AttachmentAnalysis,
@@ -363,7 +365,6 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
   const assetIds = plan.flatMap((row) => (row.evidence_asset_id ? [row.evidence_asset_id] : []));
   const eligible = [...AUTO_PUBLICATION_ELIGIBLE_FIELDS];
   const factIds = plan.map((row) => row.id);
-  const messageIds = plan.map((row) => row.message_id);
   const [messages, cases, sales, related, assets, arbitrations, analyses, attachmentAnalyses] =
     await Promise.all([
       readInChunks<MessageRow>("messages", caseIds, (ids) =>
@@ -439,14 +440,14 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
           .order("id", { ascending: false })
           .limit(AUTO_PUBLICATION_REQUEST_ROWS),
       ),
-      // Toutes les analyses des messages des faits (pièces jointes, lecture du corps) : état et lecture complète.
-      readInChunks("analyses", messageIds, (ids) =>
+      // Toutes les analyses des dossiers des faits (pièces jointes, lecture du corps) : état et lecture complète.
+      readInChunks("analyses", caseIds, (ids) =>
         supabaseAdmin
           .from("information_agent_evidence_extractions")
           .select("id,message_id,status,attempts,locked_at,complete:metadata->reading->complete", {
             count: "exact",
           })
-          .in("message_id", ids)
+          .in("case_id", ids)
           .order("id", { ascending: true })
           .limit(AUTO_PUBLICATION_REQUEST_ROWS),
       ),
@@ -533,6 +534,11 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
             }
           : { found: false }
         : null;
+    const messagesRead = (messages ?? []).filter(
+      (read) =>
+        read.id === row.message_id ||
+        (read.case_id === row.case_id && isPortalDeposit(read.metadata)),
+    );
     const otherMessages =
       messages && message
         ? messages
@@ -642,9 +648,15 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
           : null,
         // Calculé par le plan à partir des compteurs.
         fieldFilledInSimulation: false,
-        messageEvidence: analyses
-          ? messageEvidenceState(analysesByMessage.get(row.message_id) ?? [], now)
-          : null,
+        // Les pièces déposées sur le lien du dossier comptent avec celles de la réponse (même règle que la base).
+        messageEvidence:
+          analyses && messages
+            ? messageEvidenceState(
+                messagesRead.flatMap((read) => analysesByMessage.get(read.id) ?? []),
+                now,
+                messagesRead.some((read) => hasRefusedAttachment(read.metadata)),
+              )
+            : null,
         readFailed:
           !messages ||
           !cases ||

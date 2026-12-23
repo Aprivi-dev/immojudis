@@ -32,11 +32,11 @@ REQUIRED_CONTEXT_KEYS = {
 EMAIL_RE = re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")
 
 
-def test_dataset_has_215_cases_with_unique_ids_and_required_fields() -> None:
+def test_dataset_has_240_cases_with_unique_ids_and_required_fields() -> None:
     cases = bench.load_cases()
-    assert len(cases) == 215
-    assert {family: sum(case["famille"] == family for case in cases) for family in range(1, 10)} == bench.CASES_PER_FAMILY
-    assert len({case["id"] for case in cases}) == 215
+    assert len(cases) == 240
+    assert {family: sum(case["famille"] == family for case in cases) for family in range(1, 11)} == bench.CASES_PER_FAMILY
+    assert len({case["id"] for case in cases}) == 240
     for case in cases:
         assert REQUIRED_CASE_KEYS <= set(case) <= REQUIRED_CASE_KEYS | OPTIONAL_CASE_KEYS, case["id"]
         assert set(case["contexte"]) == REQUIRED_CONTEXT_KEYS, case["id"]
@@ -68,7 +68,9 @@ def test_rules_only_never_marks_a_semantic_agreement() -> None:
     for case_id, entry in stage["cas"].items():
         for row in entry["candidates"]:
             assert (row.get("metadata") or {}).get("semantic_agreement") is not True, case_id
-        assert {item["status"] for item in entry["semantic"]} <= {"disabled"}, case_id
+        # Une pièce qui s'adresse à l'outil n'est lue dans aucune configuration.
+        read = [item for item in entry["semantic"] if item["error_code"] != "PROMPT_INJECTION_SUSPECTED"]
+        assert {item["status"] for item in read} <= {"disabled"}, case_id
 
 
 def test_follower_confirms_every_rules_value_it_can_cite() -> None:
@@ -319,7 +321,7 @@ def test_trial_output_is_replayed_by_the_bench_and_an_incomplete_trial_is_flagge
     stage = bench.build_worker_stage("enregistrement_essai")
     assert stage["modele_reel"] is True
     played = [case_id for case_id, entry in stage["cas"].items() if "missing" not in entry]
-    assert played and len(played) < 215
+    assert played and len(played) < 240
     assert stage["essai"]["cas_non_joues"]
 
 

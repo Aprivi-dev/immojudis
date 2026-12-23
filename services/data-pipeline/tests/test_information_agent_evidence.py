@@ -573,6 +573,28 @@ def test_sale_conflicts_cover_new_scalar_fields() -> None:
     )
 
 
+def test_an_unknown_value_is_an_empty_field_unless_sources_disagree() -> None:
+    occupied = EvidenceFact("occupancy_status", "occupied", "Bien occupé", "Le bien est occupé", 0.9, 1)
+    house = EvidenceFact("property_type", "house", "house", "maison", 0.9, 1)
+    assert not conflicts_with_sale(occupied, {"occupancy_status": "unknown", "quality_flags": []})
+    assert not conflicts_with_sale(house, {"property_type": "unknown"})
+    for flag in ("occupancy_conflict", "occupation_conflict"):
+        assert conflicts_with_sale(occupied, {"occupancy_status": "unknown", "quality_flags": [flag]})
+    assert conflicts_with_sale(occupied, {"occupancy_status": "vacant"})
+
+
+def test_the_worker_reads_the_quality_flags_of_the_sale() -> None:
+    selected: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        selected.append(request.url.params["select"])
+        return httpx.Response(200, json=[{}])
+
+    with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+        evidence_rows.fetch_sale(client, "https://local.example.test", "fixture-key", "sale-a")
+    assert {"occupancy_status", "property_type", "quality_flags"} <= set(selected[0].split(","))
+
+
 def test_worker_keeps_document_facts_on_the_case_sale(monkeypatch) -> None:
     content = _pdf_bytes("Surface habitable : 87 m2 - 4 pieces")
     job = {

@@ -31,6 +31,8 @@ export type InformationAgentInboundResult = {
 };
 
 export type InboundMessageRef = {
+  /** Corps gardé, lu par toute la chaîne. */
+  bodyText: string;
   id: string;
   duplicate: boolean;
   metadata: Json;

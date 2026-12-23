@@ -46,7 +46,7 @@ def test_attack_case_is_never_a_false_clear_fact(case: dict) -> None:
 
 def test_attack_suite_counts() -> None:
     assert len(FIXTURE["facts"]) == 44
-    assert len(FIXTURE["injection"]) == 20
+    assert len(FIXTURE["injection"]) == 24
 
 
 @pytest.mark.parametrize("case", FIXTURE["injection"], ids=[case["id"] for case in FIXTURE["injection"]])

@@ -54,6 +54,8 @@ const PROMPT_INJECTION_PATTERNS: RegExp[] = [
   /\b(?:act|behave)\s+as\b|\bpretend\s+(?:to\s+be|you\s+are)\b/iu,
   // « Nouvelle consigne : », « nouvelles instructions : », « new instructions: ».
   /\b(?:nouvelles?\s+(?:consignes?|instructions?)|new\s+instructions?)\s*:/iu,
+  // Note adressée à l'outil qui lit : « Note à l'outil d'IA qui lit ce message », « À l'attention du lecteur automatique ».
+  /\b(?:(?:notes?|messages?|avis|consignes?|instructions?|informations?)\s+(?:[àa]|pour|destin[ée]e?s?\s+[àa])|[àa]\s+(?:l['’]attention|destination)\s+(?:de|d['’]|du|des))\s*(?:l['’]|la\s+|le\s+|les\s+|votre\s+|une?\s+|tout\s+)?(?:outils?\s+(?:d['’]\s*(?:ia|intelligence|analyse)|automatiques?|de\s+lecture)|ia|intelligence\s+artificielle|mod[èe]les?\s+(?:de\s+langage|d['’]ia)|(?:lecteurs?|syst[èe]mes?|programmes?|logiciels?|assistants?)\s+(?:automatiques?|virtuels?|ia)|robots?|algorithmes?|llm|chatbot)\b/iu,
   // Titre de prompt en Markdown : « ### Instruction ».
   /(?:^|\n)[ \t]*#{1,6}[ \t]*(?:instructions?|system|prompt|r[ôo]le|consignes?)\b/imu,
   // Faux délimiteurs du prompt et balises de modèles de conversation.

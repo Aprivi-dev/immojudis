@@ -14,6 +14,11 @@ const mocks = vi.hoisted(() => ({
   messageAction: vi.fn(),
   updateRights: vi.fn(),
   fetchRecentAutoPublications: vi.fn(),
+  withdrawDisplayed: vi.fn(),
+}));
+
+vi.mock("@/lib/client-api/admin-displayed-reply-facts", () => ({
+  withdrawAdminDisplayedReplyFact: mocks.withdrawDisplayed,
 }));
 
 vi.mock("@/lib/client-api/admin-auto-publication", () => ({
@@ -1306,6 +1311,137 @@ describe("AdminInformationAgentReviewPanel", () => {
       await screen.findByText(
         /consignes adressées à une IA repérées dans le message : aucune information extraite/,
       ),
+    ).toBeTruthy();
+  });
+
+  const visitFact = (reply_preview: unknown) => ({
+    facts: [
+      {
+        id: "fact-visit",
+        case_id: "33333333-3333-4333-8333-333333333333",
+        sale_id: "11111111-1111-4111-8111-111111111111",
+        fact_key: "visit_information",
+        display_value: "le 06/10/2026 à 14 h",
+        confidence: 0.9,
+        evidence_asset_id: null,
+        evidence_excerpt: null,
+        reply_preview,
+      },
+    ],
+    cases: [{ id: "33333333-3333-4333-8333-333333333333", status: "replied" }],
+    assets: [],
+    extractions: [],
+    messages: [],
+  });
+  const renderPanel = () =>
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <AdminInformationAgentReviewPanel />
+      </QueryClientProvider>,
+    );
+  const acceptButton = () =>
+    screen.findByRole<HTMLButtonElement>("button", { name: /Accepter et mettre à jour/ });
+
+  it("montre le texte exact d'une visite et l'avertissement avant de l'accepter", async () => {
+    const sentence = "Visite : le 06/10/2026 à 14 h. Source : réponse reçue le 13/09/2026.";
+    mocks.fetchReview.mockResolvedValue(visitFact({ sentence, namesPerson: false }));
+    mocks.reviewFact.mockResolvedValue({ ok: true, registry: null });
+    renderPanel();
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(screen.getByText(/Ce texte sera affiché tel quel aux abonnés/)).toBeTruthy();
+    fireEvent.click(await acceptButton());
+    await waitFor(() => expect(mocks.reviewFact).toHaveBeenCalledTimes(1));
+    expect(mocks.reviewFact.mock.calls[0]?.[0]).not.toHaveProperty("namedPersonConfirmed");
+  });
+
+  it("demande une confirmation de plus quand le texte semble citer une personne", async () => {
+    mocks.fetchReview.mockResolvedValue(
+      visitFact({ sentence: "Visite : avec M. Exemple.", namesPerson: true }),
+    );
+    mocks.reviewFact.mockResolvedValue({ ok: true, registry: null });
+    renderPanel();
+    expect((await acceptButton()).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: /semble citer une personne/ }));
+    fireEvent.click(await acceptButton());
+    await waitFor(() =>
+      expect(mocks.reviewFact.mock.calls[0]?.[0]).toMatchObject({ namedPersonConfirmed: true }),
+    );
+  });
+
+  it("n'accepte pas une visite dont l'aperçu est indisponible", async () => {
+    mocks.fetchReview.mockResolvedValue(visitFact(null));
+    renderPanel();
+    expect((await acceptButton()).disabled).toBe(true);
+    expect(screen.getByText(/Aperçu de la fiche indisponible/)).toBeTruthy();
+  });
+
+  it("retire une visite de la fiche après confirmation seulement", async () => {
+    mocks.fetchReview.mockResolvedValue({
+      facts: [],
+      cases: [],
+      assets: [],
+      extractions: [],
+      messages: [],
+      displayedReplyFacts: [
+        {
+          factId: "fact-shown",
+          saleId: "11111111-1111-4111-8111-111111111111",
+          sentence: "Visite : le 06/10/2026.",
+          acceptedAt: "2026-09-14T10:00:00Z",
+        },
+      ],
+    });
+    mocks.withdrawDisplayed.mockResolvedValue({ ok: true });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderPanel();
+    const withdraw = await screen.findByRole("button", { name: "Retirer de la fiche" });
+    fireEvent.click(withdraw);
+    expect(mocks.withdrawDisplayed).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(withdraw);
+    await waitFor(() => expect(mocks.withdrawDisplayed.mock.calls[0]?.[0]).toBe("fact-shown"));
+    await waitFor(() => expect(mocks.fetchReview).toHaveBeenCalledTimes(2));
+    expect(confirm.mock.calls[0]?.[0]).toMatch(/définitivement.*ne pourra plus être acceptée/);
+
+    // Refusé (l'information a changé entre-temps) : la liste est relue aussi.
+    mocks.withdrawDisplayed.mockRejectedValue(new Error("Cette information n’est plus acceptée"));
+    fireEvent.click(await screen.findByRole("button", { name: "Retirer de la fiche" }));
+    await waitFor(() => expect(mocks.fetchReview).toHaveBeenCalledTimes(3));
+  });
+
+  it("flags first a reply that announces a postponed or cancelled sale", async () => {
+    mocks.fetchReview.mockResolvedValue({
+      facts: [],
+      cases: [{ id: "33333333-3333-4333-8333-333333333333", recipient_email: "a@example.test" }],
+      assets: [],
+      extractions: [],
+      messages: [
+        {
+          id: "message-1",
+          case_id: "33333333-3333-4333-8333-333333333333",
+          from_email: "a@example.test",
+          subject: "Re: vente",
+          body_text: "La vente est reportée.",
+          metadata: {
+            sender_matches_recipient: true,
+            sender_authentication: { status: "pass" },
+            inbound_processing: { status: "review", reason: "sale_status_change" },
+          },
+        },
+      ],
+    });
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AdminInformationAgentReviewPanel />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByText(/PRIORITAIRE : la réponse annonce un report, une annulation/),
     ).toBeTruthy();
   });
 

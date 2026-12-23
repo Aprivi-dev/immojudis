@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  acceptedReplyFactSentence,
   LawyerPiecesReadError,
   fetchLawyerPieces,
   lawyerPieceMention,
+  parseAcceptedReplyFacts,
   parseLawyerFactPages,
   parseLawyerPieces,
   warnLawyerPiecesFailure,
@@ -167,12 +169,66 @@ describe("lecture des deux fonctions", () => {
   });
 });
 
+describe("visite et DPE acceptés par une personne", () => {
+  const CONFIRM =
+    "À confirmer dans le cahier des conditions de vente, comme toute donnée de la fiche.";
+  const visit = {
+    fact_key: "visit_information",
+    value: "le 06/10/2026 à 14 h.",
+    received_on: "2026-09-13",
+    from_lawyer: true,
+    document_type: null,
+    page_number: null,
+  };
+
+  it("dit le texte, la source et le jour, et ignore une ligne hors contrat", () => {
+    expect(
+      parseAcceptedReplyFacts([
+        visit,
+        {
+          fact_key: "energy_diagnostics",
+          value: "DPE F",
+          received_on: "2026-09-14",
+          from_lawyer: false,
+        },
+        { fact_key: "surface_m2", value: "84", received_on: "2026-09-14", from_lawyer: true },
+        { fact_key: "energy_diagnostics", value: "", received_on: "2026-09-15" },
+        { fact_key: "visit_information", value: "hier", received_on: "hier" },
+        null,
+      ]),
+    ).toEqual({
+      visit: `Visite : le 06/10/2026 à 14 h. Source : avocat poursuivant, message du 13/09/2026. ${CONFIRM}`,
+      energy: `DPE F. Source : réponse reçue le 14/09/2026. ${CONFIRM}`,
+    });
+    expect(parseAcceptedReplyFacts(null)).toEqual({});
+  });
+
+  it("dit la pièce et la page d'une valeur lue dans une pièce", () => {
+    const inPiece = { ...visit, document_type: "cahier_conditions_vente", page_number: 3 };
+    expect(acceptedReplyFactSentence(inPiece)).toBe(
+      `Visite : le 06/10/2026 à 14 h. Source : le cahier des conditions de vente transmis par l’avocat poursuivant le 13/09/2026, page 3. ${CONFIRM}`,
+    );
+    expect(
+      acceptedReplyFactSentence({ ...inPiece, document_type: null, from_lawyer: false }),
+    ).toContain("Source : une pièce transmise avec une réponse reçue le 13/09/2026, page 3.");
+  });
+
+  it("est portée par la vente, même sans pièce", () => {
+    const accepted = { energy: "DPE F. Source : réponse reçue le 14/09/2026." };
+    expect(
+      withLawyerPieces({ document_fact_sources: [] }, { pieces: [], facts: [], accepted }),
+    ).toMatchObject({
+      accepted_reply_facts: accepted,
+    });
+  });
+});
+
 describe("la vente avec ses pièces", () => {
   const sale: { id: string; document_fact_sources?: DocumentFactSource[] } = { id: "sale-1" };
 
   it("reste le même objet sans pièce ni page", () => {
     expect(withLawyerPieces(sale, undefined)).toBe(sale);
-    expect(withLawyerPieces(sale, { pieces: [], facts: [] })).toBe(sale);
+    expect(withLawyerPieces(sale, { pieces: [], facts: [], accepted: {} })).toBe(sale);
   });
 
   it("porte les pièces et ajoute les pages aux mentions « relevée dans »", () => {
@@ -193,8 +249,13 @@ describe("la vente avec ses pièces", () => {
     expect(
       withLawyerPieces(
         { ...sale, document_fact_sources: [reading] },
-        { pieces: [piece], facts: [page] },
+        { pieces: [piece], facts: [page], accepted: {} },
       ),
-    ).toEqual({ ...sale, lawyer_pieces: [piece], document_fact_sources: [reading, page] });
+    ).toEqual({
+      ...sale,
+      lawyer_pieces: [piece],
+      accepted_reply_facts: {},
+      document_fact_sources: [reading, page],
+    });
   });
 });

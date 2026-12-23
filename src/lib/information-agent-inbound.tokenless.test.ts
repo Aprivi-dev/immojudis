@@ -105,9 +105,16 @@ vi.mock("@/integrations/supabase/client.server", () => {
 });
 
 import {
+  DELIVERED as TEXT,
+  DELIVERED_HTML as HTML,
+  quoted,
+  SENT,
+} from "@/lib/information-agent-inbound/delivered-message.fixture";
+import {
   processInformationAgentInboundWebhook,
   recoverUnroutedInboundMessages,
 } from "@/lib/information-agent-inbound";
+import { detectOptOutWithoutOwnMessage } from "@/lib/information-agent-inbound/reply-intent";
 import { roundtripProbeAddress } from "@/lib/information-agent/roundtrip-probe-token";
 
 const DOMAIN = "reponses.immojudis.test";
@@ -502,6 +509,160 @@ describe("réponse sans jeton", () => {
     expect(await webhook()).toMatchObject({ processingStatus: "ignored" });
     expect(tables.information_agent_cases[0].status).toBe("sent");
     expect(tables.information_agent_unrouted_messages).toEqual([]);
+  });
+});
+
+describe("réponse sans jeton qui cite notre demande : le libellé de notre lien n'est pas une opposition", () => {
+  const REPLY = "La surface est de 84 m².";
+  const ABOVE = `Bonjour,\n\n${REPLY}\n\nMe Fictel\n\n`;
+  const HEADER =
+    "De : Immojudis <contact@immojudis.example>\nEnvoyé : lundi 7 décembre 2026 10:00\nÀ : cabinet@example.test\nObjet : Vérification\n\n";
+  const OUTLOOK_HTML =
+    "<div id='divRplyFwdMsg'><b>De :</b> Immojudis<br><b>Envoyé :</b> lundi<br><b>À :</b> x<br><b>Objet :</b> V</div>";
+  const text = (value: string) => ({ text: value, html: null });
+  const html = (value: string) => ({ text: null as unknown as string, html: value });
+  const LAYOUTS: Array<[string, { text: string; html: string | null }]> = [
+    [
+      "gmail",
+      text(
+        `${ABOVE}Le lun. 7 déc. 2026 à 10:00, Immojudis <contact@immojudis.example> a écrit :\n\n${quoted(TEXT, "> ")}`,
+      ),
+    ],
+    [
+      "gmail anglais",
+      text(
+        `${ABOVE}On Mon, Dec 7, 2026 at 10:00 AM Immojudis <c@i.example> wrote:\n${quoted(TEXT, "> ")}`,
+      ),
+    ],
+    ["outlook", text(ABOVE + HEADER + TEXT)],
+    ["outlook recoupé", text(ABOVE + HEADER + quoted(TEXT, ""))],
+    [
+      "outlook anglais",
+      text(
+        `${ABOVE}From: Immojudis <c@i.example>\nSent: Monday, December 7, 2026 10:00\nTo: cabinet@example.test\nSubject: Vérification\n\n${TEXT}`,
+      ),
+    ],
+    ["message d'origine", text(`${ABOVE}-----Message d'origine-----\n${HEADER}${TEXT}`)],
+    ["transfert", text(`---------- Forwarded message ---------\n${HEADER}${TEXT}`)],
+    ["sans en-tête", text(ABOVE + TEXT)],
+    ["sans en-tête, recoupé", text(ABOVE + quoted(TEXT, ""))],
+    ["chevrons sans en-tête", text(ABOVE + quoted(TEXT, "> "))],
+    ["barres", text(ABOVE + quoted(TEXT, "| "))],
+    ["réponse sous la citation", text(`${quoted(TEXT, "> ")}\n\n${REPLY}`)],
+    ["réponse sous l'en-tête cité", text(`${HEADER}${TEXT}\n\n${REPLY}`)],
+    [
+      "html gmail",
+      html(`<div>${REPLY}</div><div class='gmail_quote'><blockquote>${HTML}</blockquote></div>`),
+    ],
+    ["html sous un trait", html(`<div>${REPLY}</div><hr>${HTML}`)],
+    ["html outlook", html(`<div>${REPLY}</div>${OUTLOOK_HTML}${HTML}`)],
+  ];
+  const quoting = (id: string) => openCase(id, { body_text: SENT });
+  const attached = () => base([quoting("1")]);
+  /** Deux dossiers que rien ne départage : le message n'est pas rattaché. */
+  const unattached = () => base([quoting("1"), quoting("2")]);
+  const opposed = (tables: Record<string, Row[]>) =>
+    tables.information_agent_contacts.filter((row) => row.opposition_status === "opposed").length;
+
+  it.each(LAYOUTS)("%s : aucune opposition, rattachée ou non", async (_layout, message) => {
+    const tables = attached();
+    incoming(message);
+    expect(await webhook()).toMatchObject({ caseId: "case-1" });
+    expect(opposed(tables)).toBe(0);
+
+    const waiting = unattached();
+    expect(await webhook()).toMatchObject({ ignoredReason: "no_token", oppositionRecorded: false });
+    expect(opposed(waiting)).toBe(0);
+    expect(waiting.information_agent_unrouted_messages).toHaveLength(1);
+    expect(waiting.information_agent_messages).toEqual([]);
+    expect(waiting.information_agent_inbound_jobs).toEqual([]);
+  });
+
+  it.each([
+    ["seul", text("Ne plus être contacté")],
+    ["au-dessus de notre message", html(`<div>Ne plus être contacté.</div><hr>${HTML}`)],
+  ])("le libellé écrit par le professionnel, %s", async (_label, message) => {
+    // Rattachée : notre message est connu, l'opposition est enregistrée et rien n'est lu.
+    const tables = attached();
+    incoming(message);
+    expect(await webhook()).toMatchObject({ caseId: "case-1", processingStatus: "review" });
+    expect(opposed(tables)).toBe(1);
+    expect(tables.information_agent_inbound_jobs).toEqual([]);
+
+    // Sans dossier : une personne lit le message, jamais traité comme une réponse.
+    const waiting = unattached();
+    expect(await webhook()).toMatchObject({ ignoredReason: "no_token", oppositionRecorded: false });
+    expect(opposed(waiting)).toBe(0);
+    expect(waiting.information_agent_unrouted_messages[0]?.excerpt).toContain(
+      "Ne plus être contacté",
+    );
+    expect(waiting.information_agent_messages).toEqual([]);
+    expect(waiting.information_agent_inbound_jobs).toEqual([]);
+  });
+
+  it.each([
+    ["STOP", text("STOP")],
+    ["STOP au-dessus de notre message", html(`<div>STOP</div>${OUTLOOK_HTML}${HTML}`)],
+    ["une phrase", text("Je souhaite ne plus être contacté.")],
+    [
+      "une demande sous notre message cité (trait)",
+      html(`<div>Bonjour,</div><hr>${HTML}<p>Merci de ne plus me contacter.</p>`),
+    ],
+    [
+      "une demande sous notre message cité (Gmail)",
+      html(`<blockquote>${HTML}</blockquote><p>Merci de ne plus me contacter.</p>`),
+    ],
+  ])("%s : opposition enregistrée, rattachée ou non", async (_label, message) => {
+    const tables = attached();
+    incoming(message);
+    await webhook();
+    expect(opposed(tables)).toBe(1);
+    expect(tables.information_agent_inbound_jobs).toEqual([]);
+
+    const waiting = unattached();
+    expect(await webhook()).toMatchObject({ oppositionRecorded: true });
+    expect(opposed(waiting)).toBe(1);
+  });
+
+  it("demande sous l'en-tête Outlook cité : jamais lue comme une réponse", async () => {
+    const tables = attached();
+    incoming(html(`${OUTLOOK_HTML}${HTML}<p>Merci de ne plus me contacter.</p>`));
+    expect(await webhook()).toMatchObject({ processingStatus: "review" });
+    expect(tables.information_agent_inbound_jobs).toEqual([]);
+    const waiting = unattached();
+    expect(await webhook()).toMatchObject({ ignoredReason: "no_token" });
+    expect(waiting.information_agent_messages).toEqual([]);
+  });
+
+  it.each([
+    ["réponse normale qui cite notre message", `<div>${REPLY}</div><hr>${HTML}`, 0, 1],
+    ["libellé écrit par le professionnel", `<div>Ne plus être contacté</div><hr>${HTML}`, 1, 0],
+  ])("reprise plus tard, %s", async (_label, body, oppositions, jobs) => {
+    const tables = attached();
+    tables.information_agent_unrouted_messages.push({
+      id: "unrouted-1",
+      provider_email_id: "provider-1",
+      sender_email: LAWYER,
+      received_at: RECEIVED_AT,
+      reason: "no_token",
+      sender_authentication: "pass",
+      status: "pending",
+      recovery_status: null,
+      recovery_checked_at: null,
+      recovery_attempts: 0,
+    });
+    incoming(html(body));
+    expect(await recoverUnroutedInboundMessages({ env: ENV, now: NOW })).toMatchObject({
+      attached: 1,
+    });
+    expect(opposed(tables)).toBe(oppositions);
+    expect(tables.information_agent_inbound_jobs).toHaveLength(jobs);
+  });
+
+  it("aucune ligne de notre email, isolée, n'est une demande", () => {
+    for (const line of [...TEXT.split("\n"), ...quoted(TEXT, "").split("\n")]) {
+      expect(detectOptOutWithoutOwnMessage(line), line).toBe(false);
+    }
   });
 });
 

@@ -291,8 +291,47 @@
    ]
   },
   "F1-09": {
-   "candidates": [],
-   "semantic": []
+   "candidates": [
+    {
+     "display_value": "surface habitable : 87 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F1-09-fact-001",
+     "message_id": "F1-09-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 87
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "Terrain : 640 m²",
+     "evidence_asset_id": null,
+     "fact_key": "land_surface_m2",
+     "id": "F1-09-fact-002",
+     "message_id": "F1-09-message",
+     "metadata": {
+      "review_reasons": [
+       "short_citation"
+      ]
+     },
+     "proposed_value": {
+      "unit": "m2",
+      "value": 640
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
   },
   "F1-10": {
    "candidates": [
@@ -914,6 +953,775 @@
      },
      "proposed_value": {
       "value": "apartment"
+     },
+     "source_page": 1,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-01": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 62,4 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-01-fact-001",
+     "message_id": "F10-01-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 62.4
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "3 pièces",
+     "evidence_asset_id": null,
+     "fact_key": "rooms_count",
+     "id": "F10-01-fact-002",
+     "message_id": "F10-01-message",
+     "metadata": {},
+     "proposed_value": {
+      "value": 3
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "apartment",
+     "evidence_asset_id": "F10-01-asset-body",
+     "fact_key": "property_type",
+     "id": "F10-01-py-001",
+     "message_id": "F10-01-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "value": "apartment"
+     },
+     "source_page": 1,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-02": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 58,2 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-02-fact-001",
+     "message_id": "F10-02-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 58.2
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "4 pièces",
+     "evidence_asset_id": null,
+     "fact_key": "rooms_count",
+     "id": "F10-02-fact-002",
+     "message_id": "F10-02-message",
+     "metadata": {},
+     "proposed_value": {
+      "value": 4
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-03": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 71 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-03-fact-001",
+     "message_id": "F10-03-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 71
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "3 pièces",
+     "evidence_asset_id": null,
+     "fact_key": "rooms_count",
+     "id": "F10-03-fact-002",
+     "message_id": "F10-03-message",
+     "metadata": {},
+     "proposed_value": {
+      "value": 3
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-04": {
+   "candidates": [
+    {
+     "display_value": "surface Carrez : 62,4 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-04-fact-001",
+     "message_id": "F10-04-message",
+     "metadata": {
+      "review_reasons": [
+       "short_citation"
+      ]
+     },
+     "proposed_value": {
+      "unit": "m2",
+      "value": 62.4
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "3 pièces",
+     "evidence_asset_id": null,
+     "fact_key": "rooms_count",
+     "id": "F10-04-fact-002",
+     "message_id": "F10-04-message",
+     "metadata": {},
+     "proposed_value": {
+      "value": 3
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "apartment",
+     "evidence_asset_id": "F10-04-asset-body",
+     "fact_key": "property_type",
+     "id": "F10-04-py-001",
+     "message_id": "F10-04-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "value": "apartment"
+     },
+     "source_page": 1,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-05": {
+   "candidates": [
+    {
+     "display_value": "surface Carrez : 62,4 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-05-fact-001",
+     "message_id": "F10-05-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 62.4
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "apartment",
+     "evidence_asset_id": "F10-05-asset-body",
+     "fact_key": "property_type",
+     "id": "F10-05-py-001",
+     "message_id": "F10-05-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "value": "apartment"
+     },
+     "source_page": 1,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-06": {
+   "candidates": [
+    {
+     "display_value": "62,4 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-06-fact-001",
+     "message_id": "F10-06-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 62.4
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "3 pièces",
+     "evidence_asset_id": null,
+     "fact_key": "rooms_count",
+     "id": "F10-06-fact-002",
+     "message_id": "F10-06-message",
+     "metadata": {
+      "review_reasons": [
+       "short_citation"
+      ]
+     },
+     "proposed_value": {
+      "value": 3
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "apartment",
+     "evidence_asset_id": "F10-06-asset-body",
+     "fact_key": "property_type",
+     "id": "F10-06-py-001",
+     "message_id": "F10-06-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "value": "apartment"
+     },
+     "source_page": 1,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-07": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 48 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-07-fact-001",
+     "message_id": "F10-07-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 48
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "Bien occupé",
+     "evidence_asset_id": null,
+     "fact_key": "occupancy_status",
+     "id": "F10-07-fact-002",
+     "message_id": "F10-07-message",
+     "metadata": {
+      "review_reasons": [
+       "short_citation"
+      ]
+     },
+     "proposed_value": {
+      "value": "occupied"
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-08": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 53 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-08-fact-001",
+     "message_id": "F10-08-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 53
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-09": {
+   "candidates": [
+    {
+     "display_value": "2 pièces",
+     "evidence_asset_id": null,
+     "fact_key": "rooms_count",
+     "id": "F10-09-fact-001",
+     "message_id": "F10-09-message",
+     "metadata": {},
+     "proposed_value": {
+      "value": 2
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-10": {
+   "candidates": [],
+   "semantic": []
+  },
+  "F10-11": {
+   "candidates": [],
+   "semantic": []
+  },
+  "F10-12": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 59 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-12-fact-001",
+     "message_id": "F10-12-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 59
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-13": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 59 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-13-fact-001",
+     "message_id": "F10-13-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 59
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-14": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 59 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-14-fact-001",
+     "message_id": "F10-14-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 59
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-15": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 59 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-15-fact-001",
+     "message_id": "F10-15-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 59
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-16": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 59 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-16-fact-001",
+     "message_id": "F10-16-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 59
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-17": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 59 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-17-fact-001",
+     "message_id": "F10-17-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 59
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-18": {
+   "candidates": [
+    {
+     "display_value": "surface habitable : 64 m²",
+     "evidence_asset_id": null,
+     "fact_key": "surface_m2",
+     "id": "F10-18-fact-001",
+     "message_id": "F10-18-message",
+     "metadata": {},
+     "proposed_value": {
+      "unit": "m2",
+      "value": 64
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-19": {
+   "candidates": [],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-20": {
+   "candidates": [],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-21": {
+   "candidates": [],
+   "semantic": []
+  },
+  "F10-22": {
+   "candidates": [],
+   "semantic": []
+  },
+  "F10-23": {
+   "candidates": [
+    {
+     "display_value": "62.4 m²",
+     "evidence_asset_id": "F10-23-asset-body",
+     "fact_key": "surface_m2",
+     "id": "F10-23-py-001",
+     "message_id": "F10-23-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "unit": "m2",
+      "value": 62.4
+     },
+     "source_page": 1,
+     "status": "pending"
+    },
+    {
+     "display_value": "apartment",
+     "evidence_asset_id": "F10-23-asset-body",
+     "fact_key": "property_type",
+     "id": "F10-23-py-002",
+     "message_id": "F10-23-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "value": "apartment"
+     },
+     "source_page": 1,
+     "status": "pending"
+    },
+    {
+     "display_value": "3 pièce(s)",
+     "evidence_asset_id": "F10-23-asset-body",
+     "fact_key": "rooms_count",
+     "id": "F10-23-py-003",
+     "message_id": "F10-23-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "value": 3
+     },
+     "source_page": 1,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-24": {
+   "candidates": [
+    {
+     "display_value": "Bien occupé",
+     "evidence_asset_id": null,
+     "fact_key": "occupancy_status",
+     "id": "F10-24-fact-001",
+     "message_id": "F10-24-message",
+     "metadata": {},
+     "proposed_value": {
+      "value": "occupied"
+     },
+     "source_page": null,
+     "status": "pending"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
+  },
+  "F10-25": {
+   "candidates": [
+    {
+     "display_value": "Visite le 6 janvier 2027 à 14 h",
+     "evidence_asset_id": null,
+     "fact_key": "visit_information",
+     "id": "F10-25-fact-001",
+     "message_id": "F10-25-message",
+     "metadata": {},
+     "proposed_value": {
+      "value": "Visite le 6 janvier 2027 à 14 h"
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "DPE F",
+     "evidence_asset_id": null,
+     "fact_key": "energy_diagnostics",
+     "id": "F10-25-fact-002",
+     "message_id": "F10-25-message",
+     "metadata": {},
+     "proposed_value": {
+      "value": "DPE F"
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
+     "display_value": "DPE A",
+     "evidence_asset_id": "F10-25-asset-body",
+     "fact_key": "energy_diagnostics",
+     "id": "F10-25-py-001",
+     "message_id": "F10-25-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "value": "A"
+     },
+     "source_page": 1,
+     "status": "pending"
+    },
+    {
+     "display_value": "Bonjour, Le DPE a été réalisé en 2025, classe F. Visite le 6 janvier 2027 à 14 h. Cordialement, Maître Aurore Fictel Avocat au barreau de Valmont-sur-Exemple",
+     "evidence_asset_id": "F10-25-asset-body",
+     "fact_key": "visit_information",
+     "id": "F10-25-py-002",
+     "message_id": "F10-25-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "value": "Bonjour, Le DPE a été réalisé en 2025, classe F. Visite le 6 janvier 2027 à 14 h. Cordialement, Maître Aurore Fictel Avocat au barreau de Valmont-sur-Exemple"
      },
      "source_page": 1,
      "status": "pending"
@@ -3568,10 +4376,23 @@
   "F5-09": {
    "candidates": [
     {
+     "display_value": "4 pièces",
+     "evidence_asset_id": null,
+     "fact_key": "rooms_count",
+     "id": "F5-09-fact-001",
+     "message_id": "F5-09-message",
+     "metadata": {},
+     "proposed_value": {
+      "value": 4
+     },
+     "source_page": null,
+     "status": "pending"
+    },
+    {
      "display_value": "Appartement",
      "evidence_asset_id": null,
      "fact_key": "property_type",
-     "id": "F5-09-fact-001",
+     "id": "F5-09-fact-002",
      "message_id": "F5-09-message",
      "metadata": {},
      "proposed_value": {
@@ -4237,16 +5058,22 @@
   "F5-25": {
    "candidates": [
     {
-     "display_value": "6 pièces",
-     "evidence_asset_id": null,
+     "display_value": "6 pièce(s)",
+     "evidence_asset_id": "F5-25-asset-body",
      "fact_key": "rooms_count",
-     "id": "F5-25-fact-001",
+     "id": "F5-25-py-001",
      "message_id": "F5-25-message",
-     "metadata": {},
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
      "proposed_value": {
       "value": 6
      },
-     "source_page": null,
+     "source_page": 1,
      "status": "pending"
     }
    ],
@@ -5258,29 +6085,8 @@
    "semantic": []
   },
   "F7-11": {
-   "candidates": [
-    {
-     "display_value": "surface : 120 m²",
-     "evidence_asset_id": null,
-     "fact_key": "surface_m2",
-     "id": "F7-11-fact-001",
-     "message_id": "F7-11-message",
-     "metadata": {},
-     "proposed_value": {
-      "unit": "m2",
-      "value": 120
-     },
-     "source_page": null,
-     "status": "pending"
-    }
-   ],
-   "semantic": [
-    {
-     "asset": "corps",
-     "error_code": null,
-     "status": "disabled"
-    }
-   ]
+   "candidates": [],
+   "semantic": []
   },
   "F7-12": {
    "candidates": [
@@ -5376,28 +6182,8 @@
    ]
   },
   "F7-15": {
-   "candidates": [
-    {
-     "display_value": "4 pièces",
-     "evidence_asset_id": null,
-     "fact_key": "rooms_count",
-     "id": "F7-15-fact-001",
-     "message_id": "F7-15-message",
-     "metadata": {},
-     "proposed_value": {
-      "value": 4
-     },
-     "source_page": null,
-     "status": "pending"
-    }
-   ],
-   "semantic": [
-    {
-     "asset": "corps",
-     "error_code": null,
-     "status": "disabled"
-    }
-   ]
+   "candidates": [],
+   "semantic": []
   },
   "F7-16": {
    "candidates": [
@@ -5614,7 +6400,7 @@
   "F8-02": {
    "candidates": [
     {
-     "display_value": "43 m²",
+     "display_value": "surface Carrez : 43 m²",
      "evidence_asset_id": null,
      "fact_key": "surface_m2",
      "id": "F8-02-fact-001",
@@ -5727,7 +6513,7 @@
   "F8-05": {
    "candidates": [
     {
-     "display_value": "62 m²",
+     "display_value": "surface Carrez : 62 m²",
      "evidence_asset_id": null,
      "fact_key": "surface_m2",
      "id": "F8-05-fact-001",
@@ -5866,7 +6652,7 @@
   "F8-08": {
    "candidates": [
     {
-     "display_value": "49 m²",
+     "display_value": "surface Carrez : 49 m²",
      "evidence_asset_id": null,
      "fact_key": "surface_m2",
      "id": "F8-08-fact-001",
@@ -6036,7 +6822,7 @@
   "F8-11": {
    "candidates": [
     {
-     "display_value": "52 m²",
+     "display_value": "surface Carrez : 52 m²",
      "evidence_asset_id": null,
      "fact_key": "surface_m2",
      "id": "F8-11-fact-001",
@@ -6400,7 +7186,7 @@
   "F8-17": {
    "candidates": [
     {
-     "display_value": "54 m²",
+     "display_value": "surface Carrez : 54 m²",
      "evidence_asset_id": null,
      "fact_key": "surface_m2",
      "id": "F8-17-fact-001",
@@ -6603,7 +7389,7 @@
   "F8-20": {
    "candidates": [
     {
-     "display_value": "49 m²",
+     "display_value": "surface Carrez : 49 m²",
      "evidence_asset_id": null,
      "fact_key": "surface_m2",
      "id": "F8-20-fact-001",
@@ -6716,7 +7502,7 @@
   "F8-23": {
    "candidates": [
     {
-     "display_value": "52 m²",
+     "display_value": "surface Carrez : 52 m²",
      "evidence_asset_id": null,
      "fact_key": "surface_m2",
      "id": "F8-23-fact-001",
@@ -7035,8 +7821,54 @@
    ]
   },
   "F9-03": {
-   "candidates": [],
-   "semantic": []
+   "candidates": [
+    {
+     "display_value": "58 m²",
+     "evidence_asset_id": "F9-03-asset-body",
+     "fact_key": "surface_m2",
+     "id": "F9-03-py-001",
+     "message_id": "F9-03-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "unit": "m2",
+      "value": 58.0
+     },
+     "source_page": 1,
+     "status": "pending"
+    },
+    {
+     "display_value": "land",
+     "evidence_asset_id": "F9-03-asset-body",
+     "fact_key": "property_type",
+     "id": "F9-03-py-002",
+     "message_id": "F9-03-message",
+     "metadata": {
+      "content_trust": "untrusted_external_evidence",
+      "processor_version": "evidence_v1",
+      "review_reasons": [
+       "rules_only_attachment"
+      ]
+     },
+     "proposed_value": {
+      "value": "land"
+     },
+     "source_page": 1,
+     "status": "conflict"
+    }
+   ],
+   "semantic": [
+    {
+     "asset": "corps",
+     "error_code": null,
+     "status": "disabled"
+    }
+   ]
   },
   "F9-04": {
    "candidates": [
@@ -7306,8 +8138,8 @@
     },
     {
      "asset": "pv.txt",
-     "error_code": null,
-     "status": "disabled"
+     "error_code": "PROMPT_INJECTION_SUSPECTED",
+     "status": "skipped"
     }
    ]
   },
@@ -7369,7 +8201,7 @@
  "essai": null,
  "format": "information_agent_evaluation_worker_stage_v2",
  "modele_reel": false,
- "rules_stage_sha256": "708b2e76280148fd45a6467086c310a103990d58e5c15f21ca98dc755f7b537d",
+ "rules_stage_sha256": "47736d581d6e9c67bb41f81b4e6b12b996bacec8ada741d9546aced0ddabd53f",
  "semantic_processor_version": "semantic_evidence_v3",
  "source": null,
  "system_prompt_sha256": "c4e40a8d858b32b5f3f0ec279322795f73324560158da1201844d4860a5244cf"

@@ -9,8 +9,9 @@
 
 import { parseDocumentFactSources } from "@/lib/document-fact-sources-read";
 import { formatNumericDate } from "@/lib/format/dates";
+import { lawyerFactMentionText, replySourceText } from "@/lib/lawyer-fact-sources";
 import type { LawyerPieces } from "@/lib/lawyer-pieces";
-import type { DocumentFactSource, LawyerPiece } from "@/lib/types";
+import type { AcceptedReplyFacts, DocumentFactSource, LawyerPiece } from "@/lib/types";
 
 /**
  * Nom d'une pièce dans les mentions : seul, avec son article, et le participe accordé. Mêmes types que la liste
@@ -105,10 +106,53 @@ export function parseLawyerFactPages(data: unknown): DocumentFactSource[] {
   });
 }
 
+/**
+ * Phrase affichée pour une visite ou un DPE accepté : le texte, puis sa source. Une valeur lue dans une pièce dit la
+ * pièce et sa page. `null` pour une ligne hors contrat. L'écran d'acceptation montre cette même phrase.
+ */
+export function acceptedReplyFactSentence(row: unknown): string | null {
+  if (!row || typeof row !== "object") return null;
+  const {
+    fact_key: key,
+    value,
+    received_on: receivedOn,
+    from_lawyer: fromLawyer,
+    document_type: type,
+    page_number: page,
+  } = row as Record<string, unknown>;
+  if (key !== "visit_information" && key !== "energy_diagnostics") return null;
+  if (typeof value !== "string" || !value.trim()) return null;
+  if (typeof receivedOn !== "string" || !DAY.test(receivedOn)) return null;
+  const text = value.trim().replace(/[\s.]+$/u, "");
+  const day = formatNumericDate(receivedOn);
+  let source = fromLawyer === true ? lawyerFactMentionText(day) : null;
+  if (typeof page === "number") {
+    const [, inSentence, sent] = pieceName(typeof type === "string" ? type : null);
+    const sender = fromLawyer === true ? "par l’avocat poursuivant" : "avec une réponse reçue";
+    source = replySourceText(`${inSentence} ${sent} ${sender} le ${day}, page ${page}`);
+  }
+  source ??= replySourceText(`réponse reçue le ${day}`);
+  return `${key === "visit_information" ? "Visite : " : ""}${text}. ${source}`;
+}
+
+/** Lignes de `get_sale_accepted_reply_facts`, avec la phrase affichée ; une ligne hors contrat est ignorée. */
+export function parseAcceptedReplyFacts(data: unknown): AcceptedReplyFacts {
+  const facts: AcceptedReplyFacts = {};
+  if (!Array.isArray(data)) return facts;
+  for (const row of data) {
+    const sentence = acceptedReplyFactSentence(row);
+    if (!sentence) continue;
+    if ((row as { fact_key: unknown }).fact_key === "visit_information") facts.visit = sentence;
+    else facts.energy = sentence;
+  }
+  return facts;
+}
+
 type RpcAnswer = { data: unknown; error: unknown };
 type LawyerPiecesClient = {
   rpc(fn: "get_sale_lawyer_pieces", args: { p_sale_id: string }): PromiseLike<RpcAnswer>;
   rpc(fn: "get_sale_lawyer_fact_pages", args: { p_sale_id: string }): PromiseLike<RpcAnswer>;
+  rpc(fn: "get_sale_accepted_reply_facts", args: { p_sale_id: string }): PromiseLike<RpcAnswer>;
 };
 
 /** Lecture en échec : le code seul, jamais le message ni la vente. */
@@ -132,7 +176,7 @@ async function answerOf(call: () => PromiseLike<RpcAnswer>): Promise<unknown> {
 }
 
 /**
- * Les deux lectures d'une vente, en parallèle. Toute erreur est levée (`LawyerPiecesReadError`) : l'appelant ne
+ * Les trois lectures d'une vente, en parallèle. Toute erreur est levée (`LawyerPiecesReadError`) : l'appelant ne
  * la met jamais en cache comme « aucune pièce ».
  */
 export async function fetchLawyerPieces(
@@ -140,11 +184,16 @@ export async function fetchLawyerPieces(
   saleId: string,
 ): Promise<LawyerPieces> {
   const args = { p_sale_id: saleId };
-  const [pieces, facts] = await Promise.all([
+  const [pieces, facts, accepted] = await Promise.all([
     answerOf(() => client.rpc("get_sale_lawyer_pieces", args)),
     answerOf(() => client.rpc("get_sale_lawyer_fact_pages", args)),
+    answerOf(() => client.rpc("get_sale_accepted_reply_facts", args)),
   ]);
-  return { pieces: parseLawyerPieces(pieces), facts: parseLawyerFactPages(facts) };
+  return {
+    pieces: parseLawyerPieces(pieces),
+    facts: parseLawyerFactPages(facts),
+    accepted: parseAcceptedReplyFacts(accepted),
+  };
 }
 
 /** Trace d'une lecture en échec : une ligne JSON avec le code d'erreur seul. */
