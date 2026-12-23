@@ -452,7 +452,10 @@ Quand `VERCEL_ENV=production`, `npm run build` (script `scripts/verify-required-
   `APP_URL`) : `VERCEL_URL` change à chaque déploiement et ne compte pas ;
 - une clé Stripe du mode réel : le build échoue si `STRIPE_SECRET_KEY` est posée sans être une clé
   `sk_live_…` ou `rk_live_…` (une clé de test ferait obtenir l'offre Analyse avec la carte de test de
-  Stripe ; une clé de forme inconnue est refusée aussi).
+  Stripe ; une clé de forme inconnue est refusée aussi) ;
+- `CRON_SECRET`, et `SUPABASE_SERVICE_ROLE_KEY` ou `SUPABASE_SECRET_KEY` : sans eux, le site se
+  construirait mais refuserait toutes les tâches planifiées, ou n'atteindrait pas la base. Seul le nom de la
+  variable absente est affiché. Un build de prévisualisation ou de la CI ne les exige pas.
 
 **Échappatoire.** Tant que les valeurs ne sont pas fournies, `ALLOW_INCOMPLETE_LAUNCH_CONFIG=true`
 (variable Vercel, environnement Production) transforme les erreurs sur les mentions légales et
@@ -461,7 +464,7 @@ passe, mais il n'est **pas conforme** : mentions légales absentes ou administra
 facteur. Retirer la variable dès que les valeurs sont renseignées, puis redéployer. Seule la
 valeur exacte `true` est prise en compte. L'origine canonique n'est jamais contournable : sans
 elle, les adresses canoniques, `robots.txt` et le sitemap de production pointeraient vers
-`localhost`. Une clé Stripe qui n'est pas du mode réel non plus : c'est une valeur fausse, pas une valeur manquante.
+`localhost`. Une clé Stripe qui n'est pas du mode réel non plus : c'est une valeur fausse, pas une valeur manquante. Un secret du serveur absent non plus.
 
 `npm run env:check:prod` n'accepte plus `VERCEL_URL` comme origine canonique.
 

@@ -34,7 +34,10 @@ from unnest(array[
   'sale-results',
   'weekly-digest',
   'fact-registry-check',
-  'billing-reconciliation'
+  'billing-reconciliation',
+  'trial-end-email',
+  'onboarding-email',
+  'replies-review-digest'
 ]) as job_name;
 
 insert into public.dvf_import_batches (

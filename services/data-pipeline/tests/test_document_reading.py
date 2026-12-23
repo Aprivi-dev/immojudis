@@ -426,6 +426,24 @@ def test_names_are_filtered_before_the_model_reads_and_quotes_are_checked_on_the
     assert reading.input_fingerprint(NAMED_MANIFEST) == reading.input_fingerprint(NAMED_MANIFEST)
 
 
+def test_a_text_emptied_by_the_name_filter_never_goes_out_raw(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = "Monsieur Jean DUPONT"
+    monkeypatch.setattr(reading, "redact_personal_text", lambda text: " " if text == raw else text)
+    documents = [
+        reading.ReadingDocument(1, raw, None, "pv_huissier", {1: raw, 2: "Bien occupé"}),
+        reading.ReadingDocument(2, "Annexe", None, "autre", {1: raw}),
+        reading.ReadingDocument(3, "Bail", None, "bail", {1: "Bail verbal"}),
+    ]
+
+    filtered = reading.filtered_for_model(documents)
+
+    assert [(doc.index, doc.label, doc.pages) for doc in filtered] == [
+        (1, "Pièce du dossier", {2: "Bien occupé"}),
+        (3, "Bail", {1: "Bail verbal"}),
+    ]
+    assert "DUPONT" not in str(reading._documents_payload(documents))
+
+
 # D6 (08/11/2026): the title and explanation written by the model are checked too.
 RENTED_PAGE = (
     "Le logement est occupé par un locataire qui déclare payer un loyer mensuel de 650 euros. "

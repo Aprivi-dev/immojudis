@@ -6489,24 +6489,39 @@ export type Database = {
       };
       dossier_ai_call_outcomes: {
         Row: {
+          cache_read_tokens: number | null;
+          cache_write_tokens: number | null;
           id: number;
+          input_tokens: number | null;
+          model: string | null;
           occurred_at: string;
           operation: string;
           outcome: string;
+          output_tokens: number | null;
           provider_status: number | null;
         };
         Insert: {
+          cache_read_tokens?: number | null;
+          cache_write_tokens?: number | null;
           id?: never;
+          input_tokens?: number | null;
+          model?: string | null;
           occurred_at?: string;
           operation: string;
           outcome: string;
+          output_tokens?: number | null;
           provider_status?: number | null;
         };
         Update: {
+          cache_read_tokens?: number | null;
+          cache_write_tokens?: number | null;
           id?: never;
+          input_tokens?: number | null;
+          model?: string | null;
           occurred_at?: string;
           operation?: string;
           outcome?: string;
+          output_tokens?: number | null;
           provider_status?: number | null;
         };
         Relationships: [];
@@ -6529,6 +6544,39 @@ export type Database = {
           day?: string;
           operation?: string;
           outcome?: string;
+        };
+        Relationships: [];
+      };
+      dossier_ai_token_usage_daily: {
+        Row: {
+          cache_read_tokens: number;
+          cache_write_tokens: number;
+          calls: number;
+          day: string;
+          input_tokens: number;
+          model: string;
+          operation: string;
+          output_tokens: number;
+        };
+        Insert: {
+          cache_read_tokens: number;
+          cache_write_tokens: number;
+          calls: number;
+          day: string;
+          input_tokens: number;
+          model: string;
+          operation: string;
+          output_tokens: number;
+        };
+        Update: {
+          cache_read_tokens?: number;
+          cache_write_tokens?: number;
+          calls?: number;
+          day?: string;
+          input_tokens?: number;
+          model?: string;
+          operation?: string;
+          output_tokens?: number;
         };
         Relationships: [];
       };
@@ -17206,6 +17254,7 @@ export type Database = {
         Args: { p_now?: string };
         Returns: number;
       };
+      purge_dossier_ai_token_usage: { Args: { p_now?: string }; Returns: number };
       preview_information_agent_reply_facts: {
         Args: { p_fact_ids: string[] };
         Returns: {
@@ -17301,6 +17350,19 @@ export type Database = {
           p_status?: number;
         };
         Returns: Json;
+      };
+      record_dossier_ai_call: {
+        Args: {
+          p_cache_read_tokens?: number;
+          p_cache_write_tokens?: number;
+          p_input_tokens?: number;
+          p_model?: string;
+          p_operation: string;
+          p_outcome: string;
+          p_output_tokens?: number;
+          p_provider_status?: number;
+        };
+        Returns: undefined;
       };
       record_dossier_ai_request_outcome: {
         Args: { p_operation: string; p_outcome: string };

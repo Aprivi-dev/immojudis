@@ -3,13 +3,14 @@
  *
  * A production deployment must not go out with the legal notice left on its
  * "À renseigner" fallback, with the admin second factor optional, with a
- * canonical origin that is only the throw-away `VERCEL_URL`, or with a Stripe
- * key that is not a live one.
+ * canonical origin that is only the throw-away `VERCEL_URL`, with a Stripe
+ * key that is not a live one, or without its server secrets.
  *
  * `ALLOW_INCOMPLETE_LAUNCH_CONFIG=true` turns the legal and MFA errors into loud
  * warnings, so a deployment is not blocked before the owner has the values. A
- * missing or unusable canonical origin (see `blockingLaunchProblems`) and a Stripe
- * key that is not a live one (see `stripeKeyModeProblems`) always block.
+ * missing or unusable canonical origin (see `blockingLaunchProblems`), a Stripe
+ * key that is not a live one (see `stripeKeyModeProblems`) and a missing server
+ * secret (see `serverSecretProblems`) always block.
  */
 
 /** Keep in sync with REQUIRED_PUBLISHER_FIELDS in src/lib/legal-documents.ts (tested). */
@@ -125,6 +126,22 @@ export function stripeKeyModeProblems(env) {
       ? "STRIPE_SECRET_KEY est une clé de test (sk_test_… ou rk_test_…) : en production, l'offre Analyse s'obtiendrait avec la carte de test de Stripe, sans payer. Poser la clé du mode réel (sk_live_…)."
       : "STRIPE_SECRET_KEY n'a pas la forme d'une clé Stripe du mode réel (sk_live_… ou rk_live_…) : son mode ne se lit pas. Poser la clé du mode réel.",
   ];
+}
+
+/** Secrets the production server cannot work without: names in the order src/lib/env.ts reads them (tested). */
+export const SERVER_SECRETS = [
+  { names: ["CRON_SECRET"], effect: "toutes les tâches planifiées seraient refusées" },
+  {
+    names: ["SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY"],
+    effect: "le serveur ne pourrait ni lire ni écrire la base",
+  },
+];
+
+/** One problem per missing secret. Names only: a value is never printed, not even a placeholder. */
+export function serverSecretProblems(env) {
+  return SERVER_SECRETS.filter(({ names }) =>
+    isMissingValue(env[names.find((name) => isFilled(env[name]))]),
+  ).map(({ names, effect }) => `${names.join(" ou ")} manque : ${effect}.`);
 }
 
 /** Billed price of the Analyse subscription. Keep in sync with src/lib/analysis-offer.ts (tested). */
@@ -265,7 +282,8 @@ export function evaluateProductionLaunchConfig(env) {
   const advisories = [...saleRemindersModeAdvisories(env), ...saleUnlockAdvisories(env)];
   const originProblems = blockingLaunchProblems(env);
   const stripeProblems = stripeKeyModeProblems(env);
-  const blocking = [...originProblems, ...stripeProblems];
+  const secretProblems = serverSecretProblems(env);
+  const blocking = [...originProblems, ...stripeProblems, ...secretProblems];
   const problems = [...productionLaunchProblems(env), ...blocking];
   if (!problems.length) return { exitCode: 0, errors: [], warnings: advisories };
 
@@ -298,6 +316,11 @@ export function evaluateProductionLaunchConfig(env) {
       ...(stripeProblems.length
         ? [
             `[env] Une clé Stripe qui n'est pas du mode réel ne peut pas être contournée par ${ESCAPE_HATCH} : poser la clé du mode réel dans Vercel (cible Production).`,
+          ]
+        : []),
+      ...(secretProblems.length
+        ? [
+            `[env] Un secret du serveur absent ne peut pas être contourné par ${ESCAPE_HATCH} : le poser dans Vercel (cible Production).`,
           ]
         : []),
       ...(blocking.length

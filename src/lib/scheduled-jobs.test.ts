@@ -35,13 +35,8 @@ const CRON_STALE_EXEMPTIONS: Partial<Record<CronJobName, string>> = {
   "cnb-lawyer-directory": "lancée à la main, jamais planifiée",
   "information-agent-autopilot":
     "ne travaille que dans sa plage d'envoi : surveillée par l'alerte information_agent.autopilot.silent",
-  "onboarding-email":
-    "pas encore surveillée : envoi fermé par défaut (ONBOARDING_EMAIL_MODE), à surveiller avant son ouverture",
   "precompute-valuations":
     "file de valorisation surveillée par valuation.queue.degraded (estimation due depuis plus de 15 min)",
-  "replies-review-digest": "résumé interne pour l'exploitation, sans effet pour le visiteur",
-  "trial-end-email":
-    "plus d'essai gratuit depuis 20261120100000_free_account_single_sale_unlock : rien à envoyer",
 };
 
 /**

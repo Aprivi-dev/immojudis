@@ -169,7 +169,7 @@ class TrialReport:
 
 def _safe(value: object) -> str:
     text = str(value) if value is not None else ""
-    return redact_personal_text(text) or text
+    return redact_personal_text(text) or ""
 
 
 def fact_texts(payload: object) -> dict[str, list[str]]:

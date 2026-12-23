@@ -9,6 +9,8 @@ const completeLaunch = {
   ...Object.fromEntries(LEGAL_ENV_NAMES.map((name) => [name, "renseigné"])),
   ADMIN_MFA_REQUIRED: "true",
   SITE_URL: "https://immojudis.com",
+  CRON_SECRET: "cron-value",
+  SUPABASE_SERVICE_ROLE_KEY: "service-value",
   VERCEL_ENV: "production",
 };
 

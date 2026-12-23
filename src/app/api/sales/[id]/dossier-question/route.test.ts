@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   documents: vi.fn(),
   answer: vi.fn(),
   refund: vi.fn(),
-  insert: vi.fn(),
   rpc: vi.fn(),
 }));
 
@@ -43,7 +42,7 @@ vi.mock("@/lib/dossier-ai.server", async (importOriginal) => {
 // Issue de l'appel au modèle (`dossier_ai_call_outcomes`) et décompte des demandes
 // (`record_dossier_ai_request_outcome`) : aucune écriture réelle.
 vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: { from: () => ({ insert: mocks.insert }), rpc: mocks.rpc },
+  supabaseAdmin: { rpc: mocks.rpc },
 }));
 vi.mock("@/lib/dossier-question.server", () => ({
   getDossierDocuments: mocks.documents,
@@ -263,7 +262,6 @@ describe("/api/sales/[id]/dossier-question", () => {
               ),
           ),
         );
-        mocks.insert.mockResolvedValue({ error: null });
         const question = "Mme Claire Martin occupe-t-elle encore le bien ?";
         mocks.answer.mockImplementation(() =>
           askDossierAi({
@@ -287,12 +285,12 @@ describe("/api/sales/[id]/dossier-question", () => {
         });
         expect(line).not.toContain("Martin");
         // L'issue gardée pour l'alerte d'exploitation : la catégorie et le statut, rien de la question.
-        expect(mocks.insert).toHaveBeenCalledWith({
-          operation: "dossier_question",
-          outcome: "provider_error",
-          provider_status: 400,
+        expect(mocks.rpc).toHaveBeenCalledWith("record_dossier_ai_call", {
+          p_operation: "dossier_question",
+          p_outcome: "provider_error",
+          p_provider_status: 400,
         });
-        expect(JSON.stringify(mocks.insert.mock.calls)).not.toContain("Martin");
+        expect(JSON.stringify(mocks.rpc.mock.calls)).not.toContain("Martin");
         // Un refus du contenu envoyé, qu'une question peut provoquer, reste compté.
         expect(mocks.refund).not.toHaveBeenCalled();
       });

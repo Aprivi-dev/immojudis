@@ -25,7 +25,16 @@ const mocks = vi.hoisted(() => {
     };
     return query;
   });
-  return { ask: vi.fn(), from, upsert, rows };
+  return { ask: vi.fn(), from, upsert, rows, redact: vi.fn() };
+});
+
+// Le vrai filtre, sauf quand un test impose ce qu'il rend.
+vi.mock("@/lib/personal-data-filter", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/personal-data-filter")>();
+  return {
+    ...actual,
+    redactPersonalText: (text: string) => mocks.redact(text) ?? actual.redactPersonalText(text),
+  };
 });
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -77,6 +86,7 @@ const omission = (point: number, title: string, explanation: string) => ({
 describe("computeListingGaps", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.redact.mockReset();
     mocks.rows.clear();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
@@ -97,6 +107,19 @@ describe("computeListingGaps", () => {
       "Le bien est loué à un locataire selon un bail du 1er juin 2021.",
     ]);
     expect(mocks.upsert.mock.calls[0][0].result).toEqual({ gaps });
+  });
+
+  it("drops a gap of which the name filter leaves nothing, and never shows its raw text", async () => {
+    mocks.redact.mockImplementation((text: string) => (text.startsWith("Bail") ? " " : text));
+    mocks.ask.mockResolvedValue({
+      gaps: [
+        omission(1, "Bail non annoncé", "Le bien est loué."),
+        omission(2, "Travaux votés", "Un ravalement est voté."),
+      ],
+    });
+    const gaps = await readyGaps(computeListingGaps(listing, points));
+    expect(gaps.map((gap) => gap.title)).toEqual(["Travaux votés"]);
+    expect(JSON.stringify([...mocks.rows.values()])).not.toContain("Bail non annoncé");
   });
 
   it("drops a gap whose text addresses a model", async () => {

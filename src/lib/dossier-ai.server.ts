@@ -49,6 +49,9 @@ function anthropicClient(): Anthropic {
       apiKey,
       timeout: REQUEST_TIMEOUT_MS,
       maxRetries: 0,
+      // Fixé ici : sinon le SDK lit `ANTHROPIC_LOG`, et « debug » journalise le corps des requêtes, donc
+      // le texte des pièces.
+      logLevel: "warn",
       ...(workspaceId ? { defaultHeaders: { "anthropic-workspace-id": workspaceId } } : {}),
     });
     clientKey = apiKey;
@@ -252,36 +255,45 @@ export async function chargedDossierAiCall<T>(
 
 /**
  * Les deux lectures par IA de la fiche, sous le nom qu'elles portent dans `dossier_ai_call_outcomes`
- * (contrainte de la migration 20261213100200 : les deux listes vont ensemble).
+ * et `dossier_ai_token_usage_daily` (contraintes des migrations 20261213100200 et 20270103150000 : les
+ * listes vont ensemble).
  */
 export type DossierAiOperation = "listing_gaps" | "dossier_question";
 
 /**
- * Garde l'issue d'un appel au modèle dans `dossier_ai_call_outcomes`, que lit l'alerte d'exploitation
- * `dossier_ai.calls.failing` (`evaluate_dossier_ai_health`, migration 20261213100200). Rien de la
- * personne ni du dossier : l'opération, l'issue (`succeeded` ou la catégorie de panne, liste qui va avec
- * la contrainte de la table) et le statut HTTP du fournisseur.
+ * Garde l'issue d'un appel au modèle par `record_dossier_ai_call` (migration 20270103150000) : une ligne dans
+ * `dossier_ai_call_outcomes`, que lit l'alerte d'exploitation `dossier_ai.calls.failing`
+ * (`evaluate_dossier_ai_health`), et les jetons ajoutés au cumul du jour. Rien de la personne ni du dossier :
+ * l'opération, l'issue (`succeeded` ou la catégorie de panne, liste qui va avec la contrainte de la table),
+ * le statut HTTP du fournisseur et, s'il a répondu (`message`), le modèle et les jetons facturés.
  *
  * L'écriture ne retarde ni ne fait échouer la réponse au compte : dans une requête, elle part une fois
  * la réponse envoyée (`after()`) ; ailleurs (scripts, tests), elle part aussitôt, sans être attendue.
  * Une écriture refusée, ou qui lève, va au journal (code de la base seulement) et s'arrête là :
- * l'alerte perd un appel, le compte garde sa réponse.
+ * l'alerte et la mesure perdent un appel, le compte garde sa réponse.
  */
 function recordDossierAiCall(
   operation: DossierAiOperation,
   outcome: "succeeded" | DossierAiFailure,
-  providerStatus?: number,
+  { providerStatus, message }: { providerStatus?: number; message?: Anthropic.Message },
 ): void {
+  const model = message?.model;
+  const usage = message?.usage;
   const write = async () => {
-    let failure: { reason: "insert_error" | "exception"; code: string | null };
+    let failure: { reason: "rpc_error" | "exception"; code: string | null };
     try {
-      const { error } = await supabaseAdmin.from("dossier_ai_call_outcomes").insert({
-        operation,
-        outcome,
-        provider_status: providerStatus ?? null,
+      const { error } = await supabaseAdmin.rpc("record_dossier_ai_call", {
+        p_operation: operation,
+        p_outcome: outcome,
+        p_provider_status: providerStatus,
+        p_model: model,
+        p_input_tokens: usage?.input_tokens,
+        p_output_tokens: usage?.output_tokens,
+        p_cache_read_tokens: usage?.cache_read_input_tokens ?? undefined,
+        p_cache_write_tokens: usage?.cache_creation_input_tokens ?? undefined,
       });
       if (!error) return;
-      failure = { reason: "insert_error", code: error.code || null };
+      failure = { reason: "rpc_error", code: error.code || null };
     } catch {
       failure = { reason: "exception", code: null };
     }
@@ -304,8 +316,8 @@ function recordDossierAiCall(
  * en cache chez le fournisseur, une deuxième question sur le même dossier coûte une fraction de la
  * première. `question` vient après.
  *
- * L'issue de l'appel (réponse lue, ou panne rangée) est gardée sous `operation` pour l'alerte
- * d'exploitation (`recordDossierAiCall`) ; une erreur de notre code ne l'est pas.
+ * L'issue de l'appel (réponse lue, ou panne rangée) et ses jetons sont gardés sous `operation`
+ * (`recordDossierAiCall`) ; une erreur de notre code ne l'est pas.
  */
 export async function askDossierAi<Schema extends z.ZodType>({
   operation,
@@ -324,36 +336,10 @@ export async function askDossierAi<Schema extends z.ZodType>({
 }): Promise<z.infer<Schema>> {
   // Hors du `try` : un schéma que le SDK ne sait pas traduire est un bogue (500), pas une panne.
   const format = zodOutputFormat(schema);
+  // Gardée hors du `try` : une réponse coupée ou illisible est facturée, ses jetons se comptent aussi.
+  let message: Anthropic.Message | undefined;
   try {
-    const answer = await readDossierAiAnswer(format, { instructions, stable, question, maxTokens });
-    recordDossierAiCall(operation, "succeeded");
-    return answer;
-  } catch (error) {
-    if (error instanceof DossierAiUnavailableError) {
-      recordDossierAiCall(operation, error.reason, error.providerStatus);
-    }
-    throw error;
-  }
-}
-
-/**
- * L'appel au fournisseur et la lecture de sa réponse ; une panne est levée rangée
- * (`DossierAiUnavailableError`). La réponse est lue ici, pas par `messages.parse` (qui envoie la même
- * requête, puis l'analyse avant de rendre la raison d'arrêt) : une réponse coupée ou refusée est rangée
- * sous sa vraie cause.
- */
-async function readDossierAiAnswer<Schema extends z.ZodType>(
-  format: ReturnType<typeof zodOutputFormat<Schema>>,
-  {
-    instructions,
-    stable,
-    question,
-    maxTokens,
-  }: { instructions: string; stable: string; question: string; maxTokens: number },
-): Promise<z.infer<Schema>> {
-  let response;
-  try {
-    response = await anthropicClient().messages.create({
+    message = await requestDossierAiMessage({
       model: dossierAiModel(),
       max_tokens: maxTokens,
       system: [
@@ -363,9 +349,40 @@ async function readDossierAiAnswer<Schema extends z.ZodType>(
       messages: [{ role: "user", content: question }],
       output_config: { format },
     });
+    const answer = readDossierAiAnswer(format, message);
+    recordDossierAiCall(operation, "succeeded", { message });
+    return answer;
+  } catch (error) {
+    if (error instanceof DossierAiUnavailableError) {
+      recordDossierAiCall(operation, error.reason, {
+        providerStatus: error.providerStatus,
+        message,
+      });
+    }
+    throw error;
+  }
+}
+
+/** L'appel au fournisseur ; une panne est levée rangée (`DossierAiUnavailableError`). */
+async function requestDossierAiMessage(
+  request: Anthropic.MessageCreateParamsNonStreaming,
+): Promise<Anthropic.Message> {
+  try {
+    return await anthropicClient().messages.create(request);
   } catch (error) {
     throw dossierAiFailure(error) ?? error;
   }
+}
+
+/**
+ * La lecture de la réponse ; une réponse illisible est levée rangée. Elle est lue ici, pas par
+ * `messages.parse` (qui envoie la même requête, puis l'analyse avant de rendre la raison d'arrêt) : une
+ * réponse coupée ou refusée est rangée sous sa vraie cause.
+ */
+function readDossierAiAnswer<Schema extends z.ZodType>(
+  format: ReturnType<typeof zodOutputFormat<Schema>>,
+  response: Anthropic.Message,
+): z.infer<Schema> {
   if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") {
     throw new DossierAiUnavailableError("unreadable", {}, response.stop_reason);
   }

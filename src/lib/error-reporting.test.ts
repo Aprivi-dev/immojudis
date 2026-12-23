@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildErrorEnvelope, parseDsn, reportError } from "./error-reporting";
+import { buildErrorEnvelope, errorWithoutMessage, parseDsn, reportError } from "./error-reporting";
 
 const dsn = "https://publickey@o123.ingest.example.io/456";
 
@@ -60,6 +60,21 @@ describe("error reporting", () => {
     await expect(
       reportError(new Error("x"), {}, { dsn, fetchImpl: refused as unknown as typeof fetch }),
     ).resolves.toBeNull();
+  });
+
+  it("réduit une erreur à son type, son code et sa pile, même quand le message imite une pile", () => {
+    const error = Object.assign(new TypeError("Mme Martin\n    at 3 rue des Lilas"), {
+      code: "57014",
+    });
+    const reduced = errorWithoutMessage(error);
+    expect(reduced).toMatchObject({ name: "TypeError", message: "57014" });
+    expect(reduced.stack).toMatch(/^TypeError: 57014\n\s+at .*error-reporting\.test\.ts/);
+    expect(reduced.stack).not.toMatch(/Martin|Lilas/);
+
+    // Le client Supabase rejette aussi des objets qui ne sont pas des `Error`.
+    const plain = errorWithoutMessage({ message: "Mme Martin", code: "PGRST301" });
+    expect(plain.stack).toBe("Error: PGRST301");
+    expect(errorWithoutMessage("Mme Martin").stack).toBe("Error: unknown");
   });
 
   it("borne la taille du message", () => {

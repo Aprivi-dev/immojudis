@@ -1,11 +1,13 @@
 import "server-only";
 import { NextResponse } from "next/server";
+import { runAfterResponse } from "@/lib/after-response.server";
 import {
   type ApiRequestContext,
   apiError,
   createApiRequestContext,
   withApiHeaders,
 } from "@/lib/api-observability";
+import { errorWithoutMessage, reportError } from "@/lib/error-reporting";
 
 /** En-têtes d'une réponse propre au compte qui l'a demandée : jamais gardée par un cache partagé. */
 const PRIVATE_NO_STORE_HEADERS = {
@@ -45,7 +47,8 @@ type NextRouteContext<Params> = { params: Promise<Params> };
 /**
  * Enveloppe commune des routes `/api` : le contexte de requête est créé à l'entrée, le succès et
  * l'erreur sont journalisés une fois avec la durée réelle et portent `x-request-id`, et une réponse
- * sans `cache-control` posé par la route est privée (`private, no-store`, `vary: authorization`).
+ * sans `cache-control` posé par la route est privée (`private, no-store`, `vary: authorization`). Une
+ * erreur rendue en 5xx est aussi signalée au suivi d'erreurs, sans son message, une fois la réponse envoyée.
  *
  * Le handler rend une `Response` (en-têtes propres, fichier, redirection) ou un corps JSON.
  */
@@ -82,6 +85,17 @@ export function apiRoute<Params = Record<string, never>>(
         ...options.headers,
       })) {
         response.headers.set(name, value);
+      }
+      if (response.status >= 500) {
+        // Rattrapée ici, l'erreur n'atteint pas `onRequestError` (`src/instrumentation.ts`).
+        runAfterResponse(async () => {
+          await reportError(errorWithoutMessage(error), {
+            source: "route",
+            route: options.scope,
+            requestId: api.requestId,
+            extra: { method: request.method, status: response.status },
+          });
+        });
       }
       return response;
     }

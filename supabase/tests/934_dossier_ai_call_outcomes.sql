@@ -15,8 +15,11 @@ select is(
     from information_schema.columns column_row
     where column_row.table_schema = 'public' and column_row.table_name = 'dossier_ai_call_outcomes'
   ),
-  array['id', 'occurred_at', 'operation', 'outcome', 'provider_status'],
-  'the table keeps the operation, the outcome, the provider status and the date: no account, address, sale or text'
+  array[
+    'id', 'occurred_at', 'operation', 'outcome', 'provider_status',
+    'model', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens'
+  ],
+  'the table keeps the operation, the outcome, the provider status, the model, the tokens and the date: no account, address, sale or text'
 );
 
 select ok(

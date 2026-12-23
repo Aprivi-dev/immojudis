@@ -19,6 +19,7 @@ import { recordFeatureUsageEvent } from "@/lib/usage";
 import type { SelectedRow } from "@/lib/supabase-select";
 import { dpeDiagnosticRowToStructured as dpeDiagnosticRowToExplorer } from "@/lib/dpe-diagnostic-row";
 import { emptyDpeCounts } from "@/lib/dpe-counts";
+import { escapeLikePattern } from "@/lib/information-agent-professional-rights";
 import { ForbiddenError } from "@/lib/api-errors";
 
 type AppSaleRow = Database["public"]["Views"]["v_auction_sales_app"]["Row"];
@@ -225,7 +226,7 @@ async function queryDpeSales({
     .limit(Math.min(input.limit * 3, 1000));
 
   if (input.department) query = query.eq("department", input.department);
-  if (input.city) query = query.ilike("city", `%${input.city}%`);
+  if (input.city) query = query.ilike("city", `%${escapeLikePattern(input.city)}%`);
   if (input.propertyType) query = query.eq("property_type", input.propertyType);
 
   const { data, error } = await query;

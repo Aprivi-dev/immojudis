@@ -7,6 +7,8 @@
  * Cookies, headers, query strings and request bodies are never sent.
  */
 
+import { errorCode } from "@/lib/log-error-code";
+
 export type ErrorReportContext = {
   /** Where the error was caught, e.g. "render", "route", "action", "error-boundary". */
   source?: string;
@@ -16,6 +18,24 @@ export type ErrorReportContext = {
   digest?: string | null;
   extra?: Record<string, string | number | boolean | null | undefined>;
 };
+
+/**
+ * L'erreur réduite à son type, son code et les lignes de sa pile, sans son message : celui de la base ou d'un
+ * fournisseur peut reprendre une adresse, un nom ou le corps de la requête. Pour une erreur rattrapée par
+ * une route, dont le message reste au journal du serveur.
+ */
+export function errorWithoutMessage(error: unknown): Error {
+  const reduced = new Error(errorCode(error));
+  reduced.name = error instanceof Error ? error.name : "Error";
+  const { message = "", stack = "" } = error instanceof Error ? error : {};
+  // La pile commence par le message, qui peut tenir sur plusieurs lignes : lue après lui.
+  const start = stack.indexOf(message);
+  const frames = (start < 0 ? "" : stack.slice(start + message.length))
+    .split("\n")
+    .filter((line) => /^\s+at /.test(line));
+  reduced.stack = [`${reduced.name}: ${reduced.message}`, ...frames].join("\n");
+  return reduced;
+}
 
 type ParsedDsn = { publicKey: string; endpoint: string };
 

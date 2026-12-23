@@ -167,12 +167,15 @@ export async function computeListingGaps(
     maxTokens: 5_000,
   });
   // Le titre et l'explication sont écrits par le modèle : même filtre des noms que les textes envoyés.
-  // La phrase d'annonce citée est un extrait du texte déjà filtré.
-  const gaps = groundListingGaps(raw, points, listingText).map((gap) => ({
-    ...gap,
-    title: redactPersonalText(gap.title) || gap.title,
-    explanation: redactPersonalText(gap.explanation) || gap.explanation,
-  }));
+  // La phrase d'annonce citée est un extrait du texte déjà filtré. Un écart dont le filtre ne laisse rien
+  // est écarté : le texte d'avant le filtre ne sort jamais.
+  const gaps = groundListingGaps(raw, points, listingText)
+    .map((gap) => ({
+      ...gap,
+      title: redactPersonalText(gap.title).trim(),
+      explanation: redactPersonalText(gap.explanation).trim(),
+    }))
+    .filter((gap) => gap.title && gap.explanation);
   const withheld = raw.gaps.length > 0 && gaps.length === 0;
   // Une écriture qui échoue ne retire pas la réponse au compte : elle sera recalculée.
   const { error } = await supabaseAdmin.from("llm_analysis_cache").upsert(

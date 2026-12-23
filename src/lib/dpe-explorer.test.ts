@@ -1,8 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
+
+vi.mock("@/lib/entitlements.server", () => ({
+  resolvePlanEntitlements: async () => ({ plan: "analyse" }),
+}));
+vi.mock("@/lib/plans", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/plans")>()),
+  featureIncluded: () => true,
+}));
+vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
+
 import {
   buildDpeExplorerSummary,
   buildDpeMapPoints,
   dpeExplorerQuerySchema,
+  getDpeExplorer,
   type DpeExplorerItem,
 } from "./dpe-explorer";
 
@@ -48,6 +60,19 @@ describe("dpe explorer", () => {
       includeMap: false,
       limit: 20,
     });
+  });
+
+  it("searches the city as written: a wildcard typed by the visitor matches nothing else", async () => {
+    const ilike = vi.fn();
+    const query = {
+      ilike: (...args: unknown[]) => (ilike(...args), query),
+      then: (resolve: (value: unknown) => void) => resolve({ data: [], error: null }),
+    };
+    const chain = { select: () => chain, order: () => chain, limit: () => query };
+    const auth = { supabase: { from: () => chain } } as unknown as SupabaseAuthContext;
+    const input = dpeExplorerQuerySchema.parse({ city: "50%_\\*" });
+    await getDpeExplorer({ auth, input });
+    expect(ilike).toHaveBeenCalledWith("city", "%50\\%\\_\\\\_%");
   });
 
   it("builds summaries and map points from DPE items", () => {

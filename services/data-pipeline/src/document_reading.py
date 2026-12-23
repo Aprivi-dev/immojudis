@@ -392,6 +392,14 @@ class ReadingResult:
     injected_pages: int = 0
 
 
+DEFAULT_DOCUMENT_LABEL = "Pièce du dossier"
+
+
+def _filtered_label(label: str) -> str:
+    """Document label without the names of private persons; the neutral label when nothing is left."""
+    return (redact_personal_text(label) or "").strip() or DEFAULT_DOCUMENT_LABEL
+
+
 def documents_from_manifest(manifest: object) -> list[ReadingDocument]:
     """Readable documents of a persisted ``pdf_text`` manifest, numbered D1…Dn."""
     if not isinstance(manifest, list):
@@ -416,7 +424,7 @@ def documents_from_manifest(manifest: object) -> list[ReadingDocument]:
         documents.append(
             ReadingDocument(
                 index=len(documents) + 1,
-                label=clean_text(item.get("label")) or "Pièce du dossier",
+                label=clean_text(item.get("label")) or DEFAULT_DOCUMENT_LABEL,
                 url=clean_text(item.get("url")),
                 document_type=str(item.get("document_type") or item.get("type") or "autre"),
                 pages=pages,
@@ -430,18 +438,25 @@ def filtered_for_model(documents: Sequence[ReadingDocument]) -> list[ReadingDocu
 
     The persisted ``pdf_text`` pages are raw: nothing filters them at storage. The model reads the
     filtered text and its quotes are checked against that same text (so the stored quote is
-    filtered too). The fingerprint stays computed on the raw pages: no dossier is read again.
+    filtered too). The fingerprint stays computed on the raw pages: no dossier is read again. A page
+    of which the filter leaves nothing is left out, and so is a document left without a page (numbers
+    unchanged): the raw text never goes out in its place.
     """
-    return [
-        ReadingDocument(
-            index=doc.index,
-            label=redact_personal_text(doc.label) or doc.label,
-            url=doc.url,
-            document_type=doc.document_type,
-            pages={number: redact_personal_text(text) or text for number, text in doc.pages.items()},
-        )
-        for doc in documents
-    ]
+    filtered: list[ReadingDocument] = []
+    for doc in documents:
+        texts = {number: (redact_personal_text(text) or "").strip() for number, text in doc.pages.items()}
+        pages = {number: text for number, text in texts.items() if text}
+        if pages:
+            filtered.append(
+                ReadingDocument(
+                    index=doc.index,
+                    label=_filtered_label(doc.label),
+                    url=doc.url,
+                    document_type=doc.document_type,
+                    pages=pages,
+                )
+            )
+    return filtered
 
 
 def injected_pages(documents: Sequence[ReadingDocument]) -> dict[int, frozenset[int]]:
@@ -1235,7 +1250,7 @@ def _documents_payload(documents: Sequence[ReadingDocument]) -> list[dict[str, o
     return [
         {
             "index": doc.index,
-            "label": redact_personal_text(doc.label) or doc.label,
+            "label": _filtered_label(doc.label),
             "url": doc.url,
             "document_type": doc.document_type,
         }
