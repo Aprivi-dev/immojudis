@@ -67,7 +67,10 @@ export async function recordManualMissionReply({
     });
   }
 
-  const extractedFacts = extractInformationAgentFacts(replyTextForExtraction(replyText));
+  const extractedFacts = extractInformationAgentFacts(
+    replyTextForExtraction(replyText),
+    replyReceivedAt,
+  );
   await persistFactCandidates({
     sharedCase,
     messageId: message.id,

@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass
 
 from src.document_reading import SoldLot, names_another_lot
+from src.information_agent_act_wording import is_visit_template_clause
 from src.occupancy_statements import fold
 
 # Codes des motifs de relecture et leurs libellés. Même liste, mêmes libellés, dans
@@ -38,6 +39,9 @@ REVIEW_REASON_LABELS: dict[str, str] = {
     "lot_unverified": "la phrase nomme un lot que l’on ne peut pas rapprocher de la vente",
     "rules_only_attachment": "pièce lue par les règles seules, sans confirmation par l’IA",
     "occupancy_wording_needs_review": "occupation lue sur une formulation à relire (accord, « habité », « bail en cours »)",
+    "land_plot_unverified": "contenance qui peut être celle d’une seule parcelle, d’une copropriété ou d’un autre terrain",
+    "orientation_hearing_nearby": "audience ou jugement d’orientation cité près de la date",
+    "probable_signature_image": "probablement une image de signature",
 }
 # Occupation lue par l'IA sur une formulation que le validateur ne lisait pas avant le 01/12/2026 (pluriel, féminin,
 # « libres de toute personne », « habité », « bail … en cours ») : jamais un fait net (``information_agent_occupancy_reading``).
@@ -218,7 +222,7 @@ _CORRECTION_RE = re.compile(
     r"ancien(?:ne|s|nes)?)\b",
     re.IGNORECASE,
 )
-_POSTPONEMENT_RE = re.compile(
+POSTPONEMENT_RE = re.compile(
     r"\b(?:renvoy[ée]e?s?|renvoi|report[ée]e?s?|report|ajourn[ée]e?s?|d[ée]cal[ée]e?s?|"
     r"remise?s?\s+(?:[àa]|au)\s+(?:une\s+)?(?:date|audience|plus\s+tard|\d))\b",
     re.IGNORECASE,
@@ -250,14 +254,14 @@ _FACT_UNIT_KIND = {"surface_m2": "area", "land_surface_m2": "area", "starting_pr
 _SALE_EVENT_CUE_RE = re.compile(r"\b(?:vente|audience|adjudication|adjug[ée]e?)\b", re.IGNORECASE)
 _VISIT_WORD_RE = re.compile(r"\bvisit(?:e|es|er|eurs?)\b", re.IGNORECASE)
 _GES_RE = re.compile(r"\bGES\b|gaz\s+[àa]\s+effet\s+de\s+serre|[ée]missions?\s+de\s+(?:co2|gaz)", re.IGNORECASE)
-_LOT_MENTION_RE = re.compile(r"\blots?\s*(?:n(?:°|o|os|um[ée]ros?)?\.?\s*)?(\d{1,3}(?:\s*(?:,|et|&|à|a|-)\s*\d{1,3})*)\b", re.IGNORECASE)
+LOT_MENTION_RE = re.compile(r"\blots?\s*(?:n(?:°|o|os|um[ée]ros?)?\.?\s*)?(\d{1,3}(?:\s*(?:,|et|&|à|a|-)\s*\d{1,3})*)\b", re.IGNORECASE)
 _CO_OWNERSHIP_LOT_CONTEXT = re.compile(r"copropriete|etat descriptif|tantiemes")
 
 
 def _lot_mentions(text: str, start: int, end: int) -> list[tuple[int, set[int]]]:
     """Lots de la vente nommés entre ``start`` et ``end`` (position, numéros), hors lots de copropriété."""
     mentions: list[tuple[int, set[int]]] = []
-    for match in _LOT_MENTION_RE.finditer(text, start, end):
+    for match in LOT_MENTION_RE.finditer(text, start, end):
         around = fold(text[max(0, match.start() - 30) : match.end() + 30])
         if _CO_OWNERSHIP_LOT_CONTEXT.search(around):
             continue
@@ -348,10 +352,14 @@ def review_statement(
     if fact_key == "sale_date" and (
         _SALE_EVENT_CUE_RE.search(sentence) is None
         or _VISIT_WORD_RE.search(sentence) is not None
-        or _POSTPONEMENT_RE.search(sentence) is not None
+        or POSTPONEMENT_RE.search(sentence) is not None
     ):
         return StatementReview(True)
     if fact_key == "energy_diagnostics" and _GES_RE.search(sentence):
+        return StatementReview(True)
+    if fact_key == "visit_information" and is_visit_template_clause(
+        text[min(s_start, anchor[0]) : max(s_end, anchor[1])]
+    ):
         return StatementReview(True)
 
     reasons: list[str] = []
@@ -379,7 +387,7 @@ def review_statement(
     )
     if corrected:
         add("corrected_or_stale_value")
-    if fact_key != "sale_date" and _POSTPONEMENT_RE.search(sentence):
+    if fact_key != "sale_date" and POSTPONEMENT_RE.search(sentence):
         add("postponement")
     if sentence.rstrip().endswith("?"):
         add("question")

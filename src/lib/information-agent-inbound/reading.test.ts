@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   CONTRADICTION_FLAGS,
   conflictsWithSale,
-  extractInformationAgentFacts,
+  extractInformationAgentFacts as extractFacts,
 } from "./fact-extraction";
 import {
   classifyInformationAgentReplyIntent,
@@ -13,9 +13,13 @@ import {
   detectInformationAgentWithdrawalRequest,
   detectPossibleInformationAgentContactOptOut,
 } from "./reply-intent";
+import { orientationVerdict } from "./orientation-hearing";
 import { isAutomaticReply, replyMentionsLot } from "./reply-signals";
 import { cleanInboundBody, replyTextForExtraction, stripInvisibleCharacters } from "./text";
 import { unicodeWordBoundaries } from "./unicode-boundaries";
+
+/** Texte lu sans date de réception. */
+const extractInformationAgentFacts = (text: string) => extractFacts(text, null);
 
 describe("frontières de mot accentuées", () => {
   it("reconnaît un mot qui finit par une lettre accentuée", () => {
@@ -466,6 +470,62 @@ describe("tournures courantes d'une réponse", () => {
       sale_date: "2027-01-14",
     });
     expect(values("Audience d'adjudication : 1er mars 2027")).toEqual({ sale_date: "2027-03-01" });
+    // L'audience d'orientation n'est pas la vente ; la date fixée par son jugement l'est.
+    expect(values("Date d'audience d'orientation : 14 janvier 2027")).toEqual({});
+    expect(
+      values(
+        "Date d'audience d'orientation : 14 janvier 2027. Audience d'adjudication : 1er mars 2027",
+      ),
+    ).toEqual({ sale_date: "2027-03-01" });
+    expect(
+      values("Jugement d'orientation du 3 mars 2026. Date de vente : 14 janvier 2027"),
+    ).toEqual({ sale_date: "2027-01-14" });
+    // Clause type sur les visites, « l'immeuble » : ni visite, ni type de bien.
+    expect(
+      values(
+        "Le juge déterminera les modalités de visite de l'immeuble à la demande du créancier poursuivant. Situation de l'immeuble.",
+      ),
+    ).toEqual({});
+  });
+});
+
+describe("audience d'orientation", () => {
+  const { cas } = JSON.parse(
+    readFileSync(
+      join(process.cwd(), "services/data-pipeline/tests/fixtures/orientation_hearing_dates.json"),
+      "utf8",
+    ),
+  ) as { cas: Array<{ texte: string; date: string; verdict: string | null }> };
+  const saleDate = (text: string, receivedAt: string | null = null) => {
+    const fact = extractFacts(text, receivedAt).find(({ factKey }) => factKey === "sale_date");
+    return fact ? [fact.proposedValue.value, fact.reviewReasons ?? []] : null;
+  };
+
+  it.each(cas)("même verdict que le worker Python : $texte", ({ texte, date, verdict }) => {
+    const start = texte.indexOf(date);
+    expect(orientationVerdict(texte, start, start + date.length)).toBe(verdict);
+  });
+
+  it.each([
+    "Jugement d'orientation rendu en mars. Date d'audience : 14 janvier 2027",
+    "Date de vente (jugement d'orientation) : 14/01/2027",
+    "Date de vente après orientation : 14.01.2027",
+    "Date de la vente suite à l'audience d'orientation : 14/01/2027.",
+    "Date de vente après l'audience d'orientation, le 14/01/2027.",
+    "Date de vente suite au jugement d'orientation, le 14/01/2027.",
+    "Date de vente suivant jugement d'orientation : le 14/01/2027.",
+    "Date d'adjudication, suite au jugement d'orientation, le 14 janvier 2027.",
+  ])("vraie date gardée avec son motif : %s", (text) => {
+    expect(saleDate(text)).toEqual([
+      "2027-01-14",
+      expect.arrayContaining(["orientation_hearing_nearby"]),
+    ]);
+  });
+
+  it("une date passée ne masque pas la vraie", () => {
+    const text = "Date de la vente : 08/09/2025. Date de la vente : 14/01/2027.";
+    expect(saleDate(text)).toBeNull();
+    expect(saleDate(text, "2026-12-20T10:00:00Z")).toEqual(["2027-01-14", []]);
   });
 });
 

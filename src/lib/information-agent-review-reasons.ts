@@ -20,6 +20,10 @@ export const REVIEW_REASON_LABELS = {
   rules_only_attachment: "pièce lue par les règles seules, sans confirmation par l’IA",
   occupancy_wording_needs_review:
     "occupation lue sur une formulation à relire (accord, « habité », « bail en cours »)",
+  land_plot_unverified:
+    "contenance qui peut être celle d’une seule parcelle, d’une copropriété ou d’un autre terrain",
+  orientation_hearing_nearby: "audience ou jugement d’orientation cité près de la date",
+  probable_signature_image: "probablement une image de signature",
 } as const satisfies Record<string, string>;
 
 export type ReviewReason = keyof typeof REVIEW_REASON_LABELS;

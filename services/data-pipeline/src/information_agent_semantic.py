@@ -26,7 +26,9 @@ from src.citation_grounding import normalized as _normalized
 from src.config import is_true_value
 from src.document_reading import sold_lot_from_sale
 from src.french_dates import MONTH_ABBREVIATIONS, MONTH_NUMBERS
+from src.information_agent_act_wording import building_word_states_the_type, orientation_verdict
 from src.information_agent_evidence_facts import STARTING_PRICE_EUR_RANGE
+from src.information_agent_land_reading import land_is_the_whole_plot
 from src.information_agent_occupancy_reading import (
     occupancy_is_coherent,
     occupancy_is_grounded,
@@ -139,12 +141,19 @@ occupancy_status décrit l'état ACTUEL du bien : un état passé (« était lou
 pas loué ») n'est pas un état actuel, et si le texte annonce un changement
 (« était loué mais désormais libre »), seul l'état après le changement compte ;
 surface_m2 est la surface du logement (habitable ou Carrez), land_surface_m2 celle
-du terrain ; rooms_count compte les pièces, pas les chambres ; visit_information
-ne contient ni lien, ni adresse email, ni téléphone. Si le texte concerne un lot
+du terrain : une contenance cadastrale se convertit (« 00 ha 12 a 30 ca » : 1230),
+s'il y a plusieurs parcelles sans total écrit, propose la contenance de chacune ;
+sale_date est la date de l'adjudication,
+jamais celle de l'audience d'orientation ; dans un acte, « l'immeuble » désigne le
+bien saisi : ce mot seul ne donne pas property_type building ; rooms_count compte
+les pièces, pas les chambres ; visit_information ne contient ni lien, ni adresse
+email, ni téléphone, et n'est jamais la clause type « le juge déterminera les
+modalités de visite ». Si le texte concerne un lot
 précis (« lot 2 »), ne propose le fait que si la citation nomme ce lot ; sans
 numéro de lot dans la citation, ne rattache rien à un lot. Chaque valeur
 numérique ou textuelle doit apparaître dans la citation fournie (une date ISO
-peut correspondre à sa forme locale). Chaque citation doit être recopiée du
+peut correspondre à sa forme locale, une contenance convertie à ses hectares,
+ares et centiares). Chaque citation doit être recopiée du
 texte fourni et chaque page doit être une page fournie. Maximum 12 faits. Tes
 propositions ne modifient jamais directement une annonce : chacune est
 contrôlée avant toute publication sur la fiche."""
@@ -809,12 +818,29 @@ def _validate_fact(
     anchor = _value_anchor(source_text, span, fact_key, value)
     if anchor is None:
         return None
+    wording_reasons: list[str] = []
+    # Une contenance qui n'est pas sûrement tout le terrain reste une valeur : relue, et contraire aux autres.
+    if (
+        fact_key == "land_surface_m2"
+        and contenance_span(source_text, float(value), *anchor) is not None
+        and not land_is_the_whole_plot(source_text, anchor[0], float(value))
+    ):
+        wording_reasons.append("land_plot_unverified")
+    if fact_key == "sale_date":
+        verdicts = {
+            orientation_verdict(source_text, span[0] + start, span[0] + end)
+            for start, end in _date_spans(date.fromisoformat(str(value)), source_text[span[0] : span[1]])
+        }
+        if verdicts == {"orientation"}:
+            return None
+        if None not in verdicts:
+            wording_reasons.append("orientation_hearing_nearby")
     # La phrase entière (et ses voisines), pas seulement la citation choisie par le modèle : une erreur de
     # catégorie ou une négation est rejetée, un doute garde le fait en relecture avec son motif.
     review = review_statement(source_text, anchor, fact_key, lot_context, value)
     if review.rejected:
         return None
-    review_reasons = tuple(dict.fromkeys([*review.reasons, *occupancy_reasons]))
+    review_reasons = tuple(dict.fromkeys([*review.reasons, *occupancy_reasons, *wording_reasons]))
     # The provider cannot choose a presentation that disagrees with the value
     # persisted as a pending candidate. Recompute it after validation.
     display = _display_value(fact_key, value)
@@ -1119,6 +1145,8 @@ def _property_type_is_coherent(value: str, excerpt: str) -> bool:
         for match in re.finditer(rf"(?<!\w){re.escape(alias)}(?!\w)", excerpt, re.IGNORECASE):
             if _COMPOUND_COMPLEMENT_RE.match(excerpt, match.end()):
                 continue
+            if alias == "immeuble" and not building_word_states_the_type(excerpt, *match.span()):
+                continue
             if alias == "local" and not _LOCAL_QUALIFIER_RE.match(excerpt, match.end()):
                 continue
             return True
@@ -1128,31 +1156,34 @@ def _property_type_is_coherent(value: str, excerpt: str) -> bool:
 _FRENCH_MONTHS = MONTH_NUMBERS | MONTH_ABBREVIATIONS
 
 
-def _date_is_grounded(expected: date, evidence_excerpt: str) -> bool:
-    numeric_dates = re.findall(
-        r"(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)|"
-        r"(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)",
-        evidence_excerpt,
-    )
-    for year_first, month_first, day_first, day_last, month_last, year_last in numeric_dates:
-        if year_first:
-            observed = (int(year_first), int(month_first), int(day_first))
-        else:
-            observed = (int(year_last), int(month_last), int(day_last))
-        if observed == (expected.year, expected.month, expected.day):
-            return True
+_NUMERIC_DATE_RE = re.compile(
+    r"(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)|(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)"
+)
+_TEXTUAL_DATE_RE = re.compile(r"\b(?:1er|(\d{1,2}))\s+([A-Za-zÀ-ÿ]+)\s+(\d{4})\b", re.IGNORECASE)
 
-    textual_dates = re.findall(
-        r"\b(?:1er|(\d{1,2}))\s+([A-Za-zÀ-ÿ]+)\s+(\d{4})\b",
-        evidence_excerpt,
-        re.IGNORECASE,
-    )
-    for day, month_name, year in textual_dates:
+
+def _date_spans(expected: date, text: str) -> list[tuple[int, int]]:
+    """Positions où la date est écrite dans ``text``, en chiffres ou en lettres."""
+    spans: list[tuple[int, int]] = []
+    for match in _NUMERIC_DATE_RE.finditer(text):
+        year_first, month_first, day_first, day_last, month_last, year_last = match.groups()
+        observed = (
+            (int(year_first), int(month_first), int(day_first))
+            if year_first
+            else (int(year_last), int(month_last), int(day_last))
+        )
+        if observed == (expected.year, expected.month, expected.day):
+            spans.append(match.span())
+    for match in _TEXTUAL_DATE_RE.finditer(text):
+        day, month_name, year = match.groups()
         month = _FRENCH_MONTHS.get(month_name.casefold().rstrip("."))
-        observed_day = int(day) if day else 1
-        if month and (int(year), month, observed_day) == (expected.year, expected.month, expected.day):
-            return True
-    return False
+        if month and (int(year), month, int(day) if day else 1) == (expected.year, expected.month, expected.day):
+            spans.append(match.span())
+    return spans
+
+
+def _date_is_grounded(expected: date, evidence_excerpt: str) -> bool:
+    return bool(_date_spans(expected, evidence_excerpt))
 
 
 def _contains_grounded_phrase(source: str, candidate: str) -> bool:

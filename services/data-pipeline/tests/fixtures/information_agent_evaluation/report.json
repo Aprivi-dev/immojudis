@@ -2824,7 +2824,10 @@
      {
       "case_id": "F9-08",
       "field": "land_surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "semantic_only_body"
+      ]
      },
      {
       "case_id": "F9-13",
@@ -3636,7 +3639,10 @@
      {
       "case_id": "F9-08",
       "field": "land_surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "semantic_only_body"
+      ]
      },
      {
       "case_id": "F9-13",
@@ -4788,7 +4794,10 @@
      {
       "case_id": "F9-08",
       "field": "land_surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "semantic_only_body"
+      ]
      },
      {
       "case_id": "F9-13",
@@ -5820,7 +5829,10 @@
      {
       "case_id": "F9-08",
       "field": "land_surface_m2",
-      "motifs": []
+      "motifs": [
+       "arbiter_pending",
+       "semantic_only_body"
+      ]
      },
      {
       "case_id": "F9-13",

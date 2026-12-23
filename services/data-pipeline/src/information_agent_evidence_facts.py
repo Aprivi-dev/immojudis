@@ -11,13 +11,20 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from src.document_reading import is_standard_clause
+from src.information_agent_act_wording import (
+    building_word_states_the_type,
+    is_visit_template_clause,
+    orientation_verdict,
+)
 from src.information_agent_auto_publication_lists import AUTO_PUBLICATION_CLOSED_LISTS
+from src.information_agent_land_reading import LandReading
 from src.information_agent_occupancy_reading import (
     FUTURE_JUST_BEFORE_RE,
     NEGATION_JUST_BEFORE_RE,
     doubtful,
     not_about_occupancy,
 )
+from src.information_agent_review_signals import POSTPONEMENT_RE
 from src.normalize import clean_text
 from src.occupancy_statements import is_template_clause
 from src.pdf_starting_price import deposit_price_context, foreign_price_lead
@@ -42,6 +49,8 @@ class EvidenceFact:
     # Lu par l'IA sur une page de l'échantillon de contrôle du filtre des pages : ce que le filtre aurait manqué
     # (jamais publié : motif source_page_in_control_sample).
     sample_page: bool = False
+    # Terrain que les règles tirent des contenances de toute la pièce : relu en entier à chaque passage de lecture.
+    from_contenances: bool = False
 
     def as_json(self) -> dict[str, object]:
         proposed_value: dict[str, object] = {"value": self.value}
@@ -60,6 +69,8 @@ class EvidenceFact:
             payload["review_reasons"] = list(self.review_reasons)
         if self.sample_page:
             payload["sample_page"] = True
+        if self.from_contenances:
+            payload["from_contenances"] = True
         return payload
 
     @classmethod
@@ -98,14 +109,20 @@ class EvidenceFact:
             extraction_method=payload["extraction_method"],
             review_reasons=tuple(reasons),
             sample_page=payload.get("sample_page") is True,
+            from_contenances=payload.get("from_contenances") is True,
         )
 
 
-def extract_evidence_facts(pages: list[dict[str, object]]) -> list[EvidenceFact]:
+_BUILDING_WORD_RE = re.compile(r"\bimmeuble\b", re.IGNORECASE)
+
+
+def extract_evidence_facts(
+    pages: list[dict[str, object]], *, land: LandReading | None = None
+) -> list[EvidenceFact]:
+    """Faits des pages, et le terrain ``land`` que les contenances de toute la pièce donnent (``sold_plot``)."""
     facts: list[EvidenceFact] = []
-    for page in pages:
-        page_number = int(page.get("page") or 1)
-        text = clean_text(page.get("text")) or ""
+    texts = page_texts(pages)
+    for page_number, text in texts:
         if not text:
             continue
         facts.extend(_surface_facts(text, page_number))
@@ -117,7 +134,27 @@ def extract_evidence_facts(pages: list[dict[str, object]]) -> list[EvidenceFact]
         facts.extend(_starting_price_facts(text, page_number))
         facts.extend(_diagnostic_facts(text, page_number))
         facts.extend(_visit_facts(text, page_number))
+    if land is not None:
+        display = f"{land.value} m²"
+        facts.append(
+            EvidenceFact(
+                "land_surface_m2", float(land.value), display, land.evidence[:1000], 0.88, land.page, "m2",
+                from_contenances=True,
+            )  # fmt: skip
+        )
+    if _only_an_annex_type(facts) and any(_BUILDING_WORD_RE.search(text) for _page, text in texts):
+        facts = [fact for fact in facts if fact.fact_key != "property_type"]
     return deduplicate_facts(facts)
+
+
+def page_texts(pages: list[dict[str, object]]) -> list[tuple[int, str]]:
+    return [(int(page.get("page") or 1), clean_text(page.get("text")) or "") for page in pages]
+
+
+def _only_an_annex_type(facts: list[EvidenceFact]) -> bool:
+    """Seul type lu : un terrain, un local ou un garage. À côté de « l'immeuble », c'en est le sol ou une partie."""
+    types = {fact.value for fact in facts if fact.fact_key == "property_type"}
+    return len(types) == 1 and types <= {"land", "commercial", "parking"}
 
 
 def _surface_facts(text: str, page: int) -> list[EvidenceFact]:
@@ -157,6 +194,12 @@ def _sale_date_facts(text: str, page: int) -> list[EvidenceFact]:
             sale_date = datetime(year, month, day).date().isoformat()
         except ValueError:
             continue
+        verdict = orientation_verdict(text, match.start(1), match.end())
+        if verdict == "orientation":
+            continue
+        reasons = ("orientation_hearing_nearby",) if verdict == "doubt" else ()
+        if POSTPONEMENT_RE.search(_sentence_around(text, match.start(), match.end())):
+            reasons = (*reasons, "postponement")
         facts.append(
             EvidenceFact(
                 "sale_date",
@@ -165,6 +208,7 @@ def _sale_date_facts(text: str, page: int) -> list[EvidenceFact]:
                 _excerpt(text, match.start()),
                 0.9,
                 page,
+                review_reasons=reasons,
             )
         )
     return facts
@@ -182,6 +226,8 @@ def _property_type_facts(text: str, page: int) -> list[EvidenceFact]:
     facts: list[EvidenceFact] = []
     for value, pattern in patterns:
         for match in re.finditer(pattern, text, re.IGNORECASE):
+            if match.group().casefold() == "immeuble" and not building_word_states_the_type(text, *match.span()):
+                continue
             facts.append(
                 EvidenceFact(
                     "property_type",
@@ -346,6 +392,12 @@ def _sentence_bounds(text: str, start: int, end: int) -> tuple[int, int]:
     return begin, min(ends, default=len(text))
 
 
+def _sentence_around(text: str, start: int, end: int) -> str:
+    """Sa phrase, au plus 300 caractères de chaque côté (un tableau sans ponctuation n'est qu'une longue phrase)."""
+    begin, finish = _sentence_bounds(text, start, end)
+    return text[max(begin, start - 300) : min(finish, end + 300)]
+
+
 def _diagnostic_facts(text: str, page: int) -> list[EvidenceFact]:
     facts: list[EvidenceFact] = []
     pattern = r"(?:DPE|diagnostic de performance [ée]nerg[ée]tique)[^A-G]{0,30}([A-G])\b"
@@ -355,9 +407,17 @@ def _diagnostic_facts(text: str, page: int) -> list[EvidenceFact]:
     return facts
 
 
+_VISIT_RE = re.compile(r"\bvisites?\b.{0,180}", re.IGNORECASE)
+
+
 def _visit_facts(text: str, page: int) -> list[EvidenceFact]:
     facts: list[EvidenceFact] = []
-    for match in re.finditer(r"\bvisite(?:s)?\b.{0,180}", text, re.IGNORECASE):
+    position = 0
+    while match := _VISIT_RE.search(text, position):
+        position = match.end()
+        if is_visit_template_clause(_sentence_around(text, match.start(), match.start() + len("visite"))):
+            position = _sentence_bounds(text, match.start(), match.start() + len("visite"))[1]
+            continue
         excerpt = _excerpt(text, match.start(), radius=220)
         facts.append(EvidenceFact("visit_information", excerpt, excerpt[:500], excerpt, 0.72, page))
     return facts

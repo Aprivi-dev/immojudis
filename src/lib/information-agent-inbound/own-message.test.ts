@@ -15,13 +15,16 @@ import {
   quoted,
   SENT,
 } from "./delivered-message.fixture";
-import { extractInformationAgentFacts } from "./fact-extraction";
+import { extractInformationAgentFacts as extractFacts } from "./fact-extraction";
 import {
   detectInformationAgentContactOptOut,
   detectPossibleInformationAgentContactOptOut,
 } from "./reply-intent";
 import { reviewReceivedReply } from "./reception-review";
 import { cleanInboundBody, cleanInboundReply, replyTextForExtraction } from "./text";
+
+/** Texte lu sans date de réception. */
+const extractInformationAgentFacts = (text: string) => extractFacts(text, null);
 
 const { occupancy, surface, composition, visit } = INFORMATION_AGENT_QUESTIONS;
 

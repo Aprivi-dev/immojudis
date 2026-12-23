@@ -44,6 +44,8 @@ class ReadingProgress:
     prompt_injection: bool
     # Valeurs des règles par motifs gardées hors des faits (cahier : type de bien, occupation).
     rule_signals: list[EvidenceFact] = field(default_factory=list)
+    # Une page déjà lue s'oppose à un terrain tiré d'une contenance (``information_agent_land_reading.sold_plot``).
+    contenance_opposed: bool = False
 
 
 @dataclass(frozen=True)
@@ -212,6 +214,7 @@ def reading_progress(job: dict[str, Any]) -> ReadingProgress | None:
         facts=[EvidenceFact.from_json(fact) for fact in facts],
         prompt_injection=reading["prompt_injection_seen"],
         rule_signals=_stored_signals(metadata),
+        contenance_opposed=reading.get("contenance_opposed") is True,
     )
 
 

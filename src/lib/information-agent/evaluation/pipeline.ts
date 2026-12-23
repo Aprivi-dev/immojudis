@@ -239,7 +239,7 @@ export async function runRulesStage(evaluationCase: EvaluationCase): Promise<Rul
       continue;
     }
     const replyText = replyTextForExtraction(message.bodyText);
-    const facts = extractInformationAgentFacts(replyText);
+    const facts = extractInformationAgentFacts(replyText, message.receivedAt);
     const assets = message.attachments.map((attachment, index) => ({
       id: ids.attachmentAssetId(index),
       filename: attachment.nom,

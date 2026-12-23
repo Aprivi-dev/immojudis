@@ -8,6 +8,7 @@ import {
 import { normalizeComparableText } from "@/lib/normalize-comparable-text";
 import { parisDateKeyOrNull } from "@/lib/paris-time";
 import { unicodeWordBoundaries } from "@/lib/information-agent-inbound/unicode-boundaries";
+import { orientationVerdict } from "@/lib/information-agent-inbound/orientation-hearing";
 import { reviewStatement } from "@/lib/information-agent-inbound/review-signals";
 import { factConflictFlags } from "@/lib/fact-reliability";
 import { INFORMATION_AGENT_QUESTIONS } from "@/lib/information-agent-questions";
@@ -110,14 +111,19 @@ function reviewExtractedFacts(
       value: fact.proposedValue.value,
     });
     if (review.rejected) continue;
-    const reviewed = review.reasons.length ? { ...fact, reviewReasons: review.reasons } : fact;
+    const reasons = [...new Set([...(fact.reviewReasons ?? []), ...review.reasons])];
+    const reviewed = reasons.length ? { ...fact, reviewReasons: reasons } : fact;
     FACT_SOURCE_ANCHORS.set(reviewed, { text, start: anchor[0], end: anchor[1] });
     kept.push(reviewed);
   }
   return kept;
 }
 
-export function extractInformationAgentFacts(bodyText: string): ExtractedInformationAgentFact[] {
+/** `receivedAt` : réception du message, nulle si inconnue ; une date de vente antérieure n'est pas lue. */
+export function extractInformationAgentFacts(
+  bodyText: string,
+  receivedAt: string | null,
+): ExtractedInformationAgentFact[] {
   const reply = replyTextForExtraction(bodyText).replace(/\u00a0/g, " ");
   // Les repères de question ne sont pas des mots du professionnel : blanchis, à longueur égale.
   const normalized = reply.replace(ANSWER_MARKER_RE, (marker) => " ".repeat(marker.length));
@@ -349,7 +355,7 @@ export function extractInformationAgentFacts(bodyText: string): ExtractedInforma
     );
   }
 
-  const saleDateObservations = extractLabeledSaleDates(normalized);
+  const saleDateObservations = extractLabeledSaleDates(normalized, parisDateKeyOrNull(receivedAt));
   if (saleDateObservations.length) {
     const values = new Set(saleDateObservations.map((observation) => observation.value));
     if (values.size === 1) {
@@ -362,6 +368,9 @@ export function extractInformationAgentFacts(bodyText: string): ExtractedInforma
             displayValue: formatFrenchDate(observation.value),
             evidenceExcerpt: excerptAround(normalized, observation.index),
             confidence: 0.94,
+            ...(saleDateObservations.some((date) => date.orientationNearby)
+              ? { reviewReasons: ["orientation_hearing_nearby" as const] }
+              : {}),
           },
           [observation.index, observation.index + 10],
         );
@@ -956,7 +965,7 @@ export function conflictsWithSale(
   }
 }
 
-type LabeledSaleDateObservation = { value: string; index: number };
+type LabeledSaleDateObservation = { value: string; index: number; orientationNearby: boolean };
 type LabeledStartingPriceObservation = { value: number; index: number };
 
 const SALE_DATE_LABEL_PATTERN =
@@ -979,7 +988,10 @@ const MONEY_TOKEN_PATTERN = new RegExp(
   "giu",
 );
 
-function extractLabeledSaleDates(text: string): LabeledSaleDateObservation[] {
+function extractLabeledSaleDates(
+  text: string,
+  receptionDay: string | null,
+): LabeledSaleDateObservation[] {
   const observations: LabeledSaleDateObservation[] = [];
   for (const labelMatch of text.matchAll(SALE_DATE_LABEL_PATTERN)) {
     const labelIndex = labelMatch.index ?? 0;
@@ -990,12 +1002,14 @@ function extractLabeledSaleDates(text: string): LabeledSaleDateObservation[] {
     const dateMatch = dateMatches[0];
     if (!dateMatch?.[0]) return [];
     if (containsUncertainQualifier(clause.text)) return [];
+    const index = clause.start + dateMatch.index;
+    const verdict = orientationVerdict(text, index, index + dateMatch[0].length);
+    if (verdict === "orientation") continue;
     const value = parseFrenchDate(dateMatch[0]);
     if (!value) return [];
-    observations.push({
-      value,
-      index: clause.start + (dateMatch.index ?? 0),
-    });
+    // Une date passée raconte la procédure : écartée avant la recherche de valeurs contraires.
+    if (receptionDay && value < receptionDay) continue;
+    observations.push({ value, index, orientationNearby: verdict === "doubt" });
   }
   return observations;
 }

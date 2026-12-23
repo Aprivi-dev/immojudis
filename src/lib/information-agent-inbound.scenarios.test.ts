@@ -1617,6 +1617,22 @@ describe("information-agent offline inbound scenarios", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("ne propose pas une date de vente antérieure à la réception", async () => {
+    const state = fixture();
+    receivedEmail({ text: "Date de la vente : 22/09/2026." });
+    await webhook();
+    expect(state.facts.filter((fact) => fact.fact_key === "sale_date")).toEqual([]);
+  });
+
+  it("propose une date de vente du jour de la réception", async () => {
+    const state = fixture();
+    receivedEmail({ text: "Date de la vente : 23/09/2026." });
+    await webhook();
+    expect(state.facts).toContainEqual(
+      expect.objectContaining({ fact_key: "sale_date", proposed_value: { value: "2026-09-23" } }),
+    );
+  });
+
   it("ignores signature logos but keeps a photo pasted in the body", async () => {
     const state = fixture();
     receivedEmail({ text: "Pièces jointes." });

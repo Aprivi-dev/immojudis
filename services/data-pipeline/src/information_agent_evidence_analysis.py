@@ -12,9 +12,11 @@ from src.information_agent_evidence_annexes import annex_reading, page_indicator
 from src.information_agent_evidence_facts import (
     deduplicate_facts,
     extract_evidence_facts,
+    page_texts,
 )
 from src.information_agent_evidence_model import text_pages
 from src.information_agent_evidence_progress import EvidenceAnalysis, ReadingProgress
+from src.information_agent_land_reading import sold_plot
 from src.information_agent_semantic import pages_contain_prompt_injection
 from src.normalize import clean_text
 from src.pdf_document_types import classify_document_type
@@ -96,7 +98,15 @@ def _completed_analysis(
     combined = read_text[:MAX_EXTRACTED_TEXT_CHARS]
     # Le corps du message n'est pas une pièce de la vente : aucun type de document tiré des mots de son texte.
     kind = None if email_body else classify_document_type(filename, combined[:4000])
-    rule_facts = [*(previous.facts if previous else []), *extract_evidence_facts(pages)]
+    # Terrain tiré des contenances : relu à chaque passage sur tout le texte connu, même résultat qu'en un seul passage.
+    known_pages = [*(text_pages(previous.stored_text) if previous else []), *pages]
+    land, contenance_opposed = sold_plot(page_texts(known_pages))
+    if previous is not None and previous.stored_text_truncated and previous.contenance_opposed:
+        land, contenance_opposed = None, True  # la page qui s'y oppose n'est peut-être plus dans le texte conservé
+    rule_facts = [
+        *(fact for fact in (previous.facts if previous else []) if not fact.from_contenances),
+        *extract_evidence_facts(pages, land=land),
+    ]
     held_back = [
         fact
         for fact in [*(previous.rule_signals if previous else []), *rule_facts]
@@ -141,6 +151,7 @@ def _completed_analysis(
         "prompt_injection_seen": prompt_injection,
         # Annexes procès-verbal ou bail, tirées des indicateurs de chaque page (``information_agent_evidence_annexes``).
         **annex_reading(examined),
+        **({"contenance_opposed": True} if contenance_opposed else {}),
     }
     if next_page is not None:
         status = READING_IN_PROGRESS
