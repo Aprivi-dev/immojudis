@@ -1,4 +1,4 @@
-import { SaleNotFoundComponent } from "@/components/SaleDetailFallbacks";
+import { SaleNotFoundComponent } from "@/components/SaleNotFound";
 
 /**
  * Identifiant de vente inconnu (`notFound()` dans `page.tsx`). Propre au segment : le `h1`
