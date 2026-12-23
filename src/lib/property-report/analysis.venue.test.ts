@@ -4,7 +4,7 @@ import type { AuctionSale } from "@/lib/types";
 import { buildPlanEntitlements } from "./entitlements";
 import { buildCeilingSnapshot } from "./ceiling-snapshot";
 
-vi.mock("@/lib/sale-market-estimates", () => ({ getPrecomputedMarketEstimate: vi.fn() }));
+vi.mock("@/lib/sale-market-estimates", () => ({ getStoredSaleMarketContext: vi.fn() }));
 
 const { buildReportSnapshot } = await import("./analysis");
 

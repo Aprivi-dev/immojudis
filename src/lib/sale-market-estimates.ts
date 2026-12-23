@@ -268,12 +268,7 @@ async function readStoredSaleMarket(
     data?.last_error_code === "PARTIAL_RIGHTS"
       ? { ...data, status: "pending", last_error_code: null }
       : data;
-  return {
-    context: row?.estimate
-      ? marketContextFromStoredRow(row, saleValuationFingerprint(input))
-      : marketContextFromStoredRow(row),
-    past,
-  };
+  return { context: marketContextFromStoredRow(row, saleValuationFingerprint(input)), past };
 }
 
 export async function getPrecomputedMarketEstimate(saleId: string): Promise<MarketEstimate | null> {
