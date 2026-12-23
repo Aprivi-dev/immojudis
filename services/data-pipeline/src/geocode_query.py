@@ -26,7 +26,7 @@ import re
 from src.french_dates import MONTH_PATTERN
 from src.models import AuctionSale
 from src.normalize import clean_text
-from src.position_quality import street_name_tokens
+from src.position_quality import has_street_number, street_name_tokens
 from src.reference_data.names import has_cedex
 
 _POSTAL_CODE = re.compile(r"(?<!\d)\d{5}(?!\d)")
@@ -143,15 +143,24 @@ def _drop_second_postal_code(text: str) -> str:
     return text
 
 
+def address_type(address: str | None) -> str | None:
+    """Ce que l'adresse désigne au plus précis, dans les types de la BAN.
+
+    ``housenumber`` (« 12 rue Foch »), ``street`` (« rue Foch »), ``locality`` (lieu-dit), ou ``None`` : une ville
+    seule n'est pas une adresse.
+    """
+    found: set[str] = set()
+    for segment in _SEGMENT_SEPARATOR.split(clean_address_for_geocoding(address))[::2]:
+        if street_name_tokens(segment, require_street_type=True) is not None:
+            found.add("housenumber" if has_street_number(segment) else "street")
+        elif _PLACE_SEGMENT.match(segment):
+            found.add("locality")
+    return next((kind for kind in ("housenumber", "street", "locality") if kind in found), None)
+
+
 def has_street_or_place(address: str | None) -> bool:
-    """L'adresse nomme une voie (« 12 rue Foch ») ou un lieu-dit ; une ville seule n'est pas une adresse."""
-    cleaned = clean_address_for_geocoding(address)
-    if not cleaned:
-        return False
-    for segment in _SEGMENT_SEPARATOR.split(cleaned)[::2]:
-        if street_name_tokens(segment, require_street_type=True) is not None or _PLACE_SEGMENT.match(segment):
-            return True
-    return False
+    """L'adresse nomme une voie (« 12 rue Foch ») ou un lieu-dit."""
+    return address_type(address) is not None
 
 
 def build_geocode_query(sale: AuctionSale) -> str | None:

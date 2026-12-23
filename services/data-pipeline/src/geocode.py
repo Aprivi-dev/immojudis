@@ -38,6 +38,7 @@ from src.municipality_location import (
 )
 from src.normalize import clean_text, extract_department
 from src.position_quality import (
+    GEO_PRECISION_BY_TYPE,
     GEOCODE_COMMUNE_MISMATCH,
     GEOCODE_OUTSIDE_DEPARTMENT,
     IMPLAUSIBLE_COORDINATES,
@@ -79,12 +80,6 @@ DELEGATED_COMMUNE_ALIASES = {
 }
 # Paris, Lyon et Marseille : la BAN renvoie la ville puis ses arrondissements (limit=3 suffit à les atteindre).
 ARRONDISSEMENT_SEARCH_LIMIT = 3
-GEO_PRECISION_BY_TYPE = {
-    "housenumber": "address",
-    "street": "street",
-    "locality": "street",
-    "municipality": "municipality",
-}
 
 
 @dataclass(frozen=True)

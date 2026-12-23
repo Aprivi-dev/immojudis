@@ -1,10 +1,12 @@
 """`python -m src.dedupe_apply` : le balayage exécutable hors de la collecte, avec ses garde-fous."""
 
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
 
 from src import dedupe_apply, merge_guards
+from src.catalogue_lock import CatalogueLockTimeout
 from src.outcome_ingestion import catalogue_bridge
 from src.storage import supabase_client
 
@@ -44,6 +46,13 @@ def calls(monkeypatch):
         recorded.append(("report", output))
         return SimpleNamespace(groups=[])
 
+    @contextmanager
+    def lock(**_kwargs):
+        recorded.append(("lock", None))
+        yield SimpleNamespace(ensure_held=lambda: None)
+        recorded.append(("unlock", None))
+
+    monkeypatch.setattr(dedupe_apply, "catalogue_writer_lock", lock)
     monkeypatch.setattr(catalogue_bridge, "bridge_auction_sales_before_cleanup", bridge)
     monkeypatch.setattr(supabase_client, "reconcile_duplicate_sales_in_supabase", reconcile)
     monkeypatch.setattr(dedupe_apply, "report_duplicate_candidates", report)
@@ -56,7 +65,17 @@ def calls(monkeypatch):
 def test_the_sweep_bridges_the_catalogue_then_deletes_with_the_pass_cap(calls) -> None:
     assert dedupe_apply.apply_duplicate_sweep() == 0
 
-    assert calls == [("bridge", None), ("reconcile", 100)]
+    assert calls == [("lock", None), ("bridge", None), ("reconcile", 100), ("unlock", None)]
+
+
+def test_a_catalogue_that_stays_busy_stops_the_sweep(calls, monkeypatch) -> None:
+    def busy(**_kwargs):
+        raise CatalogueLockTimeout("busy")
+
+    monkeypatch.setattr(dedupe_apply, "catalogue_writer_lock", busy)
+
+    assert dedupe_apply.apply_duplicate_sweep() == 1
+    assert calls == []
 
 
 def test_the_pass_cap_can_be_lowered_but_never_raised(calls) -> None:
@@ -96,7 +115,7 @@ def test_a_failed_bridge_stops_before_any_deletion(calls, monkeypatch) -> None:
     monkeypatch.setattr(catalogue_bridge, "bridge_auction_sales_before_cleanup", failing_bridge)
 
     assert dedupe_apply.apply_duplicate_sweep() == 1
-    assert calls == []
+    assert calls == [("lock", None)]
 
 
 def test_missing_credentials_fail_without_touching_anything(calls) -> None:

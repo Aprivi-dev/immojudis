@@ -51,6 +51,15 @@ IMPLAUSIBLE_DISTANCE_KM = 40.0
 
 EARTH_RADIUS_KM = 6371.0088
 
+# Précision annoncée (``raw_payload.geo_precision``) d'un point, selon ce que désigne le résultat de la BAN ou
+# l'adresse de la vente (``src.geocode_query.address_type``).
+GEO_PRECISION_BY_TYPE = {
+    "housenumber": "address",
+    "street": "street",
+    "locality": "street",
+    "municipality": "municipality",
+}
+
 
 def preserved_position_flags(flags: object) -> list[str]:
     """Les drapeaux de position (et ``probable_duplicate``) d'une liste lue en base, dans l'ordre, sans doublon."""
@@ -101,6 +110,20 @@ _LEADING_STREET_TYPES = frozenset(
         "chaussee", "cheminement", "sente", "boucle", "carrefour",
     }
 )
+# « Grande Rue », « Vieux Chemin de Nice » : l'adjectif précède le type de voie.
+_STREET_ADJECTIVES = frozenset(
+    {
+        "grand", "grande", "petit", "petite", "vieux", "vieille", "ancien", "ancienne", "nouveau", "nouvelle",
+        "haut", "haute", "bas", "basse",
+    }
+)
+# Voies dont le nom officiel n'a aucun type de voie : rien dans leur écriture ne les distingue d'un lieu-dit.
+_STREETS_WITHOUT_TYPE = frozenset({"canebiere"})
+_LEADING_ARTICLES = frozenset({"la", "le", "les"})
+# « RN 7 », « RD906 » : route désignée par son numéro. La BAN écrit aussi « N 7 » et « D 906 », trop ambigus dans une
+# annonce (« D 12 » peut être une parcelle) pour y nommer une voie.
+_ROAD_NUMBER = re.compile(r"^(?P<road>r\.?\s*)?(?P<network>[nd])\.?\s*(?P<number>\d{1,4})\b", re.IGNORECASE)
+_ROAD_NETWORKS = {"n": "nationale", "d": "departementale"}
 _STOP_WORDS = frozenset({"de", "du", "des", "la", "le", "les", "l", "d", "et", "au", "aux", "en", "a"})
 # Titres et prénoms de rues : leur omission ou leur ajout ne change pas la voie (« rue Jaurès » / « rue Jean Jaurès »
 # n'en font pas partie : un prénom ordinaire ne se devine pas).
@@ -177,20 +200,45 @@ def _drop_rank_suffix(words: list[str]) -> list[str]:
     return kept
 
 
+def _spell_out_road_number(segment: str, *, require_road_prefix: bool) -> str:
+    """« RN 7 » -> « route nationale 7 », pour que les deux écritures donnent les mêmes mots."""
+    match = _ROAD_NUMBER.match(segment)
+    if match is None or (require_road_prefix and not match["road"]):
+        return segment
+    return f"route {_ROAD_NETWORKS[match['network'].lower()]} {match['number']}{segment[match.end():]}"
+
+
+def _starts_with_a_street(words: list[str]) -> bool:
+    if words and words[0] in _LEADING_STREET_TYPES:
+        return True
+    if words and words[0] in _LEADING_ARTICLES:
+        words = words[1:]
+    if not words:
+        return False
+    return words[0] in _STREETS_WITHOUT_TYPE or (
+        words[0] in _STREET_ADJECTIVES and len(words) > 1 and words[1] in _LEADING_STREET_TYPES
+    )
+
+
+def has_street_number(text: str) -> bool:
+    """Le texte commence par un numéro de voie (« 12 bis, avenue Foch », « 12 et 14 rue Hugo »)."""
+    return _LEADING_NUMBERS.match(text) is not None
+
+
 def street_name_tokens(text: str | None, *, require_street_type: bool) -> frozenset[str] | None:
     """Mots significatifs du nom de voie, ou ``None`` quand il n'y a pas de voie à comparer.
 
     ``"5 rue du Château, 33000 Bordeaux"`` -> ``{"chateau"}`` ; ``"Rue du Château d'Eau"`` -> ``{"chateau", "eau"}``.
-    Avec ``require_street_type``, une adresse qui ne commence pas par un type de voie (lieu-dit, « Résidence Les
-    Pins ») n'a pas de voie comparable.
+    Avec ``require_street_type``, une adresse qui ne commence pas par une voie (lieu-dit, « Résidence Les Pins »)
+    n'a pas de voie comparable ; « Grande Rue », « La Canebière » et « RN 7 » en sont.
     """
     if not text:
         return None
     segment = _POSTAL_CODE.split(str(text), maxsplit=1)[0]
     segment = _LEADING_NUMBERS.sub("", segment, count=1)
-    segment = segment.split(",", 1)[0]
+    segment = _spell_out_road_number(segment.split(",", 1)[0], require_road_prefix=require_street_type)
     words = _drop_rank_suffix(_words(segment))
-    if require_street_type and (not words or words[0] not in _LEADING_STREET_TYPES):
+    if require_street_type and not _starts_with_a_street(words):
         return None
     tokens = frozenset(word for word in words if word not in _STREET_TYPES and word not in _STOP_WORDS)
     return tokens or None

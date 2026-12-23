@@ -14,6 +14,10 @@ on:
         options: [all, cloud, followup, notarial, vench, encheres_publiques]
 permissions:
   contents: read
+concurrency:
+  # Two audits at once would double the traffic on the audited sites.
+  group: immojudis-source-coverage-audit
+  cancel-in-progress: false
 jobs:
   inventory:
     # Receives SUPABASE_DB_URL: only the code of `main` may run with it (a dispatch from another branch

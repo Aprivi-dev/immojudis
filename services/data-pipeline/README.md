@@ -130,8 +130,7 @@ première écriture). La lecture des ventes connues, la reprise d'un run demand�
 REST. L'API REST service-role reste utilisée pour d'autres lectures, la création
 d'un run sans identifiant, sa progression, les files, le cadastre et le DPE. Seul
 le drapeau `probable_duplicate` (`src.probable_duplicates`) écrit encore
-`auction_sales` en REST, hors du verrou d'écriture : son workflow ne reçoit pas
-`SUPABASE_DB_URL`.
+`auction_sales` en REST, sous le verrou d'écriture du catalogue.
 
 Le port 6543 (pooler en mode transaction) convient aux écritures, mais pas au
 verrou d'écriture du catalogue (`src/catalogue_lock.py`), qui est un verrou
@@ -627,8 +626,8 @@ et écrit le même tableau dans le résumé du job.
 La collecte planifiée lance une seule source à la fois ; or la passe ci-dessus n'est appelée par
 `src.main` que pour `--source all` sans limite, donc jamais en collecte planifiée. Le point d'entrée
 `python -m src.dedupe_apply` (workflow GitHub « Dedupe sweep », manuel, groupe de concurrence
-`immojudis-data-pipeline`, environnement Production) l'exécute à part : passerelle du catalogue, puis
-fusion et suppression, au plus 100 lignes par passage et seulement si `DEDUPE_RECONCILE_ENABLED=true`
+`immojudis-dedupe-sweep`, verrou d'écriture du catalogue, environnement Production) l'exécute à part :
+passerelle du catalogue, puis fusion et suppression, au plus 100 lignes par passage et seulement si `DEDUPE_RECONCILE_ENABLED=true`
 ou si le workflow est lancé avec `apply` coché et `confirm_target` = `production` (pour ce lancement
 seulement) ; sinon rien n'est écrit, et le mode candidats reste en lecture seule. La lecture se fait par
 pages de `DEDUPE_RECONCILE_PAGE_SIZE` lignes (100 par défaut), curseur sur `id`, et réduit la page quand

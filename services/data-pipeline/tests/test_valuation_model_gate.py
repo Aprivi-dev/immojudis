@@ -860,6 +860,8 @@ def test_training_report_and_registry_metrics_carry_the_comparison(tmp_path) -> 
         "error_gap": report["error_gap"],
         "blend": report["blend"],
     }
+    # Le lot publié par scripts/publish-valuation-models.mjs porte le même bloc que le registre.
+    assert json.loads(vt.write_model_bundle(bundle, tmp_path).read_text())["metrics"] == registry
     summary = vt.format_step_summary([bundle])
     assert "| apartment | 9.0% | 11.0% (v1) | 12.0% | 80.0% | 12.0% vs 14.0% | 100 | yes | - |" in summary
     report["blend"] = {"status": "not_evaluated", "reason": "no cell"}

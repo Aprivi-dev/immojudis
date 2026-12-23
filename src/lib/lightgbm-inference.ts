@@ -1,4 +1,5 @@
-import { clamp } from "@/lib/guards";
+import { clamp } from "./guards.ts";
+
 type LightGbmTreeNode = {
   split_feature?: number;
   threshold?: number | string;

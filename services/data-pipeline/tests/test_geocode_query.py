@@ -6,6 +6,7 @@ import pytest
 
 from src.geocode_query import (
     address_postal_codes,
+    address_type,
     build_geocode_query,
     clean_address_for_geocoding,
     geocode_postcode,
@@ -150,3 +151,21 @@ def test_the_same_postal_code_written_twice_is_not_a_second_code() -> None:
 )
 def test_street_or_place(address: str | None, expected: bool) -> None:
     assert has_street_or_place(address) is expected
+
+
+@pytest.mark.parametrize(
+    ("address", "kind"),
+    [
+        ("12 rue Foch, 75008 Paris", "housenumber"),
+        ("Résidence Les Pins, 12 rue Truc", "housenumber"),
+        ("12 Grande Rue", "housenumber"),
+        ("rue Foch 75008 Paris", "street"),
+        ("RN 7", "street"),
+        ("Lieu-dit Le Moulin 06130 Grasse", "locality"),
+        ("06130 Grasse", None),
+        (None, None),
+    ],
+)
+def test_address_type_uses_the_ban_vocabulary(address: str | None, kind: str | None) -> None:
+    assert address_type(address) == kind
+    assert has_street_or_place(address) is (kind is not None)

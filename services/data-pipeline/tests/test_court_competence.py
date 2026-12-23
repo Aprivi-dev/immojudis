@@ -140,6 +140,17 @@ def test_label_index_resolves_unique_matches_only() -> None:
     assert index.resolve("TJ Paris") is None
 
 
+@pytest.mark.parametrize(("code", "commune"), [("75108", "75056"), ("69383", "69123"), ("13201", "13055")])
+def test_an_arrondissement_falls_back_to_its_commune(code, commune) -> None:
+    reference = object.__new__(CourtCompetenceReference)
+    reference._assignments = {commune: "city court"}
+    assert reference.resolve(code) == "city court"
+    # Un référentiel qui liste l'arrondissement reste prioritaire.
+    reference._assignments[code] = "arrondissement court"
+    assert reference.resolve(code) == "arrondissement court"
+    assert reference.resolve("01001") is None
+
+
 def test_reference_resolves_national_labels_when_cache_is_available() -> None:
     competences = RAW_ROOT / "resource-e2a1941b-observed-competences.csv"
     structures = RAW_ROOT / "2026-domaine-juridique-adresse.csv"

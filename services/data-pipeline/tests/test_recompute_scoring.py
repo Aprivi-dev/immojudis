@@ -791,3 +791,20 @@ def test_recompute_still_fails_when_a_writable_sale_is_not_written(monkeypatch) 
     monkeypatch.setattr(recompute_module, "_print_summary", lambda *_args, **_kwargs: None)
 
     assert recompute_module.recompute_scoring(batch_size=10) == 1
+
+
+def test_the_recompute_counts_moved_points_and_changed_precisions(capsys) -> None:
+    def row(name, precision, latitude=43.6):
+        return {
+            "source_name": "licitor", "source_url": f"https://example.test/{name}", "latitude": latitude,
+            "longitude": 6.9, "raw_payload": {"geo_precision": precision} if precision else {},
+        }
+
+    stored = [row("same", "address"), row("lowered", "address"), row("found", None)]
+    recomputed = [row("same", "address"), row("lowered", "street"), row("found", "address", 43.7)]
+
+    recompute_module._print_position_changes(stored, [sale_from_storage_row(item) for item in recomputed])
+
+    output = capsys.readouterr().out
+    assert "- moved_points: 1" in output
+    assert "'address -> street': 1" in output and "'none -> address': 1" in output

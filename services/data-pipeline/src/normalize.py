@@ -11,6 +11,7 @@ from dateutil import parser
 from src.admission import is_date_only, licitor_lot_count, sale_date_has_passed
 from src.config import FRANCE_DEPARTMENTS
 from src.department_inference import department_from_geocode_evidence
+from src.department_names import department_from_name, department_slug
 from src.french_dates import MONTH_NUMBERS, civil_time_to_utc
 from src.hearing_timezone import PARIS_TIMEZONE, hearing_timezone
 from src.land_parcels import read_parcel_land_surface
@@ -289,7 +290,7 @@ def normalize_visit_text(value: object | None) -> str | None:
 
 
 def normalize_department(value: object | None) -> str | None:
-    """Return a French department code (« 33 », « 2A », « 974 ») from a loose field."""
+    """Return a French department code (« 33 », « 2A », « 974 ») from a loose field: a code, or an exact name."""
     text = clean_text(value)
     if not text:
         return None
@@ -300,7 +301,8 @@ def normalize_department(value: object | None) -> str | None:
             return token
         if token in FRANCE_DEPARTMENTS:
             return token
-    return None
+    # « Corse » seul nomme la région, pas l'un de ses deux départements.
+    return None if department_slug(text) == "corse" else department_from_name(text)
 
 
 def parse_price(value: object | None) -> Decimal | None:

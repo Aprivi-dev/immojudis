@@ -355,6 +355,7 @@ def test_a_notary_sale_abroad_is_left_out(monkeypatch, zone, communes, city, pos
     assert (len(result.sales), result.coverage["coverage_complete"]) == (emitted, complete)
 
 
-@pytest.mark.parametrize("code, department", [("33", "33"), ("2a", "2A"), ("974", "974"), ("00", None), ("97", None), ("99", None)])
+@pytest.mark.parametrize("code, department", [("33", "33"), ("2a", "2A"), ("974", "974"), ("00", None), ("97", None), ("99", None),
+     ("2B", "2B"), ("Corse-du-Sud", "2A"), ("haute corse", "2B"), ("Gironde", "33"), ("Corse", None), ("Orglandes", None)])
 def test_only_a_known_department_is_kept_on_the_sale(code, department) -> None:
     assert normalize_department(code) == department

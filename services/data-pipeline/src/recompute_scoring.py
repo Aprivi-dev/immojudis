@@ -108,7 +108,7 @@ def recompute_scoring(
                 LOGGER.exception("Scoring recompute failed for %s: %s", row.get("source_url"), exc)
 
     if dry_run:
-        _print_summary(sales, dry_run=True, failures=failures)
+        _print_summary(rows, sales, dry_run=True, failures=failures)
         return 1 if failures else 0
 
     # La règle d'admission du catalogue n'écrit jamais une vente expirée ou sans mise à prix ni surface
@@ -127,7 +127,7 @@ def recompute_scoring(
     upserted = 0
     for batch in _chunks(writable, max(1, batch_size)):
         upserted += _upsert_batch_with_lock_retry(batch)
-    _print_summary(sales, dry_run=False, upserted=upserted, failures=failures)
+    _print_summary(rows, sales, dry_run=False, upserted=upserted, failures=failures)
     if failures or upserted != len(writable):
         LOGGER.error(
             "Incomplete scoring recompute: selected=%s computed=%s writable=%s upserted=%s failures=%s",
@@ -533,7 +533,26 @@ def _chunks(items: list[Any], size: int):
         yield items[index : index + size]
 
 
+def _print_position_changes(rows: list[dict[str, Any]], sales: list[Any]) -> None:
+    """Points déplacés et précisions reclassées par le recalcul, comptés aussi à blanc (``--dry-run``)."""
+    stored_by_url = {row["source_url"]: sale_from_storage_row(row) for row in rows if row.get("source_url")}
+    moved = 0
+    precisions: Counter[str] = Counter()
+    for sale in sales:
+        stored = stored_by_url.get(sale.source_url)
+        if stored is None:
+            continue
+        moved += (stored.latitude, stored.longitude) != (sale.latitude, sale.longitude)
+        before, after = (item.raw_payload.get("geo_precision") or "none" for item in (stored, sale))
+        if before != after:
+            precisions[f"{before} -> {after}"] += 1
+    print("Position changes")
+    print(f"- moved_points: {moved}")
+    print(f"- precision_changes: {dict(precisions)}")
+
+
 def _print_summary(
+    rows: list[dict[str, Any]],
     sales: list[Any],
     *,
     dry_run: bool,
@@ -589,6 +608,7 @@ def _print_summary(
     print(f"- tribunal_competence_unresolved: {court_unresolved}")
     print(f"- tribunal_competence_unverified: {court_unverified}")
     print(f"- sale_procedure_statuses: {procedure_statuses}")
+    _print_position_changes(rows, sales)
 
 
 def parse_args() -> argparse.Namespace:

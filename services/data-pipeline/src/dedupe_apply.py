@@ -13,8 +13,8 @@ Pourquoi un point d'entrée dédié : la collecte planifiée lance toujours une 
   effacerait favoris, notes, alertes et rapports des comptes : le balayage refuse), passerelle du catalogue
   vers le graphe des issues (préalable que la base exige avant toute suppression de fiche), puis fusion et
   suppression des lignes secondaires, au plus ``MAX_MERGES_PER_PASS`` lignes par passage (relancer pour la
-  suite). Les données des comptes des lignes supprimées passent à la fiche conservée côté base (déclencheur
-  ``auction_sales_carry_sale_user_data``).
+  suite), le tout sous le verrou d'écriture du catalogue (``src.catalogue_lock``). Les données des comptes des
+  lignes supprimées passent à la fiche conservée côté base (déclencheur ``auction_sales_carry_sale_user_data``).
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import argparse
 import logging
 from pathlib import Path
 
+from src.catalogue_lock import CatalogueLockTimeout, catalogue_writer_lock
 from src.config import load_settings, write_step_summary
 from src.dedupe_candidates import report_duplicate_candidates
 from src.merge_guards import MergeGuardRefused, merge_trigger_deployed, merges_cap, refusal_message
@@ -77,15 +78,22 @@ def apply_duplicate_sweep(*, candidates_only: bool = False, output: Path | None 
     from src.storage.supabase_client import reconcile_duplicate_sales_in_supabase
 
     try:
-        # La base refuse la suppression d'une fiche non rattachée au graphe des issues.
-        bridge = bridge_auction_sales_before_cleanup(settings)
-        LOGGER.info(
-            "Dedupe sweep: catalogue bridge scanned=%s created=%s reused=%s",
-            bridge.scanned_count,
-            bridge.created_count,
-            bridge.reused_count,
-        )
-        deleted = reconcile_duplicate_sales_in_supabase(max_merges=cap)
+        # Le plan de fusion est lu puis écrit sous le verrou : aucune collecte ne change les lignes entre les deux.
+        with catalogue_writer_lock(label="dedupe sweep") as lock:
+            # La base refuse la suppression d'une fiche non rattachée au graphe des issues.
+            bridge = bridge_auction_sales_before_cleanup(settings)
+            LOGGER.info(
+                "Dedupe sweep: catalogue bridge scanned=%s created=%s reused=%s",
+                bridge.scanned_count,
+                bridge.created_count,
+                bridge.reused_count,
+            )
+            lock.ensure_held()
+            deleted = reconcile_duplicate_sales_in_supabase(max_merges=cap)
+    except CatalogueLockTimeout as exc:
+        LOGGER.error("Dedupe sweep did not start: %s", exc)
+        _write_summary(["### Balayage des doublons", "- Non lancé : le catalogue est resté occupé. Relancer plus tard."])
+        return 1
     except (OutcomeCatalogueBridgeError, ReviewedAliasRegistryError, MergeGuardRefused) as exc:
         LOGGER.error("Dedupe sweep stopped before deleting anything it could not protect: %s", exc)
         _write_summary(["### Balayage des doublons", f"- Arrêté sans suppression sûre : {exc}"])

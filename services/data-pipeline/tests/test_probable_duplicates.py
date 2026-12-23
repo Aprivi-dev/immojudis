@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager, nullcontext
+
 import httpx
 import pytest
 
@@ -189,7 +191,20 @@ def _run(monkeypatch, *, plan, flagged_pages, write: bool, patch_status: int | l
         "load_settings",
         lambda: {"supabase_url": "https://supabase.test", "supabase_service_role_key": "secret"},
     )
-    monkeypatch.setattr(probable_duplicates, "plan_duplicate_reconciliation", lambda **kwargs: plan)
+    held: list[str] = []
+
+    @contextmanager
+    def lock(*, label):
+        held.append(label)
+        yield
+        held.pop()
+
+    def read_plan(**_kwargs):
+        assert bool(held) is write  # le plan est lu sous le verrou quand il va être écrit
+        return plan
+
+    monkeypatch.setattr(probable_duplicates, "catalogue_writer_lock", lock)
+    monkeypatch.setattr(probable_duplicates, "plan_duplicate_reconciliation", read_plan)
     pages = iter(flagged_pages)
 
     def fake_get(url, **kwargs):
@@ -200,6 +215,7 @@ def _run(monkeypatch, *, plan, flagged_pages, write: bool, patch_status: int | l
         return _Response(page)
 
     def fake_patch(url, **kwargs):
+        assert held
         patches.append({"url": url, **kwargs})
         return _Response(status_code=next(statuses) if statuses is not None else patch_status)
 
@@ -296,6 +312,7 @@ def test_without_a_plan_or_credentials_nothing_happens(monkeypatch) -> None:
         "load_settings",
         lambda: {"supabase_url": "https://supabase.test", "supabase_service_role_key": "secret"},
     )
+    monkeypatch.setattr(probable_duplicates, "catalogue_writer_lock", lambda **_kwargs: nullcontext())
     monkeypatch.setattr(probable_duplicates, "plan_duplicate_reconciliation", lambda **kwargs: None)
     assert flag_probable_duplicates(write=True) == 1
 

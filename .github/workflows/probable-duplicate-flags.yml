@@ -19,8 +19,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Même groupe que la collecte et le balayage : ils réécrivent les mêmes lignes.
-  group: immojudis-data-pipeline
+  # Son propre groupe : dans celui de la collecte, une exécution en attente annulerait l'autre. Les écritures se
+  # suivent grâce au verrou d'écriture du catalogue, que src/probable_duplicates.py prend avec « write ».
+  group: immojudis-probable-duplicate-flags
   cancel-in-progress: false
 
 jobs:
@@ -39,6 +40,8 @@ jobs:
         working-directory: services/data-pipeline
     env:
       PYTHONUNBUFFERED: "1"
+      # Plus court que la limite du job : un catalogue occupé finit par un message clair.
+      PIPELINE_LOCK_WAIT_SECONDS: "900"
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,6 +62,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # Session directe pour le verrou d'écriture du catalogue.
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           WRITE_FLAGS: ${{ inputs.write && 'true' || 'false' }}
         run: |
           if [ "$WRITE_FLAGS" = "true" ]; then

@@ -6,12 +6,12 @@ import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 
-import { predictLightGbmQuantiles } from "../src/lib/lightgbm-inference.ts";
 import {
   assertPromotionGate,
   isReportFile,
   reportFileName,
 } from "./lib/valuation-promotion-gate.mjs";
+import { assertServableModel } from "./lib/valuation-serving-check.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const artifactsDir = join(root, "deployment", "valuation-models");
@@ -41,6 +41,7 @@ for (const [index, bundle] of bundles.entries()) {
   // Même porte que l'entraînement (`decide_activation`) : sans rapport qui la déclare franchie,
   // un lot n'est jamais activé (n° 22). Pour revenir à une version retirée : docs/runbooks/modeles-valorisation-retour-arriere.md.
   assertPromotionGate(bundle, readReport(join(artifactsDir, reportFileName(files[index]))));
+  assertServableModel({ ...bundle, training_metrics: bundle.metrics });
 }
 console.log(
   `[valuation-models] Validated ${bundles.map((bundle) => `${bundle.segment}/${bundle.version}`).join(", ")}.`,
@@ -151,7 +152,7 @@ async function verifyRuntimeModels(expectedBundles) {
   for (const expected of expectedBundles) {
     const { data, error } = await supabase
       .from("valuation_model_versions")
-      .select("version,segment,artifact")
+      .select("version,segment,artifact,training_metrics")
       .eq("model_key", "immojudis_market_value")
       .eq("segment", expected.segment)
       .eq("status", "active")
@@ -163,40 +164,11 @@ async function verifyRuntimeModels(expectedBundles) {
       );
     }
 
-    const prediction = predictLightGbmQuantiles(data.artifact, smokeFeatures(expected.segment));
-    if (
-      !prediction ||
-      prediction.p10PricePerM2 > prediction.p50PricePerM2 ||
-      prediction.p50PricePerM2 > prediction.p90PricePerM2
-    ) {
-      throw new Error(
-        `[valuation-models] Runtime inference failed for ${expected.segment}/${expected.version}.`,
-      );
-    }
+    assertServableModel(data);
     console.log(
       `[valuation-models] Runtime verified ${expected.segment}/${expected.version} via Supabase REST.`,
     );
   }
-}
-
-function smokeFeatures(segment) {
-  const surfaceM2 = segment === "house" ? 110 : 55;
-  const landSurfaceM2 = segment === "house" ? 420 : 0;
-  return {
-    surface_m2: surfaceM2,
-    log_surface_m2: Math.log1p(surfaceM2),
-    land_surface_m2: landSurfaceM2,
-    log_land_surface_m2: Math.log1p(landSurfaceM2),
-    rooms_count: segment === "house" ? 5 : 3,
-    latitude: 48.8566,
-    longitude: 2.3522,
-    sale_year: 2026,
-    sale_month_sin: 0,
-    sale_month_cos: -1,
-    local_median_log: Math.log(6_500),
-    local_spread_log: Math.log(1.35),
-    local_sample_size_log: Math.log1p(20),
-  };
 }
 
 function readBundle(path) {

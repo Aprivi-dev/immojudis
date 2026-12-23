@@ -9,7 +9,7 @@ commune (mesure du 28/10/2026 : 7 sur 209 à moins de 150 m) : ce sont de vrais 
 Règle (``promote_source_coordinates``, appelée par ``src.geocode.verify_source_coordinates``) : un point de la source
 est promu quand
 
-* l'adresse de la vente contient une voie ou un lieu-dit (``has_street_or_place``). Une vente dont l'adresse se réduit
+* l'adresse de la vente contient une voie ou un lieu-dit (``address_type``). Une vente dont l'adresse se réduit
   à la commune garde une position approximative, quelle que soit la distance : un point publié par la source pour une
   commune seule n'est pas la preuve d'une adresse ;
 * il a passé le contrôle de cohérence (dans le département de la vente, à moins de 12 km du centre de sa commune) ;
@@ -17,11 +17,16 @@ est promu quand
 * il est à plus de ``MIN_DISTANCE_FROM_COMMUNE_M`` mètres du centre de sa commune (``reference_communes``). Plus près,
   la source a probablement publié le centre de la commune : la position reste approximative.
 
-Le point reçoit alors ``geo_precision = "address"`` (la valeur que la vue SQL ``location_precision`` expose, comme
-une adresse BAN) et sa preuve est écrite dans ``raw_payload.geocode`` (fournisseur ``source_coordinates``,
-``accepted`` vrai). Cette preuve n'est pas une vérification BAN : ``coordinates_are_verified`` ne l'accepte pas, la
-BAN peut donc encore la remplacer. La trace d'une tentative BAN sans résultat y reste (``ban_query``,
-``ban_attempted_at``, ``ban_rejection_reason``) : le cache négatif de 14 jours continue de fonctionner.
+Le point reçoit alors la précision que l'adresse de la vente permet d'annoncer, jamais davantage : ``address`` pour un
+numéro et une voie, ``street`` pour une voie sans numéro ou un lieu-dit (mêmes valeurs qu'un résultat BAN du même
+type, ``GEO_PRECISION_BY_TYPE``). Le point lui-même ne bouge pas. ``python -m src.recompute_scoring --dry-run`` compte
+les précisions qu'un recalcul changerait, sans rien écrire.
+
+Sa preuve est écrite dans ``raw_payload.geocode`` (fournisseur ``source_coordinates``, ``accepted`` vrai, ``type`` de
+l'adresse : l'application traite un lieu-dit comme approximatif pour l'inondation). Cette preuve n'est pas une
+vérification BAN : ``coordinates_are_verified`` ne l'accepte pas, la BAN peut donc encore la remplacer. La trace d'une
+tentative BAN sans résultat y reste (``ban_query``, ``ban_attempted_at``, ``ban_rejection_reason``) : le cache négatif
+de 14 jours continue de fonctionner.
 
 La preuve n'a pas de date : elle ne change pas tant que le point ne bouge pas (aucune réécriture inutile).
 
@@ -33,12 +38,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.geocode_query import has_street_or_place
+from src.geocode_query import address_type
 from src.models import AuctionSale
-from src.position_quality import POSITION_FLAGS
+from src.position_quality import GEO_PRECISION_BY_TYPE, POSITION_FLAGS
 
 PROVIDER = "source_coordinates"
-PROMOTED_PRECISION = "address"
 MIN_DISTANCE_FROM_COMMUNE_M = 150.0
 _BAN_PROVIDER = "ban_geoplateforme"
 
@@ -78,7 +82,7 @@ def reset_source_promotion(sale: AuctionSale) -> None:
 
 
 def promote_source_coordinates(sale: AuctionSale, *, distance_km: float, commune_code: object = None) -> bool:
-    """Donne la précision ``address`` à un point de la source déjà vérifié ; vrai si la vente a été promue.
+    """Donne à un point de la source déjà vérifié la précision de l'adresse de la vente ; vrai si la vente a été promue.
 
     ``distance_km`` : distance du point au centre de sa commune (``reference_communes``).
     """
@@ -87,7 +91,8 @@ def promote_source_coordinates(sale: AuctionSale, *, distance_km: float, commune
         return False
     if distance_km * 1000 <= MIN_DISTANCE_FROM_COMMUNE_M or payload.get("geo_precision"):
         return False
-    if not has_street_or_place(sale.address):
+    kind = address_type(sale.address)
+    if kind is None:
         return False
     if any(flag in POSITION_FLAGS for flag in sale.quality_flags):
         return False
@@ -105,11 +110,13 @@ def promote_source_coordinates(sale: AuctionSale, *, distance_km: float, commune
                 "ban_attempted_at": evidence.get("attempted_at"),
                 "ban_rejection_reason": evidence.get("rejection_reason"),
             }
-    payload["geo_precision"] = PROMOTED_PRECISION
+    precision = GEO_PRECISION_BY_TYPE[kind]
+    payload["geo_precision"] = precision
     payload["geocode"] = {
         "provider": PROVIDER,
         "accepted": True,
-        "precision": PROMOTED_PRECISION,
+        "type": kind,
+        "precision": precision,
         "latitude": float(sale.latitude),
         "longitude": float(sale.longitude),
         "distance_to_commune_m": round(distance_km * 1000),

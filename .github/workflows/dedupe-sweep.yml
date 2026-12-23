@@ -30,8 +30,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Same group as the collection: the sweep deletes catalogue rows and must not overlap a collection.
-  group: immojudis-data-pipeline
+  # Its own group: in the group of the collection, a pending collection would be cancelled by the sweep (or the
+  # reverse). Both serialise on the catalogue writer lock that src/dedupe_apply.py takes.
+  group: immojudis-dedupe-sweep
   cancel-in-progress: false
 
 jobs:
@@ -49,6 +50,8 @@ jobs:
         working-directory: services/data-pipeline
     env:
       PYTHONUNBUFFERED: "1"
+      # Shorter than the job timeout, so that a busy catalogue ends in a clear message.
+      PIPELINE_LOCK_WAIT_SECONDS: "900"
       # Secrets are not part of the job environment: the pip step must not see them.
       # `apply` + `confirm_target == production` enable the writes for this launch only; the repository variable
       # is unchanged and still decides every launch without them. The mode variable still applies (candidates).

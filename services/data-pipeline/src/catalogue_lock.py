@@ -23,7 +23,9 @@ checks then stop the writer with ``CatalogueLockLost``:
   rewrite, and the run after each sale (``ensure_held``);
 * ``src.queued_runner``: ``run_enrichment_queue_batch`` before each claimed
   batch (``ensure_catalogue_lock_held``, since 14/11/2026); the queue worker
-  (``python -m src.queued_runner``) then exits with ``LOCK_LOST_EXIT_CODE``.
+  (``python -m src.queued_runner``) then exits with ``LOCK_LOST_EXIT_CODE``;
+* ``src.dedupe_apply``: before the merges; ``src.probable_duplicates``: before
+  each row it writes.
 
 In the document backlog, a pass it runs can still write its checkpoint or its
 sale after a heartbeat failure that happens during that pass; the drain stops

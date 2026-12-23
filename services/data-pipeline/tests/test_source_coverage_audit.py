@@ -1,8 +1,10 @@
+from types import SimpleNamespace
+
 import pytest
 
 from src import source_coverage_audit as audit
 from src.catalogue_proof import certify_catalogue
-from src.config import EncheresPubliquesAccessNotAuthorized
+from src.config import EncheresPubliquesAccessNotAuthorized, load_settings
 from src.source_coverage_audit import _derive_catalogue_exclusions, page_evidence
 from src.sources.common import PaginationCoverage, ScrapeResult
 
@@ -117,3 +119,24 @@ def test_terminal_empty_page_after_listings_still_certifies_inventory():
     p.accept([{'source_url': 'a'}])
     p.accept([], terminal=True)
     assert p.exhausted
+
+
+def test_the_audit_keeps_the_configured_request_delay(monkeypatch, tmp_path) -> None:
+    seen = {}
+
+    def collector():
+        seen["delay"] = load_settings()["request_delay_seconds"]
+        return ScrapeResult([], [], {})
+
+    # Restaurés par monkeypatch : l'audit vide ces variables et en fixe d'autres pour son processus.
+    for key in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_DB_URL", "REPLICATE_API_TOKEN",
+                "LLM_ENABLED", "TARGET_DEPARTMENTS", "REQUEST_TIMEOUT_SECONDS"):
+        monkeypatch.setenv(key, "")
+    monkeypatch.setenv("REQUEST_TIMEOUT_SECONDS", "30")
+    monkeypatch.setenv("REQUEST_DELAY_SECONDS", "4.5")
+    monkeypatch.setattr(audit.importlib, "import_module",
+                        lambda _name: SimpleNamespace(scrape_notaires_aquitaine_result=collector))
+
+    audit.run_audit("notaires", tmp_path / "notaires.json")
+
+    assert seen["delay"] == 4.5
