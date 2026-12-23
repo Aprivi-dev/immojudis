@@ -13,6 +13,7 @@ d'alerte pertinent est un service ; un email de trop est une raison de se désin
 
 ## Immojudis en bref
 
+- Offres, état du paiement et de l'essai : `PRODUCT.md`, à lire d'abord.
 - Source de vérité du prix : `src/lib/analysis-offer.ts` (59 € depuis le 19/10/2026) ; vérifie-la
   avant de citer un prix.
 
@@ -72,9 +73,7 @@ d'alerte pertinent est un service ; un email de trop est une raison de se désin
    - alertes de nouvelles ventes et de changements (date d'audience, mise à prix, retrait) ;
    - rappels liés aux ventes suivies (audience proche, visite, date limite de surenchère),
      seulement pour ce que l'utilisateur a demandé à suivre ;
-   - email unique d'ouverture de l'offre Analyse ;
-   - fin de l'offre de lancement, quand le propriétaire en fixera la date : information claire,
-     sans pression.
+   - email unique d'ouverture de l'offre Analyse.
 3. **Pour chaque parcours** : déclencheur, délai, segment (au moins deux critères : statut du
    compte, offre, zone suivie, activité récente), exclusions, contenu attendu, appel à l'action
    unique, conditions d'arrêt (désinscription, rebond permanent, plainte, conversion,

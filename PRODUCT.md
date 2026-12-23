@@ -62,7 +62,7 @@ C'est la combinaison qui distingue Immojudis, pas une brique isolée :
   enregistré et PDF). Sans déblocage, le compte gratuit voit la fiche (adresse, photos,
   description, occupation, visites, contact), un niveau d'écart avec le marché sans chiffre et un
   aperçu chiffré sans contenu (nombre de comparables, de points relevés dans les pièces, de
-  passages) ; ni la fourchette de valeur ni l'écart chiffré. Analyse, au tarif prévu de 59 € TTC par
+  passages) ; ni la fourchette de valeur ni l'écart chiffré. Analyse, au tarif de 59 € TTC par
   mois, sans engagement : toutes les ventes ouvertes, alertes avancées, export PDF et CSV,
   estimation détaillée, ventes comparables. L'essai Analyse gratuit à l'inscription n'est plus
   proposé. Achat d'une vente à l'unité (décision du 15/11/2026) : une fois le déblocage gratuit

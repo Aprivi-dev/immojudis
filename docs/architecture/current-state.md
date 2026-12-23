@@ -114,13 +114,13 @@ OU user_profiles.account_tier = premium
 OU user_subscriptions.plan_code = analyse
    ET status dans {trialing, active}
    ET période non expirée
-OU essai gratuit de 7 jours à l’inscription en cours
+OU essai gratuit de 7 jours à l’inscription en cours (fermé pour tous depuis le 15/11/2026)
    (interrupteur app_private.launch_offer ouvert
     ET app_private.launch_offer_account_eligible(compte), c’est-à-dire
     app_private.signup_trial_ends_at(compte) dans le futur)
 ```
 
-L’accès Analyse est donc **un abonnement OU un essai en cours** (mise à jour du 28/10/2026 : l’instantané du 30 juillet ignorait l’essai ; voir `docs/runbooks/offre-de-lancement.md`). L’essai ne crée aucune ligne d’abonnement ni de profil premium : il est calculé par les fonctions d’accès (`app_private.has_active_analysis_access`, `app_private.current_user_has_premium_access`) et, côté application, par `resolvePlanEntitlements`. Une prolongation par l’administrateur, elle, est écrite comme un abonnement `analyse` en `trialing` (`docs/runbooks/prolongation-essai.md`).
+**L’essai est fermé pour tous les comptes depuis le 15/11/2026** : la migration `20261120100000` a coupé l’interrupteur et mis fin aux essais en cours (voir `docs/runbooks/offre-de-lancement.md`). La dernière branche de la formule existe encore dans le code, mais n’ouvre aucun accès tant que l’interrupteur reste coupé. Quand il est ouvert, l’essai ne crée aucune ligne d’abonnement ni de profil premium : il est calculé par les fonctions d’accès (`app_private.has_active_analysis_access`, `app_private.current_user_has_premium_access`) et, côté application, par `resolvePlanEntitlements`. Une prolongation par l’administrateur, elle, est écrite comme un abonnement `analyse` en `trialing` (`docs/runbooks/prolongation-essai.md`).
 
 Les points d’intégration sont :
 

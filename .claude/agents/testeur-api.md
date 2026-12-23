@@ -69,10 +69,11 @@ de test Playwright branché sur un Supabase fictif. Jamais contre la production.
   utilisateur ou un non-administrateur,
   cron sans `CRON_SECRET`, webhook sans signature valide (`src/app/api/stripe/webhook/`,
   `src/app/api/webhooks/resend/`).
-- **Droits et quotas** : le 4e déblocage du mois d'un compte Découverte est refusé
+- **Droits et quotas** : le 2e déblocage gratuit d'un compte Découverte est refusé
   (`src/app/api/sale-unlocks/`, `src/app/api/sales/[id]/unlock/`), y compris avec des
   requêtes simultanées ; les données d'une vente non débloquée ne sortent par aucune
-  autre route ; l'offre de lancement s'applique comme prévu (`src/lib/plans.ts`).
+  autre route ; les droits suivent l'offre du compte (`src/lib/plans.ts`, offres décrites dans
+  `PRODUCT.md`).
 - **Erreurs** : format homogène (`src/lib/api-errors.ts`, `src/lib/api-error-detail.ts`),
   pas de trace, de requête SQL ni de secret dans la réponse, identifiant de requête
   présent (`src/lib/request-id.ts`).

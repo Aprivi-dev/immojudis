@@ -9,6 +9,16 @@
     "Inondation, sécheresse qui fissure les murs, séisme, pollution des sols : les risques auxquels un bien est exposé peuvent limiter ce qu’on a le droit d’y construire, imposer des travaux et compter dans le choix de l’enchère. Dans une vente par autorité de justice, la garantie des vices cachés ne s’applique pas (art. 1649 du Code civil) : mieux vaut vérifier avant l’audience.",
     "Cet article explique le document qui informe l’acheteur sur les risques, l’état des risques, puis les plans de prévention des risques (PPR), l’usage du site Géorisques, deux notions des cartes d’inondation (territoire à risque important et crue fréquente), trois risques qui méritent une question de plus et les limites de ces données. Il ne mesure pas le risque d’un bien précis. Pour le reste du dossier, voir « Lire le cahier des conditions de vente et préparer la visite » et « Lire le PLU d’un bien vendu aux enchères »."
   ],
+  "introLinks": [
+    {
+      "label": "Lire le cahier et préparer la visite",
+      "href": "/ressources/lire-cahier-conditions-vente-preparer-visite"
+    },
+    {
+      "label": "Lire le PLU d’un bien vendu aux enchères",
+      "href": "/ressources/lire-plu-bien-vendu-encheres"
+    }
+  ],
   "takeaways": [
     "Quand un bien se trouve dans une zone listée par le Code de l’environnement (plan de prévention des risques prescrit ou approuvé, sismicité de niveau 2 à 5, potentiel radon de niveau 3, recul du trait de côte, débroussaillement), un état des risques doit être établi (art. L. 125-5 et R. 125-23). Il indique la date, les parcelles et les zones concernées (art. R. 125-24).",
     "En cas de vente publique, le dossier de diagnostic technique, qui comprend l’état des risques dans ces zones, est annexé au cahier des charges (art. L. 271-4 du Code de la construction et de l’habitation). Pour un terrain non bâti, le Code de l’environnement ne vise que la promesse et l’acte de vente : demandez à l’avocat où figure le document.",
@@ -140,7 +150,13 @@
       "callout": {
         "title": "Dans Immojudis",
         "text": "Dans le bloc « Risques environnementaux » d’une fiche, Immojudis reprend le profil de la commune issu de Géorisques : risques recensés, plans de prévention en vigueur ou prescrits, arrêtés de catastrophe naturelle, sismicité et potentiel radon, avec la date de mise à jour de la source quand elle est connue. La fiche précise que ces informations décrivent la commune, pas la parcelle, et renvoie à l’état des risques annexé au cahier des conditions de vente pour le bien. Le dossier « PLU et risques » du bloc « Urbanisme & cadastre » ajoute les risques liés au terrain, avec la date de consultation et un lien vers chaque source ; son accès dépend de l’offre (voir la page Offres)."
-      }
+      },
+      "links": [
+        {
+          "label": "Adresse, parcelle et cadastre",
+          "href": "/ressources/adresse-parcelle-cadastre-encheres"
+        }
+      ]
     },
     {
       "id": "autres-risques",

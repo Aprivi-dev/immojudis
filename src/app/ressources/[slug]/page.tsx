@@ -7,6 +7,7 @@ import { ResourcesNextStep } from "@/components/resources/ResourcesNextStep";
 import { formatDate } from "@/lib/format/dates";
 import {
   RESOURCE_ARTICLES,
+  type ResourceLink,
   getResourceArticle,
   resourceDocumentDescription,
   resourceDocumentTitle,
@@ -57,6 +58,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       images: [article.image],
     },
   };
+}
+
+/** Liens vers d'autres pages du site, sous l'introduction ou sous une section. */
+function InternalLinks({ links }: { links?: ResourceLink[] }) {
+  if (!links?.length) return null;
+  return (
+    <p className={styles.sectionLinks}>
+      {links.map((link, index) => (
+        <span key={link.href}>
+          {index > 0 ? " · " : ""}
+          <Link href={link.href}>{link.label}</Link>
+        </span>
+      ))}
+    </p>
+  );
 }
 
 export default async function Page({ params }: Props) {
@@ -205,6 +221,7 @@ export default async function Page({ params }: Props) {
               {article.intro.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
+              <InternalLinks links={article.introLinks} />
               <aside className={styles.takeaways} aria-labelledby="takeaways-title">
                 <h2 id="takeaways-title">L’essentiel à retenir</h2>
                 <ul>
@@ -284,16 +301,7 @@ export default async function Page({ params }: Props) {
                       ))}
                     </dl>
                   )}
-                  {section.links && section.links.length > 0 && (
-                    <p className={styles.sectionLinks}>
-                      {section.links.map((link, index) => (
-                        <span key={link.href}>
-                          {index > 0 ? " · " : ""}
-                          <Link href={link.href}>{link.label}</Link>
-                        </span>
-                      ))}
-                    </p>
-                  )}
+                  <InternalLinks links={section.links} />
                 </section>
               ))}
               {article.faq && article.faq.length > 0 && (

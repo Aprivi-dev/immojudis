@@ -1,6 +1,7 @@
 {
   "slug": "glossaire-encheres-immobilieres",
   "publishedAt": "2026-10-31",
+  "updatedAt": "2026-12-23",
   "title": "Glossaire des enchères immobilières",
   "category": "Les fondamentaux",
   "description": "60 termes expliqués en une phrase : adjudication, mise à prix, surenchère, garantie, émoluments, cahier des conditions de vente. Chaque terme renvoie vers un article détaillé et sa source.",
@@ -78,9 +79,9 @@
         },
         {
           "term": "Mise à prix",
-          "definition": "Prix de départ des enchères, fixé par le créancier poursuivant, qui n’est pas une estimation de la valeur du bien.",
+          "definition": "Prix de départ des enchères, à ne pas confondre avec la valeur du bien, fixé en principe par le créancier poursuivant en saisie immobilière et par le juge en licitation judiciaire et en liquidation judiciaire.",
           "href": "/ressources/mise-a-prix-valeur-de-marche-dvf-lire-ecart-encheres",
-          "source": "CPCE, art. R. 322-10 et L. 322-6"
+          "source": "CPCE, art. R. 322-10 et L. 322-6 ; Code de procédure civile, art. 1273 et 1377 ; Code de commerce, art. L. 642-18 et R. 642-22"
         },
         {
           "term": "DVF (demandes de valeurs foncières)",
@@ -123,9 +124,9 @@
         },
         {
           "term": "Adjudication",
-          "definition": "Attribution du bien au dernier enchérisseur à l’audience, qui emporte vente forcée.",
+          "definition": "Attribution du bien au dernier enchérisseur, au tribunal ou devant un notaire, sous réserve d’une surenchère lorsqu’elle est possible.",
           "href": "/ressources/adjudication-immobiliere-vente-par-adjudication",
-          "source": "CPCE, art. L. 322-5 et L. 322-10"
+          "source": "CPCE, art. L. 322-5, R. 322-45 et R. 322-50 ; Code de procédure civile, art. 1272, 1279 et 1377"
         },
         {
           "term": "Adjudicataire",
@@ -171,9 +172,9 @@
         },
         {
           "term": "Droit de préemption",
-          "definition": "Droit pour la commune d’acheter un bien en priorité, qui s’exerce ici par substitution à l’adjudicataire au prix de la dernière enchère.",
+          "definition": "Droit, pour la commune ou un autre titulaire prévu par la loi, d’acheter en priorité un bien situé dans un périmètre déterminé ; en droit de l’urbanisme, si un juge a autorisé ou ordonné l’adjudication, le titulaire peut en principe prendre la place de l’adjudicataire, au prix de la dernière enchère ou de la surenchère.",
           "href": "/ressources/droit-de-preemption-encheres-commune-acheteur",
-          "source": "Code de l’urbanisme, art. L. 213-1"
+          "source": "Code de l’urbanisme, art. L. 213-1 et R. 213-15"
         }
       ]
     },
@@ -450,11 +451,11 @@
       "url": "/ventes-immobilieres-judiciaires#lexique"
     }
   ],
-  "directAnswer": "L’adjudication est l’attribution du bien au dernier enchérisseur à l’audience ; la mise à prix est le prix de départ des enchères, fixé par le créancier poursuivant, qui n’est pas une estimation de la valeur du bien. Au tribunal, avant les enchères, vous remettez à l’avocat une garantie pour enchérir de 10 % de la mise à prix, avec un minimum de 3 000 € ; après l’adjudication, une surenchère d’au moins un dixième du prix principal reste possible pendant dix jours. Ces définitions décrivent surtout la saisie immobilière au tribunal : chez un notaire ou pour une vente de l’État, le cahier des charges de chaque vente fait foi.",
+  "directAnswer": "L’adjudication est l’attribution du bien au dernier enchérisseur à l’audience ; la mise à prix est le prix de départ des enchères, fixé en saisie immobilière par le créancier poursuivant ; ce n’est pas une estimation de la valeur du bien. Au tribunal, avant les enchères, vous remettez à l’avocat une garantie pour enchérir de 10 % de la mise à prix, avec un minimum de 3 000 € ; après l’adjudication, une surenchère d’au moins un dixième du prix principal reste possible pendant dix jours. Ces définitions décrivent surtout la saisie immobilière au tribunal : chez un notaire ou pour une vente de l’État, le cahier des charges de chaque vente fait foi.",
   "faq": [
     {
       "question": "Quelle différence entre la mise à prix et le prix final ?",
-      "answer": "La mise à prix est le prix de départ des enchères, fixé par le créancier poursuivant ; ce n’est pas une estimation de la valeur du bien. Le bien est ensuite attribué au dernier enchérisseur (l’adjudication), et une surenchère d’au moins un dixième du prix principal peut encore être déposée dans les dix jours."
+      "answer": "La mise à prix est le prix de départ des enchères, fixé en saisie immobilière par le créancier poursuivant ; ce n’est pas une estimation de la valeur du bien. Le bien est ensuite attribué au dernier enchérisseur (l’adjudication), et une surenchère d’au moins un dixième du prix principal peut encore être déposée dans les dix jours."
     },
     {
       "question": "Quelle différence entre émoluments, honoraires et débours ?",
@@ -466,7 +467,7 @@
     },
     {
       "question": "L’adjudicataire est-il propriétaire dès l’audience ?",
-      "answer": "Il remporte la vente et devient propriétaire, sous réserve d’une éventuelle surenchère et, lorsqu’il s’applique, du droit de préemption de la commune, qui s’exerce par substitution à l’adjudicataire au prix de la dernière enchère. Le prix est ensuite déposé sur un compte séquestre ou à la Caisse des dépôts dans les deux mois de l’adjudication définitive ; s’il ne l’est pas, le bien est remis en vente (réitération des enchères) et l’adjudicataire peut devoir la différence de prix."
+      "answer": "Il remporte la vente et devient propriétaire, sous réserve d’une éventuelle surenchère et, lorsqu’il s’applique, du droit de préemption de la commune, qui s’exerce par substitution à l’adjudicataire au prix de la dernière enchère ou de la surenchère. Le prix est ensuite déposé sur un compte séquestre ou à la Caisse des dépôts dans les deux mois de l’adjudication définitive ; s’il ne l’est pas, le bien est remis en vente (réitération des enchères) et l’adjudicataire peut devoir la différence de prix."
     },
     {
       "question": "Ces définitions valent-elles pour une vente chez le notaire ?",

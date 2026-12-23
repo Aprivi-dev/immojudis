@@ -1,4 +1,8 @@
 /**
+ * ESSAI FERMÉ POUR TOUS depuis le 15/11/2026 : la migration `20261120100000` a coupé l'interrupteur et
+ * mis fin aux essais en cours. Ce module reste pour le cas où le propriétaire le rouvrirait
+ * (`docs/runbooks/offre-de-lancement.md`) ; ce qui suit décrit l'essai quand il est ouvert.
+ *
  * Essai gratuit de 7 jours à l'inscription (décision du propriétaire du 25/10/2026) : un compte
  * gratuit bénéficie de l'offre Analyse pendant 7 jours à compter de la confirmation de son adresse
  * email, une fois par personne, sans carte bancaire ; ensuite il revient à Découverte, sauf

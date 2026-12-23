@@ -151,7 +151,7 @@ const LEXIQUE: Array<{ term: string; def: string }> = [
   },
   {
     term: "Adjudication",
-    def: "Attribution du bien au meilleur enchérisseur à l’issue de l’audience.",
+    def: "Attribution du bien au dernier enchérisseur, au tribunal ou devant un notaire, sous réserve d’une surenchère lorsqu’elle est possible.",
   },
   {
     term: "Avocat poursuivant",
@@ -175,7 +175,7 @@ const LEXIQUE: Array<{ term: string; def: string }> = [
   },
   {
     term: "Droit de préemption",
-    def: "Droit, pour la commune ou un autre titulaire prévu par la loi, d’acquérir en priorité un bien situé dans un périmètre déterminé. Lorsque l’adjudication est autorisée ou ordonnée par un juge, il s’exerce par substitution à l’adjudicataire, au prix de la dernière enchère ou de la surenchère, dans les trente jours de l’adjudication (art. L. 213-1 et R. 213-15 du Code de l’urbanisme).",
+    def: "Droit, pour la commune ou un autre titulaire prévu par la loi, d’acquérir en priorité un bien situé dans un périmètre déterminé. En droit de l’urbanisme, si un juge a autorisé ou ordonné l’adjudication, le titulaire peut en principe prendre la place de l’adjudicataire, au prix de la dernière enchère ou de la surenchère, dans les trente jours de l’adjudication (art. L. 213-1 et R. 213-15 du Code de l’urbanisme).",
   },
   {
     term: "Émoluments",
@@ -199,7 +199,7 @@ const LEXIQUE: Array<{ term: string; def: string }> = [
   },
   {
     term: "Mise à prix",
-    def: "Prix de départ de la vente aux enchères. Elle ne doit pas être confondue avec la valeur réelle du bien.",
+    def: "Prix de départ des enchères, à ne pas confondre avec la valeur du bien, fixé en principe par le créancier poursuivant en saisie immobilière et par le juge en licitation judiciaire et en liquidation judiciaire.",
   },
   {
     term: "Offre plafond",

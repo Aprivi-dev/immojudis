@@ -73,7 +73,17 @@
             "Voir l’article « Après l’adjudication »."
           ]
         ]
-      }
+      },
+      "links": [
+        {
+          "label": "Le jour de l’audience",
+          "href": "/ressources/jour-audience-encheres-role-avocat"
+        },
+        {
+          "label": "Après l’adjudication",
+          "href": "/ressources/apres-adjudication-surenchere-paiement-titre-vente"
+        }
+      ]
     },
     {
       "id": "acheter-bien-saisi",
@@ -155,6 +165,10 @@
         {
           "label": "Vente reportée, retirée ou annulée",
           "href": "/ressources/vente-encheres-immobiliere-reportee-retiree-annulee"
+        },
+        {
+          "label": "La licitation",
+          "href": "/ressources/licitation-vente-bien-indivis-encheres-acheteur"
         }
       ]
     }

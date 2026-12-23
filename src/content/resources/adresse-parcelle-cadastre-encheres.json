@@ -9,6 +9,16 @@
     "Pour savoir si un bien est soumis à une règle d’urbanisme, à une servitude ou à un risque, il faut d’abord savoir où il se trouve, précisément. Or une annonce donne une adresse, le cahier des conditions de vente donne une désignation avec des références cadastrales, et un appartement est décrit par des lots. Ce sont trois choses différentes, que l’on confond facilement.",
     "Cet article explique la différence entre adresse, parcelle et lot, comment lire des références cadastrales, comment retrouver la parcelle d’un bien, comment lire le plan cadastral et quelles sont les limites de ces données. Il s’appuie sur cadastre.gouv.fr, service-public.fr et les textes. Il ne remplace ni un géomètre-expert ni l’avocat qui vous accompagne. Pour la suite, voir « Lire le PLU d’un bien vendu aux enchères » et « Risques naturels et Géorisques avant d’enchérir »."
   ],
+  "introLinks": [
+    {
+      "label": "Lire le PLU d’un bien vendu aux enchères",
+      "href": "/ressources/lire-plu-bien-vendu-encheres"
+    },
+    {
+      "label": "Risques naturels et Géorisques avant d’enchérir",
+      "href": "/ressources/risques-georisques-avant-encherir"
+    }
+  ],
   "takeaways": [
     "L’adresse, la parcelle et le lot ne sont pas la même chose. La commune est l’autorité responsable de l’adresse ; la parcelle est identifiée au cadastre par des références (préfixe, section, numéro) ; le lot est une unité de copropriété. Une adresse ou un point géocodé ne délimite pas à lui seul une parcelle.",
     "Les références cadastrales servent de clé : la désignation des biens dans les actes soumis à publicité foncière s’y réfère (cadastre.gouv.fr), la demande de certificat d’urbanisme les exige (art. R*410-1 du Code de l’urbanisme) et l’état des risques indique le numéro des parcelles concernées (art. R. 125-24 du Code de l’environnement).",
@@ -59,6 +69,16 @@
         "La demande de certificat d’urbanisme précise la localisation, la superficie et les références cadastrales du terrain (art. R*410-1 du Code de l’urbanisme).",
         "L’état des risques mentionne le numéro de la ou des parcelles concernées (art. R. 125-24 du Code de l’environnement). Géorisques permet de chercher les risques par parcelle cadastrale : voir « Risques naturels et Géorisques avant d’enchérir ».",
         "Le droit de préemption, les servitudes d’utilité publique et les emplacements réservés s’appliquent à des périmètres tracés sur des plans : savoir quelle parcelle est visée évite de se tromper de terrain."
+      ],
+      "links": [
+        {
+          "label": "Lire le PLU d’un bien vendu aux enchères",
+          "href": "/ressources/lire-plu-bien-vendu-encheres"
+        },
+        {
+          "label": "Risques naturels et Géorisques avant d’enchérir",
+          "href": "/ressources/risques-georisques-avant-encherir"
+        }
       ]
     },
     {

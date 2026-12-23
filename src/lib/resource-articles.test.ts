@@ -132,6 +132,54 @@ describe("registre des articles de /ressources", () => {
   });
 });
 
+describe("renvois « voir « Titre » » entre articles", () => {
+  const REFERENCE = /voir (?:aussi )?(?:l’article )?((?:« [^»]+ »(?: et )?)+)/gi;
+
+  /** Adresses des articles cités par un « voir « Titre » », le titre pouvant être abrégé à son début. */
+  function referencedHrefs(content: unknown, slug: string): string[] {
+    const text = JSON.stringify(content).replace(/[\u00a0\u202f]/g, " ");
+    return [...text.matchAll(REFERENCE)].flatMap((match) =>
+      [...match[1].matchAll(/« ([^»]+) »/g)].map(([, title]) => {
+        const target = RESOURCE_ARTICLES.find((article) => article.title.startsWith(title));
+        expect(target, `${slug} : « ${title} »`).toBeDefined();
+        return target!.href;
+      }),
+    );
+  }
+
+  it("place un lien vers chaque article cité, sous la section ou l'introduction qui le cite", () => {
+    let references = 0;
+    for (const article of RESOURCE_ARTICLES) {
+      const blocks = [
+        { content: article.intro, links: article.introLinks },
+        ...article.sections.map((section) => ({ content: section, links: section.links })),
+      ];
+      for (const { content, links = [] } of blocks) {
+        const hrefs = links.map((link) => link.href);
+        expect(new Set(hrefs).size, `${article.slug} : lien en double`).toBe(hrefs.length);
+        for (const href of referencedHrefs(content, article.slug)) {
+          references += 1;
+          expect(hrefs, article.slug).toContain(href);
+        }
+      }
+    }
+    expect(references).toBeGreaterThan(0);
+  });
+
+  it("ne mène qu'à des articles qui existent", () => {
+    const known = new Set(RESOURCE_ARTICLES.map((article) => article.href));
+    for (const article of RESOURCE_ARTICLES) {
+      const links = [
+        ...(article.introLinks ?? []),
+        ...article.sections.flatMap((section) => section.links ?? []),
+      ];
+      for (const { href } of links) {
+        if (href.startsWith("/ressources/")) expect(known.has(href), href).toBe(true);
+      }
+    }
+  });
+});
+
 describe("trois nouveaux articles du 19/10/2026", () => {
   it.each(NEW_SLUGS)("%s : publié le 19/10/2026, titre de 49 caractères au plus", (slug) => {
     const article = getResourceArticle(slug);

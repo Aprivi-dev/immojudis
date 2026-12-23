@@ -11,6 +11,12 @@
     "Un cahier des conditions de vente, annexes comprises, se lit rarement en une fois. Cet article classe ses passages par effet sur le dossier : d’abord ce qui change le délai avant de disposer du bien, ensuite ce qui change ce qui est vendu, enfin ce qui change le coût.",
     "Pour la structure complète du document et un ordre de lecture, voir « Lire un cahier des conditions de vente ». Rien ici ne remplace l’analyse d’un avocat sur une vente précise."
   ],
+  "introLinks": [
+    {
+      "label": "Lire un cahier des conditions de vente",
+      "href": "/ressources/cahier-des-conditions-de-vente"
+    }
+  ],
   "takeaways": [
     "L’occupation passe en premier : un bail opposable, c’est-à-dire qui s’impose à l’acheteur, ou le maintien du saisi dans les lieux prévu par le cahier change le calendrier (art. R. 322-64).",
     "La désignation dit ce qui est vendu : lots, surfaces, annexes, à comparer avec l’annonce.",

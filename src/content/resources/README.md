@@ -20,5 +20,7 @@ Pour ajouter un article :
 
 L’index, les catégories, le temps de lecture, les liens de lecture, les métadonnées,
 les routes statiques et le sitemap utilisent ce registre. Les paragraphes restent du texte
-simple ; les listes, tableaux et encadrés ont leurs champs dédiés. Aucun HTML n’est exécuté
+simple ; les listes, tableaux et encadrés ont leurs champs dédiés. Un renvoi « voir « Titre » »
+s’accompagne du lien vers l’article cité, dans `links` de la même section, ou dans `introLinks`
+s’il est dans l’introduction (un test le vérifie). Aucun HTML n’est exécuté
 depuis les fichiers JSON. La mise en ligne d’un nouvel article nécessite un déploiement.

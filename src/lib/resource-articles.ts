@@ -50,6 +50,12 @@ interface ResourceFaqItem {
   answer: string;
 }
 
+/** Lien vers une autre page du site (article, simulateur, guide…). */
+export interface ResourceLink {
+  label: string;
+  href: string;
+}
+
 interface ResourceSection {
   id: string;
   title: string;
@@ -58,7 +64,7 @@ interface ResourceSection {
   table?: { headers: string[]; rows: string[][] };
   callout?: { title: string; text: string };
   /** Liens vers d'autres pages du site (simulateur, guide…), affichés sous le texte de la section. */
-  links?: { label: string; href: string }[];
+  links?: ResourceLink[];
   /** Définitions d'un glossaire (une entrée par terme). */
   glossary?: ResourceGlossaryEntry[];
 }
@@ -82,6 +88,8 @@ interface ResourceContent {
    */
   seoDescription?: string;
   intro: string[];
+  /** Liens vers les articles cités dans `intro`, affichés sous l'introduction. */
+  introLinks?: ResourceLink[];
   /**
    * Réponse directe à la question de l'article, en 2 ou 3 phrases, affichée en tête (articles clés).
    */
