@@ -124,6 +124,8 @@ jobs:
 
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Enforce Encheres Publiques refresh gate
         if: inputs.source == 'encheres_publiques' || (inputs.refresh_unknown_only && inputs.source == 'all')

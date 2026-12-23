@@ -11,14 +11,12 @@ import { SaleRemindersToggle } from "@/components/SaleRemindersToggle";
 import { Card } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
-import { getSupabase } from "@/integrations/supabase/lazy";
+import { readStartProgress } from "@/lib/favorite-lookups";
 import { saleDetailPath } from "@/lib/navigation";
 import * as queryKeys from "@/lib/query-keys";
 import {
-  START_FAVORITES_LIMIT,
   readStartCardClosed,
   startComplete,
-  startProgress,
   startSteps,
   writeStartCardClosed,
 } from "@/lib/start-checklist";
@@ -70,16 +68,7 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
 
   const favoritesQuery = useQuery({
     queryKey: queryKeys.accountStart(userId),
-    queryFn: async () => {
-      const { data, error } = await (await getSupabase())
-        .from("user_favorites")
-        .select("sale_id,personal_status,bid_ceiling_eur")
-        .eq("user_id", userId!)
-        .order("created_at", { ascending: false })
-        .limit(START_FAVORITES_LIMIT);
-      if (error) throw error;
-      return startProgress(data);
-    },
+    queryFn: () => readStartProgress(userId!),
     enabled: active,
     // Un dossier rempli sur une fiche doit se voir au retour sur la liste : relue à chaque affichage.
     staleTime: 0,

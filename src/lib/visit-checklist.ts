@@ -99,7 +99,7 @@ export type VisitChecklistLine = {
   check?: VisitCheckKey;
 };
 
-export type VisitChecklistRubric = {
+type VisitChecklistRubric = {
   id: "avant" | "bien" | "abords" | "occupation" | "apres";
   title: string;
   lines: VisitChecklistLine[];

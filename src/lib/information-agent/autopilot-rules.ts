@@ -404,7 +404,7 @@ export function autopilotRunGate(
  * Cadence de la tâche pg_cron du pilote : toutes les 10 minutes, heure UTC. RÈGLE LIÉE : `cron.schedule` de
  * `immojudis-information-agent-autopilot` (migration 20261110230000) ; les deux changent ensemble.
  */
-export const AUTOPILOT_RUN_EVERY_MINUTES = 10;
+const AUTOPILOT_RUN_EVERY_MINUTES = 10;
 /**
  * Au-delà de deux semaines sans passage possible (pause la plus longue : 7 jours), on ne cherche plus : ni le
  * prochain passage, ni la plage ouverte depuis le dernier.

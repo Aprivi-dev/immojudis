@@ -153,7 +153,7 @@ export type InformationAgentAddressOrigin = {
  */
 export type InformationAgentFooterStructure = InformationAgentStructureKind | "unknown";
 
-export type InformationAgentReplyDisplay = "source_lawyer" | "professional" | "court_registry";
+type InformationAgentReplyDisplay = "source_lawyer" | "professional" | "court_registry";
 
 type StructureWords = {
   /** « de votre cabinet » */
@@ -577,7 +577,7 @@ export const INFORMATION_AGENT_LAWYER_REPLY_DISPLAY_STATEMENT = `Les information
  * manuel peut aussi être publiée sans relecture. Liste fermée de la décision du 29/11/2026, celle que
  * `auto-publication-policy.ts` applique avec le lot de code associé : les deux changent ensemble.
  */
-export const INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT =
+const INFORMATION_AGENT_LAWYER_AUTO_PUBLICATION_STATEMENT =
   "Certaines informations de votre réponse par email, pièces jointes comprises (surface, surface du terrain, nombre de pièces, mise à prix, occupation : libre, occupé ou loué), peuvent être reprises sur la fiche sans relecture préalable, après une analyse par un outil d’IA. Vous pouvez en demander le retrait à tout moment. Vos pièces ne sont jamais diffusées.";
 
 const INFORMATION_AGENT_REPLY_DISPLAY_STATEMENTS: Record<InformationAgentReplyDisplay, string> = {

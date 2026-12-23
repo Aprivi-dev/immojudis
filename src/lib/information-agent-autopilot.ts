@@ -129,7 +129,7 @@ type AutopilotPreview = { blockers: string[]; fingerprint: string | null };
 type SaleSnapshot = Parameters<typeof assertInformationAgentSaleCurrent>[0]["sale_snapshot"];
 
 /** Brouillon simulé en attente, tel que le passage le relit avant de compter le plafond. */
-export type PendingSimulatedDraft = {
+type PendingSimulatedDraft = {
   missionId: string;
   saleId: string | null;
   saleSnapshot: SaleSnapshot;

@@ -1,12 +1,10 @@
 export {
   formatPrice,
   formatStartingPrice,
-  formatPriceWithCents,
   formatCurrency,
   formatNumber,
   formatPropertyArea,
   formatPricePerM2,
-  formatRentPerM2,
   formatSurface,
   formatPercent,
   formatShareAsPercent,
@@ -23,7 +21,6 @@ export {
   formatNarrowDate,
   formatShortDateTime,
   formatNumericDate,
-  formatNumericDateTime,
   formatDayMonth,
 } from "./format/dates";
 export { formatCompactAddress } from "./format/address";

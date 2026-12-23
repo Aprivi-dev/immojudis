@@ -4,7 +4,7 @@ import { loginPathWithRedirect } from "@/lib/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Heart from "lucide-react/dist/esm/icons/heart.js";
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
+import { readFollowedSaleIds } from "@/lib/favorite-lookups";
 import * as queryKeys from "@/lib/query-keys";
 import { toggleFavoriteSale, useFavoriteRemovalConfirmation } from "./favorite-removal";
 import {
@@ -38,16 +38,7 @@ export function FavoriteButton({
   const favorite = useQuery({
     queryKey: queryKeys.favoriteStatus(user?.id ?? null, saleId),
     enabled: Boolean(user) && !loading && listed === undefined,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("user_favorites")
-        .select("sale_id")
-        .eq("user_id", user!.id)
-        .eq("sale_id", saleId)
-        .maybeSingle();
-      if (error) throw error;
-      return Boolean(data);
-    },
+    queryFn: async () => (await readFollowedSaleIds(user!.id, [saleId])).length > 0,
   });
   const isFav = Boolean(user) && !loading && (listed ?? favorite.data === true);
 

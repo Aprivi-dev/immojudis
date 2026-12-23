@@ -91,7 +91,7 @@ export function isAutopilotMission(mission: { metadata: unknown }): boolean {
 }
 
 /** Motif d'arrêt du pilote sur un « mauvais destinataire » d'un expéditeur non vérifié. */
-export const AUTOPILOT_WRONG_RECIPIENT_UNVERIFIED = "wrong_recipient_unverified";
+const AUTOPILOT_WRONG_RECIPIENT_UNVERIFIED = "wrong_recipient_unverified";
 
 /**
  * « Mauvais destinataire » fort reçu par le jeton de réponse d'un dossier du pilote, d'un expéditeur NON vérifié

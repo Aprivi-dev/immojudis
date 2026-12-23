@@ -32,7 +32,7 @@ export const TRIBUNAL_PAGE_LISTED_SALES = DEPARTMENT_PAGE_LISTED_SALES;
  * qu'elle répond à la recherche « vente aux enchères à X » dès qu'elle annonce une vente. Sans
  * aucune vente à venir, la page reste consultable, en `noindex, follow`.
  */
-export const TRIBUNAL_PAGE_MIN_SALES = 1;
+const TRIBUNAL_PAGE_MIN_SALES = 1;
 
 export function isTribunalPageIndexable(upcomingCount: number): boolean {
   return upcomingCount >= TRIBUNAL_PAGE_MIN_SALES;

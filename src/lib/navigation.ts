@@ -33,7 +33,7 @@ export function linkPrefetch(href: string): false | undefined {
   return DYNAMIC_PAGE_PATHS.has(href.split("#")[0]) ? false : undefined;
 }
 
-export type SiteSectionId = "chercher" | "preparer" | "marche" | "offres";
+type SiteSectionId = "chercher" | "preparer" | "marche" | "offres";
 
 /**
  * Rubrique du site : `label` dans l'en-tête et le pied de page, `tabLabel` dans la barre d'onglets

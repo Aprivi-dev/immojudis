@@ -36,7 +36,7 @@ function withoutPastOccupancy(text: string): string {
  * `FREE_OF_OCCUPANCY_NOUNS` de `services/data-pipeline/src/information_agent_occupancy_reading.py` (test de
  * concordance).
  */
-export const FREE_OF_OCCUPANCY_NOUNS = [
+const FREE_OF_OCCUPANCY_NOUNS = [
   "personnes?",
   "occupants?",
   "occupations?",

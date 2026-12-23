@@ -153,7 +153,7 @@ const DOCUMENTARY_SOURCE_RE = u(
  * pour les champs numériques, « selon le bail » reste une valeur rapportée (revues du 30/11/2026). Même liste que
  * `LEASE_SOURCE_TERMS` de `information_agent_review_signals.py` (test de concordance).
  */
-export const LEASE_SOURCE_TERMS = ["bail", "contrat de bail", "contrat de location"] as const;
+const LEASE_SOURCE_TERMS = ["bail", "contrat de bail", "contrat de location"] as const;
 const LEASE_SOURCE_VALUES: readonly unknown[] = ["rented", "occupied"];
 const LEASE_SOURCE_RE = u(
   new RegExp(

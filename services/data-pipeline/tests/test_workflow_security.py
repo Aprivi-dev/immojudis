@@ -124,6 +124,14 @@ def test_every_workflow_declares_read_only_contents_at_workflow_level(path: Path
 
 
 @pytest.mark.parametrize("path", _workflows(), ids=lambda path: path.name)
+def test_no_checkout_leaves_its_token_on_disk(path: Path) -> None:
+    # No workflow pushes with git: a later step (an install script, a test) must not find the token of the job.
+    steps = [step for job in parse_jobs(path.read_text(encoding="utf-8")) for step in job.steps]
+    checkouts = [step for step in steps if step.uses.startswith("actions/checkout@")]
+    assert [step.text for step in checkouts if "          persist-credentials: false" not in step.text] == []
+
+
+@pytest.mark.parametrize("path", _workflows(), ids=lambda path: path.name)
 def test_default_working_directory_is_not_used_before_the_checkout(path: Path) -> None:
     # The runner cannot start a step in a directory that the checkout has not created yet.
     offenders = []

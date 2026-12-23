@@ -39,14 +39,14 @@ const AUTOPILOT_MIN_SIMULATION_DAYS = 7;
  * AIPD attestée le 23/11/2026 ou après (minuit, heure de Paris) : la version qui couvre l'envoi automatique. Une
  * attestation antérieure portait sur le traitement sans pilote.
  */
-export const AUTOPILOT_MIN_AIPD_ATTESTED_AT = "2026-11-22T23:00:00.000Z";
+const AUTOPILOT_MIN_AIPD_ATTESTED_AT = "2026-11-22T23:00:00.000Z";
 /**
  * Jours de simulation effectifs exigés en plus des 7 jours écoulés : jours avec au moins un envoi simulé par un
  * passage PLANIFIÉ et sans passage en erreur, planifié ou lancé à la main (`cleanSimulationDays`). 5 : les jours
  * ouvrés d'une semaine, seuls jours de passage (lundi au vendredi). Un pilote muet, plafonné ou en erreur ne remplit
  * plus la porte en laissant passer le temps, ni des passages lancés à la main quand la tâche planifiée ne tourne pas.
  */
-export const AUTOPILOT_MIN_CLEAN_SIMULATION_DAYS = 5;
+const AUTOPILOT_MIN_CLEAN_SIMULATION_DAYS = 5;
 const AUTOPILOT_ROUNDTRIP_MAX_AGE_DAYS = 30;
 /**
  * Au-delà de cet âge, la preuve d'aller-retour approche de son échéance : le pilote ouvre un avertissement
@@ -369,7 +369,7 @@ export function evaluateAutopilotReadiness(input: AutopilotReadinessInput): Auto
 }
 
 /** Preuve retenue, pour l'écran et le journal : sa nature et, pour une réponse, la référence du dossier. */
-export function describeRoundtripProof(proof: AutopilotRoundtripProof): string {
+function describeRoundtripProof(proof: AutopilotRoundtripProof): string {
   if (proof.source === "probe") return "la sonde automatique, reçue par le site";
   return proof.source === "reply" && proof.caseId
     ? `une réponse réelle authentifiée, rattachée au dossier ${informationAgentCaseReference(proof.caseId)} (${proof.caseId})`

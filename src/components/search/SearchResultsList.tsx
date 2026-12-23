@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useSaleUnlocks } from "@/hooks/use-sale-unlocks";
-import { getSupabase } from "@/integrations/supabase/lazy";
+import { readFollowedSaleIds } from "@/lib/favorite-lookups";
 import { propertyImages } from "@/lib/sale-media";
 import type { AuctionSale } from "@/lib/types";
 import { MAX_COMPARED_SALES } from "@/lib/search/sale-comparison";
@@ -149,15 +149,7 @@ export function SearchResultsList({
   const favoriteQueryIds = useMemo(() => [...saleIds].sort(), [saleIds]);
   const favoriteQuery = useQuery({
     queryKey: queryKeys.searchFavoriteStatus(user?.id ?? null, favoriteQueryIds),
-    queryFn: async () => {
-      const { data, error } = await (await getSupabase())
-        .from("user_favorites")
-        .select("sale_id")
-        .eq("user_id", user!.id)
-        .in("sale_id", saleIds);
-      if (error) throw error;
-      return data.map(({ sale_id }) => sale_id);
-    },
+    queryFn: () => readFollowedSaleIds(user!.id, saleIds),
     enabled: Boolean(user && !authLoading && !isLoading && !locked && saleIds.length),
     staleTime: 60_000,
     retry: false,

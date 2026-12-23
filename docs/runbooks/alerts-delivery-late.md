@@ -19,8 +19,9 @@ where job_name in ('smart-alerts', 'alert-notifications') order by started_at de
    l'erreur les nomme), ou quand 20 % des e-mails dus ont échoué. `smart-alerts` échoue quand 20 % des
    comptes analysés ont échoué.
 5. Plus de 100 comptes ou 5 000 emails dus à la fois : chaque passage envoie un seul récapitulatif par compte
-   avec toute sa file, aux 100 premiers comptes ; les suivants partent au passage suivant (rattrapage de 09:30,
-   puis le lendemain). Les notifications dans l'application sont publiées par pages de
+   avec toute sa file, aux 100 premiers comptes ; les suivants attendent le passage du lendemain, car le
+   rattrapage de 09:30 ne fait rien quand celui de 07:30 a réussi (`catchUp` dans `src/lib/scheduled-jobs.ts`). Pour
+   ne pas attendre, appeler la route à la main (« Actions »). Les notifications dans l'application sont publiées par pages de
    `ALERT_NOTIFICATION_CRON_LIMIT` (200 par défaut), 10 pages au plus par passage.
 
 ## Actions

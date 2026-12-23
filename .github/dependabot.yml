@@ -1,9 +1,13 @@
 version: 2
+# `cooldown`: a version is proposed one week after its release, once a compromised release has had time to be
+# reported. It applies to version updates only; security updates still open at once.
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     # Major upgrades require an explicit migration plan. Let Dependabot keep
     # delivering security updates plus routine minor and patch maintenance
@@ -26,6 +30,8 @@ updates:
     directory: /services/data-pipeline
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     # Dependabot edits requirements*.txt but cannot regenerate the hashed
     # requirements*.lock (scripts/compile_locks.sh), so every pip PR needs a
@@ -44,6 +50,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     # The CodeQL init, autobuild and analyze steps must run the same version:
     # one grouped PR instead of three that cannot pass on their own.

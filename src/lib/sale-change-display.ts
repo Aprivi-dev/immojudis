@@ -62,7 +62,7 @@ export const SOURCE_ABSENCE_DETAIL = "À vérifier auprès de l’organisateur d
  */
 export const SALE_CHANGE_REASON_UNSEEN_UNDATED = "unseen_undated";
 export const UNSEEN_UNDATED_LABEL = "Annonce non revue depuis 14 jours";
-export const UNSEEN_UNDATED_DETAIL =
+const UNSEEN_UNDATED_DETAIL =
   "Elle n’est plus présentée comme à venir. À vérifier auprès de l’organisateur de la vente.";
 
 /** Motif connu d'un changement de statut qui ne vient pas de la source elle-même. */

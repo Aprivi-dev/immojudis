@@ -26,7 +26,7 @@ import { maskLinkedCounts, type MaskedCount } from "@/lib/pilotage-masking";
  */
 export type DossierAiCount = MaskedCount | null;
 
-export type DossierAiOperationCounts<O extends DossierAiOperation> = Record<
+type DossierAiOperationCounts<O extends DossierAiOperation> = Record<
   "total" | DossierAiRequestOutcome<O>,
   DossierAiCount
 >;

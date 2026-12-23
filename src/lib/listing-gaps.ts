@@ -22,18 +22,18 @@ import {
 
 export const LISTING_GAPS_MAX = 6;
 /** Longueurs admises : un texte plus long est écarté avec son écart, pas coupé (une coupe peut en changer le sens). */
-export const LISTING_GAP_TITLE_MAX_CHARS = 120;
-export const LISTING_GAP_EXPLANATION_MAX_CHARS = 400;
+const LISTING_GAP_TITLE_MAX_CHARS = 120;
+const LISTING_GAP_EXPLANATION_MAX_CHARS = 400;
 /**
  * Change avec la consigne donnée au modèle ou les contrôles de sa réponse : une réponse gardée sous une
  * autre version n'est plus servie. v2 : titre et explication contrôlés (`groundListingGaps`). v3 :
  * chiffres prouvés par l'extrait du point seul (et la phrase d'annonce d'une contradiction), dates
  * partielles et heures, refus gardé en cache, consigne qui énonce ces règles.
  */
-export const LISTING_GAPS_VERSION = "listing_gaps_v3";
+const LISTING_GAPS_VERSION = "listing_gaps_v3";
 export const LISTING_GAPS_STAGE = `site.${LISTING_GAPS_VERSION}`;
 
-export type ListingGapKind = "contradiction" | "omission";
+type ListingGapKind = "contradiction" | "omission";
 
 export type ListingGap = {
   kind: ListingGapKind;

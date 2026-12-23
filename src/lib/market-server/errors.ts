@@ -1,7 +1,7 @@
 import type { MarketContext } from "@/lib/market-server/types";
 
 /** Codes d'échec d'une estimation de marché, stockés dans `auction_sale_market_estimates.last_error_code`. */
-export const MARKET_ESTIMATE_ERROR_CODES = [
+const MARKET_ESTIMATE_ERROR_CODES = [
   "INVALID_INPUT",
   "MISSING_LOCATION",
   "MISSING_SURFACE",
