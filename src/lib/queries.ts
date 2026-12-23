@@ -280,15 +280,8 @@ function applyAuthenticatedSaleFilters<TQuery>(query: TQuery, filters: SaleFilte
 const SALE_ID_BATCH_SIZE = 100;
 const SALE_ID_BATCH_CONCURRENCY = 4;
 
-function uniqueSaleIds(data: unknown): string[] {
-  if (!Array.isArray(data)) return [];
-  return Array.from(
-    new Set(
-      data
-        .map((row) => (row as { id?: unknown })?.id)
-        .filter((id): id is string => typeof id === "string" && id.length > 0),
-    ),
-  );
+function uniqueSaleIds(rows: AuctionSale[]): string[] {
+  return [...new Set(rows.map((row) => row.id).filter(Boolean))];
 }
 
 function orderSalesByIds(rows: AuctionSale[], ids: string[]): AuctionSale[] {
@@ -354,7 +347,7 @@ async function fetchSaleRowsByIds(
 }
 
 /** Une page de la recherche, filtrée et triée, avec ces colonnes. */
-function searchPageQuery(
+function readSearchPage(
   db: SupabaseReader,
   catalogView: typeof DETAIL_VIEW,
   columns: string,
@@ -362,33 +355,16 @@ function searchPageQuery(
   limit: number,
   sort: SortKey,
   offset: number,
-) {
-  const page = applySearchOrder(db.from(catalogView).select(columns), sort).range(
-    offset,
-    offset + limit - 1,
+): Promise<AuctionSale[]> {
+  return readSaleRows(columns, (selected) =>
+    applyAuthenticatedSaleFilters(
+      applySearchOrder(db.from(catalogView).select(selected), sort).range(
+        offset,
+        offset + limit - 1,
+      ),
+      filters,
+    ),
   );
-  return applyAuthenticatedSaleFilters(page, filters);
-}
-
-async function fetchSearchResultIds(
-  db: SupabaseReader,
-  catalogView: typeof DETAIL_VIEW,
-  filters: SaleFilters,
-  limit: number,
-  sort: SortKey,
-  offset: number,
-): Promise<string[]> {
-  const { data, error } = await searchPageQuery(
-    db,
-    catalogView,
-    "id",
-    filters,
-    limit,
-    sort,
-    offset,
-  );
-  if (error) throw error;
-  return uniqueSaleIds(data);
 }
 
 export async function getSales(
@@ -422,8 +398,14 @@ export async function getSales(
   }
 
   const catalogView = options.discovery ? DISCOVERY_SEARCH_VIEW : SEARCH_VIEW;
-  return readSaleRows(`${SALE_LIST_COLUMNS},${SALE_PARTIAL_RIGHTS_COLUMN}`, (columns) =>
-    searchPageQuery(db, catalogView, columns, filters, limit, sort, offset),
+  return readSearchPage(
+    db,
+    catalogView,
+    `${SALE_LIST_COLUMNS},${SALE_PARTIAL_RIGHTS_COLUMN}`,
+    filters,
+    limit,
+    sort,
+    offset,
   );
 }
 
@@ -439,8 +421,14 @@ export async function getSalesForAlertEvaluation(
   options: { client: SupabaseReader; discovery?: boolean },
 ): Promise<AuctionSale[]> {
   const catalogView = options.discovery ? DISCOVERY_SEARCH_VIEW : SEARCH_VIEW;
-  return readSaleRows(ALERT_EVALUATION_COLUMNS, (columns) =>
-    searchPageQuery(options.client, catalogView, columns, filters, limit, "date_asc", offset),
+  return readSearchPage(
+    options.client,
+    catalogView,
+    ALERT_EVALUATION_COLUMNS,
+    filters,
+    limit,
+    "date_asc",
+    offset,
   );
 }
 
@@ -468,9 +456,7 @@ export async function getSalesForCompleteSearch(
   if (!options.client && !assertCloudConfigured()) return [];
   const db = options.client ?? (await getSupabase());
   const catalogView = options.discovery ? DISCOVERY_SEARCH_VIEW : SEARCH_VIEW;
-  return readSaleRows(SEARCH_SCAN_COLUMNS, (columns) =>
-    searchPageQuery(db, catalogView, columns, filters, limit, sort, offset),
-  );
+  return readSearchPage(db, catalogView, SEARCH_SCAN_COLUMNS, filters, limit, sort, offset);
 }
 
 const SALE_ROW_COLUMNS = {
@@ -516,7 +502,9 @@ export async function getSalesForSearch(
   // can prune the heavy lateral projections when the first request selects
   // only IDs.
   if (!options.discovery) {
-    const ids = await fetchSearchResultIds(db, catalogView, filters, limit, sort, offset);
+    const ids = uniqueSaleIds(
+      await readSearchPage(db, catalogView, "id", filters, limit, sort, offset),
+    );
     if (ids.length === 0) return [];
     // Les identifiants lus sont déjà dans la liste `filters.ids` : on ne la renvoie pas une seconde fois
     // dans l'URL (jusqu'à 100 identifiants pour « Pépites seulement »).
@@ -530,8 +518,14 @@ export async function getSalesForSearch(
     return orderSalesByIds(cardRows(rows), ids);
   }
 
-  const sales = await readSaleRows(SALE_CARD_BASE_COLUMNS, (columns) =>
-    searchPageQuery(db, catalogView, columns, filters, limit, sort, offset),
+  const sales = await readSearchPage(
+    db,
+    catalogView,
+    SALE_CARD_BASE_COLUMNS,
+    filters,
+    limit,
+    sort,
+    offset,
   );
   return withSaleSchedules(db, catalogView, sales);
 }

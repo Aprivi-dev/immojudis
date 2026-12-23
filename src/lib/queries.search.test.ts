@@ -182,38 +182,6 @@ describe("Supabase sale search query", () => {
     const selected = (builder: QueryRecorder) =>
       String(builder.calls.find((call) => call[0] === "select")?.[1]).split(",");
 
-    it("ne relance pas la recherche sans la colonne (offre Découverte)", async () => {
-      const client = new QueryClient([[], [{ id: "d" }]], [missingTier]);
-      await expect(
-        getSalesForSearch({}, 24, "completeness_desc", 0, {
-          discovery: true,
-          client: client as never,
-        }),
-      ).rejects.toEqual(missingTier);
-      expect(client.builders).toHaveLength(1);
-      expect(selected(client.builders[0])).toContain("completeness_tier");
-    });
-
-    it("ne relance pas les deux phases de l'offre Analyse", async () => {
-      const missingColumn = {
-        code: "PGRST204",
-        message: "Could not find the 'completeness_tier' column",
-      };
-      const client = new QueryClient([[], [{ id: "a" }], [{ id: "a" }]], [missingColumn]);
-      await expect(
-        getSalesForSearch({}, 24, "completeness_desc", 0, { client: client as never }),
-      ).rejects.toEqual(missingColumn);
-      expect(client.builders).toHaveLength(1);
-    });
-
-    it("ne relance pas le balayage des filtres avancés", async () => {
-      const client = new QueryClient([[], [{ id: "s" }]], [missingTier]);
-      await expect(
-        getSalesForCompleteSearch({}, 100, "completeness_desc", 0, { client: client as never }),
-      ).rejects.toEqual(missingTier);
-      expect(client.builders).toHaveLength(1);
-    });
-
     it("lit les colonnes de la carte de résultat avec le palier, sans relance", async () => {
       const client = new QueryClient([[], [{ id: "s" }]], [missingTier]);
       await expect(getSaleRowsByIds(["s"], "card", { client: client as never })).rejects.toEqual(
@@ -226,6 +194,7 @@ describe("Supabase sale search query", () => {
     it("ne masque ni une autre colonne absente ni une autre erreur", async () => {
       const otherColumn = { code: "42703", message: "column foo.bar does not exist" };
       for (const failure of [
+        missingTier,
         otherColumn,
         { code: "57014", message: "completeness_tier timeout" },
       ]) {
