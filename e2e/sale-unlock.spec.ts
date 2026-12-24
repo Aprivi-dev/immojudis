@@ -8,6 +8,8 @@ import { expect, test, type Page } from "@playwright/test";
  */
 
 const SALE_ID = "11111111-1111-4111-8111-111111111111";
+/** La page des offres garde la fiche d'où l'on vient, pour y revenir après le paiement. */
+const OFFERS_FROM_SALE = `/offres?retour=${encodeURIComponent(`/sales/${SALE_ID}`)}`;
 const userId = "76000000-0000-4000-8000-0000000000aa";
 const email = "decouverte.e2e@example.test";
 const user = {
@@ -393,7 +395,7 @@ test("déblocage déjà utilisé au chargement : lien vers la vente débloquée,
   await expect(unlockButton(page)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Voir l’offre Analyse" }).first()).toHaveAttribute(
     "href",
-    "/offres",
+    OFFERS_FROM_SALE,
   );
   await expect(page.getByRole("link", { name: /Débloquer cette vente/ })).toHaveCount(0);
 });
@@ -551,7 +553,7 @@ test("achat à l'unité fermé : déblocage utilisé, aucun bouton ni lien d'ach
 }) => {
   await setup(page, {
     initial: status(1),
-    saleUnlock: { open: false, label: "19 €", amountCents: 1900 },
+    saleUnlock: { open: false, label: "19 € TTC", amountCents: 1900 },
   });
   await page.goto(`/sales/${SALE_ID}`);
 
@@ -569,7 +571,7 @@ test("achat à l'unité ouvert, déblocage disponible : la carte dit les prix av
 }) => {
   await setup(page, {
     initial: status(0),
-    saleUnlock: { open: true, label: "19 €", amountCents: 1900 },
+    saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
   });
   await page.goto(`/sales/${SALE_ID}`);
 
@@ -579,11 +581,11 @@ test("achat à l'unité ouvert, déblocage disponible : la carte dit les prix av
   });
   // Avant tout clic : le déblocage gratuit reste l'action, les prix de la suite sont dits.
   await expect(card.getByTestId("unlock-next-sale")).toHaveText(
-    /^Ensuite, chaque autre vente s’ouvre à l’unité pour 19\s€, ou toutes avec l’offre Analyse \(59\s€\s\/\smois, sans engagement\)\. Voir les tarifs$/,
+    /^Ensuite, chaque autre vente s’ouvre à l’unité pour 19\s€\sTTC, ou toutes avec l’offre Analyse \(59\s€\s\/\smois, sans engagement\)\. Voir les tarifs$/,
   );
   await expect(card.getByRole("link", { name: "Voir les tarifs" })).toHaveAttribute(
     "href",
-    "/offres#tarifs",
+    `${OFFERS_FROM_SALE}#tarifs`,
   );
   // Rien ne s'achète tant que le déblocage gratuit est disponible.
   await expect(card.getByRole("button", { name: /Ouvrir cette vente pour/ })).toHaveCount(0);
@@ -594,7 +596,7 @@ test("achat à l'unité ouvert, déblocage disponible : la carte dit les prix av
 async function setupPurchase(page: Page) {
   await setup(page, {
     initial: status(1),
-    saleUnlock: { open: true, label: "19 €", amountCents: 1900 },
+    saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
   });
   const bodies: unknown[] = [];
   await page.route("**/api/billing/sale-unlock-checkout", async (route) => {
@@ -624,12 +626,12 @@ test("achat à l'unité ouvert : le prix, le consentement, puis le paiement simu
   await expect(card.getByText("Recommandée")).toHaveCount(0);
   await expect(card.getByRole("link", { name: "Voir l’offre Analyse" })).toHaveAttribute(
     "href",
-    "/offres#tarifs",
+    `${OFFERS_FROM_SALE}#tarifs`,
   );
   // Un seul bouton avec le prix, dans la carte.
   await expect(page.getByRole("button", { name: /Ouvrir cette vente pour/ })).toHaveCount(1);
 
-  await card.getByRole("button", { name: "Ouvrir cette vente pour 19 €" }).click();
+  await card.getByRole("button", { name: "Ouvrir cette vente pour 19 € TTC" }).click();
   const consent = card.getByRole("group", { name: "Avant le paiement" });
   const boxes = consent.getByRole("checkbox");
   await expect(boxes).toHaveCount(2);
@@ -664,7 +666,7 @@ test("achat à l'unité : le bouton à 19 € ouvre « Avant le paiement », auc
 }) => {
   const { card, bodies } = await setupPurchase(page);
 
-  await card.getByRole("button", { name: "Ouvrir cette vente pour 19 €" }).click();
+  await card.getByRole("button", { name: "Ouvrir cette vente pour 19 € TTC" }).click();
   const consent = card.getByRole("group", { name: "Avant le paiement" });
   await expect(consent).toBeVisible();
   const boxes = consent.getByRole("checkbox");
