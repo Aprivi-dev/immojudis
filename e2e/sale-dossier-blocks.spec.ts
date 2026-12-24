@@ -281,6 +281,9 @@ test("offre Analyse : les cinq blocs s'affichent avec leurs passages et leurs so
     outlook.getByRole("heading", { name: "La vente aura-t-elle vraiment lieu ?" }),
   ).toBeVisible();
   await expect(outlook.getByText("La date de l’audience a changé une fois")).toBeVisible();
+  // Sur téléphone, le texte général de la loi est replié sous son titre.
+  const lawFold = outlook.locator("details > summary");
+  if (await lawFold.count()) await lawFold.click();
   await expect(outlook.getByRole("link", { name: /art\. R\. 322-27/ }).first()).toHaveAttribute(
     "href",
     /legifrance\.gouv\.fr/,

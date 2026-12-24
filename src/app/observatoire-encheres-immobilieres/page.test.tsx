@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   OBSERVATORY_DATA_PATH,
   OBSERVATORY_LAST_UPDATED,
@@ -11,6 +11,11 @@ import {
   OBSERVATORY_TITLE,
 } from "@/lib/observatory";
 import Page, { metadata } from "./page";
+
+const state = vi.hoisted(() => ({
+  auth: { user: null as null | { id: string }, loading: false },
+}));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => state.auth }));
 
 afterEach(cleanup);
 
@@ -79,5 +84,22 @@ describe("observatory page", () => {
     expect(
       limits.getByText(/ni un conseil juridique ni un conseil en investissement/),
     ).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "un visiteur vers la connexion, département gardé",
+      null,
+      "/login?redirect=%2Falertes%2Fcreer%3Fdepartment%3D33&mode=investor&reason=alerte",
+    ],
+    ["un compte vers la confirmation de l'alerte", { id: "u1" }, "/alertes/creer?department=33"],
+  ])("propose les ventes du département et mène %s", async (_, user, href) => {
+    state.auth.user = user;
+    render(<Page />);
+    const call = within(
+      await screen.findByRole("region", { name: "Recevoir les ventes de votre département" }),
+    );
+    fireEvent.change(call.getByLabelText("Département"), { target: { value: "33" } });
+    expect(call.getByRole("link").getAttribute("href")).toBe(href);
   });
 });

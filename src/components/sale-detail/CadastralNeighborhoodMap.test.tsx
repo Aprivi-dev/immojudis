@@ -25,6 +25,8 @@ const mocks = {
 
 class FakeMap {
   container: HTMLElement;
+  /** Les gestes coopératifs, que Mapbox relit à chaque geste. */
+  cooperativeGestures: boolean;
   handlers = new Map<string, Handler>();
   // Sans dédoublonnage, contrairement à Mapbox : le composant ne doit pas en dépendre.
   oneTimeHandlers = new Map<string, Handler[]>();
@@ -33,6 +35,7 @@ class FakeMap {
     mocks.mapOptions.push(options);
     if (mocks.throws) throw new Error("WebGL unavailable");
     this.container = options.container as HTMLElement;
+    this.cooperativeGestures = options.cooperativeGestures === true;
     const style = options.style as { sources: Record<string, { type: string; data?: unknown }> };
     for (const [id, source] of Object.entries(style.sources)) {
       if (source.type === "geojson") this.geojson.set(id, source.data as FeatureCollection);
@@ -40,6 +43,10 @@ class FakeMap {
     mocks.maps.push(this);
   }
   addControl() {
+    return this;
+  }
+  setCooperativeGestures(enabled: boolean) {
+    this.cooperativeGestures = enabled;
     return this;
   }
   on(event: string, callback: Handler) {
@@ -462,5 +469,37 @@ describe("CadastralNeighborhoodMap : contrôle des services IGN", () => {
     fireMapIdle();
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("CadastralNeighborhoodMap : gestes au doigt et à la souris", () => {
+  /** Le réglage que Mapbox lit en recevant le geste : ses écouteurs sont sur le canevas de la carte. */
+  function gestureSettingAt(gesture: "touchstart" | "wheel") {
+    const map = mocks.maps.at(-1)!;
+    const canvas = document.createElement("div");
+    map.container.append(canvas);
+    let seen: boolean | null = null;
+    canvas.addEventListener(gesture, () => {
+      seen = map.cooperativeGestures;
+    });
+    canvas.dispatchEvent(new Event(gesture, { bubbles: true }));
+    return seen;
+  }
+
+  it("laisse un doigt faire défiler la page, et le dit en français", async () => {
+    await showLoadedMap(mapElement());
+    // Dès la création : Mapbox ne prépare le message que si le réglage est actif à ce moment.
+    expect(mocks.mapOptions[0]).toMatchObject({
+      cooperativeGestures: true,
+      locale: { "TouchPanBlocker.Message": "Utilisez deux doigts pour déplacer la carte" },
+    });
+    expect(gestureSettingAt("touchstart")).toBe(true);
+  });
+
+  it("garde le zoom à la molette sans Ctrl, même après un toucher (écran tactile avec souris)", async () => {
+    await showLoadedMap(mapElement());
+    expect(gestureSettingAt("wheel")).toBe(false);
+    expect(gestureSettingAt("touchstart")).toBe(true);
+    expect(gestureSettingAt("wheel")).toBe(false);
   });
 });

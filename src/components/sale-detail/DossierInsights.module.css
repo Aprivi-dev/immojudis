@@ -193,11 +193,6 @@
   color: var(--ink-strong);
 }
 
-.soft {
-  background: var(--surface-muted);
-  color: var(--ink-soft);
-}
-
 .steps {
   margin-top: 14px;
   border-left: 2px solid var(--line-soft);
@@ -218,6 +213,33 @@
   border-radius: 999px;
   background: var(--gold-light);
   content: "";
+}
+
+/* Règle de la loi repliée sur téléphone (`LawFold`). */
+.fold > summary {
+  position: relative;
+  min-height: 44px;
+  padding-right: 28px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > summary::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: var(--gold-text);
+  content: "+";
+  font-size: 23px;
+  line-height: 1;
+}
+
+.fold[open] > summary::after {
+  content: "−";
 }
 
 .stepWhen {

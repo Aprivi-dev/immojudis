@@ -87,9 +87,12 @@ export type ReleaseSituation =
   /** Occupé sans droit ni titre. */
   | "squatted";
 
-type ReleaseStep = {
+export type ReleaseStep = {
   title: string;
-  detail: string;
+  /** La règle générale de la loi, que la fiche replie sur téléphone ; `null` sans règle à part. */
+  detail: string | null;
+  /** Un avertissement, ou ce qui vaut pour cette vente : toujours affiché, après la règle. */
+  caution: string | null;
   /** Date (AAAA-MM-JJ), quand elle se calcule, et ce qu'elle est : « Le », « Au plus tard le »… */
   date: string | null;
   dateLabel: string | null;
@@ -186,6 +189,7 @@ function evictionCalendar(
         title: "Audience d’adjudication",
         detail:
           "Vous êtes déclaré adjudicataire. Le jugement d’adjudication vaut titre d’expulsion contre l’ancien propriétaire.",
+        caution: null,
         date: hearingDay,
         dateLabel: "Le",
         source: RELEASE_CALENDAR_SOURCES.titre,
@@ -193,6 +197,7 @@ function evictionCalendar(
       {
         title: "Fin du délai de surenchère",
         detail: SURENCHERE_DEADLINE_TEXTS.step.detail,
+        caution: SURENCHERE_DEADLINE_TEXTS.step.caution,
         date: deadlines.surenchere,
         dateLabel: SURENCHERE_DEADLINE_TEXTS.step.dateLabel,
         source: RELEASE_CALENDAR_SOURCES.surenchere,
@@ -200,6 +205,7 @@ function evictionCalendar(
       {
         title: "Prix et frais payés",
         detail: PAYMENT_DEADLINE_TEXTS.step.detail,
+        caution: PAYMENT_DEADLINE_TEXTS.step.caution,
         date: deadlines.paiement,
         dateLabel: PAYMENT_DEADLINE_TEXTS.step.dateLabel,
         source: RELEASE_CALENDAR_SOURCES.paiement,
@@ -208,6 +214,7 @@ function evictionCalendar(
         title: "Commandement de quitter les lieux, puis deux mois",
         detail:
           "Un commissaire de justice signifie le jugement et le commandement de quitter les lieux. L’expulsion d’un lieu habité ne peut avoir lieu que deux mois après ce commandement.",
+        caution: null,
         date: toIso(noticeEnd),
         dateLabel: "Au plus tôt le",
         source: RELEASE_CALENDAR_SOURCES.commandement,
@@ -216,7 +223,8 @@ function evictionCalendar(
         ? [
             {
               title: "Trêve hivernale",
-              detail:
+              detail: null,
+              caution:
                 "Aucune expulsion du 1er novembre au 31 mars : la date précédente tombe dans la trêve, l’expulsion forcée est repoussée au 1er avril.",
               date: toIso(earliest),
               dateLabel: "Au plus tôt le",
@@ -227,7 +235,9 @@ function evictionCalendar(
       {
         title: "Si l’occupant résiste : concours de la force publique",
         detail:
-          "Le commissaire de justice demande au préfet le concours de la force publique. Sans réponse dans les deux mois, la demande est réputée refusée. Un refus ouvre droit à une indemnité de l’État, mais ne libère pas le bien : aucune date de libération ne peut alors être calculée.",
+          "Le commissaire de justice demande au préfet le concours de la force publique. Sans réponse dans les deux mois, la demande est réputée refusée.",
+        caution:
+          "Un refus ouvre droit à une indemnité de l’État, mais ne libère pas le bien : aucune date de libération ne peut alors être calculée.",
         date: toIso(prefectAnswerBy),
         dateLabel:
           "Si la demande est faite dès la première date possible, réponse du préfet au plus tard le",
@@ -272,7 +282,9 @@ const RENTED_STEPS: ReleaseStep[] = [
   {
     title: "En principe, le bail continue après l’adjudication",
     detail:
-      "Un bail antérieur à la saisie s’impose à l’acheteur : vous devenez le bailleur et percevez les loyers. Un bail conclu après la saisie ne vous est pas opposable, sauf si vous le connaissiez avant l’adjudication (Cour de cassation, 2e chambre civile, 16 janvier 2025, n° 21-17.794). Un bail mentionné dans l’annonce ou dans les pièces doit donc être tenu pour opposable.",
+      "Un bail antérieur à la saisie s’impose à l’acheteur : vous devenez le bailleur et percevez les loyers. Un bail conclu après la saisie ne vous est pas opposable, sauf si vous le connaissiez avant l’adjudication (Cour de cassation, 2e chambre civile, 16 janvier 2025, n° 21-17.794).",
+    caution:
+      "Un bail mentionné dans l’annonce ou dans les pièces doit donc être tenu pour opposable.",
     date: null,
     dateLabel: null,
     source: RELEASE_CALENDAR_SOURCES.bailOpposable,
@@ -281,6 +293,7 @@ const RENTED_STEPS: ReleaseStep[] = [
     title: "Durée du bail",
     detail:
       "Logement loué vide : bail de trois ans au moins (six ans si le bailleur est une personne morale, hors société civile familiale), reconduit tacitement. Logement meublé : un an, ou neuf mois pour un étudiant.",
+    caution: null,
     date: null,
     dateLabel: null,
     source: RELEASE_CALENDAR_SOURCES.bailHabitation,
@@ -289,6 +302,7 @@ const RENTED_STEPS: ReleaseStep[] = [
     title: "Donner congé",
     detail:
       "Le bailleur ne donne congé que pour l’échéance du bail, six mois à l’avance (trois mois pour un meublé), pour vendre, pour habiter ou pour un motif légitime et sérieux. Logement loué vide acquis occupé : si le bail se termine moins de trois ans après l’acquisition, le congé pour vendre n’est possible qu’au terme de la première reconduction ou du premier renouvellement ; s’il se termine moins de deux ans après l’acquisition, le congé pour habiter ne prend effet que deux ans après l’acquisition. Ces reports ne sont pas prévus pour un meublé.",
+    caution: null,
     date: null,
     dateLabel: null,
     source: RELEASE_CALENDAR_SOURCES.bailHabitation,
@@ -297,6 +311,7 @@ const RENTED_STEPS: ReleaseStep[] = [
     title: "Si le locataire reste après un congé valable",
     detail:
       "Il faut une décision de justice, puis le commandement de quitter les lieux, ses deux mois et la trêve hivernale.",
+    caution: null,
     date: null,
     dateLabel: null,
     source: RELEASE_CALENDAR_SOURCES.commandement,
@@ -308,6 +323,7 @@ const SQUATTED_STEPS: ReleaseStep[] = [
     title: "Vérifier comment l’occupant est entré",
     detail:
       "Le régime dépend de l’entrée dans les lieux. Une personne hébergée par l’ancien propriétaire relève du jugement d’adjudication ; un occupant sans lien avec lui demande en principe une décision de justice.",
+    caution: null,
     date: null,
     dateLabel: null,
     source: RELEASE_CALENDAR_SOURCES.titre,
@@ -316,6 +332,7 @@ const SQUATTED_STEPS: ReleaseStep[] = [
     title: "Entrée par voie de fait : pas de délai de deux mois",
     detail:
       "Quand le juge qui ordonne l’expulsion constate que l’occupant est entré par manœuvres, menaces, voies de fait ou contrainte, le délai de deux mois après le commandement ne s’applique pas et aucun délai de grâce n’est possible.",
+    caution: null,
     date: null,
     dateLabel: null,
     source: RELEASE_CALENDAR_SOURCES.commandement,
@@ -324,6 +341,7 @@ const SQUATTED_STEPS: ReleaseStep[] = [
     title: "Trêve hivernale",
     detail:
       "Elle ne protège pas la personne entrée par voie de fait dans le domicile d’autrui. Pour un local qui n’est pas un domicile, le juge peut la supprimer ou la réduire : ce n’est pas automatique.",
+    caution: null,
     date: null,
     dateLabel: null,
     source: RELEASE_CALENDAR_SOURCES.treve,
@@ -332,6 +350,7 @@ const SQUATTED_STEPS: ReleaseStep[] = [
     title: "Procédure accélérée auprès du préfet",
     detail:
       "Après une plainte et un constat de l’occupation, le propriétaire peut demander au préfet de mettre en demeure les occupants entrés par voie de fait. Le préfet décide dans les 48 heures ; si l’occupation vous empêche de prouver votre propriété, il saisit l’administration fiscale dans les 72 heures. L’occupant dispose d’au moins 24 heures, ou de sept jours si le local n’est pas votre domicile ; dans ce cas, un recours en référé devant le juge administratif suspend l’exécution.",
+    caution: null,
     date: null,
     dateLabel: null,
     source: RELEASE_CALENDAR_SOURCES.squat,

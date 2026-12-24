@@ -233,7 +233,9 @@ describe("un seul module pour les textes des deux échéances", () => {
       occupancyStatus: "owner_occupied",
       saleDate: base.saleDate,
     })!;
-    const fiche = calendar.steps.map((step) => `${step.dateLabel} ${step.detail}`).join("\n");
+    const fiche = calendar.steps
+      .map((step) => `${step.dateLabel} ${step.detail} ${step.caution}`)
+      .join("\n");
     const [surenchere, paiement] = saleDeadlines(base)!;
     const email = (
       surenchereLines(
@@ -261,7 +263,7 @@ describe("un seul module pour les textes des deux échéances", () => {
       echeancier: paiement.source,
       ics,
       frais: feesRules("judicial_seizure")
-        .map((rule) => rule.text)
+        .map((rule) => rule.caution)
         .join("\n"),
     })) {
       expect(text, name).toContain(PAYMENT_RULE);
@@ -270,7 +272,7 @@ describe("un seul module pour les textes des deux échéances", () => {
       fiche,
       echeancier: paiement.caveat,
       frais: feesRules("judicial_seizure")
-        .map((rule) => rule.text)
+        .map((rule) => rule.caution)
         .join("\n"),
     })) {
       expect(text, name).toContain(PAYMENT_LATE);

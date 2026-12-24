@@ -4,9 +4,47 @@ import { useId, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { formatPrice } from "@/lib/format/numbers";
 import type { SaleAccessMode } from "@/lib/query-keys";
-import { buildReleaseCalendar, formatReleaseDate, monthsBetween } from "@/lib/release-calendar";
+import {
+  buildReleaseCalendar,
+  formatReleaseDate,
+  monthsBetween,
+  type ReleaseStep,
+} from "@/lib/release-calendar";
 import styles from "./DossierInsights.module.css";
+import { foldedPart, LawFold, LawText, shownPart, useLawFolds } from "./LawFold";
 import { ClosedForSale } from "./UnlockCallToAction";
+
+/**
+ * Une étape : son titre et sa date, puis la règle de la loi, son avertissement et sa source. Sur
+ * téléphone, la règle et sa source se replient sous le titre et la date ; l'avertissement reste lu.
+ */
+function Step({ step }: { step: ReleaseStep }) {
+  const folds = useLawFolds();
+  const heading = (
+    <>
+      <span className={`block ${styles.itemTitle}`}>{step.title}</span>
+      {step.date ? (
+        <span className={`block ${styles.stepWhen}`}>
+          {step.dateLabel ?? "Le"} {formatReleaseDate(step.date)}
+        </span>
+      ) : null}
+    </>
+  );
+  const folded = folds ? foldedPart(step) : null;
+  const shown = folded ? shownPart(step) : step;
+  return (
+    <>
+      {folded ? (
+        <LawFold summary={heading}>
+          <LawText rule={folded} />
+        </LawFold>
+      ) : (
+        heading
+      )}
+      {shown ? <LawText rule={shown} /> : null}
+    </>
+  );
+}
 
 /**
  * « Le calendrier de libération » d'un bien vendu occupé : les étapes légales entre l'audience et la
@@ -124,20 +162,7 @@ export function ReleaseCalendarSection({
       <ol className={styles.steps}>
         {calendar.steps.map((step) => (
           <li key={step.title} className={styles.step}>
-            <p className={styles.itemTitle}>{step.title}</p>
-            {step.date ? (
-              <p className={styles.stepWhen}>
-                {step.dateLabel ?? "Le"} {formatReleaseDate(step.date)}
-              </p>
-            ) : null}
-            <p className={styles.itemDetail}>{step.detail}</p>
-            {step.source ? (
-              <p className={styles.source}>
-                <a href={step.source.url} target="_blank" rel="noopener noreferrer">
-                  {step.source.label}
-                </a>
-              </p>
-            ) : null}
+            <Step step={step} />
           </li>
         ))}
       </ol>

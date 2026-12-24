@@ -51,13 +51,13 @@ describe("buildReleaseCalendar", () => {
       saleDate: "2027-01-14T08:30:00Z",
     });
     const [, surenchere, payment] = calendar?.steps ?? [];
-    expect(surenchere.detail).toBe(
+    expect(`${surenchere.detail} ${surenchere.caution}`).toBe(
       "Pendant dix jours après l’audience, sans compter le jour de l’audience, toute personne peut former par acte d’avocat une surenchère d’au moins un dixième du prix principal ; une nouvelle audience remet alors le bien aux enchères. Si la fin du délai tombe un samedi, un dimanche ou un jour férié ou chômé, le délai est prorogé jusqu’au premier jour ouvrable suivant (art. 642 du Code de procédure civile) ; ce report n’est pas calculé ici.",
     );
     expect(surenchere.source?.label).toBe(
       "Code des procédures civiles d’exécution, art. R. 322-50 et R. 322-51 ; Code de procédure civile, art. 641 et 642",
     );
-    expect(payment.detail).toBe(
+    expect(`${payment.detail} ${payment.caution}`).toBe(
       "Le prix doit être versé au séquestre ou consigné, et le paiement des frais taxés et des droits de mutation justifié au greffe, dans les deux mois de l’adjudication définitive. Passé ce délai, le prix porte intérêts au taux légal et la remise en vente du bien (réitération des enchères) peut être demandée. Le titre d’expulsion ne s’exécute qu’une fois le prix versé ou consigné et les frais taxés payés.",
     );
     expect(payment.dateLabel).toBe("Date indicative, au plus tard le");

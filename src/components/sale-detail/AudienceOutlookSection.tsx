@@ -14,6 +14,7 @@ import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import type { SaleLegalFramework } from "@/lib/types";
 import styles from "./DossierInsights.module.css";
+import { foldedPart, LawFold, LawText, shownPart, useLawFolds } from "./LawFold";
 import { ClosedForSale } from "./UnlockCallToAction";
 
 const STRONG_SIGNALS = new Set(["cancelled", "postponed", "source_absent"]);
@@ -22,18 +23,34 @@ function Rules({ rules }: { rules: readonly OutlookRule[] }) {
   return (
     <ul className={styles.steps}>
       {rules.map((rule) => (
-        <li key={rule.text} className={styles.step}>
-          <p className={styles.itemDetail}>{rule.text}</p>
-          {rule.source ? (
-            <p className={styles.source}>
-              <a href={rule.source.url} target="_blank" rel="noopener noreferrer">
-                {rule.source.label}
-              </a>
-            </p>
-          ) : null}
+        <li key={rule.detail ?? rule.caution} className={styles.step}>
+          <LawText rule={rule} />
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Les règles de la loi sous leur titre. Sur téléphone, leur texte général se replie ; les échéances
+ * et les avertissements (`caution`) se lisent dessous.
+ */
+function LawRules({ title, rules }: { title: string; rules: readonly OutlookRule[] }) {
+  const folds = useLawFolds();
+  const folded = folds ? rules.flatMap((rule) => foldedPart(rule) ?? []) : [];
+  const shown = folds ? rules.flatMap((rule) => shownPart(rule) ?? []) : rules;
+  const heading = <h4>{title}</h4>;
+  return (
+    <>
+      {folded.length ? (
+        <LawFold summary={heading}>
+          <Rules rules={folded} />
+        </LawFold>
+      ) : (
+        heading
+      )}
+      {shown.length ? <Rules rules={shown} /> : null}
+    </>
   );
 }
 
@@ -110,8 +127,10 @@ export function AudienceOutlookSection({
             . Cela ne garantit pas la tenue de la vente.
           </p>
         )}
-        <h4>Ce que la loi permet encore avant l’audience</h4>
-        <Rules rules={outlookRules(legalFramework)} />
+        <LawRules
+          title="Ce que la loi permet encore avant l’audience"
+          rules={outlookRules(legalFramework)}
+        />
         <p className={styles.note}>
           Signaux relevés par notre collecte sur les annonces publiées ; le montant de la dette et
           l’identité des parties ne sont ni recherchés ni affichés. Seul l’avocat poursuivant ou le
@@ -187,8 +206,7 @@ export function AudienceOutlookSection({
             )}
           </>
         )}
-        <h4>Ce que dit la loi</h4>
-        <Rules rules={feesRules(legalFramework)} />
+        <LawRules title="Ce que dit la loi" rules={feesRules(legalFramework)} />
       </section>
     </>
   );
