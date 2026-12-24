@@ -63,7 +63,7 @@ function renderSection() {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <PastFollowedSales />
+      <PastFollowedSales kept={[]} />
     </QueryClientProvider>,
   );
 }

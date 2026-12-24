@@ -4,6 +4,8 @@ import { recordAccountProductEvent } from "@/lib/account-product-events.server";
 import type { Database } from "@/integrations/supabase/types";
 import { featureAccess, featureIncluded, type FeatureAccess, type PlanCode } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
+import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
+import { listKeptFavoriteSales } from "@/lib/kept-favorite-sales.server";
 import { DETAIL_VIEW, SALE_LIST_COLUMNS } from "@/lib/queries";
 import { saleRows } from "@/lib/sale-rows";
 import { saleWithoutListingSource } from "@/lib/property-report/entitlements";
@@ -62,6 +64,9 @@ type FavoritePlanAccess = {
 
 export type FavoriteSalesResponse = {
   favorites: FavoriteSale[];
+  /** Sorties du catalogue à leur date, encore gardées en base : elles n'occupent aucune place. */
+  keptSales: KeptFavoriteSale[];
+  /** Les autres favoris que le catalogue ne publie plus. */
   unavailableSaleIds: string[];
   summary: FavoriteSalesSummary;
   plan: FavoritePlanAccess;
@@ -97,12 +102,17 @@ export async function listFavoriteSales({
     plan.plan,
   );
   const favorites = joinFavoriteRowsToSales(favoriteRows, sales);
+  const unpublished = favoriteRows.filter(
+    (row) => !favorites.some((favorite) => favorite.saleId === row.sale_id),
+  );
+  const keptSales = await listKeptFavoriteSales(auth.userId, unpublished);
 
   return {
     favorites,
-    unavailableSaleIds: favoriteRows
-      .filter((row) => !favorites.some((favorite) => favorite.saleId === row.sale_id))
-      .map((row) => row.sale_id),
+    keptSales,
+    unavailableSaleIds: unpublished
+      .map((row) => row.sale_id)
+      .filter((saleId) => !keptSales.some((kept) => kept.saleId === saleId)),
     summary: buildFavoriteSalesSummary(favorites),
     plan: favoritePlanAccess(plan),
   };

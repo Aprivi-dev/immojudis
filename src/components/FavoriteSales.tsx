@@ -23,6 +23,7 @@ import { ListingCard } from "@/components/search/SearchResults";
 import { FavoriteButton } from "./FavoriteButton";
 import { describeDossierContent, restoreRemovedFavorite } from "./favorite-removal";
 import { FavoriteDossierLine } from "./FavoriteDossierLine";
+import { KeptSaleCard } from "./KeptSaleCard";
 import { PastFollowedSales } from "./PastFollowedSales";
 import { FavoriteSaleChanges } from "./FavoriteSaleChanges";
 import { FavoritePlanning } from "./FavoritePlanning";
@@ -131,6 +132,14 @@ export function FavoriteSales() {
       }),
     [data?.favorites, data?.unavailableSaleIds, unlockedSales],
   );
+  const { postponed, passed } = useMemo(() => {
+    const kept = data?.keptSales ?? [];
+    return {
+      postponed: kept.filter((sale) => sale.postponed),
+      passed: kept.filter((sale) => !sale.postponed),
+    };
+  }, [data?.keptSales]);
+  const followed = sales.length + postponed.length;
   const planning = useMemo(
     () =>
       buildPlanning({
@@ -210,8 +219,8 @@ export function FavoriteSales() {
   // Sans favori, seule la réponse sur les déblocages dit si la page est vide.
   const unlocksPending = unlocksSales && unlocksQuery.isPending;
   const unlocksFailed = unlocksSales && unlocksQuery.isLoadingError;
-  const waiting = query.isPending || loading || (sales.length === 0 && unlocksPending);
-  const empty = Boolean(data) && sales.length === 0 && !unlocksPending && !unlocksFailed;
+  const waiting = query.isPending || loading || (followed === 0 && unlocksPending);
+  const empty = Boolean(data) && followed === 0 && !unlocksPending && !unlocksFailed;
   const quota =
     data && limit != null ? (
       <>
@@ -264,7 +273,7 @@ export function FavoriteSales() {
           </Button>
         </Notice>
       ) : null}
-      {data && sales.length > 0 ? (
+      {data && followed > 0 ? (
         <>
           <div role="tablist" aria-label="Affichage de vos ventes" className="mb-5 flex gap-2">
             {TABS.map(({ id, label, tabId, panelId }, index) => (
@@ -301,7 +310,7 @@ export function FavoriteSales() {
             </p>
           ) : null}
           {shownPanel === "planning" ? (
-            <FavoritePlanning planning={planning} reviewOf={reviewOf} />
+            <FavoritePlanning planning={planning} postponed={postponed} reviewOf={reviewOf} />
           ) : null}
           {shownPanel === "favoris" ? (
             <div id="favorites-panel" role="tabpanel" aria-labelledby="favorites-tab">
@@ -312,11 +321,12 @@ export function FavoriteSales() {
                 Analyse n’a pas de limite.
                 {quota}
               </p>
-              {data.favorites.length === 0 ? (
+              {data.favorites.length + postponed.length === 0 ? (
                 <div className="mt-4">
                   <NothingYet title="Aucun favori pour le moment" />
                 </div>
-              ) : (
+              ) : null}
+              {data.favorites.length > 0 ? (
                 <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {data.favorites.map((favorite) => {
                     const { saleId, sale } = favorite;
@@ -342,7 +352,16 @@ export function FavoriteSales() {
                     );
                   })}
                 </ul>
-              )}
+              ) : null}
+              {postponed.length > 0 ? (
+                <ul className="mt-4 grid gap-4 lg:grid-cols-2">
+                  {postponed.map((sale) => (
+                    <li key={sale.saleId} className="min-w-0">
+                      <KeptSaleCard sale={sale} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ) : null}
         </>
@@ -362,8 +381,8 @@ export function FavoriteSales() {
           aiReviewStatus={aiReviewStatus}
         />
       ) : null}
-      {/* Ventes suivies dont l'audience est passée : instantané gardé 6 mois au plus. */}
-      {waiting ? null : <PastFollowedSales />}
+      {/* Ventes suivies dont la date est passée : encore gardées, puis en instantané 6 mois au plus. */}
+      {waiting ? null : <PastFollowedSales kept={passed} />}
       {data?.unavailableSaleIds?.length ? (
         <section className="mt-10">
           <h2 className="font-display text-2xl font-semibold">Annonces retirées du catalogue</h2>

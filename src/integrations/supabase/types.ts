@@ -17129,6 +17129,21 @@ export type Database = {
           value_text: string;
         }[];
       };
+      list_kept_favorite_sales: {
+        Args: { p_user_id: string };
+        Returns: {
+          app_surface_m2: number;
+          city: string;
+          department: string;
+          lawyer_name: string;
+          postponed: boolean;
+          property_type: string;
+          sale_date: string;
+          sale_id: string;
+          starting_price_eur: number;
+          tribunal_name: string;
+        }[];
+      };
       list_public_pepite_flood_exposed_ids: { Args: never; Returns: string[] };
       list_public_pepite_sale_ids: { Args: never; Returns: string[] };
       list_public_sale_ids_under_market_range: {
@@ -17607,6 +17622,7 @@ export type Database = {
         Args: { p_now: string; p_token: string; p_user_id: string };
         Returns: number;
       };
+      retire_photos_of_past_sales: { Args: { p_max_files: number }; Returns: number };
       review_auction_fact_claim: {
         Args: {
           p_claim_id: string;

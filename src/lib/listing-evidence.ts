@@ -147,10 +147,13 @@ export const OPEN_SALE_STATUSES: readonly string[] = ["upcoming", "unknown", "po
 /** Statuts d'une vente interrompue (annulée ou reportée) : la date connue n'est plus celle de la vente. */
 export const INTERRUPTED_SALE_STATUSES: readonly string[] = ["cancelled", "canceled", "postponed"];
 
+export const POSTPONED_SALE_LABEL = "Vente reportée · nouvelle date à confirmer";
+export const PASSED_SALE_LABEL = "Date de vente passée · résultat à confirmer";
+
 /** Le libellé d'une vente annulée, reportée ou passée ; `null` pour une vente à venir ou en cours. */
 export function saleOverStatus(sale: AuctionSale, now = new Date()): string | null {
   if (["cancelled", "canceled"].includes(sale.status ?? "")) return "Vente annulée";
-  if (sale.status === "postponed") return "Vente reportée · nouvelle date à confirmer";
+  if (sale.status === "postponed") return POSTPONED_SALE_LABEL;
   const schedule = saleWindow(sale) ?? saleSession(sale);
   const elapsed = schedule
     ? now.getTime() >= Date.parse(schedule.closes_at)
@@ -158,7 +161,7 @@ export function saleOverStatus(sale: AuctionSale, now = new Date()): string | nu
   if (sale.status === "past" || elapsed)
     return sale.adjudication_price_eur != null
       ? "Date de vente passée · résultat renseigné"
-      : "Date de vente passée · résultat à confirmer";
+      : PASSED_SALE_LABEL;
   return null;
 }
 

@@ -110,6 +110,7 @@ function planned(sale: AuctionSale): string[] {
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <FavoritePlanning
+        postponed={[]}
         planning={buildPlanning({
           sales: plannedSales({
             favorites: [{ saleId: sale.id, sale, personalStatus: null } as FavoriteSale],

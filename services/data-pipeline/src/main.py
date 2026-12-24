@@ -654,8 +654,9 @@ def _select_enrichment_scope(run: _PipelineRun) -> None:
     timings = run.timings
     # Expired listings remain counted in the final admission report, but do not
     # consume document, AI or network enrichment before being rejected.
-    run.expired_before_enrichment = [sale for sale in run.app_ready if is_expired(sale)]
-    run.app_ready = [sale for sale in run.app_ready if not is_expired(sale)]
+    # Une vente gardée après sa date n'est plus au catalogue : rien à payer pour elle.
+    run.expired_before_enrichment = [sale for sale in run.app_ready if publication_rejection(sale) == "expired"]
+    run.app_ready = [sale for sale in run.app_ready if publication_rejection(sale) != "expired"]
     run.enrichment_sales, skipped_unauthorized = _filter_unauthorized_encheres_publiques_sales(
         run.app_ready,
         settings,

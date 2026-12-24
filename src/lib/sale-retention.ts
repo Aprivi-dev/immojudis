@@ -8,7 +8,10 @@ type SalePurgeStatus = "completed" | "lock_busy";
 type SalePurgeResult = { deleted: number; remaining: number | null; busy: boolean };
 type RetentionClient = {
   rpc(
-    name: "purge_expired_auction_sales" | "enqueue_orphan_information_agent_portal_uploads",
+    name:
+      | "purge_expired_auction_sales"
+      | "retire_photos_of_past_sales"
+      | "enqueue_orphan_information_agent_portal_uploads",
     args: Record<string, unknown>,
   ): Promise<Result<SalePurgeResult | number>>;
   from(name: string): {
@@ -26,7 +29,10 @@ const RETENTION_BUCKETS = [
   "sale-photos",
 ];
 
-type RetentionStep = "purge" | "orphans" | "storage";
+/** Fichiers supprimés par passage, au plus. */
+const STORAGE_BATCH = 100;
+
+type RetentionStep = "purge" | "photos" | "orphans" | "storage";
 type StepFailure = { step: RetentionStep; message: string };
 
 /** Échec d'au moins une étape : les autres se sont exécutées, `summary` dit ce qui a été fait. */
@@ -50,11 +56,11 @@ function failureMessage(error: unknown): string {
 }
 
 /**
- * Bounded transactions; the durable outbox survives Storage API failures. Three independent steps
- * — purge of the expired sales, queueing of orphan portal uploads, draining of the Storage queue —
- * each run and report their own error: a failing purge no longer leaves the orphans queued and the
- * files already committed for removal waiting for the next run. The job fails (the error is
- * thrown, after all three ran) as soon as one step failed.
+ * Bounded transactions; the durable outbox survives Storage API failures. Independent steps — purge
+ * of the expired sales, queueing of orphan portal uploads, photos of the sales kept past their date,
+ * draining of the Storage queue — each run and report their own error: a failing purge no longer
+ * leaves the orphans queued and the files already committed for removal waiting for the next run.
+ * The job fails (the error is thrown, after all of them ran) as soon as one step failed.
  */
 export async function runSaleRetention(
   now = new Date(),
@@ -62,6 +68,7 @@ export async function runSaleRetention(
 ): Promise<Record<string, unknown>> {
   const failures: StepFailure[] = [];
   const purge = { deleted: 0, remaining: null as number | null, busy: false };
+  let photosRetired: number | null = null;
   let orphanUploadsQueued: number | null = null;
 
   try {
@@ -73,6 +80,12 @@ export async function runSaleRetention(
     orphanUploadsQueued = await queueOrphanUploads(now, client);
   } catch (error) {
     failures.push({ step: "orphans", message: failureMessage(error) });
+  }
+  // Après les autres mises en file : les photos ne prennent que la place restante de ce passage.
+  try {
+    photosRetired = await retirePastSalePhotos(client);
+  } catch (error) {
+    failures.push({ step: "photos", message: failureMessage(error) });
   }
   const storage = await drainStorageQueue(client);
   const { filesDeleted } = storage;
@@ -87,7 +100,15 @@ export async function runSaleRetention(
       JSON.stringify({ scope: "sale-retention", event: "purge_lock_busy", deleted, remaining }),
     );
   }
-  const summary = { deleted, remaining, busy, purgeStatus, orphanUploadsQueued, filesDeleted };
+  const summary = {
+    deleted,
+    remaining,
+    busy,
+    purgeStatus,
+    orphanUploadsQueued,
+    photosRetired,
+    filesDeleted,
+  };
   if (failures.length) {
     for (const failure of failures) {
       console.error(
@@ -130,6 +151,15 @@ async function queueOrphanUploads(now: Date, client: RetentionClient): Promise<n
   return orphanQueue.data;
 }
 
+/** Photos copiées des ventes que le catalogue ne montre plus, leur date passée. */
+async function retirePastSalePhotos(client: RetentionClient): Promise<number> {
+  const retired = await client.rpc("retire_photos_of_past_sales", { p_max_files: STORAGE_BATCH });
+  if (retired.error || typeof retired.data !== "number") {
+    throw new Error(retired.error?.message || "Past sale photo cleanup unavailable");
+  }
+  return retired.data;
+}
+
 async function drainStorageQueue(
   client: RetentionClient,
 ): Promise<{ filesDeleted: number; failures: StepFailure[] }> {
@@ -140,7 +170,7 @@ async function drainStorageQueue(
       .from("sale_retention_storage_queue")
       .select("id,bucket,object_path")
       .order("created_at")
-      .limit(100);
+      .limit(STORAGE_BATCH);
     if (queue.error) throw new Error(queue.error.message || "Storage retention queue unavailable");
     // One Storage call per bucket, then a single acknowledgement for every object
     // that was really removed. Removing an already-deleted object is a no-op, so

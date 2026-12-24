@@ -29,7 +29,7 @@ from src.sources.common import (
     unique_dicts,
 )
 from src.sources.encheres_publiques_extraction import fill_text_schedule, refresh_encheres_publiques_raw_sale
-from src.timestamps import sale_window
+from src.timestamps import OPENING, SALE_DATE_ROLE, sale_window
 
 BASE_URL = "https://www.encheres-publiques.com"
 CANONICAL_BASE_URL = "https://encheres-publiques.com"
@@ -136,6 +136,8 @@ def parse_encheres_publiques_html(html: str, page_url: str) -> list[dict[str, An
         lot_id = str(lot.get("id") or key.split(":", 1)[1])
         source_url = links_by_lot_id.get(lot_id) or f"{page_url}#lot-{lot_id}"
         raw_text = _build_raw_text(lot, address, organizer, event)
+        opens_at = lot.get("ouverture_date") or event.get("ouverture_date")
+        schedule = _source_sale_schedule(lot, event)
         source_blocks = _extract_listing_source_blocks(lot, address, organizer, event)
         sales.append(
             {
@@ -150,8 +152,9 @@ def parse_encheres_publiques_html(html: str, page_url: str) -> list[dict[str, An
                 "surface_m2": extract_surface(lot.get("nom"), lot.get("criteres_resume")),
                 "starting_price_eur": lot.get("mise_a_prix"),
                 "adjudication_price_eur": adjudication_price,
-                "sale_date": _timestamp_to_iso(lot.get("ouverture_date") or event.get("ouverture_date")),
-                "source_sale_schedule": _source_sale_schedule(lot, event),
+                "sale_date": _timestamp_to_iso(opens_at),
+                "source_sale_schedule": schedule,
+                SALE_DATE_ROLE: _sale_date_role(lot, organizer, event, opens_at, schedule),
                 "lawyer_name": _lawyer_name(organizer),
                 "tribunal": _tribunal_name(organizer, event),
                 "status": _sale_status(adjudication_price, lot.get("termine")),
@@ -200,6 +203,8 @@ def parse_encheres_publiques_detail_html(html: str, source_url: str) -> dict[str
     raw_text = _build_detail_raw_text(lot, address, organizer, event, visit_dates, source_blocks)
     surface = _resolve_built_surface(lot)
     title = _plain_text(lot.get("nom"))
+    sale_date = lot.get("ouverture_date") or lot.get("fermeture_date") or event.get("ouverture_date")
+    schedule = _source_sale_schedule(lot, event)
     adjudication_price = lot.get("prix_adjuge")
 
     detail = {
@@ -227,8 +232,9 @@ def parse_encheres_publiques_detail_html(html: str, source_url: str) -> dict[str
         "has_pool": _mentions_feature("piscine", title, description),
         "starting_price_eur": lot.get("mise_a_prix") or lot.get("prix_plancher"),
         "adjudication_price_eur": adjudication_price,
-        "sale_date": _timestamp_to_iso(lot.get("ouverture_date") or lot.get("fermeture_date") or event.get("ouverture_date")),
-        "source_sale_schedule": _source_sale_schedule(lot, event),
+        "sale_date": _timestamp_to_iso(sale_date),
+        "source_sale_schedule": schedule,
+        SALE_DATE_ROLE: _sale_date_role(lot, organizer, event, sale_date, schedule),
         "visit_dates": visit_dates,
         "lawyer_name": _lawyer_name(organizer),
         "lawyer_contact": _plain_text(organizer.get("telephone") or organizer.get("phone")),
@@ -288,7 +294,7 @@ def _enrich_sale_from_detail(client: PoliteHttpClient, sale: dict[str, Any], err
         sale["source_detail_status"] = "failed"
         return
     for key, value in details.items():
-        if key == "source_sale_schedule":
+        if key in {"source_sale_schedule", SALE_DATE_ROLE}:
             # The detail page supersedes the list, including an incomplete interval.
             sale[key] = value
             continue
@@ -413,6 +419,20 @@ def _source_sale_schedule(lot: dict[str, Any], event: dict[str, Any]) -> dict[st
         "closes_at": _timestamp_to_iso(boundaries.get("fermeture_date")),
     }
     return schedule if sale_window(schedule) else None
+
+
+def _sale_date_role(
+    lot: dict[str, Any], organizer: dict[str, Any], event: dict[str, Any], sale_date: object, schedule: object
+) -> str | None:
+    """« Ouverture » si la date retenue est le début d'une vente en ligne dont la fin n'est pas exploitable.
+
+    En salle ou au tribunal, l'ouverture est l'heure de l'audience. Un lot sans type annoncé est tenu pour en ligne : la
+    vente est alors gardée plus longtemps, jamais moins.
+    """
+    in_person = "salle" in str(lot.get("type") or "").lower() or _tribunal_name(organizer, event)
+    if in_person or schedule is not None or sale_date is None:
+        return None
+    return OPENING if sale_date in (lot.get("ouverture_date"), event.get("ouverture_date")) else None
 
 
 def _timestamp_to_iso(value: object) -> str | None:

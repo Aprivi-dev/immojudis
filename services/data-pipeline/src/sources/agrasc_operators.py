@@ -31,6 +31,7 @@ from src.sources.agrasc_urls import (
 )
 from src.sources.common import DetailReadError, PoliteHttpClient, is_allowed_origin_url, parse_html
 from src.sources.notaires import API_URL, BASE_URL, parse_notaires_detail_json
+from src.timestamps import SALE_DATE_ROLE
 
 IMMO_ORIGIN = "https://www.immo-interactif.fr"
 AGORA_ORIGIN = "https://www.agorastore-immo.fr"
@@ -149,6 +150,7 @@ def parse_immo_operator_json(payload: str, expected_id: str) -> dict[str, Any]:
     # AGRASC's date for an online sale denotes the closing date, not its opening.
     if transaction.get("dateFinEncheres"):
         detail["sale_date"] = transaction["dateFinEncheres"]
+        detail[SALE_DATE_ROLE] = None  # une clôture, jamais une ouverture
     # The operator API has already validated the requested product identity.
     # Keep that stable numeric identity available to the AGRASC normalizer.
     detail["external_id"] = expected_id
@@ -265,6 +267,7 @@ def parse_agora_operator_detail(html: str, source_url: str) -> dict[str, Any]:
         state = page.get("saleState") or {}
         if str(state.get("productId")) == marker.group(1):
             detail["sale_date"] = state.get("endDate")
+            detail[SALE_DATE_ROLE] = None  # une clôture, jamais une ouverture
             detail["starting_price_eur"] = state.get("initialPrice")
             detail["source_blocks"].update({"operator_opening_date": state.get("startDate"),
                                              "operator_closing_date": state.get("endDate")})
@@ -458,6 +461,7 @@ def _seller_listing_sale(item: dict[str, Any], url: str, now: datetime) -> dict[
         "title": name,
         "surface_m2": surface,
         "sale_date": sale.get("endDate") if end_date is not None else None,
+        SALE_DATE_ROLE: None,  # une clôture, jamais une ouverture
         "status": "upcoming" if upcoming else "unknown",
         "documents": [],
         "raw_text": name,

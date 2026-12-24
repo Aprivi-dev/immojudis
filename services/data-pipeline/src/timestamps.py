@@ -10,6 +10,14 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+# Clé brute où une source dit ce que sa date de vente désigne, quand la date seule tromperait sur la fin de la vente.
+# Lue par ``src.admission.retention_deadline`` et en base (migration 20270104130000).
+SALE_DATE_ROLE = "sale_date_role"
+OPENING = "opening"  # ouverture d'une vente en ligne dont la fin n'est pas connue
+NEW_HEARING = "new_hearing"  # audience annoncée par un report
+# Clé brute écrite par la fusion : la vente n'est pas supprimée avant cet instant (``src.sale_schedule.kept_until``).
+KEPT_UNTIL = "kept_until"
+
 
 def _parsed(value: object) -> datetime | None:
     if isinstance(value, datetime):

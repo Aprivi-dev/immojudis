@@ -86,6 +86,7 @@ KNOWN_SALE_RAW_PAYLOAD_KEYS = (
     "source_sale_schedule",
     "date_precision",
     "sale_date_precision",
+    "sale_date_role",
     "operator_land_surface_conflict",
     "operator_land_surface_scope",
     "source_display_constraints",

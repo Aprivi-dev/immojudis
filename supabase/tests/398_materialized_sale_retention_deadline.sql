@@ -388,25 +388,20 @@ select is(
 reset role;
 
 select ok(
-  position('catalogue_expiry_materialized' in lower(pg_get_functiondef(
+  position('app_private.sales_due_for_purge(p_now)' in lower(pg_get_functiondef(
     'public.purge_expired_auction_sales(timestamptz,integer)'::regprocedure
   ))) > 0
-  and position('catalogue_expiry_deadline <= p_now' in lower(pg_get_functiondef(
-    'public.purge_expired_auction_sales(timestamptz,integer)'::regprocedure
+  and position('sale.catalogue_expiry_deadline <= p_now' in lower(pg_get_functiondef(
+    'app_private.sales_due_for_purge(timestamptz)'::regprocedure
+  ))) > 0
+  -- L'échéance de garde ne sert qu'à une vente sans date limite au catalogue.
+  and position('sale.catalogue_expiry_deadline is null' in lower(pg_get_functiondef(
+    'app_private.sales_due_for_purge(timestamptz)'::regprocedure
   ))) > 0
   and position('sale.status = ''postponed''' in lower(pg_get_functiondef(
-    'public.purge_expired_auction_sales(timestamptz,integer)'::regprocedure
-  ))) > 0
-  and position('app_private.sale_catalogue_expiry(' in lower(pg_get_functiondef(
-    'public.purge_expired_auction_sales(timestamptz,integer)'::regprocedure
-  ))) > 0
-  and position('retention_deadline <= p_now' in lower(pg_get_functiondef(
-    'public.purge_expired_auction_sales(timestamptz,integer)'::regprocedure
-  ))) = 0
-  and position('+ interval ''24 hours''' in lower(pg_get_functiondef(
-    'public.purge_expired_auction_sales(timestamptz,integer)'::regprocedure
-  ))) = 0,
-  'purge uses the indexed catalogue deadline with a postponed-only compatibility fallback'
+    'app_private.sales_due_for_purge(timestamptz)'::regprocedure
+  ))) > 0,
+  'purge uses the indexed catalogue deadline, then the kept and postponed sales'
 );
 
 select ok(

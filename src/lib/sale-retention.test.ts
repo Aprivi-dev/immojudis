@@ -16,7 +16,9 @@ function clientFor(removeError: string | null = null, queue: QueueItem[] = DEFAU
     }> =>
       name === "enqueue_orphan_information_agent_portal_uploads"
         ? { data: 1, error: null }
-        : { data: { deleted: 1, remaining: 0, busy: false }, error: null },
+        : name === "retire_photos_of_past_sales"
+          ? { data: 3, error: null }
+          : { data: { deleted: 1, remaining: 0, busy: false }, error: null },
   );
   const ack = vi.fn().mockResolvedValue({ error: null, data: null });
   const remove = vi
@@ -44,6 +46,7 @@ describe("sale retention", () => {
       busy: false,
       purgeStatus: "completed",
       orphanUploadsQueued: 1,
+      photosRetired: 3,
       filesDeleted: 1,
     });
     expect(rpc).toHaveBeenCalledWith("enqueue_orphan_information_agent_portal_uploads", {
@@ -53,6 +56,27 @@ describe("sale retention", () => {
     expect(remove).toHaveBeenCalledWith(["sale/file.pdf"]);
     expect(ack).toHaveBeenCalledWith("id", ["job"]);
     expect(remove.mock.invocationCallOrder[0]).toBeLessThan(ack.mock.invocationCallOrder[0]);
+  });
+  it("retires the photos of past sales last, within what one pass can remove", async () => {
+    const { client, rpc, remove } = clientFor();
+    await runSaleRetention(new Date(), client);
+    expect(rpc).toHaveBeenLastCalledWith("retire_photos_of_past_sales", { p_max_files: 100 });
+    const lastCall = rpc.mock.invocationCallOrder.at(-1)!;
+    expect(lastCall).toBeLessThan(remove.mock.invocationCallOrder[0]);
+  });
+  it("a failing photo step still drains the Storage queue", async () => {
+    const { client, rpc, remove } = clientFor();
+    rpc.mockImplementation(async (name: string) =>
+      name === "retire_photos_of_past_sales"
+        ? { data: null, error: { message: "function missing" } }
+        : name === "enqueue_orphan_information_agent_portal_uploads"
+          ? { data: 0, error: null }
+          : { data: { deleted: 0, remaining: 0, busy: false }, error: null },
+    );
+    const error = await runSaleRetention(new Date(), client).catch((caught) => caught);
+    expect(error.failures).toEqual([{ step: "photos", message: "function missing" }]);
+    expect(error.summary).toMatchObject({ photosRetired: null, filesDeleted: 1 });
+    expect(remove).toHaveBeenCalledTimes(1);
   });
   it("groups removals by bucket and acknowledges all objects with a single delete", async () => {
     const { client, ack, remove } = clientFor(null, [
@@ -129,7 +153,9 @@ describe("sale retention", () => {
     rpc.mockImplementation(async (name: string) =>
       name === "enqueue_orphan_information_agent_portal_uploads"
         ? { data: null, error: { message: "orphans unavailable" } }
-        : { data: { deleted: 2, remaining: 0, busy: false }, error: null },
+        : name === "retire_photos_of_past_sales"
+          ? { data: 0, error: null }
+          : { data: { deleted: 2, remaining: 0, busy: false }, error: null },
     );
     const error = await runSaleRetention(new Date(), client).catch((caught) => caught);
     expect(error.failures).toEqual([{ step: "orphans", message: "orphans unavailable" }]);
@@ -141,12 +167,15 @@ describe("sale retention", () => {
     rpc.mockImplementation(async (name: string) =>
       name === "enqueue_orphan_information_agent_portal_uploads"
         ? { data: null, error: { message: "orphans unavailable" } }
-        : { data: null, error: { message: "purge down" } },
+        : name === "retire_photos_of_past_sales"
+          ? { data: null, error: { message: "photos down" } }
+          : { data: null, error: { message: "purge down" } },
     );
     const error = await runSaleRetention(new Date(), client).catch((caught) => caught);
     expect(error.failures.map((failure: { step: string }) => failure.step)).toEqual([
       "purge",
       "orphans",
+      "photos",
       "storage",
     ]);
     expect(error.message).toContain("purge: purge down");
@@ -170,7 +199,7 @@ describe("sale retention", () => {
       purgeStatus: "lock_busy",
       filesDeleted: 1,
     });
-    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenCalledTimes(3);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("purge_lock_busy"));
     warn.mockRestore();
   });

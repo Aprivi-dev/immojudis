@@ -7,7 +7,8 @@ from typing import Any
 
 from src.models import AuctionSale
 from src.normalize import clean_text
-from src.timestamps import sale_window
+from src.timestamps import OPENING, SALE_DATE_ROLE, sale_window
+from src.tribunal import fill_tribunal
 from src.tribunal_labels import NOTARIAL_VENUE_PHRASE
 
 SALE_PROCEDURE_SCHEMA_VERSION = "sale_procedure_v1"
@@ -21,6 +22,9 @@ NOTARIAL_RULES_SOURCE_URL = (
     "https://www.immobilier.notaires.fr/fr/articles/conseils-et-actualites/"
     "achat-vente/achat-maison-appartement-aux-encheres-achat-immobilier-encheres"
 )
+
+_VERIFIED = frozenset({"verified", "cross_checked"})
+_WINDOW_KEYS = ("sale_window", "sale_session")
 
 _EXPLICIT_TRIBUNAL_PATTERNS = (
     re.compile(r"\btribunal\s+judiciaire\b", re.I),
@@ -93,7 +97,7 @@ def classify_sale_procedure(
         notarial_matches=notarial_matches,
         state_matches=state_matches,
     )
-    rules_venue_type = venue_type if status in {"verified", "cross_checked"} else "unknown"
+    rules_venue_type = venue_type if status in _VERIFIED else "unknown"
     legal_framework = _resolve_legal_framework(corpus, venue_type)
     state_sale_method, state_sale_method_matches, state_sale_method_issues = _resolve_state_sale_method(
         corpus,
@@ -147,33 +151,81 @@ def classify_sale_procedure(
         },
     }
 
-    # An audience's published start/end is not an online bidding interval.
-    schedule = sale.raw_payload.get("source_sale_schedule")
-    window = sale_window(schedule)
-    if window is not None:
-        schedule_key = (
-            "sale_window"
-            if schedule.get("schedule_type") == "sale_window"
-            or (venue_type == "notary" and participation_mode == "online")
-            else "sale_session"
-        )
-        procedure[schedule_key] = {
-            "opens_at": window[0].isoformat(),
-            "closes_at": window[1].isoformat(),
-            "source_url": sale.source_url,
-        }
-
     sale.sale_venue_type = venue_type
     sale.sale_legal_framework = legal_framework
     sale.sale_verification_status = status
+    sale.sale_procedure = procedure
+    apply_sale_window(sale, sale.source_url)
+    _replace_quality_flag(sale, "sale_procedure_unverified", status == "pending")
+    _replace_quality_flag(sale, "sale_procedure_conflict", status == "conflict")
+    return sale
+
+
+def _sale_window_entry(sale: AuctionSale) -> dict[str, Any] | None:
+    """Le créneau écrit dans la procédure, quel que soit son genre."""
+    procedure = sale.sale_procedure or {}
+    return next((procedure[key] for key in _WINDOW_KEYS if procedure.get(key)), None)
+
+
+def apply_sale_window(sale: AuctionSale, source_url: str) -> None:
+    """Écrit dans la procédure le créneau de ``source_sale_schedule``, donné par ``source_url`` ; l'ancien disparaît.
+
+    La rétention, en base comme ici, et le site lisent ce créneau avant celui de la source.
+    """
+    if not sale.sale_procedure:
+        return
+    former = _sale_window_entry(sale) or {}
+    procedure = {key: value for key, value in sale.sale_procedure.items() if key not in _WINDOW_KEYS}
+    schedule = sale.raw_payload.get("source_sale_schedule")
+    window = sale_window(schedule)
+    if window is not None:
+        # An audience's published start/end is not an online bidding interval.
+        online_notary = procedure.get("venue_type") == "notary" and procedure.get("participation_mode") == "online"
+        key = "sale_window" if schedule.get("schedule_type") == "sale_window" or online_notary else "sale_session"
+        bounds = {"opens_at": window[0].isoformat(), "closes_at": window[1].isoformat()}
+        # Un créneau inchangé garde la source qui l'avait donné.
+        procedure[key] = former if bounds.items() <= former.items() else {**bounds, "source_url": source_url}
     sale.sale_procedure = procedure
     sale.raw_payload["sale_procedure"] = procedure
     source_blocks = sale.raw_payload.setdefault("source_blocks", {})
     if isinstance(source_blocks, dict):
         source_blocks["sale_procedure"] = procedure
-    _replace_quality_flag(sale, "sale_procedure_unverified", status == "pending")
-    _replace_quality_flag(sale, "sale_procedure_conflict", status == "conflict")
-    return sale
+
+
+def date_role_of_page(page: AuctionSale) -> str | None:
+    """Ce que la date de cette page désigne (``SALE_DATE_ROLE``) ; ``None`` pour une audience ou une clôture.
+
+    Un lecteur qui écrit ``sale_date_role``, même vide, a déjà répondu.
+    """
+    if SALE_DATE_ROLE in page.raw_payload:
+        return page.raw_payload[SALE_DATE_ROLE]
+    judged = page.model_copy(deep=True)
+    classify_sale_procedure(fill_tribunal(judged))
+    return OPENING if has_unknown_end(judged) else None
+
+
+def has_unknown_end(sale: AuctionSale) -> bool:
+    """Vente en ligne sans créneau, dont la source ne dit pas ce que sa date désigne : tenue pour une ouverture.
+
+    La vente est alors gardée plus longtemps, masquée. Un lecteur qui donne le genre de sa date (``sale_date_kind``) ou la
+    clôture de l'opérateur a répondu. Une audience au tribunal reste une audience, même suivie en ligne.
+    Même critère que supabase/repairs/20270104130100_mark_unknown_openings.sql pour les ventes à venir déjà en base.
+    """
+    procedure = sale.sale_procedure or {}
+    status = (procedure.get("verification") or {}).get("status")
+    blocks = sale.raw_payload.get("source_blocks")
+    operator_closing = blocks.get("operator_closing_date") if isinstance(blocks, dict) else None
+    in_court = procedure.get("venue_type") == "tribunal" and status in _VERIFIED
+    return (
+        SALE_DATE_ROLE not in sale.raw_payload
+        and sale.sale_date is not None
+        and procedure.get("participation_mode") in {"online", "hybrid"}
+        and not in_court
+        and "sale_date_kind" not in sale.raw_payload
+        and operator_closing is None
+        and _sale_window_entry(sale) is None
+        and sale.raw_payload.get("source_sale_schedule") is None
+    )
 
 
 def _case_payment_deadline(corpus: str) -> int | None:

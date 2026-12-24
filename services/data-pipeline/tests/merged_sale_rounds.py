@@ -17,6 +17,7 @@ from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.personal_data import redact_storage_row
 from src.publication_identity import conflicting_identity, merge_revision
+from src.sale_finalization import finalize_sale_for_app
 from src.source_detail import prepare_source_revision
 from src.source_readings import remember_reading
 
@@ -114,6 +115,15 @@ class Catalogue:
         payload.update(document_analysis={"profiles": []}, document_facts_version="v-test", source_content_changed=False)
         for key in ("source_content_changed_at", "source_content_change_reason", "source_operational_changed"):
             payload.pop(key, None)
+
+
+class Published(Catalogue):
+    """La collecte entière : la procédure de vente, que la rétention et le site lisent d'abord, est écrite avant la fusion."""
+
+    def reading(self, raw: dict[str, Any]) -> AuctionSale:
+        sale = super().reading(raw)
+        finalize_sale_for_app(sale, geocode=False)
+        return sale
 
 
 def day(sale: AuctionSale) -> str | None:

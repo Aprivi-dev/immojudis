@@ -40,6 +40,7 @@ from src.sources.common import (
 from src.sources.image_candidates import html_image_candidates
 from src.sources.linked_pages import LinkedPages
 from src.text_folding import strip_accents
+from src.timestamps import SALE_DATE_ROLE
 
 BASE_URL = "https://agrasc.gouv.fr"
 # AGRASC publishes ``?page=0`` as the first page.  The bare path currently
@@ -301,6 +302,7 @@ def _parse_card(card: Tag, page_url: str) -> dict[str, Any] | None:
         "land_surface_m2": land_surface,
         "starting_price_eur": starting_price,
         "sale_date": sale_date,
+        SALE_DATE_ROLE: None,  # une clôture, jamais une ouverture
         "status": "upcoming" if re.search(r"\bEn cours\b", raw_text, re.I) else "unknown",
         "documents": [],
         "raw_text": raw_text,

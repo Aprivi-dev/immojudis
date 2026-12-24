@@ -131,6 +131,36 @@ describe("/api/favorites", () => {
     expect(JSON.stringify(body)).not.toContain("123456");
   });
 
+  it("names the sales kept after their date instead of calling them withdrawn", async () => {
+    mocks.db = createFakeSupabase(
+      { user_favorites: [favorite("user-1", SALE_OWN), favorite("user-1", SALE_SHARED)] },
+      {
+        rpc: () => ({
+          data: [{ sale_id: SALE_OWN, city: "Villeneuve" }],
+          error: null,
+          count: null,
+        }),
+      },
+    );
+    mocks.requireAuth.mockResolvedValue({
+      userId: "user-1",
+      supabase: mocks.db.client,
+      claims: { sub: "user-1" },
+      accountTier: "premium",
+      userRole: "user",
+      isAdmin: false,
+    });
+
+    const body = await (await call(GET, "GET")).json();
+
+    expect(body.keptSales).toMatchObject([{ saleId: SALE_OWN, city: "Villeneuve" }]);
+    expect(body.unavailableSaleIds).toEqual([SALE_SHARED]);
+    expect(mocks.db.rpcCalls).toContainEqual({
+      name: "list_kept_favorite_sales",
+      args: { p_user_id: "user-1" },
+    });
+  });
+
   it("adds the favorite to the token's account, never to an account named in the body", async () => {
     const response = await call(POST, "POST", {
       body: { saleId: SALE_OTHER, userId: "user-2", user_id: "user-2" },

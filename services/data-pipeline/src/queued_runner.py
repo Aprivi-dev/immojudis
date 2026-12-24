@@ -9,7 +9,7 @@ from contextvars import ContextVar
 from urllib.parse import urlsplit
 
 from src import collection_priority, enrichment_queue_limits, general_lane_claims, host_turn, pdf_enrichment, pdf_ocr
-from src.admission import is_expired
+from src.admission import is_catalogue_expired, is_expired
 from src.cadastre import enrich_cadastre_sales
 from src.catalogue_lock import (
     LOCK_LOST_EXIT_CODE,
@@ -579,6 +579,11 @@ def run_enrichment_queue_batch(
             job for job in pending_enrichment_jobs if id(job) not in terminal_ids
         ]
 
+    def close_jobs(jobs: list[dict[str, object]], **outcome: object) -> None:
+        for job in jobs:
+            _finish_job(job, **outcome)
+        mark_enrichment_jobs_terminal(jobs)
+
     # Source details are deliberately completed before grouping the remaining
     # enrichment work.  Each regular group fetches its sale again below, so a
     # PDF/LLM job never writes a stale pre-detail catalogue snapshot.
@@ -606,23 +611,17 @@ def run_enrichment_queue_batch(
         # The AI display synthesis was removed: a job left in the queue ends without any call.
         display_jobs = [job for job in sale_jobs if str(job.get("job_type") or "") == "display_description"]
         if display_jobs:
-            for job in display_jobs:
-                _finish_job(job, succeeded=True)
-            mark_enrichment_jobs_terminal(display_jobs)
+            close_jobs(display_jobs, succeeded=True)
             sale_jobs = [job for job in sale_jobs if str(job.get("job_type") or "") != "display_description"]
             if not sale_jobs:
                 continue
         try:
             sale = fetch_sale_for_data_refresh(source_url)
         except Exception as exc:
-            for job in sale_jobs:
-                _finish_job(job, succeeded=False, error_message=str(exc))
-            mark_enrichment_jobs_terminal(sale_jobs)
+            close_jobs(sale_jobs, succeeded=False, error_message=str(exc))
             continue
         if sale is None:
-            for job in sale_jobs:
-                _finish_job(job, succeeded=False, error_message="sale not found")
-            mark_enrichment_jobs_terminal(sale_jobs)
+            close_jobs(sale_jobs, succeeded=False, error_message="sale not found")
             continue
         try:
             # The general queue RPC does not join auction_source_state. Keep
@@ -644,7 +643,6 @@ def run_enrichment_queue_batch(
             mark_enrichment_jobs_terminal(sale_jobs)
             LOGGER.info("Enrichment prerequisite deferred for %s: %s", source_url, access_deferred)
             continue
-        job_types = {str(job.get("job_type") or "") for job in sale_jobs}
         fact_claim_jobs = [job for job in sale_jobs if str(job.get("job_type") or "") == "fact_claims"]
         regular_jobs = [job for job in sale_jobs if str(job.get("job_type") or "") != "fact_claims"]
         if fact_claim_jobs:
@@ -664,23 +662,17 @@ def run_enrichment_queue_batch(
                     _finish_job(job, succeeded=True)
             mark_enrichment_jobs_terminal(fact_claim_jobs)
             sale_jobs = regular_jobs
-            job_types = {str(job.get("job_type") or "") for job in sale_jobs}
             if not sale_jobs:
                 continue
-        if is_expired(sale) or sale.status in {'cancelled', 'withdrawn', 'adjudicated', 'quarantined'}:
-            for job in sale_jobs:
-                _finish_job(job, succeeded=True)
-            mark_enrichment_jobs_terminal(sale_jobs)
+        job_types = {str(job.get("job_type") or "") for job in sale_jobs}
+        # Une vente gardée après sa date n'est plus au catalogue : rien à payer pour elle.
+        if is_expired(sale) or is_catalogue_expired(sale) or sale.status in {'cancelled', 'withdrawn', 'adjudicated', 'quarantined'}:
+            close_jobs(sale_jobs, succeeded=True)
             continue
         if "fact_extraction" in job_types and settings.get("llm_enabled", True) is False:
-            for job in sale_jobs:
-                _finish_job(
-                    job,
-                    succeeded=False,
-                    cancelled=True,
-                    error_message="LLM disabled; no Replicate call made",
-                )
-            mark_enrichment_jobs_terminal(sale_jobs)
+            close_jobs(
+                sale_jobs, succeeded=False, cancelled=True, error_message="LLM disabled; no Replicate call made"
+            )
             continue
         pdf_stage_error = pdf_pass_done = False
         recorded_analysis: object = None  # le manifeste enregistré avant la passe pdf, pour ses points d'étape
@@ -1045,9 +1037,7 @@ def run_enrichment_queue_batch(
                 _finish_job(job, **pdf_failure_ending(exc, error_message))
             mark_enrichment_jobs_terminal(sale_jobs)
             continue
-        for job in sale_jobs:
-            _finish_job(job, succeeded=True)
-        mark_enrichment_jobs_terminal(sale_jobs)
+        close_jobs(sale_jobs, succeeded=True)
     return handled_detail_jobs + len(enrichment_jobs)
 
 

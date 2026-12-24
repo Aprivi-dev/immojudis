@@ -703,29 +703,34 @@ def test_the_dossier_ai_trial_refuses_a_missing_artifact(tmp_path: Path) -> None
     assert _run_dossier_ai_step(tmp_path, step, resumed="30", gh="exit 0").returncode == 0
 
 
-PARTIAL_RIGHTS_WORKFLOW = "fill-sale-partial-rights.yml"
-PARTIAL_RIGHTS_REPAIR = "supabase/repairs/20270103200200_fill_sale_partial_rights.sql"
+REPAIR_WORKFLOW = "run-data-repair.yml"
+REPAIR_STEP = "Count or apply the repair"
+REPAIRS = ("20270103200200_fill_sale_partial_rights", "20270104125100_close_past_disputed_sales",
+           "20270104130100_mark_unknown_openings", "20270104160100_count_undated_sales_no_longer_shown")
 
 
-def test_the_partial_rights_fill_is_manual_main_only_and_gives_the_database_to_one_step() -> None:
-    text = (WORKFLOWS / PARTIAL_RIGHTS_WORKFLOW).read_text(encoding="utf-8")
+def test_the_data_repair_is_manual_main_only_and_gives_the_database_to_one_step() -> None:
+    text = (WORKFLOWS / REPAIR_WORKFLOW).read_text(encoding="utf-8")
     jobs = parse_jobs(text)
 
-    assert [job.name for job in jobs] == ["fill"]
+    assert [job.name for job in jobs] == ["repair"]
     on_block = re.search(r"^on:\n((?:(?: .*)?\n)*)", text, re.M).group(1)
     assert re.findall(r"^  ([a-z_]+):", on_block, re.M) == ["workflow_dispatch"]
-    # Deux entrées seulement : le fichier lancé ne se choisit pas.
-    assert re.findall(r"^      ([a-z_]+):$", on_block, re.M) == ["apply", "confirm_target"]
+    assert re.findall(r"^      ([a-z_]+):$", on_block, re.M) == ["repair", "apply", "confirm_target"]
+    # Le fichier lancé vient d'une liste fermée, la même dans le formulaire et dans l'étape.
+    assert re.search(r"^      repair:\n.*\n        type: choice\n        required: true\n        options:$", on_block, re.M)
+    assert tuple(re.findall(r"^          - (\S+)$", on_block, re.M)) == REPAIRS
+    assert tuple(re.findall(r"^\s*(\d+_\w+)\) ;;$", jobs[0].steps[-1].run, re.M)) == REPAIRS
+    for repair in REPAIRS:
+        assert (WORKFLOWS.parents[1] / "supabase" / "repairs" / f"{repair}.sql").is_file()
     assert re.search(r"^      apply:\n.*\n        type: boolean\n        default: false$", on_block, re.M)
     assert re.search(r'^      confirm_target:\n.*\n        type: string\n        default: ""$', on_block, re.M)
     assert re.search(r"^    environment: Production$", text, re.M)
-    assert re.search(r"^  group: immojudis-fill-sale-partial-rights$", text, re.M)
+    assert re.search(r"^  group: immojudis-data-repair$", text, re.M)
     assert re.search(r"^  cancel-in-progress: false$", text, re.M)
     timeout = re.search(r"^    timeout-minutes: (\d+)$", text, re.M)
     assert timeout and int(timeout.group(1)) <= 15
     _assert_main_only_without_persisted_credentials(text)
-    assert re.findall(r"supabase/repairs/\S+\.sql", jobs[0].steps[-1].run) == [PARTIAL_RIGHTS_REPAIR]
-    assert (WORKFLOWS.parents[1] / PARTIAL_RIGHTS_REPAIR).is_file()
     # La confirmation est contrôlée avant tout ; le seul secret du fichier va à la dernière étape.
     assert jobs[0].steps[0].name == "Check the apply confirmation"
     assert re.findall(r"secrets\.(\w+)", text) == ["SUPABASE_DB_URL"]
@@ -744,9 +749,9 @@ def test_the_partial_rights_fill_is_manual_main_only_and_gives_the_database_to_o
         ("true", "staging", False),
     ],
 )
-def test_the_partial_rights_fill_writes_only_with_both_inputs(apply: str, confirm_target: str, accepted: bool) -> None:
+def test_the_data_repair_writes_only_with_both_inputs(apply: str, confirm_target: str, accepted: bool) -> None:
     result = subprocess.run(
-        ["bash", "-c", _step_script(PARTIAL_RIGHTS_WORKFLOW, "Check the apply confirmation")],
+        ["bash", "-c", _step_script(REPAIR_WORKFLOW, "Check the apply confirmation")],
         env={"PATH": "/usr/bin:/bin", "APPLY": apply, "CONFIRM_TARGET": confirm_target},
         capture_output=True,
         text=True,
@@ -755,8 +760,10 @@ def test_the_partial_rights_fill_writes_only_with_both_inputs(apply: str, confir
     assert (result.returncode == 0) is accepted, result.stdout + result.stderr
 
 
-def _run_partial_rights_fill(tmp_path: Path, *, apply: str, psql: str) -> tuple[subprocess.CompletedProcess, str]:
-    """Lance l'étape avec un faux psql (corps ``psql``) ; rend le résultat et les arguments reçus."""
+def _run_data_repair(
+    tmp_path: Path, *, apply: str, psql: str, repair: str = REPAIRS[0]
+) -> tuple[subprocess.CompletedProcess, str]:
+    """Lance l'étape avec un faux psql (corps ``psql``) ; rend le résultat et les arguments reçus (vides sans appel)."""
     fake = tmp_path / "psql"
     arguments = tmp_path / "arguments"
     fake.write_text(
@@ -765,29 +772,42 @@ def _run_partial_rights_fill(tmp_path: Path, *, apply: str, psql: str) -> tuple[
     )
     fake.chmod(0o755)
     result = subprocess.run(
-        ["bash", "-c", _step_script(PARTIAL_RIGHTS_WORKFLOW, "Count or write the partial rights flags")],
+        ["bash", "-c", _step_script(REPAIR_WORKFLOW, REPAIR_STEP)],
         env={
             "PATH": f"{tmp_path}:/usr/bin:/bin",
             "RUNNER_TEMP": str(tmp_path),
             "APPLY": apply,
+            "REPAIR": repair,
             "SUPABASE_DB_URL": "postgresql://someone:hidden@db.invalid/postgres",
         },
         capture_output=True,
         text=True,
         check=False,
     )
-    return result, arguments.read_text(encoding="utf-8")
+    return result, arguments.read_text(encoding="utf-8") if arguments.exists() else ""
 
 
+@pytest.mark.parametrize("repair", REPAIRS)
 @pytest.mark.parametrize(("apply", "writes"), [("false", False), ("", False), ("true", True)])
-def test_the_partial_rights_fill_counts_unless_apply_is_checked(tmp_path: Path, apply: str, writes: bool) -> None:
-    result, arguments = _run_partial_rights_fill(tmp_path, apply=apply, psql="echo counts")
+def test_the_data_repair_counts_unless_apply_is_checked(
+    tmp_path: Path, apply: str, writes: bool, repair: str
+) -> None:
+    result, arguments = _run_data_repair(tmp_path, apply=apply, psql="echo counts", repair=repair)
 
     assert result.returncode == 0, result.stderr
     assert result.stdout == "counts\n"
     assert ("apply=1" in arguments.splitlines()) is writes
     assert "ON_ERROR_STOP=1" in arguments.splitlines()
-    assert PARTIAL_RIGHTS_REPAIR in arguments.splitlines()
+    assert f"supabase/repairs/{repair}.sql" in arguments.splitlines()
+
+
+@pytest.mark.parametrize("repair", ["", "20261108202100_delete_empty_listings", f"../{REPAIRS[0]}", f"{REPAIRS[0]} x"])
+def test_the_data_repair_refuses_a_file_outside_its_list(tmp_path: Path, repair: str) -> None:
+    result, arguments = _run_data_repair(tmp_path, apply="true", psql="echo counts", repair=repair)
+
+    assert result.returncode == 1
+    assert "unknown repair" in result.stdout
+    assert not arguments
 
 
 @pytest.mark.parametrize(
@@ -798,9 +818,9 @@ def test_the_partial_rights_fill_counts_unless_apply_is_checked(tmp_path: Path, 
         ('connection to server at "db.invalid" (192.0.2.1): FATAL:  no user "someone"', "No SQLSTATE"),
     ],
 )
-def test_the_partial_rights_fill_fails_without_copying_the_error(tmp_path: Path, error: str, shown: str) -> None:
+def test_the_data_repair_fails_without_copying_the_error(tmp_path: Path, error: str, shown: str) -> None:
     (tmp_path / "error").write_text(error + "\n", encoding="utf-8")
-    result, _ = _run_partial_rights_fill(tmp_path, apply="true", psql=f"cat {tmp_path}/error >&2; exit 3")
+    result, _ = _run_data_repair(tmp_path, apply="true", psql=f"cat {tmp_path}/error >&2; exit 3")
 
     log = result.stdout + result.stderr
     assert result.returncode == 1

@@ -13,6 +13,7 @@ import {
   PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE,
   PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
   PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
+  PRIVACY_SALE_RETENTION_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
   AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
@@ -243,15 +244,13 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2026-12-17.1 (points à écarter dans la recherche) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-17.1");
-    // La version garde la date de rédaction ; l'effet est porté à la mise en ligne.
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
-    );
+  it("la politique de confidentialité est en version 2026-12-24.1 (durées de conservation des ventes) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-24.1");
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-17.1",
       "2026-12-16.1",
       "2026-12-14.1",
       "2026-12-12.2",
@@ -274,11 +273,12 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-25.1",
     ]);
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
+      PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
     );
-    expect(earlier[0].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
-    expect(earlier[1].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
-    expect(earlier[2].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
+    expect(earlier[0].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
+    expect(earlier[1].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
+    expect(earlier[2].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
+    expect(earlier[3].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
     const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
     archived.forEach((item, index) => {
       expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
@@ -984,7 +984,9 @@ describe("politique de confidentialité", () => {
     expect(text).toContain(
       "Cet avocat traite ensuite votre demande sous sa propre responsabilité.",
     );
-    expect(text).toContain("Supprimée avec la vente concernée à l’échéance de conservation");
+    expect(text).toContain(
+      "Supprimée avec la fiche de la vente concernée, dans les délais indiqués à la ligne « Annonces de ventes et pièces publiques », ou avec le compte ; l’avocat conserve",
+    );
     expect(text).not.toContain("message, dossier concerné");
   });
 
@@ -1174,12 +1176,12 @@ describe("politique de confidentialité", () => {
     // informations en attente : cascade avec la vente et avec le dossier purgé à 12 ou 24 mois. Journal des décisions :
     // suit la vente seulement, il survit à la purge du dossier ; aucune règle des 12/24 mois ne lui est promise.
     expect(text).toContain(
-      "Chaque décision est enregistrée dans un journal. Les pièces jointes reçues, le texte qui en est tiré et les informations en attente de relecture sont supprimés avec la fiche de la vente, en principe 24 heures après la vente (une vente reportée est conservée), et au plus tard 12 mois après notre demande si le professionnel ne répond pas, ou 24 mois après le dernier échange s’il répond. Le journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) est supprimé avec la fiche de la vente, dans le même délai de 24 heures en principe.",
+      "Chaque décision est enregistrée dans un journal. Les pièces jointes reçues, le texte qui en est tiré et les informations en attente de relecture sont supprimés avec la fiche de la vente, dans les délais indiqués à la ligne « Annonces de ventes et pièces publiques », et au plus tard 12 mois après notre demande si le professionnel ne répond pas, ou 24 mois après le dernier échange s’il répond. Le journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) est supprimé avec la fiche de la vente, dans les mêmes délais.",
     );
     // Le tableau dit la même chose.
     expect(text).toContain("pièces transmises jamais diffusées (la fiche indique seulement");
     expect(text).toContain(
-      "pièces jointes reçues, texte qui en est tiré et informations en attente de relecture : supprimés avec la fiche de la vente, en principe 24 heures après la vente (une vente reportée est conservée), et au plus tard 12 mois après la demande sans réponse ou 24 mois après le dernier échange ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : supprimé avec la fiche de la vente ;",
+      "pièces jointes reçues, texte qui en est tiré et informations en attente de relecture : supprimés avec la fiche de la vente, dans les délais indiqués à la ligne « Annonces de ventes et pièces publiques », et au plus tard 12 mois après la demande sans réponse ou 24 mois après le dernier échange ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : supprimé avec la fiche de la vente ;",
     );
     // Aucune durée que le code ne tient pas.
     expect(text).not.toContain("puis 5 ans.");
@@ -1337,6 +1339,27 @@ describe("politique de confidentialité", () => {
     );
   });
 
+  it("dit jusqu'à quand une vente est gardée, et renvoie à cette ligne partout ailleurs (textes validés mot pour mot)", () => {
+    const { container } = render(<PrivacyPage />);
+    const durations = new Map(
+      [...container.querySelectorAll("tr")].map((row) => {
+        const cells = [...row.querySelectorAll("th, td")].map((cell) =>
+          (cell.textContent ?? "").replace(/\s+/g, " ").trim(),
+        );
+        return [cells[0], cells.at(-1)];
+      }),
+    );
+    expect(durations.get("Annonces de ventes et pièces publiques")).toBe(
+      "Fiche consultable jusqu’à la date de la vente, puis supprimée, en principe dans les 24 heures. Par exception, elle est gardée hors du catalogue : 30 jours après la plus tardive des dates connues, si les sources se contredisent ; 30 jours après l’ouverture, pour une vente en ligne dont la fin n’est pas connue ; 180 jours après l’ancienne date, pour une vente reportée sans nouvelle date. Si une date est illisible, elle est gardée jusqu’à ce que la date soit établie. Certaines données sont ensuite archivées ; opposition et demande de retrait par email, sans compte. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+    );
+    expect(durations.get("Ventes passées suivies")).toContain(
+      "Tant que la fiche est gardée après la date de la vente, vos favoris en affichent les données clés (nom court, commune, département, type de bien, tribunal, mise à prix, avocat) et votre enchère plafond ; ensuite, résumé conservé 6 mois après la constitution du résumé, puis suppression à la purge hebdomadaire",
+    );
+    expect(durations.get("Photos du bien tirées des pièces des ventes")).toBe(
+      "Tant que la vente est au catalogue : supprimées peu après sa sortie, quand sa date est passée ou qu’elle est reportée, même si la fiche est gardée plus longtemps ; au plus tard à la suppression de la fiche ; suppression aussi quand la pièce n’est plus jointe à l’annonce ; retrait sur demande, au plus tard un mois après sa réception",
+    );
+  });
+
   it("ajoute la lecture automatique des pièces au tableau des traitements, avec la durée des annonces", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain("Lecture automatique des pièces des ventes");
@@ -1348,7 +1371,7 @@ describe("politique de confidentialité", () => {
       "Intérêt légitime à compléter la fiche de la vente à partir des pièces publiées avec l’annonce. Vous pouvez vous y opposer à tout moment, pour des raisons tenant à votre situation, en écrivant à contact@immojudis.example.",
     );
     expect(text).toContain(
-      "Celle des pièces, comme pour les annonces de ventes : tant que la vente est consultable, puis archivage.",
+      "Celle des pièces, comme pour les annonces de ventes : voir cette ligne.",
     );
   });
 

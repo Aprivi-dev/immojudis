@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
@@ -42,12 +42,13 @@ from src.dedupe import (
     same_lawyer,
     street_class,
 )
-from src.hearing_timezone import read_in_paris
 from src.models import OTHER_HEARING_RESULT_KEY, AuctionSale
 from src.normalize import normalize_sale
 from src.null_text import clean_text
 from src.personal_data import SALE_TEXT_COLUMNS, redact_email_addresses, redact_payload, redact_personal_text
+from src.sale_procedure import apply_sale_window, date_role_of_page
 from src.sale_schedule import (
+    POSTPONED_MARGIN,
     RAW_SCHEDULE_KEYS,
     History,
     Result,
@@ -56,12 +57,15 @@ from src.sale_schedule import (
     civil_day,
     disagree,
     has_known_time,
+    holds_day,
+    kept_until,
     not_passed,
     settle,
+    with_known_end,
     without_quarantine,
 )
 from src.sale_schedule import apply as apply_schedule
-from src.timestamps import assumed_utc_timestamp
+from src.timestamps import KEPT_UNTIL, OPENING, SALE_DATE_ROLE, assumed_utc_timestamp, aware_timestamp, sale_window
 
 LOGGER = logging.getLogger(__name__)
 
@@ -71,7 +75,7 @@ READING_KEY = "reading"
 # Ce que la chaîne ajoute à la vente brute après la lecture de la page : jamais un fait de la source.
 _ENRICHMENT_PREFIXES = ("llm_", "pdf_", "document_", "superseded_", "investment_", "qualification_")
 _ENRICHMENT_KEYS = frozenset({
-    OTHER_HEARING_RESULT_KEY, "geocode", "land_surface_extraction", "merged_sources", "observations", "source_checks", "source_checks_by_source",
+    KEPT_UNTIL, OTHER_HEARING_RESULT_KEY, "geocode", "land_surface_extraction", "merged_sources", "observations", "source_checks", "source_checks_by_source",
     "source_conflicts", "starting_price_extraction", "surface_analysis", "surface_extraction", "tribunal_assignment",
 })
 _REDACTED_TEXTS = frozenset(SALE_TEXT_COLUMNS)
@@ -159,7 +163,12 @@ def _dumped(sale: AuctionSale, columns: set[str]) -> dict[str, Any]:
 
 
 def _kept_raw(sale: AuctionSale) -> dict[str, Any]:
-    return {name: sale.raw_payload[name] for name in _KEPT_RAW_KEYS if sale.raw_payload.get(name) is not None}
+    raw = sale.raw_payload
+    # Un rôle vide est une réponse (la date n'est pas une ouverture) ; son absence, une lecture d'avant ce champ.
+    return {
+        name: raw[name] for name in _KEPT_RAW_KEYS
+        if raw.get(name) is not None or (name == SALE_DATE_ROLE and name in raw)
+    }
 
 
 def _loaded(key: SourceKey, facts: Mapping[str, Any], raw: Mapping[str, Any]) -> AuctionSale:
@@ -179,6 +188,38 @@ class Reading:
     relayed: frozenset[str] = field(default_factory=frozenset)
     # Faits que la page a donnés et ne donne plus, par première colonne.
     absent: Mapping[str, Absence] = field(default_factory=dict)
+    # Dernière clôture que la page annonçait, si elle n'en donne plus : une lecture partielle ne prouve pas la fin.
+    withdrawn_closing: datetime | None = None
+
+    @property
+    def closing(self) -> datetime | None:
+        window = self.window
+        return window[1] if window else self.withdrawn_closing
+
+    @property
+    def window(self) -> tuple[datetime, datetime] | None:
+        return sale_window(self.facts.raw_payload.get("source_sale_schedule"))
+
+    def with_role_of(self, rows: Sequence[AuctionSale]) -> Reading:
+        """Une lecture d'avant ``SALE_DATE_ROLE`` : une ligne de la vente le dit pour elle, à la même date."""
+        day = civil_day(self.facts.sale_date)
+        roles = [row.raw_payload.get(SALE_DATE_ROLE) for row in rows if civil_day(row.sale_date) == day]
+        if SALE_DATE_ROLE in self.facts.raw_payload or not roles:
+            return self
+        raw = {**self.facts.raw_payload, SALE_DATE_ROLE: next(filter(None, roles), None)}
+        return replace(self, facts=self.facts.model_copy(update={"raw_payload": raw}))
+
+    @property
+    def last_dated(self) -> AuctionSale:
+        """Les faits de la page, avec la dernière date qu'elle donnait si elle n'en donne plus."""
+        absence = self.absent.get(_SCHEDULE.columns[0])
+        if self.facts.sale_date or absence is None:
+            return self.facts
+        dated = Statement.of(self.facts).dated_like(Statement.of(absence.given))
+        # Un report sans date n'annonce plus la nouvelle audience ; une ouverture le reste.
+        roles = {self.facts.raw_payload.get(SALE_DATE_ROLE), dated.payload.get(SALE_DATE_ROLE)}
+        payload = {**dated.payload, SALE_DATE_ROLE: OPENING if OPENING in roles else None}
+        return self.facts.model_copy(update={"sale_date": dated.sale_date, "raw_payload": payload})
 
     def stored(self) -> dict[str, Any]:
         absent = {}
@@ -198,6 +239,7 @@ class Reading:
             "fingerprint": self.fingerprint,
             "relayed": sorted(self.relayed),
             **({"absent": absent} if absent else {}),
+            **({"withdrawn_closing": self.withdrawn_closing.isoformat()} if self.withdrawn_closing else {}),
         }
 
     @classmethod
@@ -214,6 +256,7 @@ class Reading:
             return cls(
                 _loaded(key, stored["facts"], stored["raw"]), assumed_utc_timestamp(stored.get("read_at")),
                 stored.get("fingerprint"), frozenset(stored.get("relayed") or ()), absent,
+                assumed_utc_timestamp(stored.get("withdrawn_closing")),
             )
         except (AttributeError, KeyError, TypeError, ValueError):
             LOGGER.warning("Unusable stored reading, page to be read again source_name=%s", key[1])
@@ -236,7 +279,8 @@ def _with_unchanged_facts(fresh: Reading, stored: Reading, changed: frozenset[st
         page = {name: value for name, value in fresh.facts.raw_payload.items() if name not in RAW_SCHEDULE_KEYS}
         values["raw_payload"] = {**page, **stored.facts.raw_payload}
     absent = {name: absence for name, absence in stored.absent.items() if name not in changed}
-    return replace(fresh, facts=fresh.facts.model_copy(update=values), absent=absent)
+    facts = fresh.facts.model_copy(update=values)
+    return replace(fresh, facts=facts, absent=absent, withdrawn_closing=stored.withdrawn_closing)
 
 
 def _last_proof(payload: Mapping[str, Any], key: SourceKey) -> tuple[datetime | None, str | None]:
@@ -275,6 +319,7 @@ def _published_by_page(payload: Mapping[str, Any]) -> tuple[dict[str, Any], froz
 
 def _reading(facts: AuctionSale, key: SourceKey, payload: Mapping[str, Any], relayed: frozenset[str]) -> Reading:
     read_at, fingerprint = _last_proof(payload, key)
+    facts = facts.model_copy(update={"raw_payload": {**facts.raw_payload, SALE_DATE_ROLE: date_role_of_page(facts)}})
     return Reading(facts, read_at, fingerprint, relayed)
 
 
@@ -327,6 +372,7 @@ def remember_reading(sale: AuctionSale) -> None:
     reading = _read_again(key, payload) if completed else _reading(sale, key, payload, relayed)
     summary = observation_summary(sale)
     sale.observations = [{**summary, READING_KEY: reading.stored()} if reading else summary]
+    apply_known_ends(sale)
 
 
 class _Source:
@@ -352,6 +398,16 @@ class _Source:
                    if not (content and proven and content != proven)]
         newest = max(current, key=lambda found: found[0], default=None)
         return _own_text(newest[1]) if newest else None
+
+    @property
+    def recorded_schedule(self) -> Reading | None:
+        """Sa dernière lecture enregistrée, sans rien relire ; ``None`` si la date y suit une ancienne règle."""
+        found = [
+            reading for item in self._observations
+            if READING_KEY in item and _SCHEDULE.columns[0] not in _changed_since(item[READING_KEY].get("version"))
+            and (reading := self._of(item))
+        ]
+        return max(found, key=_age, default=None)
 
     def _of(self, observation: Mapping[str, Any]) -> Reading | None:
         payload = observation.get("raw_payload")
@@ -380,6 +436,54 @@ def _sources(sale: AuctionSale) -> dict[SourceKey, _Source]:
         if url and url not in read_urls:
             embedded[(url, "")] = []
     return {key: _Source(key, items, sale.raw_payload) for key, items in embedded.items()}
+
+
+def apply_known_ends(sale: AuctionSale, before: Sequence[AuctionSale] = (), *, read_pages: bool = False) -> None:
+    """Pose le créneau affiché et l'échéance de garde, d'après la dernière lecture de chaque source prise ensemble.
+
+    À appeler quand les observations de la vente portent leurs lectures. Tant qu'une source n'a pas de lecture connue, ce
+    que disaient les ventes fusionnées (``before``), garde comprise, compte comme l'une d'elles.
+    ``read_pages`` : relire la page embarquée d'une source sans lecture enregistrée. Jamais sous le verrou de publication.
+    """
+    former = before or [sale]
+    readings = [
+        source.recorded_schedule or (source.reading if read_pages else None) for source in _sources(sale).values()
+    ]
+    known = [reading.with_role_of(former) for reading in readings if reading]
+    said, dated = [reading.facts for reading in known], [reading.last_dated for reading in known]
+    closings = [reading.closing for reading in known]
+    if None in readings:
+        said, dated = [*said, *former], [*dated, *former]
+        closings += [aware_timestamp(row.raw_payload.get(KEPT_UNTIL)) for row in former]
+    else:
+        _drop_settled_date_conflicts(sale, said)
+    until = kept_until(dated, filter(None, closings))
+    end = with_known_end(Statement.of(sale), [Statement.of(page) for page in said])
+    sale.status, sale.sale_date = end.status, end.sale_date
+    sale.raw_payload = {name: value for name, value in end.payload.items() if name != KEPT_UNTIL}
+    if until:
+        sale.raw_payload[KEPT_UNTIL] = until.astimezone(UTC).isoformat()
+    schedule = sale.raw_payload.get("source_sale_schedule")
+    givers = [page.source_url for page in said if schedule and page.raw_payload.get("source_sale_schedule") == schedule]
+    apply_sale_window(sale, next(iter(givers), sale.source_url))
+
+
+def _drop_settled_date_conflicts(sale: AuctionSale, said: Sequence[AuctionSale]) -> None:
+    """Un désaccord est réglé quand personne ne donne plus l'une des dates, ou qu'un même créneau couvre les deux."""
+    conflicts = sale.raw_payload.get("source_conflicts")
+    if not isinstance(conflicts, list):
+        return
+    given = {page.sale_date for page in (sale, *said)}
+    windows = [sale_window(page.raw_payload.get("source_sale_schedule")) for page in said]
+
+    def is_open(conflict: Any) -> bool:
+        if not isinstance(conflict, dict) or conflict.get("field") != "sale_date":
+            return True
+        dates = {assumed_utc_timestamp(conflict.get(side)) for side in ("selected", "alternative")}
+        covered = any(all(holds_day(window, civil_day(date)) for date in dates) for window in windows)
+        return dates - {None} <= given and not covered
+
+    sale.raw_payload["source_conflicts"] = [conflict for conflict in conflicts if is_open(conflict)]
 
 
 def last_facts_of_page(sale: AuctionSale, source_url: str, source_name: str) -> AuctionSale | None:
@@ -468,21 +572,6 @@ class Exchange:
         # Une autre source que celle qui vient d'être lue a contribué à la vente.
         self.is_shared = bool(self._before.keys() - self._now.keys())
 
-    def without_former_hours(self, conflicts: Iterable[Mapping[str, Any]], zone: object) -> list[Mapping[str, Any]]:
-        """Les désaccords, sauf celui que créait l'heure du lieu de la vente lue comme une heure de Paris.
-
-        Cette heure n'est plus donnée par personne une fois les pages relues ; un horaire encore annoncé reste discuté.
-        """
-        given = {reading.facts.sale_date for reading in (*self.now.values(), *self.others) if reading}
-        kept = []
-        for conflict in conflicts:
-            dates = {assumed_utc_timestamp(conflict.get(name)) for name in ("selected", "alternative")}
-            former = {read_in_paris(date, zone) for date in dates & given if date}
-            obsolete = conflict.get("field") == "sale_date" and self.others_known and dates & former - given
-            if not obsolete:
-                kept.append(conflict)
-        return kept
-
     @cached_property
     def now(self) -> dict[SourceKey, Reading | None]:
         """La nouvelle lecture ; pour une vignette seule, la précédente avec le prix, le statut et la date annoncés."""
@@ -496,10 +585,23 @@ class Exchange:
         card = self.incoming
         announced = {name: getattr(card, name) for name in (_CARD_FACT, "sale_date") if getattr(card, name) is not None}
         if "sale_date" in announced:
-            raw = {name: card.raw_payload.get(name) for name in RAW_SCHEDULE_KEYS}
-            announced.update(status=card.status, raw_payload={**before.facts.raw_payload, **raw})
+            former = before.facts.raw_payload
+            # Ce que la vignette ne dit pas a été repris de la vente enregistrée, donc parfois d'une autre source.
+            relayed = {
+                name for name in RAW_SCHEDULE_KEYS
+                if name not in {"status", "sale_date"} and card.raw_payload.get(name) == self.existing.raw_payload.get(name)
+            }
+            raw = {name: (former if name in relayed else card.raw_payload).get(name) for name in RAW_SCHEDULE_KEYS}
+            if SALE_DATE_ROLE not in former:
+                del raw[SALE_DATE_ROLE]
             if civil_day(card.sale_date) != civil_day(before.facts.sale_date):
+                if "source_sale_schedule" in relayed:
+                    raw["source_sale_schedule"] = None
+                if before.window and not sale_window(raw["source_sale_schedule"]):
+                    # Une vente en ligne reste en ligne : sans clôture, sa nouvelle date n'est que son ouverture.
+                    raw[SALE_DATE_ROLE] = OPENING
                 announced["adjudication_price_eur"] = None
+            announced.update(status=card.status, raw_payload={**former, **raw})
         return replace(before, facts=before.facts.model_copy(update=announced))
 
     @cached_property
@@ -560,7 +662,14 @@ class Exchange:
     def _with_absences(self, key: SourceKey, reading: Reading, merged: AuctionSale) -> Reading:
         before = self._reading_before(key)
         if before is None:
-            return reading
+            # La lecture précédente est perdue : la vente dit encore quelle clôture était annoncée, ou jusqu'à quand la garder.
+            if key not in self._before:
+                return reading
+            payload = self.existing.raw_payload
+            same_day = civil_day(self.existing.sale_date) == civil_day(reading.facts.sale_date)
+            kept = aware_timestamp(payload.get(KEPT_UNTIL)) if same_day else None
+            window = None if kept else sale_window(payload.get("source_sale_schedule"))
+            return _with_withdrawn_closing(reading, window, kept)
         absent = dict(before.absent)
         for fact in _RETURNING:
             given = _value(before.facts, fact)
@@ -570,7 +679,11 @@ class Exchange:
                 kept, value = _value(self.existing, fact), _value(merged, fact)
                 left = kept == given and value != kept and _is_given(value)
                 absent[fact.columns[0]] = Absence(before.facts, merged if left else None)
-        return replace(reading, absent=absent)
+        reading = replace(reading, absent=absent)
+        if civil_day(reading.last_dated.sale_date) != civil_day(before.last_dated.sale_date):
+            # La source a changé sa date elle-même : sa page corrigée fait foi.
+            return replace(reading, withdrawn_closing=None)
+        return _with_withdrawn_closing(reading, before.window, before.withdrawn_closing)
 
     def main_source_lots(self) -> dict[str, str | None]:
         """Annonce en plusieurs lots : jugée sur la dernière lecture de la source principale, pas sur la fusion."""
@@ -581,6 +694,16 @@ class Exchange:
         texts = {name: getattr(reading.facts, name) for name in ("title", "description")}
         described = self.incoming if self.from_main and self.reread else self.existing
         return {MAIN_SOURCE_LOTS_KEY: multi_lot_quarantine(described.model_copy(update=texts))}
+
+
+def _with_withdrawn_closing(
+    reading: Reading, former: tuple[datetime, datetime] | None, withdrawn: datetime | None
+) -> Reading:
+    """``former`` : le créneau que la page annonçait jusque-là ; ``withdrawn`` : la clôture qu'elle avait déjà retirée."""
+    if former:
+        # Une clôture mal saisie puis retirée ne garde pas la vente sans fin : au plus la durée la plus longue déjà retenue.
+        withdrawn = min(former[1], former[0] + POSTPONED_MARGIN)
+    return replace(reading, withdrawn_closing=None if reading.window else withdrawn)
 
 
 def separate(exchange: Exchange) -> tuple[AuctionSale, AuctionSale]:
@@ -760,8 +883,9 @@ def _chosen_schedule(
 ) -> tuple[Statement, Statement]:
     """(le couple retenu, celui de la vente avant cette lecture)."""
     previous = max(exchange.previous, key=_age, default=None)
-    spoken = None
-    if previous:
+    if previous is None:
+        spoken = None
+    else:
         spoken = Statement.of(exchange.last_given(previous, _SCHEDULE) if heard.sale_date else previous.facts)
     others = [Statement.of(reading.facts) for reading in exchange.others]
     elsewhere = next((statement for statement in others if statement.interrupted), None)

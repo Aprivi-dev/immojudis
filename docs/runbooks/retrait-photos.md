@@ -145,6 +145,26 @@ Supabase (rôle `service_role`), par une personne habilitée. Jamais depuis un a
    catalogue (voir plus bas), même quand `PHOTO_MIRROR_ENABLED` est éteint : pour une demande
    urgente, utiliser la requête ci-dessus sans attendre le passage suivant.
 
+   **Aucune ligne `stored`, vente encore en base** : la copie est déjà partie (vente sortie du catalogue
+   à sa date, voir « Ce qui part tout seul »), mais elle serait refaite si la vente revenait. Poser la
+   ligne `withdrawn` qui l'empêche, pour la photo principale actuelle de la vente :
+
+   ```sql
+   insert into public.sale_photos (sale_id, source_url, source_host, status, last_attempt_at)
+   select s.id, s.catalogue_thumbnail_url,
+          lower(split_part(split_part(s.catalogue_thumbnail_url, '://', 2), '/', 1)), 'withdrawn', now()
+     from public.auction_sales s
+    where s.id = '<sale_id>' and s.catalogue_thumbnail_url is not null
+   on conflict (sale_id, source_url) do update
+      set status = 'withdrawn', last_attempt_at = now()
+    where sale_photos.status <> 'stored'
+   returning id, source_url, status;
+   ```
+
+   Elle doit renvoyer une ligne, et `source_url` doit être la photo visée par la demande. La ligne
+   bloque cette adresse, pas l'image : si la source la republie sous une autre adresse, elle sera
+   copiée. Revérifier la vente si elle revient au catalogue.
+
 4. **Vérifier.** Attendre le passage du cron (5 minutes), puis :
    - `select count(*) from public.sale_retention_storage_queue where bucket = 'sale-photos';`
      revient à 0 (sinon lire le dernier appel de `/api/cron/sale-retention`) ;
@@ -177,6 +197,14 @@ Supabase (rôle `service_role`), par une personne habilitée. Jamais depuis un a
 
    (ou `source_host like '%.exemple.fr'` pour tous les sous-domaines). Les lignes en `failed` n'ont
    pas de fichier : les laisser.
+
+   Les ventes sorties du catalogue à leur date n'ont plus de ligne `stored`. Pour que leurs photos ne
+   soient pas recopiées si elles reviennent, lancer aussi la requête « Aucune ligne `stored` » de
+   l'étape 3 ci-dessus, en remplaçant `s.id = '<sale_id>' and s.catalogue_thumbnail_url is not null` par :
+
+   ```sql
+   lower(split_part(split_part(s.catalogue_thumbnail_url, '://', 2), '/', 1)) in ('<hôte 1>', '<hôte 2>')
+   ```
 
 3. **Garder la preuve minimale** : une ligne par source dans le registre (hôte, date de la demande,
    date du retrait, motif, nombre de photos retirées).
@@ -225,6 +253,12 @@ aucun fichier envoyé) : oublier l'étape 2 retarde donc la copie sans jamais la
 
 - Vente purgée : la ligne `sale_photos` part en cascade, un déclencheur place ses fichiers (un seul
   si l'original faisait 640 px ou moins) dans `sale_retention_storage_queue`, et le cron les supprime.
+- Vente que le catalogue ne montre plus parce que sa date est passée ou qu'elle est reportée, mais
+  gardée en base : `/api/cron/sale-retention` supprime ses lignes `stored` et leurs fichiers à son
+  passage suivant (`public.retire_photos_of_past_sales`, 100 fichiers au plus par passage). Si elle
+  revient au catalogue, le pipeline recopie sa photo. Les lignes `withdrawn` restent. Une vente
+  masquée avant sa date (quarantaine, absence de la source, annulation) garde ses copies jusqu'à
+  cette date.
 - Photo principale changée : quand la `catalogue_thumbnail_url` d'une vente n'est plus l'URL d'une
   copie `stored`, chaque passage du pipeline (interrupteur allumé) supprime cette ligne, 300 au plus
   par passage ; ses fichiers entrent dans la file de rétention, sauf ceux qu'une autre copie de la
@@ -303,6 +337,24 @@ Comme plus haut, les requêtes qui écrivent se lancent à la main, dans l'édit
    Pour toutes les photos d'un document, remplacer `and id = '<id>'` par
    `and document_url = '<document_url>'` dans le premier `update`.
 
+   **Aucune ligne trouvée à l'étape 1, vente encore en base** : les photos sont déjà parties (vente
+   sortie du catalogue à sa date), mais les pièces seraient relues si la vente revenait. Bloquer
+   **toutes** les pièces de la vente, car une autre pièce peut contenir la même image :
+
+   ```sql
+   insert into public.sale_document_photo_scans (sale_id, document_url, status, reason)
+   select distinct s.id, d.document_url, 'withdrawn', 'manual_withdrawal'
+     from public.auction_sales s
+     join public.auction_documents d on d.source_url = s.source_url
+    where s.id = '<sale_id>'
+   on conflict (sale_id, document_url) do update
+      set status = 'withdrawn', reason = 'manual_withdrawal', updated_at = now()
+   returning document_url;
+   ```
+
+   Aucune photo de ces pièces ne reviendra. Une pièce ajoutée plus tard par la source serait lue :
+   revérifier la vente si elle revient au catalogue. Les étapes 4 et 5 sont alors sans objet.
+
 4. **Supprimer les fichiers.** Le prochain passage de l'étape s'en charge. Pour une demande urgente,
    ne pas l'attendre et supprimer la ligne : le déclencheur met ses fichiers en file.
 
@@ -329,12 +381,19 @@ Comme plus haut, les requêtes qui écrivent se lancent à la main, dans l'édit
 - Pour un hôte absent de `SOURCE_HOSTS`, utiliser l'étape 3 en remplaçant, dans les deux `update`,
   le filtre par `split_part(split_part(document_url, '://', 2), '/', 1) = '<hôte>'` (en gardant
   `status = 'stored'` dans le premier), puis l'étape 4 avec le même filtre et `status = 'withdrawn'`.
+  Pour les ventes dont les photos sont déjà parties, lancer aussi la requête « Aucune ligne trouvée »
+  de l'étape 3, en remplaçant `s.id = '<sale_id>'` par
+  `split_part(split_part(d.document_url, '://', 2), '/', 1) = '<hôte>'`.
 - Pour arrêter toute nouvelle extraction : passer `PDF_PHOTOS_ENABLED` à `false`. Les photos déjà
   publiées restent en place.
 
 ### Ce qui part tout seul
 
 - Vente purgée : ses photos partent en cascade et leurs fichiers entrent dans la file de rétention.
+- Vente que le catalogue ne montre plus, sa date passée : même règle que pour `sale_photos`. L'examen
+  `done` des documents concernés part avec les photos, pour qu'ils soient relus si la vente revient.
+  Si un document ou une photo de document de la vente est `withdrawn`, les examens restent et ses photos de documents ne
+  reviennent pas : un autre document pourrait contenir la photo retirée.
 - Document retiré de l'annonce par la source : quand l'interrupteur est allumé, chaque passage
   supprime ses photos, 300 au plus par passage, ainsi que sa ligne d'examen. S'il réapparaît, il est
   relu.

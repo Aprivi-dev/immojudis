@@ -325,6 +325,29 @@ describe("suivi des ventes sorties du catalogue", () => {
     expect(mocks.writes).toEqual([]);
   });
 
+  it.each(["postponed", "withdrawn", "cancelled"])(
+    "reste muet pour une vente gardée après sa date et devenue « %s »",
+    async (status) => {
+      const passed = "2026-11-02T13:00:00Z";
+      followedSaleOutsideCatalogue({ status, catalogue_expiry_fallback: passed });
+      const kept = await monitorUserSaleChanges({ auth: auth(), now: NOW });
+      followedSaleOutsideCatalogue({ status, catalogue_expiry_deadline: passed });
+      const closed = await monitorUserSaleChanges({ auth: auth(), now: NOW });
+
+      expect([kept.changeCount, closed.changeCount]).toEqual([0, 0]);
+      expect(mocks.writes).toEqual([]);
+    },
+  );
+
+  it.each([
+    { status: "adjudicated", catalogue_expiry_deadline: "2026-11-02T13:00:00Z" },
+    { status: "withdrawn", catalogue_expiry_deadline: "2026-11-10T13:00:00Z" },
+  ])("signale toujours une adjudication, et un retrait avant la date ($status)", async (sale) => {
+    followedSaleOutsideCatalogue(sale);
+    const response = await monitorUserSaleChanges({ auth: auth(), now: NOW });
+    expect(response.changeCount).toBe(1);
+  });
+
   it("reste muet pour une vente sortie du catalogue sans statut grave (fin de validité)", async () => {
     followedSaleOutsideCatalogue({ status: "upcoming" });
     const response = await monitorUserSaleChanges({ auth: auth(), now: NOW });
