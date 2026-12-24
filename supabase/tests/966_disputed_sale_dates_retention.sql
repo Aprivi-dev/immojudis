@@ -1,4 +1,4 @@
--- Dates de vente en désaccord (20270104100000) : une vente à venir est close 30 jours après la plus tardive. Les cas de la
+-- Dates de vente en désaccord (20270104125000) : une vente à venir est close 30 jours après la plus tardive. Les cas de la
 -- règle sont dans services/data-pipeline/tests/test_disputed_sale_dates_retention.py. Ici : les droits, l'affichage
 -- inchangé, et la suite (statut, purge), avec les vrais déclencheurs.
 begin;

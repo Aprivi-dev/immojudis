@@ -25,7 +25,7 @@ set local lock_timeout = '5s';
 -- rattrapage : public.mark_elapsed_auction_sales recalculait l'échéance de toute la table à chaque passage et les aurait
 -- closes d'un coup ; elle lit désormais l'échéance enregistrée.
 -- ORDRE DE LANCEMENT : 1. appliquer cette migration hors collecte ; 2. aussitôt, avant la collecte suivante, lancer le
--- comptage de supabase/repairs/20270104100100_close_past_disputed_sales.sql ; 3. le relire ; 4. l'appliquer.
+-- comptage de supabase/repairs/20270104125100_close_past_disputed_sales.sql ; 3. le relire ; 4. l'appliquer.
 --
 -- Verrous : remplacement de fonctions, aucune table touchée.
 --

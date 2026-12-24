@@ -1,6 +1,6 @@
 -- Photos copiées des ventes sorties du catalogue parce que leur date est passée.
 --
--- Depuis 20270104100000 et 20270104130000, une vente reportée ou à la date incertaine reste en base 30 à 180 jours après sa
+-- Depuis 20270104125000 et 20270104130000, une vente reportée ou à la date incertaine reste en base 30 à 180 jours après sa
 -- date, masquée. Ses photos copiées restaient tout ce temps dans le bucket public `sale-photos`, ouvertes à qui en connaît
 -- l'adresse. La tâche /api/cron/sale-retention les retire désormais à son passage suivant : la ligne est supprimée, le
 -- déclencheur existant met ses fichiers dans sale_retention_storage_queue, et le même passage vide cette file.

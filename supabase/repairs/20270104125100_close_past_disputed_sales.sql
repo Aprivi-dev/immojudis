@@ -1,11 +1,11 @@
 -- RATTRAPAGE MANUEL DE DONNÉES, PAS UNE MIGRATION DE SCHÉMA. Mode d'emploi : supabase/repairs/README.md.
 --
 -- NON APPLIQUÉ : à relire, puis à lancer avec psql (13 ou plus), de préférence hors collecte, APRÈS la migration
--- 20270104100000_disputed_sale_dates_retention.sql :
+-- 20270104125000_disputed_sale_dates_retention.sql :
 --
---   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/repairs/20270104100100_close_past_disputed_sales.sql
+--   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/repairs/20270104125100_close_past_disputed_sales.sql
 --       -> COMPTAGE SEULEMENT (défaut) : aucune écriture, la transaction est annulée.
---   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -v apply=1 -f supabase/repairs/20270104100100_close_past_disputed_sales.sql
+--   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -v apply=1 -f supabase/repairs/20270104125100_close_past_disputed_sales.sql
 --       -> APPLICATION, dans une seule transaction.
 --
 -- Ou depuis GitHub Actions, sur main : .github/workflows/run-data-repair.yml (« Run a data repair »). Son journal est public : ce fichier
@@ -55,7 +55,7 @@ set local statement_timeout = '5min';
 do $guard$
 begin
   if pg_catalog.to_regprocedure('app_private.latest_disputed_date(jsonb)') is null then
-    raise exception 'Appliquer d''abord la migration 20270104100000.';
+    raise exception 'Appliquer d''abord la migration 20270104125000.';
   end if;
 end;
 $guard$;

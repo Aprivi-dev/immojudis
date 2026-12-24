@@ -31,7 +31,7 @@ set local lock_timeout = '5s';
 -- Verrous : remplacement de fonctions, aucune ligne écrite.
 --
 -- RETOUR ARRIÈRE : rejouer purge_expired_auction_sales de 20261004190000, sale_catalogue_retention_deadline de 20261029100200
--- et sale_retention_deadline de 20270104100000, puis drop function app_private.sales_due_for_purge(timestamptz)
+-- et sale_retention_deadline de 20270104125000, puis drop function app_private.sales_due_for_purge(timestamptz)
 -- et app_private.sale_kept_until(text, jsonb).
 -- Les ventes reportées dont l'ancienne date est passée seront alors purgées aussitôt : elles ne reviennent pas. Les ventes
 -- marquées « opening » attendent leur prochaine écriture : leur échéance enregistrée (catalogue_expiry_deadline) reste nulle
@@ -56,7 +56,7 @@ grant execute on function app_private.sale_kept_until(text, jsonb) to service_ro
 comment on function app_private.sale_kept_until(text, jsonb) is
   $$L'instant avant lequel une vente n'est pas supprimée (raw_payload.kept_until) ; nul pour une vente adjugée, annulée ou retirée.$$;
 
--- Même corps que 20270104100000, avec l'ouverture d'une vente en ligne et l'instant écrit par la collecte.
+-- Même corps que 20270104125000, avec l'ouverture d'une vente en ligne et l'instant écrit par la collecte.
 create or replace function app_private.sale_retention_deadline(
   p_sale_date timestamptz, p_status text, p_procedure jsonb, p_raw jsonb
 ) returns timestamptz language plpgsql stable security invoker set search_path = '' as $$

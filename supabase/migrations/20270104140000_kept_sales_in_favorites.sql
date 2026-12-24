@@ -1,6 +1,6 @@
 -- Favoris : une vente gardée après sa date n'est pas une annonce retirée, et n'occupe aucune place du compte gratuit.
 --
--- Depuis 20270104100000 et 20270104130000, une vente reportée, aux dates en désaccord ou en ligne sans fin connue reste en base
+-- Depuis 20270104125000 et 20270104130000, une vente reportée, aux dates en désaccord ou en ligne sans fin connue reste en base
 -- 30 à 180 jours après sa date, masquée. Le favori qui la suit survit donc autant. Avant, la purge le remplaçait en quelques
 -- minutes par un instantané (user_followed_sale_snapshots), qui garde le nom de la vente et ne compte pas dans la limite.
 --

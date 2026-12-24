@@ -3,7 +3,7 @@ name: Run a data repair
 # Runs ONE of the data repairs of supabase/repairs/ listed under `repair`, and no other file:
 #   * 20270103200200_fill_sale_partial_rights: the flag that hides the yield and the market gap of a sale of a
 #     partial right, on the sales already stored;
-#   * 20270104100100_close_past_disputed_sales: the deadline of the past sales whose sources give different dates.
+#   * 20270104125100_close_past_disputed_sales: the deadline of the past sales whose sources give different dates.
 #     The ordinary purge then deletes these sales for good. Refused above 60 sales.
 #   * 20270104130100_mark_unknown_openings: online sales without a known end, kept after their date;
 #   * 20270104160100_count_undated_sales_no_longer_shown: hidden sales without a usable date. Read only, never writes.
@@ -29,7 +29,7 @@ on:
         required: true
         options:
           - 20270103200200_fill_sale_partial_rights
-          - 20270104100100_close_past_disputed_sales
+          - 20270104125100_close_past_disputed_sales
           - 20270104130100_mark_unknown_openings
           - 20270104160100_count_undated_sales_no_longer_shown
       apply:
@@ -86,7 +86,7 @@ jobs:
           set -euo pipefail
           case "$REPAIR" in
             20270103200200_fill_sale_partial_rights) ;;
-            20270104100100_close_past_disputed_sales) ;;
+            20270104125100_close_past_disputed_sales) ;;
             20270104130100_mark_unknown_openings) ;;
             20270104160100_count_undated_sales_no_longer_shown) ;;
             *) echo "::error title=Data repair::unknown repair; nothing was run."; exit 1 ;;

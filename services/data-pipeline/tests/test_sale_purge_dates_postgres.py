@@ -46,7 +46,7 @@ def database() -> Iterator:
             )
             expiry = migration("20261003130000_catalogue_expiry_retention_tombstones.sql")
             db.execute(re.search(r"create or replace function app_private\.sale_catalogue_expiry\(.*?\n\$\$;", expiry, re.S)[0])
-            db.execute(migration("20270104100000_disputed_sale_dates_retention.sql"))
+            db.execute(migration("20270104125000_disputed_sale_dates_retention.sql"))
             db.execute("-- " + KEPT_SALES.split("-- 1. ")[1].split("-- 4. La purge")[0])
             yield db
         finally:

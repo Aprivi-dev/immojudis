@@ -667,7 +667,7 @@ export const LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE = "21 décembre 2026";
 
 /**
  * Politique de confidentialité 2026-12-24.1 : durées de conservation des ventes (textes validés mot pour mot par le
- * propriétaire). À publier avec les règles de purge qu'elle décrit (migrations 20270104100000, 20270104130000
+ * propriétaire). À publier avec les règles de purge qu'elle décrit (migrations 20270104125000, 20270104130000
  * et 20270104150000).
  *
  * - Ligne « Annonces de ventes et pièces publiques » : fiche supprimée à la date de la vente, en principe dans les

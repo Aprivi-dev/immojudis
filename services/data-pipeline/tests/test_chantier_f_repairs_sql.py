@@ -26,7 +26,7 @@ LICITOR = REPAIRS / "20261020130003_quarantine_licitor_multi_lot_annonces.sql"
 DOUBLED_TRIBUNALS = REPAIRS / "20261025100001_repair_doubled_tribunal_names.sql"
 OUTSIDE_DEPARTMENT = REPAIRS / "20261101110100_clear_points_outside_their_department.sql"
 PARTIAL_RIGHTS = REPAIRS / "20270103200200_fill_sale_partial_rights.sql"
-DISPUTED_DATES = REPAIRS / "20270104100100_close_past_disputed_sales.sql"
+DISPUTED_DATES = REPAIRS / "20270104125100_close_past_disputed_sales.sql"
 UNKNOWN_OPENINGS = REPAIRS / "20270104130100_mark_unknown_openings.sql"
 
 SCHEMA = """
@@ -591,7 +591,7 @@ def _seed_disputed_dates(db, *, past_sales: int) -> None:
     for table in _ACCOUNT_TABLES:
         db.execute(f"create table public.{table} (sale_id uuid)")
     for name in ("unknown_end_margin", "latest_disputed_date", "sale_retention_deadline"):
-        db.execute(_migration_function("20270104100000", name))
+        db.execute(_migration_function("20270104125000", name))
 
     def sale(url: str, other_date: object, **values) -> None:
         dates = {"field": "sale_date", "selected": "2026-01-05 13:00:00+00:00", "alternative": str(other_date)}
@@ -676,7 +676,7 @@ def test_disputed_dates_repair_refuses_more_than_sixty_sales(repair_database, pa
 
 
 def test_disputed_dates_repair_waits_for_its_migration(repair_database) -> None:
-    assert "20270104100000" in _psql_error(repair_database, DISPUTED_DATES)
+    assert "20270104125000" in _psql_error(repair_database, DISPUTED_DATES)
 
 
 def _insert_online_sale(

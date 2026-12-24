@@ -705,7 +705,7 @@ def test_the_dossier_ai_trial_refuses_a_missing_artifact(tmp_path: Path) -> None
 
 REPAIR_WORKFLOW = "run-data-repair.yml"
 REPAIR_STEP = "Count or apply the repair"
-REPAIRS = ("20270103200200_fill_sale_partial_rights", "20270104100100_close_past_disputed_sales",
+REPAIRS = ("20270103200200_fill_sale_partial_rights", "20270104125100_close_past_disputed_sales",
            "20270104130100_mark_unknown_openings", "20270104160100_count_undated_sales_no_longer_shown")
 
 

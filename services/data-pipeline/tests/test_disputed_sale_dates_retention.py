@@ -17,7 +17,7 @@ from src.lifecycle import mark_past_sales
 from src.models import AuctionSale
 from src.storage.supabase_client import _postgres_connect
 
-MIGRATION = migration("20270104100000_disputed_sale_dates_retention.sql")
+MIGRATION = migration("20270104125000_disputed_sale_dates_retention.sql")
 # Dernière définition de l'échéance de garde : la première partie de la migration suivante.
 GUARD = migration("20270104130000_keep_postponed_and_open_ended_sales.sql").split("-- 2. Date limite")[0].split("-- 1. ")[1]
 VENCH, LICITOR = "https://www.vench.fr/vente-1.html", "https://www.licitor.com/annonce/1.html"
