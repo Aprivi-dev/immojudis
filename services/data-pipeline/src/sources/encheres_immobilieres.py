@@ -11,7 +11,6 @@ from bs4 import BeautifulSoup
 
 from src.catalogue_proof import public_page_proof
 from src.config import TARGET_DEPARTMENTS, load_settings
-from src.enrichment.surface_reasoning import extract_surface_facts_from_text
 from src.french_dates import MONTH_NUMBERS, PARIS
 from src.listing_location import extract_adresse_du_bien
 from src.models import add_quality_flag
@@ -31,6 +30,7 @@ from src.sources.common import (
     unique_dicts,
 )
 from src.sources.encheres_immobilieres_payload import extract_vente_payload, vente_fields
+from src.sources.encheres_immobilieres_surface import extract_land_surface, extract_property_surface
 from src.sources.image_candidates import html_image_candidates
 from src.sources.listing_characteristics import known_detail_lacks_characteristics
 from src.sources.source_features import merge_documents
@@ -202,8 +202,8 @@ def parse_encheres_immobilieres_detail_html(html: str, source_url: str) -> dict[
     visit_dates = _detail_visit_dates(lines, compact_text)
     lawyer_name, lawyer_contact = _detail_lawyer(lines, compact_text)
     tribunal = _extract_tribunal(compact_text)
-    surface = _extract_surface(title, description, compact_text)
-    land_surface = _extract_land_surface(description) or _extract_land_surface(title, compact_text)
+    surface = extract_property_surface(title, description, compact_text)
+    land_surface = extract_land_surface(description) or extract_land_surface(title, compact_text)
     price = _extract_price(compact_text)
     sale_date = _extract_sale_date(compact_text)
     external_id = _extract_after(compact_text, r"(?:Annonce\s*n°|Réf\.\s*annonce\s*:)\s*(\d+)")
@@ -412,8 +412,8 @@ def _raw_sale_from_listing_text(text: str | None, source_url: str) -> dict[str, 
     price = _extract_price(raw_text)
     sale_date = _list_sale_date(raw_text)
     tribunal = _extract_tribunal(raw_text)
-    surface = _extract_surface(title, raw_text)
-    land_surface = _extract_land_surface(title, raw_text)
+    surface = extract_property_surface(title, raw_text)
+    land_surface = extract_land_surface(title, raw_text)
     return {
         "source_name": "encheres_immobilieres",
         "source_url": source_url,
@@ -912,8 +912,8 @@ def _raw_sale(item: dict[str, Any]) -> dict[str, Any] | None:
     visit_dates = [clean_text(item.get("complementVisite"))] if clean_text(item.get("complementVisite")) else []
     lawyer_name = clean_text(lawyer.get("nom") or item.get("entete"))
     lawyer_contact = clean_text(lawyer.get("tel") or lawyer.get("email"))
-    surface = _extract_surface(title, description)
-    land_surface = _extract_land_surface(title, description, clean_text(item.get("complement")), clean_text(item.get("ccv")))
+    surface = extract_property_surface(title, description)
+    land_surface = extract_land_surface(title, description, clean_text(item.get("complement")), clean_text(item.get("ccv")))
     rooms_count = _extract_rooms(title)
     occupancy_status = _occupancy_status(description, clean_text(item.get("description")), clean_text(item.get("complement")))
     source_images = _payload_images(item)
@@ -1076,50 +1076,6 @@ def _extract_rooms(title: Any) -> int | None:
         return None
     value = int(match.group(1))
     return value if 1 <= value <= 20 else None
-
-
-def _extract_surface(*values: str | None) -> str | None:
-    text = " ".join(value for value in (clean_text(v) for v in values) if value)
-    asset = extract_surface_facts_from_text(text)
-    if asset and asset.explicit_surfaces:
-        ranked = {
-            "explicit_carrez": 4,
-            "explicit_habitable": 3,
-            "explicit_total": 2,
-            "explicit_built": 1,
-        }
-        candidate = max(
-            asset.explicit_surfaces,
-            key=lambda item: (ranked.get(item.kind, 0), item.confidence),
-        )
-        if candidate.kind in ranked:
-            normalized = str(candidate.value_m2.normalize())
-            quote = candidate.evidence.quote or ""
-            return normalized if normalized in quote else normalized.replace(".", ",")
-    # A bare room/annex measurement must never become the property's surface.
-    match = re.search(
-        r"\b(?:appartement|maison|villa|immeuble|b[âa]timent|local|logement)\b.{0,60}?"
-        r"\b(?:de|surface\s+(?:de\s+)?)\s*([0-9][0-9\s.,]+)\s*m(?:2|²)\b",
-        text,
-        flags=re.I,
-    )
-    return clean_text(match.group(1)) if match else None
-
-
-def _extract_land_surface(*values: str | None) -> str | None:
-    text = " ".join(value for value in (clean_text(v) for v in values) if value)
-    match = re.search(
-        r"\b(?:terrain|parcelles?|jardin|contenance|cadastr[ée]e?).{0,120}?([0-9][0-9\s.,]+)\s*m(?:2|²)\b",
-        text,
-        flags=re.I,
-    )
-    if match:
-        return clean_text(match.group(1))
-    matches = re.findall(r"\b(\d{1,5})\s*a(?:\s*(\d{1,2})\s*ca)?\b", text, flags=re.I)
-    if not matches or not re.search(r"\b(?:parcelles?|contenance|cadastr[ée]e?|terrain)\b", text, re.I):
-        return None
-    total = sum(int(ares) * 100 + int(centiares or 0) for ares, centiares in matches)
-    return str(total) if total else None
 
 
 def _date_value(value: Any) -> str | None:

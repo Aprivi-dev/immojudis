@@ -10,10 +10,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from src.enrichment.surface_text_rules import (
+    SENTENCE_END_RE,
     base_space_label,
     label_gap_is_broken,
     measurement_gap_is_broken,
     passage_key,
+    property_surface_after_large_annex,
     value_belongs_to_other_object,
     value_is_ground_area,
 )
@@ -26,6 +28,7 @@ from src.normalize import (
     is_outside_carrez_context,
 )
 from src.surface_plausibility import parcel_total_surfaces
+from src.title_surface import is_rounding_of, values_ruled_out_by_title
 
 SURFACE_REASONING_VERSION = "surface_reasoning_v1"
 SURFACE_TOLERANCE_ABSOLUTE_M2 = Decimal("1")
@@ -207,6 +210,7 @@ _UNIT_PATTERN = r"m\s*(?P<unit>2|²|3|³)\b"
 _UNIT_TOKEN_PATTERN = r"m\s*(?:2|²|3|³)\b"
 _VALUE_PATTERN = r"(?P<value>[0-9]{1,6}(?:[\s\u00a0][0-9]{3})*(?:[,.][0-9]{1,3})?)"
 _VALUE_TOKEN_PATTERN = r"(?:[0-9]{1,6}(?:[\s\u00a0][0-9]{3})*(?:[,.][0-9]{1,3})?)"
+_UNIT_AFTER_RE = re.compile(rf"\s*{_UNIT_TOKEN_PATTERN}", re.I)
 _NUMBER_WITH_UNIT_RE = re.compile(rf"{_VALUE_PATTERN}\s*{_UNIT_PATTERN}", re.I)
 _TYPED_TOTAL_SURFACE_RE = re.compile(
     rf"(?:surface|superficie)\s+(?:(?:loi\s+)?carrez|habitable)\s+totale\s*"
@@ -308,7 +312,6 @@ _EXCLUDED_BUILDING_RE = re.compile(
 _PHRASE_SEPARATOR_RE = re.compile(
     r"[,()\[\]]|\b(?:avec|et|ainsi\s+que|plus|outre|comprenant|dont|y\s+compris|incluant)\b", re.I
 )
-_SENTENCE_END_RE = re.compile(r"[;\n]|\.(?=\s)")
 MULTIPLE_BUILDINGS_CONTRADICTION = "multiple_building_surfaces_unresolved"
 
 _SPACE_KEYWORDS: tuple[tuple[str, SurfaceCategory], ...] = (
@@ -771,9 +774,13 @@ def extract_and_apply_deterministic_surface_reasoning(sale: AuctionSale, context
             previous_analysis=sale.raw_payload.get("surface_analysis"),
         )
         return None
+    ruled_out = values_ruled_out_by_title(sale.source_name, sale.title, context)
+    explicit = [
+        item for item in asset.explicit_surfaces if item.kind != "explicit_built" or item.value_m2 not in ruled_out
+    ]
     return apply_surface_reasoning_to_sale(
         sale,
-        [asset],
+        [asset.model_copy(update={"explicit_surfaces": explicit})],
         context=context,
         source="deterministic_surface_reasoning",
     )
@@ -966,6 +973,12 @@ def _should_apply_selected_surface(
         return True
     if selected.kind in {"explicit_carrez", "explicit_habitable", "explicit_total"}:
         return True
+    if (
+        selected.kind == "explicit_built"
+        and sale.app_surface_kind != "land"
+        and is_rounding_of(selected.value_m2, current)
+    ):
+        return False  # « Maison de 84 m² » n'efface pas un 83,80 déjà connu
     if current < Decimal("20") <= selected.value_m2:
         return True
     return bool(candidate and candidate.confidence >= 0.95 and (sale.surface_confidence or Decimal("0")) < Decimal("0.9"))
@@ -1037,13 +1050,22 @@ def _candidate_exclusion_reason(
     if span is None:
         return None
     lead = _sentence_lead(quote, span[0])
-    trail = _SENTENCE_END_RE.split(quote[span[1] : span[1] + 70])[0]
+    trail = SENTENCE_END_RE.split(quote[span[1] : span[1] + 70])[0]
     if _CREATED_SURFACE_RE.search(lead + " " + trail):
         return "created_surface_of_a_permit"
     if candidate.kind == "explicit_built":
-        nouns = list(_BUILT_NOUN_RE.finditer(lead))
-        if nouns and value_belongs_to_other_object(lead[nouns[-1].end() :], candidate.value_m2):
-            return "surface_of_land_or_annex"
+        # La citation peut commencer au milieu d'un mot (« ison … sur un terrain de 500 m² ») et répéter la phrase :
+        # la première occurrence précédée d'un nom de bâtiment décide.
+        for start, end in _value_spans_in_quote(quote, candidate.value_m2):
+            unit = _UNIT_AFTER_RE.match(quote, end)
+            if unit and property_surface_after_large_annex(quote, start, unit.end(), candidate.value_m2):
+                return "surface_of_land_or_annex"
+            built_lead = _sentence_lead(quote, start)
+            nouns = list(_BUILT_NOUN_RE.finditer(built_lead))
+            if nouns:
+                if value_belongs_to_other_object(built_lead[nouns[-1].end() :], candidate.value_m2):
+                    return "surface_of_land_or_annex"
+                break
     if _SECONDARY_BUILDING_RE.search(_building_phrase(lead)):
         return "secondary_building_surface"
     if _PER_UNIT_RE.search(lead) or _EACH_RE.match(trail):
@@ -1094,17 +1116,23 @@ def _value_variants(value: Decimal) -> set[str]:
 
 
 def _value_span_in_quote(quote: str, value: Decimal) -> tuple[int, int] | None:
+    return next(iter(_value_spans_in_quote(quote, value)), None)
+
+
+def _value_spans_in_quote(quote: str, value: Decimal) -> list[tuple[int, int]]:
     spans = [
         (match.start(), match.end())
         for variant in _value_variants(value)
         for match in re.finditer(rf"(?<![0-9]){re.escape(variant)}(?![0-9])", quote)
     ]
-    return min(spans) if spans else None
+    # Un nombre nu peut précéder la mesure (bloc « 500 », numéro de rue) : l'occurrence qui porte l'unité l'emporte.
+    measured = [span for span in spans if _UNIT_AFTER_RE.match(quote, span[1])]
+    return sorted(measured or spans)
 
 
 def _sentence_lead(quote: str, value_start: int) -> str:
     """Texte de la phrase qui précède la valeur (au plus 90 caractères)."""
-    return _SENTENCE_END_RE.split(quote[max(0, value_start - 90) : value_start])[-1]
+    return SENTENCE_END_RE.split(quote[max(0, value_start - 90) : value_start])[-1]
 
 
 def _building_phrase(lead: str) -> str:

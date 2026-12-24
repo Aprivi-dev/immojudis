@@ -43,6 +43,7 @@ from src.sale_date_plausibility import reject_implausible_sale_date
 from src.surface_text_recovery import built_value_names_other_object, extra_built_surface_from_text
 from src.text_fact_scope import private_amenity_mentioned
 from src.text_folding import strip_accents
+from src.title_surface import surface_confirmed_by_title
 from src.tribunal_labels import clean_city_label
 
 _ENGLISH_MONTHS = (
@@ -1004,8 +1005,9 @@ def normalize_sale(raw_sale: dict[str, object]) -> AuctionSale:
         _fact_view(raw_sale).get("raw_text"),
         source_text,
     )
-    structured_surface_m2 = parse_surface(
-        _field_or_source_block(raw_sale, "surface_m2", "surface_m2", "surface", "detail_surface")
+    collected_surface = _field_or_source_block(raw_sale, "surface_m2", "surface_m2", "surface", "detail_surface")
+    structured_surface_m2 = surface_confirmed_by_title(
+        raw_sale.get("source_name"), title, source_text, parse_surface(collected_surface)
     )
     text_surface_m2 = _extract_built_surface_from_text(source_text) or extra_built_surface_from_text(
         source_text, raw_sale.get("source_name")

@@ -26,6 +26,7 @@ from src.dedupe import (
     _same_property,
     _with_merged_source,
     different_lots,
+    exact_surface_for,
     named_internal_contacts,
     observation_summary,
     same_shared_listing,
@@ -412,6 +413,8 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     # si la base a bougé depuis (src.base_reads). ``submitted`` n'est pas modifiée ; sans mouvement, rien ne change.
     submitted = incoming
     incoming = base_reads.suppress_echo(existing, submitted)
+    # L'arrondi d'un titre laisse la valeur exacte de la vente ; l'observation, elle, garde ce que la page dit.
+    incoming = incoming.model_copy(update=exact_surface_for(incoming, existing))
     incoming_url = incoming.source_url
     previous_checks = existing.raw_payload.get('source_checks') or {}
     new_checks = incoming.raw_payload.get('source_checks') or {}

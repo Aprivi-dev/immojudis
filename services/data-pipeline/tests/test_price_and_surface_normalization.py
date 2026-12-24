@@ -154,7 +154,4 @@ def test_surface_helpers_are_not_copied_back_into_the_sources():
         for path in sources_dir.glob("*.py")
     }
 
-    # encheres_immobilieres ranks asset facts; it is not a copy of the regex helper.
-    assert {name: found for name, found in copies.items() if found} == {
-        "encheres_immobilieres.py": ["_extract_surface"]
-    }
+    assert {name: found for name, found in copies.items() if found} == {}

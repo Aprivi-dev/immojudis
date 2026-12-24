@@ -11,7 +11,7 @@ from src.enrichment.surface_reasoning import (
     reason_about_surfaces,
 )
 from src.models import AuctionSale
-from src.sources.encheres_immobilieres import _extract_surface
+from src.sources.encheres_immobilieres_surface import extract_property_surface
 
 
 def test_brouilla_room_measurements_produce_verified_calculated_surface() -> None:
@@ -51,7 +51,7 @@ def test_beauregard_arithmetic_reconciles_obvious_m3_unit_typo() -> None:
 def test_pouzols_prefers_explicit_total_over_first_garage_measurement() -> None:
     text = "Garage 12.04 m². SURFACE habitable totale (Loi Carrez hors garage): 98.06 m²."
 
-    assert _extract_surface(text) == "98.06"
+    assert extract_property_surface(text) == "98.06"
 
     sale = AuctionSale(
         source_name="encheres_immobilieres",

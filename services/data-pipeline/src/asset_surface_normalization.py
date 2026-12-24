@@ -36,6 +36,7 @@ from src.surface_plausibility import (
 )
 from src.surface_text_recovery import built_value_names_other_object
 from src.text_fact_scope import private_amenity_mentioned
+from src.title_surface import is_rounding_of, surface_confirmed_by_title
 
 BUSINESS_RULE_VERSION = "business_rules_v1"
 
@@ -140,6 +141,8 @@ def fill_surfaces(sale: AuctionSale, text: str) -> None:
     rejected_equal_to_land = _reject_built_surface_equal_to_land(sale)
     _discard_placeholder_built_surface(sale)
     text_built_surface = _extract_built_surface(text, sale)
+    if text_built_surface is not None:
+        text_built_surface = surface_confirmed_by_title(sale.source_name, sale.title, text, text_built_surface)
     if text_built_surface is None and sale.property_type in {"apartment", "house"} and not ambiguous_mixed_lot_surface:
         # Lots de copropriété : le seul logement, les autres lots étant des annexes (991d7119).
         text_built_surface = single_dwelling_lot_surface(text)
@@ -436,7 +439,7 @@ def _should_prefer_text_built_surface(sale: AuctionSale, candidate: Decimal | No
         return False
     if sale.property_type not in {"house", "apartment", "building"}:
         return False
-    if _surface_is_document_backed(sale):
+    if _surface_is_document_backed(sale) or is_rounding_of(candidate, sale.surface_m2):
         return False
     if sale.surface_m2 < Decimal("9"):
         return True
