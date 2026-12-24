@@ -959,8 +959,11 @@ def test_documentary_checkpoint_is_guarded_and_atomic(monkeypatch, tmp_path: Pat
             db.rollback()
 
 
-def test_the_rows_of_one_file_are_found_behind_newer_rows(disposable_checkpoint_database: str) -> None:
-    source_url, url, sha256 = "https://example.test/vente", "https://example.test/pi%C3%A8ce.pdf", "a" * 64
+@pytest.mark.parametrize(
+    "url", ["https://example.test/pi%C3%A8ce.pdf", "https://example.test/pièce n°1 \"à lire\".pdf"]
+)
+def test_the_rows_of_one_file_are_found_behind_newer_rows(disposable_checkpoint_database: str, url: str) -> None:
+    source_url, sha256 = "https://example.test/vente", "a" * 64
     with psycopg.connect(disposable_checkpoint_database, autocommit=True, prepare_threshold=None) as db:
         _create_extraction_table(db)
 

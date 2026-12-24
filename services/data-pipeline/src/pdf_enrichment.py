@@ -253,7 +253,7 @@ def enrich_sale_from_pdfs(sale: AuctionSale) -> PdfEnrichmentStats:
                 pages=exc.checkpointed_pages,
                 error_type=type(exc).__name__,
             )
-            checkpoint_partial_pdf_progress(file_path, document, error=exc, total_pages=exc.total_pages, cache_root=PDF_DOCUMENT_TEXTS_DIR, manifest_path=PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json", current_texts=pdf_texts, sale=sale, analysis=sale.raw_payload.get("document_analysis"), documents=sale.documents, downloaded_documents=downloaded_documents, ocr_enabled=bool(load_settings()["pdf_ocr_enabled"]), ocr_language=str(load_settings()["pdf_ocr_language"]), merge_cache=merge_texts, write_cache=write_pdf_text_cache, store_status=partial(store_document_analysis_status, withdrawn_documents=stats.withdrawn_documents, robots_refused_urls=stats.robots_refused_urls))
+            checkpoint_partial_pdf_progress(file_path, document, error=exc, total_pages=exc.total_pages, cache_root=PDF_DOCUMENT_TEXTS_DIR, manifest_path=PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json", current_texts=pdf_texts, sale=sale, analysis=sale.raw_payload.get("document_analysis"), documents=sale.documents, downloaded_documents=downloaded_documents, ocr_enabled=bool(load_settings()["pdf_ocr_enabled"]), ocr_language=str(load_settings()["pdf_ocr_language"]), merge_cache=merge_texts, write_cache=write_pdf_text_cache, store_status=partial(store_document_analysis_status, withdrawn_documents=stats.withdrawn_documents, robots_refused_urls=stats.robots_refused_urls, unrestored_readings=kept.unrestored))
             raise
         except PermanentDocumentFailure as exc:
             # Unreadable for good (pages, weight, password, corruption): settled like a 404, the job succeeds.
@@ -338,6 +338,7 @@ def enrich_sale_from_pdfs(sale: AuctionSale) -> PdfEnrichmentStats:
         failed_document_diagnostics=failed_document_diagnostics,
         withdrawn_documents=stats.withdrawn_documents,
         robots_refused_urls=stats.robots_refused_urls,
+        unrestored_readings=kept.unrestored,
     )
     stats.documents_no_longer_read = documents_no_longer_read(recorded_analysis, sale)
     stats.sales_with_fewer_documents_read = int(stats.documents_no_longer_read > 0)

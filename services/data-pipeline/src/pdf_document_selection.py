@@ -432,6 +432,7 @@ def store_document_analysis_status(
     failed_document_diagnostics: list[dict[str, object]] | None = None,
     withdrawn_documents: list[dict[str, str]] | None = None,
     robots_refused_urls: set[str] | None = None,
+    unrestored_readings: dict[str, dict[str, object]] | None = None,
 ) -> None:
     raw_payload = sale.raw_payload if isinstance(sale.raw_payload, dict) else {}
     if not isinstance(sale.raw_payload, dict):
@@ -943,6 +944,9 @@ def store_document_analysis_status(
                 "text_kept": url in evidence_by_url,
             }
             for url in sorted(refused_urls)
+        ],
+        "unrestored_readings": [
+            {**proof, "url": url} for url, proof in sorted((unrestored_readings or {}).items()) if url in pending_urls
         ],
         "skipped_documents": len(candidate_rejections),
         "skipped_document_urls": [item["url"] for item in candidate_rejections if item["url"]],

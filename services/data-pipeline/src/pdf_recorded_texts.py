@@ -37,10 +37,12 @@ class RecordedTextUnavailable(SpacedPdfFailure):
 
 @dataclass(frozen=True)
 class KeptTexts:
-    """``payloads`` : textes gardés, par URL. ``lost`` : preuve des pièces refusées dont le texte n'existe plus."""
+    """``payloads`` : textes gardés, par URL. ``lost`` : preuve des pièces refusées dont le texte n'existe plus.
+    ``unrestored`` : preuve des pièces pas encore demandées dont la base illisible n'a pas rendu le texte."""
 
     payloads: dict[str, dict[str, object]] = field(default_factory=dict)
     lost: dict[str, dict[str, object]] = field(default_factory=dict)
+    unrestored: dict[str, dict[str, object]] = field(default_factory=dict)
 
 
 def robots_refusals_of(stats: PdfEnrichmentStats) -> set[str]:
@@ -69,7 +71,8 @@ def recorded_texts_to_keep(
       sans cache local en perdait la preuve, et la passe suivante, en cas de refus, ne savait plus qu'elles avaient
       été lues.
 
-    Une base injoignable arrête la passe : la preuve d'un texte non repris disparaîtrait du manifeste enregistré.
+    Une base illisible arrête la passe s'il manque le texte d'une pièce refusée ou demandée sans réponse. Une pièce pas
+    encore demandée reste à lire à la passe suivante ; seule sa preuve est gardée, au cas où elle serait alors refusée.
     """
     refusals = refused | (set(refused_documents_by_url(sale.raw_payload.get("document_analysis"))) - settled)
     readings = {
@@ -85,6 +88,7 @@ def recorded_texts_to_keep(
         if (url := document_url(payload)) in readings
         and is_recorded_text(payload, readings[url], text_sha256=payload_text_sha256(payload))
     }
+    unrestored: dict[str, dict[str, object]] = {}
     if missing := {url: item for url, item in readings.items() if url not in texts}:
         # Import local : le stockage importe la lecture des pièces.
         from src.storage.supabase_client import recorded_document_texts
@@ -92,7 +96,9 @@ def recorded_texts_to_keep(
         try:
             texts.update(recorded_document_texts(sale, missing))
         except (RuntimeError, TypeError, ValueError, httpx.HTTPError) as exc:
-            raise RecordedTextUnavailable(type(exc).__name__) from exc
+            if set(missing) & (refusals | attempted):
+                raise RecordedTextUnavailable(type(exc).__name__) from exc
+            unrestored = missing
     checked_at = datetime.now(UTC).isoformat()
     return KeptTexts(
         payloads={
@@ -100,6 +106,7 @@ def recorded_texts_to_keep(
             for url, payload in texts.items()
         },
         lost={url: item for url, item in readings.items() if url in refusals and url not in texts},
+        unrestored=unrestored,
     )
 
 

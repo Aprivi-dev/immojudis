@@ -10,6 +10,7 @@ from src.config import fact_fingerprint_model
 from src.freshness import document_fingerprint
 from src.models import AuctionSale
 from src.normalize import clean_text
+from src.pdf_progress import payload_text_sha256
 from src.sha256_digest import is_sha256
 
 PDF_EXTRACTION_PROVIDER = "pdf_text"
@@ -237,6 +238,35 @@ def read_persisted_pdf_rows_of_file_postgres(
         ),
     )
     return [normalized for row in cursor.fetchall() if (normalized := _normalize_persisted_pdf_row(row)) is not None]
+
+
+def without_removed_nul(payload: dict[str, object]) -> dict[str, object]:
+    """Lecture dont l'écriture en base a retiré les caractères NUL, remise d'accord avec son texte ; sinon inchangée.
+
+    Longueurs et empreinte enregistrées restent celles du texte lu : ``is_modern_payload`` refuse donc la lecture. Elle
+    n'est corrigée que si les pages le confirment : elles redonnent exactement le texte, et il leur manque ensemble les
+    mêmes caractères qu'à lui. Un texte tronqué ne passe pas ce contrôle ; dans le doute, la lecture reste refusée.
+    """
+    text, pages, declared = payload.get("text"), payload.get("pages"), payload.get("text_chars")
+    if not isinstance(text, str) or type(declared) is not int or declared <= len(text) or not isinstance(pages, list):
+        return payload
+    if any(not isinstance(page, dict) or type(page.get("chars")) is not int for page in pages):
+        return payload
+    page_texts = [clean_text(page.get("text")) or "" for page in pages]
+    missing = [page["chars"] - len(page_text) for page, page_text in zip(pages, page_texts, strict=True)]
+    cleaned = clean_text(text) or ""
+    if (
+        min(missing, default=-1) < 0
+        or sum(missing) != declared - len(cleaned)
+        or clean_text("\n".join(page_texts)) != cleaned
+    ):
+        return payload
+    repaired = {
+        **payload,
+        "text_chars": len(text),
+        "pages": [{**page, "chars": len(page_text)} for page, page_text in zip(pages, page_texts, strict=True)],
+    }
+    return {**repaired, "text_sha256": payload_text_sha256(repaired)}
 
 
 def _rekey_pdf_job_after_checkpoint_with_connection(

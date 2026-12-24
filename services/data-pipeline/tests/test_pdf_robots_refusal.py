@@ -385,7 +385,8 @@ def test_a_text_whose_nul_characters_were_removed_by_the_database_is_kept(bench:
     def _with_nul(path, document=None):
         payload = extract(path, document=document)
         text = payload["text"] + " fin\x00ale"
-        return {**payload, "text": text, "text_chars": len(text)}
+        page = {**payload["pages"][0], "text": text, "chars": len(text)}
+        return {**payload, "text": text, "text_chars": len(text), "pages": [page]}
 
     monkeypatch.setattr(pdf_enrichment, "extract_attached_document", _with_nul)
     bench.publish([A])
@@ -397,6 +398,57 @@ def test_a_text_whose_nul_characters_were_removed_by_the_database_is_kept(bench:
     for _ in range(2):
         assert _pass_after_a_day(bench).error is None
         _assert_read(bench, A)
+
+
+def test_a_truncated_text_that_still_carries_its_old_digest_is_refused(bench: QueueBench) -> None:
+    bench.publish([A])
+    bench.drain()
+    payload, proof = bench.extraction_rows[-1]["result"][0], bench.manifest["cache_proof"]["documents"][0]
+
+    def _found(**changes: object) -> bool:
+        rows = [{"updated_at": "2026", "result": [{**payload, **changes}]}]
+        return supabase_client._recorded_payload(rows, A, proof) is not None
+
+    cut = payload["text"][:12]
+    assert _found()
+    assert not _found(text=cut)
+    assert not _found(text=cut, text_chars=len(cut))
+    assert not _found(text=cut, pages=[])
+    assert not _found(text=cut, pages=[{**payload["pages"][0], "text": cut, "chars": len(cut)}])
+    assert not _found(sha256="b" * 64)
+
+
+def test_an_outage_does_not_stop_a_long_sale_without_any_refusal_nor_lose_its_proofs(
+    bench: QueueBench, monkeypatch
+) -> None:
+    urls = [f"{SALE_URL}/{index}.pdf" for index in range(8)]
+    bench.publish(urls)
+    bench.drain()
+
+    def _unreachable(*_args, **_kwargs):
+        raise httpx.ConnectError("base injoignable")
+
+    bench.age(25)
+    bench.cold_runner()
+    sale = bench.stored_sale()
+    with monkeypatch.context() as outage:
+        outage.setattr(supabase_client, "read_persisted_pdf_rows_rest", _unreachable)
+        pdf_enrichment.enrich_sale_from_pdfs(sale)
+    analysis = sale.raw_payload["document_analysis"]
+    waiting = set(analysis["pending_document_urls"])
+    assert len(waiting) == 2 and analysis["documents_extracted"] == 6
+    assert set(recorded_readings(sale.raw_payload, sale.documents)) == set(urls)
+    assert sale.raw_payload.get("superseded_document_analysis") is None
+    # Le point d'étape ne porte que ``document_analysis`` : la preuve doit y être.
+    assert supabase_client.persist_pdf_document_checkpoint_to_supabase(sale)
+
+    bench.forbidden = waiting
+    bench.cold_runner()
+    assert bench.drain().error is None
+
+    assert _refusals(bench) == dict.fromkeys(sorted(waiting), True)
+    _assert_read(bench, *urls)
+    assert bench.manifest["unrestored_readings"] == []
 
 
 @pytest.mark.parametrize("cold", [False, True])
@@ -447,6 +499,15 @@ def test_a_new_machine_does_not_replay_a_sale_that_has_nothing_due(
         assert outcome.error is None and outcome.waiting_passes == 1
         assert bench.row == row and bench.extraction_rows == rows
     assert bench.jobs[-1]["last_error"] == pdf_pass_outcomes.NOTHING_DUE_DEFERRAL
+    # La tâche de faits attend la tâche pdf : jamais plus d'un jour, même si tout est refusé pour une semaine.
+    assert bench.jobs[-1]["next_attempt_at"] <= datetime.now(UTC) + timedelta(hours=24)
+
+    if other == "jamais lue et refusée":  # au réveil quotidien, rien n'est dû : ni requête, ni écriture
+        asked = (list(bench.requests), list(bench.robots_checks))
+        for _ in range(3):
+            outcome = _pass_after_a_day(bench)
+            assert outcome.waiting_passes == 1 and (bench.row, bench.extraction_rows) == (row, rows)
+        assert (bench.requests, bench.robots_checks) == asked
 
     # Des faits restent à extraire du texte gardé : la passe a lieu, elle seule le reprend de la base.
     monkeypatch.setattr(pdf_pass_outcomes, "needs_fact_extraction", lambda _sale: True)

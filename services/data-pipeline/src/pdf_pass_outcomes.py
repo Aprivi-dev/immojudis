@@ -56,7 +56,7 @@ from src.pdf_progress import (
     stale_complete_document_urls,
 )
 from src.pipeline_usage import QueueJobDeferred
-from src.robots_refusals import proven_text_urls
+from src.robots_refusals import proven_text_urls, unrestored_urls
 from src.sources.robots_policy_copies import PROBE_MAX_INTERVAL
 from src.storage.pdf_checkpoint_rules import NO_PROGRESS_ENTRIES, last_checkpoint_refusal, refused_checkpoint_message
 
@@ -66,6 +66,10 @@ if TYPE_CHECKING:
 LOGGER = logging.getLogger(__name__)
 
 NOTHING_DUE_DEFERRAL = "PDF pass deferred: the persisted manifest is complete and no document is due for revalidation"
+#: Attente la plus longue de ce report, même si rien n'est à revalider avant (refus de robots.txt : 7 jours). La file ne
+#: prend aucune tâche de faits tant que la tâche pdf de la vente attend, et la publication ne réveille pas celle-ci :
+#: des faits devenus à extraire entre-temps attendraient autant.
+NOTHING_DUE_MAX_DELAY = timedelta(hours=24)
 HOST_UNAVAILABLE_DEFERRAL = "PDF pass deferred: document host unavailable"
 #: Report sans essai d'une passe dont une pièce est sur l'hôte d'une source alors que l'état du retrait est inconnu
 #: (``DocumentWithdrawalUnknown``) ; au-delà de la borne, l'échec espacé ``WITHDRAWAL_STATE_UNREADABLE``.
@@ -165,10 +169,10 @@ def nothing_due_deferral(
 
 
 def _deferral_until_due(persisted_manifest: dict[str, object], sale: AuctionSale) -> QueueJobDeferred | None:
-    due_at = persisted_revalidation_due_at(persisted_manifest, sale.documents)
-    if due_at is None or due_at <= datetime.now(UTC):
+    due_at, now = persisted_revalidation_due_at(persisted_manifest, sale.documents), datetime.now(UTC)
+    if due_at is None or due_at <= now:
         return None
-    return QueueJobDeferred(NOTHING_DUE_DEFERRAL, retry_after=due_at)
+    return QueueJobDeferred(NOTHING_DUE_DEFERRAL, retry_after=min(due_at, now + NOTHING_DUE_MAX_DELAY))
 
 
 @dataclass(frozen=True)
@@ -374,7 +378,7 @@ def documents_no_longer_read(recorded_analysis: object, sale: AuctionSale) -> in
     pending, failed = (
         {document_url(url) for url in analysis.get(key) or []} for key in ("pending_document_urls", "failed_document_urls")
     )
-    return len(proven_text_urls(before) - proven_text_urls(analysis) - (pending - failed))
+    return len((proven_text_urls(before) | unrestored_urls(before)) - proven_text_urls(analysis) - (pending - failed))
 
 
 _READING_LOSSES = {"sales": 0, "documents": 0}

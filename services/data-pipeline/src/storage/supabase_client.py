@@ -118,6 +118,7 @@ from src.storage.pdf_persistence_rows import (
     _rekey_pdf_job_after_checkpoint_with_connection,
     persisted_file_filter,
     read_persisted_pdf_rows_of_file_postgres,
+    without_removed_nul,
 )
 from src.storage.postgrest_helpers import (
     POSTGREST_RETRYABLE_STATUS_CODES,
@@ -2276,13 +2277,7 @@ def _recorded_payload(
                 payload, proof, text_sha256=clean_text(payload.get("text_sha256")) or payload_text_sha256(payload)
             ):
                 continue
-            text = str(payload.get("text") or "")
-            declared = payload.get("text_chars")
-            if isinstance(declared, int) and declared > len(text):
-                # Caractères NUL retirés à l'écriture : l'empreinte enregistrée reste celle du texte lu, que la preuve
-                # confirme ; la longueur et l'empreinte sont remises à celles du texte gardé.
-                payload = {**payload, "text_chars": len(text)}
-                payload["text_sha256"] = payload_text_sha256(payload)
+            payload = without_removed_nul(payload)
             if is_modern_payload(payload, expected_url=url):
                 return payload
     return None
