@@ -44,6 +44,7 @@ from src.reviewed_aliases import (
     ReviewedAliasRegistryError,
     load_reviewed_aliases,
 )
+from src.sale_procedure import apply_sale_window, sale_window_entry
 from src.source_readings import (
     READING_KEY,
     READING_VERSION,
@@ -377,6 +378,8 @@ def _as_main_reading(merged: AuctionSale, incoming: AuctionSale, payload: dict) 
     for key in ('source_conflicts', 'merged_sources'):
         if merged.raw_payload.get(key):
             result.raw_payload[key] = merged.raw_payload[key]
+    kept = sale_window_entry(merged) or {}
+    apply_sale_window(result, kept.get('source_url') or incoming.source_url)
     return result
 
 

@@ -7,6 +7,7 @@ import { Badge, Button, Card } from "@/components/ui/primitives";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { FavoriteDossierLine } from "@/components/FavoriteDossierLine";
 import { SaleCalendarButton } from "@/components/SaleCalendarButton";
+import { KeptSaleCard } from "@/components/KeptSaleCard";
 import { SaleDetailLink } from "@/components/SaleDetailLink";
 import { saleBlockedFields, type SaleReview } from "@/lib/ai-review-guard";
 import { downloadFollowedCalendar } from "@/lib/client-api";
@@ -19,6 +20,7 @@ import {
   type PlanningEntry,
 } from "@/lib/favorite-planning";
 import { formatDueDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
+import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
 import { listingVisits } from "@/lib/sale-listing";
 import { downloadBlob } from "@/lib/download-blob";
 import { saleHeading } from "@/lib/sale-heading";
@@ -31,9 +33,12 @@ import { userMessage } from "@/lib/user-messages";
  */
 export function FavoritePlanning({
   planning,
+  postponed,
   reviewOf,
 }: {
   planning: Planning;
+  /** Favoris reportés que le catalogue ne publie plus : rangés avec les ventes sans date. */
+  postponed: readonly KeptFavoriteSale[];
   reviewOf: (saleId: string) => SaleReview;
 }) {
   const calendar = useMemo(() => planningCalendarSaleIds(planning.dated), [planning.dated]);
@@ -59,7 +64,7 @@ export function FavoritePlanning({
         </Card>
       ) : null}
 
-      {planning.undated.length > 0 ? (
+      {planning.undated.length + postponed.length > 0 ? (
         <div className="mt-6">
           <h3 className="font-display text-xl font-semibold">Sans date</h3>
           <p className="mt-1 text-sm text-ink-soft">
@@ -79,6 +84,11 @@ export function FavoritePlanning({
                   </SaleDetailLink>
                   <PlannedSaleNote planned={planned} />
                 </Card>
+              </li>
+            ))}
+            {postponed.map((sale) => (
+              <li key={sale.saleId}>
+                <KeptSaleCard sale={sale} />
               </li>
             ))}
           </ul>

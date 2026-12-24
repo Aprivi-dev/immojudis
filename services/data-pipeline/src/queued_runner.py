@@ -9,7 +9,7 @@ from contextvars import ContextVar
 from urllib.parse import urlsplit
 
 from src import collection_priority, enrichment_queue_limits, general_lane_claims, host_turn, pdf_enrichment, pdf_ocr
-from src.admission import is_expired
+from src.admission import is_catalogue_expired, is_expired
 from src.cadastre import enrich_cadastre_sales
 from src.catalogue_lock import (
     LOCK_LOST_EXIT_CODE,
@@ -667,7 +667,8 @@ def run_enrichment_queue_batch(
             job_types = {str(job.get("job_type") or "") for job in sale_jobs}
             if not sale_jobs:
                 continue
-        if is_expired(sale) or sale.status in {'cancelled', 'withdrawn', 'adjudicated', 'quarantined'}:
+        # Une vente gardée après sa date n'est plus au catalogue : rien à payer pour elle.
+        if is_expired(sale) or is_catalogue_expired(sale) or sale.status in {'cancelled', 'withdrawn', 'adjudicated', 'quarantined'}:
             for job in sale_jobs:
                 _finish_job(job, succeeded=True)
             mark_enrichment_jobs_terminal(sale_jobs)

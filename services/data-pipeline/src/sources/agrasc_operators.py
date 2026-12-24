@@ -31,6 +31,7 @@ from src.sources.agrasc_urls import (
 )
 from src.sources.common import DetailReadError, PoliteHttpClient, is_allowed_origin_url, parse_html
 from src.sources.notaires import API_URL, BASE_URL, parse_notaires_detail_json
+from src.timestamps import SALE_DATE_ROLE
 
 IMMO_ORIGIN = "https://www.immo-interactif.fr"
 AGORA_ORIGIN = "https://www.agorastore-immo.fr"
@@ -458,6 +459,7 @@ def _seller_listing_sale(item: dict[str, Any], url: str, now: datetime) -> dict[
         "title": name,
         "surface_m2": surface,
         "sale_date": sale.get("endDate") if end_date is not None else None,
+        SALE_DATE_ROLE: None,  # une clôture, jamais une ouverture
         "status": "upcoming" if upcoming else "unknown",
         "documents": [],
         "raw_text": name,

@@ -100,6 +100,7 @@ function favoritesResponse(): FavoriteSalesResponse {
         bidCeilingSavedAt: null,
       },
     ],
+    keptSales: [],
     unavailableSaleIds: [],
     summary: {
       total: 1,
@@ -636,6 +637,81 @@ describe("FavoriteSales : changements des ventes suivies", () => {
       name: "Annonces retirées du catalogue",
     });
     expect(past.compareDocumentPosition(removed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  describe("ventes gardées après leur date", () => {
+    const keptSale = {
+      saleId: "kept-past",
+      postponed: false,
+      city: "Montclair",
+      department: "31",
+      propertyType: "apartment",
+      surfaceM2: 60,
+      tribunalName: null,
+      startingPriceEur: 64_000,
+      saleDate: "2026-10-01T12:00:00.000Z",
+      lawyerName: null,
+      bidCeilingEur: null,
+    };
+    const postponedSale = {
+      ...keptSale,
+      saleId: "kept-postponed",
+      postponed: true,
+      propertyType: "house",
+      surfaceM2: null,
+      bidCeilingEur: 120_000,
+    };
+
+    function serveKept(overrides: Partial<FavoriteSalesResponse>) {
+      setup();
+      mocks.fetchFavoriteSales.mockResolvedValue({
+        ...favoritesResponse(),
+        plan: { code: "decouverte", label: "Découverte", feature: "limited", limit: 10 },
+        keptSales: [keptSale, postponedSale],
+        ...overrides,
+      });
+    }
+
+    it("nomme la vente à la date passée dans « Ventes passées », sans instantané ni place prise", async () => {
+      serveKept({ unavailableSaleIds: ["gone-1"] });
+      renderPage();
+
+      const past = (await screen.findByRole("heading", { name: "Ventes passées" })).closest(
+        "section",
+      )!;
+      expect(
+        within(past).getByRole("heading", { name: "Appartement de 60 m² à Montclair" }),
+      ).toBeTruthy();
+      expect(within(past).getByText("Date de vente passée · résultat à confirmer")).toBeTruthy();
+      expect(within(past).getByRole("button", { name: "Retirer kept-past" })).toBeTruthy();
+      expect(within(past).queryByText("Maison à Montclair")).toBeNull();
+
+      const removed = screen
+        .getByRole("heading", { name: "Annonces retirées du catalogue" })
+        .closest("section")!;
+      expect(within(removed).getAllByRole("listitem")).toHaveLength(1);
+      expect(within(removed).getByText("2 sur 10")).toBeTruthy();
+    });
+
+    it("dit la vente reportée dans les deux onglets, avec son nom et sans son ancienne date", async () => {
+      serveKept({ favorites: [] });
+      renderPage();
+
+      const shown = async (tab: string) => {
+        fireEvent.click(await screen.findByRole("tab", { name: tab }));
+        const heading = await screen.findByRole("heading", { name: "Maison à Montclair" });
+        const card = heading.closest("article")!;
+        expect(within(card).getByText("Vente reportée · nouvelle date à confirmer")).toBeTruthy();
+        expect(within(card).getByText("120 000 €")).toBeTruthy();
+        expect(within(card).queryByText("Audience :")).toBeNull();
+        expect(within(card).queryByRole("link")).toBeNull();
+      };
+      await shown("Mon planning");
+      expect(screen.getByRole("heading", { name: "Sans date" })).toBeTruthy();
+      await shown("Mes favoris");
+      expect(screen.queryByText("Aucun favori pour le moment")).toBeNull();
+      expect(screen.queryByText("Annonces retirées du catalogue")).toBeNull();
+    });
   });
 
   it("place « Mon démarrage » en haut d'une page vide, sous la liste sinon", async () => {

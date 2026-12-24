@@ -26,7 +26,9 @@ set local lock_timeout = '5s';
 --
 -- RETOUR ARRIÈRE : rejouer purge_expired_auction_sales de 20261004190000, sale_catalogue_retention_deadline de 20261029100200
 -- et sale_retention_deadline de 20270104100000, puis drop function app_private.sales_due_for_purge(timestamptz).
--- Les ventes gardées seront alors purgées aussitôt : elles ne reviennent pas.
+-- Les ventes reportées dont l'ancienne date est passée seront alors purgées aussitôt : elles ne reviennent pas. Les ventes
+-- marquées « opening » attendent leur prochaine écriture : leur échéance enregistrée (catalogue_expiry_deadline) reste nulle
+-- jusque-là.
 
 -- 1. Échéance de garde ------------------------------------------------------------------------------------------------
 -- Même corps que 20270104100000, avec l'ouverture d'une vente en ligne.

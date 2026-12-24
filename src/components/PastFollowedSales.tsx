@@ -5,7 +5,7 @@ import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import CalendarPlus from "lucide-react/dist/esm/icons/calendar-plus.js";
 import { Terme } from "@/components/ceiling/Terme";
-import { Badge, Button, Card } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import {
   deleteFollowedSaleSnapshot,
@@ -19,11 +19,12 @@ import {
   formatBidCeilingInput,
   normalizeFavoriteDossierStatus,
 } from "@/lib/favorite-dossier-shared";
-import { formatDate, formatPrice, propertyTypeLabel } from "@/lib/format";
+import { formatDate, formatPrice } from "@/lib/format";
 import type {
   FollowedSaleSnapshot,
   FollowedSaleSnapshotResult,
 } from "@/lib/followed-sale-snapshots-shared";
+import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
 import { tribunalBarAssociation } from "@/lib/lawyer-bar";
 import * as queryKeys from "@/lib/query-keys";
 import {
@@ -44,13 +45,16 @@ import { downloadBlob } from "@/lib/download-blob";
 import type { SurenchereWindow } from "@/lib/surenchere-window";
 import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";
+import { FollowedSaleSummary } from "./FollowedSaleSummary";
+import { KeptSaleCard } from "./KeptSaleCard";
 
 /**
  * « Ventes passées » (point 70) : pour chaque vente suivie dont l'audience est passée, l'instantané
- * gardé dans l'espace du compte quand le catalogue a retiré la vente. Rien n'est affiché tant qu'il
+ * gardé dans l'espace du compte quand le catalogue a retiré la vente. `kept` : les favoris dont la
+ * date est passée et que la base garde encore, avant leur instantané. Rien n'est affiché tant qu'il
  * n'y en a aucun. Une valeur absente s'affiche comme absente : aucun prix n'est déduit.
  */
-export function PastFollowedSales() {
+export function PastFollowedSales({ kept }: { kept: readonly KeptFavoriteSale[] }) {
   const { user, loading } = useAuth();
   const queryClient = useQueryClient();
   const userId = user?.id ?? null;
@@ -84,7 +88,7 @@ export function PastFollowedSales() {
     );
   }
   const snapshots = query.data?.snapshots ?? [];
-  if (snapshots.length === 0) return null;
+  if (snapshots.length + kept.length === 0) return null;
 
   return (
     <section className="mt-10" aria-labelledby="past-sales-title">
@@ -97,6 +101,11 @@ export function PastFollowedSales() {
       </p>
       <BalanceSummary snapshots={snapshots} />
       <ul className="mt-4 grid gap-4 lg:grid-cols-2">
+        {kept.map((sale) => (
+          <li key={sale.saleId} className="min-w-0">
+            <KeptSaleCard sale={sale} />
+          </li>
+        ))}
         {snapshots.map((snapshot) => (
           <li key={snapshot.id} className="min-w-0">
             <SnapshotCard
@@ -129,41 +138,12 @@ function SnapshotCard({
   busy: boolean;
   onRemove: () => void;
 }) {
-  const place = [
-    snapshot.city,
-    snapshot.department ? `(${snapshot.department})` : null,
-    snapshot.propertyType ? `· ${propertyTypeLabel(snapshot.propertyType)}` : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
-
   return (
-    <Card as="article" className="h-full">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="font-display text-xl text-brand-navy">
-          {snapshot.title ?? "Vente sans titre"}
-        </h3>
-        <Badge tone="neutral">Audience passée</Badge>
-      </div>
-      {place ? <p className="mt-1 text-sm text-ink-soft">{place}</p> : null}
-      <dl className="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
-        <Fact
-          label="Audience"
-          value={snapshot.saleDate ? formatDate(snapshot.saleDate) : "Date non connue"}
-        />
-        <Fact label="Tribunal" value={snapshot.tribunalName ?? "Non renseigné"} />
-        <Fact label="Mise à prix" value={formatPrice(snapshot.startingPriceEur)} />
-        <Fact label="Avocat" value={snapshot.lawyerName ?? "Non renseigné"} />
-        <Fact
-          label="Mon plafond"
-          value={
-            snapshot.bidCeilingEur != null
-              ? formatPrice(snapshot.bidCeilingEur)
-              : "Aucun enregistré"
-          }
-        />
-      </dl>
-
+    <FollowedSaleSummary
+      heading={snapshot.title ?? "Vente sans titre"}
+      sale={snapshot}
+      label="Audience passée"
+    >
       <div className="mt-3 rounded-lg border border-line bg-surface-tint p-3 text-sm">
         <p className="font-semibold text-brand-navy">
           Résultat de l’<Terme terme="adjudication">adjudication</Terme>
@@ -184,16 +164,7 @@ function SnapshotCard({
           Retirer de mon espace
         </Button>
       </div>
-    </Card>
-  );
-}
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex gap-1">
-      <dt className="font-semibold text-brand-navy">{label} :</dt>
-      <dd>{value}</dd>
-    </div>
+    </FollowedSaleSummary>
   );
 }
 

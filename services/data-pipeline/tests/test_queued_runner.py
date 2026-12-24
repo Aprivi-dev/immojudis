@@ -3,7 +3,7 @@ import sys
 import time
 import types
 from contextlib import nullcontext
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import httpx
@@ -713,6 +713,42 @@ def test_enrichment_queue_completes_pdf_job_when_documents_are_policy_blocked(mo
 
     assert queued_runner.run_enrichment_queue_batch(limit=1) == 1
     assert finished == [("job-pdf", True, None)]
+
+
+@pytest.mark.parametrize("job_type", ["pdf", "fact_extraction"])
+@pytest.mark.parametrize(("status", "role"), [("upcoming", "opening"), ("postponed", None)])
+def test_enrichment_queue_pays_nothing_for_a_sale_kept_after_its_date(monkeypatch, job_type, status, role) -> None:
+    sale = AuctionSale(
+        source_name="autre_site",
+        source_url="https://autre-site.example/vente/gardee",
+        status=status,
+        sale_date=datetime.now(UTC) - timedelta(days=2),
+        documents=[{"label": "PV", "url": "https://autre-site.example/pv.pdf"}],
+        raw_payload={"sale_date_role": role},
+    )
+    assert not queued_runner.is_expired(sale)
+    finished: list[tuple[str, bool]] = []
+    monkeypatch.setattr(
+        queued_runner,
+        "claim_auction_enrichment_jobs_from_supabase",
+        lambda limit: [{"id": "job", "source_url": sale.source_url, "job_type": job_type}],
+    )
+    monkeypatch.setattr(queued_runner, "fetch_sale_for_data_refresh", lambda source_url: sale)
+
+    def refused(*args, **kwargs):
+        raise AssertionError("a sale out of the catalogue must not be processed")
+
+    for name in ("restore_persisted_pdf_progress_for_sale", "enrich_sale_from_pdfs", "create_llm_client", "upsert_sales_to_supabase"):
+        monkeypatch.setattr(queued_runner, name, refused)
+    monkeypatch.setattr(
+        queued_runner,
+        "finish_auction_enrichment_job_in_supabase",
+        lambda job_id, succeeded, **kwargs: finished.append((job_id, succeeded)),
+    )
+
+    queued_runner.run_enrichment_queue_batch(limit=1)
+
+    assert finished == [("job", True)]
 
 
 def test_enrichment_queue_marks_every_sale_job_failed_on_extraction_error(monkeypatch) -> None:

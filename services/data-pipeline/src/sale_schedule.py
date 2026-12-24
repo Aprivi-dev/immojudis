@@ -199,8 +199,11 @@ def with_reread_facts(chosen: Statement, heard: Statement, spoken: Statement | N
 
     Deux énoncés de même statut et de même date sont égaux, quel que soit leur créneau : une prolongation serait perdue.
     ``spoken`` : l'énoncé précédent de la source. Seule celle qui avait donné le créneau le remplace, et seulement par une
-    clôture plus tardive : une relecture partielle ne raccourcit pas la vente.
+    clôture plus tardive : une relecture partielle ne raccourcit pas la vente. De même pour ce que sa date désigne : un
+    report qui annonçait la nouvelle audience, puis n'en parle plus, l'attend de nouveau.
     """
+    if _takes_back_the_role(chosen, heard, spoken):
+        return replace(chosen, payload={**chosen.payload, SALE_DATE_ROLE: heard.payload.get(SALE_DATE_ROLE)})
     if chosen.interrupted != heard.interrupted or chosen.day is None or chosen.day != heard.day:
         return chosen
     window, reread = (sale_window(item.payload.get("source_sale_schedule")) for item in (chosen, heard))
@@ -215,6 +218,19 @@ def with_reread_facts(chosen: Statement, heard: Statement, spoken: Statement | N
     if window is None and chosen == heard and heard.payload.get(SALE_DATE_ROLE):
         return replace(chosen, payload={**chosen.payload, SALE_DATE_ROLE: heard.payload[SALE_DATE_ROLE]})
     return chosen
+
+
+def _takes_back_the_role(chosen: Statement, heard: Statement, spoken: Statement | None) -> bool:
+    role = chosen.payload.get(SALE_DATE_ROLE)
+    return bool(
+        role
+        and spoken is not None
+        and spoken == chosen
+        and spoken.payload.get(SALE_DATE_ROLE) == role
+        and heard.status == chosen.status
+        and heard.sale_date in {None, chosen.sale_date}
+        and sale_window(heard.payload.get("source_sale_schedule")) is None
+    )
 
 
 def _reports(held: Statement, heard: Statement, history: History) -> bool:

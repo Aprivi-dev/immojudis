@@ -34,7 +34,7 @@ from src.sources.common import (
     unique_dicts,
 )
 from src.sources.image_candidates import html_image_candidates
-from src.timestamps import sale_window
+from src.timestamps import SALE_DATE_ROLE, sale_window
 
 BASE_URL = "https://cessions.immobilier-etat.gouv.fr"
 LIST_URL = f"{BASE_URL}/"
@@ -244,6 +244,7 @@ def parse_cessions_etat_detail_html(html: str, source_url: str) -> dict[str, Any
         "starting_price_eur": starting_price,
         "sale_date": sale_date,
         "sale_date_kind": sale_date_kind,
+        SALE_DATE_ROLE: None,  # clôture, limite des offres ou séance : jamais une ouverture
         "source_sale_schedule": source_sale_schedule,
         "visit_dates": visit_dates,
         "documents": documents,
@@ -642,6 +643,7 @@ def _parse_card(card: Tag, page_url: str) -> dict[str, Any] | None:
         "description": title,
         "latitude": card.get("data-lat") or None,
         "longitude": card.get("data-lng") or None,
+        SALE_DATE_ROLE: None,
         "status": "past" if re.search(r"\bexpir[ée]\b", raw_text, re.I) else "unknown",
         "documents": [],
         "raw_text": raw_text,

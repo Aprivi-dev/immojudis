@@ -22,6 +22,7 @@ from src.normalize import (
     parse_surface,
 )
 from src.reference_data.names import normalize_commune_name
+from src.sale_procedure import apply_sale_window
 from src.sale_schedule import History, Result, Statement, apply_result, civil_day, disagree, settle
 from src.sale_schedule import apply as apply_schedule
 from src.source_text import section_name, with_source_text
@@ -472,6 +473,7 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
             current["merged_sources"] = _with_merged_source(current["merged_sources"], summary)
 
     apply_result(target, results)
+    apply_sale_window(target, source.source_url)
     section = section_name(source.source_url, source.source_name, target.observations, target.source_url)
     target.raw_text = with_source_text(
         target.raw_text, section, source.raw_text, reread=was_reread(source.raw_payload)

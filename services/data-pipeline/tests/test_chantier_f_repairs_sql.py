@@ -10,10 +10,14 @@ import shutil
 import subprocess
 import uuid
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import pytest
 from psycopg.types.json import Jsonb
+
+from src.models import AuctionSale
+from src.sale_procedure import mark_unknown_end
 
 REPAIRS = Path(__file__).resolve().parents[3] / "supabase" / "repairs"
 LOCATION = REPAIRS / "20261020130001_repair_sale_department_and_coordinates.sql"
@@ -675,33 +679,39 @@ def test_disputed_dates_repair_waits_for_its_migration(repair_database) -> None:
     assert "20270104100000" in _psql_error(repair_database, DISPUTED_DATES)
 
 
+def _insert_online_sale(
+    db, url: str, mode: str = "online", raw: dict | None = None, procedure: dict | None = None, **values
+) -> None:
+    _insert_sale(db, url, **{
+        "sale_date": "2026-01-05T13:00:00Z", "raw_payload": raw or {},
+        "sale_procedure": Jsonb({"participation_mode": mode, **(procedure or {})}), **values,
+    })
+
+
+def _add_openings_schema(db) -> None:
+    db.execute("alter table public.auction_sales add sale_date timestamptz, add sale_procedure jsonb")
+    db.execute(
+        "create function app_private.sales_due_for_purge(timestamptz) returns setof uuid language sql"
+        " as 'select null::uuid'"
+    )
+    db.execute("create function app_private.assert_fact_registry_triggers() returns void language sql as 'select null'")
+
+
+def _marked_openings(db) -> set[str]:
+    rows = db.execute(
+        "select source_url from public.auction_sales where raw_payload->>'sale_date_role' = 'opening'"
+    ).fetchall()
+    return {url for (url,) in rows}
+
+
 def test_unknown_openings_repair_counts_by_default_and_marks_on_demand(repair_database) -> None:
     import psycopg
-
-    def marked(db) -> set[str]:
-        rows = db.execute(
-            "select source_url from public.auction_sales where raw_payload->>'sale_date_role' = 'opening'"
-        ).fetchall()
-        return {url for (url,) in rows}
 
     assert "20270104130000" in _psql_error(repair_database, UNKNOWN_OPENINGS)
     window = {"opens_at": "2026-01-05T13:00:00Z", "closes_at": "2026-01-07T13:00:00Z"}
     with psycopg.connect(repair_database, autocommit=True) as db:
-        db.execute("alter table public.auction_sales add sale_date timestamptz, add sale_procedure jsonb")
-        db.execute(
-            "create function app_private.sales_due_for_purge(timestamptz) returns setof uuid language sql"
-            " as 'select null::uuid'"
-        )
-
-        def sale(url: str, mode: str = "online", raw: dict | None = None, procedure: dict | None = None, **values) -> None:
-            _insert_sale(db, url, **{
-                "sale_date": "2026-01-05T13:00:00Z", "raw_payload": raw or {},
-                "sale_procedure": Jsonb({"participation_mode": mode, **(procedure or {})}), **values,
-            })
-
-        db.execute(
-            "create function app_private.assert_fact_registry_triggers() returns void language sql as 'select null'"
-        )
+        _add_openings_schema(db)
+        sale = partial(_insert_online_sale, db)
         sale("online")
         sale("hybrid", "hybrid")
         sale("in-person", "in_person")
@@ -710,12 +720,43 @@ def test_unknown_openings_repair_counts_by_default_and_marks_on_demand(repair_da
         sale("known", raw={"sale_date_role": None})
         sale("procedure-window", procedure={"sale_window": window})
         sale("source-window", raw={"source_sale_schedule": window})
+        sale("court", "hybrid", procedure={"venue_type": "tribunal", "verification": {"status": "verified"}})
+        sale("court-to-check", procedure={"venue_type": "tribunal", "verification": {"status": "pending"}})
+        sale("state-closing", raw={"sale_date_kind": None})
+        sale("operator-closing", raw={"source_blocks": {"operator_closing_date": "2026-01-05T13:00:00Z"}})
+        rows = db.execute("select source_url, status, sale_date, sale_procedure, raw_payload from public.auction_sales")
+        by_the_collector = set()
+        for url, status, sale_date, procedure, raw in rows.fetchall():
+            read = AuctionSale(
+                source_name="autre", source_url=url, status=status, sale_date=sale_date, sale_procedure=procedure,
+                raw_payload=raw,
+            )
+            mark_unknown_end(read)
+            if read.raw_payload.get("sale_date_role") == "opening":
+                by_the_collector.add(url)
 
         assert "Comptage seulement" in _psql(repair_database, UNKNOWN_OPENINGS)
-        assert marked(db) == set()
+        assert _marked_openings(db) == set()
         _psql(repair_database, UNKNOWN_OPENINGS, apply=True)
-        assert marked(db) == {"online", "hybrid"}
+        assert _marked_openings(db) == {"online", "hybrid", "court-to-check"}
         assert _counts(_psql(repair_database, UNKNOWN_OPENINGS, apply=True)) == []
+        # Même critère à la collecte, où les lecteurs de ces deux clôtures écrivent déjà la clé.
+        assert by_the_collector - {"procedure-window", "state-closing", "operator-closing"} == _marked_openings(db)
+
+
+@pytest.mark.parametrize(("sales", "refused"), [(60, False), (61, True)])
+def test_unknown_openings_repair_refuses_more_than_sixty_sales(repair_database, sales: int, refused: bool) -> None:
+    import psycopg
+
+    with psycopg.connect(repair_database, autocommit=True) as db:
+        _add_openings_schema(db)
+        for index in range(sales):
+            _insert_online_sale(db, f"online-{index}")
+        if refused:
+            assert "Trop de ventes" in _psql_error(repair_database, UNKNOWN_OPENINGS)
+        else:
+            _psql(repair_database, UNKNOWN_OPENINGS, apply=True)
+        assert len(_marked_openings(db)) == (0 if refused else sales)
 
 
 def test_repair_files_do_not_live_in_the_migrations_folder() -> None:
