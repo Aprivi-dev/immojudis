@@ -28,7 +28,7 @@ export function formatCurrency(
   currency = "EUR",
   locale = "fr-FR",
 ): string {
-  if (value == null || !Number.isFinite(value)) return "Prix non communiqué";
+  if (value == null || !Number.isFinite(value)) return PRICE_NOT_COMMUNICATED;
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
@@ -48,9 +48,7 @@ export function formatPropertyArea(sqft: number | null | undefined, locale = "fr
 
 export function formatPricePerM2(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "—";
-  return `${new Intl.NumberFormat("fr-FR", {
-    maximumFractionDigits: 0,
-  }).format(value)} €/m²`;
+  return `${formatNumber(value)} €/m²`;
 }
 
 /** Surface affichée, au mètre carré près : « 12 500 m² », espaces insécables comme les montants. */

@@ -719,7 +719,6 @@ export function SearchPage({
   const selectedMapSaleId =
     selectedSaleId && mapSales.some((sale) => sale.id === selectedSaleId) ? selectedSaleId : null;
 
-  const mapListFollowsViewport = false;
   const aiReviewSaleIds = useMemo(
     () => [...new Set([...displayedSales, ...mapSales].map((sale) => sale.id).filter(Boolean))],
     [displayedSales, mapSales],
@@ -1364,8 +1363,7 @@ export function SearchPage({
               hasPrevious={hasPrevious}
               isFetching={listBusy}
               loadedCount={filteredCount}
-              totalCount={mapListFollowsViewport ? displayCount : totalCount}
-              mapListFollowsViewport={mapListFollowsViewport}
+              totalCount={totalCount}
               page={page}
               pageSize={pageSize}
               onNext={loadNextPage}
