@@ -188,6 +188,38 @@ def test_the_computed_end_of_a_postponed_sale_replaces_its_margin(database, kept
     assert _purge_day(database, sale) == day
 
 
+ACCEPTED_DATE = migration("20270104155000_accepted_date_replaces_sale_window.sql")
+
+
+@pytest.mark.parametrize(("pages", "day"), [
+    ([SAME_TIME], 41),
+    ([_online(20)], 41),
+    ([SAME_TIME, _online(20)], 41),
+    ([SAME_TIME, _online(60)], 60),
+    ([_postponed(8)], 41),
+    ([_online(None)], 71),
+], ids=["dated", "window", "window with another source", "inside the window", "postponed", "opening only"])
+def test_a_collected_sale_follows_the_date_accepted_by_a_person(database, pages: list[dict], day: int) -> None:
+    """La ligne vient de la vraie collecte : le créneau y est recopié dans ``raw_payload``."""
+    database.execute("-- " + ACCEPTED_DATE.split("-- Vrai si")[1].split("create or replace function app_private.apply_info")[0])
+    catalogue, accepted = Published(), TODAY.replace(hour=0) + timedelta(days=40)
+    for raw in pages:
+        sale = catalogue.read(raw)
+    schedule = sale.raw_payload.get("source_sale_schedule")
+    in_window = "app_private.sale_window_holds_day(%(schedule)s, %(day)s)"
+    values = {
+        "schedule": Jsonb(schedule), "day": accepted.date(), "status": sale.status,
+        "procedure": Jsonb(sale.sale_procedure), "raw": Jsonb(sale.to_storage_dict()["raw_payload"]),
+    }
+    procedure, payload = database.execute(
+        f"select case when {in_window} then %(procedure)s else app_private.sale_procedure_without_window(%(procedure)s) end,"
+        f" app_private.sale_payload_at_accepted_date(%(raw)s, %(status)s, {in_window})", values,
+    ).fetchone()
+    sale = sale.model_copy(update={"sale_date": accepted, "sale_procedure": procedure, "raw_payload": payload})
+
+    assert _purge_day(database, sale) == day
+
+
 def test_a_passed_opening_does_not_close_a_window_still_running(database) -> None:
     catalogue = Published()
     for raw in (AT_TWO, _online(12)):

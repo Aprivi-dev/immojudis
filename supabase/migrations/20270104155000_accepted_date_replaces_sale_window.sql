@@ -10,13 +10,20 @@ set local lock_timeout = '5s';
 --
 -- RÈGLE. Le jour accepté tombe dans le créneau : rien d'autre ne change. Il en sort, ou la vente n'a pas de créneau : le
 -- créneau et la garde sont retirés, et la date acceptée suit la règle ordinaire. Dans les deux cas la date est notée comme un
--- jour sans heure (raw_payload.date_precision).
+-- jour sans heure (raw_payload.date_precision), et comme la nouvelle audience si la vente était reportée
+-- (sale_date_role = 'new_hearing') : sans cela, les 180 jours d'un report sans date repartiraient d'elle.
+-- Le créneau est écrit à quatre endroits : la colonne sale_procedure, ses copies raw_payload.sale_procedure (lue par
+-- sale_catalogue_expiry) et raw_payload.source_blocks.sale_procedure (lue par le site), et raw_payload.source_sale_schedule.
+-- Les lectures gardées de chaque source (observations, merged_sources) ne changent pas : aucune échéance ne les lit.
+-- Une date qui n'était que l'ouverture d'une vente en ligne (sale_date_role = 'opening') garde ses 30 jours : le jour accepté
+-- peut n'être encore qu'une ouverture.
 -- LIMITE : la garde et le créneau sont recalculés à la lecture suivante d'une source.
 --
 -- app_private.apply_information_agent_fact : même corps que 20270102100000, sauf ce passage.
 -- Verrous : création et remplacement de fonctions, aucune ligne écrite.
 -- RETOUR ARRIÈRE : rejouer apply_information_agent_fact de 20270102100000, puis
--- drop function app_private.sale_window_holds_day(jsonb, date).
+-- drop function app_private.sale_window_holds_day(jsonb, date), app_private.sale_payload_at_accepted_date(jsonb, text, boolean),
+-- app_private.sale_procedure_without_window(jsonb).
 
 -- Garde de départ : le noyau porte le corps de 20270102100000, ou celui de cette migration (rejeu).
 do $guard$
@@ -26,7 +33,7 @@ begin
   select md5(procedure_row.prosrc) into found_md5
     from pg_catalog.pg_proc procedure_row
    where procedure_row.oid = to_regprocedure('app_private.apply_information_agent_fact(uuid,text,uuid,text)');
-  if found_md5 is distinct from '34203c54daf660e2f9fa2fd6c6ac8d9e' and found_md5 is distinct from 'e708e4547b7fba3e110b8c8158fa8155' then
+  if found_md5 is distinct from '34203c54daf660e2f9fa2fd6c6ac8d9e' and found_md5 is distinct from 'e4dd8a010a959d0143f3160ccdfa3699' then
     raise exception using
       errcode = '55000',
       message = format('Unexpected body for app_private.apply_information_agent_fact(uuid,text,uuid,text) (md5 %s).', found_md5);
@@ -49,6 +56,45 @@ end;
 $$;
 revoke all on function app_private.sale_window_holds_day(jsonb, date) from public, anon, authenticated;
 grant execute on function app_private.sale_window_holds_day(jsonb, date) to service_role;
+
+create or replace function app_private.sale_procedure_without_window(p_procedure jsonb)
+returns jsonb language sql immutable security invoker set search_path = '' as $$
+  select case
+    when jsonb_typeof(p_procedure) = 'object' then p_procedure - 'sale_window' - 'sale_session' else p_procedure
+  end;
+$$;
+revoke all on function app_private.sale_procedure_without_window(jsonb) from public, anon, authenticated;
+grant execute on function app_private.sale_procedure_without_window(jsonb) to service_role;
+
+-- raw_payload d'une vente dont une personne vient d'accepter la date.
+create or replace function app_private.sale_payload_at_accepted_date(p_raw jsonb, p_status text, p_in_window boolean)
+returns jsonb language plpgsql immutable security invoker set search_path = '' as $$
+declare
+  -- « day » : sans lui, l'heure écrite par l'ancienne page ferait échoir la vente à minuit, avant son audience.
+  v_raw jsonb := coalesce(p_raw, '{}'::jsonb) || jsonb_build_object('date_precision', 'day');
+begin
+  if lower(coalesce(p_status, '')) = 'postponed'
+    or lower(coalesce(v_raw->>'status', '')) ~ '(postponed|reported|report[eé]e?)' then
+    v_raw := v_raw || jsonb_build_object('sale_date_role', 'new_hearing');
+  end if;
+  if p_in_window then
+    return v_raw;
+  end if;
+  v_raw := v_raw - 'source_sale_schedule' - 'kept_until';
+  if v_raw ? 'sale_procedure' then
+    v_raw := jsonb_set(v_raw, '{sale_procedure}', app_private.sale_procedure_without_window(v_raw->'sale_procedure'));
+  end if;
+  if jsonb_typeof(v_raw #> '{source_blocks,sale_procedure}') = 'object' then
+    v_raw := jsonb_set(
+      v_raw, '{source_blocks,sale_procedure}',
+      app_private.sale_procedure_without_window(v_raw #> '{source_blocks,sale_procedure}')
+    );
+  end if;
+  return v_raw;
+end;
+$$;
+revoke all on function app_private.sale_payload_at_accepted_date(jsonb, text, boolean) from public, anon, authenticated;
+grant execute on function app_private.sale_payload_at_accepted_date(jsonb, text, boolean) to service_role;
 
 create or replace function app_private.apply_information_agent_fact(
   p_fact_id uuid,
@@ -330,14 +376,9 @@ begin
       update public.auction_sales sale set
         sale_date = v_value_date,
         sale_procedure = case
-          when v_in_window or jsonb_typeof(sale.sale_procedure) is distinct from 'object' then sale.sale_procedure
-          else sale.sale_procedure - 'sale_window' - 'sale_session'
+          when v_in_window then sale.sale_procedure else app_private.sale_procedure_without_window(sale.sale_procedure)
         end,
-        -- « day » : sans lui, l'heure écrite par l'ancienne page ferait échoir la vente à minuit, avant son audience.
-        raw_payload = case
-          when v_in_window then coalesce(sale.raw_payload, '{}'::jsonb)
-          else coalesce(sale.raw_payload, '{}'::jsonb) - 'source_sale_schedule' - 'kept_until'
-        end || jsonb_build_object('date_precision', 'day'),
+        raw_payload = app_private.sale_payload_at_accepted_date(sale.raw_payload, sale.status, v_in_window),
         updated_at = v_now
       where sale.id = v_fact.sale_id;
       v_new_values := jsonb_build_object('sale_date', v_value_date);
