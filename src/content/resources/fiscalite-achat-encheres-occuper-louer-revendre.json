@@ -1,6 +1,7 @@
 {
   "slug": "fiscalite-achat-encheres-occuper-louer-revendre",
   "publishedAt": "2026-10-31",
+  "updatedAt": "2026-12-24",
   "title": "Fiscalité d’un achat aux enchères : occuper, louer ou revendre",
   "seoTitle": "Fiscalité d’un achat aux enchères immobilières",
   "category": "Investissement",
@@ -109,7 +110,7 @@
       "id": "societe",
       "title": "Acheter par une société",
       "paragraphs": [
-        "Un achat par une société civile immobilière (SCI) ou une autre société change le régime : l’impôt sur le revenu ou l’impôt sur les sociétés selon le cas, la comptabilité, la sortie des associés. En saisie immobilière, le Code impose à l’avocat de déclarer l’identité de son mandant et, pour une société, sa dénomination et son numéro SIREN : la structure doit donc exister avant l’audience. Voir l’article « Enchérir au tribunal : l’avocat obligatoire, comment le choisir, quel mandat lui donner ».",
+        "Un achat par une société civile immobilière (SCI) ou une autre société change le régime : l’impôt sur le revenu ou l’impôt sur les sociétés selon le cas, la comptabilité, la sortie des associés. En saisie immobilière, l’avocat déclare l’identité de son mandant avant la fin de l’audience (art. R. 322-46 du Code des procédures civiles d’exécution). Pour un logement, l’attestation remise à l’avocat mentionne aussi la dénomination et le numéro SIREN de la société (art. R. 322-41-1) : une société immatriculée avant l’audience évite une difficulté sérieuse. Voir l’article « Enchérir au tribunal : l’avocat obligatoire, comment le choisir, quel mandat lui donner ».",
         "Le choix d’une société relève d’un conseil personnalisé : consultez un expert-comptable ou un avocat fiscaliste avant de l’acter."
       ],
       "links": [
@@ -182,6 +183,14 @@
     {
       "label": "BOFiP-Impôts — Profits réalisés par les marchands de biens : opérations imposables (BOI-BIC-CHAMP-20-10-10)",
       "url": "https://bofip.impots.gouv.fr/bofip/4712-PGP.html/identifiant=BOI-BIC-CHAMP-20-10-10-20170104"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-46 (déclaration d’identité du mandant)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000038554328"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-41-1 (attestation du mandant)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000038542813"
     },
     {
       "label": "Immojudis — Simulateur de frais d’enchères",
