@@ -853,3 +853,41 @@ def test_a_kept_value_never_borrows_the_proof_of_another():
         sale = c.read(_titled())
         assert _surfaces(sale) == (90, 90)
         assert sale.surface_evidence is None
+
+
+@pytest.mark.parametrize("source", ["built_surface_text", "notaires.description.surface_batie", "carrez_surface_m2"])
+@pytest.mark.parametrize("rounded_first", [True, False])
+def test_every_provenance_read_in_the_page_text_can_be_a_rounding(source, rounded_first):
+    exact = page(ALPHA, title="Maison", surface_m2="83,80")
+    rounded = page(BETA, title="Maison", surface_m2="84", surface_source=source, surface_evidence="Bâti : 84 m²")
+    pages = [rounded, exact] if rounded_first else [exact, rounded]
+    c = Catalogue()
+    expected = _surface_block(c.reading(exact))
+    merged, = merge_duplicate_sales([c.reading(raw) for raw in pages])
+    assert _surface_block(merged) == expected
+    c.read(pages[0])
+    for raw in (pages[1], *pages, *pages):
+        assert _surface_block(c.read(raw)) == expected
+
+
+def test_the_text_reading_of_a_recomputed_sale_is_one_of_these_provenances():
+    sale = normalize_sale(page(BETA, title="Maison", description="Surface au sol 84 m²."))
+    derive_sale_facts(sale)
+    assert (sale.app_surface_m2, sale.surface_source) == (84, "built_surface_text")
+
+
+FULLER = {"rooms_count": 4, "bedrooms_count": 3, "lawyer_name": "Maître Exemple", "occupancy_status": "libre"}
+
+
+@pytest.mark.parametrize("bare_is_fuller", [True, False])
+@pytest.mark.parametrize("bare_is_last", [True, False])
+def test_a_merge_never_leaves_a_value_with_the_proof_of_a_different_one(bare_is_fuller, bare_is_last):
+    c = Catalogue()
+    # La fusion garde la vente la plus complète, et la valeur lue en dernier.
+    bare = page(ALPHA, title="Maison", surface_m2="83,80", **(FULLER if bare_is_fuller else {}))
+    proven = page(BETA, title="Maison", surface_m2="84", surface_source="notaires.surface", surface_confidence="0.8",
+                  surface_evidence="surface: 84 m²", **({} if bare_is_fuller else FULLER))
+    sales = [c.reading(raw) for raw in ([proven, bare] if bare_is_last else [bare, proven])]
+    expected = _surface_block(sales[-1])
+    merged, = merge_duplicate_sales(sales)
+    assert _surface_block(merged) == expected

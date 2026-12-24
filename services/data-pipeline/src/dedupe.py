@@ -261,7 +261,11 @@ APP_SURFACE_LABELS = (
 )
 _NAMED_SURFACES = ("habitable_surface_m2", "carrez_surface_m2")
 # Provenances d'une valeur lue dans le texte de la page. Les autres (pièce, champ d'une source) ont leur propre preuve.
-_PAGE_TEXT_SOURCES = frozenset({None, "source_text", "corroborated_source_text", "deterministic_surface_reasoning"})
+# Une colonne nommée y dit quel passage a été lu, pas la nature de la valeur affichée (``_set_surface_evidence``).
+_PAGE_TEXT_SOURCES = frozenset({
+    None, "source_text", "corroborated_source_text", "deterministic_surface_reasoning", "built_surface_text",
+    "notaires.description.surface_batie", *_NAMED_SURFACES,
+})
 
 
 def exact_surface_for(sale: AuctionSale, other: AuctionSale) -> dict[str, Any]:
@@ -277,6 +281,10 @@ def exact_surface_for(sale: AuctionSale, other: AuctionSale) -> dict[str, Any]:
         name for name in _NAMED_SURFACES if getattr(sale, name) is None and getattr(other, name) == other.app_surface_m2
     ]
     return {name: getattr(other, name) for name in ("surface_m2", "app_surface_m2", *APP_SURFACE_LABELS, *named)}
+
+
+def _shows_another_surface(sale: AuctionSale, other: AuctionSale) -> bool:
+    return None not in (sale.app_surface_m2, other.app_surface_m2) and sale.app_surface_m2 != other.app_surface_m2
 
 
 def _is_bare_measure(sale: AuctionSale) -> bool:
@@ -395,7 +403,8 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
         if keep_location and field in LOCATION_FIELDS and (field in _POSITION_FIELDS or not is_empty(current)):
             continue
         if is_empty(current) and not is_empty(incoming):
-            setattr(target, field, incoming)
+            if field not in APP_SURFACE_LABELS or not _shows_another_surface(target, source):
+                setattr(target, field, incoming)
         elif field not in {"raw_payload", "raw_text"} and not is_empty(incoming) and current != incoming and not isinstance(current, (list, dict)):
             if is_vague(field, incoming):
                 continue
@@ -406,6 +415,10 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
             record_conflict(target, source, field, current, incoming, incoming_selected=incoming_selected)
             if incoming_selected:
                 setattr(target, field, incoming)
+                if field == "app_surface_m2":  # la preuve de l'ancienne valeur part avec elle
+                    for label in APP_SURFACE_LABELS:
+                        if is_empty(getattr(source, label)):
+                            setattr(target, label, None)
         elif field in {"documents", "quality_flags", "score_factors"} and isinstance(current, list) and isinstance(incoming, list):
             if field == "score_factors":
                 setattr(target, field, _merge_score_factors(current, incoming))
