@@ -15,6 +15,7 @@ from src.display_invalidation import (
     merge_capture_fingerprints,
 )
 from src.normalize import clean_text
+from src.robots_refusals import HTTP_CHECK_HOURS, analysis_check_hours, http_check_hours, refused_documents_by_url
 from src.sale_local_files import sale_storage_id
 from src.timestamps import aware_timestamp
 
@@ -44,7 +45,7 @@ def source_evidence_fingerprint(content: dict) -> str:
     return hashlib.sha256(json.dumps(evidence, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def timestamp_is_fresh(value: object, *, hours: float = 24, now: datetime | None = None) -> bool:
+def timestamp_is_fresh(value: object, *, hours: float = HTTP_CHECK_HOURS, now: datetime | None = None) -> bool:
     checked = aware_timestamp(str(value))
     if checked is None:
         return False
@@ -250,10 +251,20 @@ def documents_are_current(sale: Any) -> bool:
         failed_documents = int(analysis.get("failed_documents") or 0)
     except (OverflowError, TypeError, ValueError):
         return False
+    manifest_hours = analysis_check_hours(analysis)
     if (
         analysis.get("input_fingerprint") != document_fingerprint(documents)
-        or not timestamp_is_fresh(analysis.get("checked_at"))
+        or not timestamp_is_fresh(analysis.get("checked_at"), hours=manifest_hours)
         or failed_documents != 0
+    ):
+        return False
+    checked_at_by_url = analysis.get("http_checked_at_by_url")
+    if any(
+        not timestamp_is_fresh(
+            checked_at_by_url.get(url) if isinstance(checked_at_by_url, dict) else None,
+            hours=http_check_hours(analysis, url),
+        )
+        for url in refused_documents_by_url(analysis)
     ):
         return False
     modern_manifest = analysis.get("progress_schema_version") == 1
@@ -311,7 +322,7 @@ def documents_are_current(sale: Any) -> bool:
         proof.get("version") != 1
         or
         proof.get("input_fingerprint") != document_fingerprint(documents)
-        or not timestamp_is_fresh(proof.get("verified_at"))
+        or not timestamp_is_fresh(proof.get("verified_at"), hours=manifest_hours)
     ):
         return False
     proof_documents = proof.get("documents")
@@ -354,7 +365,9 @@ def documents_are_current(sale: Any) -> bool:
             return False
         if not profiles_confirm_extraction(analysis_profiles[url], clean_text(item.get("sha256"))):
             return False
-        if modern_manifest and not timestamp_is_fresh(item.get("http_checked_at")):
+        if modern_manifest and not timestamp_is_fresh(
+            item.get("http_checked_at"), hours=http_check_hours(analysis, url)
+        ):
             return False
     # The manifest fingerprint remains stable while a partial pass fills the
     # per-document hashes.  If the current sale already carries a hash for a

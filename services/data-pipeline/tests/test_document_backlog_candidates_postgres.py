@@ -466,6 +466,26 @@ def test_a_complete_manifest_with_a_terminal_document_is_not_selected_until_its_
             db.rollback()
 
 
+def test_a_document_disallowed_by_robots_is_not_selected_for_a_week() -> None:
+    with _connect() as db:
+        try:
+            _setup(db)
+            for refused, hours_ago, selected in (
+                ([DEAD], 25, []), ([DEAD], 7 * 24 - 1, []), ([DEAD], 7 * 24 + 1, [URL]), ([PV], 25, [URL]), ([], 25, [URL])
+            ):
+                db.execute("savepoint cas")
+                analysis = {
+                    "terminal_document_urls": [DEAD],
+                    "robots_refused_documents": [{"url": url, "text_kept": False} for url in refused],
+                    "http_checked_at_by_url": {DEAD: _checked(hours_ago)},
+                }
+                _listed_sale(db, [PV, DEAD], {PV: "extracted", DEAD: "pending"}, analysis)
+                assert _selected(db) == selected, (refused, hours_ago)
+                db.execute("rollback to savepoint cas")
+        finally:
+            db.rollback()
+
+
 def test_a_check_date_in_another_form_counts_as_missing() -> None:
     with _connect() as db:
         try:

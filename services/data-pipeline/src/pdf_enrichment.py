@@ -82,8 +82,10 @@ from src.pdf_page_analysis import (
 from src.pdf_permanent_failure import PermanentDocumentFailure, ensure_pdf_is_readable, open_pdf_or_fail
 from src.sale_local_files import document_filename, sale_storage_id
 from src.pdf_word_documents import document_tool_environment, extract_docx_document, extract_legacy_word_document
-from src.pdf_pass_outcomes import WITHDRAWAL_STATE_UNKNOWN_DEFERRAL, WITHDRAWAL_STATE_UNREADABLE, SpacedPdfFailure
+from src.pdf_pass_outcomes import DocumentWithdrawalUnknown, DocumentWithdrawalUnreadable, documents_no_longer_read
+from src.pdf_recorded_texts import recorded_texts_to_keep
 from src.pipeline_usage import QueueJobDeferred
+from src.robots_refusals import ROBOTS_DISALLOWED
 from src.source_suspension import suspended_host_until
 from src.source_withdrawal import (
     WITHDRAWN_DOCUMENT_REASON,
@@ -147,6 +149,14 @@ class PdfEnrichmentStats:
     network_failures: list[NetworkFailure] = field(default_factory=list)
     # Pièces dont une requête (redirection comprise) visait une source retirée : écartées, jamais en échec.
     withdrawn_documents: list[dict[str, str]] = field(default_factory=list)
+    # Pièces que la passe a retenues pour le téléchargement, quelle qu'en soit l'issue.
+    attempted_document_urls: set[str] = field(default_factory=set)
+    # Pièces refusées par robots.txt pendant la passe. Celles dont le texte était déjà lu le gardent : elles quittent
+    # ``blocked_document_urls`` et ``permanent_document_failures``, qui ne portent que des pièces sans texte.
+    robots_refused_urls: set[str] = field(default_factory=set)
+    # Baisse du nombre de pièces lues constatée par la passe, toutes causes confondues.
+    documents_no_longer_read: int = 0
+    sales_with_fewer_documents_read: int = 0
 
 
 class DocumentSourceWithdrawn(SourceWithdrawn):
@@ -157,49 +167,11 @@ class DocumentSourceWithdrawn(SourceWithdrawn):
         self.source = source
 
 
-#: Attente d'une passe dont une pièce est hébergée par une source alors que l'état du retrait est inconnu
-#: (``source_withdrawal.withdrawal_state_unknown``).
-WITHDRAWAL_UNKNOWN_DEFERRAL = timedelta(minutes=10)
 #: Durée de panne de l'interrupteur (depuis sa première lecture ratée, ``source_withdrawal.withdrawal_unreadable_since``)
 #: pendant laquelle ces passes sont reportées sans essai. Un report rend l'essai et rafraîchit l'échéance : sans borne,
 #: des droits manquants ou une colonne absente reportaient les pièces toutes les 10 minutes, sans fin et sans rien de
 #: visible (aucun compteur possible dans ``last_error``, que la prise remet à vide). Au-delà, échec espacé.
 WITHDRAWAL_UNKNOWN_DEFERRAL_LIMIT = timedelta(minutes=30)
-#: Attente avant un nouvel essai au-delà de la borne : les essais d'une tâche s'étalent sur quelques heures, puis
-#: l'alerte « essais épuisés » la compte.
-WITHDRAWAL_UNREADABLE_RETRY_DELAY = timedelta(hours=1)
-
-
-class DocumentWithdrawalUnknown(QueueJobDeferred):
-    """Pièce (ou saut de redirection) sur l'hôte d'une source, retrait inconnu depuis moins de
-    ``WITHDRAWAL_UNKNOWN_DEFERRAL_LIMIT`` : la passe attend sans requête, sans rien écrire au manifeste et sans
-    consommer d'essai."""
-
-    def __init__(self) -> None:
-        retry_at = datetime.now(UTC) + WITHDRAWAL_UNKNOWN_DEFERRAL
-        # Motif d'une tâche qui attend son échéance (``pdf_pass_outcomes.waits_for_its_deadline``) : le vidage ne
-        # relance pas aussitôt une passe qui attendrait de nouveau.
-        super().__init__(
-            f"{WITHDRAWAL_STATE_UNKNOWN_DEFERRAL}: withdrawal switch unreadable, documents of a catalogue source wait; "
-            f"no request, next try at {retry_at.isoformat()} without spending an attempt",
-            retry_after=retry_at,
-        )
-
-
-class DocumentWithdrawalUnreadable(SpacedPdfFailure):
-    """Même cas, l'interrupteur illisible depuis au moins ``WITHDRAWAL_UNKNOWN_DEFERRAL_LIMIT`` (ou sans date de
-    panne) : échec espacé, essai consommé, donc visible et compté ; toujours sans requête ni écriture."""
-
-    def __init__(self, since: datetime | None) -> None:
-        retry_at = datetime.now(UTC) + WITHDRAWAL_UNREADABLE_RETRY_DELAY
-        started = f"since {since.isoformat(timespec='minutes')}" if since is not None else "outage start unknown"
-        super().__init__(
-            f"{WITHDRAWAL_STATE_UNREADABLE} ({started}); documents of a catalogue source not requested, "
-            f"next try not before {retry_at.isoformat()}",
-            retry_not_before=retry_at,
-        )
-
-
 #: Les deux fins d'un retrait inconnu, que les filets des requêtes laissent passer telles quelles.
 WITHDRAWAL_STATE_ERRORS = (DocumentWithdrawalUnknown, DocumentWithdrawalUnreadable)
 
@@ -215,18 +187,25 @@ def _withdrawal_state_error(db_url: str) -> DocumentWithdrawalUnknown | Document
 
 def enrich_sale_from_pdfs(sale: AuctionSale) -> PdfEnrichmentStats:
     stats = PdfEnrichmentStats()
+    recorded_analysis = sale.raw_payload.get("document_analysis")
     ensure_pdf_deadline(operation="starting document download")
     downloaded_documents = download_documents(sale, stats=stats)
     # Pièces d'une source retirée : leur texte, même lu avant le retrait, ne sert plus (ni cache, ni point d'étape, ni
     # faits). Celles dont le texte nourrit encore la vente (``_document_text_urls``) sont révoquées ici, avant toute
     # écriture du manifeste ; tant que la vente n'est pas enregistrée, la passe suivante les révoque encore.
     withdrawn_urls = withdrawn_document_urls(sale.documents, stats.withdrawn_documents)
+    kept_texts = recorded_texts_to_keep(
+        sale, stats, downloaded_documents, withdrawn_urls, cache_path=PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json"
+    )
     revoked_withdrawn_urls = withdrawn_urls & _document_text_urls(sale.raw_payload)
     if revoked_withdrawn_urls:
         _revoke_document_texts(sale, revoked_withdrawn_urls)
 
-    def merge_without_withdrawn(*args: object, **kwargs: object) -> list[dict[str, object]]:
-        return [payload for payload in merge_pdf_cache(*args, **kwargs) if document_url(payload) not in withdrawn_urls]
+    def merge_texts(path: Path, current: list[dict[str, object]], **kwargs: object) -> list[dict[str, object]]:
+        merged = merge_pdf_cache(path, [*kept_texts, *current], **kwargs)
+        return [payload for payload in merged if document_url(payload) not in withdrawn_urls]
+
+    refused_texts = [payload for payload in kept_texts if document_url(payload) in stats.robots_refused_urls]
 
     restore_pdf_page_caches_from_manifest(PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json", downloaded_documents, cache_root=PDF_DOCUMENT_TEXTS_DIR, ocr_enabled=bool(load_settings()["pdf_ocr_enabled"]), ocr_language=str(load_settings()["pdf_ocr_language"]))
     _invalidate_replaced_document_facts(sale, downloaded_documents)
@@ -267,7 +246,7 @@ def enrich_sale_from_pdfs(sale: AuctionSale) -> PdfEnrichmentStats:
                 pages=exc.checkpointed_pages,
                 error_type=type(exc).__name__,
             )
-            checkpoint_partial_pdf_progress(file_path, document, error=exc, total_pages=exc.total_pages, cache_root=PDF_DOCUMENT_TEXTS_DIR, manifest_path=PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json", current_texts=pdf_texts, sale=sale, analysis=sale.raw_payload.get("document_analysis"), documents=sale.documents, downloaded_documents=downloaded_documents, ocr_enabled=bool(load_settings()["pdf_ocr_enabled"]), ocr_language=str(load_settings()["pdf_ocr_language"]), merge_cache=merge_without_withdrawn, write_cache=write_pdf_text_cache, store_status=partial(store_document_analysis_status, withdrawn_documents=stats.withdrawn_documents))
+            checkpoint_partial_pdf_progress(file_path, document, error=exc, total_pages=exc.total_pages, cache_root=PDF_DOCUMENT_TEXTS_DIR, manifest_path=PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json", current_texts=pdf_texts, sale=sale, analysis=sale.raw_payload.get("document_analysis"), documents=sale.documents, downloaded_documents=downloaded_documents, ocr_enabled=bool(load_settings()["pdf_ocr_enabled"]), ocr_language=str(load_settings()["pdf_ocr_language"]), merge_cache=merge_texts, write_cache=write_pdf_text_cache, store_status=partial(store_document_analysis_status, withdrawn_documents=stats.withdrawn_documents, robots_refused_urls=stats.robots_refused_urls))
             raise
         except PermanentDocumentFailure as exc:
             # Unreadable for good (pages, weight, password, corruption): settled like a 404, the job succeeds.
@@ -322,28 +301,37 @@ def enrich_sale_from_pdfs(sale: AuctionSale) -> PdfEnrichmentStats:
             started_at=document_started_at,
             pages=int(payload.get("page_count") or 0),
         )
-    merged_pdf_texts = with_content_document_types(merge_without_withdrawn(PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json", pdf_texts, analysis=sale.raw_payload.get("document_analysis"), documents=sale.documents, downloaded_documents=downloaded_documents, blocked_document_urls=stats.blocked_document_urls, permanent_document_failures=stats.permanent_document_failures))
-    if merged_pdf_texts or stats.blocked_document_urls or stats.permanent_document_failures or revoked_withdrawn_urls:
+    merged_pdf_texts = with_content_document_types(merge_texts(PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json", pdf_texts, analysis=sale.raw_payload.get("document_analysis"), documents=sale.documents, downloaded_documents=downloaded_documents, blocked_document_urls=stats.blocked_document_urls, permanent_document_failures=stats.permanent_document_failures))
+    terminal_urls = set(stats.blocked_document_urls) | {
+        item.get("url") for item in stats.permanent_document_failures if item.get("url")
+    }
+    # Une pièce jamais lue que robots.txt refuse n'a rien à révoquer : ni les faits des autres pièces ni leur analyse
+    # ne tombent avec elle, et aucun cache vide n'est écrit (il masquerait en base un texte plus ancien).
+    never_read = stats.robots_refused_urls - _document_text_urls(sale.raw_payload)
+    terminal_urls = {url for url in terminal_urls if document_url(url) not in never_read}
+    if merged_pdf_texts or terminal_urls or revoked_withdrawn_urls:
         write_pdf_text_cache(sale, merged_pdf_texts)
-        terminal_urls = set(stats.blocked_document_urls) | {
-            item.get("url") for item in stats.permanent_document_failures if item.get("url")
-        }
         if terminal_urls:
             _revoke_document_texts(sale, terminal_urls)
         before = sale.raw_text or ""
         enrich_sale_from_pdf_text(sale, merged_pdf_texts)
         if len(sale.raw_text or "") > len(before):
             stats.raw_text_enriched += 1
+    elif stats.robots_refused_urls:
+        (PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json").unlink(missing_ok=True)
     store_document_analysis_status(
         sale,
         downloaded_documents,
-        pdf_texts,
+        [*refused_texts, *pdf_texts],
         merged_pdf_texts=merged_pdf_texts,
         blocked_document_urls=stats.blocked_document_urls,
         permanent_document_failures=stats.permanent_document_failures,
         failed_document_diagnostics=failed_document_diagnostics,
         withdrawn_documents=stats.withdrawn_documents,
+        robots_refused_urls=stats.robots_refused_urls,
     )
+    stats.documents_no_longer_read = documents_no_longer_read(recorded_analysis, sale)
+    stats.sales_with_fewer_documents_read = int(stats.documents_no_longer_read > 0)
     if sale.documents and manifest_is_complete(sale.raw_payload.get("document_analysis"), sale.documents):
         # Plus rien à relire avec ces règles, même sans texte (pièces toutes écartées ou vides) : sans version, la vente restait à relire à chaque vidage. Une vente sans pièce n'a rien lu : pas de version.
         sale.raw_payload["document_facts_version"] = DOCUMENT_FACTS_VERSION
@@ -545,6 +533,8 @@ def download_documents(
         if not url or document_type == "other" or url in seen_urls:
             continue
         seen_urls.add(url)
+        if stats is not None:
+            stats.attempted_document_urls.add(document_url(url))
         # Une pièce hébergée par une source retirée n'arrive pas ici : la sélection l'écarte (motif withdrawn_source).
         # Une redirection vers une telle source est refusée à la requête (``_refuse_withdrawn_document_host``).
         resume_at = suspended_host_until(url, str(settings.get("supabase_db_url") or ""))
@@ -693,7 +683,10 @@ def download_documents(
             if download_error is not None:
                 variants = _document_url_variants(url)
                 if permanent_failures and len(permanent_failures) == len(variants):
-                    reason = permanent_failures[-1].reason
+                    # robots.txt ne juge que l'écriture de l'URL qu'il interdit : si une autre répond que la pièce n'est
+                    # plus là, c'est ce constat qui vaut.
+                    reasons = [failure.reason for failure in permanent_failures]
+                    reason = next((item for item in reversed(reasons) if item != ROBOTS_DISALLOWED), reasons[-1])
                     LOGGER.info("Skipping permanently unusable document %s: %s", url, reason)
                     metadata_path.write_text(
                         json.dumps(
@@ -853,7 +846,7 @@ def _download_document_response(
                     timeout_seconds=timeout_seconds,
                 )
         except DocumentRobotsDisallowed as exc:
-            raise PermanentDocumentFailure("robots_disallowed", str(exc)) from exc
+            raise PermanentDocumentFailure(ROBOTS_DISALLOWED, str(exc)) from exc
         except HostTurnWaitExceeded as exc:
             # Another process kept the host busy: coordination, not a failed download. The claim is released without
             # spending its attempt (src.queued_runner), 30 min later; a busy host is logged as such, not as the cutoff.

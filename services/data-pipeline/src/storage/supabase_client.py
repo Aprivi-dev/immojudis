@@ -60,6 +60,7 @@ from src.pdf_progress import (
     document_url,
     is_modern_payload,
     modern_progress_entries,
+    payload_text_sha256,
 )
 from src.personal_data import redact_storage_row
 from src.rejected_listings import persistable_payload
@@ -69,6 +70,7 @@ from src.reviewed_aliases import (
     load_reviewed_aliases,
     registry_from_rows,
 )
+from src.robots_refusals import analysis_check_hours, http_check_hours, is_recorded_text
 from src.sale_local_files import sale_storage_id
 from src.sha256_digest import is_sha256
 from src.stage_watchdog import track_stage
@@ -1639,7 +1641,7 @@ def _validated_persisted_pdf_manifest(sale: AuctionSale) -> dict[str, object] | 
             or not is_sha256(profile.get("sha256"))
             or clean_text(profile.get("sha256")) != clean_text(proof_item.get("sha256"))
             or profile_text_chars != proof_text_chars
-            or not timestamp_is_fresh(proof_item.get("http_checked_at"))
+            or not timestamp_is_fresh(proof_item.get("http_checked_at"), hours=http_check_hours(analysis, url))
         ):
             return None
 
@@ -2211,6 +2213,43 @@ def newest_restorable_pdf_progress(
     return None
 
 
+def _read_persisted_pdf_rows(source_url: str) -> list[dict[str, object]]:
+    """Lignes d'extraction récentes de la vente ; aucune sans base configurée. Une lecture ratée lève."""
+    settings = load_settings()
+    supabase_url, api_key = settings.get("supabase_url"), settings.get("supabase_service_role_key")
+    if not supabase_url or not api_key:
+        return []
+    connection = _PUBLICATION_CONNECTION.get()
+    if connection is not None:
+        return _read_persisted_pdf_rows_postgres(connection, [source_url])
+    return read_persisted_pdf_rows_rest(str(supabase_url), str(api_key), [source_url])
+
+
+def recorded_document_texts(
+    sale: AuctionSale, readings: dict[str, dict[str, object]]
+) -> dict[str, dict[str, object]]:
+    """Texte enregistré de chaque pièce de ``readings`` (``robots_refusals.recorded_readings``), par URL.
+
+    Chaque pièce est reprise seule, de la ligne la plus récente qui porte exactement la lecture prouvée (mêmes
+    empreintes du fichier et du texte), quel que soit l'état des autres pièces. Une lecture ratée de la base lève :
+    « texte introuvable » et « base injoignable » ne se confondent pas.
+    """
+    found: dict[str, dict[str, object]] = {}
+    rows = _read_persisted_pdf_rows(sale.source_url)
+    for row in sorted(rows, key=lambda row: str(row.get("updated_at") or ""), reverse=True):
+        result = row.get("result")
+        for payload in result if isinstance(result, list) else []:
+            url = document_url(payload)
+            if (
+                url in readings
+                and url not in found
+                and is_modern_payload(payload, expected_url=url)
+                and is_recorded_text(payload, readings[url], text_sha256=payload_text_sha256(payload))
+            ):
+                found[url] = {**payload, "file_path": None}
+    return found
+
+
 def restore_persisted_pdf_progress_for_sale(
     sale: AuctionSale,
     *,
@@ -2219,19 +2258,9 @@ def restore_persisted_pdf_progress_for_sale(
     """Restore modern complete or partial PDF text before a cold queue pass."""
     if not clean_text(sale.source_url) or _has_usable_local_pdf_cache(sale):
         return []
-    settings = load_settings()
-    supabase_url = settings.get("supabase_url")
-    api_key = settings.get("supabase_service_role_key")
-    if not supabase_url or not api_key:
-        return []
     source_url = clean_text(sale.source_url)
-    rows: list[dict[str, object]] = []
-    connection = _PUBLICATION_CONNECTION.get()
     try:
-        if connection is not None:
-            rows = _read_persisted_pdf_rows_postgres(connection, [source_url])
-        else:
-            rows = read_persisted_pdf_rows_rest(str(supabase_url), str(api_key), [source_url])
+        rows = _read_persisted_pdf_rows(source_url)
     except (RuntimeError, TypeError, ValueError, httpx.HTTPError) as exc:
         LOGGER.warning("Cold PDF progress lookup failed; keeping pending documents: %s", exc)
         return []
@@ -3490,7 +3519,7 @@ def _document_rows_for_sale(
     fresh_analysis = (
         isinstance(analysis, dict)
         and analysis.get("input_fingerprint") == document_fingerprint(documents)
-        and timestamp_is_fresh(analysis.get("checked_at"))
+        and timestamp_is_fresh(analysis.get("checked_at"), hours=analysis_check_hours(analysis))
     )
     if (
         fresh_analysis

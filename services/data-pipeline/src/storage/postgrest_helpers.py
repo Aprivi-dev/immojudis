@@ -13,6 +13,7 @@ from uuid import UUID
 import httpx
 
 from src.freshness import timestamp_is_fresh
+from src.robots_refusals import analysis_check_hours
 
 LOGGER = logging.getLogger(__name__)
 POSTGREST_REQUEST_ATTEMPTS = 5
@@ -56,7 +57,7 @@ def _has_current_document_analysis(raw_payload: object) -> bool:
             and bool(analysis.get("input_fingerprint"))
             and bool(analysis.get("blocked_document_urls"))
             and bool(analysis.get("blocked_document_reasons"))
-            and timestamp_is_fresh(analysis.get("checked_at"))
+            and timestamp_is_fresh(analysis.get("checked_at"), hours=analysis_check_hours(analysis))
         ):
             return True
         terminal_urls = analysis.get("terminal_document_urls")
@@ -66,7 +67,7 @@ def _has_current_document_analysis(raw_payload: object) -> bool:
             failed == 0
             and analysis.get("coverage_status") == "partial"
             and bool(analysis.get("input_fingerprint"))
-            and timestamp_is_fresh(analysis.get("checked_at"))
+            and timestamp_is_fresh(analysis.get("checked_at"), hours=analysis_check_hours(analysis))
             and isinstance(terminal_urls, list)
             and isinstance(skipped_urls, list)
             and isinstance(blocked_urls, list)

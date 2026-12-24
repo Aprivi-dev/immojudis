@@ -100,9 +100,12 @@ class QueueBench:
         for module in (pdf_enrichment, config, supabase_client):
             monkeypatch.setattr(module, "PDF_DOCUMENT_TEXTS_DIR", self.dirs["document-texts"])
 
-        # Réseau : chaque requête est notée ; ``gone`` répond 404.
+        # Réseau : chaque requête est notée ; ``gone`` répond 404. ``forbidden`` : robots.txt interdit la pièce, aucune
+        # requête ne part ; ``robots_checks`` note chaque refus prononcé.
         self.served: dict[str, bytes] = {}
         self.gone: set[str] = set()
+        self.forbidden: set[str] = set()
+        self.robots_checks: list[str] = []
         self.requests: list[str] = []
         monkeypatch.setattr(pdf_enrichment, "_download_document_response", self._respond)
         real_download = pdf_enrichment.download_documents
@@ -141,6 +144,9 @@ class QueueBench:
     # --- réseau
     def _respond(self, url: str, *, headers: dict[str, str], timeout_seconds: float) -> httpx.Response:
         del headers, timeout_seconds
+        if url in self.forbidden:
+            self.robots_checks.append(url)
+            raise pdf_enrichment.PermanentDocumentFailure("robots_disallowed")
         self.requests.append(url)
         request = httpx.Request("GET", url)
         if url in self.gone:

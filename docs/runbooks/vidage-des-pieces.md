@@ -47,6 +47,11 @@ bounded pass`. Une passe partielle est normale pour une vente de plus de six pi�
    - `refused_checkpoints` : passes conclues sur « checkpoint was not persisted » ;
    - `waiting_passes` : passes conclues sur « rien à lire » (la tâche attend la revalidation d'un manifeste
      complet, voir le point 2) ;
+   - `documents_no_longer_read`, `sales_with_fewer_documents_read` : pièces lues avant la visite et qui ne le
+     sont plus après, et nombre de ventes concernées, toutes causes confondues (lien mort, source retirée,
+     pièce remplacée et illisible). La file automatique donne les mêmes nombres dans `reading_losses` (compte
+     rendu de chaque worker) et la collecte dans `pdf_documents_no_longer_read` et
+     `pdf_sales_with_fewer_documents_read` (rapport de qualité) ;
    - `elapsed_seconds`, `stop_reason` (`candidates_exhausted`, `budget`, `catalogue_lock`,
      `catalogue_lock_lost`) ;
    - `lock_wait_seconds` : temps passé à attendre le verrou du catalogue, retranché de la durée évaluée par
@@ -71,8 +76,8 @@ bounded pass`. Une passe partielle est normale pour une vente de plus de six pi�
    - `PDF pass deferred: the persisted manifest is complete and no document is due for revalidation`
      (tâche `queued`, aucun essai consommé) : le manifeste enregistré est complet, il contient une URL
      écartée (lien mort, pièce bloquée, lien non documentaire), donc son texte n'est pas restaurable sur ce
-     runner, et ses vérifications ont moins de 24 heures. Il n'y a rien à lire. `next_attempt_at` est l'heure
-     où la première vérification expire : la vente est alors relue. Un manifeste complet sans URL écartée
+     runner, et ses vérifications sont encore valables (24 heures, 7 jours pour un refus de
+     robots.txt). Il n'y a rien à lire. `next_attempt_at` est l'heure où la première vérification expire : la vente est alors relue. Un manifeste complet sans URL écartée
      dont le texte manque n'attend pas : il échoue (point 4).
    - `PDF pass not recorded: the final catalogue write was discarded (<code>)` (tâche `failed`, un essai
      consommé) : l'écriture de fin de passe n'a rien écrit. `revision_moved` : la ligne de la vente a changé
@@ -175,9 +180,16 @@ file de lecture des pièces (dépôt interne, `docs/audits/2026-11-11-file-de-le
   journal porte `Source snapshot unreadable for <url> : field <champ>`, sans la valeur. Limites : dans le
   cas sans lot, un type de bien peut être remis `other` au lieu du type lu par la collecte, et un
   instantané pris avant la lecture lot par lot (03/11/2026) porte les valeurs du premier lot.
+- **Pièce que robots.txt interdit.** Le manifeste la range dans `robots_refused_documents` (`url`,
+  `refused_since`, `text_kept`). Aucune requête ne part vers elle, et l'interdiction n'est réexaminée que tous
+  les 7 jours (`src/robots_refusals.py`) : si le site l'a levée, la pièce est téléchargée normalement.
+  `text_kept` vrai : elle avait été lue quand le site l'autorisait ; son texte et ses faits restent, et elle
+  compte comme lue. `text_kept` faux : jamais lue, elle reste sans texte. Un lien mort, une pièce remplacée ou
+  une source retirée effacent toujours le texte. Si le texte à garder ne peut pas être repris de la base, la
+  passe échoue sans rien écrire (`recorded text of a document now disallowed by robots.txt not restored`).
 - **Lecture en avance.** Une pièce est à revalider quand sa vérification enregistrée en base a plus de
-  24 heures. Le fichier de suivi local (`.http.json`), que la lecture en avance rafraîchit, ne sert plus
-  qu'à éviter une requête : il ne décide plus si la pièce est reprise.
+  24 heures (7 jours pour un refus de robots.txt). Le fichier de suivi local (`.http.json`), que la lecture
+  en avance rafraîchit, ne sert plus qu'à éviter une requête : il ne décide plus si la pièce est reprise.
 
 ## Interrupteur : nombre de processus de lecture en avance
 

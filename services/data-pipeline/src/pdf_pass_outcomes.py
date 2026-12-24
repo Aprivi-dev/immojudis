@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING
 
 from src.admission import catalogue_write_rejection, closes_expired_offer_deadline
 from src.document_facts_version import DOCUMENT_FACTS_VERSION
-from src.freshness import document_fingerprint
+from src.freshness import document_fingerprint, documents_are_current
 from src.host_turn import host_of
 from src.models import AuctionSale
 from src.pdf_progress import (
@@ -65,7 +65,7 @@ LOGGER = logging.getLogger(__name__)
 NOTHING_DUE_DEFERRAL = "PDF pass deferred: the persisted manifest is complete and no document is due for revalidation"
 HOST_UNAVAILABLE_DEFERRAL = "PDF pass deferred: document host unavailable"
 #: Report sans essai d'une passe dont une pièce est sur l'hôte d'une source alors que l'état du retrait est inconnu
-#: (``pdf_enrichment.DocumentWithdrawalUnknown``) ; au-delà de la borne, l'échec espacé ``WITHDRAWAL_STATE_UNREADABLE``.
+#: (``DocumentWithdrawalUnknown``) ; au-delà de la borne, l'échec espacé ``WITHDRAWAL_STATE_UNREADABLE``.
 WITHDRAWAL_STATE_UNKNOWN_DEFERRAL = "PDF pass deferred: catalogue withdrawal state unknown"
 WITHDRAWAL_STATE_UNREADABLE = "PDF pass failed: catalogue withdrawal state unreadable"
 DOCUMENT_NETWORK_FAILURE = "Document download failed on its host; retry required"
@@ -215,9 +215,52 @@ def nothing_read_message(start: PassStart, sale: AuctionSale) -> str:
 class SpacedPdfFailure(RuntimeError):
     """Échec ordinaire d'une passe pdf (essai consommé) dont le nouvel essai attend ``retry_not_before``."""
 
+    #: La passe s'est arrêtée sans rien établir : la file n'enregistre pas de point d'étape.
+    nothing_to_record = False
+
     def __init__(self, message: str, *, retry_not_before: datetime) -> None:
         super().__init__(message)
         self.retry_not_before = retry_not_before
+
+
+#: Attente d'une passe dont une pièce est hébergée par une source alors que l'état du retrait est inconnu
+#: (``source_withdrawal.withdrawal_state_unknown``).
+WITHDRAWAL_UNKNOWN_DEFERRAL = timedelta(minutes=10)
+#: Attente avant un nouvel essai au-delà de la borne : les essais d'une tâche s'étalent sur quelques heures, puis
+#: l'alerte « essais épuisés » la compte.
+WITHDRAWAL_UNREADABLE_RETRY_DELAY = timedelta(hours=1)
+
+
+class DocumentWithdrawalUnknown(QueueJobDeferred):
+    """Pièce (ou saut de redirection) sur l'hôte d'une source, retrait inconnu depuis moins de
+    ``pdf_enrichment.WITHDRAWAL_UNKNOWN_DEFERRAL_LIMIT`` : la passe attend sans requête, sans rien écrire au manifeste et sans
+    consommer d'essai."""
+
+    def __init__(self) -> None:
+        retry_at = datetime.now(UTC) + WITHDRAWAL_UNKNOWN_DEFERRAL
+        # Motif d'une tâche qui attend son échéance (``waits_for_its_deadline``) : le vidage ne
+        # relance pas aussitôt une passe qui attendrait de nouveau.
+        super().__init__(
+            f"{WITHDRAWAL_STATE_UNKNOWN_DEFERRAL}: withdrawal switch unreadable, documents of a catalogue source wait; "
+            f"no request, next try at {retry_at.isoformat()} without spending an attempt",
+            retry_after=retry_at,
+        )
+
+
+class DocumentWithdrawalUnreadable(SpacedPdfFailure):
+    """Même cas, l'interrupteur illisible depuis au moins ``pdf_enrichment.WITHDRAWAL_UNKNOWN_DEFERRAL_LIMIT`` (ou sans date de
+    panne) : échec espacé, essai consommé, donc visible et compté ; toujours sans requête ni écriture."""
+
+    nothing_to_record = True
+
+    def __init__(self, since: datetime | None) -> None:
+        retry_at = datetime.now(UTC) + WITHDRAWAL_UNREADABLE_RETRY_DELAY
+        started = f"since {since.isoformat(timespec='minutes')}" if since is not None else "outage start unknown"
+        super().__init__(
+            f"{WITHDRAWAL_STATE_UNREADABLE} ({started}); documents of a catalogue source not requested, "
+            f"next try not before {retry_at.isoformat()}",
+            retry_not_before=retry_at,
+        )
 
 
 def network_failure_ending(stats: PdfEnrichmentStats) -> QueueJobDeferred | SpacedPdfFailure | None:
@@ -240,6 +283,7 @@ def network_failure_ending(stats: PdfEnrichmentStats) -> QueueJobDeferred | Spac
         or stats.errors != len(failures)
         or stats.documents_processed
         or stats.document_cache_hits
+        or stats.robots_refused_urls
         or stats.blocked_document_urls
         or stats.permanent_document_failures
     ):
@@ -287,6 +331,39 @@ def _described(item: NetworkFailure, now: datetime) -> str:
     return f"{item.nature} since {item.robots_failure.series_started_at().isoformat(timespec='minutes')}"
 
 
+def documents_no_longer_read(recorded_analysis: object, sale: AuctionSale) -> int:
+    """Pièces lues avant la passe et qui ne le sont plus dans le manifeste de la vente, toutes causes confondues.
+
+    ``recorded_analysis`` : le manifeste trouvé par la passe. S'il manque, la collecte l'a mis de côté parce que la
+    liste des pièces a changé (``superseded_document_analysis``) : la comparaison se fait avec celui-là.
+    """
+    before = recorded_analysis or sale.raw_payload.get("superseded_document_analysis")
+    return max(0, _documents_read(before) - _documents_read(sale.raw_payload.get("document_analysis")))
+
+
+def _documents_read(analysis: object) -> int:
+    try:
+        return int(analysis.get("documents_extracted") or 0) if isinstance(analysis, dict) else 0
+    except (OverflowError, TypeError, ValueError):
+        return 0
+
+
+_READING_LOSSES = {"sales": 0, "documents": 0}
+
+
+def note_reading_loss(recorded_analysis: object, sale: AuctionSale) -> None:
+    """Compte une baisse que la file vient d'enregistrer. Journal public : des nombres, jamais la vente."""
+    if lost := documents_no_longer_read(recorded_analysis, sale):
+        _READING_LOSSES["sales"] += 1
+        _READING_LOSSES["documents"] += lost
+        LOGGER.warning("PDF pass recorded fewer documents read than before for one sale: %s no longer read", lost)
+
+
+def reading_losses() -> dict[str, int]:
+    """Baisses enregistrées par ce processus (compte rendu du worker)."""
+    return dict(_READING_LOSSES)
+
+
 def pdf_failure_ending(error: BaseException, message: str) -> dict[str, object]:
     """Arguments de ``_finish_job`` pour une tâche pdf en échec : l'attente d'un échec espacé, sinon l'ordinaire."""
     ending: dict[str, object] = {"succeeded": False, "error_message": message}
@@ -308,6 +385,52 @@ def facts_wait_for_pdf(pdf_due_at: datetime) -> QueueJobDeferred:
     )
     deferral.next_attempt_at = max(deferral.next_attempt_at, pdf_due_at)
     return deferral
+
+
+def pdf_evidence_is_terminal_for_facts(sale: object) -> bool:
+    """Return whether the current PDF pass has no extractable fact evidence.
+    ``documents_are_current`` deliberately treats an all-terminal result as fresh so the worker does not redownload the same blocked/empty/skipped
+    URLs forever.  That freshness signal must not be mistaken for a usable
+    fact context: an explicit fact job still needs to be cancelled for
+    review when every listed document is excluded and no document was
+    extracted.
+    """
+    documents = getattr(sale, "documents", None)
+    raw_payload = getattr(sale, "raw_payload", None)
+    if not isinstance(documents, list) or not documents or not isinstance(raw_payload, dict):
+        return False
+    if not documents_are_current(sale):
+        return False
+    analysis = raw_payload.get("document_analysis")
+    if not isinstance(analysis, dict):
+        return False
+    try:
+        extracted = int(analysis.get("documents_extracted") or 0)
+        failed = int(analysis.get("failed_documents") or 0)
+    except (OverflowError, TypeError, ValueError):
+        return False
+    if extracted != 0 or failed != 0:
+        return False
+    document_urls = {
+        str(document.get("url") or "").strip()
+        for document in documents
+        if isinstance(document, dict) and str(document.get("url") or "").strip()
+    }
+    if not document_urls:
+        return False
+    excluded_urls: set[str] = set()
+    for key in ("skipped_document_urls", "blocked_document_urls", "terminal_document_urls"):
+        values = analysis.get(key)
+        if values is None:
+            continue
+        if not isinstance(values, (list, tuple, set)):
+            return False
+        excluded_urls.update(
+            str(url).strip()
+            for url in values
+            if str(url).strip()
+        )
+    return document_urls.issubset(excluded_urls)
 
 
 def final_write_was_discarded(written: object, sale: AuctionSale) -> bool:
