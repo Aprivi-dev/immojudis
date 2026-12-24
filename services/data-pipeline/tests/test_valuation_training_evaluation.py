@@ -48,7 +48,6 @@ def _raw_sales(rows: int = 900, *, per_day: int = 10) -> pd.DataFrame:
                 "total_price_eur": base * surface * math.exp(rng.normal(0, 0.15)),
                 "built_surface_m2": surface,
                 "land_surface_m2": None,
-                "price_per_m2": None,
                 "property_type": "Appartement",
                 "dvf_property_type_code": "121",
                 "rooms_count": int(max(1, surface // 25)),

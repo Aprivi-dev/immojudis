@@ -596,6 +596,11 @@ class _Conformal:
         return np.zeros(len(x)), intervals
 
 
+def _served_coverage(models, conformal, calibration, test, *, actual: np.ndarray) -> dict:
+    low, _, high = vt.served_model_quantiles(models, conformal, calibration, test)
+    return vt.interval_coverage(actual, low, high)
+
+
 def test_served_coverage_applies_the_exported_corrections_like_the_typescript_serving_code() -> None:
     # Calibration rows: the raw p10 sits 0.10 above the MAPIE lower bound, the raw p90 0.20 below the upper one.
     calibration = pd.DataFrame({"x": range(3)})
@@ -606,7 +611,7 @@ def test_served_coverage_applies_the_exported_corrections_like_the_typescript_se
     test = pd.DataFrame({"x": range(2)})
 
     # Test rows: lower 7.10, upper 8.80, p50 8.0 -> corrections 0.10 and 0.20 -> [exp(7.0), exp(9.0)].
-    served = vt.served_interval_coverage(
+    served = _served_coverage(
         (lower, upper, median), conformal, calibration, test, actual=np.array([np.exp(8.99), np.exp(9.01)])
     )
 
@@ -622,13 +627,13 @@ def test_served_coverage_floors_negative_corrections_at_zero_and_clamps_around_t
     median = _Quantile([8.0] * 3)
     test = pd.DataFrame({"x": range(2)})
 
-    served = vt.served_interval_coverage(
+    served = _served_coverage(
         (lower, upper, median), conformal, calibration, test, actual=np.array([np.exp(7.05), np.exp(8.95)])
     )
 
     assert served["inside_pct"] == 100.0
     # A p10 above the p50 is clamped to the p50, so the interval never inverts.
-    inverted = vt.served_interval_coverage(
+    inverted = _served_coverage(
         (_Quantile([8.5] * 3), _Quantile([7.5] * 3), median),
         _Conformal(low=[8.5] * 3, high=[7.5] * 3),
         calibration,
@@ -958,7 +963,6 @@ def _training_frame(rows: int = 1500, seed: int = 11) -> pd.DataFrame:
                 "total_price_eur": price * surface,
                 "built_surface_m2": surface,
                 "land_surface_m2": None,
-                "price_per_m2": price,
                 "property_type": "Appartement",
                 "dvf_property_type_code": "121",
                 "rooms_count": int(max(1, surface // 25)),

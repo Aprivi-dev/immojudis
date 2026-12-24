@@ -24,10 +24,12 @@ from src.config import write_step_summary
 from src.valuation_activation_gate import (
     CONFIDENCE_LEVEL,
     MIN_PROMOTION_COVERAGE_PCT,
+    ape_errors,
     build_error_gap,
     decide_activation,
 )
 from src.valuation_local_market import (
+    LOCAL_MARKET_FEATURES,
     LOCAL_MARKET_FORMAT_VERSION,
     LOCAL_MARKET_MIN_SAMPLE,
     add_past_local_market_features,
@@ -59,9 +61,7 @@ FEATURE_NAMES = (
     "sale_year",
     "sale_month_sin",
     "sale_month_cos",
-    "local_median_log",
-    "local_spread_log",
-    "local_sample_size_log",
+    *LOCAL_MARKET_FEATURES,
 )
 SUPPORTED_SEGMENTS = ("apartment", "house", "building", "commercial", "land")
 # What the training reads of a prepared sale. ``source_mutation_id`` only breaks the ties of a sale date.
@@ -79,7 +79,6 @@ TRAINING_COLUMNS = (
 DEFAULT_MODEL_OUTPUT_DIR = ROOT_DIR / "data" / "processed" / "valuation_models"
 LOCAL_SOURCE_COLUMNS = {
     "id_mutation": "source_mutation_id",
-    "id_parcelle": "source_parcel_id",
     "nature_mutation": "mutation_nature",
     "date_mutation": "sale_date",
     "valeur_fonciere": "total_price_eur",
@@ -271,20 +270,7 @@ def load_local_training_transactions(
         low_memory=False,
     ):
         chunk = raw_chunk.rename(columns=LOCAL_SOURCE_COLUMNS)
-        for column in (
-            "source_mutation_id",
-            "source_parcel_id",
-            "mutation_nature",
-            "sale_date",
-            "total_price_eur",
-            "built_surface_m2",
-            "land_surface_m2",
-            "property_type",
-            "dvf_property_type_code",
-            "rooms_count",
-            "latitude",
-            "longitude",
-        ):
+        for column in LOCAL_SOURCE_COLUMNS.values():
             if column not in chunk:
                 chunk[column] = None
         # The market-value model is trained only on arm's-length DVF sales.
@@ -292,7 +278,6 @@ def load_local_training_transactions(
         chunk = chunk.loc[
             chunk["mutation_nature"].astype("string").str.strip().str.casefold() == "vente"
         ].copy()
-        chunk["price_per_m2"] = None
         prepared = prepare_training_frame(chunk)
         for segment in segments:
             # Every row is kept until the file is read: whether a mutation has a single asset, hence which
@@ -342,7 +327,6 @@ def fetch_training_transactions(
             total_price_eur,
             built_surface_m2,
             land_surface_m2,
-            price_per_m2,
             property_type,
             dvf_property_type_code,
             rooms_count,
@@ -381,7 +365,6 @@ def fetch_training_transactions(
           total_price_eur,
           built_surface_m2,
           land_surface_m2,
-          price_per_m2,
           property_type,
           dvf_property_type_code,
           rooms_count,
@@ -411,7 +394,6 @@ def prepare_training_frame(frame: pd.DataFrame) -> pd.DataFrame:
         "total_price_eur",
         "built_surface_m2",
         "land_surface_m2",
-        "price_per_m2",
         "rooms_count",
         "latitude",
         "longitude",
@@ -483,21 +465,19 @@ def feature_frame(frame: pd.DataFrame) -> pd.DataFrame:
             "sale_year": sale_date.dt.year,
             "sale_month_sin": np.sin(month_angle),
             "sale_month_cos": np.cos(month_angle),
-            "local_median_log": numeric_feature(frame, "local_median_log"),
-            "local_spread_log": numeric_feature(frame, "local_spread_log"),
-            "local_sample_size_log": numeric_feature(frame, "local_sample_size_log"),
+            **{name: numeric_feature(frame, name) for name in LOCAL_MARKET_FEATURES},
         }
     )
     return features.loc[:, FEATURE_NAMES]
 
 
 def chronological_split(
-    frame: pd.DataFrame,
+    ordered: pd.DataFrame,
     *,
     train_share: float = 0.7,
     calibration_share: float = 0.15,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    ordered = order_sales(frame)
+    """Oldest, next and newest sales of ``ordered`` (see ``order_sales``)."""
     train_end = max(1, int(len(ordered) * train_share))
     calibration_end = max(train_end + 1, int(len(ordered) * (train_share + calibration_share)))
     calibration_end = min(calibration_end, len(ordered) - 1)
@@ -557,14 +537,13 @@ def interval_coverage(actual: np.ndarray, low: np.ndarray, high: np.ndarray) -> 
     }
 
 
-def served_interval_coverage(
+def served_model_quantiles(
     models: tuple[Any, Any, Any],
     conformal: Any,
     x_calibration: pd.DataFrame,
     x_test: pd.DataFrame,
-    actual: np.ndarray,
-) -> dict[str, float]:
-    """Out-of-sample coverage of the interval as the application serves it.
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """p10 / p50 / p90 of the model alone, out of sample, as the application serves them.
 
     ``predictLightGbmQuantiles`` (src/lib/lightgbm-inference.ts) does not call MAPIE: it takes the
     raw p10 and p90 quantile predictions, shifts them by the two scalar corrections exported in the
@@ -573,17 +552,6 @@ def served_interval_coverage(
     is served. Here the corrections are estimated on the calibration window and applied to the
     newest sales, which neither the fit nor the corrections have seen.
     """
-    low, _, high = served_model_quantiles(models, conformal, x_calibration, x_test)
-    return interval_coverage(actual, low, high)
-
-
-def served_model_quantiles(
-    models: tuple[Any, Any, Any],
-    conformal: Any,
-    x_calibration: pd.DataFrame,
-    x_test: pd.DataFrame,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """p10 / p50 / p90 of the model alone as ``predictLightGbmQuantiles`` serves them (see above)."""
     lower, upper, median = models
     _, _, _, lower_correction, upper_correction = _predict_intervals(conformal, models, x_calibration)
     p50 = np.exp(median.predict(x_test))
@@ -611,7 +579,7 @@ def _model_artifact(
 
 
 def _ape_summary(predicted: np.ndarray, actual: np.ndarray) -> dict[str, float]:
-    errors = np.abs(predicted - actual) / actual * 100
+    errors = ape_errors(predicted, actual)
     return {
         "median_ape_pct": rounded(np.median(errors)),
         "mape_pct": rounded(np.mean(errors)),
@@ -778,9 +746,6 @@ def static_cell_median_reference(
     train: pd.DataFrame, test: pd.DataFrame, *, resolutions: Sequence[int], h3_module: Any = None
 ) -> np.ndarray:
     """Naive reference: the median price per m2 of the training sales in the test row's cell."""
-    if h3_module is None:
-        import h3 as h3_module
-
     reference = train["target_price_per_m2"].to_numpy(dtype=float)
     prediction = np.full(len(test), float(np.median(reference)))
     assigned = np.zeros(len(test), dtype=bool)
@@ -815,14 +780,13 @@ def build_comparison_report(
     history: pd.DataFrame,
     active_model: ActiveModel | None,
     h3_resolutions: Sequence[int],
+    candidate_predicted: np.ndarray,
     h3_module: Any = None,
-    candidate_predicted: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Candidate vs active model vs naive references, on the same newest sales.
 
-    With ``candidate_predicted`` the report also carries, under ``error_gap``, the paired bootstrap
-    interval of the median-APE gap between the candidate and each reference (negative = candidate
-    better), which ``decide_activation`` requires.
+    ``error_gap`` is the paired bootstrap interval of the median-APE gap between the candidate and
+    each reference (negative = candidate better), which ``decide_activation`` requires.
     """
     local_predicted = np.exp(test_features["local_median_log"].to_numpy(dtype=float))
     cell_predicted = static_cell_median_reference(train, test, resolutions=h3_resolutions, h3_module=h3_module)
@@ -837,18 +801,14 @@ def build_comparison_report(
         test_start=test["sale_date"].min(),
         h3_module=h3_module,
     )
-    error_gap = (
-        build_error_gap(
-            candidate_predicted,
-            actual,
-            local_predicted=local_predicted,
-            cell_predicted=cell_predicted,
-            local_median_ape_pct=local_reference["median_ape_pct"],
-            cell_median_ape_pct=cell_median["median_ape_pct"],
-            active_predicted=active_predicted,
-        )
-        if candidate_predicted is not None
-        else None
+    error_gap = build_error_gap(
+        candidate_predicted,
+        actual,
+        local_predicted=local_predicted,
+        cell_predicted=cell_predicted,
+        local_median_ape_pct=local_reference["median_ape_pct"],
+        cell_median_ape_pct=cell_median["median_ape_pct"],
+        active_predicted=active_predicted,
     )
     return {
         "segment": segment,

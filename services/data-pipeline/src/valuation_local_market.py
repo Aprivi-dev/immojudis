@@ -85,7 +85,7 @@ def past_cell_levels(
     ordered: pd.DataFrame,
     *,
     resolutions: Sequence[int],
-    h3_module: Any,
+    h3_module: Any = None,
 ) -> tuple[list[CellLevel], np.ndarray, np.ndarray]:
     """Per-row statistics computed from the sales strictly before that row.
 
@@ -142,20 +142,12 @@ def add_past_local_market_features(
     h3_module: Any = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Attach past-only local market features and build the artifact's ``localMarket`` export."""
-    if h3_module is None:
-        import h3 as h3_module
-
     resolutions = local_market_resolutions(segment)
     levels, fallback_mean, fallback_spread = past_cell_levels(
         ordered, resolutions=resolutions, h3_module=h3_module
     )
-    mean, spread, sample_size_log = resolve_local_market(
-        levels, fallback_mean=fallback_mean, fallback_spread=fallback_spread
-    )
-    enriched = ordered.copy()
-    enriched["local_median_log"] = mean
-    enriched["local_spread_log"] = spread
-    enriched["local_sample_size_log"] = sample_size_log
+    resolved = resolve_local_market(levels, fallback_mean=fallback_mean, fallback_spread=fallback_spread)
+    enriched = ordered.assign(**dict(zip(LOCAL_MARKET_FEATURES, resolved, strict=True)))
     return enriched, export_local_market(ordered, resolutions=resolutions, h3_module=h3_module)
 
 
@@ -170,9 +162,6 @@ def export_local_market(
     Only cells with enough sales are exported, since no other cell is ever
     selected by ``resolve_local_market``.
     """
-    if h3_module is None:
-        import h3 as h3_module
-
     target_log = np.log(ordered["target_price_per_m2"].to_numpy(dtype=float))
     cells_by_resolution: dict[str, dict[str, list[float]]] = {}
     truncated = False
@@ -229,9 +218,6 @@ def exported_local_market_features(
     local_market: dict[str, Any], points: pd.DataFrame, *, h3_module: Any = None
 ) -> pd.DataFrame:
     """The three local-market variables of each point, read from an export like serving reads them."""
-    if h3_module is None:
-        import h3 as h3_module
-
     levels: list[CellLevel] = []
     for resolution in local_market["resolutions"]:
         exported = local_market["cells"].get(str(resolution)) or {}
@@ -256,7 +242,7 @@ def lookup_exported_local_market(
     latitude: float,
     longitude: float,
     *,
-    h3_module: Any,
+    h3_module: Any = None,
 ) -> dict[str, float]:
     """Reference implementation of the serving-side computation (the TypeScript port mirrors it)."""
     point = pd.DataFrame({"latitude": [latitude], "longitude": [longitude]})
@@ -264,7 +250,10 @@ def lookup_exported_local_market(
     return {name: float(features[name].iloc[0]) for name in LOCAL_MARKET_FEATURES}
 
 
-def market_cells(frame: pd.DataFrame, *, resolution: int, h3_module: Any) -> list[str | None]:
+def market_cells(frame: pd.DataFrame, *, resolution: int, h3_module: Any = None) -> list[str | None]:
+    if h3_module is None:
+        import h3 as h3_module
+
     cells: list[str | None] = []
     for latitude, longitude in zip(frame["latitude"], frame["longitude"], strict=True):
         try:
