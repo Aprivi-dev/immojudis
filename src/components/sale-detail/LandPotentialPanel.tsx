@@ -29,6 +29,7 @@ import {
 } from "@/lib/land-report-coherence";
 import { LandParcelDiagram } from "./LandParcelDiagram";
 import { ClosedForSale, useClosedForSale } from "./UnlockCallToAction";
+import { offersPathFromSale } from "@/lib/navigation";
 import styles from "./LandPotentialPanel.module.css";
 import { userMessage } from "@/lib/user-messages";
 
@@ -197,7 +198,7 @@ export function LandPotentialPanel({
                 ? `L’offre Analyse donne accès au dossier PLU et risques de chaque annonce. Elle est offerte pendant ${ANALYSIS_TRIAL_DAYS} jours à l’inscription, une fois par personne.`
                 : "L’offre Analyse donne accès au dossier PLU et risques de chaque annonce."}
           </p>
-          <a href="/offres">
+          <a href={offersPathFromSale(saleId)}>
             {launchOffer.active ? "Voir l’essai gratuit" : "Découvrir l’offre Analyse"}{" "}
             <ArrowUpRight size={15} aria-hidden="true" />
           </a>

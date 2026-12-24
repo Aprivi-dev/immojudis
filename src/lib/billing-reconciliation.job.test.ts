@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   sessionsList: vi.fn(),
   invoicesList: vi.fn(),
   disputesList: vi.fn(),
+  eventsList: vi.fn(),
   purchasesBySession: vi.fn(),
   deductedRefunded: vi.fn(),
   paidAfterDeletion: vi.fn(),
@@ -83,6 +84,7 @@ vi.mock("stripe", () => ({
     checkout = { sessions: { list: mocks.sessionsList } };
     invoices = { list: mocks.invoicesList };
     disputes = { list: mocks.disputesList };
+    events = { list: mocks.eventsList };
   },
 }));
 
@@ -137,6 +139,7 @@ describe("rapprochement Stripe quotidien", () => {
     mocks.sessionsList.mockResolvedValue({ data: [], has_more: false });
     mocks.invoicesList.mockResolvedValue({ data: [], has_more: false });
     mocks.disputesList.mockResolvedValue({ data: [], has_more: false });
+    mocks.eventsList.mockResolvedValue({ data: [], has_more: false });
     mocks.purchasesBySession.mockResolvedValue({ data: [], error: null });
     mocks.deductedRefunded.mockResolvedValue({ data: [], error: null });
     mocks.lifecycle.mockResolvedValue({ data: [], error: null });
@@ -196,6 +199,79 @@ describe("rapprochement Stripe quotidien", () => {
       "sync_billing_reconciliation_alert",
       expect.objectContaining({ p_active: false, p_members: [] }),
     );
+  });
+
+  describe("remboursement échoué", () => {
+    const failed = (id: string) => ({ id: `evt_${id}`, data: { object: { id } } });
+    const alert = () =>
+      mocks.rpc.mock.calls.find(([name]) => name === "sync_billing_reconciliation_alert")![1];
+
+    beforeEach(() => {
+      mocks.subscriptionsList.mockResolvedValue({ data: [], has_more: false });
+      mocks.rows.mockResolvedValue({ data: [], error: null });
+    });
+
+    it("ouvre l'alerte, une fois par remboursement, avec son seul identifiant", async () => {
+      mocks.eventsList.mockResolvedValue({
+        data: [failed("re_1"), failed("re_2")],
+        has_more: false,
+      });
+
+      await expect(runBillingReconciliationJob({ failedRefundId: "re_1" })).resolves.toMatchObject({
+        alert: "open",
+        kinds: { stripe_refund_failed: 2 },
+      });
+
+      expect(alert().p_members).toEqual(
+        ["re_1", "re_2"].map((id) => `stripe_refund_failed:${fingerprint(id)}`).sort(),
+      );
+      expect(alert().p_details.sample).toEqual(
+        ["re_1", "re_2"].map((refund) => ({
+          kind: "stripe_refund_failed",
+          subscription: null,
+          refund,
+          user: null,
+        })),
+      );
+      const [query] = mocks.eventsList.mock.calls[0]!;
+      expect(query).toMatchObject({ type: "refund.failed" });
+      expect(query.created.gte).toBeGreaterThan(secondsAgo(8 * 86_400 + 60));
+    });
+
+    it("lecture refusée par Stripe : l'alerte reste ouverte, avec ou sans remboursement du webhook", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      mocks.eventsList.mockRejectedValue(
+        Object.assign(new Error("client@exemple.test"), { type: "StripePermissionError" }),
+      );
+
+      await expect(runBillingReconciliationJob({ failedRefundId: "re_1" })).resolves.toMatchObject({
+        alert: "open",
+        kinds: { stripe_refund_failed: 1, stripe_failed_refunds_unread: 1 },
+      });
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+        alert: "open",
+        kinds: { stripe_failed_refunds_unread: 1 },
+      });
+      expect(JSON.stringify([warn.mock.calls, mocks.rpc.mock.calls])).not.toContain(
+        "client@exemple.test",
+      );
+    });
+
+    it("passe en tête de l'échantillon, limité à dix écarts", async () => {
+      mocks.subscriptionsList.mockResolvedValue({
+        data: Array.from({ length: 12 }, (_, index) =>
+          stripeSubscription({ id: `sub_${index}`, customer: `cus_${index}` }),
+        ),
+        has_more: false,
+      });
+      mocks.eventsList.mockResolvedValue({ data: [failed("re_1")], has_more: false });
+
+      await runBillingReconciliationJob();
+
+      const { sample } = alert().p_details;
+      expect(sample).toHaveLength(10);
+      expect(sample[0]).toMatchObject({ kind: "stripe_refund_failed", refund: "re_1" });
+    });
   });
 
   it("ouvre l'alerte dès qu'un écart apparaît, sans rien corriger", async () => {

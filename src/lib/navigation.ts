@@ -4,6 +4,15 @@ import { OBSERVATORY_PATH } from "@/lib/observatory";
 export const RESOURCES_PATH = "/ressources";
 export const OFFERS_PATH = "/offres";
 
+/** Paramètre de `/offres` qui porte la fiche d'où l'on vient, à retrouver après le paiement. */
+export const OFFERS_SALE_PARAM = "retour";
+
+/** La page des offres, ouverte depuis la fiche d'une vente ; `anchor` : `#tarifs` pour les prix. */
+export function offersPathFromSale(saleId: string, anchor: "" | "#tarifs" = ""): string {
+  const search = new URLSearchParams({ [OFFERS_SALE_PARAM]: saleDetailPath(saleId) });
+  return `${OFFERS_PATH}?${search}${anchor}`;
+}
+
 /**
  * Adresse de « Préparer une enchère », seule valeur : `PREPARATION_PATH` (`auction-preparation.ts`)
  * la reprend. Elle est ici et non là-bas : importer ce module-là chargerait les articles dans le

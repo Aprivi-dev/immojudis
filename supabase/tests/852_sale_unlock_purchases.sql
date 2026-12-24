@@ -5,7 +5,7 @@
 -- future.
 begin;
 
-select plan(73);
+select plan(80);
 
 -- Fixtures -------------------------------------------------------------------------------------------------
 -- 01 gratuit, déblocage gratuit utilisé (vente 0) ; 02 autre compte gratuit ; 03 abonné Analyse ;
@@ -98,6 +98,7 @@ select ok(
       'public.expire_sale_unlock_purchase(text)',
       'public.record_sale_unlock_payment_state(text,text,text,bigint)',
       'public.reserve_unit_purchase_deduction(uuid,text,timestamptz)',
+      'public.preview_unit_purchase_deduction(uuid,timestamptz)',
       'public.settle_unit_purchase_deduction(text,text)',
       'public.release_unit_purchase_deduction(text)',
       'app_private.sale_unlock_credits_available(uuid)'
@@ -422,15 +423,29 @@ insert into public.sale_unlock_purchases (
   ('c8520000-0000-4000-8000-000000000006', 'pi_852_61', 1900, 'eur', 'paid', 'credit', now() - interval '1 day'),
   ('c8520000-0000-4000-8000-000000000006', 'pi_852_62', 1900, 'eur', 'paid', 'credit', now() - interval '31 days'),
   ('c8520000-0000-4000-8000-000000000006', 'pi_852_63', 1900, 'eur', 'refunded', 'credit', now() - interval '2 days');
--- 05 : quatre achats dans les 30 jours (7 600 centimes).
+-- 05 : cinq achats dans les 30 jours. Les quatre plus anciens (7 600 centimes) couvrent le premier mois.
 insert into public.sale_unlock_purchases (
   user_id, payment_intent_id, amount_cents, currency, state, outcome, paid_at
 )
 select
   'c8520000-0000-4000-8000-000000000005', 'pi_852_5' || days, 1900, 'eur', 'paid', 'credit',
   now() - days * interval '1 day'
-from unnest(array[2, 10, 20, 25]) days;
+from unnest(array[2, 5, 10, 20, 25]) days;
 
+select is(
+  public.preview_unit_purchase_deduction('c8520000-0000-4000-8000-000000000006', now()),
+  1900,
+  'the preview follows the rule of the reservation: 30 days, refunds excluded'
+);
+select is(
+  public.preview_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', now()),
+  5900,
+  'the preview stops at the price of the first month, like the reservation'
+);
+select ok(
+  not exists (select 1 from public.sale_unlock_purchases where deduction_reserved_token is not null),
+  'the preview reserves nothing'
+);
 select is(
   public.reserve_unit_purchase_deduction('c8520000-0000-4000-8000-000000000006', 'token-852-66666666', now()),
   1900,
@@ -438,52 +453,63 @@ select is(
 );
 select is(
   public.reserve_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', 'token-852-aaaaaaaa', now()),
-  5700,
-  'oldest first, only the purchases whose running total fits under 5 900 cents are reserved'
+  5900,
+  'oldest first, the purchases that cover the first month are reserved, the last one used in part'
+);
+select is(
+  public.preview_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', now()),
+  5900,
+  'the preview counts what an abandoned checkout still holds: a new checkout takes it back first'
 );
 select is(
   public.reserve_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', 'token-852-bbbbbbbb', now()),
   1900,
-  'purchases reserved by a live token are not reserved twice; the one left out by the cap stays available'
+  'purchases reserved by a live token are not reserved twice; the one the first month did not need stays available'
 );
 select is(
   public.release_unit_purchase_deduction('token-852-aaaaaaaa'),
-  3,
+  4,
   'release gives the reservation back'
 );
 select is(
   public.reserve_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', 'token-852-bbbbbbbb', now()),
-  5700,
+  5900,
   'the same token recomputes its reservation over the released purchases'
 );
 select is(
   public.reserve_unit_purchase_deduction(
     'c8520000-0000-4000-8000-000000000005', 'token-852-cccccccc', now() + interval '32 minutes'
   ),
-  5700,
+  5900,
   'a reservation older than 31 minutes is no longer live'
 );
 select is(
   public.settle_unit_purchase_deduction('token-852-cccccccc', 'cs_analyse_852'),
-  5700,
-  'settle deducts the reserved purchases and returns their sum'
+  5900,
+  'settle deducts the reserved purchases and returns the price of the first month at most'
 );
 select is(
   public.reserve_unit_purchase_deduction(
     'c8520000-0000-4000-8000-000000000005', 'token-852-dddddddd', now() + interval '40 minutes'
   ),
   1900,
-  'after settle, only the purchase left out by the cap remains to deduct'
+  'after settle, only the purchase the first month did not need remains to deduct'
 );
 select is(
   public.settle_unit_purchase_deduction('token-852-cccccccc', 'cs_analyse_852'),
-  5700,
+  5900,
   'settle replayed answers the same'
 );
 select is(
   app_private.sale_unlock_credits_available('c8520000-0000-4000-8000-000000000005'),
   1,
-  'deducted purchases are no longer credits; the one left out by the cap still is'
+  'deducted purchases are no longer credits, the one used in part included; the fifth still is'
+);
+
+select is(
+  public.preview_unit_purchase_deduction('c8520000-0000-4000-8000-000000000005', now() + interval '40 minutes'),
+  1900,
+  'after settle, the preview only counts what is left to deduct'
 );
 
 -- Remboursement entre la réservation et le règlement : l'achat n'est pas déduit, la somme le montre.
@@ -497,6 +523,29 @@ select ok(
   (select deducted_checkout_session_id is null from public.sale_unlock_purchases
     where payment_intent_id = 'pi_852_61'),
   'a purchase refunded after its reservation is not marked deducted'
+);
+
+-- Réabonnement : seuls les achats jamais déduits comptent. Un des quatre est remboursé avant le règlement :
+-- les trois autres ne couvrent plus le mois.
+insert into public.sale_unlock_purchases (
+  user_id, payment_intent_id, amount_cents, currency, state, outcome, paid_at
+)
+select
+  'c8520000-0000-4000-8000-000000000005', 'pi_852_again' || n, 1900, 'eur', 'paid', 'credit',
+  now() - interval '1 day'
+from generate_series(1, 3) n;
+select is(
+  public.reserve_unit_purchase_deduction(
+    'c8520000-0000-4000-8000-000000000005', 'token-852-eeeeeeee', now() + interval '80 minutes'
+  ),
+  5900,
+  'a later subscription deducts the purchases never deducted'
+);
+select public.record_sale_unlock_payment_state('pi_852_again1', 'refunded', 'evt_852_again1', 10);
+select is(
+  public.settle_unit_purchase_deduction('token-852-eeeeeeee', 'cs_analyse_852_again'),
+  5700,
+  'a purchase refunded before the settlement shows as a gap with the discount, even above the first month'
 );
 
 -- Compte devenu abonné pendant que sa session était ouverte : crédit, pas de déblocage -----------------

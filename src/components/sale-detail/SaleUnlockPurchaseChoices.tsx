@@ -9,6 +9,7 @@ import { rememberCreditsBeforePurchase } from "@/components/sale-detail/use-sale
 import { startSaleUnlockCheckout } from "@/lib/client-sale-unlock-checkout";
 import { saleUnlockCheckoutRefusalCode } from "@/lib/sale-unlock-checkout-contract";
 import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
+import { offersPathFromSale } from "@/lib/navigation";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
 import {
   SALE_PURCHASE_CONSENT_MISSING_TEXT,
@@ -146,7 +147,7 @@ export function SaleUnlockPurchaseChoices({
           </Button>
           {analysisOpen ? (
             <Link
-              href="/offres#tarifs"
+              href={offersPathFromSale(saleId, "#tarifs")}
               onClick={() => trackProductEvent("buy_clicked", { product: "subscription" })}
               className="inline-flex min-h-11 items-center text-sm font-semibold text-gold-text underline underline-offset-4"
             >

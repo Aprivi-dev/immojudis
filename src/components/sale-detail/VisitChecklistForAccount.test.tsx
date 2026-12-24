@@ -554,7 +554,7 @@ describe("VisitChecklistForAccount : sans boutons", () => {
         within(region())
           .getByRole("link", { name: "Découvrir l’offre Analyse" })
           .getAttribute("href"),
-      ).toBe("/offres");
+      ).toMatch(/^\/offres\?retour=%2Fsales%2F/);
       expect(answerGroups()).toHaveLength(0);
     },
   );

@@ -50,7 +50,7 @@ function deliver(type: string, invoice: Record<string, unknown>) {
     livemode: false,
     data: { object: { id: "in_1", customer: "cus_1", ...invoice } },
   });
-  return handleStripeWebhook({ payload: "{}", signature: "sig" });
+  return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
 }
 
 describe("3-D Secure au renouvellement (invoice.payment_action_required)", () => {

@@ -176,7 +176,10 @@ describe("client billing API", () => {
       withdrawalInformationAcknowledged: true as const,
     };
 
-    await expect(startAnalyseCheckout({ consent })).resolves.toEqual({
+    const returnTo = "/sales/11111111-1111-4111-8111-111111111111";
+    await expect(
+      startAnalyseCheckout({ consent, announcedDeductionCents: 1900, returnTo }),
+    ).resolves.toEqual({
       url: "https://checkout.example.test",
     });
     await expect(openBillingPortal()).resolves.toEqual({
@@ -189,7 +192,12 @@ describe("client billing API", () => {
         "Content-Type": "application/json",
         Authorization: "Bearer test-access-token",
       },
-      body: JSON.stringify({ plan: "analyse", consent }),
+      body: JSON.stringify({
+        consent,
+        announcedDeductionCents: 1900,
+        returnTo,
+        plan: "analyse",
+      }),
     });
     expect(mocks.fetch).toHaveBeenNthCalledWith(2, "/api/billing/portal", {
       method: "POST",

@@ -35,6 +35,7 @@ vi.mock("@/lib/commercial-acceptance", () => ({
 }));
 
 import type Stripe from "stripe";
+import { subscriptionRenewal } from "@/lib/subscription-renewal";
 import { handleStripeWebhook } from "@/lib/billing";
 import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-revocation";
 import { SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY } from "@/lib/plans";
@@ -88,7 +89,7 @@ function deliver(type: string, object: unknown, created = 1_800_000_500) {
     livemode: false,
     data: { object },
   });
-  return handleStripeWebhook({ payload: "{}", signature: "sig" });
+  return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
 }
 
 describe("synchronisation d'un abonnement Stripe d'un ancien identifiant", () => {
@@ -169,6 +170,45 @@ describe("synchronisation d'un abonnement Stripe d'un ancien identifiant", () =>
     expect(completionStatus()).toMatchObject({ p_processing_status: "processed" });
     expect(console.info).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [{}, { kind: "renews", amountCents: 5_900 }],
+    [{ cancel_at_period_end: true }, { kind: "ends" }],
+    [{ cancel_at: PERIOD_END }, { kind: "ends" }],
+    [{ status: "past_due" }, null],
+  ] as const)(
+    "enregistre ce que Mon compte lit pour annoncer la suite de l'abonnement : %o",
+    async (overrides, renewal) => {
+      stubRpc({ applied: true, reason: "applied" });
+      const current = subscription({
+        status: "active",
+        cancel_at_period_end: false,
+        cancel_at: null,
+        items: {
+          data: [
+            {
+              current_period_end: PERIOD_END,
+              price: { id: "price_a", unit_amount: 5_900, currency: "eur" },
+            },
+          ],
+        } as unknown as Stripe.Subscription["items"],
+        ...overrides,
+      });
+      mocks.subscriptionsRetrieve.mockResolvedValue(current);
+
+      await deliver("customer.subscription.updated", current);
+
+      const applied = rpcCalls("apply_stripe_subscription_state")[0][1];
+      expect(
+        subscriptionRenewal({
+          status: applied.p_status,
+          current_period_end: applied.p_current_period_end,
+          stripe_subscription_id: applied.p_stripe_subscription_id,
+          metadata: applied.p_metadata,
+        }),
+      ).toEqual(renewal);
+    },
+  );
 
   it("garde un checkout.session.completed d'abonnement valide après un refus de remplacement", async () => {
     stubRpc({ applied: false, reason: "superseded_subscription" });
@@ -753,7 +793,7 @@ describe("mode réel ou test, et interrupteur de vente (C2, C3 du 14/11)", () =>
       livemode,
       data: { object },
     });
-    return handleStripeWebhook({ payload: "{}", signature: "sig" });
+    return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
   }
 
   it("refuse en 400 un événement réel reçu avec une clé de test, sans le journaliser ni le traiter", async () => {

@@ -22,11 +22,11 @@ describe("prix de la suite sur la fiche publique", () => {
     mocks.unit = true;
     mocks.analysis = false;
     expect(publicNextSalePricesText({})).toBe(
-      "Le compte gratuit débloque une vente. Ensuite, chaque autre vente s’ouvre à l’unité pour 19 €, ou toutes avec l’offre Analyse.",
+      "Le compte gratuit débloque une vente. Ensuite, chaque autre vente s’ouvre à l’unité pour 19 € TTC, ou toutes avec l’offre Analyse.",
     );
     mocks.analysis = true;
     expect(publicNextSalePricesText({})).toBe(
-      "Le compte gratuit débloque une vente. Ensuite, chaque autre vente s’ouvre à l’unité pour 19 €, ou toutes avec l’offre Analyse (59 € TTC / mois, sans engagement).",
+      "Le compte gratuit débloque une vente. Ensuite, chaque autre vente s’ouvre à l’unité pour 19 € TTC, ou toutes avec l’offre Analyse (59 € TTC / mois, sans engagement).",
     );
   });
 });

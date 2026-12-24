@@ -21,8 +21,8 @@ vi.mock("@/lib/analysis-checkout-readiness", () => ({
 vi.mock("@/lib/billing", () => ({
   resolveAnalysisCheckoutAvailability: mocks.availability,
 }));
-vi.mock("@/lib/billing-unit-deduction", () => ({
-  previewFirstMonthDeductionCents: mocks.deduction,
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { rpc: mocks.deduction },
 }));
 vi.mock("@/lib/sale-unlock-checkout-readiness", () => ({
   saleUnlockCheckoutReadiness: mocks.saleUnlockReadiness,
@@ -87,12 +87,12 @@ describe("GET /api/billing/offer", () => {
     );
   });
 
-  it("annonce l'achat à l'unité (fermé par défaut, 19 €) et aucune déduction à un visiteur", async () => {
+  it("annonce l'achat à l'unité (fermé par défaut, 19 €) et une déduction inconnue à un visiteur", async () => {
     const response = await request();
 
     expect(await response.json()).toMatchObject({
-      saleUnlock: { open: false, label: "19 €", amountCents: 1_900 },
-      firstMonthDeductionCents: 0,
+      saleUnlock: { open: false, label: "19 € TTC", amountCents: 1_900 },
+      firstMonthDeductionCents: null,
     });
     expect(mocks.deduction).not.toHaveBeenCalled();
   });
@@ -109,13 +109,16 @@ describe("GET /api/billing/offer", () => {
   it("donne au compte connecté la déduction de son premier mois, en réponse privée", async () => {
     mocks.readiness.mockReturnValue({ open: true, missing: [] });
     mocks.requireAuth.mockResolvedValue({ userId: "user-1" });
-    mocks.deduction.mockResolvedValue(3_800);
+    mocks.deduction.mockResolvedValue({ data: 3_800, error: null });
 
     const response = await request({ authorization: "Bearer jeton" });
 
     expect(response.status).toBe(200);
     expect((await response.json()).firstMonthDeductionCents).toBe(3_800);
-    expect(mocks.deduction).toHaveBeenCalledWith({ userId: "user-1" });
+    expect(mocks.deduction).toHaveBeenCalledWith("preview_unit_purchase_deduction", {
+      p_user_id: "user-1",
+      p_now: expect.any(String),
+    });
     expect(response.headers.get("cache-control")).toBe("private, no-store");
   });
 
@@ -126,19 +129,23 @@ describe("GET /api/billing/offer", () => {
     const response = await request({ authorization: "Bearer jeton-invalide" });
 
     expect(response.status).toBe(200);
-    expect((await response.json()).firstMonthDeductionCents).toBe(0);
+    expect((await response.json()).firstMonthDeductionCents).toBeNull();
     expect(mocks.deduction).not.toHaveBeenCalled();
     expect(response.headers.get("cache-control")).toContain("s-maxage=300");
   });
 
-  it("affiche 0 plutôt que de rendre l'offre indisponible quand l'aperçu échoue", async () => {
+  it("dit la déduction inconnue, jamais 0, sans rendre l'offre indisponible quand l'aperçu échoue", async () => {
     mocks.readiness.mockReturnValue({ open: true, missing: [] });
     mocks.requireAuth.mockResolvedValue({ userId: "user-1" });
-    mocks.deduction.mockRejectedValue(new Error("relation does not exist"));
+    // La migration de l'aperçu n'est pas encore appliquée.
+    mocks.deduction.mockResolvedValue({
+      data: null,
+      error: { message: "function does not exist" },
+    });
 
     const response = await request({ authorization: "Bearer jeton" });
 
     expect(response.status).toBe(200);
-    expect((await response.json()).firstMonthDeductionCents).toBe(0);
+    expect((await response.json()).firstMonthDeductionCents).toBeNull();
   });
 });

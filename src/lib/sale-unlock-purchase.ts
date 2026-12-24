@@ -1,10 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import {
-  ANALYSIS_RECURRING_PRICE_CENTS,
-  UNIT_PURCHASE_DEDUCTION_WINDOW_DAYS,
-} from "@/lib/analysis-offer";
+import { ANALYSIS_RECURRING_PRICE_CENTS } from "@/lib/analysis-offer";
 import { parseStored } from "@/lib/api-error-detail";
 import {
   SALE_UNLOCK_PURCHASE_REFUSAL_CODES,
@@ -238,33 +235,19 @@ export async function releaseUnitPurchaseDeduction(token: string): Promise<void>
   if (error) throw rpcFailure(error, "Unit purchase deduction release failed.");
 }
 
-const purchaseAmountsSchema = z.array(z.object({ amount_cents: z.number().int().nonnegative() }));
-
 /**
- * Aperçu, en lecture seule, de ce que `reserve_unit_purchase_deduction` déduirait maintenant du
- * premier mois : les achats `paid`, non déduits, payés depuis moins de 30 jours, plafonnés au prix du
- * mois. Lit la table `sale_unlock_purchases` par le client de service, faute de fonction de lecture
- * dans la base (même règle que la fonction, à garder alignée) ; la déduction réelle reste celle de la
- * base, au checkout. Le compte qui a déjà eu un abonnement
- * n'a pas de « premier mois » : l'appelant le vérifie.
+ * Aperçu, en lecture seule, de ce que `reserveUnitPurchaseDeduction` déduirait maintenant : la base
+ * applique la même règle aux deux.
  */
 export async function previewUnitPurchaseDeductionCents(
   userId: string,
   now: Date = new Date(),
 ): Promise<number> {
-  const since = new Date(now.getTime() - UNIT_PURCHASE_DEDUCTION_WINDOW_DAYS * 86_400_000);
-  const { data, error } = await supabaseAdmin
-    .from("sale_unlock_purchases")
-    .select("amount_cents")
-    .eq("user_id", userId)
-    .eq("state", "paid")
-    .is("deducted_checkout_session_id", null)
-    .gt("paid_at", since.toISOString())
-    .lte("paid_at", now.toISOString());
-  if (error) throw rpcFailure(error, "Sale unlock purchases read failed.");
-  const total = parseStored(purchaseAmountsSchema, data ?? [], "achats à l'unité").reduce(
-    (sum, row) => sum + row.amount_cents,
-    0,
-  );
-  return Math.min(total, ANALYSIS_RECURRING_PRICE_CENTS);
+  const { data, error } = await supabaseAdmin.rpc("preview_unit_purchase_deduction", {
+    p_user_id: userId,
+    p_now: now.toISOString(),
+  });
+  if (error) throw rpcFailure(error, "Unit purchase deduction preview failed.");
+  const amount = parseStored(deductionCentsSchema, data, "aperçu de la déduction");
+  return Math.min(amount, ANALYSIS_RECURRING_PRICE_CENTS);
 }

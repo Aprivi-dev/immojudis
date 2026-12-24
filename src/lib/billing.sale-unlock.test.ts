@@ -171,7 +171,7 @@ function deliver(
     livemode,
     data: { object },
   });
-  return handleStripeWebhook({ payload: "{}", signature: "sig" });
+  return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
 }
 
 function paidSession(overrides: Partial<Stripe.Checkout.Session> = {}): Stripe.Checkout.Session {

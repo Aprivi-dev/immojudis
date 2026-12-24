@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/primitives";
 import { useAnalysisCheckoutOpen } from "@/hooks/use-analysis-checkout-open";
 import type { FavoriteDossier } from "@/lib/favorite-dossier-shared";
+import { offersPathFromSale } from "@/lib/navigation";
 import { trackProductEvent } from "@/lib/product-events";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import type { SaleUnlockStatus } from "@/lib/sale-unlocks";
@@ -164,13 +165,13 @@ function PrivacyLink() {
 }
 
 /** L'invitation d'un compte sans le droit ni réponse : seulement quand l'offre Analyse s'achète. */
-function AnswersInvite() {
+function AnswersInvite({ saleId }: { saleId: string }) {
   const checkoutOpen = useAnalysisCheckoutOpen();
   if (checkoutOpen !== true) return null;
   return (
     <p className={`${styles.muted} print:hidden`}>
       {VISIT_CHECKS_INVITE}{" "}
-      <Link href="/offres" className="underline underline-offset-4">
+      <Link href={offersPathFromSale(saleId)} className="underline underline-offset-4">
         Découvrir l’offre Analyse
       </Link>
     </p>
@@ -221,12 +222,20 @@ function EraseAnswers({ erase }: { erase: Erase }) {
 }
 
 /** Au-dessus des rubriques, hors impression : ce que le compte peut faire de ses réponses. */
-function AnswersNotice({ answers, erase }: { answers: AccountAnswers; erase: Erase }) {
+function AnswersNotice({
+  saleId,
+  answers,
+  erase,
+}: {
+  saleId: string;
+  answers: AccountAnswers;
+  erase: Erase;
+}) {
   switch (answers.mode) {
     case "follow":
       return <p className={`${styles.muted} print:hidden`}>{VISIT_CHECKS_FOLLOW}</p>;
     case "invite":
-      return <AnswersInvite />;
+      return <AnswersInvite saleId={saleId} />;
     case "edit":
       return (
         <p className={`${styles.muted} print:hidden`}>
@@ -309,7 +318,7 @@ export function VisitChecklistForAccount({
         titleRef: title,
         notice: (
           <>
-            {answers ? <AnswersNotice answers={answers} erase={erase} /> : null}
+            {answers ? <AnswersNotice saleId={saleId} answers={answers} erase={erase} /> : null}
             {/* Montée vide avec la liste du compte : elle dit ensuite chaque enregistrement réussi. */}
             <p role="status" className="sr-only">
               {saved ? visitChecksSavedMessage(saved) : ""}

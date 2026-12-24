@@ -1,12 +1,10 @@
 import "server-only";
 import type Stripe from "stripe";
-import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { ANALYSIS_RECURRING_CURRENCY } from "@/lib/analysis-offer";
 import type { BillingDiscrepancy } from "@/lib/billing-discrepancy";
-import { getUserSubscription, isStripeResourceMissing } from "@/lib/billing-stripe";
+import { isStripeResourceMissing } from "@/lib/billing-stripe";
 import { serverEnv } from "@/lib/env";
 import {
-  previewUnitPurchaseDeductionCents,
   releaseUnitPurchaseDeduction,
   reserveUnitPurchaseDeduction,
   settleUnitPurchaseDeduction,
@@ -77,6 +75,11 @@ export async function releaseUnitPurchaseDeductionOf(
   }
 }
 
+/** La déduction reste réservée : le checkout suivant déduirait moins que le montant annoncé. */
+export function logDeductionReleaseFailure(error: unknown): void {
+  console.error("[billing] unit purchase deduction release failed", error);
+}
+
 /** Champs de la session d'abonnement qui portent la déduction : seule remise de la session. */
 export function unitPurchaseDeductionSessionFields(deduction: UnitPurchaseDeduction | null): {
   discounts?: Stripe.Checkout.SessionCreateParams.Discount[];
@@ -101,7 +104,7 @@ export async function abandonUnitPurchaseDeduction(
   reservationToken: string,
   deduction: UnitPurchaseDeduction | null,
 ): Promise<void> {
-  await releaseUnitPurchaseDeduction(reservationToken).catch(() => undefined);
+  await releaseUnitPurchaseDeduction(reservationToken).catch(logDeductionReleaseFailure);
   if (deduction) await stripe.coupons.del(deduction.couponId).catch(() => undefined);
 }
 
@@ -127,15 +130,4 @@ export async function settleUnitPurchaseDeductionOf(
     detail: `Bon de ${Number.isFinite(couponCents) ? couponCents : "(inconnu)"} centimes appliqué au premier mois, ${settledCents} centimes d'achats encore payés réglés en base.`,
   };
   console.error("[billing] unit purchase deduction settlement mismatch", discrepancy);
-}
-
-/**
- * Ce qui serait déduit du premier mois d'abonnement pour ce compte s'il souscrivait maintenant
- * (lecture seule, pour `/api/billing/offer`). Un compte qui a déjà eu un abonnement Stripe n'a pas de
- * premier mois : 0. Le checkout refait le calcul en base et lit l'historique chez Stripe.
- */
-export async function previewFirstMonthDeductionCents(auth: SupabaseAuthContext): Promise<number> {
-  const subscription = await getUserSubscription(auth);
-  if (subscription?.stripe_subscription_id) return 0;
-  return previewUnitPurchaseDeductionCents(auth.userId);
 }

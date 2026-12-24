@@ -107,10 +107,10 @@ describe("/offres : rendu serveur", () => {
     const open = render({
       trialOpen: false,
       subscriptionOpen: true,
-      salePurchase: { label: "19 €", amountCents: 1900 },
+      salePurchase: { label: "19 € TTC", amountCents: 1900 },
     });
     expect(open.markup).toContain('data-testid="offers-sale-purchase-note"');
-    expect(open.text).toContain("Vente supplémentaire à l’unité : 19 €");
+    expect(open.text).toContain("Vente supplémentaire à l’unité : 19 € TTC");
     const closed = render({ trialOpen: false, subscriptionOpen: true, salePurchase: null });
     expect(closed.markup).not.toContain("offers-sale-purchase");
   });

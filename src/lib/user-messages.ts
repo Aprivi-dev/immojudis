@@ -24,6 +24,7 @@ const API_ENVELOPE_CODES: Record<ApiErrorCode, true> = {
   CONFLICT: true,
   INVALID_REQUEST: true,
   COURT_UNRESOLVED: true,
+  FIRST_MONTH_AMOUNT_CHANGED: true,
   RATE_LIMITED: true,
   CONFIGURATION_ERROR: true,
   INTERNAL_ERROR: true,

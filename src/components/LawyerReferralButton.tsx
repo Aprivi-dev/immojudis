@@ -7,7 +7,7 @@ import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { useRouter } from "next/navigation";
 import { formatNumericDate } from "@/lib/format/dates";
-import { loginPathWithRedirect } from "@/lib/navigation";
+import { loginPathWithRedirect, offersPathFromSale } from "@/lib/navigation";
 import {
   fetchLawyerReferralPreview,
   fetchLawyerReferrals,
@@ -79,7 +79,7 @@ export function LawyerReferralButton({
 
     if (referralLocked) {
       toast.message("Mise en relation avocat réservée à l’offre Analyse.");
-      router.push("/offres");
+      router.push(offersPathFromSale(saleId));
       return;
     }
 

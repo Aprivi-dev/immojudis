@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { AuthGate } from "@/components/AuthGate";
 import { InvestorOnboarding } from "@/components/InvestorOnboarding";
 import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
-import { ONBOARDING_RETURN_PARAM, saleDetailReturnPath } from "@/lib/onboarding";
+import { ONBOARDING_RETURN_PARAM } from "@/lib/onboarding";
+import { saleDetailReturnPath } from "@/lib/sale-return-path";
 import { onboardingAreaForSale } from "@/lib/onboarding.server";
 import { unlockHighlightsInlineText } from "@/lib/sale-unlocks";
 

@@ -490,6 +490,24 @@ describe("executeContractWithdrawal : M4 et F3", () => {
     expect(mocks.updatePrivacyRequest).toHaveBeenCalledTimes(1);
   });
 
+  it("premier mois à 0 € : résilie sans remboursement, et la note le dit à l'opérateur", async () => {
+    tables({
+      data_subject_requests: requestRow(),
+      user_subscriptions: { stripe_customer_id: "cus_1", stripe_subscription_id: "sub_1" },
+    });
+    mocks.subscriptionsRetrieve.mockResolvedValue({ ...subscription(null), status: "active" });
+    // Les achats à l'unité déduits du premier mois ne sont pas ceux de la facture d'abonnement.
+    mocks.chargesList.mockResolvedValue({ data: [charge("ch_unit", "pi_unit")], has_more: false });
+
+    const result = await run("full", "2026-11-12T00:00:00.000Z");
+
+    expect(result).toMatchObject({ subscriptionCancelled: true, refundedCents: 0 });
+    expect(mocks.refundsCreate).not.toHaveBeenCalled();
+    expect(mocks.updatePrivacyRequest.mock.calls[0]![0].input.operatorNotes).toContain(
+      "premier mois entièrement déduit",
+    );
+  });
+
   it("F3 : ajoute la note au journal opérateur et ne rétrograde pas l'identité vérifiée", async () => {
     tables({
       data_subject_requests: requestRow(),

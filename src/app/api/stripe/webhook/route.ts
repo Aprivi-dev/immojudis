@@ -1,7 +1,11 @@
 import { handleStripeWebhook, StripeEventModeMismatchError } from "@/lib/billing";
 import { PublicApiError } from "@/lib/api-errors";
 import { apiError, apiJson, createApiRequestContext } from "@/lib/api-observability";
+import { runBillingReconciliationJob } from "@/lib/billing-reconciliation";
 import { recordStripeWebhookRejection } from "@/lib/billing-webhook-rejections";
+
+// Un remboursement échoué relance tout le rapprochement : même durée que sa tâche planifiée.
+export const maxDuration = 300;
 
 // Refus en 400, chacun compté ici sans changer la réponse (alerte `stripe.webhook.rejected`) :
 // signature absente, signature rejetée par la vérification de Stripe, événement d'un autre mode que
@@ -27,6 +31,7 @@ export async function POST(request: Request) {
     const result = await handleStripeWebhook({
       payload: await request.text(),
       signature,
+      reportFailedRefund: (failedRefundId) => runBillingReconciliationJob({ failedRefundId }),
     });
 
     return apiJson({ received: true, ...result }, context);

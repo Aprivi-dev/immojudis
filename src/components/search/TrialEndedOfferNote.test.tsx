@@ -45,11 +45,11 @@ describe("offre ouverte, dite à un compte dont l'essai est terminé", () => {
     mocks.plan = { hasAnalysisAccess: false, trialEndedAt: "2026-11-15T22:59:00.000Z" };
     vi.useFakeTimers({ now: new Date("2026-11-25T10:00:00.000Z"), toFake: ["Date"] });
     try {
-      mocks.offer = openOffer({ label: "19 €", amountCents: 1900 });
+      mocks.offer = openOffer({ label: "19 € TTC", amountCents: 1900 });
       render(<TrialEndedOfferNote />);
       const note = await screen.findByTestId("trial-ended-offer-open");
       expect(text(note)).toBe(
-        "Votre essai gratuit de l’offre Analyse s’est terminé le 15 novembre 2026. L’offre est ouverte à la souscription : 59 € TTC / mois, sans engagement. Une fois le déblocage de votre compte gratuit utilisé, chaque vente s’ouvre aussi à l’unité pour 19 €. Voir les offres",
+        "Votre essai gratuit de l’offre Analyse s’est terminé le 15 novembre 2026. L’offre est ouverte à la souscription : 59 € TTC / mois, sans engagement. Une fois le déblocage de votre compte gratuit utilisé, chaque vente s’ouvre aussi à l’unité pour 19 € TTC. Voir les offres",
       );
       expect(screen.getByRole("link", { name: "Voir les offres" }).getAttribute("href")).toBe(
         "/offres#tarifs",
@@ -76,7 +76,7 @@ describe("offre ouverte, dite à un compte dont l'essai est terminé", () => {
     mocks.plan = { hasAnalysisAccess: false, trialEndedAt: endedDaysAgo(3) };
     for (const offer of [
       { status: "loading" },
-      { ...openOffer({ label: "19 €", amountCents: 1900 }), analysisOpen: false },
+      { ...openOffer({ label: "19 € TTC", amountCents: 1900 }), analysisOpen: false },
     ]) {
       mocks.offer = offer;
       const view = render(<TrialEndedOfferNote />);
@@ -88,7 +88,7 @@ describe("offre ouverte, dite à un compte dont l'essai est terminé", () => {
   });
 
   it("ne lit même pas l'offre pour les autres comptes", async () => {
-    mocks.offer = openOffer({ label: "19 €", amountCents: 1900 });
+    mocks.offer = openOffer({ label: "19 € TTC", amountCents: 1900 });
     const others: Array<[{ id: string } | null, Record<string, unknown> | undefined]> = [
       // Visiteur, droits non lus, compte sans essai, abonné, essai en cours.
       [null, undefined],

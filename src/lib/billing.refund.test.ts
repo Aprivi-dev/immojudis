@@ -128,7 +128,7 @@ function deliverRefund(refunded: Stripe.Charge, id = "evt_refund") {
     livemode: false,
     data: { object: refunded },
   });
-  return handleStripeWebhook({ payload: "{}", signature: "sig" });
+  return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
 }
 
 /** L'abonnement relu chez Stripe, dont la dernière facture a été réglée par `paymentIntent`. */
@@ -431,5 +431,50 @@ describe("charge.refunded d'un paiement d'abonnement : seule la dernière factur
     expect(result).toMatchObject({ handled: true, duplicate: true });
     expect(mocks.subscriptionsRetrieve).not.toHaveBeenCalled();
     expectNothingWritten();
+  });
+});
+
+describe("refund.failed : le client n'a pas reçu son remboursement", () => {
+  const report = vi.fn();
+  const deliverFailure = () => {
+    mocks.constructEvent.mockReturnValue({
+      id: "evt_refund_failed",
+      type: "refund.failed",
+      created: 1_800_000_500,
+      livemode: false,
+      data: { object: { id: "re_1", object: "refund", status: "failed" } },
+    });
+    return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: report });
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_refund");
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_refund");
+    report.mockReset().mockResolvedValue({});
+    stubTables([ACCOUNT_ROW]);
+    let begun = false;
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name !== "begin_stripe_webhook_event") return { data: null, error: null };
+      const isNew = !begun;
+      begun = true;
+      return { data: isNew, error: null };
+    });
+  });
+
+  it("signale le remboursement une seule fois, même si Stripe relivre l'événement", async () => {
+    await expect(deliverFailure()).resolves.toMatchObject({ handled: true });
+    await expect(deliverFailure()).resolves.toMatchObject({ duplicate: true });
+
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report).toHaveBeenCalledWith("re_1");
+    expect(completionStatus()).toBe("processed");
+  });
+
+  it("échoue, pour que Stripe relivre, quand l'alerte n'a pas pu être écrite", async () => {
+    report.mockRejectedValue(new Error("db down"));
+
+    await expect(deliverFailure()).rejects.toThrow("db down");
+    expect(completionStatus()).toBe("failed");
   });
 });

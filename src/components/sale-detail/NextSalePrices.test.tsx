@@ -17,7 +17,7 @@ const ready = (analysisOpen: boolean, purchase: { label: string; amountCents: nu
   purchase,
   firstMonthDeductionCents: 0,
 });
-const UNIT = { label: "19 €", amountCents: 1900 };
+const UNIT = { label: "19 € TTC", amountCents: 1900 };
 const text = () => (screen.getByTestId("prix").textContent ?? "").replace(/[\u00a0\u202f]/g, " ");
 
 afterEach(() => {
@@ -30,7 +30,7 @@ describe("prix de la suite pour une personne sans compte", () => {
     mocks.offer = ready(true, UNIT);
     render(<NextSalePrices testId="prix" />);
     expect(text()).toBe(
-      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 €, ou toutes avec l’offre Analyse (59 € TTC / mois, sans engagement).",
+      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 € TTC, ou toutes avec l’offre Analyse (59 € TTC / mois, sans engagement).",
     );
   });
 
@@ -38,7 +38,7 @@ describe("prix de la suite pour une personne sans compte", () => {
     mocks.offer = ready(false, UNIT);
     render(<NextSalePrices testId="prix" />);
     expect(text()).toBe(
-      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 €, ou toutes avec l’offre Analyse.",
+      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 € TTC, ou toutes avec l’offre Analyse.",
     );
   });
 

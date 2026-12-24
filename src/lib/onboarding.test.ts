@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { firstSearchToUrl, postAuthDestination, saleDetailReturnPath } from "./onboarding";
+import { firstSearchToUrl, postAuthDestination } from "./onboarding";
+import { saleDetailReturnPath } from "./sale-return-path";
 import { validateSalesSearch } from "./search/search-url-state";
 import { HOSTILE_LOCAL_LOOKING_PATHS } from "@/test/open-redirect-cases";
 

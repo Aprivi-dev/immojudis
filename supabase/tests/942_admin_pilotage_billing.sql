@@ -141,14 +141,15 @@ values
    '2026-10-21T10:00:00Z', 'credit', 'c9420000-3000-4000-8000-000000000012');
 
 -- Abonnements Analyse : 4 actif (créé chez Stripe le 08/11), 5 actif à résiliation programmée (créé le
--- 01/10), 6 impayé dans son délai de grâce (créé le 15/10), 7 suspendu, 8 en essai (créé le 06/11),
+-- 01/10), 6 impayé dans son délai de grâce (créé le 15/10), 7 suspendu, 8 en essai (créé le 06/11, résiliation
+-- programmée par sa seule date),
 -- 9 résilié (demande du 09/11), 10 expiré (créé le 07/11, premier paiement jamais abouti, demande du
 -- 20/10), 11 accès accordé à la main.
 insert into public.user_subscriptions (
   user_id, plan_code, status, stripe_subscription_id, current_period_end, metadata
 ) values
   ('c9420000-0000-4000-8000-000000000004', 'analyse', 'active', 'sub_942_4', now() + interval '20 days',
-   '{"stripe_subscription_created_at": "2026-11-08T10:00:00.000Z", "cancel_at_period_end": false, "canceled_at": null}'),
+   '{"stripe_subscription_created_at": "2026-11-08T10:00:00.000Z", "cancel_at_period_end": false, "cancel_at": null, "canceled_at": null}'),
   ('c9420000-0000-4000-8000-000000000005', 'analyse', 'active', 'sub_942_5', now() + interval '20 days',
    '{"stripe_subscription_created_at": "2026-10-01T10:00:00.000Z", "cancel_at_period_end": true, "canceled_at": "2026-11-09T10:00:00.000Z"}'),
   ('c9420000-0000-4000-8000-000000000006', 'analyse', 'past_due', 'sub_942_6', now() - interval '2 days',
@@ -156,7 +157,7 @@ insert into public.user_subscriptions (
   ('c9420000-0000-4000-8000-000000000007', 'analyse', 'paused', 'sub_942_7', now() + interval '20 days',
    '{"stripe_subscription_created_at": "2026-09-01T10:00:00.000Z"}'),
   ('c9420000-0000-4000-8000-000000000008', 'analyse', 'trialing', 'sub_942_8', now() + interval '5 days',
-   '{"stripe_subscription_created_at": "2026-11-06T10:00:00.000Z"}'),
+   '{"stripe_subscription_created_at": "2026-11-06T10:00:00.000Z", "cancel_at_period_end": false, "cancel_at": "2026-11-20T10:00:00.000Z"}'),
   ('c9420000-0000-4000-8000-000000000009', 'analyse', 'cancelled', 'sub_942_9', now() - interval '1 day',
    '{"stripe_subscription_created_at": "2026-09-01T10:00:00.000Z", "canceled_at": "2026-11-09T10:00:00.000Z"}'),
   ('c9420000-0000-4000-8000-000000000010', 'analyse', 'expired', 'sub_942_10', now() - interval '1 day',
@@ -354,9 +355,9 @@ select is(
 select is(
   (select jsonb_object_agg(e.key, e.value) from jsonb_each(pg_temp.deltas('reversed', 'others')) e
     where e.key like 'now.%'),
-  '{"now.active": 4, "now.cancel_scheduled": 1, "now.past_due": 1, "now.paused": 1,
+  '{"now.active": 4, "now.cancel_scheduled": 2, "now.past_due": 1, "now.paused": 1,
     "now.trialing": 1, "now.manual_grants": 1}'::jsonb,
-  'Stripe subscriptions now: access open (past due in its grace and trial included), scheduled cancellation, past due, paused, trial'
+  'Stripe subscriptions now: access open (past due in its grace and trial included), scheduled cancellation (at period end or at a date), past due, paused, trial'
 );
 select is(
   (select jsonb_object_agg(e.key, e.value) from jsonb_each(pg_temp.deltas('reversed', 'others')) e

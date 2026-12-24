@@ -15,7 +15,7 @@ import type { SalePurchaseReturnPhase } from "@/components/sale-detail/use-sale-
 import type { SaleUnlockPurchaseOfferState } from "@/hooks/use-sale-unlock-purchase-offer";
 import { SaleUnlockQuotaReachedError, unlockSaleRequest } from "@/lib/client-api";
 import { analysisSubscriptionTerms } from "@/lib/analysis-subscription-terms";
-import { UNLOCKED_SALES_PATH } from "@/lib/navigation";
+import { offersPathFromSale, UNLOCKED_SALES_PATH } from "@/lib/navigation";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
 import { trackProductEvent } from "@/lib/product-events";
 import type { UnlockCeilingGap } from "@/lib/bid-ceiling-gaps";
@@ -449,7 +449,7 @@ export function SaleUnlockPanel({
               bancaire.
             </p>
             <p className="mt-2 text-sm font-medium text-brand-navy">{UNLOCK_CHOICE_TEXT}</p>
-            <NextSaleHint offer={offer} />
+            <NextSaleHint saleId={saleId} offer={offer} />
           </>
         )}
         {step === "idle" ? (
@@ -521,7 +521,7 @@ export function SaleUnlockPanel({
  * of a single sale is really open (price read from the offer); the subscription price is added
  * only when the subscription can really be bought.
  */
-function NextSaleHint({ offer }: { offer: SaleUnlockPurchaseOfferState }) {
+function NextSaleHint({ saleId, offer }: { saleId: string; offer: SaleUnlockPurchaseOfferState }) {
   const purchase = offer.status === "ready" ? offer.purchase : null;
   const shown = purchase !== null;
   useEffect(() => {
@@ -534,7 +534,7 @@ function NextSaleHint({ offer }: { offer: SaleUnlockPurchaseOfferState }) {
         unlockNextSaleText(purchase.label, offer.analysisOpen ? offer.analysisLabel : null),
       )}{" "}
       <Link
-        href="/offres#tarifs"
+        href={offersPathFromSale(saleId, "#tarifs")}
         className="font-semibold text-gold-text underline underline-offset-4"
       >
         Voir les tarifs
@@ -630,7 +630,10 @@ function ExhaustedNotice({
             {unlockQuotaReachedText({ analysisOpen: true })} L’offre Analyse est un{" "}
             {nonBreakingUnits(analysisSubscriptionTerms(offer.analysisLabel))}.
           </p>
-          <Link href="/offres" className={buttonClasses({ variant: "primary", className: "mt-4" })}>
+          <Link
+            href={offersPathFromSale(saleId)}
+            className={buttonClasses({ variant: "primary", className: "mt-4" })}
+          >
             Voir l’offre Analyse
           </Link>
         </>
@@ -646,7 +649,7 @@ function ExhaustedNotice({
       ) : offer.status === "error" ? (
         <>
           <p className="mt-3 text-sm leading-relaxed text-ink-soft">{unlockQuotaReachedText()}</p>
-          <Link href="/offres" className={buttonClasses({ className: "mt-4" })}>
+          <Link href={offersPathFromSale(saleId)} className={buttonClasses({ className: "mt-4" })}>
             Voir l’offre Analyse
           </Link>
         </>

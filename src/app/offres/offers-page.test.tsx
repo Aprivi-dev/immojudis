@@ -412,7 +412,7 @@ describe("page Offres", () => {
       configured: true,
       trialAvailable: true,
       label: "59 € TTC / mois",
-      saleUnlock: { open: true, label: "19 €", amountCents: 1900 },
+      saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });
     const { container } = render(<OffersPage />);
     await screen.findByTestId("offers-sale-purchase-line");
@@ -772,7 +772,7 @@ describe("page Offres : achat d'une vente à l'unité", () => {
       configured: true,
       trialAvailable: true,
       label: "59 € TTC / mois",
-      saleUnlock: { open: false, label: "19 €", amountCents: 1900 },
+      saleUnlock: { open: false, label: "19 € TTC", amountCents: 1900 },
     });
     const { container } = render(<OffersPage />);
     await screen.findByText("Recommandée");
@@ -784,25 +784,33 @@ describe("page Offres : achat d'une vente à l'unité", () => {
     );
   });
 
+  it("propose en haut un lien vers le titre des prix, qui peut recevoir le focus", () => {
+    render(<OffersPage />);
+    const link = screen.getByRole("link", { name: "Voir les prix" });
+    const target = document.querySelector(link.getAttribute("href")!);
+    expect(target?.tagName).toBe("H2");
+    expect(target?.getAttribute("tabindex")).toBe("-1");
+  });
+
   it("achat ouvert : la ligne sous Découverte, la phrase sous les cartes et la ligne du comparatif", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
       trialAvailable: true,
       label: "59 € TTC / mois",
-      saleUnlock: { open: true, label: "19 €", amountCents: 1900 },
+      saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });
     render(<OffersPage />);
     const line = await screen.findByTestId("offers-sale-purchase-line");
-    expect(line.textContent).toBe("Vente supplémentaire à l’unité : 19 €");
+    expect(line.textContent).toBe("Vente supplémentaire à l’unité : 19 € TTC");
     expect(line.closest("article")?.getAttribute("aria-labelledby")).toBe("offre-Découverte");
     expect(screen.getByTestId("offers-sale-purchase-note").textContent).toBe(
-      "Vous n’avez besoin que d’une vente de plus ? Elle s’achète à l’unité. À partir de quatre ventes, l’abonnement revient moins cher.",
+      "Vous n’avez besoin que d’une vente de plus ? Elle s’achète à l’unité. À partir de quatre ventes achetées à l’unité dans le même mois, l’abonnement revient moins cher.",
     );
     const table = screen.getByRole("table", {
       name: "Comparaison des offres Découverte et Analyse",
     });
     const row = within(table).getByRole("rowheader", { name: /Vente supplémentaire à l’unité/ });
-    expect(plain(row.closest("tr")?.textContent)).toContain("19 €");
+    expect(plain(row.closest("tr")?.textContent)).toContain("19 € TTC");
   });
 
   it("achat ouvert : la FAQ du déblocage propose la vente à l'unité ou l'offre Analyse", async () => {
@@ -810,7 +818,7 @@ describe("page Offres : achat d'une vente à l'unité", () => {
       configured: true,
       trialAvailable: true,
       label: "59 € TTC / mois",
-      saleUnlock: { open: true, label: "19 €", amountCents: 1900 },
+      saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });
     const { container } = render(<OffersPage />);
     await screen.findByTestId("offers-sale-purchase-line");
@@ -826,15 +834,15 @@ describe("page Offres : achat d'une vente à l'unité", () => {
       configured: true,
       trialAvailable: true,
       label: "59 € TTC / mois",
-      saleUnlock: { open: true, label: "12 €", amountCents: 1200 },
+      saleUnlock: { open: true, label: "12 € TTC", amountCents: 1200 },
     });
     render(<OffersPage />);
     expect((await screen.findByTestId("offers-sale-purchase-line")).textContent).toBe(
-      "Vente supplémentaire à l’unité : 12 €",
+      "Vente supplémentaire à l’unité : 12 € TTC",
     );
     // 4 × 12 € = 48 € ≤ 59 € < 5 × 12 € = 60 €.
     expect(screen.getByTestId("offers-sale-purchase-note").textContent).toBe(
-      "Vous n’avez besoin que d’une vente de plus ? Elle s’achète à l’unité. À partir de cinq ventes, l’abonnement revient moins cher.",
+      "Vous n’avez besoin que d’une vente de plus ? Elle s’achète à l’unité. À partir de cinq ventes achetées à l’unité dans le même mois, l’abonnement revient moins cher.",
     );
   });
 
@@ -844,7 +852,7 @@ describe("page Offres : achat d'une vente à l'unité", () => {
       configured: true,
       trialAvailable: true,
       label: "59 € TTC / mois",
-      saleUnlock: { open: true, label: "19 €", amountCents: 1900 },
+      saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });
     render(<OffersPage />);
     await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./);

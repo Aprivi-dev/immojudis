@@ -91,7 +91,7 @@ function deliver(type: string, object: unknown, created = NOW) {
     livemode: false,
     data: { object },
   });
-  return handleStripeWebhook({ payload: "{}", signature: "sig" });
+  return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
 }
 
 beforeEach(() => {

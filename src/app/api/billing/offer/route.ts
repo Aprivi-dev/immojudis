@@ -15,8 +15,8 @@ import { apiRoute } from "@/lib/api-route";
 import { AuthRequiredError } from "@/lib/api-errors";
 import { analysisCheckoutReadiness } from "@/lib/analysis-checkout-readiness";
 import { resolveAnalysisCheckoutAvailability } from "@/lib/billing";
-import { previewFirstMonthDeductionCents } from "@/lib/billing-unit-deduction";
 import { saleUnlockCheckoutReadiness } from "@/lib/sale-unlock-checkout-readiness";
+import { previewUnitPurchaseDeductionCents } from "@/lib/sale-unlock-purchase";
 import type { BillingOfferResponse } from "@/lib/client-billing";
 import { enforceIpRateLimit } from "@/lib/rate-limit";
 import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
@@ -59,7 +59,7 @@ export const GET = apiRoute(
         label: SALE_UNLOCK_PRICE_LABEL,
         amountCents: SALE_UNLOCK_PRICE_CENTS,
       },
-      firstMonthDeductionCents: auth ? await firstMonthDeduction(auth) : 0,
+      firstMonthDeductionCents: auth ? await firstMonthDeduction(auth) : null,
     };
     if (auth) return body;
     return NextResponse.json(body, {
@@ -81,15 +81,14 @@ async function signedInAccount(request: Request) {
 }
 
 /**
- * Aperçu de la déduction du premier mois. Il n'est qu'indicatif (le checkout la recalcule en base) :
- * une lecture impossible, par exemple avant la migration de l'achat à l'unité, affiche 0 au lieu de
- * rendre toute l'offre indisponible.
+ * Aperçu de la déduction du premier mois. Une lecture impossible donne `null` au lieu
+ * de rendre toute l'offre indisponible : la page n'annonce alors aucun montant du premier mois.
  */
-async function firstMonthDeduction(auth: SupabaseAuthContext): Promise<number> {
+async function firstMonthDeduction(auth: SupabaseAuthContext): Promise<number | null> {
   try {
-    return await previewFirstMonthDeductionCents(auth);
+    return await previewUnitPurchaseDeductionCents(auth.userId);
   } catch (error) {
     console.error("[billing] first month deduction preview failed", error);
-    return 0;
+    return null;
   }
 }

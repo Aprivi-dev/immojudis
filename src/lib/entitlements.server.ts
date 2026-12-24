@@ -24,6 +24,7 @@ import { getSale } from "@/lib/property-report/repository";
 import { appSaleRowToAuctionSale } from "@/lib/property-report/serialization";
 import { assertSalePublicationVisible } from "@/lib/sale-publication-guard";
 import { hasUnlockedSale } from "@/lib/sale-unlocks.server";
+import { subscriptionRenewal } from "@/lib/subscription-renewal";
 import { DETAIL_VIEW, DISCOVERY_VIEW, UNLOCKED_VIEW } from "@/lib/sale-views";
 import type { AuctionSale } from "@/lib/types";
 
@@ -108,6 +109,7 @@ export async function resolvePlanEntitlements(
       data?.status === "paused" &&
       stringValue(asRecordOrNull(data.metadata)?.[SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY]) !==
         null,
+    renewal: (data && planActive && subscriptionRenewal(data)) || undefined,
   };
   // Essai gratuit de 7 jours à l'inscription : pendant son essai, un compte gratuit qui a un
   // profil reçoit l’offre Analyse, avec ses quotas (rapports, PDF, actualisations). L'état vient de

@@ -9,7 +9,10 @@ import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { resolveTransactionalEmailConfig } from "@/lib/email-alerts";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { ConfigurationError } from "@/lib/api-errors";
-import { formatDateTime } from "@/lib/format/dates";
+import { getStripe, stripeObjectId } from "@/lib/billing-stripe";
+import { subscriptionRenewal } from "@/lib/subscription-renewal";
+import { paidPurchasesDeductionText } from "@/lib/subscription-schedule";
+import { formatDate, formatDateTime } from "@/lib/format/dates";
 import {
   ANALYSIS_BILLING_MODEL,
   ANALYSIS_OFFER_CODE,
@@ -304,7 +307,7 @@ export async function sendCommercialConfirmation({
   }
   const { data: subscription, error: subscriptionError } = await supabaseAdmin
     .from("user_subscriptions")
-    .select("metadata")
+    .select("status,current_period_end,stripe_subscription_id,metadata")
     .eq("user_id", userId)
     .maybeSingle();
   if (subscriptionError) throw subscriptionError;
@@ -344,7 +347,10 @@ export async function sendCommercialConfirmation({
       ? `Tarif : ${formatMoney(amountCents, currency)}${formatInterval(interval, intervalCount)}`
       : "Tarif : montant affiché dans Stripe Checkout";
   const trialEnd = stringValue(subscriptionEvidence.stripe_trial_end);
-  const firstInvoiceAt = stringValue(subscriptionEvidence.stripe_first_invoice_at);
+  const paymentLines =
+    isRecurringOffer && !trialEnd
+      ? await subscriptionPaymentLines(checkoutSessionId, subscription)
+      : [];
   const offerDescription = isRecurringOffer
     ? [
         trialDays > 0
@@ -353,9 +359,8 @@ export async function sendCommercialConfirmation({
         recurringPrice,
         "L’abonnement est conclu sans durée limitée et prélevé automatiquement chaque mois, à la même date, jusqu’à sa résiliation. Vous pouvez le résilier à tout moment depuis la page « Mon compte » : la résiliation prend effet à la fin de la période mensuelle en cours.",
         trialEnd ? `Fin de l’essai prévue le : ${formatDateTime(trialEnd, trialEnd)}` : null,
-        firstInvoiceAt
-          ? `Premier prélèvement prévu le : ${formatDateTime(firstInvoiceAt, firstInvoiceAt)}`
-          : null,
+        trialEnd ? `Premier prélèvement prévu le : ${formatDateTime(trialEnd, trialEnd)}` : null,
+        ...paymentLines,
       ]
         .filter((line): line is string => Boolean(line))
         .join("\n")
@@ -433,6 +438,53 @@ export async function sendCommercialConfirmation({
       return { subject, text, html };
     },
   });
+}
+
+/**
+ * Ce que la première facture de l'abonnement a encaissé, puis le prélèvement suivant. Rien n'est
+ * recalculé : les montants payés viennent de la facture Stripe, la suite de l'abonnement synchronisé.
+ * Un fait inconnu n'a pas de ligne ; l'email part quand même (il porte aussi le tarif et la périodicité).
+ */
+async function subscriptionPaymentLines(
+  checkoutSessionId: string,
+  subscription: Parameters<typeof subscriptionRenewal>[0] | null,
+): Promise<string[]> {
+  try {
+    const session = await getStripe().checkout.sessions.retrieve(checkoutSessionId, {
+      expand: ["invoice"],
+    });
+    const lines: string[] = [];
+    const invoice = typeof session.invoice === "string" ? null : session.invoice;
+    const settledAt = invoice?.status_transitions.paid_at;
+    if (invoice?.status === "paid" && settledAt) {
+      const discount = (invoice.total_discount_amounts ?? []).reduce(
+        (sum, { amount }) => sum + amount,
+        0,
+      );
+      // Un avoir du client chez Stripe réduit aussi le montant payé : les achats ne l'expliquent plus.
+      const deduction =
+        discount > 0 && invoice.amount_paid === invoice.total
+          ? ` (${paidPurchasesDeductionText(invoice.total + discount, discount)})`
+          : "";
+      const date = formatDate(new Date(settledAt * 1000).toISOString());
+      lines.push(
+        `${invoice.amount_paid > 0 ? "Payé" : "Débité"} le ${date} : ${formatMoney(invoice.amount_paid, invoice.currency)} TTC${deduction}`,
+      );
+    }
+    const renewal =
+      subscription && subscription.stripe_subscription_id === stripeObjectId(session.subscription)
+        ? subscriptionRenewal(subscription)
+        : null;
+    if (renewal?.kind === "renews") {
+      lines.push(
+        `Prélèvement suivant : ${formatMoney(renewal.amountCents, ANALYSIS_RECURRING_CURRENCY)} TTC le ${formatDate(subscription?.current_period_end)}, puis chaque mois jusqu’à résiliation`,
+      );
+    }
+    return lines;
+  } catch (error) {
+    console.error("[billing] confirmation sent without the amount paid", error);
+    return [];
+  }
 }
 
 type ConfirmationContent = { subject: string; text: string; html: string };
