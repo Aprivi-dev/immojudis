@@ -46,8 +46,6 @@ export const PUBLIC_CATALOGUE_CACHE_TAG = "public-catalogue";
 const SERVER_SEARCH_TIMEOUT_MS = 6_000;
 /** Longest wait for the withdrawn-sources switch once the search is done (see `withdrawnSourcesApplier`). */
 const WITHDRAWN_SOURCES_TIMEOUT_MS = 1_500;
-/** The public RPC refuses larger pages: such URLs are left to the browser path. */
-const MAX_SERVER_PAGE_SIZE = 100;
 
 const EMPTY_SIGNATURE = salesSearchSignature({});
 
@@ -165,7 +163,6 @@ export async function loadInitialCatalogue(
 ): Promise<InitialCatalogue | null> {
   const run = dependencies.search ?? defaultSearch;
   const firstPage = dependencies.firstPage ?? cachedFirstPage;
-  if (search.limit && search.limit > MAX_SERVER_PAGE_SIZE) return null;
 
   try {
     const withoutWithdrawn = withdrawnSourcesApplier(withdrawnSourcesClient(dependencies));

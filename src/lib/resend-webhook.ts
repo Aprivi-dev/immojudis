@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { PublicApiError } from "@/lib/api-errors";
+import { readBoundedText } from "@/lib/bounded-body";
 
 /**
  * Réception commune des webhooks Resend (signature Svix) : corps borné, signature vérifiée, et réponse
@@ -31,7 +32,8 @@ export async function readVerifiedResendWebhook(
   request: Request,
   webhookSecret: string,
 ): Promise<ResendWebhookEvent> {
-  const payload = await readBoundedBody(request);
+  const payload = await readBoundedText(request, MAX_WEBHOOK_BODY_BYTES);
+  if (payload === null) throw new WebhookPayloadTooLargeError();
   try {
     // La vérification n'appelle pas l'API de Resend : la clé n'est qu'un paramètre du constructeur.
     return new Resend("re_signature_verification_only").webhooks.verify({
@@ -70,43 +72,4 @@ function requiredHeader(request: Request, name: string): string {
   const value = request.headers.get(name)?.trim();
   if (!value) throw new InvalidWebhookSignatureError();
   return value;
-}
-
-async function readBoundedBody(request: Request): Promise<string> {
-  const contentLength = Number(request.headers.get("content-length"));
-  if (Number.isFinite(contentLength) && contentLength > MAX_WEBHOOK_BODY_BYTES) {
-    throw new WebhookPayloadTooLargeError();
-  }
-  if (!request.body) return "";
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      totalBytes += value.byteLength;
-      if (totalBytes > MAX_WEBHOOK_BODY_BYTES) {
-        try {
-          await reader.cancel();
-        } catch {
-          // The size error is the actionable outcome even if the client disconnects.
-        }
-        throw new WebhookPayloadTooLargeError();
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const body = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(body);
 }

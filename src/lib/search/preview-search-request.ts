@@ -1,6 +1,7 @@
 import type { AuctionSale, SaleMediaMirror } from "@/lib/types";
 import { buildPreviewSearchArgs } from "./preview-search";
 import {
+  MAX_PAGE_SIZE,
   MAX_PRICE_EUR,
   salesSearchToUrlRecord,
   validateSalesSearch,
@@ -174,7 +175,7 @@ export const RPC_LIMITS = {
   postalCode: 16,
   tribunal: 160,
   sort: 32,
-  maxLimit: 100,
+  maxLimit: MAX_PAGE_SIZE,
   maxOffset: 10_000,
 } as const;
 

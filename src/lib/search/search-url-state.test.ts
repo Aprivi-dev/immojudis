@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { RPC_LIMITS } from "./preview-search-request";
 import {
   MAX_PAGE_SIZE,
   MAX_PRICE_EUR,
@@ -64,7 +63,6 @@ describe("canonicalSalesQuery", () => {
   });
 
   it("ramène une taille de page démesurée à la borne de la recherche publique", () => {
-    expect(MAX_PAGE_SIZE).toBe(RPC_LIMITS.maxLimit);
     expect(validateSalesSearch({ limit: "100000" }).limit).toBe(MAX_PAGE_SIZE);
     for (const limit of [1, 24, 50, 100]) {
       expect(validateSalesSearch({ limit: String(limit) }).limit).toBe(limit);
