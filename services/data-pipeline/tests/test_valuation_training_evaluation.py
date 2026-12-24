@@ -15,6 +15,7 @@ import pytest
 
 from src import valuation_training as vt
 from src.valuation_local_market import export_local_market
+from src.valuation_training_provenance import sales_fingerprint
 
 pytest.importorskip("lightgbm")
 pytest.importorskip("mapie")
@@ -129,24 +130,90 @@ def test_the_active_model_does_not_know_the_test_prices_through_its_own_export()
     raw = _raw_sales()
     test_start = _train(raw).report["split"]["test_period"][0]
     changed = _with_test_prices_tripled(raw, test_start)
-    # An active model that reads the price straight from its local statistics, trained on the same sales.
-    leaf = {"tree_info": [{"tree_structure": _staircase(7.0, 10.0, 256)}]}
-    active = vt.ActiveModel(
-        "v1",
-        {
-            "format": "lightgbm-json-v1",
-            "featureNames": ["local_median_log"],
-            "models": {"p50": leaf},
-            "localMarket": export_local_market(vt.prepare_training_frame(changed), resolutions=(9, 8, 7)),
-        },
-        {},
-    )
+    # An older training read the newest 600 of these sales: fewer than the 760 known before the test period.
+    active = _active_reading_its_cells(vt.prepare_training_frame(changed).tail(600))
 
     scores = _train(changed, active_model=active).report["active"]
 
     assert scores["local_features_source"] == "own_export_before_test"
+    assert (scores["own_export_rows"], scores["history_rows"]) == (600, 760)
     # Prices tripled overnight at the start of the test period: unforeseeable, about 67 % of error.
     assert scores["median_ape_pct"] > 60
+
+
+def test_a_candidate_trained_on_fewer_sales_never_passes_a_better_active_model(tmp_path, monkeypatch) -> None:
+    # 2 500 blocks whose price levels have nothing to do with their neighbours'. The active model knows 16 sales
+    # of each. The candidate, trained with a reduced limit, knows 2: too few for a cell, so it only learns the
+    # effect of the surface. That is enough to beat the naive reference, not the active model.
+    small = vt.make_quantile_estimator
+    monkeypatch.setattr(
+        vt, "make_quantile_estimator", lambda cls, *, alpha: small(cls, alpha=alpha).set_params(n_estimators=150)
+    )
+    rng = np.random.default_rng(5)
+    rows, limited_rows = 40_000, 6_000
+    blocks = rng.integers(0, 2_500, rows)
+    levels = rng.normal(8.3, 0.5, 2_500)
+    surface = rng.uniform(20, 140, rows)
+    sales = pd.DataFrame(
+        {
+            "sale_date": pd.Timestamp("2022-01-01", tz="UTC") + pd.to_timedelta(np.arange(rows) // 20, unit="D"),
+            "source_mutation_id": [f"{index:06d}" for index in range(rows)],
+            "surface_m2": surface,
+            "land_surface_m2": np.nan,
+            "rooms_count": 2.0,
+            "latitude": 44.0 + 0.008 * (blocks // 50),
+            "longitude": 1.0 + 0.011 * (blocks % 50),
+            "target_price_per_m2": np.exp(levels[blocks] + (80 - surface) / 100 + rng.normal(0, 0.05, rows)),
+        }
+    )
+    active = _active_reading_its_cells(sales)
+
+    bundle = vt.train_frame_if_eligible(
+        sales.tail(limited_rows),
+        segment="apartment",
+        version="t",
+        options=vt.TrainingOptions(segments=("apartment",), output_dir=tmp_path, activate=True, force=True),
+        active_model=active,
+    )
+
+    assert bundle is not None
+    scores = bundle.report["active"]
+    assert scores["median_ape_pct"] < bundle.report["candidate"]["median_ape_pct"]
+    assert vt.bundle_is_activated(bundle) is False
+    assert any("does not beat the active model" in reason for reason in bundle.report["promotion"]["reasons"])
+    assert scores["local_features_source"] == "own_export_including_test"
+    assert scores["own_export_rows"] == rows
+    assert scores["history_rows"] < limited_rows
+
+
+def _active_reading_its_cells(sales: pd.DataFrame) -> vt.ActiveModel:
+    """The registry row of an active model trained on ``sales`` that returns the mean price of the cell."""
+    artifact = {
+        "format": "lightgbm-json-v1",
+        "featureNames": ["local_median_log"],
+        "models": {"p50": {"tree_info": [{"tree_structure": _staircase(7.0, 10.0, 256)}]}},
+        "localMarket": export_local_market(sales, resolutions=(9, 8, 7)),
+    }
+
+    class Registry:
+        def cursor(self) -> Registry:
+            return self
+
+        def __enter__(self) -> Registry:
+            return self
+
+        def __exit__(self, *exc_info: object) -> None:
+            return None
+
+        def execute(self, statement: str, parameters: tuple[str, str]) -> None:
+            return None
+
+        def fetchone(self) -> tuple[Any, ...]:
+            return "v1", artifact, {}, len(sales)
+
+    active = vt.fetch_active_model(Registry(), "apartment")
+    assert active is not None
+    return active
 
 
 def _staircase(low: float, high: float, steps: int) -> dict[str, Any]:
@@ -257,3 +324,31 @@ def test_the_input_fingerprint_changes_with_a_single_price() -> None:
     fingerprints = {_train(sales).report["provenance"]["input"]["sha256"] for sales in (raw, corrected)}
 
     assert len(fingerprints) == 2
+
+
+def test_the_input_fingerprint_does_not_depend_on_the_storage_types() -> None:
+    sales = vt.prepare_training_frame(_raw_sales(50))
+    other = sales.assign(
+        sale_date=sales["sale_date"].dt.tz_localize(None).astype("datetime64[s]"),
+        rooms_count=sales["rooms_count"].astype("int64"),
+        surface_m2=sales["surface_m2"].astype("Int64"),
+        land_surface_m2=pd.Series([None] * len(sales), dtype="object"),
+    )
+
+    assert sales_fingerprint(other) == sales_fingerprint(sales)
+
+
+def test_outside_a_git_checkout_the_training_stops_before_reading_any_sale(monkeypatch) -> None:
+    def no_checkout() -> str:
+        raise RuntimeError("not a git repository")
+
+    def must_not_be_read(*_arguments: Any, **_options: Any) -> None:
+        raise AssertionError("the sales were read")
+
+    monkeypatch.setattr(vt, "code_commit", no_checkout)
+    monkeypatch.setattr(vt, "load_local_training_transactions", must_not_be_read)
+    monkeypatch.setattr(vt, "valuation_database_url", must_not_be_read)
+
+    for input_path in (None, Path("dvf.csv")):
+        with pytest.raises(RuntimeError, match="not a git repository"):
+            vt.train_valuation_models(vt.TrainingOptions(segments=("apartment",), input_path=input_path))

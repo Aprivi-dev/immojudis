@@ -1,6 +1,6 @@
 """Where a trained valuation model comes from: code, locked dependencies, input sales.
 
-Written in the training report (``report["provenance"]``) to tell whether two trainings are comparable.
+Written in the training report (``report["provenance"]``) and in the registry metrics, to tell whether two trainings are comparable.
 Aggregates and digests only: no sale identifier, address or price of a sale.
 """
 
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import subprocess
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -47,8 +48,11 @@ def training_provenance(ordered: pd.DataFrame) -> dict[str, Any]:
     }
 
 
+@cache
 def code_commit() -> str:
     """Full hash of the checked-out commit, with ``-dirty`` when a tracked file was modified.
+
+    Read once: a long training reports the code it started with.
 
     Fails outside a Git checkout: a model whose code is unknown must not be trained.
     """
@@ -63,6 +67,13 @@ def code_commit() -> str:
 
 
 def sales_fingerprint(ordered: pd.DataFrame) -> str:
-    """SHA-256 of the sales, in order: one changed, added, removed or moved sale changes it."""
-    row_hashes = pd.util.hash_pandas_object(ordered[list(FINGERPRINT_COLUMNS)], index=False)
+    """SHA-256 of the sales, in order: one changed, added, removed or moved sale changes it.
+
+    Pandas hashes the storage type with the value (3 rooms as an integer or as a float differ), and that
+    type depends on the source read: every column is brought to a single type first.
+    """
+    values = ordered[list(FINGERPRINT_COLUMNS)].copy()
+    sale_date = pd.to_datetime(values.pop("sale_date"), utc=True).dt.tz_localize(None)
+    values = values.astype("float64").assign(sale_date=sale_date.astype("datetime64[ns]"))
+    row_hashes = pd.util.hash_pandas_object(values, index=False)
     return hashlib.sha256(row_hashes.to_numpy(dtype="<u8").tobytes()).hexdigest()

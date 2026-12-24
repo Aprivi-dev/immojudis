@@ -4,8 +4,9 @@
 geometrically with the comparables' p10 / median / p90, with a model weight set by hand from the
 comparables' quality score and the model's test MAPE (``resolveModelWeight``). The activation gate
 used to score the model alone. This module replays that blend on the newest (test) sales, the
-comparables being replaced by the H3 cell statistics of the sales before the test period, and reports median APE, p75 APE and interval coverage for the model alone, the
-comparables alone and the served blend.
+comparables being replaced by the H3 cell statistics of the sales before the test period, and
+reports median APE, p75 APE and interval coverage for the model alone, the comparables alone and the
+served blend.
 
 The weights below are those of ``resolveModelWeight`` in ``hybrid-market-valuation.ts``. Both sides must
 reproduce the numbers of ``tests/fixtures/served_blend_parity.json``, produced by this module.

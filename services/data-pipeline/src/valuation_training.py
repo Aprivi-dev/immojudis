@@ -39,7 +39,7 @@ from src.valuation_local_market import (
     market_cells,
 )
 from src.valuation_served_blend import evaluate_served_blend
-from src.valuation_training_provenance import training_provenance
+from src.valuation_training_provenance import code_commit, training_provenance
 
 try:
     from psycopg.types.json import Jsonb
@@ -143,9 +143,12 @@ class ActiveModel:
     version: str
     artifact: dict[str, Any]
     training_metrics: dict[str, Any]
+    # Sales its ``localMarket`` export was computed on: the export itself does not say. None = unknown.
+    training_rows: int | None = None
 
 
 def train_valuation_models(options: TrainingOptions) -> list[ModelBundle]:
+    code_commit()  # outside a Git checkout, fail before reading millions of sales
     bundles: list[ModelBundle] = []
     version = options.version or default_version()
     db_url = valuation_database_url() if options.publish or options.input_path is None else None
@@ -842,7 +845,7 @@ def fetch_active_model(connection: Any, segment: str) -> ActiveModel | None:
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            select version, artifact, training_metrics
+            select version, artifact, training_metrics, training_rows
             from public.valuation_model_versions
             where model_key = %s and segment = %s and status = 'active'
               and framework = 'lightgbm_quantile'
@@ -856,6 +859,7 @@ def fetch_active_model(connection: Any, segment: str) -> ActiveModel | None:
         version=str(row[0]),
         artifact=row[1] if isinstance(row[1], dict) else {},
         training_metrics=row[2] if isinstance(row[2], dict) else {},
+        training_rows=row[3],
     )
 
 
@@ -904,26 +908,30 @@ def _walk_tree(node: Any, matrix: np.ndarray, rows: np.ndarray, out: np.ndarray)
 
 
 def active_model_local_features(
-    artifact: dict[str, Any],
+    active_model: ActiveModel,
     features: pd.DataFrame,
     *,
     history: pd.DataFrame,
     test_start: pd.Timestamp,
     h3_module: Any = None,
-) -> tuple[pd.DataFrame, str] | None:
-    """The three local-market variables the active model is scored with, and where they come from.
+) -> tuple[pd.DataFrame, dict[str, Any]] | None:
+    """The three local-market variables the active model is scored with, and the report of their source.
 
     Serving rebuilds them from the ``localMarket`` export of the artifact, not from the candidate's
     statistics: scoring the active model on the candidate's variables measured a model nobody serves
-    (n° 22). The export is read as is (``own_export``) when it stops before the test period. When it
-    reaches into it, or does not say where it stops, it holds the very prices to predict: the same
-    statistics are computed again from ``history``, the sales before the test period
-    (``own_export_before_test``).
+    (n° 22). The export is read as is (``own_export``) when it stops before the test period.
+
+    When it reaches into it, or does not say where it stops, it holds the very prices to predict: the
+    same statistics are computed again from ``history``, the candidate's sales before the test period
+    (``own_export_before_test``). But a ``history`` smaller than what the export covers (a reduced
+    ``--limit``), or an export of unknown size, would score the active model on emptier cells than the
+    ones it serves and let a worse candidate through. It then keeps its export, test prices included
+    (``own_export_including_test``): that favours the active model, never the candidate.
 
     ``None`` when the artifact has no usable export (a model older than the export, whose production
     variables come from the engine's comparables and cannot be rebuilt here).
     """
-    local_market = artifact.get("localMarket")
+    local_market = active_model.artifact.get("localMarket")
     if (
         not isinstance(local_market, dict)
         or local_market.get("formatVersion") != LOCAL_MARKET_FORMAT_VERSION
@@ -932,11 +940,20 @@ def active_model_local_features(
         or not isinstance(local_market.get("fallback"), dict)
     ):
         return None
-    source = "own_export"
+    source: dict[str, Any] = {"local_features_source": "own_export"}
     fitted_through = pd.to_datetime(str(local_market.get("fittedThrough")), errors="coerce", utc=True)
     if not fitted_through < test_start:  # also true for a missing date (NaT)
-        source = "own_export_before_test"
-        local_market = export_local_market(history, resolutions=local_market["resolutions"], h3_module=h3_module)
+        export_rows = active_model.training_rows
+        source = {
+            "local_features_source": "own_export_including_test",
+            "own_export_rows": export_rows,
+            "history_rows": len(history),
+        }
+        if export_rows is not None and len(history) >= export_rows:
+            source["local_features_source"] = "own_export_before_test"
+            local_market = export_local_market(
+                history, resolutions=local_market["resolutions"], h3_module=h3_module
+            )
     return exported_local_market_features(local_market, features, h3_module=h3_module), source
 
 
@@ -968,10 +985,10 @@ def score_active_model(
     if artifact.get("format") != "lightgbm-json-v1" or not isinstance(names, list) or not isinstance(dump, dict):
         return {**base, "status": "unevaluable", "reason": "artifact is not a lightgbm-json-v1 quantile model"}, None
     own_local = active_model_local_features(
-        artifact, features, history=history, test_start=test_start, h3_module=h3_module
+        active_model, features, history=history, test_start=test_start, h3_module=h3_module
     )
     scored = features
-    source = "candidate_past_only_approximation"
+    source: dict[str, Any] = {"local_features_source": "candidate_past_only_approximation"}
     if own_local is not None:
         own_features, source = own_local
         scored = features.assign(**own_features)
@@ -990,7 +1007,7 @@ def score_active_model(
     return {
         **base,
         "status": "evaluated",
-        "local_features_source": source,
+        **source,
         **_ape_summary(predicted, actual),
     }, predicted
 
@@ -1076,7 +1093,7 @@ def record_rejection(bundle: ModelBundle, reason: str, options: TrainingOptions)
 
 
 def published_training_metrics(bundle: ModelBundle) -> dict[str, Any]:
-    """Validation metrics, plus a compact comparison for the registry."""
+    """Validation metrics, plus a compact comparison and the provenance for the registry."""
     metrics: dict[str, Any] = asdict(bundle.metrics)
     report = bundle.report
     if report:
@@ -1089,6 +1106,8 @@ def published_training_metrics(bundle: ModelBundle) -> dict[str, Any]:
             "served_interval_coverage_pct": (report.get("coverage") or {}).get("served_interval_pct"),
             "activated": bundle_is_activated(bundle),
         }
+        # The report is only kept 30 days: the registry keeps where the model comes from.
+        metrics["provenance"] = report["provenance"]
         error_gap = report.get("error_gap")
         if error_gap:
             metrics["comparison"]["error_gap"] = error_gap
