@@ -836,17 +836,7 @@ async function handleCheckoutCompleted(
 
     if (error) throw error;
     const granted = Boolean(data?.[0]?.granted);
-    const acceptanceId = session.metadata?.commercial_acceptance_id;
-    if (granted && acceptanceId) {
-      await sendCommercialConfirmation({
-        acceptanceId,
-        checkoutSessionId: session.id,
-        userId,
-        paidAt: new Date(event.created * 1000).toISOString(),
-      }).catch((confirmationError) => {
-        console.error("[billing] durable confirmation failed", confirmationError);
-      });
-    }
+    if (granted) await confirmOrder(session, userId, event.created);
     return granted;
   }
 
@@ -868,18 +858,10 @@ async function handleCheckoutCompleted(
     // déjà été appliqué, l'état en base reste le sien, mais la commande est bien conclue.
     const concluded = handled || stale;
     if (concluded) await releaseCheckoutReservation(session);
-    const acceptanceId = session.metadata?.commercial_acceptance_id;
     // L'événement plus récent a pu être la fin de l'abonnement (remboursement) : rien à confirmer.
     const endedSince = stale && stripeSubscriptionTerminated(subscription.status);
-    if (concluded && !endedSince && session.payment_status !== "unpaid" && acceptanceId) {
-      await sendCommercialConfirmation({
-        acceptanceId,
-        checkoutSessionId: session.id,
-        userId,
-        paidAt: new Date(event.created * 1000).toISOString(),
-      }).catch((confirmationError) => {
-        console.error("[billing] durable confirmation failed", confirmationError);
-      });
+    if (concluded && !endedSince && session.payment_status !== "unpaid") {
+      await confirmOrder(session, userId, event.created);
     }
     return concluded;
   }
@@ -889,6 +871,24 @@ async function handleCheckoutCompleted(
   // période, litige ouvert, ordre des événements). L'accès vient des événements `customer.subscription.*`
   // et du rapprochement ; la session reste « ignorée » dans le journal.
   return false;
+}
+
+/** Un échec de la confirmation ne fait pas rejouer le paiement, déjà appliqué. */
+async function confirmOrder(
+  session: Stripe.Checkout.Session,
+  userId: string,
+  paidAt: number,
+): Promise<void> {
+  const acceptanceId = session.metadata?.commercial_acceptance_id;
+  if (!acceptanceId) return;
+  await sendCommercialConfirmation({
+    acceptanceId,
+    checkoutSessionId: session.id,
+    userId,
+    paidAt: new Date(paidAt * 1000).toISOString(),
+  }).catch((confirmationError) => {
+    console.error("[billing] durable confirmation failed", confirmationError);
+  });
 }
 
 async function handleCheckoutExpired(session: Stripe.Checkout.Session): Promise<boolean> {
