@@ -185,7 +185,7 @@ const processingRows = [
     basis:
       "Intérêt légitime à informer le public sur les ventes à partir des pièces publiées avec l’annonce. Si vous figurez sur une photo, ou si l’on y voit vos effets personnels, vous pouvez en demander le retrait par email, sans compte",
     retention:
-      "Jusqu’à la suppression de la fiche de la vente (délais à la ligne « Annonces de ventes et pièces publiques ») ; suppression aussi quand la pièce n’est plus jointe à l’annonce ; retrait sur demande, au plus tard un mois après sa réception",
+      "Tant que la vente est au catalogue : supprimées peu après sa sortie, quand sa date est passée ou qu’elle est reportée, même si la fiche est gardée plus longtemps ; au plus tard à la suppression de la fiche ; suppression aussi quand la pièce n’est plus jointe à l’annonce ; retrait sur demande, au plus tard un mois après sa réception",
   },
   {
     purpose: "Cartographie et géocodage (Mapbox, IGN)",

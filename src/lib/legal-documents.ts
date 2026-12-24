@@ -667,14 +667,17 @@ export const LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE = "21 décembre 2026";
 
 /**
  * Politique de confidentialité 2026-12-24.1 : durées de conservation des ventes (textes validés mot pour mot par le
- * propriétaire). À publier avec les règles de purge qu'elle décrit (migrations 20270104100000 et 20270104130000).
+ * propriétaire). À publier avec les règles de purge qu'elle décrit (migrations 20270104100000, 20270104130000
+ * et 20270104150000).
  *
  * - Ligne « Annonces de ventes et pièces publiques » : fiche supprimée à la date de la vente, en principe dans les
  *   24 heures ; gardée hors du catalogue 30 jours après la plus tardive des dates en désaccord, 30 jours après
  *   l'ouverture d'une vente en ligne sans fin connue, 180 jours après l'ancienne date d'une vente reportée sans
  *   nouvelle date.
  * - Lignes et paragraphes qui citaient « 24 heures après la vente » ou « tant que la vente est consultable »
- *   (mise en relation, lecture des pièces, photos, échanges avec les professionnels) : renvoi à cette ligne.
+ *   (mise en relation, lecture des pièces, échanges avec les professionnels) : renvoi à cette ligne.
+ * - Ligne « Photos du bien tirées des pièces des ventes » : supprimées peu après la sortie du catalogue, quand la
+ *   date de la vente est passée ou qu'elle est reportée (migration 20270104150000).
  * - Ligne « Ventes passées suivies » : données affichées dans les favoris tant que la fiche est gardée.
  * - Aucun autre mot ne change.
  *
@@ -700,7 +703,7 @@ export const LEGAL_DOCUMENTS = {
   },
   privacy: {
     version: "2026-12-24.1",
-    sha256: "86f21a5883f117e042faf16b2e5498a0e1b2d90ff05dd50fce3400493559ae6f",
+    sha256: "fad90432d8609706eb9a892e538d592e6d22a55b2da3c8b0ed5e13505ad7b34d",
     effectiveDate: PRIVACY_SALE_RETENTION_EFFECTIVE_DATE,
     path: "/privacy",
   },

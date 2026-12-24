@@ -17622,6 +17622,7 @@ export type Database = {
         Args: { p_now: string; p_token: string; p_user_id: string };
         Returns: number;
       };
+      retire_photos_of_past_sales: { Args: { p_max_files: number }; Returns: number };
       review_auction_fact_claim: {
         Args: {
           p_claim_id: string;

@@ -1355,9 +1355,8 @@ describe("politique de confidentialité", () => {
     expect(durations.get("Ventes passées suivies")).toContain(
       "Tant que la fiche est gardée après la date de la vente, vos favoris en affichent les données clés (nom court, commune, département, type de bien, tribunal, mise à prix, avocat) et votre enchère plafond ; ensuite, résumé conservé 6 mois après la constitution du résumé, puis suppression à la purge hebdomadaire",
     );
-    const all = [...durations.values()].join("\n");
-    expect(all).toContain(
-      "Jusqu’à la suppression de la fiche de la vente (délais à la ligne « Annonces de ventes et pièces publiques ») ; suppression aussi quand",
+    expect(durations.get("Photos du bien tirées des pièces des ventes")).toBe(
+      "Tant que la vente est au catalogue : supprimées peu après sa sortie, quand sa date est passée ou qu’elle est reportée, même si la fiche est gardée plus longtemps ; au plus tard à la suppression de la fiche ; suppression aussi quand la pièce n’est plus jointe à l’annonce ; retrait sur demande, au plus tard un mois après sa réception",
     );
   });
 
