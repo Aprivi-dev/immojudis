@@ -1,4 +1,4 @@
-"""robots.txt interdit une pièce : refus après une lecture permise (le texte et les faits restent), ou pièce jamais lue.
+"""robots.txt interdit une pièce : refus après une lecture (le texte et les faits restent), ou pièce jamais lue.
 
 Banc de la file (``tests/pdf_queue_bench.py``) : vrai code du téléchargement au manifeste, faux réseau et fausse base.
 """

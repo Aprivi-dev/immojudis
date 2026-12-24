@@ -186,7 +186,8 @@ file de lecture des pièces (dépôt interne, `docs/audits/2026-11-11-file-de-le
 - **Pièce que robots.txt interdit.** Le manifeste la range dans `robots_refused_documents` (`url`,
   `refused_since`, `text_kept`). Aucune requête ne part vers elle, et l'interdiction n'est réexaminée que tous
   les 7 jours (`src/robots_refusals.py`) : si le site l'a levée, la pièce est téléchargée normalement.
-  `text_kept` vrai : elle avait été lue quand le site l'autorisait ; son texte et ses faits restent, et elle
+  Une règle vaut quelle que soit l'écriture de l'adresse : accents bruts ou codés, casse des codes `%xx`.
+  `text_kept` vrai : elle avait été lue avant le refus enregistré ; son texte et ses faits restent, et elle
   compte comme lue. `text_kept` faux : jamais lue (ou texte
   introuvable en base), elle est sans texte. Un lien mort, une pièce remplacée ou
   une source retirée effacent toujours le texte. Si une écriture de l'adresse est refusée, aucune autre n'est
@@ -203,6 +204,132 @@ file de lecture des pièces (dépôt interne, `docs/audits/2026-11-11-file-de-le
 - **Lecture en avance.** Une pièce est à revalider quand sa vérification enregistrée en base a plus de
   24 heures (7 jours pour un refus de robots.txt). Le fichier de suivi local (`.http.json`), que la lecture
   en avance rafraîchit, ne sert plus qu'à éviter une requête : il ne décide plus si la pièce est reprise.
+
+## Reprendre un texte déjà lu d'une pièce interdite
+
+Workflow manuel « Restore refused document texts »
+(`.github/workflows/restore-refused-document-texts.yml`, commande `src/restore_refused_texts.py`), lançable depuis
+`main` seulement. Il sert quand le manifeste d'une vente à venir range une pièce parmi les refus de robots.txt sans
+son texte, alors qu'une ligne d'extraction plus ancienne le contient encore. Il ne vaut que pour la source nommée dans
+la commande (`SOURCE_NAME`). Aucune pièce n'est demandée au site et aucun modèle n'est appelé.
+
+Une pièce revient seulement si elle est encore listée à la même adresse, si la dernière lecture non vide de la vente
+la contient, si ses empreintes et ses longueurs sont cohérentes, et si rien n'indique qu'elle a été remplacée,
+retirée ou supprimée. Toutes les autres sont comptées par motif. Trois motifs dépendent du **premier refus** observé
+sur le même site, toutes ventes de la source confondues :
+
+- `read_after_first_refusal` : la pièce a été lue après ce refus ;
+- `site_partly_open` : une autre pièce du site a été contrôlée depuis ce refus sans être refusée. L'interdiction est
+  partielle : la pièce a pu être supprimée ou remplacée pendant qu'elle restait permise ;
+- `emptied_before_refusal` : son texte a pu disparaître avant ce refus, donc peut-être parce que la pièce a été
+  supprimée. Le doute l'exclut ; `emptied_in_doubt` dit « vidée entre … et … » (création et dernière écriture de la
+  ligne vide : une ligne vidée sur place garde sa date de création, celle de la lecture).
+
+Le manifeste ne garde que le dernier contrôle de chaque pièce : si toutes les pièces d'un site ont fini par être
+refusées, le comptage ne voit pas que l'interdiction a d'abord été partielle.
+
+1. **Lire d'abord le robots.txt du site**, dans un navigateur : l'interdiction doit viser toutes les pièces. Si elle
+   ne vise que certains chemins, ne pas écrire.
+2. **Compter** : lancer sans rien cocher. Le journal donne le nombre de ventes et de textes, les motifs d'exclusion
+   (`excluded_sales`, `excluded_documents`), les ventes que l'écriture masquerait (`sales_to_quarantine`), les jours
+   des lectures reprises (`last_readings`) et des premiers refus (`first_refusals`), et les appels payants que la
+   collecte ferait ensuite (`later_paid_calls`) : `facts`, faits du modèle absents du cache durable ;
+   `document_readings`, synthèses des pièces à refaire. Les lectures doivent toutes précéder les premiers refus.
+   Que regarder au comptage : si l'une de ces valeurs n'est pas nulle, ne pas écrire les ventes concernées.
+
+   | Valeur                     | Ce qu'elle signale                                           |
+   | -------------------------- | ------------------------------------------------------------ |
+   | `read_after_first_refusal` | pièce lue après le premier refus du site                     |
+   | `site_partly_open`         | interdiction partielle : la cause du texte vide est inconnue |
+   | `undated_refusal`          | refus sans date : rien ne situe la disparition du texte      |
+   | `file_replaced`            | un autre fichier a été vu à la même adresse                  |
+   | `sales_to_quarantine`      | l'écriture masquerait la vente du catalogue                  |
+
+   Les quatre premières sont déjà exclues pièce par pièce. `sales_to_quarantine` ne l'est pas : `apply` écrirait aussi
+   ces ventes, donc ne pas le cocher tant que cette valeur n'est pas nulle.
+
+3. **Écrire** : `apply` coché, `confirm_target` = `production`, et `accept_paid_calls` au moins égal au total de
+   `later_paid_calls`. L'écriture est refusée au-delà de 15 ventes ou si le nombre d'appels dépasse celui accepté.
+   **Une seule vente en erreur (`errors`) bloque l'écriture de toutes** : relancer, puis chercher la cause.
+   Dans `outcomes`, `quarantined` compte les ventes écrites mais masquées du catalogue, et `discarded` celles que
+   l'écriture a écartées sans rien enregistrer.
+4. **Contrôler tout de suite** : relancer sans rien cocher ; `sales_to_restore` doit être à 0. Le retour arrière n'est
+   utilisable que jusqu'à la passe suivante de la file de relecture.
+5. **Supprimer la copie sous 7 jours** (voir « Copie de l'état d'avant »).
+
+Après l'écriture, la pièce est dans `robots_refused_documents` avec `text_kept` vrai : la collecte garde son texte et
+réexamine l'interdiction sept jours après le dernier contrôle. Les faits lus par règles dans le texte sont recalculés
+tout de suite ; ceux du modèle reviennent du cache, sinon la file les relit. Une transaction par vente : après un
+arrêt, relancer reprend les ventes restantes, sans effet sur celles déjà écrites.
+
+**Copie de l'état d'avant.** Elle est dans `app_private.restored_document_texts_backup`, porte des données
+personnelles et échappe à la purge des ventes. La supprimer dès le résultat vérifié, au plus tard 7 jours après
+l'écriture ; la fin du journal rappelle la date (`reminder`) :
+
+```sql
+drop table app_private.restored_document_texts_backup;
+```
+
+**Retour arrière.** Utilisable seulement jusqu'à la passe suivante de la file de relecture, qui modifie la vente.
+Écriture en base, décidée par le propriétaire. Seules reviennent les ventes restées exactement
+telles que la reprise les a écrites (empreinte de la ligne, date de mise à jour comprise) : une vente modifiée depuis,
+même par une réparation, n'est pas touchée, et une écriture interrompue avant son marquage non plus. Le dernier
+résultat compte ces ventes laissées telles quelles. Seules les lectures de pièces (`pdf_text`) écrites par la reprise
+sont retirées. Lancer ensuite le recalcul des ventes, qui refait les tables dérivées :
+
+```sql
+-- retour arriere : restored_document_texts_backup
+begin;
+set local time zone 'UTC';
+create temp table restored_unchanged on commit drop as
+select backup.*
+  from app_private.restored_document_texts_backup backup
+  join public.auction_sales sale on sale.source_url = backup.source_url
+ where md5(to_jsonb(sale)::text) = backup.restored_sale_digest;
+do $$
+declare
+  columns text;
+begin
+  select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into columns
+    from information_schema.columns
+   where table_schema = 'public' and table_name = 'auction_sales'
+     and is_generated = 'NEVER' and column_name not in ('id', 'updated_at');
+  execute format(
+    'update public.auction_sales sale set (%1$s) = (
+       select %1$s from jsonb_populate_record(null::public.auction_sales, backup.sale_row)
+     ), updated_at = now()
+     from restored_unchanged backup where sale.source_url = backup.source_url',
+    columns
+  );
+end
+$$;
+delete from public.auction_extractions extraction
+ using restored_unchanged backup
+ where extraction.id = any(backup.restored_extraction_ids)
+   and extraction.provider = 'pdf_text'
+   and not exists (
+     select 1 from jsonb_array_elements(backup.extraction_rows) saved
+      where (saved ->> 'id')::uuid = extraction.id
+   );
+update public.auction_extractions extraction
+   set result = saved -> 'result', updated_at = (saved ->> 'updated_at')::timestamptz
+  from restored_unchanged backup, jsonb_array_elements(backup.extraction_rows) saved
+ where extraction.id = (saved ->> 'id')::uuid and extraction.id = any(backup.restored_extraction_ids);
+select (select count(*) from app_private.restored_document_texts_backup)
+     - (select count(*) from restored_unchanged) as ventes_laissees_telles_quelles;
+commit;
+```
+
+**À retirer après usage** (outil à usage unique) :
+
+- la table : `drop table app_private.restored_document_texts_backup;`
+- `.github/workflows/restore-refused-document-texts.yml` ;
+- `services/data-pipeline/src/restore_refused_texts.py` ;
+- `services/data-pipeline/tests/test_restore_refused_texts.py` et `test_restore_refused_texts_postgres.py` ;
+- dans `tests/test_workflow_security.py`, le bloc qui commence à `RESTORE_TEXTS_WORKFLOW` ;
+- dans `src/pdf_enrichment.py`, le paramètre `download` de `enrich_sale_from_pdfs` et la classe `DocumentDownload` ;
+- dans `src/pdf_recorded_texts.py`, `refusal_check_dates` et le paramètre `refused_at` (et leur appel) ;
+- cette section du runbook.
 
 ## Interrupteur : nombre de processus de lecture en avance
 

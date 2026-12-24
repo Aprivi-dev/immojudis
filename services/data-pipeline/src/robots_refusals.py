@@ -1,7 +1,7 @@
 """Pièces dont le robots.txt du site interdit le téléchargement : ce que le manifeste en garde, quand on redemande.
 
-Un refus de robots.txt ne dit rien de la pièce : elle n'est ni retirée, ni remplacée. Le texte lu quand le site
-l'autorisait reste donc utilisable, et ses faits aussi. Le manifeste (``document_analysis``) range la pièce dans
+Un refus de robots.txt ne dit rien de la pièce : elle n'est ni retirée, ni remplacée. Le texte lu avant
+le refus enregistré reste donc utilisable, et ses faits aussi. Le manifeste (``document_analysis``) range la pièce dans
 ``robots_refused_documents`` : ``{"url", "refused_since", "text_kept"}``.
 
 * ``text_kept`` vrai : la pièce garde sa preuve, son profil et sa progression, comme une pièce lue ;
