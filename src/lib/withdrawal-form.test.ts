@@ -10,7 +10,7 @@ describe("withdrawalInformationLines", () => {
         contactEmail: "contact@immojudis.test",
       },
       withdrawalUrl: "https://immojudis.com/renoncer-au-contrat",
-      orderedOn: "2026-10-09T10:00:00.000Z",
+      orderedOn: "9 octobre 2026 à 12 h 00",
     });
     const text = lines.join("\n");
     expect(text).toContain("14 jours");
@@ -23,7 +23,7 @@ describe("withdrawalInformationLines", () => {
       "Modèle de formulaire de rétractation (à compléter et renvoyer uniquement si vous souhaitez vous rétracter)",
     );
     expect(text).toContain("À l'attention de Immojudis SAS, 1 rue de Paris, 75001 Paris");
-    expect(text).toContain("Commandé le : 2026-10-09T10:00:00.000Z");
+    expect(text).toContain("Commandé le : 9 octobre 2026 à 12 h 00");
     expect(text).toContain("Nom du consommateur");
   });
 

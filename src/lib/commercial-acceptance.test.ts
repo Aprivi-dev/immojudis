@@ -312,6 +312,33 @@ describe("sendCommercialConfirmation", () => {
     });
   });
 
+  it.each([
+    ["heure d'hiver", "2026-12-24T10:00:05.000Z", "24 décembre 2026 à 11 h 00"],
+    ["heure d'été", "2026-07-01T10:00:05.000Z", "1er juillet 2026 à 12 h 00"],
+    [
+      "date relue en base pour une relance",
+      "2026-12-24T10:00:05+00:00",
+      "24 décembre 2026 à 11 h 00",
+    ],
+  ])("date de commande lisible, instant exact enregistré : %s", async (_label, paidAt, shown) => {
+    wire({ offer_code: "analyse_subscription_recurring", evidence: {} });
+    await sendCommercialConfirmation({
+      acceptanceId: ACCEPTANCE_ID,
+      checkoutSessionId: "cs_date",
+      userId: "11111111-1111-4111-8111-111111111111",
+      paidAt,
+    });
+
+    const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+    const lines = String(text).split("\n");
+    expect(lines).toContain(`Commande confirmée le : ${shown}`);
+    expect(lines).toContain(`Commandé le : ${shown}`);
+    expect(html).toContain(`Commande confirmée le : ${shown}<br>`);
+    expect(html).toContain(`Commandé le : ${shown}<br>`);
+    expect(text + html).not.toContain(paidAt);
+    expect(mocks.upsert.mock.calls[0]![0].paid_at).toBe(paidAt);
+  });
+
   it("échappe le libellé du lien de rétractation dans le HTML", async () => {
     wire({ offer_code: "analyse_subscription_recurring", evidence: {} });
     vi.resetModules();
@@ -521,7 +548,11 @@ describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
       saleUnlockOutcome: "unlocked",
     });
 
-    const { text } = mocks.sendResendEmail.mock.calls[0]![0].message;
+    const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+    expect(String(text).split("\n")).toContain(
+      "Commande confirmée le : 15 novembre 2026 à 11 h 00",
+    );
+    expect(html).toContain("Commande confirmée le : 15 novembre 2026 à 11 h 00<br>");
     expect(text).toContain("Résultat : la vente est débloquée sur votre compte.");
     expect(text).not.toMatch(/crédit/);
   });

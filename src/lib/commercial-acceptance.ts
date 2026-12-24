@@ -385,10 +385,11 @@ export async function sendCommercialConfirmation({
     userId,
     build: (appUrl) => {
       const links = confirmationLinks(appUrl);
+      const orderedOn = formatDateTime(paidAt, paidAt);
       const withdrawalLines = withdrawalInformationLines({
         publisher: publicLegalPublisher(),
         withdrawalUrl: links.withdrawalUrl,
-        orderedOn: paidAt,
+        orderedOn,
       });
       const subject = isRecurringOffer
         ? "Confirmation de votre abonnement Immojudis Analyse"
@@ -398,7 +399,7 @@ export async function sendCommercialConfirmation({
         "",
         `Offre : ${offerLabel}`,
         offerDescription,
-        `Commande confirmée le : ${paidAt}`,
+        `Commande confirmée le : ${orderedOn}`,
         `Référence : ${checkoutSessionId}`,
         `Conditions acceptées : version ${accepted.termsVersion}`,
         `Politique de confidentialité : version ${accepted.privacyVersion}`,
@@ -421,7 +422,7 @@ export async function sendCommercialConfirmation({
             `<strong>${escapeHtml(offerLabel)}</strong><br>${escapeHtml(offerDescription).replace(/\n/g, "<br>")}`,
           ),
           emailParagraph(
-            `Confirmation : ${escapeHtml(paidAt)}<br>Référence : ${emailBreakable(checkoutSessionId)}`,
+            `Commande confirmée le : ${escapeHtml(orderedOn)}<br>Référence : ${emailBreakable(checkoutSessionId)}`,
           ),
           emailParagraph(
             `Conditions version ${escapeHtml(accepted.termsVersion)} · Confidentialité version ${escapeHtml(accepted.privacyVersion)}`,
@@ -617,6 +618,7 @@ function saleUnlockConfirmationContent({
   const saleId = stringValue(evidence.sale_id);
   const saleUrl = saleId ? `${appUrl}/sales/${encodeURIComponent(saleId)}` : null;
   const links = confirmationLinks(appUrl);
+  const orderedOn = formatDateTime(paidAt, paidAt);
   const subject = "Confirmation de votre achat Immojudis : déblocage d’une vente";
   const amount =
     amountCents != null
@@ -638,7 +640,7 @@ function saleUnlockConfirmationContent({
     amount,
     VAT_EXEMPTION_INVOICE_MENTION,
     result,
-    `Commande confirmée le : ${paidAt}`,
+    `Commande confirmée le : ${orderedOn}`,
     `Référence : ${checkoutSessionId}`,
     `Conditions acceptées : version ${accepted.termsVersion}`,
     `Politique de confidentialité : version ${accepted.privacyVersion}`,
@@ -665,7 +667,7 @@ function saleUnlockConfirmationContent({
       ),
       emailParagraph(escapeHtml(result)),
       emailParagraph(
-        `Confirmation : ${escapeHtml(paidAt)}<br>Référence : ${emailBreakable(checkoutSessionId)}`,
+        `Commande confirmée le : ${escapeHtml(orderedOn)}<br>Référence : ${emailBreakable(checkoutSessionId)}`,
       ),
       emailParagraph(
         `Conditions version ${escapeHtml(accepted.termsVersion)} · Confidentialité version ${escapeHtml(accepted.privacyVersion)}`,
