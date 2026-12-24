@@ -211,6 +211,10 @@ function parseTransactionType(value: unknown): TransactionType | undefined {
   return TRANSACTION_TYPES.includes(raw as TransactionType) ? (raw as TransactionType) : undefined;
 }
 
+/**
+ * RÈGLE LIÉE : un paramètre qui porte une adresse postale, un lieu précis, un rayon ou un texte libre
+ * s'ajoute aussi, sous chacun de ses noms, à `PRIVATE_SEARCH_PARAMS` (`audience-before-send.ts`).
+ */
 export function validateSalesSearch(search: Record<string, unknown>): SalesSearchParams {
   return {
     minSaleDate: validCalendarDay(search.minSaleDate),

@@ -180,7 +180,7 @@ describe("AudienceMeasurement", () => {
         type: "event",
         url: expected,
       });
-      // Page vue et mesure de performance : adresse complète, inchangée.
+      // Page vue et mesure de performance : adresse inchangée, elle n'a rien à retirer.
       const pageview = { type: "pageview", url };
       expect(analytics.beforeSend(pageview), url).toBe(pageview);
       const vital = { type: "vital", url, route: "/x" };
