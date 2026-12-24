@@ -4,8 +4,8 @@ Ces fichiers corrigent des **données** déjà en base (chantier F, exactitude d
 Ils ne sont **pas** des migrations : `.github/workflows/apply-supabase-migrations.yml` applique tout ce
 qui est en attente dans `supabase/migrations/`, sans essai préalable. Une réparation qui y serait
 placée partirait en production avec la prochaine migration de schéma. Ils vivent donc ici, et rien
-ne les exécute automatiquement (ni `npm run db:migrate`, ni la CI, ni le workflow de migrations). Un seul
-se lance aussi à la main depuis GitHub Actions (voir « Depuis GitHub Actions »).
+ne les exécute automatiquement (ni `npm run db:migrate`, ni la CI, ni le workflow de migrations). Trois
+se lancent aussi à la main depuis GitHub Actions (voir « Depuis GitHub Actions »).
 
 Compte-rendu d'origine : `docs/equipe/2026-10-13-premiere-session.md`. Procédure complète, dont le
 recalcul des ventes : `docs/runbooks/chantier-f-reparations-donnees.md`.
@@ -35,11 +35,13 @@ en production seulement après avoir relu le comptage.
 
 ### Depuis GitHub Actions
 
-`.github/workflows/fill-sale-partial-rights.yml` (« Fill partial rights of stored sales », sur `main`)
-lance `20270103200200_fill_sale_partial_rights.sql`, et lui seul : comptage par défaut, écriture avec
-`apply` coché et `confirm_target` égal à `production`. Le journal est public : il ne montre que des
-nombres et, en cas d'échec, le numéro de ligne et le code SQLSTATE. Pour lire le message complet, lancer
-le fichier avec `psql`. Un autre fichier n'y passe pas sans avoir vérifié ce qu'il affiche.
+`.github/workflows/run-data-repair.yml` (« Run a data repair », sur `main`) lance le fichier choisi dans une
+liste fermée : `20270103200200_fill_sale_partial_rights.sql`, `20270104100100_close_past_disputed_sales.sql` ou
+`20270104130100_mark_unknown_openings.sql`.
+Comptage par défaut, écriture avec `apply` coché et `confirm_target` égal à `production`. Le journal est
+public : il ne montre que des nombres et des noms de source (pour un déblocage payé, « aucun » ou « au moins
+un ») et, en cas d'échec, le numéro de ligne et le code SQLSTATE. Pour lire le message complet, lancer le fichier avec `psql`. Un autre fichier n'entre dans la liste
+(options de `repair` et `case` de la dernière étape) qu'après avoir vérifié ce qu'il affiche.
 
 ## Ordre
 
@@ -54,6 +56,8 @@ le fichier avec `psql`. Un autre fichier n'y passe pas sans avoir vérifié ce q
 | 7 | `20261101110100_clear_points_outside_their_department.sql` | 65 (W2) | Retire les points situés hors de la boîte de leur département (vente 85bf9c86…, Grasse, point en Angleterre) : coordonnées et précision remises à vide, `implausible_coordinates` et `missing_gps` posés, trace dans `raw_payload.rejected_source_coordinates`. Comptage par défaut, qui liste les ventes visées ; les boîtes sont celles de `services/data-pipeline/src/department_bounds.py`. Sauvegarde : `app_private.points_outside_department_backup_20261101`. |
 | 8 | `20261108202100_delete_empty_listings.sql` | Annonces vides | Supprime définitivement les annonces sans voie ni lieu-dit, sans adresse email de contact, sans pièce et sans autre source, jamais celles qui ont une trace utilisateur (clés étrangères lues dans la base). Comptage par défaut. Jamais une vente avec un prix d'adjudication ou une issue connue ; le contrôle des traces est refait par vente, juste avant sa suppression. **Prérequis dans cet ordre : la règle d'entrée du pipeline fusionnée et active ; le balayage de dédoublonnage des annonces sans voie passé (`dedupe_streetless.py` : rapport `candidates`, relu, puis application), sinon les annonces rattachables à une vente jumelle sont supprimées ; puis la migration `20261108202000_listing_minimum_and_empty_listing_cleanup.sql` appliquée.** Pas de retour arrière : sauvegarde avant. |
 | 9 | `20270103200200_fill_sale_partial_rights.sql` | Droits partiels | Remplit `catalogue_partial_rights` des ventes déjà en base (nue-propriété, usufruit, quote-part) et complète la définition de `v_auction_sales_app` gardée pour le retour arrière du masquage. À lancer après les migrations `20270103200000` et `20270103200100`. Comptage par défaut, sans sauvegarde : la colonne se recalcule. Se lance aussi depuis GitHub Actions. |
+| 10 | `20270104100100_close_past_disputed_sales.sql` | Dates en désaccord | Donne leur échéance de garde aux ventes à venir dont les sources donnent des dates différentes, quand la plus tardive est passée depuis plus de 30 jours. **La collecte les passe ensuite à « past » et la purge planifiée les supprime définitivement** : relire le comptage (total, sources, ancienneté, comptes concernés ; un favori peut valoir un email « résultat inconnu ») avant d'appliquer. Refuse d'écrire au-delà de 60 ventes. À lancer hors collecte, aussitôt après la migration `20270104100000_disputed_sale_dates_retention.sql`. Se lance aussi depuis GitHub Actions. |
+| 11 | `20270104130100_mark_unknown_openings.sql` | Ouverture sans fin connue | Marque les ventes en ligne à venir sans créneau pour les garder 30 jours après leur date (masquées comme avant). Ne supprime rien. À lancer aussitôt après la migration `20270104130000_keep_postponed_and_open_ended_sales.sql` et la mise en ligne du collecteur. Comptage par défaut. Se lance aussi depuis GitHub Actions. |
 
 Les quatre premières sont indépendantes les unes des autres, mais l'ordre 1, 2, 3, 4 est conseillé : le point 15
 retire le point fantôme avant que le recalcul ne géocode de nouveau les ventes concernées, et le

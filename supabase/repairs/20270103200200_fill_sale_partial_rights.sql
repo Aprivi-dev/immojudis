@@ -8,8 +8,7 @@
 --   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -v apply=1 -f supabase/repairs/20270103200200_fill_sale_partial_rights.sql
 --       -> APPLICATION, dans une seule transaction.
 --
--- Ou depuis GitHub Actions, sur main : .github/workflows/fill-sale-partial-rights.yml (« Fill partial rights of stored
--- sales »). Comptage par défaut ; écriture avec `apply` coché et `confirm_target` égal à production. Son journal est
+-- Ou depuis GitHub Actions, sur main : .github/workflows/run-data-repair.yml (« Run a data repair »). Comptage par défaut ; écriture avec `apply` coché et `confirm_target` égal à production. Son journal est
 -- public : ce fichier n'affiche que des nombres, jamais un identifiant ni un texte de vente.
 --
 -- Ce qu'il fait :

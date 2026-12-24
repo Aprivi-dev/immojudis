@@ -9,9 +9,11 @@ import re
 import shutil
 import subprocess
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from psycopg.types.json import Jsonb
 
 REPAIRS = Path(__file__).resolve().parents[3] / "supabase" / "repairs"
 LOCATION = REPAIRS / "20261020130001_repair_sale_department_and_coordinates.sql"
@@ -20,6 +22,8 @@ LICITOR = REPAIRS / "20261020130003_quarantine_licitor_multi_lot_annonces.sql"
 DOUBLED_TRIBUNALS = REPAIRS / "20261025100001_repair_doubled_tribunal_names.sql"
 OUTSIDE_DEPARTMENT = REPAIRS / "20261101110100_clear_points_outside_their_department.sql"
 PARTIAL_RIGHTS = REPAIRS / "20270103200200_fill_sale_partial_rights.sql"
+DISPUTED_DATES = REPAIRS / "20270104100100_close_past_disputed_sales.sql"
+UNKNOWN_OPENINGS = REPAIRS / "20270104130100_mark_unknown_openings.sql"
 
 SCHEMA = """
 do $$ begin
@@ -471,12 +475,23 @@ def _migration_function(migration: str, name: str) -> str:
     return text[start : text.index("\n$$;", start) + len("\n$$;")]
 
 
-def _seed_partial_rights(db, *, view_column: bool = True) -> None:
-    """Les vraies fonctions des migrations ; le contrôle du registre, hors sujet ici, est neutralisé."""
-    db.execute(_migration_function("20270103200000", "partial_rights_from_payload"))
+def _seed_ordinary_trigger(db) -> None:
+    """Un déclencheur ordinaire, qui ne doit pas jouer pendant une réparation, et les vraies fonctions qui le suspendent.
+
+    Le contrôle du registre, hors sujet ici, est neutralisé.
+    """
     db.execute(_migration_function("20261119100000", "suspend_ordinary_sale_triggers"))
     db.execute(_migration_function("20261119100000", "resume_ordinary_sale_triggers"))
     db.execute("create function app_private.assert_fact_registry_triggers() returns void language sql as 'select'")
+    db.execute(
+        "create function public.refuse() returns trigger language plpgsql as "
+        "$$ begin raise exception 'trigger fired'; end $$"
+    )
+    db.execute("create trigger ordinary before update on public.auction_sales for each row execute function refuse()")
+
+
+def _seed_partial_rights(db, *, view_column: bool = True) -> None:
+    db.execute(_migration_function("20270103200000", "partial_rights_from_payload"))
     db.execute("alter table public.auction_sales add catalogue_partial_rights boolean not null default false")
     db.execute("create table app_private.catalogue_view_backups (view_name text primary key, definition text)")
     # Une jointure, comme la vraie vue : la forme que le script sait compléter.
@@ -493,12 +508,7 @@ def _seed_partial_rights(db, *, view_column: bool = True) -> None:
         )
     _insert_sale(db, "partial", raw_payload={"property_rights": {"kinds": ["usufruct"]}})
     _insert_sale(db, "none", raw_payload={"property_rights": {"kinds": []}})
-    # Un déclencheur ordinaire, qui ne doit pas jouer pendant le remplissage.
-    db.execute(
-        "create function public.refuse() returns trigger language plpgsql as "
-        "$$ begin raise exception 'trigger fired'; end $$"
-    )
-    db.execute("create trigger ordinary before update on public.auction_sales for each row execute function refuse()")
+    _seed_ordinary_trigger(db)
 
 
 def _partial_rights_state(db) -> tuple:
@@ -507,8 +517,8 @@ def _partial_rights_state(db) -> tuple:
     return flags, trigger, db.execute("select definition from app_private.catalogue_view_backups").fetchone()[0]
 
 
-def _psql_error(url: str) -> str:
-    command = ["psql", "-X", "-q", "-v", "apply=1", "-f", str(PARTIAL_RIGHTS), url]
+def _psql_error(url: str, path: Path) -> str:
+    command = ["psql", "-X", "-q", "-v", "apply=1", "-f", str(path), url]
     result = subprocess.run(command, capture_output=True, text=True, check=False)
     assert result.returncode != 0
     return result.stderr
@@ -541,7 +551,7 @@ def test_partial_rights_fill_refuses_a_view_without_the_column(repair_database) 
         _seed_partial_rights(db, view_column=False)
         before = _partial_rights_state(db)
 
-        assert "appliquer d'abord la migration 20270103200100" in _psql_error(repair_database)
+        assert "appliquer d'abord la migration 20270103200100" in _psql_error(repair_database, PARTIAL_RIGHTS)
         assert _partial_rights_state(db) == before
 
 
@@ -553,15 +563,166 @@ def test_partial_rights_fill_writes_nothing_when_the_saved_view_cannot_take_the_
         db.execute("update app_private.catalogue_view_backups set definition = 'select 1 as id'")
         before = _partial_rights_state(db)
 
-        assert "rien n'est écrit" in _psql_error(repair_database)
+        assert "rien n'est écrit" in _psql_error(repair_database, PARTIAL_RIGHTS)
         assert _partial_rights_state(db) == before
+
+
+# --- dates de vente en désaccord ------------------------------------------------------------------
+
+
+_ACCOUNT_TABLES = (
+    "user_favorites", "saved_property_reports", "user_sale_analysis_items", "lawyer_referral_requests",
+    "information_agent_missions",
+)
+
+
+def _seed_disputed_dates(db, *, past_sales: int) -> None:
+    db.execute(
+        """alter table public.auction_sales add sale_date timestamptz, add sale_procedure jsonb,
+             add retention_deadline timestamptz, add retention_deadline_materialized boolean not null default true;
+           create table public.sale_workspaces (sale_id uuid, tracking_status text);
+           create table public.user_sale_unlocks (sale_id uuid, source text);
+           create table public.user_alert_matches (sale_id uuid, matched_at timestamptz)"""
+    )
+    for table in _ACCOUNT_TABLES:
+        db.execute(f"create table public.{table} (sale_id uuid)")
+    for name in ("unknown_end_margin", "latest_disputed_date", "sale_retention_deadline"):
+        db.execute(_migration_function("20270104100000", name))
+
+    def sale(url: str, other_date: object, **values) -> None:
+        dates = {"field": "sale_date", "selected": "2026-01-05 13:00:00+00:00", "alternative": str(other_date)}
+        _insert_sale(
+            db, url, sale_date="2026-01-05T13:00:00Z", raw_payload={"source_conflicts": [dates]}, **values
+        )
+
+    for number in range(past_sales):
+        sale(f"past-{number}", datetime.now(UTC) - timedelta(days=31), source_name="vench")
+    # Échues, mais encore dans la marge.
+    for days in (3, 15, 29):
+        sale(f"waiting-{days}", datetime.now(UTC) - timedelta(days=days))
+    sale("coming", "2999-01-12 13:00:00+00:00")
+    sale("unreadable", "12 janvier")
+    sale("postponed", "2026-01-12 13:00:00+00:00", status="postponed")
+    _insert_sale(db, "agreed", sale_date="2026-01-05T13:00:00Z")
+    _seed_ordinary_trigger(db)
+
+
+def _dated(db) -> set[str]:
+    rows = db.execute("select source_url from public.auction_sales where retention_deadline is not null").fetchall()
+    return {url for (url,) in rows}
+
+
+def _counts(output: str) -> list[list[str]]:
+    """Les lignes de résultat de psql, cellule par cellule."""
+    rows = [[cell.strip() for cell in line.split("|")] for line in output.splitlines()]
+    return [row for row in rows if len(row) > 1 and row[-1].isdigit()]
+
+
+def test_disputed_dates_repair_counts_by_default_and_applies_on_demand(repair_database) -> None:
+    import psycopg
+
+    def attach(url: str, table: str, values: str = "") -> None:
+        db.execute(f"insert into public.{table} select id{values} from public.auction_sales where source_url = %s", (url,))
+
+    with psycopg.connect(repair_database, autocommit=True) as db:
+        _seed_disputed_dates(db, past_sales=3)
+        # Ni un dossier archivé, ni un déblocage offert, ni une vieille alerte ne comptent.
+        attach("past-1", "sale_workspaces", ", 'archived'")
+        attach("past-1", "user_sale_unlocks", ", 'free'")
+        attach("past-1", "user_alert_matches", ", now() - interval '31 days'")
+
+        counted = _psql(repair_database, DISPUTED_DATES)
+        assert _counts(counted) == [["3", "3", "1", "1"], ["vench", "3"], ["1", "2", "3"], ["0"] * 7]
+        assert "aucun" in counted and "au moins un" not in counted
+
+        for table in _ACCOUNT_TABLES:
+            attach("past-0", table)
+        attach("past-0", "sale_workspaces", ", 'watching'")
+        attach("past-0", "user_sale_unlocks", ", 'purchase'")
+        attach("past-2", "user_sale_unlocks", ", 'credit'")
+        attach("past-0", "user_alert_matches", ", now() - interval '2 days'")
+
+        counted = _psql(repair_database, DISPUTED_DATES)
+        assert _counts(counted)[-1] == ["1"] * 7
+        assert "au moins un" in counted
+        assert "Comptage seulement" in counted
+        assert "past-" not in counted
+        assert _dated(db) == set()
+
+        _psql(repair_database, DISPUTED_DATES, apply=True)
+        assert _dated(db) == {"past-0", "past-1", "past-2"}
+        assert db.execute("select count(*) from public.auction_sales").fetchone() == (10,)
+        assert db.execute("select tgenabled::text from pg_trigger where tgname = 'ordinary'").fetchone() == ("O",)
+
+        again = _psql(repair_database, DISPUTED_DATES, apply=True)
+        assert _counts(again)[0] == ["0", "3", "1", "1"]
+
+
+@pytest.mark.parametrize(("past_sales", "refused"), [(60, False), (61, True)])
+def test_disputed_dates_repair_refuses_more_than_sixty_sales(repair_database, past_sales: int, refused: bool) -> None:
+    import psycopg
+
+    with psycopg.connect(repair_database, autocommit=True) as db:
+        _seed_disputed_dates(db, past_sales=past_sales)
+        if refused:
+            assert "Trop de ventes" in _psql_error(repair_database, DISPUTED_DATES)
+        else:
+            _psql(repair_database, DISPUTED_DATES, apply=True)
+        assert len(_dated(db)) == (0 if refused else past_sales)
+
+
+def test_disputed_dates_repair_waits_for_its_migration(repair_database) -> None:
+    assert "20270104100000" in _psql_error(repair_database, DISPUTED_DATES)
+
+
+def test_unknown_openings_repair_counts_by_default_and_marks_on_demand(repair_database) -> None:
+    import psycopg
+
+    def marked(db) -> set[str]:
+        rows = db.execute(
+            "select source_url from public.auction_sales where raw_payload->>'sale_date_role' = 'opening'"
+        ).fetchall()
+        return {url for (url,) in rows}
+
+    assert "20270104130000" in _psql_error(repair_database, UNKNOWN_OPENINGS)
+    window = {"opens_at": "2026-01-05T13:00:00Z", "closes_at": "2026-01-07T13:00:00Z"}
+    with psycopg.connect(repair_database, autocommit=True) as db:
+        db.execute("alter table public.auction_sales add sale_date timestamptz, add sale_procedure jsonb")
+        db.execute(
+            "create function app_private.sales_due_for_purge(timestamptz) returns setof uuid language sql"
+            " as 'select null::uuid'"
+        )
+
+        def sale(url: str, mode: str = "online", raw: dict | None = None, procedure: dict | None = None, **values) -> None:
+            _insert_sale(db, url, **{
+                "sale_date": "2026-01-05T13:00:00Z", "raw_payload": raw or {},
+                "sale_procedure": Jsonb({"participation_mode": mode, **(procedure or {})}), **values,
+            })
+
+        db.execute(
+            "create function app_private.assert_fact_registry_triggers() returns void language sql as 'select null'"
+        )
+        sale("online")
+        sale("hybrid", "hybrid")
+        sale("in-person", "in_person")
+        sale("past", status="past")
+        sale("undated", sale_date=None)
+        sale("known", raw={"sale_date_role": None})
+        sale("procedure-window", procedure={"sale_window": window})
+        sale("source-window", raw={"source_sale_schedule": window})
+
+        assert "Comptage seulement" in _psql(repair_database, UNKNOWN_OPENINGS)
+        assert marked(db) == set()
+        _psql(repair_database, UNKNOWN_OPENINGS, apply=True)
+        assert marked(db) == {"online", "hybrid"}
+        assert _counts(_psql(repair_database, UNKNOWN_OPENINGS, apply=True)) == []
 
 
 def test_repair_files_do_not_live_in_the_migrations_folder() -> None:
     migrations = REPAIRS.parent / "migrations"
     assert not list(migrations.glob("20261020130*"))
     assert not list(migrations.glob("20261025100001*"))
-    assert {LOCATION, PHANTOM, LICITOR, DOUBLED_TRIBUNALS, PARTIAL_RIGHTS} <= set(REPAIRS.glob("*.sql"))
+    assert {LOCATION, PHANTOM, LICITOR, DOUBLED_TRIBUNALS, PARTIAL_RIGHTS, DISPUTED_DATES, UNKNOWN_OPENINGS} <= set(REPAIRS.glob("*.sql"))
 
 
 def test_doubled_tribunal_repair_defaults_to_counting_only() -> None:

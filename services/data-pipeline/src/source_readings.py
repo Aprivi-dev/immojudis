@@ -58,6 +58,7 @@ from src.sale_schedule import (
     has_known_time,
     not_passed,
     settle,
+    with_reread_facts,
     without_quarantine,
 )
 from src.sale_schedule import apply as apply_schedule
@@ -747,6 +748,7 @@ def _settle_schedule(exchange: Exchange, baseline: AuctionSale, news: AuctionSal
         chosen = held = stored
     else:
         chosen, held = _chosen_schedule(exchange, baseline, news, stored, heard)
+    chosen = with_reread_facts(chosen, heard, _spoken(exchange, heard))
     told = Result.announced(reading.facts for reading in (*exchange.now.values(), *exchange.others) if reading)
     price = baseline.adjudication_price_eur or news.adjudication_price_eur
     for sale in (baseline, news):
@@ -755,14 +757,19 @@ def _settle_schedule(exchange: Exchange, baseline: AuctionSale, news: AuctionSal
         apply_result(sale, told)
 
 
+def _spoken(exchange: Exchange, heard: Statement) -> Statement | None:
+    """L'énoncé précédent de la source entendue."""
+    previous = max(exchange.previous, key=_age, default=None)
+    if previous is None:
+        return None
+    return Statement.of(exchange.last_given(previous, _SCHEDULE) if heard.sale_date else previous.facts)
+
+
 def _chosen_schedule(
     exchange: Exchange, baseline: AuctionSale, news: AuctionSale, stored: Statement, heard: Statement
 ) -> tuple[Statement, Statement]:
     """(le couple retenu, celui de la vente avant cette lecture)."""
-    previous = max(exchange.previous, key=_age, default=None)
-    spoken = None
-    if previous:
-        spoken = Statement.of(exchange.last_given(previous, _SCHEDULE) if heard.sale_date else previous.facts)
+    spoken = _spoken(exchange, heard)
     others = [Statement.of(reading.facts) for reading in exchange.others]
     elsewhere = next((statement for statement in others if statement.interrupted), None)
     held = without_quarantine(stored, elsewhere if elsewhere and elsewhere.day == stored.day else None)

@@ -21,12 +21,15 @@ from typing import Any
 from src.french_dates import PARIS
 from src.models import OTHER_HEARING_RESULT_KEY, AuctionSale
 from src.normalize import normalize_status
+from src.timestamps import SALE_DATE_ROLE, sale_window
 
 INTERRUPTED = frozenset({"cancelled", "withdrawn", "postponed"})
 # Report connu parce qu'une source a déplacé sa propre date : l'interruption qu'il remplace, encore affichée
 # ailleurs pour l'ancienne audience, ne revient pas.
 REPORT_KEY = "schedule_report"
-_DATE_KEYS = ("sale_date", "date_precision", "sale_date_precision", "sale_timezone", "source_sale_schedule")
+_DATE_KEYS = (
+    "sale_date", "date_precision", "sale_date_precision", "sale_timezone", "source_sale_schedule", SALE_DATE_ROLE,
+)
 # Ce que la vente brute dit du calendrier : suit toujours le couple retenu.
 RAW_SCHEDULE_KEYS = ("status", *_DATE_KEYS)
 
@@ -189,6 +192,29 @@ def _with_time(chosen: Statement, other: Statement) -> Statement:
     if has_known_time(chosen.sale_date) or not has_known_time(other.sale_date):
         return chosen
     return replace(chosen, sale_date=other.sale_date, payload=_with_keys(chosen.payload, other.payload, _DATE_KEYS))
+
+
+def with_reread_facts(chosen: Statement, heard: Statement, spoken: Statement | None) -> Statement:
+    """Le couple retenu, avec ce que la source entendue sait de plus de la même date.
+
+    Deux énoncés de même statut et de même date sont égaux, quel que soit leur créneau : une prolongation serait perdue.
+    ``spoken`` : l'énoncé précédent de la source. Seule celle qui avait donné le créneau le remplace, et seulement par une
+    clôture plus tardive : une relecture partielle ne raccourcit pas la vente.
+    """
+    if chosen.interrupted != heard.interrupted or chosen.day is None or chosen.day != heard.day:
+        return chosen
+    window, reread = (sale_window(item.payload.get("source_sale_schedule")) for item in (chosen, heard))
+    if (
+        reread
+        and spoken is not None
+        and window == sale_window(spoken.payload.get("source_sale_schedule"))
+        and chosen.sale_date in {spoken.sale_date, heard.sale_date}
+        and (window is None or reread[1] > window[1])
+    ):
+        return replace(chosen, sale_date=heard.sale_date, payload=_with_keys(chosen.payload, heard.payload, _DATE_KEYS))
+    if window is None and chosen == heard and heard.payload.get(SALE_DATE_ROLE):
+        return replace(chosen, payload={**chosen.payload, SALE_DATE_ROLE: heard.payload[SALE_DATE_ROLE]})
+    return chosen
 
 
 def _reports(held: Statement, heard: Statement, history: History) -> bool:

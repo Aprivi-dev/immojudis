@@ -282,6 +282,7 @@ export async function monitorUserSaleChanges({
   // disparaître en silence : c'est justement le changement que le consentement promet de signaler.
   const leftCatalogue = await loadGraveSalesOutsideCatalogue(
     saleIds.filter((saleId) => !salesById.has(saleId)),
+    now,
   );
   const snapshotsByWatch = new Map(
     existingSnapshots.map((row) => [snapshotKey(row), normalizeSnapshot(row.snapshot)]),
@@ -776,10 +777,12 @@ async function loadSalesByIds(
  * statuts à venir), celles dont le statut est grave : retirée, annulée, adjugée (ou reportée). La
  * lecture est faite sur la table avec le rôle de service : elle applique donc elle-même la garde de
  * quarantaine, une vente en quarantaine ne produit jamais d'événement. Les autres ventes absentes
- * (fin de validité au catalogue, par exemple) restent muettes.
+ * (fin de validité au catalogue, par exemple) restent muettes, comme un report, une annulation ou un
+ * retrait appris après la date de la vente : la base garde certaines ventes masquées après leur date.
  */
 async function loadGraveSalesOutsideCatalogue(
   saleIds: string[],
+  now: Date,
 ): Promise<
   Map<string, { status: string; reason: typeof SALE_CHANGE_REASON_SOURCE_ABSENCE | null }>
 > {
@@ -792,13 +795,17 @@ async function loadGraveSalesOutsideCatalogue(
     const { data, error } = await supabaseAdmin
       .from("auction_sales")
       .select(
-        `id,sale_date,${PUBLICATION_QUARANTINE_SELECT},source_absence:raw_payload->source_absence` as const,
+        `id,sale_date,catalogue_expiry_deadline,catalogue_expiry_fallback,${PUBLICATION_QUARANTINE_SELECT},source_absence:raw_payload->source_absence` as const,
       )
       .in("id", ids.slice(start, start + LEFT_CATALOGUE_BATCH_SIZE));
     if (error) throw error;
     for (const row of data ?? []) {
       if (typeof row.id !== "string" || isPublicationQuarantinedGuardRow(row)) continue;
       const status = cleanString(row.status)?.toLowerCase();
+      const expiry = Date.parse(
+        row.catalogue_expiry_deadline ?? row.catalogue_expiry_fallback ?? "",
+      );
+      if (status !== "adjudicated" && expiry <= now.getTime()) continue;
       if (status && GRAVE_SALE_STATUSES.has(status)) {
         result.set(row.id, {
           status,

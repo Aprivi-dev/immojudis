@@ -1,12 +1,12 @@
 """Minimum collection admission shared by publication entry points."""
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from src.french_dates import PARIS
 from src.lot_scope import lot_selected
 from src.models import AuctionSale
-from src.timestamps import sale_window
+from src.timestamps import OPENING, SALE_DATE_ROLE, assumed_utc_timestamp, sale_window
 
 DATE_ONLY_PRECISIONS = {"day", "date", "day_only", "date_only", "unknown_time", "time_unknown"}
 
@@ -44,22 +44,49 @@ def has_price_or_surface(sale: AuctionSale) -> bool:
     return False
 
 
+# Fin inconnue : la date de la vente, ou l'une de celles que ses sources lui opposent, est ou peut être l'OUVERTURE d'une
+# vente en ligne. La vente reste ouverte ce temps après la plus tardive. Même valeur en base :
+# ``app_private.unknown_end_margin``.
+UNKNOWN_END_MARGIN = timedelta(days=30)
+# Date écrite par la fusion des sources (« 2026-09-10 12:00:00+00:00 »). Même motif en base :
+# ``app_private.latest_disputed_date``.
+_DISPUTED_DATE = re.compile(
+    r"[12][0-9]{3}-[0-9]{2}-[0-9]{2}([ T]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,6})?"
+    r"(Z|[+-](0[0-9]|1[0-4]):[0-5][0-9])?)?"
+)
+
+
+def _disputed_dates(sale: AuctionSale) -> list[datetime] | None:
+    """La date de la vente et celles que ses sources lui opposent ; vide sans désaccord, ``None`` si l'une est inconnue."""
+    conflicts = sale.raw_payload.get('source_conflicts')
+    if conflicts is not None and not isinstance(conflicts, list):
+        return None
+    disputes = [item for item in conflicts or [] if isinstance(item, dict) and item.get('field') == 'sale_date']
+    if not disputes:
+        return []
+    written = [item.get(side) for item in disputes for side in ('selected', 'alternative')]
+    readable = [isinstance(value, str) and _DISPUTED_DATE.fullmatch(value) for value in written]
+    dates = [assumed_utc_timestamp(value) for value in (sale.sale_date, *written)]
+    return dates if all(readable) and None not in dates else None
+
+
 def retention_deadline(sale: AuctionSale):
     """Mirror the database retention deadline; uncertain schedules are retained.
 
     A date-only source does not prove a sale time. Its retention window starts
     after the Paris civil day has ended, then runs for 24 elapsed hours. A
     midnight in ``sale_date`` alone is never treated as date-only evidence.
-    """
-    import re
-    from datetime import UTC, datetime, timedelta
 
+    Sources that disagree on the date of a coming sale keep it open for
+    ``UNKNOWN_END_MARGIN`` after the latest known date. So does a date that is
+    only the opening of an online sale.
+    """
     if re.search(r'\b(postponed|reported|report[eé]e?)\b', str(sale.status or '') + ' ' + str(sale.raw_payload.get('status') or ''), re.I):
         return None
-    conflicts = sale.raw_payload.get('source_conflicts')
-    if isinstance(conflicts, list) and any(isinstance(conflict, dict) and conflict.get('field') == 'sale_date'
-                                          for conflict in conflicts):
+    disputed = [] if sale.status in {'past', 'quarantined'} else _disputed_dates(sale)
+    if disputed is None:
         return None
+    grace = timedelta(hours=24) + (UNKNOWN_END_MARGIN if disputed else timedelta())
     procedure = sale.sale_procedure or {}
     for schedule in (procedure.get('sale_window'), procedure.get('sale_session'), sale.raw_payload.get('source_sale_schedule')):
         if schedule is None:
@@ -67,9 +94,11 @@ def retention_deadline(sale: AuctionSale):
         # Le premier créneau présent décide, sans repli sur le suivant ni sur ``sale_date`` (contrairement au
         # catalogue) : inexploitable, il ne prouve aucune fin et la vente est gardée.
         window = sale_window(schedule)
-        return window[1].astimezone(UTC) + timedelta(hours=24) if window else None
+        return max([window[1].astimezone(UTC), *disputed]) + grace if window else None
     if sale.sale_date is None:
         return None
+    if sale.status not in {'past', 'quarantined'} and sale.raw_payload.get(SALE_DATE_ROLE) == OPENING:
+        grace = timedelta(hours=24) + UNKNOWN_END_MARGIN
     sale_datetime = sale.sale_date.replace(tzinfo=UTC) if sale.sale_date.tzinfo is None else sale.sale_date
     raw_date = str(sale.raw_payload.get('sale_date') or '')
     precision = (
@@ -82,8 +111,8 @@ def retention_deadline(sale: AuctionSale):
             datetime.min.time(),
             PARIS,
         )
-        return next_paris_midnight.astimezone(UTC) + timedelta(hours=24)
-    return sale_datetime.astimezone(UTC) + timedelta(hours=24)
+        return max([next_paris_midnight.astimezone(UTC), *disputed]) + grace
+    return max([sale_datetime.astimezone(UTC), *disputed]) + grace
 
 
 def catalogue_expiry_deadline(sale: AuctionSale, *, policy: str | None = None):

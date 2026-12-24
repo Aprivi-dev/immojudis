@@ -45,6 +45,7 @@ from src.sources.licitor_lots import postal_code_from_arrondissement as _postal_
 from src.sources.licitor_lots import text_facts as licitor_text_facts
 from src.sources.professional_contact import clear_email
 from src.sources.source_features import normalize_document_text as _normalize_document_text
+from src.timestamps import NEW_HEARING, SALE_DATE_ROLE
 
 BASE_URL = "https://www.licitor.com"
 ALLOWED_ORIGINS = (BASE_URL, "https://licitor.com")
@@ -477,6 +478,7 @@ def parse_licitor_detail_html(
         "parking_count": parking_count,
         "starting_price_eur": starting_price,
         "sale_date": sale_date,
+        SALE_DATE_ROLE: _sale_date_role(lines),
         "visit_dates": visit_dates,
         "lawyer_name": lawyer_name,
         "lawyer_contact": lawyer_contact,
@@ -905,11 +907,21 @@ def _extract_sale_date(lines: list[str]) -> str | None:
     announced = [header] if header else []
     for line in lines:
         if _REPORT_LINE.match(line):
-            # « au 11 février puis au 11 mars 2027 à 14h » : chaque date, avec l'heure qui la suit.
-            hearings = _OTHER_DATE.split(line, maxsplit=1)[0]
-            announced += [part for part in re.split(r"(?=\b(?:au|du)\s)", hearings) if part[:3].lower() == "au " and french_date(part)]
+            announced += _reported_hearings(line)
     # Un même jour se garde avec son heure.
     return max(announced, key=lambda text: (french_date(text), bool(HEARING_RE.search(text))), default=None)
+
+
+def _reported_hearings(line: str) -> list[str]:
+    """« au 11 février puis au 11 mars 2027 à 14h » : chaque date, avec l'heure qui la suit."""
+    hearings = _OTHER_DATE.split(line, maxsplit=1)[0]
+    return [part for part in re.split(r"(?=\b(?:au|du)\s)", hearings) if part[:3].lower() == "au " and french_date(part)]
+
+
+def _sale_date_role(lines: list[str]) -> str | None:
+    """« Nouvelle audience » si le dernier report de la page en donne la date : elle n'est plus à attendre."""
+    reports = [line for line in lines if _REPORT_LINE.match(line)]
+    return NEW_HEARING if reports and _reported_hearings(reports[-1]) else None
 
 
 def _is_visit(line: str) -> bool:
