@@ -28,6 +28,7 @@ from src.normalize import (
     is_outside_carrez_context,
 )
 from src.surface_plausibility import parcel_total_surfaces
+from src.title_surface import is_rounding_of, values_ruled_out_by_title
 
 SURFACE_REASONING_VERSION = "surface_reasoning_v1"
 SURFACE_TOLERANCE_ABSOLUTE_M2 = Decimal("1")
@@ -773,9 +774,13 @@ def extract_and_apply_deterministic_surface_reasoning(sale: AuctionSale, context
             previous_analysis=sale.raw_payload.get("surface_analysis"),
         )
         return None
+    ruled_out = values_ruled_out_by_title(sale.source_name, sale.title, context)
+    explicit = [
+        item for item in asset.explicit_surfaces if item.kind != "explicit_built" or item.value_m2 not in ruled_out
+    ]
     return apply_surface_reasoning_to_sale(
         sale,
-        [asset],
+        [asset.model_copy(update={"explicit_surfaces": explicit})],
         context=context,
         source="deterministic_surface_reasoning",
     )
@@ -968,6 +973,8 @@ def _should_apply_selected_surface(
         return True
     if selected.kind in {"explicit_carrez", "explicit_habitable", "explicit_total"}:
         return True
+    if is_rounding_of(selected.value_m2, current):
+        return False  # « Maison de 84 m² » n'efface pas un 83,80 déjà connu
     if current < Decimal("20") <= selected.value_m2:
         return True
     return bool(candidate and candidate.confidence >= 0.95 and (sale.surface_confidence or Decimal("0")) < Decimal("0.9"))

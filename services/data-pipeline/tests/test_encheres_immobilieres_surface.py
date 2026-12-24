@@ -10,7 +10,7 @@ import pytest
 from src.normalize import normalize_sale, parse_surface
 from src.sale_finalization import finalize_sale_for_app
 from src.sources import encheres_immobilieres as source
-from src.sources.encheres_immobilieres_surface import extract_property_surface
+from src.title_surface import surface_confirmed_by_title
 
 
 def _read(title: str, description: str = "Vente sur saisie."):
@@ -180,9 +180,48 @@ def test_a_surface_already_right_keeps_its_exact_writing(title, description, wri
     assert _read(title, description)[0] == written
 
 
+@pytest.mark.parametrize(
+    ("title", "description", "surface"),
+    [
+        ("Maison 84 m²", "Une maison à étage, cadastrée section ZZ n° 12 pour 94ca, d'une superficie de 83,80 m².", "83.8"),
+        ("Maison 84 m²", "Une maison cadastrée section ZZ n° 12 pour 94ca. Superficie : 83,80 m². Libre.", "83.8"),
+        ("Maison 84 m²", "Une maison. Le certificat de mesurage conclut à une superficie de 83,80 m².", "83.8"),
+        ("Maison 84 m²", "Une maison de 4 pièces (83,80 m²) avec garage.", "83.8"),
+        ("Maison 84 m²", "Une maison avec cour, 83,80 m² environ.", "83.8"),
+        ("Maison 84 m²", "Une maison avec séjour et cuisine. Superficie 83,80 m².", "83.8"),
+        ("Maison de 84 m²", "Une maison à usage d'habitation, d'une superficie de 83,80 m².", "83.8"),
+        ("Maison de 84 m²", "L'ensemble représente 83,80 m².", "83.8"),
+        ("Immeuble 1 200 m²", "Un immeuble. Total des niveaux : 1 199,60 m².", "1199.6"),
+        ("Appartement 62,5 m²", "Un appartement. Superficie : 62,48 m².", "62.48"),
+        # Une pièce, une annexe ou un terrain ne précise pas la surface du bien.
+        ("Studio 20 m²", "Un studio comprenant séjour de 20,30 m².", "20"),
+        ("Studio 20 m²", "Un studio comprenant un séjour d'une superficie de 20,30 m².", "20"),
+        ("Studio 20 m²", "Séjour : 20,30 m². Cave : 19,80 m².", "20"),
+        ("Studio 20 m²", "Libre. 20,30 m² de séjour.", "20"),
+        ("Maison 84 m²", "Une maison avec terrain de 84,20 m².", "84"),
+        # Rien ne s'arrondit au titre : 156,99 fait 157.
+        ("Maison 156 m²", "Une maison. Superficie : 156,99 m².", "156"),
+        ("Maison 84 m²", "Une maison à étage.", "84"),
+    ],
+)
+def test_a_title_never_replaces_the_exact_value_it_rounds(title, description, surface) -> None:
+    _, sale = _read(title, description)
+
+    assert sale.surface_m2 == sale.app_surface_m2 == Decimal(surface)
+
+
+def test_a_title_surface_leaves_the_collected_value_alone() -> None:
+    # Valeur brute inchangée : l'empreinte de la page aussi, donc aucune relecture payante (``src.freshness``).
+    assert _read("Maison 84 m²")[0] is None
+
+
+def _titled(title: str) -> Decimal | None:
+    return surface_confirmed_by_title("encheres_immobilieres", title, title, None)
+
+
 def test_a_repetitive_title_is_read_in_linear_time() -> None:
     """« de 3 p » répété se lisait de 2ⁿ façons : 24 fois prenaient 22 s."""
     started = time.process_time()
-    assert extract_property_surface("Maison" + " de 3 p" * 2000 + " à vendre") is None
+    assert _titled("Maison" + " de 3 p" * 2000 + " à vendre") is None
     assert time.process_time() - started < 5
-    assert extract_property_surface("Maison de type 3 de 4 pièces 95 m²") == "95"
+    assert _titled("Maison de type 3 de 4 pièces 95 m²") == 95

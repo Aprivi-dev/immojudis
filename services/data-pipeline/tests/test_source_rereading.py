@@ -8,9 +8,10 @@ import pytest
 from merged_sale_rounds import ALPHA, BETA, Catalogue, day_in, hearing, page, pdf
 
 from src.admission import quarantine_reason
-from src.dedupe import _mergeable_fields
+from src.dedupe import _mergeable_fields, merge_duplicate_sales
 from src.normalize import normalize_sale
 from src.publication_identity import conflicting_identity, merge_revision, readings_ahead
+from src.sale_finalization import derive_sale_facts
 from src.source_readings import READING_VERSION, SOURCED_COLUMNS
 
 ALPHA_PDF = pdf("https://avoventes.fr/doc/cahier.pdf", "Cahier")
@@ -693,3 +694,69 @@ def test_an_unreadable_version_counts_as_unknown(version):
     catalogue.read(page(ALPHA, **ALPHA_PAGE, starting_price_eur="90000"))
     readings = {item["source_url"]: item["reading"] for item in catalogue.row["observations"]}
     assert Decimal(readings[BETA]["facts"]["starting_price_eur"]) == 100000
+
+
+EI = "https://www.encheres-immobilieres.fr/ventes/9001-maison"
+
+
+def _titled(**facts):
+    return page(EI, source_name="encheres_immobilieres", title="Maison 84 m²", **facts)
+
+
+def _surfaces(sale):
+    return float(sale.surface_m2), float(sale.app_surface_m2)
+
+
+def test_a_rounded_title_keeps_the_exact_value_the_page_gave_before():
+    c = Catalogue()
+    c.read(_titled(description="Une maison. Superficie : 83,80 m²."))
+    for read in (c.read, c.reread_detail):
+        sale = read(_titled(description="Une maison."))
+        assert _surfaces(sale) == (83.8, 83.8)
+
+
+@pytest.mark.parametrize("first", ["title", "exact"])
+def test_a_rounded_title_keeps_the_exact_value_of_another_source(first):
+    c = Catalogue()
+    pages = [_titled(), page(BETA, title="Maison", surface_m2="83,80")]
+    for raw in (pages if first == "title" else pages[::-1]) * 2:
+        sale = c.read(raw)
+    assert _surfaces(sale) == (83.8, 83.8)
+    assert not [item for item in sale.raw_payload.get("source_conflicts", []) if "surface" in item["field"]]
+
+
+def test_a_rounded_title_keeps_the_exact_value_of_a_document():
+    c = Catalogue()
+    sale = c.read(_titled())
+    c.settle_documents()
+    c.row.update(surface_m2=83.8, app_surface_m2=83.8, app_surface_kind="habitable", surface_source="pdf")
+    for price in ("100000", "90000"):
+        sale = c.read(_titled(starting_price_eur=price))
+        assert _surfaces(sale) == (83.8, 83.8)
+        assert sale.app_surface_kind == "habitable"
+
+
+def test_recomputing_a_sale_with_a_rounded_title_keeps_its_exact_surface():
+    sale = normalize_sale(page(EI, source_name="encheres_immobilieres", title="Maison de 84 m²", surface_m2="84"))
+    sale.surface_m2 = sale.app_surface_m2 = Decimal("83.80")
+    derive_sale_facts(sale)
+    assert _surfaces(sale) == (83.8, 83.8)
+
+
+def test_a_title_surface_reaches_a_sale_stored_by_the_former_rules_without_a_new_document_reading():
+    c = Catalogue()
+    c.read(_titled())
+    c.settle_documents()
+    _stored_by_the_former_rules(c)
+    c.row.update(surface_m2=83.8, app_surface_m2=83.8)
+    sale = c.read(_titled())
+    assert _surfaces(sale) == (83.8, 83.8)
+    assert not sale.raw_payload.get("source_content_changed")
+
+
+def test_two_sources_merged_in_one_run_keep_the_exact_surface():
+    c = Catalogue()
+    rounded, exact = c.reading(_titled()), c.reading(page(BETA, title="Maison", surface_m2="83,80"))
+    for sales in ([rounded, exact], [exact, rounded]):
+        merged, = merge_duplicate_sales([sale.model_copy(deep=True) for sale in sales])
+        assert _surfaces(merged) == (83.8, 83.8)

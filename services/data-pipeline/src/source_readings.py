@@ -37,6 +37,7 @@ from src.dedupe import (
     named_internal_contacts,
     observation_summary,
     record_conflict,
+    rounds_surface_of,
     same_lawyer,
     street_class,
 )
@@ -129,6 +130,7 @@ _RETURNING = (*_FACTS, _SCHEDULE)
 _SURFACES = frozenset({
     "surface_m2", "habitable_surface_m2", "land_surface_m2", "carrez_surface_m2", "app_surface_m2",
 })
+SURFACE_FACTS = tuple(fact for fact in _FACTS if fact.columns[0] in _SURFACES)
 # Par version, les faits (première colonne) dont la règle de lecture a changé. Ajouter une version à chaque changement
 # d'une règle (``normalize_sale`` et ce qu'elle appelle, ``_published_by_page``) ou de la forme d'une lecture, avec tous
 # les faits touchés ; tous (``_ALL_FACTS``) dans le doute. Les lectures d'avant sont refaites pour ces faits-là, absences
@@ -670,7 +672,7 @@ def _replace(
     vague_before, vague_now = (is_vague(column, getattr(sale, column)) for sale in (baseline, news))
     if vague_now and not vague_before:
         return
-    if not repeated and not vague_before:
+    if not repeated and not vague_before and not rounds_surface_of(baseline, news, column):
         before, after = getattr(baseline, column), getattr(news, column)
         record_conflict(baseline, news, column, before, after, incoming_selected=wins)
     if wins:

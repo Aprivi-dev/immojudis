@@ -28,6 +28,7 @@ from src.dedupe import (
     different_lots,
     named_internal_contacts,
     observation_summary,
+    rounds_surface_of,
     same_shared_listing,
     shared_listing_id,
 )
@@ -47,6 +48,7 @@ from src.source_readings import (
     READING_KEY,
     READING_VERSION,
     SOURCED_COLUMNS,
+    SURFACE_FACTS,
     Exchange,
     SourceKey,
     last_check,
@@ -407,11 +409,23 @@ def _absorb_secondary_change(result: AuctionSale, existing: AuctionSale, incomin
         )
 
 
+def _with_exact_surfaces(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
+    """La nouvelle lecture, sans l'arrondi d'une surface dont la vente porte la valeur exacte (page antérieure, pièce ou
+    autre source). Sa part dans les observations n'est pas touchée : elle garde ce que la page dit."""
+    columns = [
+        column
+        for fact in SURFACE_FACTS
+        if rounds_surface_of(incoming, existing, fact.columns[0])
+        for column in (*fact.columns, *fact.followers)
+    ]
+    return incoming.model_copy(update={name: getattr(existing, name) for name in columns}) if columns else incoming
+
+
 def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     # Garde d'écho, pour toutes les branches : un groupe que la collecte n'a fait que relire en base n'est pas réécrit
     # si la base a bougé depuis (src.base_reads). ``submitted`` n'est pas modifiée ; sans mouvement, rien ne change.
     submitted = incoming
-    incoming = base_reads.suppress_echo(existing, submitted)
+    incoming = _with_exact_surfaces(existing, base_reads.suppress_echo(existing, submitted))
     incoming_url = incoming.source_url
     previous_checks = existing.raw_payload.get('source_checks') or {}
     new_checks = incoming.raw_payload.get('source_checks') or {}

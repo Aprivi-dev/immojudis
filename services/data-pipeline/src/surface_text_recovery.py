@@ -66,7 +66,7 @@ def _gap_before_value(matched: str) -> tuple[str | None, Decimal | None]:
     values = list(_VALUE_M2.finditer(matched))
     lead = matched[: values[-1].start()] if values else ""
     nouns = list(_DWELLING_NOUN_RE.finditer(lead))
-    return (lead[nouns[-1].end() :], _to_decimal(values[-1].group(1))) if nouns else (None, None)
+    return (lead[nouns[-1].end() :], to_decimal(values[-1].group(1))) if nouns else (None, None)
 
 
 def _names_an_annex(text: str, start: int) -> bool:
@@ -74,7 +74,7 @@ def _names_an_annex(text: str, start: int) -> bool:
     return bool(_ANNEX_LEAD.search(re.split(r"[.;:\n,]", text[max(0, start - 60) : start])[-1]))
 
 
-def _to_decimal(token: str) -> Decimal | None:
+def to_decimal(token: str) -> Decimal | None:
     cleaned = token.replace(" ", "").replace("\xa0", "")
     if re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{3})+", cleaned):
         cleaned = cleaned.replace(".", "")
@@ -97,7 +97,7 @@ def extra_built_surface_from_text(text: str | None, source_name: str | None = No
             gap, measured = _gap_before_value(match.group())
             if gap is not None and value_clearly_measures_other_object(gap, measured):
                 continue
-            value = _to_decimal(match.group(1))
+            value = to_decimal(match.group(1))
             if value is not None:
                 values.add(value)
     return next(iter(values)) if len(values) == 1 else None

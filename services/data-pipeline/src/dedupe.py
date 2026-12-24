@@ -15,6 +15,7 @@ from src.sale_schedule import History, Result, Statement, apply_result, civil_da
 from src.sale_schedule import apply as apply_schedule
 from src.source_text import section_name, with_source_text
 from src.text_folding import to_ascii
+from src.title_surface import is_rounding_of
 
 _STREET_NUMBER_RE = re.compile(r"\d")
 _POSTAL_CODE_RE = re.compile(r"\b(\d{5})\b")
@@ -254,6 +255,19 @@ def is_vague(field: str, value: Any) -> bool:
     return text in _VAGUE_WORDS or (field == "title" and (is_generic_listing_title(value) or text in _VAGUE_TITLES))
 
 
+# Surfaces qu'un titre peut donner arrondies : la valeur exacte de la même mesure l'emporte, d'où qu'elle vienne.
+ROUNDED_SURFACES = ("surface_m2", "app_surface_m2")
+
+
+def rounds_surface_of(sale: AuctionSale, other: AuctionSale, field: str) -> bool:
+    """84 face à 83,80 : la même mesure, moins précise, et non un désaccord ; une pièce, elle, fait foi telle quelle."""
+    return (
+        field in ROUNDED_SURFACES
+        and not field_authority(sale, field)[0]
+        and is_rounding_of(getattr(sale, field), getattr(other, field))
+    )
+
+
 _LAWYER_FIELDS = ("lawyer_name", "lawyer_contact")
 _LAWYER_TITLES_RE = re.compile(r"\b(?:maitre|me|mes|maitres|avocats?|avocates?)\b")
 
@@ -358,9 +372,9 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
         if is_empty(current) and not is_empty(incoming):
             setattr(target, field, incoming)
         elif field not in {"raw_payload", "raw_text"} and not is_empty(incoming) and current != incoming and not isinstance(current, (list, dict)):
-            if is_vague(field, incoming):
+            if is_vague(field, incoming) or rounds_surface_of(source, target, field):
                 continue
-            if is_vague(field, current):
+            if is_vague(field, current) or rounds_surface_of(target, source, field):
                 setattr(target, field, incoming)
                 continue
             incoming_selected = field_authority(source, field) > field_authority(target, field)

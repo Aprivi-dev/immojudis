@@ -11,44 +11,22 @@ from src.enrichment.surface_reasoning import (
 )
 from src.enrichment.surface_text_rules import (
     ANNEX_NOUN,
+    AREA_PATTERN,
     property_surface_after_large_annex,
     value_is_announced_as_property,
     value_measures_annex_of_property,
 )
 from src.normalize import clean_text, parse_surface
+from src.title_surface import PROPERTY_NOUN
 
-# Terrain ou annexe : leur mesure n'est jamais la surface du bien.
-_OTHER_NOUN = rf"(?:(?:terrains?|parcelles?|jardins?)\b|{ANNEX_NOUN})"
-_OTHER_RE = re.compile(rf"\b{_OTHER_NOUN}", re.I)
-_PROPERTY_NOUN = (
-    r"(?:appartement|studio|maison|villa|pavillon|chalet|duplex|triplex|loft|logement|immeuble|b[âa]timent|local)\b"
-)
-_PROPERTY_OR_LAND_RE = re.compile(rf"\b(?:(?P<land>terrains?|parcelles?)\b|{_PROPERTY_NOUN})", re.I)
+_PROPERTY_OR_LAND_RE = re.compile(rf"\b(?:(?P<land>terrains?|parcelles?)\b|{PROPERTY_NOUN})", re.I)
 # « Maison avec garage d'une surface habitable de 104 m² » : le garage n'est pas un bâtiment secondaire qu'on mesure.
-_PROPERTY_WITH_ANNEX_RE = re.compile(rf"\b{_PROPERTY_NOUN}[^.;]*\b{ANNEX_NOUN}", re.I)
-_AREA = r"(?P<value>[0-9]{1,6}(?:\s[0-9]{3})*(?:[,.][0-9]{1,3})?)\s*m\s?(?:2|²)(?!\w)"
-_AREA_RE = re.compile(rf"(?<![\w,.]){_AREA}", re.I)
+_PROPERTY_WITH_ANNEX_RE = re.compile(rf"\b{PROPERTY_NOUN}[^.;]*\b{ANNEX_NOUN}", re.I)
+_AREA_RE = re.compile(rf"(?<![\w,.]){AREA_PATTERN}", re.I)
 _LOOSE_AREA_RE = re.compile(
     r"\b(?:appartement|maison|villa|immeuble|b[âa]timent|local|logement)\b.{0,60}?"
     r"\b(?:de|surface\s+(?:de\s+)?)\s*(?P<value>[0-9][0-9\s.,]+)\s*m(?:2|²)\b",
     re.I,
-)
-# « Studio 18 m² », « Appartement 3 pièces 62,5 m² » : entre le type et la valeur, rien d'autre que ce qui décrit le
-# bien entier. Tout autre mot (« et cave », « avec terrain », « comprenant ») peut porter la valeur. Répétition sans
-# retour en arrière (``*+``) : « de 3 p de 3 p … » se lirait sinon de 2ⁿ façons.
-_TITLE_AREA_RE = re.compile(
-    rf"(?:une?\s+)?{_PROPERTY_NOUN}"
-    r"(?:[\s,:(–-]+(?:d['’]habitation|de\s+(?:ville|village|plain[- ]pied)|individuelle|mitoyenne|meubl[ée]e?"
-    r"|commercial|professionnel|industriel|artisanal|d['’]activit[ée]s?|de\s+rapport"
-    r"|(?:de\s+)?type\s+[TF]?\s?[0-9]{1,2}|[TF]\s?[0-9]{1,2}(?:\s?bis)?"
-    r"|(?:de\s+)?[0-9]{1,2}\s*(?:p|pi[eè]ces?(?:\s+principales?)?)|de|d['’]environ|environ)(?!\w))*+"
-    rf"[\s,:(–-]+{_AREA}",
-    re.I,
-)
-# « 1 200 m² de terrain », « 500 m² terrain » : la valeur mesure le mot qui la suit, sauf s'il a la sienne
-# (« 120 m² terrain 500 m² »).
-_AREA_OF_ANNEX_RE = re.compile(
-    rf"\s*(?:de\s+{_OTHER_NOUN}|[(–-]?\s*{_OTHER_NOUN}(?![^0-9]*{_AREA}))", re.I
 )
 # Motifs de rejet du tri commun qui disent « ce n'est pas le bien » ; les autres laissent la valeur lue jusqu'ici.
 # Son motif « terrain ou annexe » couvre des tournures ambiguës : ``_measures_other_object`` ne retient que les claires.
@@ -91,8 +69,9 @@ def extract_property_surface(title: str | None, *texts: str | None) -> str | Non
             return _same_text(stated, explicit)
         if not value_measures_annex_of_property(*read):
             return _same_text(match.group("value"), explicit)
-    title_surface = _title_surface(clean_text(title))
-    return _same_text(title_surface, explicit) if title_surface else None
+    # « Maison 84 m² » : ``normalize_sale`` lit ce titre (``src.title_surface``) ; la valeur brute, et avec elle
+    # l'empreinte de la page, n'en dépend pas.
+    return None
 
 
 def _same_text(value: str, explicit: list[SurfaceCandidate]) -> str | None:
@@ -137,20 +116,6 @@ def _is_announced(candidate: SurfaceCandidate) -> bool:
         for match in _AREA_RE.finditer(quote)
         if parse_surface(match.group("value")) == candidate.value_m2
     )
-
-
-def _title_surface(title: str | None) -> str | None:
-    """« Studio 18 m² » : lu dans le titre seul ; dans une description, cette forme mesure souvent une pièce."""
-    match = _TITLE_AREA_RE.match(title or "")
-    if match is None or _AREA_OF_ANNEX_RE.match(title, match.end()):
-        return None
-    # « Appartement 45 m² et 60 m² », « Appartement 45 m² et studio 18 m² » : plusieurs biens, rien de sûr.
-    previous_end = match.end()
-    for other in _AREA_RE.finditer(title, match.end()):
-        if not (_OTHER_RE.search(title[previous_end : other.start()]) or _AREA_OF_ANNEX_RE.match(title, other.end())):
-            return None
-        previous_end = other.end()
-    return match.group("value")
 
 
 def extract_land_surface(*values: str | None) -> str | None:

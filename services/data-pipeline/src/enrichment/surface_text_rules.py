@@ -157,7 +157,11 @@ def _exceeds_its_annex(gap: str, value: Decimal | None) -> bool:
     measured = _MEASURED_ANNEX_RE.search(gap)
     if measured is None or value is None:
         return False
-    return value > next(size for nouns, size in _LARGEST_ANNEXES_M2 if re.fullmatch(nouns, measured["noun"], re.I))
+    return value > _largest_annex(measured["noun"])
+
+
+def _largest_annex(noun: str) -> Decimal:
+    return next(size for nouns, size in _LARGEST_ANNEXES_M2 if re.fullmatch(nouns, noun, re.I))
 
 
 def _is_attached_to_an_annex(gap: str, value: Decimal | None) -> bool:
@@ -204,7 +208,8 @@ def value_measures_annex_of_property(text: str, start: int, end: int, value: Dec
     return None if gap is None else value_clearly_measures_other_object(gap, value)
 
 
-_AREA_VALUE_RE = re.compile(r"(?<![\w,.])(?P<value>[0-9]{1,6}(?:\s[0-9]{3})*(?:[,.][0-9]{1,3})?)\s*m\s?(?:2|²)(?!\w)", re.I)
+AREA_PATTERN = r"(?P<value>[0-9]{1,6}(?:\s[0-9]{3})*(?:[,.][0-9]{1,3})?)\s*m\s?(?:2|²)(?!\w)"
+_AREA_VALUE_RE = re.compile(rf"(?<![\w,.]){AREA_PATTERN}", re.I)
 
 
 def property_surface_after_large_annex(text: str, start: int, end: int, value: Decimal | None) -> str | None:
@@ -303,6 +308,29 @@ def room_measurement_before(text: str, label_start: int, matched: str) -> bool:
     if not rooms:
         return False
     return not measurement_gap_is_broken(prefix[rooms[-1].end() :])
+
+
+# Champ ou phrase d'avant : « … et cuisine\nSuperficie 83,80 m² » ne mesure pas la cuisine.
+_NEW_FIELD_RE = re.compile(rf"[;,]|\.(?=\s)|m\s?(?:2|²)|(?<!une\s)(?<!la\s)\b{_AREA_WORD}|{_PROPERTY_LABEL}", re.I)
+_DIRECT_LAND_RE = re.compile(r"\b(?:terrains?|parcelles?|jardins?)\s*:?\s*(?:de|d['’]environ)?\s*$", re.I)
+_PART_AFTER_RE = re.compile(rf"\s*(?:de\s+|[(–-]\s*)(?:{_ROOM_NAME_RE.pattern}|{ANNEX_NOUN}|terrain\b|jardin\b)", re.I)
+
+
+def value_measures_part_of_property(text: str, start: int, end: int, value: Decimal) -> bool:
+    """« séjour de 20,30 m² », « cave : 8 m² », « terrain de 84,20 m² », « 20,30 m² de séjour » : une pièce, une annexe
+    ou le terrain, nommé juste avant ou juste après. Au-delà de sa taille plausible, une annexe ne porte pas la valeur."""
+    if _PART_AFTER_RE.match(text[end : end + 40]) or value_is_ground_area(text[end : end + 40]):
+        return True
+    lead = _NEW_FIELD_RE.split(text[max(0, start - MAX_MEASUREMENT_GAP_CHARS) : start])[-1]
+    if _DIRECT_LAND_RE.search(lead):
+        return True
+    parts = [*_ROOM_NAME_RE.finditer(lead), *_ANNEX_NOUN_RE.finditer(lead)]
+    if not parts:
+        return False
+    last = max(parts, key=lambda part: part.start())
+    if _DWELLING_NOUN_RE.search(lead, last.end()):
+        return False
+    return not _ANNEX_NOUN_RE.fullmatch(last.group()) or value <= _largest_annex(last.group())
 
 
 def passage_key(text: str, value_start: int, value: object) -> str:
