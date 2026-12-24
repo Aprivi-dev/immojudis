@@ -630,8 +630,8 @@ pages de `DEDUPE_RECONCILE_PAGE_SIZE` lignes (100 par défaut), curseur sur `id`
 un délai SQL est dépassé. Dans ce balayage, la clé de repli
 stricte (tribunal, jour, mise à prix, bien) est permise hors Vench / Petites Affiches, et un (jour, prix)
 partagé par plus de 5 annonces ou un groupe de plus de 5 lignes n'est jamais fusionné. Lui seul propose aussi les
-paires « adresses proches, tout le reste identique » (`src/dedupe_close_addresses.py`) : à relire avant d'approuver,
-car les deux adresses diffèrent. Les données des
+paires « adresses proches » (`src/dedupe_close_addresses.py`) : le rapport dit ce qui diffère (« numéro 19 / numéro 23,
+même voie ») et donne le lien des deux annonces, à relire avant d'approuver. Les données des
 comptes (favoris, notes, alertes, rapports…) des lignes supprimées passent à la fiche conservée dans la
 base (migration `20261028110000`), qui garde aussi la correspondance ancien identifiant → fiche conservée
 (redirection 308 de `/sales/<ancien id>`).

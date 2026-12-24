@@ -1,4 +1,4 @@
-"""Deux annonces dont l'adresse diffère à peine : réunies par le balayage seul, et seulement si tout le reste concorde."""
+"""Deux annonces dont l'adresse diffère à peine : proposées par le balayage seul, si rien de connu ne les distingue."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from src.dedupe import merge_duplicate_sales
 from src.dedupe_close_addresses import CLOSE_ADDRESS_CONFIDENCE
 from src.normalize import normalize_sale
 from src.publication_identity import conflicting_identity
-from src.storage.duplicate_sweep import build_plan, candidate_lines, markdown_summary
+from src.storage.duplicate_sweep import build_plan, candidate_lines, candidates_as_dicts, markdown_summary
 
 HEARING = "mardi 10 novembre 2026 à 14h"
 
@@ -82,7 +82,7 @@ def _two_numbers_pair():
 
 
 def _plan(sales, **options: object):
-    return build_plan([sale.model_copy(deep=True) for sale in sales], _NoAlias(), **options)
+    return build_plan([sale.model_copy(deep=True) for sale in sales], _NoAlias(), **{"close_addresses": True, **options})
 
 
 def _groups(sales) -> set[frozenset[str]]:
@@ -104,13 +104,100 @@ def test_the_sweep_proposes_the_pair_whatever_the_reading_order(pair) -> None:
     assert set(kept_and_removed.pop()) == {sale.id for sale in sales}
 
 
-@pytest.mark.parametrize("pair", [_range_pair, _misspelt_pair, _two_numbers_pair])
-def test_the_report_names_the_reason_and_a_collection_does_not_merge_the_pair(pair) -> None:
-    plan = _plan(pair())
+@pytest.mark.parametrize(
+    ("pair", "gaps", "street"),
+    [
+        (_range_pair, {"numéro 24 / plage 22/24, même voie", "plage 22/24 / numéro 24, même voie"}, "mard"),
+        (_misspelt_pair, {"voie écrite autrement, même numéro"}, "cers"),
+        (_two_numbers_pair, {"numéro 19 / numéro 23, même voie", "numéro 23 / numéro 19, même voie"}, "gaulle"),
+    ],
+)
+def test_the_report_shows_the_gap_and_both_links_but_never_the_street(pair, gaps, street) -> None:
+    sales = pair()
+    plan = _plan(sales)
+    reports = [candidate_lines(plan)[0], markdown_summary(plan), str(candidates_as_dicts(plan))]
 
-    assert "adresses proches, tout le reste identique" in candidate_lines(plan)[0]
-    assert "adresses proches, tout le reste identique" in markdown_summary(plan)
+    assert plan.groups[0].address_gap in gaps
+    for report in reports:
+        assert f"({plan.groups[0].address_gap})" in report
+        assert all(sale.source_url in report for sale in sales)
+        assert street not in report.lower()
+        assert "tout le reste" not in report
+
+
+@pytest.mark.parametrize("pair", [_range_pair, _misspelt_pair, _two_numbers_pair])
+def test_only_the_reviewed_sweep_joins_the_pair(pair) -> None:
     assert len(merge_duplicate_sales(pair())) == 2
+    assert build_plan(pair(), _NoAlias()).groups == []
+
+
+@pytest.mark.parametrize(
+    ("number", "proposed"), [("19 bis", True), ("21", True), ("23", True), ("15", True), ("20", False), ("25", False), ("187", False)]
+)
+def test_two_numbers_must_be_neighbours_on_the_same_side(number: str, proposed: bool) -> None:
+    sales = [_flat("licitor", "19 avenue Carnot, Montreuil"), _flat("avoventes", f"{number} avenue Carnot, Montreuil")]
+
+    assert bool(_groups(sales)) is proposed
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "compatible"),
+    [
+        ({"description": "Bâtiment A"}, {"description": "bât. B"}, False),
+        ({"description": "BATIMENT N° 1"}, {"description": "Bâtiment 2"}, False),
+        ({"description": "Bâtiment A"}, {"description": "Bâtiment A, cave"}, True),
+        ({"description": "Bâtiment A"}, {"description": "Bâtiment à usage d'habitation"}, True),
+        ({"description": "Bâtiment B"}, {"description": "BATIMENT A USAGE D'HABITATION"}, True),
+        ({"description": "Bâtiment B"}, {"description": "Le bâtiment a été rénové, bâtiment d'habitation"}, True),
+        ({"description": "Escalier A"}, {"description": "escalier 2"}, False),
+        ({"description": "Appartement n° 3"}, {"description": "Appt 7"}, False),
+        ({"description": "Appartement n° 3"}, {"description": "Appartement"}, True),
+        ({"description": "Appartement n° 3"}, {"description": "Appartement 2 pièces"}, True),
+        ({"description": "Appartement n° 3"}, {"description": "Appartement T2, appartement 39,36 m²"}, True),
+        ({"description": "Porte 3"}, {"description": "Porte 7"}, False),
+        ({"description": "Entrée A"}, {"description": "Entrée B"}, False),
+        ({"description": "Cage A"}, {"description": "Escalier B"}, False),
+        ({"description": "Local n° 3"}, {"description": "Local n° 7"}, False),
+        ({"description": "Box n° 3"}, {"description": "Box n° 7"}, False),
+        ({"description": "Logement n° 3"}, {"description": "Appartement n° 7"}, False),
+        ({"description": "Villa n° 3"}, {"description": "Villa n° 5"}, False),
+        ({"description": "Cave n° 1"}, {"description": "Cave n° 9"}, False),
+        ({"description": "Parking n° 1"}, {"description": "Parking n° 9"}, False),
+        ({"description": "Escalier gauche"}, {"description": "Escalier de droite"}, False),
+        ({"description": "Bâtiments A"}, {"description": "Bâtiments B"}, False),
+        ({"description": "Bâtiments A et B"}, {"description": "Bâtiment B"}, True),
+        ({"description": "Caves n° 3 et 4"}, {"description": "Cave n° 4"}, True),
+        ({"description": "Caves n° 3 et 4"}, {"description": "Cave n° 5"}, False),
+        ({"description": "Cave n° 4"}, {"description": "Cave de 12 m², cave 12 m², porte d'entrée"}, True),
+        ({"description": "Parking n° 4"}, {"description": "Parking 2 places"}, True),
+        ({"description": "Locaux 3 et 5"}, {"description": "Locaux 3, 5, 7"}, True),
+        ({"description": "Locaux 3 et 5"}, {"description": "Locaux 3 et 7"}, False),
+        ({"description": "Parcelle AB n° 123"}, {"description": "Parcelle AB n° 124"}, False),
+        ({"description": "Parcelle n° 123"}, {"description": "Parcelle n° 124"}, False),
+        ({"description": "Parcelle AB n° 123"}, {"description": "Cadastré section AB n° 123"}, True),
+        ({"land_surface_m2": 200}, {"land_surface_m2": 900}, False),
+        ({"land_surface_m2": 200}, {}, True),
+        ({"carrez_surface_m2": 30}, {"carrez_surface_m2": 50}, False),
+        ({"app_surface_kind": "land"}, {"app_surface_kind": "habitable"}, False),
+        ({"postal_code": "93100"}, {"postal_code": "93170"}, False),
+        ({"rooms_count": 2}, {"rooms_count": 3}, False),
+        ({"rooms_count": 2}, {"rooms_count": 2}, True),
+        ({"rooms_count": 2}, {}, True),
+        ({"occupancy_status": "vacant"}, {"occupancy_status": "rented"}, False),
+        ({"occupancy_status": "owner_occupied"}, {"occupancy_status": "rented"}, False),
+        ({"occupancy_status": "occupied"}, {"occupancy_status": "rented"}, True),
+        ({"occupancy_status": "vacant"}, {"occupancy_status": "unknown"}, True),
+        ({"occupancy_status": "vacant"}, {}, True),
+    ],
+)
+@pytest.mark.parametrize("pair", [_two_numbers_pair, _range_pair])
+def test_a_home_known_as_another_on_both_sides_is_never_proposed(pair, first, second, compatible) -> None:
+    sales = pair()
+    for sale, facts in zip(sales, (first, second), strict=True):
+        for name, value in facts.items():
+            setattr(sale, name, value)
+
+    assert bool(_groups(sales)) is compatible
 
 
 @pytest.mark.parametrize("pair", [_range_pair, _misspelt_pair, _two_numbers_pair])
@@ -144,6 +231,11 @@ def test_a_range_names_its_bounds_only(written: str, number: str, named: bool) -
         ("4 rue de la Marine", "4 rue de la Marne"),
         ("4 rue Romain", "4 rue Roman"),
         ("4 rue du Pont", "4 rue du Pot"),
+        ("4 rue des Forts", "4 rue des Forêts"),
+        ("4 rue des Ports", "4 rue des Portes"),
+        ("4 rue des Saints", "4 rue des Saintes"),
+        ("4 rue Ernst", "4 rue Ernest"),
+        ("4 rue Strasse", "4 rue Satrasse"),  # « Str » commence de vrais mots
         ("4 rue Porte de Cers", "6 rue Prte de Cers"),
         ("4 rue Pasteur", "14 rue Pasteur"),  # surface entière
         ("4 rue Pasteur", "4 rue Pasteur bâtiment B"),

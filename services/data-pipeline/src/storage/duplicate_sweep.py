@@ -53,7 +53,7 @@ REASON_LABELS = {
     "source_url": "même URL source",
     "strict_key": "clé de repli stricte (même tribunal, même jour, même mise à prix, même bien), hors Vench / Petites Affiches",
     "streetless": "annonce sans voie rattachée à la vente qui a l'adresse (même tribunal, même audience, même commune, mise à prix à 1 % près)",
-    "close_address": "adresses proches, tout le reste identique",
+    "close_address": "adresses proches, même audience, même mise à prix, même type et même surface",
 }
 
 # Mention du rapport quand le balayage est partiel : des doublons peuvent exister hors des lignes lues.
@@ -86,6 +86,13 @@ class DuplicateMergeGroup:
     primary: DuplicateRowSummary
     secondaries: tuple[DuplicateRowSummary, ...]
     reason: str
+    # Raison « close_address » : ce qui diffère entre les deux adresses, sans la voie.
+    address_gap: str | None = None
+
+    @property
+    def label(self) -> str:
+        label = REASON_LABELS.get(self.reason, self.reason)
+        return f"{label} ({self.address_gap})" if self.address_gap else label
 
 
 @dataclass
@@ -249,8 +256,12 @@ def build_plan(
     *,
     truncated: bool = False,
     truncation_reason: str | None = None,
+    close_addresses: bool = False,
 ) -> DuplicateSweepPlan:
-    """Fusionne en mémoire les lignes lues et en déduit les groupes à fusionner."""
+    """Fusionne en mémoire les lignes lues et en déduit les groupes à fusionner.
+
+    ``close_addresses`` : proposer aussi les paires aux adresses proches, qui ne valent rien sans relecture humaine.
+    """
     plan = DuplicateSweepPlan(
         scanned=len(sales),
         truncated=truncated,
@@ -270,8 +281,9 @@ def build_plan(
         strict_max_group=SWEEP_STRICT_MAX_GROUP,
     )
     # Une lecture partielle peut cacher une autre vente de la même audience : la paire ne serait plus sûre.
-    if not truncated:
-        merged = merge_close_addresses(merged)
+    address_gaps: dict[str, str] = {}
+    if close_addresses and not truncated:
+        merged, address_gaps = merge_close_addresses(merged)
     protected_urls = reviewed_aliases.protected_source_urls()
     # Seule une ligne lue est une ligne à supprimer. Une URL absorbée par un passage précédent reste dans les
     # source_urls de la survivante sans ligne propre : elle n'ouvre pas de groupe.
@@ -298,6 +310,7 @@ def build_plan(
                 primary=summaries.get(sale.source_url) or _summary(sale),
                 secondaries=tuple(summaries[url] for url in secondary_urls if url in summaries),
                 reason=sale.dedupe_confidence or "unknown",
+                address_gap=address_gaps.get(sale.source_url),
             )
         )
     return plan
@@ -311,7 +324,8 @@ def _row_text(row: DuplicateRowSummary) -> str:
 
 
 def _cell(row: DuplicateRowSummary) -> str:
-    return ", ".join(_facts(row))
+    source, *facts = _facts(row)
+    return ", ".join([f"[{source}](<{row.source_url.replace('|', '%7C')}>)", *facts])
 
 
 def _facts(row: DuplicateRowSummary) -> list[str]:
@@ -340,7 +354,7 @@ def candidate_lines(plan: DuplicateSweepPlan, with_account_data: frozenset[str] 
     """Une ligne par paire (conservée / supprimée), prête pour un journal."""
     return [
         f"CONSERVEE {_row_text(group.primary)} <- SUPPRIMEE {_row_text(secondary)} :: "
-        f"{REASON_LABELS.get(group.reason, group.reason)} :: "
+        f"{group.label} :: "
         f"{ACCOUNT_DATA_READ} : {_account_data(group, secondary, with_account_data)}"
         for group in plan.groups
         for secondary in group.secondaries
@@ -367,7 +381,7 @@ def candidates_as_dicts(
     return [
         {
             "reason": group.reason,
-            "reason_label": REASON_LABELS.get(group.reason, group.reason),
+            "reason_label": group.label,
             "kept": row(group.primary),
             "removed": [
                 {**row(secondary), "favorite_unlock_notes_report_or_analysis_in_pair": _account_data(group, secondary, with_account_data)}
@@ -402,10 +416,9 @@ def markdown_summary(plan: DuplicateSweepPlan, with_account_data: frozenset[str]
             "| --- | --- | --- | --- | --- |",
         ]
         for group in plan.groups:
-            label = REASON_LABELS.get(group.reason, group.reason)
             parts += [
                 f"| `{group.primary.id}:{secondary.id}` | {_cell(group.primary)} | {_cell(secondary)} | "
-                f"{_account_data(group, secondary, with_account_data)} | {label} |"
+                f"{_account_data(group, secondary, with_account_data)} | {group.label} |"
                 for secondary in group.secondaries
             ]
     return "\n".join(parts) + "\n"

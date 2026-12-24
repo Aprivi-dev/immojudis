@@ -200,7 +200,8 @@ def _run(monkeypatch, *, plan, flagged_pages, write: bool, patch_status: int | l
         yield
         held.pop()
 
-    def read_plan(**_kwargs):
+    def read_plan(**options):
+        assert not options.get("close_addresses")  # ces paires attendent une relecture humaine
         assert bool(held) is write  # le plan est lu sous le verrou quand il va être écrit
         return plan
 
