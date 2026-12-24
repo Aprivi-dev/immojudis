@@ -128,9 +128,18 @@ def merge_duplicate_sales(
     ``strict_excluded_sources`` écarte les annonces de ces sources de la clé stricte, et
     ``strict_max_group`` écarte les (jour, prix) partagés par plus d'annonces que ce plafond.
     """
+    # Imports tardifs, ici et plus bas : ces modules s'appuient sur les clés et les gardes de celui-ci.
+    from src.source_readings import apply_known_ends, set_accepted_date_aside
+
     sales = list(sales)
     # Ce que chaque vente disait avant la fusion, qui les modifie.
-    before = [sale.model_copy(update={"raw_payload": dict(sale.raw_payload)}) for sale in sales]
+    before = [
+        sale.model_copy(update={
+            "raw_payload": dict(sale.raw_payload), "observations": list(sale.observations), "source_urls": list(sale.source_urls),
+        })
+        for sale in sales
+    ]
+    sales = [set_accepted_date_aside(sale) for sale in sales]
     by_source_url: dict[str, AuctionSale] = {}
     for sale in sales:
         _ensure_observation_metadata(sale)
@@ -183,9 +192,7 @@ def merge_duplicate_sales(
     # ci-dessus ne les rapproche pas car il inclut date et prix.
     # La clé de repli stricte (tribunal, jour, prix, signal fort) ne passe qu'en dernier.
     survivors = _merge_by_address([*by_hash.values(), *passthrough], apart)
-    # Imports tardifs : ces modules s'appuient sur les clés et les gardes de celui-ci.
     from src.dedupe_streetless import merge_streetless_sales
-    from src.source_readings import apply_known_ends
 
     if strict_fallback:
         survivors = _merge_by_strict_key(

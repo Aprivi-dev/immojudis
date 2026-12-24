@@ -410,6 +410,19 @@ procès-verbal descriptif, un bail, une pièce de type inconnu ou des annexes ne
 Pour une date de vente, accepter le même jour que la fiche garde l’heure d’audience connue ; un autre jour remplace la
 date, sans heure : la compléter.
 
+La date acceptée tient tant que les sites répètent la date et le créneau qu’ils affichaient à l’acceptation
+(`services/data-pipeline/src/accepted_date.py`). Dès qu’un site publie une autre date, la sienne revient, définitivement ;
+s’il publie la date acceptée, son heure est reprise. Un site ajouté ensuite compte dès qu’il annonce une date à venir
+qu’aucun site n’affichait, même plus proche ; un site alors sans date suit la même règle. Une vente dite annulée ou
+retirée par un site reste masquée. Limite : si la dernière lecture d’un site est perdue alors que deux sites étaient en
+désaccord, sa répétition peut faire revenir une date de site.
+
+Retirer `raw_payload.information_agent_verified_facts.sale_date` (l’effacement d’un professionnel le fait) rend la main à
+la date des sites à la lecture suivante. Deux exceptions : si aucun site ne donne de date et que celle de la vente venait
+d’une pièce, la date acceptée reste, à corriger à la main ; après la fusion de deux fiches, si la réponse venait de la
+fiche supprimée, son dossier est parti avec elle et l’effacement ne retrouve plus la trace, qui ne contient plus que la
+date, l’instant de réception et ce que les sites affichaient.
+
 **Questions choisies.** Quatre au plus : d’abord celles dont la réponse complète la fiche (surface, occupation,
 composition, visites, mise à prix, date), puis le cahier des conditions de vente ; cadastre et photos seulement s’il
 reste de la place. Le texte des questions et du message ne change pas.

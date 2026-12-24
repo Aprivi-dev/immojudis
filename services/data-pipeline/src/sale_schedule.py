@@ -72,6 +72,10 @@ class Statement:
         return civil_day(self.sale_date)
 
     @property
+    def window(self) -> tuple[datetime, datetime] | None:
+        return sale_window(self.payload.get("source_sale_schedule"))
+
+    @property
     def interrupted(self) -> bool:
         return self.status in INTERRUPTED
 
@@ -83,7 +87,12 @@ class Statement:
         """L'énoncé, avec la date que la même source donnait avant s'il n'en donne plus."""
         if self.sale_date is not None or other is None or other.sale_date is None:
             return self
-        return replace(self, sale_date=other.sale_date, payload=_with_keys(self.payload, other.payload, _DATE_KEYS))
+        return with_date_of(self, other)
+
+
+def with_date_of(statement: Statement, other: Statement) -> Statement:
+    """L'énoncé, avec la date de ``other`` et ce qui la décrit."""
+    return replace(statement, sale_date=other.sale_date, payload=_with_keys(statement.payload, other.payload, _DATE_KEYS))
 
 
 def not_passed(statement: Statement) -> bool:
@@ -91,7 +100,7 @@ def not_passed(statement: Statement) -> bool:
     if statement.sale_date is None:
         return False
     now = datetime.now(UTC)
-    if window := _window(statement):
+    if window := statement.window:
         return window[1] > now
     if not has_known_time(statement.sale_date):
         return statement.day >= civil_day(now)
@@ -179,10 +188,6 @@ def settle(held: Statement, heard: Statement, history: History, *, prevails: boo
     return _with_time(chosen, other)
 
 
-def _window(statement: Statement) -> tuple[datetime, datetime] | None:
-    return sale_window(statement.payload.get("source_sale_schedule"))
-
-
 def _after_interruption(held: Statement, heard: Statement, history: History) -> Statement:
     """``heard`` ne mentionne pas l'interruption retenue."""
     if heard.sale_date is None:
@@ -207,7 +212,7 @@ def _with_time(chosen: Statement, other: Statement) -> Statement:
     """
     if has_known_time(chosen.sale_date) or not has_known_time(other.sale_date):
         return chosen
-    return replace(chosen, sale_date=other.sale_date, payload=_with_keys(chosen.payload, other.payload, _DATE_KEYS))
+    return with_date_of(chosen, other)
 
 
 def holds_day(window: tuple[datetime, datetime] | None, day: date | None) -> bool:
@@ -224,7 +229,7 @@ def with_known_end(kept: Statement, said: Iterable[Statement]) -> Statement:
     if kept.day is None or kept.status == "adjudicated":
         return kept
     said = [one for one in said if one.interrupted == kept.interrupted and one.status != "adjudicated"]
-    windows = [(window, one) for one in said if one.day and (window := _window(one))]
+    windows = [(window, one) for one in said if one.day and (window := one.window)]
     around = [(window, one) for window, one in windows if one.day == kept.day or holds_day(window, kept.day)]
     if around:
         (_, closes), last = max(around, key=lambda found: (found[0][1], -found[0][0].timestamp()))
@@ -234,7 +239,7 @@ def with_known_end(kept: Statement, said: Iterable[Statement]) -> Statement:
         status = last.status if reopened else kept.status
         return Statement(status, last.sale_date, _with_keys(kept.payload, last.payload, keys))
     payload = dict(kept.payload)
-    if _window(kept):
+    if kept.window:
         del payload["source_sale_schedule"]
     roles = {one.payload.get(SALE_DATE_ROLE) for one in said if one.day == kept.day}
     role = next((role for role in (OPENING, NEW_HEARING) if role in roles), None)
@@ -262,7 +267,7 @@ def kept_until(pages: Sequence[AuctionSale], withdrawn_closings: Iterable[dateti
 
 def _dispute(first: Statement, second: Statement) -> bool:
     """Deux dates en désaccord. Une date que le créneau de l'autre couvre dit la même vente."""
-    covered = holds_day(_window(first), second.day) or holds_day(_window(second), first.day)
+    covered = holds_day(first.window, second.day) or holds_day(second.window, first.day)
     return disagree(first, second) and not covered
 
 
@@ -271,7 +276,7 @@ def _own_margin(statement: Statement, latest: date | None) -> timedelta:
     role = statement.payload.get(SALE_DATE_ROLE)
     if statement.status == "postponed" and role != NEW_HEARING and statement.day == latest:
         return POSTPONED_MARGIN
-    return UNKNOWN_END_MARGIN if role == OPENING and _window(statement) is None else timedelta()
+    return UNKNOWN_END_MARGIN if role == OPENING and statement.window is None else timedelta()
 
 
 def _reports(held: Statement, heard: Statement, history: History) -> bool:
