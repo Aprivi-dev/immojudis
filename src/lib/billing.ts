@@ -629,7 +629,7 @@ export async function handleStripeWebhook({
       case "customer.subscription.deleted":
       case "customer.subscription.paused":
       case "customer.subscription.resumed":
-        handled = await syncStripeSubscription(
+        ({ handled } = await syncStripeSubscription(
           event.data.object as Stripe.Subscription,
           null,
           event.created,
@@ -639,7 +639,7 @@ export async function handleStripeWebhook({
               event.data as { previous_attributes?: Partial<Stripe.Subscription> }
             ).previous_attributes,
           },
-        );
+        ));
         break;
       case "customer.subscription.trial_will_end":
         handled = await handleTrialWillEnd(event.data.object as Stripe.Subscription);
@@ -863,10 +863,15 @@ async function handleCheckoutCompleted(
       : subscriptionValue;
 
   if (subscription?.object === "subscription") {
-    const synced = await syncStripeSubscription(subscription, userId, event.created);
-    if (synced) await releaseCheckoutReservation(session);
+    const { handled, stale } = await syncStripeSubscription(subscription, userId, event.created);
+    // Stripe ne garantit pas l'ordre des événements : quand un événement d'abonnement plus récent a
+    // déjà été appliqué, l'état en base reste le sien, mais la commande est bien conclue.
+    const concluded = handled || stale;
+    if (concluded) await releaseCheckoutReservation(session);
     const acceptanceId = session.metadata?.commercial_acceptance_id;
-    if (synced && acceptanceId) {
+    // L'événement plus récent a pu être la fin de l'abonnement (remboursement) : rien à confirmer.
+    const endedSince = stale && stripeSubscriptionTerminated(subscription.status);
+    if (concluded && !endedSince && session.payment_status !== "unpaid" && acceptanceId) {
       await sendCommercialConfirmation({
         acceptanceId,
         checkoutSessionId: session.id,
@@ -876,7 +881,7 @@ async function handleCheckoutCompleted(
         console.error("[billing] durable confirmation failed", confirmationError);
       });
     }
-    return synced;
+    return concluded;
   }
 
   // Session d'abonnement sans objet abonnement lisible (n° 47) : on n'écrit jamais « active » sur la
@@ -1064,6 +1069,8 @@ export function isRecognisedAnalysisPrice(
 
 /** `apply_stripe_subscription_state` refusal for an old subscription id that no longer matters. */
 const SUPERSEDED_SUBSCRIPTION_REASON = "superseded_subscription";
+/** `apply_stripe_subscription_state` refusal when a newer event of the subscription is already applied. */
+const STALE_EVENT_REASON = "stale_event";
 /** `apply_stripe_subscription_state` refusal when the account no longer exists: nothing is stored. */
 const ACCOUNT_DELETED_REASON = "account_deleted";
 
@@ -1083,9 +1090,9 @@ async function syncStripeSubscription(
     eventType: string;
     previousAttributes?: Partial<Stripe.Subscription>;
   },
-): Promise<boolean> {
+): Promise<{ handled: boolean; stale: boolean }> {
   const userId = fallbackUserId || (await findUserIdForSubscription(subscription));
-  if (!userId) return false;
+  if (!userId) return { handled: false, stale: false };
 
   const current = (await retrieveStripeSubscriptionIfExists(subscription.id)) ?? subscription;
   const customerId = stripeObjectId(current.customer);
@@ -1180,7 +1187,7 @@ async function syncStripeSubscription(
   // Deleted account: nobody to write to. A terminated subscription is settled. A live one is not
   // reported as handled; the daily reconciliation lists it (`stripe_access_without_row`).
   if (result?.reason === ACCOUNT_DELETED_REASON) {
-    return stripeSubscriptionTerminated(current.status);
+    return { handled: stripeSubscriptionTerminated(current.status), stale: false };
   }
   // The confirmation does not depend on the event being the newest one applied (a stale event
   // may be the only one carrying the cancellation), but never concerns a replaced subscription.
@@ -1198,7 +1205,10 @@ async function syncStripeSubscription(
   // A superseded event (an old subscription reported after a re-subscription) is
   // fully handled: the row already holds the newer subscription, so the webhook
   // is a success without change and must not be reported as failed or replayed.
-  return result?.applied === true || result?.reason === SUPERSEDED_SUBSCRIPTION_REASON;
+  return {
+    handled: result?.applied === true || result?.reason === SUPERSEDED_SUBSCRIPTION_REASON,
+    stale: result?.reason === STALE_EVENT_REASON,
+  };
 }
 
 type ScheduledEnd = Pick<Stripe.Subscription, "cancel_at_period_end" | "cancel_at">;

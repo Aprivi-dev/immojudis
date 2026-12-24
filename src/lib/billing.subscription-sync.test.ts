@@ -210,6 +210,146 @@ describe("synchronisation d'un abonnement Stripe d'un ancien identifiant", () =>
     },
   );
 
+  describe("checkout payé, traité après un événement d'abonnement plus récent", () => {
+    const session = {
+      id: "cs_late",
+      mode: "subscription",
+      payment_status: "paid",
+      subscription: "sub_new",
+      metadata: {
+        user_id: USER_ID,
+        commercial_acceptance_id: "acc_1",
+        checkout_reservation_token: "tok_1",
+      },
+    };
+    const CHECKOUT_AT = 1_800_000_500;
+
+    /** Base en mémoire : journal des événements et dernier événement d'abonnement appliqué. */
+    function stubOrderedDatabase() {
+      const journal = new Map<string, string>();
+      let appliedAt = 0;
+      mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+        if (name === "begin_stripe_webhook_event") {
+          const id = String(args.p_event_id);
+          if (journal.has(id)) return { data: false, error: null };
+          journal.set(id, "processing");
+          return { data: true, error: null };
+        }
+        if (name === "complete_stripe_webhook_event") {
+          journal.set(String(args.p_event_id), String(args.p_processing_status));
+        }
+        if (name === "apply_stripe_subscription_state") {
+          const created = Number(args.p_event_created);
+          const applied = created >= appliedAt;
+          if (applied) appliedAt = created;
+          return { data: [{ applied, reason: applied ? "applied" : "stale_event" }], error: null };
+        }
+        return { data: null, error: null };
+      });
+      mocks.from.mockImplementation((table: string) =>
+        tableAnswer({
+          data:
+            table === "stripe_webhook_events"
+              ? { processing_status: [...journal.values()].at(-1) }
+              : [],
+          error: null,
+        }),
+      );
+    }
+
+    async function deliverLateCheckout(overrides: Record<string, unknown> = {}) {
+      await deliver(
+        "customer.subscription.updated",
+        subscription({ id: "sub_new" }),
+        1_800_000_900,
+      );
+      return deliver("checkout.session.completed", { ...session, ...overrides }, CHECKOUT_AT);
+    }
+
+    it("confirme la commande et libère la réservation, sans écraser l'état plus récent", async () => {
+      stubOrderedDatabase();
+      mocks.subscriptionsRetrieve.mockResolvedValue(
+        subscription({ id: "sub_new", status: "active" }),
+      );
+
+      const result = await deliverLateCheckout();
+
+      expect(mocks.sendCommercialConfirmation).toHaveBeenCalledExactlyOnceWith({
+        acceptanceId: "acc_1",
+        checkoutSessionId: "cs_late",
+        userId: USER_ID,
+        paidAt: new Date(CHECKOUT_AT * 1000).toISOString(),
+      });
+      expect(rpcCalls("release_analyse_checkout")).toHaveLength(1);
+      // La date de l'événement reste la sienne : c'est elle qui fait refuser l'état périmé en base.
+      expect(rpcCalls("apply_stripe_subscription_state").at(-1)?.[1]).toMatchObject({
+        p_event_created: CHECKOUT_AT,
+      });
+      expect(result.handled).toBe(true);
+    });
+
+    it("même événement livré deux fois : une seule confirmation", async () => {
+      stubOrderedDatabase();
+      mocks.subscriptionsRetrieve.mockResolvedValue(
+        subscription({ id: "sub_new", status: "active" }),
+      );
+      await deliverLateCheckout();
+
+      const replay = await deliver("checkout.session.completed", session, CHECKOUT_AT);
+
+      expect(replay.duplicate).toBe(true);
+      expect(mocks.sendCommercialConfirmation).toHaveBeenCalledTimes(1);
+    });
+
+    it("même événement livré deux fois en même temps : une seule confirmation", async () => {
+      stubOrderedDatabase();
+      mocks.subscriptionsRetrieve.mockResolvedValue(
+        subscription({ id: "sub_new", status: "active" }),
+      );
+      await deliver(
+        "customer.subscription.updated",
+        subscription({ id: "sub_new" }),
+        1_800_000_900,
+      );
+
+      const deliveries = await Promise.allSettled([
+        deliver("checkout.session.completed", session, CHECKOUT_AT),
+        deliver("checkout.session.completed", session, CHECKOUT_AT),
+      ]);
+
+      expect(deliveries.map(({ status }) => status)).toEqual(["fulfilled", "rejected"]);
+      expect(mocks.sendCommercialConfirmation).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["abonnement déjà résilié", { status: "canceled" }, {}],
+      ["premier paiement jamais confirmé", { status: "incomplete_expired" }, {}],
+      ["paiement non abouti", { status: "active" }, { payment_status: "unpaid" }],
+    ] as const)("%s : aucune confirmation", async (_label, current, overrides) => {
+      stubOrderedDatabase();
+      mocks.subscriptionsRetrieve.mockResolvedValue(subscription({ id: "sub_new", ...current }));
+
+      await deliverLateCheckout(overrides);
+
+      expect(mocks.sendCommercialConfirmation).not.toHaveBeenCalled();
+    });
+
+    it.each(["payment_reversed", "account_deleted"])(
+      "refus de la base « %s » : aucune confirmation",
+      async (reason) => {
+        stubRpc({ applied: false, reason });
+        mocks.subscriptionsRetrieve.mockResolvedValue(
+          subscription({ id: "sub_new", status: "active" }),
+        );
+
+        const result = await deliver("checkout.session.completed", session, CHECKOUT_AT);
+
+        expect(result.handled).toBe(false);
+        expect(mocks.sendCommercialConfirmation).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   it("garde un checkout.session.completed d'abonnement valide après un refus de remplacement", async () => {
     stubRpc({ applied: false, reason: "superseded_subscription" });
     mocks.subscriptionsRetrieve.mockResolvedValue(subscription());
