@@ -2,7 +2,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { askDossierAi, dossierAiModel } from "@/lib/dossier-ai.server";
+import { ServiceUnavailableError } from "@/lib/api-errors";
+import { askDossierAi, dossierAiModel, DossierAiUnavailableError } from "@/lib/dossier-ai.server";
 import type { DocumentReadingPoint } from "@/lib/document-reading";
 import { DOCUMENT_READING_THEMES } from "@/lib/document-reading";
 import { occupancyLabel } from "@/lib/format/property-labels";
@@ -15,6 +16,7 @@ import {
   listingGapsWithheld,
   type ListingGap,
 } from "@/lib/listing-gaps";
+import { errorCode } from "@/lib/log-error-code";
 import { redactPersonalText } from "@/lib/personal-data-filter";
 import { asJson } from "@/lib/supabase-json";
 import type { AuctionSale } from "@/lib/types";
@@ -85,21 +87,23 @@ export function listingTextForGaps(sale: AuctionSale): string {
   return redactPersonalText(`${head}\n\nTexte de l'annonce :\n${description}`);
 }
 
+/** Un texte repris dans la demande n'y ouvre ni n'y ferme aucune balise. */
+const withoutTags = (text: string) => text.replace(/</g, "‹");
+
 function pointsPrompt(points: readonly DocumentReadingPoint[]): string {
   return points
     .map((point, index) =>
       [
         `<point numero="${index + 1}" theme="${DOCUMENT_READING_THEMES[point.theme]}">`,
-        `Titre : ${point.title}`,
-        point.explanation ? `Portée : ${point.explanation}` : null,
-        `Extrait (${point.document?.label ?? "pièce du dossier"}, page ${point.page}) : ${point.quote}`,
+        `Titre : ${withoutTags(point.title)}`,
+        point.explanation ? `Portée : ${withoutTags(point.explanation)}` : null,
+        `Extrait (${withoutTags(point.document?.label ?? "pièce du dossier")}, page ${point.page}) : ${withoutTags(point.quote)}`,
         "</point>",
       ]
         .filter(Boolean)
         .join("\n"),
     )
-    .join("\n")
-    .replace(/<(?!\/?point\b)/g, "‹");
+    .join("\n");
 }
 
 function cacheKey(listingText: string, points: readonly DocumentReadingPoint[]): string {
@@ -115,15 +119,45 @@ function cacheKey(listingText: string, points: readonly DocumentReadingPoint[]):
     .digest("hex");
 }
 
-async function storedResult(key: string): Promise<unknown> {
+async function storedResult(key: string, stage = LISTING_GAPS_STAGE): Promise<unknown> {
   const { data, error } = await supabaseAdmin
     .from("llm_analysis_cache")
     .select("result")
     .eq("cache_key", key)
-    .eq("stage", LISTING_GAPS_STAGE)
+    .eq("stage", stage)
     .maybeSingle();
   if (error) throw error;
   return data?.result ?? null;
+}
+
+/** Écriture en cache ; un échec va au journal, la réponse au compte ne change pas. */
+async function storeResult(key: string, stage: string, result: unknown): Promise<void> {
+  try {
+    const { error } = await supabaseAdmin
+      .from("llm_analysis_cache")
+      .upsert(
+        { cache_key: key, stage, result: asJson(result), model: dossierAiModel() },
+        { onConflict: "cache_key,stage" },
+      );
+    if (error) throw error;
+  } catch (error) {
+    console.error("[listing-gaps] cache write failed", errorCode(error));
+  }
+}
+
+/**
+ * Marque d'un appel en échec qui a pu être facturé (délai dépassé, réponse illisible…) : pendant cette durée, la même
+ * comparaison n'est pas redemandée au modèle. Sous une étape à part : elle n'écrase jamais un résultat gardé par une
+ * demande simultanée, et l'étape des résultats garde sa version.
+ */
+const FAILURE_STAGE = `${LISTING_GAPS_STAGE}.failure`;
+export const LISTING_GAPS_FAILURE_PAUSE_MS = 10 * 60_000;
+
+/** Ce qui reste de la pause ouverte par un échec, en millisecondes ; 0 : aucune pause. */
+async function remainingPauseMs(key: string): Promise<number> {
+  const stored = (await storedResult(key, FAILURE_STAGE)) as { failed_at?: unknown } | null;
+  const failedAt = typeof stored?.failed_at === "string" ? Date.parse(stored.failed_at) : NaN;
+  return Math.max(0, failedAt + LISTING_GAPS_FAILURE_PAUSE_MS - Date.now()) || 0;
 }
 
 /**
@@ -136,22 +170,32 @@ export type ListingGapsResult = { status: "ready"; gaps: ListingGap[] } | { stat
 /**
  * Résultat déjà gardé pour cette annonce et ces points (même texte, mêmes points, même modèle, même
  * consigne, même version), refus compris, ou `null`. Une annonce ou une lecture qui change donne une
- * autre clé.
+ * autre clé. Lève une indisponibilité (503, avec le délai à attendre) tant que dure la pause qui suit un appel en échec.
  */
 export async function readCachedListingGaps(
   listingText: string,
   points: readonly DocumentReadingPoint[],
 ): Promise<ListingGapsResult | null> {
-  const stored = await storedResult(cacheKey(listingText, points));
+  const key = cacheKey(listingText, points);
+  const stored = await storedResult(key);
   if (listingGapsWithheld(stored)) return { status: "withheld" };
   const gaps = listingGapsFromCache(stored);
-  return gaps ? { status: "ready", gaps } : null;
+  if (gaps) return { status: "ready", gaps };
+  const pauseMs = await remainingPauseMs(key);
+  if (pauseMs > 0) {
+    throw new ServiceUnavailableError(
+      "Comparaison en pause : le dernier appel au modèle a échoué.",
+      { retryAfterSeconds: pauseMs / 1_000 },
+    );
+  }
+  return null;
 }
 
 /**
  * Compare l'annonce aux points (appel au modèle), contrôle la réponse et garde le résultat, refus
  * compris. À n'appeler qu'après `readCachedListingGaps` : un résultat gardé n'est pas recalculé. Une
- * panne du modèle lève `DossierAiUnavailableError` et rien n'est gardé.
+ * panne du modèle lève `DossierAiUnavailableError` ; si l'appel a pu être facturé, elle ouvre la pause
+ * (`LISTING_GAPS_FAILURE_PAUSE_MS`).
  */
 export async function computeListingGaps(
   listingText: string,
@@ -161,29 +205,28 @@ export async function computeListingGaps(
   const raw = await askDossierAi({
     operation: "listing_gaps",
     instructions: INSTRUCTIONS,
-    stable: `<annonce>\n${listingText.replace(/</g, "‹")}\n</annonce>\n<points>\n${pointsPrompt(points)}\n</points>`,
+    stable: `<annonce>\n${withoutTags(listingText)}\n</annonce>\n<points>\n${pointsPrompt(points)}\n</points>`,
     question: "Relève les écarts entre l'annonce et les points des pièces.",
     schema: gapsSchema,
     maxTokens: 5_000,
+  }).catch(async (error: unknown) => {
+    if (error instanceof DossierAiUnavailableError && !error.unspent) {
+      await storeResult(key, FAILURE_STAGE, { failed_at: new Date().toISOString() });
+    }
+    throw error;
   });
   // Le titre et l'explication sont écrits par le modèle : même filtre des noms que les textes envoyés.
-  // La phrase d'annonce citée est un extrait du texte déjà filtré.
-  const gaps = groundListingGaps(raw, points, listingText).map((gap) => ({
-    ...gap,
-    title: redactPersonalText(gap.title) || gap.title,
-    explanation: redactPersonalText(gap.explanation) || gap.explanation,
-  }));
+  // La phrase d'annonce citée est un extrait du texte déjà filtré. Un écart dont le filtre ne laisse rien
+  // est écarté : le texte d'avant le filtre ne sort jamais.
+  const gaps = groundListingGaps(raw, points, listingText)
+    .map((gap) => ({
+      ...gap,
+      title: redactPersonalText(gap.title).trim(),
+      explanation: redactPersonalText(gap.explanation).trim(),
+    }))
+    .filter((gap) => gap.title && gap.explanation);
   const withheld = raw.gaps.length > 0 && gaps.length === 0;
   // Une écriture qui échoue ne retire pas la réponse au compte : elle sera recalculée.
-  const { error } = await supabaseAdmin.from("llm_analysis_cache").upsert(
-    {
-      cache_key: key,
-      stage: LISTING_GAPS_STAGE,
-      result: asJson(withheld ? LISTING_GAPS_WITHHELD : { gaps }),
-      model: dossierAiModel(),
-    },
-    { onConflict: "cache_key,stage" },
-  );
-  if (error) console.error("[listing-gaps] cache write failed", error.code);
+  await storeResult(key, LISTING_GAPS_STAGE, withheld ? LISTING_GAPS_WITHHELD : { gaps });
   return withheld ? { status: "withheld" } : { status: "ready", gaps };
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { WithheldSalesRow } from "@/lib/admin-withheld-sales";
 import { operationalAlertLabels } from "@/lib/operational-alert-labels";
 import { toastMessage } from "./support/toast";
 
@@ -373,6 +374,7 @@ test.describe("admin configuration", () => {
     await page.goto("/admin/operations");
 
     await expect(page.getByRole("button", { name: "Relancer", exact: true })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Lieu impossible à situer/ })).toBeVisible();
     expect(state.dashboardSections).toContain("runs");
     expect(state.dashboardSections).not.toContain("ai");
     expect(state.dashboardSections).not.toContain("counts");
@@ -483,6 +485,40 @@ test.describe("admin configuration", () => {
     await expect(menuButton).toBeFocused();
   });
 });
+
+function withheldSalesRows(): WithheldSalesRow[] {
+  const vench = { source: "Vench", collected: "05/11/2026 14:30" };
+  const licitor = { source: "Licitor", collected: "05/11/2026 13:10" };
+  return [
+    {
+      ...licitor,
+      key: "licitor:ambiguous_persisted_identity",
+      reason: "Ressemble à plusieurs ventes déjà enregistrées",
+      hidden: 12,
+      refused: 3,
+      change: "+7 masquées, +2 refusées",
+      urls: ["https://example.test/a/1", "https://example.test/a/2", "https://example.test/a/3"],
+    },
+    {
+      ...licitor,
+      key: "licitor:expired",
+      reason: "Date de vente passée",
+      hidden: 0,
+      refused: 8,
+      change: "Stable",
+      urls: ["https://example.test/b/1"],
+    },
+    {
+      ...vench,
+      key: "vench:department_missing",
+      reason: "Lieu impossible à situer",
+      hidden: 0,
+      refused: 2,
+      change: "Pas encore mesurée",
+      urls: ["https://example.test/c/1", "https://example.test/c/2"],
+    },
+  ];
+}
 
 async function prepareAdminPage(page: Page, options: MockOptions = {}): Promise<MockState> {
   const admin = options.admin !== false;
@@ -683,6 +719,11 @@ async function prepareAdminPage(page: Page, options: MockOptions = {}): Promise<
         status: 200,
         json: { messages: [], total: options.openAlerts ? 2 : 0, hasMore: false },
       });
+      return;
+    }
+
+    if (path === "/api/admin/withheld-sales") {
+      await route.fulfill({ status: 200, json: { rows: withheldSalesRows() } });
       return;
     }
 

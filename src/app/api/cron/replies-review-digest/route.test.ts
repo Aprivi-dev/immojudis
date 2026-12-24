@@ -32,7 +32,7 @@ describe("replies review digest cron route", () => {
     return GET(new Request("https://example.test/api/cron/replies-review-digest"));
   }
 
-  it("passe par la supervision des tâches planifiées, sous le nom de la tâche, sans rattrapage", async () => {
+  it("passe par la supervision des tâches planifiées, sous le nom de la tâche", async () => {
     mocks.run.mockResolvedValueOnce({ mode: "off", replies: 0, unrouted: 0 });
     const response = await runHandler();
     expect(await response.json()).toEqual({ mode: "off", replies: 0, unrouted: 0 });

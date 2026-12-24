@@ -5,6 +5,7 @@ import {
   ANALYSIS_RECURRING_PRICE_CENTS,
   UNIT_PURCHASE_DEDUCTION_WINDOW_DAYS,
 } from "@/lib/analysis-offer";
+import { parseStored } from "@/lib/api-error-detail";
 import {
   SALE_UNLOCK_PURCHASE_REFUSAL_CODES,
   type SaleUnlockCheckoutRefusal,
@@ -79,7 +80,11 @@ export async function reserveSaleUnlockPurchase(
     if (code) throw new SaleUnlockPurchaseRefusedError(code);
     throw rpcFailure(error, "Sale unlock purchase reservation failed.");
   }
-  const row = reservationSchema.parse(Array.isArray(data) ? data[0] : data);
+  const row = parseStored(
+    reservationSchema,
+    Array.isArray(data) ? data[0] : data,
+    "réservation d'achat",
+  );
   return { purchaseId: row.purchase_id, existingSessionId: row.existing_session_id };
 }
 
@@ -153,7 +158,9 @@ export async function grantPurchasedSaleUnlock(args: {
     throw rpcFailure(error, "Sale unlock grant failed.");
   }
   const row = Array.isArray(data) ? data[0] : data;
-  return row ? grantSchema.parse(row) : { granted: false, outcome: null };
+  return row
+    ? parseStored(grantSchema, row, "déblocage acheté")
+    : { granted: false, outcome: null };
 }
 
 /**
@@ -187,6 +194,8 @@ export async function recordSaleUnlockPaymentState(args: {
   return data === true;
 }
 
+const deductionCentsSchema = z.number().int().nonnegative();
+
 /**
  * Réserve, pour le checkout d'abonnement de jeton `token`, la déduction des achats à l'unité payés
  * depuis moins de 30 jours. Rend le montant en centimes (0 : rien à déduire), plafonné au prix du
@@ -203,11 +212,7 @@ export async function reserveUnitPurchaseDeduction(
     p_now: now.toISOString(),
   });
   if (error) throw rpcFailure(error, "Unit purchase deduction reservation failed.");
-  const amount = z
-    .number()
-    .int()
-    .nonnegative()
-    .parse(data ?? 0);
+  const amount = parseStored(deductionCentsSchema, data ?? 0, "déduction des achats");
   return Math.min(amount, ANALYSIS_RECURRING_PRICE_CENTS);
 }
 
@@ -224,11 +229,7 @@ export async function settleUnitPurchaseDeduction(
     p_checkout_session_id: checkoutSessionId,
   });
   if (error) throw rpcFailure(error, "Unit purchase deduction settlement failed.");
-  return z
-    .number()
-    .int()
-    .nonnegative()
-    .parse(data ?? 0);
+  return parseStored(deductionCentsSchema, data ?? 0, "déduction des achats");
 }
 
 /** Checkout d'abonnement expiré ou abandonné : la déduction réservée est rendue. */
@@ -261,8 +262,9 @@ export async function previewUnitPurchaseDeductionCents(
     .gt("paid_at", since.toISOString())
     .lte("paid_at", now.toISOString());
   if (error) throw rpcFailure(error, "Sale unlock purchases read failed.");
-  const total = purchaseAmountsSchema
-    .parse(data ?? [])
-    .reduce((sum, row) => sum + row.amount_cents, 0);
+  const total = parseStored(purchaseAmountsSchema, data ?? [], "achats à l'unité").reduce(
+    (sum, row) => sum + row.amount_cents,
+    0,
+  );
   return Math.min(total, ANALYSIS_RECURRING_PRICE_CENTS);
 }

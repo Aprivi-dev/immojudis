@@ -56,12 +56,12 @@ from src.document_reading import (  # noqa: E402
     documents_from_manifest,
     filtered_for_model,
     read_sale_documents,
-    sold_lot_from_sale,
 )
 from src.document_reading_candidate import CANDIDATE_PROFILES  # noqa: E402
 from src.enrichment.anthropic_reader import AnthropicTextClient  # noqa: E402
 from src.llm_requests import llm_request_context  # noqa: E402
 from src.personal_data import redact_personal_text  # noqa: E402
+from src.sold_lot import sold_lot_from_sale  # noqa: E402
 
 # « production » is the control: the production profile read today, next to the candidates.
 PROFILES: dict[str, ReadingProfile] = {"production": PRODUCTION_PROFILE, **CANDIDATE_PROFILES}
@@ -169,7 +169,7 @@ class TrialReport:
 
 def _safe(value: object) -> str:
     text = str(value) if value is not None else ""
-    return redact_personal_text(text) or text
+    return redact_personal_text(text) or ""
 
 
 def fact_texts(payload: object) -> dict[str, list[str]]:

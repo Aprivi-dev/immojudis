@@ -15,6 +15,7 @@ import pytest
 from src import document_reading as reading
 from src.enrichment import extract_structured as extraction
 from src.models import AuctionSale
+from src.sold_lot import sold_lot_from_sale
 
 CORPUS = json.loads((Path(__file__).parent / "fixtures" / "llm_recorded_responses.json").read_text(encoding="utf-8"))
 
@@ -48,7 +49,7 @@ def test_recorded_reading_responses(case: dict) -> None:
     documents = reading.documents_from_manifest(CORPUS["reading_manifest"])
 
     lot = case.get("sold_lot") or {}
-    sold_lot = reading.sold_lot_from_sale(lot.get("property_type"), lot.get("city"), lot.get("lot_selection"))
+    sold_lot = sold_lot_from_sale(lot.get("property_type"), lot.get("city"), lot.get("lot_selection"))
 
     points = reading.validate_reading_points(case["response"]["points"], documents, sold_lot=sold_lot)
 

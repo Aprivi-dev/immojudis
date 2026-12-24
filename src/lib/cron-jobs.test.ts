@@ -118,6 +118,7 @@ describe("operational cron errors", () => {
       privacyRequests: { evaluation: { overdue: 0 } },
       dossierAi: { ok: true },
       stripeWebhook: { ok: true },
+      withheldSales: { ok: true },
       externalAlerts: {
         channel: "github_actions",
         configured: true,
@@ -126,7 +127,7 @@ describe("operational cron errors", () => {
         failed: 0,
       },
     });
-    expect(mocks.rpc).toHaveBeenCalledTimes(7);
+    expect(mocks.rpc).toHaveBeenCalledTimes(8);
     expect(mocks.rpc).toHaveBeenCalledWith("evaluate_information_agent_health", {
       p_now: "2026-10-09T10:00:00.000Z",
     });
@@ -134,6 +135,9 @@ describe("operational cron errors", () => {
       p_now: "2026-10-09T10:00:00.000Z",
     });
     expect(mocks.rpc).toHaveBeenCalledWith("evaluate_stripe_webhook_signals", {
+      p_now: "2026-10-09T10:00:00.000Z",
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("evaluate_withheld_sales_health", {
       p_now: "2026-10-09T10:00:00.000Z",
     });
     expect(mocks.rpc).toHaveBeenCalledWith("evaluate_information_agent_followup_health", {
@@ -274,6 +278,7 @@ describe("operational cron errors", () => {
         launch_offer_end_notices: 4,
         onboarding_email_notices: 0,
         dossier_ai_call_outcomes: 0,
+        dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
       },
     });
@@ -282,6 +287,19 @@ describe("operational cron errors", () => {
     });
     // Sans p_now : ces purges ne le prennent pas (PGRST202 sinon).
     expect(mocks.rpc).toHaveBeenCalledWith("purge_launch_offer_end_notices", undefined);
+  });
+
+  it("purges the daily token tally of the AI readings, and names it when it fails", async () => {
+    retentionRpc({}, { purge_dossier_ai_token_usage: { data: 2, error: null } });
+    await expect(runDataRetention(new Date("2027-01-10T04:15:00.000Z"))).resolves.toMatchObject({
+      deleted: { dossier_ai_token_usage_daily: 2 },
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("purge_dossier_ai_token_usage", {
+      p_now: "2027-01-10T04:15:00.000Z",
+    });
+
+    retentionRpc({}, { purge_dossier_ai_token_usage: missingFunction });
+    await expect(runDataRetention()).rejects.toThrow("purge_dossier_ai_token_usage (PGRST202)");
   });
 
   it("purges the autopilot journal through its dedicated function, run_data_retention untouched", async () => {
@@ -304,6 +322,7 @@ describe("operational cron errors", () => {
         launch_offer_end_notices: 0,
         onboarding_email_notices: 0,
         dossier_ai_call_outcomes: 0,
+        dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
         information_agent_autopilot_events: 3,
         information_agent_autopilot_exclusions: 1,
@@ -340,6 +359,7 @@ describe("operational cron errors", () => {
         launch_offer_end_notices: 0,
         onboarding_email_notices: 0,
         dossier_ai_call_outcomes: 0,
+        dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
       },
     });
@@ -357,6 +377,7 @@ describe("operational cron errors", () => {
         launch_offer_end_notices: 0,
         onboarding_email_notices: 2,
         dossier_ai_call_outcomes: 0,
+        dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
       },
     });
@@ -373,6 +394,7 @@ describe("operational cron errors", () => {
         launch_offer_end_notices: 0,
         onboarding_email_notices: 0,
         dossier_ai_call_outcomes: 5,
+        dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
       },
     });
@@ -391,6 +413,7 @@ describe("operational cron errors", () => {
         launch_offer_end_notices: 0,
         onboarding_email_notices: 0,
         dossier_ai_call_outcomes: 0,
+        dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 3,
       },
     });
@@ -424,6 +447,7 @@ describe("operational cron errors", () => {
         launch_offer_end_notices: 0,
         onboarding_email_notices: 0,
         dossier_ai_call_outcomes: 0,
+        dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
         followed_sale_dossiers_cleared: 3,
         sale_workspace_dossiers_cleared: 1,
@@ -486,6 +510,7 @@ describe("operational cron errors", () => {
       "purge_onboarding_email_notices",
       "purge_information_agent_autopilot",
       "purge_dossier_ai_call_outcomes",
+      "purge_dossier_ai_token_usage",
       "purge_dossier_ai_request_outcomes",
       "purge_followed_sale_dossiers",
       "purge_expired_billing_proofs",

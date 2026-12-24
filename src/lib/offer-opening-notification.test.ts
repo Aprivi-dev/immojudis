@@ -21,16 +21,21 @@ import {
 import { PublicApiError } from "@/lib/api-errors";
 
 const timestamp = "2026-10-20T10:00:00.000Z";
+const optIn = {
+  enabled: true,
+  consentTextVersion: OFFER_OPENING_CONSENT_VERSION,
+  consentSource: "sale_page",
+} as const;
 const publisher = { entityName: "Éditeur SAS", contactEmail: "contact@example.test" };
 
 describe("offer opening notification", () => {
   it("records the first request with its timestamp and the wording version", () => {
-    expect(buildOfferOpeningPatch({ current: null, enabled: true, timestamp })).toEqual({
+    expect(buildOfferOpeningPatch({ current: null, input: optIn, timestamp })).toEqual({
       notify_enabled: true,
       consented_at: timestamp,
       revoked_at: null,
       consent_text_version: OFFER_OPENING_CONSENT_VERSION,
-      consent_source: "offers_page",
+      consent_source: "sale_page",
     });
   });
 
@@ -38,7 +43,7 @@ describe("offer opening notification", () => {
     expect(
       buildOfferOpeningPatch({
         current: { notify_enabled: true, consent_text_version: "2026-10-20" },
-        enabled: true,
+        input: optIn,
         timestamp,
       }),
     ).toBeNull();
@@ -48,7 +53,7 @@ describe("offer opening notification", () => {
     expect(
       buildOfferOpeningPatch({
         current: { notify_enabled: true, consent_text_version: "2026-10-01" },
-        enabled: false,
+        input: { enabled: false },
         timestamp,
       }),
     ).toEqual({
@@ -65,13 +70,15 @@ describe("offer opening notification", () => {
       survey_text_version: null,
       survey_answered_at: null,
     });
-    expect(buildOfferOpeningPatch({ current: null, enabled: false, timestamp })).toBeNull();
+    expect(
+      buildOfferOpeningPatch({ current: null, input: { enabled: false }, timestamp }),
+    ).toBeNull();
   });
 
   it("treats a new request after a withdrawal as a new consent", () => {
     const patch = buildOfferOpeningPatch({
       current: { notify_enabled: false, consent_text_version: "2026-10-01" },
-      enabled: true,
+      input: optIn,
       timestamp,
     });
     expect(patch).toMatchObject({
@@ -95,6 +102,17 @@ describe("offer opening notification", () => {
         .success,
     ).toBe(false);
     expect(offerOpeningNotificationSchema.safeParse({ enabled: false }).success).toBe(true);
+  });
+
+  it("takes the page from a closed list, and /offres for a page loaded before the field", () => {
+    const { consentSource: _, ...withoutSource } = optIn;
+    expect(offerOpeningNotificationSchema.parse(withoutSource)).toMatchObject({
+      consentSource: "offers_page",
+    });
+    expect(
+      offerOpeningNotificationSchema.safeParse({ ...optIn, consentSource: "/sales/vente-1" })
+        .success,
+    ).toBe(false);
   });
 });
 
@@ -142,7 +160,7 @@ describe("setOfferOpeningNotification", () => {
     const response = await setOfferOpeningNotification({
       auth: { userId: "user-1" },
       admin,
-      input: { enabled: true, consentTextVersion: OFFER_OPENING_CONSENT_VERSION },
+      input: optIn,
       now: new Date(timestamp),
     });
     expect(upsert).toHaveBeenCalledWith(
@@ -170,7 +188,7 @@ describe("setOfferOpeningNotification", () => {
     const response = await setOfferOpeningNotification({
       auth: { userId: "user-1" },
       admin,
-      input: { enabled: true, consentTextVersion: OFFER_OPENING_CONSENT_VERSION },
+      input: optIn,
     });
     expect(upsert).not.toHaveBeenCalled();
     expect(response.notification.consentedAt).toBe("2026-10-01T00:00:00.000Z");

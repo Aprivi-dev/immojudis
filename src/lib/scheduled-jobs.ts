@@ -42,7 +42,7 @@ export const CRON_JOBS = {
   "onboarding-email": { vercel: ["30 13 * * *"], catchUp: { schedule: "30 15 * * *" } },
   "operational-health": { pgCron: true },
   "precompute-valuations": { pgCron: true },
-  "replies-review-digest": { vercel: ["5 7 * * *"] },
+  "replies-review-digest": { vercel: ["5 7 * * *"], catchUp: { schedule: "5 9 * * *" } },
   "sale-change-monitor": { vercel: ["45 6 * * *"], catchUp: { schedule: "45 8 * * *" } },
   "sale-flood-risk": { pgCron: true, catchUp: { schedule: "35 5 * * *", successWindowHours: 2 } },
   "sale-pepites": { pgCron: true, catchUp: { schedule: "42 5 * * *", successWindowHours: 2 } },

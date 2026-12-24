@@ -429,6 +429,7 @@ export function OffersPage({
                   <p className="mb-4 text-center text-sm font-medium">{trialLine}</p>
                 ) : null}
                 <BillingActions
+                  openingSource="offers_page"
                   hideHelper
                   offerSource={source}
                   handleCheckoutReturn

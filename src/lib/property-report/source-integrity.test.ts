@@ -41,6 +41,41 @@ describe("saved report source integrity", () => {
     expect(() => assertReportSourceCurrent({}, EXAMPLE_SALE)).toThrow(/sauvegardez/);
   });
 
+  describe("partial_rights (migration 20270103200100)", () => {
+    const withRights = (value: unknown) =>
+      ({ ...EXAMPLE_SALE, partial_rights: value }) as typeof EXAMPLE_SALE;
+
+    it.each(["v1", "v2", "v3"] as const)(
+      "%s : la colonne ajoutée à faux ou vide ne périme pas un rapport, à vrai elle le périme",
+      (version) => {
+        const saved = { sourceFingerprint: fingerprintAtVersion(version, EXAMPLE_SALE) };
+        for (const value of [false, null, undefined]) {
+          expect(fingerprintAtVersion(version, withRights(value))).toBe(saved.sourceFingerprint);
+          expect(() => assertReportSourceCurrent(saved, withRights(value))).not.toThrow();
+        }
+        expect(() => assertReportSourceCurrent(saved, withRights(true))).toThrow(
+          ReportSourceChangedError,
+        );
+      },
+    );
+
+    it("un rapport enregistré avec la mention est périmé quand elle disparaît", () => {
+      const saved = { sourceFingerprint: reportSourceFingerprint(withRights(true)) };
+      expect(() => assertReportSourceCurrent(saved, withRights(true))).not.toThrow();
+      expect(() => assertReportSourceCurrent(saved, withRights(false))).toThrow(
+        ReportSourceChangedError,
+      );
+    });
+
+    it("ne vaut qu'au premier niveau de la ligne", () => {
+      const nested = {
+        ...EXAMPLE_SALE,
+        source_blocks: { ...EXAMPLE_SALE.source_blocks, partial_rights: false },
+      } as typeof EXAMPLE_SALE;
+      expect(reportSourceFingerprint(nested)).not.toBe(reportSourceFingerprint(EXAMPLE_SALE));
+    });
+  });
+
   describe("sale_conditions (migration 20261103110000)", () => {
     const conditions = { procedure: "online_tender", first_offer_eur: 200_000 };
     const notarial = { ...EXAMPLE_SALE, sale_conditions: conditions } as typeof EXAMPLE_SALE;

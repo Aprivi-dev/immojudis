@@ -286,7 +286,7 @@ describe("adjudication price statistics repository", () => {
     serverFrom.mockReturnValueOnce(saleQuery.query).mockReturnValueOnce(nationalQuery.query);
 
     await expect(getAdjudicationPriceStatisticsForSale(SALE_ID)).rejects.toMatchObject({
-      name: "AdjudicationPriceStatisticsUnavailableError",
+      name: "ServiceUnavailableError",
     });
   });
 

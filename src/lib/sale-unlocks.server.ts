@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
+import { parseStored } from "@/lib/api-error-detail";
 import { AuthRequiredError, PublicApiError } from "@/lib/api-errors";
 import { DETAIL_VIEW, UNLOCKED_VIEW } from "@/lib/sale-views";
 import { saleClosesAt } from "@/lib/sale-window";
@@ -67,12 +68,12 @@ function saleUnlockSource(value: string | null | undefined): SaleUnlockSource | 
 
 /** Lit la réponse JSON de `get_sale_unlock_status`. */
 export function parseSaleUnlockStatus(raw: unknown): SaleUnlockStatus {
-  return toStatus(rpcStatusSchema.parse(raw));
+  return toStatus(parseStored(rpcStatusSchema, raw, "état du déblocage"));
 }
 
 /** Lit la réponse JSON de `unlock_sale`. */
 export function parseSaleUnlockResult(raw: unknown): SaleUnlockResult {
-  const row = rpcResultSchema.parse(raw);
+  const row = parseStored(rpcResultSchema, raw, "déblocage");
   return { ...toStatus(row), alreadyUnlocked: row.already_unlocked, consumed: row.consumed };
 }
 
@@ -135,10 +136,8 @@ export async function listUnlockedSales(auth: SupabaseAuthContext): Promise<Unlo
     .order("id", { ascending: true })
     .limit(UNLOCKED_SALES_LIST_LIMIT);
   if (error) throw error;
-  return z
-    .array(unlockedSaleRowSchema)
-    .parse(data ?? [])
-    .map((row) => ({
+  return parseStored(z.array(unlockedSaleRowSchema), data ?? [], "ventes débloquées").map(
+    (row) => ({
       id: row.id,
       city: row.city,
       department: row.department,
@@ -150,7 +149,8 @@ export async function listUnlockedSales(auth: SupabaseAuthContext): Promise<Unlo
       status: row.status,
       verificationStatus: row.sale_verification_status,
       venueType: row.sale_venue_type,
-    }));
+    }),
+  );
 }
 
 /**

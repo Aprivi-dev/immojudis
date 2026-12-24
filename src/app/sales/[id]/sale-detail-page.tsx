@@ -12,7 +12,8 @@ import {
 import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
-import { SaleDetailSkeleton, SaleNotFoundComponent } from "@/components/SaleDetailFallbacks";
+import { SaleDetailSkeleton } from "@/components/SaleDetailFallbacks";
+import { SaleNotFoundComponent } from "@/components/SaleNotFound";
 
 import { SalePublicPreview } from "@/components/SalePublicPreview";
 import { SaleHearingSlotProvider } from "@/components/sale-detail/SaleHearingSlot";

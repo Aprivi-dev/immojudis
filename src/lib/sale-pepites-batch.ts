@@ -184,7 +184,8 @@ export function isObsoleteEvaluation(evaluation: StoredEvaluation, versions: Pep
  * l'instantané d'estimation (`app_private.snapshot_sale_market_estimate`) est pris à cette sortie de statut et lit
  * alors l'évaluation de la pépite. Réécrire l'évaluation en « non applicable » avant lui archiverait un
  * « non applicable » au lieu de la dernière évaluation avant l'audience : on la garde (n° 24). Une vente sans
- * évaluation, ou déjà « non applicable », n'a rien à garder.
+ * évaluation, ou déjà « non applicable », n'a rien à garder. Une pépite publiée peut encore être retirée
+ * (`pepitesToRecheck`).
  */
 export function keepsLastEvaluation(
   sale: { status: string | null; saleDate: string | null },
@@ -194,6 +195,22 @@ export function keepsLastEvaluation(
   if (!evaluation || evaluation.status === "not_applicable") return false;
   const saleTime = time(sale.saleDate);
   return sale.status === "upcoming" && saleTime != null && saleTime <= now.getTime();
+}
+
+/**
+ * Les pépites publiées dont l'évaluation est gardée (`keepsLastEvaluation`) : la vente reste au catalogue après sa
+ * date (séance du jour sans heure, offres en ligne ouvertes). Chaque passe les recontrôle pour pouvoir les RETIRER
+ * (droit partiel, signal bloquant) ; elle ne les réécrit pas autrement, donc ne prolonge pas leur évaluation.
+ */
+export function pepitesToRecheck(
+  online: OnlineSale[],
+  evaluationBySale: ReadonlyMap<string, StoredEvaluation>,
+  now: Date,
+): string[] {
+  return online.flatMap((sale) => {
+    const evaluation = evaluationBySale.get(sale.id);
+    return evaluation?.isPepite && keepsLastEvaluation(sale, evaluation, now) ? [sale.id] : [];
+  });
 }
 
 /**
@@ -787,7 +804,10 @@ async function runPass({
     if (status === "insufficient") result.insufficient += 1;
   };
 
-  const readable: string[] = [];
+  // En tête de lecture et hors de `limit` : une poignée de ventes, à retirer sans attendre.
+  const rechecked = new Set(pepitesToRecheck(online, storedBySale, now));
+  let withdrawn = 0;
+  const readable: string[] = [...rechecked];
   for (const id of selected) {
     const sale = onlineBySale.get(id);
     if (!sale) continue;
@@ -851,6 +871,12 @@ async function runPass({
           );
           const scenarios = await getAuctionScenarios(sale);
           const floodSale = flood?.sales.get(sale.id);
+          // Une pépite recontrôlée après sa date est lue comme juste avant elle : la règle n'évalue qu'une vente à
+          // venir.
+          const judgedAt =
+            rechecked.has(sale.id) && sale.sale_date
+              ? new Date(Date.parse(sale.sale_date) - 1)
+              : now;
           const saleFlood =
             flood && floodSale
               ? floodFacts(
@@ -874,10 +900,15 @@ async function runPass({
               scenarios,
               flood: saleFlood,
               v12: v12Sources?.get(sale.id),
-              now,
+              now: judgedAt,
             },
             versions.rule,
           );
+          // Seul un signal bloquant retire une pépite après sa date : sinon son évaluation reste telle quelle.
+          if (rechecked.has(sale.id)) {
+            if (!evaluation.blocking) continue;
+            withdrawn += 1;
+          }
           const previous = storedBySale.get(sale.id);
           const stability = applyPepiteStability({
             previous: storedStateFor(previous),
@@ -974,7 +1005,7 @@ async function runPass({
     result.errors.push(`write_busy_${deferred.length}`);
   }
   result.evaluated = written;
-  result.remaining = Math.max(0, pending.length - written);
+  result.remaining = Math.max(0, pending.length + withdrawn - written);
 
   // Rien n'a pu être écrit de toute la passe alors que des évaluations étaient prêtes : ventes verrouillées pendant
   // toute la passe. La tâche est en panne, la supervision doit le voir (comme pour le traitement d'inondation).

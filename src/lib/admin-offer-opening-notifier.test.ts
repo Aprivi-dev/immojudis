@@ -6,6 +6,7 @@ vi.mock("server-only", () => ({}));
 type Call = [string, unknown[]];
 
 const mocks = vi.hoisted(() => ({
+  readiness: vi.fn(),
   auth: vi.fn(),
   getUserById: vi.fn(),
   resolve: vi.fn(),
@@ -44,6 +45,9 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 // L'envoi suivi (Resend + journal des envois) est remplacé ; le vrai module garde sa construction de message.
+vi.mock("@/lib/analysis-checkout-readiness", () => ({
+  analysisCheckoutReadiness: mocks.readiness,
+}));
 vi.mock("@/lib/send-tracked-email", () => ({ sendTrackedEmail: mocks.send }));
 
 import {
@@ -138,6 +142,7 @@ function database({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.readiness.mockReturnValue({ open: true });
   // Sans autre consigne, la file répond « fonction introuvable ».
   mocks.rpc.mockResolvedValue({ data: null, error: MISSING_FUNCTION });
   vi.spyOn(console, "info").mockImplementation(() => undefined);
@@ -256,6 +261,17 @@ describe("destinataires et aperçu", () => {
     expect(audience.preview.text).not.toMatch(/token=/);
   });
 
+  it("dit si l'offre Analyse peut être souscrite", async () => {
+    database({ recipients: 1, notified: 0 });
+    expect(await getOfferOpeningAudience({ authToken: "t", env })).toMatchObject({
+      checkoutOpen: true,
+    });
+    mocks.readiness.mockReturnValue({ open: false });
+    expect(await getOfferOpeningAudience({ authToken: "t", env })).toMatchObject({
+      checkoutOpen: false,
+    });
+  });
+
   it("sans la fonction de file, l'erreur remonte au lieu d'un ancien décompte", async () => {
     database({ recipients: 9, notified: 1, rpcMissing: true });
     await expect(getOfferOpeningAudience({ authToken: "t", env })).rejects.toMatchObject({
@@ -301,6 +317,16 @@ describe("envoi d'essai", () => {
     expect(mocks.from).not.toHaveBeenCalled();
   });
 
+  it("reste possible quand les paiements sont fermés", async () => {
+    mocks.readiness.mockReturnValue({ open: false });
+    mocks.getUserById.mockResolvedValue({
+      data: { user: { email: "admin@immojudis.test", email_confirmed_at: "x" } },
+      error: null,
+    });
+    await sendOfferOpeningTest({ authToken: "t", now: NOW, env });
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+  });
+
   it("n'envoie rien quand l'envoi d'emails n'est pas configuré", async () => {
     await expect(
       sendOfferOpeningTest({
@@ -313,6 +339,19 @@ describe("envoi d'essai", () => {
 });
 
 describe("envoi d'un lot", () => {
+  it("refuse le lot quand l'offre Analyse ne peut pas être souscrite, sans rien lire ni marquer", async () => {
+    database({ rows: [idOf(1)] });
+    mocks.readiness.mockReturnValue({ open: false });
+    await expect(sendOfferOpeningBatch({ authToken: "t", now: NOW, env })).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("ne sont pas ouverts"),
+    });
+    expect(mocks.readiness).toHaveBeenCalledWith(env);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
   it("écrit notified_at avant l'envoi, pour chaque destinataire, avec son lien signé", async () => {
     const { updates } = database({ rows: [idOf(1), idOf(2)], recipients: 2 });
     const result = await sendOfferOpeningBatch({ authToken: "t", now: NOW, env });

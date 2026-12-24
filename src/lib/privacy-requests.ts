@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json, Tables } from "@/integrations/supabase/types";
+import { parseStored } from "@/lib/api-error-detail";
 import {
   findStripeCustomersOfAccount,
   getStripe,
@@ -12,10 +13,10 @@ import {
 import {
   collectProfessionalData,
   eraseProfessionalData,
-  escapeLikePattern,
   type ProfessionalDataExport,
   type ProfessionalErasureReport,
 } from "@/lib/information-agent-professional-rights";
+import { escapeLikePattern } from "@/lib/like-pattern";
 import { privacyDeadlineStatus, type PrivacyDeadlineStatus } from "@/lib/privacy-deadline";
 import {
   notifyPrivacyRequestClosed,
@@ -994,8 +995,8 @@ function toAdminSummary(row: Pick<PrivacyRequestRow, AdminColumn>): PrivacyReque
 function toPrivacyRequestSummary(row: Pick<PrivacyRequestRow, UserColumn>): PrivacyRequestSummary {
   return {
     id: row.id,
-    requestType: privacyRequestTypeSchema.parse(row.request_type),
-    status: privacyRequestStatusSchema.parse(row.status),
+    requestType: parseStored(privacyRequestTypeSchema, row.request_type, "demande RGPD"),
+    status: parseStored(privacyRequestStatusSchema, row.status, "demande RGPD"),
     identityStatus: row.identity_status,
     message: row.message,
     submittedAt: row.submitted_at,

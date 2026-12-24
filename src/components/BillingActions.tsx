@@ -32,6 +32,7 @@ import {
   pastDueGraceEnd,
   type PlanBilling,
 } from "@/lib/plans";
+import type { OfferOpeningConsentSource } from "@/lib/offer-opening-consent";
 import { LEGAL_DOCUMENTS, publicLegalPublisher } from "@/lib/legal-documents";
 import {
   ANALYSIS_RECURRING_LABEL,
@@ -54,11 +55,14 @@ type ActivationState = "idle" | "pending" | "active" | "timeout";
 export function BillingActions({
   className = "",
   hideHelper = false,
+  openingSource,
   offerSource,
   handleCheckoutReturn = false,
 }: {
   className?: string;
   hideHelper?: boolean;
+  /** Page that shows this block, kept with an « opening » request made from it. */
+  openingSource: OfferOpeningConsentSource;
   /** Offer already read by the page; without it this component reads the offer itself. */
   offerSource?: BillingOfferSource;
   /** Show the Stripe return message and wait for the plan to switch to Analyse. */
@@ -289,7 +293,7 @@ export function BillingActions({
         // fermée, la demande « Me prévenir de l'ouverture » l'est : elle sert justement à la fin de l'essai.
         <LaunchOfferNotice
           audience="account"
-          showOpeningRequest={offer.status === "ready" && !offer.open}
+          openingSource={offer.status === "ready" && !offer.open ? openingSource : undefined}
         />
       ) : !userId && !loading && launch.active ? (
         <LaunchOfferNotice audience="visitor" />
@@ -338,7 +342,7 @@ export function BillingActions({
           ) : (
             // Offre fermée : le bouton principal est la demande d'information, pas un achat.
             <div className={`text-sm leading-relaxed text-brand-navy/80 ${className}`}>
-              <OfferOpeningRequest className="mt-0" primary />
+              <OfferOpeningRequest source={openingSource} className="mt-0" primary />
               <p role="status" className="mt-3 font-medium">
                 Tarif prévu : {offerLabel}. Pas encore souscriptible.
               </p>
@@ -478,16 +482,16 @@ export function BillingActions({
  * Essai gratuit à l'inscription : à la place du bouton d'achat, pour un compte en essai ou un
  * visiteur. Aucun paiement n'est proposé ; la mention donne les règles de l'essai (textes de
  * `src/lib/launch-offer.ts`). Un compte en essai peut demander à être prévenu de l'ouverture tant
- * que la souscription est fermée (`showOpeningRequest`). Après l'essai, le compte voit le parcours
+ * que la souscription est fermée (`openingSource`). Après l'essai, le compte voit le parcours
  * habituel (souscription, ou « Me prévenir de l'ouverture » tant qu'elle est fermée).
  */
 function LaunchOfferNotice({
   audience,
-  showOpeningRequest = false,
+  openingSource,
 }: {
   audience: "account" | "visitor";
-  /** Compte en essai, souscription fermée : « Me prévenir de l'ouverture ». */
-  showOpeningRequest?: boolean;
+  /** Compte en essai, souscription fermée : « Me prévenir de l'ouverture », demandé depuis cette page. */
+  openingSource?: OfferOpeningConsentSource;
 }) {
   return (
     <div
@@ -496,7 +500,7 @@ function LaunchOfferNotice({
       className="rounded-lg border border-gold/30 bg-gold/10 p-3 text-sm leading-relaxed text-brand-navy"
     >
       <p>{launchOfferText(audience)}</p>
-      {showOpeningRequest ? <OfferOpeningRequest className="mt-3" /> : null}
+      {openingSource ? <OfferOpeningRequest source={openingSource} className="mt-3" /> : null}
       {audience === "visitor" ? (
         <Link
           href={loginPathWithRedirect("/sales", { reason: "offre" })}

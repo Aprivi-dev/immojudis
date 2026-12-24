@@ -49,8 +49,8 @@ reste silencieuse.
 | Rappels d'audience et avertissements graves                                                                         | Vercel Cron        | 07:15, rattrapage 09:15                                                      | `/api/cron/sale-reminders`              | oui                                                                                          | 27 h                          |
 | Alertes de résultat ou de remise en vente                                                                           | Vercel Cron        | 10:15                                                                        | `/api/cron/sale-results`                | oui                                                                                          | 27 h                          |
 | Récapitulatif hebdomadaire « Ma semaine »                                                                           | Vercel Cron        | 11:30 (chaque jour ; l'envoi suit le jour choisi)                            | `/api/cron/weekly-digest`               | oui                                                                                          | 8 jours                       |
-| Email de fin d'essai gratuit (J+5)                                                                                  | Vercel Cron        | 12:30, rattrapage 14:30                                                      | `/api/cron/trial-end-email`             | journal d'exécution seulement                                                                | pas encore                    |
-| Email unique de prise en main (le lendemain de l'inscription)                                                       | Vercel Cron        | 13:30, rattrapage 15:30                                                      | `/api/cron/onboarding-email`            | journal d'exécution seulement                                                                | pas encore                    |
+| Email de fin d'essai gratuit (J+5)                                                                                  | Vercel Cron        | 12:30, rattrapage 14:30                                                      | `/api/cron/trial-end-email`             | oui (un passage sans effet, mode `off`, compte comme un succès)                              | 27 h                          |
+| Email unique de prise en main (le lendemain de l'inscription)                                                       | Vercel Cron        | 13:30, rattrapage 15:30                                                      | `/api/cron/onboarding-email`            | oui (un passage sans effet, mode `off`, compte comme un succès)                              | 27 h                          |
 | Rétention des données                                                                                               | Vercel Cron        | dimanche 04:15                                                               | `/api/cron/data-retention`              | oui                                                                                          | 8 jours                       |
 | Complétude des annonces (palier de classement de /sales)                                                            | Supabase `pg_cron` | toutes les heures à :20                                                      | `/api/cron/listing-completeness`        | oui                                                                                          | 3 h                           |
 | Complétude des annonces (filet quotidien)                                                                           | Vercel Cron        | 05:50, sans effet si `pg_cron` a réussi dans les 2 h                         | `/api/cron/listing-completeness`        | oui (même tâche, même seuil)                                                                 | 3 h                           |
@@ -60,7 +60,7 @@ reste silencieuse.
 | Pépites des ventes (filet quotidien)                                                                                | Vercel Cron        | 05:42, sans effet si `pg_cron` a réussi dans les 2 h                         | `/api/cron/sale-pepites`                | oui (même tâche, même seuil)                                                                 | 3 h                           |
 | Rapprochement Stripe / droits (lecture seule)                                                                       | Vercel Cron        | 05:20, rattrapage 07:20, sans effet si Stripe n'est pas configuré            | `/api/cron/billing-reconciliation`      | oui, et une seule alerte `billing.reconciliation.mismatch`, renotifiée à chaque nouvel écart | 27 h                          |
 | Contrôle du registre des pièces (alertes `fact_registry.*` ; relance planifiée de la projection, fermée par défaut) | Vercel Cron        | 05:28, sans effet tant que la migration `20261117100500` n'est pas appliquée | `/api/cron/fact-registry-check`         | oui                                                                                          | 27 h                          |
-| Résumé quotidien des réponses à relire                                                                              | Vercel Cron        | 07:05, sans rattrapage                                                       | `/api/cron/replies-review-digest`       | journal d'exécution seulement                                                                | pas encore                    |
+| Résumé quotidien des réponses à relire                                                                              | Vercel Cron        | 07:05, rattrapage 09:05                                                      | `/api/cron/replies-review-digest`       | oui (un passage sans effet, mode `off`, compte comme un succès)                              | 27 h                          |
 | Santé opérationnelle                                                                                                | Supabase `pg_cron` | tick toutes les 15 min, passage toutes les 30 min                            | `/api/cron/operational-health`          | oui                                                                                          | 65 min                        |
 | Purge des ventes                                                                                                    | Supabase `pg_cron` | tick toutes les 5 min, passage toutes les 15 min                             | `/api/cron/sale-retention`              | oui                                                                                          | 35 min                        |
 | Pré-calcul des valorisations                                                                                        | Supabase `pg_cron` | tick toutes les 5 min, passage si dossier dû, sinon 1 h                      | `/api/cron/precompute-valuations`       | non (déclenchement géré par la file de valorisation)                                         | —                             |
@@ -116,11 +116,11 @@ Depuis le 17/11/2026 (migration `20261203100000`), la file d'enrichissement a sa
 son propre groupe de concurrence ; elle cède toujours la place aux collectes (fonctionnement, retour arrière et
 requêtes de mesure : `docs/runbooks/pipeline-enrichment-stalled.md`, « Voie séparée des collectes »).
 
-| Passe de l'unité de la file                                             | Cadence                                                                                                                                                                                          |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Passe de l'unité de la file                                             | Cadence                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Travailleur (fiches, pièces, faits)                                     | en continu, hors collectes, passages de 1 200 s au plus ; 1 processus de fiches + N (1 à 3, 2 par défaut) de pièces et de faits côte à côte depuis le 17/11/2026, ou, avec N = 0, le travailleur mixte unique (« Voie parallèle » du runbook) |
-| Lecture des pièces (IA seulement)                                       | après chaque passage du travailleur                                                                                                                                                              |
-| Vidage des pièces, positions BAN, photos des pièces, historique Licitor | une fois par unité au plus, 85 min au moins après la précédente (~17 par jour, comme avant)                                                                                                      |
+| Lecture des pièces (IA seulement)                                       | après chaque passage du travailleur                                                                                                                                                                                                           |
+| Vidage des pièces, positions BAN, photos des pièces, historique Licitor | une fois par unité au plus, 85 min au moins après la précédente (~17 par jour, comme avant)                                                                                                                                                   |
 
 Ce que rétablit chaque réglage, sans commit (variables de dépôt ; détail dans la « Voie parallèle » du runbook) :
 `PIPELINE_ENRICHMENT_GENERAL_WORKERS=0` ramène le travailleur mixte unique, en verrous exclusifs et sans tours par
@@ -203,7 +203,7 @@ nécessaire quand les secrets Vault sont configurés ; sans secret, l'appel ne f
 première passe horaire, à :35, prend le relais. `cron.stale` signale la tâche tant qu'elle n'a jamais réussi (voir
 « Ajouter une tâche supervisée » ci-dessous). Toute redéfinition de `app_private.evaluate_operational_health` doit
 garder `('sale-pepites', interval '3 hours')` **et** `('sale-flood-risk', interval '5 hours')` dans sa liste de tâches
-attendues (la seconde, ajoutée par la migration `20261106100300` avec 3 h puis portée à 5 h par `20261110120100`, ne doit pas être perdue par une redéfinition ultérieure). La liste compte quinze tâches depuis `20261229100000` (`billing-reconciliation`) : voir « Ajouter une tâche supervisée ».
+attendues (la seconde, ajoutée par la migration `20261106100300` avec 3 h puis portée à 5 h par `20261110120100`, ne doit pas être perdue par une redéfinition ultérieure). La liste compte dix-huit tâches depuis `20270103140000` (`trial-end-email`, `onboarding-email` et `replies-review-digest`) : voir « Ajouter une tâche supervisée ».
 
 ## Règle `pepite-v1.2` : marché local, coût énergétique, taille et copropriété (validée le 29/10/2026)
 
@@ -412,7 +412,7 @@ politique de confidentialité et du registre des traitements.
   puis `needsReview`) que l'email de fin d'essai. Journal purgé à 24 mois par la tâche `data-retention`.
 
 - **Résumé quotidien « N réponses à relire »** (`REPLIES_REVIEW_DIGEST_MODE`, `/api/cron/replies-review-digest`,
-  07:05, sans rattrapage) : un email d'exploitation aux adresses de `OPERATIONS_ALERT_EMAIL_TO` (trois au plus,
+  07:05, rattrapage 09:05 sans effet si le passage du jour a réussi) : un email d'exploitation aux adresses de `OPERATIONS_ALERT_EMAIL_TO` (trois au plus,
   même canal Resend que les incidents) qui compte les réponses de l'agent en relecture (traitement à l'état
   `review`, non marquées comme traitées, et encore à décider : `information_agent_replies_waiting_review`) et les messages non rattachés à traiter (reçus à l'adresse de réponse
   sans dossier ouvert, table `information_agent_unrouted_messages`). Il liste au plus dix expéditeurs et objets
@@ -420,8 +420,9 @@ politique de confidentialité et du registre des traitements.
   Valeurs : `off` (défaut, rien n'est lu ni envoyé), `preview` (les nombres sont lus et rendus dans le compte
   rendu du passage, aucun email), `on`. Ce n'est pas un message de l'agent d'information : il n'écrit jamais à
   l'expéditeur d'un message. Un seul email par jour de Paris (clé d'idempotence de Resend). Le passage échoue
-  quand un résumé est dû et que le canal email n'est pas configuré, ou quand un envoi échoue. Non supervisé par
-  `cron.stale` (journal d'exécution seulement), comme `trial-end-email` et `onboarding-email`.
+  quand un résumé est dû et que le canal email n'est pas configuré, ou quand un envoi échoue. Supervisé par
+  `cron.stale` (27 h, migration `20270103140000`), comme `trial-end-email` et `onboarding-email` : avec un
+  interrupteur à `off`, la supervision ne porte que sur le déclenchement.
 
 Les journaux des deux emails sont purgés à 180 jours par `run_data_retention` (cron hebdomadaire),
 même quand l'envoi est fermé. Les deux tâches sont dans la liste attendue de `cron.stale`
@@ -430,8 +431,8 @@ même quand l'envoi est fermé. Les deux tâches sont dans la liste attendue de 
 interrupteurs sont à `off`, la supervision ne surveille que le déclenchement). Ordre de mise en production et
 alerte transitoire à l'ouverture : « Ajouter une tâche supervisée » plus bas.
 
-Les quatre tâches Vercel quotidiennes, le rapprochement Stripe, l'email de fin d'essai et l'email de prise en main ont
-un second passage deux heures plus tard : il ne fait rien si la tâche a déjà réussi dans les 20 dernières heures (`catchUpSchedule` de `runMonitoredCron`).
+Les quatre tâches Vercel quotidiennes, le rapprochement Stripe, l'email de fin d'essai, l'email de prise en main et le
+résumé des réponses à relire ont un second passage deux heures plus tard : il ne fait rien si la tâche a déjà réussi dans les 20 dernières heures (`catchUpSchedule` de `runMonitoredCron`).
 Chaque passage réessaie 3 fois (5 s, 20 s, 60 s) sur une erreur réseau ou 5xx.
 
 ## Contrôle quotidien du registre des pièces (lot R2a, 11/11/2026)
@@ -512,7 +513,8 @@ migration. `billing-reconciliation` (`20261229100000`) passait déjà chaque jou
 l'alerte ne s'ouvre que si son dernier succès a plus de 27 heures ; après un succès (passage de 05:20, rattrapage
 de 07:20 ou appel de la route), la détection s'arrête au passage suivant d'`operational-health` et l'alerte se ferme
 deux heures plus tard, si aucune autre tâche n'est en retard. Sans clé Stripe, son passage sans effet compte comme
-un succès. Une redéfinition de la liste se fait par redéfinition complète gardée par le md5 de `prosrc` (la
+un succès. `trial-end-email`, `onboarding-email` et `replies-review-digest` (`20270103140000`) passaient elles aussi déjà
+chaque jour ; à `off`, leur passage sans effet compte de même comme un succès. Une redéfinition de la liste se fait par redéfinition complète gardée par le md5 de `prosrc` (la
 migration refuse de s'appliquer si le corps en place n'est pas celui attendu ; voir `20261216100000`), sans jamais
 retirer une entrée existante. Procédure :
 
@@ -527,7 +529,7 @@ retirer une entrée existante. Procédure :
    retard alors que l'alerte est déjà ouverte, et qui n'a pas encore été notifiée (`notification_members` :
    toutes les tâches notifiées depuis la réouverture, le dernier rappel de 24 h ou le dernier changement de
    gravité), envoie « Incident aggravé » (`escalated`, `20261216100000`). Une tâche déjà notifiée qui revient en
-   retard, ou deux tâches qui alternent, ne renotifient pas : au plus 14 « Incident aggravé » entre deux
+   retard, ou deux tâches qui alternent, ne renotifient pas : au plus 17 « Incident aggravé » entre deux
    remplacements de cet ensemble (réouverture, rappel de 24 h, changement de gravité).
 4. Le test pgTAP 599 vérifie cette fermeture spontanée pour `sale-reminders`.
 

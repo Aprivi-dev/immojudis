@@ -85,7 +85,8 @@ export type ProductEventProperties = {
   offers_viewed: undefined;
   /** La page de paiement Stripe est demandée, pour l'abonnement ou pour une vente à l'unité. */
   checkout_started: { product: PurchaseProduct };
-  checkout_returned: { status: "success" | "cancelled" };
+  /** Retour de la page de paiement Stripe ; `product` comme dans `checkout_started`. */
+  checkout_returned: { status: "success" | "cancelled"; product: PurchaseProduct };
   opening_notification_requested: undefined;
   fees_simulator_used: undefined;
   home_example_used: undefined;
@@ -138,7 +139,7 @@ type PropertySpec = "boolean" | readonly string[];
  * Propriétés admises par événement, avec leur domaine de valeurs. Un événement sans propriété n'y
  * figure pas (le code client reste léger) : `sanitizeProductEventProperties` n'en transmet aucune.
  */
-/** `product` de `buy_clicked` et de `checkout_started` : le même domaine. */
+/** `product` de `buy_clicked`, `checkout_started` et `checkout_returned` : le même domaine. */
 const PURCHASE_PRODUCT_SPEC = { product: PURCHASE_PRODUCTS };
 
 const PROPERTY_SPECS: { [N in ProductEventName]?: Record<string, PropertySpec> } = {
@@ -149,7 +150,7 @@ const PROPERTY_SPECS: { [N in ProductEventName]?: Record<string, PropertySpec> }
     surface: ALERT_SURFACES,
   },
   checkout_started: PURCHASE_PRODUCT_SPEC,
-  checkout_returned: { status: ["success", "cancelled"] },
+  checkout_returned: { status: ["success", "cancelled"], ...PURCHASE_PRODUCT_SPEC },
   prices_viewed: { spent: "boolean" },
   buy_clicked: PURCHASE_PRODUCT_SPEC,
   pepite_block_viewed: { access: ["locked", "detail"] },

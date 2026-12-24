@@ -1,4 +1,5 @@
 import "server-only";
+import { parseStored } from "@/lib/api-error-detail";
 import { ServiceUnavailableError } from "@/lib/api-errors";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -95,7 +96,11 @@ export async function loadArchivedPastHearings(input: {
         `Archived hearing lookup failed: ${result.error.message}`,
       );
     }
-    const page = z.array(archivedHearingRowSchema).parse(result.data ?? []);
+    const page = parseStored(
+      z.array(archivedHearingRowSchema),
+      result.data ?? [],
+      "audiences archivées",
+    );
     for (const row of page) {
       if (row.auction_sale_id) {
         liveCatalogueRows += 1;

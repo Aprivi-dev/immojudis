@@ -1,4 +1,5 @@
 import "server-only";
+import { parseStored } from "@/lib/api-error-detail";
 import { NotFoundError, ServiceUnavailableError } from "@/lib/api-errors";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -202,7 +203,7 @@ export async function readJudicialSaleCourt(saleId: string): Promise<JudicialSal
   if (!result.data) {
     throw new TribunalJudicialSaleNotFoundError();
   }
-  const sale = storedSaleCourtSchema.parse(result.data);
+  const sale = parseStored(storedSaleCourtSchema, result.data, "tribunal de la vente");
   if (isPublicationQuarantinedMarker(sale.publication_quarantine, sale.status)) {
     throw new TribunalJudicialSaleNotFoundError();
   }
@@ -237,7 +238,11 @@ export async function courtCodeOfJudicialSale(
     );
   }
   if (assignmentResult.data) {
-    const assignment = storedCompetentCourtAssignmentSchema.parse(assignmentResult.data);
+    const assignment = parseStored(
+      storedCompetentCourtAssignmentSchema,
+      assignmentResult.data,
+      "tribunal compétent",
+    );
     return normalizeCourtCode(assignment.court_code);
   }
 
@@ -254,7 +259,11 @@ export async function courtCodeOfJudicialSale(
       );
     }
     if (tribunalResult.data) {
-      const tribunal = storedTribunalReferenceSchema.parse(tribunalResult.data);
+      const tribunal = parseStored(
+        storedTribunalReferenceSchema,
+        tribunalResult.data,
+        "référence du tribunal",
+      );
       return normalizeCourtCode(tribunal.code);
     }
 
@@ -268,7 +277,11 @@ export async function courtCodeOfJudicialSale(
         `Bounded canonical court reference lookup failed: ${referenceResult.error.message}`,
       );
     }
-    const references = z.array(storedTribunalReferenceSchema).parse(referenceResult.data ?? []);
+    const references = parseStored(
+      z.array(storedTribunalReferenceSchema),
+      referenceResult.data ?? [],
+      "références des tribunaux",
+    );
     if (references.length > MAX_DIRECTORY_COURTS) {
       throw new TribunalJudicialActivityUnavailableError(
         "The bounded canonical court reference exceeded 250 rows.",
@@ -304,7 +317,11 @@ async function loadActiveCourts() {
       `Court directory lookup failed: ${result.error.message}`,
     );
   }
-  const rows = z.array(storedCourtSchema).parse(result.data ?? []);
+  const rows = parseStored(
+    z.array(storedCourtSchema),
+    result.data ?? [],
+    "répertoire des tribunaux",
+  );
   if (rows.length > MAX_DIRECTORY_COURTS) {
     throw new TribunalJudicialActivityUnavailableError(
       "The bounded official court directory exceeded 250 rows.",
@@ -340,7 +357,11 @@ async function loadEligibleDirectorySales(input: {
         `Judicial sale directory lookup failed: ${result.error.message}`,
       );
     }
-    const page = z.array(storedDirectorySaleSchema).parse(result.data ?? []);
+    const page = parseStored(
+      z.array(storedDirectorySaleSchema),
+      result.data ?? [],
+      "ventes judiciaires",
+    );
     for (const row of page.filter(
       (candidate) =>
         !isPublicationQuarantinedMarker(candidate.publication_quarantine, candidate.status),

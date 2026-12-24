@@ -26,7 +26,10 @@ export const DOSSIER_QUOTE_MIN_CHARS = 15;
 export const DOSSIER_QUOTE_MAX_CHARS = 400;
 export const DOSSIER_MAX_CITATIONS = 4;
 
-type DossierPage = { page: number; text: string };
+/** Nom d'une pièce qui n'en a pas, ou dont le filtre des noms de particuliers n'a rien laissé. */
+export const DOSSIER_DOCUMENT_DEFAULT_LABEL = "Pièce du dossier";
+
+export type DossierPage = { page: number; text: string };
 
 export type DossierDocument = {
   /** Rang de la pièce dans le dossier, à partir de 1 : « D1 », « D2 »… dans la demande au modèle. */
@@ -128,7 +131,7 @@ export function dossierDocumentsFromManifest(manifest: unknown): DossierDocument
     if (!pages.size) continue;
     documents.push({
       index: documents.length + 1,
-      label: cleanText(raw.label).slice(0, 160) || "Pièce du dossier",
+      label: cleanText(raw.label).slice(0, 160) || DOSSIER_DOCUMENT_DEFAULT_LABEL,
       url: httpUrl(raw.url),
       documentType: cleanText(raw.document_type ?? raw.type).slice(0, 60) || "autre",
       pages: [...pages.entries()]

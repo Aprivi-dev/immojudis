@@ -7,8 +7,7 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   refund: vi.fn(),
   after: vi.fn(),
-  from: vi.fn(),
-  insert: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock("@/lib/env", () => ({ serverEnv: mocks.env }));
@@ -18,14 +17,7 @@ vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
   after: mocks.after,
 }));
-vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: {
-    from: (table: string) => {
-      mocks.from(table);
-      return { insert: mocks.insert };
-    },
-  },
-}));
+vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc: mocks.rpc } }));
 
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
@@ -70,7 +62,11 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
     status,
     headers: { "content-type": "application/json", ...headers },
   });
-const message = (stopReason: string, content: { type: "text"; text: string }[]) =>
+const message = (
+  stopReason: string,
+  content: { type: "text"; text: string }[],
+  usage: Record<string, number | null> = { input_tokens: 1, output_tokens: 1 },
+) =>
   json(200, {
     id: "msg_1",
     type: "message",
@@ -79,7 +75,7 @@ const message = (stopReason: string, content: { type: "text"; text: string }[]) 
     content,
     stop_reason: stopReason,
     stop_sequence: null,
-    usage: { input_tokens: 1, output_tokens: 1 },
+    usage,
   });
 const text = (value: string) => [{ type: "text" as const, text: value }];
 const providerError = (
@@ -185,6 +181,34 @@ describe("askDossierAi", () => {
     expect(new Headers(mocks.fetch.mock.lastCall?.[1]?.headers).get("x-stainless-timeout")).toBe(
       "45",
     );
+  });
+
+  it("never logs the request, even with ANTHROPIC_LOG=debug", async () => {
+    vi.stubEnv("ANTHROPIC_LOG", "debug");
+    const spies = (["debug", "info", "log", "warn", "error"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    try {
+      useKey();
+      mocks.fetch.mockImplementation(async () => message("end_turn", text('{"found":true}')));
+      await ask();
+      mocks.fetch.mockImplementation(async () => providerError(400, "invalid_request_error", "x"));
+      await caught(ask());
+      // Témoin : le même client sans `logLevel` journalise bien le texte envoyé.
+      const logged = () => JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
+      expect(logged()).not.toMatch(/Pièces|Question|Consigne/);
+      await new Anthropic({ apiKey: "sk-test", maxRetries: 0 }).messages
+        .create({
+          model: "modele",
+          max_tokens: 1,
+          messages: [{ role: "user", content: "Question" }],
+        })
+        .catch(() => undefined);
+      expect(logged()).toContain("Question");
+    } finally {
+      vi.unstubAllEnvs();
+      for (const spy of spies) spy.mockRestore();
+    }
   });
 
   it("uses the configured model when there is one", () => {
@@ -481,31 +505,34 @@ describe("issue de chaque appel, pour l'alerte d'exploitation", () => {
   const sentResponse = async () => {
     for (const [callback] of mocks.after.mock.calls) await (callback as () => Promise<void>)();
   };
-  /** La seule ligne écrite dans `dossier_ai_call_outcomes` depuis le dernier `mockClear`. */
+  /** Le seul appel gardé depuis le dernier `mockClear`, sans les paramètres absents. */
   const written = () => {
-    expect(mocks.from).toHaveBeenCalledWith("dossier_ai_call_outcomes");
-    expect(mocks.insert).toHaveBeenCalledTimes(1);
-    return mocks.insert.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    const [name, args] = mocks.rpc.mock.calls[0] as [string, Record<string, unknown>];
+    expect(name).toBe("record_dossier_ai_call");
+    return JSON.parse(JSON.stringify(args)) as Record<string, unknown>;
   };
+  /** Le modèle et les jetons de la réponse par défaut (`message`). */
+  const answered = { p_model: "modele", p_input_tokens: 1, p_output_tokens: 1 };
 
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubGlobal("fetch", mocks.fetch);
     useKey();
-    mocks.insert.mockResolvedValue({ error: null });
+    mocks.rpc.mockResolvedValue({ error: null });
   });
 
   it("writes a success once the response is sent, never before", async () => {
     mocks.fetch.mockImplementation(async () => message("end_turn", text('{"found":true}')));
     expect(await ask()).toEqual({ found: true });
     expect(mocks.after).toHaveBeenCalledTimes(1);
-    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
 
     await sentResponse();
     expect(written()).toEqual({
-      operation: "dossier_question",
-      outcome: "succeeded",
-      provider_status: null,
+      p_operation: "dossier_question",
+      p_outcome: "succeeded",
+      ...answered,
     });
   });
 
@@ -513,34 +540,82 @@ describe("issue de chaque appel, pour l'alerte d'exploitation", () => {
     const cases: [() => Promise<Response>, Record<string, unknown>][] = [
       [
         async () => providerError(529, "overloaded_error", "Overloaded: Jean Dupont"),
-        { outcome: "provider_error", provider_status: 529 },
+        { p_outcome: "provider_error", p_provider_status: 529 },
       ],
       [
         async () => providerError(429, "rate_limit_error", "slow down"),
-        { outcome: "rate_limited", provider_status: 429 },
+        { p_outcome: "rate_limited", p_provider_status: 429 },
       ],
       [
         async () => {
           throw new DOMException("This operation was aborted", "AbortError");
         },
-        { outcome: "timeout", provider_status: null },
+        { p_outcome: "timeout" },
       ],
       [
         async () => message("end_turn", text("Le bien appartient à M. Jean Dupont.")),
-        { outcome: "unreadable", provider_status: null },
+        { p_outcome: "unreadable", ...answered },
       ],
     ];
     for (const [answer, outcome] of cases) {
       mocks.after.mockClear();
-      mocks.from.mockClear();
-      mocks.insert.mockClear();
+      mocks.rpc.mockClear();
       mocks.fetch.mockImplementation(answer);
       expect(await caught(ask())).toBeInstanceOf(DossierAiUnavailableError);
       await sentResponse();
       const row = written();
-      expect(row).toEqual({ operation: "dossier_question", ...outcome });
+      expect(row).toEqual({ p_operation: "dossier_question", ...outcome });
       expect(JSON.stringify(row)).not.toMatch(/Dupont|Pièces|Question|Consigne/);
     }
+  });
+
+  it("writes the model that answered and the four token counts, a cut answer included", async () => {
+    const usage = {
+      input_tokens: 12,
+      output_tokens: 340,
+      cache_read_input_tokens: 5_600,
+      cache_creation_input_tokens: 78,
+    };
+    for (const [stopReason, body, outcome] of [
+      ["end_turn", '{"found":true}', "succeeded"],
+      ["max_tokens", '{"found": tr', "unreadable"],
+      ["refusal", "Non.", "unreadable"],
+    ] as const) {
+      mocks.after.mockClear();
+      mocks.rpc.mockClear();
+      mocks.fetch.mockImplementation(async () => message(stopReason, text(body), usage));
+      await caught(ask());
+      await sentResponse();
+      expect(written(), stopReason).toEqual({
+        p_operation: "dossier_question",
+        p_outcome: outcome,
+        p_model: "modele",
+        p_input_tokens: 12,
+        p_output_tokens: 340,
+        p_cache_read_tokens: 5_600,
+        p_cache_write_tokens: 78,
+      });
+    }
+  });
+
+  it("keeps the answer when the provider gives no token count", async () => {
+    mocks.fetch.mockImplementation(async () =>
+      json(200, {
+        id: "msg_1",
+        type: "message",
+        role: "assistant",
+        model: "modele",
+        content: text('{"found":true}'),
+        stop_reason: "end_turn",
+      }),
+    );
+    expect(await ask()).toEqual({ found: true });
+    await sentResponse();
+    expect(written()).toEqual({
+      p_operation: "dossier_question",
+      p_outcome: "succeeded",
+      p_model: "modele",
+    });
   });
 
   it("writes a missing key as not_configured", async () => {
@@ -548,9 +623,8 @@ describe("issue de chaque appel, pour l'alerte d'exploitation", () => {
     await caught(ask());
     await sentResponse();
     expect(written()).toEqual({
-      operation: "dossier_question",
-      outcome: "not_configured",
-      provider_status: null,
+      p_operation: "dossier_question",
+      p_outcome: "not_configured",
     });
   });
 
@@ -569,7 +643,7 @@ describe("issue de chaque appel, pour l'alerte d'exploitation", () => {
 
   it("keeps the answer when the write is refused, and logs the database code only", async () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    mocks.insert.mockResolvedValue({
+    mocks.rpc.mockResolvedValue({
       error: {
         code: "23514",
         message: 'new row for relation "dossier_ai_call_outcomes" violates check constraint',
@@ -587,7 +661,7 @@ describe("issue de chaque appel, pour l'alerte d'exploitation", () => {
       event: "call_outcome_write_failed",
       operation: "dossier_question",
       outcome: "succeeded",
-      reason: "insert_error",
+      reason: "rpc_error",
       code: "23514",
     });
     expect(line).not.toMatch(/Dupont|violates/);
@@ -595,7 +669,7 @@ describe("issue de chaque appel, pour l'alerte d'exploitation", () => {
 
   it("keeps the answer when the write throws, without its message in the log", async () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    mocks.insert.mockRejectedValue(new Error("fetch failed for Jean Dupont"));
+    mocks.rpc.mockRejectedValue(new Error("fetch failed for Jean Dupont"));
     mocks.fetch.mockImplementation(async () =>
       providerError(529, "overloaded_error", "Overloaded"),
     );
@@ -619,15 +693,15 @@ describe("issue de chaque appel, pour l'alerte d'exploitation", () => {
       throw new Error("`after` was called outside a request scope.");
     });
     let finishWrite: (value: { error: null }) => void = () => undefined;
-    mocks.insert.mockReturnValue(new Promise((resolve) => (finishWrite = resolve)));
+    mocks.rpc.mockReturnValue(new Promise((resolve) => (finishWrite = resolve)));
     mocks.fetch.mockImplementation(async () => message("end_turn", text('{"found":true}')));
 
     // L'écriture reste en suspens : la réponse arrive quand même.
     expect(await ask()).toEqual({ found: true });
     expect(written()).toEqual({
-      operation: "dossier_question",
-      outcome: "succeeded",
-      provider_status: null,
+      p_operation: "dossier_question",
+      p_outcome: "succeeded",
+      ...answered,
     });
     finishWrite({ error: null });
   });
@@ -648,12 +722,12 @@ describe("listes fermées de dossier_ai_call_outcomes dans la base", () => {
     dossier_question: true,
   } satisfies Record<DossierAiOperation, true>;
 
-  const sql = readFileSync(
-    "supabase/migrations/20261213100200_dossier_ai_call_outcomes.sql",
-    "utf8",
-  ).replace(/--.*$/gm, "");
-  /** Les valeurs de la contrainte `<colonne> in (…)` de la table. */
-  const constraintValues = (column: string) => {
+  /** Les valeurs de la contrainte `<colonne> in (…)` de la table que crée la migration. */
+  const constraintValues = (
+    column: string,
+    migration = "20261213100200_dossier_ai_call_outcomes",
+  ) => {
+    const sql = readFileSync(`supabase/migrations/${migration}.sql`, "utf8").replace(/--.*$/gm, "");
     const list = new RegExp(`\\b${column} in \\(([^)]*)\\)`).exec(sql)?.[1];
     expect(list, `contrainte ${column} in (…)`).toBeDefined();
     return [...(list ?? "").matchAll(/'([^']*)'/g)].map(([, value]) => value).sort();
@@ -665,5 +739,8 @@ describe("listes fermées de dossier_ai_call_outcomes dans la base", () => {
 
   it("lists exactly the operations the code can record (migration 20261213100200)", () => {
     expect(constraintValues("operation")).toEqual(Object.keys(OPERATIONS).sort());
+    expect(constraintValues("operation", "20270103150000_dossier_ai_token_usage")).toEqual(
+      Object.keys(OPERATIONS).sort(),
+    );
   });
 });

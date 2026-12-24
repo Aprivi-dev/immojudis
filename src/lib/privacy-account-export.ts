@@ -4,7 +4,7 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizeEmail } from "@/lib/account";
 import { PublicApiError } from "@/lib/api-errors";
-import { escapeLikePattern } from "@/lib/information-agent-professional-rights";
+import { escapeLikePattern } from "@/lib/like-pattern";
 import { privacyRequestSubjectKind } from "@/lib/privacy-request-types";
 import {
   CASCADED_ACCOUNT_TABLES,

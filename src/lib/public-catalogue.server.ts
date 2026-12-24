@@ -1,8 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { excludeHomepageExampleSales } from "@/lib/example-sale-identity";
 import {
-  pepitePage,
-  readPepiteScan,
   runPreviewSearch,
   type PreviewRpcClient,
   type PreviewSearchResponse,
@@ -83,26 +81,24 @@ export type CatalogueDependencies = {
 };
 
 /**
- * Durée de garde de la lecture complète d'un filtre « Pépites seulement » (sans la pagination), par recherche de
- * base : le balayage du catalogue (jusqu'à 30 pages) ne se refait pas à chaque page ni à chaque visiteur. Sous le
- * tag `public-catalogue` : l'arrêt d'urgence des pépites et les retraits de ventes la purgent.
+ * Durée de garde d'une page « Pépites seulement » : la base relit les gardes de chaque pépite. Sous le tag
+ * `public-catalogue` : l'arrêt d'urgence des pépites et les retraits de ventes la purgent.
  */
-const PEPITE_SCAN_REVALIDATE_SECONDS = 120;
+const PEPITE_SEARCH_REVALIDATE_SECONDS = 120;
 
 async function defaultSearch(search: SalesSearchParams): Promise<PreviewSearchResponse> {
   const client = createPublicSupabaseClient();
   if (!client) throw publicSupabaseConfigurationError();
-  const rpcClient = client as unknown as PreviewRpcClient;
-  if (search.pepite) {
-    const base = { ...search, pepite: undefined, page: undefined, limit: undefined };
-    const rows = await unstable_cache(
-      () => readPepiteScan(rpcClient, base),
-      ["public-catalogue", "pepite-scan", "v1", salesSearchSignature(base)],
-      { revalidate: PEPITE_SCAN_REVALIDATE_SECONDS, tags: [PUBLIC_CATALOGUE_CACHE_TAG] },
-    )();
-    return pepitePage(rows, search);
-  }
-  return runPreviewSearch(rpcClient, search);
+  const run = () => runPreviewSearch(client as unknown as PreviewRpcClient, search);
+  if (!search.pepite) return run();
+  return unstable_cache(
+    run,
+    ["public-catalogue", "pepite-search", "v1", salesSearchSignature(search)],
+    {
+      revalidate: PEPITE_SEARCH_REVALIDATE_SECONDS,
+      tags: [PUBLIC_CATALOGUE_CACHE_TAG],
+    },
+  )();
 }
 
 /**

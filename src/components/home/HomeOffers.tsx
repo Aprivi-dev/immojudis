@@ -108,7 +108,7 @@ export function HomeOffers({
           ) : null}
           {!trialOpen && checkoutOpen === false ? (
             // Ni essai ni souscription : la carte propose la demande d'information.
-            <OfferOpeningRequest primary className="mt-2" />
+            <OfferOpeningRequest source="home_page" primary className="mt-2" />
           ) : trialOpen && !user ? null : (
             <Link href="/offres" className={styles.buttonOutline}>
               Voir le tarif et les conditions

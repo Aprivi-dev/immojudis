@@ -14,6 +14,10 @@ import { ClosedForSale } from "./UnlockCallToAction";
 
 const KIND_LABEL = { contradiction: "L’annonce dit autre chose", omission: "Absent de l’annonce" };
 
+function errorStatus(error: unknown): unknown {
+  return error !== null && typeof error === "object" && "status" in error ? error.status : null;
+}
+
 /**
  * Ce que le bloc montre d'une erreur. `unavailable` : panne de la comparaison (503), ou réponse
  * jamais reçue (réseau, délai : erreur sans statut) ; un nouvel essai a un sens. `limited` : plafond
@@ -21,8 +25,7 @@ const KIND_LABEL = { contradiction: "L’annonce dit autre chose", omission: "Ab
  * introuvable), comme avant.
  */
 function errorState(error: unknown): "unavailable" | "limited" | null {
-  const status =
-    error !== null && typeof error === "object" && "status" in error ? error.status : null;
+  const status = errorStatus(error);
   if (typeof status !== "number" || status === 503) return "unavailable";
   return status === 429 ? "limited" : null;
 }
@@ -90,6 +93,8 @@ export function ListingGapsSection({
               void query.refetch().finally(() => setRetrying(false));
             }}
             retrying={retrying}
+            // Après un échec du modèle, le serveur met la comparaison en pause : réessayer aussitôt échouerait.
+            hint={errorStatus(query.error) === 503 ? "Réessayez dans quelques minutes." : null}
           />
         ) : failure === "limited" ? (
           <p role="status" className={styles.lead}>

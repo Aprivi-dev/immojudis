@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { trackProductEvent } from "@/lib/product-events";
 import { SALE_UNLOCK_CHECKOUT_RETURN_PARAM } from "@/lib/sale-unlock-checkout-contract";
 
 /*
@@ -109,6 +110,7 @@ export function useSalePurchaseReturn({
   useEffect(() => {
     const found = parseSalePurchaseReturn(window.location.search);
     if (!found) return;
+    trackProductEvent("checkout_returned", { status: found, product: "unit" });
     window.history.replaceState(
       window.history.state,
       "",

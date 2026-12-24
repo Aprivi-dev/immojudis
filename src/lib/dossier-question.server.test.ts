@@ -1,11 +1,38 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
+const mocks = vi.hoisted(() => ({ rows: {} as Record<string, unknown>, redact: vi.fn() }));
+
+// Chaque table rend sa ligne de `mocks.rows`, quels que soient les filtres.
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: {
+    from: (table: string) => {
+      const answer = { data: mocks.rows[table] ?? null, error: null };
+      const query: Record<string, unknown> = {
+        maybeSingle: async () => answer,
+        then: (resolve: (value: unknown) => void) => resolve(answer),
+      };
+      for (const method of ["select", "eq", "in", "order", "limit"]) query[method] = () => query;
+      return query;
+    },
+  },
+}));
+// Le vrai filtre, sauf quand un test impose ce qu'il rend.
+vi.mock("@/lib/personal-data-filter", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/personal-data-filter")>();
+  return {
+    ...actual,
+    redactPersonalText: (text: string) => mocks.redact(text) ?? actual.redactPersonalText(text),
+  };
+});
 vi.mock("@/lib/dossier-ai.server", () => ({ askDossierAi: vi.fn() }));
 
 import { askDossierAi } from "@/lib/dossier-ai.server";
 import { DOSSIER_NOT_FOUND_ANSWER, type DossierDocument } from "./dossier-question";
-import { answerDossierQuestion, groundDossierAnswer } from "./dossier-question.server";
+import {
+  answerDossierQuestion,
+  getDossierDocuments,
+  groundDossierAnswer,
+} from "./dossier-question.server";
 
 const long = (text: string) => `${text} ${"lorem ipsum dolor sit amet ".repeat(3)}`;
 
@@ -34,6 +61,43 @@ const documents: DossierDocument[] = [
   },
 ];
 
+describe("getDossierDocuments", () => {
+  const page = (number: number, words: string) => ({ page: number, text: long(words) });
+
+  beforeEach(() => {
+    mocks.redact.mockReset();
+    mocks.rows = {
+      auction_sales: { source_url: "https://example.test/vente", source_urls: null },
+      auction_extractions: {
+        result: [
+          { label: "PV Dupont", pages: [page(1, "Occupé par M. Jean Dupont."), page(2, "Nom")] },
+          { label: "Annexe", pages: [page(1, "Nom")] },
+          { label: "Bail", pages: [page(1, "Bail du 1er juin 2021.")] },
+        ],
+      },
+    };
+  });
+
+  it("replaces the names of private persons", async () => {
+    const [first] = await getDossierDocuments("sale-1");
+    expect(first?.pages[0]?.text).not.toContain("Dupont");
+  });
+
+  it("leaves out a page the filter empties, with its document when it was the only one, and names an emptied label neutrally", async () => {
+    mocks.redact.mockImplementation((text: string) =>
+      /^(?:Nom|PV Dupont)/.test(text) ? " " : text,
+    );
+    const documents = await getDossierDocuments("sale-1");
+    expect(
+      documents.map(({ index, label, pages }) => [index, label, pages.map(({ page }) => page)]),
+    ).toEqual([
+      [1, "Pièce du dossier", [1]],
+      [3, "Bail", [1]],
+    ]);
+    expect(JSON.stringify(documents)).not.toMatch(/Nom |PV Dupont/);
+  });
+});
+
 describe("answerDossierQuestion", () => {
   it("names its call dossier_question, for the outage alert", async () => {
     vi.mocked(askDossierAi).mockRejectedValueOnce(new Error("fin du test"));
@@ -43,6 +107,20 @@ describe("answerDossierQuestion", () => {
     expect(askDossierAi).toHaveBeenCalledWith(
       expect.objectContaining({ operation: "dossier_question" }),
     );
+  });
+
+  it("answers « not found », without citation, when the personal data filter leaves nothing", async () => {
+    vi.mocked(askDossierAi).mockResolvedValueOnce({
+      found: true,
+      answer: "Le bien est occupé.",
+      citations: [],
+    });
+    mocks.redact.mockReturnValueOnce(" ");
+    expect(await answerDossierQuestion(documents, "Le bien est-il occupé ?")).toMatchObject({
+      status: "not_found",
+      answer: DOSSIER_NOT_FOUND_ANSWER,
+      citations: [],
+    });
   });
 });
 

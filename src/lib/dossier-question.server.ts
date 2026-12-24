@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { askDossierAi } from "@/lib/dossier-ai.server";
 import {
   DOSSIER_ANSWER_MAX_CHARS,
+  DOSSIER_DOCUMENT_DEFAULT_LABEL,
   DOSSIER_MAX_CITATIONS,
   DOSSIER_NOT_FOUND_ANSWER,
   DOSSIER_QUOTE_MAX_CHARS,
@@ -86,7 +87,8 @@ export async function saleReadingSource(
 
 /**
  * Pièces lisibles de la vente, noms de particuliers remplacés par leur rôle (le filtre de la
- * collecte et des rapports). Liste vide quand la vente n'a pas de texte, ou qu'elle est exclue de
+ * collecte et des rapports). Une page dont le filtre ne laisse rien est écartée, avec sa pièce si c'est
+ * la seule : le texte d'avant le filtre ne sort jamais. Liste vide quand la vente n'a pas de texte, ou qu'elle est exclue de
  * toute lecture par un modèle (`saleReadingSource`).
  */
 export async function getDossierDocuments(saleId: string): Promise<DossierDocument[]> {
@@ -103,14 +105,15 @@ export async function getDossierDocuments(saleId: string): Promise<DossierDocume
     .maybeSingle();
   if (extractionError) throw extractionError;
 
-  return dossierDocumentsFromManifest(extraction?.result).map((document) => ({
-    ...document,
-    label: redactPersonalText(document.label) || document.label,
-    pages: document.pages.map((page) => ({
-      page: page.page,
-      text: redactPersonalText(page.text) || page.text,
-    })),
-  }));
+  return dossierDocumentsFromManifest(extraction?.result)
+    .map((document) => ({
+      ...document,
+      label: redactPersonalText(document.label).trim() || DOSSIER_DOCUMENT_DEFAULT_LABEL,
+      pages: document.pages
+        .map((page) => ({ page: page.page, text: redactPersonalText(page.text).trim() }))
+        .filter((page) => page.text),
+    }))
+    .filter((document) => document.pages.length > 0);
 }
 
 /** « page 3 », « p. 3 », « D1 » d'une page ou d'une pièce citée : le numéro est celui de la citation, déjà vérifié. */
@@ -126,6 +129,10 @@ function withoutCitedReferences(
     .replace(/\bD(\d+)\b/g, (written, index: string) =>
       documents.has(Number(index)) ? " " : written,
     );
+}
+
+function notFoundAnswer(partial: boolean): DossierAnswer {
+  return { status: "not_found", answer: DOSSIER_NOT_FOUND_ANSWER, citations: [], partial };
 }
 
 /**
@@ -170,12 +177,7 @@ export function groundDossierAnswer(
       document: { label: document.label, url: document.url, documentType: document.documentType },
     });
   }
-  const notFound: DossierAnswer = {
-    status: "not_found",
-    answer: DOSSIER_NOT_FOUND_ANSWER,
-    citations: [],
-    partial,
-  };
+  const notFound = notFoundAnswer(partial);
   const quotes = citations.map((citation) => citation.quote);
   if ([answer, ...quotes].some((text) => unsafeModelText(text) !== null)) return notFound;
   if (!raw.found || !answer) {
@@ -187,7 +189,10 @@ export function groundDossierAnswer(
   return { status: citations.length ? "answered" : "unverified", answer, citations, partial };
 }
 
-/** Réponse à `question` d'après `documents` (déjà filtrés) ; les citations sont vérifiées page par page. */
+/**
+ * Réponse à `question` d'après `documents` (déjà filtrés) ; les citations sont vérifiées page par page. Une
+ * réponse dont le filtre des données personnelles ne laisse rien est rendue comme introuvable.
+ */
 export async function answerDossierQuestion(
   documents: readonly DossierDocument[],
   question: string,
@@ -201,5 +206,6 @@ export async function answerDossierQuestion(
     schema: answerSchema,
   });
   const grounded = groundDossierAnswer(raw, selection.documents, selection.partial);
-  return { ...grounded, answer: redactPersonalText(grounded.answer) };
+  const answer = redactPersonalText(grounded.answer);
+  return answer.trim() ? { ...grounded, answer } : notFoundAnswer(selection.partial);
 }

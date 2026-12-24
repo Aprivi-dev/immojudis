@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import {
   analysisOfferLabelProblems,
   evaluateProductionLaunchConfig,
+  isMissingValue,
+  isProductionBuild,
 } from "./lib/launch-config.mjs";
 
 for (const file of [".env", ".env.local", ".env.production", ".env.production.local"]) {
@@ -24,7 +26,7 @@ const missing = [
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   ],
 ]
-  .filter(([, value]) => isMissing(value))
+  .filter(([, value]) => isMissingValue(value))
   .map(([label]) => label);
 
 if (missing.length) {
@@ -56,11 +58,8 @@ if (
   process.exit(1);
 }
 
-const productionBuild = [process.env.VERCEL_ENV, process.env.VERCEL_TARGET_ENV].includes(
-  "production",
-);
 if (
-  productionBuild &&
+  isProductionBuild(process.env) &&
   process.env.INFORMATION_AGENT_INBOUND_DOMAIN?.trim() &&
   !/^whsec_[A-Za-z0-9+/=_-]{16,}$/.test(process.env.RESEND_WEBHOOK_SECRET?.trim() || "")
 ) {
@@ -77,7 +76,8 @@ if (offerLabelProblems.length) {
   process.exit(1);
 }
 
-// Launch guards (legal notice, admin MFA, explicit canonical origin, Stripe key mode). They are the
+// Launch guards (legal notice, admin MFA, explicit canonical origin, Stripe key mode, server secrets).
+// Production builds only: a preview or CI build does not need the server secrets. They are the
 // last check so the other errors above keep their own messages.
 const launch = evaluateProductionLaunchConfig(process.env);
 for (const line of launch.warnings) console.warn(line);
@@ -86,17 +86,6 @@ if (launch.exitCode) process.exit(launch.exitCode);
 
 function unquote(value) {
   return value.replace(/^(['"])(.*)\1$/, "$2");
-}
-
-function isMissing(value) {
-  const normalized = String(value || "")
-    .trim()
-    .toLowerCase();
-  return (
-    !normalized ||
-    normalized.startsWith("your-") ||
-    ["changeme", "placeholder", "todo", "null", "undefined"].includes(normalized)
-  );
 }
 
 function isValidHttpOrigin(value) {

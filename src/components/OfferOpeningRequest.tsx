@@ -12,8 +12,10 @@ import {
 } from "@/lib/client-billing";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import {
+  OFFER_OPENING_CONSENT_SOURCES,
   OFFER_OPENING_CONSENT_TEXT,
   OFFER_OPENING_REQUESTED_TEXT,
+  type OfferOpeningConsentSource,
 } from "@/lib/offer-opening-consent";
 import type { OfferOpeningSurveyState } from "@/lib/offer-opening-notification";
 import { trackProductEvent } from "@/lib/product-events";
@@ -23,9 +25,14 @@ import { userMessage } from "@/lib/user-messages";
  * Paramètre ajouté à l'adresse de retour de la connexion (motif `ouverture`) : au retour, la
  * demande cliquée avant la création du compte est enregistrée, puis le paramètre est retiré.
  */
-export const OPENING_REQUEST_PARAM = "demande";
-export const OPENING_REQUEST_VALUE = "ouverture";
-const OPENING_RETURN_PATH = `/offres?${OPENING_REQUEST_PARAM}=${OPENING_REQUEST_VALUE}`;
+const OPENING_REQUEST_PARAM = "demande";
+const OPENING_REQUEST_VALUE = "ouverture";
+/** Page du clic, gardée pendant la création du compte ; seule une valeur de la liste est reprise. */
+const OPENING_SOURCE_PARAM = "origine";
+
+function openingReturnPath(source: OfferOpeningConsentSource): string {
+  return `/offres?${OPENING_REQUEST_PARAM}=${OPENING_REQUEST_VALUE}&${OPENING_SOURCE_PARAM}=${source}`;
+}
 
 /** Texte sous le bouton d'un visiteur : le consentement, puis le compte à créer. */
 const ANONYMOUS_HELP = `${OFFER_OPENING_CONSENT_TEXT} Un compte gratuit est nécessaire : vous serez invité à le créer, et votre demande sera enregistrée à votre retour.`;
@@ -38,12 +45,15 @@ const ANONYMOUS_HELP = `${OFFER_OPENING_CONSENT_TEXT} Un compte gratuit est néc
  * Une fois la demande enregistrée, trois questions facultatives et une case « entretien d'environ
  * 45 minutes » (non cochée, proposée seulement si l'identité de l'éditeur est renseignée) sont
  * proposées (`OfferOpeningSurvey`). `primary` : le bouton est l'action
- * principale de la zone (offre fermée sur /offres) et non un lien discret.
+ * principale de la zone (offre fermée sur /offres) et non un lien discret. `source` : la page où il est
+ * affiché, enregistrée avec le consentement.
  */
 export function OfferOpeningRequest({
+  source,
   className = "mt-3",
   primary = false,
 }: {
+  source: OfferOpeningConsentSource;
   className?: string;
   primary?: boolean;
 }) {
@@ -63,20 +73,20 @@ export function OfferOpeningRequest({
    */
   const changedByUser = useRef<string | null>(null);
 
-  async function changeOpeningRequest(enabled: boolean) {
+  async function changeOpeningRequest(consentSource: OfferOpeningConsentSource | null) {
     if (openingBusy) return;
     if (!user) {
       // Motif « ouverture » : la demande est enregistrée au retour, une fois le compte créé.
-      router.push(loginPathWithRedirect(OPENING_RETURN_PATH, { reason: "ouverture" }));
+      router.push(loginPathWithRedirect(openingReturnPath(source), { reason: "ouverture" }));
       return;
     }
     setOpeningBusy(true);
     changedByUser.current = user.id;
     try {
-      const response = await updateOfferOpeningNotification(enabled);
+      const response = await updateOfferOpeningNotification(consentSource);
       setOpeningRequested(response.notification.requested);
       setSurvey(response.notification.survey ?? null);
-      if (enabled && response.notification.requested) {
+      if (consentSource && response.notification.requested) {
         trackProductEvent("opening_notification_requested");
       }
     } catch (error) {
@@ -101,14 +111,20 @@ export function OfferOpeningRequest({
         const params = new URLSearchParams(window.location.search);
         if (params.get(OPENING_REQUEST_PARAM) === OPENING_REQUEST_VALUE && !resumed.current) {
           resumed.current = true;
+          const clickedOn = params.get(OPENING_SOURCE_PARAM);
           params.delete(OPENING_REQUEST_PARAM);
+          params.delete(OPENING_SOURCE_PARAM);
           const search = params.toString();
           window.history.replaceState(
             window.history.state,
             "",
             `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`,
           );
-          if (!response.notification.requested) void changeOpeningRequest(true);
+          if (!response.notification.requested) {
+            void changeOpeningRequest(
+              OFFER_OPENING_CONSENT_SOURCES.find((known) => known === clickedOn) ?? source,
+            );
+          }
         }
       })
       .catch(() => {
@@ -128,7 +144,7 @@ export function OfferOpeningRequest({
           {OFFER_OPENING_REQUESTED_TEXT}{" "}
           <button
             type="button"
-            onClick={() => changeOpeningRequest(false)}
+            onClick={() => changeOpeningRequest(null)}
             disabled={openingBusy}
             className="font-semibold underline disabled:opacity-60"
           >
@@ -144,7 +160,7 @@ export function OfferOpeningRequest({
     <div className={className}>
       <button
         type="button"
-        onClick={() => changeOpeningRequest(true)}
+        onClick={() => changeOpeningRequest(source)}
         disabled={openingBusy || loading}
         className={`${
           primary

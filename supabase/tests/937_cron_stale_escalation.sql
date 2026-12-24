@@ -24,7 +24,8 @@ language sql as $$
     'operational-health', 'smart-alerts', 'alert-notifications', 'sale-change-monitor',
     'data-retention', 'sale-retention', 'information-agent-inbound', 'listing-completeness',
     'sale-pepites', 'sale-flood-risk', 'sale-reminders', 'sale-results', 'weekly-digest',
-    'fact-registry-check', 'billing-reconciliation'
+    'fact-registry-check', 'billing-reconciliation', 'trial-end-email', 'onboarding-email',
+    'replies-review-digest'
   ]) as job_name
   where not (job_name = any (stale));
   select public.evaluate_operational_health(p_at);

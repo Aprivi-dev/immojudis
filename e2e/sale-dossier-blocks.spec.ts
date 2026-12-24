@@ -344,7 +344,7 @@ test("offre Analyse : une panne de la comparaison se dit, « Réessayer » la re
   const gaps = section(page, "ecarts-annonce");
   await gaps.scrollIntoViewIfNeeded();
   await expect(gaps.getByRole("alert")).toHaveText(
-    "Cette analyse automatique est momentanément indisponible. Les informations de l’annonce et les pièces restent consultables.",
+    "Cette analyse automatique est momentanément indisponible. Les informations de l’annonce et les pièces restent consultables. Réessayez dans quelques minutes.",
   );
   await gaps.getByRole("button", { name: "Réessayer" }).click();
 

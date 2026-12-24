@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/integrations/supabase/client.server", () => {
   const chain: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "gte", "not", "order"]) {
+  for (const method of ["select", "eq", "or", "not", "order"]) {
     chain[method] = (...args: unknown[]) => {
       mocks.calls.push([method, ...args.map(String)]);
       return chain;
@@ -84,7 +84,12 @@ describe("loadUpcomingProsecutedSales", () => {
     const result = await loadUpcomingProsecutedSales([durand], new Set([durand.id]), NOW);
 
     expect(mocks.calls).toContainEqual(["eq", "status", "upcoming"]);
-    expect(mocks.calls).toContainEqual(["gte", "sale_date", NOW.toISOString()]);
+    // La fin de la vente au catalogue, jamais `sale_date`.
+    const now = NOW.toISOString();
+    expect(mocks.calls).toContainEqual([
+      "or",
+      `catalogue_expiry_deadline.gt.${now},and(catalogue_expiry_deadline.is.null,catalogue_expiry_fallback.gt.${now})`,
+    ]);
     expect(mocks.calls).toContainEqual(["not", "lawyer_name", "is", "null"]);
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
     expect(mocks.rpc).toHaveBeenCalledWith("get_public_sale_summary", { p_sale_id: "sale-1" });
@@ -135,6 +140,22 @@ describe("loadUpcomingProsecutedSales", () => {
       p_sale_id: "quarantined",
     });
     expect(mocks.rpc).not.toHaveBeenCalledWith("get_public_sale_summary", { p_sale_id: "marked" });
+  });
+
+  it("keeps, on the day itself, a hearing announced without an hour", async () => {
+    const midnight = "2026-11-19T23:00:00Z";
+    mocks.range.mockResolvedValue({
+      data: [candidate("sale-1", "Claire Durand", { sale_date: midnight })],
+      error: null,
+    });
+    mocks.rpc.mockResolvedValue({
+      data: [publicSummary("sale-1", { sale_date: midnight })],
+      error: null,
+    });
+
+    const result = await loadUpcomingProsecutedSales([durand], new Set([durand.id]), NOW);
+
+    expect(result.get(durand.id)?.total).toBe(1);
   });
 
   it("shows at most five sales and counts the others", async () => {

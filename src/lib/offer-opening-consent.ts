@@ -9,6 +9,19 @@
 export const OFFER_OPENING_CONSENT_VERSION = "2026-10-21";
 export const OFFER_OPENING_CONSENT_TEXT =
   "En cliquant, vous demandez à recevoir un seul email à l’ouverture de l’offre Analyse. Vous pouvez retirer cette demande à tout moment.";
+/**
+ * Page où la demande est faite, gardée avec elle. Liste fermée, la même que la contrainte de la base (migration
+ * 20270103190000) : jamais l'adresse de la page ni la vente.
+ */
+export const OFFER_OPENING_CONSENT_SOURCES = [
+  "offers_page",
+  "home_page",
+  "sale_page",
+  "account_page",
+  "statistics_page",
+] as const;
+export type OfferOpeningConsentSource = (typeof OFFER_OPENING_CONSENT_SOURCES)[number];
+
 /** Shown once the request is stored; the consent itself is OFFER_OPENING_CONSENT_TEXT. */
 export const OFFER_OPENING_REQUESTED_TEXT =
   "Votre demande est enregistrée : nous vous écrirons une seule fois à l’ouverture de l’offre Analyse.";

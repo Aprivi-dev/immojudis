@@ -12,7 +12,7 @@ import {
 } from "../src/lib/analysis-offer";
 import { stripeKeyMode as tsStripeKeyMode } from "../src/lib/analysis-checkout-readiness";
 import { legalConfigurationStatus } from "../src/lib/legal-documents";
-import { SITE_URL_ENV_NAMES } from "../src/lib/env";
+import { serverEnv, SITE_URL_ENV_NAMES } from "../src/lib/env";
 import { resolveSiteOrigin } from "../src/lib/site-url";
 import {
   ANALYSIS_RECURRING_PRICE_CENTS,
@@ -24,6 +24,7 @@ import {
   LEGAL_ENV_NAMES,
   evaluateProductionLaunchConfig,
   productionLaunchProblems,
+  SERVER_SECRETS,
   stripeKeyMode as scriptStripeKeyMode,
   stripeKeyModeProblems,
 } from "./lib/launch-config.mjs";
@@ -38,8 +39,10 @@ const supabase = {
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
 };
 const legal = Object.fromEntries(LEGAL_ENV_NAMES.map((name) => [name, "renseigné"]));
+const serverSecrets = { CRON_SECRET: "cron-value", SUPABASE_SERVICE_ROLE_KEY: "service-value" };
 const completeLaunch = {
   ...supabase,
+  ...serverSecrets,
   ...legal,
   ADMIN_MFA_REQUIRED: "true",
   SITE_URL: "https://immojudis.com",
@@ -261,6 +264,60 @@ describe("garde-fous de lancement (build de production)", () => {
     ).toBe(0);
   });
 
+  it("lit la clé de service et CRON_SECRET comme src/lib/env.ts", () => {
+    const read = {
+      CRON_SECRET: (env) => serverEnv(env).cronSecret,
+      SUPABASE_SERVICE_ROLE_KEY: (env) => serverEnv(env).supabase.serviceRoleKey,
+    };
+    expect(SERVER_SECRETS.map(({ names }) => names[0])).toEqual(Object.keys(read));
+    for (const { names } of SERVER_SECRETS) {
+      const env = Object.fromEntries(names.map((name) => [name, `value-of-${name}`]));
+      expect(read[names[0]](env)).toBe(`value-of-${names[0]}`);
+      for (const name of names) expect(read[names[0]]({ [name]: "x" }), name).toBe("x");
+    }
+  });
+
+  it("bloque le build de production sans CRON_SECRET ou sans clé de service, même avec l'échappatoire", () => {
+    for (const [missing, named] of [
+      [{ CRON_SECRET: undefined }, "CRON_SECRET"],
+      [{ CRON_SECRET: "  " }, "CRON_SECRET"],
+      [{ SUPABASE_SERVICE_ROLE_KEY: undefined }, "SUPABASE_SERVICE_ROLE_KEY"],
+      // Le site retiendrait la première valeur remplie, même fictive.
+      [
+        { SUPABASE_SERVICE_ROLE_KEY: "changeme", SUPABASE_SECRET_KEY: "secret-value" },
+        "SUPABASE_SERVICE_ROLE_KEY",
+      ],
+    ]) {
+      const env = { ...completeLaunch, ...missing, VERCEL_ENV: "production" };
+      for (const name of Object.keys(env)) if (env[name] === undefined) delete env[name];
+      for (const hatch of [{}, { ALLOW_INCOMPLETE_LAUNCH_CONFIG: "true" }]) {
+        const result = runBuildCheck({ ...env, ...hatch });
+        expect(result.status, named).toBe(1);
+        expect(result.stderr).toContain(`${named}`);
+        expect(result.stderr).toContain("ne peut pas être contourné");
+        expect(result.stdout + result.stderr).not.toMatch(
+          /cron-value|service-value|secret-value|changeme/,
+        );
+      }
+    }
+  });
+
+  it("accepte l'autre nom de la clé de service, et n'exige aucun secret hors production", () => {
+    const { SUPABASE_SERVICE_ROLE_KEY: _omitted, ...withoutServiceRole } = completeLaunch;
+    expect(
+      runBuildCheck({
+        ...withoutServiceRole,
+        SUPABASE_SECRET_KEY: "secret-value",
+        VERCEL_ENV: "production",
+      }).status,
+    ).toBe(0);
+    for (const target of [{ VERCEL_ENV: "preview" }, {}]) {
+      const result = runBuildCheck({ ...supabase, ...target });
+      expect(result.status).toBe(0);
+      expect(result.stderr).toBe("");
+    }
+  });
+
   it("lit le prix facturé et le libellé comme src/lib/analysis-offer.ts", () => {
     expect(ANALYSIS_RECURRING_PRICE_CENTS).toBe(TS_ANALYSIS_RECURRING_PRICE_CENTS);
     for (const label of [
@@ -336,6 +393,7 @@ describe("garde-fous de lancement (build de production)", () => {
   it("transforme les erreurs en avertissements avec ALLOW_INCOMPLETE_LAUNCH_CONFIG=true", () => {
     const result = runBuildCheck({
       ...supabase,
+      ...serverSecrets,
       VERCEL_ENV: "production",
       SITE_URL: "https://immojudis.com",
       ALLOW_INCOMPLETE_LAUNCH_CONFIG: "true",
@@ -369,6 +427,7 @@ describe("garde-fous de lancement (build de production)", () => {
   it("l'échappatoire affiche chaque problème en avertissement", () => {
     const outcome = evaluateProductionLaunchConfig({
       ...supabase,
+      ...serverSecrets,
       VERCEL_ENV: "production",
       SITE_URL: "https://immojudis.com",
       ALLOW_INCOMPLETE_LAUNCH_CONFIG: "true",

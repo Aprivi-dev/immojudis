@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import base64
+import importlib
+import logging
 import re
 from decimal import Decimal
 from types import SimpleNamespace
@@ -331,3 +333,43 @@ def test_the_effort_and_the_output_ceiling_are_chosen_by_model() -> None:
     assert (sonnet.created[0]["output_config"]["effort"], sonnet.created[0]["max_tokens"]) == ("medium", 16_000)
     assert AnthropicTextClient(model=SONNET, client=SimpleNamespace(messages=FakeMessages())).max_tokens == 16_000
     assert AnthropicTextClient(model=HAIKU, client=SimpleNamespace(messages=FakeMessages())).max_tokens == 32_000
+
+
+def test_the_text_sent_never_reaches_the_log_even_with_anthropic_log_debug(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, ledger: dict[str, list[Any]]
+) -> None:
+    sdk_logger = logging.getLogger("anthropic")
+    http_logger = logging.getLogger("httpx2")
+    levels = (sdk_logger.level, http_logger.level)
+    sent: list[bytes] = []
+
+    def refuse(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.read())
+        return httpx2.Response(400, json={"type": "error", "error": {"type": "invalid_request_error", "message": "x"}})
+
+    real_client = anthropic.Anthropic
+    transport = httpx2.MockTransport(refuse)
+    monkeypatch.setattr(
+        reader_module.anthropic, "Anthropic", lambda **kwargs: real_client(**kwargs, http_client=httpx2.Client(transport=transport))
+    )
+    monkeypatch.setattr(reader_module, "load_settings", lambda: {"anthropic_api_key": "sk-test"})
+    monkeypatch.setenv("ANTHROPIC_LOG", "debug")
+    caplog.set_level(logging.DEBUG)
+    try:
+        # Ce que fait l'import du SDK avec cette variable.
+        importlib.import_module("anthropic._utils._logs").setup_logging()
+        # Témoin : sans le réglage du lecteur, le SDK journalise bien le texte envoyé.
+        with pytest.raises(anthropic.BadRequestError):
+            reader_module.anthropic.Anthropic(api_key="sk-test", max_retries=0).messages.create(
+                model=HAIKU, max_tokens=1, messages=[{"role": "user", "content": "Mme Martin"}]
+            )
+        assert "Mme Martin" in caplog.text
+        caplog.clear()
+
+        with pytest.raises(anthropic.BadRequestError):
+            AnthropicDocumentReader(model=HAIKU).generate_json_with_pdf("système", "Mme Martin", PDF, SCHEMA)
+        assert len(sent) == 2 and b"Mme Martin" in sent[1]
+        assert "Mme Martin" not in caplog.text
+    finally:
+        sdk_logger.setLevel(levels[0])
+        http_logger.setLevel(levels[1])

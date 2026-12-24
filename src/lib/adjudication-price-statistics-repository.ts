@@ -1,9 +1,11 @@
 import "server-only";
+import { parseStored } from "@/lib/api-error-detail";
 import { ServiceUnavailableError } from "@/lib/api-errors";
 import { z } from "zod";
 import { adjudicationEnrichmentSchema } from "@/lib/adjudication-distributions";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { serverEnv } from "@/lib/env";
+import { escapeLikePattern } from "@/lib/like-pattern";
 import {
   ADJUDICATION_PRICE_STATISTICS_WARNING,
   adjudicationPriceStatisticsDirectoryResponseSchema,
@@ -116,7 +118,7 @@ export async function getAdjudicationPriceStatisticsForSale(
     throw unavailable(`Judicial sale lookup failed: ${saleResult.error.message}`);
   }
   if (!saleResult.data) throw new SalePublicationUnavailableError();
-  const sale = parseStoredSale(saleResult.data);
+  const sale = parseStored(storedSaleSchema, saleResult.data, "vente judiciaire");
   if (isPublicationQuarantined(sale.raw_payload, sale.status)) {
     throw new SalePublicationUnavailableError();
   }
@@ -130,7 +132,11 @@ export async function getAdjudicationPriceStatisticsForSale(
   if (!nationalResult.data) {
     throw unavailable("No reviewed national adjudication-price build is available.");
   }
-  const national = parseStoredRow(nationalResult.data, "national");
+  const national = parseStored(
+    storedRowSchema,
+    nationalResult.data,
+    "statistiques nationales de prix",
+  );
   if (
     national.scope_type !== "national" ||
     (pinnedBuildId && national.build_id !== pinnedBuildId)
@@ -164,7 +170,11 @@ export async function getAdjudicationPriceStatisticsDirectory(): Promise<Adjudic
   if (!nationalResult.data) {
     throw unavailable("No reviewed national adjudication-price build is available.");
   }
-  const national = parseStoredRow(nationalResult.data, "national");
+  const national = parseStored(
+    storedRowSchema,
+    nationalResult.data,
+    "statistiques nationales de prix",
+  );
   if (
     national.scope_type !== "national" ||
     (pinnedBuildId && national.build_id !== pinnedBuildId)
@@ -185,7 +195,11 @@ export async function getAdjudicationPriceStatisticsDirectory(): Promise<Adjudic
   if (!Array.isArray(tribunalResult.data)) {
     throw unavailable("The reviewed tribunal statistics directory is invalid.");
   }
-  const tribunals = tribunalResult.data.map((value) => parseStoredRow(value, "tribunal"));
+  const tribunals = parseStored(
+    z.array(storedRowSchema),
+    tribunalResult.data,
+    "statistiques de prix par tribunal",
+  );
   if (
     tribunals.some(
       (row) =>
@@ -233,14 +247,14 @@ async function fetchTribunalRow(buildId: string, courtCode: string) {
     .select(STORED_COLUMNS)
     .eq("build_id", buildId)
     .eq("scope_type", "tribunal")
-    .ilike("court_code", escapeIlikeLiteral(courtCode.trim()))
+    .ilike("court_code", escapeLikePattern(courtCode.trim()))
     .limit(1)
     .maybeSingle();
   if (result.error) {
     throw unavailable(`Tribunal statistics lookup failed: ${result.error.message}`);
   }
   if (!result.data) return null;
-  const row = parseStoredRow(result.data, "tribunal");
+  const row = parseStored(storedRowSchema, result.data, "statistiques de prix par tribunal");
   if (row.scope_type !== "tribunal" || row.build_id !== buildId) {
     throw unavailable("The reviewed tribunal statistics row has an invalid scope.");
   }
@@ -253,7 +267,6 @@ async function resolveOptionalCourtCodeFromSale(saleId: string): Promise<string 
   } catch (error) {
     if (
       error instanceof TribunalJudicialActivityUnavailableError ||
-      error instanceof TribunalJudicialSaleNotFoundError ||
       error instanceof TribunalJudicialSaleNotFoundError ||
       error instanceof TribunalCourtUnresolvedError
     )
@@ -299,27 +312,4 @@ function publicMeta(
 
 function unavailable(message: string) {
   return new AdjudicationPriceStatisticsUnavailableError(message);
-}
-
-function parseStoredSale(value: unknown): z.output<typeof storedSaleSchema> {
-  try {
-    return storedSaleSchema.parse(value);
-  } catch {
-    throw unavailable("The judicial sale row failed publication validation.");
-  }
-}
-
-function parseStoredRow(
-  value: unknown,
-  scope: "national" | "tribunal",
-): z.output<typeof storedRowSchema> {
-  try {
-    return storedRowSchema.parse(value);
-  } catch {
-    throw unavailable(`The reviewed ${scope} statistics row failed publication validation.`);
-  }
-}
-
-function escapeIlikeLiteral(value: string): string {
-  return value.replace(/[\\%_]/g, (character) => `\\${character}`);
 }

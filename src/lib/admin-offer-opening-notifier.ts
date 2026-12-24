@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { analysisCheckoutReadiness } from "@/lib/analysis-checkout-readiness";
 import { PublicApiError } from "@/lib/api-errors";
 import { resolveNoReplyEmailConfig, type ResendEmailMessage } from "@/lib/email-alerts";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
@@ -16,6 +17,8 @@ import { assertAdminAuth } from "@/lib/admin-auth.server";
  *
  * Garanties :
  * - réservé à l'administrateur (`auth.isAdmin`, comme les autres actions admin) ;
+ * - refusé tant que l'offre Analyse ne peut pas être souscrite (`analysisCheckoutReadiness`) : le message
+ *   renvoie vers une souscription ouverte. L'envoi d'essai reste possible ;
  * - destinataires : demande active (`notify_enabled`) et jamais prévenue (`notified_at is null`),
  *   adresse email confirmée. La file est lue en base (`get_offer_opening_queue`, migration
  *   20261031100300) : les comptes non confirmés en sont écartés EN AMONT (ils ne prennent plus de
@@ -74,6 +77,8 @@ export type OfferOpeningAudience = {
   /** L'envoi d'email est configuré (clé, expéditeur, adresse du site). */
   configured: boolean;
   missing: string[];
+  /** L'offre Analyse peut être souscrite : sans cela, l'envoi à la liste est refusé (l'essai reste possible). */
+  checkoutOpen: boolean;
   /** Ce que recevra chaque destinataire (le lien de désinscription y est un repère). */
   preview: { subject: string; text: string };
 };
@@ -239,6 +244,7 @@ export async function getOfferOpeningAudience({
     batchSize: OFFER_OPENING_BATCH_SIZE,
     configured: config.configured,
     missing: config.missing,
+    checkoutOpen: analysisCheckoutReadiness(env).open,
     preview: { subject: preview.subject, text: preview.text },
   };
 }
@@ -329,6 +335,12 @@ export async function sendOfferOpeningBatch({
 }): Promise<OfferOpeningSendResult> {
   const auth = await assertAdminAuth(authToken);
   const config = requireDeliveryConfig(env);
+  if (!analysisCheckoutReadiness(env).open) {
+    throw new PublicApiError(
+      "Les paiements de l’offre Analyse ne sont pas ouverts : aucun message n’est parti.",
+      409,
+    );
+  }
   const size = Math.min(Math.max(1, Math.trunc(limit)), OFFER_OPENING_BATCH_SIZE);
 
   const { recipients: entries } = await readQueue(size);

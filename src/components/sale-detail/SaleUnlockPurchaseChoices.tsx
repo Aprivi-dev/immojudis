@@ -257,7 +257,7 @@ export function SaleUnlockPurchaseChoices({
             L’offre Analyse n’est pas encore ouverte à la souscription.
           </p>
           <div className="mt-3 max-w-sm">
-            <OfferOpeningRequest className="mt-0" />
+            <OfferOpeningRequest source="sale_page" className="mt-0" />
           </div>
         </>
       )}

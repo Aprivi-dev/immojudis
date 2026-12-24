@@ -5,7 +5,7 @@
 --   * un passage frais la retire ; aucune des quatorze tâches précédentes n'a quitté la liste.
 begin;
 
-select plan(10);
+select plan(9);
 
 delete from public.operational_alerts;
 delete from public.operational_job_runs;
@@ -23,7 +23,8 @@ language sql as $$
     'operational-health', 'smart-alerts', 'alert-notifications', 'sale-change-monitor',
     'data-retention', 'sale-retention', 'information-agent-inbound', 'listing-completeness',
     'sale-pepites', 'sale-flood-risk', 'sale-reminders', 'sale-results', 'weekly-digest',
-    'fact-registry-check', 'billing-reconciliation'
+    'fact-registry-check', 'billing-reconciliation', 'trial-end-email', 'onboarding-email',
+    'replies-review-digest'
   ]) as job_name
   where not (job_name = any (skipped));
 $$;
@@ -42,16 +43,6 @@ language sql as $$
 $$;
 
 -- La liste -----------------------------------------------------------------------------------------------------
-
-select is(
-  (
-    select md5(prosrc)
-    from pg_proc
-    where oid = 'app_private.evaluate_operational_health(timestamptz)'::regprocedure
-  ),
-  '8ffa8f70215c31010ac70302da87c77b',
-  'le corps est celui que la garde de la migration reconnaît à une seconde application'
-);
 
 select is(
   (

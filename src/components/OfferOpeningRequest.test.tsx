@@ -60,7 +60,7 @@ describe("OfferOpeningRequest", () => {
           resolve();
         }).observe(container, { childList: true, subtree: true });
       });
-      root.render(<OfferOpeningRequest />);
+      root.render(<OfferOpeningRequest source="offers_page" />);
       await clicked;
 
       await vi.waitFor(() =>

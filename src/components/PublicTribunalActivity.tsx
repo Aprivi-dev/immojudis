@@ -17,7 +17,7 @@ const FIRST_ROWS = 15;
 
 /** Comment lire la colonne « Mise à prix » (seuils de `tribunalPriceFigure`). */
 const PRICE_RULE =
-  "La mise à prix n’est publiée qu’avec assez de ventes chiffrées : « — » sous 5, la fourchette observée (minimum et maximum) de 5 à 9, la médiane à partir de 10.";
+  "La mise à prix n’est publiée qu’avec assez de ventes chiffrées : « — » sous 5, la fourchette observée (minimum et maximum) de 5 à 9, la médiane à partir de 10. Maisons, appartements et autres biens y sont réunis : l’écart entre deux tribunaux peut venir du type des biens mis en vente.";
 
 function formatCount(value: number): string {
   return new Intl.NumberFormat("fr-FR").format(value);

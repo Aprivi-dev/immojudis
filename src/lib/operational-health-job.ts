@@ -47,6 +47,9 @@ export async function evaluateOperationalHealth(
     // Refus du webhook Stripe et échecs non rattrapés (`stripe.webhook.rejected`,
     // `stripe.webhook.unrecovered`, migration 20261230100000).
     stripeWebhook: supabaseAdmin.rpc("evaluate_stripe_webhook_signals", args),
+    // Ventes masquées ou annonces refusées en hausse (`catalogue.withheld_sales.rise`), et leur cliché
+    // quotidien (migration 20270103160000).
+    withheldSales: supabaseAdmin.rpc("evaluate_withheld_sales_health", args),
   });
   const results = await Promise.allSettled(evaluations.map(([, evaluation]) => evaluation));
   // Deliver incidents even when an independent evaluator fails.

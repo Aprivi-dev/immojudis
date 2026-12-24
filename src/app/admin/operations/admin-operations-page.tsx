@@ -11,6 +11,10 @@ import { useState } from "react";
 import { toast } from "@/lib/toast";
 import { AdminOperationalAlerts } from "@/components/admin/AdminOperationalAlerts";
 import { AdminPipelinePanel } from "@/components/admin/AdminPipelinePanel";
+import {
+  AdminWithheldSalesPanel,
+  WITHHELD_SALES_QUERY_KEY,
+} from "@/components/admin/AdminWithheldSalesPanel";
 import { OperationsRunTable, RunDetails, SOURCE_OPTIONS } from "@/components/admin/AdminRunPanels";
 import {
   AdminPanel,
@@ -62,7 +66,7 @@ type OperationsTab = (typeof TABS)[number]["id"];
 
 /**
  * Vue « Opérations ». Chaque bloc ne charge que ce qu'il affiche : les runs (rapide, relus toutes
- * les 10 s tant qu'un run est actif), les comptages de tables (onglet Documents seulement) et les
+ * les 10 s tant qu'un run est actif) et les ventes masquées (onglet Collectes), les comptages de tables (onglet Documents seulement) et les
  * alertes ouvertes (onglet Alertes seulement).
  */
 export function AdminOperationsPage() {
@@ -93,6 +97,7 @@ export function AdminOperationsPage() {
     DASHBOARD_QUERY_KEY[0],
     PIPELINE_QUERY_KEY[0],
     READINESS_QUERY_KEY[0],
+    WITHHELD_SALES_QUERY_KEY,
   ]);
 
   const startMutation = useMutation({
@@ -374,6 +379,7 @@ function AdminOperations({
                 échec nécessite{(data?.stats.failedRuns ?? 0) > 1 ? "nt" : ""} une vérification.
               </div>
             ) : null}
+            <AdminWithheldSalesPanel />
           </>
         ) : null}
 

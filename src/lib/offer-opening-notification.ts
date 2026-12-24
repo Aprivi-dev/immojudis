@@ -5,6 +5,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { PublicApiError } from "@/lib/api-errors";
 import { publicLegalPublisher, type LegalPublisher } from "@/lib/legal-documents";
 import {
+  OFFER_OPENING_CONSENT_SOURCES,
   OFFER_OPENING_CONSENT_VERSION,
   OFFER_OPENING_SURVEY_PROFILES,
   OFFER_OPENING_SURVEY_VERSION,
@@ -27,6 +28,8 @@ export const offerOpeningNotificationSchema = z.discriminatedUnion("enabled", [
     consentTextVersion: z.literal(OFFER_OPENING_CONSENT_VERSION, {
       message: "Le texte du consentement a changé : rechargez la page.",
     }),
+    // Une page chargée avant ce champ ne l'envoie pas.
+    consentSource: z.enum(OFFER_OPENING_CONSENT_SOURCES).default("offers_page"),
   }),
   z.object({ enabled: z.literal(false) }),
 ]);
@@ -131,7 +134,7 @@ export async function setOfferOpeningNotification({
 
   const patch = buildOfferOpeningPatch({
     current,
-    enabled: input.enabled,
+    input,
     timestamp: now.toISOString(),
   });
   if (!patch) return { notification: rowToState(current) };
@@ -152,21 +155,21 @@ export async function setOfferOpeningNotification({
  */
 export function buildOfferOpeningPatch({
   current,
-  enabled,
+  input,
   timestamp,
 }: {
   current: Pick<OpeningRow, "notify_enabled" | "consent_text_version"> | null;
-  enabled: boolean;
+  input: OfferOpeningNotificationInput;
   timestamp: string;
 }): Omit<OpeningInsert, "user_id"> | null {
-  if (enabled) {
+  if (input.enabled) {
     if (current?.notify_enabled) return null;
     return {
       notify_enabled: true,
       consented_at: timestamp,
       revoked_at: null,
       consent_text_version: OFFER_OPENING_CONSENT_VERSION,
-      consent_source: "offers_page",
+      consent_source: input.consentSource,
     };
   }
   if (!current?.notify_enabled) return null;

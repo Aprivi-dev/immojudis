@@ -2,6 +2,7 @@ import "server-only";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { parseStored } from "@/lib/api-error-detail";
 
 /**
  * Réponses du questionnaire de la liste d'attente (« Me prévenir de l'ouverture »), lues pour la page admin
@@ -79,7 +80,7 @@ export function unavailableOfferOpeningSurvey(): OfferOpeningSurveySummary {
 
 /** Lit la réponse JSON de `admin_offer_opening_survey_summary`. */
 export function parseOfferOpeningSurvey(raw: unknown): OfferOpeningSurveySummary {
-  const summary = summarySchema.parse(raw);
+  const summary = parseStored(summarySchema, raw, "réponses à l'ouverture de l'offre");
   const profiles = summary.profiles;
   return {
     generatedAt: summary.generated_at ?? null,
@@ -148,7 +149,7 @@ const intervieweesSchema = z.object({
 
 /** Lit la réponse JSON de `admin_offer_opening_interviewees`. */
 export function parseOfferOpeningInterviewees(raw: unknown): OfferOpeningInterviewees {
-  const list = intervieweesSchema.parse(raw);
+  const list = parseStored(intervieweesSchema, raw, "accords d'entretien");
   return {
     total: list.total,
     interviewees: list.interviewees.map((entry) => ({

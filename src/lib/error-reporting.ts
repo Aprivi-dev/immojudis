@@ -7,6 +7,8 @@
  * Cookies, headers, query strings and request bodies are never sent.
  */
 
+import { errorCode } from "@/lib/log-error-code";
+
 export type ErrorReportContext = {
   /** Where the error was caught, e.g. "render", "route", "action", "error-boundary". */
   source?: string;
@@ -17,10 +19,34 @@ export type ErrorReportContext = {
   extra?: Record<string, string | number | boolean | null | undefined>;
 };
 
+/** `    at nom (/chemin/fichier.js:12:34)`, avec ou sans nom ; les fichiers de Node s'écrivent `node:…`. */
+const STACK_FRAME = /^\s+at (?:.+ \()?(?:node:|\S*[/\\])\S+:\d+:\d+\)?$/;
+
+/**
+ * L'erreur réduite à son type, son code et les lignes de sa pile, sans son message : celui de la base ou d'un
+ * fournisseur peut reprendre une adresse, un nom ou le corps de la requête. Pour une erreur rattrapée par
+ * une route, dont le message reste au journal du serveur.
+ */
+export function errorWithoutMessage(error: unknown): Error {
+  const reduced = new Error(errorCode(error));
+  reduced.name = error instanceof Error ? error.name : "Error";
+  const { message = "", stack = "" } = error instanceof Error ? error : {};
+  // La pile commence par le message, qui peut tenir sur plusieurs lignes : lue après lui. Elle garde celui de la
+  // création quand `message` a changé depuis : seule une ligne qui finit par un fichier et sa position est gardée.
+  const start = stack.indexOf(message);
+  const frames = (start < 0 ? "" : stack.slice(start + message.length))
+    .split("\n")
+    .filter((line) => STACK_FRAME.test(line));
+  reduced.stack = [`${reduced.name}: ${reduced.message}`, ...frames].join("\n");
+  return reduced;
+}
+
 type ParsedDsn = { publicKey: string; endpoint: string };
 
 const MAX_MESSAGE_LENGTH = 1_000;
 const MAX_STACK_LENGTH = 8_000;
+/** Un collecteur qui ne répond pas ne retient pas l'instance qui a déjà rendu sa réponse. */
+const SEND_TIMEOUT_MS = 3_000;
 
 export function parseDsn(dsn: string | null | undefined): ParsedDsn | null {
   const value = dsn?.trim();
@@ -113,6 +139,7 @@ export async function reportError(
       headers: { "content-type": "application/x-sentry-envelope" },
       body,
       keepalive: true,
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
     return response.ok ? id : null;
   } catch {

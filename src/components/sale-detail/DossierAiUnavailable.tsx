@@ -12,9 +12,12 @@ import styles from "./DossierInsights.module.css";
 export function DossierAiUnavailable({
   onRetry,
   retrying,
+  hint,
 }: {
   onRetry: () => void;
   retrying: boolean;
+  /** Quand un nouvel essai a une chance d'aboutir, si c'est connu. */
+  hint?: string | null;
 }) {
   return (
     <>
@@ -24,7 +27,7 @@ export function DossierAiUnavailable({
       {retrying ? null : (
         <p role="alert" className={styles.lead}>
           Cette analyse automatique est momentanément indisponible. Les informations de l’annonce et
-          les pièces restent consultables.
+          les pièces restent consultables.{hint ? ` ${hint}` : null}
         </p>
       )}
       <button

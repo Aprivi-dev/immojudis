@@ -215,7 +215,7 @@ describe("ListingGapsSection", () => {
     renderWithQuery(<ListingGapsSection saleId="sale-2" enabled access="analysis" />);
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe(UNAVAILABLE);
+    expect(alert.textContent).toBe(`${UNAVAILABLE} Réessayez dans quelques minutes.`);
     expect(screen.getByRole("region", { name: "Ce que l’annonce ne dit pas" })).toBeTruthy();
 
     // Nouvel essai en cours : il se dit, le message est retiré, le bouton reste inactif.
@@ -238,7 +238,9 @@ describe("ListingGapsSection", () => {
 
     // Nouvel échec : le message revient, donc il est annoncé de nouveau.
     fail(httpError(503, "Comparaison de l’annonce et des pièces indisponible."));
-    expect((await screen.findByRole("alert")).textContent).toBe(UNAVAILABLE);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      `${UNAVAILABLE} Réessayez dans quelques minutes.`,
+    );
     expect(screen.getByRole("status").textContent).toBe("");
     expect(retry.getAttribute("aria-disabled")).toBeNull();
 

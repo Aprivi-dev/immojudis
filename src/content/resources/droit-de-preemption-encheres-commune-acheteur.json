@@ -1,6 +1,7 @@
 {
   "slug": "droit-de-preemption-encheres-commune-acheteur",
   "publishedAt": "2026-10-19",
+  "updatedAt": "2026-12-23",
   "title": "Préemption : la commune peut-elle vous évincer ?",
   "category": "Les fondamentaux",
   "description": "Droit de préemption et vente aux enchères : qui en est titulaire, quelles ventes sont concernées, calendrier de 30 jours après l’adjudication, prix et conséquences pour l’acheteur.",
@@ -30,7 +31,7 @@
       "title": "Quelles ventes sont concernées, et lesquelles ne le sont pas",
       "paragraphs": [
         "Le Code de l’urbanisme soumet à ce droit tout immeuble, bâti ou non, aliéné à titre onéreux « sous quelque forme que ce soit » dans une zone de préemption (art. L. 213-1). Il prévoit une règle propre à l’adjudication : lorsque cette procédure est autorisée ou ordonnée par un juge, l’acquisition par le titulaire du droit a lieu au prix de la dernière enchère, par substitution à l’adjudicataire.",
-        "Dans une saisie immobilière, c’est le juge de l’exécution qui ordonne la vente forcée (service-public.fr, fiche « Saisie immobilière »). Une licitation, la vente aux enchères d’un bien détenu à plusieurs, est ordonnée par le tribunal (art. 1377 du Code de procédure civile). Ces deux ventes entrent donc, en principe, dans le champ de la règle, dès lors que le bien se trouve dans un périmètre de préemption.",
+        "Dans une saisie immobilière, c’est le juge de l’exécution qui ordonne la vente forcée (service-public.fr, fiche « Saisie immobilière »). Une licitation, la vente aux enchères d’un bien détenu à plusieurs, est ordonnée par le tribunal ; dans les procédures soumises à la réforme applicable à partir du 1er janvier 2027, elle peut aussi l’être par le juge commis, c’est-à-dire le juge désigné pour suivre le partage (art. 1377 du Code de procédure civile). Ces deux ventes entrent donc, en principe, dans le champ de la règle, dès lors que le bien se trouve dans un périmètre de préemption.",
         "Deux textes sont à distinguer. L’article L. 213-1 vise l’adjudication autorisée ou ordonnée par un juge. La sous-section réglementaire (art. R. 213-14 et suivants) vise, elle, les adjudications rendues obligatoires par un texte. Pour une licitation, demandez à l’avocat si cette procédure s’applique à votre dossier.",
         "Une exception compte pour la licitation : elle ne joue pas si l’indivision a été créée volontairement (sauf donation-partage). Elle joue en principe pour une indivision successorale. Faites confirmer le point par l’avocat pour le bien qui vous intéresse."
       ],
@@ -137,6 +138,14 @@
     }
   ],
   "sources": [
+    {
+      "label": "Légifrance — Code de procédure civile, article 1377, version antérieure à la réforme (licitation ordonnée par le tribunal)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000026459769"
+    },
+    {
+      "label": "Légifrance — Code de procédure civile, article 1377, version du 1er janvier 2027 (licitation ordonnée par le tribunal ou le juge commis)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000055001884/2027-01-01"
+    },
     {
       "label": "Légifrance — Code de l’urbanisme, article L. 213-1 (biens soumis au droit de préemption, adjudication)",
       "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000048704337"

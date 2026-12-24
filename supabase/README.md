@@ -75,6 +75,10 @@
    - **changement qui casse l'ancien code** (supprimer ou renommer une colonne, resserrer un droit) : en
      deux temps, d'abord le code qui n'utilise plus l'ancien objet, déployé, puis la migration dans une
      PR suivante ;
+   - **colonne ajoutée à `v_auction_sales_app`** : l'empreinte des rapports enregistrés couvre toute la ligne. Une
+     colonne qui a une valeur sur chaque vente (booléen à `false`) périmerait tous les rapports et leurs liens
+     partagés : d'abord l'inscrire dans `src/lib/property-report/source-integrity.ts` et mettre ce code en ligne,
+     puis appliquer la migration ;
    - un droit manquant est aussi un défaut de migration : une fonction appelée par `service_role` doit lui
      être accordée dans la migration qui la crée (`20261031100600` a corrigé un `starting_price_band`
      oublié ; l'invariant `npm run test:security-invariants` le vérifie, par signature) ;

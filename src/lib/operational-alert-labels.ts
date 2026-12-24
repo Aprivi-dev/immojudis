@@ -46,6 +46,8 @@ const ALERT_LABELS: Record<string, AlertEntry> = {
   "pipeline.documents_backlog.low_yield": ["Lecture des pièces jointes trop lente", "operations"],
   "refresh_queue.stale": ["Demandes d’actualisation des fiches en attente", "operations"],
   "catalogue.invalidation.backlog": ["Mises à jour du catalogue en attente", "operations"],
+  // Migration 20270103160000. Procédure : `docs/runbooks/ventes-masquees-en-hausse.md`.
+  "catalogue.withheld_sales.rise": ["Ventes masquées ou annonces refusées en hausse", "operations"],
   "catalogue.duplicates.cross_source": ["Doublons entre sources dans le catalogue", "quality"],
   "valuation.queue.degraded": ["File des estimations en difficulté", "quality"],
   "pepites.evaluation.stale": ["Évaluation des pépites en retard", "pepites"],

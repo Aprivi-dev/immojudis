@@ -30,7 +30,7 @@ export function useCheckoutReturn(enabled = true): CheckoutReturn {
     const found = parseCheckoutReturn(window.location.search);
     if (!found) return;
     setResult(found);
-    trackProductEvent("checkout_returned", { status: found });
+    trackProductEvent("checkout_returned", { status: found, product: "subscription" });
     window.history.replaceState(window.history.state, "", withoutCheckoutReturn(window.location));
   }, [enabled]);
 

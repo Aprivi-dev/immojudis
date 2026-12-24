@@ -28,6 +28,7 @@ const audience = {
   batchSize: 200,
   configured: true,
   missing: [],
+  checkoutOpen: true,
   preview: { subject: "Immojudis : l’ouverture de l’offre Analyse", text: "Bonjour,\n\nTexte." },
 };
 
@@ -129,6 +130,18 @@ describe("bloc « Prévenir la liste d'attente »", () => {
     expect((screen.getByRole("button", { name: /Envoyer à/ }) as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  it("désactive l'envoi à la liste et dit pourquoi quand les paiements sont fermés, sans bloquer l'essai", async () => {
+    mocks.audience.mockResolvedValue({ ...audience, checkoutOpen: false });
+    renderPanel();
+    const reason = await screen.findByText(/paiements de l’offre Analyse ne sont pas ouverts/);
+    const send = screen.getByRole("button", { name: /Envoyer à/ }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    expect(send.getAttribute("aria-describedby")).toBe(reason.id);
+    expect(
+      (screen.getByRole("button", { name: "M’envoyer un essai" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 
   it("n'offre aucun envoi quand personne n'est à prévenir", async () => {

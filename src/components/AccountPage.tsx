@@ -250,7 +250,7 @@ export function AccountPage() {
             )}
           </div>
         ) : null}
-        <BillingActions className="mt-4" hideHelper />
+        <BillingActions openingSource="account_page" className="mt-4" hideHelper />
         {manageableSubscription ? (
           <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
             « Gérer mon abonnement » ouvre le portail sécurisé Stripe : vous y changez de carte et

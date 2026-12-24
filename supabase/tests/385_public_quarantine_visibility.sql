@@ -290,7 +290,7 @@ select ok(
   position(
     'catalogue_quarantined' in
     pg_catalog.pg_get_functiondef(
-      'app_private.search_auction_sales_preview_v4(text[],text,text,text,text[],text[],numeric,numeric,numeric,numeric,integer,integer,text,numeric,text[],double precision,double precision,double precision,double precision,text,integer,integer,text,date,date)'::regprocedure
+      'app_private.search_auction_sales_preview_v4(text[],text,text,text,text[],text[],numeric,numeric,numeric,numeric,integer,integer,text,numeric,text[],double precision,double precision,double precision,double precision,text,integer,integer,text,date,date,boolean)'::regprocedure
     )
   ) > 0,
   'v4 definition retains the quarantine predicate used by date-filtered public cards'

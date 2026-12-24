@@ -3,6 +3,7 @@ import { parseLaunchOfferResponse } from "@/lib/launch-offer-response";
 import {
   OFFER_OPENING_CONSENT_VERSION,
   OFFER_OPENING_SURVEY_VERSION,
+  type OfferOpeningConsentSource,
   type OfferOpeningSurveyProfile,
 } from "@/lib/offer-opening-consent";
 import type { OfferOpeningNotificationResponse } from "@/lib/offer-opening-notification";
@@ -106,15 +107,20 @@ export async function fetchOfferOpeningNotification(): Promise<OfferOpeningNotif
   return readJson<OfferOpeningNotificationResponse>(response);
 }
 
-/** Explicit opt-in (or withdrawal) to be told once when subscriptions open. */
+/**
+ * Explicit opt-in, with the page it was made on, or withdrawal (`null`), to be told once when
+ * subscriptions open.
+ */
 export async function updateOfferOpeningNotification(
-  enabled: boolean,
+  consentSource: OfferOpeningConsentSource | null,
 ): Promise<OfferOpeningNotificationResponse> {
   const response = await fetch("/api/billing/opening-notification", {
     method: "PUT",
     headers: { "Content-Type": "application/json", ...(await authHeaders()) },
     body: JSON.stringify(
-      enabled ? { enabled, consentTextVersion: OFFER_OPENING_CONSENT_VERSION } : { enabled },
+      consentSource
+        ? { enabled: true, consentTextVersion: OFFER_OPENING_CONSENT_VERSION, consentSource }
+        : { enabled: false },
     ),
   });
   return readJson<OfferOpeningNotificationResponse>(response);

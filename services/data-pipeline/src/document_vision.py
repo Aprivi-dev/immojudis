@@ -37,16 +37,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from src.document_reading import (
-    CO_OWNERSHIP_LOT_WINDOW_CHARS,
-    ReadingDocument,
-    SoldLot,
-    lot_numbers_named,
-    names_another_lot,
-    sale_lot_numbers_named,
-    sold_lot_from_sale,
-    sold_lot_line,
-)
+from src.document_reading import ReadingDocument, sold_lot_line
 from src.enrichment.extraction_grounding import (
     SCALAR_QUOTE_MIN_CHARS,
     cited_excerpt,
@@ -57,6 +48,14 @@ from src.french_dates import MONTH_NUMBERS
 from src.lot_scope import is_lot_scoped
 from src.normalize import CONTENANCE_RE, contenance_m2
 from src.occupancy_statements import is_template_clause
+from src.sold_lot import (
+    CO_OWNERSHIP_LOT_WINDOW_CHARS,
+    SoldLot,
+    lot_numbers_named,
+    names_another_lot,
+    sale_lot_numbers_named,
+    sold_lot_from_sale,
+)
 from src.text_folding import strip_accents
 
 HABITABLE = "habitable_surface_m2"

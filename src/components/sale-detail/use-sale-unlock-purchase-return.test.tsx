@@ -9,6 +9,9 @@ import {
   withoutSalePurchaseReturn,
 } from "./use-sale-unlock-purchase-return";
 
+const track = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/product-events", () => ({ trackProductEvent: track }));
+
 const base = { saleId: "vente-1", credits: 0 };
 const total = SALE_PURCHASE_POLL_DELAYS_MS.reduce((sum, delay) => sum + delay, 0);
 
@@ -17,6 +20,7 @@ function visit(search: string) {
 }
 
 beforeEach(() => {
+  track.mockClear();
   vi.useFakeTimers();
 });
 afterEach(() => {
@@ -50,6 +54,9 @@ describe("retour du paiement d'une vente à l'unité", () => {
     );
 
     expect(result.current).toBe("pending");
+    expect(track.mock.calls).toEqual([
+      ["checkout_returned", { status: "success", product: "unit" }],
+    ]);
     expect(window.location.search).toBe("");
     expect(window.location.hash).toBe("#debloquer");
     await act(async () => {
@@ -124,6 +131,9 @@ describe("retour du paiement d'une vente à l'unité", () => {
       }),
     );
     expect(result.current).toBeNull();
+    expect(track.mock.calls).toEqual([
+      ["checkout_returned", { status: "cancelled", product: "unit" }],
+    ]);
     expect(window.location.search).toBe("");
     await act(async () => {
       await vi.advanceTimersByTimeAsync(total);

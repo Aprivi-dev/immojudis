@@ -9,7 +9,9 @@ import {
   parsePublishedFees,
   sourcesOnline,
   type AudienceOutlookResponse,
+  type ObservedFees,
 } from "@/lib/audience-outlook";
+import { errorCode } from "@/lib/log-error-code";
 import { redactPersonalText } from "@/lib/personal-data-filter";
 import { getSalePassages } from "@/lib/sale-passages.server";
 import { knownSourceLabel } from "@/lib/sale-source-links";
@@ -55,11 +57,35 @@ async function publishedFeeSamples(): Promise<Map<string, FeeSample>> {
   return saleIds;
 }
 
+/**
+ * Fourchette des frais publiés par les AUTRES ventes. Un complément : sa lecture en échec laisse le reste du
+ * bloc, et va au journal.
+ */
+async function observedFees(
+  saleId: string,
+  tribunalCode: string | null,
+): Promise<ObservedFees | null> {
+  try {
+    const samples = await publishedFeeSamples();
+    const others = [...samples].filter(([id]) => id !== saleId).map(([, sample]) => sample);
+    return observedFeesRange(others, tribunalCode);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        scope: "audience-outlook",
+        event: "fee_samples_failed",
+        code: errorCode(error),
+      }),
+    );
+    return null;
+  }
+}
+
 /** Signaux sur la tenue de la vente et frais préalables d'une vente. */
 export async function getAudienceOutlook(
   saleId: string,
 ): Promise<Extract<AudienceOutlookResponse, { access: "full" }>> {
-  const [saleResult, presenceResult, samples] = await Promise.all([
+  const [saleResult, presenceResult] = await Promise.all([
     supabaseAdmin
       .from("auction_sales")
       .select(
@@ -71,7 +97,6 @@ export async function getAudienceOutlook(
       .from("auction_sale_source_presence")
       .select("source_name, state, availability, checked_at")
       .eq("sale_id", saleId),
-    publishedFeeSamples(),
   ]);
   if (saleResult.error) throw saleResult.error;
   if (presenceResult.error) throw presenceResult.error;
@@ -91,8 +116,6 @@ export async function getAudienceOutlook(
     checkedAt: row.checked_at,
   }));
   const pendingNote = feesPendingNote(sale?.fees);
-  // La fourchette décrit les autres ventes : celle-ci n'y compte pas.
-  const others = [...samples].filter(([id]) => id !== saleId).map(([, sample]) => sample);
   return {
     access: "full",
     firstSeenAt: outlookFirstSeen(passages),
@@ -106,7 +129,7 @@ export async function getAudienceOutlook(
       published,
       pendingNote: pendingNote ? redactPersonalText(pendingNote) || null : null,
       unread: feesUnread(sale?.fees),
-      observed: published == null ? observedFeesRange(others, sale?.tribunal_code ?? null) : null,
+      observed: published == null ? await observedFees(saleId, sale?.tribunal_code ?? null) : null,
     },
   };
 }

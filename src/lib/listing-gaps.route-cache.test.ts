@@ -67,6 +67,7 @@ vi.mock("@/lib/dossier-question.server", () => ({
   saleReadingSource: async () => ({ sourceUrl: null, excluded: false }),
 }));
 
+import { DossierAiUnavailableError } from "@/lib/dossier-ai.server";
 import { GET } from "@/app/api/sales/[id]/listing-gaps/route";
 
 const saleId = "11111111-1111-4111-8111-111111111111";
@@ -81,12 +82,11 @@ const points: DocumentReadingPoint[] = [
     document: { label: "Procès-verbal", url: null, documentType: "pv_huissier" },
   },
 ];
-const visit = async () => {
-  const response = await GET(new Request(`https://example.test/api/sales/${saleId}/listing-gaps`), {
+const open = () =>
+  GET(new Request(`https://example.test/api/sales/${saleId}/listing-gaps`), {
     params: Promise.resolve({ id: saleId }),
   });
-  return response.json();
-};
+const visit = async () => (await open()).json();
 
 describe("listing gaps: a refusal kept in the cache", () => {
   beforeEach(() => {
@@ -140,5 +140,20 @@ describe("listing gaps: a refusal kept in the cache", () => {
     expect(first.gaps).toHaveLength(1);
     expect(await visit()).toEqual(first);
     expect(mocks.ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses after a failure that may have been billed: no call, no daily count, and when to retry", async () => {
+    mocks.ask.mockRejectedValue(new DossierAiUnavailableError("timeout"));
+    expect((await open()).status).toBe(503);
+    expect(mocks.ask).toHaveBeenCalledTimes(1);
+    expect(mocks.daily).toHaveBeenCalledTimes(1);
+
+    const paused = await open();
+    expect(paused.status).toBe(503);
+    const wait = Number(paused.headers.get("retry-after"));
+    expect(wait).toBeGreaterThan(590);
+    expect(wait).toBeLessThanOrEqual(600);
+    expect(mocks.ask).toHaveBeenCalledTimes(1);
+    expect(mocks.daily).toHaveBeenCalledTimes(1);
   });
 });

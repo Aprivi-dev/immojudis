@@ -45,6 +45,7 @@ const db = vi.hoisted(() => ({
   /** Détails et motifs stockés des pépites publiées, par vente (lus pendant le gel). */
   /** Ventes dont l'annonce mentionne un droit partiel. */
   partialRights: new Set<string>(),
+  nowArgs: new Map<string, Date>(),
   storedDetails: new Map<string, { details: unknown; reason_codes: string[] }>(),
   /** Verdicts d'inondation stockés ; `null` : la table n'existe pas (migration non appliquée). */
   floodRows: [] as Row[] | null,
@@ -112,12 +113,14 @@ vi.mock("@/lib/pepite-input", () => ({
       estimate,
       flood,
       v12,
-    }: { sale: { id: string }; estimate?: unknown; flood?: unknown; v12?: unknown },
+      now,
+    }: { sale: { id: string }; estimate?: unknown; flood?: unknown; v12?: unknown; now: Date },
     ruleVersion?: unknown,
   ) => {
     db.estimateArgs.set(sale.id, estimate ?? null);
     db.floodArgs.set(sale.id, { flood, ruleVersion });
     db.v12Args.set(sale.id, v12);
+    db.nowArgs.set(sale.id, now);
     db.afterEvaluate?.();
     if (db.evaluateError.has(sale.id)) throw new Error(`boom ${sale.id}`);
     const entry = db.evaluations.get(sale.id) as
@@ -483,6 +486,7 @@ beforeEach(() => {
   db.floodRows = [];
   db.communeRows = [];
   db.partialRights = new Set();
+  db.nowArgs = new Map();
   db.storedDetails = new Map();
   db.legacyColumns = false;
   db.dpeRows = [];
@@ -1637,6 +1641,82 @@ describe("n° 24 : l'évaluation d'avant l'audience est gardée jusqu'à l'insta
     });
     expect(after).toMatchObject({ notApplicable: 1 });
     expect(db.upserts.flat()[0]).toMatchObject({ status: "not_applicable", is_pepite: false });
+  });
+
+  describe("pépite publiée, encore au catalogue après sa date", () => {
+    const published = (id: string) =>
+      storedRow(id, {
+        status: "pepite",
+        isPepite: true,
+        favorableStreak: 2,
+        evaluatedAt: "2026-11-02T07:35:00.000Z",
+      });
+    const blocked = (): PepiteEvaluation => ({
+      ...favorableEvaluation(),
+      status: "not_pepite",
+      favorable: false,
+      holds: false,
+      blocking: true,
+      missed: ["no_valuation_conflict"],
+      holdMissed: ["no_valuation_conflict"],
+    });
+    const arrange = (ids: string[]) => {
+      setSales(ids, { saleDate: AUDIENCE });
+      db.fullRows = new Map(
+        ids.map((id) => [id, { id, sale_date: AUDIENCE, tribunal_code: null }]),
+      );
+    };
+
+    it("sort quand un signal bloquant apparaît, avec son motif", async () => {
+      arrange(["a"]);
+      db.stored = [published("a")];
+      db.evaluations.set("a", { evaluation: blocked(), facts: facts() });
+
+      const result = await runSalePepitesBatch({ now: AFTER_AUDIENCE });
+
+      expect(result).toMatchObject({ evaluated: 1, published: 0, remaining: 0 });
+      const [row] = db.upserts.flat();
+      expect(row).toMatchObject({ sale_id: "a", is_pepite: false, status: "not_pepite" });
+      expect(row.reason_codes).toContain("stab:exit_blocking");
+      // Lue comme une vente encore à venir : sans cela, la règle répond « non applicable », sans signal.
+      expect(db.nowArgs.get("a")!.getTime()).toBeLessThan(Date.parse(AUDIENCE));
+    });
+
+    it("sans signal bloquant, rien n'est réécrit : ni prolongée, ni sortie pour un seuil", async () => {
+      arrange(["a", "b"]);
+      db.stored = [published("a"), published("b")];
+      db.evaluations.set("b", {
+        evaluation: {
+          ...favorableEvaluation(),
+          status: "not_pepite",
+          favorable: false,
+          holds: false,
+        },
+        facts: facts(),
+      });
+
+      const result = await runSalePepitesBatch({ now: AFTER_AUDIENCE });
+
+      expect(db.nowArgs.size).toBe(2);
+      expect(db.upserts).toEqual([]);
+      expect(result).toMatchObject({ evaluated: 0, remaining: 0, failed: 0 });
+    });
+
+    it("une vente qui n'était pas une pépite n'est pas relue : aucune n'est créée après la date", async () => {
+      arrange(["a"]);
+      db.stored = [
+        storedRow("a", {
+          favorableStreak: 1,
+          lastFavorableAt: "2026-11-01T00:00:00.000Z",
+          evaluatedAt: "2026-11-01T00:00:00.000Z",
+        }),
+      ];
+
+      await runSalePepitesBatch({ now: AFTER_AUDIENCE });
+
+      expect(db.fullReads).toEqual([]);
+      expect(db.upserts).toEqual([]);
+    });
   });
 
   it("pickPendingSales ne reprend pas, tour après tour, une vente dont on garde l'évaluation", () => {

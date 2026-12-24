@@ -20,6 +20,11 @@ vi.mock("@/components/admin/AdminPipelinePanel", () => ({
   AdminPipelinePanel: () => <div data-testid="pipeline-panel" />,
 }));
 
+vi.mock("@/components/admin/AdminWithheldSalesPanel", () => ({
+  WITHHELD_SALES_QUERY_KEY: "admin-withheld-sales",
+  AdminWithheldSalesPanel: () => <div data-testid="withheld-sales-panel" />,
+}));
+
 vi.mock("@/components/admin/AdminShell", () => ({
   AdminPanel: ({ children }: { children: ReactNode }) => <section>{children}</section>,
   AdminPrimaryButton: ({
@@ -150,8 +155,10 @@ describe("AdminOperationsPage", () => {
     await screen.findByRole("heading", { name: "Lancer une collecte" });
     await waitFor(() => expect(mocks.fetchRuns).toHaveBeenCalledTimes(1));
     expect(mocks.fetchCounts).not.toHaveBeenCalled();
+    expect(screen.getByTestId("withheld-sales-panel")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "Documents" }));
+    expect(screen.queryByTestId("withheld-sales-panel")).toBeNull();
     expect(await screen.findByText("Documents indexés")).toBeTruthy();
     await waitFor(() => expect(mocks.fetchCounts).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("8")).toBeTruthy();

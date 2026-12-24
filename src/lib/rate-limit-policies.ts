@@ -18,7 +18,7 @@ export const RATE_LIMIT_POLICIES = {
   catalogPreviewIp: { limit: 180, windowSeconds: 60 },
   /**
    * Recherche d'aperçu avec « Pépites seulement » (`bucketKey` `catalogue.preview.pepite`, en plus du seau précédent) :
-   * 30 par minute et par IP. Chaque lecture non gardée balaie le catalogue (jusqu'à 30 pages de 100) : un seau
+   * 30 par minute et par IP. La base relit les gardes de chaque pépite (prix, estimation, visibilité) : un seau
    * propre borne ce coût.
    */
   catalogPreviewPepiteIp: { limit: 30, windowSeconds: 60 },

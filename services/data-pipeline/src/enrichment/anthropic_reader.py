@@ -35,6 +35,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -226,6 +227,9 @@ class _AnthropicCaller:
         if self.client is None:
             api_key = load_settings().get("anthropic_api_key")
             if api_key:
+                # Fixé ici : sinon ANTHROPIC_LOG=debug, lu par le SDK à son import, journalise le corps des requêtes,
+                # donc le texte des pièces.
+                logging.getLogger("anthropic").setLevel(logging.WARNING)
                 self.client = anthropic.Anthropic(api_key=str(api_key), max_retries=0, timeout=self.timeout_seconds)
 
     def _refused(self, request_kind: str) -> Exception:

@@ -73,6 +73,7 @@ try {
   const unlocks = await verifyConcurrentSaleUnlocks();
   const credits = await verifyConcurrentCreditRedeems();
   const aiRequestCount = await verifyConcurrentAiRequestCount();
+  const aiTokenUsage = await verifyConcurrentAiTokenUsage();
 
   console.log(
     JSON.stringify({
@@ -83,6 +84,7 @@ try {
       unlocks,
       credits,
       aiRequestCount,
+      aiTokenUsage,
     }),
   );
 } finally {
@@ -246,9 +248,8 @@ async function verifyConcurrentCreditRedeems() {
 
 /**
  * Décompte des demandes d'IA (20261223100000) : deux écritures simultanées de la même clé, première
- * insertion comprise, ne lèvent rien et comptent deux demandes (`on conflict … do update`). La première
- * transaction garde sa ligne non validée jusqu'à ce que la seconde soit lancée sur la même clé. Les lignes
- * de la clé à partir d'aujourd'hui sont mises de côté avant, et remises ensuite.
+ * insertion comprise, ne lèvent rien et comptent deux demandes (`on conflict … do update`). Les lignes de la
+ * clé à partir d'aujourd'hui sont mises de côté avant, et remises ensuite.
  */
 async function verifyConcurrentAiRequestCount() {
   const [{ today }] = await admin`
@@ -261,27 +262,13 @@ async function verifyConcurrentAiRequestCount() {
   `;
   const saved = await keyRows(admin);
   try {
-    const record = (client, afterWrite) =>
-      client.begin(async (sql) => {
-        await sql.unsafe("set local role service_role");
-        await sql`select public.record_dossier_ai_request_outcome('listing_gaps', 'pending')`;
-        await afterWrite(sql);
-      });
-    let written;
-    const firstWritten = new Promise((resolve) => (written = resolve));
-    const firstWrite = record(first, async (sql) => {
-      written();
-      await sql`select pg_sleep(0.5)`;
-    });
-    await Promise.race([firstWritten, firstWrite]);
-    const outcomes = await Promise.allSettled([firstWrite, record(second, async () => undefined)]);
+    const reasons = await writeTwiceAtOnce(
+      (sql) => sql`select public.record_dossier_ai_request_outcome('listing_gaps', 'pending')`,
+    );
     const [{ total }] = await admin`
       select coalesce(sum(count), 0)::integer as total from public.dossier_ai_request_outcomes
       where day >= ${today}::date and operation = 'listing_gaps' and outcome = 'pending'
     `;
-    const reasons = outcomes
-      .filter((outcome) => outcome.status === "rejected")
-      .map((outcome) => outcome.reason?.code ?? String(outcome.reason));
     if (reasons.length || total !== 2) {
       throw new Error(
         `Concurrent AI request count failed: total=${total}, errors=${JSON.stringify(reasons)}`,
@@ -299,6 +286,70 @@ async function verifyConcurrentAiRequestCount() {
       }
     });
   }
+}
+
+/**
+ * Cumul des jetons des lectures par IA (20270103150000) : deux appels enregistrés en même temps pour la même
+ * clé, première insertion comprise, s'additionnent sans erreur et gardent chacun leur ligne. Le modèle fictif
+ * isole les lignes du test.
+ */
+async function verifyConcurrentAiTokenUsage() {
+  const model = "concurrent-test-model";
+  const clear = async () => {
+    await admin`delete from public.dossier_ai_token_usage_daily where model = ${model}`;
+    await admin`delete from public.dossier_ai_call_outcomes where model = ${model}`;
+  };
+  await clear();
+  try {
+    const reasons = await writeTwiceAtOnce(
+      (sql) => sql`
+        select public.record_dossier_ai_call('listing_gaps', 'succeeded', null, ${model}, 100, 20, 3, 4)
+      `,
+    );
+    const [usage] = await admin`
+      select coalesce(sum(calls), 0)::integer as calls,
+        coalesce(sum(input_tokens), 0)::integer as input,
+        coalesce(sum(output_tokens), 0)::integer as output,
+        coalesce(sum(cache_read_tokens), 0)::integer as "cacheRead",
+        coalesce(sum(cache_write_tokens), 0)::integer as "cacheWrite",
+        (select count(*)::integer from public.dossier_ai_call_outcomes where model = ${model}) as rows
+      from public.dossier_ai_token_usage_daily where model = ${model}
+    `;
+    const found = JSON.stringify(usage);
+    const expected = { calls: 2, input: 200, output: 40, cacheRead: 6, cacheWrite: 8, rows: 2 };
+    if (reasons.length || found !== JSON.stringify(expected)) {
+      throw new Error(
+        `Concurrent AI token usage failed: usage=${found}, errors=${JSON.stringify(reasons)}`,
+      );
+    }
+    return usage;
+  } finally {
+    await clear();
+  }
+}
+
+/**
+ * Lance `write` dans deux transactions du service_role : la première garde sa ligne non validée jusqu'à ce que
+ * la seconde soit lancée. Rend les codes des erreurs levées.
+ */
+async function writeTwiceAtOnce(write) {
+  const run = (client, afterWrite) =>
+    client.begin(async (sql) => {
+      await sql.unsafe("set local role service_role");
+      await write(sql);
+      await afterWrite(sql);
+    });
+  let written;
+  const firstWritten = new Promise((resolve) => (written = resolve));
+  const firstWrite = run(first, async (sql) => {
+    written();
+    await sql`select pg_sleep(0.5)`;
+  });
+  await Promise.race([firstWritten, firstWrite]);
+  const outcomes = await Promise.allSettled([firstWrite, run(second, async () => undefined)]);
+  return outcomes
+    .filter((outcome) => outcome.status === "rejected")
+    .map((outcome) => outcome.reason?.code ?? String(outcome.reason));
 }
 
 /**
