@@ -1,0 +1,173 @@
+{
+  "note": "Lecture d'un texte de dossier enregistré (auction_extractions, provider = 'pdf_text'), écrite en Python (src/document_reading.py, documents_from_manifest) et en TypeScript (src/lib/dossier-question.ts, dossierDocumentsFromManifest). Les deux suites lisent ce fichier : tests/test_document_reading.py et src/lib/dossier-question.test.ts. Une règle changée d'un seul côté fait échouer sa suite ; changer ce fichier fait échouer celle qui n'a pas suivi. Laissé de côté, car voulu d'un seul côté : le site coupe une page à 6 000 caractères, un nom à 160 et un type à 60, et ne garde qu'une adresse http(s).",
+  "cases": [
+    {
+      "label": "un manifeste qui n'est pas une liste ne donne rien",
+      "manifest": {
+        "pages": [{ "page": 1, "text": "Une page lisible, d'au moins quarante caractères." }]
+      },
+      "documents": []
+    },
+    {
+      "label": "un manifeste absent ne donne rien",
+      "manifest": null,
+      "documents": []
+    },
+    {
+      "label": "une page de 40 caractères est gardée, une page de 39 ne l'est pas",
+      "manifest": [
+        {
+          "label": "Seuil",
+          "url": "https://example.test/seuil.pdf",
+          "document_type": "bail",
+          "pages": [
+            { "page": 1, "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+            { "page": 2, "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+          ]
+        }
+      ],
+      "documents": [
+        {
+          "index": 1,
+          "label": "Seuil",
+          "url": "https://example.test/seuil.pdf",
+          "documentType": "bail",
+          "pages": { "1": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+        }
+      ]
+    },
+    {
+      "label": "les espaces sont réduits avant de compter les caractères",
+      "manifest": [
+        {
+          "label": "  Procès-verbal \n descriptif ",
+          "url": "https://example.test/pv.pdf",
+          "document_type": "pv_huissier",
+          "pages": [
+            {
+              "page": 1,
+              "text": "  Le bien\u00a0est   occupé\npar un locataire,\tselon un bail de 2021.  "
+            },
+            { "page": 2, "text": "Page   presque                                 vide" }
+          ]
+        }
+      ],
+      "documents": [
+        {
+          "index": 1,
+          "label": "Procès-verbal descriptif",
+          "url": "https://example.test/pv.pdf",
+          "documentType": "pv_huissier",
+          "pages": { "1": "Le bien est occupé par un locataire, selon un bail de 2021." }
+        }
+      ]
+    },
+    {
+      "label": "une page sans numéro à partir de 1 est écartée, un numéro écrit en texte est lu",
+      "manifest": [
+        {
+          "label": "Numéros",
+          "url": null,
+          "document_type": "autre",
+          "pages": [
+            { "page": 0, "text": "Page zéro : quarante caractères au moins, mais aucun numéro." },
+            { "page": -1, "text": "Page négative : quarante caractères au moins, numéro refusé." },
+            {
+              "page": "douze",
+              "text": "Page douze : quarante caractères au moins, numéro illisible."
+            },
+            { "page": null, "text": "Page nulle : quarante caractères au moins, aucun numéro." },
+            { "text": "Page muette : quarante caractères au moins, aucun numéro." },
+            { "page": "3", "text": "Page trois : quarante caractères au moins, numéro en texte." }
+          ]
+        }
+      ],
+      "documents": [
+        {
+          "index": 1,
+          "label": "Numéros",
+          "url": null,
+          "documentType": "autre",
+          "pages": { "3": "Page trois : quarante caractères au moins, numéro en texte." }
+        }
+      ]
+    },
+    {
+      "label": "de deux pages du même numéro, la dernière lisible l'emporte",
+      "manifest": [
+        {
+          "label": "Doublons",
+          "url": null,
+          "document_type": "autre",
+          "pages": [
+            { "page": 1, "text": "Première version de la page, assez longue pour être lue." },
+            { "page": 1, "text": "Deuxième version de la page, assez longue pour être lue." },
+            { "page": 1, "text": "trop courte" }
+          ]
+        }
+      ],
+      "documents": [
+        {
+          "index": 1,
+          "label": "Doublons",
+          "url": null,
+          "documentType": "autre",
+          "pages": { "1": "Deuxième version de la page, assez longue pour être lue." }
+        }
+      ]
+    },
+    {
+      "label": "seules les pièces lisibles sont numérotées ; nom et type ont une valeur par défaut",
+      "manifest": [
+        { "label": "Sans page", "pages": [] },
+        { "label": "Pages illisibles", "pages": [{ "page": 1, "text": "court" }] },
+        { "label": "Pages absentes" },
+        "bruit",
+        null,
+        {
+          "type": "diagnostics_techniques",
+          "pages": [
+            "bruit",
+            null,
+            { "page": 2, "text": "Superficie Carrez de 54,20 m², amiante non détectée." }
+          ]
+        },
+        {
+          "label": "   ",
+          "document_type": "bail",
+          "type": "autre_type",
+          "pages": [{ "page": 1, "text": "Bail d'habitation consenti le premier juin 2021." }]
+        },
+        {
+          "label": "Sans type",
+          "pages": [
+            { "page": 1, "text": "Une pièce sans type déclaré, assez longue pour être lue." }
+          ]
+        }
+      ],
+      "documents": [
+        {
+          "index": 1,
+          "label": "Pièce du dossier",
+          "url": null,
+          "documentType": "diagnostics_techniques",
+          "pages": { "2": "Superficie Carrez de 54,20 m², amiante non détectée." }
+        },
+        {
+          "index": 2,
+          "label": "Pièce du dossier",
+          "url": null,
+          "documentType": "bail",
+          "pages": { "1": "Bail d'habitation consenti le premier juin 2021." }
+        },
+        {
+          "index": 3,
+          "label": "Sans type",
+          "url": null,
+          "documentType": "autre",
+          "pages": { "1": "Une pièce sans type déclaré, assez longue pour être lue." }
+        }
+      ]
+    }
+  ]
+}

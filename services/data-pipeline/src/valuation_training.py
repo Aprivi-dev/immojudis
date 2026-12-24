@@ -216,7 +216,11 @@ def train_frame_if_eligible(
         return None
     bundle = train_segment_model(frame, segment=segment, version=version, active_model=active_model)
     # Absolute quality thresholds: a model failing them is rejected (unless forced).
-    validate_promotion(bundle, force=options.force)
+    try:
+        validate_promotion(bundle, force=options.force)
+    except ValueError as error:
+        record_rejection(bundle, str(error), options)
+        raise
     # Relative gate: --force never bypasses it, so a model worse than the active
     # one or than the naive reference is published as a draft at most.
     decision = decide_activation(bundle.report, requested=options.activate)
@@ -1285,6 +1289,18 @@ def write_training_report(bundle: ModelBundle, output_dir: Path) -> Path:
     path = output_dir / f"{bundle.segment}-{bundle.version}.report.json"
     path.write_text(json.dumps(bundle.report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     return path
+
+
+def record_rejection(bundle: ModelBundle, reason: str, options: TrainingOptions) -> None:
+    """Keep the reason and the metrics of a rejected model (report file, step summary), never its bundle."""
+    bundle.report["promotion"] = {
+        "activation_requested": options.activate,
+        "activate": False,
+        "reasons": [reason],
+    }
+    bundle.report["rejected_metrics"] = asdict(bundle.metrics)
+    write_training_report(bundle, options.output_dir)
+    write_step_summary(format_step_summary([bundle]))
 
 
 def published_training_metrics(bundle: ModelBundle) -> dict[str, Any]:

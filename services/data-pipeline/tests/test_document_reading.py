@@ -4,6 +4,7 @@ import json
 import os
 import re
 from contextlib import nullcontext
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -50,6 +51,27 @@ def test_documents_are_numbered_and_blank_pages_dropped() -> None:
     documents = reading.documents_from_manifest(MANIFEST)
     assert [doc.ref for doc in documents] == ["D1", "D2"]
     assert sorted(documents[1].pages) == [6, 7]
+
+
+# Read by src/lib/dossier-question.test.ts too: the site has its own copy of this reading.
+MANIFEST_CASES = json.loads(
+    (Path(__file__).parent / "fixtures" / "dossier_manifest_cases.json").read_text(encoding="utf-8")
+)["cases"]
+
+
+@pytest.mark.parametrize("case", MANIFEST_CASES, ids=lambda case: case["label"])
+def test_manifest_is_read_like_the_site_reads_it(case) -> None:
+    documents = reading.documents_from_manifest(case["manifest"])
+    assert [
+        {
+            "index": doc.index,
+            "label": doc.label,
+            "url": doc.url,
+            "documentType": doc.document_type,
+            "pages": {str(number): text for number, text in doc.pages.items()},
+        }
+        for doc in documents
+    ] == case["documents"]
 
 
 def test_points_are_kept_only_with_a_verbatim_quote() -> None:

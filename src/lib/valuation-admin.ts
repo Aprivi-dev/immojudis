@@ -3,7 +3,12 @@ import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { numberValue } from "@/lib/guards";
+import { VALUATION_MODEL_MIN_COVERAGE_PCT } from "@/lib/market-comparable-minimums";
 import { round } from "@/lib/rounding";
+import {
+  reachesServedCoverageFloor,
+  servedIntervalCoveragePct,
+} from "@/lib/valuation-model-prediction";
 
 type ModelRow = Database["public"]["Tables"]["valuation_model_versions"]["Row"];
 type EstimateRow = Pick<
@@ -43,6 +48,8 @@ type ValuationModelSummary = Pick<
     testMapePct: number | null;
     testMedianApePct: number | null;
     intervalCoveragePct: number | null;
+    /** Couverture de l'intervalle servi : sans elle, le service n'utilise pas le modèle. */
+    servedIntervalCoveragePct: number | null;
     intervalMeanWidthPct: number | null;
     testRows: number | null;
   };
@@ -220,6 +227,7 @@ export function evaluateValuationPromotionGate(metrics: {
   testMapePct: number | null;
   testMedianApePct: number | null;
   intervalCoveragePct: number | null;
+  servedIntervalCoveragePct: number | null;
   intervalMeanWidthPct: number | null;
   testRows: number | null;
 }): { passes: boolean; failures: string[] } {
@@ -234,6 +242,11 @@ export function evaluateValuationPromotionGate(metrics: {
   }
   if (metrics.intervalCoveragePct == null || metrics.intervalCoveragePct < 72) {
     failures.push("couverture < 72 % ou absente");
+  }
+  if (!reachesServedCoverageFloor(metrics.servedIntervalCoveragePct)) {
+    failures.push(
+      `couverture de l'intervalle servi < ${VALUATION_MODEL_MIN_COVERAGE_PCT} % ou non mesurée`,
+    );
   }
   if (metrics.intervalMeanWidthPct == null || metrics.intervalMeanWidthPct > 110) {
     failures.push("intervalle > 110 % ou absent");
@@ -260,6 +273,7 @@ function summarizeModel(row: {
     testMapePct: numberValue(metrics.test_mape_pct),
     testMedianApePct: numberValue(metrics.test_median_ape_pct),
     intervalCoveragePct: numberValue(metrics.interval_coverage_pct),
+    servedIntervalCoveragePct: servedIntervalCoveragePct(row.training_metrics),
     intervalMeanWidthPct: numberValue(metrics.interval_mean_width_pct),
     testRows: numberValue(metrics.test_rows),
   };

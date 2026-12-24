@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   dossierDocumentsFromManifest,
@@ -52,7 +54,30 @@ describe("normalizeDossierQuestion", () => {
   });
 });
 
+// Lu aussi par services/data-pipeline/tests/test_document_reading.py : la collecte a sa propre copie de
+// cette lecture (`documents_from_manifest`).
+const { cases: manifestCases } = JSON.parse(
+  readFileSync(
+    join(process.cwd(), "services/data-pipeline/tests/fixtures/dossier_manifest_cases.json"),
+    "utf8",
+  ),
+) as {
+  cases: {
+    label: string;
+    manifest: unknown;
+    documents: (Omit<DossierDocument, "pages"> & { pages: Record<string, string> })[];
+  }[];
+};
+
 describe("dossierDocumentsFromManifest", () => {
+  it.each(manifestCases)("lit comme la collecte : $label", ({ manifest, documents: expected }) => {
+    const read = dossierDocumentsFromManifest(manifest).map((document) => ({
+      ...document,
+      pages: Object.fromEntries(document.pages.map(({ page, text }) => [String(page), text])),
+    }));
+    expect(read).toEqual(expected);
+  });
+
   it("keeps the readable pages and numbers the documents that have some", () => {
     const result = dossierDocumentsFromManifest([
       { label: "Vide", url: "https://example.test/a.pdf", pages: [{ page: 1, text: "court" }] },

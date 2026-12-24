@@ -280,6 +280,22 @@ describe("data quality monitor", () => {
     });
   });
 
+  it("names the location metric after what it counts: a latitude and a longitude, whatever their source", () => {
+    const report = buildDataQualityReport({
+      sales: [
+        saleFixture({ id: "source-point", source_blocks: null }),
+        saleFixture({ id: "no-point", latitude: null }),
+      ],
+      runs: [],
+      now: NOW,
+    });
+
+    expect(metric(report.fields, "location")).toMatchObject({
+      label: "Latitude et longitude renseignées",
+      pct: 50,
+    });
+  });
+
   it("no longer tracks the AI display summary, which the pipeline stopped producing", () => {
     const report = buildDataQualityReport({
       sales: [

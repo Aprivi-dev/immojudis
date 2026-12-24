@@ -665,6 +665,37 @@ def test_force_bypasses_absolute_thresholds_but_never_the_relative_gate(tmp_path
     assert len(forced.report["promotion"]["reasons"]) == 2
 
 
+def test_a_rejected_model_leaves_its_reason_and_metrics_but_no_bundle(tmp_path, monkeypatch) -> None:
+    metrics = vt.TrainingMetrics(500, 100, 40, 60.0, 9.0, 14.0, 65.0, 30.0, 0.8, 64.0)
+    report = _report(9.0, 12.0, _evaluated("v1", 8.0)) | {"split": {"test_rows": 40}}
+    bundle = vt.ModelBundle(
+        "apartment", "v", vt.FEATURE_NAMES, {}, {}, metrics, 700, "2024-01-01", "2025-01-01", report=report
+    )
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(vt, "train_segment_model", lambda frame, **kwargs: bundle)
+    output = tmp_path / "models"
+
+    with pytest.raises(ValueError, match="rejected") as rejection:
+        vt.train_frame_if_eligible(
+            pd.DataFrame({"x": range(200)}), segment="apartment", version="v", options=_ready_to_train_options(output)
+        )
+
+    # The report alone: without a bundle, there is nothing to publish.
+    assert [path.name for path in output.iterdir()] == ["apartment-v.report.json"]
+    written = json.loads((output / "apartment-v.report.json").read_text(encoding="utf-8"))
+    assert written["promotion"] == {
+        "activation_requested": False,
+        "activate": False,
+        "reasons": [str(rejection.value)],
+    }
+    for failure in ("fewer than 50 chronological test rows", "MAPE 60.0% > 40%", "coverage 65.0% < 72%"):
+        assert failure in str(rejection.value)
+    assert written["rejected_metrics"]["test_mape_pct"] == 60.0
+    assert written["rejected_metrics"]["served_interval_coverage_pct"] == 64.0
+    assert f"| 40 | no | {rejection.value} |" in summary.read_text(encoding="utf-8")
+
+
 def test_training_publishes_a_draft_when_the_gate_refuses_activation(tmp_path, monkeypatch) -> None:
     metrics = vt.TrainingMetrics(500, 100, 100, 12.0, 9.0, 14.0, 80.0, 30.0, 0.8)
     report = _report(9.0, 12.0, _evaluated("v1", 8.0)) | {"split": {"test_rows": 100}}
@@ -1058,3 +1089,14 @@ def test_training_workflow_publishes_drafts_unless_activation_is_explicitly_requ
     # The confirmation is still enforced when someone does activate.
     assert 'REQUESTED_ACTIVATE" = "true" ] && [ "$REQUESTED_CONFIRM_TARGET" != "production"' in workflow
     assert 'args+=(--activate)' in workflow
+
+
+def test_training_workflow_keeps_the_report_of_a_rejected_model() -> None:
+    workflow = (
+        Path(__file__).resolve().parents[3] / ".github" / "workflows" / "valuation-model-training.yml"
+    ).read_text(encoding="utf-8")
+
+    upload = workflow.split("- name: Upload auditable model bundle", 1)[1]
+    assert "        id: train\n" in workflow
+    assert "if: ${{ success() || steps.train.outcome == 'failure' }}" in upload
+    assert "path: services/data-pipeline/data/processed/valuation_models/*.json" in upload

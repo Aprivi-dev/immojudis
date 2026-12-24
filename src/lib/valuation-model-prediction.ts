@@ -27,9 +27,15 @@ export function predictWithValuationModel(
   model: { artifact: unknown; training_metrics: unknown },
   input: ValuationModelInput,
 ): LightGbmQuantilePrediction | null {
-  if (!coverageMeasuredByGate(model.training_metrics)) return null;
+  if (!reachesServedCoverageFloor(servedIntervalCoveragePct(model.training_metrics))) return null;
   const features = valuationFeatures(input, model.artifact);
   return features && predictLightGbmQuantiles(model.artifact, features);
+}
+
+/** Couverture mesurée par la porte d'activation, en % ; `null` quand elle manque. */
+export function servedIntervalCoveragePct(trainingMetrics: unknown): number | null {
+  const comparison = asRecord(asRecord(trainingMetrics).comparison);
+  return numberValue(comparison.served_interval_coverage_pct);
 }
 
 /**
@@ -40,11 +46,10 @@ export function predictWithValuationModel(
  * en service (`VALUATION_MODEL_MIN_COVERAGE_PCT`, recopié de `valuation_activation_gate.py`). Un
  * modèle activé sans cette mesure (comme les deux `lgbm-cqr-20260713` activés le 27/07/2026, avant
  * la porte) ou remis en service à la main sous le plancher n'est pas utilisé : l'estimation est
- * celle des comparables seuls. C'est ce que dit la page méthode.
+ * celle des comparables seuls. C'est ce que dit la page méthode. L'écran d'administration
+ * (`valuation-admin.ts`) applique la même fonction.
  */
-function coverageMeasuredByGate(trainingMetrics: unknown): boolean {
-  const comparison = asRecord(asRecord(trainingMetrics).comparison);
-  const coverage = numberValue(comparison.served_interval_coverage_pct);
+export function reachesServedCoverageFloor(coverage: number | null): boolean {
   return coverage !== null && coverage >= VALUATION_MODEL_MIN_COVERAGE_PCT;
 }
 
