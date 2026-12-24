@@ -1215,8 +1215,8 @@ def extract_surface(
 
     ``labelled`` patterns (number in group 1) are tried first, over every text.
     ``exclude(text, start, end)`` marks matches to ignore (e.g. cadastral parcels)
-    unless nothing else was found. The land or annex of a named property (« appartement avec terrasse de 20 m² ») is
-    never returned; past it, only a value announced as the property's own is.
+    unless nothing else was found. A value the text clearly gives to the land or an annex of a named property
+    (« appartement avec terrasse de 20 m² ») is never returned; past it, only a value announced as the property's own is.
     """
     from src.enrichment.surface_text_rules import value_is_announced_as_property, value_measures_annex_of_property
     from src.normalize import SURFACE_VALUE_PATTERN, parse_surface
@@ -1233,7 +1233,7 @@ def extract_surface(
             if value_measures_annex_of_property(text, match.start(), match.end(), parse_surface(match.group(1))):
                 annex_seen = True
                 continue
-            if annex_seen and not value_is_announced_as_property(text, match.start()):
+            if annex_seen and not value_is_announced_as_property(text, match.start(), match.end()):
                 continue
             found.append((match, bool(exclude and exclude(text, match.start(), match.end()))))
     kept = [match for match, excluded in found if not excluded]

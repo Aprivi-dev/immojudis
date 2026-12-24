@@ -19,7 +19,11 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
-from src.enrichment.surface_text_rules import _DWELLING_NOUN_RE, value_belongs_to_other_object
+from src.enrichment.surface_text_rules import (
+    _DWELLING_NOUN_RE,
+    value_belongs_to_other_object,
+    value_clearly_measures_other_object,
+)
 
 EXCLUDED_SOURCES = frozenset({"petites_affiches", "vench"})
 _NUMBER = r"([0-9]+(?:[\s.][0-9]{3})*(?:[,.][0-9]+)?|[0-9]+(?:[,.][0-9]+)?)"
@@ -53,13 +57,16 @@ _VALUE_M2 = re.compile(rf"{_NUMBER}\s*{_M2}", re.I)
 def built_value_names_other_object(text: str, start: int, end: int) -> bool:
     """« ancienne maison éclusière d'environ 80 m2 sur un terrain … d'une superficie de 1283 m2 » (db4a22d3) : la
     valeur lue après « maison » appartient au terrain nommé entre les deux, pas à la maison."""
-    matched = text[start:end]
+    gap, value = _gap_before_value(text[start:end])
+    return gap is not None and value_belongs_to_other_object(gap, value)
+
+
+def _gap_before_value(matched: str) -> tuple[str | None, Decimal | None]:
+    """Texte entre le dernier bien nommé et la valeur ; ``None`` sans l'un des deux."""
     values = list(_VALUE_M2.finditer(matched))
-    if not values:
-        return False
-    lead = matched[: values[-1].start()]
+    lead = matched[: values[-1].start()] if values else ""
     nouns = list(_DWELLING_NOUN_RE.finditer(lead))
-    return bool(nouns) and value_belongs_to_other_object(lead[nouns[-1].end() :], _to_decimal(values[-1].group(1)))
+    return (lead[nouns[-1].end() :], _to_decimal(values[-1].group(1))) if nouns else (None, None)
 
 
 def _names_an_annex(text: str, start: int) -> bool:
@@ -87,7 +94,8 @@ def extra_built_surface_from_text(text: str | None, source_name: str | None = No
         for match in pattern.finditer(text):
             if pattern is _BUILT_LABEL and _names_an_annex(text, match.start()):
                 continue
-            if built_value_names_other_object(text, match.start(), match.end()):
+            gap, measured = _gap_before_value(match.group())
+            if gap is not None and value_clearly_measures_other_object(gap, measured):
                 continue
             value = _to_decimal(match.group(1))
             if value is not None:

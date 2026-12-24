@@ -68,7 +68,7 @@ SourceKey = tuple[str, str]
 READING_KEY = "reading"
 # À augmenter à chaque changement de la forme d'une lecture ou d'une règle de lecture (``normalize_sale`` et ce qu'elle
 # appelle, ``_published_by_page``) : les lectures enregistrées sont alors refaites avec la nouvelle règle.
-READING_VERSION = 2
+READING_VERSION = 3
 # Ce que la chaîne ajoute à la vente brute après la lecture de la page : jamais un fait de la source.
 _ENRICHMENT_PREFIXES = ("llm_", "pdf_", "document_", "superseded_", "investment_", "qualification_")
 _ENRICHMENT_KEYS = frozenset({

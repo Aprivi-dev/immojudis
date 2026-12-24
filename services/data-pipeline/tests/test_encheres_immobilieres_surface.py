@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from decimal import Decimal
 
 import pytest
@@ -9,6 +10,7 @@ import pytest
 from src.normalize import normalize_sale, parse_surface
 from src.sale_finalization import finalize_sale_for_app
 from src.sources import encheres_immobilieres as source
+from src.sources.encheres_immobilieres_surface import extract_property_surface
 
 
 def _read(title: str, description: str = "Vente sur saisie."):
@@ -176,3 +178,11 @@ def test_a_surface_already_right_keeps_its_exact_writing(title, description, wri
     # Cette chaîne entre dans ``fingerprint`` et ``evidence_fingerprint`` (src.freshness) : l'écrire autrement (« 70 »
     # pour « 7E+1 ») relancerait l'extraction payante des faits de chaque vente concernée, sans corriger une valeur.
     assert _read(title, description)[0] == written
+
+
+def test_a_repetitive_title_is_read_in_linear_time() -> None:
+    """« de 3 p » répété se lisait de 2ⁿ façons : 24 fois prenaient 22 s."""
+    started = time.process_time()
+    assert extract_property_surface("Maison" + " de 3 p" * 2000 + " à vendre") is None
+    assert time.process_time() - started < 5
+    assert extract_property_surface("Maison de type 3 de 4 pièces 95 m²") == "95"

@@ -57,23 +57,51 @@ _EXCLUDED_SPACE_RE = re.compile(
 # Terrain ou annexe nommé entre le bien et sa valeur : « une maison … construite sur un terrain de forme
 # rectangulaire de 207 m² », « une maison avec un jardin de 500 m² » (audit du 03/11/2026, e34acc33, db4a22d3).
 _LAND_OBJECT_RE = re.compile(r"\b(?:terrains?|parcelles?|jardins?|contenance|cadastr\w*)\b", re.I)
-# Une annexe ne reçoit la valeur que si elle est ajoutée au bien (« avec un garage de 25 m² ») : « une maison sur
-# cave partielle de 152,64 m² » (89179e7a) mesure la maison.
-# « cour » suit la même règle : « un appartement sur cour de 40 m² » mesure l'appartement.
-_ANNEX_ARTICLE = r"(?:(?:un|une|le|la|les|l['’]|des|son|sa|ses|deux|trois)\s+)?"
-_ANNEX_NOUN = (
-    r"(?:garages?|caves?|parkings?|box|terrasses?|balcons?|piscines?|greniers?|combles?|d[ée]pendances?|annexes?"
-    r"|granges?|remises?|hangars?|abris?|celliers?|cour|loggias?|v[ée]randas?)\b"
+# Annexes : la seule liste. Les premières reçoivent aussi une mesure indirecte dans le tri de la surface finale
+# (« avec un garage d'une superficie de 25 m² ») ; les suivantes, seulement une mesure directe (« cour de 40 m² »).
+# Une annexe ne reçoit la valeur que si elle est ajoutée au bien : « une maison sur cave partielle de 152,64 m² »
+# (89179e7a) et « un appartement sur cour de 40 m² » mesurent le bien.
+_INDIRECT_ANNEXES = (
+    r"garages?|caves?|parkings?|box|terrasses?|balcons?|piscines?|greniers?|combles?|d[ée]pendances?|annexes?"
+    r"|granges?|remises?|hangars?|abris?|celliers?"
 )
+ANNEX_NOUN = (
+    rf"(?:{_INDIRECT_ANNEXES}|cour|courettes?|loggias?|v[ée]randas?|parc|stationnements?|appentis|d[ée]barras"
+    r"|ateliers?|sous-sols?)\b"
+)
+_ANNEX_NOUN_RE = re.compile(rf"\b{ANNEX_NOUN}", re.I)
+_BUILT_ANNEX_RE = re.compile(rf"\b(?!cour\b|courettes?\b|parc\b){ANNEX_NOUN}", re.I)
+_ANNEX_ARTICLE = r"(?:(?:une?|le|la|les|l['’]|des|son|sa|ses|deux|trois)\s+)?"
 _ANNEX_OBJECT_RE = re.compile(
-    rf"\b(?:avec|et|plus|outre|ainsi\s+que|dont)\s+{_ANNEX_ARTICLE}{_ANNEX_NOUN}"
-    # Après une simple virgule, seulement si la valeur suit aussitôt : « , terrasse de 20 m² » ; « T2, cave, parking
-    # d'une surface de 45 m² » peut mesurer l'appartement.
-    rf"|[,+]\s*{_ANNEX_ARTICLE}{_ANNEX_NOUN}(?=\s*(?:de|d['’]environ|:)?\s*$)",
+    rf"\b(?:avec|et|plus|outre|ainsi\s+que|dont)\s+{_ANNEX_ARTICLE}(?:{_INDIRECT_ANNEXES})\b", re.I
+)
+# La valeur suit aussitôt l'annexe : « avec une grande terrasse de 20 m² », « , cave 8 m² ».
+_MEASURED_ANNEX_RE = re.compile(
+    rf"(?:\b(?:avec|(?P<and>et)|plus|outre|ainsi\s+que|dont|comprenant)\s+|[,+/:–-]\s*)(?P<article>{_ANNEX_ARTICLE})"
+    r"(?:(?:grande?s?|petite?s?|belles?|beaux?|vastes?|larges?|jolie?s?)\s+)?(?:places?\s+de\s+)?"
+    rf"{ANNEX_NOUN}(?:\s+(?:privati(?:f|ve)s?|attenante?s?|int[ée]rieure?s?|ext[ée]rieure?s?|commune?s?|ferm[ée]e?s?"
+    r"|couverte?s?|double))?(?P<of>\s+(?:de|d['’]environ|d['’]env\.?))?\s*$",
     re.I,
 )
+# Sous 9 m² (surface minimale d'un logement décent), « cave 8 m² » ne peut mesurer que l'annexe ; au-dessus,
+# « avec garage 95 m² » ou « avec cave et parking 62 m² » peut mesurer le bien.
+_SMALLEST_DWELLING_M2 = Decimal("9")
 _DWELLING_NOUN_RE = re.compile(
     r"\b(?:appartement|maison|villa|immeuble|b[âa]timent|local|logement|pavillon|studio|habitation)s?\b", re.I
+)
+# Une surface dite habitable, Carrez ou privative, ou un champ « Surface … » collé au texte précédent, mesure le bien ;
+# « d'une surface de … » se rattache à ce qui précède, et la surface du terrain ou de la copropriété n'est pas la sienne.
+_OTHER_AREA = (
+    r"(?!\s*:?\s*(?:cadastr\w*|non\s+habitables?|au\s+sol|ext[ée]rieure|annexes?\b"
+    rf"|(?:d[eu]s?|de\s+la|de\s+l['’])\s*(?:terrains?|parcelles?|jardins?|copropri[ée]t[ée]|lot|{ANNEX_NOUN})))"
+)
+_AREA_WORD = r"(?:surface|superficie)\b"
+_PROPERTY_LABEL = (
+    r"(?:(?<!non\s)\bhabitables?\b|(?<!hors\s)(?<!hors\sloi\s)(?<!loi\s)\b(?:loi\s+)?carrez\b"
+    rf"|\b{_AREA_WORD}[^.;,\n]{{0,20}}\bprivative\b)"
+)
+_PROPERTY_FIELD_RE = re.compile(
+    rf"{_PROPERTY_LABEL}|(?<!une\s)(?<!la\s)(?<!sa\s)(?<!de\s)(?<!en\s)(?<!et\s)(?<!pour\s)\b{_AREA_WORD}{_OTHER_AREA}", re.I
 )
 
 
@@ -85,40 +113,92 @@ def value_belongs_to_other_object(gap: str, value: Decimal | None = None) -> boo
     Une contenance est un nombre entier de m² : « … et terrain attenant d'une superficie de 202,96 m2 » (afc981e0,
     terrain de 37 a 92 ca) est une surface mesurée du bâti.
     """
-    land_value = value is None or value == value.to_integral_value()
-    others = [*(_LAND_OBJECT_RE.finditer(gap) if land_value else ()), *_ANNEX_OBJECT_RE.finditer(gap)]
-    if not others:
+    others = [*_land_objects(gap, value), *_ANNEX_OBJECT_RE.finditer(gap)]
+    if others and _reaches_the_value(gap[max(item.end() for item in others) :]):
+        return True
+    return _annex_is_measured(gap, value)
+
+
+def value_clearly_measures_other_object(gap: str, value: Decimal | None) -> bool:
+    """Comme ``value_belongs_to_other_object``, sans les tournures ambiguës : de quoi retirer une valeur lue d'une page.
+
+    « avec balcon et cave d'une superficie de 78,42 m² », « avec cave et parking 62 m² » mesurent souvent l'appartement.
+    """
+    land = _land_objects(gap, value)
+    if land:
+        tail = gap[land[-1].end() :]
+        # « avec parking d'une contenance de 54 m² » : une mesure indirecte de l'annexe, comme « d'une superficie de ».
+        indirect = land[-1].group().lower() == "contenance" and _BUILT_ANNEX_RE.search(gap[: land[-1].start()])
+        if not indirect and _reaches_the_value(tail) and not _ANNEX_NOUN_RE.search(tail) and not re.search(r"[()\n]|\.\s", tail):
+            return True
+    return _annex_is_measured(gap, value)
+
+
+def _land_objects(gap: str, value: Decimal | None) -> list[re.Match[str]]:
+    whole = value is None or value == value.to_integral_value()
+    return list(_LAND_OBJECT_RE.finditer(gap)) if whole else []
+
+
+def _reaches_the_value(tail: str) -> bool:
+    return not ("," in tail or _DWELLING_NOUN_RE.search(tail) or _PROPERTY_FIELD_RE.search(tail))
+
+
+def _annex_is_measured(gap: str, value: Decimal | None) -> bool:
+    measured = _MEASURED_ANNEX_RE.search(gap)
+    if measured is None:
         return False
-    tail = gap[max(item.end() for item in others) :]
-    return not ("," in tail or _DWELLING_NOUN_RE.search(tail))
+    if value is not None and value < _SMALLEST_DWELLING_M2:
+        return True
+    areas = list(re.finditer(r"m\s?(?:2|²)", gap, re.I))
+    since_last_area = areas[-1].end() if areas else 0
+    if measured["of"] is None or len(_ANNEX_NOUN_RE.findall(gap[since_last_area:])) != 1:
+        return False
+    # « avec réserve et cave de 85 m² », « maison et hangar de 300 m² » : la valeur peut couvrir les deux.
+    if measured["and"] and (gap[since_last_area : measured.start()].strip(" ),") or not (areas or measured["article"])):
+        return False
+    return True
 
 
-# Entre une annexe et la valeur qui la mesure : ni parenthèse fermée ni deux-points (« avec combles aménagés : 28 m² »).
-_ANNEX_TAIL_BREAK_RE = re.compile(r"[():]")
 SENTENCE_END_RE = re.compile(r"[;\n]|\.(?=\s)")
-_WHOLE_AREA_AFTER_RE = re.compile(r"^[^.;,\n]{0,20}\b(?:carrez|habitables?|au\s+total)\b", re.I)
+# Bien vendu, et non l'immeuble où il se trouve : « dans un immeuble, un garage de 15 m² » vend le garage.
+_SOLD_PROPERTY_RE = re.compile(
+    r"(?<!dans\sun\s)(?<!dans\sl['’])(?<!d['’]un\s)(?<!de\sl['’])"
+    r"\b(?:appartement|maison|villa|immeuble|b[âa]timent|local|logement|pavillon|studio|habitation|chalet|duplex|triplex"
+    r"|loft|propri[ée]t[ée]|ferme|long[èe]re)s?\b",
+    re.I,
+)
+_WHOLE_AREA_AFTER_RE = re.compile(
+    r"^(?!\s*\(?\s*(?:hors|non|surface\s+non)\b)[^.;,\n0-9]{0,20}\b(?:carrez|habitables?|au\s+total)\b", re.I
+)
 # Preuve qu'une valeur mesure le bien : seule sur sa ligne, ou annoncée par « surface » ou par le nom du bien.
+_ALONE_ON_ITS_LINE_RE = re.compile(r"(?:^|[\n;]|\.\s)[\s•–-]*(?:environ\s+)?$", re.I)
 _PROPERTY_AREA_LEAD_RE = re.compile(
-    r"^\s*$|\b(?:surface|superficie|appartement|maison|villa|immeuble|b[âa]timent|local|logement|pavillon|studio)\b"
-    r"[^,]{0,40}$",
+    rf"(?:{_PROPERTY_LABEL}|\b{_AREA_WORD}{_OTHER_AREA}|\b(?:appartement|maison|villa|immeuble|b[âa]timent|logement|pavillon"
+    r"|studio|local(?!\s+(?:technique|commun|poubelles?|v[ée]los?|[àa]\s)))\b)[^,]{0,40}$",
     re.I,
 )
 
 
-def value_measures_annex_of_property(text: str, start: int, end: int, value: Decimal | None) -> bool:
+def value_measures_annex_of_property(text: str, start: int, end: int, value: Decimal | None) -> bool | None:
     """« Appartement avec terrasse de 20 m² » : dans la phrase, un bien est nommé puis un terrain ou une annexe reçoit
-    la valeur. Sans bien nommé avant (« Garage de 15 m² », « Terrain de 500 m² »), la valeur est celle de l'objet vendu."""
+    clairement la valeur. ``None`` sans bien nommé avant (« Garage de 15 m² ») : la valeur est celle de l'objet vendu."""
     lead = SENTENCE_END_RE.split(text[max(0, start - 120) : start])[-1]
-    nouns = list(_DWELLING_NOUN_RE.finditer(lead))
-    if not nouns or _WHOLE_AREA_AFTER_RE.match(text[end : end + 40]):
-        return False
+    nouns = list(_SOLD_PROPERTY_RE.finditer(lead))
+    if not nouns:
+        return None
     gap = lead[nouns[-1].end() :]
-    return not _ANNEX_TAIL_BREAK_RE.search(gap) and value_belongs_to_other_object(gap, value)
+    if _WHOLE_AREA_AFTER_RE.match(text[end : end + 40]) or re.search(r"\blots?\b", gap, re.I):
+        return False
+    return value_clearly_measures_other_object(gap, value)
 
 
-def value_is_announced_as_property(text: str, start: int) -> bool:
+def value_is_announced_as_property(text: str, start: int, end: int) -> bool:
     """« surface habitable 60 m² », « 89 m² » seul sur sa ligne ; ni « cuisine de 10 m² », ni « Titre : 48 256 m² »."""
-    lead = re.split(r"[;\n]|\.(?=\s)|m\s?(?:2|²)", text[max(0, start - 120) : start], flags=re.I)[-1]
+    before = text[max(0, start - 120) : start]
+    after = _WHOLE_AREA_AFTER_RE.match(text[end : end + 40])
+    if _ALONE_ON_ITS_LINE_RE.search(before) or (after and "total" not in after.group().lower()):
+        return True
+    lead = re.split(r"[;\n]|\.(?=\s)|m\s?(?:2|²)", before, flags=re.I)[-1]
     return bool(_PROPERTY_AREA_LEAD_RE.search(lead)) and not room_measurement_before(lead, len(lead), "")
 
 
