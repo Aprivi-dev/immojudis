@@ -1,3 +1,4 @@
+import { ALERT_REQUEST_PARAM } from "@/lib/alert-request";
 import { maskAnalyticsTokenPath } from "@/lib/analytics-token-paths";
 import { isAudienceOptedOut } from "@/lib/audience-opt-out";
 import { isAnalyticsExcludedPath } from "@/lib/google-analytics-state";
@@ -19,7 +20,7 @@ const SALE_PATH_PLACEHOLDER = "/sales/[id]";
  * - Page vue et mesure de performance : aucune depuis une page de `ANALYTICS_EXCLUDED_PATHS` (la
  *   même liste que Google Analytics : espaces connectés, administration, dépôt privé, droits, et
  *   `/auth/confirmer` dont l'adresse porte un jeton à usage unique) ; ailleurs, l'adresse complète
- *   part, fiche de vente comprise.
+ *   part, fiche de vente comprise, sans la marque d'une alerte demandée (`ALERT_REQUEST_PARAM`).
  *
  * Chargé avec les scripts de Vercel (voir `AudienceMeasurement`), hors du JavaScript initial.
  */
@@ -39,7 +40,8 @@ export function audienceBeforeSend<T extends { type: string; url: string }>(even
     return { ...event, url: `${url.origin}${eventPath}` };
   }
   if (isAnalyticsExcludedPath(url.pathname)) return null;
-  if (path === url.pathname) return event;
+  if (path === url.pathname && !url.searchParams.has(ALERT_REQUEST_PARAM)) return event;
   url.pathname = path;
+  url.searchParams.delete(ALERT_REQUEST_PARAM);
   return { ...event, url: url.href };
 }

@@ -282,6 +282,22 @@ describe("AudienceMeasurement", () => {
     expect(analytics.beforeSend({ type: "event", url: "https://immojudis.test/login" })).toBeNull();
   });
 
+  it("retire la marque d'une alerte demandée des pages vues et des mesures de performance", async () => {
+    await renderMeasured();
+    await waitFor(() => expect(mocks.analytics).toHaveBeenCalled());
+    const url = "https://immojudis.test/sales?city=Pau&alerte=demandee";
+    for (const [mock, type] of [
+      [mocks.analytics, "pageview"],
+      [mocks.speedInsights, "vital"],
+    ] as const) {
+      const { beforeSend } = mock.mock.calls[0]![0] as { beforeSend: (event: unknown) => unknown };
+      expect(beforeSend({ type, url })).toEqual({
+        type,
+        url: "https://immojudis.test/sales?city=Pau",
+      });
+    }
+  });
+
   it("masque le jeton des rapports et des comparaisons partagés", async () => {
     await renderMeasured();
     await waitFor(() => expect(mocks.analytics).toHaveBeenCalled());

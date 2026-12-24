@@ -435,6 +435,27 @@ test.describe("compte gratuit connecté", () => {
       },
     ]);
   });
+
+  test("une alerte demandée dans un autre navigateur se crée en un clic, jamais toute seule", async ({
+    page,
+  }) => {
+    let created = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().includes("/rest/v1/user_alerts")) {
+        created += 1;
+      }
+    });
+    await page.goto("/sales?city=Lyon&alerte=demandee");
+
+    const invitation = page.getByRole("region", { name: "Votre alerte" });
+    await expect(invitation).toBeVisible();
+    expect(created).toBe(0);
+    await invitation.getByRole("button", { name: "Créer l’alerte" }).press("Enter");
+    await expect(toastMessage(page, "Alerte créée", { exact: true })).toBeVisible();
+    await expect(invitation).toHaveCount(0);
+    await expect(page).toHaveURL(/\/sales\?city=Lyon$/);
+    expect(created).toBe(1);
+  });
 });
 
 test.describe("session impossible à vérifier", () => {

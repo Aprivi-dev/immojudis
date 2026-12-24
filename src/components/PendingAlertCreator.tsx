@@ -8,7 +8,8 @@ import { takePendingAlert } from "@/lib/pending-alert";
 /**
  * Crée l'alerte en attente une fois les droits du compte lus (`ready`), puis ne fait plus rien.
  * Le résultat est annoncé par les notifications du crochet (« Recherche enregistrée »,
- * ou la raison du refus). La demande est effacée avant la création : elle ne se rejoue pas.
+ * ou la raison du refus). La demande est notée traitée avant la création : elle ne se
+ * rejoue pas.
  */
 export function PendingAlertCreator() {
   const { createAlertFromSearch, ready } = useCreateAlert({ returnTo: null });

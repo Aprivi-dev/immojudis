@@ -22,11 +22,13 @@ import {
   loginPathWithRedirect,
   pathWithSearch,
 } from "@/lib/navigation";
+import { withAlertRequest, withoutAlertRequest } from "@/lib/alert-request";
 import { geocodeAddress, type GeoPoint } from "@/lib/geo";
 import type { AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import {
   DEFAULT_SEARCH_LIMIT,
   applyClientSearchFilters,
+  countAlertableSearchFilters,
   countActiveSearchFilters,
   hasCoordinates,
   sortClientSearchResults,
@@ -86,6 +88,7 @@ import { useExcludedPointsSearch } from "./ExcludedPointsSearchLazy";
 import { LazyMapPanel } from "./LazyMapPanel";
 import { preloadMapModules } from "./preload-map";
 import { useRestoreSaleCard } from "./use-restore-sale-card";
+import { keepAlertRequest, useAlertRequest } from "./use-alert-request";
 import { useCompareFromAddress } from "./use-compare-from-address";
 import { useFirstGestureStart } from "./use-first-gesture-start";
 import { useLocationCenter } from "./use-location-center";
@@ -115,7 +118,11 @@ import {
 import { ResultsHelp } from "./ResultsHelp";
 import { SalesCatalogueHead } from "./SalesCatalogueHead";
 import { SearchResultsList } from "./SearchResultsList";
-import { FEW_RESULTS_ALERT_THRESHOLD, SectorAlertPrompt } from "./SectorAlertPrompt";
+import {
+  FEW_RESULTS_ALERT_THRESHOLD,
+  RequestedAlertPrompt,
+  SectorAlertPrompt,
+} from "./SectorAlertPrompt";
 import { useSearchAccountData, useSearchStatisticsData } from "./use-search-account-data";
 import { SaleComparisonBar } from "./SaleComparisonBar";
 import type { FollowedCardData } from "./FollowedSalesSummary";
@@ -221,7 +228,7 @@ export function SearchPage({
   const pathname = usePublicPathname();
   const searchParams = useSearchParams();
   const queryString = searchParams.toString();
-  const currentHref = queryString ? `${pathname}?${queryString}` : pathname;
+  const currentHref = withoutAlertRequest(queryString ? `${pathname}?${queryString}` : pathname);
   // Cartes, liste ou agenda : lu dans l'adresse (`?view=…`), hors des filtres de la recherche.
   const resultsView = useResultsView();
   const { schedule: scheduleViewportWrite, cancel: cancelViewportWrite } = useViewportWrite();
@@ -234,7 +241,7 @@ export function SearchPage({
   const replaceSearch = useCallback(
     (record: SalesSearchUrlRecord, mode: HistoryMode = "replace") => {
       if (!record.searchAsMove) cancelViewportWrite();
-      const url = pathWithSearch(pathname, keepCurrentResultsView(record));
+      const url = keepAlertRequest(pathWithSearch(pathname, keepCurrentResultsView(record)));
       if (mode === "push") window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
     },
@@ -937,7 +944,7 @@ export function SearchPage({
     (view: ResultsView) => {
       const { record, sorted } = resultsViewAddress(searchRef.current, view);
       if (sorted && (searchRef.current.page ?? 1) > 1) keepFocusOnPageRef.current = 1;
-      const url = pathWithSearch(pathname, record);
+      const url = keepAlertRequest(pathWithSearch(pathname, record));
       if (sorted) window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
     },
@@ -1027,21 +1034,26 @@ export function SearchPage({
     },
   };
 
+  const alertable = countAlertableSearchFilters(search) > 0;
   const {
     createAlertFromSearch,
     explainReservedFeature,
     saving: savingAlert,
+    ready: alertCreationReady,
   } = useCreateAlert({
-    returnTo: currentHref,
+    // Sans critère d'alerte, rien à retrouver : l'adresse nue mène un nouveau compte à `/bienvenue`.
+    returnTo: alertable ? withAlertRequest(currentHref) : currentHref,
     center,
   });
+  const alertRequest = useAlertRequest({ queryString, ready: alertCreationReady, alertable });
 
-  async function saveSearch(options?: SaveSearchOptions) {
+  async function saveSearch(options?: SaveSearchOptions): Promise<boolean> {
     const result = await createAlertFromSearch(search, options);
+    if (result.status !== "created") return false;
     // Le décompte de l'alerte gratuite (« 1/1 utilisée ») doit refléter celle qui vient d'être créée.
-    if (result.status === "created" && user) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.savedAlerts(user.id) });
-    }
+    if (user) void queryClient.invalidateQueries({ queryKey: queryKeys.savedAlerts(user.id) });
+    alertRequest.close();
+    return true;
   }
 
   // Bouton d'alerte de la recherche (en-tête du catalogue, état vide) : mêmes droits partout.
@@ -1188,6 +1200,13 @@ export function SearchPage({
         />
 
         <AuthConnectionBanner className="my-3" />
+        {alertRequest.open ? (
+          <RequestedAlertPrompt
+            saving={savingAlert}
+            onCreate={saveSearch}
+            onDismiss={alertRequest.close}
+          />
+        ) : null}
         {user ? <LazyMonDemarrage className="mx-auto my-3 max-w-[1260px]" /> : null}
 
         <div
@@ -1320,7 +1339,8 @@ export function SearchPage({
               }
             />
 
-            {!isInitialLoading &&
+            {!alertRequest.open &&
+            !isInitialLoading &&
             !error &&
             page === 1 &&
             activeFiltersCount > 0 &&
