@@ -1,0 +1,588 @@
+"""Remet en service les textes de pièces déjà lus que la base garde, quand robots.txt interdit de redemander la pièce.
+
+    python -m src.restore_refused_texts            # compte seulement : rien n'est écrit en base
+    python -m src.restore_refused_texts --apply    # écrit (prend le verrou d'écriture du catalogue)
+
+Concerne les ventes à venir de ``SOURCE_NAME`` dont le manifeste porte une pièce refusée par robots.txt sans son texte,
+alors qu'une ligne d'extraction plus ancienne le contient encore. L'état écrit est celui de la règle ordinaire
+(``src.robots_refusals``) : ``text_kept`` vrai, preuve au manifeste, texte joint, faits. Aucune pièce n'est demandée :
+la passe ordinaire (``enrich_sale_from_pdfs``) est rejouée sans son téléchargement.
+
+Une pièce ne revient que si la dernière lecture non vide de la vente la contient, à la même adresse, avec des
+empreintes et des longueurs cohérentes, et si rien n'indique qu'elle a été remplacée, retirée ou supprimée.
+
+Une ligne vide plus récente que cette lecture vient du refus lui-même ou d'une pièce supprimée avant lui (404) ; la base
+ne garde pas la cause. Le premier refus observé sur le même site tranche (:func:`site_refusals`) : robots.txt est lu
+avant toute requête, donc un texte perdu depuis vient du refus, si l'interdiction vise tout le site. Perdu avant : doute,
+la pièce est exclue (``emptied_before_refusal``). Une pièce du site contrôlée depuis sans être refusée montre une
+interdiction partielle : toutes celles du site sont exclues (``site_partly_open``). Le manifeste ne garde que le dernier
+contrôle de chaque pièce : si toutes ont fini par être refusées, une interdiction d'abord partielle ne s'y voit pas.
+
+Aucun modèle n'est appelé. Les faits des pièces sont relus dans le texte ; ceux du modèle sont repris du cache durable
+des extractions (``src.llm_cache``). Les appels que l'écriture ferait faire ensuite à la collecte (faits absents du
+cache, synthèse des pièces à refaire) sont comptés, et l'écriture est refusée au-delà de ``--accept-paid-calls``.
+
+Le compte ne porte que des nombres, des motifs et des dates au jour près : ni adresse, ni commune, ni texte, ni longueur
+(journaux publics). Outil à usage unique : la liste de ce qu'il faut retirer après usage est dans le runbook.
+Marche à suivre et retour arrière : ``docs/runbooks/vidage-des-pieces.md``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import shutil
+import sys
+import tempfile
+from collections import Counter
+from collections.abc import Callable, Iterable, Sequence
+from copy import deepcopy
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from src.admission import catalogue_write_rejection, is_catalogue_expired, quarantine_reason
+from src.catalogue_lock import catalogue_writer_lock
+from src.config import LLM_EXTRACTIONS_DIR, direct_database_url, load_settings
+from src.document_reading import DOCUMENT_READING_VERSION, documents_from_manifest, input_fingerprint
+from src.document_reading_exclusions import is_sale_excluded_from_document_reading
+from src.enrichment.extract_structured import enrich_sale_with_llm, needs_fact_extraction
+from src.freshness import document_fingerprint
+from src.models import AuctionSale
+from src.normalize import clean_text
+from src.pdf_enrichment import PdfEnrichmentStats, enrich_sale_from_pdfs
+from src.pdf_progress import document_url, is_modern_payload, payload_text_sha256
+from src.robots_refusals import ROBOTS_DISALLOWED, proven_text_urls, refused_documents_by_url
+from src.sale_finalization import derive_sale_facts
+from src.sale_local_files import sale_storage_id
+from src.sold_lot import sold_lot_from_sale
+from src.source_withdrawal import known_withdrawn_sources, sale_is_fully_withdrawn
+from src.storage.pdf_persistence_rows import PDF_EXTRACTION_PROVIDER, without_removed_nul
+from src.storage.supabase_client import (
+    _load_pdf_texts,
+    connect,
+    fetch_sale_for_data_refresh,
+    upsert_sales_to_supabase,
+)
+from src.timestamps import assumed_utc_timestamp
+
+SOURCE_NAME = "cessions_etat"
+#: Au-delà, le compte ne correspond plus à la réparation prévue : rien n'est écrit.
+MAX_SALES = 15
+
+CANDIDATES_SQL = """
+select sale.source_url
+  from public.auction_sales sale
+ where sale.source_name = %s
+   and sale.status in ('active', 'unknown', 'upcoming', 'postponed')
+   and jsonb_path_exists(
+     sale.raw_payload, '$.document_analysis.permanent_document_failures[*] ? (@.reason == "robots_disallowed")'
+   )
+ order by sale.id
+"""
+READINGS_SQL = """
+select extraction.result, extraction.updated_at, extraction.created_at
+  from public.auction_extractions extraction
+ where extraction.source_url = %s and extraction.provider = %s and jsonb_typeof(extraction.result) = 'array'
+ order by extraction.updated_at desc
+"""
+#: Contrôles de toutes les ventes de la source, même passées ou sans refus.
+MANIFESTS_SQL = """
+select jsonb_build_object(
+         'permanent_document_failures', analysis -> 'permanent_document_failures',
+         'robots_refused_documents', analysis -> 'robots_refused_documents',
+         'blocked_document_urls', analysis -> 'blocked_document_urls',
+         'http_checked_at_by_url', analysis -> 'http_checked_at_by_url',
+         'checked_at', analysis -> 'checked_at'
+       )
+  from public.auction_sales sale, lateral (select sale.raw_payload -> 'document_analysis' as analysis) manifest
+ where sale.source_name = %s
+   and jsonb_typeof(analysis) = 'object'
+"""
+DOCUMENT_READING_SQL = """
+select reading.input_fingerprint, reading.prompt_version, reading.status
+  from public.auction_document_readings reading
+  join public.auction_sales sale on sale.id = reading.sale_id
+ where sale.source_url = %s
+"""
+BACKUP_TABLE = "app_private.restored_document_texts_backup"
+#: La copie porte des données personnelles que la purge des ventes n'efface pas.
+BACKUP_RETENTION = timedelta(days=7)
+#: État d'avant l'écriture, puis ce que la reprise a écrit : le retour arrière du runbook ne touche qu'une vente
+#: restée telle quelle. ``to_jsonb`` rend les dates dans le fuseau de la session, le même à l'écriture et au retour.
+BACKUP_SQL = f"""
+set time zone 'UTC';
+create table if not exists {BACKUP_TABLE} (
+  source_url text primary key,
+  sale_row jsonb not null,
+  extraction_rows jsonb not null,
+  backed_up_at timestamptz not null default now(),
+  restored_sale_digest text,
+  restored_extraction_ids uuid[]
+);
+alter table {BACKUP_TABLE} enable row level security;
+revoke all on {BACKUP_TABLE} from public, anon, authenticated;
+"""
+#: Une vente déjà copiée mais non écrite est recopiée.
+BACKUP_ROW_SQL = f"""
+insert into {BACKUP_TABLE} (source_url, sale_row, extraction_rows)
+select sale.source_url, to_jsonb(sale), coalesce((
+         select jsonb_agg(to_jsonb(extraction)) from public.auction_extractions extraction
+          where extraction.source_url = sale.source_url and extraction.provider = '{PDF_EXTRACTION_PROVIDER}'
+       ), '[]'::jsonb)
+  from public.auction_sales sale
+ where sale.source_url = %s
+on conflict (source_url) do update set
+  sale_row = excluded.sale_row, extraction_rows = excluded.extraction_rows, backed_up_at = now(),
+  restored_sale_digest = null, restored_extraction_ids = null
+"""
+MARK_RESTORED_SQL = f"""
+update {BACKUP_TABLE} backup
+   set restored_sale_digest = md5(to_jsonb(sale)::text),
+       restored_extraction_ids = array(
+         select extraction.id from public.auction_extractions extraction
+          where extraction.source_url = sale.source_url and extraction.provider = '{PDF_EXTRACTION_PROVIDER}'
+            and not backup.extraction_rows @> jsonb_build_array(to_jsonb(extraction))
+       )
+  from public.auction_sales sale
+ where sale.source_url = backup.source_url and backup.source_url = %s
+"""
+
+
+class PaidCallRefused(RuntimeError):
+    """Un fait manque au cache durable : il faudrait appeler le modèle, ce que cette commande ne fait jamais."""
+
+
+class _CacheOnlyClient:
+    """Client de modèle qui n'appelle rien : ``enrich_sale_with_llm`` ne rend que les extractions déjà en cache."""
+
+    def is_available(self) -> bool:
+        return True
+
+    def generate_json(self, _system_prompt: str, _user_prompt: str) -> dict[str, Any]:
+        raise PaidCallRefused("no model call in this command")
+
+
+@dataclass(frozen=True)
+class Reading:
+    """Dernière lecture non vide d'une vente, par adresse, et les lignes sans texte écrites depuis, avec leurs dates de
+    création et de dernière écriture : le texte d'une ligne vidée sur place a disparu entre les deux."""
+
+    payloads: dict[str, dict[str, Any]]
+    read_at: datetime
+    later: list[tuple[dict[str, dict[str, Any]], datetime, datetime]]
+
+
+@dataclass(frozen=True)
+class SiteRefusals:
+    first_at: datetime
+    #: Une pièce du site a été contrôlée depuis sans être refusée.
+    partly_open: bool
+
+
+@dataclass
+class SalePlan:
+    """Une vente prête à écrire, et les appels payants qui suivraient."""
+
+    sale: AuctionSale
+    texts: int
+    read_at: datetime
+    first_refused_at: datetime
+    fact_calls: int
+    reading_calls: int
+
+
+def _days(dates: Iterable[datetime]) -> dict[str, str] | None:
+    """Premier et dernier jour de ``dates`` : jamais l'heure, le journal est public."""
+    days = sorted(date.astimezone(UTC).date().isoformat() for date in dates)
+    return {"oldest": days[0], "newest": days[-1]} if days else None
+
+
+@dataclass
+class Report:
+    examined: int = 0
+    plans: list[SalePlan] = field(default_factory=list)
+    excluded_sales: Counter[str] = field(default_factory=Counter)
+    excluded_documents: Counter[str] = field(default_factory=Counter)
+    #: Jours entre lesquels le texte des pièces exclues dans le doute (``emptied_before_refusal``) a disparu.
+    emptied_in_doubt: Counter[str] = field(default_factory=Counter)
+    errors: Counter[str] = field(default_factory=Counter)
+
+    @property
+    def paid_calls(self) -> int:
+        return sum(plan.fact_calls + plan.reading_calls for plan in self.plans)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "sales_examined": self.examined,
+            "sales_to_restore": len(self.plans),
+            "sales_to_quarantine": sum(quarantine_reason(plan.sale) is not None for plan in self.plans),
+            "texts_to_restore": sum(plan.texts for plan in self.plans),
+            "excluded_sales": dict(sorted(self.excluded_sales.items())),
+            "excluded_documents": dict(sorted(self.excluded_documents.items())),
+            "errors": dict(sorted(self.errors.items())),
+            "later_paid_calls": {
+                "facts": sum(plan.fact_calls for plan in self.plans),
+                "document_readings": sum(plan.reading_calls for plan in self.plans),
+            },
+            "last_readings": _days(plan.read_at for plan in self.plans),
+            "first_refusals": _days(plan.first_refused_at for plan in self.plans),
+            "emptied_in_doubt": dict(sorted(self.emptied_in_doubt.items())),
+        }
+
+
+class SaleExcluded(Exception):
+    """La vente n'est pas reprise ; le message est le motif compté."""
+
+
+# --- Choix des textes -----------------------------------------------------------------------------------------------
+
+
+def _dict_items(value: object) -> list[dict[str, Any]]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _failure_reasons(analysis: object) -> dict[str, str]:
+    items = analysis.get("permanent_document_failures") if isinstance(analysis, dict) else None
+    return {document_url(item): str(item.get("reason") or "") for item in _dict_items(items)}
+
+
+def site_refusals(analyses: Iterable[dict[str, Any]]) -> dict[str, SiteRefusals]:
+    """Refus de chaque site, d'après les manifestes de toutes les ventes de la source.
+
+    Le manifeste d'une pièce revérifiée chaque jour ne garde que son dernier contrôle ; celui d'une vente qu'on ne relit
+    plus garde le premier. Un contrôle sans date, ou antérieur au premier refus, ne dit rien de l'interdiction."""
+    first: dict[str, datetime] = {}
+    last_allowed: dict[str, datetime] = {}
+    for analysis in analyses:
+        checked = {document_url(url): date for url, date in (analysis.get("http_checked_at_by_url") or {}).items()}
+        since = {url: item.get("refused_since") for url, item in refused_documents_by_url(analysis).items()}
+        for url, reason in _failure_reasons(analysis).items():
+            if reason == ROBOTS_DISALLOWED and not since.get(url):
+                since[url] = checked.get(url) or analysis.get("checked_at")
+        blocked = {document_url(url) for url in analysis.get("blocked_document_urls") or []}
+        allowed = {url: date for url, date in checked.items() if url not in since and url not in blocked}
+        for dates, by_site, keep in ((since, first, min), (allowed, last_allowed, max)):
+            for url, value in dates.items():
+                if (date := assumed_utc_timestamp(value)) is not None:
+                    by_site[_host(url)] = keep(by_site.get(_host(url), date), date)
+    # Même date : même passe, qui a donc refusé une pièce du site et pu en demander une autre.
+    return {
+        site: SiteRefusals(first_at, partly_open=site in last_allowed and last_allowed[site] >= first_at)
+        for site, first_at in first.items()
+    }
+
+
+def _host(url: str) -> str:
+    return (urlsplit(url).hostname or "").removeprefix("www.")
+
+
+def last_reading(rows: Sequence[tuple[Any, datetime, datetime]]) -> Reading | None:
+    """``rows`` : lignes d'extraction (contenu, dernière écriture, création), de la plus récente à la plus ancienne."""
+    later = []
+    for result, updated_at, created_at in rows:
+        payloads = {document_url(payload): payload for payload in _dict_items(result)}
+        if any(_has_text(payload) for payload in payloads.values()):
+            return Reading(payloads, updated_at, later)
+        later.append((payloads, created_at, updated_at))
+    return None
+
+
+def _has_text(payload: dict[str, Any]) -> bool:
+    return bool(clean_text(payload.get("text")))
+
+
+def restorable_texts(
+    sale: AuctionSale, reading: Reading, refusals: dict[str, SiteRefusals], report: Report
+) -> dict[str, dict[str, Any]]:
+    """Textes à reprendre parmi les pièces que robots.txt refuse ; les autres sont comptées par motif."""
+    analysis = sale.raw_payload["document_analysis"]
+    listed = {document_url(document): clean_text(document.get("sha256")) for document in sale.documents}
+    skipped = {document_url(url) for url in analysis.get("skipped_document_urls") or []}
+    failed_before = _failure_reasons(sale.raw_payload.get("superseded_document_analysis"))
+    excluded = report.excluded_documents
+    emptied_after = min((created_at for _payloads, created_at, _updated_at in reading.later), default=None)
+    texts: dict[str, dict[str, Any]] = {}
+    for url, reason in _failure_reasons(analysis).items():
+        if reason != ROBOTS_DISALLOWED:
+            continue
+        payload = without_removed_nul(reading.payloads.get(url) or {})
+        sha256 = clean_text(payload.get("sha256"))
+        seen_since = {clean_text(payloads[url].get("sha256")) for payloads, *_dates in reading.later if url in payloads}
+        site = refusals.get(_host(url))
+        if url not in listed:
+            excluded["no_longer_listed"] += 1
+        elif url in skipped:
+            excluded["set_aside"] += 1
+        elif failed_before.get(url, ROBOTS_DISALLOWED) != ROBOTS_DISALLOWED:
+            excluded["removed_before"] += 1
+        elif not payload:
+            excluded["absent_from_last_reading"] += 1
+        elif not _is_coherent(payload, url):
+            excluded["incoherent_reading"] += 1
+        elif {listed[url], *seen_since} - {sha256, "", None}:
+            excluded["file_replaced"] += 1
+        elif site is None:
+            excluded["undated_refusal"] += 1
+        elif site.partly_open:
+            excluded["site_partly_open"] += 1
+        elif reading.read_at > site.first_at:
+            excluded["read_after_first_refusal"] += 1
+        elif emptied_after is not None and emptied_after < site.first_at:
+            excluded["emptied_before_refusal"] += 1
+            emptied_by = min(updated_at for _payloads, _created_at, updated_at in reading.later)
+            days = _days((emptied_after, emptied_by))
+            report.emptied_in_doubt[f"vidée entre {days['oldest']} et {days['newest']}"] += 1
+        else:
+            texts[url] = payload
+    return texts
+
+
+def _is_coherent(payload: dict[str, Any], url: str) -> bool:
+    text_sha256 = payload_text_sha256(payload)
+    return (
+        is_modern_payload(payload, expected_url=url)
+        and bool(text_sha256)
+        and clean_text(payload.get("text_sha256")) == text_sha256
+    )
+
+
+# --- Reprise d'une vente --------------------------------------------------------------------------------------------
+
+
+def _reinstate_readings(sale: AuctionSale, texts: dict[str, dict[str, Any]]) -> list[dict[str, str]]:
+    """Remet au manifeste la preuve de lecture des pièces de ``texts``, comme avant leur refus. Rend les échecs que le
+    manifeste portait, refus compris, avec la date de leur contrôle."""
+    analysis = deepcopy(sale.raw_payload["document_analysis"])
+    recorded_dates = analysis.get("http_checked_at_by_url") or {}
+    failures = [
+        {**item, "http_checked_at": str(recorded_dates.get(document_url(item)) or analysis["checked_at"])}
+        for item in _dict_items(analysis.get("permanent_document_failures"))
+    ]
+    checked_at = {document_url(item): item["http_checked_at"] for item in failures}
+    refused = refused_documents_by_url(analysis)
+    for url in texts:
+        since = (refused.get(url) or {}).get("refused_since") or checked_at[url]
+        refused[url] = {"url": url, "refused_since": since, "text_kept": True}
+    analysis["robots_refused_documents"] = list(refused.values())
+    analysis["terminal_document_urls"] = [
+        url for url in analysis.get("terminal_document_urls") or [] if document_url(url) not in texts
+    ]
+    analysis["unrestored_readings"] = [
+        *_dict_items(analysis.get("unrestored_readings")),
+        *(_proof(url, payload) for url, payload in texts.items()),
+    ]
+    sale.raw_payload["document_analysis"] = analysis
+    return failures
+
+
+def _proof(url: str, payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "url": url,
+        "sha256": payload["sha256"],
+        "text_sha256": payload_text_sha256(payload),
+        "text_present": True,
+        "extraction_status": payload["extraction_status"],
+        "complete": payload["complete"],
+        "failed_pages": payload.get("failed_pages") or [],
+    }
+
+
+def _attach_texts(sale: AuctionSale, texts: dict[str, dict[str, Any]]) -> None:
+    """Rejoue la passe qui a rencontré les refus, preuves en main : aucune requête, seuls des textes déjà lus y entrent.
+
+    Les échecs enregistrés tiennent lieu de téléchargement, à la date de leur contrôle."""
+    already_read = proven_text_urls(sale.raw_payload["document_analysis"])
+    failures = _reinstate_readings(sale, texts)
+
+    def recorded_failures(_sale: AuctionSale, *, stats: PdfEnrichmentStats) -> list[dict[str, object]]:
+        stats.attempted_document_urls = already_read | set(texts)  # les textes des autres pièces se gardent aussi
+        stats.permanent_document_failures = failures
+        return []
+
+    enrich_sale_from_pdfs(sale, download=recorded_failures)
+    analysis = sale.raw_payload["document_analysis"]
+    kept = {url for url, item in refused_documents_by_url(analysis).items() if item.get("text_kept") is True}
+    if not set(texts) <= kept or not (already_read | set(texts)) <= proven_text_urls(analysis):
+        raise SaleExcluded("text_not_kept_by_the_pass")
+
+
+def _restore_facts(sale: AuctionSale) -> int:
+    """Faits du modèle repris du cache durable et faits dérivés, dans l'ordre de la file (pièces, puis faits du modèle).
+    Rend le nombre d'appels payants qui manquent."""
+    derive_sale_facts(sale)
+    # Dossier neuf : un morceau déjà présent sur le disque serait renvoyé au cache durable, une écriture en base.
+    with tempfile.TemporaryDirectory() as directory:
+        enrich_sale_with_llm(sale, client=_CacheOnlyClient(), output_dir=Path(directory))
+        extraction = Path(directory) / f"{sale_storage_id(sale)}.json"
+        if extraction.exists():  # l'écriture de la vente y lit la clé et le modèle de sa ligne de faits
+            LLM_EXTRACTIONS_DIR.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(extraction, LLM_EXTRACTIONS_DIR / extraction.name)
+    coverage = sale.raw_payload.get("llm_fact_coverage") or {}
+    if coverage.get("complete"):  # la vente n'attend plus d'analyse
+        for key in ("source_content_changed", "source_content_change_reason", "source_operational_changed"):
+            sale.raw_payload.pop(key, None)
+    derive_sale_facts(sale)
+    missing = int(coverage.get("failed_chunks") or 0) + int(coverage.get("remaining_chunks") or 0)
+    # Même critère que l'écriture, qui met en file une lecture des faits quand il est vrai.
+    return max(1, missing) if needs_fact_extraction(sale) else missing
+
+
+def _document_reading_is_due(connection: Any, sale: AuctionSale, payloads: list[dict[str, Any]]) -> bool:
+    """La synthèse des pièces (``src.document_reading``, un appel par vente) sera refaite sur le texte repris."""
+    if not documents_from_manifest(payloads):
+        return False
+    row = connection.execute(DOCUMENT_READING_SQL, (sale.source_url,)).fetchone()
+    lot = sold_lot_from_sale(sale.property_type, sale.city, sale.raw_payload.get("source_lot_selection"))
+    return row is None or tuple(row) != (input_fingerprint(payloads, sold_lot=lot), DOCUMENT_READING_VERSION, "completed")
+
+
+def _require_restorable_sale(connection: Any, sale: AuctionSale) -> None:
+    if sale.sale_date is None or is_catalogue_expired(sale):
+        raise SaleExcluded("not_upcoming")
+    if known_withdrawn_sources() is None:
+        raise SaleExcluded("withdrawal_state_unknown")
+    if sale_is_fully_withdrawn(sale):
+        raise SaleExcluded("source_withdrawn")
+    if is_sale_excluded_from_document_reading(connection, sale.source_url):
+        raise SaleExcluded("document_reading_excluded")
+    analysis = sale.raw_payload["document_analysis"]
+    if analysis.get("input_fingerprint") != document_fingerprint(sale.documents):
+        raise SaleExcluded("documents_changed")
+
+
+def plan_sale(connection: Any, source_url: str, refusals: dict[str, SiteRefusals], report: Report) -> SalePlan:
+    """La vente telle qu'elle serait écrite. Lève :class:`SaleExcluded` si rien ne doit l'être."""
+    sale = fetch_sale_for_data_refresh(source_url)
+    if sale is None:
+        raise SaleExcluded("not_found")
+    _require_restorable_sale(connection, sale)
+    reading = last_reading(connection.execute(READINGS_SQL, (source_url, PDF_EXTRACTION_PROVIDER)).fetchall())
+    if reading is None:
+        raise SaleExcluded("no_recorded_text")
+    texts = restorable_texts(sale, reading, refusals, report)
+    if not texts:
+        raise SaleExcluded("no_restorable_text")
+    _attach_texts(sale, texts)
+    fact_calls = _restore_facts(sale)
+    if (rejection := catalogue_write_rejection(sale)) is not None:
+        raise SaleExcluded(f"refused_by_the_catalogue: {rejection}")
+    return SalePlan(
+        sale=sale,
+        texts=len(texts),
+        read_at=reading.read_at,
+        first_refused_at=min(refusals[_host(url)].first_at for url in texts),
+        fact_calls=fact_calls,
+        reading_calls=int(_document_reading_is_due(connection, sale, _load_pdf_texts(sale))),
+    )
+
+
+def plan_restoration(connection: Any) -> Report:
+    report = Report()
+    refusals = site_refusals(row[0] for row in connection.execute(MANIFESTS_SQL, (SOURCE_NAME,)).fetchall())
+    for (source_url,) in connection.execute(CANDIDATES_SQL, (SOURCE_NAME,)).fetchall():
+        report.examined += 1
+        try:
+            report.plans.append(plan_sale(connection, source_url, refusals, report))
+        except SaleExcluded as exc:
+            report.excluded_sales[str(exc)] += 1
+        except Exception as exc:  # une vente illisible n'empêche pas de compter les autres ; son type suffit
+            report.errors[type(exc).__name__] += 1
+    return report
+
+
+# --- Écriture -------------------------------------------------------------------------------------------------------
+
+
+def refusal_to_write(report: Report, *, accepted_paid_calls: int) -> str | None:
+    if len(report.plans) > MAX_SALES:
+        return f"more than {MAX_SALES} sales to restore"
+    if report.errors:
+        return "some sales could not be read"
+    if report.paid_calls > accepted_paid_calls:
+        return f"{report.paid_calls} paid model calls would follow, {accepted_paid_calls} accepted"
+    return None
+
+
+def write_plans(connection: Any, plans: Sequence[SalePlan], ensure_lock_held: Callable[[], None]) -> Counter[str]:
+    """Une transaction par vente, après la copie de son état d'avant : un arrêt laisse les ventes suivantes intactes."""
+    outcomes: Counter[str] = Counter()
+    if plans:
+        connection.execute(BACKUP_SQL)
+    for plan in plans:
+        ensure_lock_held()
+        connection.execute(BACKUP_ROW_SQL, (plan.sale.source_url,))
+        connection.commit()
+        try:
+            written = upsert_sales_to_supabase([plan.sale], refresh_last_seen=False)
+        except Exception as exc:
+            outcomes[f"failed: {type(exc).__name__}"] += 1
+            continue
+        if written:
+            outcomes["written"] += 1
+        elif plan.sale.status == "quarantined":  # écrite, mais masquée du catalogue
+            outcomes["quarantined"] += 1
+        else:
+            outcomes["discarded"] += 1
+            continue
+        connection.execute(MARK_RESTORED_SQL, (plan.sale.source_url,))
+        connection.commit()
+    return outcomes
+
+
+def run(db_url: str, *, apply: bool, accepted_paid_calls: int = 0) -> tuple[dict[str, Any], int]:
+    """Rend le compte et le code de sortie."""
+    if not apply:
+        with connect(db_url) as connection:
+            connection.execute("set transaction read only")
+            report = plan_restoration(connection)
+        return {"mode": "count-only", **report.as_dict()}, int(bool(report.errors))
+    with catalogue_writer_lock(db_url, label="restore-refused-texts") as lock, connect(db_url) as connection:
+        report = plan_restoration(connection)
+        refusal = refusal_to_write(report, accepted_paid_calls=accepted_paid_calls)
+        if refusal is not None:
+            return {"mode": "apply", **report.as_dict(), "refused": refusal, "outcomes": {}}, 1
+        connection.commit()
+        outcomes = write_plans(connection, report.plans, lock.ensure_held)
+    result = {"mode": "apply", **report.as_dict(), "refused": None, "outcomes": dict(outcomes)}
+    if report.plans:
+        delete_by = (datetime.now(UTC) + BACKUP_RETENTION).date().isoformat()
+        result["reminder"] = f"drop table {BACKUP_TABLE} by {delete_by}: it holds personal data the purge does not reach"
+    return result, int(set(outcomes) - {"written", "quarantined"} != set())
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Reprend les textes déjà lus de pièces que robots.txt refuse.")
+    parser.add_argument("--apply", action="store_true", help="Écrit. Sans cette option : compte seulement.")
+    parser.add_argument(
+        "--accept-paid-calls",
+        type=int,
+        default=0,
+        metavar="N",
+        help="Appels payants que la collecte ferait ensuite et qui sont acceptés (défaut 0 : écriture refusée).",
+    )
+    args = parser.parse_args(argv)
+    if args.accept_paid_calls < 0:
+        parser.error("--accept-paid-calls doit être positif ou nul")
+    return args
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    # Journaux publics : les modules appelés citent des adresses de ventes et de pièces.
+    logging.disable(logging.CRITICAL)
+    try:
+        db_url = direct_database_url(load_settings())
+        report, exit_code = run(db_url, apply=args.apply, accepted_paid_calls=args.accept_paid_calls)
+    except Exception as exc:
+        print(f"Stopped: {type(exc).__name__}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

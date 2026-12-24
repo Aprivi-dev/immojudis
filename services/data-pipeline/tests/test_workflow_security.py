@@ -809,6 +809,86 @@ def test_the_partial_rights_fill_fails_without_copying_the_error(tmp_path: Path,
         assert private not in log
 
 
+RESTORE_TEXTS_WORKFLOW = "restore-refused-document-texts.yml"
+
+
+def test_the_text_restoration_is_manual_main_only_and_gives_the_database_to_one_step() -> None:
+    text = (WORKFLOWS / RESTORE_TEXTS_WORKFLOW).read_text(encoding="utf-8")
+    jobs = parse_jobs(text)
+
+    assert [job.name for job in jobs] == ["restore"]
+    on_block = re.search(r"^on:\n((?:(?: .*)?\n)*)", text, re.M).group(1)
+    assert re.findall(r"^  ([a-z_]+):", on_block, re.M) == ["workflow_dispatch"]
+    assert re.findall(r"^      ([a-z_]+):$", on_block, re.M) == ["apply", "confirm_target", "accept_paid_calls"]
+    assert re.search(r"^      apply:\n.*\n        type: boolean\n        default: false$", on_block, re.M)
+    assert re.search(r'^      confirm_target:\n.*\n        type: string\n        default: ""$', on_block, re.M)
+    assert re.search(r'^      accept_paid_calls:\n.*\n        type: string\n        default: "0"$', on_block, re.M)
+    assert re.search(r"^    environment: Production$", text, re.M)
+    assert re.search(r"^  group: immojudis-restore-refused-document-texts$", text, re.M)
+    assert re.search(r"^  cancel-in-progress: false$", text, re.M)
+    _assert_main_only_without_persisted_credentials(text)
+    # La confirmation est contrôlée avant tout ; la base va à la dernière étape seule, et aucune clé de modèle.
+    assert jobs[0].steps[0].name == "Check the apply confirmation"
+    secrets = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_DB_URL"]
+    assert re.findall(r"secrets\.(\w+)", text) == secrets
+    assert all(f"secrets.{name}" in jobs[0].steps[-1].env for name in secrets)
+
+
+@pytest.mark.parametrize(
+    ("apply", "confirm_target", "calls", "accepted"),
+    [
+        ("false", "", "0", True),
+        ("true", "production", "12", True),
+        ("true", "", "0", False),
+        ("true", "Production", "0", False),
+        ("true", "production", "", False),
+        ("true", "production", "-1", False),
+        ("false", "", "1; id", False),
+    ],
+)
+def test_the_text_restoration_checks_its_inputs(apply: str, confirm_target: str, calls: str, accepted: bool) -> None:
+    result = subprocess.run(
+        ["bash", "-c", _step_script(RESTORE_TEXTS_WORKFLOW, "Check the apply confirmation")],
+        env={"PATH": "/usr/bin:/bin", "APPLY": apply, "CONFIRM_TARGET": confirm_target, "ACCEPT_PAID_CALLS": calls},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode == 0) is accepted, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("apply", "arguments"),
+    [("false", "--accept-paid-calls 3"), ("", "--accept-paid-calls 3"), ("true", "--accept-paid-calls 3 --apply")],
+)
+def test_the_text_restoration_counts_unless_apply_is_checked(tmp_path: Path, apply: str, arguments: str) -> None:
+    python = tmp_path / "python"
+    python.write_text('#!/bin/bash\necho "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    result = subprocess.run(
+        ["bash", "-c", _step_script(RESTORE_TEXTS_WORKFLOW, "Count or restore the texts")],
+        env={"PATH": f"{tmp_path}:/usr/bin:/bin", "APPLY": apply, "ACCEPT_PAID_CALLS": "3"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == f"-m src.restore_refused_texts {arguments}"
+
+
+def test_the_text_restoration_finds_the_facts_stored_by_the_pipeline() -> None:
+    """Ces réglages entrent dans les clés du cache des faits : une valeur différente ferait repayer les extractions."""
+    names = (
+        "REPLICATE_MODEL", "LLM_PROMPT_VERSION", "LLM_FACT_PROMPT_VERSION", "LLM_FACT_CHUNK_CHARS",
+        "LLM_FACT_MAX_CHUNKS", "LLM_ENABLED",
+    )  # fmt: skip
+
+    def values(workflow: str) -> dict[str, str]:
+        text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+        return {name: re.search(rf"^      {name}: (.+)$", text, re.M).group(1) for name in names}
+
+    assert values(RESTORE_TEXTS_WORKFLOW) == values("data-pipeline.yml")
+
+
 def test_dvf_and_training_secrets_reach_only_their_python_step() -> None:
     for name, step_name in (
         ("dvf-import.yml", "Download and import DVF resources"),
