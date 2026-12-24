@@ -801,6 +801,7 @@ def build_comparison_report(
         test_features,
         actual,
         history=history,
+        candidate_sales=len(train) + len(calibration) + len(test),
         test_start=test["sale_date"].min(),
         h3_module=h3_module,
     )
@@ -912,6 +913,7 @@ def active_model_local_features(
     features: pd.DataFrame,
     *,
     history: pd.DataFrame,
+    candidate_sales: int,
     test_start: pd.Timestamp,
     h3_module: Any = None,
 ) -> tuple[pd.DataFrame, dict[str, Any]] | None:
@@ -923,10 +925,11 @@ def active_model_local_features(
 
     When it reaches into it, or does not say where it stops, it holds the very prices to predict: the
     same statistics are computed again from ``history``, the candidate's sales before the test period
-    (``own_export_before_test``). But a ``history`` smaller than what the export covers (a reduced
-    ``--limit``), or an export of unknown size, would score the active model on emptier cells than the
-    ones it serves and let a worse candidate through. It then keeps its export, test prices included
-    (``own_export_including_test``): that favours the active model, never the candidate.
+    (``own_export_before_test``). But when the candidate read fewer sales in all (``candidate_sales``)
+    than the export covers (a reduced ``--limit``), or when the export's size is unknown, that would
+    score the active model on emptier cells than the ones it serves and let a worse candidate through.
+    It then keeps its export, test prices included (``own_export_including_test``): that favours the
+    active model, never the candidate.
 
     ``None`` when the artifact has no usable export (a model older than the export, whose production
     variables come from the engine's comparables and cannot be rebuilt here).
@@ -943,13 +946,13 @@ def active_model_local_features(
     source: dict[str, Any] = {"local_features_source": "own_export"}
     fitted_through = pd.to_datetime(str(local_market.get("fittedThrough")), errors="coerce", utc=True)
     if not fitted_through < test_start:  # also true for a missing date (NaT)
-        export_rows = active_model.training_rows
+        export_sales = active_model.training_rows
         source = {
             "local_features_source": "own_export_including_test",
-            "own_export_rows": export_rows,
-            "history_rows": len(history),
+            "sales_in_active_export": export_sales,
+            "sales_read_by_candidate": candidate_sales,
         }
-        if export_rows is not None and len(history) >= export_rows:
+        if export_sales is not None and candidate_sales >= export_sales:
             source["local_features_source"] = "own_export_before_test"
             local_market = export_local_market(
                 history, resolutions=local_market["resolutions"], h3_module=h3_module
@@ -963,6 +966,7 @@ def score_active_model(
     actual: np.ndarray,
     *,
     history: pd.DataFrame,
+    candidate_sales: int,
     test_start: pd.Timestamp,
     h3_module: Any = None,
 ) -> tuple[dict[str, Any], np.ndarray | None]:
@@ -985,7 +989,12 @@ def score_active_model(
     if artifact.get("format") != "lightgbm-json-v1" or not isinstance(names, list) or not isinstance(dump, dict):
         return {**base, "status": "unevaluable", "reason": "artifact is not a lightgbm-json-v1 quantile model"}, None
     own_local = active_model_local_features(
-        active_model, features, history=history, test_start=test_start, h3_module=h3_module
+        active_model,
+        features,
+        history=history,
+        candidate_sales=candidate_sales,
+        test_start=test_start,
+        h3_module=h3_module,
     )
     scored = features
     source: dict[str, Any] = {"local_features_source": "candidate_past_only_approximation"}

@@ -777,10 +777,10 @@ TEST_START = pd.Timestamp("2025-01-01", tz="UTC")
 
 
 def _score_active(active: ActiveModel | None, features: pd.DataFrame, actual: np.ndarray) -> dict:
-    """Score ``active`` with ten sales at 2 000 EUR/m2 (log 7.6) known before the test period."""
+    """Score ``active`` with ten sales at 2 000 EUR/m2 (log 7.6) known before the test period, of 12 read."""
     history = _sales([2000.0] * 10)
     return vt.score_active_model(
-        active, features, actual, history=history, test_start=TEST_START, h3_module=FakeH3
+        active, features, actual, history=history, candidate_sales=12, test_start=TEST_START, h3_module=FakeH3
     )[0]
 
 
@@ -846,24 +846,24 @@ def test_an_active_export_that_reaches_the_test_period_is_rebuilt_without_it(fit
     # The stored export says 9.0 (-> 5 000 EUR/m2) because it holds the test sales themselves. The sales
     # known before the test period are at 2 000: that is what the active model must be scored on.
     features = pd.DataFrame({"latitude": [44.84], "longitude": [-0.58], "local_median_log": [9.0]})
-    active = _active_with_export(9.0, fitted_through=fitted_through, training_rows=10)
+    active = _active_with_export(9.0, fitted_through=fitted_through, training_rows=12)
 
     result = _score_active(active, features, np.array([5000.0]))
 
     assert result["local_features_source"] == "own_export_before_test"
-    assert (result["own_export_rows"], result["history_rows"]) == (10, 10)
+    assert (result["sales_in_active_export"], result["sales_read_by_candidate"]) == (12, 12)
     assert result["median_ape_pct"] == 60.0  # 2 000 for 5 000, not the 0 % of the leaked export
 
 
-@pytest.mark.parametrize("training_rows", [11, None])
-def test_an_active_export_larger_than_the_history_or_of_unknown_size_is_kept(training_rows: int | None) -> None:
+@pytest.mark.parametrize("training_rows", [13, None])
+def test_an_active_export_of_one_more_sale_or_of_unknown_size_is_kept(training_rows: int | None) -> None:
     features = pd.DataFrame({"latitude": [44.84], "longitude": [-0.58], "local_median_log": [7.0]})
     active = _active_with_export(9.0, fitted_through="2025-06-30", training_rows=training_rows)
 
     result = _score_active(active, features, np.array([5000.0]))
 
     assert result["local_features_source"] == "own_export_including_test"
-    assert (result["own_export_rows"], result["history_rows"]) == (training_rows, 10)
+    assert (result["sales_in_active_export"], result["sales_read_by_candidate"]) == (training_rows, 12)
     assert result["median_ape_pct"] == 0.0  # read from its own export: the active model has the advantage
 
 
@@ -1099,14 +1099,15 @@ def test_end_to_end_gate_with_a_weak_and_an_identical_active_model(small_models,
     if not proven_vs_naive:
         assert "naive local reference" in " ".join(against_weak.report["promotion"]["reasons"])
 
-    identical = ActiveModel("same", first.artifact, first.metrics.__dict__)
+    identical = ActiveModel("same", first.artifact, first.metrics.__dict__, first.training_rows)
     against_same = vt.train_frame_if_eligible(
         frame, segment="apartment", version="t3", options=options, active_model=identical
     )
     assert against_same is not None
     report = against_same.report
     assert report["active"]["status"] == "evaluated"
-    assert report["active"]["local_features_source"] == "own_export_including_test"
+    assert report["active"]["local_features_source"] == "own_export_before_test"
+    assert report["active"]["sales_in_active_export"] == report["active"]["sales_read_by_candidate"] == len(frame)
     # Whatever the scores, the decision follows the rule: strictly better than both references, with
     # a paired bootstrap interval of each gap entirely below zero.
     gaps = report["error_gap"]

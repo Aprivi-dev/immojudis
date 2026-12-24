@@ -864,8 +864,8 @@ variables ; l'implémentation de référence est `lookup_exported_local_market`.
 Pour noter les ventes de test, ces statistiques sont figées à la veille de la
 période de test, pour le nouveau modèle et les références naïves : aucun prix de
 cette période n'y entre. Pour le modèle actif aussi, sauf si le nouveau modèle a
-moins de ventes avant cette période que l'export de l'actif n'en couvre
-(`--limit` réduit, par exemple) ou si cet effectif est inconnu : l'actif garde
+lu moins de ventes en tout que l'export de l'actif n'en couvre (`--limit`
+réduit, par exemple) ou si cet effectif est inconnu : l'actif garde
 alors son export entier, ce qui l'avantage (`own_export_including_test` dans le
 rapport). Les ventes sont triées par date puis par identifiant de mutation : le
 même jeu, lu dans un autre ordre, donne le même découpage et le même modèle.

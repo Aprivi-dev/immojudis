@@ -130,13 +130,12 @@ def test_the_active_model_does_not_know_the_test_prices_through_its_own_export()
     raw = _raw_sales()
     test_start = _train(raw).report["split"]["test_period"][0]
     changed = _with_test_prices_tripled(raw, test_start)
-    # An older training read the newest 600 of these sales: fewer than the 760 known before the test period.
-    active = _active_reading_its_cells(vt.prepare_training_frame(changed).tail(600))
+    active = _active_reading_its_cells(vt.prepare_training_frame(changed))  # trained on the same sales
 
     scores = _train(changed, active_model=active).report["active"]
 
     assert scores["local_features_source"] == "own_export_before_test"
-    assert (scores["own_export_rows"], scores["history_rows"]) == (600, 760)
+    assert (scores["sales_in_active_export"], scores["sales_read_by_candidate"]) == (len(raw), len(raw))
     # Prices tripled overnight at the start of the test period: unforeseeable, about 67 % of error.
     assert scores["median_ape_pct"] > 60
 
@@ -182,8 +181,7 @@ def test_a_candidate_trained_on_fewer_sales_never_passes_a_better_active_model(t
     assert vt.bundle_is_activated(bundle) is False
     assert any("does not beat the active model" in reason for reason in bundle.report["promotion"]["reasons"])
     assert scores["local_features_source"] == "own_export_including_test"
-    assert scores["own_export_rows"] == rows
-    assert scores["history_rows"] < limited_rows
+    assert (scores["sales_in_active_export"], scores["sales_read_by_candidate"]) == (rows, limited_rows)
 
 
 def _active_reading_its_cells(sales: pd.DataFrame) -> vt.ActiveModel:

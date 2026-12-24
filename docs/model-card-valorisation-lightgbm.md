@@ -123,10 +123,11 @@ Deux étages, appliqués par `train_frame_if_eligible`.
      bootstrap apparié à 95 % de l'écart (1 000 tirages) entièrement sous zéro ;
    - le modèle actif est noté avec ses propres variables locales : son export tel quel s'il s'arrête
      avant la période de test (`own_export`), sinon les mêmes statistiques recalculées sans cette
-     période (`own_export_before_test`). Si le candidat a moins de ventes avant le test que l'export
+     période (`own_export_before_test`). Si le candidat a lu moins de ventes en tout que l'export
      n'en couvre, ou si cet effectif est inconnu, l'actif garde son export entier, prix de test
-     compris (`own_export_including_test`, avec les deux effectifs) : il est alors avantagé. Sans
-     export, il reçoit l'approximation du candidat. Un modèle actif non évaluable vaut refus ;
+     compris (`own_export_including_test`) : il est alors avantagé. Le rapport donne les deux
+     effectifs (`sales_read_by_candidate`, `sales_in_active_export`). Sans export,
+     il reçoit l'approximation du candidat. Un modèle actif non évaluable vaut refus ;
    - au moins 70 % des ventes de test dans l'intervalle servi du modèle ;
    - **mélange servi (D19)** : à chaque palier de qualité des comparables, l'erreur médiane du
      mélange ne doit pas dépasser celle des comparables seuls ; un mélange non évalué vaut refus.
