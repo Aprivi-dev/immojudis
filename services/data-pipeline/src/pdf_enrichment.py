@@ -83,7 +83,7 @@ from src.pdf_permanent_failure import PermanentDocumentFailure, ensure_pdf_is_re
 from src.sale_local_files import document_filename, sale_storage_id
 from src.pdf_word_documents import document_tool_environment, extract_docx_document, extract_legacy_word_document
 from src.pdf_pass_outcomes import DocumentWithdrawalUnknown, DocumentWithdrawalUnreadable, documents_no_longer_read
-from src.pdf_recorded_texts import recorded_texts_to_keep
+from src.pdf_recorded_texts import recorded_texts_to_keep, robots_refusals_of, settle_robots_refusals
 from src.pipeline_usage import QueueJobDeferred
 from src.robots_refusals import ROBOTS_DISALLOWED
 from src.source_suspension import suspended_host_until
@@ -194,18 +194,25 @@ def enrich_sale_from_pdfs(sale: AuctionSale) -> PdfEnrichmentStats:
     # faits). Celles dont le texte nourrit encore la vente (``_document_text_urls``) sont révoquées ici, avant toute
     # écriture du manifeste ; tant que la vente n'est pas enregistrée, la passe suivante les révoque encore.
     withdrawn_urls = withdrawn_document_urls(sale.documents, stats.withdrawn_documents)
-    kept_texts = recorded_texts_to_keep(
-        sale, stats, downloaded_documents, withdrawn_urls, cache_path=PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json"
+    refused_urls = robots_refusals_of(stats)
+    failed_urls = {document_url(item) for item in stats.permanent_document_failures}
+    kept = recorded_texts_to_keep(
+        sale,
+        refused=refused_urls,
+        attempted=stats.attempted_document_urls,
+        settled={document_url(item) for item in downloaded_documents} | withdrawn_urls | (failed_urls - refused_urls),
+        cache_path=PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json",
     )
+    settle_robots_refusals(stats, refused_urls, kept)
     revoked_withdrawn_urls = withdrawn_urls & _document_text_urls(sale.raw_payload)
     if revoked_withdrawn_urls:
         _revoke_document_texts(sale, revoked_withdrawn_urls)
 
     def merge_texts(path: Path, current: list[dict[str, object]], **kwargs: object) -> list[dict[str, object]]:
-        merged = merge_pdf_cache(path, [*kept_texts, *current], **kwargs)
+        merged = merge_pdf_cache(path, [*kept.payloads.values(), *current], **kwargs)
         return [payload for payload in merged if document_url(payload) not in withdrawn_urls]
 
-    refused_texts = [payload for payload in kept_texts if document_url(payload) in stats.robots_refused_urls]
+    refused_texts = [payload for url, payload in kept.payloads.items() if url in refused_urls]
 
     restore_pdf_page_caches_from_manifest(PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json", downloaded_documents, cache_root=PDF_DOCUMENT_TEXTS_DIR, ocr_enabled=bool(load_settings()["pdf_ocr_enabled"]), ocr_language=str(load_settings()["pdf_ocr_language"]))
     _invalidate_replaced_document_facts(sale, downloaded_documents)
@@ -306,19 +313,21 @@ def enrich_sale_from_pdfs(sale: AuctionSale) -> PdfEnrichmentStats:
         item.get("url") for item in stats.permanent_document_failures if item.get("url")
     }
     # Une pièce jamais lue que robots.txt refuse n'a rien à révoquer : ni les faits des autres pièces ni leur analyse
-    # ne tombent avec elle, et aucun cache vide n'est écrit (il masquerait en base un texte plus ancien).
-    never_read = stats.robots_refused_urls - _document_text_urls(sale.raw_payload)
+    # ne tombent avec elle. Un refus seul n'écrit jamais de cache vide : il masquerait en base un texte plus ancien.
+    robots_failures = robots_refusals_of(stats)
+    never_read = robots_failures - _document_text_urls(sale.raw_payload)
     terminal_urls = {url for url in terminal_urls if document_url(url) not in never_read}
-    if merged_pdf_texts or terminal_urls or revoked_withdrawn_urls:
+    if merged_pdf_texts or revoked_withdrawn_urls or {document_url(url) for url in terminal_urls} - robots_failures:
         write_pdf_text_cache(sale, merged_pdf_texts)
+    elif robots_failures:
+        (PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json").unlink(missing_ok=True)
+    if merged_pdf_texts or terminal_urls or revoked_withdrawn_urls:
         if terminal_urls:
             _revoke_document_texts(sale, terminal_urls)
         before = sale.raw_text or ""
         enrich_sale_from_pdf_text(sale, merged_pdf_texts)
         if len(sale.raw_text or "") > len(before):
             stats.raw_text_enriched += 1
-    elif stats.robots_refused_urls:
-        (PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json").unlink(missing_ok=True)
     store_document_analysis_status(
         sale,
         downloaded_documents,
@@ -644,6 +653,9 @@ def download_documents(
                     except PermanentDocumentFailure as exc:
                         permanent_failures.append(exc)
                         download_error = exc
+                        if exc.reason == ROBOTS_DISALLOWED:
+                            # Interdite sous une écriture de son adresse, la pièce l'est : aucune autre n'est essayée.
+                            break
                         continue
                     except Exception as exc:
                         download_error = exc
@@ -681,12 +693,9 @@ def download_documents(
             except Exception as exc:
                 download_error = exc
             if download_error is not None:
-                variants = _document_url_variants(url)
-                if permanent_failures and len(permanent_failures) == len(variants):
-                    # robots.txt ne juge que l'écriture de l'URL qu'il interdit : si une autre répond que la pièce n'est
-                    # plus là, c'est ce constat qui vaut.
-                    reasons = [failure.reason for failure in permanent_failures]
-                    reason = next((item for item in reversed(reasons) if item != ROBOTS_DISALLOWED), reasons[-1])
+                reasons = [failure.reason for failure in permanent_failures]
+                if ROBOTS_DISALLOWED in reasons or (reasons and len(reasons) == len(_document_url_variants(url))):
+                    reason = reasons[-1]
                     LOGGER.info("Skipping permanently unusable document %s: %s", url, reason)
                     metadata_path.write_text(
                         json.dumps(

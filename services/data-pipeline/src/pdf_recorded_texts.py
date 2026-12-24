@@ -1,8 +1,8 @@
-"""Textes déjà lus qu'une passe pdf garde sans redemander la pièce (refus de robots.txt, plafond de pièces par passe)."""
+"""Textes déjà lus qu'une passe pdf garde sans redemander la pièce (robots.txt, réseau, plafond de pièces)."""
 
 from __future__ import annotations
 
-import logging
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -11,65 +11,74 @@ import httpx
 
 from src.models import AuctionSale
 from src.pdf_pass_outcomes import DOCUMENT_NETWORK_RETRY_DELAY, SpacedPdfFailure
-from src.pdf_progress import document_url, modern_progress_entries, payload_text_sha256, read_modern_cache
+from src.pdf_progress import document_url, payload_text_sha256, read_modern_cache
 from src.robots_refusals import ROBOTS_DISALLOWED, is_recorded_text, recorded_readings, refused_documents_by_url
 
 if TYPE_CHECKING:
     from src.pdf_enrichment import PdfEnrichmentStats
 
-LOGGER = logging.getLogger(__name__)
+RECORDED_TEXT_UNREADABLE = "PDF pass stopped: recorded document texts unreadable in the database"
 
 
 class RecordedTextUnavailable(SpacedPdfFailure):
-    """Le texte enregistré d'une pièce que robots.txt interdit désormais n'a pas pu être repris : la passe s'arrête sans
-    rien écrire. La poursuivre effacerait un texte que le site ne permet plus de relire."""
+    """La base n'a pas répondu à la reprise d'un texte déjà lu : la passe s'arrête sans rien écrire. La poursuivre
+    perdrait la preuve d'un texte que le site ne permet peut-être plus de relire."""
 
     nothing_to_record = True
 
     def __init__(self, cause: str) -> None:
         retry_at = datetime.now(UTC) + DOCUMENT_NETWORK_RETRY_DELAY
         super().__init__(
-            f"PDF pass stopped: recorded text of a document now disallowed by robots.txt not restored ({cause}); "
+            f"{RECORDED_TEXT_UNREADABLE} ({cause}); "
             f"nothing written, next try not before {retry_at.isoformat()}",
             retry_not_before=retry_at,
         )
 
 
-def recorded_texts_to_keep(
-    sale: AuctionSale,
-    stats: PdfEnrichmentStats,
-    downloaded: list[dict[str, str]],
-    withdrawn_urls: set[str],
-    *,
-    cache_path: Path,
-) -> list[dict[str, object]]:
-    """Textes déjà lus que la passe garde sans les redemander, repris du cache local, sinon de la base.
+@dataclass(frozen=True)
+class KeptTexts:
+    """``payloads`` : textes gardés, par URL. ``lost`` : preuve des pièces refusées dont le texte n'existe plus."""
 
-    * Pièces que robots.txt vient de refuser et dont une lecture est enregistrée : leur refus n'est plus un échec.
-    * Pièces déjà refusées, tant que la passe n'a rien établi d'autre sur elles (fichier obtenu, lien mort).
-    * Pièces lues au-delà du plafond d'une passe qui en a demandé d'autres : un worker sans cache local en perdait la
-      preuve, et la passe suivante ne savait plus, en cas de refus, qu'elles avaient été lues.
-    """
+    payloads: dict[str, dict[str, object]] = field(default_factory=dict)
+    lost: dict[str, dict[str, object]] = field(default_factory=dict)
+
+
+def robots_refusals_of(stats: PdfEnrichmentStats) -> set[str]:
+    """Pièces que robots.txt a refusées pendant la passe."""
     refused = {document_url(url) for url in stats.blocked_document_urls}
-    refused |= {
+    return refused | {
         document_url(item) for item in stats.permanent_document_failures if item.get("reason") == ROBOTS_DISALLOWED
     }
-    stats.robots_refused_urls = refused
-    analysis = sale.raw_payload.get("document_analysis")
-    settled = {document_url(item) for item in [*downloaded, *stats.permanent_document_failures]}
-    refusals = refused | (set(refused_documents_by_url(analysis)) - settled)
-    beyond_limit = (
-        set(modern_progress_entries(analysis, sale.documents)) - stats.attempted_document_urls
-        if stats.attempted_document_urls
-        else set()
-    )
+
+
+def recorded_texts_to_keep(
+    sale: AuctionSale,
+    *,
+    refused: set[str],
+    attempted: set[str],
+    settled: set[str],
+    cache_path: Path,
+) -> KeptTexts:
+    """Textes déjà lus que la passe garde, repris du cache local, sinon de la base.
+
+    ``refused`` : pièces que robots.txt vient de refuser ; ``attempted`` : pièces demandées ; ``settled`` : pièces dont
+    la passe a établi le sort (fichier obtenu, lien mort, source retirée). Sont gardées :
+
+    * les pièces refusées, à cette passe ou avant ;
+    * si la passe a demandé des pièces, celles dont elle n'a rien établi (erreur réseau, plafond de pièces) : un worker
+      sans cache local en perdait la preuve, et la passe suivante, en cas de refus, ne savait plus qu'elles avaient
+      été lues.
+
+    Une base injoignable arrête la passe : la preuve d'un texte non repris disparaîtrait du manifeste enregistré.
+    """
+    refusals = refused | (set(refused_documents_by_url(sale.raw_payload.get("document_analysis"))) - settled)
     readings = {
         url: item
         for url, item in recorded_readings(sale.raw_payload, sale.documents).items()
-        if url not in withdrawn_urls and url in refusals | beyond_limit
+        if url not in settled and (url in refusals or attempted)
     }
     if not readings:
-        return []
+        return KeptTexts()
     texts = {
         url: payload
         for payload in read_modern_cache(cache_path)
@@ -83,20 +92,28 @@ def recorded_texts_to_keep(
         try:
             texts.update(recorded_document_texts(sale, missing))
         except (RuntimeError, TypeError, ValueError, httpx.HTTPError) as exc:
-            if refusals & set(missing):
-                raise RecordedTextUnavailable(type(exc).__name__) from exc
-            LOGGER.warning("Recorded texts beyond the document limit not restored: %s", type(exc).__name__)
-    if refusals & (set(readings) - set(texts)):
-        raise RecordedTextUnavailable("text not found")
-    kept_refusals = refused & set(texts)
+            raise RecordedTextUnavailable(type(exc).__name__) from exc
+    checked_at = datetime.now(UTC).isoformat()
+    return KeptTexts(
+        payloads={
+            url: {**payload, "http_checked_at": checked_at if url in refused else readings[url].get("http_checked_at")}
+            for url, payload in texts.items()
+        },
+        lost={url: item for url, item in readings.items() if url in refusals and url not in texts},
+    )
+
+
+def settle_robots_refusals(stats: PdfEnrichmentStats, refused: set[str], kept: KeptTexts) -> None:
+    """Classe les refus de la passe : une pièce dont le texte est gardé n'est plus un échec ; une pièce refusée avant
+    la passe et dont le texte n'existe plus en devient un, avec la date de son dernier contrôle."""
+    stats.robots_refused_urls = refused | set(kept.lost)
     stats.blocked_document_urls = [
-        url for url in stats.blocked_document_urls if document_url(url) not in kept_refusals
+        url for url in stats.blocked_document_urls if document_url(url) not in kept.payloads
     ]
     stats.permanent_document_failures = [
-        item for item in stats.permanent_document_failures if document_url(item) not in kept_refusals
-    ]
-    checked_at = datetime.now(UTC).isoformat()
-    return [
-        {**payload, "http_checked_at": checked_at if url in refused else readings[url].get("http_checked_at")}
-        for url, payload in texts.items()
+        item for item in stats.permanent_document_failures if document_url(item) not in kept.payloads
+    ] + [
+        {"url": url, "reason": ROBOTS_DISALLOWED, "http_checked_at": str(proof.get("http_checked_at") or "")}
+        for url, proof in kept.lost.items()
+        if url not in refused
     ]

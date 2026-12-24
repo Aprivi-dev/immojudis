@@ -30,6 +30,7 @@ rewritten (no network), which repairs rows still shown as ``unknown``.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import logging
 import os
@@ -47,7 +48,7 @@ from src.document_facts_version import DOCUMENT_FACTS_VERSION
 from src.freshness import documents_are_current
 from src.models import AuctionSale
 from src.normalize import clean_text
-from src.pdf_pass_outcomes import waits_for_its_deadline
+from src.pdf_pass_outcomes import documents_no_longer_read, waits_for_its_deadline
 from src.pdf_progress import HTTP_REVALIDATION_WINDOW
 from src.robots_refusals import ROBOTS_RECHECK_HOURS
 from src.source_withdrawal import WITHDRAWN_DOCUMENT_REASON
@@ -436,8 +437,8 @@ class SaleOutcome:
     documents_extracted_before: int = 0
     documents_extracted_after: int = 0
     documents_total: int = 0
-    # Le compte de fin a été relu : sans lui, une visite interrompue passerait pour une perte de toutes les pièces.
-    counted_after: bool = False
+    # Pièces lues avant la visite et qui ne le sont plus (``pdf_pass_outcomes.documents_no_longer_read``).
+    documents_no_longer_read: int = 0
     new_facts: list[str] = field(default_factory=list)
     error: str | None = None
     seconds: float = 0.0
@@ -448,10 +449,6 @@ class SaleOutcome:
     read_complete: bool = False
     # Passes conclues sur « rien à lire » : la tâche attend la revalidation d'un manifeste complet (lot R6).
     waiting_passes: int = 0
-
-    @property
-    def documents_no_longer_read(self) -> int:
-        return max(0, self.documents_extracted_before - self.documents_extracted_after) if self.counted_after else 0
 
 
 @dataclass
@@ -735,6 +732,7 @@ def drain_sale(
             outcome.action = "missing"
             return outcome
         before_facts = _fact_snapshot(sale)
+        recorded_analysis = copy.deepcopy(sale.raw_payload.get("document_analysis"))
         if _read_with_current_rules(sale):
             _ensure_held(lock)
             _reproject(sale)
@@ -792,7 +790,7 @@ def drain_sale(
                 # A durable checkpoint can re-key the job to the generation it
                 # has just written; follow that generation.
                 job_id = ensure_pdf_job(db_url, source_url, _input_hash(refreshed)) or job_id
-            if outcome.passes and final_status != "completed":
+            if outcome.passes > outcome.waiting_passes and final_status != "completed":
                 # Partial or failed passes only write the checkpoint; publish
                 # the document projection so the rows show what was read.
                 refreshed = _fetch_sale(source_url)
@@ -807,7 +805,8 @@ def drain_sale(
         after_counts = read_document_counts(db_url, source_url)
         outcome.documents_extracted_after = _extracted(after_counts)
         outcome.documents_total = sum(after_counts.values())
-        outcome.counted_after = True
+        if after_sale is not None:
+            outcome.documents_no_longer_read = documents_no_longer_read(recorded_analysis, after_sale)
     except CatalogueLockLost as exc:
         # Nothing more is written for this sale; the caller sees the lost lock and stops before the next one.
         LOGGER.error("Document backlog stopped writing %s: %s", source_url, exc)

@@ -71,6 +71,7 @@ from src.pdf_pass_outcomes import (
     final_write_was_discarded,
     network_failure_ending,
     note_reading_loss,
+    nothing_due_before_pass,
     nothing_due_deferral,
     nothing_read_message,
     pdf_evidence_is_terminal_for_facts,
@@ -681,8 +682,7 @@ def run_enrichment_queue_batch(
                 )
             mark_enrichment_jobs_terminal(sale_jobs)
             continue
-        pdf_stage_error = False
-        pdf_pass_done = False
+        pdf_stage_error = pdf_pass_done = False
         recorded_analysis: object = None  # le manifeste enregistré avant la passe pdf, pour ses points d'étape
         try:
             restored = restore_persisted_pdf_progress_for_sale(sale) if sale.documents else []
@@ -691,6 +691,8 @@ def run_enrichment_queue_batch(
                 pdf_stage_error = True
                 persisted_manifest, pass_start = complete_manifest_with_excluded_url(sale), PassStart.of(sale, restored)
                 recorded_analysis = pass_start.analysis
+                if (waiting := nothing_due_before_pass(persisted_manifest, sale, job_types)) is not None:
+                    raise waiting
                 pdf_stats = enrich_sale_from_pdfs(sale)
                 analysis = sale.raw_payload.get("document_analysis") or {}
                 if pdf_stats.errors or analysis.get("failed_documents"):
@@ -720,10 +722,8 @@ def run_enrichment_queue_batch(
                     # remplacerait par un manifeste vide), ni échec ; la tâche attend la revalidation.
                     if (waiting := nothing_due_deferral(persisted_manifest, sale, pdf_stats)) is not None:
                         raise waiting
-                    # Persist the merged document checkpoint before releasing
-                    # the claim. The PDF budget is per pass, so this durable
-                    # row is what lets the next worker select the next URLs
-                    # instead of repeating the same first six documents.
+                    # Persist the merged checkpoint before releasing the claim. The PDF budget is per pass: this durable
+                    # row lets the next worker select the next URLs instead of repeating the same first six documents.
                     pdf_job = next(
                         (job for job in sale_jobs if str(job.get("job_type") or "") == "pdf"),
                         None,
@@ -1003,8 +1003,7 @@ def run_enrichment_queue_batch(
             pdf_failure = "pdf" in job_types and (pdf_stage_error or pdf_failed_documents > 0)
             pdf_jobs = [job for job in sale_jobs if str(job.get("job_type") or "") == "pdf"]
             checkpoint_persisted = True
-            # Retrait illisible, texte enregistré introuvable : la passe n'a rien établi à enregistrer, et le refus d'un
-            # point d'étape masquerait la cause.
+            # Retrait ou textes illisibles en base : rien à enregistrer ; un refus de point d'étape masquerait la cause.
             if pdf_failure and not getattr(exc, "nothing_to_record", False):
                 try:
                     persisted = _checkpoint_pdf_progress(sale, pdf_job=pdf_jobs[0] if pdf_jobs else None, recorded_analysis=recorded_analysis)

@@ -43,9 +43,11 @@ from typing import TYPE_CHECKING
 
 from src.admission import catalogue_write_rejection, closes_expired_offer_deadline
 from src.document_facts_version import DOCUMENT_FACTS_VERSION
+from src.enrichment.extract_structured import needs_fact_extraction
 from src.freshness import document_fingerprint, documents_are_current
 from src.host_turn import host_of
 from src.models import AuctionSale
+from src.pdf_document_selection import withdrawals_are_recorded
 from src.pdf_progress import (
     document_url,
     manifest_is_complete,
@@ -54,6 +56,7 @@ from src.pdf_progress import (
     stale_complete_document_urls,
 )
 from src.pipeline_usage import QueueJobDeferred
+from src.robots_refusals import proven_text_urls
 from src.sources.robots_policy_copies import PROBE_MAX_INTERVAL
 from src.storage.pdf_checkpoint_rules import NO_PROGRESS_ENTRIES, last_checkpoint_refusal, refused_checkpoint_message
 
@@ -119,6 +122,26 @@ def complete_manifest_with_excluded_url(sale: AuctionSale) -> dict[str, object] 
     return copy.deepcopy(analysis)
 
 
+def nothing_due_before_pass(
+    persisted_manifest: dict[str, object] | None, sale: AuctionSale, job_types: set[str]
+) -> QueueJobDeferred | None:
+    """Même report, avant la passe : le manifeste dit déjà qu'aucune pièce n'est à demander.
+
+    La passe ne ferait que reprendre de la base les textes gardés, puis réécrire la vente entière, à chaque machine
+    neuve. Elle a lieu quand même si elle sert : faits à extraire de ces textes, règles de lecture nouvelles, retrait
+    de source posé ou levé depuis.
+    """
+    if (
+        persisted_manifest is None
+        or job_types != {"pdf"}
+        or sale.raw_payload.get("document_facts_version") != DOCUMENT_FACTS_VERSION
+        or not withdrawals_are_recorded(persisted_manifest, sale.documents)
+        or needs_fact_extraction(sale)
+    ):
+        return None
+    return _deferral_until_due(persisted_manifest, sale)
+
+
 def nothing_due_deferral(
     persisted_manifest: dict[str, object] | None,
     sale: AuctionSale,
@@ -138,6 +161,10 @@ def nothing_due_deferral(
         return None
     if getattr(stats, "blocked_document_urls", None) or getattr(stats, "permanent_document_failures", None):
         return None
+    return _deferral_until_due(persisted_manifest, sale)
+
+
+def _deferral_until_due(persisted_manifest: dict[str, object], sale: AuctionSale) -> QueueJobDeferred | None:
     due_at = persisted_revalidation_due_at(persisted_manifest, sale.documents)
     if due_at is None or due_at <= datetime.now(UTC):
         return None
@@ -332,20 +359,22 @@ def _described(item: NetworkFailure, now: datetime) -> str:
 
 
 def documents_no_longer_read(recorded_analysis: object, sale: AuctionSale) -> int:
-    """Pièces lues avant la passe et qui ne le sont plus dans le manifeste de la vente, toutes causes confondues.
+    """Pièces lues avant la passe et qui ne le sont plus, toutes causes confondues.
+
+    Comptées pièce par pièce : une pièce encore à lire (manifeste partiel) n'est pas perdue, sauf si sa lecture vient
+    d'échouer. Une baisse est donc comptée une fois, à la passe qui l'établit, même si d'autres pièces restent à lire.
 
     ``recorded_analysis`` : le manifeste trouvé par la passe. S'il manque, la collecte l'a mis de côté parce que la
     liste des pièces a changé (``superseded_document_analysis``) : la comparaison se fait avec celui-là.
     """
-    before = recorded_analysis or sale.raw_payload.get("superseded_document_analysis")
-    return max(0, _documents_read(before) - _documents_read(sale.raw_payload.get("document_analysis")))
-
-
-def _documents_read(analysis: object) -> int:
-    try:
-        return int(analysis.get("documents_extracted") or 0) if isinstance(analysis, dict) else 0
-    except (OverflowError, TypeError, ValueError):
+    analysis = sale.raw_payload.get("document_analysis")
+    if not isinstance(analysis, dict):
         return 0
+    before = recorded_analysis or sale.raw_payload.get("superseded_document_analysis")
+    pending, failed = (
+        {document_url(url) for url in analysis.get(key) or []} for key in ("pending_document_urls", "failed_document_urls")
+    )
+    return len(proven_text_urls(before) - proven_text_urls(analysis) - (pending - failed))
 
 
 _READING_LOSSES = {"sales": 0, "documents": 0}

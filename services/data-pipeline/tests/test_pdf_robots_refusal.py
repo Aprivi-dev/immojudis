@@ -6,7 +6,9 @@ Banc de la file (``tests/pdf_queue_bench.py``) : vrai code du téléchargement a
 from __future__ import annotations
 
 import copy
+import json
 import logging
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -15,14 +17,17 @@ from src import document_backlog, pdf_enrichment, pdf_pass_outcomes, source_with
 from src.document_politeness import DocumentRobotsUnavailable
 from src.enrichment import extract_structured
 from src.freshness import documents_are_current
+from src.known_enrichment import preserve_known_enrichment_payloads
 from src.main import _merge_pdf_stats
 from src.normalize import normalize_sale
 from src.pdf_document_selection import store_document_analysis_status
 from src.pdf_progress import manifest_is_complete, persisted_revalidation_due_at, stale_complete_document_urls
 from src.quality import build_quality_report, format_quality_report
 from src.robots_refusals import recorded_readings
+from src.sale_local_files import sale_storage_id
 from src.storage import supabase_client
 from src.storage.pdf_persistence_rows import _enrichment_revision_for_sale
+from src.storage.postgrest_payload import _sanitize_postgrest_payload
 from tests.pdf_queue_bench import SALE_URL, SETTINGS, QueueBench
 
 A, B, C = (f"{SALE_URL}/{name}.pdf" for name in ("a", "b", "c"))
@@ -272,32 +277,227 @@ def test_a_checkpoint_taken_during_the_pass_keeps_the_text(bench: QueueBench, mo
     _assert_read(bench, A, B)
 
 
-@pytest.mark.parametrize("failure", ["base injoignable", "texte introuvable"])
-def test_the_pass_stops_without_writing_when_the_text_cannot_be_restored(
-    bench: QueueBench, monkeypatch, failure: str
-) -> None:
+def test_the_pass_stops_without_writing_when_the_database_does_not_answer(bench: QueueBench, monkeypatch) -> None:
     bench.publish([A])
     bench.drain()
     bench.forbidden = {A}
-    stored = copy.deepcopy(bench.row)
-    if failure == "base injoignable":
+    stored, rows = copy.deepcopy(bench.row), copy.deepcopy(bench.extraction_rows)
 
-        def _unreachable(*_args):
-            raise httpx.ConnectError("base injoignable")
+    def _unreachable(*_args, **_kwargs):
+        raise httpx.ConnectError("base injoignable")
 
-        monkeypatch.setattr(supabase_client, "read_persisted_pdf_rows_rest", _unreachable)
-    else:
-        bench.extraction_rows = []
-    rows = copy.deepcopy(bench.extraction_rows)
+    with monkeypatch.context() as outage:
+        outage.setattr(supabase_client, "read_persisted_pdf_rows_rest", _unreachable)
+        _pass_after_a_day(bench)
 
-    bench.age(25)
-    bench.cold_runner()
-    bench.drain()
-
-    assert "recorded text of a document now disallowed by robots.txt not restored" in bench.jobs[-1]["last_error"]
-    assert bench.jobs[-1]["status"] == "failed"
+    job = bench.jobs[-1]
+    assert job["last_error"].startswith("PDF pass stopped: recorded document texts unreadable in the database")
+    assert job["status"] == "failed" and job["next_attempt_at"] - datetime.now(UTC) > timedelta(hours=5)
     assert bench.row["raw_payload"]["document_analysis"] == stored["raw_payload"]["document_analysis"]
     assert bench.row["raw_text"] == stored["raw_text"] and bench.extraction_rows == rows
+
+    _pass_after_a_day(bench)
+    _assert_read(bench, A)
+
+
+def test_a_text_absent_from_the_database_ends_the_pass_and_the_other_documents_are_recorded(bench: QueueBench) -> None:
+    bench.publish([A, B])
+    bench.drain()
+    for row in bench.extraction_rows:
+        row["result"] = []
+    bench.forbidden = {A}
+    bench.serve(B, "Version remplacée. Surface habitable : 99 m2.")
+
+    outcome = _pass_after_a_day(bench)
+
+    assert outcome.error is None and bench.jobs[-1]["status"] == "completed"
+    assert _refusals(bench) == {A: False} and bench.manifest["terminal_document_urls"] == [A]
+    _assert_read(bench, B)
+    assert float(bench.stored_sale().surface_m2) == 99
+    assert outcome.documents_no_longer_read == 1
+    assert pdf_pass_outcomes.reading_losses() == {"sales": 1, "documents": 1}
+
+
+def test_a_text_lost_after_the_refusal_keeps_the_date_of_the_last_robots_check(bench: QueueBench) -> None:
+    bench.publish([A, B])
+    bench.drain()
+    bench.forbidden = {A}
+    _pass_after_a_day(bench)
+    checked = bench.manifest["http_checked_at_by_url"][A]
+    for row in bench.extraction_rows:
+        row["result"] = []
+
+    outcome = _pass_after_a_day(bench)
+
+    assert outcome.error is None and bench.robots_checks == [A]
+    assert _refusals(bench) == {A: False} and bench.manifest["http_checked_at_by_url"][A] == checked
+    _assert_read(bench, B)
+
+
+def test_a_text_older_than_the_last_rows_is_still_found(bench: QueueBench) -> None:
+    bench.publish([A, B])
+    bench.drain()
+    for index in range(7):
+        bench.extraction_rows.append(
+            {**bench.extraction_rows[0], "input_hash": f"vide-{index}", "result": [], "updated_at": f"2099-01-0{index + 1}"}
+        )
+    bench.forbidden = {A, B}
+
+    outcome = _pass_after_a_day(bench)
+
+    assert outcome.error is None and _refusals(bench) == {A: True, B: True}
+    assert bench.manifest["documents_extracted"] == 2 and "80 m2" in bench.stored_sale().raw_text
+
+
+def test_the_rows_of_one_file_are_asked_with_a_bounded_filter(monkeypatch) -> None:
+    asked = []
+
+    def _get(_url, *, params, **_kwargs):
+        asked.append(params)
+        return httpx.Response(200, json=[])
+
+    monkeypatch.setattr(supabase_client.httpx, "get", _get)
+    supabase_client.read_persisted_pdf_rows_rest("https://base.invalid", "clé", [SALE_URL], file=(A, "a" * 64))
+    supabase_client.read_persisted_pdf_rows_rest("https://base.invalid", "clé", [SALE_URL])
+
+    assert json.loads(asked[0]["result"].removeprefix("cs.")) == [{"url": A, "sha256": "a" * 64}]
+    assert SALE_URL in asked[0]["source_url"] and asked[0]["limit"] == "5"
+    assert "result" not in asked[1]
+
+
+def test_an_outdated_local_file_does_not_overwrite_the_recorded_text(bench: QueueBench) -> None:
+    bench.publish([A])
+    bench.drain()
+    sale = bench.stored_sale()
+    (bench.dirs["pdf-texts"] / f"{sale_storage_id(sale)}.json").write_text("[]", encoding="utf-8")
+
+    bench._upsert([sale])  # une collecte réécrit la vente sur ce runner
+
+    assert A in _latest_texts(bench)
+    bench.forbidden = {A}
+    _pass_after_a_day(bench)
+    _assert_read(bench, A)
+
+
+def test_a_text_whose_nul_characters_were_removed_by_the_database_is_kept(bench: QueueBench, monkeypatch) -> None:
+    extract = pdf_enrichment.extract_attached_document
+
+    def _with_nul(path, document=None):
+        payload = extract(path, document=document)
+        text = payload["text"] + " fin\x00ale"
+        return {**payload, "text": text, "text_chars": len(text)}
+
+    monkeypatch.setattr(pdf_enrichment, "extract_attached_document", _with_nul)
+    bench.publish([A])
+    bench.drain()
+    bench.row = _sanitize_postgrest_payload(bench.row)
+    bench.extraction_rows = _sanitize_postgrest_payload(bench.extraction_rows)
+    bench.forbidden = {A}
+
+    for _ in range(2):
+        assert _pass_after_a_day(bench).error is None
+        _assert_read(bench, A)
+
+
+@pytest.mark.parametrize("cold", [False, True])
+def test_a_network_failure_before_the_refusal_does_not_lose_the_text(
+    bench: QueueBench, monkeypatch, cold: bool
+) -> None:
+    bench.publish([A, B])
+    bench.drain()
+    respond = pdf_enrichment._download_document_response
+
+    def _b_times_out(url, **kwargs):
+        if url == B:
+            raise httpx.ReadTimeout("délai")
+        return respond(url, **kwargs)
+
+    with monkeypatch.context() as outage:
+        outage.setattr(pdf_enrichment, "_download_document_response", _b_times_out)
+        _pass_after_a_day(bench, cold=cold)
+    assert bench.manifest["http_revalidation_pending_urls"] == [B]
+
+    bench.forbidden = {B}
+    _pass_after_a_day(bench, cold=cold)
+
+    _assert_read(bench, A, B)
+    assert pdf_pass_outcomes.reading_losses() == {"sales": 0, "documents": 0}
+
+
+@pytest.mark.parametrize("other", ["lien mort", "jamais lue et refusée"])
+def test_a_new_machine_does_not_replay_a_sale_that_has_nothing_due(
+    bench: QueueBench, monkeypatch, other: str
+) -> None:
+    monkeypatch.setattr(pdf_pass_outcomes, "needs_fact_extraction", lambda _sale: False)
+    bench.publish([A, B])
+    if other == "lien mort":
+        bench.gone = {B}
+    else:
+        bench.forbidden = {B}
+    bench.drain()
+    bench.forbidden |= {A}
+    _pass_after_a_day(bench)
+    _assert_read(bench, A)
+    row, rows = copy.deepcopy(bench.row), copy.deepcopy(bench.extraction_rows)
+
+    for _ in range(3):
+        bench.age(1)
+        bench.cold_runner()
+        outcome = bench.drain()
+        assert outcome.error is None and outcome.waiting_passes == 1
+        assert bench.row == row and bench.extraction_rows == rows
+    assert bench.jobs[-1]["last_error"] == pdf_pass_outcomes.NOTHING_DUE_DEFERRAL
+
+    # Des faits restent à extraire du texte gardé : la passe a lieu, elle seule le reprend de la base.
+    monkeypatch.setattr(pdf_pass_outcomes, "needs_fact_extraction", lambda _sale: True)
+    bench.cold_runner()
+    assert bench.drain().waiting_passes == 0 and bench.jobs[-1]["status"] == "completed"
+
+
+def test_documents_still_to_read_are_not_a_loss(bench: QueueBench) -> None:
+    urls = [f"{SALE_URL}/{index}.pdf" for index in range(8)]
+    bench.publish(urls)
+    bench.drain()
+    bench.serve(A, "Pièce ajoutée. Surface habitable : 80 m2.")
+    payload = bench.row["raw_payload"]
+    payload["superseded_document_analysis"] = payload.pop("document_analysis")
+    bench.row["documents"].append({"label": "Procès-verbal", "url": A, "document_type": "pdf"})
+
+    outcome = _pass_after_a_day(bench)
+
+    assert outcome.passes == 2 and outcome.documents_no_longer_read == 0
+    assert pdf_pass_outcomes.reading_losses() == {"sales": 0, "documents": 0}
+
+
+def test_a_loss_established_by_a_partial_pass_is_counted_once(bench: QueueBench) -> None:
+    urls = [f"{SALE_URL}/{index}.pdf" for index in range(8)]
+    bench.publish(urls)
+    bench.drain()
+    bench.gone = {urls[0]}
+
+    outcome = _pass_after_a_day(bench)
+
+    assert outcome.passes == 2 and outcome.documents_no_longer_read == 1
+    assert pdf_pass_outcomes.reading_losses() == {"sales": 1, "documents": 1}
+
+
+def test_the_set_aside_reading_survives_every_collection_before_the_pass() -> None:
+    known = {"documents": [{"url": A, "label": "a"}], "raw_payload": {"document_analysis": _analysis(A)}}
+
+    def _collect(urls: list[str]) -> dict[str, object]:
+        sale = {"source_url": SALE_URL, "documents": [{"url": url, "label": url[-5]} for url in urls]}
+        preserve_known_enrichment_payloads([sale], {SALE_URL: known})
+        return sale
+
+    for urls in ([A, B], [A, B], [A, B, C]):
+        sale = _collect(urls)
+        assert "document_analysis" not in sale
+        assert set(recorded_readings(sale, sale["documents"])) == {A}, urls
+        known = {"documents": sale["documents"], "raw_payload": sale}
+
+    # La passe a rendu son propre manifeste : l'ancienne analyse ne revient pas.
+    known["raw_payload"] = {**sale, "document_analysis": _analysis(B)}
+    assert "superseded_document_analysis" not in _collect([A, B, C])
 
 
 def test_an_unreachable_robots_file_is_not_a_refusal(bench: QueueBench, monkeypatch) -> None:
@@ -311,8 +511,10 @@ def test_an_unreachable_robots_file_is_not_a_refusal(bench: QueueBench, monkeypa
     monkeypatch.setattr(pdf_enrichment, "_download_document_response", _unavailable)
     _pass_after_a_day(bench)
 
-    # Rien n'est écrit : la passe attend, le texte et le manifeste restent ceux de la dernière lecture.
-    assert bench.manifest == stored and "80 m2" in bench.stored_sale().raw_text and A in _latest_texts(bench)
+    # La passe attend : le texte et sa preuve restent, la pièce reste à revérifier, et rien ne la dit refusée.
+    assert bench.manifest["cache_proof"]["documents"] == stored["cache_proof"]["documents"]
+    assert bench.manifest["http_revalidation_pending_urls"] == [A] and _refusals(bench) == {}
+    assert "80 m2" in bench.stored_sale().raw_text and A in _latest_texts(bench)
     assert "robots.txt timeout" in bench.jobs[-1]["last_error"]
 
 
@@ -340,15 +542,11 @@ def test_a_failed_weekly_check_keeps_the_text(bench: QueueBench, monkeypatch) ->
     assert manifest_is_complete(bench.manifest, bench.stored_sale().documents)
 
 
-def test_the_visit_and_its_summary_count_the_documents_no_longer_read(monkeypatch, tmp_path) -> None:
-    def outcome(before: int, after: int, counted: bool = True):
-        return document_backlog.SaleOutcome(
-            SALE_URL, "licitor", "processed",
-            documents_extracted_before=before, documents_extracted_after=after, counted_after=counted,
-        )  # fmt: skip
-
-    report = document_backlog.BacklogReport(outcomes=[outcome(4, 0), outcome(1, 3), outcome(2, 1), outcome(5, 0, False)])
-    summary = report.as_dict()
+def test_the_summary_of_the_visit_counts_the_documents_no_longer_read(monkeypatch, tmp_path) -> None:
+    outcomes = [
+        document_backlog.SaleOutcome(SALE_URL, "licitor", "processed", documents_no_longer_read=lost) for lost in (4, 0, 1)
+    ]
+    summary = document_backlog.BacklogReport(outcomes=outcomes).as_dict()
     assert (summary["documents_no_longer_read"], summary["sales_with_fewer_documents_read"]) == (5, 2)
 
     path = tmp_path / "summary.md"
@@ -441,21 +639,30 @@ def test_only_a_reading_still_in_force_can_be_kept(current, document, read: bool
     assert (A in recorded_readings(payload, [document])) is read
 
 
-def test_another_spelling_of_the_url_that_is_gone_wins_over_the_refusal(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize("refused_spelling", [0, 1])
+def test_a_document_refused_under_one_spelling_is_not_asked_under_another(
+    monkeypatch, tmp_path, refused_spelling: int
+) -> None:
     url = "https://source.example/pi%C3%A8ce.pdf"
     sale = normalize_sale(
         {"source_name": "licitor", "source_url": SALE_URL, "documents": [{"label": "PV", "url": url, "type": "pdf"}]}
     )
     monkeypatch.setattr(pdf_enrichment, "load_settings", lambda: SETTINGS)
-    answers = iter(["not_found", "robots_disallowed"])
+    spellings = ["un", "deux", "trois"]
+    monkeypatch.setattr(pdf_enrichment, "_document_url_variants", lambda _url: spellings)
+    asked = []
 
-    def _fail(*_args, **_kwargs):
-        raise pdf_enrichment.PermanentDocumentFailure(next(answers))
+    def _respond(spelling, **_kwargs):
+        asked.append(spelling)
+        raise pdf_enrichment.PermanentDocumentFailure(
+            "robots_disallowed" if spelling == spellings[refused_spelling] else "not_found"
+        )
 
-    monkeypatch.setattr(pdf_enrichment, "_download_document_response", _fail)
+    monkeypatch.setattr(pdf_enrichment, "_download_document_response", _respond)
     stats = pdf_enrichment.PdfEnrichmentStats()
     pdf_enrichment.download_documents(sale, output_root=tmp_path, stats=stats)
-    assert stats.permanent_document_failures == [{"url": url, "reason": "not_found"}]
+    assert asked == spellings[: refused_spelling + 1]
+    assert stats.permanent_document_failures == [{"url": url, "reason": "robots_disallowed"}]
 
 
 def test_a_loss_is_reported_in_numbers_only(bench: QueueBench, caplog) -> None:

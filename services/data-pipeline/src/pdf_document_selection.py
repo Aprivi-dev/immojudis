@@ -865,7 +865,7 @@ def store_document_analysis_status(
             http_checked_at_by_url[clean_text(url)] = checked_at
     for item in permanent_document_failures or []:
         if isinstance(item, dict) and clean_text(item.get("url")):
-            http_checked_at_by_url[clean_text(item.get("url"))] = checked_at
+            http_checked_at_by_url[clean_text(item.get("url"))] = clean_text(item.get("http_checked_at")) or checked_at
     http_checked_at_by_url = {
         url: value
         for url, value in http_checked_at_by_url.items()

@@ -210,6 +210,35 @@ def _read_persisted_pdf_rows_postgres(connection: Any, source_urls: list[str]) -
     return [normalized for row in cursor.fetchall() if (normalized := _normalize_persisted_pdf_row(row)) is not None]
 
 
+def persisted_file_filter(url: str, sha256: str) -> str:
+    """Filtre jsonb : les lignes dont ``result`` porte la lecture du fichier ``sha256`` de la pièce ``url``."""
+    return json.dumps([{"url": url, "sha256": sha256}], ensure_ascii=False)
+
+
+def read_persisted_pdf_rows_of_file_postgres(
+    connection: Any, source_url: str, url: str, sha256: str
+) -> list[dict[str, object]]:
+    """Les dernières lignes de la vente qui portent ce fichier (index sur ``source_url``)."""
+    cursor = connection.execute(
+        """
+        select source_url, provider, model, input_hash, schema_version, result, updated_at
+        from public.auction_extractions
+        where source_url = %s and provider = %s and model = %s and schema_version = %s
+          and result @> %s::jsonb
+        order by updated_at desc
+        limit 5
+        """,
+        (
+            source_url,
+            PDF_EXTRACTION_PROVIDER,
+            PDF_EXTRACTION_MODEL,
+            PDF_EXTRACTION_SCHEMA_VERSION,
+            persisted_file_filter(url, sha256),
+        ),
+    )
+    return [normalized for row in cursor.fetchall() if (normalized := _normalize_persisted_pdf_row(row)) is not None]
+
+
 def _rekey_pdf_job_after_checkpoint_with_connection(
     connection: Any,
     sale: AuctionSale,

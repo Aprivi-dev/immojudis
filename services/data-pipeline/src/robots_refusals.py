@@ -74,8 +74,8 @@ def recorded_readings(raw_payload: object, documents: list[dict[str, Any]]) -> d
         settled |= {_url(item) for item in _items(current.get("document_progress"))}
         readings = {url: item for url, item in readings.items() if url not in settled}
         # Un point d'étape garde la preuve d'une pièce écartée pour retrait de sa source : son texte ne sert plus.
-        skipped = {_url(value) for value in _list(current.get("skipped_document_urls"))}
-        readings.update({url: item for url, item in _text_proofs(current).items() if url not in skipped})
+        proven = proven_text_urls(current)
+        readings.update({url: item for url, item in _text_proofs(current).items() if url in proven})
     listed = {_url(document): clean_text(document.get("sha256")) for document in documents if _url(document)}
     return {
         url: item
@@ -95,6 +95,12 @@ def _text_proofs(analysis: object) -> dict[str, dict[str, Any]]:
         for item in _items(proof.get("documents") if isinstance(proof, dict) else None)
         if (url := _url(item)) and item.get("text_present") is True and clean_text(item.get("text_sha256"))
     }
+
+
+def proven_text_urls(analysis: object) -> set[str]:
+    """Pièces dont le manifeste ``analysis`` prouve le texte, hors pièces écartées (source retirée)."""
+    skipped = _list(analysis.get("skipped_document_urls")) if isinstance(analysis, dict) else []
+    return set(_text_proofs(analysis)) - {_url(value) for value in skipped}
 
 
 def is_recorded_text(payload: dict[str, Any], proof: dict[str, Any], *, text_sha256: str) -> bool:
