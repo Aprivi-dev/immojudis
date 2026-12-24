@@ -37,7 +37,7 @@ test("l'enchère plafond de l'exemple est chiffrée, avec ses lignes dépliables
   await calculation.getByRole("heading", { name: "Si vous l’emportez à…" }).click();
   await calculation.getByRole("button", { name: "Définition : adjudication" }).click();
   const definition = calculation.getByRole("note");
-  await expect(definition).toContainText("Attribution du bien au meilleur enchérisseur");
+  await expect(definition).toContainText("Attribution du bien au dernier enchérisseur");
   await expect(definition.getByRole("link", { name: "En savoir plus" })).toHaveAttribute(
     "href",
     "/ventes-immobilieres-judiciaires#lexique-adjudication",
