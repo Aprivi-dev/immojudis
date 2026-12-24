@@ -59,10 +59,17 @@ _EXCLUDED_SPACE_RE = re.compile(
 _LAND_OBJECT_RE = re.compile(r"\b(?:terrains?|parcelles?|jardins?|contenance|cadastr\w*)\b", re.I)
 # Une annexe ne reçoit la valeur que si elle est ajoutée au bien (« avec un garage de 25 m² ») : « une maison sur
 # cave partielle de 152,64 m² » (89179e7a) mesure la maison.
-_ANNEX_OBJECT_RE = re.compile(
-    r"\b(?:avec|et|plus|outre|ainsi\s+que|dont)\s+(?:(?:un|une|le|la|les|l['’]|des|son|sa|ses|deux|trois)\s+)?"
+# « cour » suit la même règle : « un appartement sur cour de 40 m² » mesure l'appartement.
+_ANNEX_ARTICLE = r"(?:(?:un|une|le|la|les|l['’]|des|son|sa|ses|deux|trois)\s+)?"
+_ANNEX_NOUN = (
     r"(?:garages?|caves?|parkings?|box|terrasses?|balcons?|piscines?|greniers?|combles?|d[ée]pendances?|annexes?"
-    r"|granges?|remises?|hangars?|abris?|celliers?)\b",
+    r"|granges?|remises?|hangars?|abris?|celliers?|cour|loggias?|v[ée]randas?)\b"
+)
+_ANNEX_OBJECT_RE = re.compile(
+    rf"\b(?:avec|et|plus|outre|ainsi\s+que|dont)\s+{_ANNEX_ARTICLE}{_ANNEX_NOUN}"
+    # Après une simple virgule, seulement si la valeur suit aussitôt : « , terrasse de 20 m² » ; « T2, cave, parking
+    # d'une surface de 45 m² » peut mesurer l'appartement.
+    rf"|[,+]\s*{_ANNEX_ARTICLE}{_ANNEX_NOUN}(?=\s*(?:de|d['’]environ|:)?\s*$)",
     re.I,
 )
 _DWELLING_NOUN_RE = re.compile(
@@ -84,6 +91,35 @@ def value_belongs_to_other_object(gap: str, value: Decimal | None = None) -> boo
         return False
     tail = gap[max(item.end() for item in others) :]
     return not ("," in tail or _DWELLING_NOUN_RE.search(tail))
+
+
+# Entre une annexe et la valeur qui la mesure : ni parenthèse fermée ni deux-points (« avec combles aménagés : 28 m² »).
+_ANNEX_TAIL_BREAK_RE = re.compile(r"[():]")
+SENTENCE_END_RE = re.compile(r"[;\n]|\.(?=\s)")
+_WHOLE_AREA_AFTER_RE = re.compile(r"^[^.;,\n]{0,20}\b(?:carrez|habitables?|au\s+total)\b", re.I)
+# Preuve qu'une valeur mesure le bien : seule sur sa ligne, ou annoncée par « surface » ou par le nom du bien.
+_PROPERTY_AREA_LEAD_RE = re.compile(
+    r"^\s*$|\b(?:surface|superficie|appartement|maison|villa|immeuble|b[âa]timent|local|logement|pavillon|studio)\b"
+    r"[^,]{0,40}$",
+    re.I,
+)
+
+
+def value_measures_annex_of_property(text: str, start: int, end: int, value: Decimal | None) -> bool:
+    """« Appartement avec terrasse de 20 m² » : dans la phrase, un bien est nommé puis un terrain ou une annexe reçoit
+    la valeur. Sans bien nommé avant (« Garage de 15 m² », « Terrain de 500 m² »), la valeur est celle de l'objet vendu."""
+    lead = SENTENCE_END_RE.split(text[max(0, start - 120) : start])[-1]
+    nouns = list(_DWELLING_NOUN_RE.finditer(lead))
+    if not nouns or _WHOLE_AREA_AFTER_RE.match(text[end : end + 40]):
+        return False
+    gap = lead[nouns[-1].end() :]
+    return not _ANNEX_TAIL_BREAK_RE.search(gap) and value_belongs_to_other_object(gap, value)
+
+
+def value_is_announced_as_property(text: str, start: int) -> bool:
+    """« surface habitable 60 m² », « 89 m² » seul sur sa ligne ; ni « cuisine de 10 m² », ni « Titre : 48 256 m² »."""
+    lead = re.split(r"[;\n]|\.(?=\s)|m\s?(?:2|²)", text[max(0, start - 120) : start], flags=re.I)[-1]
+    return bool(_PROPERTY_AREA_LEAD_RE.search(lead)) and not room_measurement_before(lead, len(lead), "")
 
 
 def measurement_gap_is_broken(gap: str) -> bool:

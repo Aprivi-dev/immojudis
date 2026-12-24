@@ -87,6 +87,8 @@ def extra_built_surface_from_text(text: str | None, source_name: str | None = No
         for match in pattern.finditer(text):
             if pattern is _BUILT_LABEL and _names_an_annex(text, match.start()):
                 continue
+            if built_value_names_other_object(text, match.start(), match.end()):
+                continue
             value = _to_decimal(match.group(1))
             if value is not None:
                 values.add(value)

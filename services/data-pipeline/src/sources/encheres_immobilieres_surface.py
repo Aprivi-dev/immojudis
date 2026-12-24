@@ -21,13 +21,6 @@ _ANNEX_NOUN = (
 )
 _ANNEX_RE = re.compile(rf"\b{_ANNEX_NOUN}", re.I)
 _ANNEX_CLAUSE_RE = re.compile(rf"\s*(?:(?:une?|le|la|les|des|et)\s+)*{_ANNEX_NOUN}", re.I)
-# Annexes que la règle commune (``value_belongs_to_other_object``) ne lit pas encore : « avec une cour de 40 m² »,
-# « , terrasse de 20 m² ».
-_MEASURED_ANNEX_RE = re.compile(
-    rf"(?:\b(?:avec|et|plus|outre|dont)\s+|[,+]\s*)(?:(?:une?|le|la|les|des|son|sa|ses)\s+)?{_ANNEX_NOUN}"
-    r"\s*(?:de|d['’]environ|:)?\s*$",
-    re.I,
-)
 _PROPERTY_NOUN = (
     r"(?:appartement|studio|maison|villa|pavillon|chalet|duplex|triplex|loft|logement|immeuble|b[âa]timent|local)\b"
 )
@@ -142,7 +135,7 @@ def _lead_names_annex(lead: str, value: Decimal | None) -> bool:
     if before and re.search(r"\b(?:surface|superficie)\b", last, re.I):
         if not _ANNEX_RE.search(last) and not _ANNEX_CLAUSE_RE.match(before[-1]):
             return False
-    return value_belongs_to_other_object(gap, value) or bool(_MEASURED_ANNEX_RE.search(gap))
+    return value_belongs_to_other_object(gap, value)
 
 
 def _title_surface(title: str | None) -> str | None:

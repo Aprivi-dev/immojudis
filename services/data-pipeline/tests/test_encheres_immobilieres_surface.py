@@ -48,10 +48,10 @@ def test_land_or_annex_never_replaces_the_property_surface(kind, phrase, surface
     assert sale.app_surface_m2 == surface
     assert sale.land_surface_m2 == land
 
-    # Même phrase dans le titre : la surface finale est la bonne ou absente (raisonnement commun), jamais celle du terrain.
+    # Même phrase dans le titre de la fiche.
     collected, sale = _read(phrase)
     assert parse_surface(collected) == surface
-    assert sale.app_surface_m2 in {surface, None}
+    assert sale.app_surface_m2 == surface
 
 
 @pytest.mark.parametrize(
@@ -70,8 +70,10 @@ def test_land_or_annex_never_replaces_the_property_surface(kind, phrase, surface
     ],
 )
 def test_a_lone_annex_or_land_measure_is_not_collected(phrase) -> None:
-    assert _read(phrase)[0] is None
-    assert _read("Bien", f"{phrase}.")[0] is None
+    for title, description in ((phrase, "Vente sur saisie."), ("Bien", f"{phrase}.")):
+        collected, sale = _read(title, description)
+        assert collected is None
+        assert sale.app_surface_m2 is None
 
 
 @pytest.mark.parametrize(
@@ -118,6 +120,8 @@ def test_several_lots_give_no_surface() -> None:
         ("Appartement 3 pièces 62,5 m²", "62.5"),
         ("Maison d'habitation 120 m2", "120"),
         ("Local commercial 80 m²", "80"),
+        ("Appartement 60 m², terrasse de 20 m²", "60"),
+        ("Maison 110 m² et cour de 40 m²", "110"),
         ("Maison 120 m² sur terrain 500 m²", "120"),
         ("Maison 120 m² terrain 500 m²", "120"),
         ("APPARTEMENT T3 - 65 m² + terrasse 12 m²", "65"),
