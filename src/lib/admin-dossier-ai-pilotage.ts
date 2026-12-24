@@ -8,7 +8,12 @@ import {
   DOSSIER_AI_REQUEST_OUTCOMES,
   type DossierAiRequestOutcome,
 } from "@/lib/dossier-ai-request-outcomes.server";
-import { maskLinkedCounts, type MaskedCount } from "@/lib/pilotage-masking";
+import {
+  MASKED_COUNT,
+  maskLinkedCounts,
+  PILOTAGE_MASK_BELOW,
+  type MaskedCount,
+} from "@/lib/pilotage-masking";
 
 /**
  * Carte « Lecture par IA des dossiers » de la page admin « Pilotage » (audit n° 68, P3), lue par
@@ -101,12 +106,10 @@ export function unavailableDossierAiPilotage(): AdminDossierAiPilotage {
 }
 
 /**
- * Jetons d'un jour civil de Paris, d'une opération et d'un modèle. L'entrée ne comprend pas le cache lu ni
- * écrit : le fournisseur les compte à part.
+ * Jetons d'une opération et d'un modèle sur les 30 jours. L'entrée ne comprend pas le cache lu ni écrit : le
+ * fournisseur les compte à part.
  */
 export type DossierAiTokenUsage = {
-  day: string;
-  operation: DossierAiOperation;
   model: string;
   input: number;
   output: number;
@@ -114,44 +117,72 @@ export type DossierAiTokenUsage = {
   cacheWrite: number;
 };
 
+/** Par opération : les modèles d'au moins 5 appels, ou « masqué » quand aucun ne les atteint. */
+export type AdminDossierAiTokens = Record<
+  DossierAiOperation,
+  DossierAiTokenUsage[] | typeof MASKED_COUNT
+>;
+
 const tokenCount = z.number().int().nonnegative();
 const tokensSchema = z.object({
   last_30_days: z.array(
-    z.object({
-      day: z.iso.date(),
-      operation: operationSchema,
-      model: z.string(),
-      input_tokens: tokenCount,
-      output_tokens: tokenCount,
-      cache_read_tokens: tokenCount,
-      cache_write_tokens: tokenCount,
-    }),
+    z.discriminatedUnion("masked", [
+      z.strictObject({ operation: operationSchema, model: z.string(), masked: z.literal(true) }),
+      z.strictObject({
+        operation: operationSchema,
+        model: z.string(),
+        masked: z.literal(false),
+        input_tokens: tokenCount,
+        output_tokens: tokenCount,
+        cache_read_tokens: tokenCount,
+        cache_write_tokens: tokenCount,
+      }),
+    ]),
   ),
 });
 
+function tokensOf(
+  operation: DossierAiOperation,
+  rows: z.infer<typeof tokensSchema>["last_30_days"],
+): DossierAiTokenUsage[] | typeof MASKED_COUNT {
+  const usages = rows.flatMap((row) =>
+    row.operation === operation && !row.masked
+      ? [
+          {
+            model: row.model,
+            input: row.input_tokens,
+            output: row.output_tokens,
+            cacheRead: row.cache_read_tokens,
+            cacheWrite: row.cache_write_tokens,
+          },
+        ]
+      : [],
+  );
+  return usages.length > 0 ? usages : MASKED_COUNT;
+}
+
 /**
- * Jetons des lectures par IA sur les mêmes 30 jours complets, du plus récent au plus ancien
- * (`admin_pilotage_dossier_ai_tokens`, migration 20270103210000). Un jour sans appel n'a pas de ligne.
+ * Jetons des lectures par IA, cumulés sur les mêmes 30 jours complets (`admin_pilotage_dossier_ai_tokens`,
+ * migration 20270103210000). La base masque toute ligne de moins de `PILOTAGE_MASK_BELOW` appels. Une ligne
+ * masquée n'est pas transmise : nommer son modèle prouverait de 1 à 4 appels, là où zéro et « moins de 5 » ne
+ * doivent pas se distinguer.
  */
 export async function getAdminDossierAiTokens(
   authToken: string,
   now = new Date(),
-): Promise<DossierAiTokenUsage[]> {
+): Promise<AdminDossierAiTokens> {
   await assertAdminAuth(authToken);
 
   const { data, error } = await supabaseAdmin.rpc("admin_pilotage_dossier_ai_tokens", {
+    p_mask_below: PILOTAGE_MASK_BELOW,
     p_now: now.toISOString(),
   });
   if (error) throw error;
-  return parseStored(tokensSchema, data, "jetons des lectures par IA").last_30_days.map((row) => ({
-    day: row.day,
-    operation: row.operation,
-    model: row.model,
-    input: row.input_tokens,
-    output: row.output_tokens,
-    cacheRead: row.cache_read_tokens,
-    cacheWrite: row.cache_write_tokens,
-  }));
+  const rows = parseStored(tokensSchema, data, "jetons des lectures par IA").last_30_days;
+  return {
+    dossier_question: tokensOf("dossier_question", rows),
+    listing_gaps: tokensOf("listing_gaps", rows),
+  };
 }
 
 /** Comme `getAdminBillingPilotage` : jeton et rôle administrateur vérifiés, puis lecture avec le client de service. */

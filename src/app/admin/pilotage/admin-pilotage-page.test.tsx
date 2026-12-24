@@ -12,6 +12,7 @@ import {
   type PilotageWindow,
   type SaleReminderAccuracy,
 } from "@/lib/admin-pilotage";
+import { MASKED_COUNT } from "@/lib/pilotage-masking";
 import { unavailableSaleSignalFeedback } from "@/lib/admin-sale-signal-feedback";
 import {
   unavailableBillingPilotage,
@@ -1048,46 +1049,32 @@ describe("page admin Pilotage", () => {
     });
   });
 
-  it("lists the tokens of the AI readings by day, operation and model, « non mesuré » without them", async () => {
+  it("lists the tokens of the AI readings by operation and model, « masqué » or « non mesuré » without them", async () => {
     mocks.fetchPilotage.mockResolvedValue({
       ...data,
-      dossierAiTokens: [
-        {
-          day: "2026-12-12",
-          operation: "listing_gaps",
-          model: "model-a",
-          input: 1200,
-          output: 340,
-          cacheRead: 0,
-          cacheWrite: 56_000,
-        },
-      ],
+      dossierAiTokens: {
+        dossier_question: MASKED_COUNT,
+        listing_gaps: [
+          { model: "model-a", input: 1200, output: 340, cacheRead: 0, cacheWrite: 56_000 },
+        ],
+      },
     });
     renderPage();
     const table = await screen.findByTestId("dossier-ai-tokens");
-    const cells = [...table.querySelectorAll("tbody td")].map((cell) =>
-      cell.textContent?.replace(/\s/g, " "),
+    const rows = [...table.querySelectorAll("tbody tr")].map((row) =>
+      [...row.querySelectorAll("td")].map((cell) => cell.textContent?.replace(/\s/g, " ")),
     );
-    expect(cells).toEqual([
-      "12/12/2026",
-      "« Ce que l’annonce ne dit pas »",
-      "model-a",
-      "1 200",
-      "340",
-      "0",
-      "56 000",
+    // Deux lignes et rien d'autre : un total redonnerait une ligne masquée par différence.
+    expect(rows).toEqual([
+      ["« Interroger le dossier »", SERVER_MASKED],
+      ["« Ce que l’annonce ne dit pas »", "model-a", "1 200", "340", "0", "56 000"],
     ]);
+    expect(table.querySelector("tfoot")).toBeNull();
     cleanup();
 
-    for (const [dossierAiTokens, text] of [
-      [null, NOT_MEASURED],
-      [[], "Aucun jeton enregistré sur la période."],
-    ] as const) {
-      mocks.fetchPilotage.mockResolvedValue({ ...data, dossierAiTokens });
-      renderPage();
-      expect((await screen.findByTestId("dossier-ai-tokens-empty")).textContent).toBe(text);
-      cleanup();
-    }
+    mocks.fetchPilotage.mockResolvedValue({ ...data, dossierAiTokens: null });
+    renderPage();
+    expect((await screen.findByTestId("dossier-ai-tokens-empty")).textContent).toBe(NOT_MEASURED);
   });
 
   it("reports a loading failure and lets the administrator retry", async () => {

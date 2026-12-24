@@ -318,9 +318,9 @@ function MapboxPreviewStatus({
 
 function statusLabel(status: PreviewStatus, mode: MapboxPreviewMode) {
   if (status === "loading") return mapboxPreviewLoadingLabel(mode);
-  if (status === "missing") return "Aperçu indisponible";
-  if (status === "unconfigured") return "Aperçu indisponible";
-  if (status === "error") return "Mapbox n'a pas pu être chargé";
+  if (status === "missing" || status === "unconfigured" || status === "error") {
+    return "Aperçu indisponible";
+  }
   return "Préparation de l'aperçu...";
 }
 
@@ -328,11 +328,8 @@ function statusDescription(status: PreviewStatus) {
   if (status === "missing") {
     return "Les coordonnées ne sont pas disponibles pour cette annonce.";
   }
-  if (status === "unconfigured") {
+  if (status === "unconfigured" || status === "error") {
     return "Cet aperçu ne peut pas être affiché pour le moment.";
-  }
-  if (status === "error") {
-    return "Veuillez réessayer dans quelques instants ou vérifier la configuration Mapbox.";
   }
   return "L'encart s'affiche ici sans ouvrir de nouvel onglet.";
 }

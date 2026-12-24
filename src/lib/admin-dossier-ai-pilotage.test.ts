@@ -235,14 +235,19 @@ describe("getAdminDossierAiPilotage", () => {
 });
 
 describe("getAdminDossierAiTokens", () => {
-  const row = {
-    day: "2026-12-12",
+  const visible = {
     operation: "dossier_question",
     model: "model-a",
+    masked: false,
     input_tokens: 1200,
     output_tokens: 340,
     cache_read_tokens: 0,
     cache_write_tokens: 56_000,
+  };
+  const masked = { operation: "listing_gaps", model: "model-b", masked: true };
+  const returns = (rows: unknown[]) => {
+    mocks.requireAuth.mockResolvedValue({ isAdmin: true });
+    mocks.rpc.mockResolvedValue({ data: { last_30_days: rows }, error: null });
   };
 
   it("refuses a non-administrator without reading anything", async () => {
@@ -251,32 +256,35 @@ describe("getAdminDossierAiTokens", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it("returns the recorded tokens by day, operation and model, unmasked", async () => {
-    mocks.requireAuth.mockResolvedValue({ isAdmin: true });
-    mocks.rpc.mockResolvedValue({ data: { last_30_days: [row] }, error: null });
+  it("returns the sums by operation and model, masked by the database below the shared threshold", async () => {
+    returns([visible, masked]);
     const now = new Date("2026-12-13T12:00:00Z");
-    expect(await getAdminDossierAiTokens("token", now)).toEqual([
-      {
-        day: "2026-12-12",
-        operation: "dossier_question",
-        model: "model-a",
-        input: 1200,
-        output: 340,
-        cacheRead: 0,
-        cacheWrite: 56_000,
-      },
-    ]);
+    expect(await getAdminDossierAiTokens("token", now)).toEqual({
+      dossier_question: [
+        { model: "model-a", input: 1200, output: 340, cacheRead: 0, cacheWrite: 56_000 },
+      ],
+      listing_gaps: MASKED_COUNT,
+    });
     expect(mocks.rpc).toHaveBeenCalledWith("admin_pilotage_dossier_ai_tokens", {
+      p_mask_below: PILOTAGE_MASK_BELOW,
       p_now: now.toISOString(),
     });
   });
 
-  it("refuses an unreadable answer as our own failure", async () => {
-    mocks.requireAuth.mockResolvedValue({ isAdmin: true });
-    mocks.rpc.mockResolvedValue({
-      data: { last_30_days: [{ ...row, input_tokens: -1 }] },
-      error: null,
-    });
-    await expect(getAdminDossierAiTokens("token")).rejects.toThrow(ServiceUnavailableError);
+  it("answers the same for no call and for a masked model, alone or next to a visible one", async () => {
+    returns([visible]);
+    const withoutCall = await getAdminDossierAiTokens("token");
+    returns([visible, masked, { ...masked, operation: "dossier_question" }]);
+    expect(await getAdminDossierAiTokens("token")).toEqual(withoutCall);
+  });
+
+  it("refuses an unreadable answer, or tokens on a masked row, as our own failure", async () => {
+    for (const row of [
+      { ...visible, input_tokens: -1 },
+      { ...visible, masked: true },
+    ]) {
+      returns([row]);
+      await expect(getAdminDossierAiTokens("token")).rejects.toThrow(ServiceUnavailableError);
+    }
   });
 });

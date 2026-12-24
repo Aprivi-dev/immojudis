@@ -53,7 +53,7 @@ describe("TribunalJudicialActivityExplorer", () => {
   });
   afterEach(cleanup);
 
-  it("porte la requête dans le h1", () => {
+  it("titre la page « Tribunaux judiciaires » dans le h1", () => {
     render(<TribunalJudicialActivityExplorer />);
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Tribunaux judiciaires");

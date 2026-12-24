@@ -15931,7 +15931,7 @@ export type Database = {
         Returns: Json;
       };
       admin_pilotage_dossier_ai_tokens: {
-        Args: { p_now?: string };
+        Args: { p_mask_below: number; p_now?: string };
         Returns: Json;
       };
       admin_pilotage_summary: { Args: { p_now?: string }; Returns: Json };

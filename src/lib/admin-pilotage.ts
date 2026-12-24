@@ -7,7 +7,7 @@ import { asRecord, stringValue } from "@/lib/guards";
 import type { AdminActivation } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
 import type { AdminBillingPilotage } from "@/lib/admin-billing-pilotage";
-import type { AdminDossierAiPilotage, DossierAiTokenUsage } from "@/lib/admin-dossier-ai-pilotage";
+import type { AdminDossierAiPilotage, AdminDossierAiTokens } from "@/lib/admin-dossier-ai-pilotage";
 import type { OfferOpeningSurveySummary } from "@/lib/admin-offer-opening-survey";
 import type { SaleSignalFeedbackSummary } from "@/lib/admin-sale-signal-feedback";
 import { parisDateKeyOrNull } from "@/lib/paris-time";
@@ -119,8 +119,8 @@ export type AdminPilotageResponse = AdminPilotage & {
   billing?: AdminBillingPilotage;
   /** Demandes aux lectures par IA de la fiche, masquées par le serveur (aucune valeur de 0 à 4). */
   dossierAi?: AdminDossierAiPilotage;
-  /** Jetons des lectures par IA, par jour, opération et modèle ; `null` : non mesuré. */
-  dossierAiTokens?: DossierAiTokenUsage[] | null;
+  /** Jetons des lectures par IA, par opération et modèle, masqués sous 5 appels ; `null` : non mesuré. */
+  dossierAiTokens?: AdminDossierAiTokens | null;
 };
 
 const count = z.number().int().nonnegative().nullish();
