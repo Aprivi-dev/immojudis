@@ -2,24 +2,36 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import Counter
 from collections.abc import Iterable
 from copy import deepcopy
 from datetime import date
+from decimal import ROUND_DOWN, Decimal
+from itertools import combinations
 from typing import Any
 
 from src.base_reads import was_reread
 from src.freshness import is_new_source_change
 from src.models import AuctionSale
-from src.normalize import clean_text, is_generic_listing_title, normalize_documents, parse_surface
+from src.normalize import (
+    clean_text,
+    extract_department,
+    is_generic_listing_title,
+    normalize_department,
+    normalize_documents,
+    parse_surface,
+)
+from src.reference_data.names import normalize_commune_name
 from src.sale_schedule import History, Result, Statement, apply_result, civil_day, disagree, settle
 from src.sale_schedule import apply as apply_schedule
 from src.source_text import section_name, with_source_text
 from src.text_folding import to_ascii
 from src.title_surface import is_rounding_of
+from src.tribunal import LABEL_CONFLICT_KEY, TRIBUNAL_DEDUCED_FLAG
 
 _STREET_NUMBER_RE = re.compile(r"\d")
 _POSTAL_CODE_RE = re.compile(r"\b(\d{5})\b")
-_TRAILING_DEPARTMENT_RE = re.compile(r"\s*\((?:\d{2}|2[AB]|97\d)\)\s*$", re.IGNORECASE)
+_TRAILING_DEPARTMENT_RE = re.compile(r"\s*\((\d{2}|2[AB]|97\d)\)\s*$", re.IGNORECASE)
 
 PRIMARY_SOURCE_PRIORITY = {
     "avoventes": 0,
@@ -140,7 +152,9 @@ def merge_duplicate_sales(
     # un groupe entier de lots finit en une seule fusion trop grosse pour être appliquée.
     by_hash: dict[str, AuctionSale] = {}
     passthrough: list[AuctionSale] = []
-    for sale in _merge_by_shared_listing_id(list(by_source_url.values())):
+    distinct = _merge_by_shared_listing_id(list(by_source_url.values()))
+    apart = _kept_apart(distinct)
+    for sale in distinct:
         key = sale.content_hash or compute_content_hash(sale)
         if not _has_strong_dedupe_signal(sale):
             sale.dedupe_confidence = sale.dedupe_confidence or "source_url_only"
@@ -151,21 +165,21 @@ def merge_duplicate_sales(
             by_hash[key] = sale
             sale.dedupe_confidence = sale.dedupe_confidence or "content_hash"
             continue
-        if not _same_property(existing, sale):
+        if id(existing) in apart[id(sale)] or not _same_property(existing, sale):
             passthrough.append(sale)
             continue
         preferred, secondary = _choose_primary(existing, sale), sale
         if preferred is sale:
             secondary = existing
             by_hash[key] = sale
-        _merge_into(preferred, secondary, confidence="content_hash")
+        _merge_at_same_address(preferred, secondary, apart, confidence="content_hash")
 
     # Dernière passe : fusionner les annonces partageant une même adresse précise
     # (numéro + voie + commune) même si la date ou le prix diffèrent légèrement —
     # cas typique de deux sources référençant le même bien. Le hash de contenu
     # ci-dessus ne les rapproche pas car il inclut date et prix.
     # La clé de repli stricte (tribunal, jour, prix, signal fort) ne passe qu'en dernier.
-    survivors = _merge_by_address([*by_hash.values(), *passthrough])
+    survivors = _merge_by_address([*by_hash.values(), *passthrough], apart)
     if not strict_fallback:
         return survivors
     survivors = _merge_by_strict_key(
@@ -554,31 +568,97 @@ def _normalize_street_text(value: str) -> str:
 
 
 def _address_dedupe_keys(sale: AuctionSale) -> list[str]:
+    """Deux ventes qui partagent une de ces clés ont la même adresse précise."""
+    return _unique_values([*_postal_code_address_keys(sale), *_commune_address_keys(sale)])
+
+
+def _is_precise_street(street: str) -> bool:
+    # Exiger une adresse précise (numéro de voie) : sans numéro on risquerait de
+    # fusionner des biens distincts d'une même commune (ex. « 33000 Bordeaux »).
+    return bool(_STREET_NUMBER_RE.search(street) and re.search(r"[a-z]", street)) and len(street) >= 6
+
+
+def _postal_code_address_keys(sale: AuctionSale) -> list[str]:
+    """Voie et code postal ; la commune se retire de l'adresse telle que la vente l'écrit."""
     address = clean_text(sale.address)
-    if not address:
+    postal_code = clean_text(sale.postal_code) or (_postal_code_from_text(address) if address else None)
+    if not address or not postal_code:
         return []
     street = address
-    postal_code = clean_text(sale.postal_code) or _postal_code_from_text(address)
-    city = clean_text(sale.city) or _city_from_address(address, postal_code)
     department = clean_text(sale.department)
     if department:
         street = re.sub(rf"(?:,|\()\s*{re.escape(department)}\s*\)?\s*$", " ", street, flags=re.I)
-    for token in (postal_code, city):
+    for token in (postal_code, clean_text(sale.city) or _city_from_address(address, postal_code)):
         if token:
             street = re.sub(re.escape(token), " ", street, flags=re.IGNORECASE)
-    street = re.sub(r"\b\d{5}\b", " ", street)
-    street_key = _normalize_street_text(street)
-    # Exiger une adresse précise (numéro de voie) : sans numéro on risquerait de
-    # fusionner des biens distincts d'une même commune (ex. « 33000 Bordeaux »).
-    if not _STREET_NUMBER_RE.search(street_key) or not re.search(r'[a-z]', street_key) or len(street_key) < 6:
-        return []
+    street = _normalize_street_text(re.sub(r"\b\d{5}\b", " ", street))
+    return [f"{street}|{postal_code.lower()}"] if _is_precise_street(street) else []
 
-    localities: list[str] = []
-    if postal_code:
-        localities.append(postal_code.lower())
-    if city:
-        localities.append(_normalize_street_text(city))
-    return [f"{street_key}|{locality}" for locality in _unique_values(localities) if locality]
+
+# Autre nom courant d'une commune, relu un par un : (département, nom) -> nom officiel. Tout autre nom composé
+# (« Montreuil-Bellevue ») peut être un quartier ou une commune voisine.
+_OTHER_COMMUNE_NAMES = {("93", "montreuil sous bois"): "montreuil"}
+_POSTAL_LOCALITY_RE = re.compile(r"\b\d{5}\b\s*([^,()\n]*)")
+# Devant le nom de la commune, ces mots en font le nom de la voie : « rue de Paris », « rue du Vieux Paris ».
+_NAMES_THE_STREET_RE = re.compile(r"(?:[-'’]|\b(?:de|du|des|la|le|les|vieux|vieille)\s*)$", re.I)
+
+
+def _commune_address_keys(sale: AuctionSale) -> list[str]:
+    """Voie, quartier et commune comparés sans accents ni casse (« 3 rue Haute, 11290 MONTREAL » : Montréal).
+
+    Seul le nom écrit à la place de la commune est retiré : celui que porte la voie (« rue de Montréal Nord ») et le
+    quartier qui suit la commune (« Montreuil-Bellevue ») restent. Beaucoup de noms existent dans plusieurs
+    départements : une vente qui le précise entre parenthèses (« Saint-Denis (974) ») ne rejoint qu'une vente du même.
+    """
+    address = clean_text(sale.address)
+    postal_code = clean_text(sale.postal_code) or (_postal_code_from_text(address) if address else None)
+    city = clean_text(sale.city) or (_city_from_address(address, postal_code) if address else None)
+    commune = normalize_commune_name(_TRAILING_DEPARTMENT_RE.sub("", city or ""))
+    if not address or not commune:
+        return []
+    street, written = _street_and_locality(address, commune)
+    street = _normalize_street_text(street)
+    if not _is_precise_street(street):
+        return []
+    keys = []
+    if not _department_only_in_parentheses(sale):
+        keys.append(f"{street}|{_district(written, commune, commune)}|{commune}")
+    for code in sorted(known_departments(sale)):
+        official = _OTHER_COMMUNE_NAMES.get((code, commune), commune)
+        place = _OTHER_COMMUNE_NAMES.get((code, written), written)
+        keys.append(f"{street}|{_district(place, commune, official)}|{official}@{code}")
+    return keys
+
+
+def _district(place: str, commune: str, official: str) -> str:
+    """Ce que l'adresse ajoute à la commune (« Montreuil-Bellevue » : « bellevue ») ; tout le nom s'il en est un autre."""
+    return "" if place == official else place.removeprefix(f"{commune} ")
+
+
+def _department_only_in_parentheses(sale: AuctionSale) -> bool:
+    in_city = _TRAILING_DEPARTMENT_RE.search(sale.city or "")
+    return bool(in_city or (not sale.department and _TRAILING_DEPARTMENT_RE.search(sale.address or "")))
+
+
+def _street_and_locality(address: str, commune: str) -> tuple[str, str]:
+    """La voie, et ce qui est écrit à la place de la commune (normalisé ; vide si l'adresse n'a que la voie)."""
+    text = re.sub(r"[\s,]*\bfrance\b(?=[\s,]*(?:\(|$))", "", to_ascii(address), flags=re.I)
+    text = _TRAILING_DEPARTMENT_RE.sub("", re.sub(r"\bcedex\b\s*\d*", " ", text, flags=re.I))
+    located = _POSTAL_LOCALITY_RE.search(text)
+    if located and located.group(1).strip():
+        return f"{text[: located.start()]} {text[located.end() :]}", normalize_commune_name(located.group(1))
+    text = re.sub(r"\b\d{5}\b", " ", text).strip(" ,()")
+    parts = re.split(r"[,()]", text)
+    for index in reversed(range(len(parts)) if len(parts) > 1 else ()):
+        name = normalize_commune_name(parts[index])
+        if name == commune or name.startswith(f"{commune} "):
+            return " ".join(parts[:index] + parts[index + 1 :]), name
+    ending = re.search(rf"\b{r'[^a-z0-9]+'.join(commune.split())}$", text, re.I)
+    if ending is None:
+        return text, ""
+    street = text[: ending.start()]
+    names_the_street = _NAMES_THE_STREET_RE.search(street) or not _names_a_street(street)
+    return (text, "") if names_the_street else (street, commune)
 
 
 _ARRONDISSEMENT_RE = re.compile(r"\b\d{1,2}\s?(?:er|ere|e|eme)\b|\barrondissement\b")
@@ -587,6 +667,11 @@ _STREET_WORD_RE = re.compile(
     r"lotissement|hameau|lieu dit|lieudit|residence|domaine|villa|cite|clos|sentier|rond point|parvis|esplanade|"
     r"mail|port|cote|ruelle|traverse|chaussee|promenade|zone|za|zi|zac)\b"
 )
+
+
+def _names_a_street(text: str) -> bool:
+    """« 14 rue Haute », et non « 14 rue » ou « 14 résidence »."""
+    return bool(re.search(r"[a-z]{2}", _STREET_WORD_RE.sub(" ", _normalize_street_text(text))))
 
 
 def street_remainder(sale: AuctionSale) -> str:
@@ -654,10 +739,128 @@ def _prices_close(first: Any, second: Any, tolerance: float = 0.02) -> bool:
     return abs(left - right) <= tolerance * max(left, right)
 
 
+def different_measures(first: AuctionSale, second: AuctionSale) -> bool:
+    """Deux surfaces précises de même nature et différentes : deux lots voisins, pas une même mesure abrégée.
+
+    Une surface de nature inconnue ne contredit ni une Carrez ni une habitable : elle peut mesurer autre chose.
+    """
+    values = surface_for_comparison(first), surface_for_comparison(second)
+    if any(not value or value == value.to_integral_value() for value in values):
+        return False
+    if (first.app_surface_kind or "built") != (second.app_surface_kind or "built"):
+        return False
+    return values[0] != values[1] and not _is_shortened(*values) and not _is_shortened(*reversed(values))
+
+
+def _is_shortened(short: Decimal, exact: Decimal) -> bool:
+    """71,7 (arrondi) ou 71,6 (coupé) pour 71,69."""
+    decimals = max(0, -int(short.normalize().as_tuple().exponent))
+    return is_rounding_of(short, exact) or exact.quantize(Decimal(1).scaleb(-decimals), ROUND_DOWN) == short
+
+
+def _same_precise_measure(first: AuctionSale, second: AuctionSale) -> bool:
+    value = surface_for_comparison(first)
+    return bool(value) and value != value.to_integral_value() and value == surface_for_comparison(second)
+
+
+def known_departments(sale: AuctionSale) -> set[str]:
+    """Département du champ, du code postal et de la parenthèse finale (« Saint-Denis (974) »).
+
+    Ils peuvent différer pour une même vente : quelques communes ont le code postal du département voisin.
+    """
+    written = [sale.department, extract_department(locality(sale)[0])]
+    # La lecture d'une annonce retire la parenthèse de la commune : elle reste dans ce que la source a écrit.
+    for text in (sale.city, sale.address, sale.raw_payload.get("city")):
+        if match := _TRAILING_DEPARTMENT_RE.search(str(text or "")):
+            written.append(match.group(1))
+    return {code for value in written if (code := normalize_department(value))}
+
+
+def _stated_courts(sale: AuctionSale) -> set[str]:
+    """Les tribunaux que la vente peut désigner ; vide si aucun n'est connu.
+
+    Un même bien reçoit souvent deux codes : une source nomme le tribunal, l'autre le reçoit du code INSEE de la
+    commune ou d'un simple lieu de vente. Le tribunal nommé puis remplacé compte donc aussi, et celui tiré d'un lieu
+    de vente ne prouve rien.
+    """
+    if not sale.tribunal_code or TRIBUNAL_DEDUCED_FLAG in sale.quality_flags:
+        return set()
+    conflict = sale.raw_payload.get(LABEL_CONFLICT_KEY)
+    named = conflict.get("source_court_code") if isinstance(conflict, dict) else None
+    return {str(code) for code in (sale.tribunal_code, named) if code}
+
+
+def _in_known_different_departments(first: AuctionSale, second: AuctionSale) -> bool:
+    departments = known_departments(first), known_departments(second)
+    return all(departments) and departments[0].isdisjoint(departments[1])
+
+
 def different_lots(first: AuctionSale, second: AuctionSale) -> bool:
     """Deux numéros de lot connus et différents."""
     lots = ((first.raw_payload.get(key), second.raw_payload.get(key)) for key in ("lot_number", "lot_id"))
     return any(before and after and str(before) != str(after) for before, after in lots)
+
+
+def same_property_among(candidates: Iterable[AuctionSale], sale: AuctionSale) -> list[AuctionSale]:
+    """Les ventes à la même adresse qui peuvent être ``sale`` ; plusieurs : rien ne dit laquelle.
+
+    Une surface différente écarte une paire, jamais un candidat parmi d'autres : elle ne doit pas désigner celui qui
+    reste. Seule la même surface au centième départage.
+    """
+    partners = [candidate for candidate in candidates if _same_property(candidate, sale)]
+    same_measure = [candidate for candidate in partners if _same_precise_measure(candidate, sale)]
+    if len(same_measure) == 1:
+        return same_measure
+    return [] if all(different_measures(candidate, sale) for candidate in partners) else partners
+
+
+def _kept_apart(sales: list[AuctionSale]) -> dict[int, set[int]]:
+    """Pour chaque vente, celles de la même adresse qu'elle ne rejoint pas : des surfaces différentes y sont en jeu.
+
+    Dès que deux ventes d'un groupe se contredisent, seules celles qui ont la même surface au centième, et elles
+    seules, se rejoignent. Se décide avant la première fusion : l'ordre de lecture n'y change rien.
+    """
+    by_key: dict[str, list[AuctionSale]] = {}
+    for sale in sales:
+        for key in _address_dedupe_keys(sale):
+            by_key.setdefault(key, []).append(sale)
+    partners: dict[int, dict[int, AuctionSale]] = {id(sale): {} for sale in sales}
+    for bucket in by_key.values():
+        for first, second in combinations(bucket, 2):
+            if _same_property(first, second):
+                partners[id(first)][id(second)] = second
+                partners[id(second)][id(first)] = first
+    apart: dict[int, set[int]] = {id(sale): set() for sale in sales}
+    grouped: set[int] = set()
+    for sale in sales:
+        if id(sale) in grouped:
+            continue
+        group = {id(sale): sale}
+        waiting = [id(sale)]
+        while waiting:
+            found = {key: other for key, other in partners[waiting.pop()].items() if key not in group}
+            group.update(found)
+            waiting.extend(found)
+        grouped.update(group)
+        pairs = list(combinations(group.values(), 2))
+        if not any(different_measures(first, second) for first, second in pairs):
+            continue
+        same_measure = [pair for pair in pairs if _same_precise_measure(*pair)]
+        twins = Counter(id(member) for pair in same_measure for member in pair)
+        for first, second in pairs:
+            if not (_same_precise_measure(first, second) and twins[id(first)] == twins[id(second)] == 1):
+                apart[id(first)].add(id(second))
+                apart[id(second)].add(id(first))
+    return apart
+
+
+def _merge_at_same_address(
+    preferred: AuctionSale, secondary: AuctionSale, apart: dict[int, set[int]], *, confidence: str
+) -> None:
+    _merge_into(preferred, secondary, confidence=confidence)
+    for other in apart[id(secondary)]:  # la fiche fusionnée reste à l'écart de tout ce que chacune évitait
+        apart[id(preferred)].add(other)
+        apart[other].add(id(preferred))
 
 
 def _same_property(first: AuctionSale, second: AuctionSale) -> bool:
@@ -667,6 +870,11 @@ def _same_property(first: AuctionSale, second: AuctionSale) -> bool:
     if _distinct_shared_listings(first, second):
         return False
     if different_lots(first, second):
+        return False
+    if _in_known_different_departments(first, second):
+        return False
+    first_courts, second_courts = _stated_courts(first), _stated_courts(second)
+    if first_courts and second_courts and first_courts.isdisjoint(second_courts):
         return False
     first_surface = first.app_surface_m2 or first.habitable_surface_m2 or first.carrez_surface_m2
     second_surface = second.app_surface_m2 or second.habitable_surface_m2 or second.carrez_surface_m2
@@ -695,7 +903,7 @@ def whole_euros(value: Any) -> int | None:
     return euros if euros > 0 else None
 
 
-def _merge_by_address(sales: list[AuctionSale]) -> list[AuctionSale]:
+def _merge_by_address(sales: list[AuctionSale], apart: dict[int, set[int]]) -> list[AuctionSale]:
     by_address: dict[str, list[AuctionSale]] = {}
     passthrough: list[AuctionSale] = []
     survivors: list[AuctionSale] = []
@@ -704,14 +912,14 @@ def _merge_by_address(sales: list[AuctionSale]) -> list[AuctionSale]:
         if not keys:
             passthrough.append(sale)
             continue
-        existing = _find_address_match(by_address, keys, sale)
+        existing = _find_address_match(by_address, keys, sale, apart[id(sale)])
         if existing is None:
             survivors.append(sale)
             _register_address_candidate(by_address, keys, sale)
             continue
         preferred = _choose_primary(existing, sale)
         secondary = sale if preferred is existing else existing
-        _merge_into(preferred, secondary, confidence="address")
+        _merge_at_same_address(preferred, secondary, apart, confidence="address")
         if preferred is sale:
             _replace_identity(survivors, existing, sale)
             _replace_address_candidate(by_address, existing, sale)
@@ -888,9 +1096,11 @@ def strict_duplicate_key_match(first: AuctionSale, second: AuctionSale) -> bool:
     - deux sources différentes (deux lots d'une même source ne sont jamais fusionnés) ;
     - aucune des deux annonces n'est multi-lots, aucun numéro de lot ne diffère ;
     - même jour civil à Paris et même mise à prix à l'euro près ;
-    - même tribunal rattaché au référentiel, ou même code INSEE géocodé ;
+    - même tribunal rattaché au référentiel, ou même code INSEE géocodé, sans deux départements connus différents ;
     - signal fort : surfaces à ±5 %, ou même type de bien (précis) ET même commune ; deux surfaces
       connues qui divergent de plus de 5 % ou deux adresses numérotées différentes écartent la paire.
+
+    ``different_measures`` se vérifie à part, une fois la paire seule possible (``_merge_by_strict_key``).
     """
     if first.source_name == second.source_name:
         return False
@@ -906,7 +1116,7 @@ def strict_duplicate_key_match(first: AuctionSale, second: AuctionSale) -> bool:
     first_price, second_price = whole_euros(first.starting_price_eur), whole_euros(second.starting_price_eur)
     if first_price is None or first_price != second_price:
         return False
-    if not _court_keys(first) & _court_keys(second):
+    if not _court_keys(first) & _court_keys(second) or _in_known_different_departments(first, second):
         return False
     first_keys, second_keys = set(_address_dedupe_keys(first)), set(_address_dedupe_keys(second))
     if first_keys and second_keys and not first_keys & second_keys:
@@ -963,7 +1173,7 @@ def _merge_by_strict_key(
         if len(matches) != 1:
             continue
         other = matches[0]
-        if len(partners[id(other)]) != 1 or id(other) in merged_away:
+        if len(partners[id(other)]) != 1 or id(other) in merged_away or different_measures(sale, other):
             continue
         preferred = _choose_primary(sale, other)
         secondary = other if preferred is sale else sale
@@ -977,10 +1187,11 @@ def _find_address_match(
     by_address: dict[str, list[AuctionSale]],
     keys: list[str],
     sale: AuctionSale,
+    apart: set[int],
 ) -> AuctionSale | None:
     for key in keys:
         for existing in by_address.get(key, []):
-            if _same_property(existing, sale):
+            if id(existing) not in apart and _same_property(existing, sale):
                 return existing
     return None
 

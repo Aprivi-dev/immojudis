@@ -7,6 +7,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, ValidationError, field_validator
 
 from src.null_text import is_null_text, null_if_placeholder
+from src.text_folding import with_latin_letters
 
 # Clé de la vente brute qui porte les adresses internes (jamais publiées, jamais sérialisées).
 INTERNAL_CONTACTS_KEY = "internal_contacts"
@@ -131,6 +132,11 @@ class AuctionSale(BaseModel):
     @classmethod
     def placeholder_text_to_none(cls, value: Any) -> Any:
         return null_if_placeholder(value)
+
+    @field_validator("title", "address", "city")
+    @classmethod
+    def lookalike_letters_to_latin(cls, value: str | None) -> str | None:
+        return with_latin_letters(value) if value else value
 
     @field_validator("visit_dates", mode="before")
     @classmethod

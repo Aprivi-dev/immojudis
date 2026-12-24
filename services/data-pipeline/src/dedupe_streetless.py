@@ -47,6 +47,7 @@ from src.dedupe import (
     _postal_code_from_text,
     _prices_close,
     different_lots,
+    different_measures,
     is_empty,
     locality,
     same_lawyer,
@@ -187,7 +188,7 @@ def _vetoed(streetless: AuctionSale, anchor: AuctionSale) -> bool:
         return True
     if _is_multi_lot(streetless) or _is_multi_lot(anchor):
         return True
-    if different_lots(streetless, anchor):
+    if different_lots(streetless, anchor) or different_measures(streetless, anchor):
         return True
     first_surface, second_surface = surface_for_comparison(streetless), surface_for_comparison(anchor)
     if first_surface and second_surface:

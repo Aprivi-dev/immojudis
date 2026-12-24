@@ -21,10 +21,8 @@ from src.sha256_digest import is_sha256
 from src.storage import postgrest_helpers, supabase_client
 from src.storage.known_sale_projection import KNOWN_SALE_RAW_PAYLOAD_KEYS, KNOWN_SALE_RAW_PAYLOAD_PROJECTION
 from src.storage.postgrest_payload import POSTGREST_MAX_PAYLOAD_DEPTH
-from src.storage.supabase_client import (
-    _sanitize_postgrest_payload,
-    _secondary_source_urls,
-)
+from src.storage.sale_row_builders import _secondary_source_urls
+from src.storage.supabase_client import _sanitize_postgrest_payload
 
 _REAL_FETCH_REVIEWED_ALIAS_REGISTRY = supabase_client._fetch_reviewed_alias_registry
 
@@ -1110,18 +1108,6 @@ def test_upsert_sales_prefers_direct_postgres_when_db_url_is_configured(monkeypa
     )
     monkeypatch.setattr(
         supabase_client,
-        "_postgres_upsert",
-        lambda db_url, table, payload, on_conflict: calls.append((db_url, table, len(payload))),
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "_delete_secondary_sale_rows_with_postgres",
-        lambda *args: (_ for _ in ()).throw(
-            AssertionError("upsert must not delete secondary rows before the Outcome Graph bridge")
-        ),
-    )
-    monkeypatch.setattr(
-        supabase_client,
         "_sync_normalized_sale_tables",
         lambda sales, now, **kwargs: calls.append(("transaction", "normalized_tables", len(sales))),
     )
@@ -1281,115 +1267,6 @@ def test_upsert_sales_registers_verified_competent_court_before_sale(monkeypatch
     assert calls[1] == ("auction_sales", None)
 
 
-@pytest.mark.usefixtures("merge_trigger_present")
-def test_secondary_sale_cleanup_is_explicit_and_uses_postgres(monkeypatch) -> None:
-    sale = normalize_sale(
-        {
-            "source_name": "avoventes",
-            "source_url": "https://example.test/primary",
-            "source_urls": [
-                "https://example.test/primary",
-                "https://example.test/secondary",
-            ],
-        }
-    )
-    calls: list[str] = []
-
-    monkeypatch.setattr(
-        supabase_client,
-        "load_settings",
-        lambda: {
-            "supabase_url": "https://supabase.test",
-            "supabase_service_role_key": "secret",
-            "supabase_db_url": "postgresql://example",
-        },
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "_delete_secondary_sale_rows_with_postgres",
-        lambda db_url, sales, **kwargs: calls.append("delete_secondary") or 1,
-    )
-
-    assert supabase_client.delete_secondary_sales_in_supabase([sale]) == 1
-    assert calls == ["delete_secondary"]
-
-
-def test_secondary_sale_cleanup_skips_reviewed_alias_before_any_delete(monkeypatch) -> None:
-    alias_id = "00000000-0000-0000-0000-000000000091"
-    canonical_id = "00000000-0000-0000-0000-000000000092"
-    alias_url = "https://cessions.test/mt301"
-    canonical_url = "https://notaires.test/mt301"
-    sale = normalize_sale(
-        {
-            "source_name": "notaires",
-            "source_url": canonical_url,
-            "source_urls": [canonical_url, alias_url],
-        }
-    )
-    registry = registry_from_rows(
-        [
-            (
-                alias_id,
-                canonical_id,
-                alias_url,
-                canonical_url,
-                "agde-mt301",
-                {"audit": "docs/audits/agde-identity-review-20260913.json"},
-                "2026-09-13T08:33:51Z",
-                "test",
-            )
-        ]
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "load_settings",
-        lambda: {
-            "supabase_url": "https://supabase.test",
-            "supabase_service_role_key": "secret",
-        },
-    )
-    monkeypatch.setattr(supabase_client, "_fetch_reviewed_alias_registry", lambda *_args: registry)
-    deleted: list[list[str]] = []
-    monkeypatch.setattr(
-        supabase_client,
-        "_delete_secondary_sale_rows_with_postgres",
-        lambda _db_url, sales, **_kwargs: deleted.append(sales) or len(sales),
-    )
-
-    assert supabase_client.delete_secondary_sales_in_supabase([sale]) == 0
-    assert deleted == []
-
-
-@pytest.mark.usefixtures("merge_trigger_present")
-def test_secondary_cleanup_does_not_fallback_after_registry_failure(monkeypatch) -> None:
-    sale = normalize_sale(
-        {
-            "source_name": "notaires",
-            "source_url": "https://notaires.test/canonical",
-            "source_urls": ["https://notaires.test/canonical", "https://cessions.test/alias"],
-        }
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "load_settings",
-        lambda: {
-            "supabase_url": "https://supabase.test",
-            "supabase_service_role_key": "secret",
-            "supabase_db_url": "postgresql://example",
-        },
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "_delete_secondary_sale_rows_with_postgres",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            supabase_client.ReviewedAliasRegistryError("registry unavailable under lock")
-        ),
-    )
-
-    with pytest.raises(supabase_client.ReviewedAliasRegistryError, match="under lock"):
-        supabase_client.delete_secondary_sales_in_supabase([sale])
-
-
 def test_dedupe_candidate_fetch_excludes_both_reviewed_parent_ids(monkeypatch) -> None:
     alias_id = "00000000-0000-0000-0000-000000000101"
     canonical_id = "00000000-0000-0000-0000-000000000102"
@@ -1470,12 +1347,6 @@ def test_upsert_sales_can_preserve_last_seen_during_recompute(monkeypatch) -> No
     )
     monkeypatch.setattr(
         supabase_client,
-        "_postgres_upsert",
-        lambda db_url, table, payload, on_conflict: captured.setdefault("payload", payload),
-    )
-    monkeypatch.setattr(supabase_client, "_delete_secondary_sale_rows_with_postgres", lambda *args: 0)
-    monkeypatch.setattr(
-        supabase_client,
         "_sync_normalized_sale_tables",
         lambda sales, now, **kwargs: captured.setdefault("refresh_last_seen", kwargs.get("refresh_last_seen")),
     )
@@ -1520,8 +1391,8 @@ def test_reconcile_duplicate_sales_in_supabase_merges_historical_rows(monkeypatc
         }
     )
     rows = [
-        {**sale.to_storage_dict(exclude_none=False), "status": "upcoming"}
-        for sale in (notaires, encheres_publiques)
+        {**sale.to_storage_dict(exclude_none=False), "id": f"00000000-0000-4000-8000-00000000000{index}", "status": "upcoming"}
+        for index, sale in enumerate((notaires, encheres_publiques))
     ]
     captured: dict[str, object] = {}
 
@@ -1541,17 +1412,16 @@ def test_reconcile_duplicate_sales_in_supabase_merges_historical_rows(monkeypatc
         status_code = 200
         text = ""
 
+        def __init__(self, page):
+            self._page = page
+
         def json(self):
-            return rows
+            return self._page
 
     def fake_get(endpoint, params, headers, timeout):
         captured["fetch_endpoint"] = endpoint
         captured["fetch_params"] = params
-        return Response()
-
-    def fake_delete(db_url, sales, **kwargs):
-        captured["delete_sales"] = sales
-        return len(supabase_client._secondary_source_urls(sales))
+        return Response([] if "id" in params else rows)
 
     def in_transaction(name):
         def write(sales, now, **_kwargs):
@@ -1562,10 +1432,14 @@ def test_reconcile_duplicate_sales_in_supabase_merges_historical_rows(monkeypatc
     monkeypatch.setattr(supabase_client.httpx, "get", fake_get)
     monkeypatch.setattr(
         supabase_client,
-        "_postgres_upsert",
-        lambda db_url, table, payload, on_conflict: captured.setdefault("upsert_payload", payload),
+        "_transaction_write",
+        lambda table, payload, on_conflict: captured.setdefault("upsert_payload", payload),
     )
-    monkeypatch.setattr(supabase_client, "_delete_secondary_sale_rows_with_postgres", fake_delete)
+    monkeypatch.setattr(
+        supabase_client,
+        "_delete_approved_rows",
+        lambda _connection, pairs: [(removed, "https://example.test/removed", kept) for kept, removed in pairs],
+    )
     monkeypatch.setattr(
         supabase_client,
         "_postgres_connect",
@@ -1574,7 +1448,8 @@ def test_reconcile_duplicate_sales_in_supabase_merges_historical_rows(monkeypatc
     monkeypatch.setattr(supabase_client, "_sync_normalized_sale_tables", in_transaction("normalized_sales"))
     monkeypatch.setattr(supabase_client, "_upsert_asset_tables", in_transaction("asset_sales"))
 
-    deleted = supabase_client.reconcile_duplicate_sales_in_supabase(limit=20)
+    approved = frozenset({(rows[1]["id"], rows[0]["id"])})
+    deleted = supabase_client.reconcile_duplicate_sales_in_supabase(limit=20, approved_pairs=approved)
 
     assert deleted == 1
     assert captured["normalized_sales"] and captured["asset_sales"]
@@ -1699,11 +1574,6 @@ def test_upsert_observations_prefers_direct_postgres_when_db_url_is_configured(m
         supabase_client,
         "_postgres_upsert_observations_with_parent_guard",
         lambda db_url, payload, on_conflict: calls.append((db_url, on_conflict, len(payload))) or len(payload),
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "_postgres_upsert",
-        lambda *args, **kwargs: pytest.fail("observations are written by their parent-guarded writer only"),
     )
     monkeypatch.setattr(
         supabase_client,

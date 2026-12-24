@@ -35,7 +35,7 @@ from src.asset_normalization import (
     build_auction_surfaces_row,
     extract_risk_occurrences_from_text,
 )
-from src.catalogue_lock import CatalogueLockLost, ensure_catalogue_lock_held
+from src.catalogue_lock import ensure_catalogue_lock_held
 from src.catalogue_readiness import apply_catalogue_readiness
 from src.config import (
     LLM_EXTRACTIONS_DIR,
@@ -46,9 +46,10 @@ from src.config import (
     supabase_configured,
 )
 from src.court_competence import tribunal_reference_rows
+from src.dedupe_approval import Pair, keep_approved
 from src.fact_claims import build_fact_claim_candidates, materialize_fact_claim_rows
 from src.freshness import document_fingerprint, documents_are_current, timestamp_is_fresh
-from src.merge_guards import MAX_MERGES_PER_PASS, merges_cap, require_merge_trigger
+from src.merge_guards import MergeGuardRefused, merges_cap, require_merge_trigger
 from src.models import AuctionSale
 from src.normalize import clean_text, make_sale_signature
 from src.pdf_document_text_cache import write_document_text_cache
@@ -86,8 +87,8 @@ from src.storage.duplicate_sweep import (
     DedupeScan,
     DuplicateSweepPlan,
     build_plan,
-    emit_candidates_report,
     fetch_candidate_rows,
+    report_deletions,
 )
 from src.storage.fact_claim_rows import (
     _insert_fact_claim_rows,
@@ -141,7 +142,6 @@ from src.storage.sale_row_builders import (
     _property_rows_for_sales,
     _public_occurrence_row,
     _read_json_file,
-    _secondary_source_urls,
     _surface_derivation_rows_for_sale,
     _surface_measurement_rows_for_sale,
     _unique_rows_by_keys,
@@ -678,35 +678,6 @@ def _guard_enrichment_revision(connection, sales: list[AuctionSale]) -> list[Auc
             continue
         retained.append(sale)
     return retained
-
-
-def delete_secondary_sales_in_supabase(sales: list[AuctionSale]) -> int:
-    """Delete merged source rows only from the post-bridge cleanup phase.
-
-    ``upsert_sales_to_supabase`` deliberately performs no deletion: callers
-    must first preserve every catalogue row in the Outcome Graph. The database
-    deletion guard remains the final fail-closed protection.
-    """
-    settings = load_settings()
-    url = settings["supabase_url"]
-    key = settings["supabase_service_role_key"]
-    secondary_urls = _secondary_source_urls(sales)
-    if not url or not key or not secondary_urls:
-        return 0
-    reviewed_aliases = _fetch_reviewed_alias_registry(str(url), str(key))
-    protected_urls = reviewed_aliases.protected_source_urls()
-    secondary_urls = [source_url for source_url in secondary_urls if source_url not in protected_urls]
-    if not secondary_urls:
-        return 0
-    # Garde-fous de fusion : déclencheur de report des données des comptes en place (sinon MergeGuardRefused)
-    # et au plus MAX_MERGES_PER_PASS lignes par passage ; la suite part au passage suivant.
-    require_merge_trigger(settings)
-    cap = merges_cap(settings)
-    if cap <= 0:
-        return 0
-    if len(secondary_urls) > cap:
-        LOGGER.warning("Secondary sale cleanup: %s rows left for a later pass (cap %s).", len(secondary_urls) - cap, cap)
-    return _delete_secondary_sale_rows_with_postgres(direct_database_url(settings), sales, limit=cap)
 
 
 def upsert_cadastre_parcels_to_supabase(rows: list[dict[str, object]]) -> int:
@@ -2568,12 +2539,10 @@ def plan_duplicate_reconciliation(
     *,
     statuses: tuple[str, ...] = ("active", "upcoming", "unknown"),
     limit: int | None = None,
-    max_merges: int | None = None,
 ) -> DuplicateSweepPlan | None:
-    """Calcule, sans rien écrire, les fusions que le balayage ferait sur les lignes publiées.
+    """Calcule, sans rien écrire, les fusions que le balayage propose sur les lignes publiées.
 
-    ``limit`` plafonne les lignes lues (toutes les pages sont parcourues jusque-là) ; ``max_merges``
-    plafonne les lignes supprimées par passage (``None`` : pas de plafond). ``None`` si Supabase n'est
+    ``limit`` plafonne les lignes lues (toutes les pages sont parcourues jusque-là). ``None`` si Supabase n'est
     pas configuré.
     """
     settings = load_settings()
@@ -2589,73 +2558,35 @@ def plan_duplicate_reconciliation(
     return build_plan(
         sales,
         reviewed_aliases,
-        max_merges=max_merges,
         truncated=scan.truncated,
         truncation_reason=scan.truncation_reason,
     )
 
 
-class DuplicateMergeInterrupted(CatalogueLockLost):
-    """The catalogue lock was lost after the kept rows were updated and before anything was deleted."""
-
-    def __init__(self, updated_rows: int) -> None:
-        super().__init__(f"The catalogue lock was lost: {updated_rows} kept rows updated, no duplicate row deleted.")
-        self.updated_rows = updated_rows
-
-
 def reconcile_duplicate_sales_in_supabase(
     *,
+    approved_pairs: frozenset[Pair],
     statuses: tuple[str, ...] = ("active", "upcoming", "unknown"),
     limit: int | None = None,
-    max_merges: int | None = None,
 ) -> int:
-    """Merge historical duplicate rows that are not necessarily in today's scrape.
+    """Merge the stored duplicate rows whose (kept id, removed id) pairs the owner approved, and nothing else.
 
-    The in-run dedupe only sees the current source payload. If a source no
-    longer republishes a listing detail, an older duplicate row can remain in
-    Supabase. This sweep reuses the same merge rules on existing
-    active/upcoming/unknown rows, updates the canonical row, then deletes secondary
-    source URLs. It reads every page up to ``DEDUPE_RECONCILE_MAX_ROWS`` and deletes
-    at most ``DEDUPE_RECONCILE_MAX_MERGES`` secondary rows per pass.
-    With ``DEDUPE_RECONCILE_MODE=candidates`` it only reports the pairs it would merge.
+    The plan is computed again on the active/upcoming/unknown rows with the merge rules of the collection, then
+    reduced to the approved pairs (``keep_approved``). The kept rows, the deletions, the account data moved by the
+    delete triggers and the child tables are written in one transaction: any refusal leaves the database as it was.
     """
     settings = load_settings()
-    url = settings["supabase_url"]
-    key = settings["supabase_service_role_key"]
-    if not url or not key:
-        return 0
-    if settings.get("dedupe_reconcile_mode") == "candidates":
-        try:
-            candidates = plan_duplicate_reconciliation(statuses=statuses, limit=limit)
-            if candidates is not None:
-                emit_candidates_report(candidates)
-        except Exception as exc:  # le rapport ne doit jamais interrompre la collecte
-            LOGGER.warning("Duplicate candidate report failed: %s", exc)
-        return 0
-    # Plafond dur : l'appelant peut le baisser, jamais le dépasser (MAX_MERGES_PER_PASS).
-    max_merges = merges_cap(settings) if max_merges is None else min(max_merges, MAX_MERGES_PER_PASS)
-    if max_merges <= 0:
-        return 0
     # Sans le déclencheur de report des données des comptes, une suppression effacerait favoris et notes.
     require_merge_trigger(settings)
 
-    plan = plan_duplicate_reconciliation(statuses=statuses, limit=limit, max_merges=max_merges)
+    plan = plan_duplicate_reconciliation(statuses=statuses, limit=limit)
     if plan is None:
-        return 0
-    if plan.deferred_rows:
-        LOGGER.warning(
-            "Duplicate reconciliation: %s secondary rows left for a later pass (cap %s per pass).",
-            plan.deferred_rows,
-            max_merges,
-        )
-    impacted_sales = plan.impacted_sales
-    if not impacted_sales:
-        return 0
-    db_url = direct_database_url(settings)
+        raise MergeGuardRefused("Supabase n'est pas configuré : les ventes n'ont pas pu être lues.")
+    plan = keep_approved(plan, approved_pairs, cap=merges_cap(settings))
 
     now = datetime.now(UTC).isoformat()
     payload = []
-    for sale in impacted_sales:
+    for sale in plan.impacted_sales:
         reason = quarantine_reason(sale)
         if reason:
             sale.raw_payload["publication_quarantine"] = reason
@@ -2668,24 +2599,59 @@ def reconcile_duplicate_sales_in_supabase(
         row["last_seen_at"] = data.get("last_seen_at") or now
         payload.append(row)
 
-    # Reading the plan can take minutes: the lock may be gone since the caller checked it.
-    ensure_catalogue_lock_held()
-    _postgres_upsert(db_url, "auction_sales", payload, on_conflict="source_url")
-    try:
-        deleted = _delete_secondary_sale_rows_with_postgres(db_url, impacted_sales)
-    except CatalogueLockLost as exc:
-        raise DuplicateMergeInterrupted(len(payload)) from exc
-    # Same child-table writers as the publication, in their own transaction: the
-    # rows of the kept sales are replaced together or not at all.
-    with _postgres_connect(db_url) as connection:
+    with _postgres_connect(direct_database_url(settings)) as connection:
         connection.execute("select pg_advisory_xact_lock(hashtextextended('immojudis:outcome_catalogue_bridge:v1',0))")
         token = _PUBLICATION_CONNECTION.set(connection)
         try:
-            _sync_normalized_sale_tables(impacted_sales, now)
-            _upsert_asset_tables(impacted_sales, now)
+            _transaction_write("auction_sales", payload, "source_url")
+            deletions = _delete_approved_rows(connection, approved_pairs)
+            _sync_normalized_sale_tables(plan.impacted_sales, now)
+            _upsert_asset_tables(plan.impacted_sales, now)
         finally:
             _PUBLICATION_CONNECTION.reset(token)
-    return deleted
+    report_deletions(deletions)
+    return len(deletions)
+
+
+def _delete_approved_rows(connection: Any, approved_pairs: frozenset[Pair]) -> list[tuple[str, str, str]]:
+    """Delete exactly the approved rows; raising rolls the caller's transaction back."""
+    # Re-read under the publication lock: the snapshot read for the plan is only an early filter.
+    protected_ids = load_reviewed_aliases(connection).protected_sale_ids()
+    # ``kept``: the row the delete triggers will move the account data to (same choice as
+    # app_private.carry_sale_user_data_to_merged_sale).
+    rows = connection.execute(
+        """
+        select removed.id::text, removed.source_url, (
+          select merged.id::text from public.auction_sales merged
+          where merged.id <> removed.id
+            and jsonb_typeof(merged.source_urls) = 'array'
+            and merged.source_urls ? removed.source_url
+          order by merged.updated_at desc nulls last, merged.id
+          limit 1
+        ) kept
+        from public.auction_sales removed
+        where removed.id = any(%s::uuid[])
+        order by removed.id
+        for update of removed
+        """,
+        (sorted(removed for _kept, removed in approved_pairs),),
+    ).fetchall()
+    found = {(kept_id, sale_id) for sale_id, _source_url, kept_id in rows if sale_id not in protected_ids}
+    if found != approved_pairs:
+        raise MergeGuardRefused("Une fiche à supprimer a disparu, est protégée ou n'irait pas vers la fiche approuvée.")
+    # Last check after every wait above.
+    ensure_catalogue_lock_held()
+    connection.execute(
+        "delete from public.auction_observations where source_url = any(%s)",
+        ([source_url for _sale_id, source_url, _kept_id in rows],),
+    )
+    deleted = connection.execute(
+        "delete from public.auction_sales where id = any(%s::uuid[]) returning id::text",
+        ([sale_id for sale_id, _source_url, _kept_id in rows],),
+    ).fetchall()
+    if {sale_id for (sale_id,) in deleted} != {removed for _kept, removed in approved_pairs}:
+        raise MergeGuardRefused("Les fiches réellement supprimées ne sont pas celles de la liste approuvée.")
+    return [(sale_id, source_url, kept_id) for sale_id, source_url, kept_id in rows]
 
 
 def _fetch_dedupe_candidate_sales(
@@ -2927,65 +2893,6 @@ def delete_expired_sales_in_supabase(now: datetime | None = None) -> int:
     return deleted
 
 
-def _delete_secondary_sale_rows_with_postgres(
-    db_url: str, sales: list[AuctionSale], *, limit: int | None = None
-) -> int:
-    if psycopg is None:
-        raise RuntimeError("psycopg is required for direct Postgres writes")
-    secondary_urls = _secondary_source_urls(sales)
-    if not secondary_urls:
-        return 0
-    with _postgres_connect(db_url) as connection:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "select pg_advisory_xact_lock(hashtextextended('immojudis:outcome_catalogue_bridge:v1', 0))"
-            )
-            # Re-read the relation while holding the publication lock.  The
-            # snapshot read by the caller is only an early filter; this
-            # is the final guard immediately before deleting parent rows.
-            reviewed_aliases = load_reviewed_aliases(cursor)
-            protected_ids = reviewed_aliases.protected_sale_ids()
-            protected_urls = reviewed_aliases.protected_source_urls()
-            secondary_urls = [
-                source_url
-                for source_url in secondary_urls
-                if source_url not in protected_urls
-            ]
-            if not secondary_urls:
-                return 0
-            rows = cursor.execute(
-                """
-                select id::text, source_url
-                from public.auction_sales
-                where source_url = any(%s)
-                for update
-                """,
-                (secondary_urls,),
-            ).fetchall()
-            deletable = [
-                (str(sale_id), source_url)
-                for sale_id, source_url in rows
-                if str(sale_id) not in protected_ids
-                and source_url not in protected_urls
-            ]
-            deletable = deletable[:limit]
-            if not deletable:
-                return 0
-            deletable_ids = [sale_id for sale_id, _source_url in deletable]
-            deletable_urls = [source_url for _sale_id, source_url in deletable]
-            # Last check after every wait above; raising here rolls the transaction back.
-            ensure_catalogue_lock_held()
-            cursor.execute(
-                "delete from public.auction_observations where source_url = any(%s)",
-                (deletable_urls,),
-            )
-            cursor.execute(
-                "delete from public.auction_sales where id = any(%s::uuid[])",
-                (deletable_ids,),
-            )
-    return len(deletable_ids)
-
-
 def _parented_observation_payload(connection: Any, payload: list[dict[str, object]]) -> list[dict[str, object]]:
     """Return observations whose canonical URL has a locked catalogue parent.
 
@@ -3114,39 +3021,6 @@ def _observation_payload_batches(
     if current:
         batches.append(current)
     return batches
-
-
-def _postgres_upsert(
-    db_url: str,
-    table: str,
-    payload: list[dict[str, object]],
-    on_conflict: str,
-) -> None:
-    if psycopg is None or sql is None:
-        raise RuntimeError("psycopg is required for direct Postgres writes")
-    if not payload:
-        return
-    conflict_columns = tuple(column.strip() for column in on_conflict.split(",") if column.strip())
-    if not conflict_columns:
-        raise ValueError("Postgres upsert requires at least one conflict column")
-    columns = list(payload[0].keys())
-    insert_statement = sql.SQL(
-        "insert into {} ({}) values ({}) on conflict ({}) do update set {}"
-    ).format(
-        sql.Identifier("public", table),
-        sql.SQL(", ").join(sql.Identifier(column) for column in columns),
-        sql.SQL(", ").join(sql.Placeholder() for _ in columns),
-        sql.SQL(", ").join(sql.Identifier(column) for column in conflict_columns),
-        sql.SQL(", ").join(
-            sql.SQL("{} = excluded.{}").format(sql.Identifier(column), sql.Identifier(column))
-            for column in columns
-            if column not in conflict_columns
-        ),
-    )
-    rows = [tuple(_postgres_value(column, row.get(column)) for column in columns) for row in payload]
-    with _postgres_connect(db_url) as connection:
-        with connection.cursor() as cursor:
-            cursor.executemany(insert_statement, rows)
 
 
 def _statement_timeout_options(db_url: str, statement_timeout_ms: int | None) -> str | None:

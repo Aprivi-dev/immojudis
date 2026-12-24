@@ -610,26 +610,22 @@ DEDUPE_RECONCILE_MAX_MERGES=100
 DEDUPE_RECONCILE_MODE=apply
 ```
 
-Après les upserts d'une collecte complète, le pipeline peut relire toutes les annonces
-actives/prochaines/inconnues déjà stockées (pagination, jusqu'à `DEDUPE_RECONCILE_MAX_ROWS` lignes lues)
-et réappliquer la fusion multi-sources. Cette passe corrige les doublons historiques qui ne repassent pas
-forcément ensemble dans le scraping du jour, puis supprime les lignes sources secondaires. Elle est
-coupée par défaut (`DEDUPE_RECONCILE_ENABLED=false`) ; garde-fou d'écriture : au plus
-`DEDUPE_RECONCILE_MAX_MERGES` lignes supprimées par passage, par groupes entiers.
+Les doublons déjà en base (annonces qui ne repassent pas ensemble dans la collecte du jour) se traitent en deux
+temps, chacun par un workflow manuel. Aucune fiche n'est fusionnée ni supprimée sans avoir été approuvée.
 
-Mode candidats, sans aucune écriture, à lancer avant d'activer la passe :
-`python -m src.dedupe_candidates [--output rapport.json]`, ou le workflow GitHub « Dedupe candidates
-report » (lecture seule), ou la variable de dépôt `DEDUPE_RECONCILE_MODE=candidates` pendant une collecte
-complète. Il journalise chaque paire conservée / supprimée (identifiant, source, commune, date, mise à prix, raison)
-et écrit le même tableau dans le résumé du job.
+1. « Dedupe candidates report » (`python -m src.dedupe_candidates [--output rapport.json]`), sans aucune écriture : relit
+   les ventes actives, prochaines et inconnues (au plus `DEDUPE_RECONCILE_MAX_ROWS` lignes) et liste chaque paire
+   conservée / supprimée avec sa raison, et si un compte a un favori, un déblocage, des notes, un rapport enregistré ou
+   un ensemble d'analyse sur l'une des deux (alertes, suivis, rappels et dossiers de l'agent ne sont pas lus).
+2. « Dedupe sweep » (`python -m src.dedupe_apply`, verrou d'écriture du catalogue, environnement Production) avec `apply`
+   coché, `confirm_target` = `production` et `approved_pairs` : les paires choisies, copiées de la première colonne du
+   rapport et séparées par des virgules. Le plan est recalculé ; tout est refusé si une paire n'est plus proposée à
+   l'identique, si un groupe de trois lignes ou plus n'est approuvé qu'en partie, si les ventes n'ont pas toutes été
+   lues, ou au-delà de `DEDUPE_RECONCILE_MAX_MERGES` paires (100 au plus). Tout s'écrit en une
+   transaction, annulée si les fiches supprimées ne sont pas exactement celles de la liste. Chaque suppression est affichée.
 
-La collecte planifiée lance une seule source à la fois ; or la passe ci-dessus n'est appelée par
-`src.main` que pour `--source all` sans limite, donc jamais en collecte planifiée. Le point d'entrée
-`python -m src.dedupe_apply` (workflow GitHub « Dedupe sweep », manuel, groupe de concurrence
-`immojudis-dedupe-sweep`, verrou d'écriture du catalogue, environnement Production) l'exécute à part :
-passerelle du catalogue, puis fusion et suppression, au plus 100 lignes par passage et seulement si `DEDUPE_RECONCILE_ENABLED=true`
-ou si le workflow est lancé avec `apply` coché et `confirm_target` = `production` (pour ce lancement
-seulement) ; sinon rien n'est écrit, et le mode candidats reste en lecture seule. La lecture se fait par
+La variable `DEDUPE_RECONCILE_ENABLED=true` remplace `apply` et `confirm_target`, jamais `approved_pairs`. Une
+collecte ne supprime aucune fiche en double ; complète (`--source all` sans limite), elle publie le rapport. La lecture se fait par
 pages de `DEDUPE_RECONCILE_PAGE_SIZE` lignes (100 par défaut), curseur sur `id`, et réduit la page quand
 un délai SQL est dépassé. Dans ce balayage, la clé de repli
 stricte (tribunal, jour, mise à prix, bien) est permise hors Vench / Petites Affiches, et un (jour, prix)

@@ -421,6 +421,12 @@ def test_dedupe_sweep_can_apply_for_one_launch_only_with_an_exact_production_con
     assert "APPLY: ${{ inputs.apply }}" in check.text and "CONFIRM_TARGET: ${{ inputs.confirm_target }}" in check.text
     assert "${{" not in check.text.split("run:", 1)[1]
     assert '[ "$APPLY" = "true" ] && [ "$CONFIRM_TARGET" != "production" ]' in check.text and "exit 1" in check.text
+    # Whatever enables the writes, the pairs come from a third input, checked by src/dedupe_approval.py.
+    assert re.search(r"^      approved_pairs:\n        description: .*\n        type: string\n        default: \"\"$", text, re.M)
+    assert '[ "$APPLY" = "true" ] && [ -z "$APPROVED_PAIRS" ]' in check.text
+    sweep = next(step for step in jobs[0].steps if step.name == "Merge and delete duplicate sales")
+    assert "DEDUPE_APPROVED_PAIRS: ${{ inputs.approved_pairs }}" in sweep.env
+    assert all("${{" not in step.run for step in jobs[0].steps)
     # The cap of 100 deletions per pass is not an input: it stays in src/merge_guards.py.
     assert "max_merges" not in text.lower() and "MAX_MERGES" not in text.split("jobs:", 1)[0]
     assert "100 secondary rows" in text

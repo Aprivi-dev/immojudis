@@ -172,7 +172,7 @@ def flag_probable_duplicates(*, write: bool = False) -> int:
 
 
 def _flag_probable_duplicates(url: str, key: str, *, write: bool) -> int:
-    plan = plan_duplicate_reconciliation(max_merges=None)
+    plan = plan_duplicate_reconciliation()
     if plan is None:
         LOGGER.error("Probable duplicate flag: the duplicate plan is unavailable.")
         return 1

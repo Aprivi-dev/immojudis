@@ -35,7 +35,7 @@ from src.information_sufficiency import (
     set_active_court_registry,
     sufficient_information,
 )
-from src.storage.postgrest_helpers import rest_headers
+from src.storage.postgrest_helpers import linked_sale_ids
 from src.storage.supabase_client import connect
 from src.stored_sales import fetch_sales, sale_from_storage_row
 
@@ -108,29 +108,10 @@ def evaluate_rows(
 
 def fetch_links(settings: Mapping[str, Any], sale_ids: Sequence[str]) -> dict[str, dict[str, set[str]]]:
     """Pour chaque table liée, les identifiants de vente qui y sont référencés (lecture seule, REST)."""
-    import httpx
-
-    url = str(settings.get("supabase_url") or "").rstrip("/")
-    key = str(settings.get("supabase_service_role_key") or "")
-    if not url or not key:
-        raise RuntimeError("Supabase URL/service role key are missing")
-    headers = rest_headers(key)
-    found: dict[str, dict[str, set[str]]] = {"protecting": defaultdict(set), "informational": defaultdict(set)}
-    for kind, links in (("protecting", PROTECTING_LINKS), ("informational", INFORMATIONAL_LINKS)):
-        for table, column in links:
-            for start in range(0, len(sale_ids), 100):
-                chunk = sale_ids[start : start + 100]
-                response = httpx.get(
-                    f"{url}/rest/v1/{table}",
-                    params={"select": column, column: f"in.({','.join(chunk)})", "limit": "1000"},
-                    headers=headers,
-                    timeout=60,
-                )
-                response.raise_for_status()
-                for item in response.json():
-                    if item.get(column):
-                        found[kind][table].add(str(item[column]))
-    return found
+    return {
+        kind: {table: ids for table, column in links if (ids := linked_sale_ids(settings, table, column, sale_ids))}
+        for kind, links in (("protecting", PROTECTING_LINKS), ("informational", INFORMATIONAL_LINKS))
+    }
 
 
 def build_report(

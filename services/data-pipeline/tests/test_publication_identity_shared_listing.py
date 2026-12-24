@@ -1,5 +1,6 @@
 """Identité persistée d'une annonce Vench / Petites Affiches : fusion en mémoire de deux lignes déjà stockées."""
 
+import json
 import os
 
 import pytest
@@ -7,8 +8,9 @@ from sale_table_columns import add_model_columns
 
 from src.dedupe import merge_duplicate_sales
 from src.normalize import normalize_sale
-from src.publication_identity import _candidate_lock_query, resolve_publication_identities
+from src.publication_identity import _candidate_lock_query, _from_row, resolve_publication_identities
 from src.reviewed_aliases import registry_from_rows
+from src.storage.duplicate_sweep import build_plan
 from src.storage.supabase_client import _postgres_connect
 
 VENCH_URL = "https://www.vench.fr/vente-166526-une-maison-ondres.html"
@@ -155,3 +157,50 @@ def test_candidate_lock_query_isolates_the_unindexable_listing_pattern() -> None
     assert params[-1] == 10
     assert ["%/vente-166526-%"] in params and ["%-166526.html%"] in params
     assert "vench" in params and "petites_affiches" in params
+
+
+def _write(db, sales) -> None:
+    for sale in sales:
+        db.execute(
+            "update auction_sales set source_urls=%s::jsonb,starting_price_eur=%s,sale_date=%s where source_url=%s",
+            (json.dumps(sale.source_urls), sale.starting_price_eur, sale.sale_date, sale.source_url),
+        )
+
+
+def _proposed(db) -> list[tuple[str, list[str]]]:
+    """Les paires (conservée, supprimées) que le rapport des doublons propose sur ces lignes."""
+    rows = [_from_row(row[0]) for row in db.execute("select to_jsonb(s) from auction_sales s").fetchall()]
+    return [
+        (group.primary.source_url, [row.source_url for row in group.secondaries])
+        for group in build_plan(rows, registry_from_rows([])).groups
+    ]
+
+
+def test_a_stored_twin_left_in_place_never_takes_the_merge_back_and_stays_in_the_report(db) -> None:
+    """Une collecte ne supprime plus la fiche en double : les passages suivants écrivent toujours la même fiche."""
+    _insert(db, "vench", VENCH_URL)
+    _insert(db, "petites_affiches", PA_URL)
+    vench, twin = ("vench", VENCH_URL), ("petites_affiches", PA_URL)
+
+    for read in ([vench, twin], [twin, vench], [twin], [vench], [vench, twin]):
+        result = resolve_publication_identities(db, merge_duplicate_sales([_incoming(*page) for page in read]))
+        _write(db, result)
+
+        assert [row.source_url for row in result] == [VENCH_URL]
+        assert _proposed(db) == [(VENCH_URL, [PA_URL])]
+
+
+def test_a_twin_left_with_an_old_date_comes_back_in_the_report_once_its_own_page_is_read(db) -> None:
+    """Limite connue : entre les deux lectures, la paire se contredit et sort du rapport."""
+    _insert(db, "vench", VENCH_URL)
+    _insert(db, "petites_affiches", PA_URL)
+    postponed = {"sale_date": "2026-12-15T14:00:00+01:00"}
+    both = [_incoming("vench", VENCH_URL, **postponed), _incoming("petites_affiches", PA_URL, **postponed)]
+
+    _write(db, resolve_publication_identities(db, merge_duplicate_sales(both)))
+    assert _proposed(db) == []
+
+    alone = resolve_publication_identities(db, [_incoming("petites_affiches", PA_URL, **postponed)])
+    _write(db, alone)
+    assert [row.source_url for row in alone] == [PA_URL]
+    assert _proposed(db) == [(VENCH_URL, [PA_URL])]

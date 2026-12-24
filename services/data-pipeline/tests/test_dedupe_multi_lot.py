@@ -89,7 +89,7 @@ def test_each_lot_pairs_with_the_row_of_its_own_listing_id(address, pa_reversed)
 def test_the_sweep_plans_one_pair_per_lot_instead_of_one_oversized_group() -> None:
     vench, petites_affiches = _lots()
 
-    plan = duplicate_sweep.build_plan([*vench, *petites_affiches], _EmptyRegistry(), max_merges=None)
+    plan = duplicate_sweep.build_plan([*vench, *petites_affiches], _EmptyRegistry())
 
     assert plan.oversized_groups == 0
     assert len(plan.groups) == 7

@@ -384,7 +384,7 @@ class _EmptyRegistry:
 
 
 def test_the_sweep_plan_removes_the_listing_without_a_street_and_keeps_the_sale_with_the_address() -> None:
-    plan = build_plan([vench(), licitor()], _EmptyRegistry(), max_merges=None)
+    plan = build_plan([vench(), licitor()], _EmptyRegistry())
 
     assert len(plan.groups) == 1
     group = plan.groups[0]

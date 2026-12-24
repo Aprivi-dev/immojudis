@@ -120,24 +120,12 @@ select count(*) filter (where department is null or department = '') as sans_dep
   ligne primaire de façon déterministe (priorité de source, Vench avant Petites Affiches, puis URL)
   au lieu de mettre les trois lignes en quarantaine ; l'autre ligne reste visible jusqu'au balayage.
 - Réparation de l'existant : uniquement par identifiant commun. Le balayage
-  `reconcile_duplicate_sales_in_supabase` (`DEDUPE_RECONCILE_ENABLED`, coupé par défaut ; il lit
-  toutes les pages jusqu'à `DEDUPE_RECONCILE_MAX_ROWS` = 20 000 lignes et supprime au plus
-  `DEDUPE_RECONCILE_MAX_MERGES` = 100 lignes par passage), fusionne les deux lignes puis supprime la
-  ligne secondaire. Il ne tournait jamais en collecte planifiée (une seule source par passage) : il se
-  lance à part, avec le workflow manuel « Dedupe sweep » (`python -m src.dedupe_apply`), après la
-  migration `20261028110000` (les favoris, notes, alertes et rapports des lignes supprimées passent à la
-  fiche conservée). La clé de repli stricte y est permise hors Vench / Petites Affiches, et un groupe de
-  plus de 5 lignes n'est jamais fusionné.
-  Relecture avant activation, sans écriture : lancer le workflow « Dedupe candidates report »
-  (ou `python -m src.dedupe_candidates`) ; le journal et le résumé du job
-  listent chaque paire (conservée / supprimée : id, source, commune, date, prix, raison).
-  Le workflow `data-pipeline.yml` le laisse coupé tant que la variable de dépôt GitHub
-  `DEDUPE_RECONCILE_ENABLED` (Settings → Secrets and variables → Actions → Variables) ne vaut pas
-  `true` : la créer avec `true` après avoir relu la liste ci-dessous.
-  Sans toucher à la variable, le workflow manuel « Dedupe sweep » écrit pour UN lancement quand il est
-  démarré avec l'entrée `apply` cochée et `confirm_target` égal à `production` (exactement) : le passage
-  s'exécute comme si la variable valait `true`, toujours à 100 suppressions au plus. `apply` seul, ou une
-  autre valeur de `confirm_target`, arrête le job avant toute lecture. Sans ces entrées, rien ne change.
+  `reconcile_duplicate_sales_in_supabase` fusionne les deux lignes puis supprime la ligne secondaire, uniquement
+  pour les paires que le propriétaire a approuvées (`approved_pairs` du workflow manuel « Dedupe sweep »), après la
+  migration `20261028110000` (les favoris, notes, alertes et rapports des lignes supprimées passent à la fiche
+  conservée). La clé de repli stricte y est permise hors Vench / Petites Affiches, et un groupe de plus de 5 lignes
+  n'est jamais fusionné. Procédure : partie 23 ci-dessous. La variable `DEDUPE_RECONCILE_ENABLED` ne dispense
+  jamais de la liste. Une collecte ne supprime aucune fiche en double ; complète, elle publie le rapport.
   Lecture du balayage (rapport et écriture, même chemin) : pages de 100 lignes
   (`DEDUPE_RECONCILE_PAGE_SIZE`, 10 à 1 000), curseur sur `id`. Un délai SQL dépassé (57014, 408, 504, délai
   réseau) divise la page par deux et relit la même page, jusqu'à 10 lignes ; au-delà le balayage est partiel
@@ -246,14 +234,14 @@ select count(*) from public.auction_sales
 
 Rien de ce qui suit n'est appliqué : le code est livré, la production n'est pas touchée.
 
-### 23. Doublons : activer le balayage après relecture
+### 23. Doublons : approuver des paires, puis les fusionner
 
-1. Lancer le workflow « Dedupe candidates report » (lecture seule) et relire la liste des paires.
-2. Si elle convient, soit lancer « Dedupe sweep » avec `apply` coché et `confirm_target` = `production`
-   (écriture pour ce lancement seulement, sans variable), soit créer la variable de dépôt
-   `DEDUPE_RECONCILE_ENABLED=true` (au plus
-   `DEDUPE_RECONCILE_MAX_MERGES` = 100 lignes supprimées par collecte complète : il en faudra
-   plusieurs pour les ~439 paires Vench / Petites Affiches).
+1. Lancer le workflow « Dedupe candidates report » (lecture seule) depuis `main` et relire la liste des paires.
+2. Lancer « Dedupe sweep » depuis `main` avec `apply` coché, `confirm_target` = `production` et `approved_pairs` : la
+   première colonne des seules paires retenues, séparées par des virgules (100 au plus ; un groupe de trois lignes ou
+   plus s'approuve en entier).
+3. Si une paire n'est plus proposée à l'identique, rien n'est écrit : relire un nouveau rapport.
+4. Le résumé du job affiche chaque ligne supprimée et la fiche qui la remplace.
 
 ### 24. Licitor multi-lots
 

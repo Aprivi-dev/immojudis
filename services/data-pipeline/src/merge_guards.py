@@ -1,9 +1,8 @@
-"""Garde-fous communs aux chemins qui fusionnent ou suppriment des lignes de ``auction_sales``.
+"""Garde-fous de la fusion des lignes de ``auction_sales``.
 
-Trois chemins suppriment une ligne secondaire après fusion : le balayage ``python -m src.dedupe_apply``, le
-nettoyage de ``src.main`` (``--source all``) et la réconciliation. Les garde-fous vivent ici pour que chacun
-les applique, et dans les fonctions de ``src.storage.supabase_client`` elles-mêmes (pas seulement dans
-l'appelant) :
+Un seul chemin supprime une fiche en double : le balayage ``python -m src.dedupe_apply``, sur une liste approuvée
+(``src.dedupe_approval``). Ces garde-fous s'appliquent aussi dans ``reconcile_duplicate_sales_in_supabase``, pas
+seulement dans l'appelant :
 
 * le déclencheur ``auction_sales_carry_sale_user_data`` (migration 20261028110000) doit être en place : sans lui,
   supprimer une ligne efface les favoris, notes, alertes et rapports des comptes ;

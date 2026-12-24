@@ -3,8 +3,7 @@
 Le catalogue public compte trop de **groupes de doublons inter-sources** : des ventes visibles qui ont le même
 jour de vente (heure de Paris), la même mise à prix (à l'euro près) et la même ville normalisée, et qui viennent
 d'au moins deux sources différentes (`source_name`). C'est le signe que la fusion du pipeline ne rapproche plus
-les annonces (variable `DEDUPE_RECONCILE_ENABLED` coupée ou repassée à `false`, nouvelle source mal rapprochée,
-clé de rapprochement cassée). Le 31/10/2026, avant l'activation de la fusion, il y avait 72 groupes (152 lignes).
+les annonces (paires du rapport jamais approuvées, nouvelle source mal rapprochée, clé de rapprochement cassée). Le 31/10/2026, avant l'activation de la fusion, il y avait 72 groupes (152 lignes).
 
 Seuils (`app_private.cross_source_duplicate_thresholds()`) : avertissement à partir de **100 groupes**, critique à
 partir de **200** (72 groupes le 31/10/2026 : des seuils plus bas ouvriraient l'alerte dès l'application). Ce sont des signaux, pas des verdicts : deux lots distincts de même prix, même jour et même
@@ -32,14 +31,13 @@ première mesure faite après l'activation de la fusion, décision du propriéta
 
 3. Relire quelques groupes à la main (même adresse, même surface, même tribunal ?). Une majorité de vrais
    doublons confirme une panne de la fusion ; une majorité de lots distincts demande de relever le seuil.
-4. La fusion tourne-t-elle ? Variable de dépôt `DEDUPE_RECONCILE_ENABLED` (Settings → Secrets and variables →
-   Actions → Variables), puis le résumé du dernier passage de `data-pipeline.yml`.
+4. Quand les paires ont-elles été approuvées pour la dernière fois ? Résumé du dernier passage de `dedupe-sweep.yml`.
 
 ## Actions
 
-- Fusion coupée : relancer la procédure de `docs/runbooks/chantier-f-reparations-donnees.md` (liste des paires
-  par le workflow `dedupe-candidates`, relecture, puis `DEDUPE_RECONCILE_ENABLED=true`). Ne pas fusionner à la
-  main en base.
+- Paires en attente : suivre la procédure de `docs/runbooks/chantier-f-reparations-donnees.md`, partie 23 (liste
+  des paires par le workflow `dedupe-candidates`, relecture, puis `dedupe-sweep` avec les paires approuvées). Ne pas
+  fusionner à la main en base.
 - Une source nouvelle ou modifiée rapproche mal : corriger la clé de rapprochement du pipeline
   (`services/data-pipeline/src/dedupe.py`), pas la valeur du seuil.
 - Seuil trop bas pour le bruit normal : le relever par migration, en notant la mesure qui le justifie.

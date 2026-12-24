@@ -28,6 +28,7 @@ from src.config import (
     require_encheres_publiques_access,
 )
 from src.dedupe import merge_duplicate_sales
+from src.dedupe_candidates import report_duplicate_candidates
 from src.document_facts_version import DOCUMENT_FACTS_VERSION
 from src.dpe import enrich_dpe_sales
 from src.encheres_publiques_guard import require_encheres_publiques_sale_access
@@ -59,7 +60,6 @@ from src.known_enrichment import (
     preserve_known_enrichment_payloads,
 )
 from src.lifecycle import SaleLifecycleStats, mark_past_sales
-from src.merge_guards import MergeGuardRefused
 from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.outcome_ingestion.catalogue_bridge import bridge_auction_sales_before_cleanup
@@ -97,12 +97,10 @@ from src.storage.supabase_client import connect as postgres_connect
 from src.storage.supabase_client import (
     create_run_in_supabase,
     delete_expired_sales_in_supabase,
-    delete_secondary_sales_in_supabase,
     fetch_enriched_content_hashes,
     fetch_known_sale_details,
     finish_run_in_supabase,
     mark_past_sales_in_supabase,
-    reconcile_duplicate_sales_in_supabase,
     restore_persisted_pdf_progress_for_sale,
     update_run_progress_in_supabase,
     upsert_cadastre_parcels_to_supabase,
@@ -253,8 +251,6 @@ class _PipelineRun:
     cadastre_upserted: int = 0
     dpe_upserted: int = 0
     supabase_cleaned_past: int = 0
-    supabase_deleted_secondary: int = 0
-    supabase_reconciled_duplicates: int = 0
     supabase_deleted_expired: int = 0
     outcome_bridge_scanned: int = 0
     outcome_bridge_created: int = 0
@@ -938,13 +934,10 @@ def _publish_run(run: _PipelineRun) -> None:
                 run.outcome_bridge_created = outcome_bridge.created_count
                 run.outcome_bridge_reused = outcome_bridge.reused_count
                 try:
-                    run.supabase_deleted_secondary = delete_secondary_sales_in_supabase(app_ready)
-                    # Coupé par défaut ; en mode « candidates » le balayage n'écrit rien et journalise les paires.
-                    if settings.get("dedupe_reconcile_enabled", False) or settings.get("dedupe_reconcile_mode") == "candidates":
-                        run.supabase_reconciled_duplicates = reconcile_duplicate_sales_in_supabase()
-                except MergeGuardRefused as exc:  # déclencheur de report des comptes absent : aucune fusion
-                    LOGGER.error("Merge cleanup refused: %s", exc)
-                    summary["merge_guard_refused"] = str(exc)
+                    # Une fiche en double n'est supprimée que par le balayage, sur une liste approuvée (dedupe_apply).
+                    report_duplicate_candidates()
+                except Exception as exc:  # noqa: BLE001 - le rapport ne doit jamais interrompre la collecte
+                    LOGGER.warning("Duplicate candidate report failed: %s", exc)
                 run.supabase_cleaned_past = mark_past_sales_in_supabase()
                 run.supabase_deleted_expired = delete_expired_sales_in_supabase()
             else:
@@ -965,8 +958,6 @@ def _publish_run(run: _PipelineRun) -> None:
                     "outcome_bridge_created": run.outcome_bridge_created,
                     "outcome_bridge_reused": run.outcome_bridge_reused,
                     "marked_past_in_run": run.lifecycle_stats.marked_past,
-                    "deleted_secondary_sales": run.supabase_deleted_secondary,
-                    "reconciled_duplicate_sales": run.supabase_reconciled_duplicates,
                     "marked_past_in_supabase": run.supabase_cleaned_past,
                     "deleted_expired_sales": run.supabase_deleted_expired,
                 }
@@ -1015,8 +1006,6 @@ def _print_run_summary(run: _PipelineRun) -> None:
     print(f"- outcome_bridge_created: {run.outcome_bridge_created}")
     print(f"- outcome_bridge_reused: {run.outcome_bridge_reused}")
     print(f"- marked_past_in_run: {run.lifecycle_stats.marked_past}")
-    print(f"- deleted_secondary_sales: {run.supabase_deleted_secondary}")
-    print(f"- reconciled_duplicate_sales: {run.supabase_reconciled_duplicates}")
     print(f"- marked_past_in_supabase: {run.supabase_cleaned_past}")
     print(f"- deleted_expired_sales: {run.supabase_deleted_expired}")
     print(f"- rejected_insufficient_listing (not written): {listing_minimum.summary()}")

@@ -130,7 +130,7 @@ def test_a_strict_key_pair_flags_only_the_copy() -> None:
     licitor = _sale("licitor", "https://www.licitor.com/annonce/20.html", "id-licitor")
     avoventes = _sale("avoventes", "https://avoventes.fr/enchere/20", "id-avoventes")
 
-    plan = duplicate_sweep.build_plan([licitor, avoventes], _EmptyRegistry(), max_merges=None)
+    plan = duplicate_sweep.build_plan([licitor, avoventes], _EmptyRegistry())
 
     assert len(plan.groups) == 1
     primary, copy = plan.groups[0].primary, plan.groups[0].secondaries[0]
@@ -147,7 +147,7 @@ def test_the_kept_row_loses_the_flag_the_merge_would_have_copied_onto_it() -> No
     licitor.quality_flags = [PROBABLE_DUPLICATE]
     avoventes.quality_flags = [PROBABLE_DUPLICATE]
 
-    plan = duplicate_sweep.build_plan([licitor, avoventes], _EmptyRegistry(), max_merges=None)
+    plan = duplicate_sweep.build_plan([licitor, avoventes], _EmptyRegistry())
 
     assert all(PROBABLE_DUPLICATE not in sale.quality_flags for sale in plan.impacted_sales)
     primary = plan.groups[0].primary
@@ -164,7 +164,7 @@ def test_two_unrelated_sales_are_not_flagged() -> None:
     first = _sale("licitor", "https://www.licitor.com/annonce/21.html", "a", city="Dax", postal_code="40100")
     second = _sale("avoventes", "https://avoventes.fr/enchere/21", "b", starting_price_eur="90 000 €")
 
-    plan = duplicate_sweep.build_plan([first, second], _EmptyRegistry(), max_merges=None)
+    plan = duplicate_sweep.build_plan([first, second], _EmptyRegistry())
 
     assert plan_flag_updates(plan, []).total == 0
 

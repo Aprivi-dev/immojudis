@@ -466,6 +466,40 @@ def test_ambiguous_alias_is_set_aside_alone_and_the_published_rows_stay_visible(
             db.rollback()
 
 
+def test_a_new_listing_joins_the_same_sale_while_two_stored_rows_are_left_as_they_are():
+    url = os.getenv('PIPELINE_TEST_DB_URL')
+    if not url:
+        pytest.skip('Requires disposable PostgreSQL')
+
+    def listing(source, page, city):
+        return normalize_sale({'source_name': source, 'source_url': f'https://example.test/{page}',
+            'address': '3 rue Haute, 11990 Montréal', 'postal_code': '11990', 'city': city,
+            'starting_price_eur': 9000, 'sale_date': '2027-01-05T08:30:00+00:00'})
+
+    with _postgres_connect(url) as db:
+        try:
+            db.execute("""create table auction_sales(id uuid default gen_random_uuid(),source_url text primary key,
+                source_urls jsonb,source_name text,postal_code text,content_hash text,
+                address text,city text,starting_price_eur numeric,sale_date timestamptz,raw_payload jsonb default '{}',
+                status text default 'upcoming',quality_flags jsonb default '[]',updated_at timestamptz)""")
+            add_model_columns(db)
+            store = """insert into auction_sales(source_url,source_urls,source_name,postal_code,address,city,
+                starting_price_eur,sale_date) values (%s,'[]',%s,'11990','3 rue Haute, 11990 Montréal',%s,9000,
+                '2027-01-05T08:30:00Z')"""
+            db.execute(store, ('https://example.test/stored', 'licitor', 'Montréal'))
+            joined, = resolve_publication_identities(db, [listing('info_encheres', 'new', 'Montreal')])
+            assert joined.source_url == 'https://example.test/stored'
+            assert joined.source_urls == ['https://example.test/new', 'https://example.test/stored']
+
+            # Déjà enregistrées à part : la collecte ne réunit ni ne supprime, c'est le travail du balayage manuel.
+            db.execute(store, ('https://example.test/twin', 'info_encheres', 'Montreal'))
+            apart, = resolve_publication_identities(db, [listing('info_encheres', 'twin', 'Montreal')])
+            assert apart.source_url == 'https://example.test/twin'
+            assert db.execute("select count(*) from auction_sales").fetchone()[0] == 2
+        finally:
+            db.rollback()
+
+
 def test_legacy_alias_cannot_merge_different_numbered_addresses():
     from src.publication_identity import conflicting_identity
 

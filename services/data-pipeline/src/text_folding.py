@@ -16,8 +16,32 @@ from __future__ import annotations
 import re
 import unicodedata
 
+# Lettres cyrilliques et grecques dessinées comme une lettre latine.
+_LATIN_LOOKALIKES = dict(zip(
+    "АВЕЅІЈКМНОРСТУХаеѕіјорсухЁЇёїΑΒΕΖΗΙΚΜΝΟΡΤΥΧο",
+    "ABESIJKMHOPCTYXaesijopcyxËÏëïABEZHIKMNOPTYXo",
+    strict=True,
+))
+_LETTERS = re.compile(r"[^\W\d_]+")
 _NOT_ASCII_ALNUM = re.compile(r"[^a-z0-9]+")
 _WHITESPACE = re.compile(r"\s+")
+
+
+def with_latin_letters(text: str) -> str:
+    """Rend leur lettre latine aux sosies d'un autre alphabet glissés dans un mot latin (« SETЕ » au Е cyrillique).
+
+    Un mot écrit en entier dans un autre alphabet, ou qui en porte une lettre sans sosie (« SQLтест »), n'est pas une
+    coquille : il ne change pas.
+    """
+
+    def repaired(match: re.Match[str]) -> str:
+        word = match.group(0)
+        foreign = [char for char in word if not unicodedata.name(char, "").startswith("LATIN ")]
+        if len(foreign) == len(word) or any(char not in _LATIN_LOOKALIKES for char in foreign):
+            return word
+        return "".join(_LATIN_LOOKALIKES.get(char, char) for char in word)
+
+    return text if text.isascii() else _LETTERS.sub(repaired, text)
 
 
 def strip_accents(text: str) -> str:

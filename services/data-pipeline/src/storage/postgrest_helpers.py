@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import math
 import time
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -75,6 +76,26 @@ def _has_current_document_analysis(raw_payload: object) -> bool:
         ):
             return True
     return analysis.get("coverage_status") == "source_only"
+
+
+def linked_sale_ids(settings: Mapping[str, Any], table: str, column: str, sale_ids: Sequence[str]) -> set[str]:
+    """Les ventes de ``sale_ids`` que ``table`` référence par ``column`` (lecture seule)."""
+    url = str(settings.get("supabase_url") or "").rstrip("/")
+    key = str(settings.get("supabase_service_role_key") or "")
+    if not url or not key:
+        raise RuntimeError("Supabase URL/service role key are missing")
+    found: set[str] = set()
+    for start in range(0, len(sale_ids), 100):
+        chunk = sale_ids[start : start + 100]
+        response = httpx.get(
+            f"{url}/rest/v1/{table}",
+            params={"select": column, column: f"in.({','.join(chunk)})", "limit": "1000"},
+            headers=rest_headers(key),
+            timeout=60,
+        )
+        response.raise_for_status()
+        found.update(str(item[column]) for item in response.json() if item.get(column))
+    return found
 
 
 def _known_source_urls(row: dict[str, Any]) -> list[str]:
