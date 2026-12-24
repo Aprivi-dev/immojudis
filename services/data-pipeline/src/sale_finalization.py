@@ -20,7 +20,7 @@ from src.lot_scope import surface_reasoning_context
 from src.models import AuctionSale
 from src.pdf_offer_deadline import apply_page_offer_deadline
 from src.property_rights import record_property_rights
-from src.sale_procedure import classify_sale_procedure, mark_unknown_end
+from src.sale_procedure import classify_sale_procedure
 from src.tribunal import fill_tribunal
 
 
@@ -46,7 +46,6 @@ def derive_sale_facts(sale: AuctionSale) -> None:
     """
     fill_tribunal(sale)
     classify_sale_procedure(sale)
-    mark_unknown_end(sale)
     context = surface_reasoning_context(sale)
     if context:
         extract_and_apply_deterministic_surface_reasoning(sale, context)

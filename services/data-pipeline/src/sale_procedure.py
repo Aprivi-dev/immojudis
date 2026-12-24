@@ -8,6 +8,7 @@ from typing import Any
 from src.models import AuctionSale
 from src.normalize import clean_text
 from src.timestamps import OPENING, SALE_DATE_ROLE, sale_window
+from src.tribunal import fill_tribunal
 from src.tribunal_labels import NOTARIAL_VENUE_PHRASE
 
 SALE_PROCEDURE_SCHEMA_VERSION = "sale_procedure_v1"
@@ -160,7 +161,7 @@ def classify_sale_procedure(
     return sale
 
 
-def sale_window_entry(sale: AuctionSale) -> dict[str, Any] | None:
+def _sale_window_entry(sale: AuctionSale) -> dict[str, Any] | None:
     """Le créneau écrit dans la procédure, quel que soit son genre."""
     procedure = sale.sale_procedure or {}
     return next((procedure[key] for key in _WINDOW_KEYS if procedure.get(key)), None)
@@ -173,7 +174,7 @@ def apply_sale_window(sale: AuctionSale, source_url: str) -> None:
     """
     if not sale.sale_procedure:
         return
-    former = sale_window_entry(sale) or {}
+    former = _sale_window_entry(sale) or {}
     procedure = {key: value for key, value in sale.sale_procedure.items() if key not in _WINDOW_KEYS}
     schedule = sale.raw_payload.get("source_sale_schedule")
     window = sale_window(schedule)
@@ -191,31 +192,40 @@ def apply_sale_window(sale: AuctionSale, source_url: str) -> None:
         source_blocks["sale_procedure"] = procedure
 
 
-def mark_unknown_end(sale: AuctionSale) -> None:
+def date_role_of_page(page: AuctionSale) -> str | None:
+    """Ce que la date de cette page désigne (``SALE_DATE_ROLE``) ; ``None`` pour une audience ou une clôture.
+
+    Un lecteur qui écrit ``sale_date_role``, même vide, a déjà répondu.
+    """
+    if SALE_DATE_ROLE in page.raw_payload:
+        return page.raw_payload[SALE_DATE_ROLE]
+    judged = page.model_copy(deep=True)
+    classify_sale_procedure(fill_tribunal(judged))
+    return OPENING if has_unknown_end(judged) else None
+
+
+def has_unknown_end(sale: AuctionSale) -> bool:
     """Vente en ligne sans créneau, dont la source ne dit pas ce que sa date désigne : tenue pour une ouverture.
 
-    La vente est alors gardée plus longtemps, masquée. Un lecteur qui écrit ``sale_date_role``, même vide, a déjà répondu ;
-    celui qui donne le genre de sa date (``sale_date_kind``) ou la clôture de l'opérateur aussi.
-    Une audience au tribunal reste une audience, même suivie en ligne.
-    Même critère que supabase/repairs/20270104130100_mark_unknown_openings.sql pour les ventes déjà en base.
+    La vente est alors gardée plus longtemps, masquée. Un lecteur qui donne le genre de sa date (``sale_date_kind``) ou la
+    clôture de l'opérateur a répondu. Une audience au tribunal reste une audience, même suivie en ligne.
+    Même critère que supabase/repairs/20270104130100_mark_unknown_openings.sql pour les ventes à venir déjà en base.
     """
     procedure = sale.sale_procedure or {}
     status = (procedure.get("verification") or {}).get("status")
     blocks = sale.raw_payload.get("source_blocks")
     operator_closing = blocks.get("operator_closing_date") if isinstance(blocks, dict) else None
     in_court = procedure.get("venue_type") == "tribunal" and status in _VERIFIED
-    if (
+    return (
         SALE_DATE_ROLE not in sale.raw_payload
         and sale.sale_date is not None
-        and sale.status in {"active", "upcoming", "unknown"}
         and procedure.get("participation_mode") in {"online", "hybrid"}
         and not in_court
         and "sale_date_kind" not in sale.raw_payload
         and operator_closing is None
-        and sale_window_entry(sale) is None
+        and _sale_window_entry(sale) is None
         and sale.raw_payload.get("source_sale_schedule") is None
-    ):
-        sale.raw_payload[SALE_DATE_ROLE] = OPENING
+    )
 
 
 def _case_payment_deadline(corpus: str) -> int | None:

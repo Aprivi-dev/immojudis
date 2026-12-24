@@ -700,7 +700,7 @@ export const LEGAL_DOCUMENTS = {
   },
   privacy: {
     version: "2026-12-24.1",
-    sha256: "9a19553c5d3f5b2a335f1b24e03f0bc297f2e899ca6401c95e5e0e4300c6a5c0",
+    sha256: "86f21a5883f117e042faf16b2e5498a0e1b2d90ff05dd50fce3400493559ae6f",
     effectiveDate: PRIVACY_SALE_RETENTION_EFFECTIVE_DATE,
     path: "/privacy",
   },

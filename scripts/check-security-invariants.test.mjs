@@ -1752,12 +1752,13 @@ describe("invariants de sécurité : une pièce transmise à l'agent d'informati
   const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
 
   it("refuse le noyau de publication d'avant, qui écrivait la pièce dans auction_documents", () => {
-    // 20261212100700 et 20270102100000 redéfinissent le noyau après 20261212100100 : les trois sont retirées pour
-    // retrouver celui d'avant.
+    // 20261212100700, 20270102100000 et 20270104155000 redéfinissent le noyau après 20261212100100 : les quatre sont
+    // retirées pour retrouver celui d'avant.
     const result = runInvariants({}, [
       name,
       "20261212100700_information_agent_attachment_trace_without_file_name.sql",
       "20270102100000_information_agent_reply_reading.sql",
+      "20270104155000_accepted_date_replaces_sale_window.sql",
     ]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(

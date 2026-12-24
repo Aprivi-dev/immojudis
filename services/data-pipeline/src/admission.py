@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from src.french_dates import PARIS
 from src.lot_scope import lot_selected
 from src.models import AuctionSale
-from src.timestamps import OPENING, SALE_DATE_ROLE, assumed_utc_timestamp, sale_window
+from src.timestamps import KEPT_UNTIL, OPENING, SALE_DATE_ROLE, assumed_utc_timestamp, aware_timestamp, sale_window
 
 DATE_ONLY_PRECISIONS = {"day", "date", "day_only", "date_only", "unknown_time", "time_unknown"}
 
@@ -79,8 +79,21 @@ def retention_deadline(sale: AuctionSale):
 
     Sources that disagree on the date of a coming sale keep it open for
     ``UNKNOWN_END_MARGIN`` after the latest known date. So does a date that is
-    only the opening of an online sale.
+    only the opening of an online sale. ``KEPT_UNTIL``, computed from the last
+    reading of every source, can only push the deadline back.
     """
+    deadline = _own_retention_deadline(sale)
+    floor = None if sale.status in _CLOSED else aware_timestamp(sale.raw_payload.get(KEPT_UNTIL))
+    return max(deadline, floor + timedelta(hours=24)) if deadline and floor else deadline
+
+
+# Le sort de la vente est connu : rien n'est plus à attendre d'une autre date. Même liste en base
+# (``app_private.sale_kept_until``).
+_CLOSED = frozenset({'adjudicated', 'cancelled', 'withdrawn'})
+
+
+def _own_retention_deadline(sale: AuctionSale):
+    """L'échéance d'après la seule ligne de la vente."""
     if re.search(r'\b(postponed|reported|report[eé]e?)\b', str(sale.status or '') + ' ' + str(sale.raw_payload.get('status') or ''), re.I):
         return None
     disputed = [] if sale.status in {'past', 'quarantined'} else _disputed_dates(sale)

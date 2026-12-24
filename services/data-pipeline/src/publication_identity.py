@@ -44,13 +44,13 @@ from src.reviewed_aliases import (
     ReviewedAliasRegistryError,
     load_reviewed_aliases,
 )
-from src.sale_procedure import apply_sale_window, sale_window_entry
 from src.source_readings import (
     READING_KEY,
     READING_VERSION,
     SOURCED_COLUMNS,
     Exchange,
     SourceKey,
+    apply_known_ends,
     last_check,
     last_facts_of_page,
     readings_kept_ahead,
@@ -378,8 +378,6 @@ def _as_main_reading(merged: AuctionSale, incoming: AuctionSale, payload: dict) 
     for key in ('source_conflicts', 'merged_sources'):
         if merged.raw_payload.get(key):
             result.raw_payload[key] = merged.raw_payload[key]
-    kept = sale_window_entry(merged) or {}
-    apply_sale_window(result, kept.get('source_url') or incoming.source_url)
     return result
 
 
@@ -477,9 +475,7 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     if result.source_url == incoming_url and sale_window(incoming.raw_payload.get('source_sale_schedule')):
         result.raw_payload['source_conflicts'] = [c for c in result.raw_payload.get('source_conflicts') or []
             if not (c.get('code') == 'closing_time_unverified' and c.get('selected_source') == incoming_url)]
-    zone, conflicts = (result.raw_payload.get(key) for key in ('sale_timezone', 'source_conflicts'))
-    if zone and conflicts:
-        result.raw_payload['source_conflicts'] = exchange.without_former_hours(conflicts, zone)
+    apply_known_ends(result, [existing, incoming])
     # Les copies de la valeur retenue (premier niveau de raw_payload, observations embarquées) suivent la valeur écrite.
     base_reads.align_copies(result, submitted, incoming)
     # D'après la dernière page de chaque source : la mention dure tant que l'une d'elles la donne, puis disparaît.

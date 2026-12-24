@@ -403,15 +403,15 @@ export function PrivacyPage({
               à tout moment, sans motif, demander le retrait de ce que vous nous avez transmis, en
               répondant à notre message ou en écrivant à {legalValue(publisher.contactEmail)} : nous
               le retirons alors de la fiche, au plus tard un mois après réception de votre demande.
-              Ce qui est affiché disparaît aussi avec la fiche, en principe 24 heures après la
-              vente. Nos journaux internes gardent la trace de la valeur publiée, de sa date de
-              réception et de la qualité de l’expéditeur (avocat poursuivant ou autre contact), sans
-              votre nom ni votre adresse, pour pouvoir répondre de son origine. Le journal des
-              publications est supprimé avec la fiche ; l’historique des modifications de la fiche
-              est conservé 12 mois après chaque modification. Les durées des pièces jointes, des
-              informations en attente de relecture et du journal des décisions de publication
-              automatique sont indiquées plus bas (« Publication automatique de certaines
-              informations »).
+              Ce qui est affiché disparaît aussi avec la fiche, dans les délais indiqués à la ligne
+              « Annonces de ventes et pièces publiques ». Nos journaux internes gardent la trace de
+              la valeur publiée, de sa date de réception et de la qualité de l’expéditeur (avocat
+              poursuivant ou autre contact), sans votre nom ni votre adresse, pour pouvoir répondre
+              de son origine. Le journal des publications est supprimé avec la fiche ; l’historique
+              des modifications de la fiche est conservé 12 mois après chaque modification. Les
+              durées des pièces jointes, des informations en attente de relecture et du journal des
+              décisions de publication automatique sont indiquées plus bas (« Publication
+              automatique de certaines informations »).
             </p>
             <p className="mt-3">
               Vous pouvez vous opposer à tout moment, sans motif, par le lien « Ne plus être

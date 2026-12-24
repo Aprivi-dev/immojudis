@@ -9,8 +9,6 @@ regroupement des sources, la péremption et l'affichage. Leur heure reste lue co
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from src.french_dates import PARIS
 from src.tribunal_labels import named_court
@@ -40,14 +38,6 @@ _OVERSEAS_COURTS = tuple(
 )
 # Tribunaux de La Réunion, mais aussi communes de Seine-Saint-Denis et de Saint-Pierre-et-Miquelon.
 _SHARED_NAME = re.compile(r"(?:saint|st) (?:denis|pierre)\b(?!.*\breunion\b)")
-
-
-def read_in_paris(moment: datetime, zone: object) -> datetime | None:
-    """L'instant que donne la même heure écrite, lue comme une heure de Paris."""
-    try:
-        return moment.astimezone(ZoneInfo(str(zone))).replace(tzinfo=PARIS).astimezone(UTC)
-    except (ZoneInfoNotFoundError, ValueError):
-        return None
 
 
 def hearing_timezone(tribunal: object, department: str | None) -> str:

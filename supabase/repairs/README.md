@@ -36,8 +36,8 @@ en production seulement après avoir relu le comptage.
 ### Depuis GitHub Actions
 
 `.github/workflows/run-data-repair.yml` (« Run a data repair », sur `main`) lance le fichier choisi dans une
-liste fermée : `20270103200200_fill_sale_partial_rights.sql`, `20270104100100_close_past_disputed_sales.sql` ou
-`20270104130100_mark_unknown_openings.sql`.
+liste fermée : `20270103200200_fill_sale_partial_rights.sql`, `20270104100100_close_past_disputed_sales.sql`,
+`20270104130100_mark_unknown_openings.sql` ou `20270104160100_count_undated_sales_no_longer_shown.sql`.
 Comptage par défaut, écriture avec `apply` coché et `confirm_target` égal à `production`. Le journal est
 public : il ne montre que des nombres et des noms de source (pour un déblocage payé, « aucun » ou « au moins
 un ») et, en cas d'échec, le numéro de ligne et le code SQLSTATE. Pour lire le message complet, lancer le fichier avec `psql`. Un autre fichier n'entre dans la liste
@@ -58,6 +58,7 @@ un ») et, en cas d'échec, le numéro de ligne et le code SQLSTATE. Pour lire l
 | 9 | `20270103200200_fill_sale_partial_rights.sql` | Droits partiels | Remplit `catalogue_partial_rights` des ventes déjà en base (nue-propriété, usufruit, quote-part) et complète la définition de `v_auction_sales_app` gardée pour le retour arrière du masquage. À lancer après les migrations `20270103200000` et `20270103200100`. Comptage par défaut, sans sauvegarde : la colonne se recalcule. Se lance aussi depuis GitHub Actions. |
 | 10 | `20270104100100_close_past_disputed_sales.sql` | Dates en désaccord | Donne leur échéance de garde aux ventes à venir dont les sources donnent des dates différentes, quand la plus tardive est passée depuis plus de 30 jours. **La collecte les passe ensuite à « past » et la purge planifiée les supprime définitivement** : relire le comptage (total, sources, ancienneté, comptes concernés ; un favori peut valoir un email « résultat inconnu ») avant d'appliquer. Refuse d'écrire au-delà de 60 ventes. À lancer hors collecte, aussitôt après la migration `20270104100000_disputed_sale_dates_retention.sql`. Se lance aussi depuis GitHub Actions. |
 | 11 | `20270104130100_mark_unknown_openings.sql` | Ouverture sans fin connue | Marque les ventes en ligne à venir sans créneau pour les garder 30 jours après leur date (masquées comme avant). Ne supprime rien. Refuse d'écrire au-delà de 60 ventes. À lancer aussitôt après la migration `20270104130000_keep_postponed_and_open_ended_sales.sql` et la mise en ligne du collecteur. Comptage par défaut. Se lance aussi depuis GitHub Actions. |
+| 12 | `20270104160100_count_undated_sales_no_longer_shown.sql` | Ventes sans date exploitable | Compte, en lecture seule, les ventes masquées sans date exploitable que plus aucune source n'affiche. N'écrit jamais, même avec `apply`. À lire avant la migration à part qui les fera supprimer. Demande la migration `20270104160000`. Se lance aussi depuis GitHub Actions. |
 
 Les quatre premières sont indépendantes les unes des autres, mais l'ordre 1, 2, 3, 4 est conseillé : le point 15
 retire le point fantôme avant que le recalcul ne géocode de nouveau les ventes concernées, et le

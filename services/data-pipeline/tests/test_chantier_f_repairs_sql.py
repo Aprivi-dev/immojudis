@@ -17,7 +17,7 @@ import pytest
 from psycopg.types.json import Jsonb
 
 from src.models import AuctionSale
-from src.sale_procedure import mark_unknown_end
+from src.sale_procedure import has_unknown_end
 
 REPAIRS = Path(__file__).resolve().parents[3] / "supabase" / "repairs"
 LOCATION = REPAIRS / "20261020130001_repair_sale_department_and_coordinates.sql"
@@ -731,8 +731,8 @@ def test_unknown_openings_repair_counts_by_default_and_marks_on_demand(repair_da
                 source_name="autre", source_url=url, status=status, sale_date=sale_date, sale_procedure=procedure,
                 raw_payload=raw,
             )
-            mark_unknown_end(read)
-            if read.raw_payload.get("sale_date_role") == "opening":
+            # Le fichier ne vise que les ventes à venir ; la page d'une vente ouverte est jugée pareil.
+            if status != "past" and has_unknown_end(read):
                 by_the_collector.add(url)
 
         assert "Comptage seulement" in _psql(repair_database, UNKNOWN_OPENINGS)

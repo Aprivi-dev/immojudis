@@ -17,7 +17,7 @@ from test_autonomy_postgres import migration
 from src.dedupe import merge_duplicate_sales
 from src.models import AuctionSale
 from src.storage.supabase_client import _postgres_connect
-from src.timestamps import NEW_HEARING, OPENING, SALE_DATE_ROLE
+from src.timestamps import KEPT_UNTIL, NEW_HEARING, OPENING, SALE_DATE_ROLE
 
 VENCH, OTHER = "https://www.vench.fr/vente-1.html", "https://autre-site.example/vente/1"
 ONLINE, NOTARY = "https://www.encheres-publiques.com/encheres/lot-1", "https://www.immobilier.notaires.fr/fr/annonces/1"
@@ -97,6 +97,7 @@ def _announced(sale_date: str, url: str = VENCH, name: str = "vench") -> dict:
 
 
 SAME_TIME, NO_TIME, AT_TWO = _announced(_in(8)), _announced(hearing(8).split(" à ")[0]), _announced(_in(8, 14))
+NEXT_DAY = _announced(_in(9, 14))
 
 
 def _postponed(days: int, role: str | None = None, url: str = LICITOR, name: str = "licitor") -> dict:
@@ -111,17 +112,30 @@ def _again(raw: dict, *times: int) -> list[dict]:
 # (nom, pages dans l'ordre de lecture, jour de suppression attendu)
 ROUNDS = [
     *((f"window second, then prolonged, {name}", [other, _online(12), _online(20)], day)
-      for name, other, day in (("same time", SAME_TIME, 20), ("no time", NO_TIME, 20), ("two o'clock", AT_TWO, 50))),
+      for name, other, day in (("same time", SAME_TIME, 20), ("no time", NO_TIME, 20), ("two o'clock", AT_TWO, 20))),
     *((f"window first, then prolonged, {name}", [_online(12), other, _online(20)], day)
-      for name, other, day in (("same time", SAME_TIME, 20), ("no time", NO_TIME, 20), ("two o'clock", AT_TWO, 50))),
-    ("long window, then two o'clock", [_online(60), AT_TWO], 90),
-    ("long window, two o'clock three times", [_online(60), AT_TWO, *_again(AT_TWO, 1, 2, 3)], 90),
-    ("long window read again after two o'clock", [AT_TWO, _online(60), *_again(_online(60), 1, 2, 3), *_again(AT_TWO, 1)], 90),
-    *((f"window withdrawn after {name}", [other, _online(20), _online(None)], day)
-      for name, other, day in (("same time", SAME_TIME, 20), ("no time", NO_TIME, 20), ("two o'clock", AT_TWO, 50))),
-    ("prolonged, then withdrawn", [SAME_TIME, _online(12), _online(20), _online(None)], 20),
+      for name, other, day in (("same time", SAME_TIME, 20), ("no time", NO_TIME, 20), ("two o'clock", AT_TWO, 20))),
+    ("long window, then two o'clock", [_online(60), AT_TWO], 60),
+    ("long window, two o'clock three times", [_online(60), AT_TWO, *_again(AT_TWO, 1, 2, 3)], 60),
+    ("long window read again after two o'clock", [AT_TWO, _online(60), *_again(_online(60), 1, 2, 3), *_again(AT_TWO, 1)], 60),
+    *((f"window withdrawn after {name}", [*others, _online(20), _online(None)], 38)
+      for name, others in (("nothing", []), ("same time", [SAME_TIME]), ("no time", [NO_TIME]), ("two o'clock", [AT_TWO]))),
+    *((f"long window withdrawn after {name}", [*others, _online(60), _online(None)], 60)
+      for name, others in (("nothing", []), ("same time", [SAME_TIME]), ("two o'clock", [AT_TWO]))),
+    ("prolonged, then withdrawn", [SAME_TIME, _online(12), _online(20), _online(None)], 38),
+    *((f"window brought forward after {name}", [*others, _online(60), _online(12)], 12)
+      for name, others in (("nothing", []), ("same time", [SAME_TIME]), ("no time", [NO_TIME]))),
+    ("window brought forward, another one closes later",
+     [_online(20, NOTARY, "notaires"), _online(60), _online(12)], 20),
+    ("window, then another day", [_online(60), NEXT_DAY], 60),
+    ("another day, then window", [NEXT_DAY, _online(60), *_again(_online(60), 1, 2)], 60),
     ("two windows, the longest second", [_online(12), _online(20, NOTARY, "notaires")], 20),
     ("two windows, the longest first", [_online(20), _online(12, NOTARY, "notaires")], 20),
+    ("mistyped closing, then withdrawn", [_online(400), _online(None)], 188),
+    ("window withdrawn with its opening day", [_online(60), _online(None, sale_date=_in(10))], 40),
+    ("date given at the closing", [_online(12), _announced(_in(12))], 12),
+    ("postponement, then a later date from another source", [_postponed(8), _announced(_in(30))], 60),
+    ("later date, then a postponement of the former one", [_announced(_in(30)), _postponed(8)], 60),
     *((f"opening second, {name}", [other, _online(None)], 38)
       for name, other in (("same time", SAME_TIME), ("no time", NO_TIME), ("two o'clock", AT_TWO))),
     *((f"opening first, {name}", [_online(None), other, *_again(other, 1, 2, 3)], 38)
@@ -132,7 +146,9 @@ ROUNDS = [
     ("postponement without its new date, echoed after",
      [_postponed(30, NEW_HEARING), _postponed(30, None, VENCH, "vench"), *_again(_postponed(8), 1, 2, 3)], 210),
     ("postponement whose new date returns",
-     [_postponed(30, None, VENCH, "vench"), _postponed(30, NEW_HEARING), _postponed(8), _postponed(40, NEW_HEARING)], 40),
+     [_postponed(30, NEW_HEARING), _postponed(8), _postponed(40, NEW_HEARING)], 40),
+    ("postponement whose new date returns, another source still says postponed",
+     [_postponed(30, None, VENCH, "vench"), _postponed(30, NEW_HEARING), _postponed(8), _postponed(40, NEW_HEARING)], 70),
 ]
 
 
@@ -147,7 +163,7 @@ def test_a_sale_read_page_after_page_is_purged_after_its_end(database, pages: li
 
 ONE_RUN = [
     *((f"window, {name}", [other, _online(60)], day)
-      for name, other, day in (("same time", SAME_TIME, 60), ("no time", NO_TIME, 60), ("two o'clock", AT_TWO, 90))),
+      for name, other, day in (("same time", SAME_TIME, 60), ("no time", NO_TIME, 60), ("two o'clock", AT_TWO, 60))),
     *((f"opening, {name}", [other, _online(None)], 38)
       for name, other in (("same time", SAME_TIME), ("no time", NO_TIME), ("two o'clock", AT_TWO))),
     ("two windows", [_online(12), _online(20, NOTARY, "notaires")], 20),
@@ -164,6 +180,14 @@ def test_duplicates_of_one_run_are_purged_after_the_end_in_any_order(database, p
         assert _purge_day(database, sale) == day
 
 
+@pytest.mark.parametrize(("kept", "day"), [(None, 188), (50, 50), (188, 188)])
+def test_the_computed_end_of_a_postponed_sale_replaces_its_margin(database, kept: int | None, day: int) -> None:
+    raw = {KEPT_UNTIL: _in(kept)} if kept else {}
+    sale = AuctionSale(source_name="vench", source_url=VENCH, status="postponed", sale_date=_in(8), raw_payload=raw)
+
+    assert _purge_day(database, sale) == day
+
+
 def test_a_passed_opening_does_not_close_a_window_still_running(database) -> None:
     catalogue = Published()
     for raw in (AT_TWO, _online(12)):
@@ -176,4 +200,4 @@ def test_a_passed_opening_does_not_close_a_window_still_running(database) -> Non
         [merged] = merge_duplicate_sales([Published().reading(_online(12)), dated])
 
     assert (sale.status, merged.status) == ("upcoming", "upcoming")
-    assert _purge_day(database, sale) == _purge_day(database, merged) == 42
+    assert _purge_day(database, sale) == _purge_day(database, merged) == 12

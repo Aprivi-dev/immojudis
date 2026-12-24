@@ -2,7 +2,7 @@ begin;
 
 set local lock_timeout = '5s';
 
--- Deux ventes que la purge supprimait trop tôt.
+-- Trois ventes que la purge supprimait trop tôt.
 --
 -- A. VENTE REPORTÉE. Elle était supprimée dès l'ancienne date passée. Sans nouvelle date, elle est désormais gardée 180 jours
 -- après l'ancienne. Une nouvelle date connue reprend la règle ordinaire, sur cette date : soit la vente n'est plus « reportée »,
@@ -13,6 +13,12 @@ set local lock_timeout = '5s';
 -- le lecteur de la source), elle était supprimée à l'ouverture. Elle est gardée 30 jours après
 -- (app_private.unknown_end_margin, comme les dates en désaccord). Un créneau lisible l'emporte toujours.
 -- Même règle en Python : retention_deadline dans services/data-pipeline/src/admission.py.
+--
+-- C. VENTE QUE PLUSIEURS SOURCES ANNONCENT. La ligne ne porte que la date retenue. La collecte calcule sur la dernière lecture de
+-- chaque source l'instant avant lequel rien n'est supprimé, marges comprises, et l'écrit dans raw_payload.kept_until
+-- (src/sale_schedule.py). Il ne fait que repousser l'échéance, sauf vente adjugée, annulée ou retirée. Une ligne qui ne le
+-- porte pas encore garde l'échéance ci-dessus. Il remplace aussi les 180 jours d'une vente reportée, qu'il compte déjà : quand
+-- une autre source donne une date plus tardive, c'est la règle des dates en désaccord qui vaut.
 --
 -- LA VISIBILITÉ NE CHANGE PAS : ces ventes restent masquées dès leur date passée (catalogue_expiry_fallback).
 --
@@ -25,13 +31,32 @@ set local lock_timeout = '5s';
 -- Verrous : remplacement de fonctions, aucune ligne écrite.
 --
 -- RETOUR ARRIÈRE : rejouer purge_expired_auction_sales de 20261004190000, sale_catalogue_retention_deadline de 20261029100200
--- et sale_retention_deadline de 20270104100000, puis drop function app_private.sales_due_for_purge(timestamptz).
+-- et sale_retention_deadline de 20270104100000, puis drop function app_private.sales_due_for_purge(timestamptz)
+-- et app_private.sale_kept_until(text, jsonb).
 -- Les ventes reportées dont l'ancienne date est passée seront alors purgées aussitôt : elles ne reviennent pas. Les ventes
 -- marquées « opening » attendent leur prochaine écriture : leur échéance enregistrée (catalogue_expiry_deadline) reste nulle
 -- jusque-là.
 
 -- 1. Échéance de garde ------------------------------------------------------------------------------------------------
--- Même corps que 20270104100000, avec l'ouverture d'une vente en ligne.
+create or replace function app_private.sale_kept_until(p_status text, p_raw jsonb)
+returns timestamptz language plpgsql stable security invoker set search_path = '' as $$
+begin
+  if lower(coalesce(p_status, '')) in ('adjudicated', 'cancelled', 'withdrawn')
+    or coalesce(p_raw->>'kept_until', '') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([.]\d+)?(Z|[+-]\d{2}:\d{2})$' then
+    return null;
+  end if;
+  return (p_raw->>'kept_until')::timestamptz;
+exception when data_exception then
+  -- Une valeur illisible, décalage horaire impossible compris, ne fait jamais échouer la purge.
+  return null;
+end;
+$$;
+revoke all on function app_private.sale_kept_until(text, jsonb) from public, anon, authenticated;
+grant execute on function app_private.sale_kept_until(text, jsonb) to service_role;
+comment on function app_private.sale_kept_until(text, jsonb) is
+  $$L'instant avant lequel une vente n'est pas supprimée (raw_payload.kept_until) ; nul pour une vente adjugée, annulée ou retirée.$$;
+
+-- Même corps que 20270104100000, avec l'ouverture d'une vente en ligne et l'instant écrit par la collecte.
 create or replace function app_private.sale_retention_deadline(
   p_sale_date timestamptz, p_status text, p_procedure jsonb, p_raw jsonb
 ) returns timestamptz language plpgsql stable security invoker set search_path = '' as $$
@@ -55,6 +80,7 @@ declare
   -- La plus tardive des dates en désaccord ; nulle sans désaccord, infinie si l'une est inconnue.
   v_disputed timestamptz;
   v_grace interval := interval '24 hours';
+  v_kept_until timestamptz := app_private.sale_kept_until(p_status, v_raw) + interval '24 hours';
 begin
   if lower(coalesce(v_raw->>'status','')) ~ '(postponed|reported|report[eé]e?)' then return null; end if;
   if not v_terminal then
@@ -79,7 +105,7 @@ begin
           if not isfinite(start_at) or not isfinite(end_at) or end_at <= start_at then
             if not v_terminal then return null; end if;
           else
-            return greatest(end_at, v_disputed) + v_grace;
+            return greatest(greatest(end_at, v_disputed) + v_grace, v_kept_until);
           end if;
         end if;
       exception when invalid_datetime_format or datetime_field_overflow then
@@ -99,14 +125,14 @@ begin
   else
     end_at := p_sale_date;
   end if;
-  return greatest(end_at, v_disputed) + v_grace;
+  return greatest(greatest(end_at, v_disputed) + v_grace, v_kept_until);
 end;
 $$;
 revoke all on function app_private.sale_retention_deadline(timestamptz,text,jsonb,jsonb) from public, anon, authenticated;
 grant execute on function app_private.sale_retention_deadline(timestamptz,text,jsonb,jsonb) to service_role;
 
 -- 2. Date limite du catalogue ------------------------------------------------------------------------------------------
--- Même corps que 20261029100200, avec l'ouverture d'une vente en ligne.
+-- Même corps que 20261029100200, avec l'ouverture d'une vente en ligne et l'instant écrit par la collecte.
 create or replace function app_private.sale_catalogue_retention_deadline(
   p_sale_date timestamptz,
   p_status text,
@@ -128,6 +154,7 @@ declare
   v_start_at timestamptz;
   v_end_at timestamptz;
   v_terminal boolean := lower(coalesce(p_status, '')) in ('past', 'quarantined');
+  v_kept_until timestamptz := app_private.sale_kept_until(p_status, v_raw);
 begin
   -- A source-level postponement is not enough evidence to expire the old
   -- hearing.  A row carrying a concrete rescheduled date remains visible
@@ -172,7 +199,7 @@ begin
           if not isfinite(v_start_at) or not isfinite(v_end_at) or v_end_at <= v_start_at then
             if not v_terminal then return null; end if;
           else
-            return v_end_at;
+            return case when v_kept_until > v_end_at then null else v_end_at end;
           end if;
         end if;
       exception
@@ -182,13 +209,14 @@ begin
     end if;
   end loop;
 
-  -- La date n'est que l'ouverture d'une vente en ligne : aucune date limite avant la fin de la marge. Le catalogue suit
-  -- alors catalogue_expiry_fallback, qui la masque à l'ouverture comme avant.
+  -- Vente gardée après sa date (ouverture d'une vente en ligne, ou fin plus tardive selon une autre source) : aucune date
+  -- limite avant la fin de sa garde. Le catalogue suit alors catalogue_expiry_fallback, qui la masque à sa date comme avant.
   if v_raw->>'sale_date_role' = 'opening' and lower(coalesce(p_status, '')) in ('active', 'upcoming', 'unknown') then
     return null;
   end if;
 
-  return app_private.sale_catalogue_expiry(p_sale_date, v_raw);
+  v_end_at := app_private.sale_catalogue_expiry(p_sale_date, v_raw);
+  return case when v_kept_until > v_end_at then null else v_end_at end;
 end;
 $$;
 revoke all on function app_private.sale_catalogue_retention_deadline(timestamptz,text,jsonb,jsonb) from public, anon, authenticated;
@@ -202,15 +230,13 @@ returns setof uuid language sql stable security invoker set search_path = '' as 
    where sale.catalogue_expiry_materialized
      and sale.catalogue_expiry_deadline <= p_now
   union
-  -- Vente en ligne dont seule l'ouverture est connue : la garde s'arrête 24 heures après la marge.
+  -- Vente gardée après sa date, donc sans date limite au catalogue : l'échéance suit la fin de la garde de 24 heures.
   select sale.id
     from public.auction_sales sale
    where sale.retention_deadline_materialized
      and sale.retention_deadline <= p_now + interval '24 hours'
      and sale.catalogue_expiry_materialized
      and sale.catalogue_expiry_deadline is null
-     and sale.status in ('active', 'upcoming', 'unknown')
-     and sale.raw_payload->>'sale_date_role' = 'opening'
   union
   select sale.id
     from public.auction_sales sale
@@ -225,9 +251,11 @@ returns setof uuid language sql stable security invoker set search_path = '' as 
              else '{}'::jsonb
             end) || jsonb_build_object('sale_procedure', coalesce(sale.sale_procedure, '{}'::jsonb))
          ) <= p_now - case
-           when sale.raw_payload->>'sale_date_role' = 'new_hearing' then interval '0'
+           when sale.raw_payload->>'sale_date_role' = 'new_hearing'
+             or app_private.sale_kept_until(sale.status, sale.raw_payload) is not null then interval '0'
            else interval '4320 hours'  -- 180 jours
-         end;
+         end
+     and coalesce(app_private.sale_kept_until(sale.status, sale.raw_payload) <= p_now, true);
 $$;
 revoke all on function app_private.sales_due_for_purge(timestamptz) from public, anon, authenticated;
 grant execute on function app_private.sales_due_for_purge(timestamptz) to service_role;

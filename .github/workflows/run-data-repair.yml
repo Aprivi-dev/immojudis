@@ -5,7 +5,8 @@ name: Run a data repair
 #     partial right, on the sales already stored;
 #   * 20270104100100_close_past_disputed_sales: the deadline of the past sales whose sources give different dates.
 #     The ordinary purge then deletes these sales for good. Refused above 60 sales.
-#   * 20270104130100_mark_unknown_openings: online sales without a known end, kept after their date.
+#   * 20270104130100_mark_unknown_openings: online sales without a known end, kept after their date;
+#   * 20270104160100_count_undated_sales_no_longer_shown: hidden sales without a usable date. Read only, never writes.
 #
 # To add a file: check first that it prints only counts, then add its name to the options of `repair` and to the
 # `case` of the last step (tests/test_workflow_security.py compares the two lists).
@@ -30,6 +31,7 @@ on:
           - 20270103200200_fill_sale_partial_rights
           - 20270104100100_close_past_disputed_sales
           - 20270104130100_mark_unknown_openings
+          - 20270104160100_count_undated_sales_no_longer_shown
       apply:
         description: "Write (default: count only, nothing is written)"
         type: boolean
@@ -86,6 +88,7 @@ jobs:
             20270103200200_fill_sale_partial_rights) ;;
             20270104100100_close_past_disputed_sales) ;;
             20270104130100_mark_unknown_openings) ;;
+            20270104160100_count_undated_sales_no_longer_shown) ;;
             *) echo "::error title=Data repair::unknown repair; nothing was run."; exit 1 ;;
           esac
           psql --version

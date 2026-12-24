@@ -717,17 +717,23 @@ def test_enrichment_queue_completes_pdf_job_when_documents_are_policy_blocked(mo
 
 
 @pytest.mark.parametrize("job_type", ["pdf", "fact_extraction"])
-@pytest.mark.parametrize(("status", "role"), [("upcoming", "opening"), ("postponed", None)])
-def test_enrichment_queue_pays_nothing_for_a_sale_kept_after_its_date(monkeypatch, job_type, status, role) -> None:
+@pytest.mark.parametrize(("status", "dated", "raw", "kept"), [
+    ("upcoming", True, {"sale_date_role": "opening"}, True),
+    ("postponed", True, {}, True),
+    ("upcoming", False, {"source_sale_schedule": {
+        "opens_at": "2026-01-05T08:00:00+00:00", "closes_at": "2026-01-07T08:00:00+00:00",
+    }}, False),
+], ids=["opening", "postponed", "undated with a closed window"])
+def test_enrichment_queue_pays_nothing_for_a_sale_that_is_over(monkeypatch, job_type, status, dated, raw, kept) -> None:
     sale = AuctionSale(
         source_name="autre_site",
         source_url="https://autre-site.example/vente/gardee",
         status=status,
-        sale_date=datetime.now(UTC) - timedelta(days=2),
+        sale_date=datetime.now(UTC) - timedelta(days=2) if dated else None,
         documents=[{"label": "PV", "url": "https://autre-site.example/pv.pdf"}],
-        raw_payload={"sale_date_role": role},
+        raw_payload=raw,
     )
-    assert not is_expired(sale)
+    assert is_expired(sale) is not kept
     finished: list[tuple[str, bool]] = []
     monkeypatch.setattr(
         queued_runner,

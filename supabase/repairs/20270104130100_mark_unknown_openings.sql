@@ -4,7 +4,7 @@
 -- encore supprimée à sa date tant que sa source n'a pas été relue.
 --
 -- CRITÈRE, le plus prudent : vente à venir, tenue en ligne (ou en salle et en ligne) d'après sa procédure, sans aucun créneau,
--- hors audience confirmée au tribunal. Même critère que la collecte (mark_unknown_end, src/sale_procedure.py).
+-- hors audience confirmée au tribunal. Même critère que la collecte (has_unknown_end, src/sale_procedure.py).
 -- Écartées aussi, parce que leur date est une clôture ou une limite d'offres : les ventes que leur source décrit ainsi
 -- (sale_date_kind, operator_closing_date).
 -- Sa date peut être une clôture : la vente est alors gardée 30 jours de trop, masquée. Rien n'est supprimé plus tôt.

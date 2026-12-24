@@ -8,22 +8,29 @@ jour peut venir d'une autre. Une interruption (annulation, retrait, report) ne c
 * une autre audience, plus tardive que celle, passée, que l'interruption visait.
 
 Une source muette ou en retard ne change donc rien.
+
+La fin de la vente ne se décide pas à deux : ``with_known_end`` (créneau affiché) et ``kept_until`` (échéance de garde) se
+calculent après la fusion, sur la dernière lecture de toutes les sources (``source_readings.apply_known_ends``).
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from itertools import combinations
 from typing import Any
 
+from src.admission import UNKNOWN_END_MARGIN, catalogue_expiry_deadline
 from src.french_dates import PARIS
 from src.models import OTHER_HEARING_RESULT_KEY, AuctionSale
 from src.normalize import normalize_status
-from src.timestamps import OPENING, SALE_DATE_ROLE, sale_window
+from src.timestamps import NEW_HEARING, OPENING, SALE_DATE_ROLE, sale_window
 
 INTERRUPTED = frozenset({"cancelled", "withdrawn", "postponed"})
+# Reportée sans nouvelle date : le temps qu'une audience soit fixée et publiée. Même valeur en base (``sales_due_for_purge``).
+POSTPONED_MARGIN = timedelta(days=180)
 # Report connu parce qu'une source a déplacé sa propre date : l'interruption qu'il remplace, encore affichée
 # ailleurs pour l'ancienne audience, ne revient pas.
 REPORT_KEY = "schedule_report"
@@ -80,10 +87,12 @@ class Statement:
 
 
 def not_passed(statement: Statement) -> bool:
-    """L'audience est à venir (une date sans heure vaut jusqu'à la fin de son jour à Paris)."""
+    """L'audience est à venir (une date sans heure vaut jusqu'à la fin de son jour à Paris) ou son créneau court."""
     if statement.sale_date is None:
         return False
     now = datetime.now(UTC)
+    if window := _window(statement):
+        return window[1] > now
     if not has_known_time(statement.sale_date):
         return statement.day >= civil_day(now)
     return statement.sale_date >= now
@@ -156,9 +165,9 @@ def settle(held: Statement, heard: Statement, history: History, *, prevails: boo
         if other.day > result.day:
             return result if _is_same_passed_hearing(result.day, other) else other
     if (held.status == "past") != (heard.status == "past"):
-        # Une date passée ne clôt pas la vente tant qu'une autre source en annonce une à venir, ou un créneau qui court.
+        # Une date passée ne clôt pas la vente tant qu'une autre source en annonce une à venir.
         passed, open_one = (held, heard) if held.status == "past" else (heard, held)
-        if passed.day != open_one.day or (_window(passed) is None and _is_running(open_one)):
+        if passed.day != open_one.day:
             return open_one
     if history.repeated:
         return held
@@ -167,16 +176,11 @@ def settle(held: Statement, heard: Statement, history: History, *, prevails: boo
     if "adjudicated" in {held.status, heard.status}:
         prevails = heard.status == "adjudicated"
     chosen, other = (heard, held) if prevails else (held, heard)
-    return _with_known_end(_with_known_end(_with_time(chosen, other), chosen), other)
+    return _with_time(chosen, other)
 
 
 def _window(statement: Statement) -> tuple[datetime, datetime] | None:
     return sale_window(statement.payload.get("source_sale_schedule"))
-
-
-def _is_running(statement: Statement) -> bool:
-    window = _window(statement)
-    return window is not None and window[1] > datetime.now(UTC)
 
 
 def _after_interruption(held: Statement, heard: Statement, history: History) -> Statement:
@@ -206,53 +210,68 @@ def _with_time(chosen: Statement, other: Statement) -> Statement:
     return replace(chosen, sale_date=other.sale_date, payload=_with_keys(chosen.payload, other.payload, _DATE_KEYS))
 
 
-def _with_known_end(chosen: Statement, other: Statement) -> Statement:
-    """Le couple retenu, avec ce que l'autre énoncé de la même audience sait de sa fin.
+def holds_day(window: tuple[datetime, datetime] | None, day: date | None) -> bool:
+    """Le créneau couvre ce jour, ouverture et clôture comprises."""
+    return bool(window and day) and civil_day(window[0]) <= day <= civil_day(window[1])
 
-    La clôture la plus tardive l'emporte, avec les clés de date qui la décrivent : une relecture partielle ou une source sans
-    créneau ne raccourcit pas la vente. Sans créneau, une date dite « ouverture » par l'un des deux le reste.
+
+def with_known_end(kept: Statement, said: Iterable[Statement]) -> Statement:
+    """Le couple retenu, avec ce que les dernières lectures (``said``) disent de la fin de son audience.
+
+    Un créneau qui contient le jour retenu décrit la même vente, même si ce jour n'est pas celui de l'ouverture ; la clôture
+    la plus tardive l'emporte. Un créneau que plus personne ne donne disparaît.
     """
-    if chosen.day is None or chosen.day != other.day or chosen.interrupted != other.interrupted:
-        return chosen
-    if "adjudicated" in {chosen.status, other.status}:
-        return chosen
-    known, told = _window(chosen), _window(other)
-    if told is not None and (known is None or told[1] > known[1]):
-        return replace(chosen, sale_date=other.sale_date, payload=_with_keys(chosen.payload, other.payload, _DATE_KEYS))
-    role, told_role = chosen.payload.get(SALE_DATE_ROLE), other.payload.get(SALE_DATE_ROLE)
-    if known is None and told_role and (not role or told_role == OPENING):
-        return replace(chosen, payload={**chosen.payload, SALE_DATE_ROLE: told_role})
-    return chosen
+    if kept.day is None or kept.status == "adjudicated":
+        return kept
+    said = [one for one in said if one.interrupted == kept.interrupted and one.status != "adjudicated"]
+    windows = [(window, one) for one in said if one.day and (window := _window(one))]
+    around = [(window, one) for window, one in windows if one.day == kept.day or holds_day(window, kept.day)]
+    if around:
+        (_, closes), last = max(around, key=lambda found: (found[0][1], -found[0][0].timestamp()))
+        # La date passée d'une autre source ne clôt pas un créneau qui court.
+        reopened = kept.status == "past" and closes > datetime.now(UTC)
+        keys = RAW_SCHEDULE_KEYS if reopened else _DATE_KEYS
+        status = last.status if reopened else kept.status
+        return Statement(status, last.sale_date, _with_keys(kept.payload, last.payload, keys))
+    payload = dict(kept.payload)
+    if _window(kept):
+        del payload["source_sale_schedule"]
+    roles = {one.payload.get(SALE_DATE_ROLE) for one in said if one.day == kept.day}
+    role = next((role for role in (OPENING, NEW_HEARING) if role in roles), None)
+    if role or SALE_DATE_ROLE in payload:
+        payload[SALE_DATE_ROLE] = role
+    return replace(kept, payload=payload)
 
 
-def with_reread_facts(
-    chosen: Statement, heard: Statement, spoken: Statement | None, others: Iterable[Statement] = ()
-) -> Statement:
-    """Le couple retenu, avec ce que toutes les sources savent de la fin de la même audience.
+def kept_until(pages: Sequence[AuctionSale], withdrawn_closings: Iterable[datetime]) -> datetime | None:
+    """L'instant avant lequel la vente n'est pas supprimée : la plus tardive des fins annoncées, marges comprises.
 
-    Deux énoncés de même statut et de même date sont égaux, quel que soit leur créneau : une prolongation serait perdue.
-    ``spoken`` : l'énoncé précédent de la source entendue ; ``others`` : ceux des autres sources.
+    ``pages`` : ce que chaque source donnait à sa dernière lecture ; ``withdrawn_closings`` : la dernière clôture annoncée
+    d'une source qui n'en donne plus. L'ordre des sources ne compte pas.
     """
-    if _takes_back_the_role(chosen, heard, spoken):
-        chosen = replace(chosen, payload={**chosen.payload, SALE_DATE_ROLE: None})
-    for statement in (heard, *others):
-        chosen = _with_known_end(chosen, statement)
-    return chosen
+    said = [Statement.of(page) for page in pages]
+    margin = UNKNOWN_END_MARGIN if any(_dispute(*pair) for pair in combinations(said, 2)) else timedelta()
+    latest = max((one.day for one in said if one.day), default=None)
+    ends = [
+        end + max(margin, _own_margin(one, latest))
+        for page, one in zip(pages, said, strict=True)
+        if (end := catalogue_expiry_deadline(page, policy="end_of_local_day"))
+    ]
+    return max([*ends, *withdrawn_closings], default=None)
 
 
-def _takes_back_the_role(chosen: Statement, heard: Statement, spoken: Statement | None) -> bool:
-    """La source qui disait ce que la date désigne ne le dit plus.
+def _dispute(first: Statement, second: Statement) -> bool:
+    """Deux dates en désaccord. Une date que le créneau de l'autre couvre dit la même vente."""
+    covered = holds_day(_window(first), second.day) or holds_day(_window(second), first.day)
+    return disagree(first, second) and not covered
 
-    Un report qui perd sa nouvelle date affiche de nouveau l'ancienne : la date entendue ne compte pas.
-    """
-    role = chosen.payload.get(SALE_DATE_ROLE)
-    if not role or spoken is None or (spoken.status, spoken.day) != (chosen.status, chosen.day):
-        return False
-    if spoken.payload.get(SALE_DATE_ROLE) != role or heard.payload.get(SALE_DATE_ROLE) == role:
-        return False
-    if chosen.interrupted:
-        return heard.interrupted
-    return heard.status == chosen.status and heard.day in {None, chosen.day}
+
+def _own_margin(statement: Statement, latest: date | None) -> timedelta:
+    """``latest`` : le jour le plus tardif de toutes les sources. Plus tardif que celui du report, c'est la nouvelle date."""
+    role = statement.payload.get(SALE_DATE_ROLE)
+    if statement.status == "postponed" and role != NEW_HEARING and statement.day == latest:
+        return POSTPONED_MARGIN
+    return UNKNOWN_END_MARGIN if role == OPENING and _window(statement) is None else timedelta()
 
 
 def _reports(held: Statement, heard: Statement, history: History) -> bool:

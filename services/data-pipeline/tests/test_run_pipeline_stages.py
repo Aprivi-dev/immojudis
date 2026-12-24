@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import ast
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from src import main
+from src.models import AuctionSale
 
 STAGES_IN_ORDER = [
     "_open_run",
@@ -187,3 +189,20 @@ def test_run_pipeline_stays_a_short_orchestrator() -> None:
     )
 
     assert function.end_lineno - function.lineno + 1 <= 50
+
+
+def test_a_sale_kept_after_its_opening_is_not_enriched() -> None:
+    def online(days: int) -> AuctionSale:
+        return AuctionSale(
+            source_name="encheres_publiques", source_url=f"https://example.test/{days}", status="upcoming",
+            sale_date=datetime.now(UTC) + timedelta(days=days), starting_price_eur=50000, raw_payload={"sale_date_role": "opening"},
+        )
+
+    kept, coming = online(-2), online(2)
+    run = main._PipelineRun(
+        options=main.PipelineOptions(use_llm=False, heavy_enrichment=False), settings={"llm_prompt_version": "v"}, run_id=None,
+    )
+    run.app_ready = [kept, coming]
+    main._select_enrichment_scope(run)
+
+    assert (run.expired_before_enrichment, run.app_ready) == ([kept], [coming])

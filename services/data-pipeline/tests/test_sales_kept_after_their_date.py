@@ -11,12 +11,12 @@ from merged_sale_rounds import TODAY, Catalogue, Published, hearing, page
 from src.admission import UNKNOWN_END_MARGIN, catalogue_expiry_deadline, is_catalogue_expired, retention_deadline
 from src.dedupe import merge_duplicate_sales
 from src.models import AuctionSale
-from src.sale_schedule import Statement, with_reread_facts
 from src.sources import agrasc, cessions_etat, licitor
 from src.sources.encheres_publiques import _sale_date_role, _source_sale_schedule
 from src.timestamps import NEW_HEARING, OPENING, SALE_DATE_ROLE
 
 VENCH, ONLINE = "https://www.vench.fr/vente-1.html", "https://www.encheres-publiques.com/encheres/lot-1"
+LICITOR = "https://www.licitor.com/annonce/1/2/vente/1002.html"
 OPENS, CLOSES = 1789556400, 1789642800
 OPENED = datetime.fromtimestamp(OPENS, UTC)
 
@@ -138,13 +138,47 @@ def test_duplicates_of_one_run_show_the_window_that_was_kept() -> None:
     assert _shown_window(sale)["closes_at"] == sale.raw_payload["source_sale_schedule"]["closes_at"] == _in(12)
 
 
-@pytest.mark.parametrize("reread", [_online(10), _online(None)], ids=["shorter", "unreadable"])
-def test_a_window_read_again_never_closes_the_sale_earlier(reread: dict) -> None:
-    catalogue = Catalogue()
-    for raw in (_same_day_without_time(), _online(12), reread):
+@pytest.mark.parametrize("window_first", [True, False])
+def test_another_day_inside_a_running_window_does_not_hide_the_sale(window_first: bool) -> None:
+    catalogue, vench = Published(), page(VENCH, source_name="vench", sale_date=hearing(9))
+    for raw in (_online(60), vench) if window_first else (vench, _online(60)):
         sale = catalogue.read(raw)
 
-    assert sale.raw_payload["source_sale_schedule"]["closes_at"] == _in(12)
+    assert _shown_window(sale)["closes_at"] == _in(60)
+    assert catalogue_expiry_deadline(sale) == datetime.fromisoformat(_in(60))
+    # Une date que le créneau couvre dit la même vente.
+    assert not sale.raw_payload["source_conflicts"]
+
+
+def test_a_settled_disagreement_is_no_longer_recorded() -> None:
+    catalogue = Published()
+    for days in (9, 8):
+        sale = catalogue.read(page(VENCH, source_name="vench", sale_date=hearing(days)))
+        sale = catalogue.read(page(LICITOR, source_name="licitor", sale_date=hearing(8)))
+
+    assert not sale.raw_payload["source_conflicts"]
+
+
+@pytest.mark.parametrize("others", [[], [_same_day_without_time()]], ids=["alone", "with another source"])
+def test_a_closing_brought_forward_by_its_source_is_followed(others: list[dict]) -> None:
+    catalogue = Published()
+    for raw in (*others, _online(60), _online(12)):
+        sale = catalogue.read(raw)
+
+    assert _shown_window(sale)["closes_at"] == _in(12)
+    assert catalogue_expiry_deadline(sale) == datetime.fromisoformat(_in(12))
+
+
+@pytest.mark.parametrize("others", [[], [_same_day_without_time()]], ids=["alone", "with another source"])
+@pytest.mark.parametrize(("closing", "kept"), [(60, 60), (12, 38)])
+def test_a_withdrawn_window_hides_the_sale_but_keeps_it(others: list[dict], closing: int, kept: int) -> None:
+    catalogue = Published()
+    for raw in (*others, _online(closing), _online(None)):
+        sale = catalogue.read(raw)
+
+    assert _shown_window(sale) is None
+    assert catalogue_expiry_deadline(sale) == datetime.fromisoformat(_in(8))
+    assert retention_deadline(sale) == datetime.fromisoformat(_in(kept + 1))
 
 
 def test_a_sale_stored_before_the_fact_existed_learns_it_from_the_next_reading() -> None:
@@ -185,7 +219,7 @@ def test_any_online_sale_without_a_window_is_kept_like_the_repair_does() -> None
     ("Vente en ligne", {"source_blocks": {"operator_closing_date": _in(8)}}),
 ], ids=["in-person", "court", "undated", "window", "state-closing", "operator-closing"])
 def test_a_date_that_is_not_an_opening_keeps_the_ordinary_rule(text: str, facts: dict) -> None:
-    assert SALE_DATE_ROLE not in _published(text, **facts).raw_payload
+    assert _published(text, **facts).raw_payload.get(SALE_DATE_ROLE) is None
 
 
 def test_a_source_that_said_what_its_date_is_has_the_last_word() -> None:
@@ -213,9 +247,6 @@ def test_state_sales_and_seized_goods_give_a_closing_date() -> None:
 
 # --- report dont la nouvelle date est retirée ---------------------------------------------------------------
 
-LICITOR = "https://www.licitor.com/annonce/1/2/vente/1002.html"
-
-
 def _postponed(role: str | None, days: int | None = 30) -> dict:
     sale_date = hearing(days) if days else None
     return page(LICITOR, source_name="licitor", status="postponed", sale_date=sale_date) | {SALE_DATE_ROLE: role}
@@ -233,12 +264,3 @@ def test_a_postponement_that_loses_its_new_date_waits_for_another(others: list[d
 
     assert sale.status == "postponed"
     assert not sale.raw_payload.get(SALE_DATE_ROLE)
-
-
-def test_a_source_does_not_take_back_what_another_one_said() -> None:
-    def said(role: str | None) -> Statement:
-        return Statement("postponed", OPENED, {SALE_DATE_ROLE: role})
-
-    for spoken in (None, said(None)):
-        assert with_reread_facts(said(NEW_HEARING), said(None), spoken).payload == {SALE_DATE_ROLE: NEW_HEARING}
-    assert not with_reread_facts(said(NEW_HEARING), said(None), said(NEW_HEARING)).payload[SALE_DATE_ROLE]

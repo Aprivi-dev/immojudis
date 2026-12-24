@@ -22,7 +22,6 @@ from src.normalize import (
     parse_surface,
 )
 from src.reference_data.names import normalize_commune_name
-from src.sale_procedure import apply_sale_window
 from src.sale_schedule import History, Result, Statement, apply_result, civil_day, disagree, settle
 from src.sale_schedule import apply as apply_schedule
 from src.source_text import section_name, with_source_text
@@ -129,6 +128,9 @@ def merge_duplicate_sales(
     ``strict_excluded_sources`` écarte les annonces de ces sources de la clé stricte, et
     ``strict_max_group`` écarte les (jour, prix) partagés par plus d'annonces que ce plafond.
     """
+    sales = list(sales)
+    # Ce que chaque vente disait avant la fusion, qui les modifie.
+    before = [sale.model_copy(update={"raw_payload": dict(sale.raw_payload)}) for sale in sales]
     by_source_url: dict[str, AuctionSale] = {}
     for sale in sales:
         _ensure_observation_metadata(sale)
@@ -181,17 +183,23 @@ def merge_duplicate_sales(
     # ci-dessus ne les rapproche pas car il inclut date et prix.
     # La clé de repli stricte (tribunal, jour, prix, signal fort) ne passe qu'en dernier.
     survivors = _merge_by_address([*by_hash.values(), *passthrough], apart)
-    if not strict_fallback:
-        return survivors
-    survivors = _merge_by_strict_key(
-        survivors, excluded_sources=strict_excluded_sources, max_group=strict_max_group
-    )
-    if not streetless_fallback:
-        return survivors
-    # Import tardif : ce module s'appuie sur les clés et les gardes de celui-ci.
+    # Imports tardifs : ces modules s'appuient sur les clés et les gardes de celui-ci.
     from src.dedupe_streetless import merge_streetless_sales
+    from src.source_readings import apply_known_ends
 
-    return merge_streetless_sales(survivors)
+    if strict_fallback:
+        survivors = _merge_by_strict_key(
+            survivors, excluded_sources=strict_excluded_sources, max_group=strict_max_group
+        )
+        if streetless_fallback:
+            survivors = merge_streetless_sales(survivors)
+    rows: dict[str, list[AuctionSale]] = {}
+    for row in before:
+        rows.setdefault(row.source_url, []).append(row)
+    for sale in survivors:
+        merged = [row for url in dict.fromkeys((sale.source_url, *sale.source_urls)) for row in rows.get(url, ())]
+        apply_known_ends(sale, merged, read_pages=len(merged) > 1)
+    return survivors
 
 
 def _is_richer(candidate: AuctionSale, current: AuctionSale) -> bool:
@@ -369,9 +377,10 @@ def named_internal_contacts(sale: AuctionSale) -> list[dict[str, str]]:
 
 def _merge_schedule(target: AuctionSale, source: AuctionSale) -> None:
     held, heard = Statement.of(target), Statement.of(source)
-    chosen = settle(
-        held, heard, History(), prevails=field_authority(source, "sale_date") > field_authority(target, "sale_date")
-    )
+    authority = field_authority(source, "sale_date"), field_authority(target, "sale_date")
+    # Lues au même instant : la plus tardive, comme entre deux premières annonces.
+    later = authority[0] == authority[1] and bool(held.day and heard.day and heard.day > held.day)
+    chosen = settle(held, heard, History(), prevails=authority[0] > authority[1] or later)
     if disagree(held, heard):
         record_conflict(
             target,
@@ -473,7 +482,6 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
             current["merged_sources"] = _with_merged_source(current["merged_sources"], summary)
 
     apply_result(target, results)
-    apply_sale_window(target, source.source_url)
     section = section_name(source.source_url, source.source_name, target.observations, target.source_url)
     target.raw_text = with_source_text(
         target.raw_text, section, source.raw_text, reread=was_reread(source.raw_payload)

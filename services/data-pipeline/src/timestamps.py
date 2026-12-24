@@ -15,6 +15,8 @@ from datetime import UTC, datetime
 SALE_DATE_ROLE = "sale_date_role"
 OPENING = "opening"  # ouverture d'une vente en ligne dont la fin n'est pas connue
 NEW_HEARING = "new_hearing"  # audience annoncée par un report
+# Clé brute écrite par la fusion : la vente n'est pas supprimée avant cet instant (``src.sale_schedule.kept_until``).
+KEPT_UNTIL = "kept_until"
 
 
 def _parsed(value: object) -> datetime | None:

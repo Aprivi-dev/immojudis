@@ -2,7 +2,7 @@
 -- connue (30 jours). Masquées comme avant, hors de la file de purge et de l'alerte de retard tant qu'elles sont gardées.
 begin;
 
-select plan(10);
+select plan(13);
 
 select ok(
   not has_function_privilege('anon', 'app_private.sales_due_for_purge(timestamptz)', 'execute')
@@ -110,6 +110,25 @@ select is(
   1::bigint,
   'and is purged after that date'
 );
+
+-- L'instant calculé par la collecte sur toutes les sources repousse la suppression, sauf si le sort de la vente est connu.
+create function pg_temp.due_in(p_days integer) returns bigint language sql as
+  $$ select count(*) from app_private.sales_due_for_purge(now() + make_interval(days => p_days)) as due(id)
+      where due.id = pg_temp.sale(5) $$;
+update public.auction_sales
+   set raw_payload = jsonb_build_object(
+         'kept_until', to_char((now() + interval '3 days') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"+00:00"')
+       )
+ where id = pg_temp.sale(5);
+select is(
+  array[pg_temp.due_in(2), pg_temp.due_in(4)], array[0, 1]::bigint[], 'kept until the latest end its sources announce'
+);
+select is(
+  (select catalogue_expiry_deadline from public.auction_sales where id = pg_temp.sale(5)), null,
+  'and never counted as overdue meanwhile'
+);
+update public.auction_sales set status = 'adjudicated' where id = pg_temp.sale(5);
+select is(pg_temp.due_in(0), 1::bigint, 'an adjudicated sale does not wait');
 
 select * from finish();
 rollback;
