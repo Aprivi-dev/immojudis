@@ -68,41 +68,60 @@ export function SectorAlertPrompt({
  * email récapitulatif (il garde sa case, dans la fenêtre du bouton d'alerte du catalogue).
  */
 export function RequestedAlertPrompt({
+  open,
   saving,
   onCreate,
   onDismiss,
 }: {
+  /** Rendu même fermé : la zone d'annonce doit exister avant que son texte n'arrive. */
+  open: boolean;
   saving: boolean;
-  /** Rend `true` si l'alerte est créée. */
+  /** Rend `true` si l'invitation n'a plus lieu d'être. */
   onCreate: () => Promise<boolean>;
   onDismiss: () => void;
 }) {
   // Le bouton utilisé disparaît avec l'invitation : le focus va aux résultats au lieu de se perdre.
   const focusResults = () =>
     document.getElementById(SALES_RESULTS_ID)?.focus({ preventScroll: true });
+  // `aria-disabled` et non `disabled`, qui ferait perdre le focus : il reste là si la création échoue.
+  const busy = {
+    "aria-disabled": saving || undefined,
+    className: "aria-disabled:cursor-wait aria-disabled:opacity-60",
+  };
+  const title = "Votre alerte n’est pas encore créée.";
   return (
-    <AlertPromptCard
-      label="Votre alerte"
-      className="mx-4 my-3 max-w-[1260px] xl:mx-auto"
-      title="Votre alerte n’est pas encore créée."
-      text="Elle reprendra les critères de cette recherche. Vous retrouverez les nouvelles ventes dans vos alertes."
-    >
-      <Button
-        variant="primary"
-        disabled={saving}
-        onClick={() => void onCreate().then((created) => created && focusResults())}
-      >
-        {saving ? "Création…" : "Créer l’alerte"}
-      </Button>
-      <Button
-        disabled={saving}
-        onClick={() => {
-          onDismiss();
-          focusResults();
-        }}
-      >
-        Fermer
-      </Button>
-    </AlertPromptCard>
+    <>
+      <p role="status" className="sr-only">
+        {open ? title : null}
+      </p>
+      {open ? (
+        <AlertPromptCard
+          label="Votre alerte"
+          className="mx-4 my-3 max-w-[1260px] xl:mx-auto"
+          title={title}
+          text="Elle reprendra les critères de cette recherche. Vous retrouverez les nouvelles ventes dans vos alertes."
+        >
+          <Button
+            {...busy}
+            variant="primary"
+            onClick={() => {
+              if (!saving) void onCreate().then((done) => done && focusResults());
+            }}
+          >
+            {saving ? "Création…" : "Créer l’alerte"}
+          </Button>
+          <Button
+            {...busy}
+            onClick={() => {
+              if (saving) return;
+              onDismiss();
+              focusResults();
+            }}
+          >
+            Fermer
+          </Button>
+        </AlertPromptCard>
+      ) : null}
+    </>
   );
 }

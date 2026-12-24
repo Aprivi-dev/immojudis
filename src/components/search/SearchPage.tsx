@@ -1049,14 +1049,18 @@ export function SearchPage({
     returnTo: alertable ? withAlertRequest(currentHref) : currentHref,
     center,
   });
-  const alertRequest = useAlertRequest({ queryString, ready: alertCreationReady, alertable });
+  const alertRequest = useAlertRequest({
+    search,
+    queryString,
+    ready: alertCreationReady,
+    alertable,
+  });
 
   async function saveSearch(options?: SaveSearchOptions): Promise<boolean> {
-    const result = await createAlertFromSearch(search, options);
+    const result = await alertRequest.track(() => createAlertFromSearch(search, options));
     if (result.status !== "created") return false;
     // Le décompte de l'alerte gratuite (« 1/1 utilisée ») doit refléter celle qui vient d'être créée.
     if (user) void queryClient.invalidateQueries({ queryKey: queryKeys.savedAlerts(user.id) });
-    alertRequest.close();
     return true;
   }
 
@@ -1204,13 +1208,12 @@ export function SearchPage({
         />
 
         <AuthConnectionBanner className="my-3" />
-        {alertRequest.open ? (
-          <RequestedAlertPrompt
-            saving={savingAlert}
-            onCreate={saveSearch}
-            onDismiss={alertRequest.close}
-          />
-        ) : null}
+        <RequestedAlertPrompt
+          open={alertRequest.open}
+          saving={savingAlert}
+          onCreate={async () => (alertRequest.stillOpen() ? saveSearch() : true)}
+          onDismiss={alertRequest.close}
+        />
         {user ? <LazyMonDemarrage className="mx-auto my-3 max-w-[1260px]" /> : null}
 
         <div

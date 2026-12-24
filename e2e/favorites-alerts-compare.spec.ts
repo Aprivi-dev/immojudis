@@ -450,11 +450,23 @@ test.describe("compte gratuit connecté", () => {
     const invitation = page.getByRole("region", { name: "Votre alerte" });
     await expect(invitation).toBeVisible();
     expect(created).toBe(0);
-    await invitation.getByRole("button", { name: "Créer l’alerte" }).press("Enter");
+    const create = invitation.getByRole("button", { name: "Créer l’alerte" });
+    // Premier essai en échec : l'invitation reste, le focus aussi.
+    await page.route(
+      "https://ci.supabase.co/rest/v1/user_alerts*",
+      (route) => route.fulfill({ status: 400, json: { message: "refus de test" } }),
+      { times: 1 },
+    );
+    await create.press("Enter");
+    await expect.poll(() => created).toBe(1);
+    await expect(create).not.toHaveAttribute("aria-disabled");
+    await expect(create).toBeFocused();
+
+    await create.press("Enter");
     await expect(toastMessage(page, "Alerte créée", { exact: true })).toBeVisible();
     await expect(invitation).toHaveCount(0);
     await expect(page).toHaveURL(/\/sales\?city=Lyon$/);
-    expect(created).toBe(1);
+    expect(created).toBe(2);
   });
 });
 

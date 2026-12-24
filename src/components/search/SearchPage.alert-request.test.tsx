@@ -98,6 +98,7 @@ vi.mock("@/lib/search/search-service", () => ({
 
 import { SalesPage } from "@/app/sales/sales-page";
 import { PendingAlertRunner } from "@/components/PendingAlertRunner";
+import { alertRequestId } from "@/lib/alert-request-state";
 import { postAuthDestination } from "@/lib/onboarding";
 
 const REQUESTED = "/sales?city=Pau&maxPrice=200000&alerte=demandee";
@@ -215,6 +216,62 @@ describe("alerte demandée sans compte, retour après confirmation", () => {
     expect(state.createAlert).toHaveBeenCalledTimes(1);
   });
 
+  it("création automatique en échec : l'invitation s'ouvre, la marque reste jusqu'à l'issue", async () => {
+    const back = await requestAsVisitor("/sales?city=Pau");
+    let fail!: (error: Error) => void;
+    state.createAlert.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    signIn();
+    open(back);
+    await waitFor(() => expect(state.createAlert).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(address()).toBe(back);
+    expect(invitation()).toBeNull();
+
+    await act(async () => fail(new Error("hors ligne")));
+    await waitFor(() => expect(invitation()).toBeTruthy());
+    // Le lien rouvert propose encore l'alerte, sans la recréer de lui-même.
+    cleanup();
+    open(back);
+    await waitFor(() => expect(invitation()).toBeTruthy());
+    await settle();
+    expect(state.createAlert).toHaveBeenCalledTimes(1);
+    fireEvent.click(createButton());
+    await waitFor(() => expect(address()).toBe("/sales?city=Pau"));
+    expect(state.createAlert).toHaveBeenCalledTimes(2);
+  });
+
+  it("création automatique refusée par l'offre : aucune invitation, comme avant", async () => {
+    const back = await requestAsVisitor("/sales?city=Pau&minScore=60");
+    signIn();
+    open(back);
+    await waitFor(() => expect(address()).toBe("/sales?city=Pau&minScore=60"));
+    await settle();
+    expect(invitation()).toBeNull();
+    expect(state.createAlert).not.toHaveBeenCalled();
+  });
+
+  it("une demande pour une autre recherche, créée ou fermée ici, ne fait pas taire celle-ci", async () => {
+    const pau = await requestAsVisitor("/sales?city=Pau");
+    signIn();
+    open(pau);
+    await waitFor(() => expect(address()).toBe("/sales?city=Pau"));
+    expect(Object.values({ ...window.localStorage }).join()).not.toContain("Pau");
+    cleanup();
+
+    open("/sales?city=Bordeaux&alerte=demandee");
+    await waitFor(() => expect(invitation()).toBeTruthy());
+    fireEvent.click(within(invitation()!).getByRole("button", { name: "Fermer" }));
+    await waitFor(() => expect(invitation()).toBeNull());
+    cleanup();
+
+    // Fermer Bordeaux n'a pas fait oublier Pau.
+    open(pau);
+    await waitFor(() => expect(address()).toBe("/sales?city=Pau"));
+    await settle();
+    expect(invitation()).toBeNull();
+    expect(state.createAlert).toHaveBeenCalledTimes(1);
+  });
+
   it("sans critère d'alerte, l'inscription mène toujours à la première recherche", async () => {
     expect(await requestAsVisitor("/sales")).toBe("/bienvenue");
   });
@@ -297,13 +354,70 @@ describe("invitation", () => {
     expect(document.body.innerHTML).not.toContain("demandee");
   });
 
+  /** Ce qu'écrit un autre onglet : le stockage change sans que celui-ci en soit averti. */
+  const handledElsewhere = () =>
+    window.localStorage.setItem(
+      "immojudis:alertes-demandees",
+      JSON.stringify([
+        {
+          id: alertRequestId({ city: "Pau", maxPrice: 200_000 }),
+          at: Date.now(),
+          state: "handled",
+        },
+      ]),
+    );
+
+  it("traitée dans un autre onglet : elle se ferme, et un clic ne crée pas de doublon", async () => {
+    open(REQUESTED);
+    await waitFor(() => expect(invitation()).toBeTruthy());
+    handledElsewhere();
+    fireEvent.click(createButton());
+    await waitFor(() => expect(invitation()).toBeNull());
+    expect(address()).toBe("/sales?city=Pau&maxPrice=200000");
+    cleanup();
+
+    window.localStorage.clear();
+    open(REQUESTED);
+    await waitFor(() => expect(invitation()).toBeTruthy());
+    handledElsewhere();
+    act(() => void window.dispatchEvent(new Event("storage")));
+    await waitFor(() => expect(invitation()).toBeNull());
+    await settle();
+    expect(state.createAlert).not.toHaveBeenCalled();
+  });
+
+  it("est annoncée, et garde le focus pendant une création qui échoue", async () => {
+    let fail!: (error: Error) => void;
+    state.createAlert.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    open(REQUESTED);
+    const announced = () =>
+      screen
+        .getAllByRole("status")
+        .filter((status) => status.textContent === "Votre alerte n’est pas encore créée.");
+    expect(announced()).toHaveLength(0);
+    await waitFor(() => expect(announced()).toHaveLength(1));
+
+    const button = createButton();
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
+    // `disabled` ferait perdre le focus dans un navigateur.
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    await waitFor(() => expect(state.createAlert).toHaveBeenCalledTimes(1));
+    await act(async () => fail(new Error("hors ligne")));
+    await waitFor(() => expect(button.getAttribute("aria-disabled")).toBeNull());
+    expect(document.activeElement).toBe(button);
+    expect(state.createAlert).toHaveBeenCalledTimes(1);
+  });
+
   it("reste ouverte quand la création échoue", async () => {
     state.createAlert.mockRejectedValue(new Error("hors ligne"));
     open(REQUESTED);
     await waitFor(() => expect(invitation()).toBeTruthy());
     fireEvent.click(createButton());
     await waitFor(() => expect(state.createAlert).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(createButton().disabled).toBe(false));
+    await waitFor(() => expect(createButton().getAttribute("aria-disabled")).toBeNull());
     expect(address()).toBe(REQUESTED);
   });
 });

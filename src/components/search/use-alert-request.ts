@@ -1,6 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { CreateAlertResult } from "@/hooks/use-create-alert";
 import { isAlertRequested, withAlertRequest, withoutAlertRequest } from "@/lib/alert-request";
-import { isAlertRequestKnownHere, markAlertRequestHandled } from "@/lib/pending-alert";
+import {
+  alertRequestId,
+  alertRequestState,
+  recordAlertRequests,
+  refreshAlertRequests,
+  subscribeAlertRequests,
+} from "@/lib/alert-request-state";
+import type { SalesSearchParams } from "@/lib/search/search-url-state";
 
 function removeAlertRequestFromAddress() {
   const { pathname, search, hash } = window.location;
@@ -19,14 +27,17 @@ export function keepAlertRequest(href: string): string {
 
 /**
  * Invitation à créer l'alerte demandée avant d'avoir un compte (`alert-request.ts`). Elle n'apparaît
- * que dans un navigateur qui ne connaît pas la demande ; dans celui de la demande, la trace locale
- * crée l'alerte (`PendingAlertRunner`) et la marque est seulement retirée de l'adresse.
+ * que si ce navigateur ne s'occupe pas déjà de cette recherche (`alert-request-state.ts`) : dans celui
+ * de la demande, l'alerte est créée par `PendingAlertRunner`, et l'invitation n'arrive que si cette
+ * création échoue. La marque reste dans l'adresse tant que l'issue n'est pas connue.
  */
 export function useAlertRequest({
+  search,
   queryString,
   ready,
   alertable,
 }: {
+  search: SalesSearchParams;
   /** Requête de l'adresse courante. */
   queryString: string;
   /** Compte connecté, droits lus : une création peut partir. */
@@ -35,20 +46,56 @@ export function useAlertRequest({
   alertable: boolean;
 }) {
   const requested = isAlertRequested(new URLSearchParams(queryString));
-  const [open, setOpen] = useState(false);
+  const id = useMemo(() => alertRequestId(search), [search]);
+  const state = useSyncExternalStore(
+    subscribeAlertRequests,
+    () => (requested ? alertRequestState(id) : "unknown"),
+    () => "unknown",
+  );
+  const [creating, setCreating] = useState(false);
+  const open = requested && ready && alertable && (creating || state === "unknown");
+  // Les recherches pour lesquelles l'invitation a été montrée : l'historique garde leurs adresses.
+  const offered = useRef(new Set<string>());
 
   useEffect(() => {
-    const offered = requested && ready && alertable && !isAlertRequestKnownHere();
-    setOpen(offered);
-    if (requested && ready && !offered) removeAlertRequestFromAddress();
-  }, [requested, ready, alertable]);
+    if (open) offered.current.add(id);
+  }, [open, id]);
+
+  useEffect(() => {
+    if (requested && ready && !creating && (!alertable || state === "handled")) {
+      removeAlertRequestFromAddress();
+    }
+  }, [requested, ready, creating, alertable, state]);
 
   /** Alerte créée, ou invitation fermée. */
   function close() {
-    if (!open) return;
-    markAlertRequestHandled();
+    recordAlertRequests([...offered.current], "handled");
     removeAlertRequestFromAddress();
   }
 
-  return { open, close };
+  /** Suit une création lancée pendant que l'invitation est ouverte, pour les autres onglets aussi. */
+  async function track(create: () => Promise<CreateAlertResult>): Promise<CreateAlertResult> {
+    if (!open) return create();
+    setCreating(true);
+    recordAlertRequests([id], "pending");
+    let created = false;
+    try {
+      const result = await create();
+      created = result.status === "created";
+      return result;
+    } finally {
+      if (created) close();
+      else recordAlertRequests([id], "unknown");
+      setCreating(false);
+    }
+  }
+
+  /** Faux si un autre onglet s'est occupé de la demande depuis l'affichage : l'invitation se ferme. */
+  function stillOpen(): boolean {
+    if (alertRequestState(id) === "unknown") return true;
+    refreshAlertRequests();
+    return false;
+  }
+
+  return { open, close, track, stillOpen };
 }

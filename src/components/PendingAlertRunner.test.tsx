@@ -75,6 +75,21 @@ describe("PendingAlertRunner", () => {
     }
   });
 
+  it("crée aussi une seconde demande faite après une déconnexion, sans recharger la page", async () => {
+    savePendingAlert({ department: "33" });
+    mocks.auth = { user: { id: "user-1" }, loading: false };
+    const { rerender } = render(<PendingAlertRunner />);
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+
+    mocks.auth = { user: null, loading: false };
+    rerender(<PendingAlertRunner />);
+    savePendingAlert({ department: "64" });
+    mocks.auth = { user: { id: "user-1" }, loading: false };
+    rerender(<PendingAlertRunner />);
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    expect(mocks.create.mock.calls[1][0]).toEqual(expect.objectContaining({ department: "64" }));
+  });
+
   it("attend que les droits du compte soient lus avant de créer", async () => {
     savePendingAlert({ department: "33" });
     mocks.auth = { user: { id: "user-1" }, loading: false };

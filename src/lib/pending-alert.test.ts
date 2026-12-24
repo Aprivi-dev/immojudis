@@ -3,10 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   PENDING_ALERT_STORAGE_KEY,
   PENDING_ALERT_TTL_MS,
-  isAlertRequestKnownHere,
   peekPendingAlert,
   savePendingAlert,
-  takePendingAlert,
 } from "./pending-alert";
 import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
 
@@ -40,24 +38,6 @@ describe("alerte en attente", () => {
     const raw = window.localStorage.getItem(PENDING_ALERT_STORAGE_KEY) ?? "";
     expect(Object.keys(JSON.parse(raw)).sort()).toEqual(["options", "savedAt", "search"]);
     expect(raw).not.toMatch(/@|user|email":/);
-  });
-
-  it("ne sert qu'une fois", () => {
-    savePendingAlert({ department: "33" }, {}, NOW);
-    expect(takePendingAlert(NOW)).not.toBeNull();
-    expect(takePendingAlert(NOW)).toBeNull();
-    expect(peekPendingAlert(NOW)).toBeNull();
-  });
-
-  it("traitée, reste connue 24 heures sans garder ses critères", () => {
-    expect(isAlertRequestKnownHere(NOW)).toBe(false);
-    savePendingAlert({ department: "33" }, {}, NOW);
-    expect(isAlertRequestKnownHere(NOW)).toBe(true);
-    takePendingAlert(NOW);
-    expect(isAlertRequestKnownHere(NOW + PENDING_ALERT_TTL_MS)).toBe(true);
-    expect(window.localStorage.getItem(PENDING_ALERT_STORAGE_KEY)).not.toContain("33");
-    expect(isAlertRequestKnownHere(NOW + PENDING_ALERT_TTL_MS + 1)).toBe(false);
-    expect(window.localStorage.getItem(PENDING_ALERT_STORAGE_KEY)).toBeNull();
   });
 
   it("expire au bout de 24 heures et s'efface", () => {

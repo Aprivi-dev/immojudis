@@ -46,9 +46,6 @@ export type PendingAlert = {
   options: Omit<PendingAlertOptions, "emailRecap"> & { emailRecap?: string };
 };
 
-/** Demande déjà traitée : elle remplace la trace, sans ses critères, pour 24 h. */
-type HandledAlertRequest = { savedAt: number; handled: true };
-
 type StoredPendingAlert = {
   savedAt: number;
   search: SalesSearchUrlRecord;
@@ -93,7 +90,7 @@ export function savePendingAlert(
   }
 }
 
-function clearPendingAlert(): void {
+export function clearPendingAlert(): void {
   try {
     storage()?.removeItem(PENDING_ALERT_STORAGE_KEY);
   } catch {
@@ -105,8 +102,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** La trace gardée, ou `null` : absente, expirée ou illisible (elle est alors effacée). */
-function readTrace(now: number): Record<string, unknown> | null {
+/** La demande en attente, ou `null` : absente, expirée ou illisible (elle est alors effacée). */
+export function peekPendingAlert(now = Date.now()): PendingAlert | null {
   const store = storage();
   if (!store) return null;
   let raw: string | null;
@@ -124,59 +121,29 @@ function readTrace(now: number): Record<string, unknown> | null {
       !Number.isFinite(parsed.savedAt) ||
       now - parsed.savedAt > PENDING_ALERT_TTL_MS ||
       parsed.savedAt > now + 60_000 ||
-      !(parsed.handled === true || isRecord(parsed.search))
+      !isRecord(parsed.search)
     ) {
       clearPendingAlert();
       return null;
     }
-    return parsed;
+    const stored = isRecord(parsed.options) ? parsed.options : {};
+    const options: PendingAlert["options"] = {
+      ...(stored.frequency === "daily" || stored.frequency === "weekly"
+        ? { frequency: stored.frequency }
+        : {}),
+      ...(typeof stored.emailRecap === "string" && stored.emailRecap
+        ? { emailRecap: stored.emailRecap }
+        : {}),
+      ...(typeof stored.name === "string" && stored.name
+        ? { name: stored.name.slice(0, 200) }
+        : {}),
+      ...(isRecord(stored.nameSearch)
+        ? { nameSearch: validateSalesSearch(stored.nameSearch) }
+        : {}),
+    };
+    return { search: validateSalesSearch(parsed.search), options };
   } catch {
     clearPendingAlert();
     return null;
   }
-}
-
-/** La demande en attente, ou `null` : aucune, ou déjà traitée. */
-export function peekPendingAlert(now = Date.now()): PendingAlert | null {
-  const trace = readTrace(now);
-  if (!trace || !isRecord(trace.search)) return null;
-  const stored = isRecord(trace.options) ? trace.options : {};
-  const options: PendingAlert["options"] = {
-    ...(stored.frequency === "daily" || stored.frequency === "weekly"
-      ? { frequency: stored.frequency }
-      : {}),
-    ...(typeof stored.emailRecap === "string" && stored.emailRecap
-      ? { emailRecap: stored.emailRecap }
-      : {}),
-    ...(typeof stored.name === "string" && stored.name ? { name: stored.name.slice(0, 200) } : {}),
-    ...(isRecord(stored.nameSearch) ? { nameSearch: validateSalesSearch(stored.nameSearch) } : {}),
-  };
-  return { search: validateSalesSearch(trace.search), options };
-}
-
-/**
- * Vrai si ce navigateur s'occupe de la demande (trace en attente) ou l'a déjà traitée : l'adresse de
- * retour n'a alors rien à proposer. La trace traitée compte aussi, car la création peut finir avant
- * l'arrivée sur la recherche, ou dans un autre onglet.
- */
-export function isAlertRequestKnownHere(now = Date.now()): boolean {
-  return readTrace(now) !== null;
-}
-
-/** Note la demande comme traitée (alerte créée, ou invitation fermée) : elle ne revient plus. */
-export function markAlertRequestHandled(now = Date.now()): void {
-  const handled: HandledAlertRequest = { savedAt: now, handled: true };
-  try {
-    storage()?.setItem(PENDING_ALERT_STORAGE_KEY, JSON.stringify(handled));
-  } catch {
-    // Écriture refusée : au moins, la demande ne se rejoue pas.
-    clearPendingAlert();
-  }
-}
-
-/** Lit la demande et la note traitée : elle ne sert qu'une fois, même si la création échoue. */
-export function takePendingAlert(now = Date.now()): PendingAlert | null {
-  const pending = peekPendingAlert(now);
-  if (pending) markAlertRequestHandled(now);
-  return pending;
 }

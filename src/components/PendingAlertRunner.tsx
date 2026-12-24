@@ -31,5 +31,6 @@ export function PendingAlertRunner() {
     };
   }, [signedIn, Creator]);
 
-  return Creator ? <Creator /> : null;
+  // Démonté à la déconnexion : une demande faite ensuite dans le même onglet est lue à son tour.
+  return signedIn && Creator ? <Creator /> : null;
 }
