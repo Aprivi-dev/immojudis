@@ -23,12 +23,12 @@ from src.dedupe import (
     PRIMARY_SOURCE_PRIORITY,
     _address_dedupe_keys,
     _merge_into,
-    _same_property,
     _with_merged_source,
     different_lots,
     exact_surface_for,
     named_internal_contacts,
     observation_summary,
+    same_property_among,
     same_shared_listing,
     shared_listing_id,
 )
@@ -742,8 +742,8 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
 
         existing = list(existing_by_key.values())
         exact = [row for row in existing if _urls(row) & _urls(sale)]
-        matches = exact or [row for row in existing if same_shared_listing(row, sale)] or [row for row in existing
-            if set(_address_dedupe_keys(row)) & set(_address_dedupe_keys(sale)) and _same_property(row, sale)]
+        matches = exact or [row for row in existing if same_shared_listing(row, sale)] or same_property_among(
+            [row for row in existing if set(_address_dedupe_keys(row)) & set(_address_dedupe_keys(sale))], sale)
         if len(matches) > 1 and (primary := _shared_listing_primary(matches, sale)) is not None:
             matches = [primary]
         if len(matches) > 1 and _urls(sale) == {sale.source_url}:

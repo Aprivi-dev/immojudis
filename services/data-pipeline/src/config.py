@@ -507,10 +507,10 @@ def load_settings() -> dict[str, str | float | None]:
         # milliers de lignes publiées : le plafond doit rester très au-dessus, sinon les lignes les
         # plus tardives (dates lointaines, dates inconnues) ne seraient jamais examinées.
         "dedupe_reconcile_max_rows": max(0, int(os.getenv("DEDUPE_RECONCILE_MAX_ROWS", "20000"))),
-        # Plafond de lignes secondaires SUPPRIMÉES par passage (garde-fou d'écriture), par groupes entiers.
+        # Plafond de paires approuvées par passage du balayage (garde-fou d'écriture) : au-delà, tout est refusé.
         "dedupe_reconcile_max_merges": max(0, int(os.getenv("DEDUPE_RECONCILE_MAX_MERGES", "100"))),
-        # "apply" : fusionne et supprime (si DEDUPE_RECONCILE_ENABLED) ; "candidates" : journalise les
-        # paires qui seraient fusionnées, sans aucune écriture. Toute autre valeur vaut "candidates".
+        # "apply" : fusionne les paires approuvées (si DEDUPE_RECONCILE_ENABLED) ; "candidates" : liste les
+        # paires proposées, sans aucune écriture. Toute autre valeur vaut "candidates".
         "dedupe_reconcile_mode": _dedupe_reconcile_mode(os.getenv("DEDUPE_RECONCILE_MODE", "apply")),
         "pdf_ocr_enabled": env_flag("PDF_OCR_ENABLED", False),
         "pdf_ocr_language": os.getenv("PDF_OCR_LANGUAGE", "fra+eng"),

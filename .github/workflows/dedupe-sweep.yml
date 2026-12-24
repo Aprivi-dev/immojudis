@@ -1,8 +1,8 @@
 name: Dedupe sweep
 
 # Merges and deletes the duplicate rows already published (reconcile_duplicate_sales_in_supabase).
-# The SQL-planned collection runs one source at a time, so the cleanup of src.main (reserved to
-# `--source all` without limit) never ran: this manual workflow is the way to run it.
+# This manual workflow is the only path that deletes a duplicate row: a collection never does, a full one
+# (`--source all` without limit) only publishes the list of candidate pairs.
 #
 # Guards, in src/dedupe_apply.py and src/merge_guards.py:
 #   * nothing is written until the repository variable DEDUPE_RECONCILE_ENABLED is "true"
@@ -11,7 +11,10 @@ name: Dedupe sweep
 #     `confirm_target` = production (exactly): the pass then runs as if the variable were "true", without
 #     touching the repository variable. `apply` alone, or a different `confirm_target`, stops the job before
 #     anything is read; without these inputs the behaviour is the one above;
-#   * at most 100 secondary rows are deleted per pass (run it again for the rest);
+#   * whatever enables the writes, only the pairs listed in `approved_pairs` are merged (src/dedupe_approval.py):
+#     copied from the report the owner has read, and all refused if a single one is no longer proposed as is;
+#     one transaction, cancelled if the rows deleted are not exactly the approved ones;
+#   * at most 100 secondary rows are deleted per pass (a longer list is refused);
 #   * the data of the accounts attached to a deleted row moves to the kept sale in the database
 #     (migration 20261028110000, to apply before the first real run).
 on:
@@ -23,6 +26,10 @@ on:
         default: false
       confirm_target:
         description: "Must be exactly 'production' when apply is checked"
+        type: string
+        default: ""
+      approved_pairs:
+        description: "Approved pairs, first column of the report: kept_id:removed_id, separated by commas"
         type: string
         default: ""
 
@@ -66,13 +73,18 @@ jobs:
         env:
           APPLY: ${{ inputs.apply }}
           CONFIRM_TARGET: ${{ inputs.confirm_target }}
+          APPROVED_PAIRS: ${{ inputs.approved_pairs }}
         run: |
           if [ "$APPLY" = "true" ] && [ "$CONFIRM_TARGET" != "production" ]; then
             echo "::error title=Dedupe sweep::apply needs confirm_target to be exactly 'production'; nothing was run."
             exit 1
           fi
+          if [ "$APPLY" = "true" ] && [ -z "$APPROVED_PAIRS" ]; then
+            echo "::error title=Dedupe sweep::apply needs approved_pairs; nothing was run."
+            exit 1
+          fi
           if [ "$APPLY" = "true" ]; then
-            echo "::warning title=Dedupe sweep::apply=true and confirm_target=production: this launch writes (at most 100 deletions)."
+            echo "::warning title=Dedupe sweep::apply=true and confirm_target=production: this launch writes the approved pairs (at most 100 deletions)."
           fi
 
       - name: Check out repository
@@ -95,6 +107,8 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          # Checked against a strict pattern before anything is read (src/dedupe_approval.py), never echoed.
+          DEDUPE_APPROVED_PAIRS: ${{ inputs.approved_pairs }}
         run: python -m src.dedupe_apply --output data/audits/dedupe-sweep-candidates.json
 
       # Invalidation du cache public après les suppressions : un déclencheur de auction_sales note dans

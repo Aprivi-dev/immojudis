@@ -34,3 +34,8 @@ Automatique, mais seulement sur des appels : sans appel dans la fenêtre (clé r
 reste ouverte. Un appel réussi rend l'alerte inactive au passage suivant ; elle se ferme au premier passage,
 deux heures plus tard au moins, dont la fenêtre contient encore un appel sous les seuils. Pour la refermer :
 poser une question sur une fiche, puis de nouveau après deux heures.
+
+## Mesurer la qualité des réponses
+
+Cette alerte ne voit que les pannes. La justesse des réponses se mesure à part, sur un jeu fictif :
+`docs/runbooks/mesure-lectures-ia.md`.

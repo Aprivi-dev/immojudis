@@ -507,7 +507,7 @@ def _run_pipeline_with_fallback(monkeypatch, result: ScrapeResult) -> dict[str, 
     monkeypatch.setattr(main, "bridge_auction_sales_before_cleanup",
                         lambda settings: calls.append("bridge") or types.SimpleNamespace(
                             scanned_count=0, created_count=0, reused_count=0))
-    monkeypatch.setattr(main, "delete_secondary_sales_in_supabase", lambda sales: calls.append("delete_secondary") or 0)
+    monkeypatch.setattr(main, "report_duplicate_candidates", lambda: calls.append("duplicate_report"))
     monkeypatch.setattr(main, "mark_past_sales_in_supabase", lambda: calls.append("mark_past") or 0)
     monkeypatch.setattr(main, "delete_expired_sales_in_supabase", lambda: calls.append("delete_expired") or 0)
     monkeypatch.setattr(main, "upsert_sales_to_supabase",

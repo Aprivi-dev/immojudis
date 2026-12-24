@@ -7,10 +7,7 @@ plus de 5 annonces ; un groupe de plus de 5 lignes n'est jamais fusionné automa
 from contextlib import nullcontext
 from types import SimpleNamespace
 
-import pytest
-
-from src import catalogue_lock, merge_guards
-from src.catalogue_lock import CatalogueLockHandle, CatalogueLockLost
+from src import merge_guards
 from src.dedupe import SWEEP_STRICT_EXCLUDED_SOURCES, SWEEP_STRICT_MAX_GROUP, merge_duplicate_sales
 from src.normalize import normalize_sale
 from src.storage import supabase_client
@@ -78,19 +75,15 @@ class _Response:
         return self._rows
 
 
-def _direct_writes(monkeypatch, on_upsert, deleted=None) -> None:
-    """The sweep's direct writes: ``on_upsert(payload)`` sees the rewritten rows, secondary rows are counted."""
+def _direct_writes(monkeypatch, on_upsert) -> None:
+    """The sweep's writes: ``on_upsert(payload)`` sees the rewritten rows, the approved rows are deleted."""
     monkeypatch.setattr(
-        supabase_client,
-        "_postgres_upsert",
-        lambda db_url, table, payload, on_conflict: on_upsert(payload),
+        supabase_client, "_transaction_write", lambda table, payload, on_conflict: on_upsert(payload)
     )
     monkeypatch.setattr(
         supabase_client,
-        "_delete_secondary_sale_rows_with_postgres",
-        lambda db_url, sales, **kwargs: (
-            len(supabase_client._secondary_source_urls(sales)) if deleted is None else deleted
-        ),
+        "_delete_approved_rows",
+        lambda _connection, pairs: [(removed, "https://example.test/removed", kept) for kept, removed in pairs],
     )
     monkeypatch.setattr(
         supabase_client,
@@ -101,7 +94,7 @@ def _direct_writes(monkeypatch, on_upsert, deleted=None) -> None:
 
 def _prepare_sweep(monkeypatch, sales, on_upsert) -> None:
     monkeypatch.setattr(merge_guards, "merge_trigger_deployed", lambda db_url: True)
-    rows = _rows(sales)
+    paged = _PagedGet(_rows(sales))
     monkeypatch.setattr(
         supabase_client,
         "load_settings",
@@ -111,7 +104,7 @@ def _prepare_sweep(monkeypatch, sales, on_upsert) -> None:
             "supabase_db_url": "postgresql://example",
         },
     )
-    monkeypatch.setattr(supabase_client.httpx, "get", lambda *args, **kwargs: _Response(rows))
+    monkeypatch.setattr(supabase_client.httpx, "get", paged)
     monkeypatch.setattr(supabase_client, "_fetch_reviewed_alias_registry", lambda url, key: _EmptyRegistry())
     _direct_writes(monkeypatch, on_upsert)
     monkeypatch.setattr(supabase_client, "_sync_normalized_sale_tables", lambda *args, **kwargs: None)
@@ -121,7 +114,14 @@ def _prepare_sweep(monkeypatch, sales, on_upsert) -> None:
 def _run_sweep(monkeypatch, sales):
     captured: dict[str, object] = {}
     _prepare_sweep(monkeypatch, sales, lambda payload: captured.setdefault("payload", payload))
-    return supabase_client.reconcile_duplicate_sales_in_supabase(limit=20), captured
+    return _apply_every_pair(), captured
+
+
+def _apply_every_pair() -> int:
+    """Le propriétaire approuve tout ce que le rapport propose."""
+    plan = supabase_client.plan_duplicate_reconciliation()
+    pairs = {(group.primary.id, row.id) for group in plan.groups for row in group.secondaries}
+    return supabase_client.reconcile_duplicate_sales_in_supabase(approved_pairs=frozenset(pairs))
 
 
 def test_reconcile_sweep_merges_a_strict_key_pair_outside_vench_and_petites_affiches(monkeypatch) -> None:
@@ -179,7 +179,7 @@ def test_the_sweep_skips_a_group_of_more_than_five_rows(monkeypatch) -> None:
         survivor.source_urls = [row.source_url for row in rows]
         monkeypatch.setattr(duplicate_sweep, "merge_duplicate_sales", lambda sales, **kwargs: [survivor])
         # Les lignes secondaires ne sont plus des survivantes : seules leurs URL restent dans la fiche.
-        return duplicate_sweep.build_plan(rows, _EmptyRegistry(), max_merges=None)
+        return duplicate_sweep.build_plan(rows, _EmptyRegistry())
 
     kept = plan_for(4)  # 5 lignes : encore fusionné
     assert len(kept.groups) == 1 and kept.groups[0].secondaries and kept.oversized_groups == 0
@@ -211,7 +211,7 @@ def test_reconcile_sweep_never_deletes_on_an_id_collision_between_two_places(mon
     deleted, captured = _run_sweep(monkeypatch, [ondres, lyon])
 
     assert deleted == 0
-    assert "payload" not in captured
+    assert not captured["payload"]
 
 
 # --- Pagination complète, plafond d'écriture, mode candidats -------------------------------------
@@ -453,12 +453,12 @@ def test_the_write_sweep_reads_through_the_same_paged_path(monkeypatch) -> None:
     paged = _configure(
         monkeypatch, _rows(_id_pair(166526)), dedupe_reconcile_max_merges=100, supabase_db_url="postgresql://example"
     )
-    _direct_writes(monkeypatch, lambda payload: None, deleted=1)
+    _direct_writes(monkeypatch, lambda payload: None)
     monkeypatch.setattr(supabase_client, "_sync_normalized_sale_tables", lambda *a, **k: None)
     monkeypatch.setattr(supabase_client, "_upsert_asset_tables", lambda *a, **k: None)
     monkeypatch.setattr(merge_guards, "merge_trigger_deployed", lambda db_url: True)
 
-    assert supabase_client.reconcile_duplicate_sales_in_supabase() == 1
+    assert _apply_every_pair() == 1
     assert paged.calls and all(call["limit"] == "100" and call["order"] == "id.asc" for call in paged.calls)
 
 
@@ -496,7 +496,7 @@ def test_a_read_ceiling_report_says_so(monkeypatch) -> None:
     assert "plafond de lecture atteint" in duplicate_sweep.markdown_summary(plan)
 
 
-def test_an_url_merged_by_an_earlier_pass_neither_opens_a_group_nor_counts_in_the_cap(monkeypatch) -> None:
+def test_an_url_merged_by_an_earlier_pass_does_not_open_a_group(monkeypatch) -> None:
     from src.storage import duplicate_sweep
 
     survivor = _sale("licitor", "https://www.licitor.com/annonce/70.html")
@@ -509,33 +509,10 @@ def test_an_url_merged_by_an_earlier_pass_neither_opens_a_group_nor_counts_in_th
         duplicate_sweep, "merge_duplicate_sales", lambda sales, **kwargs: [already_merged, survivor]
     )
 
-    plan = duplicate_sweep.build_plan([already_merged, survivor, secondary], _EmptyRegistry(), max_merges=1)
+    plan = duplicate_sweep.build_plan([already_merged, survivor, secondary], _EmptyRegistry())
 
     assert [group.primary.source_url for group in plan.groups] == [survivor.source_url]
     assert [row.source_url for row in plan.groups[0].secondaries] == [secondary.source_url]
-    assert plan.deferred_rows == 0
-
-
-def test_sweep_cap_defers_whole_groups_beyond_the_per_pass_maximum(monkeypatch) -> None:
-    sales = [*_id_pair(100, "Ondres"), *_id_pair(200, "Dax"), *_id_pair(300, "Pau")]
-    _configure(monkeypatch, _rows(sales))
-
-    plan = supabase_client.plan_duplicate_reconciliation(max_merges=2)
-
-    assert plan is not None
-    assert len(plan.groups) == 2
-    assert plan.secondary_count == 2
-    assert plan.deferred_rows == 1
-    assert len(plan.impacted_sales) == 2
-
-
-def test_reconcile_with_a_zero_cap_writes_nothing(monkeypatch) -> None:
-    _configure(monkeypatch, _rows(_id_pair(100)), dedupe_reconcile_max_merges=0)
-    writes: list[object] = []
-    monkeypatch.setattr(supabase_client, "_postgres_upsert", lambda *args, **kwargs: writes.append("upsert"))
-
-    assert supabase_client.reconcile_duplicate_sales_in_supabase() == 0
-    assert writes == []
 
 
 def test_candidates_report_lists_each_pair_and_never_writes(monkeypatch, tmp_path) -> None:
@@ -551,8 +528,8 @@ def test_candidates_report_lists_each_pair_and_never_writes(monkeypatch, tmp_pat
         raise AssertionError("le mode candidats ne doit rien écrire")
 
     for name in (
-        "_postgres_upsert",
-        "_delete_secondary_sale_rows_with_postgres",
+        "_transaction_write",
+        "_delete_approved_rows",
         "_sync_normalized_sale_tables",
         "_upsert_asset_tables",
     ):
@@ -600,94 +577,10 @@ def test_dedupe_settings_default_to_off_and_unknown_modes_do_not_write(monkeypat
     assert load_settings()["dedupe_reconcile_mode"] == "candidates"
 
 
-def test_reconcile_in_candidates_mode_reports_the_pairs_and_writes_nothing(monkeypatch, tmp_path, caplog) -> None:
-    import logging
-
-    _configure(monkeypatch, _rows(_id_pair(166526)), dedupe_reconcile_mode="candidates")
-
-    def forbidden(*args, **kwargs):
-        raise AssertionError("le mode candidats ne doit rien écrire")
-
-    for name in (
-        "_postgres_upsert",
-        "_delete_secondary_sale_rows_with_postgres",
-    ):
-        monkeypatch.setattr(supabase_client, name, forbidden)
-    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
-
-    with caplog.at_level(logging.INFO):
-        deleted = supabase_client.reconcile_duplicate_sales_in_supabase()
-
-    assert deleted == 0
-    assert any("DUPLICATE_CANDIDATE" in record.getMessage() for record in caplog.records)
-
-
 def test_the_kept_sale_takes_the_partial_rights_said_by_the_absorbed_one() -> None:
     silent, speaking = _pairs()[0]
     speaking.title = speaking.raw_payload["title"] = "La moitié indivise d'une maison"
 
-    plan = build_plan([silent, speaking], _EmptyRegistry(), max_merges=None)
+    plan = build_plan([silent, speaking], _EmptyRegistry())
 
     assert [sale.raw_payload["property_rights"]["kinds"] for sale in plan.impacted_sales] == [["undivided_share"]]
-
-
-class _Cursor:
-    """La base au moment de la suppression : une fiche secondaire supprimable, et le journal des requêtes."""
-
-    def __init__(self, on_select):
-        self.statements: list[str] = []
-        self._on_select = on_select
-        self._urls: list[str] = []
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_exc):
-        return False
-
-    def execute(self, statement, params=None):
-        self.statements.append(" ".join(statement.split()))
-        if "for update" in statement:
-            self._urls = list(params[0])
-            self._on_select()
-        return self
-
-    def fetchall(self):
-        return [(f"id-{index}", url) for index, url in enumerate(self._urls)]
-
-
-@pytest.mark.parametrize("lost_during", ["plan", "delete", None])
-def test_nothing_is_deleted_once_the_lock_is_lost(monkeypatch, lost_during) -> None:
-    lock = CatalogueLockHandle("test")
-    monkeypatch.setattr(catalogue_lock, "_HELD", {lock})
-    delete_rows = supabase_client._delete_secondary_sale_rows_with_postgres
-    cursor = _Cursor(lambda: lock.mark_lost() if lost_during == "delete" else None)
-    written: list[object] = []
-    plan = supabase_client.plan_duplicate_reconciliation
-
-    def slow_plan(**kwargs):
-        result = plan(**kwargs)
-        if lost_during == "plan":
-            lock.mark_lost()
-        return result
-
-    def run():
-        monkeypatch.setattr(supabase_client, "plan_duplicate_reconciliation", slow_plan)
-        monkeypatch.setattr(supabase_client, "load_reviewed_aliases", lambda _cursor: _EmptyRegistry())
-        return supabase_client.reconcile_duplicate_sales_in_supabase(limit=20)
-
-    _, by_key = _pairs()
-    _prepare_sweep(monkeypatch, by_key, written.append)
-    monkeypatch.setattr(supabase_client, "_delete_secondary_sale_rows_with_postgres", delete_rows)
-    connection = SimpleNamespace(cursor=lambda: cursor, execute=lambda *args, **kwargs: None)
-    monkeypatch.setattr(supabase_client, "_postgres_connect", lambda *_args, **_kwargs: nullcontext(connection))
-
-    if lost_during is None:
-        assert run() == 1
-        assert any(statement.startswith("delete from public.auction_sales") for statement in cursor.statements)
-        return
-    with pytest.raises(CatalogueLockLost) as stopped:
-        run()
-    assert not any(statement.startswith("delete") for statement in cursor.statements)
-    assert len(written) == (1 if lost_during == "delete" else 0)
-    assert getattr(stopped.value, "updated_rows", 0) == len(written)

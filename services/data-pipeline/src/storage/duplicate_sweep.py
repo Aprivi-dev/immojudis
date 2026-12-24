@@ -1,9 +1,8 @@
 """Balayage des doublons déjà publiés : lecture paginée, plan de fusion et rapport de candidats.
 
-Ce module ne fait aucune écriture. ``supabase_client.reconcile_duplicate_sales_in_supabase`` applique le
-plan (fusion puis suppression des lignes secondaires) ; ``python -m src.dedupe_candidates`` ou
-``DEDUPE_RECONCILE_MODE=candidates`` n'en publient que le rapport, pour relecture par le propriétaire
-avant d'activer ``DEDUPE_RECONCILE_ENABLED``. Le rapport ne contient ni adresse ni coordonnée de contact.
+Ce module ne fait aucune écriture. ``supabase_client.reconcile_duplicate_sales_in_supabase`` applique les paires
+du plan que le propriétaire a approuvées (``src.dedupe_approval``) ; ``python -m src.dedupe_candidates`` en publie le
+rapport. Le journal est public : ni adresse, ni coordonnée de contact, ni compte.
 """
 
 from __future__ import annotations
@@ -20,7 +19,12 @@ from typing import Any
 import httpx
 
 from src.config import write_step_summary
-from src.dedupe import SWEEP_STRICT_EXCLUDED_SOURCES, SWEEP_STRICT_MAX_GROUP, merge_duplicate_sales
+from src.dedupe import (
+    SWEEP_STRICT_EXCLUDED_SOURCES,
+    SWEEP_STRICT_MAX_GROUP,
+    merge_duplicate_sales,
+    surface_for_comparison,
+)
 from src.models import AuctionSale
 from src.position_quality import PROBABLE_DUPLICATE
 from src.property_rights import record_property_rights
@@ -68,6 +72,9 @@ class DuplicateRowSummary:
     status: str | None
     # Drapeaux de qualité de la ligne avant la fusion (``src.probable_duplicates`` y pose ou retire un drapeau).
     quality_flags: tuple[str, ...] = ()
+    department: str | None = None
+    tribunal: str | None = None
+    surface_m2: str | None = None
 
 
 @dataclass(frozen=True)
@@ -89,7 +96,6 @@ class DuplicateSweepPlan:
     groups: list[DuplicateMergeGroup] = dataclass_field(default_factory=list)
     # Lignes fusionnées à écrire (usage interne de l'application, absent du rapport).
     impacted_sales: list[AuctionSale] = dataclass_field(default_factory=list)
-    deferred_rows: int = 0
     # Groupes écartés parce qu'ils dépassent MAX_GROUP_ROWS lignes (à relire à la main).
     oversized_groups: int = 0
     reviewed_aliases: ReviewedAliasRegistry | None = None
@@ -116,6 +122,9 @@ def _summary(sale: AuctionSale) -> DuplicateRowSummary:
         source_name=sale.source_name,
         source_url=sale.source_url,
         city=sale.city,
+        department=sale.department,
+        tribunal=sale.tribunal,
+        surface_m2=str(surface) if (surface := surface_for_comparison(sale)) else None,
         sale_date=sale.sale_date.isoformat() if sale.sale_date else None,
         starting_price_eur=str(sale.starting_price_eur) if sale.starting_price_eur is not None else None,
         status=sale.status,
@@ -236,16 +245,10 @@ def build_plan(
     sales: list[AuctionSale],
     reviewed_aliases: ReviewedAliasRegistry,
     *,
-    max_merges: int | None,
     truncated: bool = False,
     truncation_reason: str | None = None,
 ) -> DuplicateSweepPlan:
-    """Fusionne en mémoire les lignes lues et en déduit les groupes à fusionner.
-
-    ``max_merges`` plafonne les lignes secondaires supprimées par passage, par groupes entiers : les
-    groupes au-delà restent en l'état (``deferred_rows``) et sont repris au passage suivant. ``None`` :
-    pas de plafond (rapport de candidats).
-    """
+    """Fusionne en mémoire les lignes lues et en déduit les groupes à fusionner."""
     plan = DuplicateSweepPlan(
         scanned=len(sales),
         truncated=truncated,
@@ -266,9 +269,8 @@ def build_plan(
     )
     protected_urls = reviewed_aliases.protected_source_urls()
     # Seule une ligne lue est une ligne à supprimer. Une URL absorbée par un passage précédent reste dans les
-    # source_urls de la survivante sans ligne propre : elle ne doit ni ouvrir un groupe ni compter dans le plafond.
+    # source_urls de la survivante sans ligne propre : elle n'ouvre pas de groupe.
     all_secondary = set(_secondary_source_urls(merged)) & set(summaries)
-    kept = 0
     for sale in merged:
         secondary_urls = [
             source_url
@@ -281,11 +283,6 @@ def build_plan(
         if len(secondary_urls) + 1 > MAX_GROUP_ROWS:
             plan.oversized_groups += 1
             continue
-        # Un groupe plus gros que le plafond ne se fusionne jamais seul : il reste à relire à la main.
-        if max_merges is not None and kept + len(secondary_urls) > max_merges:
-            plan.deferred_rows += len(secondary_urls)
-            continue
-        kept += len(secondary_urls)
         # La fusion recopie les drapeaux de la ligne absorbée : la survivante n'est pas une copie.
         sale.quality_flags = [flag for flag in sale.quality_flags if flag != PROBABLE_DUPLICATE]
         # La mention d'une nue-propriété ou d'une part suit l'annonce absorbée, encore lue dans ses observations.
@@ -305,35 +302,57 @@ def build_plan(
 
 
 def _row_text(row: DuplicateRowSummary) -> str:
-    return (
-        f"{row.id or '-'} | {row.source_name} | {row.city or '-'} | {row.sale_date or '-'} | "
-        f"{row.starting_price_eur or '-'} EUR | {row.source_url}"
-    )
+    return " | ".join([row.id or "-", *_facts(row), row.source_url])
 
 
 def _cell(row: DuplicateRowSummary) -> str:
-    return (
-        f"`{(row.id or '-')[:8]}` {row.source_name}, {row.city or '-'}, "
-        f"{(row.sale_date or '-')[:16]}, {row.starting_price_eur or '-'} EUR"
-    )
+    return ", ".join(_facts(row))
 
 
-def candidate_lines(plan: DuplicateSweepPlan) -> list[str]:
+def _facts(row: DuplicateRowSummary) -> list[str]:
+    return [
+        row.source_name,
+        f"{row.city or '-'} ({row.department or '-'})",
+        row.tribunal or "tribunal inconnu",
+        f"{row.surface_m2 or '-'} m²",
+        (row.sale_date or "-")[:16],
+        f"{row.starting_price_eur or '-'} EUR",
+    ]
+
+
+# Ce que ``src.dedupe_candidates`` lit, et ce qu'il ne lit pas : un « non » ne vaut que pour la première liste.
+ACCOUNT_DATA_READ = "Favori, déblocage, notes, rapport enregistré ou ensemble d'analyse"
+ACCOUNT_DATA_NOT_READ = "alertes, suivis, rappels et dossiers de l'agent d'information"
+
+
+def _account_data(group: DuplicateMergeGroup, secondary: DuplicateRowSummary, with_account_data: frozenset[str] | None) -> str:
+    if with_account_data is None:
+        return "non lu"
+    return "oui" if {group.primary.id, secondary.id} & with_account_data else "non"
+
+
+def candidate_lines(plan: DuplicateSweepPlan, with_account_data: frozenset[str] | None = None) -> list[str]:
     """Une ligne par paire (conservée / supprimée), prête pour un journal."""
     return [
         f"CONSERVEE {_row_text(group.primary)} <- SUPPRIMEE {_row_text(secondary)} :: "
-        f"{REASON_LABELS.get(group.reason, group.reason)}"
+        f"{REASON_LABELS.get(group.reason, group.reason)} :: "
+        f"{ACCOUNT_DATA_READ} : {_account_data(group, secondary, with_account_data)}"
         for group in plan.groups
         for secondary in group.secondaries
     ]
 
 
-def candidates_as_dicts(plan: DuplicateSweepPlan) -> list[dict[str, object]]:
+def candidates_as_dicts(
+    plan: DuplicateSweepPlan, with_account_data: frozenset[str] | None = None
+) -> list[dict[str, object]]:
     def row(summary: DuplicateRowSummary) -> dict[str, object]:
         return {
             "id": summary.id,
             "source": summary.source_name,
             "city": summary.city,
+            "department": summary.department,
+            "tribunal": summary.tribunal,
+            "surface_m2": summary.surface_m2,
             "sale_date": summary.sale_date,
             "starting_price_eur": summary.starting_price_eur,
             "status": summary.status,
@@ -345,13 +364,16 @@ def candidates_as_dicts(plan: DuplicateSweepPlan) -> list[dict[str, object]]:
             "reason": group.reason,
             "reason_label": REASON_LABELS.get(group.reason, group.reason),
             "kept": row(group.primary),
-            "removed": [row(secondary) for secondary in group.secondaries],
+            "removed": [
+                {**row(secondary), "favorite_unlock_notes_report_or_analysis_in_pair": _account_data(group, secondary, with_account_data)}
+                for secondary in group.secondaries
+            ],
         }
         for group in plan.groups
     ]
 
 
-def markdown_summary(plan: DuplicateSweepPlan) -> str:
+def markdown_summary(plan: DuplicateSweepPlan, with_account_data: frozenset[str] | None = None) -> str:
     by_reason = Counter(group.reason for group in plan.groups for _ in group.secondaries)
     partial = f" ({PARTIAL_LABELS.get(plan.truncation_reason or '', 'balayage partiel')})" if plan.truncated else ""
     parts = [
@@ -368,17 +390,29 @@ def markdown_summary(plan: DuplicateSweepPlan) -> str:
     if plan.groups:
         parts += [
             "",
-            "| Conservée (id, source, commune, date, prix) | Supprimée (id, source, commune, date, prix) | Raison |",
-            "| --- | --- | --- |",
+            "Une paire s'approuve en recopiant sa première colonne (« Dedupe sweep », `approved_pairs`).",
+            f"« {ACCOUNT_DATA_READ} » : sur l'une des deux fiches. Non lus : {ACCOUNT_DATA_NOT_READ}.",
+            "",
+            f"| Paire (conservée:supprimée) | Conservée | Supprimée | {ACCOUNT_DATA_READ} | Raison |",
+            "| --- | --- | --- | --- | --- |",
         ]
         for group in plan.groups:
             label = REASON_LABELS.get(group.reason, group.reason)
-            parts += [f"| {_cell(group.primary)} | {_cell(secondary)} | {label} |" for secondary in group.secondaries]
+            parts += [
+                f"| `{group.primary.id}:{secondary.id}` | {_cell(group.primary)} | {_cell(secondary)} | "
+                f"{_account_data(group, secondary, with_account_data)} | {label} |"
+                for secondary in group.secondaries
+            ]
     return "\n".join(parts) + "\n"
 
 
-def emit_candidates_report(plan: DuplicateSweepPlan, *, output: Path | None = None) -> None:
-    """Écrit le rapport dans le journal, le résumé de job GitHub (si présent) et un fichier JSON facultatif."""
+def emit_candidates_report(
+    plan: DuplicateSweepPlan, *, output: Path | None = None, with_account_data: frozenset[str] | None = None
+) -> None:
+    """Écrit le rapport dans le journal, le résumé de job GitHub (si présent) et un fichier JSON facultatif.
+
+    ``with_account_data`` : les ventes où au moins un compte a des données ; ``None`` si elles n'ont pas été lues.
+    """
     LOGGER.info(
         "Duplicate candidates (no write): scanned=%s truncated=%s reason=%s groups=%s rows_to_remove=%s",
         plan.scanned,
@@ -387,9 +421,9 @@ def emit_candidates_report(plan: DuplicateSweepPlan, *, output: Path | None = No
         len(plan.groups),
         plan.secondary_count,
     )
-    for line in candidate_lines(plan):
+    for line in candidate_lines(plan, with_account_data):
         LOGGER.info("DUPLICATE_CANDIDATE %s", line)
-    write_step_summary(markdown_summary(plan))
+    write_step_summary(markdown_summary(plan, with_account_data))
     if output is not None:
         output.parent.mkdir(parents=True, exist_ok=True)
         report = {
@@ -397,6 +431,14 @@ def emit_candidates_report(plan: DuplicateSweepPlan, *, output: Path | None = No
             "truncated": plan.truncated,
             "truncation_reason": plan.truncation_reason,
             "oversized_groups": plan.oversized_groups,
-            "groups": candidates_as_dicts(plan),
+            "groups": candidates_as_dicts(plan, with_account_data),
         }
         output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def report_deletions(deletions: list[tuple[str, str, str]]) -> None:
+    """Affiche chaque ligne supprimée : identifiant, URL source, fiche conservée."""
+    lines = [f"SUPPRIMEE {sale_id} | {source_url} -> CONSERVEE {kept_id}" for sale_id, source_url, kept_id in deletions]
+    for line in lines:
+        LOGGER.info("DUPLICATE_DELETED %s", line)
+    write_step_summary("\n".join(["### Lignes supprimées après fusion", *(f"- {line}" for line in lines)]) + "\n")

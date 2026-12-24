@@ -1,7 +1,7 @@
 name: Dedupe candidates report
 
-# Read-only: lists the duplicate pairs the catalogue sweep (DEDUPE_RECONCILE_ENABLED) would merge, so the
-# owner can review them before switching the sweep on. Nothing is written to the database
+# Read-only: lists the duplicate pairs the owner can approve for the "Dedupe sweep" workflow, and whether an
+# account has data on one of the two sales (yes or no, never who). Nothing is written to the database
 # (docs/runbooks/chantier-f-reparations-donnees.md).
 on:
   workflow_dispatch:

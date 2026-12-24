@@ -177,6 +177,7 @@ def test_secrets_are_never_in_the_environment_of_pip_and_apt_steps(path: Path) -
         "fact-chunk-trial.yml",
         "information-agent-evaluation-trial.yml",
         "information-agent-arbiter-dry-run.yml",
+        "dossier-ai-evaluation-trial.yml",
     ],
 )
 def test_pipeline_workflows_keep_secrets_out_of_the_job_environment(name: str) -> None:
@@ -421,6 +422,12 @@ def test_dedupe_sweep_can_apply_for_one_launch_only_with_an_exact_production_con
     assert "APPLY: ${{ inputs.apply }}" in check.text and "CONFIRM_TARGET: ${{ inputs.confirm_target }}" in check.text
     assert "${{" not in check.text.split("run:", 1)[1]
     assert '[ "$APPLY" = "true" ] && [ "$CONFIRM_TARGET" != "production" ]' in check.text and "exit 1" in check.text
+    # Whatever enables the writes, the pairs come from a third input, checked by src/dedupe_approval.py.
+    assert re.search(r"^      approved_pairs:\n        description: .*\n        type: string\n        default: \"\"$", text, re.M)
+    assert '[ "$APPLY" = "true" ] && [ -z "$APPROVED_PAIRS" ]' in check.text
+    sweep = next(step for step in jobs[0].steps if step.name == "Merge and delete duplicate sales")
+    assert "DEDUPE_APPROVED_PAIRS: ${{ inputs.approved_pairs }}" in sweep.env
+    assert all("${{" not in step.run for step in jobs[0].steps)
     # The cap of 100 deletions per pass is not an input: it stays in src/merge_guards.py.
     assert "max_merges" not in text.lower() and "MAX_MERGES" not in text.split("jobs:", 1)[0]
     assert "100 secondary rows" in text
@@ -568,6 +575,132 @@ def test_the_arbiter_dry_run_accepts_only_one_to_five_uuids(fact_ids: str, accep
     # Le refus ne recopie pas l'entrée dans le journal.
     if not accepted and fact_ids:
         assert fact_ids not in result.stdout + result.stderr
+
+
+DOSSIER_AI_TRIAL = "dossier-ai-evaluation-trial.yml"
+
+
+def test_the_dossier_ai_trial_is_manual_main_only_and_gives_only_the_model_key_to_the_paid_step() -> None:
+    text = (WORKFLOWS / DOSSIER_AI_TRIAL).read_text(encoding="utf-8")
+    jobs = parse_jobs(text)
+
+    assert [job.name for job in jobs] == ["trial"]
+    on_block = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert re.findall(r"^  ([a-z_]+):", on_block, re.M) == ["workflow_dispatch"]
+    assert re.search(r"^    if: github\.ref == 'refs/heads/main' && github\.run_attempt == 1$", text, re.M)
+    assert re.search(r"^          ref: main$", text, re.M) and "persist-credentials: false" in text
+    assert re.search(r"^    environment: Production$", text, re.M)
+    assert re.search(r"^  group: immojudis-dossier-ai-evaluation-trial$", text, re.M)
+    assert re.search(r"^  cancel-in-progress: false$", text, re.M)
+    assert text.count("permissions:") == 1
+    assert sorted(_workflow_permissions(text)) == ["actions: read", "contents: read"]
+    # Une seule clé, à la seule étape payante ; jamais Supabase.
+    steps = {step.name: step for step in jobs[0].steps}
+    assert re.findall(r"secrets\.([A-Z_]+)", text) == ["ANTHROPIC_API_KEY"]
+    assert [name for name, step in steps.items() if SECRET.search(step.env)] == ["Run the trial"]
+    assert "SUPABASE" not in text
+    assert jobs[0].steps[0].name == "Check confirmation and inputs"
+    # L'étape payante finit avant le travail : l'artefact, qui porte la dépense, est toujours publié.
+    job_timeout, step_timeout = (
+        int(re.search(rf"^{indent}timeout-minutes: (\d+)$", text, re.M).group(1)) for indent in (" " * 4, " " * 8)
+    )
+    assert step_timeout + 15 <= job_timeout <= 180
+    assert "if: always()" in steps["Publish the recorded answers"].text
+    # La clé privée des résultats lus à part n'entre jamais dans GitHub.
+    assert "private-key" not in text
+
+
+@pytest.mark.parametrize(
+    ("confirmation", "resumed", "accepted"),
+    [
+        ("ESSAI PAYANT 18 USD", "", True),
+        ("ESSAI PAYANT 18 USD", "123456789", True),
+        ("essai payant 18 usd", "", False),
+        ("ESSAI PAYANT 5 USD", "", False),
+        ("", "", False),
+        ("ESSAI PAYANT 18 USD", "12 $(id)", False),
+        ("ESSAI PAYANT 18 USD", "-1", False),
+    ],
+)
+def test_the_dossier_ai_trial_needs_the_exact_sentence(confirmation: str, resumed: str, accepted: bool) -> None:
+    result = subprocess.run(
+        ["bash", "-c", _step_script(DOSSIER_AI_TRIAL, "Check confirmation and inputs")],
+        env={"PATH": "/usr/bin:/bin", "CONFIRMATION": confirmation, "REPRISE_RUN_ID": resumed},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode == 0) is accepted, result.stdout + result.stderr
+
+
+def _run_dossier_ai_step(tmp_path: Path, step: str, *, resumed: str, gh: str) -> subprocess.CompletedProcess:
+    fake = tmp_path / "gh"
+    fake.write_text(f"#!/bin/bash\n{gh}\n", encoding="utf-8")
+    fake.chmod(0o755)
+    return subprocess.run(
+        ["bash", "-c", _step_script(DOSSIER_AI_TRIAL, step)],
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "GITHUB_REPOSITORY": "exemple/exemple",
+            "GITHUB_RUN_ID": "40",
+            "RUNNER_TEMP": str(tmp_path),
+            "REPRISE_RUN_ID": resumed,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("resumed", "paid_runs", "accepted"),
+    [
+        # Aucune exécution payante : le premier pilote, et lui seul, part sans reprise.
+        ("", (), True),
+        ("20", (), False),
+        ("30", (20, 30), True),
+        # La plus récente s'est arrêtée avant l'étape payante.
+        ("20", (20,), True),
+        # Un nouveau pilote ou une reprise plus ancienne oublierait la dépense.
+        ("", (20, 30), False),
+        ("20", (20, 30), False),
+        ("25", (20, 30), False),
+    ],
+)
+def test_the_dossier_ai_trial_always_resumes_the_latest_paid_run(
+    tmp_path: Path, resumed: str, paid_runs: tuple[int, ...], accepted: bool
+) -> None:
+    # Comme l'API : sans `filter=all`, une exécution relancée puis refusée ne montre plus sa tentative payante.
+    jobs = "".join(f'  */runs/{run}/jobs?*filter=all*) echo 1 ;;\n' for run in paid_runs)
+    result = _run_dossier_ai_step(
+        tmp_path,
+        "Check that the latest paid run is resumed",
+        resumed=resumed,
+        gh=(
+            'case "$*" in\n'
+            '  *"/runs?branch=main&event=workflow_dispatch&"*) printf "20\\n40\\n30\\n" ;;\n'
+            f"{jobs}"
+            "  *) echo 0 ;;\n"
+            "esac"
+        ),
+    )
+    assert (result.returncode == 0) is accepted, result.stdout + result.stderr
+
+
+def test_the_dossier_ai_trial_stops_when_the_paid_runs_cannot_be_read(tmp_path: Path) -> None:
+    result = _run_dossier_ai_step(
+        tmp_path, "Check that the latest paid run is resumed", resumed="", gh="exit 1"
+    )
+    assert result.returncode != 0
+
+
+def test_the_dossier_ai_trial_refuses_a_missing_artifact(tmp_path: Path) -> None:
+    step = "Download the previous trial output (resume)"
+    missing = _run_dossier_ai_step(tmp_path, step, resumed="30", gh="exit 1")
+    assert missing.returncode == 1 and "n'existe plus" in missing.stderr
+    (tmp_path / "dossier-ai-evaluation").mkdir()
+    (tmp_path / "dossier-ai-evaluation" / "essai.json").write_text("{}", encoding="utf-8")
+    assert _run_dossier_ai_step(tmp_path, step, resumed="30", gh="exit 0").returncode == 0
 
 
 PARTIAL_RIGHTS_WORKFLOW = "fill-sale-partial-rights.yml"

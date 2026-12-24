@@ -33,7 +33,7 @@ except ModuleNotFoundError as exc:
 def _disable_real_expired_sale_cleanup(monkeypatch) -> None:
     monkeypatch.delenv("GITHUB_ENV", raising=False)
     monkeypatch.setattr(main, "delete_expired_sales_in_supabase", lambda: 0)
-    monkeypatch.setattr(main, "delete_secondary_sales_in_supabase", lambda sales: 0)
+    monkeypatch.setattr(main, "report_duplicate_candidates", lambda: None)
     monkeypatch.setattr(
         main,
         "bridge_auction_sales_before_cleanup",
@@ -650,23 +650,14 @@ def test_light_pipeline_geocodes_and_reupserts_when_heavy_enrichment_disabled(mo
 @pytest.mark.parametrize(
     "source,limit,global_cleanup", [("all", None, True), ("avoventes", None, False), ("all", 10, False), ("agrasc", None, False)]
 )
-@pytest.mark.parametrize(
-    "dedupe_settings,dedupe_call",
-    [
-        ({"dedupe_reconcile_enabled": True}, "reconcile"),
-        ({"dedupe_reconcile_enabled": False}, None),
-        ({}, None),
-        # Mode candidats : le balayage tourne (il n'écrit rien dans ce mode), même sans activation.
-        ({"dedupe_reconcile_enabled": False, "dedupe_reconcile_mode": "candidates"}, "reconcile"),
-    ],
-)
+@pytest.mark.parametrize("sweep_enabled", [True, False])
 def test_pipeline_deletes_expired_sales_after_supabase_publication(
-    monkeypatch, source, limit, global_cleanup, dedupe_settings, dedupe_call
+    monkeypatch, source, limit, global_cleanup, sweep_enabled
 ) -> None:
     summary_capture: dict[str, object] = {}
     calls: list[str] = []
 
-    monkeypatch.setattr(main, "load_settings", lambda: {**_settings(), **dedupe_settings})
+    monkeypatch.setattr(main, "load_settings", lambda: {**_settings(), "dedupe_reconcile_enabled": sweep_enabled})
     monkeypatch.setattr(main, "create_run_in_supabase", lambda *args, **kwargs: "run-1")
     monkeypatch.setattr(
         main,
@@ -697,13 +688,8 @@ def test_pipeline_deletes_expired_sales_after_supabase_publication(
     )
     monkeypatch.setattr(
         main,
-        "reconcile_duplicate_sales_in_supabase",
-        lambda **kwargs: calls.append("reconcile") or 0,
-    )
-    monkeypatch.setattr(
-        main,
-        "delete_secondary_sales_in_supabase",
-        lambda sales: calls.append("delete_secondary") or 1,
+        "report_duplicate_candidates",
+        lambda: calls.append("duplicate_report") or (_ for _ in ()).throw(RuntimeError("rapport en panne")),
     )
     monkeypatch.setattr(main, "mark_past_sales_in_supabase", lambda: calls.append("mark_past") or 0)
     monkeypatch.setattr(main, "delete_expired_sales_in_supabase", lambda: calls.append("delete_expired") or 3)
@@ -720,8 +706,7 @@ def test_pipeline_deletes_expired_sales_after_supabase_publication(
     )
     expected_cleanup = [
         "bridge",
-        "delete_secondary",
-        *([dedupe_call] if dedupe_call else []),
+        "duplicate_report",  # seul effet d'une collecte sur les doublons, et son échec n'arrête rien
         "mark_past",
         "delete_expired",
     ]
@@ -729,90 +714,13 @@ def test_pipeline_deletes_expired_sales_after_supabase_publication(
         assert calls[-len(expected_cleanup) :] == expected_cleanup
     else:
         assert "bridge" not in calls
-        assert "delete_secondary" not in calls
+        assert "duplicate_report" not in calls
     assert summary_capture["deleted_expired_sales"] == (3 if global_cleanup else 0)
-    assert summary_capture["deleted_secondary_sales"] == (1 if global_cleanup else 0)
     assert summary_capture["outcome_bridge_scanned"] == (3 if global_cleanup else 0)
     if source == "agrasc":
         assert summary_capture["stage_status"]["collection"] == "scoped_complete"
         assert summary_capture["completion_status"] == "partial_success"
         assert not any(name in calls for name in expected_cleanup)
-
-
-@pytest.mark.parametrize("trigger_present", [False, True])
-def test_main_cleanup_refuses_to_merge_without_the_account_data_trigger(monkeypatch, trigger_present) -> None:
-    """Chemin ``src.main`` : les vraies fonctions de suppression refusent sans le déclencheur de report."""
-    from src import merge_guards
-    from src.storage import supabase_client
-
-    summary_capture: dict[str, object] = {}
-    deletions: list[str] = []
-    cleanup: list[str] = []
-    raw = {**_raw_sale(), "source_urls": ["https://example.test/vente", "https://example.test/doublon"]}
-
-    monkeypatch.setattr(main, "load_settings", lambda: {**_settings(), "dedupe_reconcile_enabled": True})
-    monkeypatch.setattr(
-        supabase_client,
-        "load_settings",
-        lambda: {
-            "supabase_url": "https://supabase.test",
-            "supabase_service_role_key": "secret",
-            "supabase_db_url": "postgresql://example",
-            "dedupe_reconcile_max_merges": 5000,
-        },
-    )
-    monkeypatch.setattr(merge_guards, "merge_trigger_deployed", lambda db_url: trigger_present)
-    monkeypatch.setattr(supabase_client, "_fetch_reviewed_alias_registry", lambda url, key: _NoReviewedAliases())
-    monkeypatch.setattr(
-        supabase_client,
-        "_delete_secondary_sale_rows_with_postgres",
-        lambda db_url, sales, limit=None: deletions.append(f"delete limit={limit}") or 1,
-    )
-    monkeypatch.setattr(
-        supabase_client,
-        "plan_duplicate_reconciliation",
-        lambda **kwargs: deletions.append(f"plan max_merges={kwargs['max_merges']}"),
-    )
-    monkeypatch.setattr(main, "delete_secondary_sales_in_supabase", supabase_client.delete_secondary_sales_in_supabase)
-    monkeypatch.setattr(main, "reconcile_duplicate_sales_in_supabase", supabase_client.reconcile_duplicate_sales_in_supabase)
-    monkeypatch.setattr(main, "create_run_in_supabase", lambda *args, **kwargs: "run-1")
-    monkeypatch.setattr(
-        main, "finish_run_in_supabase", lambda run_id, status, summary, errors: summary_capture.update(summary)
-    )
-    monkeypatch.setattr(main, "fetch_enriched_content_hashes", lambda hashes, **kwargs: set())
-    monkeypatch.setattr(main, "fetch_known_sale_details", lambda: {})
-    monkeypatch.setattr(main, "scrape_avoventes_aquitaine_result", lambda known=None: ScrapeResult([raw], []))
-    monkeypatch.setattr(sale_finalization, "geocode_sale", lambda sale: sale)
-    monkeypatch.setattr(sale_finalization, "fill_tribunal", lambda sale: None)
-    monkeypatch.setattr(sale_finalization, "normalize_asset_features", lambda sale: sale)
-    monkeypatch.setattr(main, "export_sales", lambda sales: ("out.json", "out.csv"))
-    monkeypatch.setattr(main, "build_quality_report", lambda *args, **kwargs: {})
-    monkeypatch.setattr(main, "build_extraction_gap_report", lambda *args, **kwargs: {})
-    monkeypatch.setattr(main, "format_quality_report", lambda report: [])
-    monkeypatch.setattr(main, "format_extraction_gap_report", lambda report: [])
-    monkeypatch.setattr(main, "mark_past_sales_in_supabase", lambda: cleanup.append("mark_past") or 0)
-    monkeypatch.setattr(main, "upsert_sales_to_supabase", lambda sales, **kwargs: len(sales))
-    monkeypatch.setattr(main, "upsert_observations_to_supabase", lambda sales, **kwargs: len(sales))
-
-    assert (
-        main.run_pipeline(main.PipelineOptions(source="all", use_llm=False, heavy_enrichment=False, upsert=True)) == 0
-    )
-
-    if trigger_present:
-        assert deletions == ["delete limit=100", "plan max_merges=100"]  # plafond dur, même avec 5000 configuré
-        assert "merge_guard_refused" not in summary_capture
-    else:
-        assert deletions == []  # ni suppression ni planification
-        assert "auction_sales_carry_sale_user_data" in str(summary_capture["merge_guard_refused"])
-    assert cleanup == ["mark_past"]  # le reste du nettoyage n'est pas bloqué
-
-
-class _NoReviewedAliases:
-    def protected_source_urls(self):
-        return frozenset()
-
-    def protected_sale_ids(self):
-        return frozenset()
 
 
 @pytest.mark.parametrize("collection_failed", [False, True])
@@ -851,13 +759,8 @@ def test_pipeline_skips_every_cleanup_when_outcome_bridge_fails(monkeypatch, col
     )
     monkeypatch.setattr(
         main,
-        "reconcile_duplicate_sales_in_supabase",
-        lambda **kwargs: cleanup_calls.append("reconcile") or 0,
-    )
-    monkeypatch.setattr(
-        main,
-        "delete_secondary_sales_in_supabase",
-        lambda sales: cleanup_calls.append("delete_secondary") or 0,
+        "report_duplicate_candidates",
+        lambda: cleanup_calls.append("duplicate_report"),
     )
     monkeypatch.setattr(
         main,

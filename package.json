@@ -19,6 +19,7 @@
     "test:security-invariants": "node scripts/check-security-invariants.mjs",
     "check:manual-collection": "node scripts/check-manual-data-collection.mjs",
     "flood-risk:build": "esbuild src/jobs/sale-flood-risk-runner.ts --bundle --platform=node --format=esm --target=node24 --conditions=react-server --tsconfig=tsconfig.json --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=.flood-risk-runner/runner.mjs",
+    "dossier-ai-evaluation:build": "esbuild src/jobs/dossier-ai-evaluation-runner.ts --bundle --platform=node --format=cjs --target=node24 --conditions=react-server --tsconfig=tsconfig.json --outfile=.dossier-ai-evaluation-runner/runner.cjs",
     "check:versions": "node scripts/check-versions.mjs",
     "test:db-concurrency": "node scripts/test-concurrent-db-quotas.mjs && node scripts/test-phase-2-db-concurrency.mjs",
     "test:db-auto-publication-concurrency": "node scripts/test-information-agent-auto-publication-concurrency.mjs",
