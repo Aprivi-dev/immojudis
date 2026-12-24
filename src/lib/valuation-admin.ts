@@ -30,6 +30,16 @@ type AttemptRow = Pick<
   "outcome" | "error_code" | "latency_ms" | "created_at"
 >;
 
+type ValuationModelMetrics = {
+  testMapePct: number | null;
+  testMedianApePct: number | null;
+  intervalCoveragePct: number | null;
+  /** Couverture de l'intervalle servi : sans elle, le service n'utilise pas le modèle. */
+  servedIntervalCoveragePct: number | null;
+  intervalMeanWidthPct: number | null;
+  testRows: number | null;
+};
+
 type ValuationModelSummary = Pick<
   ModelRow,
   | "id"
@@ -44,19 +54,8 @@ type ValuationModelSummary = Pick<
   | "activated_at"
   | "created_at"
 > & {
-  metrics: {
-    testMapePct: number | null;
-    testMedianApePct: number | null;
-    intervalCoveragePct: number | null;
-    /** Couverture de l'intervalle servi : sans elle, le service n'utilise pas le modèle. */
-    servedIntervalCoveragePct: number | null;
-    intervalMeanWidthPct: number | null;
-    testRows: number | null;
-  };
-  promotionGate: {
-    passes: boolean;
-    failures: string[];
-  };
+  metrics: ValuationModelMetrics;
+  promotionGate: ReturnType<typeof evaluateValuationPromotionGate>;
 };
 
 export type ValuationRuntimeHealth = {
@@ -223,14 +222,10 @@ export function summarizeValuationRuntime(rows: EstimateRow[]): ValuationRuntime
   };
 }
 
-export function evaluateValuationPromotionGate(metrics: {
-  testMapePct: number | null;
-  testMedianApePct: number | null;
-  intervalCoveragePct: number | null;
-  servedIntervalCoveragePct: number | null;
-  intervalMeanWidthPct: number | null;
-  testRows: number | null;
-}): { passes: boolean; failures: string[] } {
+export function evaluateValuationPromotionGate(metrics: ValuationModelMetrics): {
+  passes: boolean;
+  failures: string[];
+} {
   const failures: string[] = [];
   if (metrics.testRows == null || metrics.testRows < 50)
     failures.push("moins de 50 lignes de test");

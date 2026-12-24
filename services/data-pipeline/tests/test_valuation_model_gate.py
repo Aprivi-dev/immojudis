@@ -1075,28 +1075,24 @@ def test_end_to_end_gate_with_a_weak_and_an_identical_active_model(small_models,
 
 # --- workflow ------------------------------------------------------------------
 
+TRAINING_WORKFLOW = (
+    Path(__file__).resolve().parents[3] / ".github" / "workflows" / "valuation-model-training.yml"
+).read_text(encoding="utf-8")
+
 
 def test_training_workflow_publishes_drafts_unless_activation_is_explicitly_requested() -> None:
-    workflow = (
-        Path(__file__).resolve().parents[3] / ".github" / "workflows" / "valuation-model-training.yml"
-    ).read_text(encoding="utf-8")
-
-    activate = workflow.split("      activate:\n", 1)[1].split("      confirm_target:", 1)[0]
+    activate = TRAINING_WORKFLOW.split("      activate:\n", 1)[1].split("      confirm_target:", 1)[0]
     assert "default: false" in activate
     assert "default: true" not in activate
-    confirm = workflow.split("      confirm_target:\n", 1)[1].split("\npermissions:", 1)[0]
+    confirm = TRAINING_WORKFLOW.split("      confirm_target:\n", 1)[1].split("\npermissions:", 1)[0]
     assert "required: false" in confirm
     # The confirmation is still enforced when someone does activate.
-    assert 'REQUESTED_ACTIVATE" = "true" ] && [ "$REQUESTED_CONFIRM_TARGET" != "production"' in workflow
-    assert 'args+=(--activate)' in workflow
+    assert 'REQUESTED_ACTIVATE" = "true" ] && [ "$REQUESTED_CONFIRM_TARGET" != "production"' in TRAINING_WORKFLOW
+    assert 'args+=(--activate)' in TRAINING_WORKFLOW
 
 
 def test_training_workflow_keeps_the_report_of_a_rejected_model() -> None:
-    workflow = (
-        Path(__file__).resolve().parents[3] / ".github" / "workflows" / "valuation-model-training.yml"
-    ).read_text(encoding="utf-8")
-
-    upload = workflow.split("- name: Upload auditable model bundle", 1)[1]
-    assert "        id: train\n" in workflow
+    upload = TRAINING_WORKFLOW.split("- name: Upload auditable model bundle", 1)[1]
+    assert "        id: train\n" in TRAINING_WORKFLOW
     assert "if: ${{ success() || steps.train.outcome == 'failure' }}" in upload
     assert "path: services/data-pipeline/data/processed/valuation_models/*.json" in upload
