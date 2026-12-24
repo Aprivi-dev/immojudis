@@ -44,6 +44,7 @@ from src.sources.licitor_history import (
     parse_licitor_historical_detail_html,
     parse_licitor_history_list_html,
 )
+from src.sources.robots_paths import decode_robots
 
 USER_AGENT = DEFAULT_USER_AGENT
 ROBOTS_URL = "https://www.licitor.com/robots.txt"
@@ -278,7 +279,11 @@ class ArchiveHttp:
                         body.extend(chunk)
                         if len(body) > MAX_RESPONSE_BYTES:
                             raise RunPaused("response_size_limit")
-                    html = bytes(body).decode(response.encoding or "utf-8", errors="replace")
+                    html = (
+                        decode_robots(bytes(body), response.charset_encoding)
+                        if kind == "robots"
+                        else bytes(body).decode(response.encoding or "utf-8", errors="replace")
+                    )
                     if kind != "robots" and not any(marker in html for marker in ('class="LegalAd"', 'id="zone-list"')):
                         raise ValueError("Unexpected page structure (no archive or legal notice)")
                     self.state.capture(url, kind, html)

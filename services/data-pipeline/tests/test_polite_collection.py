@@ -172,6 +172,8 @@ class _Response:
     def __init__(self, status_code: int, text: str = "") -> None:
         self.status_code = status_code
         self.text = text
+        self.content = text.encode()
+        self.charset_encoding = None
         self.headers: dict[str, str] = {}
 
     def raise_for_status(self) -> None:
