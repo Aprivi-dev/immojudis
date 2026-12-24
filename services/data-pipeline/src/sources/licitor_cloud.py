@@ -28,6 +28,7 @@ from src.sources.licitor_history_run import (
     next_index_url,
     prepare_candidates,
 )
+from src.sources.robots_paths import decode_robots
 
 MIN_REQUEST_DELAY_SECONDS = 2.0
 
@@ -99,7 +100,11 @@ class SourceHttp:
                         body.extend(chunk)
                         if len(body) > MAX_RESPONSE_BYTES:
                             raise RunPaused("source_response_size_limit")
-                    html = bytes(body).decode(response.encoding or "utf-8", errors="replace")
+                    html = (
+                        decode_robots(bytes(body), response.charset_encoding)
+                        if kind == "robots"
+                        else bytes(body).decode(response.encoding or "utf-8", errors="replace")
+                    )
                     if kind != "robots" and not any(marker in html for marker in ('class="LegalAd"', 'id="zone-list"')):
                         raise ValueError("Unexpected source page structure")
                     with self.store.guarded():

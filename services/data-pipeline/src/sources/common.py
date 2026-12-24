@@ -29,6 +29,7 @@ from src.source_task_deadline import (
 )
 from src.sources import robots_policy_copies, robots_policy_store
 from src.sources.cloud_transport import configured_transport
+from src.sources.robots_paths import decode_robots, rule_length, rule_matches
 from src.timestamps import aware_timestamp
 
 LOGGER = logging.getLogger(__name__)
@@ -494,18 +495,11 @@ class RobotsRules:
         if parsed.query:
             target = f"{target}?{parsed.query}"
 
-        matched_allow = ""
-        matched_disallow = ""
+        longest = {"allow": 0, "disallow": 0}
         for key, pattern in self.rules:
-            if not pattern:
-                continue
-            if not _robots_match(pattern, target):
-                continue
-            if key == "allow" and len(pattern) > len(matched_allow):
-                matched_allow = pattern
-            elif key == "disallow" and len(pattern) > len(matched_disallow):
-                matched_disallow = pattern
-        return len(matched_allow) >= len(matched_disallow)
+            if pattern and rule_matches(pattern, target):
+                longest[key] = max(longest[key], rule_length(pattern))
+        return longest["allow"] >= longest["disallow"]
 
 
 def _looks_like_html_challenge(response: httpx.Response) -> bool:
@@ -575,7 +569,7 @@ def _parse_robots_response(response: httpx.Response, user_agent: str) -> RobotsR
     """Parse published rules, treating an absent file as an empty policy."""
     if response.status_code in {404, 410}:
         return RobotsRules()
-    return RobotsRules.parse(response.text, user_agent)
+    return RobotsRules.parse(decode_robots(response.content, response.charset_encoding), user_agent)
 
 
 @dataclass
@@ -1267,14 +1261,3 @@ def fetch_detail_html(
         sale["_detail_fetch_failed"] = True
         sale["source_detail_status"] = "failed"
         return None
-
-
-def _robots_match(pattern: str, target: str) -> bool:
-    end_anchor = pattern.endswith("$")
-    raw = pattern[:-1] if end_anchor else pattern
-    expression = re.escape(raw).replace(r"\*", ".*")
-    if end_anchor:
-        expression = f"^{expression}$"
-    else:
-        expression = f"^{expression}"
-    return re.match(expression, target) is not None

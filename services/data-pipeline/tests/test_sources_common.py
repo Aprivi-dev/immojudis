@@ -19,6 +19,8 @@ class _Response:
     ) -> None:
         self.status_code = status_code
         self.text = text
+        self.content = text.encode()
+        self.charset_encoding = None
         self.headers = dict(headers or {})
         if location:
             self.headers["location"] = location

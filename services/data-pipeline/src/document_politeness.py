@@ -29,6 +29,7 @@ from src.host_turn import HostTurnWaitExceeded, host_turn
 from src.pdf_deadline import ensure_pdf_deadline, pdf_deadline_remaining
 from src.sources import robots_policy_copies, robots_policy_store
 from src.sources.common import RobotsRules, _looks_like_html_challenge, robots_origin_key
+from src.sources.robots_paths import decode_robots
 
 MIN_HOST_DELAY_SECONDS = 2.0
 # Never go below one request per second and per host, whatever the setting.
@@ -212,7 +213,7 @@ class DocumentPoliteness:
                 robots_failure=self._record_failure(key, robots_policy_copies.ACCESS_REFUSED),
             )
         else:
-            rules = RobotsRules.parse(response.text, user_agent)
+            rules = RobotsRules.parse(decode_robots(response.content, response.charset_encoding), user_agent)
         if key and len(rules.rules) <= robots_policy_copies.MAX_RULES:
             robots_policy_store.save_verified(key, robots_policy_copies.RobotsPolicyCopy(
                 rules=rules.rules, crawl_delay=rules.crawl_delay, verified_at=datetime.now(UTC),
