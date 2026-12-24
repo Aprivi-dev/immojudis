@@ -1,0 +1,78 @@
+name: Fill partial rights of stored sales
+
+# Runs one data repair, supabase/repairs/20270103200200_fill_sale_partial_rights.sql, and no other: the
+# flag that hides the yield and the market gap of a sale of a partial right, on the sales already stored.
+#
+# Guards:
+#   * without inputs the run only counts, and its transaction is rolled back: nothing is written;
+#   * it writes only when started with `apply` = true AND `confirm_target` = production (exactly);
+#     `apply` alone, or a different `confirm_target`, stops the job before anything is read;
+#   * no catalogue writer lock (src/catalogue_lock.py): the file writes in one transaction, under a table
+#     lock that it waits for at most 5 s. If a collection holds the table, the run fails without any
+#     effect and can be started again;
+#   * this repository and its logs are public. The file prints two counts. psql errors may quote a row,
+#     or the user and the host of the database: only their line number and SQLSTATE are printed.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Write the missing flags (default: count only, nothing is written)"
+        type: boolean
+        default: false
+      confirm_target:
+        description: "Must be exactly 'production' when apply is checked"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: immojudis-fill-sale-partial-rights
+  cancel-in-progress: false
+
+jobs:
+  fill:
+    name: Count or write the partial rights flags
+    runs-on: ubuntu-24.04
+    # Évalué avant l'environnement : le workflow ne lit la production que depuis main, jamais depuis une branche.
+    if: github.ref == 'refs/heads/main'
+    environment: Production
+    timeout-minutes: 10
+    steps:
+      # Inputs go through the environment, never into the script text. No secret in this step.
+      - name: Check the apply confirmation
+        env:
+          APPLY: ${{ inputs.apply }}
+          CONFIRM_TARGET: ${{ inputs.confirm_target }}
+        run: |
+          if [ "$APPLY" = "true" ] && [ "$CONFIRM_TARGET" != "production" ]; then
+            echo "::error title=Fill partial rights::apply needs confirm_target to be exactly 'production'; nothing was run."
+            exit 1
+          fi
+          if [ "$APPLY" = "true" ]; then
+            echo "::warning title=Fill partial rights::apply=true and confirm_target=production: this launch writes."
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # psql comes with the runner image; the file needs version 13 or later.
+      - name: Count or write the partial rights flags
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          set -euo pipefail
+          psql --version
+          args=(-X -q -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate)
+          if [ "$APPLY" = "true" ]; then args+=(-v apply=1); fi
+          errors="$RUNNER_TEMP/fill-sale-partial-rights.err"
+          if ! psql "${args[@]}" -d "$SUPABASE_DB_URL" \
+            -f supabase/repairs/20270103200200_fill_sale_partial_rights.sql 2> "$errors"; then
+            grep -oE '[0-9]+: (ERROR|FATAL): +[0-9A-Z]{5}$' "$errors" || echo "No SQLSTATE: the connection failed or was lost."
+            echo "::error title=Fill partial rights::the file stopped. 55P03: table busy, start again later. 57014: time limit. P0001: a check of the file refused. Start a count to see what is left."
+            exit 1
+          fi

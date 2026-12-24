@@ -1,12 +1,16 @@
 -- REMPLISSAGE MANUEL DE DONNÉES, PAS UNE MIGRATION DE SCHÉMA. Mode d'emploi : supabase/repairs/README.md.
 --
--- NON APPLIQUÉ : à relire, puis à lancer par le propriétaire du projet avec psql (13 ou plus), hors collecte, APRÈS les
--- migrations 20270103200000 (la colonne et son déclencheur) et 20270103200100 (les vues) :
+-- NON APPLIQUÉ : à relire, puis à lancer par le propriétaire du projet avec psql (13 ou plus), de préférence hors
+-- collecte, APRÈS les migrations 20270103200000 (la colonne et son déclencheur) et 20270103200100 (les vues) :
 --
 --   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/repairs/20270103200200_fill_sale_partial_rights.sql
 --       -> COMPTAGE SEULEMENT (défaut) : aucune écriture, la transaction est annulée.
 --   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -v apply=1 -f supabase/repairs/20270103200200_fill_sale_partial_rights.sql
 --       -> APPLICATION, dans une seule transaction.
+--
+-- Ou depuis GitHub Actions, sur main : .github/workflows/fill-sale-partial-rights.yml (« Fill partial rights of stored
+-- sales »). Comptage par défaut ; écriture avec `apply` coché et `confirm_target` égal à production. Son journal est
+-- public : ce fichier n'affiche que des nombres, jamais un identifiant ni un texte de vente.
 --
 -- Ce qu'il fait :
 --   1. auction_sales.catalogue_partial_rights des ventes déjà en base, là où elle diffère de la règle
@@ -21,8 +25,11 @@
 --
 -- Verrous : le comptage lit raw_payload de toute la table, sans verrou bloquant. L'application prend ensuite SHARE ROW
 -- EXCLUSIVE sur auction_sales, le temps d'écrire ces quelques lignes : le catalogue reste lisible, les écritures
--- attendent. Les déclencheurs ordinaires sont suspendus : ni journal, ni relecture IA, ni invalidation, et updated_at
--- ne bouge pas, donc aucune alerte n'est réévaluée. Les pages déjà en cache se renouvellent à leur échéance.
+-- attendent. S'il ne l'obtient pas en 5 s (collecte en cours), le fichier échoue sans rien écrire : le relancer. Le
+-- verrou d'écriture du catalogue (catalogue_lock.py) n'est pas nécessaire : tout tient dans cette transaction, et la
+-- règle est relue sur la ligne verrouillée. Les déclencheurs ordinaires sont suspendus : ni journal, ni relecture IA,
+-- ni invalidation, et updated_at ne bouge pas, donc aucune alerte n'est réévaluée. Les pages déjà en cache se
+-- renouvellent à leur échéance.
 --
 -- Idempotent : une seconde application ne trouve plus rien. Pas de sauvegarde : la colonne se recalcule.
 

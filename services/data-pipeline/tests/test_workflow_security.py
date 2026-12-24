@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -531,10 +532,10 @@ def test_the_arbiter_dry_run_is_manual_read_only_and_gives_secrets_to_one_step()
         assert value and f"{setting}: {value.group(1)}" in jobs[0].env, setting
 
 
-def _arbiter_dry_run_check_script() -> str:
-    """Script de l'étape « Check the fact ids » du test à blanc de l'arbitre."""
-    text = (WORKFLOWS / "information-agent-arbiter-dry-run.yml").read_text(encoding="utf-8")
-    step = next(step for step in parse_jobs(text)[0].steps if step.name == "Check the fact ids")
+def _step_script(workflow: str, step_name: str) -> str:
+    """Script d'une étape du premier travail d'un workflow, prêt pour bash."""
+    text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+    step = next(step for step in parse_jobs(text)[0].steps if step.name == step_name)
     lines = step.run.splitlines()
     body = [line for line in lines if line.strip() and line.strip() != "|"]
     indent = min(_indent(line) for line in body)
@@ -556,10 +557,8 @@ def _arbiter_dry_run_check_script() -> str:
     ],
 )
 def test_the_arbiter_dry_run_accepts_only_one_to_five_uuids(fact_ids: str, accepted: bool) -> None:
-    import subprocess
-
     result = subprocess.run(
-        ["bash", "-c", _arbiter_dry_run_check_script()],
+        ["bash", "-c", _step_script("information-agent-arbiter-dry-run.yml", "Check the fact ids")],
         env={"PATH": "/usr/bin:/bin", "FACT_IDS": fact_ids},
         capture_output=True,
         text=True,
@@ -569,6 +568,112 @@ def test_the_arbiter_dry_run_accepts_only_one_to_five_uuids(fact_ids: str, accep
     # Le refus ne recopie pas l'entrée dans le journal.
     if not accepted and fact_ids:
         assert fact_ids not in result.stdout + result.stderr
+
+
+PARTIAL_RIGHTS_WORKFLOW = "fill-sale-partial-rights.yml"
+PARTIAL_RIGHTS_REPAIR = "supabase/repairs/20270103200200_fill_sale_partial_rights.sql"
+
+
+def test_the_partial_rights_fill_is_manual_main_only_and_gives_the_database_to_one_step() -> None:
+    text = (WORKFLOWS / PARTIAL_RIGHTS_WORKFLOW).read_text(encoding="utf-8")
+    jobs = parse_jobs(text)
+
+    assert [job.name for job in jobs] == ["fill"]
+    on_block = re.search(r"^on:\n((?:(?: .*)?\n)*)", text, re.M).group(1)
+    assert re.findall(r"^  ([a-z_]+):", on_block, re.M) == ["workflow_dispatch"]
+    # Deux entrées seulement : le fichier lancé ne se choisit pas.
+    assert re.findall(r"^      ([a-z_]+):$", on_block, re.M) == ["apply", "confirm_target"]
+    assert re.search(r"^      apply:\n.*\n        type: boolean\n        default: false$", on_block, re.M)
+    assert re.search(r'^      confirm_target:\n.*\n        type: string\n        default: ""$', on_block, re.M)
+    assert re.search(r"^    environment: Production$", text, re.M)
+    assert re.search(r"^  group: immojudis-fill-sale-partial-rights$", text, re.M)
+    assert re.search(r"^  cancel-in-progress: false$", text, re.M)
+    timeout = re.search(r"^    timeout-minutes: (\d+)$", text, re.M)
+    assert timeout and int(timeout.group(1)) <= 15
+    _assert_main_only_without_persisted_credentials(text)
+    assert re.findall(r"supabase/repairs/\S+\.sql", jobs[0].steps[-1].run) == [PARTIAL_RIGHTS_REPAIR]
+    assert (WORKFLOWS.parents[1] / PARTIAL_RIGHTS_REPAIR).is_file()
+    # La confirmation est contrôlée avant tout ; le seul secret du fichier va à la dernière étape.
+    assert jobs[0].steps[0].name == "Check the apply confirmation"
+    assert re.findall(r"secrets\.(\w+)", text) == ["SUPABASE_DB_URL"]
+    assert "secrets.SUPABASE_DB_URL" in jobs[0].steps[-1].env
+
+
+@pytest.mark.parametrize(
+    ("apply", "confirm_target", "accepted"),
+    [
+        ("false", "", True),
+        ("false", "production", True),
+        ("true", "production", True),
+        ("true", "", False),
+        ("true", "Production", False),
+        ("true", "production ", False),
+        ("true", "staging", False),
+    ],
+)
+def test_the_partial_rights_fill_writes_only_with_both_inputs(apply: str, confirm_target: str, accepted: bool) -> None:
+    result = subprocess.run(
+        ["bash", "-c", _step_script(PARTIAL_RIGHTS_WORKFLOW, "Check the apply confirmation")],
+        env={"PATH": "/usr/bin:/bin", "APPLY": apply, "CONFIRM_TARGET": confirm_target},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode == 0) is accepted, result.stdout + result.stderr
+
+
+def _run_partial_rights_fill(tmp_path: Path, *, apply: str, psql: str) -> tuple[subprocess.CompletedProcess, str]:
+    """Lance l'étape avec un faux psql (corps ``psql``) ; rend le résultat et les arguments reçus."""
+    fake = tmp_path / "psql"
+    arguments = tmp_path / "arguments"
+    fake.write_text(
+        f'#!/bin/bash\nif [ "$1" = "--version" ]; then exit 0; fi\nprintf "%s\\n" "$@" > {arguments}\n{psql}\n',
+        encoding="utf-8",
+    )
+    fake.chmod(0o755)
+    result = subprocess.run(
+        ["bash", "-c", _step_script(PARTIAL_RIGHTS_WORKFLOW, "Count or write the partial rights flags")],
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "RUNNER_TEMP": str(tmp_path),
+            "APPLY": apply,
+            "SUPABASE_DB_URL": "postgresql://someone:hidden@db.invalid/postgres",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result, arguments.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(("apply", "writes"), [("false", False), ("", False), ("true", True)])
+def test_the_partial_rights_fill_counts_unless_apply_is_checked(tmp_path: Path, apply: str, writes: bool) -> None:
+    result, arguments = _run_partial_rights_fill(tmp_path, apply=apply, psql="echo counts")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "counts\n"
+    assert ("apply=1" in arguments.splitlines()) is writes
+    assert "ON_ERROR_STOP=1" in arguments.splitlines()
+    assert PARTIAL_RIGHTS_REPAIR in arguments.splitlines()
+
+
+@pytest.mark.parametrize(
+    ("error", "shown"),
+    [
+        ("psql:repair.sql:78: ERROR:  55P03", "78: ERROR:  55P03"),
+        ("psql:repair.sql:78: ERROR:  value of 12 rue Secrete\nDETAIL:  Failing row contains (Dupont).", "No SQLSTATE"),
+        ('connection to server at "db.invalid" (192.0.2.1): FATAL:  no user "someone"', "No SQLSTATE"),
+    ],
+)
+def test_the_partial_rights_fill_fails_without_copying_the_error(tmp_path: Path, error: str, shown: str) -> None:
+    (tmp_path / "error").write_text(error + "\n", encoding="utf-8")
+    result, _ = _run_partial_rights_fill(tmp_path, apply="true", psql=f"cat {tmp_path}/error >&2; exit 3")
+
+    log = result.stdout + result.stderr
+    assert result.returncode == 1
+    assert shown in log
+    for private in ("Secrete", "Dupont", "db.invalid", "192.0.2.1", "someone", "hidden"):
+        assert private not in log
 
 
 def test_dvf_and_training_secrets_reach_only_their_python_step() -> None:
