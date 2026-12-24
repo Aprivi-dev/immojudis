@@ -619,17 +619,21 @@ describe("public map resilience", () => {
   it("distinguishes a search without results from sales without a position", async () => {
     const empty = "Aucune vente ne correspond à cette recherche.";
     const unlocated = /Aucune coordonnée disponible/;
-    const view = await showMap({ noResults: true });
+    const view = await showMap({ emptyReason: "noResults" });
     act(() => mocks.handlers.get("load")?.());
     expect(screen.getByText(empty)).toBeTruthy();
     expect(screen.queryByText(unlocated)).toBeNull();
 
-    view.rerender(mapElement({ noResults: false }));
+    view.rerender(mapElement({ emptyReason: "unlocated" }));
     expect(screen.getByText(unlocated)).toBeTruthy();
+    expect(screen.queryByText(empty)).toBeNull();
+
+    view.rerender(mapElement({ emptyReason: null }));
+    expect(screen.queryByText(unlocated)).toBeNull();
     expect(screen.queryByText(empty)).toBeNull();
   });
   it("announces an update only while it shows the points of a previous search", async () => {
-    const view = await showMap({ showsPreviousSearch: true });
+    const view = await showMap({ showsPreviousSearch: true, emptyReason: "unlocated" });
     act(() => mocks.handlers.get("load")?.());
     expect(screen.getByRole("status").textContent).toBe("Mise à jour de la carte");
     // Les points de la nouvelle recherche ne sont pas connus : rien n'est dit de leur absence.

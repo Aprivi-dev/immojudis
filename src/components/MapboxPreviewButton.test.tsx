@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   token: vi.fn<() => string | null>(),
   createMap: vi.fn(),
+  setTerrain: vi.fn(),
   webgl: false,
   handlers: new Map<string, () => void>(),
 }));
@@ -24,7 +25,7 @@ vi.mock("mapbox-gl", () => ({
       addControl() {}
       addSource() {}
       getSource() {}
-      setTerrain() {}
+      setTerrain = mocks.setTerrain;
       getBearing = () => 0;
       rotateTo() {}
       remove() {}
@@ -50,6 +51,7 @@ beforeEach(() => {
   mocks.webgl = false;
   mocks.handlers.clear();
   mocks.createMap.mockClear();
+  mocks.setTerrain.mockReset();
   window.matchMedia ??= vi.fn(() => ({
     matches: false,
     addEventListener: vi.fn(),
@@ -106,6 +108,18 @@ it("une erreur avant le chargement est signalée, une tuile en erreur ensuite ne
   expect(unavailable()).toBeNull();
   emit("error");
   expect(unavailable()).toBeNull();
+});
+
+it("un relief refusé au chargement mène à l'erreur, pas à un chargement sans fin", async () => {
+  mocks.setTerrain.mockImplementation(() => {
+    throw new Error("relief refusé");
+  });
+  const emit = await openLiveMap();
+  emit("load");
+  expect(unavailable()).toBeTruthy();
+  // La carte n'a pas fini de se préparer : un contexte rendu ne la dit pas prête.
+  emit("webglcontextrestored");
+  expect(unavailable()).toBeTruthy();
 });
 
 it("un contexte WebGL perdu est signalé, jusqu'à ce qu'il soit rendu", async () => {

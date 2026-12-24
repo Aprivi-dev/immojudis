@@ -10,6 +10,11 @@ import { formatSurface } from "@/lib/format/numbers";
 // les studios et les appartements 1 pièce (T1). À confirmer avant d'enchérir.
 export const STUDIO_ESTIMATED_SURFACE_M2 = 20;
 
+/** Surface présumée telle qu'elle s'affiche : « 20 m² estimés ». */
+export function estimatedSurfaceLabel(m2: number): string {
+  return `${formatSurface(m2)} estimés`;
+}
+
 /**
  * Mention d'un chiffre calculé sur une surface présumée (`kind` « estimated » de `getSaleSurface` :
  * studio ou T1 sans surface publiée) : rendement, valeur estimée, écart avec le marché. Elle dit la

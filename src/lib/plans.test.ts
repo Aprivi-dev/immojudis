@@ -63,6 +63,13 @@ describe("plan matrix", () => {
     expect(PLAN_LIMITS.decouverte.saleAnalysisItems).toBe(3);
   });
 
+  it("ouvre ou ferme l'export PDF, sans demi-mesure : le PDF n'a pas de version limitée", () => {
+    // « limited » ouvrirait l'export complet (`featureIncluded`) : aucun filigrane ne le marque.
+    for (const features of Object.values(PLAN_FEATURES)) {
+      expect(["included", "locked"]).toContain(features["property.pdfExport"]);
+    }
+  });
+
   it("lit les chiffres des offres à une seule source, ré-exportée par plans.ts", () => {
     expect(PLAN_LIMITS).toBe(LIGHT_PLAN_LIMITS);
     expect(Object.keys(LIGHT_PLAN_LIMITS)).toEqual(Object.keys(PLAN_LABELS));

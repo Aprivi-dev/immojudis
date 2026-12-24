@@ -45,6 +45,7 @@ import {
   normalizeValuationRiskFlags,
   opportunityScoreLabel,
   reportPresumedSurfaceNote,
+  reportSurfaceLabel,
   snapshotReportTitle,
 } from "./serialization";
 import { unreliableEstimateNotes } from "./market-snapshot-reading";
@@ -293,7 +294,7 @@ export function reportToPdfLines(
     `Titre: ${stringOrNumberValue(cleanSaleTitle(stringOrNumberValue(sale.title, null)), snapshotReportTitle(sale))}`,
     `Localisation: ${stringOrNumberValue(sale.displayAddress, null) || [sale.address, sale.city, sale.department].filter(Boolean).join(", ") || "à confirmer"}`,
     `Type: ${stringOrNumberValue(sale.propertyType, "Bien")}`,
-    `Surface retenue: ${stringOrNumberValue(sale.surfaceLabel, "à confirmer")}`,
+    `Surface retenue: ${reportSurfaceLabel(sale) ?? "à confirmer"}`,
     `Occupation: ${stringOrNumberValue(
       occupancyAnalysis.summary,
       stringOrNumberValue(sale.occupancy, "à vérifier"),

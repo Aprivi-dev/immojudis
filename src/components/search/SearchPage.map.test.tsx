@@ -238,22 +238,58 @@ describe("/sales : ce que la carte dit de ses points", () => {
     await waitFor(() => expect(state.mapProps).toMatchObject({ showsPreviousSearch: true }));
   });
 
-  it("dit « aucune vente » pour une recherche vide, pas pour des ventes sans position", async () => {
+  it("dit « aucune vente » pour une recherche vide, « sans position » pour des ventes lues", async () => {
     state.fetchSearchResults.mockResolvedValue([]);
     state.fetchSearchMapResults.mockResolvedValue([]);
     state.fetchSearchCount.mockResolvedValue(0);
     const page = renderMap({});
     await settled();
-    await waitFor(() => expect(state.mapProps).toMatchObject({ noResults: true }));
+    await waitFor(() => expect(state.mapProps).toMatchObject({ emptyReason: "noResults" }));
 
-    // Le total de la nouvelle recherche tarde : celui de la précédente (0) ne vaut pas pour elle.
     const unlocated = { ...rows[0], latitude: null, longitude: null };
     state.fetchSearchResults.mockResolvedValue([unlocated]);
-    state.fetchSearchCount.mockImplementation(pending);
+    state.fetchSearchCount.mockResolvedValue(1);
     page.search({ maxPrice: 90_000 });
-    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1));
+    await waitFor(() => expect(state.mapProps).toMatchObject({ emptyReason: "unlocated" }));
+    expect(state.mapProps).toMatchObject({ sales: [] });
+  });
+
+  it.each([0, 2])(
+    "se tait tant que le total est celui de la recherche précédente (%i)",
+    async (previousTotal) => {
+      state.fetchSearchCount.mockResolvedValue(previousTotal);
+      const page = renderMap({});
+      await settled();
+
+      // Le total de la recherche et celui de la semaine attendent la même réponse.
+      let answer!: (total: number) => void;
+      const total = new Promise<number>((resolve) => (answer = resolve));
+      state.fetchSearchCount.mockImplementation(() => total);
+      state.fetchSearchResults.mockResolvedValue([]);
+      state.fetchSearchMapResults.mockResolvedValue([]);
+      page.search({ maxPrice: 90_000 });
+      await waitFor(() => expect(state.mapProps).toMatchObject({ sales: [] }));
+      await flushPaint();
+      await settled();
+      expect(state.mapProps).toMatchObject({ emptyReason: null });
+
+      await act(async () => answer(0));
+      await waitFor(() => expect(state.mapProps).toMatchObject({ emptyReason: "noResults" }));
+    },
+  );
+
+  it("liste et carte en échec : la liste dit l'erreur, la carte ne parle pas d'absence", async () => {
+    for (const read of [
+      state.fetchSearchResults,
+      state.fetchSearchMapResults,
+      state.fetchSearchCount,
+    ]) {
+      read.mockRejectedValue(new Error("Service indisponible"));
+    }
+    renderMap({});
+    expect(await screen.findByRole("alert", {}, { timeout: 5_000 })).toBeTruthy();
     await settled();
-    expect(state.mapProps).toMatchObject({ sales: [], noResults: false });
+    expect(state.mapProps).toMatchObject({ sales: [], emptyReason: null });
   });
 });
 

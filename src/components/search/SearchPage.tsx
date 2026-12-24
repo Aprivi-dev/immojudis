@@ -487,7 +487,11 @@ export function SearchPage({
     refetchInterval: isPreview ? false : refreshEvery,
   });
 
-  const { data: connectedTotalCount, isLoading: isCountLoading } = useQuery({
+  const {
+    data: connectedTotalCount,
+    isLoading: isCountLoading,
+    isPlaceholderData: isCountPlaceholder,
+  } = useQuery({
     queryKey: salesSearchCountQueryKey(filteredKey(searchKeySignature, rowFilter), catalogScope),
     placeholderData: (previous, query) =>
       catalogPlaceholder(previous, query?.queryKey, catalogScope),
@@ -1020,7 +1024,14 @@ export function SearchPage({
     isLoading: isInitialLoading || isMapLoading,
     // Sans point de carte lu, la carte montre les lignes de la liste (`mappableSales`).
     showsPreviousSearch: isMapPlaceholder || (rawMapSales.length === 0 && isPlaceholderData),
-    noResults,
+    // Rien n'est dit sans preuve : ni sur le total d'une recherche précédente, ni sans vente lue (échec).
+    emptyReason: isCountPlaceholder
+      ? null
+      : noResults
+        ? ("noResults" as const)
+        : displayedSales.length > 0 || rawMapSales.length > 0
+          ? ("unlocated" as const)
+          : null,
     searchAsMove: !isPreview && Boolean(search.searchAsMove),
     preview: listIsPublic,
     showDpeLegend: !dpeLocked,

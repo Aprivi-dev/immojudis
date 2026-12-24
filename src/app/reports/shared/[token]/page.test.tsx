@@ -488,6 +488,12 @@ describe("shared report built on a presumed surface", () => {
     expect(html.indexOf(note)).toBeLessThan(html.indexOf("Valeur médiane estimée"));
   });
 
+  it("groups the thousands of the saved surface, and keeps the saved text without its nature", async () => {
+    const saved = { surface: 1250, surfaceLabel: "1250 m²" };
+    expect(await surfaceMarkup({ ...saved, surfaceKind: "recorded" })).toMatch(/>1\s250\sm²</);
+    expect(await surfaceMarkup(saved)).toContain(">1250 m²<");
+  });
+
   it("adds no mention for a measured surface, or for a report saved without the surface nature", async () => {
     for (const sale of [
       { surface: 20, surfaceKind: "recorded", surfaceLabel: "20 m²" },

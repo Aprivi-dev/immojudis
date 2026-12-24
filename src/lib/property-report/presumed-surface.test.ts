@@ -99,6 +99,21 @@ describe("rapport calculé sur une surface présumée", () => {
     expect(asSale(savedReport(studio))).toMatchObject({ surfaceLabel: "20 m² estimés" });
   });
 
+  it("le PDF et son dossier de financement mettent la surface en forme à l'affichage", () => {
+    const large = { ...measured, app_surface_m2: 1_250 } as AuctionSale;
+    const surfaces = (report: SavedReportRow) =>
+      reportToPdfLines(report, plan).filter((line) => /^Surface retenue: |; surface: /.test(line));
+    const [retained, financing] = surfaces(savedReport(large));
+    expect(retained).toMatch(/^Surface retenue: 1\s250\sm²$/);
+    expect(financing).toMatch(/; surface: 1\s250\sm²$/);
+    expect(surfaces(savedReport(studio))[0]).toMatch(/: 20\sm² estimés$/);
+
+    // Rapport d'avant l'enregistrement de la nature : son texte seul dit que la surface est estimée.
+    const old = savedReport(studio);
+    delete (asSale(old) as Record<string, unknown>).surfaceKind;
+    expect(surfaces(old)[0]).toBe("Surface retenue: 20 m² estimés");
+  });
+
   it("aucune mention pour une surface mesurée", () => {
     const lines = reportToPdfLines(savedReport(measured), plan);
     expect(lines.join("\n")).not.toContain("Surface provisoire");

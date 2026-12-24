@@ -192,7 +192,6 @@ function MapboxPreviewCanvas({
 
         const handleLoad = () => {
           if (!map) return;
-          mapLoaded = true;
           if (camera.terrain && !map.getSource("immojudis-mapbox-preview-dem")) {
             map.addSource("immojudis-mapbox-preview-dem", {
               type: "raster-dem",
@@ -239,6 +238,7 @@ function MapboxPreviewCanvas({
             syncRotation();
           }
 
+          mapLoaded = true;
           setStatus("ready");
         };
 
@@ -254,7 +254,14 @@ function MapboxPreviewCanvas({
           if (!cancelled && mapLoaded) setStatus("ready");
         };
 
-        map.on("load", handleLoad);
+        map.on("load", () => {
+          // Levée dans un événement, une exception échappe au `catch` de la promesse ci-dessous.
+          try {
+            handleLoad();
+          } catch {
+            setStatus("error");
+          }
+        });
         map.on("error", handleError);
         map.on("webglcontextlost", handleContextLost);
         map.on("webglcontextrestored", handleContextRestored);

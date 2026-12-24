@@ -21,7 +21,7 @@ import type { PlanEntitlements } from "@/lib/plans";
 import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
 import { redactPersonalText, redactSaleTexts } from "@/lib/personal-data-filter";
 import { rentabilityLabel } from "@/lib/profitability";
-import { presumedSurfaceNote } from "@/lib/presumed-surface";
+import { estimatedSurfaceLabel, presumedSurfaceNote } from "@/lib/presumed-surface";
 import { savedCheckpointLabel } from "./saved-wording";
 
 export function attachPlan(report: SavedReportRow, plan: PlanEntitlements): SavedPropertyReport {
@@ -471,6 +471,18 @@ export function reportPresumedSurfaceNote(sale: Record<string, unknown>): string
     kind: stringValue(sale.surfaceKind),
     value: numberValue(sale.surface),
   });
+}
+
+/**
+ * Surface d'un rapport (PDF, dossier de financement, lien partagé), mise en forme à l'affichage depuis
+ * la valeur et la nature de l'instantané. Un rapport sans l'une ou l'autre garde le texte enregistré :
+ * lui seul dit alors si la surface était estimée. `null` : aucune surface.
+ */
+export function reportSurfaceLabel(sale: Record<string, unknown>): string | null {
+  const value = numberValue(sale.surface);
+  const kind = stringValue(sale.surfaceKind);
+  if (value == null || !kind) return stringValue(sale.surfaceLabel);
+  return kind === "estimated" ? estimatedSurfaceLabel(value) : formatSurface(value);
 }
 
 /** Pourcentage d'un rapport (PDF et lien partagé), de 0 à 100, une décimale au plus ; « — » s'il manque. */

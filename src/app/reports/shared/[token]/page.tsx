@@ -37,6 +37,7 @@ import {
   normalizeValuationRiskFlags,
   opportunityScoreLabel,
   reportPresumedSurfaceNote,
+  reportSurfaceLabel,
 } from "@/lib/property-report/serialization";
 import { reportGuarantee, reportGuaranteeText } from "@/lib/property-report/financing-dossier";
 import {
@@ -262,10 +263,7 @@ export default async function SharedReportPage({ params }: PageParams) {
             )}
           />
           <SharedMetric label="Type" value={stringOrNumberValue(sale.propertyType, "Bien")} />
-          <SharedMetric
-            label="Surface"
-            value={stringOrNumberValue(sale.surfaceLabel, "À confirmer")}
-          />
+          <SharedMetric label="Surface" value={reportSurfaceLabel(sale) ?? "À confirmer"} />
         </section>
 
         <section className="grid gap-4 border-b border-border py-5 sm:grid-cols-2">

@@ -91,8 +91,11 @@ export type MapPanelProps = {
   isLoading: boolean;
   /** Les points affichés sont ceux d'une recherche précédente, en attendant ceux de la nouvelle. */
   showsPreviousSearch?: boolean;
-  /** Aucune vente ne correspond à la recherche (à distinguer de ventes sans position). */
-  noResults?: boolean;
+  /**
+   * Pourquoi la carte est sans point : aucune vente ne correspond à la recherche, ou ses ventes n'ont
+   * pas de position. `null` : on ne le sait pas (total attendu, lecture en échec), la carte se tait.
+   */
+  emptyReason?: "noResults" | "unlocated" | null;
   searchAsMove: boolean;
   aiReviewBySaleId?: Readonly<Record<string, readonly AiReviewProjectionReadModel[]>>;
   aiReviewStatus?: AiReviewRequestStatus;
@@ -138,7 +141,7 @@ export function MapPanel({
   selectedSaleDetailLoading = false,
   isLoading,
   showsPreviousSearch = false,
-  noResults = false,
+  emptyReason = null,
   searchAsMove,
   aiReviewBySaleId,
   aiReviewStatus = "disabled",
@@ -682,9 +685,13 @@ export function MapPanel({
         </div>
       ) : null}
 
-      {!isLoading && !showsPreviousSearch && mapReady && geocodedSales.length === 0 ? (
+      {emptyReason &&
+      !isLoading &&
+      !showsPreviousSearch &&
+      mapReady &&
+      geocodedSales.length === 0 ? (
         <div className="absolute left-4 top-16 z-20 max-w-xs rounded-md border border-line bg-white/95 p-3 text-sm font-semibold text-ink-strong shadow-lg backdrop-blur">
-          {noResults
+          {emptyReason === "noResults"
             ? "Aucune vente ne correspond à cette recherche."
             : "Aucune coordonnée disponible pour les résultats affichés."}
         </div>

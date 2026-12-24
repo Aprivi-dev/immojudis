@@ -7,6 +7,7 @@ import { reportSaleSchedule } from "@/lib/report-sale-schedule";
 import { GUARANTEE_GAP_CHECK, SALE_CONDITIONS_BOOK } from "@/lib/guarantee-check";
 import { PDF_PAGE_BREAK } from "@/lib/simple-pdf";
 import { reportWording } from "./report-wording";
+import { reportSurfaceLabel } from "./serialization";
 
 /**
  * Page « Dossier de financement » du rapport PDF : de quoi montrer à un banquier ou à un courtier
@@ -196,7 +197,7 @@ export function financingDossierLines(input: FinancingDossierInput): string[] {
     `Bien: ${text(input.title)}`,
     `Localisation: ${location}`,
     `Type: ${isQualifiedPropertyType(propertyType) ? propertyType : FINANCING_NOT_PROVIDED} ; surface: ${
-      positive(sale.surface) != null ? text(sale.surfaceLabel) : FINANCING_NOT_PROVIDED
+      positive(sale.surface) != null ? text(reportSurfaceLabel(sale)) : FINANCING_NOT_PROVIDED
     }`,
     `Type de vente: ${
       venueUncertain
