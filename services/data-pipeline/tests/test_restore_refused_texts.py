@@ -10,10 +10,12 @@ from __future__ import annotations
 import copy
 import json
 import re
+import shutil
 from collections import Counter
 from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -154,6 +156,7 @@ def bench(monkeypatch, tmp_path):
         yield type("Lock", (), {"ensure_held": staticmethod(lambda: None)})()
 
     monkeypatch.setattr(command, "catalogue_writer_lock", lock)
+    monkeypatch.setattr(command, "COLLECTION_CACHE_DIR", tmp_path / "restored-cache")
     bench.policy = None
     monkeypatch.setattr(command.robots_policy_store, "load", lambda _origin: bench.policy)
     bench.durable, bench.fact_dir, bench.monkeypatch = durable, fact_dir, monkeypatch
@@ -838,6 +841,101 @@ def test_the_checks_that_contradict_the_rules_are_described_by_day_and_outcome(b
     }
 
 
+def _erased_refusal(bench: QueueBench) -> dict:
+    """Manifeste d'une autre vente : C, du premier lot, a perdu son refus ; B, du second, l'a gardé."""
+    at = _checked_at(bench) + timedelta(minutes=10)
+    bench.monkeypatch.setattr(command, "REFUSALS_KEPT_SINCE", at + timedelta(days=1))
+    return {
+        "http_checked_at_by_url": {C: at.isoformat(), B: (at + timedelta(minutes=2)).isoformat()},
+        "permanent_document_failures": [{"url": B, "reason": "robots_disallowed"}],
+        "documents_listed": 7,
+    }
+
+
+def test_a_refusal_the_manifest_lost_does_not_open_the_site(bench: QueueBench) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    bench.connection.other_manifests = [_erased_refusal(bench)]
+    bench.policy = _policy()
+    report = _run(bench)
+    assert report["erased_refusals"] == 1 and report["allowed_since_first_refusal"] == {}
+    assert report["excluded_documents"] == {} and report["outcomes"] == {"written": 1}
+
+
+def _six_documents(bench: QueueBench, manifest: dict) -> None:
+    manifest["documents_listed"] = 6
+
+
+def _far_from_the_refusal(bench: QueueBench, manifest: dict) -> None:
+    manifest["http_checked_at_by_url"][B] = (_checked_at(bench) + timedelta(hours=3)).isoformat()
+
+
+def _refusal_of_another_site(bench: QueueBench, manifest: dict) -> None:
+    other = "https://ailleurs.test/x.pdf"
+    manifest["http_checked_at_by_url"][other] = manifest["http_checked_at_by_url"].pop(B)
+    manifest["permanent_document_failures"][0]["url"] = other
+
+
+def _since_refusals_are_kept(bench: QueueBench, manifest: dict) -> None:
+    bench.monkeypatch.setattr(command, "REFUSALS_KEPT_SINCE", _checked_at(bench))
+
+
+def _received(bench: QueueBench, manifest: dict) -> None:
+    manifest["cache_proof"] = {"documents": [{"url": C}]}
+
+
+def _failed_otherwise(bench: QueueBench, manifest: dict) -> None:
+    manifest["permanent_document_failures"].append({"url": C, "reason": "not_found"})
+
+
+def _received_by_another_sale(bench: QueueBench, manifest: dict) -> None:
+    at = (_checked_at(bench) + timedelta(minutes=1)).isoformat()
+    bench.connection.other_manifests.append(
+        {"http_checked_at_by_url": {C: at}, "cache_proof": {"documents": [{"url": C}]}}
+    )
+
+
+def _rules_unknown(bench: QueueBench, manifest: dict) -> None:
+    bench.policy = None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _six_documents, _far_from_the_refusal, _refusal_of_another_site, _since_refusals_are_kept, _received,
+        _failed_otherwise, _received_by_another_sale, _rules_unknown,
+    ],
+)  # fmt: skip
+def test_a_check_that_misses_one_condition_still_opens_the_site(bench: QueueBench, change) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    manifest = _erased_refusal(bench)
+    bench.connection.other_manifests = [manifest]
+    bench.policy = _policy()
+    change(bench, manifest)
+    report = _run(bench)
+    assert sum(report["allowed_since_first_refusal"].values()) == 1
+    assert report["excluded_documents"] == {"site_partly_open": 1} and report["sales_to_restore"] == 0
+
+
+def test_a_text_emptied_before_the_first_refusal_stays_excluded_whatever_the_erased_refusals(bench: QueueBench) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    _empty_row_created(bench, _checked_at(bench) - timedelta(days=10))
+    bench.connection.other_manifests = [_erased_refusal(bench)]
+    bench.policy = _policy()
+    report = _run(bench)
+    assert report["erased_refusals"] == 1 and report["excluded_documents"] == {"emptied_before_refusal": 1}
+
+
+def test_an_erased_refusal_still_needs_rules_that_forbid_the_document(bench: QueueBench) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    bench.connection.other_manifests = [_erased_refusal(bench)]
+    bench.policy = _policy([*RULES, ("allow", RULES[0][1] + "/a.pdf")])
+    assert _run(bench)["excluded_documents"] == {"not_forbidden_by_stored_rules": 1}
+
+
 @pytest.mark.parametrize("allowed", [IMAGE, OUTSIDE])
 def test_a_document_the_stored_rules_no_longer_forbid_is_left_alone(bench: QueueBench, allowed: str) -> None:
     _read_with_facts(bench, [A])
@@ -984,3 +1082,138 @@ def test_an_unreadable_sale_is_counted_by_the_kind_of_error(bench: QueueBench, m
     report, exit_code = command.run("base", apply=True, accepted_paid_calls=9)
     assert report["errors"] == {"ConnectionError": 1} and report["refused"] and exit_code == 1
     assert bench.connection.writes == []
+
+
+# --- Textes cherchés ailleurs, comptés seulement --------------------------------------------------------------------
+
+
+def _cache_the_reading(bench: QueueBench) -> None:
+    """Le cache de la collecte tel que la première lecture l'a laissé sur le disque."""
+    root = command.COLLECTION_CACHE_DIR
+    shutil.copytree(bench.dirs["documents"], root / "documents")
+    shutil.copytree(bench.dirs["pdf-texts"], root / "pdf_texts")
+    shutil.copytree(bench.dirs["document-texts"], root / "pdf_texts" / "documents")
+
+
+def _metadata_files() -> list[Path]:
+    files = list((command.COLLECTION_CACHE_DIR / "documents").rglob("*.http.json"))
+    assert files
+    return files
+
+
+def _refused_metadata() -> None:
+    for path in _metadata_files():
+        path.write_text(json.dumps({"checked_at": datetime.now(UTC).isoformat(), "failure_class": "permanent"}))
+
+
+def _checked_after_the_refusal() -> None:
+    for path in _metadata_files():
+        checked_at = (datetime.now(UTC) + timedelta(days=2)).isoformat()
+        path.write_text(json.dumps({**json.loads(path.read_text()), "checked_at": checked_at}))
+
+
+def _another_file_received() -> None:
+    for path in _metadata_files():
+        path.write_text(json.dumps({**json.loads(path.read_text()), "sha256": "0" * 64}))
+
+
+def test_a_text_absent_from_the_last_reading_is_counted_in_an_older_row(bench: QueueBench) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    read_on = next(row["updated_at"][:10] for row in bench.extraction_rows if row["result"])
+    _read_later_without_it(bench)
+
+    report = _run(bench, apply=False)
+
+    assert report["excluded_documents"] == {"absent_from_last_reading": 1} and report["sales_to_restore"] == 0
+    other = report["other_texts"]
+    assert other["searched"] == {"absent_from_last_reading": 1}
+    assert other["older_rows"] == {
+        "documents": {"found": 1},
+        "found_by_reason": {"absent_from_last_reading": 1},
+        "readings": {"oldest": read_on, "newest": read_on},
+        "complete_sales": 1,
+    }
+    assert other["collection_cache"]["restored"] is False and other["collection_cache"]["documents"] == {"absent": 1}
+    assert other["complete_sales"] == {"both_sources": 1, "both_sources_with_unknown_dates": 1}
+
+
+@pytest.mark.parametrize(
+    ("change", "outcome"),
+    [
+        (_wrong_text, "incoherent_or_replaced"),
+        (_replaced, "incoherent_or_replaced"),
+        (lambda bench: _refused_row(bench).update(updated_at="2099-01-01T00:00:00+00:00"), "written_after_first_refusal"),
+    ],
+)
+def test_an_older_text_in_doubt_is_not_counted_as_found(bench: QueueBench, change, outcome: str) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    _read_later_without_it(bench)
+    change(bench)
+    rows = [
+        (row["result"], *[datetime.fromisoformat(row["updated_at"])] * 2) for row in bench.extraction_rows
+    ]
+    listed = next(document["sha256"] for document in bench.row["documents"] if document["url"] == A)
+    assert command._text_in_rows(A, listed, rows, _checked_at(bench))[0] == outcome
+
+
+def _refused_row(bench: QueueBench) -> dict:
+    return next(row for row in bench.extraction_rows if any(item["url"] == A for item in row["result"]))
+
+
+@pytest.mark.parametrize(
+    ("change", "outcome", "complete"),
+    [
+        (lambda: None, "found", {"both_sources": 1, "both_sources_with_unknown_dates": 1}),
+        (_refused_metadata, "date_unknown", {"both_sources": 0, "both_sources_with_unknown_dates": 1}),
+        (_checked_after_the_refusal, "date_unknown", {"both_sources": 0, "both_sources_with_unknown_dates": 1}),
+        (_another_file_received, "date_unknown", {"both_sources": 0, "both_sources_with_unknown_dates": 1}),
+    ],
+)
+def test_a_text_of_the_collection_cache_is_found_only_with_a_recorded_date(
+    bench: QueueBench, change, outcome: str, complete: dict
+) -> None:
+    _read_with_facts(bench, [A])
+    _cache_the_reading(bench)
+    _empty_by_a_refusal(bench, {A})
+    _emptied_in_place(bench)
+    change()
+
+    report = _run(bench, apply=False)
+
+    assert report["excluded_sales"] == {"empty_reading_before_refusal": 1} and report["errors"] == {}
+    cache = report["other_texts"]["collection_cache"]
+    assert cache["restored"] is True and cache["documents_with_text"] == 1 and cache["documents"] == {outcome: 1}
+    assert (cache["readings"] is None, cache["undated_files"] is None) == (outcome != "found", outcome == "found")
+    assert report["other_texts"]["older_rows"]["documents"] == {"absent": 1}
+    assert report["other_texts"]["complete_sales"] == complete
+    assert "http" not in json.dumps(report) and not re.search(r"\d:\d\d", json.dumps(report))
+
+
+def test_a_sale_is_complete_only_with_all_its_documents(bench: QueueBench) -> None:
+    _read_with_facts(bench, [A, B])
+    _cache_the_reading(bench)
+    _empty_by_a_refusal(bench, {A, B})
+    _emptied_in_place(bench)
+    next(path for path in _metadata_files() if json.loads(path.read_text())).unlink()
+
+    other = _run(bench, apply=False)["other_texts"]
+
+    assert other["collection_cache"]["documents"] == {"date_unknown": 1, "found": 1}
+    assert other["complete_sales"] == {"both_sources": 0, "both_sources_with_unknown_dates": 1}
+
+
+def test_a_write_uses_neither_the_older_rows_nor_the_collection_cache(bench: QueueBench, monkeypatch) -> None:
+    _read_with_facts(bench, [A])
+    _cache_the_reading(bench)
+    _empty_by_a_refusal(bench, {A})
+    _read_later_without_it(bench)
+    assert _run(bench, apply=False)["other_texts"]["complete_sales"]["both_sources"] == 1
+    monkeypatch.setattr(command, "OtherTexts", None)  # la moindre lecture de ces sources échouerait
+    before = copy.deepcopy((bench.row, bench.extraction_rows))
+
+    report = _run(bench)
+
+    assert "other_texts" not in report and report["outcomes"] == {} and report["errors"] == {}
+    assert (bench.row, bench.extraction_rows) == before
