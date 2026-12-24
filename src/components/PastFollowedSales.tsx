@@ -96,8 +96,10 @@ export function PastFollowedSales({ kept }: { kept: readonly KeptFavoriteSale[] 
         Ventes passées
       </h2>
       <p className="mt-1 text-sm text-ink-soft">
-        Les ventes que vous suiviez, dont l’audience est passée. Immojudis en garde ici un résumé
-        pendant 6 mois au plus, puis l’efface ; vous pouvez le retirer à tout moment.
+        Les ventes que vous suiviez, dont la date est passée. Immojudis en affiche ici un résumé 6
+        mois au plus après la suppression de la fiche, puis l’efface. La fiche est supprimée à la
+        date de la vente ou, si cette date ou la fin de la vente est incertaine, jusqu’à 30 jours
+        après la dernière date connue. Vous pouvez retirer une vente à tout moment.
       </p>
       <BalanceSummary snapshots={snapshots} />
       <ul className="mt-4 grid gap-4 lg:grid-cols-2">

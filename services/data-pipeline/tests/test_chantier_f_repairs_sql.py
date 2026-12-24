@@ -740,8 +740,7 @@ def test_unknown_openings_repair_counts_by_default_and_marks_on_demand(repair_da
         _psql(repair_database, UNKNOWN_OPENINGS, apply=True)
         assert _marked_openings(db) == {"online", "hybrid", "court-to-check"}
         assert _counts(_psql(repair_database, UNKNOWN_OPENINGS, apply=True)) == []
-        # Même critère à la collecte, où les lecteurs de ces deux clôtures écrivent déjà la clé.
-        assert by_the_collector - {"procedure-window", "state-closing", "operator-closing"} == _marked_openings(db)
+        assert by_the_collector == _marked_openings(db)
 
 
 @pytest.mark.parametrize(("sales", "refused"), [(60, False), (61, True)])

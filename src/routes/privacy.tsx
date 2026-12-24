@@ -123,7 +123,7 @@ const processingRows = [
     basis:
       "Exécution du contrat : garder la trace d’une vente suivie après le retrait de sa fiche du catalogue",
     retention:
-      "6 mois après la constitution du résumé, puis suppression à la purge hebdomadaire (jusqu’à 7 jours de plus) ; votre statut, votre enchère plafond et le prix final noté sont effacés du résumé 6 mois après la date d’audience ; suppression à tout moment par la personne, depuis « Mes favoris » ; suppression avec le compte",
+      "Tant que la fiche est gardée après la date de la vente, vos favoris en affichent les données clés (nom court, commune, département, type de bien, tribunal, mise à prix, avocat) et votre enchère plafond ; ensuite, résumé conservé 6 mois après la constitution du résumé, puis suppression à la purge hebdomadaire (jusqu’à 7 jours de plus) ; votre statut, votre enchère plafond et le prix final noté sont effacés du résumé 6 mois après la date d’audience ; suppression à tout moment par la personne, depuis « Mes favoris » ; suppression avec le compte",
   },
   {
     purpose: "Prévenir de l’ouverture de l’offre Analyse",
@@ -139,7 +139,7 @@ const processingRows = [
     basis:
       "Mesures précontractuelles et exécution du service demandé ; la transmission à l’avocat n’a lieu qu’après votre confirmation, au vu du récapitulatif",
     retention:
-      "Supprimée avec la vente concernée à l’échéance de conservation de celle-ci (en principe 24 heures après la vente ; une vente reportée est conservée tant qu’elle l’est) ou avec le compte ; l’avocat conserve de son côté les éléments reçus, sous sa propre responsabilité",
+      "Supprimée avec la fiche de la vente concernée, dans les délais indiqués à la ligne « Annonces de ventes et pièces publiques », ou avec le compte ; l’avocat conserve de son côté les éléments reçus, sous sa propre responsabilité",
   },
   {
     purpose: "Publication professionnelle",
@@ -160,7 +160,7 @@ const processingRows = [
     data: "Informations sur les biens, parfois sur les personnes citées (noms remplacés par leur rôle autant que possible ; en cas d’oubli, écrivez-nous pour demander le retrait). Le nom et les coordonnées professionnelles (adresse, téléphone, adresse e-mail) de l’organisateur de la vente (avocat, notaire, étude ou service), tels qu’ils sont publiés dans l’annonce d’origine (pour une vente notariale, celle d’immobilier.notaires.fr), sont visibles des personnes connectées à un compte, offre Découverte comprise. Une adresse e-mail masquée par le site d’origine n’est jamais affichée. Le texte des annonces et le texte tiré de leurs pièces sont lus par un modèle d’IA d’Anthropic, après remplacement automatique des noms de particuliers par leur rôle (un nom peut échapper à ce filtre), pour relever les caractéristiques de la vente et préparer les lectures détaillées de l’offre Analyse",
     basis: "Intérêt légitime à informer le public",
     retention:
-      "Tant que la vente est consultable, puis archivage ; opposition et demande de retrait par email, sans compte. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+      "Fiche consultable jusqu’à la date de la vente, puis supprimée, en principe dans les 24 heures. Par exception, elle est gardée hors du catalogue : 30 jours après la plus tardive des dates connues, si les sources se contredisent ; 30 jours après l’ouverture, pour une vente en ligne dont la fin n’est pas connue ; 180 jours après l’ancienne date, pour une vente reportée sans nouvelle date. Si une date est illisible, elle est gardée jusqu’à ce que la date soit établie. Certaines données sont ensuite archivées ; opposition et demande de retrait par email, sans compte. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
   },
   {
     purpose: "Questions sur le dossier et comparaison de l’annonce aux pièces",
@@ -177,7 +177,7 @@ const processingRows = [
       "Intérêt légitime à compléter la fiche de la vente à partir des pièces publiées avec l’annonce. Vous pouvez vous y opposer à tout moment, pour des raisons tenant à votre situation, en écrivant à",
     basisEndsWithContact: true,
     retention:
-      "Celle des pièces, comme pour les annonces de ventes : tant que la vente est consultable, puis archivage. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+      "Celle des pièces, comme pour les annonces de ventes : voir cette ligne. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
   },
   {
     purpose: "Photos du bien tirées des pièces des ventes",
@@ -185,7 +185,7 @@ const processingRows = [
     basis:
       "Intérêt légitime à informer le public sur les ventes à partir des pièces publiées avec l’annonce. Si vous figurez sur une photo, ou si l’on y voit vos effets personnels, vous pouvez en demander le retrait par email, sans compte",
     retention:
-      "Tant que la vente est consultable, puis suppression avec la vente ; suppression aussi quand la pièce n’est plus jointe à l’annonce ; retrait sur demande, au plus tard un mois après sa réception",
+      "Jusqu’à la suppression de la fiche de la vente (délais à la ligne « Annonces de ventes et pièces publiques ») ; suppression aussi quand la pièce n’est plus jointe à l’annonce ; retrait sur demande, au plus tard un mois après sa réception",
   },
   {
     purpose: "Cartographie et géocodage (Mapbox, IGN)",
@@ -202,7 +202,7 @@ const processingRows = [
     basis:
       "Intérêt légitime à publier des informations exactes sur les ventes ; un outil prépare les messages, et chaque message est validé par un membre de l’équipe, sauf les messages envoyés automatiquement au seul avocat poursuivant dont l’adresse figure dans l’annonce de la vente (voir plus bas). Certaines informations d’une réponse par email de l’avocat poursuivant, pièces jointes comprises, peuvent être publiées sur décision d’un modèle d’IA, sans vérification humaine préalable (voir plus bas) ; les autres informations reçues ne sont publiées qu’après vérification humaine. Les messages ne contiennent aucune offre commerciale. La liste d’opposition (adresse et identité professionnelle) est conservée en application de l’obligation de respecter le droit d’opposition (art. 21 RGPD).",
     retention:
-      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; pièces jointes reçues, texte qui en est tiré et informations en attente de relecture : supprimés avec la fiche de la vente, en principe 24 heures après la vente (une vente reportée est conservée), et au plus tard 12 mois après la demande sans réponse ou 24 mois après le dernier échange ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : supprimé avec la fiche de la vente ; adresses invalides (rebond permanent) : 12 mois ; identité signalée comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+      "Adresse relevée à la collecte de l’annonce et non utilisée pour un envoi : conservée tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente, et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge hebdomadaire, seuil de 21 jours) ; demande jamais envoyée : 28 jours au plus après sa création ; 12 mois si le professionnel ne répond pas, 24 mois après le dernier échange s’il répond ; pièces jointes reçues, texte qui en est tiré et informations en attente de relecture : supprimés avec la fiche de la vente, dans les délais indiqués à la ligne « Annonces de ventes et pièces publiques », et au plus tard 12 mois après la demande sans réponse ou 24 mois après le dernier échange ; journal des décisions de publication automatique (information concernée, décision, motif, version de la règle, date, sans le texte du message ni de la pièce) : supprimé avec la fiche de la vente ; adresses invalides (rebond permanent) : 12 mois ; identité signalée comme « mauvais destinataire » : 24 mois ; information affichée sur une fiche : supprimée avec la fiche, ou plus tôt sur demande de retrait ou opposition ; liste d’opposition : au moins 3 ans après l’opposition, puis tant que l’agent d’information est exploité, avec revue annuelle ; journal de l’envoi automatique, sans adresse : 5 ans ; chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
   },
   {
     purpose: "Formulaire de contact",
@@ -487,27 +487,27 @@ export function PrivacyPage({
               les réponses des autres professionnels ne sont jamais publiés automatiquement : ils
               restent relus par l’équipe. Chaque décision est enregistrée dans un journal. Les
               pièces jointes reçues, le texte qui en est tiré et les informations en attente de
-              relecture sont supprimés avec la fiche de la vente, en principe 24 heures après la
-              vente (une vente reportée est conservée), et au plus tard 12 mois après notre demande
-              si le professionnel ne répond pas, ou 24 mois après le dernier échange s’il répond. Le
-              journal des décisions de publication automatique (information concernée, décision,
-              motif, version de la règle, date, sans le texte du message ni de la pièce) est
-              supprimé avec la fiche de la vente, dans le même délai de 24 heures en principe. Un
-              membre de l’équipe peut retirer à tout moment une information publiée, et la
-              publication automatique peut être arrêtée immédiatement. Cela vaut aussi pour les
-              réponses aux messages envoyés avant la version 2026-11-27.1 de cette page, qui
-              annonçaient une relecture par l’équipe avant toute mise à jour de la fiche.
-              L’information publiée s’affiche comme les autres informations transmises : sans votre
-              nom, avec la qualité d’avocat poursuivant et la date de votre message et, pour une
-              information tirée d’une pièce jointe, le type de pièce et la page d’où elle vient
-              (voir plus haut). Vous pouvez à tout moment, sans motif, en demander le retrait ou la
-              correction, en répondant à notre message ou en écrivant à{" "}
-              {legalValue(publisher.contactEmail)} : nous la retirons au plus tard un mois après
-              réception de votre demande. Votre opposition, décrite plus haut, vaut aussi demande de
-              retrait. Cette décision porte sur une information relative au bien vendu, et non sur
-              vous : selon notre analyse, elle ne produit pas d’effet juridique à votre égard et ne
-              vous affecte pas de manière importante au sens de l’article 22 du RGPD. Si vous
-              estimez le contraire, écrivez-nous : un membre de l’équipe réexaminera la publication.
+              relecture sont supprimés avec la fiche de la vente, dans les délais indiqués à la
+              ligne « Annonces de ventes et pièces publiques », et au plus tard 12 mois après notre
+              demande si le professionnel ne répond pas, ou 24 mois après le dernier échange s’il
+              répond. Le journal des décisions de publication automatique (information concernée,
+              décision, motif, version de la règle, date, sans le texte du message ni de la pièce)
+              est supprimé avec la fiche de la vente, dans les mêmes délais. Un membre de l’équipe
+              peut retirer à tout moment une information publiée, et la publication automatique peut
+              être arrêtée immédiatement. Cela vaut aussi pour les réponses aux messages envoyés
+              avant la version 2026-11-27.1 de cette page, qui annonçaient une relecture par
+              l’équipe avant toute mise à jour de la fiche. L’information publiée s’affiche comme
+              les autres informations transmises : sans votre nom, avec la qualité d’avocat
+              poursuivant et la date de votre message et, pour une information tirée d’une pièce
+              jointe, le type de pièce et la page d’où elle vient (voir plus haut). Vous pouvez à
+              tout moment, sans motif, en demander le retrait ou la correction, en répondant à notre
+              message ou en écrivant à {legalValue(publisher.contactEmail)} : nous la retirons au
+              plus tard un mois après réception de votre demande. Votre opposition, décrite plus
+              haut, vaut aussi demande de retrait. Cette décision porte sur une information relative
+              au bien vendu, et non sur vous : selon notre analyse, elle ne produit pas d’effet
+              juridique à votre égard et ne vous affecte pas de manière importante au sens de
+              l’article 22 du RGPD. Si vous estimez le contraire, écrivez-nous : un membre de
+              l’équipe réexaminera la publication.
             </p>
             <p className="mt-3">
               Lorsqu’une vente judiciaire n’indique aucune adresse d’avocat, Immojudis peut, après

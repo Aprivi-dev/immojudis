@@ -7,7 +7,7 @@ set local lock_timeout = '5s';
 -- A. VENTE REPORTÉE. Elle était supprimée dès l'ancienne date passée. Sans nouvelle date, elle est désormais gardée 180 jours
 -- après l'ancienne. Une nouvelle date connue reprend la règle ordinaire, sur cette date : soit la vente n'est plus « reportée »,
 -- soit son annonce dit « reportée au … » (raw_payload.sale_date_role = 'new_hearing').
--- 180 jours : moins que les 6 mois au bout desquels « Mon dossier » d'une vente suivie est vidé.
+-- 180 jours : le temps qu'une nouvelle audience soit fixée et publiée.
 --
 -- B. VENTE EN LIGNE SANS FIN LISIBLE. Quand la date de la vente n'est que son ouverture (sale_date_role = 'opening', écrit par
 -- le lecteur de la source), elle était supprimée à l'ouverture. Elle est gardée 30 jours après

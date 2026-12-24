@@ -6,12 +6,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import time_machine
-from merged_sale_rounds import TODAY, Catalogue, hearing, page
+from merged_sale_rounds import TODAY, Catalogue, Published, hearing, page
 
 from src.admission import UNKNOWN_END_MARGIN, catalogue_expiry_deadline, is_catalogue_expired, retention_deadline
 from src.dedupe import merge_duplicate_sales
 from src.models import AuctionSale
-from src.sale_finalization import finalize_sale_for_app
 from src.sale_schedule import Statement, with_reread_facts
 from src.sources import agrasc, cessions_etat, licitor
 from src.sources.encheres_publiques import _sale_date_role, _source_sale_schedule
@@ -90,15 +89,6 @@ def _online(closes_in: float | None, **facts: object) -> dict:
     })
 
 
-class Published(Catalogue):
-    """La collecte entière : la procédure de vente, que la rétention et le site lisent d'abord, est écrite avant la fusion."""
-
-    def reading(self, raw: dict) -> AuctionSale:
-        sale = super().reading(raw)
-        finalize_sale_for_app(sale, geocode=False)
-        return sale
-
-
 def _shown_window(sale: AuctionSale) -> dict | None:
     """Le créneau que le site affiche ; les trois copies de la procédure le disent."""
     copies = [sale.sale_procedure, sale.raw_payload["sale_procedure"], sale.raw_payload["source_blocks"]["sale_procedure"]]
@@ -157,18 +147,6 @@ def test_a_window_read_again_never_closes_the_sale_earlier(reread: dict) -> None
     assert sale.raw_payload["source_sale_schedule"]["closes_at"] == _in(12)
 
 
-def test_only_the_source_that_gave_the_window_replaces_it() -> None:
-    def said(closes_in: float | None) -> Statement:
-        return Statement("upcoming", OPENED, _online(closes_in))
-
-    kept = said(12)
-
-    assert with_reread_facts(kept, said(20), said(12)).payload["source_sale_schedule"]["closes_at"] == _in(20)
-    for spoken in (None, said(None), said(15)):
-        assert with_reread_facts(kept, said(20), spoken) == kept
-        assert with_reread_facts(kept, said(20), spoken).payload == kept.payload
-
-
 def test_a_sale_stored_before_the_fact_existed_learns_it_from_the_next_reading() -> None:
     catalogue = Catalogue()
     catalogue.read(_online(None, **{SALE_DATE_ROLE: None}))
@@ -203,7 +181,9 @@ def test_any_online_sale_without_a_window_is_kept_like_the_repair_does() -> None
     ("Vente à la barre du tribunal judiciaire, visite virtuelle en ligne", {"tribunal": "Tribunal judiciaire de Lyon"}),
     ("Vente en ligne", {"sale_date": None}),
     ("Vente en ligne", {"source_sale_schedule": {"opens_at": _in(8), "closes_at": _in(12)}}),
-], ids=["in-person", "court", "undated", "window"])
+    ("Vente en ligne", {"sale_date_kind": "offer_deadline"}),
+    ("Vente en ligne", {"source_blocks": {"operator_closing_date": _in(8)}}),
+], ids=["in-person", "court", "undated", "window", "state-closing", "operator-closing"])
 def test_a_date_that_is_not_an_opening_keeps_the_ordinary_rule(text: str, facts: dict) -> None:
     assert SALE_DATE_ROLE not in _published(text, **facts).raw_payload
 

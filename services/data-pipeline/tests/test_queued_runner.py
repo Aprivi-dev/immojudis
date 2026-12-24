@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from src import enrichment_claim_schedule, pdf_deadline
+from src.admission import is_expired
 from src.document_facts_version import DOCUMENT_FACTS_VERSION
 from src.enrichment.llm_client import LLMProviderOutputRefused
 from src.enrichment_queue_limits import (
@@ -726,7 +727,7 @@ def test_enrichment_queue_pays_nothing_for_a_sale_kept_after_its_date(monkeypatc
         documents=[{"label": "PV", "url": "https://autre-site.example/pv.pdf"}],
         raw_payload={"sale_date_role": role},
     )
-    assert not queued_runner.is_expired(sale)
+    assert not is_expired(sale)
     finished: list[tuple[str, bool]] = []
     monkeypatch.setattr(
         queued_runner,
@@ -903,7 +904,7 @@ def test_enrichment_queue_replays_fact_claims_without_llm_or_catalogue_write(mon
     monkeypatch.setattr(queued_runner, "fetch_sale_for_data_refresh", lambda source_url: sale)
     # A sale can pass the retention boundary after its job was leased. Its
     # source observation still needs to be persisted before the lease ends.
-    monkeypatch.setattr(queued_runner, "is_expired", lambda current: True)
+    monkeypatch.setattr(queued_runner, "is_catalogue_expired", lambda current: True)
     monkeypatch.setattr(
         queued_runner,
         "retry_fact_claims_to_supabase",

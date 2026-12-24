@@ -378,7 +378,6 @@ def test_a_general_publication_stopped_by_lock_timeout_keeps_its_attempt(monkeyp
     monkeypatch.setattr(queued_runner, "fetch_sale_for_data_refresh", lambda _url: sale)
     monkeypatch.setattr(queued_runner, "require_encheres_publiques_sale_access", lambda **_k: None)
     monkeypatch.setattr(queued_runner, "require_sale_not_withdrawn", lambda *_a: None)
-    monkeypatch.setattr(queued_runner, "is_expired", lambda _sale: False)
     monkeypatch.setattr(queued_runner, "sale_needs_position", lambda _sale: False)
     monkeypatch.setattr(queued_runner, "derive_sale_facts", lambda _sale: None)
 

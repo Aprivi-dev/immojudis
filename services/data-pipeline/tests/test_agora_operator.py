@@ -11,6 +11,7 @@ from src.sources.agrasc_operators import (
     parse_immo_operator_json,
 )
 from src.sources.agrasc_urls import classify_agrasc_operator_url, is_allowed_agrasc_source_url
+from src.timestamps import SALE_DATE_ROLE
 
 URL = 'https://www.agorastore-immo.fr/vente-occasion/maison-430647.aspx'
 LEGACY_MARKETPLACE_URL = (
@@ -99,6 +100,7 @@ def test_public_props_supply_details_not_only_jsonld_photo():
     assert detail['surface_m2'] == '120'
     assert detail['occupancy_status'] == 'vacant'
     assert detail['sale_date'] == '2026-10-22T16:00:00+02:00'
+    assert detail[SALE_DATE_ROLE] is None  # une clôture, jamais une ouverture
     assert detail['starting_price_eur'] == 78518
     assert detail['address'] == '6 route de Revel, 31250 Revel'
     assert 'tiers indivis' in detail['description']

@@ -748,7 +748,8 @@ def _settle_schedule(exchange: Exchange, baseline: AuctionSale, news: AuctionSal
         chosen = held = stored
     else:
         chosen, held = _chosen_schedule(exchange, baseline, news, stored, heard)
-    chosen = with_reread_facts(chosen, heard, _spoken(exchange, heard))
+    others = [Statement.of(reading.facts) for reading in exchange.others]
+    chosen = with_reread_facts(chosen, heard, _spoken(exchange, heard), others)
     told = Result.announced(reading.facts for reading in (*exchange.now.values(), *exchange.others) if reading)
     price = baseline.adjudication_price_eur or news.adjudication_price_eur
     for sale in (baseline, news):

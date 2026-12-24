@@ -194,12 +194,15 @@ def apply_sale_window(sale: AuctionSale, source_url: str) -> None:
 def mark_unknown_end(sale: AuctionSale) -> None:
     """Vente en ligne sans créneau, dont la source ne dit pas ce que sa date désigne : tenue pour une ouverture.
 
-    La vente est alors gardée plus longtemps, masquée. Un lecteur qui écrit ``sale_date_role``, même vide, a déjà répondu.
+    La vente est alors gardée plus longtemps, masquée. Un lecteur qui écrit ``sale_date_role``, même vide, a déjà répondu ;
+    celui qui donne le genre de sa date (``sale_date_kind``) ou la clôture de l'opérateur aussi.
     Une audience au tribunal reste une audience, même suivie en ligne.
     Même critère que supabase/repairs/20270104130100_mark_unknown_openings.sql pour les ventes déjà en base.
     """
     procedure = sale.sale_procedure or {}
     status = (procedure.get("verification") or {}).get("status")
+    blocks = sale.raw_payload.get("source_blocks")
+    operator_closing = blocks.get("operator_closing_date") if isinstance(blocks, dict) else None
     in_court = procedure.get("venue_type") == "tribunal" and status in _VERIFIED
     if (
         SALE_DATE_ROLE not in sale.raw_payload
@@ -207,6 +210,9 @@ def mark_unknown_end(sale: AuctionSale) -> None:
         and sale.status in {"active", "upcoming", "unknown"}
         and procedure.get("participation_mode") in {"online", "hybrid"}
         and not in_court
+        and "sale_date_kind" not in sale.raw_payload
+        and operator_closing is None
+        and sale_window_entry(sale) is None
         and sale.raw_payload.get("source_sale_schedule") is None
     ):
         sale.raw_payload[SALE_DATE_ROLE] = OPENING
