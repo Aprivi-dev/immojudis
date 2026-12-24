@@ -111,4 +111,40 @@ describe("audienceBeforeSend, critères personnels d'une recherche", () => {
     );
     expectSent(cleanSale, cleanSale);
   });
+
+  it("retire un paramètre qui transporte plus de cinq adresses imbriquées", () => {
+    const carried = (levels: number) => {
+      let address = "/sales?city=Pau";
+      for (let level = 1; level < levels; level += 1) {
+        address = `/sales/12?${new URLSearchParams({ [SALE_RETURN_PARAM]: address })}`;
+      }
+      return `/sales/12?${new URLSearchParams({ page: "2", [SALE_RETURN_PARAM]: address })}`;
+    };
+    expectSent(carried(5), carried(5));
+    for (const url of sentUrls(carried(6))) expect(url).not.toContain("Pau");
+  });
+
+  it("rend une adresse courte et sans critère pour une très longue adresse imbriquée", () => {
+    for (const repeats of [1_000, 50_000]) {
+      const path = `/sales?page=2&a=${"x?a=".repeat(repeats)}x?q=secret`;
+      for (const url of sentUrls(path)) {
+        expect(url?.startsWith(`${ORIGIN}/sales?page=2`)).toBe(true);
+        expect(url).not.toContain("secret");
+        expect(url!.length).toBeLessThan(200);
+      }
+    }
+  });
+
+  it.each([
+    "%252Fsales%253Fquery%253Dsecret",
+    "%252fsales%253fquery%253dsecret",
+    "%25252Fsales%25253Fquery%25253Dsecret",
+    "%252Fsales%253Fquery%253Dsecret%3Fcity%3DPau",
+  ])("retire une adresse d'origine encodée plusieurs fois (%s)", (from) => {
+    expectSent(`/sales/1?page=2&from=${from}`, "/sales/1?page=2");
+    expectSent(
+      `/bienvenue?${new URLSearchParams({ retour: `/sales/1?from=${from}` })}`,
+      "/bienvenue?retour=%2Fsales%2F1",
+    );
+  });
 });

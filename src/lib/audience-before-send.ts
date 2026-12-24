@@ -28,11 +28,18 @@ const REMOVED_PARAMS: readonly string[] = [ALERT_REQUEST_PARAM, ...PRIVATE_SEARC
 const SALE_PATH = /^\/sales\/[^/]+/;
 const SALE_PATH_PLACEHOLDER = "/sales/[id]";
 
+/** Adresses imbriquées examinées ; le site en imbrique deux (`/bienvenue?retour=` d'une fiche). */
+const MAX_NESTED_ADDRESSES = 5;
+/** `?` encore encodé, une ou plusieurs fois, dans une valeur déjà décodée. */
+const ENCODED_QUESTION_MARK = /%(?:25)*3f/i;
+
 /**
  * Retire `REMOVED_PARAMS` de `params`, y compris des adresses qu'un paramètre transporte (`from` d'une
- * fiche, `retour` de `/bienvenue`), à toute profondeur. Renvoie vrai si quelque chose a été retiré.
+ * fiche, `retour` de `/bienvenue`). Un paramètre dont l'adresse ne se lit pas ainsi est retiré en
+ * entier : plus de `MAX_NESTED_ADDRESSES` niveaux, ou `?` encore encodé. Renvoie vrai si quelque chose
+ * a été retiré.
  */
-function removeUnsentParams(params: URLSearchParams): boolean {
+function removeUnsentParams(params: URLSearchParams, depth = 0): boolean {
   let removed = false;
   for (const name of REMOVED_PARAMS) {
     if (!params.has(name)) continue;
@@ -40,11 +47,17 @@ function removeUnsentParams(params: URLSearchParams): boolean {
     removed = true;
   }
   for (const [name, value] of [...params]) {
-    const mark = value.indexOf("?");
-    if (mark < 0) continue;
-    const nested = new URLSearchParams(value.slice(mark + 1));
-    if (!removeUnsentParams(nested)) continue;
-    params.set(name, value.slice(0, mark) + (nested.size > 0 ? `?${nested}` : ""));
+    const [address] = value.split("?", 1);
+    const nestedAddress = address.length < value.length;
+    if (ENCODED_QUESTION_MARK.test(address) || (nestedAddress && depth === MAX_NESTED_ADDRESSES)) {
+      params.delete(name);
+      removed = true;
+      continue;
+    }
+    if (!nestedAddress) continue;
+    const nested = new URLSearchParams(value.slice(address.length + 1));
+    if (!removeUnsentParams(nested, depth + 1)) continue;
+    params.set(name, address + (nested.size > 0 ? `?${nested}` : ""));
     removed = true;
   }
   return removed;
