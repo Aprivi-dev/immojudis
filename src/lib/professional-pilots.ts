@@ -1,5 +1,6 @@
 import { z } from "zod/mini";
 import { formatNumericDate } from "@/lib/format/dates";
+import { formatPrice } from "@/lib/format/numbers";
 
 const PILOT_KINDS = ["tribunal", "notary", "state"] as const;
 export type PilotKind = (typeof PILOT_KINDS)[number];
@@ -140,7 +141,7 @@ export function buildPilotPacket({
 }): string {
   const economics = pilotEconomics(draft);
   const euro = (amount: number | null) =>
-    amount === null ? "À chiffrer" : `${Math.round(amount).toLocaleString("fr-FR")} €`;
+    amount === null ? "À chiffrer" : formatPrice(Math.round(amount));
   const checkLabel = {
     todo: "À vérifier",
     verified: "Vérifié par l'utilisateur",

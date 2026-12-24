@@ -3,6 +3,7 @@ import { getAdminBidCeilings, unavailableBidCeilings } from "@/lib/admin-bid-cei
 import { getAdminBillingPilotage, unavailableBillingPilotage } from "@/lib/admin-billing-pilotage";
 import {
   getAdminDossierAiPilotage,
+  getAdminDossierAiTokens,
   unavailableDossierAiPilotage,
 } from "@/lib/admin-dossier-ai-pilotage";
 import type { ApiRequestContext } from "@/lib/api-observability";
@@ -31,12 +32,12 @@ export const maxDuration = 30;
  * journalisé comme les autres lignes des routes admin (JSON, `scope`, `requestId`), avec le code de
  * l'erreur seulement.
  */
-async function orUnmeasured<T>(
+async function orUnmeasured<T, U = T>(
   api: ApiRequestContext,
   read: Promise<T>,
   card: string,
-  unmeasured: () => T,
-): Promise<T> {
+  unmeasured: () => U,
+): Promise<T | U> {
   try {
     return await read;
   } catch (error) {
@@ -71,6 +72,7 @@ export const GET = adminRoute(
       activation,
       billing,
       dossierAi,
+      dossierAiTokens,
     ] = await Promise.all([
       getAdminPilotage(token, now),
       orUnmeasured(api, getAdminSaleReminderAccuracy(token, now), "sale_reminders", () =>
@@ -97,6 +99,7 @@ export const GET = adminRoute(
         "dossier_ai",
         unavailableDossierAiPilotage,
       ),
+      orUnmeasured(api, getAdminDossierAiTokens(token, now), "dossier_ai_tokens", () => null),
     ]);
     return {
       ...pilotage,
@@ -107,6 +110,7 @@ export const GET = adminRoute(
       activation,
       billing,
       dossierAi,
+      dossierAiTokens,
     };
   },
 );

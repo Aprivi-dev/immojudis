@@ -1048,6 +1048,48 @@ describe("page admin Pilotage", () => {
     });
   });
 
+  it("lists the tokens of the AI readings by day, operation and model, « non mesuré » without them", async () => {
+    mocks.fetchPilotage.mockResolvedValue({
+      ...data,
+      dossierAiTokens: [
+        {
+          day: "2026-12-12",
+          operation: "listing_gaps",
+          model: "model-a",
+          input: 1200,
+          output: 340,
+          cacheRead: 0,
+          cacheWrite: 56_000,
+        },
+      ],
+    });
+    renderPage();
+    const table = await screen.findByTestId("dossier-ai-tokens");
+    const cells = [...table.querySelectorAll("tbody td")].map((cell) =>
+      cell.textContent?.replace(/\s/g, " "),
+    );
+    expect(cells).toEqual([
+      "12/12/2026",
+      "« Ce que l’annonce ne dit pas »",
+      "model-a",
+      "1 200",
+      "340",
+      "0",
+      "56 000",
+    ]);
+    cleanup();
+
+    for (const [dossierAiTokens, text] of [
+      [null, NOT_MEASURED],
+      [[], "Aucun jeton enregistré sur la période."],
+    ] as const) {
+      mocks.fetchPilotage.mockResolvedValue({ ...data, dossierAiTokens });
+      renderPage();
+      expect((await screen.findByTestId("dossier-ai-tokens-empty")).textContent).toBe(text);
+      cleanup();
+    }
+  });
+
   it("reports a loading failure and lets the administrator retry", async () => {
     mocks.fetchPilotage.mockRejectedValue(new Error("Pilotage indisponible"));
     renderPage();

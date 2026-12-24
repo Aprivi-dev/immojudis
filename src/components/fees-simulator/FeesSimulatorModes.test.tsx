@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
 import { MAX_BID_BUDGET_EUR, maxPriceForBudget } from "@/lib/bid-budget";
-import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/fee-regime-definitions";
+import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import { computeAcquisitionCosts, DEFAULTS } from "@/lib/profitability";
 import { MAX_SURENCHERE_PRICE_EUR } from "@/lib/surenchere";
 import { getSurenchereReminder } from "@/lib/surenchere-reminder";

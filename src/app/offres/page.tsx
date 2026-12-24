@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { LaunchOfferProvider } from "@/components/LaunchOfferProvider";
-import { offersPageDescription } from "@/lib/analysis-offer";
+import {
+  offersPageDescription,
+  SALE_UNLOCK_PRICE_CENTS,
+  SALE_UNLOCK_PRICE_LABEL,
+} from "@/lib/analysis-offer";
 import { analysisCheckoutReadiness } from "@/lib/analysis-checkout-readiness";
 import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
 import { readLaunchOfferState } from "@/lib/launch-offer.server";
 import { pageMetadata } from "@/lib/page-metadata";
+import { saleUnlockCheckoutReadiness } from "@/lib/sale-unlock-checkout-readiness";
 import { offersFixedContent } from "./offers-fixed-content";
 import { OffersPage } from "./offers-page";
 
@@ -43,6 +48,12 @@ export default async function Page() {
           // La souscription ouverte ou non est connue du serveur (même définition que le checkout) :
           // « tarif prévu, pas encore souscriptible » figure dans le HTML, pas après un chargement.
           initialSubscriptionOpen={analysisCheckoutReadiness().open}
+          // Le prix de l'achat à l'unité aussi, quand il est ouvert (identité légale comprise).
+          initialSalePurchase={
+            saleUnlockCheckoutReadiness().open
+              ? { label: SALE_UNLOCK_PRICE_LABEL, amountCents: SALE_UNLOCK_PRICE_CENTS }
+              : null
+          }
         />
       </LaunchOfferProvider>
     </>

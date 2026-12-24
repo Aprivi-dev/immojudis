@@ -142,6 +142,9 @@ describe("computeCeilingPlan", () => {
 
     expect(detail({ chargesIncluded: true })).toContain("rendement brut, charges comprises de");
     expect(detail({ chargesIncluded: true })).not.toMatch(/rendement net/);
+    // Le « € » ne se sépare jamais du montant en fin de ligne.
+    expect(detail({})).toMatch(/\d\u00a0€/);
+    expect(detail({})).not.toContain(" €");
     expect(detail({})).toContain("rendement net de");
     expect(yieldNoun({ rent: { chargesIncluded: true } as CeilingHypotheses["rent"] })).toBe(
       "rendement brut, charges comprises",

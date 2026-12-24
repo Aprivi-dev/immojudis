@@ -1,10 +1,7 @@
 import type { AcquisitionCostResult } from "@/lib/profitability";
 import { excerpt, flattenKeyValues } from "@/lib/analysis-text";
-import {
-  ruleGuarantee,
-  TRIBUNAL_CONSIGNATION_RULE,
-  type RuleGuarantee,
-} from "@/lib/fee-regime-definitions";
+import { ruleGuarantee, type RuleGuarantee } from "@/lib/fee-regime-definitions";
+import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import { formatPercent, formatPrice } from "@/lib/format";
 import { asRecordOrNull } from "@/lib/guards";
 import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";

@@ -75,9 +75,8 @@ export async function saleReadingSource(
       (url): url is string => typeof url === "string",
     ),
   ];
-  // Table absente des types générés (`src/integrations/supabase/types.ts`) : le nom est écrit ici.
   const { data: exclusions, error: exclusionError } = await supabaseAdmin
-    .from("document_reading_exclusions" as "auction_sales")
+    .from("document_reading_exclusions")
     .select("source_url")
     .in("source_url", [...new Set(urls)])
     .limit(1);

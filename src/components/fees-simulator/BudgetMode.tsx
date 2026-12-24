@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Card, buttonClasses } from "@/components/ui/primitives";
 import { MAX_BID_BUDGET_EUR, maxPriceForBudget } from "@/lib/bid-budget";
 import { consignationAmount } from "@/lib/bid-ceiling-engine";
-import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/fee-regime-definitions";
+import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import { formatPrice, formatPriceWithCents, formatShareAsPercent } from "@/lib/format/numbers";
 import { CostLines, AmountField, toAmount } from "./fields";
 import { HypothesesFields, type Hypotheses } from "./hypotheses";

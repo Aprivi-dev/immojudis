@@ -34,14 +34,20 @@ function visibleText(markup: string): string {
 function render({
   trialOpen,
   subscriptionOpen,
+  salePurchase,
 }: {
   trialOpen?: boolean;
   subscriptionOpen?: boolean;
+  salePurchase?: { label: string; amountCents: number } | null;
 }) {
   const markup = renderToString(
     <QueryClientProvider client={new QueryClient()}>
       <LaunchOfferProvider initialActive={trialOpen}>
-        <OffersPage content={offersFixedContent()} initialSubscriptionOpen={subscriptionOpen} />
+        <OffersPage
+          content={offersFixedContent()}
+          initialSubscriptionOpen={subscriptionOpen}
+          initialSalePurchase={salePurchase}
+        />
       </LaunchOfferProvider>
     </QueryClientProvider>,
   );
@@ -95,6 +101,18 @@ describe("/offres : rendu serveur", () => {
     );
     expect(markup).not.toContain('data-testid="price-note"');
     expect(text).not.toContain("pas encore souscriptible");
+  });
+
+  it("achat à l'unité ouvert : son prix est dans le HTML serveur ; fermé, la page n'en dit rien", () => {
+    const open = render({
+      trialOpen: false,
+      subscriptionOpen: true,
+      salePurchase: { label: "19 €", amountCents: 1900 },
+    });
+    expect(open.markup).toContain('data-testid="offers-sale-purchase-note"');
+    expect(open.text).toContain("Vente supplémentaire à l’unité : 19 €");
+    const closed = render({ trialOpen: false, subscriptionOpen: true, salePurchase: null });
+    expect(closed.markup).not.toContain("offers-sale-purchase");
   });
 
   it("souscription non connue du serveur : ne dit ni « coûte » ni « pas encore souscriptible »", () => {

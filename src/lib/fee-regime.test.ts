@@ -17,10 +17,10 @@ import {
   isFeeRegimeOpen,
   labelsOf,
   parseOpenFeeRegimes,
-  TRIBUNAL_CONSIGNATION_RULE,
   TRIBUNAL_FEE_REGIME,
   type FeeRegime,
 } from "@/lib/fee-regime";
+import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import {
   computeAcquisitionCosts,
   computeEmolumentsHT,

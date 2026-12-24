@@ -1,4 +1,4 @@
-import { AdminRequiredError } from "@/lib/api-errors";
+import { AdminRequiredError, ServiceUnavailableError } from "@/lib/api-errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MASKED_COUNT, PILOTAGE_MASK_BELOW, maskLinkedCounts } from "@/lib/pilotage-masking";
 import { leaks, random, smallCount } from "@/test/pilotage-reconstruction";
@@ -14,6 +14,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 import { DOSSIER_AI_REQUEST_OUTCOMES } from "@/lib/dossier-ai-request-outcomes.server";
 import {
   getAdminDossierAiPilotage,
+  getAdminDossierAiTokens,
   parseDossierAiPilotage,
   unavailableDossierAiPilotage,
 } from "./admin-dossier-ai-pilotage";
@@ -133,7 +134,7 @@ describe("parseDossierAiPilotage", () => {
         parseDossierAiPilotage(raw([{ operation: "listing_gaps", outcome: "served", count }])),
       ).toThrow();
     }
-    expect(() => parseDossierAiPilotage({ last_7_days: [] })).toThrow();
+    expect(() => parseDossierAiPilotage({ last_7_days: [] })).toThrow(ServiceUnavailableError);
   });
 
   it("returns zero, masked, for every outcome of an empty window", () => {
@@ -230,5 +231,52 @@ describe("getAdminDossierAiPilotage", () => {
     mocks.requireAuth.mockResolvedValue({ isAdmin: true });
     mocks.rpc.mockResolvedValue({ data: null, error: { code: "PGRST202" } });
     await expect(getAdminDossierAiPilotage("token")).rejects.toMatchObject({ code: "PGRST202" });
+  });
+});
+
+describe("getAdminDossierAiTokens", () => {
+  const row = {
+    day: "2026-12-12",
+    operation: "dossier_question",
+    model: "model-a",
+    input_tokens: 1200,
+    output_tokens: 340,
+    cache_read_tokens: 0,
+    cache_write_tokens: 56_000,
+  };
+
+  it("refuses a non-administrator without reading anything", async () => {
+    mocks.requireAuth.mockResolvedValue({ isAdmin: false });
+    await expect(getAdminDossierAiTokens("token")).rejects.toThrow(AdminRequiredError);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("returns the recorded tokens by day, operation and model, unmasked", async () => {
+    mocks.requireAuth.mockResolvedValue({ isAdmin: true });
+    mocks.rpc.mockResolvedValue({ data: { last_30_days: [row] }, error: null });
+    const now = new Date("2026-12-13T12:00:00Z");
+    expect(await getAdminDossierAiTokens("token", now)).toEqual([
+      {
+        day: "2026-12-12",
+        operation: "dossier_question",
+        model: "model-a",
+        input: 1200,
+        output: 340,
+        cacheRead: 0,
+        cacheWrite: 56_000,
+      },
+    ]);
+    expect(mocks.rpc).toHaveBeenCalledWith("admin_pilotage_dossier_ai_tokens", {
+      p_now: now.toISOString(),
+    });
+  });
+
+  it("refuses an unreadable answer as our own failure", async () => {
+    mocks.requireAuth.mockResolvedValue({ isAdmin: true });
+    mocks.rpc.mockResolvedValue({
+      data: { last_30_days: [{ ...row, input_tokens: -1 }] },
+      error: null,
+    });
+    await expect(getAdminDossierAiTokens("token")).rejects.toThrow(ServiceUnavailableError);
   });
 });

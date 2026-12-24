@@ -1,5 +1,5 @@
 import { saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
-import { formatPercent, occupancyLabel, propertyTypeLabel } from "@/lib/format";
+import { formatPercent, formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { collectSaleDocuments } from "@/lib/sale-documents";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { GUARANTEE_GAP_CHECK } from "@/lib/guarantee-check";
@@ -299,9 +299,7 @@ function documentSource(
 }
 
 function moneyValue(value: number | null | undefined): string | null {
-  return value != null && Number.isFinite(value)
-    ? `${Math.round(value).toLocaleString("fr-FR")} €`
-    : null;
+  return value != null && Number.isFinite(value) ? formatPrice(Math.round(value)) : null;
 }
 
 /**

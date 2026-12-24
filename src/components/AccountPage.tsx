@@ -169,9 +169,19 @@ export function AccountPage() {
           Abonnement
         </h2>
         {planQuery.isError ? (
-          <p role="alert" className="mt-2 text-sm text-danger">
-            Impossible de lire votre abonnement pour le moment. Réessayez dans un instant.
-          </p>
+          <>
+            <p role="alert" className="mt-2 text-sm text-danger">
+              Impossible de lire votre abonnement pour le moment. Réessayez dans un instant.
+            </p>
+            <button
+              type="button"
+              disabled={planQuery.isFetching}
+              onClick={() => void planQuery.refetch()}
+              className={buttonClasses({ className: "mt-3 w-full sm:w-auto" })}
+            >
+              Réessayer
+            </button>
+          </>
         ) : (
           <p className="mt-2 text-sm text-muted-foreground">
             Offre actuelle :{" "}

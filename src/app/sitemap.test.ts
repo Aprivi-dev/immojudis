@@ -187,7 +187,7 @@ describe("sitemap.xml (static pages)", () => {
     const articleDates = resourcesSitemap().map((entry) => String(entry.lastModified));
     expect(articleDates).toContain(byUrl.get("https://immojudis.com/ressources"));
     expect(byUrl.get("https://immojudis.com/ressources")).toBe([...articleDates].sort().at(-1));
-    expect(byUrl.get("https://immojudis.com/tribunaux")).toBe("2026-10-19");
+    expect(byUrl.get("https://immojudis.com/tribunaux")).toBe("2026-12-23");
     expect(byUrl.get("https://immojudis.com/annonce-exemple")).toBe("2026-10-28");
   });
 

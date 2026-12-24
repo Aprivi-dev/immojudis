@@ -6,6 +6,7 @@ import { recordEmailDeliveryEvent } from "@/lib/email-delivery-log";
 import { deliveryStateOfLog, EMAIL_DELIVERY_LABELS } from "@/lib/email-delivery-status";
 import { EMAIL_TEMPLATES } from "@/lib/email-templates/registry";
 import { formatNumericDateTime } from "@/lib/format/dates";
+import { escapeLikePattern } from "@/lib/like-pattern";
 import { readResendApiKey } from "./env";
 import { maskActionLinks, toInertEmailDocument } from "./link-masking";
 import { fetchResendEmail, type ResendFailure } from "./resend";
@@ -127,7 +128,6 @@ function parseAddress(raw: string | null): string | null {
   return value;
 }
 
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
 const cursorOf = (row: { created_at: string; id: string }) => `${row.created_at}|${row.id}`;
 
 /** Trace de consultation : l'administrateur, la portée, un identifiant technique ou un nombre de lignes. */
@@ -164,7 +164,7 @@ async function readSent(cursor: { at: string; id: string } | null, address: stri
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(HISTORY_PAGE_SIZE + 1);
-  if (address) query = query.like("to_address", `${escapeLike(address)}%`);
+  if (address) query = query.like("to_address", `${escapeLikePattern(address)}%`);
   if (cursor) {
     query = query.or(
       `created_at.lt."${cursor.at}",and(created_at.eq."${cursor.at}",id.lt.${cursor.id})`,

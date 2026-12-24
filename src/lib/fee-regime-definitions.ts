@@ -18,6 +18,7 @@ import {
 import { TRIBUNAL_FEE_REGIME_TERMS, type FeeRegimeTerms } from "@/lib/fee-regime-labels";
 import { GUARANTEE_GAP_CHECK } from "@/lib/guarantee-check";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
+import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 
 /** Une ligne du calendrier de trésorerie : quand, quoi, et l'explication. */
 type CashStepText = { when: string; label: string; detail: string };
@@ -229,9 +230,6 @@ export type FeeRegime = {
   buyerFeesFromListing: boolean;
   labels: FeeRegimeLabels;
 };
-
-/** Consignation exigée pour enchérir (art. R322-41 CPCE) : 10 % de la mise à prix, 3 000 € minimum. */
-export const TRIBUNAL_CONSIGNATION_RULE: ConsignationRule = { rate: 0.1, minimum: 3_000 };
 
 export const TRIBUNAL_FEE_REGIME: FeeRegime = {
   key: "tribunal",

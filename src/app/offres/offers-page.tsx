@@ -211,6 +211,7 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
 export function OffersPage({
   content,
   initialSubscriptionOpen,
+  initialSalePurchase = null,
 }: {
   /** Contenus fixes et régimes de frais ouverts, calculés par le serveur (`offersFixedContent`). */
   content: OffersFixedContent;
@@ -219,6 +220,8 @@ export function OffersPage({
    * Sert au rendu serveur et au premier rendu, avant la lecture de l'offre par le navigateur.
    */
   initialSubscriptionOpen?: boolean;
+  /** L'achat d'une vente à l'unité tel que le serveur le propose, avant la même lecture ; `null` : fermé. */
+  initialSalePurchase?: SaleUnlockPurchase | null;
 }) {
   useEffect(() => {
     trackProductEvent("offers_viewed");
@@ -254,8 +257,8 @@ export function OffersPage({
         : `Découverte gratuite · Analyse : ${price}`;
   // L'invitation à l'essai s'adresse au visiteur : un compte voit son offre dans Mon compte.
   const visitorTrial = launchActive && !user;
-  // Achat d'une vente à l'unité : seulement une fois ouvert (offre lue) ; fermé, la page n'en dit rien.
-  const salePurchase = offer.status === "ready" ? offer.saleUnlock : null;
+  // Achat d'une vente à l'unité : seulement quand il est ouvert ; fermé, la page n'en dit rien.
+  const salePurchase = offer.status === "ready" ? offer.saleUnlock : initialSalePurchase;
 
   return (
     <main id="contenu" className="min-h-screen bg-white text-brand-navy">

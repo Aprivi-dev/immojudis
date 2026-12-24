@@ -24,7 +24,7 @@ import {
   type AuctionScenarioSet,
   type ScenariosUnavailableReason,
 } from "@/lib/auction-scenarios";
-import { formatPercent, formatShareAsPercent } from "@/lib/format/numbers";
+import { formatPercent, formatPrice, formatShareAsPercent } from "@/lib/format/numbers";
 import styles from "./AuctionScenariosSection.module.css";
 
 const number = new Intl.NumberFormat("fr-FR");
@@ -58,7 +58,7 @@ function unavailableMessage(
     case "no_starting_price":
       return "Cette vente n’a pas de mise à prix connue : les scénarios se calculent à partir de la mise à prix.";
     case "starting_price_too_low":
-      return `La mise à prix de cette vente est inférieure à ${number.format(MIN_SCENARIO_STARTING_PRICE)} € : aucun scénario n’est chiffré à ce niveau.`;
+      return `La mise à prix de cette vente est inférieure à ${formatPrice(MIN_SCENARIO_STARTING_PRICE)} : aucun scénario n’est chiffré à ce niveau.`;
     case "no_court_code":
       return "Le tribunal de cette vente n’est pas encore identifié dans notre référentiel : nous ne pouvons pas la rapprocher des adjudications passées.";
     default:

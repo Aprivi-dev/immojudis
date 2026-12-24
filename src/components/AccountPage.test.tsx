@@ -107,6 +107,19 @@ describe("AccountPage unlocks", () => {
     expect(screen.getByRole("link", { name: "Mes ventes débloquées" })).toBeTruthy();
   });
 
+  it("relit l'abonnement avec « Réessayer » quand sa lecture a échoué", async () => {
+    mocks.plan.mockRejectedValueOnce(new Error("indisponible"));
+    mocks.plan.mockResolvedValue({
+      plan: { plan: "analyse", label: "Analyse", hasAnalysisAccess: true },
+    });
+    renderPage();
+
+    await screen.findByText(/Impossible de lire votre abonnement/);
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByText("Analyse")).toBeTruthy();
+    expect(screen.queryByText(/Impossible de lire votre abonnement/)).toBeNull();
+  });
+
   it("does not mention unlocks to an Analyse account, which opens every sale", async () => {
     mocks.plan.mockResolvedValue({
       plan: { plan: "analyse", label: "Analyse", hasAnalysisAccess: true },

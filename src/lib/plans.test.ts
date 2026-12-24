@@ -14,8 +14,18 @@ import {
   isSaleUnlockFeature,
 } from "@/lib/plans";
 import { PLAN_LIMITS as LIGHT_PLAN_LIMITS } from "@/lib/plan-limits";
+import { lastFunctionBody } from "@/test/migrations";
 
 describe("plan matrix", () => {
+  it("reprend les alertes et zones actives que la base autorise, par offre", () => {
+    const quota = lastFunctionBody("app_private.enforce_geographic_alert_quota");
+    const [, analyse, decouverte] =
+      /resource_limit := case when paid then (\d+) else (\d+) end/.exec(quota) ?? [];
+    expect(Number(analyse)).toBe(PLAN_LIMITS.analyse.watchedZones);
+    expect(Number(decouverte)).toBe(PLAN_LIMITS.decouverte.watchedZones);
+    expect(quota).toContain(`Quota de ${PLAN_LIMITS.analyse.watchedZones} alertes actives`);
+  });
+
   it("exposes exactly Découverte and Analyse while folding legacy plans into Analyse", () => {
     expect(Object.keys(PLAN_LABELS)).toEqual(["decouverte", "analyse"]);
     expect(normalizePlanCode("investisseur")).toBe("analyse");

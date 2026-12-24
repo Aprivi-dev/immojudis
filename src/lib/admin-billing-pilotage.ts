@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
+import { parseStored } from "@/lib/api-error-detail";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { maskLinkedCounts, type LinkedGroup, type MaskedCount } from "@/lib/pilotage-masking";
 
@@ -128,7 +129,7 @@ export function unavailableBillingPilotage(): AdminBillingPilotage {
  * compteur absent) est rejetée : la carte vaut alors « non mesuré » en entier.
  */
 export function parseBillingPilotage(raw: unknown): AdminBillingPilotage {
-  const billing = billingSchema.parse(raw);
+  const billing = parseStored(billingSchema, raw, "paiements du pilotage");
   return {
     last30Days: maskLinkedCounts(
       readCounts(WINDOW_COUNTS, billing.last_30_days),

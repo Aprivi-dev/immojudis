@@ -319,7 +319,7 @@ function MapboxPreviewStatus({
 function statusLabel(status: PreviewStatus, mode: MapboxPreviewMode) {
   if (status === "loading") return mapboxPreviewLoadingLabel(mode);
   if (status === "missing") return "Aperçu indisponible";
-  if (status === "unconfigured") return "Mapbox n'est pas configuré";
+  if (status === "unconfigured") return "Aperçu indisponible";
   if (status === "error") return "Mapbox n'a pas pu être chargé";
   return "Préparation de l'aperçu...";
 }
@@ -329,7 +329,7 @@ function statusDescription(status: PreviewStatus) {
     return "Les coordonnées ne sont pas disponibles pour cette annonce.";
   }
   if (status === "unconfigured") {
-    return "Ajoutez NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN pour charger cet aperçu.";
+    return "Cet aperçu ne peut pas être affiché pour le moment.";
   }
   if (status === "error") {
     return "Veuillez réessayer dans quelques instants ou vérifier la configuration Mapbox.";

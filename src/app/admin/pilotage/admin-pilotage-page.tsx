@@ -5,11 +5,21 @@ import { useState } from "react";
 import { AdminPanel, AdminSectionHeading, AdminShell } from "@/components/admin/AdminShell";
 import { formatInteger, queryErrorMessage } from "@/components/admin/admin-format";
 import { AdminPanelLoading, useAdminRefresh } from "@/components/admin/admin-ui";
-import { formatDate, formatPrice, formatShareAsPercent, formatShortDateTime } from "@/lib/format";
+import {
+  formatDate,
+  formatNumericDate,
+  formatPrice,
+  formatShareAsPercent,
+  formatShortDateTime,
+} from "@/lib/format";
 import type { AdminActivation, DiscoveryUnlocks } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
 import type { AdminBillingPilotage } from "@/lib/admin-billing-pilotage";
-import type { AdminDossierAiPilotage, DossierAiCount } from "@/lib/admin-dossier-ai-pilotage";
+import type {
+  AdminDossierAiPilotage,
+  DossierAiCount,
+  DossierAiTokenUsage,
+} from "@/lib/admin-dossier-ai-pilotage";
 import type { OfferOpeningSurveySummary } from "@/lib/admin-offer-opening-survey";
 import type {
   AdminPilotageResponse,
@@ -488,6 +498,8 @@ function PilotageTables({ data }: { data: AdminPilotageResponse }) {
 
       <DossierAiCard dossierAi={data.dossierAi ?? null} />
 
+      <DossierAiTokensCard rows={data.dossierAiTokens ?? null} />
+
       <BidCeilingCard summary={data.bidCeilings ?? null} />
 
       <SignalFeedbackCard summary={data.signalFeedback ?? null} />
@@ -926,6 +938,11 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
   );
 }
 
+const DOSSIER_AI_OPERATION_NAMES: Record<DossierAiTokenUsage["operation"], string> = {
+  dossier_question: "« Interroger le dossier »",
+  listing_gaps: "« Ce que l’annonce ne dit pas »",
+};
+
 /** Une opération de la carte « Lecture par IA des dossiers » : son total, puis une ligne par issue. */
 type DossierAiSection<C extends Record<string, DossierAiCount>> = {
   title: string;
@@ -936,7 +953,7 @@ type DossierAiSection<C extends Record<string, DossierAiCount>> = {
 const DOSSIER_QUESTION_SECTION: DossierAiSection<
   AdminDossierAiPilotage["last30Days"]["dossier_question"]
 > = {
-  title: "« Interroger le dossier » (questions sur les pièces)",
+  title: `${DOSSIER_AI_OPERATION_NAMES.dossier_question} (questions sur les pièces)`,
   total: "Questions envoyées",
   lines: {
     served: "dont réponse rendue",
@@ -951,7 +968,7 @@ const DOSSIER_QUESTION_SECTION: DossierAiSection<
 
 const LISTING_GAPS_SECTION: DossierAiSection<AdminDossierAiPilotage["last30Days"]["listing_gaps"]> =
   {
-    title: "« Ce que l’annonce ne dit pas » (comparaison de l’annonce aux pièces)",
+    title: `${DOSSIER_AI_OPERATION_NAMES.listing_gaps} (comparaison de l’annonce aux pièces)`,
     total: "Comparaisons demandées",
     lines: {
       served: "dont calculée et rendue",
@@ -1028,6 +1045,73 @@ function DossierAiCard({ dossierAi }: { dossierAi: AdminDossierAiPilotage | null
           jours, les nombres sont exacts mais partiels. Chaque jour est conservé 90 jours.
         </li>
       </ul>
+    </AdminPanel>
+  );
+}
+
+const TOKEN_COLUMNS: Array<{
+  key: "input" | "output" | "cacheRead" | "cacheWrite";
+  label: string;
+}> = [
+  { key: "input", label: "Entrée" },
+  { key: "output", label: "Sortie" },
+  { key: "cacheRead", label: "Cache lu" },
+  { key: "cacheWrite", label: "Cache écrit" },
+];
+
+/** Jetons des deux lectures par IA, tels qu'enregistrés : une ligne par jour, opération et modèle. */
+function DossierAiTokensCard({ rows }: { rows: DossierAiTokenUsage[] | null }) {
+  return (
+    <AdminPanel className="mt-6 p-5">
+      <AdminSectionHeading title="Jetons des lectures par IA" />
+      <p className="mt-1 text-sm text-brand-navy/70">
+        Les jetons des {FULL_DAYS_WINDOW}, par jour, opération et modèle, administrateurs compris.
+        L’entrée ne comprend pas le cache. Un jour sans appel n’a pas de ligne.
+      </p>
+      {rows?.length ? (
+        <div
+          role="region"
+          aria-label="Jetons par jour, opération et modèle"
+          tabIndex={0}
+          className="mt-4 max-h-96 overflow-auto"
+        >
+          <table className="w-full min-w-[40rem] text-left text-sm" data-testid="dossier-ai-tokens">
+            <thead className="text-xs text-brand-navy/70">
+              <tr>
+                <th className="py-1 pr-4 font-medium">Jour</th>
+                <th className="py-1 pr-4 font-medium">Opération</th>
+                <th className="py-1 pr-4 font-medium">Modèle</th>
+                {TOKEN_COLUMNS.map((column) => (
+                  <th key={column.key} className="py-1 pl-4 text-right font-medium">
+                    {column.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr
+                  key={`${row.day}-${row.operation}-${row.model}`}
+                  className="border-t border-brand-navy/10"
+                >
+                  <td className="py-1 pr-4 tabular-nums">{formatNumericDate(row.day)}</td>
+                  <td className="py-1 pr-4">{DOSSIER_AI_OPERATION_NAMES[row.operation]}</td>
+                  <td className="py-1 pr-4">{row.model}</td>
+                  {TOKEN_COLUMNS.map((column) => (
+                    <td key={column.key} className="py-1 pl-4 text-right tabular-nums">
+                      {formatInteger(row[column.key])}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-brand-navy/70" data-testid="dossier-ai-tokens-empty">
+          {rows ? "Aucun jeton enregistré sur la période." : NOT_MEASURED}
+        </p>
+      )}
     </AdminPanel>
   );
 }

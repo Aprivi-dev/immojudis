@@ -1,9 +1,6 @@
 import { ruleOverPublished, SALE_GUARANTEE_SOURCE } from "@/lib/auction-cost-analysis";
-import {
-  ruleGuarantee,
-  TRIBUNAL_CONSIGNATION_RULE,
-  type RuleGuarantee,
-} from "@/lib/fee-regime-definitions";
+import { ruleGuarantee, type RuleGuarantee } from "@/lib/fee-regime-definitions";
+import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import { formatDate, formatPercent, formatPrice, isQualifiedPropertyType } from "@/lib/format";
 import { numberValue, stringOrNumberValue } from "@/lib/guards";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";

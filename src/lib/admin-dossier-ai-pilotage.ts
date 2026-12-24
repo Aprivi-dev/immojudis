@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
+import { parseStored } from "@/lib/api-error-detail";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { DossierAiOperation } from "@/lib/dossier-ai.server";
 import {
@@ -35,8 +36,9 @@ export type AdminDossierAiPilotage = {
   last30Days: { [O in DossierAiOperation]: DossierAiOperationCounts<O> };
 };
 
+const operationSchema = z.enum(Object.keys(DOSSIER_AI_REQUEST_OUTCOMES) as DossierAiOperation[]);
 const rowSchema = z.object({
-  operation: z.enum(Object.keys(DOSSIER_AI_REQUEST_OUTCOMES) as DossierAiOperation[]),
+  operation: operationSchema,
   outcome: z.string(),
   count: z.number().int().positive(),
 });
@@ -73,7 +75,7 @@ function maskedOperation<O extends DossierAiOperation>(
  * issue que l'opération n'écrit pas, rejette la réponse : la carte vaut alors « non mesuré » en entier.
  */
 export function parseDossierAiPilotage(raw: unknown): AdminDossierAiPilotage {
-  const rows = responseSchema.parse(raw).last_30_days;
+  const rows = parseStored(responseSchema, raw, "lectures par IA du pilotage").last_30_days;
   return {
     last30Days: {
       dossier_question: maskedOperation("dossier_question", rows),
@@ -96,6 +98,60 @@ export function unavailableDossierAiPilotage(): AdminDossierAiPilotage {
       listing_gaps: unmeasured("listing_gaps"),
     },
   };
+}
+
+/**
+ * Jetons d'un jour civil de Paris, d'une opération et d'un modèle. L'entrée ne comprend pas le cache lu ni
+ * écrit : le fournisseur les compte à part.
+ */
+export type DossierAiTokenUsage = {
+  day: string;
+  operation: DossierAiOperation;
+  model: string;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+};
+
+const tokenCount = z.number().int().nonnegative();
+const tokensSchema = z.object({
+  last_30_days: z.array(
+    z.object({
+      day: z.iso.date(),
+      operation: operationSchema,
+      model: z.string(),
+      input_tokens: tokenCount,
+      output_tokens: tokenCount,
+      cache_read_tokens: tokenCount,
+      cache_write_tokens: tokenCount,
+    }),
+  ),
+});
+
+/**
+ * Jetons des lectures par IA sur les mêmes 30 jours complets, du plus récent au plus ancien
+ * (`admin_pilotage_dossier_ai_tokens`, migration 20270103210000). Un jour sans appel n'a pas de ligne.
+ */
+export async function getAdminDossierAiTokens(
+  authToken: string,
+  now = new Date(),
+): Promise<DossierAiTokenUsage[]> {
+  await assertAdminAuth(authToken);
+
+  const { data, error } = await supabaseAdmin.rpc("admin_pilotage_dossier_ai_tokens", {
+    p_now: now.toISOString(),
+  });
+  if (error) throw error;
+  return parseStored(tokensSchema, data, "jetons des lectures par IA").last_30_days.map((row) => ({
+    day: row.day,
+    operation: row.operation,
+    model: row.model,
+    input: row.input_tokens,
+    output: row.output_tokens,
+    cacheRead: row.cache_read_tokens,
+    cacheWrite: row.cache_write_tokens,
+  }));
 }
 
 /** Comme `getAdminBillingPilotage` : jeton et rôle administrateur vérifiés, puis lecture avec le client de service. */

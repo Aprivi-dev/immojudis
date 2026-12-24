@@ -48,7 +48,7 @@ const PUBLIC_ROUTES = [
   ["/comment-ca-marche", "2026-10-13"],
   [PREPARATION_PATH, "2026-12-09"],
   ["/ressources", newestResourceDate()], // the index lists every article
-  ["/tribunaux", "2026-10-19"],
+  ["/tribunaux", "2026-12-23"],
   ["/annonce-exemple", "2026-10-28"],
   ["/ventes-immobilieres-judiciaires", GUIDE_LAST_UPDATED], // same date as the guide page
   ["/simulateur-frais-encheres", "2026-10-13"],

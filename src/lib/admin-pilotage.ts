@@ -1,12 +1,13 @@
 import "server-only";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
+import { parseStored } from "@/lib/api-error-detail";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { asRecord, stringValue } from "@/lib/guards";
 import type { AdminActivation } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
 import type { AdminBillingPilotage } from "@/lib/admin-billing-pilotage";
-import type { AdminDossierAiPilotage } from "@/lib/admin-dossier-ai-pilotage";
+import type { AdminDossierAiPilotage, DossierAiTokenUsage } from "@/lib/admin-dossier-ai-pilotage";
 import type { OfferOpeningSurveySummary } from "@/lib/admin-offer-opening-survey";
 import type { SaleSignalFeedbackSummary } from "@/lib/admin-sale-signal-feedback";
 import { parisDateKeyOrNull } from "@/lib/paris-time";
@@ -118,6 +119,8 @@ export type AdminPilotageResponse = AdminPilotage & {
   billing?: AdminBillingPilotage;
   /** Demandes aux lectures par IA de la fiche, masquées par le serveur (aucune valeur de 0 à 4). */
   dossierAi?: AdminDossierAiPilotage;
+  /** Jetons des lectures par IA, par jour, opération et modèle ; `null` : non mesuré. */
+  dossierAiTokens?: DossierAiTokenUsage[] | null;
 };
 
 const count = z.number().int().nonnegative().nullish();
@@ -293,7 +296,7 @@ function parsePeriod(period: z.infer<typeof periodSchema>): PilotagePeriod {
 
 /** Lit la réponse JSON de `admin_pilotage_summary`. Les fenêtres absentes valent « non mesuré ». */
 export function parseAdminPilotage(raw: unknown): AdminPilotage {
-  const summary = summarySchema.parse(raw);
+  const summary = parseStored(summarySchema, raw, "résumé du pilotage");
   const byDays = new Map(summary.windows.map((window) => [window.days, window]));
   const snapshot = summary.snapshot;
   return {
