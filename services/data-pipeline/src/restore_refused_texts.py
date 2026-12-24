@@ -15,8 +15,9 @@ Une ligne vide plus récente que cette lecture vient du refus lui-même ou d'une
 ne garde pas la cause. Le premier refus observé sur le même site tranche (:func:`site_refusals`) : robots.txt est lu
 avant toute requête, donc un texte perdu depuis vient du refus, si l'interdiction vise tout le site. Perdu avant : doute,
 la pièce est exclue (``emptied_before_refusal``). Une pièce du site contrôlée depuis sans être refusée montre une
-interdiction partielle : toutes celles du site sont exclues (``site_partly_open``). Le manifeste ne garde que le dernier
-contrôle de chaque pièce : si toutes ont fini par être refusées, une interdiction d'abord partielle ne s'y voit pas.
+interdiction partielle : toutes celles du site sont exclues (``site_partly_open``), sauf si les règles robots.txt gardées
+en base expliquent cette permission (:class:`StoredRobotsRules`). Le manifeste ne garde que le dernier contrôle de chaque
+pièce : si toutes ont fini par être refusées, une interdiction d'abord partielle ne s'y voit pas.
 
 Aucun modèle n'est appelé. Les faits des pièces sont relus dans le texte ; ceux du modèle sont repris du cache durable
 des extractions (``src.llm_cache``). Les appels que l'écriture ferait faire ensuite à la collecte (faits absents du
@@ -44,9 +45,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from src.admission import catalogue_write_rejection, is_catalogue_expired, quarantine_reason
+from src.admission import catalogue_write_rejection, quarantine_reason
 from src.catalogue_lock import catalogue_writer_lock
-from src.config import LLM_EXTRACTIONS_DIR, direct_database_url, load_settings
+from src.config import LLM_EXTRACTIONS_DIR, direct_database_url, load_settings, user_agent
 from src.document_reading import DOCUMENT_READING_VERSION, documents_from_manifest, input_fingerprint
 from src.document_reading_exclusions import is_sale_excluded_from_document_reading
 from src.enrichment.extract_structured import enrich_sale_with_llm, needs_fact_extraction
@@ -60,6 +61,8 @@ from src.sale_finalization import derive_sale_facts
 from src.sale_local_files import sale_storage_id
 from src.sold_lot import sold_lot_from_sale
 from src.source_withdrawal import known_withdrawn_sources, sale_is_fully_withdrawn
+from src.sources import robots_policy_store
+from src.sources.common import RobotsRules, robots_origin_key
 from src.storage.pdf_persistence_rows import PDF_EXTRACTION_PROVIDER, without_removed_nul
 from src.storage.supabase_client import (
     _load_pdf_texts,
@@ -88,6 +91,15 @@ select extraction.result, extraction.updated_at, extraction.created_at
   from public.auction_extractions extraction
  where extraction.source_url = %s and extraction.provider = %s and jsonb_typeof(extraction.result) = 'array'
  order by extraction.updated_at desc
+"""
+#: Même règle de date que le catalogue public : une vente de l'État sans date y reste tant que son annonce est active.
+VISIBILITY_SQL = """
+select sale.sale_date is null,
+       app_private.sale_catalogue_projection_is_live(
+         sale.catalogue_expiry_materialized, sale.catalogue_expiry_deadline, sale.sale_date,
+         sale.catalogue_expiry_fallback, sale.catalogue_state_observed_at, sale.catalogue_state_end_estimate)
+  from public.auction_sales sale
+ where sale.source_url = %s
 """
 #: Contrôles de toutes les ventes de la source, même passées ou sans refus.
 MANIFESTS_SQL = """
@@ -176,11 +188,50 @@ class Reading:
     later: list[tuple[dict[str, dict[str, Any]], datetime, datetime]]
 
 
+#: Ce que les règles robots.txt gardées en base disent d'une adresse.
+FORBIDDEN = "forbidden"
+ALLOWED_BY_EXCEPTION = "allowed_by_exception"  # une règle Allow l'emporte sur l'interdiction (images)
+OUTSIDE_THE_BAN = "outside_the_ban"  # aucune règle Disallow ne la vise
+RULES_UNKNOWN = "rules_unknown"  # copie absente, illisible, de plus de 24 heures ou faite pour un autre agent
+
+
+class StoredRobotsRules:
+    """Règles robots.txt gardées en base (``robots_policy_store``), lues une fois par origine. Aucune requête au site."""
+
+    def __init__(self) -> None:
+        self._by_origin: dict[str, RobotsRules | None] = {}
+
+    def verdict(self, url: str) -> str:
+        origin = robots_origin_key(url)
+        if origin is None:
+            return RULES_UNKNOWN
+        if origin not in self._by_origin:
+            self._by_origin[origin] = self._load(origin)
+        rules = self._by_origin[origin]
+        if rules is None:
+            return RULES_UNKNOWN
+        if not rules.can_fetch(url):
+            return FORBIDDEN
+        ban = RobotsRules(tuple(rule for rule in rules.rules if rule[0] == "disallow"))
+        return OUTSIDE_THE_BAN if ban.can_fetch(url) else ALLOWED_BY_EXCEPTION
+
+    @staticmethod
+    def _load(origin: str) -> RobotsRules | None:
+        shared = robots_policy_store.load(origin)
+        copy = shared.copy if shared is not None else None
+        return RobotsRules(copy.rules) if copy is not None and copy.usable(user_agent(), datetime.now(UTC)) else None
+
+
 @dataclass(frozen=True)
 class SiteRefusals:
     first_at: datetime
-    #: Une pièce du site a été contrôlée depuis sans être refusée.
-    partly_open: bool
+    #: Pièces du site contrôlées depuis sans être refusées, comptées par verdict des règles gardées en base.
+    allowed_since: Counter[str]
+
+    @property
+    def partly_open(self) -> bool:
+        """Les règles gardées n'expliquent pas une de ces permissions : l'interdiction a pu ne pas tout viser."""
+        return bool(set(self.allowed_since) - {ALLOWED_BY_EXCEPTION, OUTSIDE_THE_BAN})
 
 
 @dataclass
@@ -209,6 +260,8 @@ class Report:
     excluded_documents: Counter[str] = field(default_factory=Counter)
     #: Jours entre lesquels le texte des pièces exclues dans le doute (``emptied_before_refusal``) a disparu.
     emptied_in_doubt: Counter[str] = field(default_factory=Counter)
+    #: Contrôles sans refus postérieurs au premier refus de leur site, par verdict des règles robots.txt.
+    allowed_since_first_refusal: Counter[str] = field(default_factory=Counter)
     errors: Counter[str] = field(default_factory=Counter)
 
     @property
@@ -223,6 +276,7 @@ class Report:
             "texts_to_restore": sum(plan.texts for plan in self.plans),
             "excluded_sales": dict(sorted(self.excluded_sales.items())),
             "excluded_documents": dict(sorted(self.excluded_documents.items())),
+            "allowed_since_first_refusal": dict(sorted(self.allowed_since_first_refusal.items())),
             "errors": dict(sorted(self.errors.items())),
             "later_paid_calls": {
                 "facts": sum(plan.fact_calls for plan in self.plans),
@@ -250,13 +304,13 @@ def _failure_reasons(analysis: object) -> dict[str, str]:
     return {document_url(item): str(item.get("reason") or "") for item in _dict_items(items)}
 
 
-def site_refusals(analyses: Iterable[dict[str, Any]]) -> dict[str, SiteRefusals]:
+def site_refusals(analyses: Iterable[dict[str, Any]], robots: StoredRobotsRules) -> dict[str, SiteRefusals]:
     """Refus de chaque site, d'après les manifestes de toutes les ventes de la source.
 
     Le manifeste d'une pièce revérifiée chaque jour ne garde que son dernier contrôle ; celui d'une vente qu'on ne relit
     plus garde le premier. Un contrôle sans date, ou antérieur au premier refus, ne dit rien de l'interdiction."""
     first: dict[str, datetime] = {}
-    last_allowed: dict[str, datetime] = {}
+    last_allowed: dict[str, datetime] = {}  # par adresse
     for analysis in analyses:
         checked = {document_url(url): date for url, date in (analysis.get("http_checked_at_by_url") or {}).items()}
         since = {url: item.get("refused_since") for url, item in refused_documents_by_url(analysis).items()}
@@ -265,15 +319,19 @@ def site_refusals(analyses: Iterable[dict[str, Any]]) -> dict[str, SiteRefusals]
                 since[url] = checked.get(url) or analysis.get("checked_at")
         blocked = {document_url(url) for url in analysis.get("blocked_document_urls") or []}
         allowed = {url: date for url, date in checked.items() if url not in since and url not in blocked}
-        for dates, by_site, keep in ((since, first, min), (allowed, last_allowed, max)):
-            for url, value in dates.items():
-                if (date := assumed_utc_timestamp(value)) is not None:
-                    by_site[_host(url)] = keep(by_site.get(_host(url), date), date)
-    # Même date : même passe, qui a donc refusé une pièce du site et pu en demander une autre.
-    return {
-        site: SiteRefusals(first_at, partly_open=site in last_allowed and last_allowed[site] >= first_at)
-        for site, first_at in first.items()
-    }
+        for url, value in since.items():
+            if (date := assumed_utc_timestamp(value)) is not None:
+                first[_host(url)] = min(first.get(_host(url), date), date)
+        for url, value in allowed.items():
+            if (date := assumed_utc_timestamp(value)) is not None:
+                last_allowed[url] = max(last_allowed.get(url, date), date)
+    refusals = {site: SiteRefusals(first_at, allowed_since=Counter()) for site, first_at in first.items()}
+    for url, date in last_allowed.items():
+        site = refusals.get(_host(url))
+        # Même date : même passe, qui a donc refusé une pièce du site et pu en demander une autre.
+        if site is not None and date >= site.first_at:
+            site.allowed_since[robots.verdict(url)] += 1
+    return refusals
 
 
 def _host(url: str) -> str:
@@ -295,8 +353,32 @@ def _has_text(payload: dict[str, Any]) -> bool:
     return bool(clean_text(payload.get("text")))
 
 
+def _refused_urls(analysis: dict[str, Any]) -> list[str]:
+    return [url for url, reason in _failure_reasons(analysis).items() if reason == ROBOTS_DISALLOWED]
+
+
+def missing_text_reason(
+    sale: AuctionSale, rows: Sequence[tuple[Any, datetime, datetime]], refusals: dict[str, SiteRefusals]
+) -> str:
+    """Pourquoi aucune ligne de la vente ne porte de texte, autant que la base le dise.
+
+    Une ligne vide créée avant le premier refus a pu contenir un texte : une lecture se réécrit sur place quand la vente
+    n'a pas changé. Créée après, elle n'en a pas contenu de lu avant l'interdiction."""
+    if not rows:
+        return "no_reading_recorded"
+    sites = {_host(url) for url in _refused_urls(sale.raw_payload["document_analysis"])}
+    first_row_at = min(created_at for _result, _updated_at, created_at in rows)
+    if all(site in refusals and first_row_at >= refusals[site].first_at for site in sites):
+        return "empty_readings_since_refusal"
+    return "empty_reading_before_refusal"
+
+
 def restorable_texts(
-    sale: AuctionSale, reading: Reading, refusals: dict[str, SiteRefusals], report: Report
+    sale: AuctionSale,
+    reading: Reading,
+    refusals: dict[str, SiteRefusals],
+    robots: StoredRobotsRules,
+    report: Report,
 ) -> dict[str, dict[str, Any]]:
     """Textes à reprendre parmi les pièces que robots.txt refuse ; les autres sont comptées par motif."""
     analysis = sale.raw_payload["document_analysis"]
@@ -306,9 +388,7 @@ def restorable_texts(
     excluded = report.excluded_documents
     emptied_after = min((created_at for _payloads, created_at, _updated_at in reading.later), default=None)
     texts: dict[str, dict[str, Any]] = {}
-    for url, reason in _failure_reasons(analysis).items():
-        if reason != ROBOTS_DISALLOWED:
-            continue
+    for url in _refused_urls(analysis):
         payload = without_removed_nul(reading.payloads.get(url) or {})
         sha256 = clean_text(payload.get("sha256"))
         seen_since = {clean_text(payloads[url].get("sha256")) for payloads, *_dates in reading.later if url in payloads}
@@ -329,6 +409,8 @@ def restorable_texts(
             excluded["undated_refusal"] += 1
         elif site.partly_open:
             excluded["site_partly_open"] += 1
+        elif site.allowed_since and robots.verdict(url) != FORBIDDEN:
+            excluded["not_forbidden_by_stored_rules"] += 1
         elif reading.read_at > site.first_at:
             excluded["read_after_first_refusal"] += 1
         elif emptied_after is not None and emptied_after < site.first_at:
@@ -441,8 +523,9 @@ def _document_reading_is_due(connection: Any, sale: AuctionSale, payloads: list[
 
 
 def _require_restorable_sale(connection: Any, sale: AuctionSale) -> None:
-    if sale.sale_date is None or is_catalogue_expired(sale):
-        raise SaleExcluded("not_upcoming")
+    undated, visible = connection.execute(VISIBILITY_SQL, (sale.source_url,)).fetchone()
+    if not visible:
+        raise SaleExcluded("undated_and_hidden" if undated else "expired")
     if known_withdrawn_sources() is None:
         raise SaleExcluded("withdrawal_state_unknown")
     if sale_is_fully_withdrawn(sale):
@@ -454,16 +537,23 @@ def _require_restorable_sale(connection: Any, sale: AuctionSale) -> None:
         raise SaleExcluded("documents_changed")
 
 
-def plan_sale(connection: Any, source_url: str, refusals: dict[str, SiteRefusals], report: Report) -> SalePlan:
+def plan_sale(
+    connection: Any,
+    source_url: str,
+    refusals: dict[str, SiteRefusals],
+    robots: StoredRobotsRules,
+    report: Report,
+) -> SalePlan:
     """La vente telle qu'elle serait écrite. Lève :class:`SaleExcluded` si rien ne doit l'être."""
     sale = fetch_sale_for_data_refresh(source_url)
     if sale is None:
         raise SaleExcluded("not_found")
     _require_restorable_sale(connection, sale)
-    reading = last_reading(connection.execute(READINGS_SQL, (source_url, PDF_EXTRACTION_PROVIDER)).fetchall())
+    rows = connection.execute(READINGS_SQL, (source_url, PDF_EXTRACTION_PROVIDER)).fetchall()
+    reading = last_reading(rows)
     if reading is None:
-        raise SaleExcluded("no_recorded_text")
-    texts = restorable_texts(sale, reading, refusals, report)
+        raise SaleExcluded(missing_text_reason(sale, rows, refusals))
+    texts = restorable_texts(sale, reading, refusals, robots, report)
     if not texts:
         raise SaleExcluded("no_restorable_text")
     _attach_texts(sale, texts)
@@ -482,11 +572,15 @@ def plan_sale(connection: Any, source_url: str, refusals: dict[str, SiteRefusals
 
 def plan_restoration(connection: Any) -> Report:
     report = Report()
-    refusals = site_refusals(row[0] for row in connection.execute(MANIFESTS_SQL, (SOURCE_NAME,)).fetchall())
+    robots = StoredRobotsRules()
+    analyses = [row[0] for row in connection.execute(MANIFESTS_SQL, (SOURCE_NAME,)).fetchall()]
+    refusals = site_refusals(analyses, robots)
+    for site in refusals.values():
+        report.allowed_since_first_refusal.update(site.allowed_since)
     for (source_url,) in connection.execute(CANDIDATES_SQL, (SOURCE_NAME,)).fetchall():
         report.examined += 1
         try:
-            report.plans.append(plan_sale(connection, source_url, refusals, report))
+            report.plans.append(plan_sale(connection, source_url, refusals, robots, report))
         except SaleExcluded as exc:
             report.excluded_sales[str(exc)] += 1
         except Exception as exc:  # une vente illisible n'empêche pas de compter les autres ; son type suffit

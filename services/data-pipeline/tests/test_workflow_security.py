@@ -875,9 +875,11 @@ def test_the_text_restoration_counts_unless_apply_is_checked(tmp_path: Path, app
     assert result.stdout.strip() == f"-m src.restore_refused_texts {arguments}"
 
 
-def test_the_text_restoration_finds_the_facts_stored_by_the_pipeline() -> None:
-    """Ces réglages entrent dans les clés du cache des faits : une valeur différente ferait repayer les extractions."""
+def test_the_text_restoration_finds_the_rules_and_facts_stored_by_the_pipeline() -> None:
+    """Un autre agent rendrait les règles robots.txt gardées inutilisables ; un autre réglage du modèle, qui entre dans
+    les clés du cache des faits, ferait repayer les extractions."""
     names = (
+        "AUCTION_USER_AGENT",
         "REPLICATE_MODEL", "LLM_PROMPT_VERSION", "LLM_FACT_PROMPT_VERSION", "LLM_FACT_CHUNK_CHARS",
         "LLM_FACT_MAX_CHUNKS", "LLM_ENABLED",
     )  # fmt: skip

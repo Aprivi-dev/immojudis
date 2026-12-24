@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,6 +20,7 @@ from src import restore_refused_texts as command
 from src.storage.pdf_persistence_rows import PDF_EXTRACTION_PROVIDER
 
 RUNBOOK = Path(__file__).resolve().parents[3] / "docs" / "runbooks" / "vidage-des-pieces.md"
+CATALOGUE_RULE = RUNBOOK.parents[2] / "supabase/migrations/20261027100100_catalogue_visibility_projection.sql"
 SALE_URL = "https://example.test/vente"
 SCHEMA = """
 create role anon; create role authenticated;
@@ -26,6 +28,8 @@ create schema app_private;
 create table public.auction_sales (
   id uuid primary key default gen_random_uuid(), source_url text unique, source_name text, status text,
   surface_m2 numeric, raw_text text, raw_payload jsonb, updated_at timestamptz not null default now(),
+  sale_date timestamptz, catalogue_expiry_materialized boolean default true, catalogue_expiry_deadline timestamptz,
+  catalogue_expiry_fallback timestamptz, catalogue_state_observed_at timestamptz, catalogue_state_end_estimate date,
   search text generated always as (source_name || ' ' || status) stored
 );
 create table public.auction_extractions (
@@ -90,6 +94,31 @@ def test_only_the_upcoming_sales_of_the_source_with_a_refusal_are_examined(db: p
     assert db.execute(command.CANDIDATES_SQL, (command.SOURCE_NAME,)).fetchall() == [(SALE_URL,)]
 
 
+@pytest.mark.parametrize(
+    ("columns", "expected"),
+    [
+        ("sale_date = now(), catalogue_expiry_deadline = now() + interval '1 day'", (False, True)),
+        ("sale_date = now(), catalogue_expiry_deadline = now() - interval '1 minute'", (False, False)),
+        ("catalogue_state_observed_at = now() - interval '1 day'", (True, True)),
+        ("catalogue_state_observed_at = now() - interval '15 days'", (True, False)),
+        ("catalogue_state_observed_at = now(), catalogue_state_end_estimate = current_date - 2", (True, False)),
+        ("sale_date = null", (True, False)),
+    ],
+)
+def test_a_sale_is_judged_by_the_rule_of_the_public_catalogue(
+    db: psycopg.Connection, columns: str, expected: tuple[bool, bool]
+) -> None:
+    rule = re.search(
+        r"create or replace function app_private\.sale_catalogue_projection_is_live\(.+?\$function\$;",
+        CATALOGUE_RULE.read_text(encoding="utf-8"),
+        re.S,
+    )
+    db.execute(rule.group(0))
+    _sale(db, SALE_URL)
+    db.execute(f"update public.auction_sales set {columns}")
+    assert db.execute(command.VISIBILITY_SQL, (SALE_URL,)).fetchone() == expected
+
+
 def test_the_last_reading_with_a_text_is_taken_whatever_the_empty_rows(db: psycopg.Connection) -> None:
     _sale(db, SALE_URL)
     _reading(db, "ancienne", [{"url": "a", "text": "ancien"}], 1)
@@ -104,7 +133,9 @@ def test_the_last_reading_with_a_text_is_taken_whatever_the_empty_rows(db: psyco
     assert command.last_reading(rows[:1]) is None
 
 
-def test_the_refusals_of_a_site_are_sought_in_every_sale_of_the_source(db: psycopg.Connection) -> None:
+def test_the_refusals_of_a_site_are_sought_in_every_sale_of_the_source(db: psycopg.Connection, monkeypatch) -> None:
+    monkeypatch.setattr(command.robots_policy_store, "load", lambda _origin: None)
+
     def sale(name: str, day: int, **options) -> None:
         url = f"https://example.test/{name}"
         _sale(db, url, **options)
@@ -116,7 +147,8 @@ def test_the_refusals_of_a_site_are_sought_in_every_sale_of_the_source(db: psyco
         )
 
     def refusals() -> dict:
-        return command.site_refusals(row[0] for row in db.execute(command.MANIFESTS_SQL, (command.SOURCE_NAME,)))
+        rows = db.execute(command.MANIFESTS_SQL, (command.SOURCE_NAME,)).fetchall()
+        return command.site_refusals([row[0] for row in rows], command.StoredRobotsRules())
 
     first = datetime(2026, 2, 2, tzinfo=UTC)
     sale("a-venir", 20)
@@ -127,9 +159,9 @@ def test_the_refusals_of_a_site_are_sought_in_every_sale_of_the_source(db: psyco
         "insert into public.auction_sales (source_url, source_name, raw_payload) values ('sans-manifeste', %s, '{}')",
         (command.SOURCE_NAME,),
     )
-    assert refusals() == {"example.test": command.SiteRefusals(first, partly_open=False)}
+    assert refusals() == {"example.test": command.SiteRefusals(first, Counter())}
     sale("permise-depuis", 3, reason=None, status="past")
-    assert refusals() == {"example.test": command.SiteRefusals(first, partly_open=True)}
+    assert refusals() == {"example.test": command.SiteRefusals(first, Counter(rules_unknown=1))}
 
 
 def test_the_reading_of_the_dossier_is_found_by_sale(db: psycopg.Connection) -> None:

@@ -49,8 +49,9 @@ jobs:
         working-directory: services/data-pipeline
     env:
       PYTHONUNBUFFERED: "1"
-      # Same values as data-pipeline.yml (test_workflow_security.py): they are part of the keys under which the
-      # facts already extracted are stored.
+      # Same values as data-pipeline.yml (test_workflow_security.py). The stored robots.txt rules are only valid for
+      # the user agent they were read with; the others are part of the keys of the facts already extracted.
+      AUCTION_USER_AGENT: ${{ vars.AUCTION_USER_AGENT || 'ImmojudisBot/1.0 (+https://immojudis.com/contact)' }}
       REPLICATE_MODEL: qwen/qwen3-7-plus
       LLM_PROMPT_VERSION: auction_llm_v10_structured_display
       LLM_FACT_PROMPT_VERSION: auction_facts_v1
