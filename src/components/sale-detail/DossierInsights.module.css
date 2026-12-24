@@ -215,7 +215,7 @@
   content: "";
 }
 
-/* Règle de la loi repliée sur téléphone (`LawFold`). */
+/* Règles de report repliées sur téléphone (`OutlookRules`). */
 .fold > summary {
   position: relative;
   min-height: 44px;

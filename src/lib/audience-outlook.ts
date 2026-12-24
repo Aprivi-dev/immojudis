@@ -68,10 +68,10 @@ export type OutlookSignal = {
 
 /** Ce que la loi prévoit pour le cadre de la vente, et sa source. */
 export type OutlookRule = {
-  /** La règle générale, que la fiche replie sur téléphone. */
-  detail: string | null;
-  /** Une échéance ou un point à faire confirmer pour cette vente : toujours affiché. */
-  caution: string | null;
+  /** Début de la règle, replié sur téléphone : le manquer ne coûte ni délai, ni argent, ni risque. */
+  foldable?: string;
+  /** Le reste de la règle, toujours affiché. */
+  text?: string;
   source: OutlookSource | null;
 };
 
@@ -320,28 +320,23 @@ export function outlookRules(framework: SaleLegalFramework | null | undefined): 
   if (framework === "judicial_seizure") {
     return [
       {
-        detail:
+        foldable:
           "Une fois la vente forcée ordonnée, le code ne prévoit son report que pour un cas de force majeure ou à la demande de la commission de surendettement, ou en cas d’appel non jugé (ci-dessous). En cas de report, une nouvelle publicité est faite.",
-        caution:
-          "D’autres événements peuvent aussi arrêter la vente : faites le point avec l’avocat poursuivant.",
+        text: "D’autres événements peuvent aussi arrêter la vente : faites le point avec l’avocat poursuivant.",
         source: OUTLOOK_SOURCES.report,
       },
       {
-        detail:
+        foldable:
           "Si le jugement qui ordonne la vente est frappé d’appel et que la cour n’a pas statué un mois avant l’audience, le juge peut reporter la vente à la demande du créancier poursuivant.",
-        caution: null,
         source: OUTLOOK_SOURCES.appel,
       },
       {
-        detail:
-          "Le jour de l’audience, la vente doit être demandée par le créancier poursuivant ou, à défaut, par un autre créancier inscrit. Si personne ne la demande, le juge constate la caducité de la saisie et la vente n’a pas lieu. Payer le seul créancier poursuivant ne suffit pas à l’éviter si un autre créancier inscrit demande la vente.",
-        caution: null,
+        text: "Le jour de l’audience, la vente doit être demandée par le créancier poursuivant ou, à défaut, par un autre créancier inscrit. Si personne ne la demande, le juge constate la caducité de la saisie et la vente n’a pas lieu. Payer le seul créancier poursuivant ne suffit pas à l’éviter si un autre créancier inscrit demande la vente.",
         source: OUTLOOK_SOURCES.report,
       },
       {
-        detail:
+        foldable:
           "Faute d’enchère, le créancier poursuivant est déclaré adjudicataire au montant de la mise à prix.",
-        caution: null,
         source: OUTLOOK_SOURCES.sansEnchere,
       },
     ];
@@ -349,15 +344,11 @@ export function outlookRules(framework: SaleLegalFramework | null | undefined): 
   if (framework === "judicial_partition") {
     return [
       {
-        detail:
-          "Vente sur licitation (sortie d’indivision) : les copartageants peuvent à tout moment abandonner la voie judiciaire et partager à l’amiable, si les conditions d’un partage amiable sont réunies. Un accord de tous les copartageants avant l’audience peut donc mettre fin à la vente.",
-        caution: null,
+        text: "Vente sur licitation (sortie d’indivision) : les copartageants peuvent à tout moment abandonner la voie judiciaire et partager à l’amiable, si les conditions d’un partage amiable sont réunies. Un accord de tous les copartageants avant l’audience peut donc mettre fin à la vente.",
         source: OUTLOOK_SOURCES.partage,
       },
       {
-        detail:
-          "Si aucune enchère n’atteint la mise à prix, le bien peut être vendu sur une mise à prix plus basse si le jugement l’a prévu. Sinon, il peut être adjugé à titre provisoire à l’offre la plus élevée ; le tribunal décide ensuite de rendre l’adjudication définitive ou d’ordonner une nouvelle vente.",
-        caution: null,
+        text: "Si aucune enchère n’atteint la mise à prix, le bien peut être vendu sur une mise à prix plus basse si le jugement l’a prévu. Sinon, il peut être adjugé à titre provisoire à l’offre la plus élevée ; le tribunal décide ensuite de rendre l’adjudication définitive ou d’ordonner une nouvelle vente.",
         source: OUTLOOK_SOURCES.licitation,
       },
     ];
@@ -365,18 +356,14 @@ export function outlookRules(framework: SaleLegalFramework | null | undefined): 
   if (framework === "insolvency") {
     return [
       {
-        detail: null,
-        caution:
-          "Vente ordonnée dans une liquidation judiciaire : elle suit des règles propres, fixées par l’ordonnance du juge-commissaire. Demandez à l’avocat poursuivant ce qui peut encore modifier la date.",
+        text: "Vente ordonnée dans une liquidation judiciaire : elle suit des règles propres, fixées par l’ordonnance du juge-commissaire. Demandez à l’avocat poursuivant ce qui peut encore modifier la date.",
         source: null,
       },
     ];
   }
   return [
     {
-      detail: null,
-      caution:
-        "Le cadre de cette vente (saisie, licitation, liquidation) n’est pas établi par l’annonce : les causes de report ne sont pas les mêmes. Demandez-le à l’avocat poursuivant.",
+      text: "Le cadre de cette vente (saisie, licitation, liquidation) n’est pas établi par l’annonce : les causes de report ne sont pas les mêmes. Demandez-le à l’avocat poursuivant.",
       source: null,
     },
   ];
@@ -386,9 +373,7 @@ export function outlookRules(framework: SaleLegalFramework | null | undefined): 
 export function feesRules(framework: SaleLegalFramework | null | undefined): OutlookRule[] {
   const rules: OutlookRule[] = [
     {
-      detail:
-        "Les frais de poursuite sont taxés par le juge et annoncés publiquement avant l’ouverture des enchères. Pour ces frais, rien ne peut être exigé au-delà du montant taxé ; les droits de mutation et les honoraires de votre avocat s’y ajoutent.",
-      caution: null,
+      text: "Les frais de poursuite sont taxés par le juge et annoncés publiquement avant l’ouverture des enchères. Pour ces frais, rien ne peut être exigé au-delà du montant taxé ; les droits de mutation et les honoraires de votre avocat s’y ajoutent.",
       source: OUTLOOK_SOURCES.frais,
     },
   ];
@@ -396,14 +381,11 @@ export function feesRules(framework: SaleLegalFramework | null | undefined): Out
     framework === "judicial_seizure"
       ? {
           // Délai et suite d'un défaut de paiement : les phrases de l'échéancier (`sale-deadlines.ts`).
-          detail: null,
-          caution: `L’adjudicataire les paie en plus du prix. ${PAYMENT_RULE}. ${PAYMENT_LATE}`,
+          text: `L’adjudicataire les paie en plus du prix. ${PAYMENT_RULE}. ${PAYMENT_LATE}`,
           source: OUTLOOK_SOURCES.paiementFrais,
         }
       : {
-          detail: null,
-          caution:
-            "Le cahier des conditions de vente dit comment et quand ils se paient, en plus du prix.",
+          text: "Le cahier des conditions de vente dit comment et quand ils se paient, en plus du prix.",
           source: null,
         },
   );

@@ -13,7 +13,6 @@ import { AudienceOutlookSection } from "./AudienceOutlookSection";
 import { DossierQuestionSection } from "./DossierQuestionSection";
 import { ListingGapsSection } from "./ListingGapsSection";
 import { ReleaseCalendarSection } from "./ReleaseCalendarSection";
-import { revealAnchor } from "./sale-detail-anchors";
 
 const mocks = vi.hoisted(() => ({
   availability: vi.fn(),
@@ -599,31 +598,18 @@ describe("ReleaseCalendarSection", () => {
 });
 
 describe("Règles de la loi sur téléphone", () => {
-  const PHONE = "screen and (max-width: 767px)";
-
   /** Un téléphone : la requête du repli est vérifiée, les autres non. */
   function onPhone() {
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query === PHONE,
+      matches: query === "screen and (max-width: 767px)",
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
   }
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    window.location.hash = "";
-  });
+  afterEach(() => vi.unstubAllGlobals());
 
-  const calendar = () =>
-    render(
-      <ReleaseCalendarSection
-        occupancyStatus="owner_occupied"
-        saleDate="2027-01-14"
-        seizure
-        access="unlocked"
-      />,
-    );
-  async function outlook(legalFramework: "judicial_seizure" | "insolvency") {
+  type Framework = "judicial_seizure" | "judicial_partition" | "insolvency" | null;
+  async function outlook(legalFramework: Framework) {
     mocks.outlook.mockResolvedValue({
       access: "full",
       firstSeenAt: null,
@@ -652,91 +638,100 @@ describe("Règles de la loi sur téléphone", () => {
     return page.textContent ?? "";
   }
 
-  it("replie le texte de loi des étapes, jamais leurs dates ni les avertissements", () => {
+  it("replie les causes de report d'une saisie, sans les retirer de la page", async () => {
     onPhone();
-    calendar();
-    const visible = readWithoutOpening();
-    // Repliée, mais dans la page : la recherche du navigateur et les lecteurs d'écran l'atteignent.
-    const rule = "Un commissaire de justice signifie le jugement";
-    expect(visible).not.toContain(rule);
-    expect(document.body.textContent).toContain(rule);
-
-    for (const kept of [
-      "Commandement de quitter les lieux, puis deux mois",
-      "Date indicative, hors report éventuel : le 24 janvier 2027",
-      "Date indicative, au plus tard le 24 mars 2027",
-      "Au plus tôt le 24 mai 2027",
-      "24 juillet 2027",
-      "ce report n’est pas calculé ici",
-      "Passé ce délai, le prix porte intérêts",
-      "aucune date de libération ne peut alors être calculée",
-      "Le juge peut accorder à l’occupant des délais",
-      "Aucune de ces dates n’est une date de libération",
-      "Calcul indicatif",
-    ]) {
-      expect(visible).toContain(kept);
-    }
+    await outlook("judicial_seizure");
+    expect(folds()).toHaveLength(1);
+    expect(readWithoutOpening()).not.toContain("force majeure");
+    expect(document.body.textContent).toContain("force majeure");
   });
 
-  it("garde lisible l'effet de la trêve hivernale sur les dates de la vente", () => {
+  it.each<[Framework, string[]]>([
+    [
+      "judicial_seizure",
+      [
+        "D’autres événements peuvent aussi arrêter la vente",
+        "Si personne ne la demande, le juge constate la caducité de la saisie et la vente n’a pas lieu.",
+        "les droits de mutation et les honoraires de votre avocat s’y ajoutent",
+        "dans les deux mois de l’adjudication définitive. Passé ce délai",
+      ],
+    ],
+    [
+      "judicial_partition",
+      [
+        "Un accord de tous les copartageants avant l’audience peut donc mettre fin à la vente.",
+        "il peut être adjugé à titre provisoire",
+        "les droits de mutation et les honoraires de votre avocat s’y ajoutent",
+        "Le cahier des conditions de vente dit comment et quand ils se paient",
+      ],
+    ],
+    ["insolvency", ["Demandez à l’avocat poursuivant ce qui peut encore modifier la date."]],
+    [null, ["les causes de report ne sont pas les mêmes. Demandez-le à l’avocat poursuivant."]],
+  ])("laisse lisibles les délais, les coûts et les risques (cadre %s)", async (framework, kept) => {
+    onPhone();
+    await outlook(framework);
+    const visible = readWithoutOpening();
+    for (const text of kept) expect(visible).toContain(text);
+  });
+
+  it.each([
+    [
+      "occupé, saisie",
+      "owner_occupied",
+      true,
+      ["Pendant dix jours après l’audience", "dans les deux mois de l’adjudication définitive"],
+    ],
+    [
+      "occupé, hors saisie",
+      "owner_occupied",
+      false,
+      ["dans les deux mois de l’adjudication définitive. Passé ce délai"],
+    ],
+    [
+      "loué",
+      "rented",
+      true,
+      ["six mois à l’avance", "Il faut une décision de justice", "bail de trois ans au moins"],
+    ],
+    [
+      "occupé sans droit ni titre",
+      "squatted",
+      true,
+      [
+        "demande en principe une décision de justice",
+        "ce n’est pas automatique",
+        "24 heures, ou de",
+      ],
+    ],
+  ])("laisse tout le calendrier lisible (%s)", (_, occupancyStatus, seizure, kept) => {
     onPhone();
     render(
       <ReleaseCalendarSection
-        occupancyStatus="owner_occupied"
-        saleDate="2026-09-10"
-        seizure
+        occupancyStatus={occupancyStatus}
+        saleDate="2027-01-14"
+        seizure={seizure}
         access="unlocked"
       />,
     );
-    expect(readWithoutOpening()).toContain("la date précédente tombe dans la trêve");
-  });
-
-  it("replie les règles générales de report et de frais, pas l'échéance de paiement", async () => {
-    onPhone();
-    await outlook("judicial_seizure");
     const visible = readWithoutOpening();
-    expect(visible).not.toContain("force majeure");
-    expect(visible).toContain("D’autres événements peuvent aussi arrêter la vente");
-    expect(visible).toContain("dans les deux mois de l’adjudication définitive");
-    expect(visible).toContain("Passé ce délai, le prix porte intérêts");
-    expect(visible).toContain("Seul l’avocat poursuivant ou le greffe confirme");
-    expect(visible).toMatch(/6\s480\s€/);
-  });
-
-  it("ne replie pas ce qu'il faut demander à l'avocat pour cette vente", async () => {
-    onPhone();
-    await outlook("insolvency");
-    expect(readWithoutOpening()).toContain(
-      "Demandez à l’avocat poursuivant ce qui peut encore modifier la date.",
-    );
+    for (const text of kept) expect(visible).toContain(text);
   });
 
   it("ne replie rien sur ordinateur", async () => {
-    calendar();
     await outlook("judicial_seizure");
     expect(folds()).toEqual([]);
   });
 
-  it("ouvre tout pour l'impression, puis rend la page comme elle était", () => {
+  it.each([false, true])("imprime tout, puis rend le bloc tel quel (ouvert : %s)", async (open) => {
     onPhone();
-    calendar();
-    const [first, second] = folds();
-    first.open = true;
+    await outlook("judicial_seizure");
+    if (open) {
+      folds()[0].open = true;
+      fireEvent(folds()[0], new Event("toggle"));
+    }
     fireEvent(window, new Event("beforeprint"));
-    expect(folds().every((fold) => fold.open)).toBe(true);
+    expect(readWithoutOpening()).toContain("force majeure");
     fireEvent(window, new Event("afterprint"));
-    expect(first.open).toBe(true);
-    expect(second.open).toBe(false);
-  });
-
-  it("ouvre le bloc replié que vise une ancre", () => {
-    onPhone();
-    calendar();
-    const fold = folds()[1];
-    // « rapport » : une ancre connue de la fiche, posée ici dans un bloc replié.
-    fold.querySelector("p")!.id = "rapport";
-    window.location.hash = "#rapport";
-    revealAnchor("rapport", "calculation");
-    expect(fold.open).toBe(true);
+    expect(folds().map((fold) => fold.open)).toEqual([open]);
   });
 });

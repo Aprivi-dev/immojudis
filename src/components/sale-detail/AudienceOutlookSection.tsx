@@ -1,6 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   feesRules,
   outlookRules,
@@ -14,7 +17,6 @@ import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import type { SaleLegalFramework } from "@/lib/types";
 import styles from "./DossierInsights.module.css";
-import { foldedPart, LawFold, LawText, shownPart, useLawFolds } from "./LawFold";
 import { ClosedForSale } from "./UnlockCallToAction";
 
 const STRONG_SIGNALS = new Set(["cancelled", "postponed", "source_absent"]);
@@ -23,32 +25,72 @@ function Rules({ rules }: { rules: readonly OutlookRule[] }) {
   return (
     <ul className={styles.steps}>
       {rules.map((rule) => (
-        <li key={rule.detail ?? rule.caution} className={styles.step}>
-          <LawText rule={rule} />
+        <li key={rule.foldable ?? rule.text} className={styles.step}>
+          <p className={styles.itemDetail}>
+            {[rule.foldable, rule.text].filter(Boolean).join(" ")}
+          </p>
+          {rule.source ? (
+            <p className={styles.source}>
+              <a href={rule.source.url} target="_blank" rel="noopener noreferrer">
+                {rule.source.label}
+              </a>
+            </p>
+          ) : null}
         </li>
       ))}
     </ul>
   );
 }
 
+/** Un téléphone, hors impression : le papier, même étroit, garde tout déplié. */
+function useFoldedOnPhone(): boolean {
+  const phone = useMediaQuery("screen and (max-width: 767px)");
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    // Rendu avant que `beforeprint` ne rende la main : le navigateur imprime la page aussitôt.
+    const start = () => flushSync(() => setPrinting(true));
+    const end = () => setPrinting(false);
+    window.addEventListener("beforeprint", start);
+    window.addEventListener("afterprint", end);
+    return () => {
+      window.removeEventListener("beforeprint", start);
+      window.removeEventListener("afterprint", end);
+    };
+  }, []);
+  return phone && !printing;
+}
+
 /**
- * Les règles de la loi sous leur titre. Sur téléphone, leur texte général se replie ; les échéances
- * et les avertissements (`caution`) se lisent dessous.
+ * Les règles de report sous leur titre. Sur téléphone, leur `foldable` se replie avec sa source dans un
+ * `<details>` natif ; `text` reste affiché dessous. L'état du repli est gardé ici : il survit à
+ * l'impression, qui le démonte.
  */
-function LawRules({ title, rules }: { title: string; rules: readonly OutlookRule[] }) {
-  const folds = useLawFolds();
-  const folded = folds ? rules.flatMap((rule) => foldedPart(rule) ?? []) : [];
-  const shown = folds ? rules.flatMap((rule) => shownPart(rule) ?? []) : rules;
-  const heading = <h4>{title}</h4>;
+function OutlookRules({ rules }: { rules: readonly OutlookRule[] }) {
+  const folds = useFoldedOnPhone();
+  const [open, setOpen] = useState(false);
+  const heading = <h4>Ce que la loi permet encore avant l’audience</h4>;
+  const folded = rules.flatMap((rule) => (rule.foldable ? { ...rule, text: undefined } : []));
+  if (!folds || !folded.length) {
+    return (
+      <>
+        {heading}
+        <Rules rules={rules} />
+      </>
+    );
+  }
+  const shown = rules.flatMap((rule) =>
+    rule.text ? { ...rule, foldable: undefined, source: rule.foldable ? null : rule.source } : [],
+  );
   return (
     <>
-      {folded.length ? (
-        <LawFold summary={heading}>
-          <Rules rules={folded} />
-        </LawFold>
-      ) : (
-        heading
-      )}
+      <details
+        className={styles.fold}
+        open={open}
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+      >
+        <summary>{heading}</summary>
+        <Rules rules={folded} />
+      </details>
       {shown.length ? <Rules rules={shown} /> : null}
     </>
   );
@@ -127,10 +169,7 @@ export function AudienceOutlookSection({
             . Cela ne garantit pas la tenue de la vente.
           </p>
         )}
-        <LawRules
-          title="Ce que la loi permet encore avant l’audience"
-          rules={outlookRules(legalFramework)}
-        />
+        <OutlookRules rules={outlookRules(legalFramework)} />
         <p className={styles.note}>
           Signaux relevés par notre collecte sur les annonces publiées ; le montant de la dette et
           l’identité des parties ne sont ni recherchés ni affichés. Seul l’avocat poursuivant ou le
@@ -206,7 +245,8 @@ export function AudienceOutlookSection({
             )}
           </>
         )}
-        <LawRules title="Ce que dit la loi" rules={feesRules(legalFramework)} />
+        <h4>Ce que dit la loi</h4>
+        <Rules rules={feesRules(legalFramework)} />
       </section>
     </>
   );

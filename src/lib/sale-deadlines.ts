@@ -57,8 +57,7 @@ export const SURENCHERE_DEADLINE_TEXTS = {
   caveat: `${SURENCHERE_POSTPONEMENT} Une surenchère entraîne une nouvelle audience.`,
   /** Étape du calendrier de libération. */
   step: {
-    detail: `Pendant dix jours après l’audience, sans compter le jour de l’audience, toute personne peut former par acte d’avocat une surenchère d’au moins un dixième du prix principal ; une nouvelle audience remet alors le bien aux enchères.`,
-    caution: SURENCHERE_POSTPONEMENT,
+    detail: `Pendant dix jours après l’audience, sans compter le jour de l’audience, toute personne peut former par acte d’avocat une surenchère d’au moins un dixième du prix principal ; une nouvelle audience remet alors le bien aux enchères. ${SURENCHERE_POSTPONEMENT}`,
     dateLabel: "Date indicative, hors report éventuel : le",
     reference:
       "Code des procédures civiles d’exécution, art. R. 322-50 et R. 322-51 ; Code de procédure civile, art. 641 et 642",
@@ -89,8 +88,7 @@ export const PAYMENT_DEADLINE_TEXTS = {
   caveat: `Si le délai de surenchère est prorogé, l’échéance se décale d’autant. Si une surenchère est formée, le bien est remis aux enchères et cette échéance ne vaut plus. Le report éventuel d’une échéance qui tombe un samedi, un dimanche ou un jour férié ou chômé n’est pas calculé ici. ${PAYMENT_LATE} Le cahier des conditions de vente précise les modalités de paiement.`,
   /** Étape du calendrier de libération : « Date indicative, au plus tard le 24 mars 2027 ». */
   step: {
-    detail: `${PAYMENT_RULE}.`,
-    caution: `${PAYMENT_LATE} Le titre d’expulsion ne s’exécute qu’une fois le prix versé ou consigné et les frais taxés payés.`,
+    detail: `${PAYMENT_RULE}. ${PAYMENT_LATE} Le titre d’expulsion ne s’exécute qu’une fois le prix versé ou consigné et les frais taxés payés.`,
     dateLabel: "Date indicative, au plus tard le",
     reference:
       "Code des procédures civiles d’exécution, art. R. 322-56 et R. 322-58 (délai de paiement et frais) ; art. R. 322-64 (exécution du titre d’expulsion)",
