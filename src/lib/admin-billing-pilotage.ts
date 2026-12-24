@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
+import { parseStored } from "@/lib/api-error-detail";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { maskLinkedCounts, type LinkedGroup, type MaskedCount } from "@/lib/pilotage-masking";
 
@@ -19,7 +20,7 @@ import { maskLinkedCounts, type LinkedGroup, type MaskedCount } from "@/lib/pilo
  * ces valeurs. Une lecture en échec remonte ; la route répond alors `unavailableBillingPilotage()`, tout
  * « non mesuré », jamais zéro.
  */
-export type BillingCount = MaskedCount | null;
+type BillingCount = MaskedCount | null;
 
 /** Les compteurs des 30 derniers jours complets : nom côté site, colonne de la réponse SQL. */
 const WINDOW_COUNTS = {
@@ -48,8 +49,8 @@ const SUBSCRIPTION_COUNTS = {
 } as const;
 type SubscriptionKey = keyof typeof SUBSCRIPTION_COUNTS;
 
-export type BillingWindow = Record<WindowKey, BillingCount>;
-export type BillingSubscriptions = Record<SubscriptionKey, BillingCount>;
+type BillingWindow = Record<WindowKey, BillingCount>;
+type BillingSubscriptions = Record<SubscriptionKey, BillingCount>;
 export type AdminBillingPilotage = {
   last30Days: BillingWindow;
   subscriptions: BillingSubscriptions;
@@ -128,7 +129,7 @@ export function unavailableBillingPilotage(): AdminBillingPilotage {
  * compteur absent) est rejetée : la carte vaut alors « non mesuré » en entier.
  */
 export function parseBillingPilotage(raw: unknown): AdminBillingPilotage {
-  const billing = billingSchema.parse(raw);
+  const billing = parseStored(billingSchema, raw, "paiements du pilotage");
   return {
     last30Days: maskLinkedCounts(
       readCounts(WINDOW_COUNTS, billing.last_30_days),

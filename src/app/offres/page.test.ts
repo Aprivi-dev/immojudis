@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ readiness: vi.fn(), offersPage: vi.fn(() => null) }));
+const mocks = vi.hoisted(() => ({
+  readiness: vi.fn(),
+  saleUnlockOpen: vi.fn(() => false),
+  offersPage: vi.fn(() => null),
+}));
 vi.mock("@/lib/analysis-checkout-readiness", () => ({
   analysisCheckoutReadiness: mocks.readiness,
+}));
+vi.mock("@/lib/sale-unlock-checkout-readiness", () => ({
+  saleUnlockCheckoutReadiness: () => ({ open: mocks.saleUnlockOpen() }),
 }));
 vi.mock("@/lib/launch-offer.server", () => ({
   readLaunchOfferState: async () => ({ active: true, degraded: false }),
@@ -10,6 +17,7 @@ vi.mock("@/lib/launch-offer.server", () => ({
 vi.mock("./offers-page", () => ({ OffersPage: mocks.offersPage }));
 
 import { isValidElement, type ReactNode } from "react";
+import { SALE_UNLOCK_PRICE_CENTS, SALE_UNLOCK_PRICE_LABEL } from "@/lib/analysis-offer";
 import Page, { generateMetadata } from "./page";
 
 /** Les props de l'élément `OffersPage` dans l'arbre rendu par la page. */
@@ -86,6 +94,16 @@ describe("métadonnées de /offres", () => {
     expect(content.benefits[0]?.title).toBe("Une enchère plafond chiffrée");
     expect(content.unlockedItems).toContain("l’enchère plafond");
     expect(content.unlockedItems).not.toContain("offre plafond");
+  });
+
+  it("transmet le prix de l'achat à l'unité seulement quand le checkout l'ouvre", async () => {
+    mocks.readiness.mockReturnValue(readiness(true));
+    expect(offersPageProps(await Page())?.initialSalePurchase).toBeNull();
+    mocks.saleUnlockOpen.mockReturnValueOnce(true);
+    expect(offersPageProps(await Page())?.initialSalePurchase).toEqual({
+      label: SALE_UNLOCK_PRICE_LABEL,
+      amountCents: SALE_UNLOCK_PRICE_CENTS,
+    });
   });
 
   it("garde le canonical et le titre", () => {

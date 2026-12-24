@@ -15930,6 +15930,10 @@ export type Database = {
         Args: { p_now?: string };
         Returns: Json;
       };
+      admin_pilotage_dossier_ai_tokens: {
+        Args: { p_mask_below: number; p_now?: string };
+        Returns: Json;
+      };
       admin_pilotage_summary: { Args: { p_now?: string }; Returns: Json };
       admin_sale_signal_feedback_by_sale: {
         Args: { p_limit?: number; p_now?: string };

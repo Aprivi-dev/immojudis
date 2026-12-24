@@ -95,9 +95,7 @@ export function TribunalJudicialActivityExplorer({
             <Landmark className="h-4 w-4" aria-hidden />
             Observatoire des ventes judiciaires
           </p>
-          <PageTitle className="mt-3 max-w-5xl">
-            Ventes judiciaires à venir par tribunal judiciaire
-          </PageTitle>
+          <PageTitle className="mt-3 max-w-5xl">Tribunaux judiciaires</PageTitle>
           <p className="mt-4 max-w-4xl text-sm leading-relaxed text-ink-soft sm:text-base">
             {adjudicationStatisticsEnabled
               ? "À quel prix les biens sont-ils adjugés ? Comparez les prix d’adjudication publiés par Licitor, les mises à prix et les types de biens, en France et tribunal par tribunal. Un baromètre réservé à l’offre Analyse, complété par l’historique des audiences suivies par Immojudis."

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readBoundedText } from "@/lib/bounded-body";
 import { summarizeCspReports } from "@/lib/csp-reports";
 
 const MAX_REPORT_BYTES = 16 * 1024;
@@ -14,15 +15,8 @@ let loggedInWindow = 0;
  * sampled per instance and never persists or echoes anything.
  */
 export async function POST(request: Request) {
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_REPORT_BYTES) {
-    return new NextResponse(null, { status: 413 });
-  }
-
-  const body = await request.text().catch(() => "");
-  if (!body || body.length > MAX_REPORT_BYTES) {
-    return new NextResponse(null, { status: body ? 413 : 204 });
-  }
+  const body = await readBoundedText(request, MAX_REPORT_BYTES).catch(() => "");
+  if (!body) return new NextResponse(null, { status: body === null ? 413 : 204 });
 
   const now = Date.now();
   if (now - windowStartedAt > WINDOW_MS) {

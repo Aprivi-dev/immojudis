@@ -58,7 +58,7 @@ export const saleUnlockConsentSchema = checkoutConsentSchema.extend({
 export type SaleUnlockConsent = z.infer<typeof saleUnlockConsentSchema>;
 
 /** Objet de l'acceptation de l'achat à l'unité (colonne `purpose`). */
-export const SALE_UNLOCK_ACCEPTANCE_PURPOSE = "sale_unlock_purchase";
+const SALE_UNLOCK_ACCEPTANCE_PURPOSE = "sale_unlock_purchase";
 /** Objet de l'acceptation de l'abonnement Analyse (colonne `purpose`). */
 export const ANALYSIS_ACCEPTANCE_PURPOSE = "analyse_checkout";
 

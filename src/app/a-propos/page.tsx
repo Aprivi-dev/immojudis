@@ -83,7 +83,7 @@ function PageContent() {
           <AboutCard
             icon={SearchCheck}
             title="Centraliser"
-            text="Regrouper les ventes dispersées pour éviter la veille manuelle et les angles morts."
+            text="Regrouper les ventes dispersées pour réduire la veille manuelle."
           />
           <AboutCard
             icon={ShieldCheck}

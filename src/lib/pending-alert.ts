@@ -15,7 +15,8 @@ import {
  *
  * Stockage local du navigateur et non stockage de session : le lien de confirmation de l'email
  * s'ouvre le plus souvent dans un nouvel onglet. La trace expire au bout de 24 h et ne sert
- * qu'une fois.
+ * qu'une fois. Dans un autre navigateur, elle n'existe pas : l'adresse de retour porte alors la
+ * demande (`alert-request.ts`).
  */
 export const PENDING_ALERT_STORAGE_KEY = "immojudis:alerte-en-attente";
 export const PENDING_ALERT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -64,7 +65,7 @@ function storage(): Storage | null {
   }
 }
 
-/** Garde la demande d'alerte ; ne lève jamais (stockage refusé : la demande est perdue, comme avant). */
+/** Garde la demande d'alerte ; ne lève jamais (stockage refusé : reste l'adresse de retour). */
 export function savePendingAlert(
   search: SalesSearchParams,
   options: PendingAlertOptions = {},
@@ -145,11 +146,4 @@ export function peekPendingAlert(now = Date.now()): PendingAlert | null {
     clearPendingAlert();
     return null;
   }
-}
-
-/** Lit la demande et l'efface : elle ne sert qu'une fois, même si la création échoue. */
-export function takePendingAlert(now = Date.now()): PendingAlert | null {
-  const pending = peekPendingAlert(now);
-  clearPendingAlert();
-  return pending;
 }

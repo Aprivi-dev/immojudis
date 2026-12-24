@@ -53,12 +53,10 @@ describe("TribunalJudicialActivityExplorer", () => {
   });
   afterEach(cleanup);
 
-  it("porte la requête dans le h1", () => {
+  it("titre la page « Tribunaux judiciaires » dans le h1", () => {
     render(<TribunalJudicialActivityExplorer />);
 
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Ventes judiciaires à venir par tribunal judiciaire",
-    );
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Tribunaux judiciaires");
     expect(screen.queryByText("Statistiques Tribunaux")).toBeNull();
   });
 
@@ -71,7 +69,7 @@ describe("TribunalJudicialActivityExplorer", () => {
     const html = renderToString(<TribunalJudicialActivityExplorer />);
 
     expect(html).not.toContain("Vérification de votre accès");
-    expect(html).toContain("Ventes judiciaires à venir par tribunal judiciaire");
+    expect(html).toContain("Tribunaux judiciaires");
   });
 
   it("affiche le message de vérification dans le navigateur, une fois hydraté", () => {

@@ -1208,7 +1208,8 @@ export function ListingStatistics({
                   95 %. Le taux de surenchère n’est publié que si au moins la moitié des annonces
                   ont une réponse connue. Le ratio mise à prix / valeur DVF ne retient que les
                   estimations qui passent la même porte de qualité que le repère de la fiche
-                  publique. Les prix d’adjudication sont masqués sous dix résultats.
+                  publique. Biens occupés compris. Les prix d’adjudication sont masqués sous dix
+                  résultats.
                 </p>
                 <p>
                   La répartition des types de biens utilise les{" "}

@@ -40,7 +40,7 @@ import { isAnilRentReference } from "@/lib/rent-source-notice";
 import { buildCeilingSnapshot } from "./ceiling-snapshot";
 import { buildReportTraceability } from "@/lib/source-traceability";
 import { buildStreetFacadeAnalysis } from "@/lib/street-facade-analysis";
-import { getSaleSurface, type SaleSurface } from "@/lib/surface";
+import { getSaleSurface, storedSurfaceLabel, type SaleSurface } from "@/lib/surface";
 import {
   buildUrbanPlanningAnalysis,
   type StructuredUrbanPlanningSignal,
@@ -413,7 +413,7 @@ export function buildReportSnapshot({
       guaranteeRatePct:
         guarantee?.origin === "calculated" && guarantee.rateRead ? guarantee.ratePct : null,
       surface: surface.value,
-      surfaceLabel: surface.label,
+      surfaceLabel: storedSurfaceLabel(surface),
       // Nature de la surface : présumée, le PDF et la page partagée le disent à côté des chiffres
       // calculés dessus (`presumedSurfaceNote`).
       surfaceKind: surface.kind,

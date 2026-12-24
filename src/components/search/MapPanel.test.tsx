@@ -616,6 +616,34 @@ describe("public map resilience", () => {
     expect(html).toContain(">Local commercial de 120 m² à Lyon</a>");
     expect(html).not.toMatch(/rue Secrète|loué/);
   });
+  it("distinguishes a search without results from sales without a position", async () => {
+    const empty = "Aucune vente ne correspond à cette recherche.";
+    const unlocated = /Aucune coordonnée disponible/;
+    const view = await showMap({ emptyReason: "noResults" });
+    act(() => mocks.handlers.get("load")?.());
+    expect(screen.getByText(empty)).toBeTruthy();
+    expect(screen.queryByText(unlocated)).toBeNull();
+
+    view.rerender(mapElement({ emptyReason: "unlocated" }));
+    expect(screen.getByText(unlocated)).toBeTruthy();
+    expect(screen.queryByText(empty)).toBeNull();
+
+    view.rerender(mapElement({ emptyReason: null }));
+    expect(screen.queryByText(unlocated)).toBeNull();
+    expect(screen.queryByText(empty)).toBeNull();
+  });
+  it("announces an update only while it shows the points of a previous search", async () => {
+    const view = await showMap({ showsPreviousSearch: true, emptyReason: "unlocated" });
+    act(() => mocks.handlers.get("load")?.());
+    expect(screen.getByRole("status").textContent).toBe("Mise à jour de la carte");
+    // Les points de la nouvelle recherche ne sont pas connus : rien n'est dit de leur absence.
+    expect(screen.queryByText(/Aucune (vente|coordonnée)/)).toBeNull();
+
+    view.rerender(mapElement({ isLoading: true }));
+    expect(screen.getByRole("status").textContent).toBe("Chargement de la carte");
+    view.rerender(mapElement());
+    expect(screen.queryByRole("status")).toBeNull();
+  });
   it("replaces a stalled loading state after 12 seconds and recovers on a late load", async () => {
     await showMap();
     expect(screen.getByText("Chargement de la carte")).toBeTruthy();
@@ -1696,8 +1724,8 @@ describe("plusieurs ventes à un même point (décision 60)", () => {
     }
     const [first, second, third] = rowLinks().map((link) => link.textContent);
     expect(first).toMatch(/80\s000\s€/);
-    expect(first).toContain("Appartement · 42 m² · 12 janvier 2027");
-    expect(second).toContain("Maison · 95 m² · 3 février 2027");
+    expect(first).toContain("Appartement · 42\u00a0m² · 12 janvier 2027");
+    expect(second).toContain("Maison · 95\u00a0m² · 3 février 2027");
     expect(third).toContain("Garage / Parking");
     // Nom accessible : le prix et les faits ne sont pas collés.
     expect(first).toMatch(/€, Appartement/);
@@ -1780,7 +1808,7 @@ describe("plusieurs ventes à un même point (décision 60)", () => {
     // La pépite est la vente dessinée de la pile (rang 0) : elle ouvre la liste.
     expect(linkedSaleIds()).toEqual(["pile-b", "pile-a", "pile-c"]);
     const [pepite, other] = rowLinks().map((link) => link.textContent ?? "");
-    expect(pepite).toContain("Pépite · Maison · 95 m²");
+    expect(pepite).toContain("Pépite · Maison · 95\u00a0m²");
     expect(pepite).toContain("plan de prévention des risques d’inondation");
     expect(other).not.toMatch(/Pépite|inondation/);
   });

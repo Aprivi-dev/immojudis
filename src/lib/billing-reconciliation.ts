@@ -1003,7 +1003,7 @@ export const EXPECTED_BILLING_DISCREPANCY_KINDS: ReadonlySet<BillingDiscrepancyK
 ]);
 
 /** Écart du rapport, marqué attendu ou non par `EXPECTED_BILLING_DISCREPANCY_KINDS`. */
-export type ReconciledDiscrepancy = BillingDiscrepancy & { expected: boolean };
+type ReconciledDiscrepancy = BillingDiscrepancy & { expected: boolean };
 
 export type BillingReconciliationReport = {
   checkedAt: string;

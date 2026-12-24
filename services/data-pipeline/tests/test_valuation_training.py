@@ -17,10 +17,10 @@ def sample_frame() -> pd.DataFrame:
         [
             {
                 "sale_date": f"2025-{month:02d}-15",
+                "source_mutation_id": f"sale-{month:02d}",
                 "total_price_eur": 200_000 + month * 1_000,
                 "built_surface_m2": 50 + month,
                 "land_surface_m2": None,
-                "price_per_m2": 4_000,
                 "property_type": "Appartement",
                 "dvf_property_type_code": "121",
                 "rooms_count": 3,

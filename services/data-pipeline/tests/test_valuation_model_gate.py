@@ -11,17 +11,17 @@ import pandas as pd
 import pytest
 
 from src import valuation_activation_gate as gate
+from src import valuation_local_market as lm
 from src import valuation_training as vt
 from src.valuation_activation_gate import decide_activation
-from src.valuation_training import (
-    ActiveModel,
+from src.valuation_local_market import (
     CellLevel,
     export_local_market,
     lookup_exported_local_market,
     past_cell_levels,
-    predict_lightgbm_dump,
     resolve_local_market,
 )
+from src.valuation_training import ActiveModel, predict_lightgbm_dump
 
 
 class FakeH3:
@@ -47,7 +47,7 @@ def _sales(prices: list[float], *, cells: list[tuple[float, float]] | None = Non
 
 
 def _levels(frame: pd.DataFrame, segment: str = "apartment"):
-    return past_cell_levels(frame, resolutions=vt.local_market_resolutions(segment), h3_module=FakeH3)
+    return past_cell_levels(frame, resolutions=lm.local_market_resolutions(segment), h3_module=FakeH3)
 
 
 # --- past-only statistics -----------------------------------------------------
@@ -115,8 +115,8 @@ def test_finest_cell_with_enough_sales_wins_then_coarser_then_fallback() -> None
     mean, spread, sample_size_log = resolve_local_market(levels, fallback_mean=7.9, fallback_spread=0.9)
 
     assert mean.tolist() == [8.1, 8.6, 8.7, 8.0]
-    assert spread[0] == pytest.approx(0.20 * vt.LOCAL_SPREAD_MULTIPLIER)
-    assert spread[1] == pytest.approx(0.40 * vt.LOCAL_SPREAD_MULTIPLIER)
+    assert spread[0] == pytest.approx(0.20 * lm.LOCAL_SPREAD_MULTIPLIER)
+    assert spread[1] == pytest.approx(0.40 * lm.LOCAL_SPREAD_MULTIPLIER)
     # Row 3 had no qualifying cell at resolution 8 (3 sales) but 9 sales at resolution 9.
     assert sample_size_log[3] == pytest.approx(math.log1p(9))
 
@@ -131,8 +131,8 @@ def test_minimum_sample_spread_floor_and_sample_size_cap() -> None:
     mean, spread, sample_size_log = resolve_local_market(levels, fallback_mean=7.0, fallback_spread=1.0)
 
     assert mean.tolist() == [7.0, 8.0, 8.0, 8.0]  # 4 sales is not enough, 5 is
-    assert spread[1] == vt.LOCAL_SPREAD_FLOOR
-    assert sample_size_log[3] == pytest.approx(math.log1p(vt.LOCAL_SAMPLE_SIZE_CAP))
+    assert spread[1] == lm.LOCAL_SPREAD_FLOOR
+    assert sample_size_log[3] == pytest.approx(math.log1p(lm.LOCAL_SAMPLE_SIZE_CAP))
 
 
 # --- export and training/serving consistency ----------------------------------
@@ -153,10 +153,10 @@ def test_exported_cells_only_contain_cells_the_selection_can_use() -> None:
 
     assert export["resolutions"] == [9, 8, 7]
     assert export["cellFormat"] == ["count", "mean", "std"]
-    assert export["algorithm"]["minSample"] == vt.LOCAL_MARKET_MIN_SAMPLE
+    assert export["algorithm"]["minSample"] == lm.LOCAL_MARKET_MIN_SAMPLE
     for cells in export["cells"].values():
         assert cells
-        assert all(count >= vt.LOCAL_MARKET_MIN_SAMPLE and std > 0 for count, _mean, std in cells.values())
+        assert all(count >= lm.LOCAL_MARKET_MIN_SAMPLE and std > 0 for count, _mean, std in cells.values())
     assert export["fittedThrough"] == frame["sale_date"].max().date().isoformat()
     json.dumps(export)  # JSON serialisable as stored in the artifact
 
@@ -182,7 +182,7 @@ def test_serving_features_from_the_export_equal_the_training_features() -> None:
             ],
             ignore_index=True,
         )
-        trained, _ = vt.add_past_local_market_features(appended, segment="apartment", h3_module=FakeH3)
+        trained, _ = lm.add_past_local_market_features(appended, segment="apartment", h3_module=FakeH3)
         served = lookup_exported_local_market(export, latitude, longitude, h3_module=FakeH3)
 
         last = trained.iloc[-1]
@@ -192,7 +192,7 @@ def test_serving_features_from_the_export_equal_the_training_features() -> None:
 
 
 def test_export_is_trimmed_to_the_best_populated_cells_and_says_so(monkeypatch) -> None:
-    monkeypatch.setattr(vt, "MAX_EXPORTED_CELLS_PER_RESOLUTION", 2)
+    monkeypatch.setattr(lm, "MAX_EXPORTED_CELLS_PER_RESOLUTION", 2)
 
     export = export_local_market(_market(), resolutions=(9, 8, 7), h3_module=FakeH3)
 
@@ -275,6 +275,7 @@ def _report(
         "active": active,
         "coverage": {"served_interval_pct": coverage} if coverage is not None else {},
         "split": {"test_rows": test_rows},
+        "provenance": {"code_commit": "0" * 40, "input": {"sha256": "1" * 64}},
         "error_gap": {
             "metric": "median_ape_pct",
             "vs_naive": gap_vs_naive or _gap(),
@@ -596,6 +597,11 @@ class _Conformal:
         return np.zeros(len(x)), intervals
 
 
+def _served_coverage(models, conformal, calibration, test, *, actual: np.ndarray) -> dict:
+    low, _, high = vt.served_model_quantiles(models, conformal, calibration, test)
+    return vt.interval_coverage(actual, low, high)
+
+
 def test_served_coverage_applies_the_exported_corrections_like_the_typescript_serving_code() -> None:
     # Calibration rows: the raw p10 sits 0.10 above the MAPIE lower bound, the raw p90 0.20 below the upper one.
     calibration = pd.DataFrame({"x": range(3)})
@@ -606,7 +612,7 @@ def test_served_coverage_applies_the_exported_corrections_like_the_typescript_se
     test = pd.DataFrame({"x": range(2)})
 
     # Test rows: lower 7.10, upper 8.80, p50 8.0 -> corrections 0.10 and 0.20 -> [exp(7.0), exp(9.0)].
-    served = vt.served_interval_coverage(
+    served = _served_coverage(
         (lower, upper, median), conformal, calibration, test, actual=np.array([np.exp(8.99), np.exp(9.01)])
     )
 
@@ -622,13 +628,13 @@ def test_served_coverage_floors_negative_corrections_at_zero_and_clamps_around_t
     median = _Quantile([8.0] * 3)
     test = pd.DataFrame({"x": range(2)})
 
-    served = vt.served_interval_coverage(
+    served = _served_coverage(
         (lower, upper, median), conformal, calibration, test, actual=np.array([np.exp(7.05), np.exp(8.95)])
     )
 
     assert served["inside_pct"] == 100.0
     # A p10 above the p50 is clamped to the p50, so the interval never inverts.
-    inverted = vt.served_interval_coverage(
+    inverted = _served_coverage(
         (_Quantile([8.5] * 3), _Quantile([7.5] * 3), median),
         _Conformal(low=[8.5] * 3, high=[7.5] * 3),
         calibration,
@@ -663,6 +669,37 @@ def test_force_bypasses_absolute_thresholds_but_never_the_relative_gate(tmp_path
     assert vt.bundle_is_activated(forced) is False
     assert forced.report["promotion"]["activation_requested"] is True
     assert len(forced.report["promotion"]["reasons"]) == 2
+
+
+def test_a_rejected_model_leaves_its_reason_and_metrics_but_no_bundle(tmp_path, monkeypatch) -> None:
+    metrics = vt.TrainingMetrics(500, 100, 40, 60.0, 9.0, 14.0, 65.0, 30.0, 0.8, 64.0)
+    report = _report(9.0, 12.0, _evaluated("v1", 8.0)) | {"split": {"test_rows": 40}}
+    bundle = vt.ModelBundle(
+        "apartment", "v", vt.FEATURE_NAMES, {}, {}, metrics, 700, "2024-01-01", "2025-01-01", report=report
+    )
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(vt, "train_segment_model", lambda frame, **kwargs: bundle)
+    output = tmp_path / "models"
+
+    with pytest.raises(ValueError, match="rejected") as rejection:
+        vt.train_frame_if_eligible(
+            pd.DataFrame({"x": range(200)}), segment="apartment", version="v", options=_ready_to_train_options(output)
+        )
+
+    # The report alone: without a bundle, there is nothing to publish.
+    assert [path.name for path in output.iterdir()] == ["apartment-v.report.json"]
+    written = json.loads((output / "apartment-v.report.json").read_text(encoding="utf-8"))
+    assert written["promotion"] == {
+        "activation_requested": False,
+        "activate": False,
+        "reasons": [str(rejection.value)],
+    }
+    for failure in ("fewer than 50 chronological test rows", "MAPE 60.0% > 40%", "coverage 65.0% < 72%"):
+        assert failure in str(rejection.value)
+    assert written["rejected_metrics"]["test_mape_pct"] == 60.0
+    assert written["rejected_metrics"]["served_interval_coverage_pct"] == 64.0
+    assert f"| 40 | no | {rejection.value} |" in summary.read_text(encoding="utf-8")
 
 
 def test_training_publishes_a_draft_when_the_gate_refuses_activation(tmp_path, monkeypatch) -> None:
@@ -728,7 +765,7 @@ def test_active_model_is_scored_on_the_same_sales_as_the_candidate() -> None:
     features = pd.DataFrame({"surface_m2": [40.0, 50.0, 60.0, 70.0]})
     actual = np.array([3000.0, 3300.0, 2700.0, 6000.0])
 
-    result = vt.score_active_model(active, features, actual)[0]
+    result = _score_active(active, features, actual)
 
     assert result["status"] == "evaluated"
     assert result["version"] == "v1"
@@ -736,7 +773,24 @@ def test_active_model_is_scored_on_the_same_sales_as_the_candidate() -> None:
     assert result["median_ape_pct"] == pytest.approx(np.median([0, 9.09, 11.11, 50]), abs=0.01)
 
 
-def _active_with_export(local_mean: float, *, with_export: bool = True) -> ActiveModel:
+TEST_START = pd.Timestamp("2025-01-01", tz="UTC")
+
+
+def _score_active(active: ActiveModel | None, features: pd.DataFrame, actual: np.ndarray) -> dict:
+    """Score ``active`` with ten sales at 2 000 EUR/m2 (log 7.6) known before the test period, of 12 read."""
+    history = _sales([2000.0] * 10)
+    return vt.score_active_model(
+        active, features, actual, history=history, candidate_sales=12, test_start=TEST_START, h3_module=FakeH3
+    )[0]
+
+
+def _active_with_export(
+    local_mean: float,
+    *,
+    with_export: bool = True,
+    fitted_through: str | None = "2024-12-31",
+    training_rows: int | None = None,
+) -> ActiveModel:
     """An active model whose only variable is the local median: 5 000 above log 8.0, 2 000 below."""
     tree = _split(0, 8.0, _leaf(math.log(2000.0)), _leaf(math.log(5000.0)))
     artifact: dict = {
@@ -747,12 +801,13 @@ def _active_with_export(local_mean: float, *, with_export: bool = True) -> Activ
     if with_export:
         cell = FakeH3.latlng_to_cell(44.84, -0.58, 9)
         artifact["localMarket"] = {
-            "formatVersion": vt.LOCAL_MARKET_FORMAT_VERSION,
+            "formatVersion": lm.LOCAL_MARKET_FORMAT_VERSION,
             "resolutions": [9, 8, 7],
+            "fittedThrough": fitted_through,
             "fallback": {"mean": 7.0, "spread": 0.9},
             "cells": {"9": {cell: [40, local_mean, 0.2]}},
         }
-    return ActiveModel("v1", artifact, {})
+    return ActiveModel("v1", artifact, {}, training_rows)
 
 
 def test_active_model_is_scored_with_its_own_local_variables_not_the_candidates() -> None:
@@ -762,13 +817,11 @@ def test_active_model_is_scored_with_its_own_local_variables_not_the_candidates(
     )
     actual = np.array([5000.0, 5000.0])
 
-    result = vt.score_active_model(_active_with_export(9.0), features, actual, h3_module=FakeH3)[0]
+    result = _score_active(_active_with_export(9.0), features, actual)
 
     assert result["status"] == "evaluated"
     assert result["local_features_source"] == "own_export"
     assert result["median_ape_pct"] == 0.0  # scored on 9.0, the candidate's 7.0 would give 60 %
-    own = vt.active_model_own_local_features(_active_with_export(9.0).artifact, features, h3_module=FakeH3)
-    assert own is not None and own["local_median_log"].tolist() == [9.0, 9.0]
     assert features["local_median_log"].tolist() == [7.0, 7.0]  # the candidate's frame is left untouched
 
 
@@ -778,29 +831,55 @@ def test_an_active_model_older_than_the_export_keeps_the_approximation_and_says_
     )
     legacy = _active_with_export(9.0, with_export=False)
 
-    result = vt.score_active_model(legacy, features, np.array([2000.0]), h3_module=FakeH3)[0]
+    result = _score_active(legacy, features, np.array([2000.0]))
 
     assert result["local_features_source"] == "candidate_past_only_approximation"
     assert result["median_ape_pct"] == 0.0
-    assert vt.active_model_own_local_features(legacy.artifact, features, h3_module=FakeH3) is None
     malformed = _active_with_export(9.0)
     malformed.artifact["localMarket"]["formatVersion"] = 2
-    assert vt.active_model_own_local_features(malformed.artifact, features, h3_module=FakeH3) is None
+    result = _score_active(malformed, features, np.array([2000.0]))
+    assert result["local_features_source"] == "candidate_past_only_approximation"
+
+
+@pytest.mark.parametrize("fitted_through", ["2025-01-01", "2025-06-30", None])
+def test_an_active_export_that_reaches_the_test_period_is_rebuilt_without_it(fitted_through: str | None) -> None:
+    # The stored export says 9.0 (-> 5 000 EUR/m2) because it holds the test sales themselves. The sales
+    # known before the test period are at 2 000: that is what the active model must be scored on.
+    features = pd.DataFrame({"latitude": [44.84], "longitude": [-0.58], "local_median_log": [9.0]})
+    active = _active_with_export(9.0, fitted_through=fitted_through, training_rows=12)
+
+    result = _score_active(active, features, np.array([5000.0]))
+
+    assert result["local_features_source"] == "own_export_before_test"
+    assert (result["sales_in_active_export"], result["sales_read_by_candidate"]) == (12, 12)
+    assert result["median_ape_pct"] == 60.0  # 2 000 for 5 000, not the 0 % of the leaked export
+
+
+@pytest.mark.parametrize("training_rows", [13, None])
+def test_an_active_export_of_one_more_sale_or_of_unknown_size_is_kept(training_rows: int | None) -> None:
+    features = pd.DataFrame({"latitude": [44.84], "longitude": [-0.58], "local_median_log": [7.0]})
+    active = _active_with_export(9.0, fitted_through="2025-06-30", training_rows=training_rows)
+
+    result = _score_active(active, features, np.array([5000.0]))
+
+    assert result["local_features_source"] == "own_export_including_test"
+    assert (result["sales_in_active_export"], result["sales_read_by_candidate"]) == (training_rows, 12)
+    assert result["median_ape_pct"] == 0.0  # read from its own export: the active model has the advantage
 
 
 def test_active_model_that_cannot_be_scored_is_reported_not_ignored() -> None:
     features = pd.DataFrame({"surface_m2": [40.0]})
     actual = np.array([3000.0])
 
-    assert vt.score_active_model(None, features, actual)[0] == {"status": "none"}
+    assert _score_active(None, features, actual) == {"status": "none"}
     legacy = ActiveModel("v0", {"format": "something-else"}, {})
-    assert vt.score_active_model(legacy, features, actual)[0]["status"] == "unevaluable"
+    assert _score_active(legacy, features, actual)["status"] == "unevaluable"
     broken = ActiveModel(
         "v2",
         {"format": "lightgbm-json-v1", "featureNames": ["surface_m2"], "models": {"p50": {"tree_info": []}}},
         {},
     )
-    assert vt.score_active_model(broken, features, actual)[0]["status"] == "unevaluable"
+    assert _score_active(broken, features, actual)["status"] == "unevaluable"
 
 
 def test_fetch_active_model_reads_the_active_lightgbm_row() -> None:
@@ -817,7 +896,7 @@ def test_fetch_active_model_reads_the_active_lightgbm_row() -> None:
             executed.append((" ".join(statement.split()), parameters))
 
         def fetchone(self):
-            return ("lgbm-v1", {"format": "lightgbm-json-v1"}, {"test_mape_pct": 12.0})
+            return ("lgbm-v1", {"format": "lightgbm-json-v1"}, {"test_mape_pct": 12.0}, 350_000)
 
     class Connection:
         def cursor(self):
@@ -825,7 +904,7 @@ def test_fetch_active_model_reads_the_active_lightgbm_row() -> None:
 
     active = vt.fetch_active_model(Connection(), "house")
 
-    assert active == ActiveModel("lgbm-v1", {"format": "lightgbm-json-v1"}, {"test_mape_pct": 12.0})
+    assert active == ActiveModel("lgbm-v1", {"format": "lightgbm-json-v1"}, {"test_mape_pct": 12.0}, 350_000)
     statement, parameters = executed[0]
     assert "status = 'active'" in statement and "framework = 'lightgbm_quantile'" in statement
     assert parameters == (vt.MODEL_KEY, "house")
@@ -860,6 +939,7 @@ def test_training_report_and_registry_metrics_carry_the_comparison(tmp_path) -> 
         "error_gap": report["error_gap"],
         "blend": report["blend"],
     }
+    assert registry["provenance"] == report["provenance"]
     # Le lot publié par scripts/publish-valuation-models.mjs porte le même bloc que le registre.
     assert json.loads(vt.write_model_bundle(bundle, tmp_path).read_text())["metrics"] == registry
     summary = vt.format_step_summary([bundle])
@@ -898,10 +978,10 @@ def _training_frame(rows: int = 1500, seed: int = 11) -> pd.DataFrame:
         records.append(
             {
                 "sale_date": dates[index],
+                "source_mutation_id": f"sale-{index:05d}",
                 "total_price_eur": price * surface,
                 "built_surface_m2": surface,
                 "land_surface_m2": None,
-                "price_per_m2": price,
                 "property_type": "Appartement",
                 "dvf_property_type_code": "121",
                 "rooms_count": int(max(1, surface // 25)),
@@ -966,14 +1046,14 @@ def test_artifact_carries_the_cell_statistics_needed_to_rebuild_the_features(sma
     assert local_market["fittedThrough"] == frame["sale_date"].max().date().isoformat()
     json.dumps(bundle.artifact)  # stays JSON serialisable for the jsonb column
     served = lookup_exported_local_market(local_market, 44.84, -0.58, h3_module=h3)
-    assert 7.5 < served["local_median_log"] < 9.0 and served["local_spread_log"] >= vt.LOCAL_SPREAD_FLOOR
+    assert 7.5 < served["local_median_log"] < 9.0 and served["local_spread_log"] >= lm.LOCAL_SPREAD_FLOOR
 
 
 def test_dump_evaluation_matches_the_booster_it_was_dumped_from(small_models) -> None:
     pytest.importorskip("h3")
     from lightgbm import LGBMRegressor
 
-    featured, _ = vt.add_past_local_market_features(_training_frame(), segment="apartment")
+    featured, _ = lm.add_past_local_market_features(_training_frame(), segment="apartment")
     features = vt.feature_frame(featured)
     estimator = vt.make_quantile_estimator(LGBMRegressor, alpha=0.5)
     estimator.fit(features, np.log(featured["target_price_per_m2"].to_numpy(dtype=float)))
@@ -1019,14 +1099,15 @@ def test_end_to_end_gate_with_a_weak_and_an_identical_active_model(small_models,
     if not proven_vs_naive:
         assert "naive local reference" in " ".join(against_weak.report["promotion"]["reasons"])
 
-    identical = ActiveModel("same", first.artifact, first.metrics.__dict__)
+    identical = ActiveModel("same", first.artifact, first.metrics.__dict__, first.training_rows)
     against_same = vt.train_frame_if_eligible(
         frame, segment="apartment", version="t3", options=options, active_model=identical
     )
     assert against_same is not None
     report = against_same.report
     assert report["active"]["status"] == "evaluated"
-    assert report["active"]["local_features_source"] == "own_export"
+    assert report["active"]["local_features_source"] == "own_export_before_test"
+    assert report["active"]["sales_in_active_export"] == report["active"]["sales_read_by_candidate"] == len(frame)
     # Whatever the scores, the decision follows the rule: strictly better than both references, with
     # a paired bootstrap interval of each gap entirely below zero.
     gaps = report["error_gap"]
@@ -1044,17 +1125,24 @@ def test_end_to_end_gate_with_a_weak_and_an_identical_active_model(small_models,
 
 # --- workflow ------------------------------------------------------------------
 
+TRAINING_WORKFLOW = (
+    Path(__file__).resolve().parents[3] / ".github" / "workflows" / "valuation-model-training.yml"
+).read_text(encoding="utf-8")
+
 
 def test_training_workflow_publishes_drafts_unless_activation_is_explicitly_requested() -> None:
-    workflow = (
-        Path(__file__).resolve().parents[3] / ".github" / "workflows" / "valuation-model-training.yml"
-    ).read_text(encoding="utf-8")
-
-    activate = workflow.split("      activate:\n", 1)[1].split("      confirm_target:", 1)[0]
+    activate = TRAINING_WORKFLOW.split("      activate:\n", 1)[1].split("      confirm_target:", 1)[0]
     assert "default: false" in activate
     assert "default: true" not in activate
-    confirm = workflow.split("      confirm_target:\n", 1)[1].split("\npermissions:", 1)[0]
+    confirm = TRAINING_WORKFLOW.split("      confirm_target:\n", 1)[1].split("\npermissions:", 1)[0]
     assert "required: false" in confirm
     # The confirmation is still enforced when someone does activate.
-    assert 'REQUESTED_ACTIVATE" = "true" ] && [ "$REQUESTED_CONFIRM_TARGET" != "production"' in workflow
-    assert 'args+=(--activate)' in workflow
+    assert 'REQUESTED_ACTIVATE" = "true" ] && [ "$REQUESTED_CONFIRM_TARGET" != "production"' in TRAINING_WORKFLOW
+    assert 'args+=(--activate)' in TRAINING_WORKFLOW
+
+
+def test_training_workflow_keeps_the_report_of_a_rejected_model() -> None:
+    upload = TRAINING_WORKFLOW.split("- name: Upload auditable model bundle", 1)[1]
+    assert "        id: train\n" in TRAINING_WORKFLOW
+    assert "if: ${{ success() || steps.train.outcome == 'failure' }}" in upload
+    assert "path: services/data-pipeline/data/processed/valuation_models/*.json" in upload

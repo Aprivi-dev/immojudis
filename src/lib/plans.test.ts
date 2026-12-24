@@ -14,8 +14,18 @@ import {
   isSaleUnlockFeature,
 } from "@/lib/plans";
 import { PLAN_LIMITS as LIGHT_PLAN_LIMITS } from "@/lib/plan-limits";
+import { lastFunctionBody } from "@/test/migrations";
 
 describe("plan matrix", () => {
+  it("reprend les alertes et zones actives que la base autorise, par offre", () => {
+    const quota = lastFunctionBody("app_private.enforce_geographic_alert_quota");
+    const [, analyse, decouverte] =
+      /resource_limit := case when paid then (\d+) else (\d+) end/.exec(quota) ?? [];
+    expect(Number(analyse)).toBe(PLAN_LIMITS.analyse.watchedZones);
+    expect(Number(decouverte)).toBe(PLAN_LIMITS.decouverte.watchedZones);
+    expect(quota).toContain(`Quota de ${PLAN_LIMITS.analyse.watchedZones} alertes actives`);
+  });
+
   it("exposes exactly Découverte and Analyse while folding legacy plans into Analyse", () => {
     expect(Object.keys(PLAN_LABELS)).toEqual(["decouverte", "analyse"]);
     expect(normalizePlanCode("investisseur")).toBe("analyse");
@@ -51,6 +61,13 @@ describe("plan matrix", () => {
     expect(PLAN_LIMITS.decouverte.favoriteSales).toBe(10);
     expect(PLAN_LIMITS.decouverte.saleAnalysisSets).toBe(1);
     expect(PLAN_LIMITS.decouverte.saleAnalysisItems).toBe(3);
+  });
+
+  it("ouvre ou ferme l'export PDF, sans demi-mesure : le PDF n'a pas de version limitée", () => {
+    // « limited » ouvrirait l'export complet (`featureIncluded`) : aucun filigrane ne le marque.
+    for (const features of Object.values(PLAN_FEATURES)) {
+      expect(["included", "locked"]).toContain(features["property.pdfExport"]);
+    }
   });
 
   it("lit les chiffres des offres à une seule source, ré-exportée par plans.ts", () => {

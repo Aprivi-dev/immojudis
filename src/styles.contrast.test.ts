@@ -54,6 +54,13 @@ describe("contraste des jetons dorés (WCAG AA)", () => {
     expect(contrastRatio("#ffffff", "#a96126")).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("le texte d'erreur (--destructive, repris de --danger) tient 4,5:1 sur les fonds clairs", () => {
+    expect(css).toMatch(/--destructive:\s*var\(--danger\);/);
+    for (const background of [...Object.values(backgrounds), token("surface-muted")]) {
+      expect(contrastRatio(token("danger"), background), background).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("le bouton inactif gris reste lisible", () => {
     expect(contrastRatio("#4a5565", "#e6e9ee")).toBeGreaterThanOrEqual(4.5);
   });

@@ -87,7 +87,15 @@ export type MapPanelProps = {
   selectedSaleId: string | null;
   selectedSaleDetail?: AuctionSale | null;
   selectedSaleDetailLoading?: boolean;
+  /** Première lecture : aucun point de la recherche n'est encore connu. */
   isLoading: boolean;
+  /** Les points affichés sont ceux d'une recherche précédente, en attendant ceux de la nouvelle. */
+  showsPreviousSearch?: boolean;
+  /**
+   * Pourquoi la carte est sans point : aucune vente ne correspond à la recherche, ou ses ventes n'ont
+   * pas de position. `null` : on ne le sait pas (total attendu, lecture en échec), la carte se tait.
+   */
+  emptyReason?: "noResults" | "unlocated" | null;
   searchAsMove: boolean;
   aiReviewBySaleId?: Readonly<Record<string, readonly AiReviewProjectionReadModel[]>>;
   aiReviewStatus?: AiReviewRequestStatus;
@@ -132,6 +140,8 @@ export function MapPanel({
   selectedSaleDetail = null,
   selectedSaleDetailLoading = false,
   isLoading,
+  showsPreviousSearch = false,
+  emptyReason = null,
   searchAsMove,
   aiReviewBySaleId,
   aiReviewStatus = "disabled",
@@ -663,21 +673,27 @@ export function MapPanel({
         />
       ) : null}
 
-      {!mapError && (isLoading || !mapReady) ? (
+      {!mapError && (isLoading || showsPreviousSearch || !mapReady) ? (
         <div className="pointer-events-none absolute inset-x-0 top-16 z-20 grid place-items-center">
           <div
             role="status"
             className="inline-flex items-center gap-2 rounded-md border border-line bg-white px-4 py-3 text-sm font-semibold text-brand-navy shadow-lg"
           >
             <LoaderCircle className="h-4 w-4 animate-spin text-brand-navy" />
-            {!mapReady ? "Chargement de la carte" : "Mise à jour de la carte"}
+            {isLoading || !mapReady ? "Chargement de la carte" : "Mise à jour de la carte"}
           </div>
         </div>
       ) : null}
 
-      {!isLoading && mapReady && geocodedSales.length === 0 ? (
+      {emptyReason &&
+      !isLoading &&
+      !showsPreviousSearch &&
+      mapReady &&
+      geocodedSales.length === 0 ? (
         <div className="absolute left-4 top-16 z-20 max-w-xs rounded-md border border-line bg-white/95 p-3 text-sm font-semibold text-ink-strong shadow-lg backdrop-blur">
-          Aucune coordonnée disponible pour les résultats affichés.
+          {emptyReason === "noResults"
+            ? "Aucune vente ne correspond à cette recherche."
+            : "Aucune coordonnée disponible pour les résultats affichés."}
         </div>
       ) : null}
 

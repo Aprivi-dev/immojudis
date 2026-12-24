@@ -3,10 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   PENDING_ALERT_STORAGE_KEY,
   PENDING_ALERT_TTL_MS,
-  clearPendingAlert,
   peekPendingAlert,
   savePendingAlert,
-  takePendingAlert,
 } from "./pending-alert";
 import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
 
@@ -42,13 +40,6 @@ describe("alerte en attente", () => {
     expect(raw).not.toMatch(/@|user|email":/);
   });
 
-  it("ne sert qu'une fois", () => {
-    savePendingAlert({ department: "33" }, {}, NOW);
-    expect(takePendingAlert(NOW)).not.toBeNull();
-    expect(takePendingAlert(NOW)).toBeNull();
-    expect(peekPendingAlert(NOW)).toBeNull();
-  });
-
   it("expire au bout de 24 heures et s'efface", () => {
     savePendingAlert({ department: "33" }, {}, NOW);
     expect(peekPendingAlert(NOW + PENDING_ALERT_TTL_MS)).not.toBeNull();
@@ -79,11 +70,5 @@ describe("alerte en attente", () => {
     expect(pending?.options).toEqual({});
     expect(pending?.search.department).toBe("33");
     expect(pending?.search.maxPrice).toBeUndefined();
-  });
-
-  it("clearPendingAlert supprime la demande", () => {
-    savePendingAlert({ department: "33" }, {}, NOW);
-    clearPendingAlert();
-    expect(peekPendingAlert(NOW)).toBeNull();
   });
 });

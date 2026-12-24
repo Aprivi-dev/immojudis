@@ -26,7 +26,7 @@ import {
   type UrbanPlanningItem,
 } from "@/lib/urban-planning-analysis";
 import { safeExternalHttpUrl } from "@/lib/external-url";
-import { formatShareAsPercent } from "@/lib/format/numbers";
+import { formatShareAsPercent, formatSurface } from "@/lib/format/numbers";
 import { CadastralPlanDisclosure } from "./CadastralPlanDisclosure";
 import { listingPluZone } from "@/lib/land-report-coherence";
 import { parcelOutlines } from "@/lib/land-parcel-outline";
@@ -691,10 +691,6 @@ function parcelTitle(parcel: StructuredCadastralParcel): string {
     return `Section ${parcel.section ?? "?"} · parcelle ${parcel.parcelNumber ?? "?"}`;
   }
   return parcel.parcelId ?? parcel.parcelKey ?? "Parcelle rattachée";
-}
-
-function formatSurface(value: number): string {
-  return `${Math.round(value).toLocaleString("fr-FR")} m²`;
 }
 
 function statusTone(status: string, confidenceLabel = ""): "good" | "watch" | "missing" {

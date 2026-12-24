@@ -38,4 +38,28 @@ describe("POST /api/csp-report", () => {
     expect(response.status).toBe(413);
     expect(warn).not.toHaveBeenCalled();
   });
+
+  it("stops reading a body without a declared length as soon as it is too large", async () => {
+    const chunk = new Uint8Array(4 * 1024).fill(120);
+    const pull = vi.fn((controller: ReadableStreamDefaultController) => controller.enqueue(chunk));
+    const cancel = vi.fn();
+    const response = await POST(
+      new Request("https://immojudis.com/api/csp-report", {
+        method: "POST",
+        body: new ReadableStream({ pull, cancel }, { highWaterMark: 0 }),
+        duplex: "half",
+      } as RequestInit),
+    );
+
+    expect(response.status).toBe(413);
+    expect(pull).toHaveBeenCalledTimes(5);
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it("answers 204 to an empty body", async () => {
+    const response = await POST(
+      new Request("https://immojudis.com/api/csp-report", { method: "POST" }),
+    );
+    expect(response.status).toBe(204);
+  });
 });

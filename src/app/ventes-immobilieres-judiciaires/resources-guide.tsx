@@ -12,6 +12,7 @@ import { formatNumericDate } from "@/lib/format/dates";
 import { SEIZURE_CAHIER_CONSULTATION_PLACE } from "@/lib/sale-procedure-labels";
 import { jsonLdString } from "@/lib/json-ld";
 import { GUIDE_LAST_UPDATED, GUIDE_READING_MINUTES } from "@/lib/guide-dates";
+import { OBSERVATORY_PATH, OBSERVATORY_TITLE } from "@/lib/observatory";
 import { getResourceArticle } from "@/lib/resource-articles";
 
 /**
@@ -392,6 +393,10 @@ const KEY_POINTS = {
   ],
 } as const;
 
+/** « En bref » en tête du guide : trois phrases qui reprennent des règles énoncées plus bas. */
+const GUIDE_IN_BRIEF =
+  "Dans une vente judiciaire au tribunal, le bien est attribué au plus offrant, sous le contrôle d’un juge et sous réserve d’une surenchère : c’est l’adjudication. Pour enchérir, il faut être représenté par un avocat inscrit au barreau du tribunal compétent et lui remettre, avant les enchères, une garantie de 10\u00a0% de la mise à prix, avec un minimum de 3\u202f000\u00a0€. Il n’y a pas de condition suspensive d’obtention de prêt : le financement et l’enchère plafond, calculée en coût complet, se décident avant l’audience.";
+
 /** Index A–Z du lexique : la première entrée de chaque lettre présente, dans l'ordre du lexique. */
 const LEXIQUE_INDEX: Array<{ letter: string; anchor: string }> = LEXIQUE.reduce<
   Array<{ letter: string; anchor: string }>
@@ -438,6 +443,12 @@ export function ResourcesPage() {
             Ventes aux enchères judiciaires immobilières : trouvez, analysez et décidez avant
             d'enchérir
           </h1>
+          <p
+            data-guide-in-brief
+            className="mt-5 max-w-2xl rounded-lg border-l-4 border-gold bg-gold/[0.07] px-5 py-4 text-base leading-relaxed text-foreground"
+          >
+            <strong>En bref</strong> {GUIDE_IN_BRIEF}
+          </p>
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
             Les ventes aux enchères judiciaires immobilières se tiennent au tribunal, sous le
             contrôle d'un juge. Acheter un bien lors d'une vente immobilière judiciaire peut être
@@ -867,6 +878,17 @@ export function ResourcesPage() {
               Une vente judiciaire doit être comparée au marché réel. La bonne question n'est pas :
               « la mise à prix est-elle basse ? » mais : « à quel prix total ce bien reste-t-il
               intéressant, compte tenu des frais, travaux et risques ? »
+            </P>
+            <P>
+              Pour une vue d’ensemble, l’
+              <Link
+                href={OBSERVATORY_PATH}
+                className="text-gold-text underline underline-offset-4 transition-colors hover:text-gold-text"
+              >
+                {OBSERVATORY_TITLE}
+              </Link>{" "}
+              compare, année par année, le prix au m² des logements adjugés à celui des ventes
+              ordinaires de la même commune. Ces chiffres ne disent rien du prix d’une vente donnée.
             </P>
             <P>
               Immojudis raisonne en coût complet. Le prix d'adjudication n'est qu'un élément du

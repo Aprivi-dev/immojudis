@@ -93,7 +93,9 @@ function comparisonSet(overrides: Partial<SaleAnalysisSet> = {}): SaleAnalysisSe
       totalStartingPriceEur: 100_000,
       pricedItemCount: 1,
       totalUserMaxBidEur: 120_000,
+      userMaxBidCount: 1,
       averageInvestmentScore: 82,
+      scoredItemCount: 1,
       earliestDue: { date: "2026-10-15T09:00:00.000Z", closing: false },
       cities: ["Bordeaux"],
     },
@@ -178,6 +180,29 @@ describe("ComparisonsPage", () => {
     });
 
     expect(await screen.findByText("Total partiel : 2 biens sur 3")).toBeTruthy();
+  });
+
+  it("says how many properties the ceilings and the score cover, and nothing without a figure", async () => {
+    const base = comparisonSet().summary;
+    const metric = (label: string) => screen.getByText(label).parentElement?.textContent;
+    const covered = { ...base, itemCount: 3, userMaxBidCount: 1, scoredItemCount: 2 };
+    renderPage({ sets: [comparisonSet({ summary: covered })], limit: 1, itemLimit: 3 });
+    await screen.findByText("Plafonds saisis");
+    expect(metric("Plafonds saisis")).toMatch(/Sur 1 bien$/);
+    expect(metric("Score moyen")).toMatch(/Sur 2 biens$/);
+
+    cleanup();
+    const empty = {
+      ...covered,
+      totalUserMaxBidEur: null,
+      userMaxBidCount: 0,
+      averageInvestmentScore: null,
+      scoredItemCount: 0,
+    };
+    renderPage({ sets: [comparisonSet({ summary: empty })], limit: 1, itemLimit: 3 });
+    await screen.findByText("Plafonds saisis");
+    expect(metric("Plafonds saisis")).not.toContain("Sur");
+    expect(metric("Score moyen")).not.toContain("Sur");
   });
 
   it("writes the first deadline on the day where the sale takes place", async () => {

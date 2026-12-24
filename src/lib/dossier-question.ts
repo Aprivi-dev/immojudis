@@ -29,7 +29,7 @@ export const DOSSIER_MAX_CITATIONS = 4;
 /** Nom d'une pièce qui n'en a pas, ou dont le filtre des noms de particuliers n'a rien laissé. */
 export const DOSSIER_DOCUMENT_DEFAULT_LABEL = "Pièce du dossier";
 
-export type DossierPage = { page: number; text: string };
+type DossierPage = { page: number; text: string };
 
 export type DossierDocument = {
   /** Rang de la pièce dans le dossier, à partir de 1 : « D1 », « D2 »… dans la demande au modèle. */

@@ -856,15 +856,30 @@ modèle publié est réentraîné sur train + calibration et ses intervalles son
 recalibrés sur la fenêtre la plus récente (les métriques publiées décrivent le
 modèle de validation). Les variables de marché local (`local_median_log`,
 `local_spread_log`, `local_sample_size_log`) d'une vente ne s'appuient que sur
-les ventes qui la précèdent, par cellule H3 (`resolve_local_market`). Les
-statistiques de cellules sont exportées dans l'artefact (`localMarket`) pour que
-la production recalcule exactement ces variables ; l'implémentation de référence
-est `lookup_exported_local_market`.
+les ventes qui la précèdent, par cellule H3 (`resolve_local_market`, dans
+`src/valuation_local_market.py`). Les statistiques de cellules sont exportées dans
+l'artefact (`localMarket`) pour que la production recalcule exactement ces
+variables ; l'implémentation de référence est `lookup_exported_local_market`.
+
+Pour noter les ventes de test, ces statistiques sont figées à la veille de la
+période de test, pour le nouveau modèle et les références naïves : aucun prix de
+cette période n'y entre. Pour le modèle actif aussi, sauf si le nouveau modèle a
+lu moins de ventes en tout que l'export de l'actif n'en couvre (`--limit`
+réduit, par exemple) ou si cet effectif est inconnu : l'actif garde
+alors son export entier, ce qui l'avantage (`own_export_including_test` dans le
+rapport). Les ventes sont triées par date puis par identifiant de mutation : le
+même jeu, lu dans un autre ordre, donne le même découpage et le même modèle.
 
 Chaque entraînement écrit `<segment>-<version>.report.json`, qui compare le
 nouveau modèle, le modèle actif et deux références naïves (moyenne géométrique
 locale passée et médiane des ventes d'entraînement de la cellule) sur les ventes
-les plus récentes ; le même tableau est ajouté au résumé du run GitHub.
+les plus récentes ; le même tableau est ajouté au résumé du run GitHub. Son bloc
+`provenance` (`src/valuation_training_provenance.py`) donne le commit du code
+(suffixe `-dirty` si un fichier suivi était modifié), l'empreinte SHA-256 de
+`requirements-valuation.lock`, le nombre de ventes, la plage de leurs dates et une
+empreinte SHA-256 des données d'entrée, sans identifiant de vente ni adresse.
+Il est recopié dans les métriques gardées avec le modèle (`training_metrics`).
+L'entraînement demande donc un dépôt Git, vérifié avant toute lecture des ventes.
 
 Installer les dépendances optionnelles :
 
@@ -885,36 +900,36 @@ python -m src.valuation_training --segment apartment --publish
 python -m src.valuation_training --segment apartment --activate
 ```
 
-Le modèle est refusé si le jeu de test contient moins de 50 ventes, si
-l'erreur absolue médiane dépasse 30 %, si la MAPE dépasse 40 %, si la couverture
-P10-P90 est inférieure à 72 % ou si la largeur moyenne de l'intervalle dépasse
-110 %. `--force` contourne ces seuils absolus pour les essais contrôlés, pas
-pour les runs planifiés. L'activation exige en plus au moins 300 ventes de test
+Le modèle est refusé si le jeu de test contient moins de 50 ventes, si l'erreur
+absolue médiane dépasse 30 %, si la MAPE dépasse 40 %, si la couverture P10-P90
+est inférieure à 72 % ou si la largeur moyenne de l'intervalle dépasse 110 %.
+`--force` contourne ces seuils absolus pour les essais contrôlés, pas pour les
+runs planifiés. L'activation exige en plus au moins 300 ventes de test
 chronologiques (en dessous, le modèle reste un brouillon), une erreur absolue
 médiane strictement meilleure que celle du modèle actif (évalué sur les mêmes
-ventes, avec ses propres variables de marché local lues dans l'export de son
-artefact) et que celle de la référence naïve la plus forte, un intervalle
-bootstrap apparié à 95 % de chacun de ces écarts entièrement sous zéro
-(`error_gap` du rapport), et au moins 70 % des ventes de
-validation (les plus récentes, jamais vues par l'apprentissage ni par la
-calibration) dans l'intervalle tel que l'application le sert : les quantiles
-P10 et P90 bruts décalés des corrections exportées dans l'artefact, comme le fait
-`predictLightGbmQuantiles`, et non l'intervalle MAPIE. Le niveau nominal est de
-80 % ; le seuil de 70 % tolère la dérive attendue entre la fenêtre de calibration
-et les ventes les plus récentes, mais pas un intervalle qui manque plus de trois
-ventes sur dix. La couverture est mesurée par segment (un modèle par segment) et
-écrite dans `coverage` du rapport (part dedans, au-dessous et au-dessus), dans
-`served_interval_coverage_pct` des métriques et dans le résumé du run. Elle ne
-mesure que l'intervalle du modèle, avant son mélange avec les comparables locaux.
-`--force` ne contourne jamais ces tests, et un modèle qui ne les passe pas est
-publié en brouillon. Les variables de marché local servies par l'API sont lues
-dans l'export `localMarket` de l'artefact (`src/lib/local-market-features.ts`, port
-de `lookup_exported_local_market`) ; `tests/fixtures/local_market_parity.json` est
-le jeu de référence commun des tests Python et TypeScript.
-L'API mélange le modèle actif avec les comparables locaux et revient
-automatiquement au moteur comparable si l'artefact est absent ou invalide.
-La valeur de marché ainsi produite reste distincte du calcul de mise plafond,
-qui retire ensuite travaux, frais et marge de sécurité.
+ventes, avec ses propres variables de marché local, voir plus haut) et que celle
+de la référence naïve la plus forte, un intervalle bootstrap apparié à 95 % de
+chacun de ces écarts entièrement sous zéro (`error_gap` du rapport), et au moins
+70 % des ventes de validation (les plus récentes, jamais vues par
+l'apprentissage ni par la calibration) dans l'intervalle tel que l'application
+le sert : les quantiles P10 et P90 bruts décalés des corrections exportées dans
+l'artefact, comme le fait `predictLightGbmQuantiles`, et non l'intervalle MAPIE.
+Le niveau nominal est de 80 % ; le seuil de 70 % tolère la dérive attendue entre
+la fenêtre de calibration et les ventes les plus récentes, mais pas un
+intervalle qui manque plus de trois ventes sur dix. La couverture est mesurée
+par segment (un modèle par segment) et écrite dans `coverage` du rapport (part
+dedans, au-dessous et au-dessus), dans `served_interval_coverage_pct` des
+métriques et dans le résumé du run. Elle ne mesure que l'intervalle du modèle,
+avant son mélange avec les comparables locaux. `--force` ne contourne jamais ces
+tests, et un modèle qui ne les passe pas est publié en brouillon. Les variables
+de marché local servies par l'API sont lues dans l'export `localMarket` de
+l'artefact (`src/lib/local-market-features.ts`, port de
+`lookup_exported_local_market`) ; `tests/fixtures/local_market_parity.json` est
+le jeu de référence commun des tests Python et TypeScript. L'API mélange le
+modèle actif avec les comparables locaux et revient automatiquement au moteur
+comparable si l'artefact est absent ou invalide. La valeur de marché ainsi
+produite reste distincte du calcul de mise plafond, qui retire ensuite travaux,
+frais et marge de sécurité.
 
 Le workflow GitHub Actions `Immojudis Valuation Model Training` est uniquement
 déclenché manuellement. Il entraîne chaque segment séparément sur au plus

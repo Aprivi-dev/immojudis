@@ -3,7 +3,6 @@ type TextPdfInput = {
   lines: string[];
   headings?: readonly string[];
   footer?: string;
-  watermark?: string | null;
 };
 
 const PAGE_LINE_LIMIT = 42;
@@ -19,15 +18,8 @@ const PAGE_NUMBER_OFFSET_PT = 420;
 const FOOTER_WIDTH_PT = 410;
 const FOOTER_LEADING_PT = 10;
 
-export function createTextPdf({
-  title,
-  lines,
-  footer,
-  watermark,
-  headings = [],
-}: TextPdfInput): Uint8Array {
+export function createTextPdf({ title, lines, footer, headings = [] }: TextPdfInput): Uint8Array {
   const cleanedTitle = sanitizePdfText(title).slice(0, TITLE_MAX_CHARS);
-  const cleanedWatermark = watermark ? sanitizePdfText(watermark).slice(0, 80) : null;
   const pages = paginatePdfLines(lines, headings);
   if (pages.length === 0) pages.push([{ text: "Rapport Immojudis", heading: false }]);
 
@@ -49,7 +41,6 @@ export function createTextPdf({
       pageNumber: index + 1,
       pageCount: pages.length,
       footer: footer ? sanitizePdfText(footer) : null,
-      watermark: cleanedWatermark,
     });
     objects[pageObjectId] =
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObjectId} 0 R >>`;
@@ -75,28 +66,14 @@ function pageContent({
   pageNumber,
   pageCount,
   footer,
-  watermark,
 }: {
   title: string;
   lines: PdfLine[];
   pageNumber: number;
   pageCount: number;
   footer: string | null;
-  watermark: string | null;
 }): string {
   const out: string[] = [];
-
-  if (watermark) {
-    out.push("q");
-    out.push("0.88 g");
-    out.push("BT");
-    out.push("/F1 42 Tf");
-    out.push("0.707 0.707 -0.707 0.707 98 320 Tm");
-    out.push(`(${escapePdfString(watermark)}) Tj`);
-    out.push("ET");
-    out.push("Q");
-    out.push("0 g");
-  }
 
   out.push("BT", `/F1 ${TITLE_SIZE} Tf`, "50 792 Td");
   wrapPdfTitle(title).forEach((titleLine, index) => {

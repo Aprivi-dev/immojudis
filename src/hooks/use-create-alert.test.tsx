@@ -34,7 +34,7 @@ vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 vi.mock("@/hooks/use-billing-offer", () => ({ isAnalysisOfferOpen: mocks.offerOpen }));
 vi.mock("@/lib/toast", () => ({ toast: mocks.toast }));
 
-import { peekPendingAlert, clearPendingAlert } from "@/lib/pending-alert";
+import { peekPendingAlert } from "@/lib/pending-alert";
 import { alertSurfaceFromPath, useCreateAlert } from "./use-create-alert";
 import { SECTOR_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/sector-alert";
 
@@ -80,7 +80,7 @@ async function create(
 
 beforeEach(() => {
   vi.clearAllMocks();
-  clearPendingAlert();
+  window.localStorage.clear();
   mocks.auth = { user: { id: "user-1" }, loading: false };
   mocks.plan.mockResolvedValue(freePlan());
   mocks.preferences.mockResolvedValue({ preferences: { alertEmailEnabled: false } });

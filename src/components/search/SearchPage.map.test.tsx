@@ -191,6 +191,108 @@ describe("/sales sur ordinateur : la carte ne démarre que sur un geste dans sa 
   });
 });
 
+describe("/sales : ce que la carte dit de ses points", () => {
+  function renderMap(search: SalesSearchParams) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (params: SalesSearchParams) => (
+      <QueryClientProvider client={client}>
+        <SearchPage search={{ ...params, map: true }} serverSeeded={false} />
+      </QueryClientProvider>
+    );
+    const view = render(page(search));
+    return { client, search: (params: SalesSearchParams) => view.rerender(page(params)) };
+  }
+  const settled = () =>
+    waitFor(
+      () => {
+        expect(state.fetchSearchMapResults).toHaveBeenCalled();
+        expect(state.mapProps).toMatchObject({ isLoading: false, showsPreviousSearch: false });
+      },
+      { timeout: 5_000 },
+    );
+  const pending = () => new Promise(() => undefined);
+
+  it("se tait pendant une relecture de fond, et annonce une nouvelle recherche", async () => {
+    const page = renderMap({});
+    await settled();
+
+    state.fetchSearchMapResults.mockClear().mockImplementation(pending);
+    act(() => void page.client.invalidateQueries());
+    await waitFor(() => expect(state.fetchSearchMapResults).toHaveBeenCalled());
+    await flushPaint();
+    expect(state.mapProps).toMatchObject({ isLoading: false, showsPreviousSearch: false });
+
+    page.search({ maxPrice: 90_000 });
+    await waitFor(() => expect(state.mapProps).toMatchObject({ showsPreviousSearch: true }));
+  });
+
+  it("visiteur sans compte : annonce aussi les points d'une recherche précédente", async () => {
+    state.user = null;
+    const page = renderMap({});
+    await waitFor(() => expect((state.mapProps?.sales as AuctionSale[])?.length).toBe(2), {
+      timeout: 5_000,
+    });
+    expect(state.mapProps).toMatchObject({ showsPreviousSearch: false });
+    state.fetchSearchResults.mockImplementation(pending);
+    page.search({ maxPrice: 90_000 });
+    await waitFor(() => expect(state.mapProps).toMatchObject({ showsPreviousSearch: true }));
+  });
+
+  it("dit « aucune vente » pour une recherche vide, « sans position » pour des ventes lues", async () => {
+    state.fetchSearchResults.mockResolvedValue([]);
+    state.fetchSearchMapResults.mockResolvedValue([]);
+    state.fetchSearchCount.mockResolvedValue(0);
+    const page = renderMap({});
+    await settled();
+    await waitFor(() => expect(state.mapProps).toMatchObject({ emptyReason: "noResults" }));
+
+    const unlocated = { ...rows[0], latitude: null, longitude: null };
+    state.fetchSearchResults.mockResolvedValue([unlocated]);
+    state.fetchSearchCount.mockResolvedValue(1);
+    page.search({ maxPrice: 90_000 });
+    await waitFor(() => expect(state.mapProps).toMatchObject({ emptyReason: "unlocated" }));
+    expect(state.mapProps).toMatchObject({ sales: [] });
+  });
+
+  it.each([0, 2])(
+    "se tait tant que le total est celui de la recherche précédente (%i)",
+    async (previousTotal) => {
+      state.fetchSearchCount.mockResolvedValue(previousTotal);
+      const page = renderMap({});
+      await settled();
+
+      // Le total de la recherche et celui de la semaine attendent la même réponse.
+      let answer!: (total: number) => void;
+      const total = new Promise<number>((resolve) => (answer = resolve));
+      state.fetchSearchCount.mockImplementation(() => total);
+      state.fetchSearchResults.mockResolvedValue([]);
+      state.fetchSearchMapResults.mockResolvedValue([]);
+      page.search({ maxPrice: 90_000 });
+      await waitFor(() => expect(state.mapProps).toMatchObject({ sales: [] }));
+      await flushPaint();
+      await settled();
+      expect(state.mapProps).toMatchObject({ emptyReason: null });
+
+      await act(async () => answer(0));
+      await waitFor(() => expect(state.mapProps).toMatchObject({ emptyReason: "noResults" }));
+    },
+  );
+
+  it("liste et carte en échec : la liste dit l'erreur, la carte ne parle pas d'absence", async () => {
+    for (const read of [
+      state.fetchSearchResults,
+      state.fetchSearchMapResults,
+      state.fetchSearchCount,
+    ]) {
+      read.mockRejectedValue(new Error("Service indisponible"));
+    }
+    renderMap({});
+    expect(await screen.findByRole("alert", {}, { timeout: 5_000 })).toBeTruthy();
+    await settled();
+    expect(state.mapProps).toMatchObject({ sales: [], emptyReason: null });
+  });
+});
+
 describe("/sales : cadrage de départ de la carte", () => {
   async function startMap(search: SalesSearchParams) {
     renderPage(search);

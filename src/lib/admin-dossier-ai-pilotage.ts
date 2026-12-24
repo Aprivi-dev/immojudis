@@ -1,13 +1,19 @@
 import "server-only";
 import { z } from "zod";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
+import { parseStored } from "@/lib/api-error-detail";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { DossierAiOperation } from "@/lib/dossier-ai.server";
 import {
   DOSSIER_AI_REQUEST_OUTCOMES,
   type DossierAiRequestOutcome,
 } from "@/lib/dossier-ai-request-outcomes.server";
-import { maskLinkedCounts, type MaskedCount } from "@/lib/pilotage-masking";
+import {
+  MASKED_COUNT,
+  maskLinkedCounts,
+  PILOTAGE_MASK_BELOW,
+  type MaskedCount,
+} from "@/lib/pilotage-masking";
 
 /**
  * Carte « Lecture par IA des dossiers » de la page admin « Pilotage » (audit n° 68, P3), lue par
@@ -35,8 +41,9 @@ export type AdminDossierAiPilotage = {
   last30Days: { [O in DossierAiOperation]: DossierAiOperationCounts<O> };
 };
 
+const operationSchema = z.enum(Object.keys(DOSSIER_AI_REQUEST_OUTCOMES) as DossierAiOperation[]);
 const rowSchema = z.object({
-  operation: z.enum(Object.keys(DOSSIER_AI_REQUEST_OUTCOMES) as DossierAiOperation[]),
+  operation: operationSchema,
   outcome: z.string(),
   count: z.number().int().positive(),
 });
@@ -73,7 +80,7 @@ function maskedOperation<O extends DossierAiOperation>(
  * issue que l'opération n'écrit pas, rejette la réponse : la carte vaut alors « non mesuré » en entier.
  */
 export function parseDossierAiPilotage(raw: unknown): AdminDossierAiPilotage {
-  const rows = responseSchema.parse(raw).last_30_days;
+  const rows = parseStored(responseSchema, raw, "lectures par IA du pilotage").last_30_days;
   return {
     last30Days: {
       dossier_question: maskedOperation("dossier_question", rows),
@@ -95,6 +102,86 @@ export function unavailableDossierAiPilotage(): AdminDossierAiPilotage {
       dossier_question: unmeasured("dossier_question"),
       listing_gaps: unmeasured("listing_gaps"),
     },
+  };
+}
+
+/**
+ * Jetons d'une opération et d'un modèle sur les 30 jours. L'entrée ne comprend pas le cache lu ni écrit : le
+ * fournisseur les compte à part.
+ */
+export type DossierAiTokenUsage = {
+  model: string;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+};
+
+/** Par opération : les modèles d'au moins 5 appels, ou « masqué » quand aucun ne les atteint. */
+export type AdminDossierAiTokens = Record<
+  DossierAiOperation,
+  DossierAiTokenUsage[] | typeof MASKED_COUNT
+>;
+
+const tokenCount = z.number().int().nonnegative();
+const tokensSchema = z.object({
+  last_30_days: z.array(
+    z.discriminatedUnion("masked", [
+      z.strictObject({ operation: operationSchema, model: z.string(), masked: z.literal(true) }),
+      z.strictObject({
+        operation: operationSchema,
+        model: z.string(),
+        masked: z.literal(false),
+        input_tokens: tokenCount,
+        output_tokens: tokenCount,
+        cache_read_tokens: tokenCount,
+        cache_write_tokens: tokenCount,
+      }),
+    ]),
+  ),
+});
+
+function tokensOf(
+  operation: DossierAiOperation,
+  rows: z.infer<typeof tokensSchema>["last_30_days"],
+): DossierAiTokenUsage[] | typeof MASKED_COUNT {
+  const usages = rows.flatMap((row) =>
+    row.operation === operation && !row.masked
+      ? [
+          {
+            model: row.model,
+            input: row.input_tokens,
+            output: row.output_tokens,
+            cacheRead: row.cache_read_tokens,
+            cacheWrite: row.cache_write_tokens,
+          },
+        ]
+      : [],
+  );
+  return usages.length > 0 ? usages : MASKED_COUNT;
+}
+
+/**
+ * Jetons des lectures par IA, cumulés sur les mêmes 30 jours complets (`admin_pilotage_dossier_ai_tokens`,
+ * migration 20270103210000). La base masque toute ligne de moins de `PILOTAGE_MASK_BELOW` appels. Une ligne
+ * masquée n'est pas transmise : nommer son modèle prouverait de 1 à 4 appels, là où zéro et « moins de 5 » ne
+ * doivent pas se distinguer.
+ */
+export async function getAdminDossierAiTokens(
+  authToken: string,
+  now = new Date(),
+): Promise<AdminDossierAiTokens> {
+  await assertAdminAuth(authToken);
+
+  const { data, error } = await supabaseAdmin.rpc("admin_pilotage_dossier_ai_tokens", {
+    p_mask_below: PILOTAGE_MASK_BELOW,
+    p_now: now.toISOString(),
+  });
+  if (error) throw error;
+  const rows = parseStored(tokensSchema, data, "jetons des lectures par IA").last_30_days;
+  return {
+    dossier_question: tokensOf("dossier_question", rows),
+    listing_gaps: tokensOf("listing_gaps", rows),
   };
 }
 

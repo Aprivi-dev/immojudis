@@ -1,5 +1,6 @@
 import "server-only";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
+import { parseStored } from "@/lib/api-error-detail";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
@@ -58,7 +59,7 @@ export function unavailableBidCeilings(): BidCeilingSummary {
 
 /** Lit la réponse JSON de `admin_pilotage_bid_ceilings`. Une fenêtre absente vaut « non mesuré ». */
 export function parseBidCeilings(raw: unknown): BidCeilingSummary {
-  const summary = summarySchema.parse(raw);
+  const summary = parseStored(summarySchema, raw, "plafonds du pilotage");
   return {
     generatedAt: summary.generated_at ?? null,
     windows: WINDOW_DAYS.map((days) => {

@@ -54,7 +54,7 @@ export type ComparisonCell = {
   /** L'écran ne connaît pas la valeur (masquée, retenue, non lue) : la ligne ne se dit jamais identique. */
   unknown?: boolean;
 };
-export type ComparisonRow = { label: string; cells: ComparisonCell[] };
+type ComparisonRow = { label: string; cells: ComparisonCell[] };
 export type ComparisonGroup = { title: string; folded?: boolean; rows: ComparisonRow[] };
 
 const TO_CONFIRM: ComparisonCell = { text: "À confirmer", unknown: true };

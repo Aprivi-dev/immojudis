@@ -152,7 +152,7 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
   });
   add(
     "maxPricePerM2",
-    search.maxPricePerM2 != null ? `≤ ${plain(search.maxPricePerM2)} €/m²` : null,
+    search.maxPricePerM2 != null ? `≤ ${plain(search.maxPricePerM2)}\u00a0€/m²` : null,
     { maxPricePerM2: undefined },
   );
   add(

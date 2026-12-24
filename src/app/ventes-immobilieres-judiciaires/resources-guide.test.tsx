@@ -428,6 +428,24 @@ describe("guide des ventes immobilières judiciaires", () => {
     });
   });
 
+  it("commence par un « En bref » de trois phrases, juste après le titre", () => {
+    const { container } = render(<ResourcesPage />);
+    const brief = container.querySelector("[data-guide-in-brief]")!;
+    expect(container.querySelector("h1")!.nextElementSibling).toBe(brief);
+    const text = plain(brief.textContent ?? "");
+    expect(text).toMatch(/^En bref Dans une vente judiciaire/);
+    expect(text.split(/(?<=[.!?]) (?=[A-Z])/)).toHaveLength(3);
+  });
+
+  it("renvoie vers l'observatoire depuis la partie sur le marché", () => {
+    render(<ResourcesPage />);
+    expect(
+      screen
+        .getByRole("link", { name: "Observatoire des ventes aux enchères immobilières" })
+        .getAttribute("href"),
+    ).toBe("/observatoire-encheres-immobilieres");
+  });
+
   describe("temps de lecture", () => {
     it("correspond au nombre de mots du guide à 230 mots par minute (à une minute près)", () => {
       const { container } = render(<ResourcesPage />);

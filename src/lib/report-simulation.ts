@@ -332,7 +332,7 @@ export function describeReportSimulation(value: unknown): Array<[string, string]
     if (choices.manualPricePerM2 != null)
       rows.push([
         "Prix au m² saisi",
-        `${Math.round(choices.manualPricePerM2).toLocaleString("fr-FR")} €/m²`,
+        `${Math.round(choices.manualPricePerM2).toLocaleString("fr-FR")}\u00a0€/m²`,
       ]);
     return rows;
   }
@@ -350,7 +350,7 @@ export function describeReportSimulation(value: unknown): Array<[string, string]
   if (legacy.data.manualMarketPricePerM2 != null)
     rows.push([
       "Référence de marché saisie",
-      `${Math.round(legacy.data.manualMarketPricePerM2).toLocaleString("fr-FR")} €/m²`,
+      `${Math.round(legacy.data.manualMarketPricePerM2).toLocaleString("fr-FR")}\u00a0€/m²`,
     ]);
   return rows;
 }

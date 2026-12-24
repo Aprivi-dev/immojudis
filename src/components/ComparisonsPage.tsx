@@ -241,12 +241,17 @@ function ComparisonCard({
           value={formatStartingPrice(summary.totalStartingPriceEur)}
           note={partialTotalNote(summary)}
         />
-        <Metric label="Plafonds saisis" value={formatPrice(summary.totalUserMaxBidEur)} />
+        <Metric
+          label="Plafonds saisis"
+          value={formatPrice(summary.totalUserMaxBidEur)}
+          note={coverageNote(summary.userMaxBidCount)}
+        />
         <Metric
           label="Score moyen"
           value={
             summary.averageInvestmentScore == null ? "—" : `${summary.averageInvestmentScore}/100`
           }
+          note={coverageNote(summary.scoredItemCount)}
         />
         <Metric
           label="Première échéance"
@@ -357,6 +362,11 @@ function partialTotalNote(summary: SaleAnalysisSet["summary"]): string | null {
   }
   const priced = summary.pricedItemCount;
   return `Total partiel : ${priced} bien${priced > 1 ? "s" : ""} sur ${summary.itemCount}`;
+}
+
+/** Nombre de biens sur lesquels porte un chiffre ; rien sans aucun bien. */
+function coverageNote(count: number): string | null {
+  return count > 0 ? `Sur ${count} bien${count > 1 ? "s" : ""}` : null;
 }
 
 function Metric({ label, value, note }: { label: string; value: string; note?: string | null }) {

@@ -138,6 +138,7 @@ function MapboxPreviewCanvas({
     let previous = performance.now();
     let removeRotationListeners: (() => void) | null = null;
     let cancelled = false;
+    let mapLoaded = false;
     let map: MapboxGL.Map | null = null;
     let marker: MapboxGL.Marker | null = null;
     const camera = mapboxPreviewCamera(mode);
@@ -237,15 +238,33 @@ function MapboxPreviewCanvas({
             syncRotation();
           }
 
+          mapLoaded = true;
           setStatus("ready");
         };
 
         const handleError = () => {
+          // Une tuile manquante n'empêche pas l'aperçu ; seule une carte jamais chargée est en erreur.
+          if (!cancelled && !mapLoaded) setStatus("error");
+        };
+        // Perdu, le contexte WebGL ne dessine plus rien ; Mapbox redessine s'il est rendu.
+        const handleContextLost = () => {
           if (!cancelled) setStatus("error");
         };
+        const handleContextRestored = () => {
+          if (!cancelled && mapLoaded) setStatus("ready");
+        };
 
-        map.on("load", handleLoad);
+        map.on("load", () => {
+          // Levée dans un événement, une exception échappe au `catch` de la promesse ci-dessous.
+          try {
+            handleLoad();
+          } catch {
+            setStatus("error");
+          }
+        });
         map.on("error", handleError);
+        map.on("webglcontextlost", handleContextLost);
+        map.on("webglcontextrestored", handleContextRestored);
       })
       .catch(() => {
         if (!cancelled) setStatus("error");
@@ -318,9 +337,9 @@ function MapboxPreviewStatus({
 
 function statusLabel(status: PreviewStatus, mode: MapboxPreviewMode) {
   if (status === "loading") return mapboxPreviewLoadingLabel(mode);
-  if (status === "missing") return "Aperçu indisponible";
-  if (status === "unconfigured") return "Mapbox n'est pas configuré";
-  if (status === "error") return "Mapbox n'a pas pu être chargé";
+  if (status === "missing" || status === "unconfigured" || status === "error") {
+    return "Aperçu indisponible";
+  }
   return "Préparation de l'aperçu...";
 }
 
@@ -328,11 +347,8 @@ function statusDescription(status: PreviewStatus) {
   if (status === "missing") {
     return "Les coordonnées ne sont pas disponibles pour cette annonce.";
   }
-  if (status === "unconfigured") {
-    return "Ajoutez NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN pour charger cet aperçu.";
-  }
-  if (status === "error") {
-    return "Veuillez réessayer dans quelques instants ou vérifier la configuration Mapbox.";
+  if (status === "unconfigured" || status === "error") {
+    return "Cet aperçu ne peut pas être affiché pour le moment.";
   }
   return "L'encart s'affiche ici sans ouvrir de nouvel onglet.";
 }

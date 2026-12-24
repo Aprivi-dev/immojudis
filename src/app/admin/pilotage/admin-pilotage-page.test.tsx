@@ -12,6 +12,7 @@ import {
   type PilotageWindow,
   type SaleReminderAccuracy,
 } from "@/lib/admin-pilotage";
+import { MASKED_COUNT } from "@/lib/pilotage-masking";
 import { unavailableSaleSignalFeedback } from "@/lib/admin-sale-signal-feedback";
 import {
   unavailableBillingPilotage,
@@ -1046,6 +1047,34 @@ describe("page admin Pilotage", () => {
         cleanup();
       }
     });
+  });
+
+  it("lists the tokens of the AI readings by operation and model, « masqué » or « non mesuré » without them", async () => {
+    mocks.fetchPilotage.mockResolvedValue({
+      ...data,
+      dossierAiTokens: {
+        dossier_question: MASKED_COUNT,
+        listing_gaps: [
+          { model: "model-a", input: 1200, output: 340, cacheRead: 0, cacheWrite: 56_000 },
+        ],
+      },
+    });
+    renderPage();
+    const table = await screen.findByTestId("dossier-ai-tokens");
+    const rows = [...table.querySelectorAll("tbody tr")].map((row) =>
+      [...row.querySelectorAll("td")].map((cell) => cell.textContent?.replace(/\s/g, " ")),
+    );
+    // Deux lignes et rien d'autre : un total redonnerait une ligne masquée par différence.
+    expect(rows).toEqual([
+      ["« Interroger le dossier »", SERVER_MASKED],
+      ["« Ce que l’annonce ne dit pas »", "model-a", "1 200", "340", "0", "56 000"],
+    ]);
+    expect(table.querySelector("tfoot")).toBeNull();
+    cleanup();
+
+    mocks.fetchPilotage.mockResolvedValue({ ...data, dossierAiTokens: null });
+    renderPage();
+    expect((await screen.findByTestId("dossier-ai-tokens-empty")).textContent).toBe(NOT_MEASURED);
   });
 
   it("reports a loading failure and lets the administrator retry", async () => {

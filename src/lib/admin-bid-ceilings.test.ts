@@ -1,4 +1,4 @@
-import { AdminRequiredError } from "@/lib/api-errors";
+import { AdminRequiredError, ServiceUnavailableError } from "@/lib/api-errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ requireAuth: vi.fn(), rpc: vi.fn() }));
@@ -47,7 +47,7 @@ describe("parseBidCeilings", () => {
   });
 
   it("rejects a malformed answer", () => {
-    expect(() => parseBidCeilings({ windows: "x" })).toThrow();
+    expect(() => parseBidCeilings({ windows: "x" })).toThrow(ServiceUnavailableError);
   });
 });
 

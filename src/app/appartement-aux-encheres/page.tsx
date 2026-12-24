@@ -72,13 +72,14 @@ export default async function Page() {
           <li>
             <strong>La copropriété.</strong> Pour la vente publique d’un lot d’habitation, les
             documents sur l’organisation et les finances de l’immeuble doivent être annexés au
-            cahier des charges : réclamez-les avant d’enchérir. Des travaux votés avant la vente
+            cahier des conditions de vente (vente au tribunal) ou au cahier des charges (vente
+            notariale à la bougie) : réclamez-les avant d’enchérir. Des travaux votés avant la vente
             mais appelés après peuvent revenir à l’acheteur.
           </li>
           <li>
             <strong>L’occupation.</strong> Un appartement peut être vendu occupé, par son
-            propriétaire ou par un locataire. Le cahier des conditions de vente le précise :
-            lisez-le avant d’enchérir.
+            propriétaire ou par un locataire. Les pièces de la vente l’indiquent en principe :
+            lisez-les avant d’enchérir.
           </li>
           <li>
             <strong>L’état du logement.</strong> Diagnostics (dont le DPE) et travaux à prévoir,

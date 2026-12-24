@@ -434,7 +434,7 @@ describe("CeilingPlanner readability", () => {
     fireEvent.click(trigger);
     const note = await within(simulator).findByRole("note");
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    expect(note.textContent).toContain("Attribution du bien au meilleur enchérisseur");
+    expect(note.textContent).toContain("Attribution du bien au dernier enchérisseur");
     expect(within(note).getByRole("link", { name: "En savoir plus" }).getAttribute("href")).toBe(
       "/ventes-immobilieres-judiciaires#lexique-adjudication",
     );

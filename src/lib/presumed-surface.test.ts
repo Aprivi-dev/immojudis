@@ -5,7 +5,7 @@ import { getDisplaySurface, getSaleSurface } from "./surface";
 describe("presumedSurfaceNote", () => {
   it("dit la surface provisoire et pourquoi, pour un studio ou un T1 sans surface publiée", () => {
     const note =
-      "Surface provisoire de 20 m² retenue pour les calculs : l'annonce ne publie pas la surface.";
+      "Surface provisoire de 20\u00a0m² retenue pour les calculs : l'annonce ne publie pas la surface.";
     expect(presumedSurfaceNote(getSaleSurface({ title: "Studio" }))).toBe(note);
     expect(
       presumedSurfaceNote(getSaleSurface({ property_type: "apartment", rooms_count: 1 })),

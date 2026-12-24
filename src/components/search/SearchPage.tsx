@@ -22,11 +22,13 @@ import {
   loginPathWithRedirect,
   pathWithSearch,
 } from "@/lib/navigation";
+import { withAlertRequest, withoutAlertRequest } from "@/lib/alert-request";
 import { geocodeAddress, type GeoPoint } from "@/lib/geo";
 import type { AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import {
   DEFAULT_SEARCH_LIMIT,
   applyClientSearchFilters,
+  countAlertableSearchFilters,
   countActiveSearchFilters,
   hasCoordinates,
   sortClientSearchResults,
@@ -86,6 +88,7 @@ import { useExcludedPointsSearch } from "./ExcludedPointsSearchLazy";
 import { LazyMapPanel } from "./LazyMapPanel";
 import { preloadMapModules } from "./preload-map";
 import { useRestoreSaleCard } from "./use-restore-sale-card";
+import { keepAlertRequest, useAlertRequest } from "./use-alert-request";
 import { useCompareFromAddress } from "./use-compare-from-address";
 import { useFirstGestureStart } from "./use-first-gesture-start";
 import { useLocationCenter } from "./use-location-center";
@@ -115,7 +118,11 @@ import {
 import { ResultsHelp } from "./ResultsHelp";
 import { SalesCatalogueHead } from "./SalesCatalogueHead";
 import { SearchResultsList } from "./SearchResultsList";
-import { FEW_RESULTS_ALERT_THRESHOLD, SectorAlertPrompt } from "./SectorAlertPrompt";
+import {
+  FEW_RESULTS_ALERT_THRESHOLD,
+  RequestedAlertPrompt,
+  SectorAlertPrompt,
+} from "./SectorAlertPrompt";
 import { useSearchAccountData, useSearchStatisticsData } from "./use-search-account-data";
 import { SaleComparisonBar } from "./SaleComparisonBar";
 import type { FollowedCardData } from "./FollowedSalesSummary";
@@ -221,7 +228,7 @@ export function SearchPage({
   const pathname = usePublicPathname();
   const searchParams = useSearchParams();
   const queryString = searchParams.toString();
-  const currentHref = queryString ? `${pathname}?${queryString}` : pathname;
+  const currentHref = withoutAlertRequest(queryString ? `${pathname}?${queryString}` : pathname);
   // Cartes, liste ou agenda : lu dans l'adresse (`?view=…`), hors des filtres de la recherche.
   const resultsView = useResultsView();
   const { schedule: scheduleViewportWrite, cancel: cancelViewportWrite } = useViewportWrite();
@@ -231,14 +238,20 @@ export function SearchPage({
   // `mode` : « push » ajoute une entrée à l'historique du navigateur (ouverture de la carte,
   // changement de page, filtre validé), pour que « Retour » la défasse au lieu de quitter le site ;
   // « replace » remplace l'adresse (saisie en cours : une frappe n'empile rien).
-  const replaceSearch = useCallback(
-    (record: SalesSearchUrlRecord, mode: HistoryMode = "replace") => {
-      if (!record.searchAsMove) cancelViewportWrite();
-      const url = pathWithSearch(pathname, keepCurrentResultsView(record));
+  const writeAddress = useCallback(
+    (record: SalesSearchUrlRecord, mode: HistoryMode) => {
+      const url = keepAlertRequest(pathWithSearch(pathname, record));
       if (mode === "push") window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
     },
-    [cancelViewportWrite, pathname],
+    [pathname],
+  );
+  const replaceSearch = useCallback(
+    (record: SalesSearchUrlRecord, mode: HistoryMode = "replace") => {
+      if (!record.searchAsMove) cancelViewportWrite();
+      writeAddress(keepCurrentResultsView(record), mode);
+    },
+    [cancelViewportWrite, writeAddress],
   );
   // Une adresse qui porte une valeur ignorée (`minPrice=-5`, `maxPrice=1e30`, `page=1`, un tri que
   // l'agenda remplace, un `view` répété) est ramenée à ce que la recherche retient réellement, à
@@ -474,7 +487,11 @@ export function SearchPage({
     refetchInterval: isPreview ? false : refreshEvery,
   });
 
-  const { data: connectedTotalCount, isLoading: isCountLoading } = useQuery({
+  const {
+    data: connectedTotalCount,
+    isLoading: isCountLoading,
+    isPlaceholderData: isCountPlaceholder,
+  } = useQuery({
     queryKey: salesSearchCountQueryKey(filteredKey(searchKeySignature, rowFilter), catalogScope),
     placeholderData: (previous, query) =>
       catalogPlaceholder(previous, query?.queryKey, catalogScope),
@@ -616,7 +633,6 @@ export function SearchPage({
   const {
     data: rawMapSales = NO_SALES,
     isLoading: isMapLoading,
-    isFetching: isMapFetching,
     isPlaceholderData: isMapPlaceholder,
   } = useQuery({
     queryKey: queryKeys.salesSearchMap(
@@ -707,7 +723,6 @@ export function SearchPage({
   const selectedMapSaleId =
     selectedSaleId && mapSales.some((sale) => sale.id === selectedSaleId) ? selectedSaleId : null;
 
-  const mapListFollowsViewport = false;
   const aiReviewSaleIds = useMemo(
     () => [...new Set([...displayedSales, ...mapSales].map((sale) => sale.id).filter(Boolean))],
     [displayedSales, mapSales],
@@ -937,11 +952,9 @@ export function SearchPage({
     (view: ResultsView) => {
       const { record, sorted } = resultsViewAddress(searchRef.current, view);
       if (sorted && (searchRef.current.page ?? 1) > 1) keepFocusOnPageRef.current = 1;
-      const url = pathWithSearch(pathname, record);
-      if (sorted) window.history.pushState(null, "", url);
-      else window.history.replaceState(null, "", url);
+      writeAddress(record, sorted ? "push" : "replace");
     },
-    [pathname],
+    [writeAddress],
   );
 
   const loadNextPage = useCallback(() => {
@@ -1008,7 +1021,17 @@ export function SearchPage({
         ? account.selectedMapSaleDetail
         : null,
     selectedSaleDetailLoading: Boolean(selectedMapSaleId && account.selectedMapSaleDetailLoading),
-    isLoading: isInitialLoading || isMapLoading || isMapFetching,
+    isLoading: isInitialLoading || isMapLoading,
+    // Sans point de carte lu, la carte montre les lignes de la liste (`mappableSales`).
+    showsPreviousSearch: isMapPlaceholder || (rawMapSales.length === 0 && isPlaceholderData),
+    // Rien n'est dit sans preuve : ni sur le total d'une recherche précédente, ni sans vente lue (échec).
+    emptyReason: isCountPlaceholder
+      ? null
+      : noResults
+        ? ("noResults" as const)
+        : displayedSales.length > 0 || rawMapSales.length > 0
+          ? ("unlocated" as const)
+          : null,
     searchAsMove: !isPreview && Boolean(search.searchAsMove),
     preview: listIsPublic,
     showDpeLegend: !dpeLocked,
@@ -1027,21 +1050,30 @@ export function SearchPage({
     },
   };
 
+  const alertable = countAlertableSearchFilters(search) > 0;
   const {
     createAlertFromSearch,
     explainReservedFeature,
     saving: savingAlert,
+    ready: alertCreationReady,
   } = useCreateAlert({
-    returnTo: currentHref,
+    // Sans critère d'alerte, rien à retrouver : l'adresse nue mène un nouveau compte à `/bienvenue`.
+    returnTo: alertable ? withAlertRequest(currentHref) : currentHref,
     center,
   });
+  const alertRequest = useAlertRequest({
+    search,
+    queryString,
+    ready: alertCreationReady,
+    alertable,
+  });
 
-  async function saveSearch(options?: SaveSearchOptions) {
-    const result = await createAlertFromSearch(search, options);
+  async function saveSearch(options?: SaveSearchOptions): Promise<boolean> {
+    const result = await alertRequest.track(() => createAlertFromSearch(search, options));
+    if (result.status !== "created") return false;
     // Le décompte de l'alerte gratuite (« 1/1 utilisée ») doit refléter celle qui vient d'être créée.
-    if (result.status === "created" && user) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.savedAlerts(user.id) });
-    }
+    if (user) void queryClient.invalidateQueries({ queryKey: queryKeys.savedAlerts(user.id) });
+    return true;
   }
 
   // Bouton d'alerte de la recherche (en-tête du catalogue, état vide) : mêmes droits partout.
@@ -1188,6 +1220,12 @@ export function SearchPage({
         />
 
         <AuthConnectionBanner className="my-3" />
+        <RequestedAlertPrompt
+          open={alertRequest.open}
+          saving={savingAlert}
+          onCreate={async () => (alertRequest.stillOpen() ? saveSearch() : true)}
+          onDismiss={alertRequest.close}
+        />
         {user ? <LazyMonDemarrage className="mx-auto my-3 max-w-[1260px]" /> : null}
 
         <div
@@ -1320,23 +1358,15 @@ export function SearchPage({
               }
             />
 
-            {!isInitialLoading &&
+            {!alertRequest.open &&
+            !isInitialLoading &&
             !error &&
             page === 1 &&
             activeFiltersCount > 0 &&
             // Aucun résultat : l'état vide porte déjà l'alerte (« Me prévenir des prochaines ventes ici »).
             displayCount > 0 &&
             displayCount < FEW_RESULTS_ALERT_THRESHOLD ? (
-              <SectorAlertPrompt
-                resultCount={displayCount}
-                saving={savingAlert}
-                signedIn={Boolean(user)}
-                dailyAllowed={hasAnalysisAccess}
-                emailRecapEnabled={emailRecapEnabled}
-                freeAlertUsage={freeAlertUsage}
-                onAlertDialogOpen={openAlertDialog}
-                onSaveSearch={saveSearch}
-              />
+              <SectorAlertPrompt resultCount={displayCount} alertButton={alertButtonProps} />
             ) : null}
 
             <SearchPagination
@@ -1344,8 +1374,7 @@ export function SearchPage({
               hasPrevious={hasPrevious}
               isFetching={listBusy}
               loadedCount={filteredCount}
-              totalCount={mapListFollowsViewport ? displayCount : totalCount}
-              mapListFollowsViewport={mapListFollowsViewport}
+              totalCount={totalCount}
               page={page}
               pageSize={pageSize}
               onNext={loadNextPage}

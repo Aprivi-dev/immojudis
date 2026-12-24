@@ -16,7 +16,7 @@ import { asRecordOrNull } from "@/lib/guards";
 import { publishedDay } from "@/lib/listing-evidence";
 import { propertyImages } from "@/lib/sale-media";
 import { getSaleProcedure } from "@/lib/sale-procedure";
-import { getSaleSurface } from "@/lib/surface";
+import { getSaleSurface, storedSurfaceLabel } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
 
 /** Signaux internes calculés par le chargeur admin à partir de `raw_payload` (jamais envoyés bruts). */
@@ -278,7 +278,7 @@ function surfaceItem(
   if (status === "to_confirm") {
     return item("surface", status, reason ?? "Surface à confirmer.", sourceOrigin(sale));
   }
-  if (recorded) return item("surface", "present", surface.label, sourceOrigin(sale));
+  if (recorded) return item("surface", "present", storedSurfaceLabel(surface), sourceOrigin(sale));
   const published = asRecordOrNull(characteristics?.surfaces);
   if (Number(published?.built_surface_m2) > 0 || Number(published?.surface_unscoped_m2) > 0) {
     return item(

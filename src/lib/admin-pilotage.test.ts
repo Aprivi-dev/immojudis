@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AdminRequiredError, AuthRequiredError } from "@/lib/api-errors";
+import { AdminRequiredError, AuthRequiredError, ServiceUnavailableError } from "@/lib/api-errors";
 
 const mocks = vi.hoisted(() => ({ requireAuth: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/auth-middleware", () => ({
@@ -190,7 +190,9 @@ describe("parseAdminPilotage", () => {
     expect(() =>
       parseAdminPilotage({ ...summary, windows: [{ ...summary.windows[0], signups: -1 }] }),
     ).toThrow();
-    expect(() => parseAdminPilotage({ ...summary, windows: "none" })).toThrow();
+    expect(() => parseAdminPilotage({ ...summary, windows: "none" })).toThrow(
+      ServiceUnavailableError,
+    );
     expect(() =>
       parseAdminPilotage({ ...summary, snapshot: { ...summary.snapshot, accounts_total: 1.5 } }),
     ).toThrow();

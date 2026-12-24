@@ -265,7 +265,7 @@ function buildFieldMetrics(sales: AuctionSale[]): DataQualityMetric[] {
     }),
     metric({
       key: "location",
-      label: "Coordonnées BAN",
+      label: "Latitude et longitude renseignées",
       sales,
       predicate: hasLocation,
       productImpact:

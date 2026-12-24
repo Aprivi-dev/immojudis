@@ -120,12 +120,7 @@ describe("Terme : glossaire et zone d'appui", () => {
       "Montant maximum à ne pas dépasser",
       "lexique-enchere-plafond",
     ],
-    [
-      "mise-a-prix",
-      "mise à prix",
-      "Prix de départ de la vente aux enchères",
-      "lexique-mise-a-prix",
-    ],
+    ["mise-a-prix", "mise à prix", "Prix de départ des enchères", "lexique-mise-a-prix"],
     ["portage", "portage", "Ce que coûte le bien", "lexique-portage"],
     ["emoluments", "émoluments", "barème réglementé", "lexique-emoluments"],
     [

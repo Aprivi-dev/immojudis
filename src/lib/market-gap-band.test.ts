@@ -397,6 +397,7 @@ describe("migration 20261029120000 (hardened public gate)", () => {
       testMapePct: 10,
       testMedianApePct: 10,
       intervalCoveragePct: 80,
+      servedIntervalCoveragePct: 80,
       intervalMeanWidthPct: 110,
       testRows: 100,
     });

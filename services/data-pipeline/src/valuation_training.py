@@ -24,10 +24,22 @@ from src.config import write_step_summary
 from src.valuation_activation_gate import (
     CONFIDENCE_LEVEL,
     MIN_PROMOTION_COVERAGE_PCT,
+    ape_errors,
     build_error_gap,
     decide_activation,
 )
+from src.valuation_local_market import (
+    LOCAL_MARKET_FEATURES,
+    LOCAL_MARKET_FORMAT_VERSION,
+    LOCAL_MARKET_MIN_SAMPLE,
+    add_past_local_market_features,
+    export_local_market,
+    exported_local_market_features,
+    local_market_resolutions,
+    market_cells,
+)
 from src.valuation_served_blend import evaluate_served_blend
+from src.valuation_training_provenance import code_commit, training_provenance
 
 try:
     from psycopg.types.json import Jsonb
@@ -49,25 +61,24 @@ FEATURE_NAMES = (
     "sale_year",
     "sale_month_sin",
     "sale_month_cos",
-    "local_median_log",
-    "local_spread_log",
-    "local_sample_size_log",
+    *LOCAL_MARKET_FEATURES,
 )
 SUPPORTED_SEGMENTS = ("apartment", "house", "building", "commercial", "land")
-# Local market features: one definition shared by training (statistics of the
-# sales that precede each row) and serving (statistics exported in the model
-# artifact under "localMarket"). See resolve_local_market().
-LOCAL_MARKET_FORMAT_VERSION = 1
-LOCAL_MARKET_MIN_SAMPLE = 5
-LOCAL_SPREAD_MULTIPLIER = 2.563  # width of a p10-p90 band, in standard deviations
-LOCAL_SPREAD_FLOOR = 0.05
-LOCAL_SAMPLE_SIZE_CAP = 100
-LOCAL_GLOBAL_MIN_HISTORY = 30
-MAX_EXPORTED_CELLS_PER_RESOLUTION = 100_000
+# What the training reads of a prepared sale. ``source_mutation_id`` only breaks the ties of a sale date.
+TRAINING_COLUMNS = (
+    "sale_date",
+    "source_mutation_id",
+    "segment",
+    "surface_m2",
+    "land_surface_m2",
+    "rooms_count",
+    "latitude",
+    "longitude",
+    "target_price_per_m2",
+)
 DEFAULT_MODEL_OUTPUT_DIR = ROOT_DIR / "data" / "processed" / "valuation_models"
 LOCAL_SOURCE_COLUMNS = {
     "id_mutation": "source_mutation_id",
-    "id_parcelle": "source_parcel_id",
     "nature_mutation": "mutation_nature",
     "date_mutation": "sale_date",
     "valeur_fonciere": "total_price_eur",
@@ -132,9 +143,12 @@ class ActiveModel:
     version: str
     artifact: dict[str, Any]
     training_metrics: dict[str, Any]
+    # Sales its ``localMarket`` export was computed on: the export itself does not say. None = unknown.
+    training_rows: int | None = None
 
 
 def train_valuation_models(options: TrainingOptions) -> list[ModelBundle]:
+    code_commit()  # outside a Git checkout, fail before reading millions of sales
     bundles: list[ModelBundle] = []
     version = options.version or default_version()
     db_url = valuation_database_url() if options.publish or options.input_path is None else None
@@ -216,7 +230,11 @@ def train_frame_if_eligible(
         return None
     bundle = train_segment_model(frame, segment=segment, version=version, active_model=active_model)
     # Absolute quality thresholds: a model failing them is rejected (unless forced).
-    validate_promotion(bundle, force=options.force)
+    try:
+        validate_promotion(bundle, force=options.force)
+    except ValueError as error:
+        record_rejection(bundle, str(error), options)
+        raise
     # Relative gate: --force never bypasses it, so a model worse than the active
     # one or than the naive reference is published as a draft at most.
     decision = decide_activation(bundle.report, requested=options.activate)
@@ -255,20 +273,7 @@ def load_local_training_transactions(
         low_memory=False,
     ):
         chunk = raw_chunk.rename(columns=LOCAL_SOURCE_COLUMNS)
-        for column in (
-            "source_mutation_id",
-            "source_parcel_id",
-            "mutation_nature",
-            "sale_date",
-            "total_price_eur",
-            "built_surface_m2",
-            "land_surface_m2",
-            "property_type",
-            "dvf_property_type_code",
-            "rooms_count",
-            "latitude",
-            "longitude",
-        ):
+        for column in LOCAL_SOURCE_COLUMNS.values():
             if column not in chunk:
                 chunk[column] = None
         # The market-value model is trained only on arm's-length DVF sales.
@@ -276,15 +281,13 @@ def load_local_training_transactions(
         chunk = chunk.loc[
             chunk["mutation_nature"].astype("string").str.strip().str.casefold() == "vente"
         ].copy()
-        chunk["price_per_m2"] = None
         prepared = prepare_training_frame(chunk)
         for segment in segments:
-            selected = prepared.loc[prepared["segment"] == segment].copy()
-            if selected.empty:
-                continue
-            buckets[segment].append(selected)
-            if limit is not None and sum(len(item) for item in buckets[segment]) > limit * 1.5:
-                buckets[segment] = [recent_single_asset_sales(buckets[segment], limit=limit)]
+            # Every row is kept until the file is read: whether a mutation has a single asset, hence which
+            # sales are the most recent ones, is only known at the end.
+            selected = prepared.loc[prepared["segment"] == segment, list(TRAINING_COLUMNS)]
+            if not selected.empty:
+                buckets[segment].append(selected)
 
     frames: dict[str, pd.DataFrame] = {}
     for segment in segments:
@@ -297,14 +300,20 @@ def recent_single_asset_sales(frames: list[pd.DataFrame], *, limit: int | None) 
     if not frames:
         return pd.DataFrame()
     frame = pd.concat(frames, ignore_index=True)
-    if "source_mutation_id" in frame:
-        mutation_counts = frame.groupby("source_mutation_id")["source_mutation_id"].transform("size")
-        frame = frame.loc[mutation_counts == 1].copy()
-    frame.sort_values("sale_date", inplace=True)
+    mutation_counts = frame.groupby("source_mutation_id")["source_mutation_id"].transform("size")
+    frame = order_sales(frame.loc[mutation_counts == 1])
     if limit is not None and len(frame) > limit:
-        frame = frame.tail(limit).copy()
-    frame.reset_index(drop=True, inplace=True)
+        frame = frame.tail(limit).reset_index(drop=True)
     return frame
+
+
+def order_sales(frame: pd.DataFrame) -> pd.DataFrame:
+    """Sales by date, then by mutation identifier: the same sales always give the same order.
+
+    DVF dates are days shared by thousands of sales. Sorted by date alone, the order the sales were read
+    in decided which ones fell in the test window and which ones preceded a sale of the same day.
+    """
+    return frame.sort_values(["sale_date", "source_mutation_id"]).reset_index(drop=True)
 
 
 def fetch_training_transactions(
@@ -317,10 +326,10 @@ def fetch_training_transactions(
         with resolved as (
           select
             sale_date,
+            source_mutation_id,
             total_price_eur,
             built_surface_m2,
             land_surface_m2,
-            price_per_m2,
             property_type,
             dvf_property_type_code,
             rooms_count,
@@ -355,10 +364,10 @@ def fetch_training_transactions(
         )
         select
           sale_date,
+          source_mutation_id,
           total_price_eur,
           built_surface_m2,
           land_surface_m2,
-          price_per_m2,
           property_type,
           dvf_property_type_code,
           rooms_count,
@@ -373,9 +382,9 @@ def fetch_training_transactions(
             raise ValueError(f"Unsupported valuation segment: {segment}")
         query += " and resolved_segment = %s"
         params.append(segment)
-    query += " order by sale_date desc" if limit is not None else " order by sale_date asc"
     if limit is not None:
-        query += " limit %s"
+        # The identifier decides which sales of the oldest day are kept.
+        query += " order by sale_date desc, source_mutation_id desc limit %s"
         params.append(limit)
     frame = pd.read_sql_query(query, connection, params=tuple(params))
     return prepare_training_frame(frame)
@@ -388,7 +397,6 @@ def prepare_training_frame(frame: pd.DataFrame) -> pd.DataFrame:
         "total_price_eur",
         "built_surface_m2",
         "land_surface_m2",
-        "price_per_m2",
         "rooms_count",
         "latitude",
         "longitude",
@@ -413,9 +421,7 @@ def prepare_training_frame(frame: pd.DataFrame) -> pd.DataFrame:
         & prepared["target_price_per_m2"].gt(0)
     ].copy()
     prepared = prepared.loc[prepared.apply(valid_price_row, axis=1)].copy()
-    prepared.sort_values("sale_date", inplace=True)
-    prepared.reset_index(drop=True, inplace=True)
-    return prepared
+    return order_sales(prepared)
 
 
 def resolve_transaction_segment(row: pd.Series) -> str | None:
@@ -462,21 +468,19 @@ def feature_frame(frame: pd.DataFrame) -> pd.DataFrame:
             "sale_year": sale_date.dt.year,
             "sale_month_sin": np.sin(month_angle),
             "sale_month_cos": np.cos(month_angle),
-            "local_median_log": numeric_feature(frame, "local_median_log"),
-            "local_spread_log": numeric_feature(frame, "local_spread_log"),
-            "local_sample_size_log": numeric_feature(frame, "local_sample_size_log"),
+            **{name: numeric_feature(frame, name) for name in LOCAL_MARKET_FEATURES},
         }
     )
     return features.loc[:, FEATURE_NAMES]
 
 
 def chronological_split(
-    frame: pd.DataFrame,
+    ordered: pd.DataFrame,
     *,
     train_share: float = 0.7,
     calibration_share: float = 0.15,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    ordered = frame.sort_values("sale_date", kind="mergesort").reset_index(drop=True)
+    """Oldest, next and newest sales of ``ordered`` (see ``order_sales``)."""
     train_end = max(1, int(len(ordered) * train_share))
     calibration_end = max(train_end + 1, int(len(ordered) * (train_share + calibration_share)))
     calibration_end = min(calibration_end, len(ordered) - 1)
@@ -485,229 +489,6 @@ def chronological_split(
         ordered.iloc[train_end:calibration_end].copy(),
         ordered.iloc[calibration_end:].copy(),
     )
-
-
-@dataclass(frozen=True)
-class CellLevel:
-    """Statistics of the earlier sales sharing each row's H3 cell at one resolution."""
-
-    resolution: int
-    count: np.ndarray
-    mean: np.ndarray
-    std: np.ndarray
-
-
-def local_market_resolutions(segment: str) -> tuple[int, ...]:
-    return (8, 7, 6) if segment == "house" else (9, 8, 7)
-
-
-def resolve_local_market(
-    levels: Sequence[CellLevel],
-    *,
-    fallback_mean: np.ndarray | float,
-    fallback_spread: np.ndarray | float,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Pick each row's local market statistics: the finest cell with enough sales.
-
-    This is the single definition of ``local_median_log``, ``local_spread_log``
-    and the sample size, whatever the source of the cell statistics: the
-    training pipeline feeds it the statistics of the sales preceding each row,
-    and serving feeds it the statistics exported in the artifact
-    (``lookup_exported_local_market``). A cell qualifies with at least
-    ``LOCAL_MARKET_MIN_SAMPLE`` sales; the spread is the standard deviation of
-    the log price per m2 scaled to a p10-p90 band.
-    """
-    size = len(levels[0].count)
-    mean = np.full(size, np.nan)
-    spread = np.full(size, np.nan)
-    count = np.zeros(size, dtype=float)
-    for level in levels:
-        eligible = (
-            np.isnan(mean)
-            & (level.count >= LOCAL_MARKET_MIN_SAMPLE)
-            & np.isfinite(level.mean)
-            & np.isfinite(level.std)
-        )
-        mean[eligible] = level.mean[eligible]
-        spread[eligible] = np.maximum(LOCAL_SPREAD_FLOOR, level.std[eligible] * LOCAL_SPREAD_MULTIPLIER)
-        count[eligible] = level.count[eligible]
-    missing = ~np.isfinite(mean)
-    mean[missing] = np.broadcast_to(np.asarray(fallback_mean, dtype=float), size)[missing]
-    spread[missing] = np.broadcast_to(np.asarray(fallback_spread, dtype=float), size)[missing]
-    count[missing] = 0
-    return mean, spread, np.log1p(np.minimum(count, LOCAL_SAMPLE_SIZE_CAP))
-
-
-def past_cell_levels(
-    ordered: pd.DataFrame,
-    *,
-    resolutions: Sequence[int],
-    h3_module: Any,
-) -> tuple[list[CellLevel], np.ndarray, np.ndarray]:
-    """Per-row statistics computed from the sales strictly before that row.
-
-    ``ordered`` must be sorted by sale date. A row never sees its own price,
-    nor any later sale, so training features carry the same information a
-    valuation made on that date would have (no leave-one-out leakage, in the
-    mean or in the spread). Sales sharing a date are taken in file order.
-    Returns the cell levels and the past-only global fallback (mean, spread).
-    """
-    target_log = np.log(ordered["target_price_per_m2"].to_numpy(dtype=float))
-    shift = float(np.mean(target_log))
-    centered = target_log - shift
-    levels: list[CellLevel] = []
-    for resolution in resolutions:
-        cells = pd.Series(market_cells(ordered, resolution=resolution, h3_module=h3_module), dtype="object")
-        valid = cells.notna().to_numpy()
-        grouped = pd.DataFrame(
-            {"cell": cells.fillna("").to_numpy(), "x": centered, "x2": centered * centered}
-        ).groupby("cell", sort=False)
-        count = np.where(valid, grouped.cumcount().to_numpy(dtype=float), 0.0)
-        prior_sum = grouped["x"].cumsum().to_numpy() - centered
-        prior_squares = grouped["x2"].cumsum().to_numpy() - centered * centered
-        mean, std = _moments(count, prior_sum, prior_squares, shift)
-        levels.append(CellLevel(resolution, count, mean, std))
-
-    position = np.arange(len(ordered), dtype=float)
-    mean, std = _moments(
-        position,
-        np.cumsum(centered) - centered,
-        np.cumsum(centered * centered) - centered * centered,
-        shift,
-    )
-    enough = position >= LOCAL_GLOBAL_MIN_HISTORY
-    fallback_mean = np.where(enough, mean, np.nan)
-    fallback_spread = np.where(enough, np.maximum(LOCAL_SPREAD_FLOOR, std * LOCAL_SPREAD_MULTIPLIER), np.nan)
-    return levels, fallback_mean, fallback_spread
-
-
-def _moments(
-    count: np.ndarray, total: np.ndarray, squares: np.ndarray, shift: float
-) -> tuple[np.ndarray, np.ndarray]:
-    """Mean and sample standard deviation from (count, sum, sum of squares) of centered values."""
-    with np.errstate(divide="ignore", invalid="ignore"):
-        mean = np.where(count >= 1, total / count + shift, np.nan)
-        variance = (squares - total * total / count) / (count - 1)
-    std = np.where(count >= 2, np.sqrt(np.maximum(variance, 0.0)), np.nan)
-    return mean, std
-
-
-def add_past_local_market_features(
-    ordered: pd.DataFrame,
-    *,
-    segment: str,
-    h3_module: Any = None,
-) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """Attach past-only local market features and build the artifact's ``localMarket`` export."""
-    if h3_module is None:
-        import h3 as h3_module
-
-    resolutions = local_market_resolutions(segment)
-    levels, fallback_mean, fallback_spread = past_cell_levels(
-        ordered, resolutions=resolutions, h3_module=h3_module
-    )
-    mean, spread, sample_size_log = resolve_local_market(
-        levels, fallback_mean=fallback_mean, fallback_spread=fallback_spread
-    )
-    enriched = ordered.copy()
-    enriched["local_median_log"] = mean
-    enriched["local_spread_log"] = spread
-    enriched["local_sample_size_log"] = sample_size_log
-    return enriched, export_local_market(ordered, resolutions=resolutions, h3_module=h3_module)
-
-
-def export_local_market(
-    ordered: pd.DataFrame,
-    *,
-    resolutions: Sequence[int],
-    h3_module: Any,
-) -> dict[str, Any]:
-    """Cell statistics over every sale: what serving needs to rebuild the local features.
-
-    Only cells with enough sales are exported, since no other cell is ever
-    selected by ``resolve_local_market``.
-    """
-    target_log = np.log(ordered["target_price_per_m2"].to_numpy(dtype=float))
-    cells_by_resolution: dict[str, dict[str, list[float]]] = {}
-    truncated = False
-    for resolution in resolutions:
-        cells = pd.Series(market_cells(ordered, resolution=resolution, h3_module=h3_module), dtype="object")
-        grouped = (
-            pd.DataFrame({"cell": cells.to_numpy(), "x": target_log})
-            .dropna(subset=["cell"])
-            .groupby("cell")["x"]
-            .agg(["count", "mean", "std"])
-        )
-        grouped = grouped.loc[(grouped["count"] >= LOCAL_MARKET_MIN_SAMPLE) & grouped["std"].notna()]
-        if len(grouped) > MAX_EXPORTED_CELLS_PER_RESOLUTION:
-            LOGGER.warning(
-                "Exporting only the %s best-populated of %s cells at resolution %s.",
-                MAX_EXPORTED_CELLS_PER_RESOLUTION,
-                len(grouped),
-                resolution,
-            )
-            grouped = grouped.sort_values("count", ascending=False).head(MAX_EXPORTED_CELLS_PER_RESOLUTION)
-            truncated = True
-        cells_by_resolution[str(resolution)] = {
-            str(cell): [int(row["count"]), round(float(row["mean"]), 4), round(float(row["std"]), 4)]
-            for cell, row in grouped.iterrows()
-        }
-    overall_mean = float(np.mean(target_log))
-    overall_spread = max(LOCAL_SPREAD_FLOOR, float(np.std(target_log, ddof=1)) * LOCAL_SPREAD_MULTIPLIER)
-    return {
-        "formatVersion": LOCAL_MARKET_FORMAT_VERSION,
-        "algorithm": {
-            "description": (
-                "For a point, compute its H3 cell at each resolution (finest first) and use the first "
-                "cell with count >= minSample: local_median_log = mean, local_spread_log = "
-                "max(spreadFloor, std * spreadMultiplier), local_sample_size_log = log1p(min(count, "
-                "sampleSizeCap)). With no qualifying cell use fallback.mean / fallback.spread and a "
-                "sample size of 0. Cell values are mean and sample standard deviation of "
-                "log(price per m2)."
-            ),
-            "minSample": LOCAL_MARKET_MIN_SAMPLE,
-            "spreadMultiplier": LOCAL_SPREAD_MULTIPLIER,
-            "spreadFloor": LOCAL_SPREAD_FLOOR,
-            "sampleSizeCap": LOCAL_SAMPLE_SIZE_CAP,
-        },
-        "resolutions": list(resolutions),
-        "fittedThrough": pd.Timestamp(ordered["sale_date"].max()).date().isoformat(),
-        "truncated": truncated,
-        "fallback": {"mean": round(overall_mean, 4), "spread": round(overall_spread, 4)},
-        "cells": cells_by_resolution,
-        "cellFormat": ["count", "mean", "std"],
-    }
-
-
-def lookup_exported_local_market(
-    local_market: dict[str, Any],
-    latitude: float,
-    longitude: float,
-    *,
-    h3_module: Any,
-) -> dict[str, float]:
-    """Reference implementation of the serving-side computation (the TypeScript port mirrors it)."""
-    levels: list[CellLevel] = []
-    for resolution in local_market["resolutions"]:
-        try:
-            cell = h3_module.latlng_to_cell(float(latitude), float(longitude), int(resolution))
-        except (TypeError, ValueError):
-            cell = None
-        entry = (local_market["cells"].get(str(resolution)) or {}).get(cell) if cell else None
-        count, mean, std = entry if entry else (0, np.nan, np.nan)
-        levels.append(
-            CellLevel(int(resolution), np.array([float(count)]), np.array([float(mean)]), np.array([float(std)]))
-        )
-    mean, spread, sample_size_log = resolve_local_market(
-        levels,
-        fallback_mean=float(local_market["fallback"]["mean"]),
-        fallback_spread=float(local_market["fallback"]["spread"]),
-    )
-    return {
-        "local_median_log": float(mean[0]),
-        "local_spread_log": float(spread[0]),
-        "local_sample_size_log": float(sample_size_log[0]),
-    }
 
 
 def _fit_quantile_models(x: pd.DataFrame, y: np.ndarray) -> tuple[Any, Any, Any]:
@@ -759,14 +540,13 @@ def interval_coverage(actual: np.ndarray, low: np.ndarray, high: np.ndarray) -> 
     }
 
 
-def served_interval_coverage(
+def served_model_quantiles(
     models: tuple[Any, Any, Any],
     conformal: Any,
     x_calibration: pd.DataFrame,
     x_test: pd.DataFrame,
-    actual: np.ndarray,
-) -> dict[str, float]:
-    """Out-of-sample coverage of the interval as the application serves it.
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """p10 / p50 / p90 of the model alone, out of sample, as the application serves them.
 
     ``predictLightGbmQuantiles`` (src/lib/lightgbm-inference.ts) does not call MAPIE: it takes the
     raw p10 and p90 quantile predictions, shifts them by the two scalar corrections exported in the
@@ -775,17 +555,6 @@ def served_interval_coverage(
     is served. Here the corrections are estimated on the calibration window and applied to the
     newest sales, which neither the fit nor the corrections have seen.
     """
-    low, _, high = served_model_quantiles(models, conformal, x_calibration, x_test)
-    return interval_coverage(actual, low, high)
-
-
-def served_model_quantiles(
-    models: tuple[Any, Any, Any],
-    conformal: Any,
-    x_calibration: pd.DataFrame,
-    x_test: pd.DataFrame,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """p10 / p50 / p90 of the model alone as ``predictLightGbmQuantiles`` serves them (see above)."""
     lower, upper, median = models
     _, _, _, lower_correction, upper_correction = _predict_intervals(conformal, models, x_calibration)
     p50 = np.exp(median.predict(x_test))
@@ -813,7 +582,7 @@ def _model_artifact(
 
 
 def _ape_summary(predicted: np.ndarray, actual: np.ndarray) -> dict[str, float]:
-    errors = np.abs(predicted - actual) / actual * 100
+    errors = ape_errors(predicted, actual)
     return {
         "median_ape_pct": rounded(np.median(errors)),
         "mape_pct": rounded(np.mean(errors)),
@@ -840,15 +609,26 @@ def train_segment_model(
        recalibrate the intervals on the newest window, which the refit never
        saw and which reflects the current market.
 
-    Local market features of every row only use the sales before that row.
+    Local market features of every fitted row only use the sales before that row. To score the
+    test sales, for the candidate, the active model and the naive references alike, they are frozen
+    at the start of the test period: no price of that period enters a statistic, as when serving.
     """
-    ordered = frame.sort_values("sale_date", kind="mergesort").reset_index(drop=True)
+    ordered = order_sales(frame)
+    provenance = training_provenance(ordered)
     featured, local_market = add_past_local_market_features(ordered, segment=segment, h3_module=h3_module)
     train, calibration, test = chronological_split(featured)
     if min(len(train), len(calibration), len(test)) < 20:
         raise ValueError(f"Not enough chronological observations to train {segment}.")
 
-    x_train, x_calibration, x_test = (feature_frame(part) for part in (train, calibration, test))
+    test_start = test["sale_date"].min()
+    history = ordered.loc[ordered["sale_date"] < test_start]
+    if history.empty:
+        raise ValueError(f"No {segment} sale precedes the test period: its local statistics cannot be computed.")
+    resolutions = local_market_resolutions(segment)
+    history_market = export_local_market(history, resolutions=resolutions, h3_module=h3_module)
+    scored_test = test.assign(**exported_local_market_features(history_market, test, h3_module=h3_module))
+
+    x_train, x_calibration, x_test = (feature_frame(part) for part in (train, calibration, scored_test))
     y_train, y_calibration, y_test = (
         np.log(part["target_price_per_m2"].to_numpy(dtype=float)) for part in (train, calibration, test)
     )
@@ -886,9 +666,10 @@ def train_segment_model(
     published_models = _fit_quantile_models(
         feature_frame(fit_part), np.log(fit_part["target_price_per_m2"].to_numpy(dtype=float))
     )
-    published_conformal = _conformalize(published_models, x_test, y_test)
+    x_recalibration = feature_frame(test)
+    published_conformal = _conformalize(published_models, x_recalibration, y_test)
     _, _, _, lower_correction, upper_correction = _predict_intervals(
-        published_conformal, published_models, x_test
+        published_conformal, published_models, x_recalibration
     )
     calibration_payload = {
         "method": "mapie_cqr",
@@ -908,11 +689,13 @@ def train_segment_model(
         test=test,
         test_features=x_test,
         actual=actual,
+        history=history,
         active_model=active_model,
-        h3_resolutions=local_market_resolutions(segment),
+        h3_resolutions=resolutions,
         h3_module=h3_module,
         candidate_predicted=predicted,
     )
+    report["provenance"] = provenance
     report["coverage"] = {
         "nominal_pct": rounded(CONFIDENCE_LEVEL * 100),
         "served_interval_pct": served_coverage["inside_pct"],
@@ -966,9 +749,6 @@ def static_cell_median_reference(
     train: pd.DataFrame, test: pd.DataFrame, *, resolutions: Sequence[int], h3_module: Any = None
 ) -> np.ndarray:
     """Naive reference: the median price per m2 of the training sales in the test row's cell."""
-    if h3_module is None:
-        import h3 as h3_module
-
     reference = train["target_price_per_m2"].to_numpy(dtype=float)
     prediction = np.full(len(test), float(np.median(reference)))
     assigned = np.zeros(len(test), dtype=bool)
@@ -1000,35 +780,39 @@ def build_comparison_report(
     test: pd.DataFrame,
     test_features: pd.DataFrame,
     actual: np.ndarray,
+    history: pd.DataFrame,
     active_model: ActiveModel | None,
     h3_resolutions: Sequence[int],
+    candidate_predicted: np.ndarray,
     h3_module: Any = None,
-    candidate_predicted: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Candidate vs active model vs naive references, on the same newest sales.
 
-    With ``candidate_predicted`` the report also carries, under ``error_gap``, the paired bootstrap
-    interval of the median-APE gap between the candidate and each reference (negative = candidate
-    better), which ``decide_activation`` requires.
+    ``error_gap`` is the paired bootstrap interval of the median-APE gap between the candidate and
+    each reference (negative = candidate better), which ``decide_activation`` requires.
     """
     local_predicted = np.exp(test_features["local_median_log"].to_numpy(dtype=float))
     cell_predicted = static_cell_median_reference(train, test, resolutions=h3_resolutions, h3_module=h3_module)
     local_reference = _ape_summary(local_predicted, actual)
     cell_median = _ape_summary(cell_predicted, actual)
     naive_gate = min(local_reference["median_ape_pct"], cell_median["median_ape_pct"])
-    active, active_predicted = score_active_model(active_model, test_features, actual, h3_module=h3_module)
-    error_gap = (
-        build_error_gap(
-            candidate_predicted,
-            actual,
-            local_predicted=local_predicted,
-            cell_predicted=cell_predicted,
-            local_median_ape_pct=local_reference["median_ape_pct"],
-            cell_median_ape_pct=cell_median["median_ape_pct"],
-            active_predicted=active_predicted,
-        )
-        if candidate_predicted is not None
-        else None
+    active, active_predicted = score_active_model(
+        active_model,
+        test_features,
+        actual,
+        history=history,
+        candidate_sales=len(train) + len(calibration) + len(test),
+        test_start=test["sale_date"].min(),
+        h3_module=h3_module,
+    )
+    error_gap = build_error_gap(
+        candidate_predicted,
+        actual,
+        local_predicted=local_predicted,
+        cell_predicted=cell_predicted,
+        local_median_ape_pct=local_reference["median_ape_pct"],
+        cell_median_ape_pct=cell_median["median_ape_pct"],
+        active_predicted=active_predicted,
     )
     return {
         "segment": segment,
@@ -1062,7 +846,7 @@ def fetch_active_model(connection: Any, segment: str) -> ActiveModel | None:
     with connection.cursor() as cursor:
         cursor.execute(
             """
-            select version, artifact, training_metrics
+            select version, artifact, training_metrics, training_rows
             from public.valuation_model_versions
             where model_key = %s and segment = %s and status = 'active'
               and framework = 'lightgbm_quantile'
@@ -1076,6 +860,7 @@ def fetch_active_model(connection: Any, segment: str) -> ActiveModel | None:
         version=str(row[0]),
         artifact=row[1] if isinstance(row[1], dict) else {},
         training_metrics=row[2] if isinstance(row[2], dict) else {},
+        training_rows=row[3],
     )
 
 
@@ -1123,21 +908,33 @@ def _walk_tree(node: Any, matrix: np.ndarray, rows: np.ndarray, out: np.ndarray)
     _walk_tree(node.get("right_child"), matrix, rows[~go_left], out)
 
 
-LOCAL_MARKET_FEATURES = ("local_median_log", "local_spread_log", "local_sample_size_log")
+def active_model_local_features(
+    active_model: ActiveModel,
+    features: pd.DataFrame,
+    *,
+    history: pd.DataFrame,
+    candidate_sales: int,
+    test_start: pd.Timestamp,
+    h3_module: Any = None,
+) -> tuple[pd.DataFrame, dict[str, Any]] | None:
+    """The three local-market variables the active model is scored with, and the report of their source.
 
+    Serving rebuilds them from the ``localMarket`` export of the artifact, not from the candidate's
+    statistics: scoring the active model on the candidate's variables measured a model nobody serves
+    (n° 22). The export is read as is (``own_export``) when it stops before the test period.
 
-def active_model_own_local_features(
-    artifact: dict[str, Any], features: pd.DataFrame, *, h3_module: Any = None
-) -> pd.DataFrame | None:
-    """The three local-market variables as the active model itself computes them in production.
+    When it reaches into it, or does not say where it stops, it holds the very prices to predict: the
+    same statistics are computed again from ``history``, the candidate's sales before the test period
+    (``own_export_before_test``). But when the candidate read fewer sales in all (``candidate_sales``)
+    than the export covers (a reduced ``--limit``), or when the export's size is unknown, that would
+    score the active model on emptier cells than the ones it serves and let a worse candidate through.
+    It then keeps its export, test prices included (``own_export_including_test``): that favours the
+    active model, never the candidate.
 
-    Serving rebuilds them from the ``localMarket`` export of the artifact (cell statistics fitted
-    through ``fittedThrough``), not from the candidate's past-only statistics. Scoring the active
-    model on the candidate's variables measured a model nobody serves (n° 22). ``None`` when the
-    artifact has no usable export (a model older than the export, whose production variables come
-    from the engine's comparables and cannot be rebuilt here).
+    ``None`` when the artifact has no usable export (a model older than the export, whose production
+    variables come from the engine's comparables and cannot be rebuilt here).
     """
-    local_market = artifact.get("localMarket")
+    local_market = active_model.artifact.get("localMarket")
     if (
         not isinstance(local_market, dict)
         or local_market.get("formatVersion") != LOCAL_MARKET_FORMAT_VERSION
@@ -1146,14 +943,21 @@ def active_model_own_local_features(
         or not isinstance(local_market.get("fallback"), dict)
     ):
         return None
-    if h3_module is None:
-        import h3 as h3_module
-
-    rows = [
-        lookup_exported_local_market(local_market, latitude, longitude, h3_module=h3_module)
-        for latitude, longitude in zip(features["latitude"], features["longitude"], strict=True)
-    ]
-    return pd.DataFrame(rows, index=features.index, columns=list(LOCAL_MARKET_FEATURES))
+    source: dict[str, Any] = {"local_features_source": "own_export"}
+    fitted_through = pd.to_datetime(str(local_market.get("fittedThrough")), errors="coerce", utc=True)
+    if not fitted_through < test_start:  # also true for a missing date (NaT)
+        export_sales = active_model.training_rows
+        source = {
+            "local_features_source": "own_export_including_test",
+            "sales_in_active_export": export_sales,
+            "sales_read_by_candidate": candidate_sales,
+        }
+        if export_sales is not None and candidate_sales >= export_sales:
+            source["local_features_source"] = "own_export_before_test"
+            local_market = export_local_market(
+                history, resolutions=local_market["resolutions"], h3_module=h3_module
+            )
+    return exported_local_market_features(local_market, features, h3_module=h3_module), source
 
 
 def score_active_model(
@@ -1161,14 +965,17 @@ def score_active_model(
     features: pd.DataFrame,
     actual: np.ndarray,
     *,
+    history: pd.DataFrame,
+    candidate_sales: int,
+    test_start: pd.Timestamp,
     h3_module: Any = None,
 ) -> tuple[dict[str, Any], np.ndarray | None]:
     """Median/mean APE of the active model's p50 on the validation sales, and its predictions.
 
-    The active model is fed its OWN local-market variables, rebuilt from the export in its artifact
-    exactly like production does (``local_features_source`` = ``own_export``). Only a model older
-    than that export, whose production variables cannot be rebuilt here, is still fed the
-    candidate's past-only variables (``candidate_past_only_approximation``): the report says so.
+    The active model is fed its OWN local-market variables (see ``active_model_local_features``, whose
+    source is reported as ``local_features_source``). Only a model older than the export, whose
+    production variables cannot be rebuilt here, is still fed the candidate's variables
+    (``candidate_past_only_approximation``): the report says so.
     """
     if active_model is None:
         return {"status": "none"}, None
@@ -1181,14 +988,19 @@ def score_active_model(
     dump = (artifact.get("models") or {}).get("p50")
     if artifact.get("format") != "lightgbm-json-v1" or not isinstance(names, list) or not isinstance(dump, dict):
         return {**base, "status": "unevaluable", "reason": "artifact is not a lightgbm-json-v1 quantile model"}, None
-    own_local = active_model_own_local_features(artifact, features, h3_module=h3_module)
+    own_local = active_model_local_features(
+        active_model,
+        features,
+        history=history,
+        candidate_sales=candidate_sales,
+        test_start=test_start,
+        h3_module=h3_module,
+    )
     scored = features
-    source = "candidate_past_only_approximation"
+    source: dict[str, Any] = {"local_features_source": "candidate_past_only_approximation"}
     if own_local is not None:
-        scored = features.copy()
-        for name in LOCAL_MARKET_FEATURES:
-            scored[name] = own_local[name]
-        source = "own_export"
+        own_features, source = own_local
+        scored = features.assign(**own_features)
     matrix = np.column_stack(
         [
             pd.to_numeric(scored[name], errors="coerce").to_numpy(dtype=float)
@@ -1204,19 +1016,9 @@ def score_active_model(
     return {
         **base,
         "status": "evaluated",
-        "local_features_source": source,
+        **source,
         **_ape_summary(predicted, actual),
     }, predicted
-
-
-def market_cells(frame: pd.DataFrame, *, resolution: int, h3_module: Any) -> list[str | None]:
-    cells: list[str | None] = []
-    for latitude, longitude in zip(frame["latitude"], frame["longitude"], strict=True):
-        try:
-            cells.append(h3_module.latlng_to_cell(float(latitude), float(longitude), resolution))
-        except (TypeError, ValueError):
-            cells.append(None)
-    return cells
 
 
 def numeric_feature(frame: pd.DataFrame, name: str) -> pd.Series:
@@ -1287,8 +1089,20 @@ def write_training_report(bundle: ModelBundle, output_dir: Path) -> Path:
     return path
 
 
+def record_rejection(bundle: ModelBundle, reason: str, options: TrainingOptions) -> None:
+    """Keep the reason and the metrics of a rejected model (report file, step summary), never its bundle."""
+    bundle.report["promotion"] = {
+        "activation_requested": options.activate,
+        "activate": False,
+        "reasons": [reason],
+    }
+    bundle.report["rejected_metrics"] = asdict(bundle.metrics)
+    write_training_report(bundle, options.output_dir)
+    write_step_summary(format_step_summary([bundle]))
+
+
 def published_training_metrics(bundle: ModelBundle) -> dict[str, Any]:
-    """Validation metrics, plus a compact comparison for the registry."""
+    """Validation metrics, plus a compact comparison and the provenance for the registry."""
     metrics: dict[str, Any] = asdict(bundle.metrics)
     report = bundle.report
     if report:
@@ -1301,6 +1115,8 @@ def published_training_metrics(bundle: ModelBundle) -> dict[str, Any]:
             "served_interval_coverage_pct": (report.get("coverage") or {}).get("served_interval_pct"),
             "activated": bundle_is_activated(bundle),
         }
+        # The report is only kept 30 days: the registry keeps where the model comes from.
+        metrics["provenance"] = report["provenance"]
         error_gap = report.get("error_gap")
         if error_gap:
             metrics["comparison"]["error_gap"] = error_gap

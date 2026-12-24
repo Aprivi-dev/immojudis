@@ -115,6 +115,7 @@ describe("GET /api/admin/pilotage", () => {
       activation: unavailableActivation(),
       billing: unavailableBillingPilotage(),
       dossierAi: unavailableDossierAiPilotage(),
+      dossierAiTokens: null,
     });
     expect(mocks.ceilings).toHaveBeenCalledWith("admin-token", expect.any(Date));
     expect(mocks.get).toHaveBeenCalledWith("admin-token", expect.any(Date));

@@ -5,6 +5,7 @@
 // que le schéma déduit : toute règle changée ici se change là-bas. La fiche publique reçoit la
 // procédure déjà lue par le serveur ; ses textes sont dans `sale-procedure-labels.ts`.
 import { saleProcedureIsConfirmed } from "@/lib/sale-procedure-labels";
+import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import type {
   AuctionSale,
   SaleLegalFramework,
@@ -372,12 +373,12 @@ export function getSaleProcedure(sale: AuctionSale): SaleProcedurePresentation {
       (venueType === "tribunal" && venueIsConfirmed
         ? "Les enchères sont portées par un avocat du barreau compétent. Cette règle doit encore être rapprochée des pièces de la vente."
         : "Les modalités de représentation doivent être confirmées dans les conditions de vente."),
-    // Règle légale du tribunal (`TRIBUNAL_CONSIGNATION_RULE`), recopiée : importer le régime de
-    // frais chargerait ses barèmes et ses textes partout où la procédure est lue.
     guaranteeRatePct:
-      rules?.guarantee.rate_pct ?? (venueType === "tribunal" && venueIsConfirmed ? 10 : null),
+      rules?.guarantee.rate_pct ??
+      (venueType === "tribunal" && venueIsConfirmed ? TRIBUNAL_CONSIGNATION_RULE.rate * 100 : null),
     guaranteeMinimumEur:
-      rules?.guarantee.minimum_eur ?? (venueType === "tribunal" && venueIsConfirmed ? 3000 : null),
+      rules?.guarantee.minimum_eur ??
+      (venueType === "tribunal" && venueIsConfirmed ? TRIBUNAL_CONSIGNATION_RULE.minimum : null),
     guaranteeNote:
       rules?.guarantee.note ??
       "Le montant exact et le bénéficiaire doivent être confirmés dans les conditions de vente.",

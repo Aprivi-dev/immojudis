@@ -108,7 +108,11 @@ export type SaleAnalysisSummary = {
   /** Nombre de biens dont la mise à prix est communiquée (supérieure à 0). */
   pricedItemCount: number;
   totalUserMaxBidEur: number | null;
+  /** Nombre de biens dont le compte a saisi un plafond. */
+  userMaxBidCount: number;
   averageInvestmentScore: number | null;
+  /** Nombre de biens dont le score est connu. */
+  scoredItemCount: number;
   /** La plus proche échéance : une date de vente ou une clôture, avec le fuseau de sa vente. */
   earliestDue: SaleDueDate | null;
   cities: string[];
@@ -444,7 +448,9 @@ export function buildSaleAnalysisSummary(items: SaleAnalysisItem[]): SaleAnalysi
     totalStartingPriceEur: sumOrNull(startingPrices),
     pricedItemCount: startingPrices.length,
     totalUserMaxBidEur: sumOrNull(userMaxBids),
+    userMaxBidCount: userMaxBids.length,
     averageInvestmentScore: averageOrNull(scores),
+    scoredItemCount: scores.length,
     earliestDue: dues[0] ?? null,
     cities,
   };

@@ -49,6 +49,14 @@ function baseSale(overrides: Partial<InformationAgentInventorySale> = {}) {
 }
 
 describe("inventaire de la fiche pour l'agent d'information", () => {
+  it("garde la forme de surface des inventaires déjà enregistrés dans les missions", () => {
+    const { items } = inventoryOf(baseSale({ habitable_surface_m2: 1_250 }));
+    expect(items.find((item) => item.key === "surface")).toMatchObject({
+      status: "present",
+      detail: "1250 m²",
+    });
+  });
+
   it("s'appuie sur les blocs source (pièces citées, visite en texte libre, occupation)", () => {
     const sale = baseSale({
       visit_dates: [

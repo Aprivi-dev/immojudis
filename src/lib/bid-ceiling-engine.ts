@@ -18,11 +18,11 @@ import {
   consignationRuleOf,
   labelsOf,
   ruleGuarantee,
-  TRIBUNAL_CONSIGNATION_RULE,
   type ConsignationRule,
   type FeeRegime,
 } from "@/lib/fee-regime-definitions";
-import { formatPercent, formatPrice } from "@/lib/format/numbers";
+import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
+import { formatPercent, formatPrice, formatSurface } from "@/lib/format/numbers";
 
 /**
  * Version des règles de calcul du plafond. À incrémenter dès qu'un résultat change volontairement
@@ -451,7 +451,7 @@ function buildSteps(h: CeilingHypotheses, plan: CeilingPlan, value: number): Cei
       label: "Limite fixée par le loyer",
       amount: -(plan.valueBudget - plan.yieldBudget),
       kind: "minus",
-      detail: `Avec ${formatEur(h.rent.monthly ?? 0)} de loyer par mois, le coût total ne doit pas dépasser ${formatEur(plan.yieldBudget)} pour un ${yieldNoun(h)} de ${targetYieldPct(h)} %.`,
+      detail: `Avec ${formatPrice(h.rent.monthly ?? 0)} de loyer par mois, le coût total ne doit pas dépasser ${formatPrice(plan.yieldBudget)} pour un ${yieldNoun(h)} de ${targetYieldPct(h)} %.`,
     });
   }
   steps.push({
@@ -505,7 +505,7 @@ function buildSteps(h: CeilingHypotheses, plan: CeilingPlan, value: number): Cei
     label: labels.feesStepLabel,
     amount: -Math.round(plan.feesAtMaxBid.acquisitionFeesTotal),
     kind: "minus",
-    detail: labels.feesStepDetail(formatEur(plan.maxBid)),
+    detail: labels.feesStepDetail(formatPrice(plan.maxBid)),
   });
   steps.push({
     key: "ceiling",
@@ -518,7 +518,7 @@ function buildSteps(h: CeilingHypotheses, plan: CeilingPlan, value: number): Cei
 }
 
 function valueDetail(h: CeilingHypotheses): string {
-  const surface = `${Math.round(h.surface ?? 0)} m²${h.surfaceEnteredByUser ? " (surface saisie par vous)" : ""}`;
+  const surface = `${formatSurface(h.surface ?? 0)}${h.surfaceEnteredByUser ? " (surface saisie par vous)" : ""}`;
   if (h.value.source === "saisie") return `Prix au m² que vous avez saisi, appliqué à ${surface}.`;
   const sales = h.value.salesCount;
   const plural = sales && sales > 1 ? "s" : "";
@@ -548,7 +548,7 @@ function worksDetail(h: CeilingHypotheses): string {
     return "Montant saisi dans l’onglet Travaux (devis ou détail poste par poste).";
   const scenario = WORKS_SCENARIOS.find((item) => item.key === h.works.key);
   return scenario
-    ? `${scenario.pricePerM2.toLocaleString("fr-FR")} €/m² × ${Math.round(h.surface ?? 0)} m² : ${scenario.scope}`
+    ? `${scenario.pricePerM2.toLocaleString("fr-FR")}\u00a0€/m² × ${formatSurface(h.surface ?? 0)} : ${scenario.scope}`
     : "";
 }
 
@@ -565,14 +565,14 @@ function releaseDetail(h: CeilingHypotheses): string {
 function carryingDetail(h: CeilingHypotheses, plan: CeilingPlan): string {
   const parts = [];
   if (h.carrying.monthlyCharges > 0)
-    parts.push(`charges ${formatEur(h.carrying.monthlyCharges)}/mois`);
+    parts.push(`charges ${formatPrice(h.carrying.monthlyCharges)}/mois`);
   if (h.carrying.annualPropertyTax > 0)
-    parts.push(`taxe foncière ${formatEur(h.carrying.annualPropertyTax)}/an`);
+    parts.push(`taxe foncière ${formatPrice(h.carrying.annualPropertyTax)}/an`);
   if (h.carrying.monthlyInsurance > 0)
-    parts.push(`assurance ${formatEur(h.carrying.monthlyInsurance)}/mois`);
+    parts.push(`assurance ${formatPrice(h.carrying.monthlyInsurance)}/mois`);
   if (plan.financingAtMaxBid > 0)
     parts.push(
-      `coût de l’argent ${h.carrying.financingRatePct} %/an (${formatEur(plan.financingAtMaxBid)})`,
+      `coût de l’argent ${h.carrying.financingRatePct} %/an (${formatPrice(plan.financingAtMaxBid)})`,
     );
   const periods = [];
   if (plan.releaseCost > 0) periods.push("libération");
@@ -1011,8 +1011,4 @@ function positive(value: number | null | undefined): number | null {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
-}
-
-function formatEur(value: number): string {
-  return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(Math.round(value))} €`;
 }

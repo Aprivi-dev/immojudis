@@ -1,4 +1,4 @@
-import { AdminRequiredError } from "@/lib/api-errors";
+import { AdminRequiredError, ServiceUnavailableError } from "@/lib/api-errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MASKED_COUNT, PILOTAGE_MASK_BELOW, maskLinkedCounts } from "@/lib/pilotage-masking";
 import { leaks, random, smallCount } from "@/test/pilotage-reconstruction";
@@ -96,7 +96,9 @@ describe("parseBillingPilotage", () => {
   });
 
   it("rejects an incomplete or malformed answer instead of guessing", () => {
-    expect(() => parseBillingPilotage({ subscriptions: rawSubscriptions })).toThrow();
+    expect(() => parseBillingPilotage({ subscriptions: rawSubscriptions })).toThrow(
+      ServiceUnavailableError,
+    );
     expect(() =>
       parseBillingPilotage({ ...raw, subscriptions: { ...rawSubscriptions, active: 2.5 } }),
     ).toThrow();

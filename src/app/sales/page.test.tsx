@@ -200,6 +200,8 @@ describe("/sales server page", () => {
         { sort: "price_asc", page: "3" },
         { minPrice: "50000", page: "2" },
         { limit: "50", page: "2" },
+        { alerte: "demandee" },
+        { city: "Pau", alerte: "demandee" },
       ]) {
         const metadata = await metadataFor(params);
         expect(metadata.alternates, JSON.stringify(params)).toEqual({ canonical: "/sales" });

@@ -55,7 +55,6 @@ describe("SearchPagination : liens numérotés", () => {
         isFetching={false}
         loadedCount={24}
         totalCount={props.totalCount ?? 1646}
-        mapListFollowsViewport={false}
         page={props.page ?? 2}
         pageSize={24}
         onNext={() => undefined}
@@ -124,7 +123,6 @@ describe("SearchPagination : liens numérotés", () => {
         isFetching={false}
         loadedCount={10}
         totalCount={10}
-        mapListFollowsViewport={false}
         page={1}
         pageSize={24}
         onNext={() => undefined}
@@ -142,7 +140,6 @@ describe("SearchPagination : liens numérotés", () => {
         isFetching={false}
         loadedCount={24}
         totalCount={100}
-        mapListFollowsViewport={false}
         page={1}
         pageSize={24}
         onNext={() => undefined}
@@ -178,7 +175,6 @@ describe("SearchPagination : page hors bornes", () => {
         isFetching={false}
         loadedCount={0}
         totalCount={undefined}
-        mapListFollowsViewport={false}
         page={999}
         pageSize={24}
         onNext={() => undefined}
@@ -216,7 +212,6 @@ describe("SearchPagination", () => {
         isFetching={false}
         loadedCount={24}
         totalCount={73}
-        mapListFollowsViewport={false}
         page={2}
         pageSize={24}
         onNext={onNext}
@@ -243,7 +238,6 @@ describe("SearchPagination", () => {
           isFetching={props.isFetching ?? false}
           loadedCount={24}
           totalCount={73}
-          mapListFollowsViewport={false}
           page={2}
           pageSize={24}
           onNext={onNext}
@@ -304,7 +298,6 @@ describe("SearchPagination", () => {
         isFetching={false}
         loadedCount={0}
         totalCount={40}
-        mapListFollowsViewport={false}
         page={5}
         pageSize={24}
         onNext={() => undefined}
@@ -327,7 +320,6 @@ describe("SearchPagination", () => {
         isFetching
         loadedCount={0}
         totalCount={40}
-        mapListFollowsViewport={false}
         page={2}
         pageSize={24}
         onNext={() => undefined}
@@ -346,7 +338,6 @@ describe("SearchPagination", () => {
         isFetching
         loadedCount={12}
         totalCount={30}
-        mapListFollowsViewport={false}
         page={2}
         pageSize={12}
         onNext={() => undefined}

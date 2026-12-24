@@ -126,6 +126,17 @@ function positiveInteger(value: unknown): number | undefined {
   return rounded > 0 ? rounded : undefined;
 }
 
+/**
+ * Plus grande page d'une recherche : celle que la fonction SQL de la recherche publique accepte
+ * (`RPC_LIMITS.maxLimit`). Au-delà, `limit` est ramené à cette borne, compte connecté compris.
+ */
+export const MAX_PAGE_SIZE = 100;
+
+function pageSizeValue(value: unknown): number | undefined {
+  const parsed = positiveInteger(value);
+  return parsed == null ? undefined : Math.min(parsed, MAX_PAGE_SIZE);
+}
+
 function booleanValue(value: unknown): boolean | undefined {
   if (value === true || value === "true" || value === "1" || value === 1) return true;
   if (value === false || value === "false" || value === "0" || value === 0) return false;
@@ -220,7 +231,7 @@ export function validateSalesSearch(search: Record<string, unknown>): SalesSearc
     homeTypes: listValue(search.homeTypes ?? search.type),
     status: listValue(search.status),
     page: positiveInteger(search.page),
-    limit: positiveInteger(search.limit),
+    limit: pageSizeValue(search.limit),
     keywords: optionalText(search.keywords),
     transactionType: parseTransactionType(search.transactionType),
     occupancy: optionalText(search.occupancy),

@@ -14,6 +14,7 @@ import type {
   InformationAgentContactSource,
 } from "@/lib/information-agent/contact-resolution";
 import { normalizedEmail } from "@/lib/information-agent/email-address";
+import { escapeLikePattern } from "@/lib/like-pattern";
 import {
   INFORMATION_AGENT_EXCLUDED_ADDRESS_MESSAGE,
   informationAgentExcludedAddressReason,
@@ -205,10 +206,7 @@ export async function informationAgentOppositionCoversStructure(email: string): 
     supabaseAdmin
       .from("information_agent_missions")
       .select("recipient_identity_keys")
-      .ilike(
-        "recipient_email",
-        normalized.replace(/[\\%_]/g, (char) => `\\${char}`),
-      )
+      .ilike("recipient_email", escapeLikePattern(normalized))
       .limit(200),
   ]);
   if (contacts.error) throw contacts.error;

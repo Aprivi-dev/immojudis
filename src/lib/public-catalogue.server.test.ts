@@ -137,11 +137,6 @@ describe("initial catalogue rendered on the server", () => {
       await loadInitialCatalogue({ city: "Pau" }, { search, firstPage, timeoutMs: 5 }),
     ).toBeNull();
   });
-
-  it("leaves oversized pages to the browser instead of failing the render", async () => {
-    expect(await loadInitialCatalogue({ limit: 500 }, { search, firstPage })).toBeNull();
-    expect(search).not.toHaveBeenCalled();
-  });
 });
 
 describe("copies hébergées des photos de la première page", () => {

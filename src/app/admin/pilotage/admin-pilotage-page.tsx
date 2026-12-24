@@ -9,7 +9,12 @@ import { formatDate, formatPrice, formatShareAsPercent, formatShortDateTime } fr
 import type { AdminActivation, DiscoveryUnlocks } from "@/lib/admin-activation";
 import type { BidCeilingSummary } from "@/lib/admin-bid-ceilings";
 import type { AdminBillingPilotage } from "@/lib/admin-billing-pilotage";
-import type { AdminDossierAiPilotage, DossierAiCount } from "@/lib/admin-dossier-ai-pilotage";
+import type {
+  AdminDossierAiPilotage,
+  DossierAiCount,
+  AdminDossierAiTokens,
+  DossierAiTokenUsage,
+} from "@/lib/admin-dossier-ai-pilotage";
 import type { OfferOpeningSurveySummary } from "@/lib/admin-offer-opening-survey";
 import type {
   AdminPilotageResponse,
@@ -488,6 +493,8 @@ function PilotageTables({ data }: { data: AdminPilotageResponse }) {
 
       <DossierAiCard dossierAi={data.dossierAi ?? null} />
 
+      <DossierAiTokensCard tokens={data.dossierAiTokens ?? null} />
+
       <BidCeilingCard summary={data.bidCeilings ?? null} />
 
       <SignalFeedbackCard summary={data.signalFeedback ?? null} />
@@ -926,6 +933,11 @@ function BillingCard({ billing }: { billing: AdminBillingPilotage | null }) {
   );
 }
 
+const DOSSIER_AI_OPERATION_NAMES: Record<keyof AdminDossierAiTokens, string> = {
+  dossier_question: "« Interroger le dossier »",
+  listing_gaps: "« Ce que l’annonce ne dit pas »",
+};
+
 /** Une opération de la carte « Lecture par IA des dossiers » : son total, puis une ligne par issue. */
 type DossierAiSection<C extends Record<string, DossierAiCount>> = {
   title: string;
@@ -936,7 +948,7 @@ type DossierAiSection<C extends Record<string, DossierAiCount>> = {
 const DOSSIER_QUESTION_SECTION: DossierAiSection<
   AdminDossierAiPilotage["last30Days"]["dossier_question"]
 > = {
-  title: "« Interroger le dossier » (questions sur les pièces)",
+  title: `${DOSSIER_AI_OPERATION_NAMES.dossier_question} (questions sur les pièces)`,
   total: "Questions envoyées",
   lines: {
     served: "dont réponse rendue",
@@ -951,7 +963,7 @@ const DOSSIER_QUESTION_SECTION: DossierAiSection<
 
 const LISTING_GAPS_SECTION: DossierAiSection<AdminDossierAiPilotage["last30Days"]["listing_gaps"]> =
   {
-    title: "« Ce que l’annonce ne dit pas » (comparaison de l’annonce aux pièces)",
+    title: `${DOSSIER_AI_OPERATION_NAMES.listing_gaps} (comparaison de l’annonce aux pièces)`,
     total: "Comparaisons demandées",
     lines: {
       served: "dont calculée et rendue",
@@ -1030,6 +1042,92 @@ function DossierAiCard({ dossierAi }: { dossierAi: AdminDossierAiPilotage | null
       </ul>
     </AdminPanel>
   );
+}
+
+const TOKEN_COLUMNS: Array<{ key: Exclude<keyof DossierAiTokenUsage, "model">; label: string }> = [
+  { key: "input", label: "Entrée" },
+  { key: "output", label: "Sortie" },
+  { key: "cacheRead", label: "Cache lu" },
+  { key: "cacheWrite", label: "Cache écrit" },
+];
+
+/**
+ * Jetons des deux lectures par IA sur 30 jours, par opération et modèle. Ni total, ni modèle masqué nommé : l'un
+ * ou l'autre redonnerait un nombre d'appels que la carte des demandes masque.
+ */
+function DossierAiTokensCard({ tokens }: { tokens: AdminDossierAiTokens | null }) {
+  return (
+    <AdminPanel className="mt-6 p-5">
+      <AdminSectionHeading title="Jetons des lectures par IA" />
+      <p className="mt-1 text-sm text-brand-navy/70">
+        Les jetons cumulés des {FULL_DAYS_WINDOW}, par opération et modèle, administrateurs compris.
+        L’entrée ne comprend pas le cache. Un modèle de 0 à {PILOTAGE_MASK_BELOW - 1} appels n’est
+        pas affiché ; une opération dont aucun modèle n’atteint {PILOTAGE_MASK_BELOW} appels
+        s’affiche « {SERVER_MASKED} ».
+      </p>
+      {tokens ? (
+        <div
+          role="region"
+          aria-label="Jetons par opération et modèle"
+          tabIndex={0}
+          className="mt-4 overflow-x-auto"
+        >
+          <table className="w-full min-w-[36rem] text-left text-sm" data-testid="dossier-ai-tokens">
+            <thead className="text-xs text-brand-navy/70">
+              <tr>
+                <th className="py-1 pr-4 font-medium">Opération</th>
+                <th className="py-1 pr-4 font-medium">Modèle</th>
+                {TOKEN_COLUMNS.map((column) => (
+                  <th key={column.key} className="py-1 pl-4 text-right font-medium">
+                    {column.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <DossierAiTokenRows operation="dossier_question" usages={tokens.dossier_question} />
+              <DossierAiTokenRows operation="listing_gaps" usages={tokens.listing_gaps} />
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-brand-navy/70" data-testid="dossier-ai-tokens-empty">
+          {NOT_MEASURED}
+        </p>
+      )}
+    </AdminPanel>
+  );
+}
+
+function DossierAiTokenRows({
+  operation,
+  usages,
+}: {
+  operation: keyof AdminDossierAiTokens;
+  usages: AdminDossierAiTokens[keyof AdminDossierAiTokens];
+}) {
+  const name = DOSSIER_AI_OPERATION_NAMES[operation];
+  if (usages === MASKED_COUNT) {
+    return (
+      <tr className="border-t border-brand-navy/10">
+        <td className="py-1 pr-4">{name}</td>
+        <td colSpan={1 + TOKEN_COLUMNS.length} className="py-1 pr-4 text-brand-navy/70">
+          {SERVER_MASKED}
+        </td>
+      </tr>
+    );
+  }
+  return usages.map((usage) => (
+    <tr key={usage.model} className="border-t border-brand-navy/10">
+      <td className="py-1 pr-4">{name}</td>
+      <td className="py-1 pr-4">{usage.model}</td>
+      {TOKEN_COLUMNS.map((column) => (
+        <td key={column.key} className="py-1 pl-4 text-right tabular-nums">
+          {formatInteger(usage[column.key])}
+        </td>
+      ))}
+    </tr>
+  ));
 }
 
 /**

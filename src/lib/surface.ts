@@ -1,5 +1,5 @@
 import { formatSurface } from "@/lib/format";
-import { STUDIO_ESTIMATED_SURFACE_M2 } from "@/lib/presumed-surface";
+import { estimatedSurfaceLabel, STUDIO_ESTIMATED_SURFACE_M2 } from "@/lib/presumed-surface";
 import { propertyFamily, type PropertyFamily } from "@/lib/property-type-family";
 
 type SurfaceSaleLike = {
@@ -93,7 +93,7 @@ export function getSaleSurface(sale: SurfaceSaleLike): SaleSurface {
   const estimate = (kind: string): SaleSurface => ({
     value: STUDIO_ESTIMATED_SURFACE_M2,
     estimated: true,
-    label: `${formatSurface(STUDIO_ESTIMATED_SURFACE_M2)} estimés`,
+    label: estimatedSurfaceLabel(STUDIO_ESTIMATED_SURFACE_M2),
     metricLabel: "Surface estimée",
     kind: "estimated",
     helperText: `Surface provisoire retenue pour ${kind} sans surface publiée. À confirmer dans les pièces avant d'enchérir.`,
@@ -113,6 +113,16 @@ export function getSaleSurface(sale: SurfaceSaleLike): SaleSurface {
     kind: "none",
     helperText: null,
   };
+}
+
+/**
+ * Libellé écrit dans un enregistrement (instantané de rapport, inventaire de mission). La mise en
+ * forme de l'écran (`label`) peut changer sans changer ce qui s'enregistre. Un rapport reforme le sien
+ * à l'affichage (`reportSurfaceLabel`) ; l'inventaire d'une mission s'affiche tel qu'enregistré.
+ */
+export function storedSurfaceLabel({ value, estimated }: SaleSurface): string {
+  if (value == null) return "—";
+  return `${Math.round(value)} m²${estimated ? " estimés" : ""}`;
 }
 
 export function getMarketValuationSurfaces(sale: SurfaceSaleLike): MarketValuationSurfaces {

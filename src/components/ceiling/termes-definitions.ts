@@ -30,19 +30,19 @@ export type TermeEntry = {
 export const TERMES: Record<TermeKey, TermeEntry> = {
   "mise-a-prix": {
     label: "mise à prix",
-    definition:
-      "Prix de départ de la vente aux enchères. Elle ne doit pas être confondue avec la valeur réelle du bien.",
+    definition: "Prix de départ des enchères, à ne pas confondre avec la valeur du bien.",
     anchor: "lexique-mise-a-prix",
   },
   adjudication: {
     label: "adjudication",
-    definition: "Attribution du bien au meilleur enchérisseur à l’issue de l’audience.",
+    definition:
+      "Attribution du bien au dernier enchérisseur, au tribunal ou devant un notaire, sous réserve d’une surenchère lorsqu’elle est possible.",
     anchor: "lexique-adjudication",
   },
   surenchere: {
     label: "surenchère",
     definition:
-      "Offre formée après une adjudication, dans les conditions et délais prévus par la loi, entraînant une nouvelle audience.",
+      "Offre formée après une adjudication, lorsque la loi ou le cahier des charges le permet, qui remet le bien aux enchères. Toutes les ventes n’en prévoient pas.",
     anchor: "lexique-surenchere",
   },
   "avocat-poursuivant": {
@@ -129,7 +129,7 @@ export const TERMES: Record<TermeKey, TermeEntry> = {
   "droit-preemption": {
     label: "droit de préemption",
     definition:
-      "Droit, pour la commune ou un autre titulaire prévu par la loi, de se substituer à l’adjudicataire pour acquérir le bien, dans un délai fixé par la loi.",
+      "Droit, pour la commune ou un autre titulaire prévu par la loi, d’acheter un bien en priorité. Si un juge a autorisé ou ordonné l’adjudication, ce droit permet en principe de se substituer à l’adjudicataire, dans un délai fixé par les textes.",
     anchor: "lexique-droit-de-preemption",
   },
 };

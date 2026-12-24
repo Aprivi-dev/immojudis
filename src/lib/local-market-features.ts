@@ -3,7 +3,7 @@ import { latLngToCell } from "h3-js";
 /**
  * Variables de marché local du modèle LightGBM (`local_median_log`, `local_spread_log`,
  * `local_sample_size_log`) : port TypeScript de `lookup_exported_local_market` et de
- * `resolve_local_market` (`services/data-pipeline/src/valuation_training.py`).
+ * `resolve_local_market` (`services/data-pipeline/src/valuation_local_market.py`).
  *
  * Définition unique : à l'entraînement, chaque vente reçoit les statistiques des ventes qui la
  * précèdent dans sa cellule H3 ; le modèle publié emporte dans son artefact (`localMarket`) les

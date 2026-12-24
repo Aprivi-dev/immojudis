@@ -67,9 +67,14 @@ Marché local. Pour chaque vente, on prend la cellule H3 la plus fine qui compte
 antérieures (résolutions 9, 8, 7 ; 8, 7, 6 pour les maisons). `local_median_log` est la moyenne du
 log du prix au m² de ces ventes, `local_spread_log` leur écart-type × 2,563 (largeur p10-p90,
 plancher 0,05), `local_sample_size_log` = log(1 + min(n, 100)). Sans cellule assez fournie : moyenne
-globale des ventes antérieures (après 30 ventes) et effectif 0. À l'entraînement, une vente ne voit
-que les ventes strictement antérieures. Au service, les mêmes statistiques sont relues dans l'export
-`localMarket` de l'artefact (cellules calculées sur toutes les ventes jusqu'à `fittedThrough`).
+globale des ventes antérieures (après 30 ventes) et effectif 0. À l'apprentissage, une vente ne voit
+que les ventes qui la précèdent (date, puis identifiant de mutation). Pour noter les ventes de test, les
+statistiques sont figées à la veille de la période de test : aucun prix de cette période n'y entre, ni
+pour le candidat, ni pour les repères naïfs ou les comparables du mélange (modèle actif : voir « Porte
+d'activation »). Les rapports antérieurs à cette règle laissaient une vente de test voir les ventes de
+test précédentes : leurs mesures étaient en général plus favorables et ne se comparent pas aux
+nouvelles. Au service, les mêmes statistiques sont relues dans l'export `localMarket` de l'artefact
+(cellules calculées sur toutes les ventes jusqu'à `fittedThrough`).
 
 Depuis le 14/11 (D2), un modèle actif n'est plus utilisé au service s'il n'a pas l'export
 `localMarket`, ou si ses `training_metrics` n'ont pas la couverture mesurée par la porte
@@ -82,7 +87,8 @@ stockées restent jusqu'à leur recalcul (voir le cas dédié du runbook de reto
 ## Découpage et apprentissage
 
 - Découpage chronologique : 70 % des ventes les plus anciennes pour l'apprentissage, 15 % pour la
-  calibration, 15 % les plus récentes pour le test. Au moins 20 ventes par part.
+  calibration, 15 % les plus récentes pour le test. Au moins 20 ventes par part. Tri par date puis
+  identifiant de mutation, pour que le même jeu donne toujours le même découpage.
 - Hyperparamètres (`make_quantile_estimator`) : 350 arbres, taux 0,035, 31 feuilles, 30 ventes
   minimum par feuille, sous-échantillonnage 0,85 des lignes et 0,9 des colonnes, `reg_alpha` 0,05,
   `reg_lambda` 0,2, graine 42.
@@ -90,6 +96,9 @@ stockées restent jusqu'à leur recalcul (voir le cas dédié du runbook de reto
   les plus récents. Toutes les métriques du rapport et de `training_metrics` sont les siennes.
 - Modèle publié : réappris sur les 85 % les plus anciens, recalibré sur les 15 % les plus récents.
   Il n'est donc pas celui qu'on a évalué (le rapport le dit dans `published_model`).
+- Traçabilité : le bloc `provenance` du rapport porte le commit du code, l'empreinte du fichier de
+  dépendances verrouillé, la plage des dates DVF utilisées et une empreinte des données d'entrée. Il
+  est recopié dans `training_metrics.provenance` au registre.
 
 ## Intervalle
 
@@ -112,8 +121,13 @@ Deux étages, appliqués par `train_frame_if_eligible`.
    - erreur médiane meilleure que le repère naïf le plus strict (moyenne géométrique de la cellule
      ou médiane de cellule des ventes d'apprentissage) et que le modèle actif, avec un intervalle
      bootstrap apparié à 95 % de l'écart (1 000 tirages) entièrement sous zéro ;
-   - le modèle actif est noté avec ses propres variables locales (`own_export`), ou avec
-     l'approximation du candidat s'il n'a pas d'export ; un modèle actif non évaluable vaut refus ;
+   - le modèle actif est noté avec ses propres variables locales : son export tel quel s'il s'arrête
+     avant la période de test (`own_export`), sinon les mêmes statistiques recalculées sans cette
+     période (`own_export_before_test`). Si le candidat a lu moins de ventes en tout que l'export
+     n'en couvre, ou si cet effectif est inconnu, l'actif garde son export entier, prix de test
+     compris (`own_export_including_test`) : il est alors avantagé. Le rapport donne les deux
+     effectifs (`sales_read_by_candidate`, `sales_in_active_export`). Sans export,
+     il reçoit l'approximation du candidat. Un modèle actif non évaluable vaut refus ;
    - au moins 70 % des ventes de test dans l'intervalle servi du modèle ;
    - **mélange servi (D19)** : à chaque palier de qualité des comparables, l'erreur médiane du
      mélange ne doit pas dépasser celle des comparables seuls ; un mélange non évalué vaut refus.
@@ -137,13 +151,14 @@ Poids du modèle `w` (`resolveModelWeight`) :
 | ≥ 58 (« correcte »)              | 0,45          |
 | < 58 (« fragile »)               | 0,60          |
 
-Ajustement par la MAPE de test du modèle (`training_metrics.test_mape_pct`) :
-`(16 - MAPE) / 100`, borné entre -0,12 et +0,08. Plafond : 0,30 si MAPE ≥ 35 %, 0,45 si
-MAPE ≥ 25 %, 0,70 sinon. Plancher : 0,20. Ces nombres sont recopiés dans
+Ajustement par la MAPE de test du modèle (`training_metrics.test_mape_pct`) : `(16 - MAPE) / 100`,
+borné entre -0,12 et +0,08. Plafond : 0,30 si MAPE ≥ 35 %, 0,45 si MAPE ≥ 25 %, 0,70 sinon.
+Plancher : 0,20. `test_mape_pct` règle donc le poids du modèle sur le site : une MAPE plus haute,
+comme en donne en général l'évaluation sans fuite, le réduit. Ces nombres sont recopiés dans
 `valuation_served_blend.py` ; un test relit le fichier TypeScript et échoue s'ils divergent.
 
 Évaluation à l'entraînement (bloc `blend` du rapport, `training_metrics.comparison.blend` au
-registre). Sur les ventes de test dont la cellule compte au moins 5 ventes antérieures :
+registre). Sur les ventes de test dont la cellule compte au moins 5 ventes avant la période de test :
 
 - comparables seuls : médiane = moyenne géométrique de la cellule, p10 et p90 = médiane
   ∓ la moitié de `local_spread_log` en log ;
@@ -185,10 +200,12 @@ deux segments, puis entraînement en brouillon (`activate=false`) audité avant 
    seul. Un intervalle très large passe ; le biais (`below_pct` / `above_pct`) est rapporté mais ne
    bloque rien ; la limite de largeur de 110 % porte sur l'intervalle MAPIE, pas sur l'intervalle
    servi, et `--force` la contourne. La couverture du mélange est rapportée, sans plancher.
-3. **Délai de publication DVF (D19, n° 6)** : à l'entraînement, chaque vente voit le marché jusqu'à
-   la veille ; au service, l'export s'arrête à la fin des données, publiées avec environ six mois de
-   retard, et le modèle vieillit encore ensuite. `sale_year` vaut l'année en cours au service, hors
-   de la plage d'entraînement. L'erreur de test est donc probablement optimiste (non mesuré).
+3. **Délai de publication DVF (D19, n° 6)** : à l'apprentissage, chaque vente voit toutes les ventes
+   qui la précèdent, y compris du même jour ; les ventes de test voient le marché figé à la veille
+   de la période de test. Au service, l'export s'arrête à la fin des données, publiées avec environ
+   six mois de retard, et le modèle vieillit encore ensuite. `sale_year` vaut l'année en cours au
+   service, hors de la plage d'entraînement. L'erreur de test est donc probablement optimiste (non
+   mesuré).
 4. **Modèles actifs sans export** : écart entre variables d'entraînement et de service (ci-dessus).
 5. **Métriques** : celles du modèle de validation, pas du modèle publié ; aucune évaluation par
    zone, par tranche de prix ou dans le temps.

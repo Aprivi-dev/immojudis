@@ -80,7 +80,7 @@ export const SALE_RESULT_DETAILS: Record<SaleResultKind, { sale: string; favorit
  * Mention de bas d'email : celle des rappels, sans « avant tout déplacement », hors de propos
  * après l'audience.
  */
-export const SALE_RESULT_DISCLAIMER = FOLLOWED_SALE_EMAIL_DISCLAIMER;
+const SALE_RESULT_DISCLAIMER = FOLLOWED_SALE_EMAIL_DISCLAIMER;
 
 /**
  * Les lignes de la mention de surenchère : les mêmes phrases que la page des ventes suivies

@@ -1,31 +1,22 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FEW_RESULTS_ALERT_THRESHOLD, SectorAlertPrompt } from "./SectorAlertPrompt";
+import { SectorAlertPrompt } from "./SectorAlertPrompt";
 
 afterEach(cleanup);
 
-function setup(props: Partial<Parameters<typeof SectorAlertPrompt>[0]> = {}) {
+function setup({ resultCount = 0, signedIn = false } = {}) {
   const onSaveSearch = vi.fn();
   render(
     <SectorAlertPrompt
-      resultCount={0}
-      saving={false}
-      signedIn={false}
-      dailyAllowed={false}
-      emailRecapEnabled={false}
-      onSaveSearch={onSaveSearch}
-      {...props}
+      resultCount={resultCount}
+      alertButton={{ saving: false, signedIn, onClick: onSaveSearch }}
     />,
   );
   return { onSaveSearch };
 }
 
 describe("SectorAlertPrompt", () => {
-  it("n'apparaît qu'en dessous de cinq ventes", () => {
-    expect(FEW_RESULTS_ALERT_THRESHOLD).toBe(5);
-  });
-
   it("dit qu'aucune vente ne correspond et propose le bouton de l'alerte", () => {
     const { onSaveSearch } = setup();
     expect(screen.getByText("Rien pour ces critères aujourd’hui.")).toBeTruthy();

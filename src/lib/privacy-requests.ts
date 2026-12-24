@@ -83,7 +83,7 @@ export const privacyRequestAdminUpdateSchema = z
     }
   });
 
-export type PrivacyRequestType = z.infer<typeof privacyRequestTypeSchema>;
+type PrivacyRequestType = z.infer<typeof privacyRequestTypeSchema>;
 export type PrivacyRequestStatus = z.infer<typeof privacyRequestStatusSchema>;
 export type PrivacyRequestInput = z.input<typeof privacyRequestInputSchema>;
 export type PrivacyRequestAdminUpdate = z.infer<typeof privacyRequestAdminUpdateSchema>;

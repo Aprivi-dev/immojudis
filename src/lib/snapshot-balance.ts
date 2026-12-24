@@ -41,7 +41,7 @@ export function parseFinalPriceInput(raw: string): FinalPriceInputResult {
   if (value > MAX_SIMULATOR_AMOUNT_EUR) {
     return {
       ok: false,
-      message: `Le montant ne peut pas dépasser ${formatBidCeilingInput(MAX_SIMULATOR_AMOUNT_EUR)} €.`,
+      message: `Le montant ne peut pas dépasser ${formatBidCeilingInput(MAX_SIMULATOR_AMOUNT_EUR)}\u00a0€.`,
     };
   }
   return { ok: true, value };

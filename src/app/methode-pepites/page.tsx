@@ -313,9 +313,9 @@ function PageContent() {
           <ul className="list-disc space-y-2 pl-5">
             <li>
               <strong>Rénovation énergétique.</strong> Le coût total du second critère inclut un
-              coût de rénovation énergétique estimé : {v12.energyRenovationFEurPerM2} € par m²
+              coût de rénovation énergétique estimé : {v12.energyRenovationFEurPerM2}&nbsp;€ par m²
               habitable pour un diagnostic de performance énergétique (DPE) de classe F,{" "}
-              {v12.energyRenovationGEurPerM2} € par m² pour la classe G. Les autres classes
+              {v12.energyRenovationGEurPerM2}&nbsp;€ par m² pour la classe G. Les autres classes
               n’ajoutent aucun coût. La classe retenue est celle du diagnostic de l’ADEME rapproché
               du bien, quand ce rapprochement est assez fiable (confiance d’au moins{" "}
               {String(v12.dpeMinConfidence).replace(".", ",")}), sinon celle de l’annonce. Sans DPE

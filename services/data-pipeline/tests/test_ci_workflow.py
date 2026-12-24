@@ -29,8 +29,12 @@ def test_a_newer_push_never_cancels_the_run_of_main() -> None:
 
 def test_the_docling_stack_is_audited_without_exception_of_its_own() -> None:
     audit = CI.split("# Optional Docling extractor", 1)[1].split("\n\n", 1)[0]
-    assert "audit -r requirements-docling.txt" in audit
+    assert "audit -r requirements-docling.lock --no-deps --disable-pip" in audit
     assert "--ignore-vuln" not in audit
+
+
+def test_the_ci_never_reads_the_unpinned_docling_requirements() -> None:
+    assert "-r requirements-docling.txt" not in CI
 
 
 def test_the_runtime_and_ci_lockfiles_are_audited_without_exception_of_their_own() -> None:

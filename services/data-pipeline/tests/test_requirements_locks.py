@@ -111,18 +111,20 @@ def test_collector_and_pipeline_use_the_same_pydantic() -> None:
     assert pipeline == collector
 
 
-def test_python_version_is_3_12_everywhere_it_is_pinned() -> None:
-    assert (ROOT / ".python-version").read_text(encoding="utf-8").strip() == "3.12"
-    versions: dict[str, set[str]] = {}
+def test_every_workflow_reads_the_python_version_of_the_pipeline() -> None:
+    version = (ROOT / ".python-version").read_text(encoding="utf-8").strip()
+    assert version == "3.12"
+    setups = 0
+    written: dict[str, list[str]] = {}
     for workflow in (REPOSITORY / ".github" / "workflows").glob("*.yml"):
         content = workflow.read_text(encoding="utf-8")
-        found = set(re.findall(r'python-version:\s*"?(\d+\.\d+)"?\s*$', content, re.M))
-        for matrix in re.findall(r"python-version:\s*\[([^\]]*)\]", content):
-            found.update(re.findall(r"\d+\.\d+", matrix))
-        if found:
-            versions[workflow.name] = found
-    assert versions, "no workflow sets up Python"
-    assert {name: found for name, found in versions.items() if found != {"3.12"}} == {}
+        setups += content.count("uses: actions/setup-python@")
+        for value in re.findall(r"^\s*python-version(?:-file)?:\s*(.+?)\s*$", content, re.M):
+            if value != "services/data-pipeline/.python-version":
+                written.setdefault(workflow.name, []).append(value)
+    assert setups, "no workflow sets up Python"
+    # The CI matrix alone writes the version out: its job name is a required check.
+    assert written == {"ci.yml": [f'["{version}"]', "${{ matrix.python-version }}"]}
 
 
 def test_pyproject_requires_the_python_the_locks_are_resolved_for() -> None:
@@ -135,10 +137,10 @@ def test_workflows_install_python_dependencies_only_from_hashed_lockfiles() -> N
     offenders: list[str] = []
     for workflow in sorted((REPOSITORY / ".github" / "workflows").glob("*.yml")):
         for line in workflow.read_text(encoding="utf-8").splitlines():
-            if "pip install" not in line or "--dry-run" in line:
+            if "pip install" not in line:
                 continue
-            if re.search(r"pip install\s+(?:-q\s+)?(?!--require-hashes)", line) and "pip install --upgrade" not in line:
-                offenders.append(f"{workflow.name}: {line.strip()}")
-            elif "--require-hashes" in line and ".lock" not in line:
+            if "pip install --upgrade" in line:
+                continue
+            if "--require-hashes" not in line or ".lock" not in line:
                 offenders.append(f"{workflow.name}: {line.strip()}")
     assert offenders == []

@@ -125,7 +125,6 @@ export type SearchPaginationProps = {
   isFetching: boolean;
   loadedCount: number;
   totalCount: number | undefined;
-  mapListFollowsViewport: boolean;
   page: number;
   pageSize: number;
   onNext: () => void;
@@ -153,7 +152,6 @@ export function SearchPagination({
   isFetching,
   loadedCount,
   totalCount,
-  mapListFollowsViewport,
   page,
   pageSize,
   onNext,
@@ -199,7 +197,7 @@ export function SearchPagination({
 
   const firstResult = loadedCount === 0 ? 0 : (page - 1) * pageSize + 1;
   const lastResult = (page - 1) * pageSize + loadedCount;
-  const totalPages = mapListFollowsViewport ? 0 : searchTotalPages(totalCount, pageSize);
+  const totalPages = searchTotalPages(totalCount, pageSize);
   const numbered = totalPages > 1 && pageHref && onGoToPage ? visiblePages(page, totalPages) : [];
 
   return (
@@ -216,15 +214,11 @@ export function SearchPagination({
         </PageControl>
       ) : null}
       <span className="text-xs font-semibold text-ink-soft" role="status" aria-live="polite">
-        {mapListFollowsViewport && totalCount != null && loadedCount < totalCount
-          ? `${loadedCount.toLocaleString("fr-FR")} affichés / ${totalCount.toLocaleString(
+        {totalCount != null
+          ? `${firstResult.toLocaleString("fr-FR")}–${lastResult.toLocaleString(
               "fr-FR",
-            )} dans la carte`
-          : totalCount != null
-            ? `${firstResult.toLocaleString("fr-FR")}–${lastResult.toLocaleString(
-                "fr-FR",
-              )} / ${totalCount.toLocaleString("fr-FR")} ventes`
-            : `Page ${page.toLocaleString("fr-FR")}`}
+            )} / ${totalCount.toLocaleString("fr-FR")} ventes`
+          : `Page ${page.toLocaleString("fr-FR")}`}
       </span>
       {hasMore ? (
         <PageControl href={nextHref} rel="next" disabled={isFetching} onActivate={onNext}>

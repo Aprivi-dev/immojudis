@@ -95,7 +95,7 @@ export function offersFixedContent(open?: readonly FeeRegimeKey[]): OffersFixedC
       "Pièces du dossier et leur lecture, pour les ventes qui en comportent : points clés cités avec la page",
       "Historique de la vente, quand il existe : passages précédents, baisses de mise à prix, reports",
       "Estimation détaillée et ventes comparables",
-      "Jusqu’à 25 alertes avec email quotidien, favoris illimités",
+      `Jusqu’à ${PLAN_LIMITS.analyse.watchedZones} alertes avec email quotidien, favoris illimités`,
       "Suivi des changements de vos favoris (date, mise à prix, statut, documents), consultable dans Mes ventes",
       "Statistiques des tribunaux : prix d’adjudication, quand l’historique du tribunal est suffisant ; rapport PDF et export des résultats",
     ],

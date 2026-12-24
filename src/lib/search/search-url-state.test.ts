@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_PAGE_SIZE,
   MAX_PRICE_EUR,
   canonicalSalesQuery,
   mergeSalesSearch,
@@ -59,6 +60,15 @@ describe("canonicalSalesQuery", () => {
     ]) {
       expect(canonicalSalesQuery(new URLSearchParams(query)), query).toBeNull();
     }
+  });
+
+  it("ramène une taille de page démesurée à la borne de la recherche publique", () => {
+    expect(validateSalesSearch({ limit: "100000" }).limit).toBe(MAX_PAGE_SIZE);
+    for (const limit of [1, 24, 50, 100]) {
+      expect(validateSalesSearch({ limit: String(limit) }).limit).toBe(limit);
+      expect(canonicalSalesQuery(new URLSearchParams(`limit=${limit}`))).toBeNull();
+    }
+    expect(canonicalSalesQuery(new URLSearchParams("limit=5000"))?.get("limit")).toBe("100");
   });
 
   it("retire une valeur ignorée : minPrice=-5", () => {

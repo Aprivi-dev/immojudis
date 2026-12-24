@@ -435,6 +435,39 @@ test.describe("compte gratuit connecté", () => {
       },
     ]);
   });
+
+  test("une alerte demandée dans un autre navigateur se crée en un clic, jamais toute seule", async ({
+    page,
+  }) => {
+    let created = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().includes("/rest/v1/user_alerts")) {
+        created += 1;
+      }
+    });
+    await page.goto("/sales?city=Lyon&alerte=demandee");
+
+    const invitation = page.getByRole("region", { name: "Votre alerte" });
+    await expect(invitation).toBeVisible();
+    expect(created).toBe(0);
+    const create = invitation.getByRole("button", { name: "Créer l’alerte" });
+    // Premier essai en échec : l'invitation reste, le focus aussi.
+    await page.route(
+      "https://ci.supabase.co/rest/v1/user_alerts*",
+      (route) => route.fulfill({ status: 400, json: { message: "refus de test" } }),
+      { times: 1 },
+    );
+    await create.press("Enter");
+    await expect.poll(() => created).toBe(1);
+    await expect(create).not.toHaveAttribute("aria-disabled");
+    await expect(create).toBeFocused();
+
+    await create.press("Enter");
+    await expect(toastMessage(page, "Alerte créée", { exact: true })).toBeVisible();
+    await expect(invitation).toHaveCount(0);
+    await expect(page).toHaveURL(/\/sales\?city=Lyon$/);
+    expect(created).toBe(2);
+  });
 });
 
 test.describe("session impossible à vérifier", () => {

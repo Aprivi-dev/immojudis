@@ -1,5 +1,6 @@
 import "server-only";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
+import { parseStored } from "@/lib/api-error-detail";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
@@ -119,7 +120,7 @@ export function parseActivationWindows(raw: unknown): {
   generatedAt: string | null;
   windows: ActivationWindow[];
 } {
-  const summary = activationSchema.parse(raw);
+  const summary = parseStored(activationSchema, raw, "activation du pilotage");
   return {
     generatedAt: summary.generated_at ?? null,
     windows: WINDOW_DAYS.map((days) => {
@@ -139,7 +140,7 @@ export function parseActivationWindows(raw: unknown): {
 
 /** Lit la réponse JSON de `admin_pilotage_discovery_unlocks` : mois en cours, puis mois précédent. */
 export function parseDiscoveryUnlocks(raw: unknown): DiscoveryUnlocks {
-  const summary = discoveryUnlocksSchema.parse(raw);
+  const summary = parseStored(discoveryUnlocksSchema, raw, "déblocages du pilotage");
   const fallback = unavailableDiscoveryUnlocks().months;
   return {
     discoveryAccounts: summary.discovery_accounts ?? null,

@@ -14,7 +14,7 @@ vi.mock("@/lib/sale-market-estimates", () => ({ getStoredSaleMarketContext: vi.f
 const { buildReportSnapshot } = await import("./analysis");
 
 const NOTE =
-  "Surface provisoire de 20 m² retenue pour les calculs : l'annonce ne publie pas la surface.";
+  "Surface provisoire de 20\u00a0m² retenue pour les calculs : l'annonce ne publie pas la surface.";
 const plan = buildPlanEntitlements("analyse");
 const studio = {
   ...EXAMPLE_SALE,
@@ -91,6 +91,27 @@ describe("rapport calculé sur une surface présumée", () => {
       createTextPdf({ title: "Rapport studio", lines, headings: REPORT_PDF_HEADINGS }),
     );
     expect(text).toContain(NOTE);
+  });
+
+  it("enregistre la surface sous la même forme que les rapports existants", () => {
+    const large = { ...measured, app_surface_m2: 1_250 } as AuctionSale;
+    expect(asSale(savedReport(large))).toMatchObject({ surfaceLabel: "1250 m²" });
+    expect(asSale(savedReport(studio))).toMatchObject({ surfaceLabel: "20 m² estimés" });
+  });
+
+  it("le PDF et son dossier de financement mettent la surface en forme à l'affichage", () => {
+    const large = { ...measured, app_surface_m2: 1_250 } as AuctionSale;
+    const surfaces = (report: SavedReportRow) =>
+      reportToPdfLines(report, plan).filter((line) => /^Surface retenue: |; surface: /.test(line));
+    const [retained, financing] = surfaces(savedReport(large));
+    expect(retained).toMatch(/^Surface retenue: 1\s250\sm²$/);
+    expect(financing).toMatch(/; surface: 1\s250\sm²$/);
+    expect(surfaces(savedReport(studio))[0]).toMatch(/: 20\sm² estimés$/);
+
+    // Rapport d'avant l'enregistrement de la nature : son texte seul dit que la surface est estimée.
+    const old = savedReport(studio);
+    delete (asSale(old) as Record<string, unknown>).surfaceKind;
+    expect(surfaces(old)[0]).toBe("Surface retenue: 20 m² estimés");
   });
 
   it("aucune mention pour une surface mesurée", () => {

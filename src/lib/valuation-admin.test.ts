@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { VALUATION_MODEL_MIN_COVERAGE_PCT } from "@/lib/market-comparable-minimums";
 import {
   evaluateValuationPromotionGate,
   summarizeValuationAttempts,
@@ -66,6 +67,7 @@ describe("valuation admin runtime summary", () => {
         testMapePct: 31,
         testMedianApePct: 22,
         intervalCoveragePct: 80,
+        servedIntervalCoveragePct: 78,
         intervalMeanWidthPct: 90,
         testRows: 120,
       }),
@@ -75,11 +77,31 @@ describe("valuation admin runtime summary", () => {
       testMapePct: 45,
       testMedianApePct: 35,
       intervalCoveragePct: 65,
+      servedIntervalCoveragePct: 60,
       intervalMeanWidthPct: 130,
       testRows: 20,
     });
     expect(rejected.passes).toBe(false);
-    expect(rejected.failures).toHaveLength(5);
+    expect(rejected.failures).toHaveLength(6);
+  });
+
+  it("refuse un modèle que le service n'utiliserait pas, faute de couverture servie", () => {
+    const gate = (servedIntervalCoveragePct: number | null) =>
+      evaluateValuationPromotionGate({
+        testMapePct: 31,
+        testMedianApePct: 22,
+        intervalCoveragePct: 80,
+        servedIntervalCoveragePct,
+        intervalMeanWidthPct: 90,
+        testRows: 120,
+      });
+    const refused = {
+      passes: false,
+      failures: ["couverture de l'intervalle servi < 70 % ou non mesurée"],
+    };
+    expect(gate(null)).toEqual(refused);
+    expect(gate(VALUATION_MODEL_MIN_COVERAGE_PCT - 0.1)).toEqual(refused);
+    expect(gate(VALUATION_MODEL_MIN_COVERAGE_PCT).passes).toBe(true);
   });
 
   it("marks a stale valuation backlog as degraded and includes failed attempts", () => {
