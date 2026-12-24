@@ -202,6 +202,12 @@ describe("sendCommercialConfirmation", () => {
     });
     const invoice = (paid: number, discount: number, overrides: Record<string, unknown> = {}) => ({
       subscription: "sub_1",
+      metadata: discount
+        ? {
+            unit_purchase_deduction_coupon: "coupon_1",
+            unit_purchase_deduction_cents: String(discount),
+          }
+        : {},
       invoice: {
         status: "paid",
         currency: "eur",
@@ -275,6 +281,18 @@ describe("sendCommercialConfirmation", () => {
     });
 
     it.each([
+      ["sans bon des achats à l'unité", {}],
+      [
+        "plus grande que le bon des achats à l'unité",
+        { unit_purchase_deduction_coupon: "coupon_1", unit_purchase_deduction_cents: "900" },
+      ],
+    ])("remise %s : le montant payé, sans parenthèse", async (_label, metadata) => {
+      const { text, html } = await send({ ...invoice(4_000, 1_900), metadata });
+      expect(text.split("\n")).toContain("Payé le 24 décembre 2026 : 40,00 € TTC");
+      expect(text + html).not.toContain("achats déjà payés");
+    });
+
+    it.each([
       ["Stripe ne répond pas", new Error("stripe down")],
       ["la facture n'est pas réglée", invoice(5_900, 0, { status: "open", amount_paid: 0 })],
       ["la session n'a pas de facture", { subscription: "sub_1", invoice: null }],
@@ -334,6 +352,10 @@ describe("sendCommercialConfirmation", () => {
     expect(lines).toContain(`Commande confirmée le : ${shown}`);
     expect(lines).toContain(`Commandé le : ${shown}`);
     expect(html).toContain(`Commande confirmée le : ${shown}<br>`);
+    for (const version of [text, html])
+      expect(version).toContain(
+        "Exécution : accès immédiat demandé avant la fin du délai de rétractation.",
+      );
     expect(html).toContain(`Commandé le : ${shown}<br>`);
     expect(text + html).not.toContain(paidAt);
     expect(mocks.upsert.mock.calls[0]![0].paid_at).toBe(paidAt);

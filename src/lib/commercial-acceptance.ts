@@ -10,6 +10,7 @@ import { resolveTransactionalEmailConfig } from "@/lib/email-alerts";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { ConfigurationError } from "@/lib/api-errors";
 import { getStripe, stripeObjectId } from "@/lib/billing-stripe";
+import { unitPurchaseDeductionCentsOf } from "@/lib/billing-unit-deduction";
 import { subscriptionRenewal } from "@/lib/subscription-renewal";
 import { paidPurchasesDeductionText } from "@/lib/subscription-schedule";
 import { formatDate, formatDateTime } from "@/lib/format/dates";
@@ -241,6 +242,9 @@ export function withdrawalWaiverAcknowledged(evidence: unknown): boolean {
 
 const SALE_UNLOCK_OFFER_LABEL = "Déblocage d’une vente à l’unité";
 
+const IMMEDIATE_ACCESS_LINE =
+  "Exécution : accès immédiat demandé avant la fin du délai de rétractation.";
+
 export async function sendCommercialConfirmation({
   acceptanceId,
   checkoutSessionId,
@@ -403,7 +407,7 @@ export async function sendCommercialConfirmation({
         `Référence : ${checkoutSessionId}`,
         `Conditions acceptées : version ${accepted.termsVersion}`,
         `Politique de confidentialité : version ${accepted.privacyVersion}`,
-        "Exécution : accès immédiat demandé avant la fin du délai de rétractation.",
+        IMMEDIATE_ACCESS_LINE,
         "",
         ...links.lines,
         "",
@@ -427,6 +431,7 @@ export async function sendCommercialConfirmation({
           emailParagraph(
             `Conditions version ${escapeHtml(accepted.termsVersion)} · Confidentialité version ${escapeHtml(accepted.privacyVersion)}`,
           ),
+          emailParagraph(escapeHtml(IMMEDIATE_ACCESS_LINE)),
           links.html,
           emailParagraph(escapeHtml(withdrawalLines.join("\n")).replace(/\n/g, "<br>")),
           emailParagraph(
@@ -462,9 +467,12 @@ async function subscriptionPaymentLines(
         (sum, { amount }) => sum + amount,
         0,
       );
-      // Un avoir du client chez Stripe réduit aussi le montant payé : les achats ne l'expliquent plus.
+      // Les achats n'expliquent le montant payé que si toute la remise vient de leur bon, et si aucun
+      // avoir du client chez Stripe ne le réduit encore.
       const deduction =
-        discount > 0 && invoice.amount_paid === invoice.total
+        discount > 0 &&
+        discount === unitPurchaseDeductionCentsOf(session) &&
+        invoice.amount_paid === invoice.total
           ? ` (${paidPurchasesDeductionText(invoice.total + discount, discount)})`
           : "";
       const date = formatDate(new Date(settledAt * 1000).toISOString());

@@ -24,6 +24,14 @@ export type UnitPurchaseDeduction = { couponId: string; amountCents: number };
 const UNIT_PURCHASE_DEDUCTION_COUPON_METADATA = "unit_purchase_deduction_coupon";
 const UNIT_PURCHASE_DEDUCTION_CENTS_METADATA = "unit_purchase_deduction_cents";
 
+/** Montant du bon des achats à l'unité que porte la session, en centimes ; `null` : aucun bon. */
+export function unitPurchaseDeductionCentsOf(
+  session: Pick<Stripe.Checkout.Session, "metadata">,
+): number | null {
+  if (!session.metadata?.[UNIT_PURCHASE_DEDUCTION_COUPON_METADATA]) return null;
+  return Number(session.metadata[UNIT_PURCHASE_DEDUCTION_CENTS_METADATA]);
+}
+
 /**
  * Réserve en base la déduction des achats à l'unité pour ce checkout et crée le bon Stripe qui la
  * porte : montant fixe en euros, valable une fois, limité au produit Analyse quand
@@ -118,15 +126,15 @@ export async function settleUnitPurchaseDeductionOf(
   session: Pick<Stripe.Checkout.Session, "id" | "metadata" | "client_reference_id">,
 ): Promise<void> {
   const token = session.metadata?.checkout_reservation_token;
-  if (!token || !session.metadata?.[UNIT_PURCHASE_DEDUCTION_COUPON_METADATA]) return;
+  const couponCents = unitPurchaseDeductionCentsOf(session);
+  if (!token || couponCents === null) return;
   const settledCents = await settleUnitPurchaseDeduction(token, session.id);
-  const couponCents = Number(session.metadata[UNIT_PURCHASE_DEDUCTION_CENTS_METADATA]);
   if (settledCents === couponCents) return;
   const discrepancy: BillingDiscrepancy = {
     kind: "unit_deduction_settlement_mismatch",
     stripeSubscriptionId: null,
     stripeCheckoutSessionId: session.id,
-    userId: session.metadata.user_id || session.client_reference_id || null,
+    userId: session.metadata?.user_id || session.client_reference_id || null,
     detail: `Bon de ${Number.isFinite(couponCents) ? couponCents : "(inconnu)"} centimes appliqué au premier mois, ${settledCents} centimes d'achats encore payés réglés en base.`,
   };
   console.error("[billing] unit purchase deduction settlement mismatch", discrepancy);
