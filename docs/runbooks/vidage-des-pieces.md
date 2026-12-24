@@ -209,9 +209,10 @@ file de lecture des pièces (dépôt interne, `docs/audits/2026-11-11-file-de-le
 
 Workflow manuel « Restore refused document texts »
 (`.github/workflows/restore-refused-document-texts.yml`, commande `src/restore_refused_texts.py`), lançable depuis
-`main` seulement. Il sert quand le manifeste d'une vente à venir range une pièce parmi les refus de robots.txt sans
-son texte, alors qu'une ligne d'extraction plus ancienne le contient encore. Il ne vaut que pour la source nommée dans
-la commande (`SOURCE_NAME`). Aucune pièce n'est demandée au site et aucun modèle n'est appelé.
+`main` seulement. Il sert quand le manifeste d'une vente encore visible au catalogue, avec ou sans date, range une
+pièce parmi les refus de robots.txt sans son texte, alors qu'une ligne d'extraction plus ancienne le contient encore.
+Il ne vaut que pour la source nommée dans la commande (`SOURCE_NAME`). Aucune pièce n'est demandée au site et aucun
+modèle n'est appelé.
 
 Une pièce revient seulement si elle est encore listée à la même adresse, si la dernière lecture non vide de la vente
 la contient, si ses empreintes et ses longueurs sont cohérentes, et si rien n'indique qu'elle a été remplacée,
@@ -219,17 +220,43 @@ retirée ou supprimée. Toutes les autres sont comptées par motif. Trois motifs
 sur le même site, toutes ventes de la source confondues :
 
 - `read_after_first_refusal` : la pièce a été lue après ce refus ;
-- `site_partly_open` : une autre pièce du site a été contrôlée depuis ce refus sans être refusée. L'interdiction est
-  partielle : la pièce a pu être supprimée ou remplacée pendant qu'elle restait permise ;
+- `site_partly_open` : une autre pièce du site a été contrôlée depuis ce refus sans être refusée, et les règles
+  robots.txt gardées en base ne l'expliquent pas. L'interdiction a pu être partielle : la pièce a pu être supprimée ou
+  remplacée pendant qu'elle restait permise ;
 - `emptied_before_refusal` : son texte a pu disparaître avant ce refus, donc peut-être parce que la pièce a été
   supprimée. Le doute l'exclut ; `emptied_in_doubt` dit « vidée entre … et … » (création et dernière écriture de la
   ligne vide : une ligne vidée sur place garde sa date de création, celle de la lecture).
 
+Ces règles sont la copie de `app_private.robots_policies` (24 heures au plus, lue avec notre agent) : la commande ne
+demande rien au site. Elles expliquent une permission quand une règle `Allow` l'emporte sur l'interdiction (les
+images d'un dossier interdit, par exemple) ou qu'aucune interdiction ne vise l'adresse ; la pièce à
+reprendre doit alors être interdite par ces mêmes règles, sinon elle est comptée dans `not_forbidden_by_stored_rules`.
+`allowed_since_first_refusal` compte ces contrôles sans refus, une fois par adresse :
+
+| Valeur                 | Ce que disent les règles gardées                                | Effet              |
+| ---------------------- | --------------------------------------------------------------- | ------------------ |
+| `allowed_by_exception` | une règle `Allow` l'emporte sur l'interdiction                  | n'exclut rien      |
+| `outside_the_ban`      | aucune interdiction ne vise l'adresse                           | n'exclut rien      |
+| `forbidden`            | adresse interdite : permise auparavant, ou refus non enregistré | `site_partly_open` |
+| `rules_unknown`        | copie absente, trop ancienne ou lue avec un autre agent         | `site_partly_open` |
+
+Si seul `rules_unknown` bloque, relancer le comptage après une collecte de la source, qui renouvelle la copie.
+
+Motifs des ventes écartées en entier (`excluded_sales`) à connaître :
+
+- `expired` : la vente a une date et elle est sortie du catalogue ; `undated_and_hidden` : sans date, et son annonce
+  n'est plus affichée. C'est la règle de date du catalogue public (`sale_catalogue_projection_is_live`) ;
+- `no_reading_recorded` : aucune lecture de pièce n'est enregistrée à l'adresse de la vente ;
+- `empty_readings_since_refusal` : toutes ses lectures sont vides et créées après le premier refus : aucune lecture
+  d'avant l'interdiction n'est enregistrée ;
+- `empty_reading_before_refusal` : ses lectures sont vides, l'une d'avant le premier refus (ou refus sans date). Elle a
+  pu contenir un texte, réécrit sur place depuis, ou n'en avoir jamais eu : la base ne le dit pas.
+
 Le manifeste ne garde que le dernier contrôle de chaque pièce : si toutes les pièces d'un site ont fini par être
 refusées, le comptage ne voit pas que l'interdiction a d'abord été partielle.
 
-1. **Lire d'abord le robots.txt du site**, dans un navigateur : l'interdiction doit viser toutes les pièces. Si elle
-   ne vise que certains chemins, ne pas écrire.
+1. **Lire d'abord le robots.txt du site**, dans un navigateur : l'interdiction doit viser toutes les pièces, hors
+   exceptions `Allow` comme les images. Si elle ne vise que certains dossiers de pièces, ne pas écrire.
 2. **Compter** : lancer sans rien cocher. Le journal donne le nombre de ventes et de textes, les motifs d'exclusion
    (`excluded_sales`, `excluded_documents`), les ventes que l'écriture masquerait (`sales_to_quarantine`), les jours
    des lectures reprises (`last_readings`) et des premiers refus (`first_refusals`), et les appels payants que la
@@ -237,13 +264,13 @@ refusées, le comptage ne voit pas que l'interdiction a d'abord été partielle.
    `document_readings`, synthèses des pièces à refaire. Les lectures doivent toutes précéder les premiers refus.
    Que regarder au comptage : si l'une de ces valeurs n'est pas nulle, ne pas écrire les ventes concernées.
 
-   | Valeur                     | Ce qu'elle signale                                           |
-   | -------------------------- | ------------------------------------------------------------ |
-   | `read_after_first_refusal` | pièce lue après le premier refus du site                     |
-   | `site_partly_open`         | interdiction partielle : la cause du texte vide est inconnue |
-   | `undated_refusal`          | refus sans date : rien ne situe la disparition du texte      |
-   | `file_replaced`            | un autre fichier a été vu à la même adresse                  |
-   | `sales_to_quarantine`      | l'écriture masquerait la vente du catalogue                  |
+   | Valeur                     | Ce qu'elle signale                                      |
+   | -------------------------- | ------------------------------------------------------- |
+   | `read_after_first_refusal` | pièce lue après le premier refus du site                |
+   | `site_partly_open`         | permission que les règles gardées n'expliquent pas      |
+   | `undated_refusal`          | refus sans date : rien ne situe la disparition du texte |
+   | `file_replaced`            | un autre fichier a été vu à la même adresse             |
+   | `sales_to_quarantine`      | l'écriture masquerait la vente du catalogue             |
 
    Les quatre premières sont déjà exclues pièce par pièce. `sales_to_quarantine` ne l'est pas : `apply` écrirait aussi
    ces ventes, donc ne pas le cocher tant que cette valeur n'est pas nulle.

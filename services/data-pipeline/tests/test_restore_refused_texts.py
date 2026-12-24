@@ -11,6 +11,7 @@ import copy
 import json
 import re
 from collections import Counter
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
@@ -24,12 +25,16 @@ from src.freshness import documents_are_current
 from src.pdf_recorded_texts import KeptTexts
 from src.sale_finalization import derive_sale_facts
 from src.sale_procedure import classify_sale_procedure
+from src.sources.robots_policy_copies import RobotsPolicyCopy, SharedPolicy, user_agent_digest
 from src.storage import supabase_client
 from tests.pdf_queue_bench import SALE_URL, SETTINGS, QueueBench, queued_runner
 
 A, B, C = (f"{SALE_URL}/{name}.pdf" for name in ("a", "b", "c"))
 SOURCE = command.SOURCE_NAME
 REAL_LOAD, REAL_SAVE = extract_structured._load_durable_cache, extract_structured._save_durable_cache
+IMAGE, OUTSIDE = f"{SALE_URL}/plan.png", "https://" + SALE_URL.split("/")[2] + "/consultation"
+#: L'interdiction de tout le dossier des pièces, sauf ses images.
+RULES = (("disallow", "/" + SALE_URL.split("/", 3)[3]), ("allow", "/" + SALE_URL.split("/", 3)[3] + "/*.png"))
 DESCRIPTION = "Maison de ville élevée sur deux niveaux, avec cour et dépendance, vendue libre de toute occupation."
 
 
@@ -48,6 +53,7 @@ class _Connection:
         self.bench, self.writes, self.candidates = bench, [], [SALE_URL]
         self.excluded, self.document_reading = False, None
         self.other_manifests: list[dict] = []  # ceux des autres ventes de la source
+        self.visible = True
 
     def __enter__(self):
         return self
@@ -70,6 +76,8 @@ class _Connection:
                 (row["result"], *(datetime.fromisoformat(str(date)) for date in pair))
                 for row, pair in zip(rows, dates, strict=True)
             ])
+        if query == command.VISIBILITY_SQL:
+            return _Rows([(self.bench.row["sale_date"] is None, self.visible)])
         if query == command.MANIFESTS_SQL:
             return _Rows([(analysis,) for analysis in (self.bench.manifest, *self.other_manifests)])
         if query == command.DOCUMENT_READING_SQL:
@@ -144,6 +152,8 @@ def bench(monkeypatch, tmp_path):
         yield type("Lock", (), {"ensure_held": staticmethod(lambda: None)})()
 
     monkeypatch.setattr(command, "catalogue_writer_lock", lock)
+    bench.policy = None
+    monkeypatch.setattr(command.robots_policy_store, "load", lambda _origin: bench.policy)
     bench.durable, bench.fact_dir, bench.monkeypatch = durable, fact_dir, monkeypatch
     yield bench
     bench.close()
@@ -629,7 +639,73 @@ def test_a_site_partly_open_after_its_first_refusal_gives_nothing_back(bench: Qu
     bench.connection.other_manifests.append(allowed)
     report = _run(bench)
     assert report["excluded_documents"] == {"site_partly_open": 1}
+    assert report["allowed_since_first_refusal"] == {"rules_unknown": 1}
     assert report["sales_to_restore"] == 0 and report["outcomes"] == {}
+
+
+def _policy(rules=RULES, *, hours: float = 1, agent: str | None = None) -> SharedPolicy:
+    verified_at = datetime.now(UTC) - timedelta(hours=hours)
+    digest = user_agent_digest(agent or command.user_agent())
+    return SharedPolicy(RobotsPolicyCopy(tuple(rules), None, verified_at, digest), None)
+
+
+def _allowed_since(*urls: str) -> dict:
+    return {"http_checked_at_by_url": dict.fromkeys(urls, "2100-01-01T00:00:00+00:00")}
+
+
+@pytest.mark.parametrize(
+    ("allowed", "counted"),
+    [
+        ([IMAGE], {"allowed_by_exception": 1}),
+        ([OUTSIDE], {"outside_the_ban": 1}),
+        ([IMAGE, OUTSIDE], {"allowed_by_exception": 1, "outside_the_ban": 1}),
+    ],
+    ids=["image", "outside-the-ban", "both"],
+)
+def test_an_allowed_check_the_rules_explain_does_not_open_the_site(
+    bench: QueueBench, allowed: list[str], counted: dict
+) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    bench.connection.other_manifests = [_allowed_since(*allowed)]
+    bench.policy = _policy()
+    report = _run(bench)
+    assert report["allowed_since_first_refusal"] == counted
+    assert report["excluded_documents"] == {} and report["outcomes"] == {"written": 1}
+
+
+@pytest.mark.parametrize(
+    ("policy", "allowed", "counted"),
+    [
+        (lambda: None, [IMAGE], {"rules_unknown": 1}),
+        (lambda: _policy(hours=25), [IMAGE], {"rules_unknown": 1}),
+        (lambda: _policy(agent="AutreRobot/1.0"), [IMAGE], {"rules_unknown": 1}),
+        (_policy, [IMAGE, C], {"allowed_by_exception": 1, "forbidden": 1}),
+        (_policy, [OUTSIDE, C], {"outside_the_ban": 1, "forbidden": 1}),
+        (lambda: _policy(hours=25), [OUTSIDE], {"rules_unknown": 1}),
+    ],
+    ids=["no-rules", "old-rules", "rules-of-another-agent", "image-and-forbidden", "outside-and-forbidden", "outside-old-rules"],
+)
+def test_an_allowed_check_the_rules_do_not_explain_opens_the_site(
+    bench: QueueBench, policy: Callable[[], SharedPolicy | None], allowed: list[str], counted: dict
+) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    bench.connection.other_manifests = [_allowed_since(*allowed)]
+    bench.policy = policy()
+    report = _run(bench)
+    assert report["allowed_since_first_refusal"] == counted
+    assert report["excluded_documents"] == {"site_partly_open": 1} and report["sales_to_restore"] == 0
+
+
+@pytest.mark.parametrize("allowed", [IMAGE, OUTSIDE])
+def test_a_document_the_stored_rules_no_longer_forbid_is_left_alone(bench: QueueBench, allowed: str) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    bench.connection.other_manifests = [_allowed_since(allowed)]
+    bench.policy = _policy([*RULES, ("allow", RULES[0][1] + "/a.pdf")])
+    report = _run(bench)
+    assert report["excluded_documents"] == {"not_forbidden_by_stored_rules": 1} and report["sales_to_restore"] == 0
 
 
 @pytest.mark.parametrize(
@@ -664,12 +740,13 @@ def test_a_document_read_after_the_first_refusal_is_left_alone(bench: QueueBench
     assert report["excluded_documents"] == {"read_after_first_refusal": 1} and report["sales_to_restore"] == 0
 
 
-def _past(bench: QueueBench) -> None:
-    bench.row["sale_date"] = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+def _expired(bench: QueueBench) -> None:
+    bench.connection.visible = False
 
 
-def _undated(bench: QueueBench) -> None:
+def _undated_and_hidden(bench: QueueBench) -> None:
     bench.row["sale_date"] = None
+    bench.connection.visible = False
 
 
 def _other_documents(bench: QueueBench) -> None:
@@ -688,20 +765,32 @@ def _switch_unreadable(bench: QueueBench) -> None:
     bench.monkeypatch.setattr(command, "known_withdrawn_sources", lambda: None)
 
 
-def _nothing_recorded(bench: QueueBench) -> None:
-    bench.extraction_rows = [row for row in bench.extraction_rows if not row["result"]]
+def _never_read(bench: QueueBench) -> None:
+    bench.extraction_rows = []
+
+
+def _first_read_after_the_refusal(bench: QueueBench) -> None:
+    bench.extraction_rows = bench.extraction_rows[-1:]
+    _empty_row_created(bench, _checked_at(bench) + timedelta(seconds=5))
+
+
+def _emptied_in_place(bench: QueueBench) -> None:
+    bench.extraction_rows = bench.extraction_rows[-1:]
+    _empty_row_created(bench, _checked_at(bench) - timedelta(days=10))
 
 
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        (_past, "not_upcoming"),
-        (_undated, "not_upcoming"),
+        (_expired, "expired"),
+        (_undated_and_hidden, "undated_and_hidden"),
         (_other_documents, "documents_changed"),
         (_opposed, "document_reading_excluded"),
         (_withdrawn, "source_withdrawn"),
         (_switch_unreadable, "withdrawal_state_unknown"),
-        (_nothing_recorded, "no_recorded_text"),
+        (_never_read, "no_reading_recorded"),
+        (_first_read_after_the_refusal, "empty_readings_since_refusal"),
+        (_emptied_in_place, "empty_reading_before_refusal"),
     ],
 )
 def test_a_sale_outside_the_rule_is_left_alone(bench: QueueBench, change, reason: str) -> None:
@@ -711,6 +800,13 @@ def test_a_sale_outside_the_rule_is_left_alone(bench: QueueBench, change, reason
     before = copy.deepcopy(bench.row)
     report = _run(bench)
     assert report["excluded_sales"] == {reason: 1} and bench.row == before
+
+
+def test_an_undated_sale_still_in_the_catalogue_is_restored(bench: QueueBench) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    bench.row["sale_date"] = None
+    assert _run(bench)["outcomes"] == {"written": 1} and _refusals(bench) == {A: True}
 
 
 def test_another_source_is_not_examined(bench: QueueBench) -> None:
