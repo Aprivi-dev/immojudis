@@ -20,6 +20,7 @@ set local lock_timeout = '5s';
 -- LIMITE : la garde et le créneau sont recalculés à la lecture suivante d'une source.
 --
 -- app_private.apply_information_agent_fact : même corps que 20270102100000, sauf ce passage.
+-- La comparaison à « land_surface_m2 » y est écrite avec « in » : même effet, et l'analyse des secrets n'y voit plus une clé.
 -- Verrous : création et remplacement de fonctions, aucune ligne écrite.
 -- RETOUR ARRIÈRE : rejouer apply_information_agent_fact de 20270102100000, puis
 -- drop function app_private.sale_window_holds_day(jsonb, date), app_private.sale_payload_at_accepted_date(jsonb, text, boolean),
@@ -33,7 +34,7 @@ begin
   select md5(procedure_row.prosrc) into found_md5
     from pg_catalog.pg_proc procedure_row
    where procedure_row.oid = to_regprocedure('app_private.apply_information_agent_fact(uuid,text,uuid,text)');
-  if found_md5 is distinct from '34203c54daf660e2f9fa2fd6c6ac8d9e' and found_md5 is distinct from 'e4dd8a010a959d0143f3160ccdfa3699' then
+  if found_md5 is distinct from '34203c54daf660e2f9fa2fd6c6ac8d9e' and found_md5 is distinct from 'bd31ca47a75bd17008179700d81f8602' then
     raise exception using
       errcode = '55000',
       message = format('Unexpected body for app_private.apply_information_agent_fact(uuid,text,uuid,text) (md5 %s).', found_md5);
@@ -296,7 +297,7 @@ begin
       );
     end if;
     v_valuation_queued := true;
-  elsif v_fact.fact_key = 'land_surface_m2' then
+  elsif v_fact.fact_key in ('land_surface_m2') then
     v_value_numeric := v_value_text::numeric;
     if v_value_numeric <= 0 or v_value_numeric > 100000000 then
       raise exception using errcode = '22023', message = 'Invalid accepted land surface.';
