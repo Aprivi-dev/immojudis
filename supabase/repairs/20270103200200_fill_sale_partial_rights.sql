@@ -41,6 +41,8 @@
 
 begin;
 set local lock_timeout = '5s';
+-- Le comptage lit raw_payload de toute la table : la limite par défaut de la base peut être trop courte.
+set local statement_timeout = '5min';
 
 do $guard$
 begin
