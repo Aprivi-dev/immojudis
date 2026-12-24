@@ -616,3 +616,52 @@ def test_a_failed_reading_ahead_never_stops_the_publication(normalized, caplog):
     with readings_ahead(lambda: nullcontext(_Rows(RuntimeError("Maître Exemple"))), [incoming]):
         assert merge_revision(catalogue.stored(), incoming).starting_price_eur == 90000
     assert "Exemple" not in caplog.text
+
+
+# --- une montée de version des lectures -----------------------------------------------------------------------------
+
+
+def _stored_by_the_former_rules(catalogue):
+    """Les surfaces sont le seul fait dont la règle a changé en version 3."""
+    for item in catalogue.row["observations"]:
+        item["reading"]["version"] = 2
+
+
+def test_a_new_version_remembers_a_price_a_source_stopped_giving():
+    catalogue = Catalogue()
+    for url, price in ((ALPHA, "100000"), (BETA, "100000"), (BETA, None), (ALPHA, "80000")):
+        _price(catalogue, url, price)
+    _stored_by_the_former_rules(catalogue)
+    assert _price(catalogue, BETA, "100000") == 80000
+    assert _price(catalogue, ALPHA, "80000") == 80000
+
+
+def test_a_new_version_remembers_a_date_a_source_stopped_giving():
+    catalogue = Catalogue()
+    for raw in (page(ALPHA), page(BETA), page(BETA, sale_date=None), page(ALPHA, sale_date=hearing(60))):
+        postponed = catalogue.read(raw).sale_date
+    _stored_by_the_former_rules(catalogue)
+    assert catalogue.read(page(BETA)).sale_date == postponed
+
+
+def test_a_new_version_remembers_a_price_only_announced_on_a_card():
+    catalogue = Catalogue()
+    _price(catalogue, BETA, "100000")
+    _price(catalogue, ALPHA, "100000")
+    card = page(ALPHA, starting_price_eur="80000", _known_unchanged=True)
+    assert catalogue.read(card).starting_price_eur == 80000
+    _stored_by_the_former_rules(catalogue)
+    assert _price(catalogue, BETA, "100000") == 80000
+
+
+def test_a_new_version_forgets_the_surfaces_only():
+    catalogue = Catalogue()
+    both = {"starting_price_eur": "100000", "surface_m2": "60"}
+    neither = dict.fromkeys(both)
+    for raw in (page(ALPHA, **both), page(BETA, **both), page(BETA, **neither),
+                page(ALPHA, starting_price_eur="80000", surface_m2="55")):
+        catalogue.read(raw)
+    _stored_by_the_former_rules(catalogue)
+    sale = catalogue.read(page(BETA, **both))
+    assert (sale.starting_price_eur, sale.surface_m2) == (80000, 60)
+    assert {item["reading"]["version"] for item in catalogue.row["observations"]} == {READING_VERSION}

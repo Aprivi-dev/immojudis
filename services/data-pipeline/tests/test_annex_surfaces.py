@@ -80,6 +80,12 @@ KEPT = [
     ("Appartement avec cave d'une superficie de 62,30 m²", "62.30"),
     ("Appartement avec parking d'une contenance de 54 m²", "54"),
     ("Local commercial avec réserve et cave de 85 m²", "85"),
+    # Trop grande pour l'annexe nommée (30 ou 60 m² selon laquelle).
+    ("Un appartement au 2ème étage avec balcon de 45,30 m²", "45.30"),
+    ("Appartement 3 pièces avec cave de 62 m²", "62"),
+    ("Maison d'habitation avec sous-sol de 140 m²", "140"),
+    ("Local commercial avec atelier de 220 m²", "220"),
+    ("Appartement avec terrasse de 45 m² privatifs", "45"),
 ]
 KEPT_IN_LISTINGS_ONLY = [
     ("Appartement avec cave et parking 62 m²", "62"),

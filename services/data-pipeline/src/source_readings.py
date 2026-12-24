@@ -66,9 +66,6 @@ LOGGER = logging.getLogger(__name__)
 SourceKey = tuple[str, str]
 
 READING_KEY = "reading"
-# À augmenter à chaque changement de la forme d'une lecture ou d'une règle de lecture (``normalize_sale`` et ce qu'elle
-# appelle, ``_published_by_page``) : les lectures enregistrées sont alors refaites avec la nouvelle règle.
-READING_VERSION = 3
 # Ce que la chaîne ajoute à la vente brute après la lecture de la page : jamais un fait de la source.
 _ENRICHMENT_PREFIXES = ("llm_", "pdf_", "document_", "superseded_", "investment_", "qualification_")
 _ENRICHMENT_KEYS = frozenset({
@@ -129,6 +126,17 @@ _FACTS = (
 _SCHEDULE = _Fact(("sale_date",), ("status",))
 # Faits dont le retour à l'identique, après une absence, n'est pas un changement.
 _RETURNING = (*_FACTS, _SCHEDULE)
+_SURFACES = frozenset({
+    "surface_m2", "habitable_surface_m2", "land_surface_m2", "carrez_surface_m2", "app_surface_m2",
+})
+# Par version, les faits (première colonne) dont la règle de lecture a changé. Ajouter une version à chaque changement
+# d'une règle (``normalize_sale`` et ce qu'elle appelle, ``_published_by_page``) ou de la forme d'une lecture, avec tous
+# les faits touchés ; tous (``_ALL_FACTS``) dans le doute. Les lectures d'avant sont refaites pour ces faits-là, absences
+# comprises. Les autres gardent leur valeur et leur absence : la page enregistrée ne dit ni ce qu'une source a cessé de
+# donner, ni le prix ou la date qu'une vignette a annoncés depuis ; les oublier ferait passer un ancien prix pour neuf.
+_ALL_FACTS = frozenset(fact.columns[0] for fact in _RETURNING)
+_CHANGED_FACTS = {2: _ALL_FACTS, 3: _SURFACES}
+READING_VERSION = max(_CHANGED_FACTS)
 # Colonnes que la fusion décide source par source. Les autres (scores, préparation) se recalculent.
 SOURCED_COLUMNS = (
     *(column for fact in _FACTS for column in (*fact.columns, *fact.followers)), "status", "sale_date", "documents",
@@ -194,10 +202,8 @@ class Reading:
 
     @classmethod
     def restored(cls, key: SourceKey, stored: Any) -> Reading | None:
-        """La lecture enregistrée ; ``None`` si elle est à refaire (autre version, ou forme illisible)."""
+        """La lecture enregistrée, quelle que soit sa version (``_Source._of``) ; ``None`` si sa forme est illisible."""
         try:
-            if stored.get("version") != READING_VERSION:
-                return None
             absent = {
                 name: Absence(
                     _loaded(key, item["facts"], item["raw"]),
@@ -212,6 +218,23 @@ class Reading:
         except (AttributeError, KeyError, TypeError, ValueError):
             LOGGER.warning("Unusable stored reading, page to be read again source_name=%s", key[1])
             return None
+
+
+def _changed_since(version: Any) -> frozenset[str]:
+    """Faits dont la règle a changé depuis cette version ; tous pour une version inconnue."""
+    if version not in _CHANGED_FACTS:
+        return _ALL_FACTS
+    return frozenset().union(*(facts for number, facts in _CHANGED_FACTS.items() if number > version))
+
+
+def _with_unchanged_facts(fresh: Reading, stored: Reading, changed: frozenset[str]) -> Reading:
+    """La page relue avec les règles actuelles, et de l'ancienne lecture les faits dont la règle n'a pas changé."""
+    kept = [fact for fact in _RETURNING if fact.columns[0] not in changed]
+    values = {name: getattr(stored.facts, name) for fact in kept for name in (*fact.columns, *fact.followers)}
+    if _SCHEDULE in kept:
+        values["raw_payload"] = {**fresh.facts.raw_payload, **stored.facts.raw_payload}
+    absent = {name: absence for name, absence in stored.absent.items() if name not in changed}
+    return replace(fresh, facts=fresh.facts.model_copy(update=values), absent=absent)
 
 
 def _last_proof(payload: Mapping[str, Any], key: SourceKey) -> tuple[datetime | None, str | None]:
@@ -332,11 +355,15 @@ class _Source:
         payload = observation.get("raw_payload")
         payload = payload if isinstance(payload, dict) else {}
         stored = Reading.restored(self.key, observation[READING_KEY]) if READING_KEY in observation else None
+        changed = _changed_since(observation[READING_KEY].get("version")) if stored else _ALL_FACTS
         fingerprint = stored.fingerprint if stored else _last_proof(payload, self.key)[1]
         proven = _last_proof(self._sale_payload, self.key)[1]
         if fingerprint and proven and fingerprint != proven:
             return None
-        return stored or _read_again(self.key, payload)
+        if stored and not changed:
+            return stored
+        fresh = _read_again(self.key, payload)
+        return _with_unchanged_facts(fresh, stored, changed) if fresh and stored else fresh
 
 
 def _sources(sale: AuctionSale) -> dict[SourceKey, _Source]:

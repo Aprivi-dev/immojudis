@@ -69,6 +69,12 @@ ANNEX_NOUN = (
     rf"(?:{_INDIRECT_ANNEXES}|cour|courettes?|loggias?|v[ée]randas?|parc|stationnements?|appentis|d[ée]barras"
     r"|ateliers?|sous-sols?)\b"
 )
+# Plus grande taille plausible de chaque annexe : au-delà, « appartement avec balcon de 82 m² » mesure sans doute le bien,
+# et la valeur reste celle du bien.
+_LARGEST_ANNEXES_M2 = (
+    (r"balcons?|loggias?|v[ée]randas?|caves?|celliers?|box|parkings?|stationnements?|d[ée]barras|abris?", Decimal("30")),
+    (ANNEX_NOUN, Decimal("60")),
+)
 _ANNEX_NOUN_RE = re.compile(rf"\b{ANNEX_NOUN}", re.I)
 _BUILT_ANNEX_RE = re.compile(rf"\b(?!cour\b|courettes?\b|parc\b){ANNEX_NOUN}", re.I)
 _ANNEX_ARTICLE = r"(?:(?:une?|le|la|les|l['’]|des|son|sa|ses|deux|trois)\s+)?"
@@ -79,7 +85,7 @@ _ANNEX_OBJECT_RE = re.compile(
 _MEASURED_ANNEX_RE = re.compile(
     rf"(?:\b(?:avec|(?P<and>et)|plus|outre|ainsi\s+que|dont|comprenant)\s+|[,+/:–-]\s*)(?P<article>{_ANNEX_ARTICLE})"
     r"(?:(?:grande?s?|petite?s?|belles?|beaux?|vastes?|larges?|jolie?s?)\s+)?(?:places?\s+de\s+)?"
-    rf"{ANNEX_NOUN}(?:\s+(?:privati(?:f|ve)s?|attenante?s?|int[ée]rieure?s?|ext[ée]rieure?s?|commune?s?|ferm[ée]e?s?"
+    rf"(?P<noun>{ANNEX_NOUN})(?:\s+(?:privati(?:f|ve)s?|attenante?s?|int[ée]rieure?s?|ext[ée]rieure?s?|commune?s?|ferm[ée]e?s?"
     r"|couverte?s?|double))?(?P<of>\s+(?:de|d['’]environ|d['’]env\.?))?\s*$",
     re.I,
 )
@@ -149,6 +155,9 @@ def _annex_is_measured(gap: str, value: Decimal | None) -> bool:
         return False
     if value is not None and value < _SMALLEST_DWELLING_M2:
         return True
+    largest = next(size for nouns, size in _LARGEST_ANNEXES_M2 if re.fullmatch(nouns, measured["noun"], re.I))
+    if value is not None and value > largest:
+        return False
     areas = list(re.finditer(r"m\s?(?:2|²)", gap, re.I))
     since_last_area = areas[-1].end() if areas else 0
     if measured["of"] is None or len(_ANNEX_NOUN_RE.findall(gap[since_last_area:])) != 1:
@@ -168,7 +177,7 @@ _SOLD_PROPERTY_RE = re.compile(
     re.I,
 )
 _WHOLE_AREA_AFTER_RE = re.compile(
-    r"^(?!\s*\(?\s*(?:hors|non|surface\s+non)\b)[^.;,\n0-9]{0,20}\b(?:carrez|habitables?|au\s+total)\b", re.I
+    r"^(?!\s*\(?\s*(?:hors|non|surface\s+non)\b)(?:\s*privatifs\b|[^.;,\n0-9]{0,20}\b(?:carrez|habitables?|au\s+total)\b)", re.I
 )
 # Preuve qu'une valeur mesure le bien : seule sur sa ligne, ou annoncée par « surface » ou par le nom du bien.
 _ALONE_ON_ITS_LINE_RE = re.compile(r"(?:^|[\n;]|\.\s)[\s•–-]*(?:environ\s+)?$", re.I)
