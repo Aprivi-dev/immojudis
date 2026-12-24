@@ -238,14 +238,20 @@ export function SearchPage({
   // `mode` : « push » ajoute une entrée à l'historique du navigateur (ouverture de la carte,
   // changement de page, filtre validé), pour que « Retour » la défasse au lieu de quitter le site ;
   // « replace » remplace l'adresse (saisie en cours : une frappe n'empile rien).
-  const replaceSearch = useCallback(
-    (record: SalesSearchUrlRecord, mode: HistoryMode = "replace") => {
-      if (!record.searchAsMove) cancelViewportWrite();
-      const url = keepAlertRequest(pathWithSearch(pathname, keepCurrentResultsView(record)));
+  const writeAddress = useCallback(
+    (record: SalesSearchUrlRecord, mode: HistoryMode) => {
+      const url = keepAlertRequest(pathWithSearch(pathname, record));
       if (mode === "push") window.history.pushState(null, "", url);
       else window.history.replaceState(null, "", url);
     },
-    [cancelViewportWrite, pathname],
+    [pathname],
+  );
+  const replaceSearch = useCallback(
+    (record: SalesSearchUrlRecord, mode: HistoryMode = "replace") => {
+      if (!record.searchAsMove) cancelViewportWrite();
+      writeAddress(keepCurrentResultsView(record), mode);
+    },
+    [cancelViewportWrite, writeAddress],
   );
   // Une adresse qui porte une valeur ignorée (`minPrice=-5`, `maxPrice=1e30`, `page=1`, un tri que
   // l'agenda remplace, un `view` répété) est ramenée à ce que la recherche retient réellement, à
@@ -944,11 +950,9 @@ export function SearchPage({
     (view: ResultsView) => {
       const { record, sorted } = resultsViewAddress(searchRef.current, view);
       if (sorted && (searchRef.current.page ?? 1) > 1) keepFocusOnPageRef.current = 1;
-      const url = keepAlertRequest(pathWithSearch(pathname, record));
-      if (sorted) window.history.pushState(null, "", url);
-      else window.history.replaceState(null, "", url);
+      writeAddress(record, sorted ? "push" : "replace");
     },
-    [pathname],
+    [writeAddress],
   );
 
   const loadNextPage = useCallback(() => {
@@ -1347,16 +1351,7 @@ export function SearchPage({
             // Aucun résultat : l'état vide porte déjà l'alerte (« Me prévenir des prochaines ventes ici »).
             displayCount > 0 &&
             displayCount < FEW_RESULTS_ALERT_THRESHOLD ? (
-              <SectorAlertPrompt
-                resultCount={displayCount}
-                saving={savingAlert}
-                signedIn={Boolean(user)}
-                dailyAllowed={hasAnalysisAccess}
-                emailRecapEnabled={emailRecapEnabled}
-                freeAlertUsage={freeAlertUsage}
-                onAlertDialogOpen={openAlertDialog}
-                onSaveSearch={saveSearch}
-              />
+              <SectorAlertPrompt resultCount={displayCount} alertButton={alertButtonProps} />
             ) : null}
 
             <SearchPagination

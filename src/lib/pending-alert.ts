@@ -93,7 +93,7 @@ export function savePendingAlert(
   }
 }
 
-export function clearPendingAlert(): void {
+function clearPendingAlert(): void {
   try {
     storage()?.removeItem(PENDING_ALERT_STORAGE_KEY);
   } catch {

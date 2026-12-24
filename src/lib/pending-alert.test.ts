@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   PENDING_ALERT_STORAGE_KEY,
   PENDING_ALERT_TTL_MS,
-  clearPendingAlert,
   isAlertRequestKnownHere,
   peekPendingAlert,
   savePendingAlert,
@@ -91,11 +90,5 @@ describe("alerte en attente", () => {
     expect(pending?.options).toEqual({});
     expect(pending?.search.department).toBe("33");
     expect(pending?.search.maxPrice).toBeUndefined();
-  });
-
-  it("clearPendingAlert supprime la demande", () => {
-    savePendingAlert({ department: "33" }, {}, NOW);
-    clearPendingAlert();
-    expect(peekPendingAlert(NOW)).toBeNull();
   });
 });

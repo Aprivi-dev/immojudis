@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/primitives";
 import { SALES_RESULTS_ID } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
-import { SaveSearchButton, type FreeAlertUsage, type SaveSearchOptions } from "./SearchHeader";
+import { SaveSearchButton } from "./SearchHeader";
 
 /** En dessous de ce nombre de ventes, la recherche propose d'être prévenu des nouvelles. */
 export const FEW_RESULTS_ALERT_THRESHOLD = 5;
@@ -40,23 +40,11 @@ function AlertPromptCard({
  */
 export function SectorAlertPrompt({
   resultCount,
-  saving,
-  signedIn,
-  dailyAllowed,
-  emailRecapEnabled,
-  freeAlertUsage = null,
-  onAlertDialogOpen,
-  onSaveSearch,
+  alertButton,
 }: {
   resultCount: number;
-  saving: boolean;
-  signedIn: boolean;
-  dailyAllowed: boolean;
-  emailRecapEnabled: boolean;
-  /** Alerte gratuite : usage rappelé dans la fenêtre de création (voir `SaveSearchButton`). */
-  freeAlertUsage?: FreeAlertUsage | null;
-  onAlertDialogOpen?: () => void;
-  onSaveSearch: (options?: SaveSearchOptions) => void;
+  /** Droits et actions du bouton d'alerte de la recherche, les mêmes partout sur la page. */
+  alertButton: Omit<ComponentProps<typeof SaveSearchButton>, "label">;
 }) {
   return (
     <AlertPromptCard
@@ -69,16 +57,7 @@ export function SectorAlertPrompt({
       }
       text="Les ventes sont référencées au fil des publications : recevez les nouvelles dès qu’elles correspondent à votre recherche."
     >
-      <SaveSearchButton
-        saving={saving}
-        signedIn={signedIn}
-        dailyAllowed={dailyAllowed}
-        emailRecapEnabled={emailRecapEnabled}
-        freeAlertUsage={dailyAllowed ? null : freeAlertUsage}
-        onOpen={onAlertDialogOpen}
-        label="Recevoir les nouvelles ventes de ce secteur"
-        onClick={onSaveSearch}
-      />
+      <SaveSearchButton {...alertButton} label="Recevoir les nouvelles ventes de ce secteur" />
     </AlertPromptCard>
   );
 }

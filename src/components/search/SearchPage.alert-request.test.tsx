@@ -271,8 +271,13 @@ describe("invitation", () => {
   it("fermée, elle ne revient pas avec la même adresse (retour, rechargement)", async () => {
     open(REQUESTED);
     await waitFor(() => expect(invitation()).toBeTruthy());
+    // Une seule invitation à la fois : celle des recherches à peu de résultats prend le relais.
+    const fewResults = { name: "Être prévenu des nouvelles ventes" };
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1));
+    expect(screen.queryByRole("region", fewResults)).toBeNull();
     fireEvent.click(within(invitation()!).getByRole("button", { name: "Fermer" }));
     await waitFor(() => expect(invitation()).toBeNull());
+    expect(screen.getByRole("region", fewResults)).toBeTruthy();
     expect(address()).toBe("/sales?city=Pau&maxPrice=200000");
     expect(document.activeElement?.id).toBe("sales-results");
 
