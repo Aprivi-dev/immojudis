@@ -17,6 +17,8 @@ export default tseslint.config(
       "node_modules",
       // Paquet construit du traitement d'inondation pour GitHub Actions (npm run flood-risk:build).
       ".flood-risk-runner",
+      // Paquet construit de la mesure des lectures par IA (npm run dossier-ai-evaluation:build).
+      ".dossier-ai-evaluation-runner",
       "**/.venv/**",
       ".output",
       ".nitro",

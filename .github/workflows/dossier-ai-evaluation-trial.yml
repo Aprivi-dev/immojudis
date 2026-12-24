@@ -1,0 +1,151 @@
+name: Dossier AI Evaluation Trial
+
+# Mesure réelle et PAYANTE des deux lectures par IA de la fiche (« Interroger le dossier », « Ce que l'annonce ne
+# dit pas ») sur un jeu entièrement fictif de 76 cas (services/data-pipeline/tests/fixtures/dossier_ai_evaluation/).
+# Lancement manuel seulement, depuis main, avec la phrase de confirmation ; une relance par l'interface est refusée.
+# Premier lancement : un pilote de 6 appels et 1 $ au plus. Ensuite, chaque lancement reprend la dernière exécution
+# payante (reprise_run_id) et sa dépense : 18 $ au plus pour toutes les exécutions. Les plafonds sont tenus avant chaque
+# appel par src/lib/dossier-ai-evaluation/.
+# Ne reçoit que la clé du modèle : aucune clé Supabase, aucune écriture en base.
+# Mode d'emploi : docs/runbooks/mesure-lectures-ia.md.
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Taper exactement : ESSAI PAYANT 18 USD"
+        required: true
+        type: string
+      reprise_run_id:
+        description: "Dernière exécution payante de ce workflow (vide seulement s'il n'y en a aucune)"
+        required: false
+        default: ""
+        type: string
+      passages:
+        description: "Nombre de passages du jeu à atteindre (sans effet sur le pilote)"
+        required: false
+        default: "3"
+        type: choice
+        options: ["1", "2", "3"]
+
+permissions:
+  contents: read
+  # Lecture des exécutions précédentes et de leur artefact (reprise).
+  actions: read
+
+concurrency:
+  group: immojudis-dossier-ai-evaluation-trial
+  cancel-in-progress: false
+
+jobs:
+  trial:
+    # La clé du modèle n'est donnée qu'au code de main, et seulement au premier essai d'une exécution.
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    name: Run the paid model trial on the fictitious evaluation set
+    runs-on: ubuntu-24.04
+    # Secrets de production : lus dans l'environnement Production, restreint à main.
+    environment: Production
+    timeout-minutes: 180
+    steps:
+      - name: Check confirmation and inputs
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          REPRISE_RUN_ID: ${{ inputs.reprise_run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRMATION" != "ESSAI PAYANT 18 USD" ]; then
+            echo "Confirmation absente ou inexacte : essai annulé." >&2
+            exit 1
+          fi
+          if [ -n "$REPRISE_RUN_ID" ] && ! [[ "$REPRISE_RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]; then
+            echo "reprise_run_id doit être un identifiant numérique." >&2
+            exit 1
+          fi
+
+      # Une seule dépense suivie : chaque lancement reprend la dernière exécution dont l'étape payante a commencé, toutes
+      # tentatives comprises (`filter=all` : une relance refusée masquerait sinon la tentative qui a payé).
+      - name: Check that the latest paid run is resumed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPRISE_RUN_ID: ${{ inputs.reprise_run_id }}
+        run: |
+          set -euo pipefail
+          runs="$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/dossier-ai-evaluation-trial.yml/runs?branch=main&event=workflow_dispatch&per_page=100" \
+            --jq '.workflow_runs[].id' | sort -rn)"
+          latest=""
+          for run_id in $runs; do
+            if [ "$run_id" = "$GITHUB_RUN_ID" ]; then continue; fi
+            paid="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?filter=all&per_page=100" \
+              --jq '[.jobs[].steps[]? | select(.name == "Run the trial" and .conclusion != "skipped")] | length')"
+            if [ "$paid" != "0" ]; then
+              latest="$run_id"
+              break
+            fi
+          done
+          if [ "$REPRISE_RUN_ID" != "$latest" ]; then
+            echo "reprise_run_id doit être la dernière exécution payante : ${latest:-aucune (laisser vide)}." >&2
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Pin npm
+        run: npm install --global npm@11.18.0
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the runner
+        run: npm run dossier-ai-evaluation:build
+
+      - name: Download the previous trial output (resume)
+        if: inputs.reprise_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPRISE_RUN_ID: ${{ inputs.reprise_run_id }}
+        run: |
+          set -euo pipefail
+          if ! gh run download "$REPRISE_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              --name dossier-ai-evaluation-trial --dir "$RUNNER_TEMP/dossier-ai-evaluation" \
+              || ! [ -f "$RUNNER_TEMP/dossier-ai-evaluation/essai.json" ]; then
+            echo "L'artefact de l'exécution $REPRISE_RUN_ID n'existe plus : dépense passée inconnue, essai refusé." >&2
+            exit 1
+          fi
+
+      # Prépare aussi le registre : l'étape payante laisse toujours un artefact, même arrêtée avant son premier appel.
+      - name: Estimate the cost (no call)
+        run: |
+          node .dossier-ai-evaluation-runner/runner.cjs --estimate-only \
+            --output "$RUNNER_TEMP/dossier-ai-evaluation/essai.json"
+
+      - name: Run the trial
+        # Plus court que le travail : l'artefact, qui porte la dépense, est publié même après un délai dépassé.
+        timeout-minutes: 150
+        env:
+          # Claude est le seul fournisseur de ces deux lectures (src/lib/dossier-ai.server.ts), quel que soit LLM_PROVIDER.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PASSAGES: ${{ inputs.passages }}
+        run: |
+          set -euo pipefail
+          node .dossier-ai-evaluation-runner/runner.cjs --passes "$PASSAGES" \
+            --output "$RUNNER_TEMP/dossier-ai-evaluation/essai.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the recorded answers
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dossier-ai-evaluation-trial
+          path: ${{ runner.temp }}/dossier-ai-evaluation/essai.json
+          if-no-files-found: warn
+          # La reprise a besoin de la dépense passée : la plus longue durée permise.
+          retention-days: 90
