@@ -25,7 +25,8 @@ des extractions (``src.llm_cache``). Les appels que l'écriture ferait faire ens
 cache, synthèse des pièces à refaire) sont comptés, et l'écriture est refusée au-delà de ``--accept-paid-calls``.
 
 Le compte ne porte que des nombres, des motifs et des dates au jour près : ni adresse, ni commune, ni texte, ni longueur
-(journaux publics). Outil à usage unique : la liste de ce qu'il faut retirer après usage est dans le runbook.
+(journaux publics). Le comptage cherche aussi, sans jamais s'en servir pour écrire, les textes manquants dans les lignes
+plus anciennes et dans le cache de la collecte (:class:`OtherTexts`). Outil à usage unique : la liste de ce qu'il faut retirer après usage est dans le runbook.
 Marche à suivre et retour arrière : ``docs/runbooks/vidage-des-pieces.md``.
 """
 
@@ -48,7 +49,7 @@ from urllib.parse import urlsplit
 
 from src.admission import catalogue_write_rejection, quarantine_reason
 from src.catalogue_lock import catalogue_writer_lock
-from src.config import LLM_EXTRACTIONS_DIR, direct_database_url, load_settings, user_agent
+from src.config import DATA_DIR, LLM_EXTRACTIONS_DIR, direct_database_url, load_settings, user_agent
 from src.document_reading import DOCUMENT_READING_VERSION, documents_from_manifest, input_fingerprint
 from src.document_reading_exclusions import is_sale_excluded_from_document_reading
 from src.enrichment.extract_structured import enrich_sale_with_llm, needs_fact_extraction
@@ -76,6 +77,8 @@ from src.timestamps import assumed_utc_timestamp
 SOURCE_NAME = "cessions_etat"
 #: Au-delà, le compte ne correspond plus à la réparation prévue : rien n'est écrit.
 MAX_SALES = 15
+#: Copie du cache de la collecte, que le workflow range à part : rien d'autre ne doit la lire.
+COLLECTION_CACHE_DIR = DATA_DIR / "restored-cache"
 
 CANDIDATES_SQL = """
 select sale.source_url
@@ -115,6 +118,7 @@ select jsonb_build_object(
          'blocked_document_urls', analysis -> 'blocked_document_urls',
          'http_checked_at_by_url', analysis -> 'http_checked_at_by_url',
          'cache_proof', analysis -> 'cache_proof',
+         'documents_listed', analysis -> 'documents_listed',
          'checked_at', analysis -> 'checked_at'
        )
   from public.auction_sales sale, lateral (select sale.raw_payload -> 'document_analysis' as analysis) manifest
@@ -231,6 +235,9 @@ class StoredRobotsRules:
 
 #: Deux passes d'une même visite de la vente se suivent de près.
 SAME_VISIT = timedelta(hours=1)
+#: Une passe lit six pièces au plus. Jusqu'à cette date, la passe suivante retirait du manifeste l'échec du lot d'avant.
+DOCUMENTS_PER_PASS = 6
+REFUSALS_KEPT_SINCE = datetime(2026, 12, 24, 13, 2, 55, tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -241,7 +248,9 @@ class AllowedCheck:
     #: ``received`` : fichier reçu ; ``failed`` : autre échec enregistré ; ``untraced`` : issue absente du manifeste. Une
     #: vente de plus de six pièces y perd l'échec de ses premiers lots, un refus comme une suppression.
     outcome: str
-    near_refusal: bool  # à moins de ``SAME_VISIT`` d'un refus de la même vente
+    near_refusal: bool  # à moins de ``SAME_VISIT`` d'un refus du même site dans la même vente
+    #: Refus que le manifeste a perdu, si les règles gardées interdisent aussi la pièce : ce n'est pas une permission.
+    erased_refusal: bool
 
 
 @dataclass(frozen=True)
@@ -251,6 +260,8 @@ class SiteRefusals:
     allowed_since: Counter[str]
     #: Les contrôles de celles que ces règles interdisent.
     forbidden_checks: list[AllowedCheck]
+    #: Pièces dont le contrôle est un refus perdu par le manifeste (``AllowedCheck.erased_refusal``).
+    erased_refusals: list[str]
 
     @property
     def partly_open(self) -> bool:
@@ -288,9 +299,12 @@ class Report:
     allowed_since_first_refusal: Counter[str] = field(default_factory=Counter)
     #: Sites dont une pièce que les règles interdisent a été contrôlée sans refus depuis le premier.
     contradicted_sites: list[SiteRefusals] = field(default_factory=list)
+    erased_refusals: int = 0
     #: Pièces exclues par ``site_partly_open`` : leur texte a-t-il disparu après le dernier de ces contrôles ?
     partly_open_texts: Counter[str] = field(default_factory=Counter)
     errors: Counter[str] = field(default_factory=Counter)
+    #: Absent quand la commande écrit.
+    other_texts: OtherTexts | None = None
 
     @property
     def paid_calls(self) -> int:
@@ -306,6 +320,7 @@ class Report:
             "excluded_documents": dict(sorted(self.excluded_documents.items())),
             "allowed_since_first_refusal": dict(sorted(self.allowed_since_first_refusal.items())),
             "allowed_while_forbidden": self._allowed_while_forbidden(),
+            "erased_refusals": self.erased_refusals,
             "partly_open_texts": dict(sorted(self.partly_open_texts.items())),
             "errors": dict(sorted(self.errors.items())),
             "later_paid_calls": {
@@ -315,8 +330,8 @@ class Report:
             "last_readings": _days(plan.read_at for plan in self.plans),
             "first_refusals": _days(plan.first_refused_at for plan in self.plans),
             "emptied_in_doubt": dict(sorted(self.emptied_in_doubt.items())),
+            **({"other_texts": self.other_texts.as_dict()} if self.other_texts is not None else {}),
         }
-
 
     def _allowed_while_forbidden(self) -> dict[str, Any]:
         checks = [check for site in self.contradicted_sites for check in site.forbidden_checks]
@@ -350,7 +365,8 @@ def site_refusals(analyses: Iterable[dict[str, Any]], robots: StoredRobotsRules)
     Le manifeste d'une pièce revérifiée chaque jour ne garde que son dernier contrôle ; celui d'une vente qu'on ne relit
     plus garde le premier. Un contrôle sans date, ou antérieur au premier refus, ne dit rien de l'interdiction."""
     first: dict[str, datetime] = {}
-    last_allowed: dict[str, AllowedCheck] = {}  # par adresse
+    # Par adresse. Un refus perdu dans une vente ne cache pas une permission relevée dans une autre.
+    last_allowed: dict[tuple[str, bool], AllowedCheck] = {}
     for analysis in analyses:
         checked = {document_url(url): date for url, date in (analysis.get("http_checked_at_by_url") or {}).items()}
         since = {url: item.get("refused_since") for url, item in refused_documents_by_url(analysis).items()}
@@ -362,24 +378,33 @@ def site_refusals(analyses: Iterable[dict[str, Any]], robots: StoredRobotsRules)
         for url, value in since.items():
             if (date := assumed_utc_timestamp(value)) is not None:
                 first[_host(url)] = min(first.get(_host(url), date), date)
-        refused_at = [date for url in since if (date := assumed_utc_timestamp(checked.get(url) or since[url]))]
+        refused_at = [
+            (_host(url), date) for url in since if (date := assumed_utc_timestamp(checked.get(url) or since[url]))
+        ]
+        in_several_passes = int(analysis.get("documents_listed") or 0) > DOCUMENTS_PER_PASS
         proven = {document_url(item) for item in _dict_items((analysis.get("cache_proof") or {}).get("documents"))}
         failed = _failure_reasons(analysis)
         for url, value in allowed.items():
             date = assumed_utc_timestamp(value)
-            if date is None or (url in last_allowed and last_allowed[url].at >= date):
+            if date is None:
                 continue
-            last_allowed[url] = AllowedCheck(
-                at=date,
-                outcome="received" if url in proven else "failed" if url in failed else "untraced",
-                near_refusal=any(abs(date - refusal) <= SAME_VISIT for refusal in refused_at),
+            outcome = "received" if url in proven else "failed" if url in failed else "untraced"
+            near_refusal = any(site == _host(url) and abs(date - at) <= SAME_VISIT for site, at in refused_at)
+            erased = (
+                outcome == "untraced" and near_refusal and in_several_passes and date < REFUSALS_KEPT_SINCE
             )
-    refusals = {site: SiteRefusals(first_at, Counter(), []) for site, first_at in first.items()}
-    for url, check in last_allowed.items():
+            known = last_allowed.get((url, erased))
+            if known is None or known.at < date:
+                last_allowed[url, erased] = AllowedCheck(date, outcome, near_refusal, erased)
+    refusals = {site: SiteRefusals(first_at, Counter(), [], []) for site, first_at in first.items()}
+    for (url, _erased), check in last_allowed.items():
         site = refusals.get(_host(url))
         # Même date : même passe, qui a donc refusé une pièce du site et pu en demander une autre.
         if site is not None and check.at >= site.first_at:
             verdict = robots.verdict(url)
+            if check.erased_refusal and verdict == FORBIDDEN:
+                site.erased_refusals.append(url)
+                continue
             site.allowed_since[verdict] += 1
             if verdict == FORBIDDEN:
                 site.forbidden_checks.append(check)
@@ -458,49 +483,65 @@ def restorable_texts(
     refusals: dict[str, SiteRefusals],
     robots: StoredRobotsRules,
     report: Report,
-) -> dict[str, dict[str, Any]]:
-    """Textes à reprendre parmi les pièces que robots.txt refuse ; les autres sont comptées par motif."""
-    analysis = sale.raw_payload["document_analysis"]
-    listed = {document_url(document): clean_text(document.get("sha256")) for document in sale.documents}
-    skipped = {document_url(url) for url in analysis.get("skipped_document_urls") or []}
-    failed_before = _failure_reasons(sale.raw_payload.get("superseded_document_analysis"))
-    excluded = report.excluded_documents
+) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    """Textes à reprendre parmi les pièces que robots.txt refuse, et motif d'exclusion des autres."""
+    listed = _listed_sha256(sale)
+    set_apart = _set_apart(sale)
+    excluded: dict[str, str] = {}
     emptied_after = min((created_at for _payloads, created_at, _updated_at in reading.later), default=None)
     texts: dict[str, dict[str, Any]] = {}
-    for url in _refused_urls(analysis):
+    for url in _refused_urls(sale.raw_payload["document_analysis"]):
         payload = without_removed_nul(reading.payloads.get(url) or {})
         sha256 = clean_text(payload.get("sha256"))
         seen_since = {clean_text(payloads[url].get("sha256")) for payloads, *_dates in reading.later if url in payloads}
         site = refusals.get(_host(url))
-        if url not in listed:
-            excluded["no_longer_listed"] += 1
-        elif url in skipped:
-            excluded["set_aside"] += 1
-        elif failed_before.get(url, ROBOTS_DISALLOWED) != ROBOTS_DISALLOWED:
-            excluded["removed_before"] += 1
+        if url in set_apart:
+            excluded[url] = set_apart[url]
         elif not payload:
-            excluded["absent_from_last_reading"] += 1
+            excluded[url] = "absent_from_last_reading"
         elif not _is_coherent(payload, url):
-            excluded["incoherent_reading"] += 1
+            excluded[url] = "incoherent_reading"
         elif {listed[url], *seen_since} - {sha256, "", None}:
-            excluded["file_replaced"] += 1
+            excluded[url] = "file_replaced"
         elif site is None:
-            excluded["undated_refusal"] += 1
+            excluded[url] = "undated_refusal"
         elif site.partly_open and not _kept_since_reading(url, reading, site, robots):
-            excluded["site_partly_open"] += 1
+            excluded[url] = "site_partly_open"
             report.partly_open_texts[_emptied_after_last_allowed(site, emptied_after)] += 1
-        elif site.allowed_since and robots.verdict(url) != FORBIDDEN:
-            excluded["not_forbidden_by_stored_rules"] += 1
+        elif (site.allowed_since or site.erased_refusals) and robots.verdict(url) != FORBIDDEN:
+            excluded[url] = "not_forbidden_by_stored_rules"
         elif reading.read_at > site.first_at:
-            excluded["read_after_first_refusal"] += 1
+            excluded[url] = "read_after_first_refusal"
         elif emptied_after is not None and emptied_after < site.first_at:
-            excluded["emptied_before_refusal"] += 1
+            excluded[url] = "emptied_before_refusal"
             emptied_by = min(updated_at for _payloads, _created_at, updated_at in reading.later)
             days = _days((emptied_after, emptied_by))
             report.emptied_in_doubt[f"vidée entre {days['oldest']} et {days['newest']}"] += 1
         else:
             texts[url] = payload
-    return texts
+    report.excluded_documents.update(excluded.values())
+    return texts, excluded
+
+
+def _listed_sha256(sale: AuctionSale) -> dict[str, str | None]:
+    return {document_url(document): clean_text(document.get("sha256")) for document in sale.documents}
+
+
+def _set_apart(sale: AuctionSale) -> dict[str, str]:
+    """Pièces refusées que l'état présent de la vente écarte, quel que soit le texte retrouvé, avec leur motif."""
+    analysis = sale.raw_payload["document_analysis"]
+    listed = _listed_sha256(sale)
+    skipped = {document_url(url) for url in analysis.get("skipped_document_urls") or []}
+    failed_before = _failure_reasons(sale.raw_payload.get("superseded_document_analysis"))
+    reasons: dict[str, str] = {}
+    for url in _refused_urls(analysis):
+        if url not in listed:
+            reasons[url] = "no_longer_listed"
+        elif url in skipped:
+            reasons[url] = "set_aside"
+        elif failed_before.get(url, ROBOTS_DISALLOWED) != ROBOTS_DISALLOWED:
+            reasons[url] = "removed_before"
+    return reasons
 
 
 def _is_coherent(payload: dict[str, Any], url: str) -> bool:
@@ -510,6 +551,195 @@ def _is_coherent(payload: dict[str, Any], url: str) -> bool:
         and bool(text_sha256)
         and clean_text(payload.get("text_sha256")) == text_sha256
     )
+
+
+# --- Autres sources, comptées seulement -------------------------------------------------------------------------------
+
+FOUND = "found"
+DATE_UNKNOWN = "date_unknown"  # texte présent, sans date enregistrée qui précède le premier refus
+#: Motifs des pièces dont le texte est cherché ailleurs ; les trois derniers valent pour toute la vente.
+SEARCHED_REASONS = {
+    "emptied_before_refusal",
+    "absent_from_last_reading",
+    "no_reading_recorded",
+    "empty_readings_since_refusal",
+    "empty_reading_before_refusal",
+}
+
+
+@dataclass(frozen=True)
+class CachedText:
+    payload: dict[str, Any]
+    dates: list[datetime]  # dates enregistrées auxquelles le fichier ou son texte était déjà là
+    file_date: datetime
+
+
+def cached_texts(root: Path) -> dict[str, list[CachedText]] | None:
+    """Textes du cache de la collecte par adresse de pièce ; ``None`` sans cache."""
+    folder = root / "pdf_texts"
+    if not folder.is_dir():
+        return None
+    texts: dict[str, list[CachedText]] = {}
+    for path in folder.rglob("*.json"):
+        content = _json_file(path)
+        for payload in _dict_items(content if isinstance(content, list) else [content]):
+            if _has_text(payload) and (url := document_url(payload)):
+                file_date = datetime.fromtimestamp(path.stat().st_mtime, UTC)
+                texts.setdefault(url, []).append(CachedText(payload, _recorded_dates(payload, root), file_date))
+    return texts
+
+
+def _recorded_dates(payload: dict[str, Any], root: Path) -> list[datetime]:
+    """Contrôle du même fichier auprès du site, et preuve du texte en base. La date du fichier restauré n'en est pas une."""
+    values = [payload.get("_persisted_verified_at")]
+    if file_path := clean_text(payload.get("file_path")):
+        received = _json_file(root.joinpath("documents", *Path(f"{file_path}.http.json").parts[-2:]))
+        if isinstance(received, dict) and received.get("sha256") == payload.get("sha256"):
+            values.append(received.get("checked_at"))
+    return [date for value in values if (date := assumed_utc_timestamp(value)) is not None]
+
+
+def _json_file(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+@dataclass
+class SourceCount:
+    #: Pièces cherchées, par issue.
+    outcomes: Counter[str] = field(default_factory=Counter)
+    found_by_reason: Counter[str] = field(default_factory=Counter)
+    read_at: list[datetime] = field(default_factory=list)
+    complete_sales: int = 0
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "documents": dict(sorted(self.outcomes.items())),
+            "found_by_reason": dict(sorted(self.found_by_reason.items())),
+            "readings": _days(self.read_at),
+            "complete_sales": self.complete_sales,
+        }
+
+
+class OtherTexts:
+    """Textes des pièces encore exclues, cherchés dans toutes les lignes de la vente et dans le cache de la collecte.
+
+    Un texte retrouvé ne lève pas le motif d'exclusion : il dit seulement qu'il existe encore."""
+
+    def __init__(self, cache_dir: Path) -> None:
+        self.cache = cached_texts(cache_dir)
+        self.searched: Counter[str] = Counter()
+        self.rows, self.cached = SourceCount(), SourceCount()
+        self.undated_files: list[datetime] = []
+        self.complete_sales: Counter[str] = Counter()
+
+    def search(
+        self,
+        sale: AuctionSale,
+        rows: Sequence[tuple[Any, datetime, datetime]],
+        excluded: dict[str, str],
+        refusals: dict[str, SiteRefusals],
+        robots: StoredRobotsRules,
+    ) -> None:
+        """``excluded`` : motif de chaque pièce refusée de la vente dont le texte n'est pas repris."""
+        if not excluded:
+            return
+        set_apart, listed = _set_apart(sale), _listed_sha256(sale)
+        in_rows, in_cache, undated = set(), set(), set()
+        for url, reason in excluded.items():
+            site = refusals.get(_host(url))
+            if url in set_apart or reason not in SEARCHED_REASONS:
+                self.searched[f"not_searched: {set_apart.get(url, reason)}"] += 1
+                continue
+            rules_needed = site is not None and (site.allowed_since or site.erased_refusals)
+            if site is None or site.partly_open or (rules_needed and robots.verdict(url) != FORBIDDEN):
+                self.searched["not_searched: refusal_in_doubt"] += 1
+                continue
+            self.searched[reason] += 1
+            outcome, read_at = _text_in_rows(url, listed[url], rows, site.first_at)
+            self._count(self.rows, reason, outcome, read_at)
+            if outcome == FOUND:
+                in_rows.add(url)
+            outcome, read_at = self._text_in_cache(url, listed[url], rows, site.first_at)
+            self._count(self.cached, reason, outcome, read_at)
+            if outcome == FOUND:
+                in_cache.add(url)
+            elif outcome == DATE_UNKNOWN:
+                undated.add(url)
+        wanted = set(excluded)
+        self.rows.complete_sales += wanted <= in_rows
+        self.cached.complete_sales += wanted <= in_cache
+        self.complete_sales["both_sources"] += wanted <= in_rows | in_cache
+        self.complete_sales["both_sources_with_unknown_dates"] += wanted <= in_rows | in_cache | undated
+
+    def _count(self, source: SourceCount, reason: str, outcome: str, read_at: datetime | None) -> None:
+        source.outcomes[outcome] += 1
+        if outcome == FOUND:
+            source.found_by_reason[reason] += 1
+            source.read_at.append(read_at)
+        elif outcome == DATE_UNKNOWN:
+            self.undated_files.append(read_at)
+
+    def _text_in_cache(
+        self, url: str, listed_sha256: str | None, rows: Sequence[tuple[Any, datetime, datetime]], refused_at: datetime
+    ) -> tuple[str, datetime | None]:
+        copies = (self.cache or {}).get(url)
+        if not copies:
+            return "absent", None
+        known = {listed_sha256, *(clean_text(payload.get("sha256")) for payload, _date in _payloads_of(url, rows))}
+        same_file = [
+            copy
+            for copy in copies
+            if is_modern_payload(copy.payload, expected_url=url)
+            and not known - {clean_text(copy.payload["sha256"]), "", None}
+        ]
+        if not same_file:
+            return "incoherent_or_replaced", None
+        dates = [date for copy in same_file for date in copy.dates if date <= refused_at]
+        return (FOUND, max(dates)) if dates else (DATE_UNKNOWN, min(copy.file_date for copy in same_file))
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "searched": dict(sorted(self.searched.items())),
+            "older_rows": self.rows.as_dict(),
+            "collection_cache": {
+                "restored": self.cache is not None,
+                "documents_with_text": len(self.cache or {}),
+                **self.cached.as_dict(),
+                "undated_files": _days(self.undated_files),
+            },
+            "complete_sales": dict(sorted(self.complete_sales.items())),
+        }
+
+
+def _payloads_of(url: str, rows: Sequence[tuple[Any, datetime, datetime]]) -> list[tuple[dict[str, Any], datetime]]:
+    """Ce que chaque ligne de la vente dit de la pièce, et la dernière écriture de la ligne ; la plus récente d'abord."""
+    return [
+        (without_removed_nul(payload), updated_at)
+        for result, updated_at, _created_at in rows
+        for payload in _dict_items(result)
+        if document_url(payload) == url
+    ]
+
+
+def _text_in_rows(
+    url: str, listed_sha256: str | None, rows: Sequence[tuple[Any, datetime, datetime]], refused_at: datetime
+) -> tuple[str, datetime | None]:
+    known, outcome = {listed_sha256}, "absent"
+    for payload, updated_at in _payloads_of(url, rows):
+        sha256 = clean_text(payload.get("sha256"))
+        known.add(sha256)
+        if not _has_text(payload):
+            continue
+        if not _is_coherent(payload, url) or known - {sha256, "", None}:
+            outcome = "incoherent_or_replaced"
+        elif updated_at > refused_at:
+            outcome = "written_after_first_refusal"
+        else:
+            return FOUND, updated_at
+    return outcome, None
 
 
 # --- Reprise d'une vente --------------------------------------------------------------------------------------------
@@ -634,10 +864,16 @@ def plan_sale(
     rows = connection.execute(READINGS_SQL, (source_url, PDF_EXTRACTION_PROVIDER)).fetchall()
     reading = last_reading(rows)
     if reading is None:
-        raise SaleExcluded(missing_text_reason(sale, rows, refusals))
-    texts = restorable_texts(sale, reading, refusals, robots, report)
+        texts = {}
+        no_text = missing_text_reason(sale, rows, refusals)
+        excluded = dict.fromkeys(_refused_urls(sale.raw_payload["document_analysis"]), no_text)
+    else:
+        no_text = "no_restorable_text"
+        texts, excluded = restorable_texts(sale, reading, refusals, robots, report)
+    if report.other_texts is not None:
+        report.other_texts.search(sale, rows, excluded, refusals, robots)
     if not texts:
-        raise SaleExcluded("no_restorable_text")
+        raise SaleExcluded(no_text)
     _attach_texts(sale, texts)
     fact_calls = _restore_facts(sale)
     if (rejection := catalogue_write_rejection(sale)) is not None:
@@ -652,13 +888,14 @@ def plan_sale(
     )
 
 
-def plan_restoration(connection: Any) -> Report:
-    report = Report()
+def plan_restoration(connection: Any, other_texts: OtherTexts | None = None) -> Report:
+    report = Report(other_texts=other_texts)
     robots = StoredRobotsRules()
     analyses = [row[0] for row in connection.execute(MANIFESTS_SQL, (SOURCE_NAME,)).fetchall()]
     refusals = site_refusals(analyses, robots)
     for site in refusals.values():
         report.allowed_since_first_refusal.update(site.allowed_since)
+        report.erased_refusals += len(site.erased_refusals)
         if site.forbidden_checks:
             report.contradicted_sites.append(site)
     for (source_url,) in connection.execute(CANDIDATES_SQL, (SOURCE_NAME,)).fetchall():
@@ -716,7 +953,7 @@ def run(db_url: str, *, apply: bool, accepted_paid_calls: int = 0) -> tuple[dict
     if not apply:
         with connect(db_url) as connection:
             connection.execute("set transaction read only")
-            report = plan_restoration(connection)
+            report = plan_restoration(connection, OtherTexts(COLLECTION_CACHE_DIR))
         return {"mode": "count-only", **report.as_dict()}, int(bool(report.errors))
     with catalogue_writer_lock(db_url, label="restore-refused-texts") as lock, connect(db_url) as connection:
         report = plan_restoration(connection)

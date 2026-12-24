@@ -99,6 +99,37 @@ jobs:
       - name: Refresh and verify official Justice references
         run: python -m src.official_sources.justice_reference_sync
 
+      # Count only: which missing texts does the collection cache still hold? Same paths and prefixes as
+      # data-pipeline.yml, never saved from here. A missing cache is not an error, the report says so.
+      - name: Compute cache day
+        if: ${{ !inputs.apply }}
+        id: date
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pipeline extraction cache
+        if: ${{ !inputs.apply }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            services/data-pipeline/data/documents
+            services/data-pipeline/data/raw/pdf_texts
+            services/data-pipeline/data/raw/docling_texts
+            services/data-pipeline/data/processed/llm_extractions
+          key: immojudis-data-pipeline-${{ runner.os }}-${{ steps.date.outputs.day }}-${{ github.run_id }}
+          restore-keys: |
+            immojudis-data-pipeline-${{ runner.os }}-${{ steps.date.outputs.day }}-
+            immojudis-data-pipeline-${{ runner.os }}-
+
+      # The count must stay the one a write would follow: nothing restored is left where the pipeline code reads.
+      - name: Set the restored cache apart
+        if: ${{ !inputs.apply }}
+        run: |
+          set -euo pipefail
+          directories=(data/documents data/raw/pdf_texts data/raw/docling_texts data/processed/llm_extractions)
+          mkdir data/restored-cache
+          mv "${directories[@]}" data/restored-cache/
+          mkdir "${directories[@]}"
+
       - name: Count or restore the texts
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

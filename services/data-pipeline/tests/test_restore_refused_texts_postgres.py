@@ -169,9 +169,9 @@ def test_the_refusals_of_a_site_are_sought_in_every_sale_of_the_source(db: psyco
         "insert into public.auction_sales (source_url, source_name, raw_payload) values ('sans-manifeste', %s, '{}')",
         (command.SOURCE_NAME,),
     )
-    assert refusals() == {"example.test": command.SiteRefusals(first, Counter(), [])}
+    assert refusals() == {"example.test": command.SiteRefusals(first, Counter(), [], [])}
     sale("permise-depuis", 3, reason=None, status="past")
-    assert refusals() == {"example.test": command.SiteRefusals(first, Counter(rules_unknown=1), [])}
+    assert refusals() == {"example.test": command.SiteRefusals(first, Counter(rules_unknown=1), [], [])}
 
 
 def test_the_reading_of_the_dossier_is_found_by_sale(db: psycopg.Connection) -> None:

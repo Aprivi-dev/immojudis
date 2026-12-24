@@ -253,8 +253,12 @@ interdisent la pièce. Une suppression ou un remplacement constaté aurait réé
 Pour les contrôles `forbidden`, `allowed_while_forbidden` donne les jours des premiers refus (`first_refusals`) et des
 contrôles (`checks`), le nombre à moins d'une heure d'un refus de la même vente (`near_a_refusal_of_the_sale`) et leur
 issue (`outcomes`) : `received`, fichier reçu ; `failed`, autre échec enregistré ; `untraced`, issue absente du
-manifeste. Une vente de plus de six pièces y perd l'échec de ses premiers lots : `untraced` est donc un refus ou une
-suppression, sans que la base dise lequel.
+manifeste.
+
+`erased_refusals` compte à part les refus que le manifeste a perdus : jusqu'au 24/12/2026, une vente de plus de six
+pièces n'y gardait que l'échec de son dernier lot. Un tel contrôle n'exclut rien et n'est pas dans les comptes
+ci-dessus. Il faut toutes ces conditions : issue absente, à moins d'une heure d'un refus du même site dans la même
+vente, vente de plus de six pièces, contrôle d'avant cette correction, pièce que les règles gardées interdisent.
 
 `partly_open_texts` répartit les pièces exclues par `site_partly_open` : `emptied_after_last_allowed`, texte disparu
 après le dernier contrôle `forbidden` ; `emptied_in_doubt`, peut-être avant ; `text_in_last_row`, texte présent mais
@@ -275,6 +279,21 @@ Motifs des ventes écartées en entier (`excluded_sales`) à connaître :
 
 Le manifeste ne garde que le dernier contrôle de chaque pièce : si toutes les pièces d'un site ont fini par être
 refusées, le comptage ne voit pas que l'interdiction a d'abord été partielle.
+
+`other_texts`, au comptage seulement, cherche ailleurs le texte des pièces exclues par `emptied_before_refusal`,
+`absent_from_last_reading` ou faute de lecture non vide de la vente. `apply` ne se sert d'aucune de ces deux sources, et
+un texte retrouvé ne lève pas le doute sur la pièce : elle a pu être supprimée avant le refus.
+
+- `older_rows` : toutes les lignes d'extraction de la vente, avec les mêmes contrôles de date et d'empreinte ;
+- `collection_cache` : l'entrée la plus récente du cache de `data-pipeline.yml`, que le workflow restaure à part sans
+  jamais en enregistrer. `restored` faux : aucun cache trouvé, ce n'est pas une erreur. Ses fichiers de plus de 14 jours
+  sont retirés à chaque collecte.
+
+Issues (`documents`) : `found`, texte daté d'avant le premier refus du site ; `date_unknown`, texte du cache sans date
+enregistrée d'avant ce refus (`undated_files` donne les jours des fichiers, à titre indicatif) ;
+`written_after_first_refusal`, ligne écrite depuis ; `incoherent_or_replaced` ; `absent`. `complete_sales` compte les
+ventes dont toutes les pièces refusées sans texte seraient retrouvées. Dans `searched`, `not_searched` donne le motif des
+pièces laissées de côté.
 
 1. **Lire d'abord le robots.txt du site**, dans un navigateur : l'interdiction doit viser toutes les pièces, hors
    exceptions `Allow` comme les images. Si elle ne vise que certains dossiers de pièces, ne pas écrire.

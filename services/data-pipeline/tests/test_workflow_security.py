@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from src.config import SOURCE_NAMES
+from src.config import ROOT_DIR, SOURCE_NAMES
+from src.restore_refused_texts import COLLECTION_CACHE_DIR
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / ".github" / "workflows"
 # Un secret dans une expression, même conditionnelle (« vars.X == 'y' && secrets.Z || '' »).
@@ -893,6 +894,34 @@ def test_the_text_restoration_counts_unless_apply_is_checked(tmp_path: Path, app
         check=True,
     )
     assert result.stdout.strip() == f"-m src.restore_refused_texts {arguments}"
+
+
+def test_the_text_restoration_reads_the_collection_cache_apart_and_only_to_count(tmp_path: Path) -> None:
+    def restore_step(workflow: str) -> str:
+        text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+        return re.search(r"uses: actions/cache/restore@.*?(?=\n\n)", text, re.S).group(0)
+
+    def without_comments(step: str) -> str:
+        return re.sub(r"^ *#.*\n", "", step, flags=re.M)
+
+    # Les chemins et leur ordre entrent dans la version du cache : un écart ne retrouverait aucune entrée.
+    restored = restore_step(RESTORE_TEXTS_WORKFLOW)
+    assert restored == without_comments(restore_step("data-pipeline.yml"))
+    text = (WORKFLOWS / RESTORE_TEXTS_WORKFLOW).read_text(encoding="utf-8")
+    assert re.findall(r"actions/cache\S*@", text) == ["actions/cache/restore@"]
+    for name in ("Compute cache day", "Restore pipeline extraction cache", "Set the restored cache apart"):
+        assert f"- name: {name}\n        if: ${{{{ !inputs.apply }}}}\n" in text
+
+    directories = [path.removeprefix("services/data-pipeline/") for path in re.findall(r"^ +(services/\S+)$", restored, re.M)]
+    for directory in directories:
+        (tmp_path / directory).mkdir(parents=True)
+        (tmp_path / directory / "file.json").touch()
+    subprocess.run(
+        ["bash", "-c", _step_script(RESTORE_TEXTS_WORKFLOW, "Set the restored cache apart")], cwd=tmp_path, check=True
+    )
+    assert all(list((tmp_path / directory).iterdir()) == [] for directory in directories)
+    apart = tmp_path / COLLECTION_CACHE_DIR.relative_to(ROOT_DIR)
+    assert len(directories) == 4 and all((apart / Path(name).name / "file.json").exists() for name in directories)
 
 
 def test_the_text_restoration_finds_the_rules_and_facts_stored_by_the_pipeline() -> None:
