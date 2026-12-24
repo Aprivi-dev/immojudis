@@ -42,11 +42,13 @@ function Harness({
   saleOverride = sale,
   regime = null,
   rentReference = null,
+  enteredSurfaceM2 = null,
 }: {
   initial?: CeilingUserChoices;
   saleOverride?: AuctionSale;
   regime?: FeeRegime | null;
   rentReference?: RentReference | null;
+  enteredSurfaceM2?: number | null;
 }) {
   const [choices, setChoices] = useState<CeilingUserChoices>(initial);
   useEffect(() => {
@@ -54,7 +56,14 @@ function Harness({
   }, [choices]);
   return (
     <CeilingHypothesesPanel
-      hypotheses={buildCeilingHypotheses(saleOverride, estimate, choices, regime, rentReference)}
+      hypotheses={buildCeilingHypotheses(
+        saleOverride,
+        estimate,
+        choices,
+        regime,
+        rentReference,
+        enteredSurfaceM2,
+      )}
       choices={choices}
       onChoicesChange={(change) => setChoices((current) => change(current))}
     />
@@ -71,6 +80,12 @@ function input(label: string): HTMLInputElement {
 }
 
 describe("CeilingHypothesesPanel number fields", () => {
+  it("sépare les milliers de la surface saisie par le compte", () => {
+    const entered = { ...sale, app_surface_m2: null } as AuctionSale;
+    render(<Harness saleOverride={entered} enteredSurfaceM2={1_250} />);
+    expect(screen.getByText(/Appliqué à 1\s250\sm², surface saisie par vous/)).toBeTruthy();
+  });
+
   it("shows the default for a field that was not touched", () => {
     render(<Harness />);
 

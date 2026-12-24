@@ -56,7 +56,7 @@ export function saleUnlockCheckoutReadiness(
   };
 }
 
-export const SALE_UNLOCK_CHECKOUT_CLOSED_MESSAGE =
+const SALE_UNLOCK_CHECKOUT_CLOSED_MESSAGE =
   "L’achat du déblocage d’une vente n’est pas ouvert pour le moment.";
 
 /**

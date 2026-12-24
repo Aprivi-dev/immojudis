@@ -223,18 +223,4 @@ describe("createTextPdf", () => {
       expect(text.match(/\d+ 0 obj/g)).toHaveLength(count - 1);
     });
   });
-
-  it("embeds a sanitized watermark when provided", () => {
-    const pdf = createTextPdf({
-      title: "Rapport test",
-      lines: ["Ligne de rapport"],
-      watermark: "VERSION DÉCOUVERTE — EXTRAIT LIMITÉ",
-    });
-
-    const text = new TextDecoder().decode(pdf);
-
-    expect(text).toContain("%PDF-1.4");
-    expect(text).toContain("VERSION D\\311COUVERTE \\227 EXTRAIT LIMIT\\311");
-    expect(text).toContain("0.707 0.707 -0.707 0.707");
-  });
 });

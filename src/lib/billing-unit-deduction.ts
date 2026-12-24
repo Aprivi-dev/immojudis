@@ -23,7 +23,7 @@ import {
 export type UnitPurchaseDeduction = { couponId: string; amountCents: number };
 
 /** Métadonnées de la session d'abonnement qui portent la déduction (règlement, libération). */
-export const UNIT_PURCHASE_DEDUCTION_COUPON_METADATA = "unit_purchase_deduction_coupon";
+const UNIT_PURCHASE_DEDUCTION_COUPON_METADATA = "unit_purchase_deduction_coupon";
 const UNIT_PURCHASE_DEDUCTION_CENTS_METADATA = "unit_purchase_deduction_cents";
 
 /**

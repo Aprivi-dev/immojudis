@@ -14,7 +14,7 @@ vi.mock("@/lib/sale-market-estimates", () => ({ getStoredSaleMarketContext: vi.f
 const { buildReportSnapshot } = await import("./analysis");
 
 const NOTE =
-  "Surface provisoire de 20 m² retenue pour les calculs : l'annonce ne publie pas la surface.";
+  "Surface provisoire de 20\u00a0m² retenue pour les calculs : l'annonce ne publie pas la surface.";
 const plan = buildPlanEntitlements("analyse");
 const studio = {
   ...EXAMPLE_SALE,
@@ -91,6 +91,12 @@ describe("rapport calculé sur une surface présumée", () => {
       createTextPdf({ title: "Rapport studio", lines, headings: REPORT_PDF_HEADINGS }),
     );
     expect(text).toContain(NOTE);
+  });
+
+  it("enregistre la surface sous la même forme que les rapports existants", () => {
+    const large = { ...measured, app_surface_m2: 1_250 } as AuctionSale;
+    expect(asSale(savedReport(large))).toMatchObject({ surfaceLabel: "1250 m²" });
+    expect(asSale(savedReport(studio))).toMatchObject({ surfaceLabel: "20 m² estimés" });
   });
 
   it("aucune mention pour une surface mesurée", () => {

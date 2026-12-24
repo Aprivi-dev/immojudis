@@ -629,7 +629,6 @@ export function SearchPage({
   const {
     data: rawMapSales = NO_SALES,
     isLoading: isMapLoading,
-    isFetching: isMapFetching,
     isPlaceholderData: isMapPlaceholder,
   } = useQuery({
     queryKey: queryKeys.salesSearchMap(
@@ -1019,7 +1018,10 @@ export function SearchPage({
         ? account.selectedMapSaleDetail
         : null,
     selectedSaleDetailLoading: Boolean(selectedMapSaleId && account.selectedMapSaleDetailLoading),
-    isLoading: isInitialLoading || isMapLoading || isMapFetching,
+    isLoading: isInitialLoading || isMapLoading,
+    // Sans point de carte lu, la carte montre les lignes de la liste (`mappableSales`).
+    showsPreviousSearch: isMapPlaceholder || (rawMapSales.length === 0 && isPlaceholderData),
+    noResults,
     searchAsMove: !isPreview && Boolean(search.searchAsMove),
     preview: listIsPublic,
     showDpeLegend: !dpeLocked,

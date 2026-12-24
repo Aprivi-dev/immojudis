@@ -289,7 +289,7 @@ describe("useful public discovery", () => {
       "Vente le",
     ]);
     expect([...facts.querySelectorAll("dd")].map((value) => value.textContent)).toEqual([
-      "60 m²",
+      "60\u00a0m²",
       "3",
       "1 oct. 991er octobre 2099",
     ]);
@@ -466,7 +466,7 @@ describe("useful public discovery", () => {
     it("dit les pièces au visiteur et l'occupation à l'abonné, dans la case du milieu", () => {
       let view = renderCard({ rooms_count: 4 }, { locked: true, analysisLocked: false });
       expect(facts(view.container)).toEqual({
-        Surface: "50 m²",
+        Surface: "50\u00a0m²",
         Pièces: "4",
         "Vente le": "20 janv. 9920 janvier 2099",
       });
@@ -476,7 +476,7 @@ describe("useful public discovery", () => {
       cleanup();
       view = renderCard({ rooms_count: 4, occupancy_status: "libre" });
       expect(facts(view.container)).toEqual({
-        Surface: "50 m²",
+        Surface: "50\u00a0m²",
         Occupation: "Libre",
         "Vente le": "20 janv. 9920 janvier 2099",
       });
@@ -510,7 +510,7 @@ describe("useful public discovery", () => {
         { locked: true, analysisLocked: false },
       );
       expect(screen.getByTestId("card-facts-line").textContent).toBe(
-        "50 m² · 2 pièces · vente le 20 janv. 2099",
+        "50\u00a0m² · 2 pièces · vente le 20 janv. 2099",
       );
       expect(screen.getByTestId("card-facts-line").className).toContain("sm:hidden");
       const grid = container.querySelector("dl")!.className.split(/\s+/);

@@ -53,9 +53,10 @@ export function formatPricePerM2(value: number | null | undefined): string {
   }).format(value)} €/m²`;
 }
 
+/** Surface affichée, au mètre carré près : « 12 500 m² », espaces insécables comme les montants. */
 export function formatSurface(m2: number | null | undefined): string {
-  if (m2 == null) return "—";
-  return `${Math.round(m2)} m²`;
+  if (m2 == null || !Number.isFinite(m2)) return "—";
+  return `${formatNumber(m2)}\u00a0m²`;
 }
 
 /** Montant au centime : « 1 234,50 € » (frais détaillés, remboursements). */

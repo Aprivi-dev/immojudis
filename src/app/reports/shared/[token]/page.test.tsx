@@ -483,7 +483,7 @@ describe("shared report built on a presumed surface", () => {
       surfaceLabel: "20 m² estimés",
     });
     const note =
-      "Surface provisoire de 20 m² retenue pour les calculs : l&#x27;annonce ne publie pas la surface.";
+      "Surface provisoire de 20\u00a0m² retenue pour les calculs : l&#x27;annonce ne publie pas la surface.";
     expect(html).toContain(note);
     expect(html.indexOf(note)).toBeLessThan(html.indexOf("Valeur médiane estimée"));
   });

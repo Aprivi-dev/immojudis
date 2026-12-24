@@ -41,7 +41,7 @@ function fromSalesText(count: number): string {
 }
 
 /** La phrase de comparaison, ou `null` quand le seuil ne se calcule pas. */
-export function cheaperFromSentence(
+function cheaperFromSentence(
   prices: { unitCents: number; subscriptionCents: number | null },
   unitWording: string,
 ): string | null {

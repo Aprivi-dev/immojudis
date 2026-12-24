@@ -5,6 +5,7 @@ import {
   formatPriceWithCents,
   formatRentPerM2,
   formatShareAsPercent,
+  formatSurface,
 } from "./numbers";
 
 /** Espaces insécables (fine ou non) ramenées à une espace ordinaire, pour lire les attentes. */
@@ -22,6 +23,18 @@ describe("montants en euros", () => {
   it("écrit un loyer au mètre carré à une décimale", () => {
     expect(plain(formatRentPerM2(12.46))).toBe("12,5 €/m²");
     expect(plain(formatRentPerM2(9))).toBe("9,0 €/m²");
+  });
+});
+
+describe("surfaces", () => {
+  it("sépare les milliers sans permettre de coupure, comme un montant", () => {
+    expect(plain(formatSurface(12_500))).toBe("12 500 m²");
+    expect(plain(formatSurface(82.6))).toBe("83 m²");
+    expect(formatSurface(12_500)).not.toContain(" ");
+  });
+
+  it("n'affiche jamais une valeur absente comme une surface", () => {
+    for (const value of [null, undefined, Number.NaN]) expect(formatSurface(value)).toBe("—");
   });
 });
 

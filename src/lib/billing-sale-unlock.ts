@@ -193,7 +193,7 @@ async function reusableSaleUnlockSessionUrl(
   return null;
 }
 
-export function buildSaleUnlockCheckoutSessionParams({
+function buildSaleUnlockCheckoutSessionParams({
   appOrigin,
   customerId,
   userId,

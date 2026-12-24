@@ -98,7 +98,7 @@ describe("listPropertyReportShareLinks", () => {
           id: "active",
           sharedAt: "2026-12-01T10:00:00.000Z",
           expiresAt: FUTURE,
-          title: "Maison de 85 m² à Bordeaux – vente du 20 janvier 2027",
+          title: "Maison de 85\u00a0m² à Bordeaux – vente du 20 janvier 2027",
         },
         // Vente qui n'est plus publiée : le lien reste à couper, sans ses faits.
         {

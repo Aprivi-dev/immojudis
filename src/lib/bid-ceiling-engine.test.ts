@@ -59,6 +59,19 @@ describe("computeCeilingPlan", () => {
     expect(plan.startingPriceGap).toBe(59_500);
   });
 
+  it("groups the thousands of a large surface in the details of the value and of the works", () => {
+    const { steps } = computeCeilingPlan(
+      hypotheses({
+        surface: 1_250,
+        value: { ...hypotheses().value, amount: 2_000_000 },
+        works: { key: "rafraichissement", amount: 100_000, contingencyPct: 10, months: 2 },
+      }),
+    );
+    for (const key of ["value", "works"]) {
+      expect(steps.find((step) => step.key === key)?.detail).toMatch(/\b1\s250\sm²/);
+    }
+  });
+
   it("charges the release of an occupied property and the months it takes", () => {
     const free = computeCeilingPlan(hypotheses());
     const occupied = computeCeilingPlan(

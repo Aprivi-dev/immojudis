@@ -22,7 +22,7 @@ import {
   type FeeRegime,
 } from "@/lib/fee-regime-definitions";
 import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
-import { formatPercent, formatPrice } from "@/lib/format/numbers";
+import { formatPercent, formatPrice, formatSurface } from "@/lib/format/numbers";
 
 /**
  * Version des règles de calcul du plafond. À incrémenter dès qu'un résultat change volontairement
@@ -518,7 +518,7 @@ function buildSteps(h: CeilingHypotheses, plan: CeilingPlan, value: number): Cei
 }
 
 function valueDetail(h: CeilingHypotheses): string {
-  const surface = `${Math.round(h.surface ?? 0)} m²${h.surfaceEnteredByUser ? " (surface saisie par vous)" : ""}`;
+  const surface = `${formatSurface(h.surface ?? 0)}${h.surfaceEnteredByUser ? " (surface saisie par vous)" : ""}`;
   if (h.value.source === "saisie") return `Prix au m² que vous avez saisi, appliqué à ${surface}.`;
   const sales = h.value.salesCount;
   const plural = sales && sales > 1 ? "s" : "";
@@ -548,7 +548,7 @@ function worksDetail(h: CeilingHypotheses): string {
     return "Montant saisi dans l’onglet Travaux (devis ou détail poste par poste).";
   const scenario = WORKS_SCENARIOS.find((item) => item.key === h.works.key);
   return scenario
-    ? `${scenario.pricePerM2.toLocaleString("fr-FR")}\u00a0€/m² × ${Math.round(h.surface ?? 0)} m² : ${scenario.scope}`
+    ? `${scenario.pricePerM2.toLocaleString("fr-FR")}\u00a0€/m² × ${formatSurface(h.surface ?? 0)} : ${scenario.scope}`
     : "";
 }
 

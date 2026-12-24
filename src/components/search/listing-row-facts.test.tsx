@@ -65,7 +65,7 @@ describe("listingRowFacts : les faits d'une ligne", () => {
     expect(listingRowFacts(makeSale("a"), ready)).toMatchObject({
       linkLabel: "Voir Appartement de 60 m² à Aix-en-Provence, 90\u202f000\u00a0€",
       typeLabel: "Appartement",
-      surfaceText: "60 m²",
+      surfaceText: "60\u00a0m²",
       city: "Aix-en-Provence",
       place: "Aix-en-Provence",
       departmentLine: "Bouches-du-Rhône (13)",
@@ -145,7 +145,7 @@ describe("listingRowFacts : les faits d'une ligne", () => {
       aiReviewProjections: [blocked("ai", "sale.starting_price_eur")],
       ...ready,
     });
-    expect(priceOnly).toMatchObject({ pricePerM2: null, surfaceText: "60 m²" });
+    expect(priceOnly).toMatchObject({ pricePerM2: null, surfaceText: "60\u00a0m²" });
     expect(row).toMatchObject({
       place: "Localisation à préciser",
       departmentLine: null,

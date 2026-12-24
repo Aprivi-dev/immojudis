@@ -115,6 +115,15 @@ export function getSaleSurface(sale: SurfaceSaleLike): SaleSurface {
   };
 }
 
+/**
+ * Libellé écrit dans un enregistrement (instantané de rapport, inventaire de mission) : sa forme ne
+ * suit pas celle de l'écran (`label`), pour que les anciens et les nouveaux restent comparables.
+ */
+export function storedSurfaceLabel({ value, estimated }: SaleSurface): string {
+  if (value == null) return "—";
+  return `${Math.round(value)} m²${estimated ? " estimés" : ""}`;
+}
+
 export function getMarketValuationSurfaces(sale: SurfaceSaleLike): MarketValuationSurfaces {
   const landSurfaceM2 = positiveSurface(sale.land_surface_m2);
   const landOnly = isLandOnlySurface(sale);

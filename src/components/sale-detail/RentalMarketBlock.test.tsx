@@ -192,7 +192,7 @@ describe("bloc « Marché locatif (estimation) »", () => {
     const block = screen.getByTestId("rental-market-block");
     expect(block.textContent).toContain(`${PUBLIC_YIELD_LABEL} :`);
     expect(block.textContent).toContain(
-      "Surface provisoire de 20 m² retenue pour les calculs : l'annonce ne publie pas la surface.",
+      "Surface provisoire de 20\u00a0m² retenue pour les calculs : l'annonce ne publie pas la surface.",
     );
   });
 

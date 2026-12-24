@@ -5,7 +5,7 @@ import type { CeilingHypotheses, OccupationCase } from "@/lib/bid-ceiling-engine
 import { consignationAmount, marginPctFor, targetYieldPct } from "@/lib/bid-ceiling-engine";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { consignationRuleOf, labelsOf } from "@/lib/fee-regime-definitions";
-import { formatPercent } from "@/lib/format/numbers";
+import { formatPercent, formatSurface } from "@/lib/format/numbers";
 import { PARTIAL_RIGHTS_PRICE_WARNING } from "@/lib/partial-rights";
 import { LazyRentSourceNotice } from "@/components/LazyRentSourceNotice";
 
@@ -70,7 +70,7 @@ export function CeilingHypothesesPanel({
                 : "Estimation Immojudis. Modifiez-la si vous connaissez mieux le secteur.",
             // La surface multiplie ce prix : dire d'où elle vient quand ce n'est pas l'annonce.
             h.surfaceEnteredByUser
-              ? `Appliqué à ${Math.round(surface)} m², surface saisie par vous dans « Mon dossier ».`
+              ? `Appliqué à ${formatSurface(surface)}, surface saisie par vous dans « Mon dossier ».`
               : null,
             partialRights ? PARTIAL_RIGHTS_PRICE_WARNING : null,
           ]

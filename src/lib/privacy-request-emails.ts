@@ -60,7 +60,7 @@ export const PROFESSIONAL_ERASURE_KEPT_TEXT =
 
 const CNIL_COMPLAINT_URL = "https://www.cnil.fr/fr/plaintes";
 
-export type PrivacyRequestSubjectKind = "account" | "information_agent_professional";
+type PrivacyRequestSubjectKind = "account" | "information_agent_professional";
 
 type Envelope = { from: string; to: string; appUrl: string };
 

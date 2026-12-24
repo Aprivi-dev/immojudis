@@ -20,7 +20,7 @@ import { maskLinkedCounts, type LinkedGroup, type MaskedCount } from "@/lib/pilo
  * ces valeurs. Une lecture en échec remonte ; la route répond alors `unavailableBillingPilotage()`, tout
  * « non mesuré », jamais zéro.
  */
-export type BillingCount = MaskedCount | null;
+type BillingCount = MaskedCount | null;
 
 /** Les compteurs des 30 derniers jours complets : nom côté site, colonne de la réponse SQL. */
 const WINDOW_COUNTS = {
@@ -49,8 +49,8 @@ const SUBSCRIPTION_COUNTS = {
 } as const;
 type SubscriptionKey = keyof typeof SUBSCRIPTION_COUNTS;
 
-export type BillingWindow = Record<WindowKey, BillingCount>;
-export type BillingSubscriptions = Record<SubscriptionKey, BillingCount>;
+type BillingWindow = Record<WindowKey, BillingCount>;
+type BillingSubscriptions = Record<SubscriptionKey, BillingCount>;
 export type AdminBillingPilotage = {
   last30Days: BillingWindow;
   subscriptions: BillingSubscriptions;

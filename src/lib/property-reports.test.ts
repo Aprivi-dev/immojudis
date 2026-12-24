@@ -218,7 +218,7 @@ describe("property report sharing", () => {
 
     expect(report).toMatchObject({
       id: "report-1",
-      title: "Maison de 92 m² à Bordeaux – vente du 17 septembre 2026",
+      title: "Maison de 92\u00a0m² à Bordeaux – vente du 17 septembre 2026",
       generatedAt: "2026-07-06T09:30:00.000Z",
       plan: "analyse",
       sale: { city: "Bordeaux", startingPrice: 120000 },

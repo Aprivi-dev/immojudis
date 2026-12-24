@@ -21,7 +21,7 @@ describe("shareTitle", () => {
         city: "Paris",
         saleDate: "2027-01-20T09:00:00.000Z",
       }),
-    ).toBe("Appartement de 42 m² à Paris – vente du 20 janvier 2027");
+    ).toBe("Appartement de 42\u00a0m² à Paris – vente du 20 janvier 2027");
   });
 
   it.each([null, 0, -3, Number.NaN])("leaves out a surface of %s", (surfaceM2) => {

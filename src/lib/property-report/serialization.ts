@@ -23,9 +23,6 @@ import { redactPersonalText, redactSaleTexts } from "@/lib/personal-data-filter"
 import { rentabilityLabel } from "@/lib/profitability";
 import { presumedSurfaceNote } from "@/lib/presumed-surface";
 import { savedCheckpointLabel } from "./saved-wording";
-export function pdfWatermarkForPlan(plan: PlanEntitlements): string | null {
-  return plan.features.pdfExport === "limited" ? "VERSION DECOUVERTE - EXTRAIT LIMITE" : null;
-}
 
 export function attachPlan(report: SavedReportRow, plan: PlanEntitlements): SavedPropertyReport {
   return { ...report, plan };

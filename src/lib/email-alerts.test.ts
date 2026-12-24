@@ -250,7 +250,7 @@ describe("email alerts", () => {
 
   it("dit la surface présumée d'un rendement calculé dessus, jamais pour une surface mesurée", () => {
     const note =
-      "Surface provisoire de 20 m² retenue pour les calculs : l'annonce ne publie pas la surface.";
+      "Surface provisoire de 20\u00a0m² retenue pour les calculs : l'annonce ne publie pas la surface.";
     const yieldNotification = (
       id: string,
       surface: { surfaceM2: number; surfaceKind: string },

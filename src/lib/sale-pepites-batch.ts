@@ -202,7 +202,7 @@ export function keepsLastEvaluation(
  * date (séance du jour sans heure, offres en ligne ouvertes). Chaque passe les recontrôle pour pouvoir les RETIRER
  * (droit partiel, signal bloquant) ; elle ne les réécrit pas autrement, donc ne prolonge pas leur évaluation.
  */
-export function pepitesToRecheck(
+function pepitesToRecheck(
   online: OnlineSale[],
   evaluationBySale: ReadonlyMap<string, StoredEvaluation>,
   now: Date,

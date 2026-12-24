@@ -9,7 +9,7 @@ import type { AuctionSale } from "@/lib/types";
 import { localDateKeyOrNull } from "@/lib/paris-time";
 
 /** Un groupe de l'agenda : un jour de vente (à Paris), les ventes passées, ou celles sans date. */
-export type SalesAgendaGroup = {
+type SalesAgendaGroup = {
   /** Clé unique dans la page : le jour, `past` ou `undated`. */
   key: string;
   /** Jour de Paris (« 2027-01-01 ») d'un groupe de jour ; `null` pour les deux autres. */

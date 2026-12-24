@@ -127,7 +127,9 @@ describe("sale analysis sets", () => {
       totalStartingPriceEur: 180_000,
       pricedItemCount: 2,
       totalUserMaxBidEur: 210_000,
+      userMaxBidCount: 2,
       averageInvestmentScore: 75,
+      scoredItemCount: 2,
       earliestDue: { date: "2026-07-20T09:00:00.000Z", closing: true },
       cities: ["Bordeaux", "Nantes"],
     });
@@ -149,6 +151,16 @@ describe("sale analysis sets", () => {
     expect(
       buildSaleAnalysisSummary([makeItem({ sale: { ...sale!, ...overseas } })]).earliestDue,
     ).toEqual({ date: overseas.closesAt, closing: true, timeZone: overseas.timeZone });
+  });
+
+  it("counts the items behind the bid ceilings and the average score", () => {
+    const { sale } = makeItem();
+    const summary = buildSaleAnalysisSummary([
+      makeItem({ id: "a" }),
+      makeItem({ id: "b", user_max_bid_eur: null }),
+      makeItem({ id: "c", user_max_bid_eur: null, sale: { ...sale!, investmentScore: null } }),
+    ]);
+    expect(summary).toMatchObject({ itemCount: 3, userMaxBidCount: 1, scoredItemCount: 2 });
   });
 
   it("counts the priced items, so a partial starting-price total is not taken for a full one", () => {

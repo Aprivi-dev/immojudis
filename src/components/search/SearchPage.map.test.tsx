@@ -191,6 +191,72 @@ describe("/sales sur ordinateur : la carte ne démarre que sur un geste dans sa 
   });
 });
 
+describe("/sales : ce que la carte dit de ses points", () => {
+  function renderMap(search: SalesSearchParams) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (params: SalesSearchParams) => (
+      <QueryClientProvider client={client}>
+        <SearchPage search={{ ...params, map: true }} serverSeeded={false} />
+      </QueryClientProvider>
+    );
+    const view = render(page(search));
+    return { client, search: (params: SalesSearchParams) => view.rerender(page(params)) };
+  }
+  const settled = () =>
+    waitFor(
+      () => {
+        expect(state.fetchSearchMapResults).toHaveBeenCalled();
+        expect(state.mapProps).toMatchObject({ isLoading: false, showsPreviousSearch: false });
+      },
+      { timeout: 5_000 },
+    );
+  const pending = () => new Promise(() => undefined);
+
+  it("se tait pendant une relecture de fond, et annonce une nouvelle recherche", async () => {
+    const page = renderMap({});
+    await settled();
+
+    state.fetchSearchMapResults.mockClear().mockImplementation(pending);
+    act(() => void page.client.invalidateQueries());
+    await waitFor(() => expect(state.fetchSearchMapResults).toHaveBeenCalled());
+    await flushPaint();
+    expect(state.mapProps).toMatchObject({ isLoading: false, showsPreviousSearch: false });
+
+    page.search({ maxPrice: 90_000 });
+    await waitFor(() => expect(state.mapProps).toMatchObject({ showsPreviousSearch: true }));
+  });
+
+  it("visiteur sans compte : annonce aussi les points d'une recherche précédente", async () => {
+    state.user = null;
+    const page = renderMap({});
+    await waitFor(() => expect((state.mapProps?.sales as AuctionSale[])?.length).toBe(2), {
+      timeout: 5_000,
+    });
+    expect(state.mapProps).toMatchObject({ showsPreviousSearch: false });
+    state.fetchSearchResults.mockImplementation(pending);
+    page.search({ maxPrice: 90_000 });
+    await waitFor(() => expect(state.mapProps).toMatchObject({ showsPreviousSearch: true }));
+  });
+
+  it("dit « aucune vente » pour une recherche vide, pas pour des ventes sans position", async () => {
+    state.fetchSearchResults.mockResolvedValue([]);
+    state.fetchSearchMapResults.mockResolvedValue([]);
+    state.fetchSearchCount.mockResolvedValue(0);
+    const page = renderMap({});
+    await settled();
+    await waitFor(() => expect(state.mapProps).toMatchObject({ noResults: true }));
+
+    // Le total de la nouvelle recherche tarde : celui de la précédente (0) ne vaut pas pour elle.
+    const unlocated = { ...rows[0], latitude: null, longitude: null };
+    state.fetchSearchResults.mockResolvedValue([unlocated]);
+    state.fetchSearchCount.mockImplementation(pending);
+    page.search({ maxPrice: 90_000 });
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1));
+    await settled();
+    expect(state.mapProps).toMatchObject({ sales: [], noResults: false });
+  });
+});
+
 describe("/sales : cadrage de départ de la carte", () => {
   async function startMap(search: SalesSearchParams) {
     renderPage(search);

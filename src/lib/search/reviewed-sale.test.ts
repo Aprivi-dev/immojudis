@@ -110,7 +110,9 @@ describe("saleForSearchReview : surface présumée", () => {
   } as AuctionSale;
 
   it("ne présume aucune surface d'un champ retenu, comme la fiche", () => {
-    expect(getDisplaySurface(saleForSearchReview(studio, [], "ready")).label).toBe("20 m² estimés");
+    expect(getDisplaySurface(saleForSearchReview(studio, [], "ready")).label).toBe(
+      "20\u00a0m² estimés",
+    );
     for (const fieldKey of AI_REVIEW_FIELD_KEYS) {
       const rows = [blockingRow(fieldKey)];
       expect(getDisplaySurface(saleForSearchReview(studio, rows, "ready")), fieldKey).toEqual(

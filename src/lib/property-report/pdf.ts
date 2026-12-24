@@ -620,7 +620,7 @@ export function reportToPdfLines(
       : []),
     `Services de proximité: ${stringOrNumberValue(
       nearbyServices.summary,
-      nearbyServices.available ? "signaux de proximité reperes" : "à qualifier",
+      nearbyServices.available ? "signaux de proximité repérés" : "à qualifier",
     )}`,
     `Confiance proximité: ${stringOrNumberValue(nearbyServices.confidenceLabel, "à confirmer")}`,
     nearbyCategories.length

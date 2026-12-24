@@ -16,7 +16,7 @@
 
 import type { DocumentFactKey, DocumentFactSource } from "@/lib/types";
 
-export type { DocumentFactKey, DocumentFactSource };
+export type { DocumentFactSource };
 
 /** La vente avec ses sources, inchangée (même objet) quand il n'y en a pas. */
 export function withDocumentFactSources<T extends object>(

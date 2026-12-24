@@ -126,12 +126,12 @@ describe("lignes du rapport partagé", () => {
         "Appartement",
         formatPrice(211_200),
         formatPricePerM2(3520),
-        "60 m²",
+        "60\u00a0m²",
         "84 m",
       ].join(" · "),
     ]);
     expect(marketComparableLines([{ ...row, date: "", type: "", totalPriceEur: null }])).toEqual([
-      ["Bien", formatPricePerM2(3520), "60 m²", "84 m"].join(" · "),
+      ["Bien", formatPricePerM2(3520), "60\u00a0m²", "84 m"].join(" · "),
     ]);
   });
 
@@ -160,7 +160,7 @@ describe("lignes du rapport partagé", () => {
         formatDate("2026-12-01"),
         formatStartingPrice(0),
         formatPricePerM2(1439),
-        "66 m²",
+        "66\u00a0m²",
       ].join(" · "),
     ]);
     expect(activeComparableLines([{ matchLabel: "Éloigné" }])).toEqual(["Éloigné · Bien actif"]);

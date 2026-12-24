@@ -73,7 +73,6 @@ import {
   normalizeShareExpiresAt,
   normalizeSourceTrace,
   normalizeStringList,
-  pdfWatermarkForPlan,
   reportPdfIdentity,
   saleLocation,
   shareIsExpired,
@@ -525,7 +524,6 @@ export async function exportPropertyReportPdf({
     headings: REPORT_PDF_HEADINGS,
     // Le régime vient du plafond enregistré : un rapport notarial par offres ne parle pas d'enchère.
     footer: reportWording(asRecord(report.ceiling_snapshot).regime).footerSentence,
-    watermark: pdfWatermarkForPlan(plan),
   });
 
   await recordPdfExport(auth, report);

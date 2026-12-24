@@ -138,6 +138,7 @@ function MapboxPreviewCanvas({
     let previous = performance.now();
     let removeRotationListeners: (() => void) | null = null;
     let cancelled = false;
+    let mapLoaded = false;
     let map: MapboxGL.Map | null = null;
     let marker: MapboxGL.Marker | null = null;
     const camera = mapboxPreviewCamera(mode);
@@ -191,6 +192,7 @@ function MapboxPreviewCanvas({
 
         const handleLoad = () => {
           if (!map) return;
+          mapLoaded = true;
           if (camera.terrain && !map.getSource("immojudis-mapbox-preview-dem")) {
             map.addSource("immojudis-mapbox-preview-dem", {
               type: "raster-dem",
@@ -241,11 +243,21 @@ function MapboxPreviewCanvas({
         };
 
         const handleError = () => {
+          // Une tuile manquante n'empêche pas l'aperçu ; seule une carte jamais chargée est en erreur.
+          if (!cancelled && !mapLoaded) setStatus("error");
+        };
+        // Perdu, le contexte WebGL ne dessine plus rien ; Mapbox redessine s'il est rendu.
+        const handleContextLost = () => {
           if (!cancelled) setStatus("error");
+        };
+        const handleContextRestored = () => {
+          if (!cancelled && mapLoaded) setStatus("ready");
         };
 
         map.on("load", handleLoad);
         map.on("error", handleError);
+        map.on("webglcontextlost", handleContextLost);
+        map.on("webglcontextrestored", handleContextRestored);
       })
       .catch(() => {
         if (!cancelled) setStatus("error");
