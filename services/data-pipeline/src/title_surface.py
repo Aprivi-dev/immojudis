@@ -1,7 +1,8 @@
 """Surface écrite dans le titre d'une vente Enchères Immobilières (« Maison 84 m² »), souvent arrondie.
 
 Le site arrondit la surface du bien au m² le plus proche : le titre désigne la bonne mesure du texte (83,80 m²), même
-mal rattachée ailleurs, et ne sert lui-même que si le texte n'en donne aucune qui s'arrondisse à la sienne.
+mal rattachée ailleurs, et ne sert lui-même que si le texte n'en donne aucune qui s'arrondisse à la sienne, ou
+plusieurs différentes.
 """
 
 from __future__ import annotations
@@ -55,30 +56,31 @@ def surface_confirmed_by_title(source_name: str | None, title: str | None, text:
     stated = _title_surface(source_name, title)
     if stated is None or (read not in (None, stated) and not is_rounding_of(stated, read)):
         return read
-    exact, parts = _values_rounded_by_title(stated, text)
+    measures, parts = _values_rounded_by_title(stated, text)
     if read not in (None, stated) and read not in parts:
         return read
-    return next(iter(exact), stated)
+    return next(iter(measures)) if len(measures) == 1 else stated
 
 
 def values_ruled_out_by_title(source_name: str | None, title: str | None, text: str) -> frozenset[Decimal]:
-    """Ce que le titre écarte du texte : son propre arrondi quand l'exact y est, et la pièce de même taille que le bien."""
+    """Ce que le titre écarte du texte : son propre arrondi quand l'exact y est, la pièce de même taille que le bien, et
+    plusieurs mesures différentes dont rien ne dit laquelle est la bonne."""
     stated = _title_surface(source_name, title)
     if stated is None:
         return frozenset()
-    exact, parts = _values_rounded_by_title(stated, text)
-    return parts | {stated} if exact else parts
+    measures, parts = _values_rounded_by_title(stated, text)
+    return parts | ({stated} if len(measures) == 1 else measures)
 
 
-def _values_rounded_by_title(stated: Decimal, text: str) -> tuple[list[Decimal], frozenset[Decimal]]:
+def _values_rounded_by_title(stated: Decimal, text: str) -> tuple[frozenset[Decimal], frozenset[Decimal]]:
     """Mesures du texte que le titre arrondit : (celles du bien, celles qui ne mesurent qu'une pièce ou une annexe)."""
     same = [
         (value, value_measures_part_of_property(text, *match.span(), value))
         for match in _AREA_RE.finditer(text)
         if is_rounding_of(stated, value := to_decimal(match["value"]))
     ]
-    exact = [value for value, is_part in same if not is_part]
-    return exact, frozenset(value for value, _ in same) - frozenset(exact)
+    measures = frozenset(value for value, is_part in same if not is_part)
+    return measures, frozenset(value for value, _ in same) - measures
 
 
 def _title_surface(source_name: str | None, title: str | None) -> Decimal | None:

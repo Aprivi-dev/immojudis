@@ -317,12 +317,13 @@ _PART_AFTER_RE = re.compile(rf"\s*(?:de\s+|[(–-]\s*)(?:{_ROOM_NAME_RE.pattern}
 
 
 def value_measures_part_of_property(text: str, start: int, end: int, value: Decimal) -> bool:
-    """« séjour de 20,30 m² », « cave : 8 m² », « terrain de 84,20 m² », « 20,30 m² de séjour » : une pièce, une annexe
+    """« séjour de 20,30 m² », « cave : 8 m² », « terrain de 84,20 m² », « 20,30 m² de séjour »,
+    « emprise au sol : 84 m² » : une pièce, une annexe
     ou le terrain, nommé juste avant ou juste après. Au-delà de sa taille plausible, une annexe ne porte pas la valeur."""
     if _PART_AFTER_RE.match(text[end : end + 40]) or value_is_ground_area(text[end : end + 40]):
         return True
     lead = _NEW_FIELD_RE.split(text[max(0, start - MAX_MEASUREMENT_GAP_CHARS) : start])[-1]
-    if _DIRECT_LAND_RE.search(lead):
+    if _DIRECT_LAND_RE.search(lead) or re.search(r"\bau\s+sol\b", lead, re.I):
         return True
     parts = [*_ROOM_NAME_RE.finditer(lead), *_ANNEX_NOUN_RE.finditer(lead)]
     if not parts:

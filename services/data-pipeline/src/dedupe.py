@@ -10,7 +10,7 @@ from typing import Any
 from src.base_reads import was_reread
 from src.freshness import is_new_source_change
 from src.models import AuctionSale
-from src.normalize import clean_text, is_generic_listing_title, normalize_documents
+from src.normalize import clean_text, is_generic_listing_title, normalize_documents, parse_surface
 from src.sale_schedule import History, Result, Statement, apply_result, civil_day, disagree, settle
 from src.sale_schedule import apply as apply_schedule
 from src.source_text import section_name, with_source_text
@@ -255,16 +255,38 @@ def is_vague(field: str, value: Any) -> bool:
     return text in _VAGUE_WORDS or (field == "title" and (is_generic_listing_title(value) or text in _VAGUE_TITLES))
 
 
-# Surfaces qu'un titre peut donner arrondies : la valeur exacte de la même mesure l'emporte, d'où qu'elle vienne.
-ROUNDED_SURFACES = ("surface_m2", "app_surface_m2")
+# Ce qui décrit la surface affichée : toujours de la même lecture que sa valeur.
+APP_SURFACE_LABELS = (
+    "app_surface_kind", "surface_scope", "surface_source", "surface_confidence", "surface_evidence",
+)
+_NAMED_SURFACES = ("habitable_surface_m2", "carrez_surface_m2")
+# Provenances d'une valeur lue dans le texte de la page. Les autres (pièce, champ d'une source) ont leur propre preuve.
+_PAGE_TEXT_SOURCES = frozenset({None, "source_text", "corroborated_source_text", "deterministic_surface_reasoning"})
 
 
-def rounds_surface_of(sale: AuctionSale, other: AuctionSale, field: str) -> bool:
-    """84 face à 83,80 : la même mesure, moins précise, et non un désaccord ; une pièce, elle, fait foi telle quelle."""
+def exact_surface_for(sale: AuctionSale, other: AuctionSale) -> dict[str, Any]:
+    """Les colonnes de surface de ``other`` à reprendre dans ``sale``, qui n'en porte que l'arrondi ; vide sinon.
+
+    84 face à 83,80 : la même mesure, moins précise, et non un désaccord. Le tout passe d'un bloc, valeur, genre et preuve.
+    """
+    if not _is_bare_measure(sale) or other.app_surface_kind == "land":
+        return {}
+    if not is_rounding_of(sale.app_surface_m2, other.app_surface_m2):
+        return {}
+    named = [
+        name for name in _NAMED_SURFACES if getattr(sale, name) is None and getattr(other, name) == other.app_surface_m2
+    ]
+    return {name: getattr(other, name) for name in ("surface_m2", "app_surface_m2", *APP_SURFACE_LABELS, *named)}
+
+
+def _is_bare_measure(sale: AuctionSale) -> bool:
+    """Un nombre du texte, sans nature : ni Carrez, ni habitable, ni terrain, ni établi par une pièce."""
+    extraction = sale.raw_payload.get("surface_extraction")
+    documented = parse_surface(extraction.get("value_m2")) if isinstance(extraction, dict) else None
     return (
-        field in ROUNDED_SURFACES
-        and not field_authority(sale, field)[0]
-        and is_rounding_of(getattr(sale, field), getattr(other, field))
+        sale.app_surface_kind in {None, "built"}
+        and sale.surface_source in _PAGE_TEXT_SOURCES
+        and sale.app_surface_m2 not in (documented, *(getattr(sale, name) for name in _NAMED_SURFACES))
     )
 
 
@@ -362,6 +384,9 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
     results = Result.announced((target, source))
     _merge_schedule(target, source)
 
+    for name, value in exact_surface_for(target, source).items():
+        setattr(target, name, value)
+    source = source.model_copy(update=exact_surface_for(source, target))
     for field in _mergeable_fields():
         if field in _JOINTLY_MERGED_FIELDS:
             continue
@@ -372,9 +397,9 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
         if is_empty(current) and not is_empty(incoming):
             setattr(target, field, incoming)
         elif field not in {"raw_payload", "raw_text"} and not is_empty(incoming) and current != incoming and not isinstance(current, (list, dict)):
-            if is_vague(field, incoming) or rounds_surface_of(source, target, field):
+            if is_vague(field, incoming):
                 continue
-            if is_vague(field, current) or rounds_surface_of(target, source, field):
+            if is_vague(field, current):
                 setattr(target, field, incoming)
                 continue
             incoming_selected = field_authority(source, field) > field_authority(target, field)

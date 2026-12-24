@@ -199,6 +199,11 @@ def test_a_surface_already_right_keeps_its_exact_writing(title, description, wri
         ("Studio 20 m²", "Séjour : 20,30 m². Cave : 19,80 m².", "20"),
         ("Studio 20 m²", "Libre. 20,30 m² de séjour.", "20"),
         ("Maison 84 m²", "Une maison avec terrain de 84,20 m².", "84"),
+        ("Maison 84 m²", "Une maison. Emprise au sol : 84,40 m². Superficie : 83,80 m².", "83.8"),
+        ("Maison 84 m²", "Une maison. Surface au sol de 84,40 m². Superficie : 83,80 m².", "83.8"),
+        # Deux mesures différentes s'arrondissent au titre : rien ne dit laquelle est la bonne.
+        ("Maison 84 m²", "Une maison. Relevé : 84,40 m². Superficie : 83,80 m².", "84"),
+        ("Maison 84 m²", "Une maison. Relevé : 83,8 m². Superficie : 83,80 m².", "83.8"),
         # Rien ne s'arrondit au titre : 156,99 fait 157.
         ("Maison 156 m²", "Une maison. Superficie : 156,99 m².", "156"),
         ("Maison 84 m²", "Une maison à étage.", "84"),

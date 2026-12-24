@@ -9,6 +9,7 @@ from merged_sale_rounds import ALPHA, BETA, Catalogue, day_in, hearing, page, pd
 
 from src.admission import quarantine_reason
 from src.dedupe import _mergeable_fields, merge_duplicate_sales
+from src.enrichment.surface_reasoning import extract_and_apply_deterministic_surface_reasoning
 from src.normalize import normalize_sale
 from src.publication_identity import conflicting_identity, merge_revision, readings_ahead
 from src.sale_finalization import derive_sale_facts
@@ -699,8 +700,8 @@ def test_an_unreadable_version_counts_as_unknown(version):
 EI = "https://www.encheres-immobilieres.fr/ventes/9001-maison"
 
 
-def _titled(**facts):
-    return page(EI, source_name="encheres_immobilieres", title="Maison 84 m²", **facts)
+def _titled(title="Maison 84 m²", **facts):
+    return page(EI, source_name="encheres_immobilieres", title=title, **facts)
 
 
 def _surfaces(sale):
@@ -743,6 +744,14 @@ def test_recomputing_a_sale_with_a_rounded_title_keeps_its_exact_surface():
     assert _surfaces(sale) == (83.8, 83.8)
 
 
+def test_recomputing_a_sale_never_takes_its_land_for_the_exact_surface_of_the_house():
+    sale = normalize_sale(page(ALPHA, title="Maison", description="Maison de 84 m²."))
+    sale.surface_m2, sale.app_surface_m2, sale.app_surface_kind = None, Decimal("84.20"), "land"
+    sale.land_surface_m2 = Decimal("84.20")
+    extract_and_apply_deterministic_surface_reasoning(sale, "Maison de 84 m².")
+    assert sale.surface_m2 == 84
+
+
 def test_a_title_surface_reaches_a_sale_stored_by_the_former_rules_without_a_new_document_reading():
     c = Catalogue()
     c.read(_titled())
@@ -760,3 +769,87 @@ def test_two_sources_merged_in_one_run_keep_the_exact_surface():
     for sales in ([rounded, exact], [exact, rounded]):
         merged, = merge_duplicate_sales([sale.model_copy(deep=True) for sale in sales])
         assert _surfaces(merged) == (83.8, 83.8)
+
+
+_SURFACE_COLUMNS = (
+    "surface_m2", "app_surface_m2", "app_surface_kind", "surface_scope", "surface_source", "surface_confidence",
+    "surface_evidence",
+)
+
+
+def _surface_block(sale):
+    """Valeur, genre et preuve : ils viennent toujours de la même lecture."""
+    return {name: getattr(sale, name) for name in _SURFACE_COLUMNS}
+
+
+EXACT = {"title": "Appartement", "surface_m2": "83,80"}
+
+
+@pytest.mark.parametrize("url", [ALPHA, BETA])
+@pytest.mark.parametrize(("before", "after", "kind"), [
+    (EXACT, {"title": "Appartement", "carrez_surface_m2": "84"}, "carrez"),
+    (EXACT, {"title": "Appartement", "habitable_surface_m2": "84"}, "habitable"),
+    ({"title": "Maison", "habitable_surface_m2": "83,80"}, {"title": "Maison", "habitable_surface_m2": "84"}, "habitable"),
+    ({"title": "Terrain", "land_surface_m2": "84,20"}, {"title": "Maison", "habitable_surface_m2": "84"}, "habitable"),
+    # Un local reste « built » même mesuré Carrez : le genre seul ne dit pas que 84 est qualifiée.
+    ({"title": "Local commercial", "surface_m2": "83,80"},
+     {"title": "Local commercial", "surface_m2": "84", "carrez_surface_m2": "84"}, "built"),
+])
+def test_a_named_round_measure_is_not_the_rounding_of_an_exact_one(url, before, after, kind):
+    c = Catalogue()
+    c.read(page(ALPHA, **before))
+    heard = c.reading(page(url, **after))
+    sale = c.read(page(url, **after))
+    assert (sale.app_surface_m2, sale.app_surface_kind) == (84, kind)
+    # Une surface générique que la seconde source ne donne pas reste celle de la première.
+    generic = {"surface_m2": sale.surface_m2} if heard.surface_m2 is None and url != ALPHA else {}
+    assert _surface_block(sale) == {**_surface_block(heard), **generic}
+
+
+@pytest.mark.parametrize("source", ["pdf", "llm_explicit_verified", "notaires.surface"])
+def test_a_round_measure_with_its_own_proof_replaces_the_exact_one(source):
+    c = Catalogue()
+    c.read(page(ALPHA, **EXACT))
+    proven = c.reading(page(ALPHA, title="Appartement", surface_m2="84")).model_copy(
+        update={"surface_source": source, "surface_confidence": Decimal("0.95"), "surface_evidence": "surface de 84 m²"}
+    )
+    assert _surface_block(merge_revision(c.stored(), proven)) == _surface_block(proven)
+
+
+@pytest.mark.parametrize("exact", [
+    {"title": "Appartement", "surface_m2": "83,80"},
+    {"title": "Appartement", "carrez_surface_m2": "83,80", "raw_text": "Surface Carrez : 83,80 m²"},
+])
+def test_an_exact_surface_brings_its_kind_and_its_proof(exact):
+    c = Catalogue()
+    rounded, precise = c.reading(_titled(title="Appartement 84 m²")), c.reading(page(BETA, **exact))
+    for sales in ([rounded, precise], [precise, rounded]):
+        merged, = merge_duplicate_sales([sale.model_copy(deep=True) for sale in sales])
+        assert _surface_block(merged) == _surface_block(precise)
+    for first, second in ((_titled(title="Appartement 84 m²"), page(BETA, **exact)),
+                          (page(BETA, **exact), _titled(title="Appartement 84 m²"))):
+        c = Catalogue()
+        c.read(first)
+        assert _surface_block(c.read(second)) == _surface_block(precise)
+
+
+def test_a_land_measure_and_a_dwelling_measure_are_never_mixed():
+    c = Catalogue()
+    land = c.reading(page(ALPHA, title="Terrain", land_surface_m2="84,20"))
+    house = c.reading(page(BETA, title="Maison", habitable_surface_m2="84"))
+    for sales in ([land, house], [house, land]):
+        merged, = merge_duplicate_sales([sale.model_copy(deep=True) for sale in sales])
+        assert (merged.app_surface_m2, merged.app_surface_kind) in {
+            (sale.app_surface_m2, sale.app_surface_kind) for sale in (land, house)
+        }
+
+
+def test_a_kept_value_never_borrows_the_proof_of_another():
+    c = Catalogue()
+    c.read(page(BETA, title="Maison", surface_m2="83,80"))
+    c.read(_titled())
+    for _ in range(2):
+        assert c.read(page(BETA, title="Maison", surface_m2="90")).surface_evidence is None
+        sale = c.read(_titled())
+        assert _surfaces(sale) == (90, 90)
+        assert sale.surface_evidence is None

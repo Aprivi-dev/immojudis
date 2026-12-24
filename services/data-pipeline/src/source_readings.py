@@ -29,7 +29,9 @@ from typing import Any
 from src.admission import MAIN_SOURCE_LOTS_KEY, multi_lot_quarantine
 from src.base_reads import SOURCE_SNAPSHOT_KEY, relayed_fields, snapshot_relayed_fields, was_reread
 from src.dedupe import (
+    APP_SURFACE_LABELS,
     LOCATION_FIELDS,
+    exact_surface_for,
     field_authority,
     is_empty,
     is_vague,
@@ -37,7 +39,6 @@ from src.dedupe import (
     named_internal_contacts,
     observation_summary,
     record_conflict,
-    rounds_surface_of,
     same_lawyer,
     street_class,
 )
@@ -90,6 +91,7 @@ class _Fact:
 
 
 _LAWYER = _Fact(("lawyer_name", "lawyer_contact"))
+_APP_SURFACE = _Fact(("app_surface_m2",), APP_SURFACE_LABELS)
 _FACTS = (
     _Fact(("tribunal",), ("tribunal_code",)),
     _Fact(("department",)),
@@ -103,10 +105,7 @@ _FACTS = (
     _Fact(("habitable_surface_m2",)),
     _Fact(("land_surface_m2",)),
     _Fact(("carrez_surface_m2",)),
-    _Fact(
-        ("app_surface_m2",),
-        ("app_surface_kind", "surface_scope", "surface_source", "surface_confidence", "surface_evidence"),
-    ),
+    _APP_SURFACE,
     _Fact(("rooms_count",)),
     _Fact(("bedrooms_count",)),
     _Fact(("bathrooms_count",)),
@@ -130,7 +129,6 @@ _RETURNING = (*_FACTS, _SCHEDULE)
 _SURFACES = frozenset({
     "surface_m2", "habitable_surface_m2", "land_surface_m2", "carrez_surface_m2", "app_surface_m2",
 })
-SURFACE_FACTS = tuple(fact for fact in _FACTS if fact.columns[0] in _SURFACES)
 # Par version, les faits (première colonne) dont la règle de lecture a changé. Ajouter une version à chaque changement
 # d'une règle (``normalize_sale`` et ce qu'elle appelle, ``_published_by_page``) ou de la forme d'une lecture, avec tous
 # les faits touchés ; tous (``_ALL_FACTS``) dans le doute. Les lectures d'avant sont refaites pour ces faits-là, absences
@@ -672,7 +670,7 @@ def _replace(
     vague_before, vague_now = (is_vague(column, getattr(sale, column)) for sale in (baseline, news))
     if vague_now and not vague_before:
         return
-    if not repeated and not vague_before and not rounds_surface_of(baseline, news, column):
+    if not repeated and not vague_before and column not in exact_surface_for(baseline, news):
         before, after = getattr(baseline, column), getattr(news, column)
         record_conflict(baseline, news, column, before, after, incoming_selected=wins)
     if wins:
@@ -687,11 +685,13 @@ def _is_less_located(exchange: Exchange) -> bool:
 
 def _mute(news: AuctionSale, fact: _Fact, baseline: AuctionSale) -> None:
     """La source n'apporte rien de neuf : elle dit comme la vente, donc la fusion ne voit aucun écart."""
+    # Une preuve ne vaut que pour sa valeur ; un code ou une position, pour deux écritures du même lieu.
+    foreign_proof = fact is _APP_SURFACE and _value(news, fact) != _value(baseline, fact)
     for column in fact.columns:
         setattr(news, column, getattr(baseline, column))
     for column in fact.followers:
         # Une description manquante de la valeur gardée peut encore être complétée.
-        if not is_empty(getattr(baseline, column)):
+        if foreign_proof or not is_empty(getattr(baseline, column)):
             setattr(news, column, getattr(baseline, column))
 
 

@@ -973,7 +973,11 @@ def _should_apply_selected_surface(
         return True
     if selected.kind in {"explicit_carrez", "explicit_habitable", "explicit_total"}:
         return True
-    if is_rounding_of(selected.value_m2, current):
+    if (
+        selected.kind == "explicit_built"
+        and sale.app_surface_kind != "land"
+        and is_rounding_of(selected.value_m2, current)
+    ):
         return False  # « Maison de 84 m² » n'efface pas un 83,80 déjà connu
     if current < Decimal("20") <= selected.value_m2:
         return True
