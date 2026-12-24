@@ -91,7 +91,17 @@ def test_only_the_upcoming_sales_of_the_source_with_a_refusal_are_examined(db: p
     _sale(db, "https://example.test/autre", source="licitor")
     _sale(db, "https://example.test/disparue", reason="not_found")
     _sale(db, "https://example.test/lue", reason=None)
-    assert db.execute(command.CANDIDATES_SQL, (command.SOURCE_NAME,)).fetchall() == [(SALE_URL,)]
+    for name, kept in (("gardee", True), ("a-reprendre", False)):
+        _sale(db, f"https://example.test/{name}", reason=None)
+        db.execute(
+            "update public.auction_sales set raw_payload = %s where source_url = %s",
+            (
+                Jsonb({"document_analysis": {"robots_refused_documents": [{"url": "a", "text_kept": kept}]}}),
+                f"https://example.test/{name}",
+            ),
+        )
+    candidates = db.execute(command.CANDIDATES_SQL, (command.SOURCE_NAME,)).fetchall()
+    assert sorted(candidates) == [("https://example.test/a-reprendre",), (SALE_URL,)]
 
 
 @pytest.mark.parametrize(
@@ -159,9 +169,9 @@ def test_the_refusals_of_a_site_are_sought_in_every_sale_of_the_source(db: psyco
         "insert into public.auction_sales (source_url, source_name, raw_payload) values ('sans-manifeste', %s, '{}')",
         (command.SOURCE_NAME,),
     )
-    assert refusals() == {"example.test": command.SiteRefusals(first, Counter())}
+    assert refusals() == {"example.test": command.SiteRefusals(first, Counter(), [])}
     sale("permise-depuis", 3, reason=None, status="past")
-    assert refusals() == {"example.test": command.SiteRefusals(first, Counter(rules_unknown=1))}
+    assert refusals() == {"example.test": command.SiteRefusals(first, Counter(rules_unknown=1), [])}
 
 
 def test_the_reading_of_the_dossier_is_found_by_sale(db: psycopg.Connection) -> None:

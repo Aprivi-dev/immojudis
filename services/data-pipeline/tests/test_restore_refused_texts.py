@@ -67,7 +67,9 @@ class _Connection:
     def execute(self, query: str, params: tuple = ()) -> _Rows:
         if query == command.CANDIDATES_SQL:
             failures = self.bench.manifest.get("permanent_document_failures") or []
-            refused = any(item["reason"] == "robots_disallowed" for item in failures)
+            refused = any(item["reason"] == "robots_disallowed" for item in failures) or any(
+                item["text_kept"] is not True for item in self.bench.manifest.get("robots_refused_documents") or []
+            )
             return _Rows([(url,) for url in self.candidates if refused and self.bench.row["source_name"] == params[0]])
         if query == command.READINGS_SQL:
             rows = sorted(self.bench.extraction_rows, key=lambda row: str(row["updated_at"]), reverse=True)
@@ -172,8 +174,10 @@ def _read_with_facts(bench: QueueBench, urls: list[str], *, source: str = SOURCE
     bench._upsert([sale])
 
 
-def _empty_by_a_refusal(bench: QueueBench, refused: set[str]) -> None:
-    """L'état à réparer : la pièce refusée a perdu sa preuve, son texte et ses faits ; la dernière ligne est vide."""
+def _empty_by_a_refusal(bench: QueueBench, refused: set[str], *, refusals_recorded: bool = False) -> None:
+    """L'état à réparer : la pièce refusée a perdu sa preuve, son texte et ses faits ; la dernière ligne est vide.
+
+    ``refusals_recorded`` : le manifeste a déjà ``robots_refused_documents``, avec ``text_kept`` faux."""
     readings = copy.deepcopy(bench.extraction_rows)
     bench.forbidden = refused
     bench.age(25)
@@ -181,7 +185,8 @@ def _empty_by_a_refusal(bench: QueueBench, refused: set[str]) -> None:
     with bench.monkeypatch.context() as patch:
         patch.setattr(pdf_enrichment, "recorded_texts_to_keep", lambda *_args, **_kwargs: KeptTexts())
         assert bench.drain().error is None
-    bench.manifest.pop("robots_refused_documents")
+    if not refusals_recorded:
+        bench.manifest.pop("robots_refused_documents")
     emptied = {"input_hash": "vide", "result": [], "updated_at": datetime.now(UTC).isoformat()}
     bench.extraction_rows = [*readings, {**readings[-1], **emptied}]
     bench.cold_runner()
@@ -251,6 +256,57 @@ def test_the_restored_sale_is_the_one_the_ordinary_pass_would_have_left(bench: Q
     assert bench.requests == requests
     actual = _state(bench)
     assert actual == expected
+
+
+@pytest.mark.parametrize("count", [3, 8])
+def test_refusals_recorded_apart_are_restored_as_the_ordinary_pass_would_have_left_them(
+    bench: QueueBench, count: int
+) -> None:
+    """Au-delà de six pièces, les refus du premier lot ne sont plus dans les échecs du manifeste.
+
+    Une seule pièce porte une surface : si plusieurs se contredisent au-delà de six pièces, la même valeur est retenue
+    mais sa source et sa confiance diffèrent de la passe ordinaire, où que le refus soit rangé."""
+    serve = bench.serve
+    bench.serve = lambda url, text: serve(url, text if "Pièce 0" in text else f"Règlement de la vente, {url[-5]}.")
+    urls = [f"{SALE_URL}/piece-{index}.pdf" for index in range(count)]
+    refused = set(urls[:-1])
+    if count > 6:
+        refused = set(urls[:5])  # le premier lot garde une pièce permise, sans quoi il n'enregistre rien
+    _read_with_facts(bench, urls)
+    row, rows, jobs = copy.deepcopy((bench.row, bench.extraction_rows, bench.jobs))
+    bench.forbidden = refused
+    bench.age(25)
+    bench.cold_runner()
+    bench.drain()
+    expected = _state(bench)
+
+    bench.row, bench.extraction_rows, bench.jobs = row, rows, jobs
+    _empty_by_a_refusal(bench, refused, refusals_recorded=True)
+    assert _refusals(bench) == dict.fromkeys(refused, False)
+    assert len(bench.manifest["permanent_document_failures"]) == (0 if count > 6 else len(refused))
+    checked_at = dict(bench.manifest["http_checked_at_by_url"])
+    bench.policy = _policy([("disallow", "/" + url.split("/", 3)[3]) for url in refused])  # les autres restent permises
+
+    report = _run(bench)
+
+    assert report["texts_to_restore"] == len(refused) and report["outcomes"] == {"written": 1}
+    assert _refusals(bench) == dict.fromkeys(refused, True)
+    assert bench.manifest["http_checked_at_by_url"] == checked_at
+    assert _state(bench) == expected
+    assert _run(bench)["sales_examined"] == 0
+
+
+def test_a_refusal_whose_text_is_kept_or_whose_document_is_gone_is_not_taken_up() -> None:
+    def refusal(url: str, kept: bool) -> dict:
+        return {"url": url, "refused_since": "2026-01-01T00:00:00+00:00", "text_kept": kept}
+
+    analysis = {
+        "permanent_document_failures": [
+            {"url": A, "reason": "robots_disallowed"}, {"url": C, "reason": "not_found"}
+        ],
+        "robots_refused_documents": [refusal(A, False), refusal(B, True), refusal(C, False)],
+    }
+    assert command._refused_urls(analysis) == [A]
 
 
 def test_the_next_passes_neither_ask_for_the_document_nor_erase_it(bench: QueueBench) -> None:
@@ -696,6 +752,90 @@ def test_an_allowed_check_the_rules_do_not_explain_opens_the_site(
     report = _run(bench)
     assert report["allowed_since_first_refusal"] == counted
     assert report["excluded_documents"] == {"site_partly_open": 1} and report["sales_to_restore"] == 0
+
+
+# Une pièce interdite contrôlée sans refus : seul un texte resté dans la dernière ligne écrite revient.
+
+
+def _refused_without_a_new_row(bench: QueueBench) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    bench.extraction_rows = [row for row in bench.extraction_rows if row["result"]]
+    bench.connection.other_manifests = [_allowed_since(C)]
+
+
+def test_a_text_still_in_the_last_row_comes_back_from_a_site_partly_open(bench: QueueBench) -> None:
+    _refused_without_a_new_row(bench)
+    bench.policy = _policy()
+    report = _run(bench)
+    assert report["allowed_since_first_refusal"] == {"forbidden": 1}
+    assert report["excluded_documents"] == {} and report["outcomes"] == {"written": 1}
+
+
+@pytest.mark.parametrize(
+    ("policy", "kind"),
+    [
+        (lambda: None, "rules_unknown"),
+        (lambda: _policy([*RULES, ("allow", RULES[0][1] + "/a.pdf")]), "text_in_last_row"),
+    ],
+)
+def test_a_text_still_in_the_last_row_needs_rules_that_forbid_it(bench: QueueBench, policy, kind: str) -> None:
+    _refused_without_a_new_row(bench)
+    bench.policy = policy()
+    report = _run(bench)
+    assert report["excluded_documents"] == {"site_partly_open": 1} and report["sales_to_restore"] == 0
+    assert report["partly_open_texts"] == {kind: 1}
+
+
+def test_a_removal_seen_by_the_pipeline_rewrites_the_last_row(bench: QueueBench) -> None:
+    _read_with_facts(bench, [A])
+    bench.gone = {A}
+    bench.age(25)
+    bench.cold_runner()
+    bench.drain()
+    assert _latest_texts(bench) == {}
+
+
+@pytest.mark.parametrize(
+    ("hours", "kind"), [(0.01, "emptied_after_last_allowed"), (24 * 365, "emptied_in_doubt")]
+)
+def test_a_document_removed_from_a_site_partly_open_never_comes_back(bench: QueueBench, hours: float, kind: str) -> None:
+    """A est supprimée après le dernier contrôle permis que la base connaît : son propre contrôle, permis lui aussi, a
+    été remplacé par son refus. La date de ce dernier contrôle ne suffit donc pas à reprendre un texte."""
+    refused_at = _deleted_between_two_refusals(bench)
+    allowed = {C: (refused_at + timedelta(hours=hours)).isoformat()}
+    bench.connection.other_manifests.append({"http_checked_at_by_url": allowed})
+    bench.policy = _policy()
+    report = _run(bench)
+    assert report["excluded_documents"] == {"site_partly_open": 1} and report["sales_to_restore"] == 0
+    assert report["partly_open_texts"] == {kind: 1}
+
+
+def test_the_checks_that_contradict_the_rules_are_described_by_day_and_outcome(bench: QueueBench) -> None:
+    _read_with_facts(bench, [A])
+    _empty_by_a_refusal(bench, {A})
+    first = _checked_at(bench)
+    received, failed, untraced = (f"{SALE_URL}/{name}.pdf" for name in ("recue", "disparue", "sans-trace"))
+
+    def at(hours: float) -> str:
+        return (first + timedelta(hours=hours)).isoformat()
+
+    bench.connection.other_manifests = [
+        {
+            "http_checked_at_by_url": {received: at(30), failed: at(1), untraced: at(49.5), B: at(50)},
+            "cache_proof": {"documents": [{"url": received}]},
+            "permanent_document_failures": [
+                {"url": failed, "reason": "not_found"}, {"url": B, "reason": "robots_disallowed"}
+            ],
+        }
+    ]
+    bench.policy = _policy()
+    assert _run(bench)["allowed_while_forbidden"] == {
+        "first_refusals": {"oldest": at(0)[:10], "newest": at(0)[:10]},
+        "checks": {"oldest": at(1)[:10], "newest": at(49.5)[:10]},
+        "near_a_refusal_of_the_sale": 1,
+        "outcomes": {"failed": 1, "received": 1, "untraced": 1},
+    }
 
 
 @pytest.mark.parametrize("allowed", [IMAGE, OUTSIDE])

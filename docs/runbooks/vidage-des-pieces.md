@@ -214,6 +214,13 @@ pièce parmi les refus de robots.txt sans son texte, alors qu'une ligne d'extrac
 Il ne vaut que pour la source nommée dans la commande (`SOURCE_NAME`). Aucune pièce n'est demandée au site et aucun
 modèle n'est appelé.
 
+Les refus sont cherchés dans `permanent_document_failures` et dans `robots_refused_documents` (`text_kept` faux) : une
+vente de plus de six pièces ne garde ceux de ses premiers lots que dans le second. Une pièce présente aux deux endroits
+compte une fois ; une pièce dont le texte est déjà gardé n'est pas reprise.
+
+Limite connue : au-delà de six pièces, si plusieurs donnent des surfaces différentes, la surface retenue est celle de la
+passe ordinaire, mais sa source et sa confiance (donc celle du score) peuvent en différer.
+
 Une pièce revient seulement si elle est encore listée à la même adresse, si la dernière lecture non vide de la vente
 la contient, si ses empreintes et ses longueurs sont cohérentes, et si rien n'indique qu'elle a été remplacée,
 retirée ou supprimée. Toutes les autres sont comptées par motif. Trois motifs dépendent du **premier refus** observé
@@ -239,6 +246,20 @@ reprendre doit alors être interdite par ces mêmes règles, sinon elle est comp
 | `outside_the_ban`      | aucune interdiction ne vise l'adresse                           | n'exclut rien      |
 | `forbidden`            | adresse interdite : permise auparavant, ou refus non enregistré | `site_partly_open` |
 | `rules_unknown`        | copie absente, trop ancienne ou lue avec un autre agent         | `site_partly_open` |
+
+Une exception à `site_partly_open` : le texte est encore dans la dernière ligne écrite de la vente et les règles gardées
+interdisent la pièce. Une suppression ou un remplacement constaté aurait réécrit cette ligne ou en aurait ajouté une.
+
+Pour les contrôles `forbidden`, `allowed_while_forbidden` donne les jours des premiers refus (`first_refusals`) et des
+contrôles (`checks`), le nombre à moins d'une heure d'un refus de la même vente (`near_a_refusal_of_the_sale`) et leur
+issue (`outcomes`) : `received`, fichier reçu ; `failed`, autre échec enregistré ; `untraced`, issue absente du
+manifeste. Une vente de plus de six pièces y perd l'échec de ses premiers lots : `untraced` est donc un refus ou une
+suppression, sans que la base dise lequel.
+
+`partly_open_texts` répartit les pièces exclues par `site_partly_open` : `emptied_after_last_allowed`, texte disparu
+après le dernier contrôle `forbidden` ; `emptied_in_doubt`, peut-être avant ; `text_in_last_row`, texte présent mais
+pièce que les règles n'interdisent plus ; `rules_unknown`. Même disparu après, un texte ne revient pas : une pièce
+permise plus tard, supprimée, puis refusée ne garde au manifeste que son refus.
 
 Si seul `rules_unknown` bloque, relancer le comptage après une collecte de la source, qui renouvelle la copie.
 
