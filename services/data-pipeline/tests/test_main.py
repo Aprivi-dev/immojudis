@@ -648,7 +648,8 @@ def test_light_pipeline_geocodes_and_reupserts_when_heavy_enrichment_disabled(mo
 
 
 @pytest.mark.parametrize(
-    "source,limit,global_cleanup", [("all", None, True), ("avoventes", None, False), ("all", 10, False), ("agrasc", None, False)]
+    "source,limit,global_cleanup", [("all", None, True), ("avoventes", None, False), ("all", 10, False), ("agrasc", None, False),
+                                   ("encheres_immobilieres", None, False)]
 )
 @pytest.mark.parametrize("sweep_enabled", [True, False])
 def test_pipeline_deletes_expired_sales_after_supabase_publication(
@@ -671,6 +672,11 @@ def test_pipeline_deletes_expired_sales_after_supabase_publication(
         [{**_raw_sale(), "source_name": "agrasc"}], [],
         {"coverage_complete": False, "scoped_inventory_complete": True},
     ))
+    if source == "encheres_immobilieres":
+        monkeypatch.setattr(main, "scrape_encheres_immobilieres_aquitaine_result", lambda **kwargs: ScrapeResult(
+            [{**_raw_sale(), "source_name": source}], [],
+            {"coverage_complete": False, "scoped_inventory_complete": True},
+        ))
     monkeypatch.setattr(sale_finalization, "geocode_sale", lambda sale: sale)
     monkeypatch.setattr(sale_finalization, "fill_tribunal", lambda sale: None)
     monkeypatch.setattr(sale_finalization, "normalize_asset_features", lambda sale: sale)
@@ -717,7 +723,7 @@ def test_pipeline_deletes_expired_sales_after_supabase_publication(
         assert "duplicate_report" not in calls
     assert summary_capture["deleted_expired_sales"] == (3 if global_cleanup else 0)
     assert summary_capture["outcome_bridge_scanned"] == (3 if global_cleanup else 0)
-    if source == "agrasc":
+    if source in {"agrasc", "encheres_immobilieres"}:
         assert summary_capture["stage_status"]["collection"] == "scoped_complete"
         assert summary_capture["completion_status"] == "partial_success"
         assert not any(name in calls for name in expected_cleanup)

@@ -70,14 +70,15 @@ def _finish(monkeypatch, *, source="agrasc", status="succeeded", coverage, decis
     return db, presence, withdrawals
 
 
-def test_a_certified_addressable_inventory_keeps_the_source_fresh_without_counting_for_absence(monkeypatch) -> None:
+@pytest.mark.parametrize("source", ["agrasc", "encheres_immobilieres"])
+def test_a_certified_addressable_inventory_keeps_the_source_fresh_without_counting_for_absence(monkeypatch, source) -> None:
     coverage = {"coverage_complete": False, "scoped_inventory_complete": True, "listings_emitted": 5}
 
-    db, presence, withdrawals = _finish(monkeypatch, coverage=coverage)
+    db, presence, withdrawals = _finish(monkeypatch, source=source, coverage=coverage)
 
     inventory_fresh, publication_complete = db.state_update[-4], db.state_update[-3]
     assert inventory_fresh is True
-    # Règle propre à Agrasc : le catalogue adressable certifié suffit à déclarer la publication complète.
+    # Règle propre à ces sources : le catalogue adressable certifié suffit à déclarer la publication complète.
     assert publication_complete is True
     assert db.saved_coverage["publication_scope"] == "addressable_public_catalogue"
     assert db.saved_coverage["publication_blockers"] == []
@@ -97,10 +98,10 @@ def test_agrasc_publication_stays_incomplete_when_a_decision_is_pending_or_the_r
     assert failed.saved_coverage["publication_blockers"] == ["run_not_succeeded"]
 
 
-def test_the_scoped_publication_rule_is_reserved_to_agrasc(monkeypatch) -> None:
+def test_the_scoped_publication_rule_is_reserved_to_the_named_sources(monkeypatch) -> None:
     coverage = {"coverage_complete": False, "scoped_inventory_complete": True, "listings_emitted": 5}
 
-    db, _, _ = _finish(monkeypatch, source="encheres_immobilieres", coverage=coverage)
+    db, _, _ = _finish(monkeypatch, source="avoventes", coverage=coverage)
 
     assert db.state_update[-3] is False
     assert db.saved_coverage["publication_scope"] == "public_catalogue"

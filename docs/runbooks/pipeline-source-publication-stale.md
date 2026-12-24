@@ -22,6 +22,13 @@ from auction_source_state where source_name = '<source>';`
      d'erreurs, d'échecs de liste et de fiche (`detail_failures_sample`) et les raisons du certificat. Une seule
      fiche détail en erreur à chaque run suffit à garder `coverage_complete` faux et le run en échec
      (`CollectionIncompleteError`) : c'est la cause à chercher en premier.
+     Enchères Immobilières : `one_listing_never_shown` signifie que le site annonce une vente de plus que sa liste n'en
+     montre. Le passage est réussi, mais aucune vente disparue n'est retirée tant que l'écart dure
+     (`coverage->>'listing_gap_since'`). Au-delà de 14 jours, l'inventaire est refusé (`listing_gap_too_long`) et les
+     alertes s'ouvrent. Si le passage échoue
+     encore (`empty_page_unverified`), `coverage->'list_pages'` montre quelle condition a manqué
+     (`src/sources/encheres_immobilieres_gap.py`) ; `skipped_listings` y nomme les annonces que le site montre et
+     que notre lecteur a écartées, avec la raison.
      Agrasc : `coverage->>'discovery_channel' = 'agorastore_seller'` signifie que agrasc.gouv.fr est en panne et que les
      ventes viennent du repli par la page vendeur Agorastore (`coverage->'fallback'->>'trigger_error'` donne l'erreur
      d'origine). Ce repli ne certifie jamais l'inventaire : l'inventaire reste incomplet, sans retrait par absence,

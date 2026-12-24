@@ -41,7 +41,8 @@ export function pipelineSourceStatus(source: PipelineSourceState) {
   if (coverage?.scoped_inventory_complete && !error) {
     return {
       label: "Catalogue accessible vérifié",
-      detail: "Les archives vendues sans lien restent hors du périmètre certifié.",
+      detail:
+        "Les annonces sans lien ou non affichées par le site restent hors du périmètre certifié.",
     };
   }
   if (/timed out|timeout/i.test(error)) {
