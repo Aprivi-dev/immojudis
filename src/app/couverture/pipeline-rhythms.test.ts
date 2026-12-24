@@ -32,8 +32,8 @@ const NEAR_SALE_HORIZON_DAYS = pipelineConstant(
 );
 /** Validité d'une vérification HTTP des pièces : passé ce délai, la pièce est à revérifier. */
 const DOCUMENT_REVALIDATION_HOURS = pipelineConstant(
-  "pdf_progress.py",
-  /^HTTP_REVALIDATION_WINDOW = timedelta\(hours=(\d+)\)$/m,
+  "robots_refusals.py",
+  /^HTTP_CHECK_HOURS = (\d+)$/m,
 );
 
 const DAYS_IN_WORDS: Record<number, string> = { 7: "sept" };
@@ -63,6 +63,10 @@ describe("page Couverture : rythmes du pipeline", () => {
   });
 
   it("annonce le délai minimal entre deux vérifications d'une pièce", () => {
+    // Le délai appliqué par la file est bien cette constante, pas une autre valeur écrite à côté.
+    expect(readFileSync(join(PIPELINE, "pdf_progress.py"), "utf8")).toMatch(
+      /^HTTP_REVALIDATION_WINDOW = timedelta\(hours=HTTP_CHECK_HOURS\)$/m,
+    );
     expect(bullet("Pièces jointes")).toContain(`${DOCUMENT_REVALIDATION_HOURS} heures`);
   });
 });
