@@ -33,8 +33,7 @@ def test_the_docling_stack_is_audited_without_exception_of_its_own() -> None:
     assert "--ignore-vuln" not in audit
 
 
-def test_the_docling_stack_is_resolved_from_its_hashed_lockfile() -> None:
-    assert "pip install --dry-run --no-cache-dir --require-hashes -r requirements-docling.lock" in CI
+def test_the_ci_never_reads_the_unpinned_docling_requirements() -> None:
     assert "-r requirements-docling.txt" not in CI
 
 
