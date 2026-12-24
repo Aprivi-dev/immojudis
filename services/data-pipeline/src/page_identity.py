@@ -20,14 +20,14 @@ from src.dedupe import (
 from src.models import AuctionSale
 from src.sale_schedule import civil_day
 
-_STREET_TYPES = (
+STREET_TYPES = (
     "rue|avenue|boulevard|chemin|route|impasse|allee|allees|place|quai|cours|faubourg|passage|square|voie|sentier|"
     "ruelle|traverse|chaussee|promenade|esplanade"
 )
-_SUFFIX = r"(?:\s?(?:bis|ter|quater|[a-d]))?"
+NUMBER_SUFFIX = r"(?:\s?(?:bis|ter|quater|[a-d]))?"
 # « 12 », « 12 bis », « 12 14 », « 12 a 16 » juste avant le nom de la voie, ou en tête d'adresse.
-_NUMBERS = re.compile(rf"\b(\d{{1,4}}){_SUFFIX}(?:\s(?:a|et|au)?\s?(\d{{1,4}}){_SUFFIX})?(?=\s(?:{_STREET_TYPES})\b)")
-_LEADING_NUMBERS = re.compile(rf"^(\d{{1,4}}){_SUFFIX}(?:\s(?:a|et|au)?\s?(\d{{1,4}}){_SUFFIX})?\b")
+_NUMBERS = re.compile(rf"\b(\d{{1,4}}){NUMBER_SUFFIX}(?:\s(?:a|et|au)?\s?(\d{{1,4}}){NUMBER_SUFFIX})?(?=\s(?:{STREET_TYPES})\b)")
+_LEADING_NUMBERS = re.compile(rf"^(\d{{1,4}}){NUMBER_SUFFIX}(?:\s(?:a|et|au)?\s?(\d{{1,4}}){NUMBER_SUFFIX})?\b")
 # « bâtiment A », « lot n° 14 », « appartement 7 » : une place dans l'immeuble, jamais un numéro de voie.
 _PLACE = re.compile(
     r"\b(batiment|bat|lot|appartement|appart|appt|apt|escalier|esc|porte)\s(?:n\s|no\s|numero\s)?(\d{1,4}[a-z]?|[a-z])\b"

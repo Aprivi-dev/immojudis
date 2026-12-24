@@ -25,6 +25,7 @@ from src.dedupe import (
     merge_duplicate_sales,
     surface_for_comparison,
 )
+from src.dedupe_close_addresses import merge_close_addresses
 from src.models import AuctionSale
 from src.position_quality import PROBABLE_DUPLICATE
 from src.property_rights import record_property_rights
@@ -52,6 +53,7 @@ REASON_LABELS = {
     "source_url": "même URL source",
     "strict_key": "clé de repli stricte (même tribunal, même jour, même mise à prix, même bien), hors Vench / Petites Affiches",
     "streetless": "annonce sans voie rattachée à la vente qui a l'adresse (même tribunal, même audience, même commune, mise à prix à 1 % près)",
+    "close_address": "adresses proches, tout le reste identique",
 }
 
 # Mention du rapport quand le balayage est partiel : des doublons peuvent exister hors des lignes lues.
@@ -267,6 +269,9 @@ def build_plan(
         strict_excluded_sources=SWEEP_STRICT_EXCLUDED_SOURCES,
         strict_max_group=SWEEP_STRICT_MAX_GROUP,
     )
+    # Une lecture partielle peut cacher une autre vente de la même audience : la paire ne serait plus sûre.
+    if not truncated:
+        merged = merge_close_addresses(merged)
     protected_urls = reviewed_aliases.protected_source_urls()
     # Seule une ligne lue est une ligne à supprimer. Une URL absorbée par un passage précédent reste dans les
     # source_urls de la survivante sans ligne propre : elle n'ouvre pas de groupe.

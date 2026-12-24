@@ -65,11 +65,11 @@ from src.sale_schedule import apply as apply_schedule
 STREETLESS_CONFIDENCE = "streetless"
 STREETLESS_PRICE_TOLERANCE = 0.01
 _SURFACE_VETO = 0.2
-_UNKNOWN_COURTS = frozenset({"", "other", "unknown"})
+UNKNOWN_COURTS = frozenset({"", "other", "unknown"})
 #: Communes à arrondissements : un seul code INSEE pour des codes postaux (et des quartiers) différents.
 _ARRONDISSEMENT_COMMUNES = frozenset({"75056", "69123", "13055"})
 _ARRONDISSEMENT_NAMES = frozenset({"paris", "lyon", "marseille"})
-_GENERIC_TYPES = frozenset({"", "other", "unknown", "autre", "mixed"})
+GENERIC_TYPES = frozenset({"", "other", "unknown", "autre", "mixed"})
 
 # Ce que l'annonce sans voie n'apporte jamais : position (un centre de commune n'est pas l'adresse) et valeurs
 # calculées à partir d'une annonce pauvre. Ces champs reprennent ceux de la vente qui a l'adresse.
@@ -90,7 +90,7 @@ _NOT_RECORDED_AS_CONFLICT = frozenset({"title", "description"})
 
 def _court(sale: AuctionSale) -> str | None:
     code = (clean_text(sale.tribunal_code) or "").lower()
-    return None if code in _UNKNOWN_COURTS else code
+    return None if code in UNKNOWN_COURTS else code
 
 
 def _insee(sale: AuctionSale) -> str | None:
@@ -158,7 +158,7 @@ def types_compatible(first: AuctionSale, second: AuctionSale) -> bool:
         return True
     if "parking" in (left, right):
         return False
-    return left in _GENERIC_TYPES or right in _GENERIC_TYPES
+    return left in GENERIC_TYPES or right in GENERIC_TYPES
 
 
 def core_match(streetless: AuctionSale, other: AuctionSale) -> bool:
