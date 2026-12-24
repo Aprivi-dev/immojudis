@@ -100,9 +100,12 @@ class QueueBench:
         for module in (pdf_enrichment, config, supabase_client):
             monkeypatch.setattr(module, "PDF_DOCUMENT_TEXTS_DIR", self.dirs["document-texts"])
 
-        # Réseau : chaque requête est notée ; ``gone`` répond 404.
+        # Réseau : chaque requête est notée ; ``gone`` répond 404. ``forbidden`` : robots.txt interdit la pièce, aucune
+        # requête ne part ; ``robots_checks`` note chaque refus prononcé.
         self.served: dict[str, bytes] = {}
         self.gone: set[str] = set()
+        self.forbidden: set[str] = set()
+        self.robots_checks: list[str] = []
         self.requests: list[str] = []
         monkeypatch.setattr(pdf_enrichment, "_download_document_response", self._respond)
         real_download = pdf_enrichment.download_documents
@@ -123,9 +126,7 @@ class QueueBench:
         monkeypatch.setattr(queued_runner, "upsert_sales_to_supabase", self._upsert)
         monkeypatch.setattr(queued_runner, "finish_auction_enrichment_job_in_supabase", self._finish)
         monkeypatch.setattr(queued_runner, "defer_budget_jobs", self._defer)
-        monkeypatch.setattr(
-            supabase_client, "read_persisted_pdf_rows_rest", lambda *_args: [dict(row) for row in self.extraction_rows]
-        )
+        monkeypatch.setattr(supabase_client, "read_persisted_pdf_rows_rest", self._read_extraction_rows)
         monkeypatch.setattr(supabase_client, "_persist_pdf_document_checkpoint_payload_to_supabase", self._checkpoint)
         monkeypatch.setattr(document_backlog, "_fetch_sale", lambda _url: self.stored_sale())
         monkeypatch.setattr(document_backlog, "_reproject", lambda sale: self._upsert([sale]))
@@ -141,6 +142,9 @@ class QueueBench:
     # --- réseau
     def _respond(self, url: str, *, headers: dict[str, str], timeout_seconds: float) -> httpx.Response:
         del headers, timeout_seconds
+        if url in self.forbidden:
+            self.robots_checks.append(url)
+            raise pdf_enrichment.PermanentDocumentFailure("robots_disallowed")
         self.requests.append(url)
         request = httpx.Request("GET", url)
         if url in self.gone:
@@ -203,6 +207,15 @@ class QueueBench:
             if not any(job["input_hash"] == input_hash for job in self.jobs):  # on conflict do nothing
                 self._insert_job(input_hash, priority=30)
         return 1
+
+    def _read_extraction_rows(self, *_args: object, file: tuple[str, str] | None = None) -> list[dict[str, Any]]:
+        """Les cinq lignes les plus récentes de la vente, ou les cinq plus récentes qui portent ce fichier."""
+        rows = [
+            row
+            for row in self.extraction_rows
+            if file is None or any((item.get("url"), item.get("sha256")) == file for item in row["result"])
+        ]
+        return [dict(row) for row in sorted(rows, key=lambda row: str(row["updated_at"]), reverse=True)[:5]]
 
     def _checkpoint(self, sale: AuctionSale, analysis: dict, result: list, *, pdf_job: object = None) -> bool:
         del pdf_job

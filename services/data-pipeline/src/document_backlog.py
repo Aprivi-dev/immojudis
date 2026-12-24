@@ -30,6 +30,7 @@ rewritten (no network), which repairs rows still shown as ``unknown``.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import logging
 import os
@@ -38,6 +39,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
@@ -46,8 +48,9 @@ from src.document_facts_version import DOCUMENT_FACTS_VERSION
 from src.freshness import documents_are_current
 from src.models import AuctionSale
 from src.normalize import clean_text
-from src.pdf_pass_outcomes import waits_for_its_deadline
+from src.pdf_pass_outcomes import documents_no_longer_read, waits_for_its_deadline
 from src.pdf_progress import HTTP_REVALIDATION_WINDOW
+from src.robots_refusals import ROBOTS_RECHECK_HOURS
 from src.source_withdrawal import WITHDRAWN_DOCUMENT_REASON
 from src.storage.pdf_checkpoint_rules import CHECKPOINT_NOT_PERSISTED
 
@@ -122,7 +125,8 @@ CANDIDATES_SQL = """
 -- échouant quatre fois. Réglée veut dire : écartée (lien non documentaire, ou source retirée tant que le retrait
 -- dure : source_withdrawal.WITHDRAWN_DOCUMENT_REASON), ou terminale ou bloquée tant que sa vérification HTTP a
 -- moins de pdf_progress.HTTP_REVALIDATION_WINDOW et n'est pas déclarée à revalider. Passé ce délai, la pièce
--- redevient à lire : la revalidation périodique est due.
+-- redevient à lire : la revalidation périodique est due. Une pièce que robots.txt interdit attend plus longtemps
+-- (robots_refusals.ROBOTS_RECHECK_HOURS).
 -- Deux formes de l'URL : telle que listée, qui est celle de auction_documents.document_url (écrite sans retouche
 -- par _document_rows_for_sale), et nettoyée comme les clés de l'analysis (pdf_progress.document_url, clean_text :
 -- espaces insécables en espaces, blancs regroupés, bords retirés). Une URL que le nettoyage vide n'est pas une pièce.
@@ -195,7 +199,14 @@ with pending as (
                    when checked.checked_at
                         ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
                         and pg_catalog.pg_input_is_valid(checked.checked_at, 'timestamptz')
-                   then checked.checked_at::timestamptz between now() - %s and now()
+                   then checked.checked_at::timestamptz between now() - case
+                          when coalesce(
+                                 a.analysis -> 'robots_refused_documents'
+                                   @> jsonb_build_array(jsonb_build_object('url', current_document.analysis_url)),
+                                 false
+                               )
+                          then %s::interval else %s::interval
+                        end and now()
                    else false
                  end
            )
@@ -426,6 +437,8 @@ class SaleOutcome:
     documents_extracted_before: int = 0
     documents_extracted_after: int = 0
     documents_total: int = 0
+    # Pièces lues avant la visite et qui ne le sont plus (``pdf_pass_outcomes.documents_no_longer_read``).
+    documents_no_longer_read: int = 0
     new_facts: list[str] = field(default_factory=list)
     error: str | None = None
     seconds: float = 0.0
@@ -466,6 +479,7 @@ class BacklogReport:
             bucket["sales"] += 1
             bucket["documents_read"] += max(0, item.documents_extracted_after - item.documents_extracted_before)
             bucket["errors"] += 1 if item.error else 0
+        losses = [item.documents_no_longer_read for item in self.outcomes if item.documents_no_longer_read]
         return {
             "stop_reason": self.stop_reason,
             "elapsed_seconds": round(self.elapsed_seconds, 1),
@@ -478,6 +492,8 @@ class BacklogReport:
                 max(0, item.documents_extracted_after - item.documents_extracted_before)
                 for item in self.outcomes
             ),
+            "sales_with_fewer_documents_read": len(losses),
+            "documents_no_longer_read": sum(losses),
             "average_seconds_per_processed_sale": (
                 round(sum(item.seconds for item in processed) / len(processed), 1) if processed else 0.0
             ),
@@ -525,6 +541,7 @@ def candidate_parameters(limit: int) -> tuple[object, ...]:
         list(USEFUL_DOCUMENT_TYPES),
         list(ACTIONABLE_STATUSES),
         WITHDRAWN_DOCUMENT_REASON,
+        timedelta(hours=ROBOTS_RECHECK_HOURS),
         HTTP_REVALIDATION_WINDOW,
         list(ACTIONABLE_STATUSES),
         DOCUMENT_FACTS_VERSION,
@@ -715,6 +732,7 @@ def drain_sale(
             outcome.action = "missing"
             return outcome
         before_facts = _fact_snapshot(sale)
+        recorded_analysis = copy.deepcopy(sale.raw_payload.get("document_analysis"))
         if _read_with_current_rules(sale):
             _ensure_held(lock)
             _reproject(sale)
@@ -772,7 +790,7 @@ def drain_sale(
                 # A durable checkpoint can re-key the job to the generation it
                 # has just written; follow that generation.
                 job_id = ensure_pdf_job(db_url, source_url, _input_hash(refreshed)) or job_id
-            if outcome.passes and final_status != "completed":
+            if outcome.passes > outcome.waiting_passes and final_status != "completed":
                 # Partial or failed passes only write the checkpoint; publish
                 # the document projection so the rows show what was read.
                 refreshed = _fetch_sale(source_url)
@@ -787,6 +805,8 @@ def drain_sale(
         after_counts = read_document_counts(db_url, source_url)
         outcome.documents_extracted_after = _extracted(after_counts)
         outcome.documents_total = sum(after_counts.values())
+        if after_sale is not None:
+            outcome.documents_no_longer_read = documents_no_longer_read(recorded_analysis, after_sale)
     except CatalogueLockLost as exc:
         # Nothing more is written for this sale; the caller sees the lost lock and stops before the next one.
         LOGGER.error("Document backlog stopped writing %s: %s", source_url, exc)
@@ -901,6 +921,8 @@ def _write_step_summary(summary: dict[str, Any]) -> None:
         f"- Ventes vues : {summary['sales_seen']} (traitées {summary['sales_processed']}, "
         f"projection réécrite {summary['sales_reprojected']}, en erreur {summary['sales_with_errors']})",
         f"- Documents lus : {summary['documents_read']}",
+        f"- Pièces lues en moins après relecture : {summary['documents_no_longer_read']} "
+        f"sur {summary['sales_with_fewer_documents_read']} ventes",
         f"- Temps moyen par vente traitée : {summary['average_seconds_per_processed_sale']} s",
         f"- Ventes lues (toutes les pièces à jour) : {summary['sales_read']}",
         f"- Passes : {summary['passes']}, dont partielles {summary['partial_passes']} "
@@ -938,7 +960,7 @@ def _record_yield(summary: dict[str, Any]) -> None:
 
     LOGGER.info(
         "Document backlog yield: %.0fs, %s sales read of %s processed, %s passes (%s partial, share %s), "
-        "%s refused checkpoints, prefetch %s",
+        "%s refused checkpoints, %s documents no longer read in %s sales, prefetch %s",
         summary["elapsed_seconds"],
         summary["sales_read"],
         summary["sales_processed"],
@@ -946,6 +968,8 @@ def _record_yield(summary: dict[str, Any]) -> None:
         summary["partial_passes"],
         summary["partial_pass_share"],
         summary["refused_checkpoints"],
+        summary["documents_no_longer_read"],
+        summary["sales_with_fewer_documents_read"],
         summary["prefetch"] or "-",
     )
     evaluation = evaluate_low_yield(summary)

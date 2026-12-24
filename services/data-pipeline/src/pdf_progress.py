@@ -17,13 +17,13 @@ from typing import Any
 
 from src.freshness import document_fingerprint, timestamp_is_fresh
 from src.normalize import clean_text
+from src.robots_refusals import HTTP_CHECK_HOURS, http_check_hours
 from src.sha256_digest import is_sha256
 
 PDF_TEXT_CACHE_VERSION = "pdf_text_v4_mixed_image_ocr"
 PDF_PROGRESS_SCHEMA_VERSION = 1
-# Durée de validité d'une vérification HTTP persistée : celle de ``freshness.timestamp_is_fresh`` par défaut, que
-# tests/test_pdf_pass_outcomes.py compare à cette constante (un changement de l'une sans l'autre y échoue).
-HTTP_REVALIDATION_WINDOW = timedelta(hours=24)
+# Durée de validité d'une vérification HTTP persistée, sauf refus de robots.txt (``robots_refusals.http_check_hours``).
+HTTP_REVALIDATION_WINDOW = timedelta(hours=HTTP_CHECK_HOURS)
 # Status of a page of photographs or a plan settled without text (same value as
 # pdf_page_analysis.PICTURE_PAGE_STATUS; this leaf module does not import it).
 PICTURE_PAGE_STATUS = "picture_page_excluded"
@@ -570,6 +570,10 @@ def _persisted_http_checks(
     return revalidation_urls, checks
 
 
+def _check_is_fresh(analysis: object, url: str, checked_at: object) -> bool:
+    return timestamp_is_fresh(checked_at, hours=http_check_hours(analysis, url))
+
+
 def stale_complete_document_urls(analysis: object, documents: list[dict[str, Any]]) -> set[str]:
     """Return complete or terminal URLs whose persisted HTTP revalidation window expired."""
 
@@ -578,7 +582,7 @@ def stale_complete_document_urls(analysis: object, documents: list[dict[str, Any
         if isinstance(analysis, dict):
             analysis["http_revalidation_pending_urls"] = []
         return set()
-    stale_urls = {url for url, checked_at in checks.items() if not timestamp_is_fresh(checked_at)}
+    stale_urls = {url for url, checked_at in checks.items() if not _check_is_fresh(analysis, url, checked_at)}
     if isinstance(analysis, dict):
         previous_pending = analysis.get("http_revalidation_pending_urls")
         retained_pending = {
@@ -605,10 +609,12 @@ def persisted_revalidation_due_at(analysis: object, documents: list[dict[str, An
     """
 
     _, checks = _persisted_http_checks(analysis, documents)
-    if not checks or any(not timestamp_is_fresh(checked_at) for checked_at in checks.values()):
+    if not checks or any(not _check_is_fresh(analysis, url, checked_at) for url, checked_at in checks.items()):
         return None
-    oldest = min(datetime.fromisoformat(str(checked_at)) for checked_at in checks.values())
-    return oldest + HTTP_REVALIDATION_WINDOW
+    return min(
+        datetime.fromisoformat(str(checked_at)) + timedelta(hours=http_check_hours(analysis, url))
+        for url, checked_at in checks.items()
+    )
 
 
 def complete_or_terminal_urls(analysis: object, documents: list[dict[str, Any]]) -> set[str]:

@@ -1525,6 +1525,8 @@ def _merge_pdf_stats(total: PdfEnrichmentStats, item: PdfEnrichmentStats) -> Non
     total.document_cache_hits += item.document_cache_hits
     total.document_cache_misses += item.document_cache_misses
     total.documents_processed += item.documents_processed
+    total.documents_no_longer_read += item.documents_no_longer_read
+    total.sales_with_fewer_documents_read += item.sales_with_fewer_documents_read
     blocked_urls = set(total.blocked_document_urls)
     for url in item.blocked_document_urls:
         if url in blocked_urls:

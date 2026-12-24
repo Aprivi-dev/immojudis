@@ -11,12 +11,12 @@ import pymupdf
 
 from src.models import AuctionSale
 from src.normalize import normalize_sale
+from src.pdf_pass_outcomes import pdf_evidence_is_terminal_for_facts
 from src.pdf_progress import stale_complete_document_urls
 from src.sale_local_files import document_filename, sale_storage_id
 
 pdf_enrichment = importlib.import_module("src.pdf_enrichment")
 pdf_document_selection = importlib.import_module("src.pdf_document_selection")
-queued_runner = importlib.import_module("src.queued_runner")
 
 
 def _sale(source_url: str, documents: list[dict[str, str]]) -> AuctionSale:
@@ -239,7 +239,7 @@ def test_terminal_http_refresh_drops_old_pdf_evidence_until_200(
     )
 
     pdf_enrichment.enrich_sale_from_pdfs(sale)
-    assert queued_runner._pdf_evidence_is_terminal_for_facts(sale) is False
+    assert pdf_evidence_is_terminal_for_facts(sale) is False
     assert sale.raw_payload["document_analysis"]["documents_extracted"] == 1
     assert sale.surface_m2 == 50
     assert sale.rooms_count == 2
@@ -256,7 +256,7 @@ def test_terminal_http_refresh_drops_old_pdf_evidence_until_200(
     analysis = sale.raw_payload["document_analysis"]
     assert analysis["terminal_document_urls"] == [url]
     assert analysis["documents_extracted"] == 0
-    assert queued_runner._pdf_evidence_is_terminal_for_facts(sale) is True
+    assert pdf_evidence_is_terminal_for_facts(sale) is True
     assert "Ancien texte documentaire." not in (sale.raw_text or "")
     assert "--- PDF TEXT ENRICHMENT ---" not in (sale.raw_text or "")
     assert sale.surface_m2 is None
@@ -276,7 +276,7 @@ def test_terminal_http_refresh_drops_old_pdf_evidence_until_200(
     analysis = sale.raw_payload["document_analysis"]
     assert analysis["terminal_document_urls"] == []
     assert analysis["documents_extracted"] == 1
-    assert queued_runner._pdf_evidence_is_terminal_for_facts(sale) is False
+    assert pdf_evidence_is_terminal_for_facts(sale) is False
     cache = json.loads(cache_path.read_text(encoding="utf-8"))
     assert len(cache) == 1
     assert cache[0]["text"] == "Nouveau texte documentaire après réouverture."

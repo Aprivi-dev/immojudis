@@ -154,6 +154,7 @@ def preserve_known_enrichment_payloads(
                 sale[base_reads.SOURCE_SNAPSHOT_KEY][base_reads.SNAPSHOT_RELAYED_FIELDS_KEY] = sorted(relayed)
         elif known_payload.get(base_reads.SOURCE_SNAPSHOT_KEY):
             sale[base_reads.SOURCE_SNAPSHOT_KEY] = known_payload[base_reads.SOURCE_SNAPSHOT_KEY]
+        superseded = known_payload.get("superseded_document_analysis")
         documents_changed = (
             base_reads.was_reread(sale)
             and "documents" in sale
@@ -163,11 +164,15 @@ def preserve_known_enrichment_payloads(
             sale, known, keys=_carried_payload_fields(sale, known, documents_changed=documents_changed)
         )
         if documents_changed:
-            sale["superseded_document_analysis"] = known_payload.get("document_analysis")
+            # Une liste changée deux fois avant la passe garde l'analyse mise de côté la première fois. Jamais ``None`` :
+            # la présence de la clé dit que les pièces ont changé (``source_readings``).
+            sale["superseded_document_analysis"] = known_payload.get("document_analysis") or superseded or {}
             sale["llm_display_status"] = "pending"
             sale["source_content_changed"] = True
             sale["source_content_changed_at"] = datetime.now(UTC).isoformat()
             continue
+        if superseded and not known_payload.get("document_analysis"):
+            sale["superseded_document_analysis"] = superseded  # la passe ne l'a pas encore remplacée
         preserved += backfill_document_surface_fields_from_known(sale, known)
         preserved += backfill_document_price_from_known(sale, known)
         preserved += backfill_document_facts_version_from_known(sale, known)

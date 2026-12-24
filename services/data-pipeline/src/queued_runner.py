@@ -70,9 +70,13 @@ from src.pdf_pass_outcomes import (
     facts_wait_for_pdf,
     final_write_was_discarded,
     network_failure_ending,
+    note_reading_loss,
+    nothing_due_before_pass,
     nothing_due_deferral,
     nothing_read_message,
+    pdf_evidence_is_terminal_for_facts,
     pdf_failure_ending,
+    reading_losses,
 )
 from src.pdf_progress import manifest_is_complete, read_modern_cache
 from src.pipeline_usage import (
@@ -469,56 +473,13 @@ def _consume_pdf_retry_after_checkpoint_failure(
         _defer_enrichment_jobs(dependent_jobs, deferred)
 
 
-def _checkpoint_pdf_progress(sale: object, **kwargs: object) -> bool:
+def _checkpoint_pdf_progress(sale: object, *, recorded_analysis: object = None, **kwargs: object) -> bool:
     """Seul chemin vers un point d'étape : le motif d'un refus plus ancien (restauration) est effacé avant l'essai."""
     reset_checkpoint_refusal()
-    return _persist_pdf_checkpoint_for_sale(sale, **kwargs)
-
-
-def _pdf_evidence_is_terminal_for_facts(sale: object) -> bool:
-    """Return whether the current PDF pass has no extractable fact evidence.
-    ``documents_are_current`` deliberately treats an all-terminal result as fresh so the worker does not redownload the same blocked/empty/skipped
-    URLs forever.  That freshness signal must not be mistaken for a usable
-    fact context: an explicit fact job still needs to be cancelled for
-    review when every listed document is excluded and no document was
-    extracted.
-    """
-    documents = getattr(sale, "documents", None)
-    raw_payload = getattr(sale, "raw_payload", None)
-    if not isinstance(documents, list) or not documents or not isinstance(raw_payload, dict):
-        return False
-    if not documents_are_current(sale):
-        return False
-    analysis = raw_payload.get("document_analysis")
-    if not isinstance(analysis, dict):
-        return False
-    try:
-        extracted = int(analysis.get("documents_extracted") or 0)
-        failed = int(analysis.get("failed_documents") or 0)
-    except (OverflowError, TypeError, ValueError):
-        return False
-    if extracted != 0 or failed != 0:
-        return False
-    document_urls = {
-        str(document.get("url") or "").strip()
-        for document in documents
-        if isinstance(document, dict) and str(document.get("url") or "").strip()
-    }
-    if not document_urls:
-        return False
-    excluded_urls: set[str] = set()
-    for key in ("skipped_document_urls", "blocked_document_urls", "terminal_document_urls"):
-        values = analysis.get(key)
-        if values is None:
-            continue
-        if not isinstance(values, (list, tuple, set)):
-            return False
-        excluded_urls.update(
-            str(url).strip()
-            for url in values
-            if str(url).strip()
-        )
-    return document_urls.issubset(excluded_urls)
+    persisted = _persist_pdf_checkpoint_for_sale(sale, recorded_analysis=recorded_analysis, **kwargs)
+    if persisted:
+        note_reading_loss(recorded_analysis, sale)
+    return persisted
 
 
 def _pdf_failure_reached_retry_cap(
@@ -721,7 +682,7 @@ def run_enrichment_queue_batch(
                 )
             mark_enrichment_jobs_terminal(sale_jobs)
             continue
-        pdf_stage_error = False
+        pdf_stage_error = pdf_pass_done = False
         recorded_analysis: object = None  # le manifeste enregistré avant la passe pdf, pour ses points d'étape
         try:
             restored = restore_persisted_pdf_progress_for_sale(sale) if sale.documents else []
@@ -730,6 +691,8 @@ def run_enrichment_queue_batch(
                 pdf_stage_error = True
                 persisted_manifest, pass_start = complete_manifest_with_excluded_url(sale), PassStart.of(sale, restored)
                 recorded_analysis = pass_start.analysis
+                if (waiting := nothing_due_before_pass(persisted_manifest, sale, job_types)) is not None:
+                    raise waiting
                 pdf_stats = enrich_sale_from_pdfs(sale)
                 analysis = sale.raw_payload.get("document_analysis") or {}
                 if pdf_stats.errors or analysis.get("failed_documents"):
@@ -759,10 +722,8 @@ def run_enrichment_queue_batch(
                     # remplacerait par un manifeste vide), ni échec ; la tâche attend la revalidation.
                     if (waiting := nothing_due_deferral(persisted_manifest, sale, pdf_stats)) is not None:
                         raise waiting
-                    # Persist the merged document checkpoint before releasing
-                    # the claim. The PDF budget is per pass, so this durable
-                    # row is what lets the next worker select the next URLs
-                    # instead of repeating the same first six documents.
+                    # Persist the merged checkpoint before releasing the claim. The PDF budget is per pass: this durable
+                    # row lets the next worker select the next URLs instead of repeating the same first six documents.
                     pdf_job = next(
                         (job for job in sale_jobs if str(job.get("job_type") or "") == "pdf"),
                         None,
@@ -773,7 +734,7 @@ def run_enrichment_queue_batch(
                     raise QueueJobDeferred(
                         "PDF document manifest is partial; continue the next bounded pass"
                     )
-                pdf_stage_error = False
+                pdf_stage_error, pdf_pass_done = False, True
             if "fact_extraction" in job_types:
                 settle_source_change_without_documents(sale)
                 fact_extraction_planned = (
@@ -794,7 +755,7 @@ def run_enrichment_queue_batch(
                 # is in this claim it is handled above; otherwise return the
                 # fact claim to the queue without spending its retry.
                 # This avoids turning a worker ordering race into a growing retry-exhausted backlog.
-                terminal_pdf_evidence = facts_needed and _pdf_evidence_is_terminal_for_facts(sale)
+                terminal_pdf_evidence = facts_needed and pdf_evidence_is_terminal_for_facts(sale)
                 missing_pdf_prerequisite = (
                     facts_needed
                     and sale.documents
@@ -888,6 +849,8 @@ def run_enrichment_queue_batch(
                 mark_enrichment_jobs_terminal(pdf_jobs)
                 LOGGER.warning("PDF pass not recorded for %s: the final catalogue write was discarded", source_url)
                 sale_jobs = [job for job in sale_jobs if str(job.get("job_type") or "") != "pdf"]
+            elif pdf_pass_done:
+                note_reading_loss(recorded_analysis, sale)
         except EncheresPubliquesAccessNotAuthorized as exc:
             # A non-EP source may redirect a document to Encheres Publiques
             # after the sale-level admission guard.  Treat that boundary as
@@ -1040,8 +1003,8 @@ def run_enrichment_queue_batch(
             pdf_failure = "pdf" in job_types and (pdf_stage_error or pdf_failed_documents > 0)
             pdf_jobs = [job for job in sale_jobs if str(job.get("job_type") or "") == "pdf"]
             checkpoint_persisted = True
-            # Retrait illisible : arrêt avant toute requête, rien à enregistrer ; un refus masquerait la cause.
-            if pdf_failure and not isinstance(exc, pdf_enrichment.DocumentWithdrawalUnreadable):
+            # Retrait ou textes illisibles en base : rien à enregistrer ; un refus de point d'étape masquerait la cause.
+            if pdf_failure and not getattr(exc, "nothing_to_record", False):
                 try:
                     persisted = _checkpoint_pdf_progress(sale, pdf_job=pdf_jobs[0] if pdf_jobs else None, recorded_analysis=recorded_analysis)
                 except Exception as checkpoint_exc:
@@ -1303,6 +1266,7 @@ def _run_enrichment_queue_worker(
             "ocr_seconds": round(pdf_ocr.ocr_seconds(), 1),
             "host_turns": host_turn.process_stats(),
             "publication_lock_deferrals": publication_lock_deferrals(),
+            "reading_losses": reading_losses(),
         },
     )
     LOGGER.info(

@@ -60,6 +60,7 @@ from src.pdf_progress import (
     document_url,
     is_modern_payload,
     modern_progress_entries,
+    payload_text_sha256,
 )
 from src.personal_data import redact_storage_row
 from src.rejected_listings import persistable_payload
@@ -69,6 +70,7 @@ from src.reviewed_aliases import (
     load_reviewed_aliases,
     registry_from_rows,
 )
+from src.robots_refusals import analysis_check_hours, http_check_hours, is_recorded_text, proven_text_urls
 from src.sale_local_files import sale_storage_id
 from src.sha256_digest import is_sha256
 from src.stage_watchdog import track_stage
@@ -114,6 +116,9 @@ from src.storage.pdf_persistence_rows import (
     _normalize_persisted_pdf_row,
     _read_persisted_pdf_rows_postgres,
     _rekey_pdf_job_after_checkpoint_with_connection,
+    persisted_file_filter,
+    read_persisted_pdf_rows_of_file_postgres,
+    without_removed_nul,
 )
 from src.storage.postgrest_helpers import (
     POSTGREST_RETRYABLE_STATUS_CODES,
@@ -1639,7 +1644,7 @@ def _validated_persisted_pdf_manifest(sale: AuctionSale) -> dict[str, object] | 
             or not is_sha256(profile.get("sha256"))
             or clean_text(profile.get("sha256")) != clean_text(proof_item.get("sha256"))
             or profile_text_chars != proof_text_chars
-            or not timestamp_is_fresh(proof_item.get("http_checked_at"))
+            or not timestamp_is_fresh(proof_item.get("http_checked_at"), hours=http_check_hours(analysis, url))
         ):
             return None
 
@@ -1753,7 +1758,10 @@ def read_persisted_pdf_rows_rest(
     supabase_url: str,
     api_key: str,
     source_urls: list[str],
+    *,
+    file: tuple[str, str] | None = None,
 ) -> list[dict[str, object]]:
+    """Recent extraction rows, or only those that carry one file of one document (``file`` : its URL and sha256)."""
     # This lookup is optional recovery work.  It must not inherit the five
     # retry attempts used by durable writes, otherwise a missing/slow cache
     # can consume most of a worker budget before normal pending rows are
@@ -1768,6 +1776,7 @@ def read_persisted_pdf_rows_rest(
             "schema_version": f"eq.{PDF_EXTRACTION_SCHEMA_VERSION}",
             "order": "updated_at.desc",
             "limit": str(min(len(source_urls) * 5, 100)),
+            **({"result": f"cs.{persisted_file_filter(*file)}"} if file else {}),
         },
         headers=rest_headers(api_key),
         timeout=PERSISTED_PDF_LOOKUP_TIMEOUT,
@@ -2211,6 +2220,69 @@ def newest_restorable_pdf_progress(
     return None
 
 
+def _read_persisted_pdf_rows(source_url: str) -> list[dict[str, object]]:
+    """Lignes d'extraction récentes de la vente ; aucune sans base configurée. Une lecture ratée lève."""
+    settings = load_settings()
+    supabase_url, api_key = settings.get("supabase_url"), settings.get("supabase_service_role_key")
+    if not supabase_url or not api_key:
+        return []
+    connection = _PUBLICATION_CONNECTION.get()
+    if connection is not None:
+        return _read_persisted_pdf_rows_postgres(connection, [source_url])
+    return read_persisted_pdf_rows_rest(str(supabase_url), str(api_key), [source_url])
+
+
+def _read_persisted_pdf_rows_of_file(source_url: str, url: str, sha256: str) -> list[dict[str, object]]:
+    """Lignes d'extraction récentes de la vente qui portent le fichier ``sha256`` de la pièce ``url``, au-delà des
+    seules dernières lignes de la vente. Une lecture ratée lève."""
+    settings = load_settings()
+    supabase_url, api_key = settings.get("supabase_url"), settings.get("supabase_service_role_key")
+    if not supabase_url or not api_key:
+        return []
+    connection = _PUBLICATION_CONNECTION.get()
+    if connection is not None:
+        return read_persisted_pdf_rows_of_file_postgres(connection, source_url, url, sha256)
+    return read_persisted_pdf_rows_rest(str(supabase_url), str(api_key), [source_url], file=(url, sha256))
+
+
+def recorded_document_texts(
+    sale: AuctionSale, readings: dict[str, dict[str, object]]
+) -> dict[str, dict[str, object]]:
+    """Texte enregistré de chaque pièce de ``readings`` (``robots_refusals.recorded_readings``), par URL.
+
+    Chaque pièce est reprise seule, de la ligne la plus récente qui porte exactement la lecture prouvée (mêmes
+    empreintes du fichier et du texte), quel que soit l'état des autres pièces : d'abord dans les dernières lignes de
+    la vente, sinon dans celles qui portent son fichier. Une lecture ratée de la base lève : « texte introuvable » et
+    « base injoignable » ne se confondent pas.
+    """
+    found: dict[str, dict[str, object]] = {}
+    recent = _read_persisted_pdf_rows(sale.source_url)
+    for url, proof in readings.items():
+        payload = _recorded_payload(recent, url, proof)
+        if payload is None:
+            rows = _read_persisted_pdf_rows_of_file(sale.source_url, url, str(proof.get("sha256") or ""))
+            payload = _recorded_payload(rows, url, proof)
+        if payload is not None:
+            found[url] = {**payload, "file_path": None}
+    return found
+
+
+def _recorded_payload(
+    rows: list[dict[str, object]], url: str, proof: dict[str, object]
+) -> dict[str, object] | None:
+    for row in sorted(rows, key=lambda row: str(row.get("updated_at") or ""), reverse=True):
+        result = row.get("result")
+        for payload in result if isinstance(result, list) else []:
+            if document_url(payload) != url or not is_recorded_text(
+                payload, proof, text_sha256=clean_text(payload.get("text_sha256")) or payload_text_sha256(payload)
+            ):
+                continue
+            payload = without_removed_nul(payload)
+            if is_modern_payload(payload, expected_url=url):
+                return payload
+    return None
+
+
 def restore_persisted_pdf_progress_for_sale(
     sale: AuctionSale,
     *,
@@ -2219,19 +2291,9 @@ def restore_persisted_pdf_progress_for_sale(
     """Restore modern complete or partial PDF text before a cold queue pass."""
     if not clean_text(sale.source_url) or _has_usable_local_pdf_cache(sale):
         return []
-    settings = load_settings()
-    supabase_url = settings.get("supabase_url")
-    api_key = settings.get("supabase_service_role_key")
-    if not supabase_url or not api_key:
-        return []
     source_url = clean_text(sale.source_url)
-    rows: list[dict[str, object]] = []
-    connection = _PUBLICATION_CONNECTION.get()
     try:
-        if connection is not None:
-            rows = _read_persisted_pdf_rows_postgres(connection, [source_url])
-        else:
-            rows = read_persisted_pdf_rows_rest(str(supabase_url), str(api_key), [source_url])
+        rows = _read_persisted_pdf_rows(source_url)
     except (RuntimeError, TypeError, ValueError, httpx.HTTPError) as exc:
         LOGGER.warning("Cold PDF progress lookup failed; keeping pending documents: %s", exc)
         return []
@@ -3490,7 +3552,7 @@ def _document_rows_for_sale(
     fresh_analysis = (
         isinstance(analysis, dict)
         and analysis.get("input_fingerprint") == document_fingerprint(documents)
-        and timestamp_is_fresh(analysis.get("checked_at"))
+        and timestamp_is_fresh(analysis.get("checked_at"), hours=analysis_check_hours(analysis))
     )
     if (
         fresh_analysis
@@ -3720,8 +3782,12 @@ def _extraction_rows_for_sale(sale: AuctionSale) -> list[dict[str, object]]:
     rows = []
     sale_id = sale_storage_id(sale)
     pdf_path = PDF_TEXTS_DIR / f"{sale_id}.json"
-    if pdf_path.exists():
-        payload = _read_json_file(pdf_path)
+    payload = _read_json_file(pdf_path) if pdf_path.exists() else None
+    local_urls = {document_url(item) for item in payload if item.get("text")} if _is_payload_list(payload) else set()
+    # Un fichier local sans un texte que le manifeste prouve est périmé (écrit par une passe plus ancienne de ce
+    # runner) : l'écrire remplacerait, à empreinte égale, la bonne ligne.
+    is_outdated = bool(proven_text_urls(sale.raw_payload.get("document_analysis")) - local_urls)
+    if pdf_path.exists() and not is_outdated:
         input_hash = sale.content_hash or sale.source_url
         rows.append(
             {
@@ -3761,10 +3827,14 @@ def _extraction_rows_for_sale(sale: AuctionSale) -> list[dict[str, object]]:
     return rows
 
 
+def _is_payload_list(payload: object) -> bool:
+    return isinstance(payload, list) and all(isinstance(item, dict) for item in payload)
+
+
 def _load_pdf_texts(sale: AuctionSale) -> list[dict[str, object]]:
     path = PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json"
     payload = _read_json_file(path)
-    if not isinstance(payload, list) or any(not isinstance(item, dict) for item in payload):
+    if not _is_payload_list(payload):
         return []
     return with_content_document_types(payload)
 

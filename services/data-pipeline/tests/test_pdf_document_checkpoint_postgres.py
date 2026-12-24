@@ -25,6 +25,7 @@ from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.pdf_document_selection import store_document_analysis_status
 from src.pdf_progress import PDF_TEXT_CACHE_VERSION
+from src.storage import pdf_persistence_rows as persistence_rows
 from src.storage import supabase_client as storage
 from src.storage.supabase_client import _postgres_connect
 
@@ -956,3 +957,40 @@ def test_documentary_checkpoint_is_guarded_and_atomic(monkeypatch, tmp_path: Pat
                 assert extraction_count == 0
         finally:
             db.rollback()
+
+
+@pytest.mark.parametrize(
+    "url", ["https://example.test/pi%C3%A8ce.pdf", "https://example.test/pièce n°1 \"à lire\".pdf"]
+)
+def test_the_rows_of_one_file_are_found_behind_newer_rows(disposable_checkpoint_database: str, url: str) -> None:
+    source_url, sha256 = "https://example.test/vente", "a" * 64
+    with psycopg.connect(disposable_checkpoint_database, autocommit=True, prepare_threshold=None) as db:
+        _create_extraction_table(db)
+
+        def _row(input_hash: str, minutes: int, result: list, *, sale: str = source_url) -> None:
+            db.execute(
+                """insert into public.auction_extractions(
+                       source_url, provider, model, input_hash, schema_version, result, updated_at
+                   ) values (%s, %s, %s, %s, %s, %s, now() + make_interval(mins => %s))""",
+                (
+                    sale,
+                    persistence_rows.PDF_EXTRACTION_PROVIDER,
+                    persistence_rows.PDF_EXTRACTION_MODEL,
+                    input_hash,
+                    persistence_rows.PDF_EXTRACTION_SCHEMA_VERSION,
+                    Jsonb(result),
+                    minutes,
+                ),
+            )
+
+        reading = {"url": url, "sha256": sha256, "text": "Texte lu"}
+        _row("lue", 0, [{"url": f"{url}#autre", "sha256": "b" * 64}, reading])
+        _row("autre fichier", 1, [{**reading, "sha256": "c" * 64}])
+        _row("autre vente", 1, [reading], sale="https://example.test/autre")
+        for index in range(6):
+            _row(f"vide {index}", 2 + index, [])
+
+        recent = persistence_rows._read_persisted_pdf_rows_postgres(db, [source_url])
+        assert len(recent) == 5 and all(row["result"] == [] for row in recent)
+        found = persistence_rows.read_persisted_pdf_rows_of_file_postgres(db, source_url, url, sha256)
+        assert [row["input_hash"] for row in found] == ["lue"]

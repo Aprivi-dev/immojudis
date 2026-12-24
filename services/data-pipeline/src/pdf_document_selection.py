@@ -33,6 +33,7 @@ from src.pdf_progress import (
     document_url,
     progress_entry,
 )
+from src.robots_refusals import HTTP_CHECK_HOURS, ROBOTS_RECHECK_HOURS, refused_documents_by_url
 from src.source_withdrawal import (
     WITHDRAWN_DOCUMENT_REASON,
     known_withdrawn_sources,
@@ -430,6 +431,8 @@ def store_document_analysis_status(
     permanent_document_failures: list[dict[str, str]] | None = None,
     failed_document_diagnostics: list[dict[str, object]] | None = None,
     withdrawn_documents: list[dict[str, str]] | None = None,
+    robots_refused_urls: set[str] | None = None,
+    unrestored_readings: dict[str, dict[str, object]] | None = None,
 ) -> None:
     raw_payload = sale.raw_payload if isinstance(sale.raw_payload, dict) else {}
     if not isinstance(sale.raw_payload, dict):
@@ -601,6 +604,23 @@ def store_document_analysis_status(
         for item in (permanent_document_failures or [])
         if isinstance(item, dict) and item.get("url")
     )
+    # Refus de robots.txt encore valables : ceux de la passe, et ceux d'avant tant qu'aucune requête n'a rien établi
+    # d'autre sur la pièce. Une pièce déjà lue y garde son texte (``evidence_by_url``) : elle n'est ni en échec, ni
+    # bloquée, ni terminale, sauf si sa lecture était partielle (plus rien ne la complétera d'ici la levée du refus).
+    refused_now = robots_refused_urls or set()
+    previous_refusals = refused_documents_by_url(previous_analysis)
+    settled_otherwise = processed_urls | {
+        document_url(item) for item in (permanent_document_failures or []) if isinstance(item, dict)
+    }
+    refused_urls = {
+        url
+        for document in profile_documents
+        if (url := document_url(document)) not in withdrawn_urls
+        and (url in refused_now or (url in previous_refusals and url not in settled_otherwise))
+    }
+    kept_partial_urls = sorted(
+        url for url in refused_urls if (entry := evidence_by_url.get(url)) and entry.get("complete") is not True
+    )
     previous_blocked = previous_analysis.get("blocked_document_urls", []) if isinstance(previous_analysis, dict) else []
     blocked_urls = list(dict.fromkeys(
         str(url)
@@ -672,6 +692,7 @@ def store_document_analysis_status(
             *empty_document_urls,
             *(item["url"] for item in permanent_failures),
             *tolerated_partial_urls,
+            *kept_partial_urls,
         ]
     ))
 
@@ -758,6 +779,7 @@ def store_document_analysis_status(
         and str(document["url"]) not in set(empty_document_urls)
         and str(document["url"]) not in set(tolerated_partial_urls)
         and document_url(document) not in withdrawn_urls
+        and document_url(document) not in kept_partial_urls
         and (
             str(document["url"]) in current_failed_urls
             or str(document["url"]) in diagnostics_urls
@@ -844,7 +866,7 @@ def store_document_analysis_status(
             http_checked_at_by_url[clean_text(url)] = checked_at
     for item in permanent_document_failures or []:
         if isinstance(item, dict) and clean_text(item.get("url")):
-            http_checked_at_by_url[clean_text(item.get("url"))] = checked_at
+            http_checked_at_by_url[clean_text(item.get("url"))] = clean_text(item.get("http_checked_at")) or checked_at
     http_checked_at_by_url = {
         url: value
         for url, value in http_checked_at_by_url.items()
@@ -872,6 +894,7 @@ def store_document_analysis_status(
         for url in (complete_progress_urls | excluded_urls) - skipped_urls
         if not timestamp_is_fresh(
             proof_http_checked_at.get(url) or http_checked_at_by_url.get(url),
+            hours=ROBOTS_RECHECK_HOURS if url in refused_urls else HTTP_CHECK_HOURS,
             now=datetime.now(UTC),
         )
     }
@@ -881,6 +904,7 @@ def store_document_analysis_status(
             url for url in previous_http_pending
             if url in document_urls - skipped_urls and url not in {
                 *processed_urls,
+                *refused_now,
                 *(str(url) for url in (blocked_document_urls or []) if str(url)),
                 *(str(item.get("url")) for item in (permanent_document_failures or []) if isinstance(item, dict) and item.get("url")),
             }
@@ -913,6 +937,17 @@ def store_document_analysis_status(
             for url in blocked_urls
         ],
         "permanent_document_failures": permanent_failures,
+        "robots_refused_documents": [
+            {
+                "url": url,
+                "refused_since": previous_refusals.get(url, {}).get("refused_since") or checked_at,
+                "text_kept": url in evidence_by_url,
+            }
+            for url in sorted(refused_urls)
+        ],
+        "unrestored_readings": [
+            {**proof, "url": url} for url, proof in sorted((unrestored_readings or {}).items()) if url in pending_urls
+        ],
         "skipped_documents": len(candidate_rejections),
         "skipped_document_urls": [item["url"] for item in candidate_rejections if item["url"]],
         "skipped_document_reasons": candidate_rejections,

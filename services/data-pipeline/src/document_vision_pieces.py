@@ -35,6 +35,7 @@ from src.pdf_ocr import (
     pdf_document_ocr_budget_scope,
 )
 from src.pdf_page_analysis import page_has_substantial_image
+from src.robots_refusals import ROBOTS_DISALLOWED
 from src.sale_local_files import document_filename, sale_storage_id
 from src.sources.cloud_transport import SOURCE_HOSTS, configured_transport
 
@@ -106,7 +107,7 @@ def missing_piece_reason(
     if document_type == "other":
         return NO_PDF_OTHER  # sautée par le téléchargeur sans requête
     permanent = {failure.get("url"): failure.get("reason") for failure in stats.permanent_document_failures}.get(url)
-    if url in stats.blocked_document_urls or permanent == "robots_disallowed":
+    if url in stats.blocked_document_urls or permanent == ROBOTS_DISALLOWED:
         return NO_PDF_ROBOTS
     parts = urlsplit(url)
     if not relay_available and parts.hostname in SOURCE_HOSTS:
