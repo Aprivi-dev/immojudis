@@ -55,6 +55,7 @@ from src.source_absence import (
     withdraw_missing_sales,
 )
 from src.source_health import SOURCE_WARNING_EXIT_CODE
+from src.sources import encheres_immobilieres_gap
 from src.sources.licitor import SOURCE_BUDGET_ENV as LICITOR_SOURCE_BUDGET_ENV
 from src.sources.petites_affiches import SOURCE_BUDGET_ENV as PETITES_AFFICHES_SOURCE_BUDGET_ENV
 from src.sources.robots_policy_copies import COVERAGE_KEY as ROBOTS_COPIES_KEY
@@ -80,13 +81,14 @@ PENDING_PUBLICATION_DECISIONS = ('discovered', 'normalized', 'admitted', 'public
 # la publication échoue de la même façon tant que son contenu ou le code ne change pas.
 STUCK_PUBLICATION_DECISIONS = ('publication_failed', 'normalization_failed')
 STUCK_ITEMS_SAMPLE = 5
-# Sources dont l'inventaire PUBLIC ENTIER ne peut pas être certifié par nature. Agrasc affiche des cartes d'archive
+# Sources dont l'inventaire PUBLIC ENTIER ne peut pas toujours être certifié. Agrasc affiche des cartes d'archive
 # vendues sans lien (aucune fiche à publier) : coverage_complete reste faux à chaque run. Sa publication est évaluée
 # sur son catalogue adressable (les seules cartes qui ont une fiche) : certifié, toutes les fiches découvertes émises,
-# aucune décision en suspens, run réussi. Cette règle ne sert QU'À last_publication_complete_at (santé publique,
+# aucune décision en suspens, run réussi. Enchères Immobilières annonce parfois une vente de plus que sa liste n'en
+# montre (src/sources/encheres_immobilieres_gap.py) : toutes celles qu'elle montre sont publiées. Cette règle ne sert QU'À last_publication_complete_at (santé publique,
 # date « vérifié le », alerte publication_stale) : l'absence et le retrait de ventes restent liés à l'inventaire
 # public entier (inventory_complete), jamais à ce périmètre.
-SCOPED_PUBLICATION_SOURCES = frozenset({'agrasc'})
+SCOPED_PUBLICATION_SOURCES = frozenset({'agrasc', 'encheres_immobilieres'})
 
 
 def _enrichment_completed(counts: dict[object, object]) -> int:
@@ -379,10 +381,14 @@ def finish_source(db_url: str, run_id: str, *, connect: Callable[[str], Any] = p
         )
         global_complete = coverage.get('coverage_complete') is True
         now = datetime.now(UTC)
-        refusal = inventory_size.refusal(coverage, previous_coverage, now=now)
+        if since := encheres_immobilieres_gap.gap_since(coverage, previous_coverage, now=now):
+            coverage[encheres_immobilieres_gap.GAP_SINCE_KEY] = since
+        refusal = (inventory_size.refusal(coverage, previous_coverage, now=now)
+                   or encheres_immobilieres_gap.gap_refusal(coverage, now=now))
         if refusal and (global_complete or scoped_complete):
             # Une page vide ou tronquée peut porter toutes les preuves de fin de liste.
             global_complete = scoped_complete = coverage['coverage_complete'] = False
+            coverage['scoped_inventory_complete'] = False
             coverage[inventory_size.REFUSAL_KEY] = refusal
         has_progress = bool(
             coverage.get('listings_emitted')
@@ -407,7 +413,7 @@ def finish_source(db_url: str, run_id: str, *, connect: Callable[[str], Any] = p
         pending = publication_pending
         complete = global_complete
         # Inventaire à prendre en compte pour la publication : l'inventaire public entier, ou, pour les sources qui ne
-        # peuvent pas le certifier par nature (SCOPED_PUBLICATION_SOURCES), le catalogue adressable certifié.
+        # peuvent pas toujours le certifier (SCOPED_PUBLICATION_SOURCES), le catalogue adressable certifié.
         publication_scoped = bool(not complete and source in SCOPED_PUBLICATION_SOURCES and scoped_complete)
         publication_inventory_complete = complete or publication_scoped
         publication_complete = publication_inventory_complete and not pending and status == 'succeeded'
@@ -484,11 +490,15 @@ def finish_source(db_url: str, run_id: str, *, connect: Callable[[str], Any] = p
         # `succeeded` compte comme inventaire complet, sinon le compteur d'absence avancerait, et
         # last_inventory_complete_at (qui autorise le retrait) non plus.
         inventory_complete = complete and status == 'succeeded'
-        if reference := inventory_size.reference_after(coverage, previous_coverage, complete=inventory_complete, now=now):
+        # Un écart toléré n'est pas un inventaire complet, mais sa taille sert de référence : sinon elle expirerait.
+        tolerated_gap = (scoped_complete and status == 'succeeded'
+                         and coverage.get('stop_reason') == encheres_immobilieres_gap.STOP_REASON)
+        if reference := inventory_size.reference_after(
+                coverage, previous_coverage, complete=inventory_complete or tolerated_gap, now=now):
             coverage[inventory_size.REFERENCE_KEY] = reference
         record_source_presence(db, run_id, source, availability, inventory_complete)
-        # Agrasc ne certifie jamais l'inventaire public entier (cartes d'archive vendues sans lien : coverage_complete
-        # reste faux). Son inventaire adressable certifié, lui, est complet : il prouve la fraîcheur de la source
+        # Agrasc (cartes d'archive vendues sans lien) et Enchères Immobilières (une annonce jamais montrée) gardent alors
+        # coverage_complete faux. Tout ce que la source montre avec un lien a été lu : cela prouve la fraîcheur de la source
         # (last_inventory_complete_at) sans compter pour l'absence ni pour le retrait de ventes (ci-dessus et
         # ci-dessous, inventory_complete seul).
         inventory_fresh = inventory_complete or (scoped_complete and status == 'succeeded')

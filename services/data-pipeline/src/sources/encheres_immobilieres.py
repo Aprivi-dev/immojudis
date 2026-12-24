@@ -25,10 +25,12 @@ from src.sources.common import (
     ScrapeResult,
     fetch_detail_html,
     in_collected_zone,
+    inventory_errors,
     parse_html,
     should_fetch_detail,
     unique_dicts,
 )
+from src.sources.encheres_immobilieres_gap import STOP_REASON, ListPage, only_one_listing_never_shown
 from src.sources.encheres_immobilieres_payload import extract_vente_payload, vente_fields
 from src.sources.encheres_immobilieres_surface import extract_land_surface, extract_property_surface
 from src.sources.image_candidates import html_image_candidates
@@ -39,6 +41,12 @@ BASE_URL = "https://encheresimmobilieres.fr"
 LIST_URL = f"{BASE_URL}/biens-en-vente"
 LOGGER = logging.getLogger(__name__)
 SALE_ID_MARKER = r"\"id\":"
+_SALE_NUMBER_RE = re.compile(r'\\?"id\\?":\s*(?:\\?")?(\d+)')
+# Deux de ces champs font une annonce ; un avocat ou un filtre du site n'en porte pas deux.
+_SALE_KEY_RE = re.compile(r'\\?"(titre|prix|dateVente|typeVente|codePostal|departement)\\?":')
+_FLIGHT_BREAK_RE = re.compile(r'"\]\)\s*;?\s*</script>\s*<script[^>]*>\s*self\.__next_f\.push\(\[1,"')
+_UNCLOSED_OBJECT_LENGTH = 4000
+_SALE_LINK_RE = re.compile(r"/ventes/\d+")
 DETAIL_OVERRIDE_FIELDS = {
     "title",
     "description",
@@ -112,6 +120,7 @@ def scrape_encheres_immobilieres_aquitaine_result(
     raw_sales: list[dict[str, Any]] = CheckpointSales()
     unlocated_urls: set[str] = set()
     pagination = PaginationCoverage()
+    list_pages: list[ListPage] = []
     page_failures = ListPageFailures()
     for page_url in _list_urls(max_pages):
         try:
@@ -124,7 +133,7 @@ def scrape_encheres_immobilieres_aquitaine_result(
                 break
             continue
         page_failures.page_read()
-        page_sales = parse_encheres_immobilieres_html(html)
+        page_sales, skipped_listings = _read_list_page(html)
         page_proof = public_page_proof("encheres_immobilieres", html, page_url)
         advertised_totals = page_proof.get("advertised_totals") or []
         expected_total = advertised_totals[0] if len(advertised_totals) == 1 else None
@@ -133,6 +142,15 @@ def scrape_encheres_immobilieres_aquitaine_result(
             for sale in page_sales
             if sale.get("source_url")
         }
+        list_pages.append(
+            ListPage(
+                index=page_proof["page_index"],
+                listings=frozenset(map(_external_id_from_url, page_urls)),
+                skipped=skipped_listings,
+                advertised_total=expected_total,
+                advertised_last_pages=tuple(page_proof.get("advertised_last_pages") or ()),
+            )
+        )
         terminal = bool(
             page_sales
             and (
@@ -168,21 +186,31 @@ def scrape_encheres_immobilieres_aquitaine_result(
     coverage["detail_identity_mismatches"] = sum(
         failure.get("kind") == "identity_mismatch" for failure in detail_failures
     )
+    coverage["list_pages"] = [page.summary() for page in list_pages]
+    sales = validate_raw_sales("encheres_immobilieres", unique_dicts(raw_sales, "source_url"), errors)
+    if not unlocated_urls and not inventory_errors(errors) and only_one_listing_never_shown(list_pages):
+        coverage["scoped_inventory_complete"] = True
+        coverage["stop_reason"] = STOP_REASON
     return ScrapeResult(
-        validate_raw_sales("encheres_immobilieres", unique_dicts(raw_sales, "source_url"), errors),
+        sales,
         errors,
         {**getattr(client, "coverage_metrics", lambda: {})(), **coverage},
     )
 
 
 def parse_encheres_immobilieres_html(html: str) -> list[dict[str, Any]]:
-    sales: list[dict[str, Any]] = []
-    for item in _sale_objects(html):
-        sale = _raw_sale(item)
-        if sale:
-            sales.append(sale)
-    sales.extend(_rendered_listing_sales(html))
-    return unique_dicts(sales, "source_url")
+    return _read_list_page(html)[0]
+
+
+def _read_list_page(html: str) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Les annonces lues, et celles que la page porte sans que nous sachions les lire (numéro et raison)."""
+    items, skipped = _sale_objects(html)
+    sales = [sale for item in items if (sale := _raw_sale(item))]
+    rendered, unreadable_links = _rendered_listing_sales(html)
+    sales = unique_dicts([*sales, *rendered], "source_url")
+    read = {_external_id_from_url(sale["source_url"]) for sale in sales}
+    skipped = {**unreadable_links, **skipped}
+    return sales, {number: reason for number, reason in skipped.items() if number not in read}
 
 
 def parse_encheres_immobilieres_detail_html(html: str, source_url: str) -> dict[str, Any]:
@@ -192,7 +220,7 @@ def parse_encheres_immobilieres_detail_html(html: str, source_url: str) -> dict[
     lines = _without_other_sales_block(_text_lines(soup))
     page_text = "\n".join(lines)
     compact_text = clean_text(page_text) or ""
-    title = _detail_title(soup, lines) or _title_from_url(source_url)
+    title = _detail_title(soup, lines)
     description = _without_template_placeholder(_detail_description(lines))
     address = _detail_asset_address(lines, compact_text)
     city, department = _city_department_from_text(" ".join(filter(None, (title, address))))
@@ -375,19 +403,22 @@ def _identity_value(value: object) -> str | None:
     return text.casefold() if text else None
 
 
-def _rendered_listing_sales(html: str) -> list[dict[str, Any]]:
+def _rendered_listing_sales(html: str) -> tuple[list[dict[str, Any]], dict[str, str]]:
     soup = parse_html(html, "html.parser")
     sales: list[dict[str, Any]] = []
+    unreadable: dict[str, str] = {}
     for link in soup.find_all("a", href=True):
         href = str(link.get("href") or "")
-        if not re.search(r"/ventes/\d+", href):
+        if not _SALE_LINK_RE.search(href):
             continue
         source_url = urljoin(BASE_URL, href)
         text = _listing_link_text(link)
         sale = _raw_sale_from_listing_text(text, source_url)
         if sale:
             sales.append(sale)
-    return sales
+        else:
+            unreadable[_external_id_from_url(source_url)] = "unreadable_link"
+    return sales, unreadable
 
 
 def _listing_link_text(link: Any) -> str | None:
@@ -808,12 +839,6 @@ def _property_type_from_text(*values: object) -> str | None:
     return None
 
 
-def _title_from_url(source_url: str) -> str | None:
-    slug = source_url.rstrip("/").rsplit("/", 1)[-1]
-    slug = re.sub(r"^\d+-", "", slug)
-    return clean_text(slug.replace("-", " ").title())
-
-
 def _external_id_from_url(source_url: str) -> str:
     match = re.search(r"/ventes/(\d+)", source_url)
     return match.group(1) if match else source_url.rstrip("/").rsplit("/", 1)[-1]
@@ -837,39 +862,53 @@ def _normalize_text(value: object | None) -> str:
     )
 
 
-def _sale_objects(html: str) -> list[dict[str, Any]]:
+def _sale_objects(html: str) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Les annonces transmises au navigateur, et pourquoi chaque autre a été écartée (par numéro d'annonce)."""
     objects: list[dict[str, Any]] = []
+    skipped: dict[str, str] = {}
     for candidate in _sale_json_candidates(html):
-        try:
-            decoded = json.loads(f'"{candidate}"')
-            item = json.loads(decoded)
-        except json.JSONDecodeError:
-            try:
-                item = json.loads(candidate)
-            except json.JSONDecodeError:
-                continue
-        if item.get("titre") and item.get("url"):
+        looks_like_a_sale = len(set(_SALE_KEY_RE.findall(candidate))) >= 2
+        item = _decoded_object(candidate)
+        # Sans titre, seule une adresse au numéro de l'annonce (« 5-maison ») prouve que l'objet est une vente.
+        numbered = item is not None and re.match(rf"{re.escape(str(item.get('id')))}(?:-|$)", str(item.get("url") or ""))
+        if item is not None and item.get("url") and (clean_text(item.get("titre")) or (looks_like_a_sale and numbered)):
             objects.append(item)
-    return objects
+        elif looks_like_a_sale:
+            number = _SALE_NUMBER_RE.search(candidate)
+            key = number.group(1) if number else f"unnumbered-{len(skipped)}"
+            skipped[key] = (
+                "invalid_json" if item is None else "untitled_without_numbered_url" if item.get("url") else "missing_url"
+            )
+    return objects, skipped
+
+
+def _decoded_object(candidate: str) -> dict[str, Any] | None:
+    for decode in (lambda text: json.loads(json.loads(f'"{text}"')), json.loads):
+        try:
+            item = decode(candidate)
+        except json.JSONDecodeError:
+            continue
+        return item if isinstance(item, dict) else None
+    return None
 
 
 def _sale_json_candidates(html: str) -> list[str]:
+    # Next.js coupe son flux n'importe où : une annonce peut commencer dans un bloc et finir dans le suivant.
+    html = _FLIGHT_BREAK_RE.sub("", html)
     candidates: list[str] = []
     index = 0
-    while True:
-        marker_index = html.find(SALE_ID_MARKER, index)
-        if marker_index == -1:
-            break
+    while (marker_index := html.find(SALE_ID_MARKER, index)) != -1:
+        index = marker_index + len(SALE_ID_MARKER)
         start = html.rfind("{", 0, marker_index)
+        end = _json_object_end(html, start) if start != -1 else None
+        while end is not None and end <= marker_index:
+            # Un objet déjà refermé (« avocat ») précède le numéro : l'annonce commence plus haut.
+            start = html.rfind("{", 0, start)
+            end = _json_object_end(html, start) if start != -1 else None
         if start == -1:
-            index = marker_index + len(SALE_ID_MARKER)
             continue
-        end = _json_object_end(html, start)
-        if end is None:
-            index = marker_index + len(SALE_ID_MARKER)
-            continue
-        candidates.append(html[start:end])
-        index = end
+        candidates.append(html[start : end or start + _UNCLOSED_OBJECT_LENGTH])
+        index = max(index, end or 0)
     return candidates
 
 
@@ -907,7 +946,7 @@ def _raw_sale(item: dict[str, Any]) -> dict[str, Any] | None:
         clean_text(item.get("description"))
     )
     lawyer = item.get("avocat") if isinstance(item.get("avocat"), dict) else {}
-    title = clean_text(item.get("titre"))
+    title = clean_text(item.get("titre"))  # absent, il vient de la fiche ; l'adresse web ferait inventer des surfaces
     address = _join_address(item.get("adresse"), item.get("codePostal"), item.get("ville"))
     visit_dates = [clean_text(item.get("complementVisite"))] if clean_text(item.get("complementVisite")) else []
     lawyer_name = clean_text(lawyer.get("nom") or item.get("entete"))

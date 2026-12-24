@@ -17,6 +17,7 @@ from src.inventory_size import REFERENCE_KEY
 from src.normalize import normalize_department
 from src.sources import agrasc, cessions_etat, encheres_immobilieres, info_encheres, notaires
 from src.sources.common import DetailReadError, ScrapeResult
+from src.sources.encheres_immobilieres_gap import GAP_REFUSAL, GAP_SINCE_KEY, STOP_REASON
 from src.storage.supabase_client import _postgres_connect
 from tests.test_source_absence import _FinishDb, _presence_schema, _Result
 
@@ -359,3 +360,65 @@ def test_a_notary_sale_abroad_is_left_out(monkeypatch, zone, communes, city, pos
      ("2B", "2B"), ("Corse-du-Sud", "2A"), ("haute corse", "2B"), ("Gironde", "33"), ("Corse", None), ("Orglandes", None)])
 def test_only_a_known_department_is_kept_on_the_sale(code, department) -> None:
     assert normalize_department(code) == department
+
+
+# --- Enchères Immobilières : une annonce jamais montrée ----------------------------------------------------------
+
+
+def _finish_gap(monkeypatch, previous, *, listings=132, advertised=133, complete=False, status="succeeded"):
+    """(les ventes disparues sont-elles retirées, la source est-elle fraîche, la couverture enregistrée)."""
+    coverage = {
+        "coverage_complete": complete, "listings_emitted": listings,
+        "unique_listings_seen": listings, "advertised_total": advertised,
+        **({} if complete else {"scoped_inventory_complete": True, "stop_reason": STOP_REASON}),
+    }
+    db = _Db(status=status, coverage=coverage, previous=previous)
+    source = "encheres_immobilieres"
+    db.row = (source, status, {"scrape_coverage": {source: coverage}}, *db.row[3:])
+    withdrawn: list[str] = []
+    monkeypatch.setattr(autonomous_runner, "record_source_presence", lambda *a, **k: None)
+    monkeypatch.setattr(autonomous_runner, "withdraw_missing_sales", lambda url, source, connect: withdrawn.append(source))
+    autonomous_runner.finish_source("db", "run-1", connect=lambda url: nullcontext(db))
+    return bool(withdrawn), db.state_updates[-1][-4], db.state_updates[-1][1].obj
+
+
+def _since(days: float) -> str:
+    return (datetime.now(UTC) - timedelta(days=days)).isoformat()
+
+
+def test_a_lasting_gap_is_dated_then_refused_after_fourteen_days(monkeypatch) -> None:
+    _, fresh, first = _finish_gap(monkeypatch, {})
+    assert fresh is True and first[GAP_SINCE_KEY]
+
+    recent = {GAP_SINCE_KEY: _since(13.9)}
+    withdrawn, fresh, coverage = _finish_gap(monkeypatch, recent)
+    assert (withdrawn, fresh, coverage[GAP_SINCE_KEY]) == (False, True, recent[GAP_SINCE_KEY])
+
+    withdrawn, fresh, coverage = _finish_gap(monkeypatch, {GAP_SINCE_KEY: _since(14.1)})
+    assert (withdrawn, fresh) == (False, False)
+    assert coverage["scoped_inventory_complete"] is False
+    assert coverage["publication_blocker_details"]["inventory_incomplete"]["stop_cause"] == GAP_REFUSAL
+    # Refusé, l'écart garde sa date : le passage suivant est refusé aussi.
+    assert _finish_gap(monkeypatch, coverage)[1] is False
+
+
+def test_the_gap_date_survives_a_failed_run_and_ends_when_the_total_matches(monkeypatch) -> None:
+    since = {GAP_SINCE_KEY: _since(3)}
+
+    failed = _finish_gap(monkeypatch, since, status="failed")[2]
+    withdrawn, _, matching = _finish_gap(monkeypatch, since, listings=133, complete=True)
+
+    assert failed[GAP_SINCE_KEY] == since[GAP_SINCE_KEY]
+    assert withdrawn is True and GAP_SINCE_KEY not in matching
+
+
+def test_a_tolerated_gap_keeps_a_size_reference_so_a_collapsed_list_is_still_refused(monkeypatch) -> None:
+    # La référence du dernier inventaire complet a plus de sept jours ; celle de l'écart toléré la remplace.
+    coverage = _finish_gap(monkeypatch, _reference(132, days=8))[2]
+    assert [known["size"] for known in coverage[REFERENCE_KEY]] == [132]
+
+    withdrawn, fresh, collapsed = _finish_gap(monkeypatch, coverage, listings=5, advertised=6)
+
+    assert (withdrawn, fresh) == (False, False)
+    assert collapsed["inventory_refusal"] == "inventory_too_short"
+    assert [known["size"] for known in collapsed[REFERENCE_KEY]] == [132]

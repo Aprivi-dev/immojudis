@@ -35,7 +35,7 @@ def refusal(coverage: Mapping[str, Any], previous: Mapping[str, Any], *, now: da
 def reference_after(
     coverage: Mapping[str, Any], previous: Mapping[str, Any], *, complete: bool, now: datetime
 ) -> list[dict[str, Any]]:
-    """Les tailles à garder, une par jour (la plus grande) : celles d'avant, et ce passage s'il est complet."""
+    """Les tailles à garder, une par jour (la plus grande) : celles d'avant, et ce passage si sa liste a été lue en entier."""
     by_day = {known["at"][:10]: known for known in _recent(previous, now)}
     size = coverage.get("listings_emitted")
     if complete and isinstance(size, int):

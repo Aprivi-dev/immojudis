@@ -161,7 +161,7 @@ export function AdminPipelinePanel() {
                     {date(source.last_inventory_complete_at)}
                     {source.coverage?.scoped_inventory_complete ? (
                       <p className="max-w-xs text-xs">
-                        Périmètre accessible complet ; archives sans lien exclues.
+                        Périmètre accessible complet ; annonces sans lien ou non affichées exclues.
                       </p>
                     ) : null}
                   </td>

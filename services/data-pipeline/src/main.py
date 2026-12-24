@@ -506,9 +506,8 @@ def _assess_collection(run: _PipelineRun, scrapers: dict[str, Callable[..., Any]
     run.broken_sources = failed_sources(scrapers, run.raw_by_source, errors)
     run.coverage_incomplete = any(item.get("coverage_complete") is False for item in run.scrape_coverage.values())
     run.scoped_collection_complete = bool(
-        run.options.source == "agrasc"
-        and not run.collection_failed
-        and run.scrape_coverage.get("agrasc", {}).get("scoped_inventory_complete") is True
+        not run.collection_failed
+        and run.scrape_coverage.get(run.options.source, {}).get("scoped_inventory_complete") is True
     )
     run.timings["scrape_total_seconds"] = round(time.perf_counter() - run.scrape_overall_started, 2)
 

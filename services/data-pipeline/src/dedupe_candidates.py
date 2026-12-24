@@ -45,7 +45,7 @@ def _sales_with_account_data(plan: DuplicateSweepPlan) -> frozenset[str] | None:
 
 def report_duplicate_candidates(*, output: Path | None = None) -> DuplicateSweepPlan | None:
     """Calcule et publie le rapport. Lecture seule ; ``None`` si Supabase n'est pas configuré."""
-    plan = plan_duplicate_reconciliation()
+    plan = plan_duplicate_reconciliation(close_addresses=True)
     if plan is None:
         LOGGER.warning("Duplicate candidates: Supabase is not configured; nothing to report.")
         return None

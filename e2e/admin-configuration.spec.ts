@@ -169,7 +169,7 @@ test.describe("admin configuration", () => {
       "Catalogue accessible vérifié",
     );
     await expect(page.getByRole("row", { name: /agrasc/ })).toContainText(
-      "archives sans lien exclues",
+      "annonces sans lien ou non affichées exclues",
     );
     expect(await page.locator("[data-nextjs-dialog], .vite-error-overlay").count()).toBe(0);
     await page.screenshot({
