@@ -4,8 +4,7 @@
 geometrically with the comparables' p10 / median / p90, with a model weight set by hand from the
 comparables' quality score and the model's test MAPE (``resolveModelWeight``). The activation gate
 used to score the model alone. This module replays that blend on the newest (test) sales, the
-comparables being replaced by the past-only H3 cell statistics the training already computed for
-each sale, and reports median APE, p75 APE and interval coverage for the model alone, the
+comparables being replaced by the H3 cell statistics of the sales before the test period, and reports median APE, p75 APE and interval coverage for the model alone, the
 comparables alone and the served blend.
 
 The weights below are those of ``resolveModelWeight`` in ``hybrid-market-valuation.ts``. Both sides must
@@ -84,9 +83,9 @@ def blend_quantiles(
 def comparables_from_cell_statistics(
     local_median_log: np.ndarray, local_spread_log: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Stand-in for the engine's comparables: the past-only cell statistics of each sale.
+    """Stand-in for the engine's comparables: the cell statistics of the sales before the test period.
 
-    Median = geometric mean of the earlier sales of the cell (``local_median_log``). The spread is the
+    Median = geometric mean of these sales of the cell (``local_median_log``). The spread is the
     width of a p10-p90 band in log (standard deviation x 2.563 = 2 x z(0.9)), so p10 and p90 sit half
     of it below and above.
     """
@@ -138,11 +137,11 @@ def evaluate_served_blend(
     base: dict[str, Any] = {
         "describes": (
             "validation model on the newest sales, blended like src/lib/hybrid-market-valuation.ts; "
-            "comparables replaced by the past-only H3 cell statistics of each sale"
+            "comparables replaced by the H3 cell statistics of the sales before the test period"
         ),
         "comparables_proxy": (
             "median = exp(local_median_log), p10 / p90 = exp(local_median_log -/+ local_spread_log / 2), "
-            "on sales whose cell has at least 5 earlier sales"
+            "on sales whose cell has at least 5 sales before the test period"
         ),
         "test_rows": int(len(actual)),
         "rows": int(eligible.sum()),

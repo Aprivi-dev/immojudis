@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from src import valuation_training as vt
+from src import valuation_local_market as lm
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "local_market_parity.json").read_text("utf-8"))
 
@@ -33,7 +33,7 @@ class TableH3:
 
 @pytest.mark.parametrize("case", FIXTURE["cases"], ids=lambda case: case["label"])
 def test_reference_lookup_reproduces_the_fixture(case: dict[str, Any]) -> None:
-    features = vt.lookup_exported_local_market(
+    features = lm.lookup_exported_local_market(
         FIXTURE["exports"][case["export"]], case["latitude"], case["longitude"], h3_module=TableH3
     )
     assert set(features) == set(case["expected"])
@@ -43,15 +43,15 @@ def test_reference_lookup_reproduces_the_fixture(case: dict[str, Any]) -> None:
 
 def test_fixture_algorithm_constants_are_the_ones_of_the_training_code() -> None:
     for export in FIXTURE["exports"].values():
-        assert export["formatVersion"] == vt.LOCAL_MARKET_FORMAT_VERSION
+        assert export["formatVersion"] == lm.LOCAL_MARKET_FORMAT_VERSION
         assert export["algorithm"] == {
-            "minSample": vt.LOCAL_MARKET_MIN_SAMPLE,
-            "spreadMultiplier": vt.LOCAL_SPREAD_MULTIPLIER,
-            "spreadFloor": vt.LOCAL_SPREAD_FLOOR,
-            "sampleSizeCap": vt.LOCAL_SAMPLE_SIZE_CAP,
+            "minSample": lm.LOCAL_MARKET_MIN_SAMPLE,
+            "spreadMultiplier": lm.LOCAL_SPREAD_MULTIPLIER,
+            "spreadFloor": lm.LOCAL_SPREAD_FLOOR,
+            "sampleSizeCap": lm.LOCAL_SAMPLE_SIZE_CAP,
         }
-    assert FIXTURE["exports"]["apartment"]["resolutions"] == list(vt.local_market_resolutions("apartment"))
-    assert FIXTURE["exports"]["house"]["resolutions"] == list(vt.local_market_resolutions("house"))
+    assert FIXTURE["exports"]["apartment"]["resolutions"] == list(lm.local_market_resolutions("apartment"))
+    assert FIXTURE["exports"]["house"]["resolutions"] == list(lm.local_market_resolutions("house"))
 
 
 def test_fixture_cell_ids_are_the_real_h3_cells() -> None:
@@ -74,7 +74,7 @@ def test_export_of_a_trained_frame_has_the_shape_the_typescript_port_reads() -> 
             "longitude": [2.3522] * rows,
         }
     )
-    export = vt.export_local_market(frame, resolutions=(9, 8, 7), h3_module=h3)
+    export = lm.export_local_market(frame, resolutions=(9, 8, 7), h3_module=h3)
     reference = FIXTURE["exports"]["apartment"]
     assert set(reference) <= set(export)
     assert {key: export["algorithm"][key] for key in reference["algorithm"]} == reference["algorithm"]

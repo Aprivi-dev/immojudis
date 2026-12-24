@@ -856,15 +856,26 @@ modèle publié est réentraîné sur train + calibration et ses intervalles son
 recalibrés sur la fenêtre la plus récente (les métriques publiées décrivent le
 modèle de validation). Les variables de marché local (`local_median_log`,
 `local_spread_log`, `local_sample_size_log`) d'une vente ne s'appuient que sur
-les ventes qui la précèdent, par cellule H3 (`resolve_local_market`). Les
-statistiques de cellules sont exportées dans l'artefact (`localMarket`) pour que
-la production recalcule exactement ces variables ; l'implémentation de référence
-est `lookup_exported_local_market`.
+les ventes qui la précèdent, par cellule H3 (`resolve_local_market`, dans
+`src/valuation_local_market.py`). Les statistiques de cellules sont exportées dans
+l'artefact (`localMarket`) pour que la production recalcule exactement ces
+variables ; l'implémentation de référence est `lookup_exported_local_market`.
+
+Pour noter les ventes de test, ces statistiques sont figées à la veille de la
+période de test, pour le nouveau modèle, le modèle actif et les références naïves :
+aucun prix de cette période n'y entre. Les ventes sont triées par date puis par
+identifiant de mutation : le même jeu, lu dans un autre ordre, donne le même
+découpage et le même modèle.
 
 Chaque entraînement écrit `<segment>-<version>.report.json`, qui compare le
 nouveau modèle, le modèle actif et deux références naïves (moyenne géométrique
 locale passée et médiane des ventes d'entraînement de la cellule) sur les ventes
-les plus récentes ; le même tableau est ajouté au résumé du run GitHub.
+les plus récentes ; le même tableau est ajouté au résumé du run GitHub. Son bloc
+`provenance` (`src/valuation_training_provenance.py`) donne le commit du code
+(suffixe `-dirty` si un fichier suivi était modifié), l'empreinte SHA-256 de
+`requirements-valuation.lock`, le nombre de ventes, la plage de leurs dates et une
+empreinte SHA-256 des données d'entrée, sans identifiant de vente ni adresse.
+L'entraînement demande donc un dépôt Git.
 
 Installer les dépendances optionnelles :
 
@@ -892,8 +903,8 @@ P10-P90 est inférieure à 72 % ou si la largeur moyenne de l'intervalle dépass
 pour les runs planifiés. L'activation exige en plus au moins 300 ventes de test
 chronologiques (en dessous, le modèle reste un brouillon), une erreur absolue
 médiane strictement meilleure que celle du modèle actif (évalué sur les mêmes
-ventes, avec ses propres variables de marché local lues dans l'export de son
-artefact) et que celle de la référence naïve la plus forte, un intervalle
+ventes, avec ses propres variables de marché local, lues dans l'export de son
+artefact ou recalculées sans la période de test si cet export l'atteint) et que celle de la référence naïve la plus forte, un intervalle
 bootstrap apparié à 95 % de chacun de ces écarts entièrement sous zéro
 (`error_gap` du rapport), et au moins 70 % des ventes de
 validation (les plus récentes, jamais vues par l'apprentissage ni par la

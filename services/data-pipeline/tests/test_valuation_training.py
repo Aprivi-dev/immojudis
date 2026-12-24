@@ -17,6 +17,7 @@ def sample_frame() -> pd.DataFrame:
         [
             {
                 "sale_date": f"2025-{month:02d}-15",
+                "source_mutation_id": f"sale-{month:02d}",
                 "total_price_eur": 200_000 + month * 1_000,
                 "built_surface_m2": 50 + month,
                 "land_surface_m2": None,
