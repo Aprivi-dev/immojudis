@@ -10,6 +10,7 @@ import {
   DETAIL_VIEW,
   DISCOVERY_VIEW as DISCOVERY_VIEW_NAME,
   SALE_LIST_COLUMNS,
+  SALE_PARTIAL_RIGHTS_COLUMN,
   SEARCH_DETAIL_COLUMNS,
   SEARCH_SCAN_COLUMNS,
   UNLOCKED_VIEW,
@@ -78,6 +79,7 @@ const SALE_CARD_COLUMN_NAMES = [
   "media",
   "status",
   "completeness_tier",
+  SALE_PARTIAL_RIGHTS_COLUMN,
 ] as const;
 
 /** Le seul calendrier de la procédure et son fuseau (`cardRows`) : le reste est lourd et se lit sur la fiche. */
@@ -278,15 +280,8 @@ function applyAuthenticatedSaleFilters<TQuery>(query: TQuery, filters: SaleFilte
 const SALE_ID_BATCH_SIZE = 100;
 const SALE_ID_BATCH_CONCURRENCY = 4;
 
-function uniqueSaleIds(data: unknown): string[] {
-  if (!Array.isArray(data)) return [];
-  return Array.from(
-    new Set(
-      data
-        .map((row) => (row as { id?: unknown })?.id)
-        .filter((id): id is string => typeof id === "string" && id.length > 0),
-    ),
-  );
+function uniqueSaleIds(rows: AuctionSale[]): string[] {
+  return [...new Set(rows.map((row) => row.id).filter(Boolean))];
 }
 
 function orderSalesByIds(rows: AuctionSale[], ids: string[]): AuctionSale[] {
@@ -295,6 +290,28 @@ function orderSalesByIds(rows: AuctionSale[], ids: string[]): AuctionSale[] {
     const row = rowsById.get(id);
     return row ? [row] : [];
   });
+}
+
+/** PostgreSQL refuse la requête parce que la vue n'a pas la colonne `partial_rights` (et elle seule). */
+function missesPartialRights(error: unknown): boolean {
+  const { code, message } = (error ?? {}) as { code?: string; message?: string };
+  return code === "42703" && Boolean(message?.includes(SALE_PARTIAL_RIGHTS_COLUMN));
+}
+
+/**
+ * Lit des ventes avec ces colonnes. Une base sans `partial_rights` (migration 20270103200100 pas encore appliquée, ou
+ * annulée) refuse toute la requête : elle est relue sans cette colonne, au lieu de faire tomber la recherche.
+ */
+async function readSaleRows(
+  columns: string,
+  read: (columns: string) => PromiseLike<{ data: unknown; error: unknown }>,
+): Promise<AuctionSale[]> {
+  let { data, error } = await read(columns);
+  if (missesPartialRights(error)) {
+    ({ data, error } = await read(columns.replace(`,${SALE_PARTIAL_RIGHTS_COLUMN}`, "")));
+  }
+  if (error) throw error;
+  return saleRows(data);
 }
 
 async function fetchSaleRowsByIds(
@@ -312,13 +329,16 @@ async function fetchSaleRowsByIds(
   const rows: AuctionSale[] = [];
   for (let index = 0; index < batches.length; index += SALE_ID_BATCH_CONCURRENCY) {
     const batchRows = await Promise.all(
-      batches.slice(index, index + SALE_ID_BATCH_CONCURRENCY).map(async (batch) => {
-        let q = db.from(catalogView).select(columns);
-        q = applyAuthenticatedSaleFilters(q, filters);
-        const { data, error } = await q.in("id", batch);
-        if (error) throw error;
-        return saleRows(data);
-      }),
+      batches
+        .slice(index, index + SALE_ID_BATCH_CONCURRENCY)
+        .map((batch) =>
+          readSaleRows(columns, (selected) =>
+            applyAuthenticatedSaleFilters(db.from(catalogView).select(selected), filters).in(
+              "id",
+              batch,
+            ),
+          ),
+        ),
     );
     rows.push(...batchRows.flat());
   }
@@ -326,23 +346,25 @@ async function fetchSaleRowsByIds(
   return rows;
 }
 
-async function fetchSearchResultIds(
+/** Une page de la recherche, filtrée et triée, avec ces colonnes. */
+function readSearchPage(
   db: SupabaseReader,
   catalogView: typeof DETAIL_VIEW,
+  columns: string,
   filters: SaleFilters,
   limit: number,
   sort: SortKey,
   offset: number,
-): Promise<string[]> {
-  let q = applySearchOrder(db.from(catalogView).select("id"), sort).range(
-    offset,
-    offset + limit - 1,
+): Promise<AuctionSale[]> {
+  return readSaleRows(columns, (selected) =>
+    applyAuthenticatedSaleFilters(
+      applySearchOrder(db.from(catalogView).select(selected), sort).range(
+        offset,
+        offset + limit - 1,
+      ),
+      filters,
+    ),
   );
-  q = applyAuthenticatedSaleFilters(q, filters);
-
-  const { data, error } = await q;
-  if (error) throw error;
-  return uniqueSaleIds(data);
 }
 
 export async function getSales(
@@ -376,16 +398,15 @@ export async function getSales(
   }
 
   const catalogView = options.discovery ? DISCOVERY_SEARCH_VIEW : SEARCH_VIEW;
-  let q = applySearchOrder(db.from(catalogView).select(SALE_LIST_COLUMNS), sort).range(
+  return readSearchPage(
+    db,
+    catalogView,
+    `${SALE_LIST_COLUMNS},${SALE_PARTIAL_RIGHTS_COLUMN}`,
+    filters,
+    limit,
+    sort,
     offset,
-    offset + limit - 1,
   );
-
-  q = applyAuthenticatedSaleFilters(q, filters);
-
-  const { data, error } = await q;
-  if (error) throw error;
-  return saleRows(data);
 }
 
 /**
@@ -400,15 +421,15 @@ export async function getSalesForAlertEvaluation(
   options: { client: SupabaseReader; discovery?: boolean },
 ): Promise<AuctionSale[]> {
   const catalogView = options.discovery ? DISCOVERY_SEARCH_VIEW : SEARCH_VIEW;
-  let q = applySearchOrder(
-    options.client.from(catalogView).select(ALERT_EVALUATION_COLUMNS),
+  return readSearchPage(
+    options.client,
+    catalogView,
+    ALERT_EVALUATION_COLUMNS,
+    filters,
+    limit,
     "date_asc",
-  ).range(offset, offset + limit - 1);
-  q = applyAuthenticatedSaleFilters(q, filters);
-
-  const { data, error } = await q;
-  if (error) throw error;
-  return saleRows(data);
+    offset,
+  );
 }
 
 /** Blocs des sources et pièces de ces ventes (catalogue Analyse), par lots de 100 identifiants. */
@@ -435,14 +456,7 @@ export async function getSalesForCompleteSearch(
   if (!options.client && !assertCloudConfigured()) return [];
   const db = options.client ?? (await getSupabase());
   const catalogView = options.discovery ? DISCOVERY_SEARCH_VIEW : SEARCH_VIEW;
-  let q = applySearchOrder(db.from(catalogView).select(SEARCH_SCAN_COLUMNS), sort).range(
-    offset,
-    offset + limit - 1,
-  );
-  q = applyAuthenticatedSaleFilters(q, filters);
-  const { data, error } = await q;
-  if (error) throw error;
-  return saleRows(data);
+  return readSearchPage(db, catalogView, SEARCH_SCAN_COLUMNS, filters, limit, sort, offset);
 }
 
 const SALE_ROW_COLUMNS = {
@@ -488,7 +502,9 @@ export async function getSalesForSearch(
   // can prune the heavy lateral projections when the first request selects
   // only IDs.
   if (!options.discovery) {
-    const ids = await fetchSearchResultIds(db, catalogView, filters, limit, sort, offset);
+    const ids = uniqueSaleIds(
+      await readSearchPage(db, catalogView, "id", filters, limit, sort, offset),
+    );
     if (ids.length === 0) return [];
     // Les identifiants lus sont déjà dans la liste `filters.ids` : on ne la renvoie pas une seconde fois
     // dans l'URL (jusqu'à 100 identifiants pour « Pépites seulement »).
@@ -502,16 +518,16 @@ export async function getSalesForSearch(
     return orderSalesByIds(cardRows(rows), ids);
   }
 
-  let q = applySearchOrder(db.from(catalogView).select(SALE_CARD_BASE_COLUMNS), sort).range(
+  const sales = await readSearchPage(
+    db,
+    catalogView,
+    SALE_CARD_BASE_COLUMNS,
+    filters,
+    limit,
+    sort,
     offset,
-    offset + limit - 1,
   );
-
-  q = applyAuthenticatedSaleFilters(q, filters);
-
-  const { data, error } = await q;
-  if (error) throw error;
-  return withSaleSchedules(db, catalogView, saleRows(data));
+  return withSaleSchedules(db, catalogView, sales);
 }
 
 /**

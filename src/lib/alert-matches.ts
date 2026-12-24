@@ -13,7 +13,7 @@ import { departmentCode } from "@/lib/department-code";
 import { extractDpe } from "@/lib/dpe";
 import { serverEnv, type EnvSource } from "@/lib/env";
 import { errorDetails, errorSummary } from "@/lib/error-details";
-import { estimateSaleGrossYieldPct, pricePerM2 } from "@/lib/geo";
+import { estimateSaleGrossYieldPct, salePricePerM2 } from "@/lib/geo";
 import { resolveMarketGap } from "@/lib/market-gap";
 import type { RentLookup } from "@/lib/rent-reference";
 import { createRentLookupSession, type RentLookupSession } from "@/lib/rent-reference.server";
@@ -1160,7 +1160,7 @@ export function buildAlertMatchSnapshot({
       // Comme le flux de l'API (`sale-exports.ts`) : la surface, et le rendement calculé dessus, disent leur
       // nature ; une surface présumée (« estimated ») ne passe pas pour une mesure, et n'a pas de prix au m².
       surfaceKind: saleSurface.kind,
-      pricePerM2: roundNumber(pricePerM2(sale.starting_price_eur, surface, saleSurface.kind)),
+      pricePerM2: roundNumber(salePricePerM2(sale, saleSurface)),
       investmentScore: sale.investment_score,
       documentCount: documents.count,
       documentSignature: documents.signature,
@@ -1283,10 +1283,11 @@ async function getCachedMarketDiscount(
  * Même règle que la bande publique (`get_public_sale_market_gap_band`) : seul un bien indiqué libre
  * reçoit un écart. Pour un bien occupé ou d'occupation inconnue, la valeur estimée s'appuie sur des
  * ventes de biens libres et la comparaison ne tient pas : `null`, donc jamais « environ 62 % sous la
- * valeur » pour un bien que la fiche ne situe pas.
+ * valeur » pour un bien que la fiche ne situe pas. De même pour un droit partiel, dont une ancienne estimation
+ * peut encore être prête.
  */
 export async function estimateMarketDiscountPct(sale: AuctionSale): Promise<number | null> {
-  if (marketGapWithheldReason(sale.occupancy_status)) return null;
+  if (sale.partial_rights || marketGapWithheldReason(sale.occupancy_status)) return null;
   const marketSurfaces = getMarketValuationSurfaces(sale);
   const surface = marketSurfaces.builtSurfaceM2 ?? marketSurfaces.landSurfaceM2;
   const startingPrice = sale.starting_price_eur;

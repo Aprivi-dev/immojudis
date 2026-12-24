@@ -15,7 +15,7 @@ import {
   type OccupancyClass,
 } from "@/lib/occupancy-status";
 import { matchesPropertyTypeFilter } from "@/lib/property-type-family";
-import { estimateSaleGrossYieldPct, haversineKm, pricePerM2, type GeoPoint } from "@/lib/geo";
+import { estimateSaleGrossYieldPct, haversineKm, salePricePerM2, type GeoPoint } from "@/lib/geo";
 import type { RentLookup } from "@/lib/rent-reference";
 import {
   matchesFrenchGeoSearch,
@@ -342,7 +342,7 @@ export function applyClientSearchFilters(
     if (search.query && !matchesFrenchGeoSearch(sale, search.query)) return false;
     if (search.keywords && !matchesFrenchSearchText(sale, search.keywords)) return false;
     if (search.maxPricePerM2 != null) {
-      const ppm = pricePerM2(sale.starting_price_eur, surface, saleSurface.kind);
+      const ppm = salePricePerM2(sale, saleSurface);
       if (ppm == null || ppm > search.maxPricePerM2) return false;
     }
     if (search.minYield != null) {

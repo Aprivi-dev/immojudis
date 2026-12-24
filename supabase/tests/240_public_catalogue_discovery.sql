@@ -50,9 +50,9 @@ select is(
     'id','starting_price_eur','total_count','sale_venue_type','sale_verification_status',
     'city','department','property_type','sale_date','app_surface_m2','app_surface_kind',
     'rooms_count','bedrooms_count','bathrooms_count','latitude','longitude','thumbnail_url',
-    'completeness_tier'
+    'completeness_tier','partial_rights'
   ]) key),
-  'the RPC returns exactly the approved public fields (completeness tier included, never the score)'
+  'the RPC returns exactly the approved public fields (completeness tier and partial rights flag included, never the score)'
 );
 
 select results_eq(

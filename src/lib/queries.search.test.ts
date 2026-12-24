@@ -3,6 +3,7 @@ import {
   getSaleMapPoints,
   getSaleRowsByIds,
   getSales,
+  getSalesForAlertEvaluation,
   getSalesForCompleteSearch,
   getSalesForSearch,
 } from "./queries";
@@ -181,38 +182,6 @@ describe("Supabase sale search query", () => {
     const selected = (builder: QueryRecorder) =>
       String(builder.calls.find((call) => call[0] === "select")?.[1]).split(",");
 
-    it("ne relance pas la recherche sans la colonne (offre Découverte)", async () => {
-      const client = new QueryClient([[], [{ id: "d" }]], [missingTier]);
-      await expect(
-        getSalesForSearch({}, 24, "completeness_desc", 0, {
-          discovery: true,
-          client: client as never,
-        }),
-      ).rejects.toEqual(missingTier);
-      expect(client.builders).toHaveLength(1);
-      expect(selected(client.builders[0])).toContain("completeness_tier");
-    });
-
-    it("ne relance pas les deux phases de l'offre Analyse", async () => {
-      const missingColumn = {
-        code: "PGRST204",
-        message: "Could not find the 'completeness_tier' column",
-      };
-      const client = new QueryClient([[], [{ id: "a" }], [{ id: "a" }]], [missingColumn]);
-      await expect(
-        getSalesForSearch({}, 24, "completeness_desc", 0, { client: client as never }),
-      ).rejects.toEqual(missingColumn);
-      expect(client.builders).toHaveLength(1);
-    });
-
-    it("ne relance pas le balayage des filtres avancés", async () => {
-      const client = new QueryClient([[], [{ id: "s" }]], [missingTier]);
-      await expect(
-        getSalesForCompleteSearch({}, 100, "completeness_desc", 0, { client: client as never }),
-      ).rejects.toEqual(missingTier);
-      expect(client.builders).toHaveLength(1);
-    });
-
     it("lit les colonnes de la carte de résultat avec le palier, sans relance", async () => {
       const client = new QueryClient([[], [{ id: "s" }]], [missingTier]);
       await expect(getSaleRowsByIds(["s"], "card", { client: client as never })).rejects.toEqual(
@@ -225,6 +194,7 @@ describe("Supabase sale search query", () => {
     it("ne masque ni une autre colonne absente ni une autre erreur", async () => {
       const otherColumn = { code: "42703", message: "column foo.bar does not exist" };
       for (const failure of [
+        missingTier,
         otherColumn,
         { code: "57014", message: "completeness_tier timeout" },
       ]) {
@@ -237,6 +207,53 @@ describe("Supabase sale search query", () => {
         ).rejects.toEqual(failure);
         expect(client.builders).toHaveLength(1);
       }
+    });
+  });
+
+  describe("base sans la colonne partial_rights : relue sans elle, une seule fois", () => {
+    const missing = {
+      code: "42703",
+      message: "column v_auction_sales_app_search.partial_rights does not exist",
+    };
+    const columns = (builder: QueryRecorder) =>
+      String(builder.calls.find((call) => call[0] === "select")?.[1]).split(",");
+    const filters = { city: "Bordeaux", max_price: 150_000 };
+    const filterCalls: unknown[][] = [
+      ["ilike", "city", "%Bordeaux%"],
+      ["lte", "starting_price_eur", 150_000],
+    ];
+    const reads = {
+      "liste de l'export et des statistiques": (client: never) =>
+        getSales(filters, 24, "date_asc", 0, { client }),
+      "carte de résultat (Découverte)": (client: never) =>
+        getSalesForSearch(filters, 24, "date_asc", 0, { discovery: true, client }),
+      "carte de résultat par identifiants": (client: never) =>
+        getSaleRowsByIds(["a"], "card", { client }),
+      "balayage des filtres avancés": (client: never) =>
+        getSalesForCompleteSearch(filters, 24, "date_asc", 0, { client }),
+      alertes: (client: never) => getSalesForAlertEvaluation(filters, 24, 0, { client }),
+    };
+
+    it.each(Object.entries(reads))("%s", async (name, read) => {
+      const row = { id: "a", sale_venue_type: "tribunal", department: "33" };
+      const client = new QueryClient([[], [row]], [missing]);
+
+      expect((await read(client as never)).map((sale) => sale.id)).toEqual(["a"]);
+
+      const [first, second] = client.builders.map(columns);
+      expect(client.builders).toHaveLength(2);
+      expect(second).toEqual(first.filter((column) => column !== "partial_rights"));
+      expect(second).not.toEqual(first);
+      // Mêmes filtres, tri et page que la première lecture.
+      const others = (builder: QueryRecorder) =>
+        builder.calls.filter(([method]) => method !== "select");
+      expect(others(client.builders[1])).toEqual(others(client.builders[0]));
+      // La lecture par identifiants n'a pas de filtre : elle garde ses identifiants.
+      expect(client.builders[1].calls).toEqual(
+        expect.arrayContaining(
+          name === "carte de résultat par identifiants" ? [["in", "id", ["a"]]] : filterCalls,
+        ),
+      );
     });
   });
 

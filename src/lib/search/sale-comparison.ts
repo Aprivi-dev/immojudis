@@ -61,6 +61,8 @@ export type ComparedSale = {
   bathrooms: number | null;
   /** Vente reportée : la date connue n'est plus la sienne. */
   postponed?: boolean;
+  /** Droit partiel (`partial_rights`) : pas de prix au m². Absent quand la lecture ne le disait pas (résumé public). */
+  partialRights?: boolean;
   /** Champs que la relecture retient, déjà vides ici : affichés « À confirmer ». */
   withheld?: WithheldField[];
 };
@@ -110,6 +112,7 @@ export function toComparedSale(sale: SaleToCompare, closesAt: string | null): Co
     bedrooms: countOrNull(sale.bedrooms_count),
     bathrooms: countOrNull(sale.bathrooms_count),
     ...(sale.status === "postponed" ? { postponed: true } : {}),
+    ...(sale.partial_rights == null ? {} : { partialRights: sale.partial_rights }),
     ...(withheld.length ? { withheld } : {}),
   };
 }
@@ -219,6 +222,7 @@ function normalizeComparedSale(value: Record<string, unknown> | ComparedSale): C
     bedrooms: boundedCount(raw.bedrooms),
     bathrooms: boundedCount(raw.bathrooms),
     ...(raw.postponed === true ? { postponed: true } : {}),
+    ...(typeof raw.partialRights === "boolean" ? { partialRights: raw.partialRights } : {}),
     ...(withheld.length ? { withheld } : {}),
   };
 }

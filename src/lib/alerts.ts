@@ -19,7 +19,7 @@ import {
   resolveFrenchGeoSearch,
 } from "@/lib/search/french-geo-search";
 import { parseSaleType, saleVenueMatchesType } from "@/lib/sale-types";
-import { estimateSaleGrossYieldPct, pricePerM2 } from "@/lib/geo";
+import { estimateSaleGrossYieldPct, salePricePerM2 } from "@/lib/geo";
 import { activeMinYield } from "@/lib/min-yield";
 import type { RentLookup } from "@/lib/rent-reference";
 import { getSaleSurface } from "@/lib/surface";
@@ -98,7 +98,7 @@ export function alertMatchesSale(
   }
   const saleSurface = getSaleSurface(sale);
   const surface = saleSurface.value;
-  const ppm2 = pricePerM2(sale.starting_price_eur, surface, saleSurface.kind);
+  const ppm2 = salePricePerM2(sale, saleSurface);
   const yieldPct = estimateSaleGrossYieldPct(sale, surface, context.rents?.(sale));
   const minYield = activeMinYield(alert.min_yield_pct);
   const dpe = extractDpe(sale).class;

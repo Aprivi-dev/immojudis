@@ -173,6 +173,15 @@ describe("sales statistics", () => {
     expect(summary.medianPriceEur).toBe(100_000);
   });
 
+  it("un droit partiel n'entre pas dans la médiane du prix au m²", () => {
+    const summary = buildSalesStatisticsSummary([
+      makeSale({ id: "pleine", app_surface_m2: 50 }),
+      makeSale({ id: "partielle", app_surface_m2: 20, partial_rights: true }),
+    ]);
+    expect(summary.medianPricePerM2).toBe(2_000);
+    expect(summary.sampleSize).toBe(2);
+  });
+
   it("dit si l'échantillon a atteint le plafond de lecture", () => {
     expect(buildSalesStatisticsSummary([makeSale()], true).capped).toBe(true);
     expect(buildSalesStatisticsSummary([]).sampleSize).toBe(0);

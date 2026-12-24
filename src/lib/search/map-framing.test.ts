@@ -1,26 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  clusterSalesLabel,
-  framingPoints,
-  isInMetropolitanFrance,
-  METROPOLITAN_FRANCE_BOUNDS,
-} from "./map-framing";
+import { clusterSalesLabel, framingPoints } from "./map-framing";
 
 describe("cadrage de la carte", () => {
-  it("reconnaît Paris, Bordeaux, Ajaccio et Lille comme métropole", () => {
-    expect(isInMetropolitanFrance(48.8566, 2.3522)).toBe(true);
-    expect(isInMetropolitanFrance(44.8378, -0.5792)).toBe(true);
-    expect(isInMetropolitanFrance(41.9192, 8.7386)).toBe(true);
-    expect(isInMetropolitanFrance(50.6292, 3.0573)).toBe(true);
-  });
-
-  it("écarte l'Afrique du Nord, l'océan et les coordonnées inversées", () => {
-    expect(isInMetropolitanFrance(36.75, 3.06)).toBe(false); // Alger
-    expect(isInMetropolitanFrance(0, 0)).toBe(false);
-    expect(isInMetropolitanFrance(2.3522, 48.8566)).toBe(false); // latitude et longitude inversées
-    expect(isInMetropolitanFrance(Number.NaN, 2)).toBe(false);
-  });
-
   it("ne cadre que sur les points plausibles", () => {
     const points = [
       { id: "paris", latitude: 48.85, longitude: 2.35 },
@@ -30,9 +11,37 @@ describe("cadrage de la carte", () => {
     expect(framingPoints(points).map((point) => point.id)).toEqual(["paris"]);
   });
 
-  it("les bornes entourent la France métropolitaine", () => {
-    expect(METROPOLITAN_FRANCE_BOUNDS.south).toBeGreaterThan(40);
-    expect(METROPOLITAN_FRANCE_BOUNDS.north).toBeLessThan(52);
+  describe("outre-mer", () => {
+    const paris = { id: "paris", latitude: 48.85, longitude: 2.35 };
+    const cayenne = { id: "cayenne", latitude: 4.92, longitude: -52.31 };
+    const saintDenis = { id: "saint-denis", latitude: -20.88, longitude: 55.45 };
+    const saintPierre = { id: "saint-pierre", latitude: -21.34, longitude: 55.48 };
+    const alger = { id: "alger", latitude: 36.75, longitude: 3.06 };
+    const framedIds = (points: (typeof paris)[]) => framingPoints(points).map((point) => point.id);
+
+    it("un seul point en métropole suffit à écarter l'outre-mer", () => {
+      expect(framedIds([saintDenis, saintPierre, paris])).toEqual(["paris"]);
+    });
+
+    it("sans point en métropole, cadre sur l'outre-mer", () => {
+      expect(framedIds([saintDenis, alger, saintPierre])).toEqual(["saint-denis", "saint-pierre"]);
+    });
+
+    it("sur plusieurs territoires, garde celui qui compte le plus de points", () => {
+      expect(framedIds([cayenne, saintDenis, saintPierre])).toEqual([
+        "saint-denis",
+        "saint-pierre",
+      ]);
+    });
+
+    it("à égalité, garde le même territoire quel que soit l'ordre des ventes", () => {
+      expect(framedIds([saintDenis, cayenne])).toEqual(["cayenne"]);
+      expect(framedIds([cayenne, saintDenis])).toEqual(["cayenne"]);
+    });
+
+    it("aucun point en France : rien à cadrer", () => {
+      expect(framedIds([alger])).toEqual([]);
+    });
   });
 
   it("un groupe affiche un nombre de ventes, pas un prix", () => {

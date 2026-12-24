@@ -3,8 +3,9 @@
  *
  * Le pipeline (`services/data-pipeline/src/property_rights.py`) les pose dans
  * `raw_payload.property_rights`. Ce module est la seule règle du site pour les lire ; la base a la
- * sienne pour la bande publique (`get_public_sale_market_gap_band`, migration 20270103110000), avec les
- * mêmes trois codes. Seuls ces codes sont lus, par `PARTIAL_RIGHTS_KINDS_SELECT` : l'extrait de
+ * sienne, avec les mêmes trois codes, pour la bande publique (`get_public_sale_market_gap_band`, migration
+ * 20270103110000) et pour les lignes du catalogue, qui ne portent que le booléen `partial_rights`
+ * (migration 20270103200000). Seuls ces codes sont lus, par `PARTIAL_RIGHTS_KINDS_SELECT` : l'extrait de
  * l'annonce (`evidence`) reste dans la base.
  *
  * Aucun code ne veut dire « aucune mention lue », jamais « pleine propriété ». Et une nue-propriété dont

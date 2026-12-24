@@ -35,6 +35,7 @@ const allowedFields = [
   "longitude",
   "thumbnail_url",
   "completeness_tier",
+  "partial_rights",
 ].sort();
 
 try {
@@ -73,6 +74,8 @@ try {
     assert.equal(row.thumbnail_url, "https://example.test/photo.jpg");
     // Ventes sans évaluation de complétude: palier bas, jamais de score dans la réponse publique.
     assert.equal(row.completeness_tier, 0);
+    // Un booléen seul : jamais l'extrait de l'annonce qui le justifie.
+    assert.equal(row.partial_rights, false);
   }
   assert.equal(all.body[0].latitude, 44.84);
   assert.equal(all.body[0].longitude, -0.58);

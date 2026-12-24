@@ -155,13 +155,16 @@ vi.mock("@/components/SalePublicPreview", () => ({
     returnTo,
     verifyingAccount,
     procedure,
+    partialRights,
   }: {
     returnTo: string;
     verifyingAccount?: boolean;
     procedure: unknown;
+    partialRights?: boolean | null;
   }) => (
     <div>
       Aperçu public <span data-testid="return-to">{returnTo}</span>
+      <span data-testid="preview-partial-rights">{String(partialRights)}</span>
       <span data-testid="preview-procedure">{JSON.stringify(procedure)}</span>
       {verifyingAccount ? (
         <span>Vérification de votre compte…</span>
@@ -486,6 +489,29 @@ describe("listing access resolution", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("Vérification de votre compte…")).toBeTruthy();
+  });
+
+  it("transmet la mention d'un droit partiel à chacun des trois rendus de la fiche publique", async () => {
+    mocks.preview.mockResolvedValue({ id: "sale", starting_price_eur: 30000 });
+    mocks.entitlements.mockReturnValue(new Promise(() => {}));
+    const server = { sale: null, preview: serverPreview("sale") };
+    for (const [authenticated, authLoading, initialData] of [
+      [false, true, server], // session en cours de lecture
+      [true, false, server], // droits du compte en cours de lecture
+      [false, false, undefined], // aperçu lu par le navigateur
+    ] as const) {
+      mocks.authenticated = authenticated;
+      mocks.authLoading = authLoading;
+      render(
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <SaleDetailPage id="sale" partialRights={false} initialData={initialData} />
+        </QueryClientProvider>,
+      );
+      expect((await screen.findByTestId("preview-partial-rights")).textContent).toBe("false");
+      cleanup();
+    }
   });
 
   it("only requests the public preview without a verified session", async () => {

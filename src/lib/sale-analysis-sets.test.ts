@@ -199,6 +199,7 @@ describe("sale analysis sets", () => {
         bathrooms_count: 1,
         status: "upcoming",
         raw_payload: {},
+        property_rights_kinds: ["usufruct"],
       },
     ];
 
@@ -206,8 +207,14 @@ describe("sale analysis sets", () => {
       { saleId, decisionStatus: "watching" },
     ]);
 
-    expect(String(mocks.select.mock.calls.at(-1)?.[0]).split(",")).toContain("occupancy_status");
+    expect(String(mocks.select.mock.calls.at(-1)?.[0]).split(",")).toEqual(
+      expect.arrayContaining([
+        "occupancy_status",
+        "property_rights_kinds:raw_payload->property_rights->kinds",
+      ]),
+    );
     expect(snapshot.items[0]).toMatchObject({
+      partialRights: true,
       id: saleId,
       occupancy: "occupé",
       closesAt: "2026-11-19T17:00:00.000Z",

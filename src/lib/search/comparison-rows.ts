@@ -8,7 +8,7 @@ import {
   summaryDueDate,
 } from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
-import type { PublicMarketGapBand } from "@/lib/market-gap-band";
+import { PARTIAL_RIGHTS_BAND, type PublicMarketGapBand } from "@/lib/market-gap-band";
 import type { ComparedSaleDetails } from "@/lib/search/comparison-facts";
 import type { PointToVerify } from "@/lib/search/points-to-verify";
 import {
@@ -126,7 +126,10 @@ export function comparisonGroups(
           "Mise à prix",
           reviewed(["price"], (sale) => formatStartingPrice(sale.startingPriceEur)),
         ),
-        row("Mise à prix / m²", reviewed(["price", "surface"], perM2Text)),
+        row(
+          "Mise à prix / m²",
+          reviewed(["price", "surface"], (sale, index) => perM2Cell(sale, facts.bands[index])),
+        ),
         ...(viewer.kind === "account"
           ? [
               row("Mon enchère plafond", (sale, index) =>
@@ -259,11 +262,19 @@ function showsPepites(
   return ids ? sales.some((sale) => ids.has(sale.id.toLowerCase())) : isError;
 }
 
-function perM2Text(sale: SelectedSale): string {
+/**
+ * Une vente lue par la recherche dit elle-même si elle porte sur un droit partiel. Sans `partialRights` (résumé public,
+ * comparaison enregistrée avant ce champ), seul le repère du marché le dit : pas de prix au m² avant de l'avoir lu.
+ */
+function perM2Cell(sale: SelectedSale, band: FactRead<string | null>): string | ComparisonCell {
   const { value, kind } = comparedSaleSurface(sale);
   if (value == null) return "Surface non renseignée";
   const perM2 = pricePerM2(sale.startingPriceEur, value, kind);
-  return perM2 == null ? "Non calculable" : formatPricePerM2(perM2);
+  if (perM2 == null || sale.partialRights || band.data === PARTIAL_RIGHTS_BAND) {
+    return "Non calculable";
+  }
+  const text = formatPricePerM2(perM2);
+  return sale.partialRights === false ? text : readCell(band, () => text);
 }
 
 function bandCell(band: string | null, viewer: ComparisonViewer): string | ComparisonCell {

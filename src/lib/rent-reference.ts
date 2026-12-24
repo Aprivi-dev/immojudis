@@ -168,8 +168,8 @@ export function isRentApplicable(sale: RentApplicableSale): boolean {
  * occupé dépend du bail en cours ou de la libération (un bien loué garde son rendement). Règle commune à
  * la fiche, à la recherche, aux alertes et au rapport (`estimateSaleGrossYieldPct`).
  *
- * Un droit partiel retire aussi le rendement, mais seulement là où la vente est lue une à une (fiche,
- * rapport) : les lignes du catalogue ne portent pas cette mention.
+ * Un droit partiel retire aussi le rendement, mais ailleurs : `estimateSaleGrossYieldPct` pour le catalogue, la
+ * fiche et le rapport pour eux-mêmes, avec leur propre motif.
  */
 export function rentalYieldWithheldReason(sale: {
   occupancy_status?: string | null;

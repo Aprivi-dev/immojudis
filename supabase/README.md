@@ -71,7 +71,7 @@
      donc l'application (`docs/vercel_setup.md`, « Mise en ligne par la branche `production` »).
      Une migration additive (nouvelle colonne, nouvelle fonction, nouveau droit) doit donc rester
      compatible avec le code actuellement en ligne ; le code, lui, ne doit pas faire tomber une page si la
-     migration n'est pas encore appliquée (voir le repli sur `completeness_tier` dans `src/lib/queries.ts`) ;
+     migration n'est pas encore appliquée ;
    - **changement qui casse l'ancien code** (supprimer ou renommer une colonne, resserrer un droit) : en
      deux temps, d'abord le code qui n'utilise plus l'ancien objet, déployé, puis la migration dans une
      PR suivante ;

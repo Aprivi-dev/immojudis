@@ -1697,13 +1697,18 @@ describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => 
   /** Les nombres de `Intl` portent des espaces insécables : on les compare en espaces simples. */
   const plain = (text: string | null | undefined) => (text ?? "").replace(/[\u202f\u00a0]/g, " ");
 
-  function renderFull(overrides: Partial<AuctionSale> = {}, market = true) {
+  function renderFull(
+    overrides: Partial<AuctionSale> = {},
+    market = true,
+    partialRights: boolean | null = false,
+  ) {
     return render(
       <SalePublicPreview
         saleId="sale-1"
         returnTo="/sales?city=Paris"
         rentReference={market ? { ...RENT } : null}
         housingTension={market ? { ...TENSION } : null}
+        partialRights={partialRights}
         preview={
           {
             id: "sale-1",
@@ -1850,6 +1855,17 @@ describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => 
     );
     unmount();
     renderFull({ app_surface_m2: null });
+    expect(screen.getByText("Prix de départ, hors frais").textContent).toBe(
+      "Prix de départ, hors frais",
+    );
+  });
+
+  it.each([
+    ["mentionné par l'annonce", {}, true],
+    ["non lu", {}, null],
+    ["dit par la bande du marché", { market_gap_band: "partial_rights" as const }, false],
+  ])("ne donne pas de prix au m² pour un droit partiel %s", (_case, overrides, partialRights) => {
+    renderFull(overrides, true, partialRights);
     expect(screen.getByText("Prix de départ, hors frais").textContent).toBe(
       "Prix de départ, hors frais",
     );

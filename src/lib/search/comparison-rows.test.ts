@@ -32,6 +32,7 @@ function sale(id: string, overrides: Partial<SelectedSale> = {}): SelectedSale {
     bedrooms: 1,
     bathrooms: 1,
     pointsToVerify: [],
+    partialRights: false,
     ...overrides,
   };
 }
@@ -101,6 +102,32 @@ describe("lignes du comparateur", () => {
       "48 m² (habitable)",
       "48 m² (nature à préciser)",
     ]);
+  });
+
+  it("n'a pas de prix au m² pour un droit partiel, dit par la vente ou par le repère du marché", () => {
+    const sales = [sale("a", { partialRights: true }), sale("b"), sale("c")];
+    const bands = [ready("occupied"), ready("partial_rights"), ready("under")];
+    expect(cells("Mise à prix / m²", sales, facts(3, { bands }))).toEqual([
+      "Non calculable",
+      "Non calculable",
+      "1 875 €/m²",
+    ]);
+  });
+
+  it("sans mention connue, attend le repère du marché avant de donner le prix au m²", () => {
+    const loading = { data: undefined, isError: false };
+    const perM2 = (sales: SelectedSale[], band: FactRead<string | null>) =>
+      cells("Mise à prix / m²", sales, facts(sales.length, { bands: sales.map(() => band) }));
+    const sales = [
+      sale("a", { partialRights: undefined }),
+      sale("b"),
+      sale("c", { partialRights: true }),
+      sale("d", { surfaceM2: null }),
+    ];
+    const known = ["1 875 €/m²", "Non calculable", "Surface non renseignée"];
+    expect(perM2(sales, loading)).toEqual(["Chargement…", ...known]);
+    expect(perM2(sales, failed)).toEqual(["Non disponible", ...known]);
+    expect(perM2(sales, ready(null))).toEqual(["1 875 €/m²", ...known]);
   });
 
   it("compare l'enchère plafond enregistrée à la mise à prix", () => {

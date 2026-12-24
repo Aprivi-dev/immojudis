@@ -2478,7 +2478,7 @@ insert into app_private.concurrent_index_operations (operation_key) values ('zz_
 
 describe("invariants de sécurité : le score de complétude jamais publié par la recherche publique", () => {
   const lastDefinition = readFileSync(
-    join(repo, "supabase/migrations/20261228100000_search_strict_chosen_sort.sql"),
+    join(repo, "supabase/migrations/20270103200100_sale_partial_rights_in_catalogue.sql"),
     "utf8",
   );
 

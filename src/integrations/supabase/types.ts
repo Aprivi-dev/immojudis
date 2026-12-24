@@ -4584,6 +4584,7 @@ export type Database = {
           catalogue_expiry_deadline: string | null;
           catalogue_expiry_fallback: string | null;
           catalogue_expiry_materialized: boolean;
+          catalogue_partial_rights: boolean;
           catalogue_quarantined: boolean;
           catalogue_state_end_estimate: string | null;
           catalogue_state_observed_at: string | null;
@@ -4677,6 +4678,7 @@ export type Database = {
           catalogue_expiry_deadline?: string | null;
           catalogue_expiry_fallback?: string | null;
           catalogue_expiry_materialized?: boolean;
+          catalogue_partial_rights?: boolean;
           catalogue_quarantined?: boolean;
           catalogue_state_end_estimate?: string | null;
           catalogue_state_observed_at?: string | null;
@@ -4770,6 +4772,7 @@ export type Database = {
           catalogue_expiry_deadline?: string | null;
           catalogue_expiry_fallback?: string | null;
           catalogue_expiry_materialized?: boolean;
+          catalogue_partial_rights?: boolean;
           catalogue_quarantined?: boolean;
           catalogue_state_end_estimate?: string | null;
           catalogue_state_observed_at?: string | null;
@@ -15290,6 +15293,7 @@ export type Database = {
           media: Json | null;
           occupancy_status: string | null;
           parking_count: number | null;
+          partial_rights: boolean | null;
           postal_code: string | null;
           primary_source: string | null;
           property_type: string | null;
@@ -15400,6 +15404,7 @@ export type Database = {
           media: Json | null;
           occupancy_status: string | null;
           parking_count: number | null;
+          partial_rights: boolean | null;
           postal_code: string | null;
           primary_source: string | null;
           property_type: string | null;
@@ -15488,6 +15493,7 @@ export type Database = {
           media: Json | null;
           occupancy_status: string | null;
           parking_count: number | null;
+          partial_rights: boolean | null;
           postal_code: string | null;
           primary_source: string | null;
           property_type: string | null;
@@ -15576,6 +15582,7 @@ export type Database = {
           media: Json | null;
           occupancy_status: string | null;
           parking_count: number | null;
+          partial_rights: boolean | null;
           postal_code: string | null;
           primary_source: string | null;
           property_type: string | null;
@@ -17810,6 +17817,7 @@ export type Database = {
           id: string;
           latitude: number;
           longitude: number;
+          partial_rights: boolean;
           property_type: string;
           rooms_count: number;
           sale_date: string;
@@ -17860,6 +17868,7 @@ export type Database = {
           id: string;
           latitude: number;
           longitude: number;
+          partial_rights: boolean;
           property_type: string;
           rooms_count: number;
           sale_date: string;

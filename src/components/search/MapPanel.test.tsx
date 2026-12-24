@@ -140,6 +140,13 @@ vi.mock("mapbox-gl", () => {
         mocks.remove();
       }
     },
+    LngLatBounds: class {
+      points: unknown[] = [];
+      extend(point: unknown) {
+        this.points.push(point);
+        return this;
+      }
+    },
     Popup: class {
       content: ChildNode | null = null;
       closeListeners: Array<() => void> = [];
@@ -1503,6 +1510,40 @@ describe("la carte ne bouge que sous les gestes de la personne", () => {
     });
     expect(mocks.easeTo).toHaveBeenCalledOnce();
     expect(screen.getByTestId("search-map-viewport")).toBeTruthy();
+  });
+
+  it("« Cadrer les biens » : la métropole d'abord, sinon l'outre-mer, sinon la France", async () => {
+    const saleAt = (id: string, latitude: number, longitude: number) =>
+      ({ ...sale, id, latitude, longitude }) as AuctionSale;
+    const saintDenis = saleAt("saint-denis", -20.88, 55.45);
+    const saintPierre = saleAt("saint-pierre", -21.34, 55.48);
+    const frameSales = async (sales: AuctionSale[]) => {
+      cleanup();
+      await showInteractiveMap({ sales });
+      fireEvent.click(screen.getByRole("button", { name: "Cadrer les biens" }));
+    };
+
+    await frameSales([saintDenis, saintPierre]);
+    expect(mocks.fitBounds.mock.calls.map(([bounds]) => bounds)).toEqual([
+      {
+        points: [
+          [55.45, -20.88],
+          [55.48, -21.34],
+        ],
+      },
+    ]);
+
+    await frameSales([saintDenis, sale]);
+    expect(mocks.easeTo).toHaveBeenCalledWith(expect.objectContaining({ center: [-0.58, 44.84] }));
+    expect(mocks.fitBounds).not.toHaveBeenCalled();
+
+    await frameSales([saleAt("alger", 36.75, 3.06)]);
+    expect(mocks.fitBounds.mock.calls.map(([bounds]) => bounds)).toEqual([
+      [
+        [-5.6, 41],
+        [9.7, 51.5],
+      ],
+    ]);
   });
 
   it("chaque bouton qui déplace la carte compte comme un geste et propose la recherche", async () => {

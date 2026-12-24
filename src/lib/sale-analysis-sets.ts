@@ -14,6 +14,7 @@ import {
   toComparedSale,
   type ComparedSale,
 } from "@/lib/search/sale-comparison";
+import { PARTIAL_RIGHTS_KINDS_SELECT, partialRightKinds } from "@/lib/partial-rights";
 import { saleForSearchReview } from "@/lib/search/reviewed-sale";
 import { aiReviewProjectionsBySaleId } from "@/lib/ai-review-guard";
 import { readAiReviewProjections } from "@/lib/ai-review-projections.server";
@@ -785,7 +786,7 @@ export async function buildCanonicalComparisonSnapshot(
     .from("auction_sales")
     // Surfaces habitable, Carrez et terrain : non affichées, la relecture les compare aux valeurs relues.
     .select(
-      "id,city,department,property_type,sale_venue_type,sale_date,sale_procedure,starting_price_eur,app_surface_m2,app_surface_kind,habitable_surface_m2,carrez_surface_m2,land_surface_m2,occupancy_status,rooms_count,bedrooms_count,bathrooms_count,status,raw_payload",
+      `id,city,department,property_type,sale_venue_type,sale_date,sale_procedure,starting_price_eur,app_surface_m2,app_surface_kind,habitable_surface_m2,carrez_surface_m2,land_surface_m2,occupancy_status,rooms_count,bedrooms_count,bathrooms_count,status,raw_payload,${PARTIAL_RIGHTS_KINDS_SELECT}`,
     )
     .in("id", saleIds)
     .in("status", OPEN_SALE_STATUSES);
@@ -802,8 +803,12 @@ export async function buildCanonicalComparisonSnapshot(
   );
   return buildSaleComparisonSnapshot(
     saleIds.map((saleId) => {
+      const row = byId.get(saleId)!;
       const sale = saleForSearchReview(
-        byId.get(saleId) as unknown as AuctionSale,
+        {
+          ...(row as unknown as AuctionSale),
+          partial_rights: partialRightKinds(row.property_rights_kinds).length > 0,
+        },
         reviewBySaleId[saleId],
         "ready",
       );

@@ -83,8 +83,9 @@ function comparableItem({
   const saleSurface = getSaleSurface(sale).value;
   const candidateSurface = getSaleSurface(candidate).value;
   const price = positiveNumber(candidate.starting_price_eur);
+  // Un droit partiel n'a pas de prix au m² à comparer, comme sur les cartes (`salePricePerM2`).
   const pricePerM2 =
-    price != null && candidateSurface != null && candidateSurface > 0
+    !candidate.partial_rights && price != null && candidateSurface != null && candidateSurface > 0
       ? Math.round(price / candidateSurface)
       : null;
   const match = scoreCandidate({ sale, candidate, saleSurface, candidateSurface, now });

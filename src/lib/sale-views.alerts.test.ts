@@ -35,6 +35,7 @@ describe("colonnes lues par les alertes", () => {
       "longitude",
       "sale_venue_type",
       "updated_at",
+      "partial_rights",
     ]) {
       expect(evaluation).toContain(column);
     }
@@ -42,7 +43,9 @@ describe("colonnes lues par les alertes", () => {
 
   it("relisent à part les blocs des sources et les pièces, toutes présentes dans la liste", () => {
     expect(ALERT_DETAIL_COLUMNS).toBe("id,source_blocks,documents,documents_rich");
-    const list = SALE_LIST_COLUMNS.split(",");
+    // `partial_rights` n'est lue que là où une base sans la colonne est relue sans elle.
+    const list = [...SALE_LIST_COLUMNS.split(","), "partial_rights"];
+    expect(SALE_LIST_COLUMNS).not.toContain("partial_rights");
     for (const column of [...evaluation, ...ALERT_DETAIL_COLUMNS.split(",")]) {
       expect(list).toContain(column);
     }

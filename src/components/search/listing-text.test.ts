@@ -260,6 +260,10 @@ describe("listingPricePerM2", () => {
     expect(listingPricePerM2(sale, review("sale.starting_price_eur"))).toBeNull();
     expect(listingPricePerM2(sale, review("property.habitable_surface_m2"))).toBeNull();
   });
+
+  it("ne se calcule pas pour un droit partiel", () => {
+    expect(listingPricePerM2({ ...sale, partial_rights: true }, noReview)).toBeNull();
+  });
 });
 
 describe("listingDepartmentLine", () => {
