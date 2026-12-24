@@ -532,3 +532,29 @@ def test_identity_conflict_does_not_write_the_registry(monkeypatch):
     revised = source_detail.prepare_source_revision(existing, _registry_raw(lot_number='2'))
     assert revised.status == 'quarantined'
     assert revised.internal_contacts == []
+
+
+def test_robots_refusal_also_covers_a_redirected_licitor_detail(monkeypatch):
+    """Vrai client de collecte sur un réseau simulé : une redirection vers un chemin interdit n'est pas suivie."""
+    import httpx
+
+    from src.sources import common
+
+    requested = []
+
+    def answer(request):
+        requested.append(request.url.path)
+        if request.url.path == '/robots.txt':
+            return httpx.Response(200, text='User-agent: *\nDisallow: /prive/', headers={'content-type': 'text/plain'})
+        return httpx.Response(302, headers={'location': '/prive/1'})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(
+        common.httpx, 'Client', lambda **kwargs: real_client(**{**kwargs, 'transport': httpx.MockTransport(answer)})
+    )
+    monkeypatch.setattr(common, '_source_task_sleep', lambda *args: None)
+
+    with pytest.raises(RuntimeError, match='robots.txt does not allow'):
+        source_detail.fetch_public_detail('licitor', 'https://www.licitor.com/annonce/1', SETTINGS, {})
+    assert requested[-1] == '/annonce/1'
+    assert '/prive/1' not in requested
