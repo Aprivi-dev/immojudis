@@ -1217,8 +1217,14 @@ def extract_surface(
     ``exclude(text, start, end)`` marks matches to ignore (e.g. cadastral parcels)
     unless nothing else was found. A value the text clearly gives to the land or an annex of a named property
     (« appartement avec terrasse de 20 m² ») is never returned; past it, only a value announced as the property's own is.
+    A value too large for its annex (« maison avec cour de 200 m² ») gives way to a property surface stated later.
     """
-    from src.enrichment.surface_text_rules import value_is_announced_as_property, value_measures_annex_of_property
+    from src.enrichment.surface_text_rules import (
+        value_exceeds_its_annex,
+        value_is_announced_as_property,
+        value_is_labelled_as_property,
+        value_measures_annex_of_property,
+    )
     from src.normalize import SURFACE_VALUE_PATTERN, parse_surface
 
     texts = [str(value) for value in values if value]
@@ -1238,6 +1244,8 @@ def extract_surface(
             found.append((match, bool(exclude and exclude(text, match.start(), match.end()))))
     kept = [match for match, excluded in found if not excluded]
     chosen = kept or [match for match, _ in found]
+    if chosen and value_exceeds_its_annex(chosen[0].string, *chosen[0].span(), parse_surface(chosen[0].group(1))):
+        chosen = [m for m in chosen[1:] if value_is_labelled_as_property(m.string, *m.span())] or chosen
     return normalize_surface_number(chosen[0].group(1)) if chosen else None
 
 

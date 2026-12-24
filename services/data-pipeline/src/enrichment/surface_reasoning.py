@@ -15,6 +15,7 @@ from src.enrichment.surface_text_rules import (
     label_gap_is_broken,
     measurement_gap_is_broken,
     passage_key,
+    property_surface_after_large_annex,
     value_belongs_to_other_object,
     value_is_ground_area,
 )
@@ -1044,7 +1045,10 @@ def _candidate_exclusion_reason(
     if candidate.kind == "explicit_built":
         # La citation peut commencer au milieu d'un mot (« ison … sur un terrain de 500 m² ») et répéter la phrase :
         # la première occurrence précédée d'un nom de bâtiment décide.
-        for start, _ in _value_spans_in_quote(quote, candidate.value_m2):
+        for start, end in _value_spans_in_quote(quote, candidate.value_m2):
+            unit = _UNIT_AFTER_RE.match(quote, end)
+            if unit and property_surface_after_large_annex(quote, start, unit.end(), candidate.value_m2):
+                return "surface_of_land_or_annex"
             built_lead = _sentence_lead(quote, start)
             nouns = list(_BUILT_NOUN_RE.finditer(built_lead))
             if nouns:

@@ -150,14 +150,22 @@ def _reaches_the_value(tail: str) -> bool:
 
 
 def _annex_is_measured(gap: str, value: Decimal | None) -> bool:
+    return _is_attached_to_an_annex(gap, value) and not _exceeds_its_annex(gap, value)
+
+
+def _exceeds_its_annex(gap: str, value: Decimal | None) -> bool:
+    measured = _MEASURED_ANNEX_RE.search(gap)
+    if measured is None or value is None:
+        return False
+    return value > next(size for nouns, size in _LARGEST_ANNEXES_M2 if re.fullmatch(nouns, measured["noun"], re.I))
+
+
+def _is_attached_to_an_annex(gap: str, value: Decimal | None) -> bool:
     measured = _MEASURED_ANNEX_RE.search(gap)
     if measured is None:
         return False
     if value is not None and value < _SMALLEST_DWELLING_M2:
         return True
-    largest = next(size for nouns, size in _LARGEST_ANNEXES_M2 if re.fullmatch(nouns, measured["noun"], re.I))
-    if value is not None and value > largest:
-        return False
     areas = list(re.finditer(r"m\s?(?:2|²)", gap, re.I))
     since_last_area = areas[-1].end() if areas else 0
     if measured["of"] is None or len(_ANNEX_NOUN_RE.findall(gap[since_last_area:])) != 1:
@@ -177,10 +185,11 @@ _SOLD_PROPERTY_RE = re.compile(
     re.I,
 )
 _WHOLE_AREA_AFTER_RE = re.compile(
-    r"^(?!\s*\(?\s*(?:hors|non|surface\s+non)\b)(?:\s*privatifs\b|[^.;,\n0-9]{0,20}\b(?:carrez|habitables?|au\s+total)\b)", re.I
+    r"^(?!\s*\(?\s*(?:hors|non|surface\s+non)\b)[^.;,\n0-9]{0,20}\b(?:carrez|habitables?|au\s+total)\b", re.I
 )
 # Preuve qu'une valeur mesure le bien : seule sur sa ligne, ou annoncée par « surface » ou par le nom du bien.
 _ALONE_ON_ITS_LINE_RE = re.compile(r"(?:^|[\n;]|\.\s)[\s•–-]*(?:environ\s+)?$", re.I)
+_PROPERTY_AREA_LABEL_RE = re.compile(rf"(?:{_PROPERTY_LABEL}|\b{_AREA_WORD}{_OTHER_AREA})[^,]{{0,40}}$", re.I)
 _PROPERTY_AREA_LEAD_RE = re.compile(
     rf"(?:{_PROPERTY_LABEL}|\b{_AREA_WORD}{_OTHER_AREA}|\b(?:appartement|maison|villa|immeuble|b[âa]timent|logement|pavillon"
     r"|studio|local(?!\s+(?:technique|commun|poubelles?|v[ée]los?|[àa]\s)))\b)[^,]{0,40}$",
@@ -191,23 +200,63 @@ _PROPERTY_AREA_LEAD_RE = re.compile(
 def value_measures_annex_of_property(text: str, start: int, end: int, value: Decimal | None) -> bool | None:
     """« Appartement avec terrasse de 20 m² » : dans la phrase, un bien est nommé puis un terrain ou une annexe reçoit
     clairement la valeur. ``None`` sans bien nommé avant (« Garage de 15 m² ») : la valeur est celle de l'objet vendu."""
+    gap = _gap_after_sold_property(text, start, end)
+    return None if gap is None else value_clearly_measures_other_object(gap, value)
+
+
+_AREA_VALUE_RE = re.compile(r"(?<![\w,.])(?P<value>[0-9]{1,6}(?:\s[0-9]{3})*(?:[,.][0-9]{1,3})?)\s*m\s?(?:2|²)(?!\w)", re.I)
+
+
+def property_surface_after_large_annex(text: str, start: int, end: int, value: Decimal | None) -> str | None:
+    """« Maison avec cour de 200 m². Surface de 95 m² » : « 95 » quand la valeur lue est ce 200."""
+    if not value_exceeds_its_annex(text, start, end, value):
+        return None
+    areas = _AREA_VALUE_RE.finditer(text, end)
+    return next((area["value"] for area in areas if value_is_labelled_as_property(text, *area.span())), None)
+
+
+def value_exceeds_its_annex(text: str, start: int, end: int, value: Decimal | None) -> bool:
+    """« Maison avec cour de 200 m² » : trop grand pour une cour, donc peut-être la maison, sauf si une surface du bien
+    est annoncée ensuite (``value_is_labelled_as_property``)."""
+    gap = _gap_after_sold_property(text, start, end)
+    return gap is not None and _is_attached_to_an_annex(gap, value) and _exceeds_its_annex(gap, value)
+
+
+def _gap_after_sold_property(text: str, start: int, end: int) -> str | None:
+    """Texte entre le bien vendu et la valeur, dans la phrase ; vide si la valeur est dite du bien, ou d'un autre lot."""
     lead = SENTENCE_END_RE.split(text[max(0, start - 120) : start])[-1]
     nouns = list(_SOLD_PROPERTY_RE.finditer(lead))
     if not nouns:
         return None
     gap = lead[nouns[-1].end() :]
-    if _WHOLE_AREA_AFTER_RE.match(text[end : end + 40]) or re.search(r"\blots?\b", gap, re.I):
-        return False
-    return value_clearly_measures_other_object(gap, value)
+    return "" if _WHOLE_AREA_AFTER_RE.match(text[end : end + 40]) or re.search(r"\blots?\b", gap, re.I) else gap
+
+
+def value_is_labelled_as_property(text: str, start: int, end: int) -> bool:
+    """« Surface de 95 m² », « 95 m² habitables » : la surface du bien, écrite comme telle ; ni celle d'une pièce, ni
+    « cave d'une surface de 12 m² »."""
+    if _says_whole_area(text, end):
+        return True
+    lead = _lead_since_last_area(text, start)
+    other = _ANNEX_NOUN_RE.search(lead) or _LAND_OBJECT_RE.search(lead) or room_measurement_before(lead, len(lead), "")
+    return bool(_PROPERTY_AREA_LABEL_RE.search(lead)) and not other
+
+
+def _says_whole_area(text: str, end: int) -> bool:
+    after = _WHOLE_AREA_AFTER_RE.match(text[end : end + 40])
+    return bool(after) and "total" not in after.group().lower()
+
+
+def _lead_since_last_area(text: str, start: int) -> str:
+    return re.split(r"[;\n]|\.(?=\s)|m\s?(?:2|²)", text[max(0, start - 120) : start], flags=re.I)[-1]
 
 
 def value_is_announced_as_property(text: str, start: int, end: int) -> bool:
     """« surface habitable 60 m² », « 89 m² » seul sur sa ligne ; ni « cuisine de 10 m² », ni « Titre : 48 256 m² »."""
     before = text[max(0, start - 120) : start]
-    after = _WHOLE_AREA_AFTER_RE.match(text[end : end + 40])
-    if _ALONE_ON_ITS_LINE_RE.search(before) or (after and "total" not in after.group().lower()):
+    if _ALONE_ON_ITS_LINE_RE.search(before) or _says_whole_area(text, end):
         return True
-    lead = re.split(r"[;\n]|\.(?=\s)|m\s?(?:2|²)", before, flags=re.I)[-1]
+    lead = _lead_since_last_area(text, start)
     return bool(_PROPERTY_AREA_LEAD_RE.search(lead)) and not room_measurement_before(lead, len(lead), "")
 
 

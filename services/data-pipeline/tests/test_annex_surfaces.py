@@ -85,7 +85,11 @@ KEPT = [
     ("Appartement 3 pièces avec cave de 62 m²", "62"),
     ("Maison d'habitation avec sous-sol de 140 m²", "140"),
     ("Local commercial avec atelier de 220 m²", "220"),
-    ("Appartement avec terrasse de 45 m² privatifs", "45"),
+    # … et une surface du bien annoncée ensuite l'emporte.
+    ("Maison avec cour de 200 m². Surface de 95 m²", "95"),
+    ("Appartement avec terrasse de 80 m². Surface : 45 m²", "45"),
+    ("Appartement T4 avec balcon de 82 m² et cave d'une surface de 6 m²", "82"),
+    ("Appartement T4 avec balcon de 82 m². Surface de la cave : 6 m²", "82"),
 ]
 KEPT_IN_LISTINGS_ONLY = [
     ("Appartement avec cave et parking 62 m²", "62"),
@@ -123,6 +127,7 @@ def test_an_ambiguous_measure_stays_in_the_encheres_immobilieres_collector(text,
         "Appartement avec cave de 8 m². Local technique de 5 m²",
         "Appartement avec une grande terrasse de 20 m²",
         "Appartement avec terrasse de 20 m² non habitable",
+        "Appartement avec terrasse de 20 m² privatifs",
         "Maison avec garage de 30 m² (surface non habitable)",
         "Appartement avec cave 8 m²",
         "Maison avec atelier de 40 m²",

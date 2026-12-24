@@ -222,7 +222,7 @@ class Reading:
 
 def _changed_since(version: Any) -> frozenset[str]:
     """Faits dont la règle a changé depuis cette version ; tous pour une version inconnue."""
-    if version not in _CHANGED_FACTS:
+    if not isinstance(version, int) or version not in _CHANGED_FACTS:
         return _ALL_FACTS
     return frozenset().union(*(facts for number, facts in _CHANGED_FACTS.items() if number > version))
 
@@ -232,7 +232,9 @@ def _with_unchanged_facts(fresh: Reading, stored: Reading, changed: frozenset[st
     kept = [fact for fact in _RETURNING if fact.columns[0] not in changed]
     values = {name: getattr(stored.facts, name) for fact in kept for name in (*fact.columns, *fact.followers)}
     if _SCHEDULE in kept:
-        values["raw_payload"] = {**fresh.facts.raw_payload, **stored.facts.raw_payload}
+        # Un champ du calendrier absent de l'ancienne lecture a été effacé depuis par une vignette : la page ne le rend pas.
+        page = {name: value for name, value in fresh.facts.raw_payload.items() if name not in RAW_SCHEDULE_KEYS}
+        values["raw_payload"] = {**page, **stored.facts.raw_payload}
     absent = {name: absence for name, absence in stored.absent.items() if name not in changed}
     return replace(fresh, facts=fresh.facts.model_copy(update=values), absent=absent)
 

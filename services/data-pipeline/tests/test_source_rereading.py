@@ -5,7 +5,7 @@ from copy import deepcopy
 from decimal import Decimal
 
 import pytest
-from merged_sale_rounds import ALPHA, BETA, Catalogue, hearing, page, pdf
+from merged_sale_rounds import ALPHA, BETA, Catalogue, day_in, hearing, page, pdf
 
 from src.admission import quarantine_reason
 from src.dedupe import _mergeable_fields
@@ -665,3 +665,31 @@ def test_a_new_version_forgets_the_surfaces_only():
     sale = catalogue.read(page(BETA, **both))
     assert (sale.starting_price_eur, sale.surface_m2) == (80000, 60)
     assert {item["reading"]["version"] for item in catalogue.row["observations"]} == {READING_VERSION}
+
+
+@pytest.mark.parametrize("former", [
+    {"source_sale_schedule": {"starts_at": f"{day_in(30)}T08:00:00+00:00", "ends_at": f"{day_in(31)}T08:00:00+00:00"}},
+    {"status": "postponed"},
+], ids=["cloture", "statut"])
+def test_a_new_version_does_not_bring_back_a_schedule_erased_by_a_card(former):
+    catalogue = Catalogue()
+    catalogue.read(page(ALPHA))
+    catalogue.read(page(BETA, **former))
+    catalogue.read(page(BETA, sale_date=hearing(60), _known_unchanged=True))
+    _stored_by_the_former_rules(catalogue)
+    catalogue.read(page(ALPHA, sale_date=hearing(45)))
+    sale = catalogue.read(page(ALPHA, sale_date=None))
+    assert sale.sale_date.date().isoformat() == day_in(60)
+    assert sale.status == "upcoming"
+    assert not sale.raw_payload.get("source_sale_schedule")
+    assert sale.raw_payload.get("status") != "postponed"
+
+
+@pytest.mark.parametrize("version", [[2], "2", {"version": 2}, None])
+def test_an_unreadable_version_counts_as_unknown(version):
+    catalogue = _merged()
+    for item in catalogue.row["observations"]:
+        item["reading"].update(version=version, facts={"starting_price_eur": 1})
+    catalogue.read(page(ALPHA, **ALPHA_PAGE, starting_price_eur="90000"))
+    readings = {item["source_url"]: item["reading"] for item in catalogue.row["observations"]}
+    assert Decimal(readings[BETA]["facts"]["starting_price_eur"]) == 100000

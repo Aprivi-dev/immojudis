@@ -11,6 +11,7 @@ from src.enrichment.surface_reasoning import (
 )
 from src.enrichment.surface_text_rules import (
     ANNEX_NOUN,
+    property_surface_after_large_annex,
     value_is_announced_as_property,
     value_measures_annex_of_property,
 )
@@ -84,10 +85,12 @@ def extract_property_surface(title: str | None, *texts: str | None) -> str | Non
             return _surface_text(measured[0]) if sure else None
     # Les champs sont séparés ici : « Appartement avec cave » puis « Surface de 62 m² » mesure l'appartement.
     match = _LOOSE_AREA_RE.search(". ".join(parts))
-    if match and not value_measures_annex_of_property(
-        match.string, match.start("value"), match.end(), parse_surface(match.group("value"))
-    ):
-        return _same_text(match.group("value"), explicit)
+    if match:
+        read = (match.string, match.start("value"), match.end(), parse_surface(match.group("value")))
+        if stated := property_surface_after_large_annex(*read):
+            return _same_text(stated, explicit)
+        if not value_measures_annex_of_property(*read):
+            return _same_text(match.group("value"), explicit)
     title_surface = _title_surface(clean_text(title))
     return _same_text(title_surface, explicit) if title_surface else None
 
@@ -118,11 +121,12 @@ def _measures_other_object(candidate: SurfaceCandidate, reason: str | None) -> b
     if candidate.kind not in {"explicit_total", "explicit_built"}:
         return False
     quote = candidate.evidence.quote or ""
-    verdicts = (
-        value_measures_annex_of_property(quote, match.start(), match.end(), candidate.value_m2)
-        for match in _AREA_RE.finditer(quote)
-        if parse_surface(match.group("value")) == candidate.value_m2
-    )
+    spans = [
+        match.span() for match in _AREA_RE.finditer(quote) if parse_surface(match.group("value")) == candidate.value_m2
+    ]
+    if any(property_surface_after_large_annex(quote, *span, candidate.value_m2) for span in spans):
+        return True
+    verdicts = (value_measures_annex_of_property(quote, *span, candidate.value_m2) for span in spans)
     return next((verdict for verdict in verdicts if verdict is not None), False)
 
 
