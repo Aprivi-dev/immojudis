@@ -424,7 +424,8 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     stored_check, new_check = last_check(existing.raw_payload, key), last_check(incoming.raw_payload, key)
     if stored_check and new_check and stored_check > new_check:
         return existing.model_copy(deep=True, update={'last_run_id': incoming.last_run_id})
-    exchange = Exchange(existing, incoming)
+    stored, exchange = existing, Exchange(existing, incoming)
+    existing, incoming = exchange.existing, exchange.incoming
     from_main = existing.source_url == incoming_url and existing.source_name == incoming.source_name
     if from_main and not exchange.is_shared:
         # Une seule source : sa nouvelle lecture remplace l'ancienne, champs retirés compris.
@@ -475,7 +476,7 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     if result.source_url == incoming_url and sale_window(incoming.raw_payload.get('source_sale_schedule')):
         result.raw_payload['source_conflicts'] = [c for c in result.raw_payload.get('source_conflicts') or []
             if not (c.get('code') == 'closing_time_unverified' and c.get('selected_source') == incoming_url)]
-    apply_known_ends(result, [existing, incoming])
+    apply_known_ends(result, [stored, incoming])
     # Les copies de la valeur retenue (premier niveau de raw_payload, observations embarquées) suivent la valeur écrite.
     base_reads.align_copies(result, submitted, incoming)
     # D'après la dernière page de chaque source : la mention dure tant que l'une d'elles la donne, puis disparaît.

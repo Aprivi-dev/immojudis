@@ -26,6 +26,8 @@ from decimal import Decimal
 from functools import cached_property
 from typing import Any
 
+from src import accepted_date
+from src.accepted_date import Shown
 from src.admission import MAIN_SOURCE_LOTS_KEY, multi_lot_quarantine
 from src.base_reads import SOURCE_SNAPSHOT_KEY, relayed_fields, snapshot_relayed_fields, was_reread
 from src.dedupe import (
@@ -443,12 +445,15 @@ def apply_known_ends(sale: AuctionSale, before: Sequence[AuctionSale] = (), *, r
 
     À appeler quand les observations de la vente portent leurs lectures. Tant qu'une source n'a pas de lecture connue, ce
     que disaient les ventes fusionnées (``before``), garde comprise, compte comme l'une d'elles.
+    La date acceptée d'un contact (``accepted_date``), si l'une des ventes de ``before`` la porte, se rétablit ici.
     ``read_pages`` : relire la page embarquée d'une source sans lecture enregistrée. Jamais sous le verrou de publication.
     """
     former = before or [sale]
-    readings = [
-        source.recorded_schedule or (source.reading if read_pages else None) for source in _sources(sale).values()
-    ]
+    by_source = {
+        key: source.recorded_schedule or (source.reading if read_pages else None)
+        for key, source in _sources(sale).items()
+    }
+    readings = list(by_source.values())
     known = [reading.with_role_of(former) for reading in readings if reading]
     said, dated = [reading.facts for reading in known], [reading.last_dated for reading in known]
     closings = [reading.closing for reading in known]
@@ -463,9 +468,67 @@ def apply_known_ends(sale: AuctionSale, before: Sequence[AuctionSale] = (), *, r
     sale.raw_payload = {name: value for name, value in end.payload.items() if name != KEPT_UNTIL}
     if until:
         sale.raw_payload[KEPT_UNTIL] = until.astimezone(UTC).isoformat()
+    _keep_accepted_date(sale, former, by_source)
     schedule = sale.raw_payload.get("source_sale_schedule")
     givers = [page.source_url for page in said if schedule and page.raw_payload.get("source_sale_schedule") == schedule]
     apply_sale_window(sale, next(iter(givers), sale.source_url))
+
+
+def set_accepted_date_aside(sale: AuctionSale) -> AuctionSale:
+    """La vente telle que ses sources la datent, sans la réponse d'un contact : ce que la fusion doit comparer.
+
+    La même vente si elle ne porte pas de date acceptée. ``apply_known_ends`` rétablit cette date après la fusion.
+    """
+    if accepted_date.answer(sale) is None:
+        return sale
+    readings = [Statement.of(one.last_dated) for one in _known_before(sale).values() if one]
+    former = accepted_date.before_answer(sale, readings)
+    return sale.model_copy(
+        update={"status": former.status, "sale_date": former.sale_date, "raw_payload": dict(former.payload)}
+    )
+
+
+def _known_before(row: AuctionSale) -> dict[SourceKey, Reading | None]:
+    """La lecture de chaque source de la ligne. Sans observation, la ligne ne dit pas ce que la page affichait."""
+    return {key: source.reading if row.observations else None for key, source in _sources(row).items()}
+
+
+def _shown_at_acceptance(row: AuctionSale, found: Mapping[str, Any]) -> dict[SourceKey, Shown]:
+    """La référence de la date acceptée ; à la première lecture qui suit, la ligne dit encore ce que chaque site affichait."""
+    noted = accepted_date.noted_reference(found)
+    if noted is not None:
+        return noted
+    window = sale_window(row.raw_payload.get("source_sale_schedule"))
+    written = Shown.of(civil_day(set_accepted_date_aside(row).sale_date), window[1] if window else None).known_part()
+    return {
+        key: Shown.of(civil_day(one.last_dated.sale_date), one.closing) if one else written
+        for key, one in _known_before(row).items()
+    }
+
+
+def _keep_accepted_date(
+    sale: AuctionSale, rows: Sequence[AuctionSale], readings: Mapping[SourceKey, Reading | None]
+) -> None:
+    """Rétablit la dernière date acceptée, sauf si une source en publie une autre (règle : ``accepted_date``)."""
+    answered = [(row, found) for row in rows if (found := accepted_date.answer(row))]
+    if not answered:
+        return
+    answered.sort(key=lambda one: assumed_utc_timestamp(one[1].get("received_at")) or _NEVER)
+    row, found = answered[-1]
+    day = accepted_date.accepted_day(found)
+    shown: dict[SourceKey, Shown] = {}
+    for one in answered:
+        shown |= _shown_at_acceptance(*one)
+    # Une fiche fusionnée sans lecture connue dit encore sa propre date.
+    unread = {key: Statement.of(one) for one in rows if not accepted_date.answer(one) for key in _sources(one)}
+    now = unread | {key: Statement.of(one.last_dated) for key, one in readings.items() if one}
+    reference = accepted_date.reference_after(shown, now, day)
+    if reference is None:
+        return
+    kept = accepted_date.at_accepted_day(Statement.of(sale), list(now.values()), reference, day)
+    sale.status, sale.sale_date = kept.status, kept.sale_date
+    sale.raw_payload = accepted_date.with_answer(kept.payload, found, reference, same_sale=row.id == sale.id)
+    apply_result(sale, Result.announced(reading.facts for reading in readings.values() if reading))
 
 
 def _drop_settled_date_conflicts(sale: AuctionSale, said: Sequence[AuctionSale]) -> None:
@@ -556,11 +619,12 @@ def _gives(reading: Reading, fact: _Fact, value: tuple[Any, ...]) -> bool:
 
 
 class Exchange:
-    """La vente enregistrée et une nouvelle lecture, vues source par source."""
+    """La vente enregistrée et une nouvelle lecture, vues source par source, sans la date acceptée d'un contact."""
 
     def __init__(self, existing: AuctionSale, incoming: AuctionSale) -> None:
-        self.existing = existing
-        self.incoming = incoming
+        self._stored_payload = existing.raw_payload
+        self.existing = existing = set_accepted_date_aside(existing)
+        self.incoming = incoming = set_accepted_date_aside(incoming)
         self._now = _sources(incoming)
         read_urls = {url for url, _ in self._now}
         before = _sources(existing)
@@ -589,7 +653,7 @@ class Exchange:
             # Ce que la vignette ne dit pas a été repris de la vente enregistrée, donc parfois d'une autre source.
             relayed = {
                 name for name in RAW_SCHEDULE_KEYS
-                if name not in {"status", "sale_date"} and card.raw_payload.get(name) == self.existing.raw_payload.get(name)
+                if name not in {"status", "sale_date"} and card.raw_payload.get(name) == self._stored_payload.get(name)
             }
             raw = {name: (former if name in relayed else card.raw_payload).get(name) for name in RAW_SCHEDULE_KEYS}
             if SALE_DATE_ROLE not in former:
