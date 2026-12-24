@@ -31,7 +31,8 @@ Libellés des droits à vérifier dans le tableau de bord (Développeurs → Cl�
   compte), sessions Checkout (création, expiration, liste), sessions du portail client, abonnements (mise à jour,
   suspension et levée des prélèvements, résiliation), factures (retenue et reprise des relances), remboursements
   (rétractation), coupons (déduction d'un achat à l'unité).
-- **Lecture** : Prices, moyens de paiement, charges, PaymentIntents, litiges.
+- **Lecture** : Prices, moyens de paiement, charges, PaymentIntents, litiges, événements (remboursements
+  échoués : sans ce droit, l'écart `stripe_failed_refunds_unread` garde l'alerte ouverte).
 
 Un droit de lecture des litiges manquant fait échouer chaque relecture du rapprochement : chaque suspension de litige
 sort alors en `stripe_dispute_pause_unconfirmed` (« non confirmé »), et le résumé du contrôle compte les échecs
@@ -70,6 +71,7 @@ Point de terminaison : `<origine>/api/stripe/webhook`. Événements à cocher (e
 | `invoice.payment_action_required`                                              | Email « Confirmez le paiement » (3-D Secure au renouvellement, C10)              |
 | `charge.refunded`                                                              | Coupe l'abonnement si remboursement total de sa dernière facture ; achat (§ 8)   |
 | `charge.dispute.created`, `charge.dispute.closed`                              | Suspend accès, prélèvements et relances, puis reprend ou résilie ; achat (§ 8)   |
+| `refund.failed`                                                                | Relance le contrôle des écarts, écart `stripe_refund_failed`                     |
 
 Un événement non listé est journalisé « ignored » : sans danger, mais inutile.
 
@@ -400,6 +402,21 @@ La page `/admin/compliance`, panneau « Activation commerciale », doit tout aff
      `docs/runbooks/stripe-webhook-unhealthy.md`, à suivre ensuite.
    - `stripe.webhook.unrecovered` : suivre sa section dans `docs/runbooks/stripe-webhook-unhealthy.md`.
 
+### Avant la mise en ligne de l'email de résiliation envoyé dès la demande
+
+À faire une seule fois, juste avant la mise en ligne de la version qui confirme aussi une résiliation portée par
+sa seule date de fin (`cancel_at`). Une résiliation demandée avant cette version ne déclenche plus aucun email, pas
+même à son échéance.
+
+1. Dans Stripe, en production, relever les abonnements encore actifs dont la fin est programmée.
+2. Pour chacun, chercher « Confirmation de votre résiliation » dans les emails envoyés (Resend).
+3. Aucun email trouvé : confirmer la résiliation au client par écrit, à la main, avec la date de fin lue dans
+   Stripe.
+4. Refaire l'étape 1 juste après la mise en ligne, pour les demandes arrivées entre-temps.
+
+Pour programmer soi-même une fin dans Stripe, choisir la fin de la période en cours : l'email de confirmation le dit
+ainsi.
+
 ## 5. Retour arrière
 
 - **Fermer la vente** sans toucher aux abonnés : dans Vercel, cible Production, passer
@@ -541,7 +558,8 @@ session) : un remboursement ou un litige d'achat ne touche **jamais** l'abonneme
 | 3   | Vente retirée avant paiement | Paiement accepté, crédit sur le compte, email expliquant le crédit ; le crédit débloque une autre vente sans payer                              |
 | 4   | Remboursement total          | Déblocage retiré ; un abonnement Analyse du même compte n'est pas touché                                                                        |
 | 5   | Litige (carte `…0259`)       | Déblocage suspendu ; abonnement non touché                                                                                                      |
-| 6   | Souscription Analyse ensuite | Le premier mois porte la remise des achats des 30 derniers jours (au plus 59 €), pas les suivants                                               |
+| 6   | Souscription Analyse ensuite | Le premier mois porte la remise des achats des 30 derniers jours (au plus 59 €), pas les suivants ; même remise pour un ancien abonné           |
+| 6 b | Souscription après 4 achats  | 0 € aujourd'hui, carte demandée, abonnement actif, email de confirmation, « Débité le … : 0,00 € TTC » dans l'email ; 59 € au renouvellement    |
 | 7   | Interrupteur retiré          | Bouton d'achat absent, `POST /api/billing/sale-unlock-checkout` en 503                                                                          |
 
 ### Avant de rembourser un achat à l'unité
@@ -557,9 +575,10 @@ where payment_intent_id = '<pi_…>';
 ```
 
 - `deducted_checkout_session_id` vide : rembourser normalement.
-- `deducted_checkout_session_id` posé : l'achat a déjà servi de remise. Ne pas rembourser l'achat seul ;
-  décider (propriétaire) entre ne rien rembourser, ou rembourser l'achat et récupérer la remise (remboursement
-  partiel de la première facture d'abonnement réduit d'autant, ou facture complémentaire). Noter la décision
+- `deducted_checkout_session_id` posé : l'achat a déjà servi de remise, en entier ou en partie (la remise s'arrête
+  à 59 € ; le dernier de quatre achats n'y entre que pour 2 €, mais ne peut plus servir). Ne pas rembourser
+  l'achat seul ; décider (propriétaire) entre ne rien rembourser, ou rembourser l'achat et récupérer la remise (remboursement
+  partiel de la première facture d'abonnement réduit d'autant, ou facture complémentaire ; seule possible quand cette facture est à 0 €). Noter la décision
   dans la demande du client.
 
 Un litige ouvert sur un achat déduit est signalé de la même façon par le rapprochement (ci-dessous) : le

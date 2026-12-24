@@ -124,7 +124,7 @@ const CUSTOMER_CHARGES_LIMIT = 100;
  * La charge payée de la dernière facture de l'abonnement (lue avec ses `payments`), parmi les
  * charges du client : celle que désigne son paiement réglé (`invoicePaymentSettled`,
  * `invoicePaymentDesignatesCharge`).
- * `null` quand cette facture n'a rien encaissé (essai, facture impayée). Une facture qui a encaissé
+ * `null` quand cette facture n'a rien encaissé (essai, premier mois à 0 €, facture impayée). Une facture qui a encaissé
  * sans charge retrouvée lève une erreur : la demande ne doit pas être close sans remboursement.
  */
 function latestInvoiceCharge(
@@ -326,7 +326,9 @@ export async function executeContractWithdrawal({
     }
     notes.push(`Charge ${charge.id} : ${charge.amount} centimes, remboursé ${amount}.`);
   } else {
-    notes.push("Aucun paiement remboursable (essai en cours ou dernière facture non réglée).");
+    notes.push(
+      "Aucun paiement remboursable (essai en cours, premier mois entièrement déduit d'achats à l'unité, ou dernière facture non réglée).",
+    );
   }
 
   // The refund webhooks also end the access; do it now so the customer cannot

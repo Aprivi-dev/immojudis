@@ -6,6 +6,12 @@ const mocks = vi.hoisted(() => ({
   upsert: vi.fn(),
   sendResendEmail: vi.fn(),
   resolveConfig: vi.fn(),
+  sessionsRetrieve: vi.fn(),
+}));
+
+vi.mock("@/lib/billing-stripe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/billing-stripe")>()),
+  getStripe: () => ({ checkout: { sessions: { retrieve: mocks.sessionsRetrieve } } }),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -175,6 +181,184 @@ describe("sendCommercialConfirmation", () => {
     expect(html).toMatch(/renoncer-au-contrat"[^>]*>Renoncer au contrat ici<\/a>/);
     expect(html).toMatch(/mes-droits"[^>]*>Mes droits<\/a>/);
     expect(html).not.toContain("Mes droits et rétractation");
+  });
+
+  describe("abonnement : ce qui est payé, puis le prélèvement suivant", () => {
+    const row = (overrides: { metadata?: Record<string, unknown>; status?: string } = {}) => ({
+      status: overrides.status ?? "active",
+      current_period_end: "2027-01-24T10:00:00.000Z",
+      stripe_subscription_id: "sub_1",
+      metadata: {
+        stripe_status: "active",
+        stripe_current_period_end: "2027-01-24T10:00:00.000Z",
+        stripe_price_amount_cents: 5_900,
+        stripe_price_currency: "eur",
+        cancel_at_period_end: false,
+        cancel_at: null,
+        // Écrit par l'ancienne synchronisation : jamais une date de prélèvement.
+        stripe_first_invoice_at: "2026-12-24T10:00:00.000Z",
+        ...overrides.metadata,
+      },
+    });
+    const invoice = (paid: number, discount: number, overrides: Record<string, unknown> = {}) => ({
+      subscription: "sub_1",
+      metadata: discount
+        ? {
+            unit_purchase_deduction_coupon: "coupon_1",
+            unit_purchase_deduction_cents: String(discount),
+          }
+        : {},
+      invoice: {
+        status: "paid",
+        currency: "eur",
+        total: paid,
+        amount_paid: paid,
+        total_discount_amounts: discount ? [{ amount: discount, discount: "di_1" }] : [],
+        status_transitions: { paid_at: Date.parse("2026-12-24T10:00:00.000Z") / 1000 },
+        ...overrides,
+      },
+    });
+    const send = async (session: unknown, subscription: unknown = row()) => {
+      if (session instanceof Error) mocks.sessionsRetrieve.mockRejectedValue(session);
+      else mocks.sessionsRetrieve.mockResolvedValue(session);
+      mocks.from.mockImplementation((name: string) => {
+        if (name === "commercial_confirmation_deliveries") {
+          return { ...table({ data: null }), upsert: mocks.upsert };
+        }
+        if (name === "user_subscriptions") return table({ data: subscription });
+        return table({
+          data: {
+            offer_code: "analyse_subscription_recurring",
+            amount_cents: 5_900,
+            currency: "eur",
+            evidence: { trial_days: 0, recurring_interval: "month", recurring_interval_count: 1 },
+            terms_version: LEGAL_DOCUMENTS.terms.version,
+            terms_sha256: LEGAL_DOCUMENTS.terms.sha256,
+            privacy_version: LEGAL_DOCUMENTS.privacy.version,
+            privacy_sha256: LEGAL_DOCUMENTS.privacy.sha256,
+          },
+        });
+      });
+      await sendCommercialConfirmation({
+        acceptanceId: ACCEPTANCE_ID,
+        checkoutSessionId: "cs_sub",
+        userId: "11111111-1111-4111-8111-111111111111",
+        paidAt: "2026-12-24T10:00:05.000Z",
+      });
+      expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+      const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+      const plain = (value: string) => value.replace(/[\u00a0\u202f]/g, " ");
+      return { text: plain(text), html: plain(html) };
+    };
+    const NEXT =
+      "Prélèvement suivant : 59,00 € TTC le 24 janvier 2027, puis chaque mois jusqu’à résiliation";
+
+    it.each([
+      [0, 5_900, "Débité le 24 décembre 2026 : 0,00 € TTC (59 € moins 59 € d’achats déjà payés)"],
+      [
+        4_000,
+        1_900,
+        "Payé le 24 décembre 2026 : 40,00 € TTC (59 € moins 19 € d’achats déjà payés)",
+      ],
+      [5_900, 0, "Payé le 24 décembre 2026 : 59,00 € TTC"],
+    ])("facturé %i centimes, remise %i", async (paid, discount, expected) => {
+      const { text, html } = await send(invoice(paid, discount));
+
+      expect(mocks.sessionsRetrieve).toHaveBeenCalledWith("cs_sub", { expand: ["invoice"] });
+      const lines = text.split("\n");
+      expect(lines).toContain(expected);
+      expect(lines).toContain(NEXT);
+      expect(html).toContain(expected);
+      expect(html).toContain(NEXT);
+      expect(text).toContain("Tarif : 59,00 € chaque mois");
+      expect(text).toContain("L’abonnement est conclu sans durée limitée");
+      expect(text).not.toContain("Premier prélèvement prévu");
+    });
+
+    it("avoir du client chez Stripe : le montant payé, sans l'expliquer par des achats", async () => {
+      const { text } = await send(invoice(4_000, 1_900, { amount_paid: 1_000 }));
+      expect(text.split("\n")).toContain("Payé le 24 décembre 2026 : 10,00 € TTC");
+    });
+
+    it.each([
+      ["sans bon des achats à l'unité", {}],
+      [
+        "plus grande que le bon des achats à l'unité",
+        { unit_purchase_deduction_coupon: "coupon_1", unit_purchase_deduction_cents: "900" },
+      ],
+    ])("remise %s : le montant payé, sans parenthèse", async (_label, metadata) => {
+      const { text, html } = await send({ ...invoice(4_000, 1_900), metadata });
+      expect(text.split("\n")).toContain("Payé le 24 décembre 2026 : 40,00 € TTC");
+      expect(text + html).not.toContain("achats déjà payés");
+    });
+
+    it.each([
+      ["Stripe ne répond pas", new Error("stripe down")],
+      ["la facture n'est pas réglée", invoice(5_900, 0, { status: "open", amount_paid: 0 })],
+      ["la session n'a pas de facture", { subscription: "sub_1", invoice: null }],
+    ])("%s : aucun montant payé n'est affirmé, l'email part", async (_label, session) => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const { text } = await send(session);
+      expect(text).not.toMatch(/^(Payé|Débité) le/m);
+      expect(text).toContain("Tarif : 59,00 € chaque mois");
+    });
+
+    it.each([
+      ["résiliation programmée", row({ metadata: { cancel_at_period_end: true } })],
+      ["accès suspendu", row({ status: "paused" })],
+      ["un autre abonnement a remplacé celui-ci", { ...row(), stripe_subscription_id: "sub_2" }],
+      ["abonnement illisible", null],
+    ])("%s : aucun prélèvement suivant n'est annoncé", async (_label, subscription) => {
+      const { text } = await send(invoice(5_900, 0), subscription);
+      expect(text).not.toContain("Prélèvement suivant");
+      expect(text).toContain("Payé le 24 décembre 2026");
+    });
+
+    it("essai : la date du premier prélèvement, aucun montant payé", async () => {
+      const trialEnd = "2026-12-31T10:00:00.000Z";
+      const { text } = await send(
+        invoice(0, 0),
+        row({
+          status: "trialing",
+          metadata: { stripe_status: "trialing", stripe_trial_end: trialEnd },
+        }),
+      );
+      expect(text).toMatch(/Fin de l’essai prévue le : .*31 décembre 2026/);
+      expect(text).toMatch(/Premier prélèvement prévu le : .*31 décembre 2026/);
+      expect(text).not.toMatch(/^(Payé|Débité) le/m);
+      expect(text).not.toContain("Prélèvement suivant");
+    });
+  });
+
+  it.each([
+    ["heure d'hiver", "2026-12-24T10:00:05.000Z", "24 décembre 2026 à 11 h 00"],
+    ["heure d'été", "2026-07-01T10:00:05.000Z", "1er juillet 2026 à 12 h 00"],
+    [
+      "date relue en base pour une relance",
+      "2026-12-24T10:00:05+00:00",
+      "24 décembre 2026 à 11 h 00",
+    ],
+  ])("date de commande lisible, instant exact enregistré : %s", async (_label, paidAt, shown) => {
+    wire({ offer_code: "analyse_subscription_recurring", evidence: {} });
+    await sendCommercialConfirmation({
+      acceptanceId: ACCEPTANCE_ID,
+      checkoutSessionId: "cs_date",
+      userId: "11111111-1111-4111-8111-111111111111",
+      paidAt,
+    });
+
+    const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+    const lines = String(text).split("\n");
+    expect(lines).toContain(`Commande confirmée le : ${shown}`);
+    expect(lines).toContain(`Commandé le : ${shown}`);
+    expect(html).toContain(`Commande confirmée le : ${shown}<br>`);
+    for (const version of [text, html])
+      expect(version).toContain(
+        "Exécution : accès immédiat demandé avant la fin du délai de rétractation.",
+      );
+    expect(html).toContain(`Commandé le : ${shown}<br>`);
+    expect(text + html).not.toContain(paidAt);
+    expect(mocks.upsert.mock.calls[0]![0].paid_at).toBe(paidAt);
   });
 
   it("échappe le libellé du lien de rétractation dans le HTML", async () => {
@@ -386,7 +570,11 @@ describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
       saleUnlockOutcome: "unlocked",
     });
 
-    const { text } = mocks.sendResendEmail.mock.calls[0]![0].message;
+    const { text, html } = mocks.sendResendEmail.mock.calls[0]![0].message;
+    expect(String(text).split("\n")).toContain(
+      "Commande confirmée le : 15 novembre 2026 à 11 h 00",
+    );
+    expect(html).toContain("Commande confirmée le : 15 novembre 2026 à 11 h 00<br>");
     expect(text).toContain("Résultat : la vente est débloquée sur votre compte.");
     expect(text).not.toMatch(/crédit/);
   });

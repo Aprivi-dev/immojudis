@@ -72,7 +72,11 @@ export type BillingDiscrepancyKind =
    * Au paiement d'un premier mois, la base a réglé moins (ou plus) d'achats que le bon appliqué :
    * achat remboursé ou contesté entre le checkout et le paiement. Journalisé par le webhook.
    */
-  | "unit_deduction_settlement_mismatch";
+  | "unit_deduction_settlement_mismatch"
+  /** Remboursement refusé après coup par la banque : le client n'a pas reçu son argent. */
+  | "stripe_refund_failed"
+  /** Stripe a refusé la liste des remboursements échoués : le contrôle ne peut pas dire qu'il n'y en a pas. */
+  | "stripe_failed_refunds_unread";
 
 export type BillingDiscrepancy = {
   kind: BillingDiscrepancyKind;
@@ -81,4 +85,6 @@ export type BillingDiscrepancy = {
   detail: string;
   /** Session Checkout en cause (achats à l'unité). */
   stripeCheckoutSessionId?: string | null;
+  /** Remboursement en cause (`re_…`). */
+  stripeRefundId?: string;
 };

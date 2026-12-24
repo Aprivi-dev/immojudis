@@ -47,15 +47,9 @@ export const DEFAULT_ANALYSIS_OFFER_LABEL = "59 € TTC / mois";
  */
 export const SALE_UNLOCK_PRICE_CENTS = 1_900 as const;
 export const SALE_UNLOCK_CURRENCY = "eur" as const;
-export const SALE_UNLOCK_PRICE_LABEL = "19 €";
+export const SALE_UNLOCK_PRICE_LABEL = "19 € TTC";
 /** Code d'offre enregistré avec l'acceptation commerciale de l'achat à l'unité. */
 export const SALE_UNLOCK_OFFER_CODE = "sale_unlock_unit" as const;
-/**
- * Les achats à l'unité payés depuis moins de 30 jours sont déduits du premier mois d'abonnement
- * Analyse, dans la limite du prix de ce mois (`ANALYSIS_RECURRING_PRICE_CENTS`). Le calcul est fait
- * par la base (`reserve_unit_purchase_deduction`) ; la durée sert ici à l'aperçu de `/api/billing/offer`.
- */
-export const UNIT_PURCHASE_DEDUCTION_WINDOW_DAYS = 30 as const;
 
 /**
  * Régime de TVA retenu le 09/11/2026 : franchise en base (art. 293 B du CGI). Mention imprimée en pied

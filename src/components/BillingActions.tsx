@@ -2,30 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import CreditCard from "lucide-react/dist/esm/icons/credit-card.js";
 import CircleX from "lucide-react/dist/esm/icons/circle-x.js";
 import Settings from "lucide-react/dist/esm/icons/settings.js";
+import { LoadBoundary } from "@/components/ui/load-boundary";
 import { toast } from "@/lib/toast";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { useBillingOffer, type BillingOfferSource } from "@/hooks/use-billing-offer";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
-import { useCheckoutReturn } from "@/hooks/use-checkout-return";
+import { useCheckoutReturn, type CheckoutReturn } from "@/hooks/use-checkout-return";
+import { useOffersSaleReturn } from "@/hooks/use-offers-sale-return";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatShortDate } from "@/lib/format/dates";
 import { launchOfferText } from "@/lib/launch-offer";
-import { loginPathWithRedirect, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
-import {
-  openBillingPortal,
-  openSubscriptionCancellation,
-  startAnalyseCheckout,
-} from "@/lib/client-billing";
+import { loginPathWithRedirect } from "@/lib/navigation";
+import { openBillingPortal, openSubscriptionCancellation } from "@/lib/client-billing";
 import {
   hasLiveStripeSubscription,
   isCancellableSubscriptionStatus,
@@ -33,17 +23,16 @@ import {
   type PlanBilling,
 } from "@/lib/plans";
 import type { OfferOpeningConsentSource } from "@/lib/offer-opening-consent";
-import { LEGAL_DOCUMENTS, publicLegalPublisher } from "@/lib/legal-documents";
 import {
-  ANALYSIS_RECURRING_LABEL,
   ANALYSIS_SUBSCRIPTION_ONLY_LABEL,
   ANALYSIS_TRIAL_LABEL,
   resolveAnalysisOfferLabel,
   STRIPE_CHECKOUT_TRIAL_OFFERED,
 } from "@/lib/analysis-offer";
+import { CheckoutReviewDialog } from "@/components/CheckoutReviewDialogLazy";
 import { OfferOpeningRequest } from "@/components/OfferOpeningRequestLazy";
+import { ANALYSIS_MONTHLY_PRICE_TEXT } from "@/lib/subscription-schedule";
 import { userMessage } from "@/lib/user-messages";
-import { trackProductEvent } from "@/lib/product-events";
 
 /** After a Stripe payment the webhook may take a moment: re-read the plan every 2 s, 30 s at most. */
 const ACTIVATION_POLL_INTERVAL_MS = 2_000;
@@ -74,6 +63,7 @@ export function BillingActions({
   const ownOffer = useBillingOffer(!offerSource);
   const { offer, reload: reloadOffer } = offerSource ?? ownOffer;
   const checkoutReturn = useCheckoutReturn(handleCheckoutReturn);
+  const saleReturnPath = useOffersSaleReturn();
   const launch = useLaunchOffer();
   const planQuery = useAccessPlanQuery(userId);
   const entitlements = userId ? planQuery.data?.plan : undefined;
@@ -86,24 +76,27 @@ export function BillingActions({
     !userId || entitlements ? "ready" : planQuery.isError ? "error" : "loading";
   const refetchPlan = planQuery.refetch;
   const [activation, setActivation] = useState<ActivationState>("idle");
-  const [busy, setBusy] = useState<"checkout" | "portal" | "cancel" | null>(null);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [busy, setBusy] = useState<"portal" | "cancel" | null>(null);
+  /** Récapitulatif avant paiement ; `count` : chaque ouverture en repart d'un neuf (dates, accords). */
+  const [review, setReview] = useState({ count: 0, open: false });
   const checkoutTriggerRef = useRef<HTMLButtonElement>(null);
+  const bannerRef = useRef<HTMLParagraphElement>(null);
   const activationStartedAt = useRef<number | null>(null);
-  const [termsAccepted, setTermsAccepted] = useState(false);
-  const [immediatePerformanceAccepted, setImmediatePerformanceAccepted] = useState(false);
 
   const offerOpen = offer.status === "ready" && offer.open;
   const trialAvailable =
     offer.status === "ready" ? offer.trialAvailable : STRIPE_CHECKOUT_TRIAL_OFFERED;
   const offerLabel = (offer.status === "ready" ? offer.label : null) ?? resolveAnalysisOfferLabel();
-  const contactEmail = publicLegalPublisher().contactEmail;
+
+  // Abonné (ou premium, administrateur) : le portail de paiement s'applique. Le surclassement de
+  // l'offre de lancement n'est pas un abonnement : il n'ouvre ni portail ni résiliation.
+  const hasAnalysis = plan === "analyse" && !launchOfferPlan;
 
   // Back from a successful Stripe payment: the subscription is activated by a webhook,
-  // so the plan may still read "Découverte" for a few seconds.
+  // so the plan may still read "Découverte" (or the free trial) for a few seconds.
   useEffect(() => {
     if (checkoutReturn !== "success" || !userId || planState === "loading") return;
-    if (plan === "analyse") {
+    if (hasAnalysis) {
       setActivation("active");
       return;
     }
@@ -114,7 +107,7 @@ export function BillingActions({
 
     const poll = async () => {
       const { data } = await refetchPlan();
-      if (!active || data?.plan.plan === "analyse") return;
+      if (!active || (data?.plan.plan === "analyse" && !data.plan.launchOffer)) return;
       if (Date.now() - (activationStartedAt.current ?? Date.now()) >= ACTIVATION_POLL_WINDOW_MS) {
         setActivation("timeout");
         return;
@@ -127,11 +120,8 @@ export function BillingActions({
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [checkoutReturn, userId, planState, plan, refetchPlan]);
+  }, [checkoutReturn, userId, planState, hasAnalysis, refetchPlan]);
 
-  // Abonné (ou premium, administrateur) : le portail de paiement s'applique. Le surclassement de
-  // l'offre de lancement n'est pas un abonnement : il n'ouvre ni portail ni résiliation.
-  const hasAnalysis = plan === "analyse" && !launchOfferPlan;
   // Only a real Stripe subscription sends to the portal.  A Stripe customer alone is not
   // enough: it exists as soon as the payment page opens, even if the visitor never paid.
   // A subscriber whose renewal failed has lost the plan but still needs the portal to
@@ -144,7 +134,9 @@ export function BillingActions({
     managesBilling &&
     Boolean(billing?.hasStripeSubscription) &&
     isCancellableSubscriptionStatus(billing?.status) &&
-    Boolean(currentPeriodEnd);
+    Boolean(currentPeriodEnd) &&
+    // Résiliation déjà enregistrée, et sûre : il n'y a plus rien à résilier.
+    billing?.renewal?.kind !== "ends";
   const checkingAccount = loading || (Boolean(userId) && planState === "loading");
 
   function redirectToLogin() {
@@ -155,38 +147,14 @@ export function BillingActions({
     router.push(loginPathWithRedirect(redirect, { reason: "offre" }));
   }
 
-  async function openCheckoutReview() {
+  function openCheckoutReview() {
     if (loading || busy || !offerOpen) return;
     if (!user) {
       redirectToLogin();
       return;
     }
 
-    setTermsAccepted(false);
-    setImmediatePerformanceAccepted(false);
-    setCheckoutOpen(true);
-  }
-
-  async function confirmCheckout() {
-    if (!termsAccepted || !immediatePerformanceAccepted || busy || !offerOpen) return;
-    setBusy("checkout");
-    try {
-      const response = await startAnalyseCheckout({
-        consent: {
-          termsAccepted: true,
-          termsVersion: LEGAL_DOCUMENTS.terms.version,
-          privacyVersion: LEGAL_DOCUMENTS.privacy.version,
-          paymentObligationAcknowledged: true,
-          immediatePerformanceRequested: true,
-          withdrawalInformationAcknowledged: true,
-        },
-      });
-      trackProductEvent("checkout_started", { product: "subscription" });
-      window.location.assign(response.url);
-    } catch (error) {
-      toast.error(userMessage(error, "Paiement indisponible"));
-      setBusy(null);
-    }
+    setReview(({ count }) => ({ count: count + 1, open: true }));
   }
 
   async function openPortal() {
@@ -229,12 +197,9 @@ export function BillingActions({
       : hasAnalysis
         ? "Gérer mon abonnement Analyse"
         : "Gérer mon abonnement";
-  const purchaseLabel =
-    busy === "checkout"
-      ? "Redirection..."
-      : trialAvailable
-        ? "Démarrer l’essai Analyse"
-        : "Souscrire à Analyse";
+  const purchaseLabel = trialAvailable
+    ? "Démarrer l’essai Analyse"
+    : `Souscrire à Analyse, ${ANALYSIS_MONTHLY_PRICE_TEXT} par mois`;
   const expiryLabel = formatAccessEnd(currentPeriodEnd, billing);
   const checkoutBanner = checkoutReturnBanner({
     checkoutReturn,
@@ -242,14 +207,32 @@ export function BillingActions({
     activation: hasAnalysis ? "active" : activation,
   });
 
+  // Le retour du paiement ouvre le haut de /offres : le message, dans la carte Analyse, serait hors écran.
+  const subscribedBannerShown = checkoutReturn === "success" && checkoutBanner !== null;
+  useEffect(() => {
+    if (subscribedBannerShown) bannerRef.current?.scrollIntoView?.({ block: "center" });
+  }, [subscribedBannerShown]);
+
   return (
     <>
       {checkoutBanner ? (
         <p
+          ref={bannerRef}
           role="status"
           className="mb-3 rounded-lg border border-border bg-muted/35 p-3 text-sm leading-relaxed text-brand-navy"
         >
           <strong>{checkoutBanner.title}</strong> {checkoutBanner.text}
+          {checkoutBanner.activated ? (
+            <>
+              {" "}
+              <Link
+                href={saleReturnPath ?? "/sales"}
+                className="font-semibold text-gold-text underline underline-offset-4"
+              >
+                {saleReturnPath ? "Revenir à la vente que vous consultiez" : "Voir les ventes"}
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
 
@@ -358,123 +341,39 @@ export function BillingActions({
         </>
       )}
 
-      <Dialog open={checkoutOpen} onOpenChange={(open) => !busy && setCheckoutOpen(open)}>
-        <DialogContent
-          className="max-h-[92vh] overflow-y-auto sm:max-w-xl"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            checkoutTriggerRef.current?.focus();
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Récapitulatif avant paiement</DialogTitle>
-            <DialogDescription>
-              Vérifiez l’offre et confirmez vos choix avant d’ouvrir le paiement sécurisé Stripe.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="rounded-lg border border-border bg-muted/35 p-4 text-sm">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <strong className="text-foreground">Immojudis Analyse</strong>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {trialAvailable
-                    ? ANALYSIS_TRIAL_LABEL
-                    : "Abonnement mensuel, sans engagement de durée"}
-                </p>
-              </div>
-              <strong className="text-lg text-foreground">{offerLabel}</strong>
-            </div>
-            <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
-              {trialAvailable
-                ? "Carte bancaire requise pendant l’essai. "
-                : "Carte bancaire requise. "}
-              {trialAvailable ? ANALYSIS_RECURRING_LABEL : ANALYSIS_SUBSCRIPTION_ONLY_LABEL}.{" "}
-              {trialAvailable
-                ? "Premier prélèvement à la fin de l’essai, puis chaque mois à la même date. "
-                : "Premier prélèvement à la souscription, puis chaque mois à la même date. "}
-              Résiliable à tout moment depuis Mon compte : la résiliation empêche le prélèvement
-              suivant et prend effet à la fin de la période mensuelle en cours. Stripe affiche le
-              montant et la périodicité avant confirmation.
-            </p>
-            <p data-testid="checkout-withdrawal" className="mt-2 text-xs text-muted-foreground">
-              Droit de rétractation : 14 jours à compter de la souscription. Pour l’exercer,
-              utilisez le lien « {WITHDRAWAL_PAGE_LINK.label} », en bas de chaque page du site et
-              dans Mon compte, après connexion.{" "}
-              {contactEmail
-                ? `Vous pouvez aussi écrire à ${contactEmail}.`
-                : "Vous pouvez aussi nous écrire depuis la page Contact."}
-            </p>
-          </div>
-
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm leading-relaxed">
-            <input
-              type="checkbox"
-              checked={termsAccepted}
-              onChange={(event) => setTermsAccepted(event.target.checked)}
-              className="mt-1 h-4 w-4"
-            />
-            <span>
-              J’accepte les{" "}
-              <Link
-                href="/conditions-generales"
-                target="_blank"
-                className="font-semibold text-gold-text underline"
-              >
-                conditions générales
-              </Link>{" "}
-              (version {LEGAL_DOCUMENTS.terms.version}) et je reconnais que la commande m’oblige à
-              payer {trialAvailable ? "après l’essai " : ""}
-              {offerLabel}, abonnement prélevé automatiquement chaque mois jusqu’à sa résiliation.
-            </span>
-          </label>
-
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm leading-relaxed">
-            <input
-              type="checkbox"
-              checked={immediatePerformanceAccepted}
-              onChange={(event) => setImmediatePerformanceAccepted(event.target.checked)}
-              className="mt-1 h-4 w-4"
-            />
-            <span>
-              Je demande l’exécution immédiate avant la fin du délai de rétractation et reconnais
-              avoir reçu l’information sur mon droit de 14 jours et sur le montant proportionnel
-              éventuellement dû pour le service déjà fourni. La{" "}
-              <Link
-                href="/privacy"
-                target="_blank"
-                className="font-semibold text-gold-text underline"
-              >
-                politique de confidentialité
-              </Link>{" "}
-              est accessible avant la commande.
-            </span>
-          </label>
-
-          <DialogFooter>
-            <button
-              type="button"
-              onClick={() => setCheckoutOpen(false)}
-              disabled={Boolean(busy)}
-              className="ij-login-button inline-flex items-center justify-center px-4 py-2 text-sm font-semibold disabled:opacity-60"
-            >
-              Annuler
-            </button>
-            <button
-              type="button"
-              onClick={confirmCheckout}
-              disabled={
-                !termsAccepted || !immediatePerformanceAccepted || Boolean(busy) || !offerOpen
-              }
-              className="ij-signup-button inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <CreditCard className="h-4 w-4" />
-              {busy === "checkout" ? "Redirection…" : "Commander avec obligation de paiement"}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {review.count > 0 ? (
+        <LoadBoundary fallback={<CheckoutReviewUnavailable />}>
+          <CheckoutReviewDialog
+            key={review.count}
+            open={review.open}
+            onClose={() => setReview(({ count }) => ({ count, open: false }))}
+            returnFocusTo={checkoutTriggerRef}
+            offer={offer}
+            offerOpen={offerOpen}
+            offerLabel={offerLabel}
+            trialAvailable={trialAvailable}
+            reloadOffer={reloadOffer}
+            saleReturnPath={saleReturnPath}
+          />
+        </LoadBoundary>
+      ) : null}
     </>
+  );
+}
+
+/** Le récapitulatif ne s'est pas téléchargé : le reste de la page reste utilisable. */
+function CheckoutReviewUnavailable() {
+  return (
+    <div role="alert" className="mt-3 text-sm leading-relaxed text-brand-navy/80">
+      <p>Le récapitulatif n’a pas pu être chargé. Rien n’a été prélevé.</p>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="ij-login-button mt-2 inline-flex items-center justify-center px-4 py-2 text-sm font-semibold"
+      >
+        Recharger la page
+      </button>
+    </div>
   );
 }
 
@@ -518,28 +417,32 @@ function checkoutReturnBanner({
   signedIn,
   activation,
 }: {
-  checkoutReturn: "success" | "cancelled" | null;
+  checkoutReturn: CheckoutReturn;
   signedIn: boolean;
   activation: ActivationState;
-}): { title: string; text: string } | null {
+}): { title: string; text: string; activated?: true } | null {
   if (checkoutReturn === "cancelled") {
     return {
       title: "Paiement annulé.",
       text: "Vous pouvez reprendre la souscription quand vous le souhaitez.",
     };
   }
-  if (checkoutReturn !== "success" || !signedIn) return null;
+  if (!checkoutReturn || !signedIn) return null;
   if (activation === "active") {
-    return { title: "Paiement reçu.", text: "Votre accès Analyse est activé." };
+    return {
+      title: "Abonnement confirmé.",
+      text: "Votre accès Analyse est activé : toutes les ventes sont ouvertes.",
+      activated: true,
+    };
   }
   if (activation === "timeout") {
     return {
-      title: "Paiement reçu.",
+      title: "Abonnement confirmé.",
       text: "L’activation prend plus de temps que prévu. Actualisez la page dans quelques minutes : votre accès apparaîtra dès qu’elle sera terminée.",
     };
   }
   return {
-    title: "Paiement reçu, activation en cours.",
+    title: "Abonnement confirmé, activation en cours.",
     text: "Votre accès Analyse sera disponible dans quelques secondes.",
   };
 }
@@ -551,7 +454,10 @@ function checkoutReturnBanner({
  */
 function formatAccessEnd(
   currentPeriodEnd: string | null,
-  billing: Pick<PlanBilling, "status" | "graceEndsAt" | "hasStripeCustomer"> | null = null,
+  billing: Pick<
+    PlanBilling,
+    "status" | "graceEndsAt" | "hasStripeCustomer" | "renewal"
+  > | null = null,
 ): string | null {
   const value =
     billing?.status === "past_due"
@@ -559,8 +465,12 @@ function formatAccessEnd(
       : currentPeriodEnd;
   const formatted = formatShortDate(value, "");
   if (!formatted) return null;
-  // Abonnement en cours : la date est l'échéance mensuelle (renouvellement, ou fin si résilié), pas
-  // la fin d'un accès à durée fixe comme l'ancien accès de 30 jours.
+  if (billing?.renewal?.kind === "renews") {
+    return `Mon abonnement · prochain prélèvement le ${formatted}`;
+  }
+  if (billing?.renewal?.kind === "ends") return `Mon abonnement · accès jusqu’au ${formatted}`;
+  // Abonnement en cours, sans savoir s'il se renouvelle ou s'arrête : la date est l'échéance mensuelle,
+  // pas la fin d'un accès à durée fixe comme l'ancien accès de 30 jours.
   if (
     billing?.hasStripeCustomer &&
     (billing.status === "active" || billing.status === "trialing")

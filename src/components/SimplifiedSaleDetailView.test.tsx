@@ -482,10 +482,10 @@ describe("plafond verrouillé d'un visiteur (garde d'ouverture du paiement)", ()
     expect(withoutPurchase.queryByTestId("visitor-next-sale")).toBeNull();
     withoutPurchase.unmount();
 
-    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    mocks.unitPurchase = { label: "19 € TTC", amountCents: 1900 };
     const open = renderDetail("discovery");
     expect(lockedText(open.getByTestId("visitor-next-sale"))).toBe(
-      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 €, ou toutes avec l’offre Analyse (59 € TTC / mois, sans engagement).",
+      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 € TTC, ou toutes avec l’offre Analyse (59 € TTC / mois, sans engagement).",
     );
     open.unmount();
 
@@ -493,7 +493,7 @@ describe("plafond verrouillé d'un visiteur (garde d'ouverture du paiement)", ()
     mocks.checkoutOpen = false;
     const unitOnly = renderDetail("discovery");
     expect(lockedText(unitOnly.getByTestId("visitor-next-sale"))).toBe(
-      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 €, ou toutes avec l’offre Analyse.",
+      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 € TTC, ou toutes avec l’offre Analyse.",
     );
     expect(lockedText(unitOnly.container)).not.toContain("choisissez l’offre Analyse");
   });
@@ -2437,7 +2437,7 @@ describe("the free unlock on the sale page", () => {
 
   it("keeps the credit on the card at the top: its own button, nothing in the hero, never a price", () => {
     mocks.checkoutOpen = true;
-    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    mocks.unitPurchase = { label: "19 € TTC", amountCents: 1900 };
     renderFree(unlockStatus({ used: 1, remaining: 0, credits: 1 }));
     expect(
       screen.getByRole("button", { name: "Débloquer cette vente avec mon crédit" }),
@@ -3078,7 +3078,7 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
 
   it("puts the card at the top, before the photos and the sections, as the only offer of the page", () => {
     mocks.checkoutOpen = true;
-    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    mocks.unitPurchase = { label: "19 € TTC", amountCents: 1900 };
     const { container } = renderSpent(spent());
 
     const card = container.querySelector("#debloquer");
@@ -3094,7 +3094,7 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
     // One button with the price, in the card; every closed block says so in one line.
     expect(screen.getAllByRole("button", { name: /Ouvrir cette vente pour/ })).toHaveLength(1);
     expect(
-      card!.contains(screen.getByRole("button", { name: "Ouvrir cette vente pour 19 €" })),
+      card!.contains(screen.getByRole("button", { name: "Ouvrir cette vente pour 19 € TTC" })),
     ).toBe(true);
     const lines = screen.getAllByRole("link", { name: "Voir comment l’ouvrir" });
     expect(lines.length).toBeGreaterThan(1);
@@ -3113,7 +3113,7 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
 
   it("during the payment return: no 19 € button, no « Voir comment l’ouvrir », no « Ouvrir cette vente » at the bottom", () => {
     mocks.checkoutOpen = true;
-    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    mocks.unitPurchase = { label: "19 € TTC", amountCents: 1900 };
     vi.stubGlobal("IntersectionObserver", PassedObserver);
     try {
       for (const phase of ["pending", "delayed", "credited"] as const) {
@@ -3136,8 +3136,8 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
     try {
       const cases: Array<[boolean | null, { label: string; amountCents: number } | null, boolean]> =
         [
-          [true, { label: "19 €", amountCents: 1900 }, true],
-          [false, { label: "19 €", amountCents: 1900 }, true],
+          [true, { label: "19 € TTC", amountCents: 1900 }, true],
+          [false, { label: "19 € TTC", amountCents: 1900 }, true],
           [true, null, true],
           [false, null, false],
           [null, null, false],
@@ -3195,7 +3195,7 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
 
   it("leads « Voir comment l’ouvrir » to the card without changing the step nor the address", () => {
     mocks.checkoutOpen = true;
-    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    mocks.unitPurchase = { label: "19 € TTC", amountCents: 1900 };
     phoneLayout();
     const { container } = renderSpent(spent());
     const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
@@ -3231,7 +3231,7 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
 
   it("reads the offer once for the page, and hands it to the card", () => {
     mocks.checkoutOpen = true;
-    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    mocks.unitPurchase = { label: "19 € TTC", amountCents: 1900 };
     for (const status of [spent(), spent({ used: 0, remaining: 1 })]) {
       mocks.offerReaders = 0;
       mocks.offerReads = [];
@@ -3249,7 +3249,7 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
 
   it("links no closed block to a card that cannot open the sale", () => {
     mocks.checkoutOpen = true;
-    mocks.unitPurchase = { label: "19 €", amountCents: 1900 };
+    mocks.unitPurchase = { label: "19 € TTC", amountCents: 1900 };
     const { container } = renderSpent(spent({ unlockable: false }));
     expect(container.textContent).toContain(
       "Cette vente ne peut pas être débloquée pour le moment.",

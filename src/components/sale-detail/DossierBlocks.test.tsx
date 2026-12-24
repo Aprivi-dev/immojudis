@@ -596,3 +596,142 @@ describe("ReleaseCalendarSection", () => {
     expect(screen.queryByRole("link", { name: /offre Analyse/ })).toBeNull();
   });
 });
+
+describe("Règles de la loi sur téléphone", () => {
+  /** Un téléphone : la requête du repli est vérifiée, les autres non. */
+  function onPhone() {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "screen and (max-width: 767px)",
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  type Framework = "judicial_seizure" | "judicial_partition" | "insolvency" | null;
+  async function outlook(legalFramework: Framework) {
+    mocks.outlook.mockResolvedValue({
+      access: "full",
+      firstSeenAt: null,
+      signals: [],
+      sourcesOnline: 1,
+      fees: { published: 6480, pendingNote: null, unread: false, observed: null },
+    });
+    renderWithQuery(
+      <AudienceOutlookSection
+        saleId="sale-1"
+        enabled
+        legalFramework={legalFramework}
+        access="analysis"
+      />,
+    );
+    await screen.findByRole("region", { name: "Les frais préalables" });
+  }
+
+  const folds = () => [...document.querySelectorAll("details")];
+  /** Ce qui se lit sans rien ouvrir : tout, sauf le contenu des blocs repliés (hors leur titre). */
+  function readWithoutOpening() {
+    const page = document.body.cloneNode(true) as HTMLElement;
+    for (const hidden of page.querySelectorAll("details:not([open]) > :not(summary)")) {
+      hidden.remove();
+    }
+    return page.textContent ?? "";
+  }
+
+  it("replie les causes de report d'une saisie, sans les retirer de la page", async () => {
+    onPhone();
+    await outlook("judicial_seizure");
+    expect(folds()).toHaveLength(1);
+    expect(readWithoutOpening()).not.toContain("force majeure");
+    expect(document.body.textContent).toContain("force majeure");
+  });
+
+  it.each<[Framework, string[]]>([
+    [
+      "judicial_seizure",
+      [
+        "D’autres événements peuvent aussi arrêter la vente",
+        "Si personne ne la demande, le juge constate la caducité de la saisie et la vente n’a pas lieu.",
+        "les droits de mutation et les honoraires de votre avocat s’y ajoutent",
+        "dans les deux mois de l’adjudication définitive. Passé ce délai",
+      ],
+    ],
+    [
+      "judicial_partition",
+      [
+        "Un accord de tous les copartageants avant l’audience peut donc mettre fin à la vente.",
+        "il peut être adjugé à titre provisoire",
+        "les droits de mutation et les honoraires de votre avocat s’y ajoutent",
+        "Le cahier des conditions de vente dit comment et quand ils se paient",
+      ],
+    ],
+    ["insolvency", ["Demandez à l’avocat poursuivant ce qui peut encore modifier la date."]],
+    [null, ["les causes de report ne sont pas les mêmes. Demandez-le à l’avocat poursuivant."]],
+  ])("laisse lisibles les délais, les coûts et les risques (cadre %s)", async (framework, kept) => {
+    onPhone();
+    await outlook(framework);
+    const visible = readWithoutOpening();
+    for (const text of kept) expect(visible).toContain(text);
+  });
+
+  it.each([
+    [
+      "occupé, saisie",
+      "owner_occupied",
+      true,
+      ["Pendant dix jours après l’audience", "dans les deux mois de l’adjudication définitive"],
+    ],
+    [
+      "occupé, hors saisie",
+      "owner_occupied",
+      false,
+      ["dans les deux mois de l’adjudication définitive. Passé ce délai"],
+    ],
+    [
+      "loué",
+      "rented",
+      true,
+      ["six mois à l’avance", "Il faut une décision de justice", "bail de trois ans au moins"],
+    ],
+    [
+      "occupé sans droit ni titre",
+      "squatted",
+      true,
+      [
+        "demande en principe une décision de justice",
+        "ce n’est pas automatique",
+        "24 heures, ou de",
+      ],
+    ],
+  ])("laisse tout le calendrier lisible (%s)", (_, occupancyStatus, seizure, kept) => {
+    onPhone();
+    render(
+      <ReleaseCalendarSection
+        occupancyStatus={occupancyStatus}
+        saleDate="2027-01-14"
+        seizure={seizure}
+        access="unlocked"
+      />,
+    );
+    const visible = readWithoutOpening();
+    for (const text of kept) expect(visible).toContain(text);
+  });
+
+  it("ne replie rien sur ordinateur", async () => {
+    await outlook("judicial_seizure");
+    expect(folds()).toEqual([]);
+  });
+
+  it.each([false, true])("imprime tout, puis rend le bloc tel quel (ouvert : %s)", async (open) => {
+    onPhone();
+    await outlook("judicial_seizure");
+    if (open) {
+      folds()[0].open = true;
+      fireEvent(folds()[0], new Event("toggle"));
+    }
+    fireEvent(window, new Event("beforeprint"));
+    expect(readWithoutOpening()).toContain("force majeure");
+    fireEvent(window, new Event("afterprint"));
+    expect(folds().map((fold) => fold.open)).toEqual([open]);
+  });
+});

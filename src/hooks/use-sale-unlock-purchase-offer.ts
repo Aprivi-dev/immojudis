@@ -20,7 +20,8 @@ export type SaleUnlockPurchaseOfferState =
       analysisCents: number | null;
       /** L'achat à l'unité ; `null` tant qu'il n'est pas ouvert. */
       purchase: SaleUnlockPurchase | null;
-      firstMonthDeductionCents: number;
+      /** `null` : inconnue, la fiche ne parle alors d'aucune déduction. */
+      firstMonthDeductionCents: number | null;
     };
 
 /** `enabled` : faux, l'offre n'est pas lue (l'état reste `loading`). */

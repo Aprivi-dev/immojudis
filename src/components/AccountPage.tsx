@@ -20,6 +20,7 @@ import { formatDate } from "@/lib/format/dates";
 import { accountLinksFor, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { LAUNCH_OFFER_ACCOUNT_TEXT, signupTrialStatusText } from "@/lib/launch-offer";
 import { hasLiveStripeSubscription } from "@/lib/plans";
+import { formatEuroCents } from "@/lib/sale-unlock-offer-texts";
 import { unlockCreditsLine, unlockUsageLine } from "@/lib/sale-unlocks";
 
 const TOGGLE_CLASS =
@@ -60,6 +61,9 @@ export function AccountPage() {
   const pastDue = plan?.billing?.status === "past_due";
   const graceEnd = plan?.billing?.graceEndsAt ? formatDate(plan.billing.graceEndsAt) : null;
   const periodEnd = plan?.currentPeriodEnd ? formatDate(plan.currentPeriodEnd) : null;
+  const renewal = plan?.hasAnalysisAccess ? plan.billing?.renewal : undefined;
+  /** Résiliation enregistrée : `BillingActions` n'a plus de bouton pour résilier. */
+  const cancelled = renewal?.kind === "ends";
   // Plan Analyse grâce à l'essai à l'inscription : pas d'abonnement, donc ni portail ni période payée.
   const launchOffer = plan?.launchOffer === true;
   const trialStatus = plan ? signupTrialStatusText(plan) : null;
@@ -192,10 +196,10 @@ export function AccountPage() {
                   : plan.label
                 : "Chargement…"}
             </strong>
-            {plan?.hasAnalysisAccess && periodEnd && !launchOffer ? (
+            {plan?.hasAnalysisAccess && periodEnd && !launchOffer && !renewal ? (
               liveSubscription && !pastDue ? (
-                // Abonnement mensuel : la date est l'échéance (prochain prélèvement, ou fin si
-                // l'abonnement est résilié), pas la fin d'un accès à durée fixe.
+                // Abonnement mensuel, sans savoir s'il se renouvelle ou s'arrête (`renewal` absent) :
+                // la date est l'échéance, pas la fin d'un accès à durée fixe.
                 <> · abonnement mensuel, prochaine échéance le {periodEnd}</>
               ) : (
                 <> · accès jusqu’au {periodEnd}</>
@@ -203,6 +207,13 @@ export function AccountPage() {
             ) : null}
           </p>
         )}
+        {renewal && periodEnd ? (
+          <p data-testid="account-renewal" className="mt-1 text-sm font-medium text-foreground">
+            {renewal.kind === "renews"
+              ? `Prochain prélèvement : ${formatEuroCents(renewal.amountCents)} TTC le ${periodEnd}.`
+              : `Résiliation enregistrée. Accès ouvert jusqu’au ${periodEnd}, aucun autre prélèvement.`}
+          </p>
+        ) : null}
         {launchOffer ? (
           <p
             role="status"
@@ -264,20 +275,23 @@ export function AccountPage() {
         {manageableSubscription ? (
           <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
             « Gérer mon abonnement » ouvre le portail sécurisé Stripe : vous y changez de carte et
-            téléchargez vos factures. « Résilier mon abonnement » ouvre directement le formulaire de
-            résiliation, à tout moment. La résiliation prend effet à la fin de la période mensuelle
-            en cours.
+            téléchargez vos factures.
+            {cancelled
+              ? null
+              : " « Résilier mon abonnement » ouvre directement le formulaire de résiliation, à tout moment. La résiliation prend effet à la fin de la période mensuelle en cours."}
           </p>
         ) : null}
         {liveSubscription ? (
           <div className="mt-5 border-t border-border pt-4" data-testid="account-withdrawal">
             <h3 className="text-base font-semibold text-foreground">
-              Arrêter l’abonnement ou y renoncer
+              {cancelled ? "Renoncer à l’abonnement" : "Arrêter l’abonnement ou y renoncer"}
             </h3>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              <strong className="text-foreground">Résilier</strong> : vous arrêtez les prochains
-              prélèvements. La résiliation prend effet à la fin de la période mensuelle en cours.
-            </p>
+            {cancelled ? null : (
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                <strong className="text-foreground">Résilier</strong> : vous arrêtez les prochains
+                prélèvements. La résiliation prend effet à la fin de la période mensuelle en cours.
+              </p>
+            )}
             <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               <strong className="text-foreground">Renoncer au contrat</strong> : vous exercez votre
               droit de rétractation, dans le délai de 14 jours prévu à l’article 6 des conditions

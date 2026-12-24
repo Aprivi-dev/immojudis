@@ -17,22 +17,22 @@ describe("offerComparisonRows : achat d'une vente à l'unité", () => {
   });
 
   it("ajoute la ligne après celle du déblocage, au prix reçu, parmi les différences", () => {
-    const rows = offerComparisonRows(undefined, { salePurchaseLabel: "19 €" });
+    const rows = offerComparisonRows(undefined, { salePurchaseLabel: "19 € TTC" });
     const index = rows.findIndex((row) => row.id === "unit-sale");
     expect(rows[index - 1].id).toBe("unlocks");
     expect(rows[index]).toMatchObject({
       label: "Vente supplémentaire à l’unité",
-      decouverte: { included: false, limited: true, text: "19 €" },
+      decouverte: { included: false, limited: true, text: "19 € TTC" },
       analyse: { included: true },
     });
     expect(splitOfferComparisonRows(rows).differences.some((row) => row.id === "unit-sale")).toBe(
       true,
     );
     expect(
-      offerComparisonRows(undefined, { salePurchaseLabel: "25 €" }).find(
+      offerComparisonRows(undefined, { salePurchaseLabel: "25 € TTC" }).find(
         (row) => row.id === "unit-sale",
       )?.decouverte.text,
-    ).toBe("25 €");
+    ).toBe("25 € TTC");
   });
 });
 

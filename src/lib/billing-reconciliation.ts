@@ -45,6 +45,8 @@ import { isPlanPeriodActive, pastDueGraceEnd } from "@/lib/plans";
  * achat déduit d'un premier mois d'abonnement puis remboursé, contesté ou perdu en litige : le
  * client aurait la déduction et le remboursement.
  *
+ * Remboursements : ceux que la banque a refusés après coup, abonnement et achat à l'unité confondus.
+ *
  * Contestation d'un paiement de l'abonnement (`billing-dispute-collection.ts`) : une suspension des
  * prélèvements n'est attendue que si elle porte notre repère, annule les factures (`void`) sans date
  * de reprise, qu'un litige du compte est ouvert en base et confirmé ouvert chez Stripe, et que la
@@ -883,6 +885,72 @@ async function listPaidSaleUnlockSessions(): Promise<{
   return { sessions, truncated: true };
 }
 
+/**
+ * Un remboursement échoué reste signalé 8 jours après son échec, comme une déduction inversée : la
+ * base n'en garde pas de ligne, rien ne dit quand il a été traité.
+ */
+const FAILED_REFUND_REPORT_DAYS = 8;
+
+/**
+ * Remboursements échoués récemment, relus dans les événements de Stripe : le contrôle quotidien les
+ * retrouve même si le webhook ne les reçoit pas. Une clé Stripe restreinte peut ne pas donner ce
+ * droit : l'échec est lui-même un écart, sans quoi le passage suivant refermerait l'alerte ouverte par
+ * le webhook, et les autres contrôles continuent. `failedRefundId` : remboursement reçu par le webhook.
+ */
+async function reconcileFailedRefunds(failedRefundId?: string): Promise<{
+  discrepancies: BillingDiscrepancy[];
+  truncated: boolean;
+}> {
+  const since = Math.floor(Date.now() / 1000) - FAILED_REFUND_REPORT_DAYS * 86_400;
+  const refundIds = new Set(failedRefundId ? [failedRefundId] : []);
+  const discrepancies = () => [...refundIds].map(failedRefundDiscrepancy);
+  let startingAfter: string | undefined;
+  try {
+    for (let page = 0; page < MAX_STRIPE_PAGES; page += 1) {
+      const result = await getStripe().events.list({
+        type: "refund.failed",
+        created: { gte: since },
+        limit: 100,
+        ...(startingAfter ? { starting_after: startingAfter } : {}),
+      });
+      for (const event of result.data) refundIds.add((event.data.object as Stripe.Refund).id);
+      startingAfter = result.data.at(-1)?.id;
+      if (!result.has_more || !startingAfter) {
+        return { discrepancies: discrepancies(), truncated: false };
+      }
+    }
+    return { discrepancies: discrepancies(), truncated: true };
+  } catch (error) {
+    console.warn(
+      "[billing] reconciliation: Stripe failed refunds read failed",
+      stripeErrorFields(error),
+    );
+    return {
+      discrepancies: [
+        ...discrepancies(),
+        {
+          kind: "stripe_failed_refunds_unread",
+          stripeSubscriptionId: null,
+          userId: null,
+          detail:
+            "Liste des remboursements échoués illisible chez Stripe : donner à la clé le droit de lecture des événements.",
+        },
+      ],
+      truncated: false,
+    };
+  }
+}
+
+function failedRefundDiscrepancy(refundId: string): BillingDiscrepancy {
+  return {
+    kind: "stripe_refund_failed",
+    stripeSubscriptionId: null,
+    stripeRefundId: refundId,
+    userId: null,
+    detail: `Remboursement ${refundId} échoué : le client n'a pas reçu son argent, rembourser autrement.`,
+  };
+}
+
 type ReadResult = { data: unknown[] | null; error: { message?: string } | null };
 
 /**
@@ -1051,9 +1119,12 @@ async function readDormantAccountIds(subscriptions: StripeSubscriptionView[]): P
   return rows.map((row) => row.user_id);
 }
 
-/** Le rapprochement sans contrôle d'accès : réservé à la tâche planifiée et à `reconcileBillingReadOnly`. */
-async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
-  const [stripeResult, rowsRead, saleUnlocks, openInvoices] = await Promise.all([
+/**
+ * Le rapprochement sans contrôle d'accès : réservé à `runBillingReconciliationJob` et à
+ * `reconcileBillingReadOnly`.
+ */
+async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReconciliationReport> {
+  const [stripeResult, rowsRead, saleUnlocks, openInvoices, failedRefunds] = await Promise.all([
     listStripeSubscriptions(),
     supabaseAdmin
       .from("user_subscriptions")
@@ -1061,6 +1132,7 @@ async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
       .not("stripe_subscription_id", "is", null),
     reconcileSaleUnlockPurchases(),
     listOpenInvoices(),
+    reconcileFailedRefunds(failedRefundId),
   ]);
   const rows = rowsOrThrow<SubscriptionRow>(rowsRead, "Billing subscriptions");
   const subscriptionDiscrepancies = compareStripeWithDatabase({
@@ -1083,9 +1155,12 @@ async function reconcileBillingNow(): Promise<BillingReconciliationReport> {
       stripeResult.truncated ||
       saleUnlocks.truncated ||
       openInvoices.truncated ||
+      failedRefunds.truncated ||
       disputes.truncated,
     disputeReadFailures: disputes.failures,
     discrepancies: [
+      // En tête : l'échantillon de l'alerte est limité, et leur identifiant n'est gardé nulle part en base.
+      ...failedRefunds.discrepancies,
       ...classifyByPaymentLifecycle({
         discrepancies: subscriptionDiscrepancies,
         rows,
@@ -1122,6 +1197,7 @@ export function billingReconciliationAlertMembers(discrepancies: BillingDiscrepa
   const members = discrepancies.map((discrepancy) => {
     // Sans aucun identifiant, l'écart compte encore : un membre par type.
     const identifier =
+      discrepancy.stripeRefundId ??
       discrepancy.stripeCheckoutSessionId ??
       discrepancy.stripeSubscriptionId ??
       discrepancy.userId ??
@@ -1159,10 +1235,16 @@ function countByKind(discrepancies: BillingDiscrepancy[]): Record<string, number
  * La base ne referme l'alerte qu'au deuxième rapprochement sans écart, au moins deux heures
  * après le premier : la tâche étant quotidienne, environ un jour après la correction. Sans clé
  * Stripe, la tâche ne fait rien et n'alerte pas.
+ *
+ * Le webhook la relance aussi dès qu'un remboursement échoue (`failedRefundId`), pour ne pas attendre
+ * le contrôle du lendemain. Tout le rapprochement est refait : l'alerte décrit toujours l'ensemble des
+ * écarts, et une relivraison donne le même membre, donc aucune notification de plus.
  */
-export async function runBillingReconciliationJob(): Promise<Record<string, unknown>> {
+export async function runBillingReconciliationJob({
+  failedRefundId,
+}: { failedRefundId?: string } = {}): Promise<Record<string, unknown>> {
   if (!billingReconciliationConfigured()) return { skipped: "stripe_not_configured" };
-  const report = await reconcileBillingNow();
+  const report = await reconcileBillingNow(failedRefundId);
   const expected = report.discrepancies.filter((discrepancy) => discrepancy.expected);
   const unexpected = report.discrepancies.filter((discrepancy) => !discrepancy.expected);
   const kinds = countByKind(unexpected);
@@ -1177,7 +1259,7 @@ export async function runBillingReconciliationJob(): Promise<Record<string, unkn
       truncated: report.truncated,
       stripe_subscription_count: report.stripeSubscriptionCount,
       database_row_count: report.databaseRowCount,
-      // Identifiants d'abonnement Stripe et de compte seulement : ni email ni nom.
+      // Identifiants d'objets Stripe et de compte seulement : ni email ni nom.
       [OPERATIONAL_ALERT_IDENTIFIERS_KEY]: unexpected
         .slice(0, ALERT_SAMPLE_SIZE)
         .map((discrepancy) => ({
@@ -1186,6 +1268,7 @@ export async function runBillingReconciliationJob(): Promise<Record<string, unkn
           ...(discrepancy.stripeCheckoutSessionId
             ? { session: discrepancy.stripeCheckoutSessionId }
             : {}),
+          ...(discrepancy.stripeRefundId ? { refund: discrepancy.stripeRefundId } : {}),
           user: discrepancy.userId,
         })),
     },

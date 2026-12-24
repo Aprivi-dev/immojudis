@@ -40,7 +40,7 @@ export const UNLOCK_CREDIT_CONFIRMATION_TEXT =
  * Sur la carte du déblocage gratuit, dès qu'elle s'affiche et quand l'achat à l'unité est ouvert : les
  * prix de la suite, avant que le déblocage soit utilisé (décision du 25/11/2026 : personne ne doit
  * dépenser son déblocage pour apprendre ce que coûte la vente suivante). `priceLabel` : le prix lu dans l'offre
- * (« 19 € »), jamais écrit ici. `subscriptionLabel` : le libellé de l'abonnement (« 59 € TTC / mois »)
+ * (« 19 € TTC »), jamais écrit ici. `subscriptionLabel` : le libellé de l'abonnement (« 59 € TTC / mois »)
  * quand il se souscrit vraiment ; absent, l'offre Analyse est nommée sans prix.
  */
 export function unlockNextSaleText(priceLabel: string, subscriptionLabel?: string | null): string {
@@ -88,7 +88,8 @@ export type SaleUnlockPurchaseChoiceTexts = {
  * l'achat est ouvert. `subscriptionLabel` : le libellé de l'abonnement (« 59 € TTC / mois »), repris
  * tel quel, quand il se souscrit vraiment ; `null` sinon. `subscriptionCents` : le prix mensuel lu
  * dans ce libellé (`null` s'il ne s'y lit pas : rien n'est déduit). `firstMonthDeductionCents` : ce
- * que le serveur déduirait du premier mois (achats à l'unité des 30 derniers jours).
+ * que le serveur déduirait du premier mois (achats à l'unité des 30 derniers jours) ; `null` : inconnu,
+ * aucune déduction n'est promise.
  */
 export function saleUnlockPurchaseChoiceTexts({
   unit,
@@ -96,27 +97,26 @@ export function saleUnlockPurchaseChoiceTexts({
   subscriptionCents,
   firstMonthDeductionCents,
 }: {
-  /** L'achat à l'unité lu dans l'offre : prix affiché (« 19 € ») et montant. */
+  /** L'achat à l'unité lu dans l'offre : prix affiché (« 19 € TTC ») et montant. */
   unit: { label: string; amountCents: number };
   subscriptionLabel: string | null;
   subscriptionCents: number | null;
-  firstMonthDeductionCents: number;
+  firstMonthDeductionCents: number | null;
 }): SaleUnlockPurchaseChoiceTexts {
   const monthly = subscriptionCents != null ? formatEuroCents(subscriptionCents) : null;
-  const deduction = Math.max(0, firstMonthDeductionCents);
-  const sale = `${unit.label} TTC pour cette vente, en paiement unique`;
+  const sale = `${unit.label} pour cette vente, en paiement unique`;
   return {
     offer: subscriptionLabel
       ? `${sale}, ou l’abonnement Analyse à ${subscriptionLabel}, résiliable à tout moment, qui ouvre toutes les ventes (contenu selon la vente).`
       : `${sale}.`,
     subscriptionDeduction:
-      subscriptionLabel && deduction > 0 && subscriptionCents != null && monthly
+      subscriptionLabel && firstMonthDeductionCents && subscriptionCents != null && monthly
         ? `Vos achats à l’unité des 30 derniers jours sont déduits : ${formatEuroCents(
-            Math.max(0, subscriptionCents - deduction),
+            Math.max(0, subscriptionCents - firstMonthDeductionCents),
           )} le premier mois, puis ${monthly} par mois.`
         : null,
     saleDeduction:
-      subscriptionLabel && deduction === 0
+      subscriptionLabel && firstMonthDeductionCents === 0
         ? `Si vous vous abonnez dans les 30 jours, ces ${unit.label} sont déduits de votre premier mois.`
         : null,
     saleCallToAction: salePurchaseCallToActionLabel(unit.label),

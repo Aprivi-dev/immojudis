@@ -23,7 +23,9 @@ Lexique : « Price » = le tarif Stripe (identifiant `price_…`) ; « UUID » =
   ou contestés depuis moins de 8 jours. Pour un client prélevé sans accès, il lit aussi l'état de ses paiements
   (remboursement, litige). Il lit aussi les factures ouvertes (retenues pour un litige, ou relancées
   automatiquement par Stripe), et, pour un abonnement dont les prélèvements sont suspendus pour un litige, relit ce
-  litige chez Stripe (50 relectures au plus par passage).
+  litige chez Stripe (50 relectures au plus par passage). Il lit enfin les remboursements échoués depuis moins de
+  8 jours (événements `refund.failed` de Stripe).
+- Le webhook relance ce même contrôle dès qu'il reçoit `refund.failed`, sans attendre le passage du lendemain.
 - Un seul écart non attendu suffit à ouvrir l'alerte. Elle part au passage suivant de la santé opérationnelle
   (moins de 30 minutes après).
 - Deux écarts sont attendus : `manual_grant_override` et `stripe_collection_paused_dispute_open`. Ils n'ouvrent
@@ -78,7 +80,7 @@ notification (requête de l'étape 1). Deux limites :
    - `discrepancy_count` : nombre d'écarts non attendus ;
    - `kinds` : nombre d'écarts non attendus par type ;
    - `sample` : les 10 premiers écarts non attendus, avec leur type (`kind`), l'abonnement Stripe (`subscription`, `sub_…`) ou
-     la session d'achat (`session`, `cs_…`), et l'identifiant du compte (`user`). C'est la clé réservée aux
+     la session d'achat (`session`, `cs_…`) ou le remboursement (`refund`, `re_…`), et l'identifiant du compte (`user`). C'est la clé réservée aux
      identifiants : elle se lit ici **tant que l'alerte est ouverte** et disparaît à sa fermeture (« Incident
      résolu »), avec l'ensemble des écarts notifiés. Elle est aussi effacée 90 jours après le dernier passage
      du contrôle quand celui-ci ne tourne plus, même si l'alerte est encore ouverte. 90 jours après la
@@ -463,6 +465,30 @@ disparaît de lui-même. Traiter dans la semaine. Un litige ouvert qui se termin
 8 jours. Un nouvel événement du même litige, ou la suppression de la vente achetée, les relance aussi : un nouveau
 signalement d'un achat déjà noté ne veut pas dire une nouvelle inversion. Ne pas modifier l'achat en base pour
 faire taire l'alerte.
+
+### `stripe_refund_failed` : remboursement échoué, le client n'a pas reçu son argent
+
+À regarder dans la journée. La banque a refusé un remboursement déjà lancé (carte fermée ou remplacée, par
+exemple) : Stripe a remis la somme sur le solde du compte Stripe.
+
+1. Dans Stripe, chercher le remboursement par son identifiant (`re_…`, champ `refund` de `sample`) et lire la
+   raison de l'échec.
+2. Rembourser le client par un autre moyen (virement), après lui avoir demandé ses coordonnées. Ne pas noter
+   ces coordonnées dans l'alerte ni dans Supabase.
+3. Ne pas toucher à l'accès : l'échec ne le rétablit pas et ne le retire pas.
+
+Le contrôle ne sait pas que le client a été remboursé autrement : l'écart reste signalé 8 jours après l'échec,
+puis disparaît. **S'il n'est pas traité dans ce délai, plus rien ne le rappelle.**
+
+### `stripe_failed_refunds_unread` : liste des remboursements échoués illisible
+
+Stripe a refusé ou n'a pas donné la liste : le contrôle ne peut pas dire qu'il n'y a pas de remboursement échoué.
+L'alerte reste ouverte tant que la lecture échoue.
+
+1. Clé restreinte : dans Stripe → Développeurs → Clés API, lui donner le droit de lecture des événements.
+2. En attendant, chercher les remboursements échoués dans Stripe (Paiements, filtre des remboursements). Un
+   remboursement signalé par le webhook n'est dans `sample` que jusqu'au contrôle suivant.
+3. La clé a déjà ce droit : panne passagère de Stripe, l'écart disparaît au contrôle suivant.
 
 ### `truncated` vrai
 

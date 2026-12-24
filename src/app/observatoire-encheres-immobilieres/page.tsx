@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
+import { DepartmentAlertProposal } from "@/components/DepartmentAlertProposalLazy";
 import { MethodSection as Section } from "@/components/MethodSection";
 import { Card, PageShell } from "@/components/ui/primitives";
 import { formatNumber, formatPercent } from "@/lib/format";
@@ -269,6 +270,8 @@ export default function Page() {
               reposent sur des données que chacun peut retraiter.
             </p>
           </Section>
+
+          <DepartmentAlertProposal title="Recevoir les ventes de votre département" />
 
           <Card as="section" aria-labelledby="pour-aller-plus-loin" className="bg-surface-muted">
             <h2 id="pour-aller-plus-loin" className="font-display text-2xl font-semibold">

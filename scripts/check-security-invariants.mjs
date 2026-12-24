@@ -4087,6 +4087,7 @@ function functionSignature(schema, name, argumentText) {
     "public.expire_sale_unlock_purchase",
     "public.record_sale_unlock_payment_state",
     "public.reserve_unit_purchase_deduction",
+    "public.preview_unit_purchase_deduction",
     "public.settle_unit_purchase_deduction",
     "public.release_unit_purchase_deduction",
   ]) {

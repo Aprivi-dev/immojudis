@@ -20,13 +20,13 @@ export type BillingOfferResponse = {
   trialDays: 7;
   trialAvailable?: boolean;
   label: string;
-  /** Achat du déblocage d'une vente à l'unité : ouvert ou non, libellé (« 19 € ») et montant. */
+  /** Achat du déblocage d'une vente à l'unité : ouvert ou non, libellé (« 19 € TTC ») et montant. */
   saleUnlock: { open: boolean; label: string; amountCents: number };
   /**
    * Compte connecté : montant des achats à l'unité qui serait déduit du premier mois d'abonnement
-   * Analyse s'il souscrivait maintenant (0 sinon, et toujours 0 pour un visiteur).
+   * Analyse s'il souscrivait maintenant. `null` : inconnu (visiteur, ou lecture impossible).
    */
-  firstMonthDeductionCents: number;
+  firstMonthDeductionCents: number | null;
 };
 
 export async function fetchBillingOffer(): Promise<BillingOfferResponse> {
@@ -63,6 +63,10 @@ export async function startAnalyseCheckout(args: {
     immediatePerformanceRequested: true;
     withdrawalInformationAcknowledged: true;
   };
+  /** Déduction annoncée par le récapitulatif : le serveur refuse le paiement si elle a changé. */
+  announcedDeductionCents: number | null;
+  /** Fiche de la vente à retrouver au retour du paiement. */
+  returnTo?: string;
 }): Promise<BillingSessionResponse> {
   const response = await fetch("/api/billing/checkout", {
     method: "POST",
@@ -70,7 +74,7 @@ export async function startAnalyseCheckout(args: {
       "Content-Type": "application/json",
       ...(await authHeaders()),
     },
-    body: JSON.stringify({ plan: args.plan ?? "analyse", consent: args.consent }),
+    body: JSON.stringify({ ...args, plan: args.plan ?? "analyse" }),
   });
 
   return readJson<BillingSessionResponse>(response);

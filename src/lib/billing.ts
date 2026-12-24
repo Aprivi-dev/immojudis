@@ -10,6 +10,7 @@ import {
   type PlanStatus,
   SUBSCRIPTION_DISPUTE_PAUSE_METADATA_KEY,
 } from "@/lib/plans";
+import { OFFERS_SALE_PARAM } from "@/lib/navigation";
 import { nullableRpcArg } from "@/lib/rpc-args";
 import {
   type CheckoutConsent,
@@ -74,6 +75,7 @@ import {
 import {
   abandonUnitPurchaseDeduction,
   prepareUnitPurchaseDeduction,
+  logDeductionReleaseFailure,
   releaseUnitPurchaseDeductionOf,
   settleUnitPurchaseDeductionOf,
   type UnitPurchaseDeduction,
@@ -111,6 +113,9 @@ function resolveAnalysisPriceId(): string {
 const ANALYSIS_ALREADY_ATTACHED_MESSAGE =
   "Un abonnement Analyse ou un checkout est déjà associé à ce compte. Gérez-le depuis le portail Stripe.";
 
+const FIRST_MONTH_AMOUNT_CHANGED_MESSAGE =
+  "Le montant à payer aujourd’hui a changé depuis l’affichage du récapitulatif. Vérifiez-le, puis confirmez de nouveau. Rien n’a été prélevé.";
+
 const PAYMENT_DISPUTE_OPEN_MESSAGE =
   "Un paiement de votre compte est en cours de contestation auprès de votre banque. Un nouvel abonnement sera possible à la fin de la contestation.";
 
@@ -126,6 +131,8 @@ export async function createPlanCheckoutSession({
   origin,
   plan: _plan,
   consent,
+  announcedDeductionCents = null,
+  returnTo,
   requestId,
   userAgent,
 }: {
@@ -133,6 +140,13 @@ export async function createPlanCheckoutSession({
   origin?: string | null;
   plan: Exclude<PlanCode, "decouverte">;
   consent: CheckoutConsent;
+  /**
+   * Déduction du premier mois que le récapitulatif a annoncée ; `null` : aucun montant annoncé. Un
+   * autre montant au moment de payer refuse le checkout : le client doit voir ce qu'il paie.
+   */
+  announcedDeductionCents?: number | null;
+  /** Fiche de la vente à proposer au retour du paiement (`salePaymentReturnPath`). */
+  returnTo?: string;
   requestId?: string | null;
   userAgent?: string | null;
 }): Promise<BillingSessionResponse> {
@@ -198,11 +212,16 @@ export async function createPlanCheckoutSession({
     const billingModel = trialAvailable
       ? ANALYSIS_BILLING_MODEL
       : ANALYSIS_SUBSCRIPTION_BILLING_MODEL;
-    // Premier abonnement (aucun abonnement dans l'historique Stripe du client, même lecture que
-    // l'essai) : les achats à l'unité récents sont déduits du premier mois.
-    if (subscriptionHistory.length === 0) {
-      deductionReserved = true;
-      deduction = await prepareUnitPurchaseDeduction(stripe, auth.userId, reservationToken);
+    // Premier abonnement ou réabonnement : les achats récents jamais déduits le sont du premier mois.
+    deductionReserved = true;
+    deduction = await prepareUnitPurchaseDeduction(stripe, auth.userId, reservationToken);
+    if (
+      announcedDeductionCents !== null &&
+      announcedDeductionCents !== (deduction?.amountCents ?? 0)
+    ) {
+      throw new PublicApiError(FIRST_MONTH_AMOUNT_CHANGED_MESSAGE, 409, {
+        code: "FIRST_MONTH_AMOUNT_CHANGED",
+      });
     }
 
     session = await stripe.checkout.sessions.create(
@@ -218,6 +237,7 @@ export async function createPlanCheckoutSession({
         billingModel,
         expiresAt: checkoutExpiresAt,
         deduction,
+        returnTo,
       }),
     );
 
@@ -253,7 +273,7 @@ export async function createPlanCheckoutSession({
       }
     }
     if (canReleaseReservation) {
-      await releaseAnalyseCheckout(auth.userId, reservationToken).catch(() => undefined);
+      await releaseAnalyseCheckout(auth.userId, reservationToken).catch(logReleaseFailure);
       // La déduction a pu être réservée sans que son bon soit créé : on la rend dans tous les cas.
       if (deductionReserved) {
         await abandonUnitPurchaseDeduction(stripe, reservationToken, deduction);
@@ -295,10 +315,10 @@ async function reclaimAbandonedCheckout(
     } catch {
       continue;
     }
-    await releaseAnalyseCheckout(auth.userId, token).catch(() => undefined);
+    await releaseAnalyseCheckout(auth.userId, token).catch(logReleaseFailure);
     // Sans cela, la déduction resterait réservée par l'ancien checkout jusqu'à son webhook
     // d'expiration, et le nouveau checkout n'en porterait aucune.
-    await releaseUnitPurchaseDeductionOf(stripe, session).catch(() => undefined);
+    await releaseUnitPurchaseDeductionOf(stripe, session).catch(logDeductionReleaseFailure);
     reclaimed = true;
   }
   return reclaimed;
@@ -360,6 +380,7 @@ export function buildAnalysisCheckoutSessionParams({
   billingModel = ANALYSIS_BILLING_MODEL,
   expiresAt,
   deduction = null,
+  returnTo,
 }: {
   appOrigin: string;
   customerId: string;
@@ -373,10 +394,13 @@ export function buildAnalysisCheckoutSessionParams({
   expiresAt?: number;
   /** Achats à l'unité déduits du premier mois : seule remise de la session (ni code promo ni autre bon). */
   deduction?: UnitPurchaseDeduction | null;
+  /** Fiche de vente déjà contrôlée, rendue à `/offres` au retour (payé ou annulé). */
+  returnTo?: string;
 }): Stripe.Checkout.SessionCreateParams {
   const recurringPriceId = priceId ?? resolveAnalysisPriceId();
   const deductionFields = unitPurchaseDeductionSessionFields(deduction);
   const offerLabel = resolveAnalysisOfferLabel();
+  const saleReturn = returnTo ? `&${new URLSearchParams({ [OFFERS_SALE_PARAM]: returnTo })}` : "";
   return {
     mode: "subscription",
     customer: customerId,
@@ -411,8 +435,8 @@ export function buildAnalysisCheckoutSessionParams({
       },
     },
     locale: "fr",
-    success_url: `${appOrigin}/offres?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${appOrigin}/offres?checkout=cancelled`,
+    success_url: `${appOrigin}/offres?checkout=success&session_id={CHECKOUT_SESSION_ID}${saleReturn}`,
+    cancel_url: `${appOrigin}/offres?checkout=cancelled${saleReturn}`,
     ...(expiresAt ? { expires_at: expiresAt } : {}),
     ...(deductionFields.discounts ? { discounts: deductionFields.discounts } : {}),
     metadata: {
@@ -477,6 +501,11 @@ async function releaseAnalyseCheckout(userId: string, checkoutToken: string): Pr
     p_user_id: userId,
   });
   if (error) throw new Error(error.message || "Analyse checkout release failed.");
+}
+
+/** La réservation tient alors jusqu'à l'expiration du checkout (31 minutes). */
+function logReleaseFailure(error: unknown): void {
+  console.error("[billing] checkout reservation release failed", error);
 }
 
 export function billingPortalReturnUrl(appOrigin: string): string {
@@ -559,9 +588,12 @@ export async function createBillingPortalSession({
 export async function handleStripeWebhook({
   payload,
   signature,
+  reportFailedRefund,
 }: {
   payload: string;
   signature: string;
+  /** Signale un remboursement échoué ; donné par la route, car le rapprochement dépend de ce module. */
+  reportFailedRefund: (refundId: string) => Promise<unknown>;
 }): Promise<StripeWebhookResult> {
   const stripe = getStripe();
   const event = stripe.webhooks.constructEvent(payload, signature, stripeWebhookSecret());
@@ -597,7 +629,7 @@ export async function handleStripeWebhook({
       case "customer.subscription.deleted":
       case "customer.subscription.paused":
       case "customer.subscription.resumed":
-        handled = await syncStripeSubscription(
+        ({ handled } = await syncStripeSubscription(
           event.data.object as Stripe.Subscription,
           null,
           event.created,
@@ -607,7 +639,7 @@ export async function handleStripeWebhook({
               event.data as { previous_attributes?: Partial<Stripe.Subscription> }
             ).previous_attributes,
           },
-        );
+        ));
         break;
       case "customer.subscription.trial_will_end":
         handled = await handleTrialWillEnd(event.data.object as Stripe.Subscription);
@@ -620,6 +652,10 @@ export async function handleStripeWebhook({
         break;
       case "charge.refunded":
         handled = await handleChargeRefunded(event.data.object as Stripe.Charge, event);
+        break;
+      case "refund.failed":
+        await reportFailedRefund((event.data.object as Stripe.Refund).id);
+        handled = true;
         break;
       case "charge.dispute.created":
       case "charge.dispute.closed":
@@ -800,17 +836,7 @@ async function handleCheckoutCompleted(
 
     if (error) throw error;
     const granted = Boolean(data?.[0]?.granted);
-    const acceptanceId = session.metadata?.commercial_acceptance_id;
-    if (granted && acceptanceId) {
-      await sendCommercialConfirmation({
-        acceptanceId,
-        checkoutSessionId: session.id,
-        userId,
-        paidAt: new Date(event.created * 1000).toISOString(),
-      }).catch((confirmationError) => {
-        console.error("[billing] durable confirmation failed", confirmationError);
-      });
-    }
+    if (granted) await confirmOrder(session, userId, event.created);
     return granted;
   }
 
@@ -827,20 +853,17 @@ async function handleCheckoutCompleted(
       : subscriptionValue;
 
   if (subscription?.object === "subscription") {
-    const synced = await syncStripeSubscription(subscription, userId, event.created);
-    if (synced) await releaseCheckoutReservation(session);
-    const acceptanceId = session.metadata?.commercial_acceptance_id;
-    if (synced && acceptanceId) {
-      await sendCommercialConfirmation({
-        acceptanceId,
-        checkoutSessionId: session.id,
-        userId,
-        paidAt: new Date(event.created * 1000).toISOString(),
-      }).catch((confirmationError) => {
-        console.error("[billing] durable confirmation failed", confirmationError);
-      });
+    const { handled, stale } = await syncStripeSubscription(subscription, userId, event.created);
+    // Stripe ne garantit pas l'ordre des événements : quand un événement d'abonnement plus récent a
+    // déjà été appliqué, l'état en base reste le sien, mais la commande est bien conclue.
+    const concluded = handled || stale;
+    if (concluded) await releaseCheckoutReservation(session);
+    // L'événement plus récent a pu être la fin de l'abonnement (remboursement) : rien à confirmer.
+    const endedSince = stale && stripeSubscriptionTerminated(subscription.status);
+    if (concluded && !endedSince && session.payment_status !== "unpaid") {
+      await confirmOrder(session, userId, event.created);
     }
-    return synced;
+    return concluded;
   }
 
   // Session d'abonnement sans objet abonnement lisible (n° 47) : on n'écrit jamais « active » sur la
@@ -848,6 +871,24 @@ async function handleCheckoutCompleted(
   // période, litige ouvert, ordre des événements). L'accès vient des événements `customer.subscription.*`
   // et du rapprochement ; la session reste « ignorée » dans le journal.
   return false;
+}
+
+/** Un échec de la confirmation ne fait pas rejouer le paiement, déjà appliqué. */
+async function confirmOrder(
+  session: Stripe.Checkout.Session,
+  userId: string,
+  paidAt: number,
+): Promise<void> {
+  const acceptanceId = session.metadata?.commercial_acceptance_id;
+  if (!acceptanceId) return;
+  await sendCommercialConfirmation({
+    acceptanceId,
+    checkoutSessionId: session.id,
+    userId,
+    paidAt: new Date(paidAt * 1000).toISOString(),
+  }).catch((confirmationError) => {
+    console.error("[billing] durable confirmation failed", confirmationError);
+  });
 }
 
 async function handleCheckoutExpired(session: Stripe.Checkout.Session): Promise<boolean> {
@@ -864,9 +905,7 @@ async function releaseCheckoutReservation(session: Stripe.Checkout.Session): Pro
   const userId = session.metadata?.user_id || session.client_reference_id;
   const reservationToken = session.metadata?.checkout_reservation_token;
   if (!userId || !reservationToken) return;
-  await releaseAnalyseCheckout(userId, reservationToken).catch((error) => {
-    console.error("[billing] checkout reservation release failed", error);
-  });
+  await releaseAnalyseCheckout(userId, reservationToken).catch(logReleaseFailure);
 }
 
 async function beginStripeWebhookEvent(event: Stripe.Event): Promise<boolean> {
@@ -1030,6 +1069,8 @@ export function isRecognisedAnalysisPrice(
 
 /** `apply_stripe_subscription_state` refusal for an old subscription id that no longer matters. */
 const SUPERSEDED_SUBSCRIPTION_REASON = "superseded_subscription";
+/** `apply_stripe_subscription_state` refusal when a newer event of the subscription is already applied. */
+const STALE_EVENT_REASON = "stale_event";
 /** `apply_stripe_subscription_state` refusal when the account no longer exists: nothing is stored. */
 const ACCOUNT_DELETED_REASON = "account_deleted";
 
@@ -1049,9 +1090,9 @@ async function syncStripeSubscription(
     eventType: string;
     previousAttributes?: Partial<Stripe.Subscription>;
   },
-): Promise<boolean> {
+): Promise<{ handled: boolean; stale: boolean }> {
   const userId = fallbackUserId || (await findUserIdForSubscription(subscription));
-  if (!userId) return false;
+  if (!userId) return { handled: false, stale: false };
 
   const current = (await retrieveStripeSubscriptionIfExists(subscription.id)) ?? subscription;
   const customerId = stripeObjectId(current.customer);
@@ -1111,9 +1152,10 @@ async function syncStripeSubscription(
       stripe_subscription_created_at: unixToIso(current.created),
       stripe_trial_start: unixToIso(current.trial_start),
       stripe_trial_end: unixToIso(current.trial_end),
-      stripe_first_invoice_at: unixToIso(current.trial_end ?? current.created),
       stripe_current_period_end: stripeCurrentPeriodEndIso(current),
       cancel_at_period_end: current.cancel_at_period_end,
+      // Une résiliation programmée peut n'être portée que par sa date (`subscription-renewal.ts`).
+      cancel_at: unixToIso(current.cancel_at),
       canceled_at: unixToIso(current.canceled_at),
       // Réécrit à chaque synchronisation, `null` compris : litige pour lequel l'encaissement est
       // suspendu chez Stripe, absent pour une suspension posée à la main.
@@ -1145,7 +1187,7 @@ async function syncStripeSubscription(
   // Deleted account: nobody to write to. A terminated subscription is settled. A live one is not
   // reported as handled; the daily reconciliation lists it (`stripe_access_without_row`).
   if (result?.reason === ACCOUNT_DELETED_REASON) {
-    return stripeSubscriptionTerminated(current.status);
+    return { handled: stripeSubscriptionTerminated(current.status), stale: false };
   }
   // The confirmation does not depend on the event being the newest one applied (a stale event
   // may be the only one carrying the cancellation), but never concerns a replaced subscription.
@@ -1163,7 +1205,17 @@ async function syncStripeSubscription(
   // A superseded event (an old subscription reported after a re-subscription) is
   // fully handled: the row already holds the newer subscription, so the webhook
   // is a success without change and must not be reported as failed or replayed.
-  return result?.applied === true || result?.reason === SUPERSEDED_SUBSCRIPTION_REASON;
+  return {
+    handled: result?.applied === true || result?.reason === SUPERSEDED_SUBSCRIPTION_REASON,
+    stale: result?.reason === STALE_EVENT_REASON,
+  };
+}
+
+type ScheduledEnd = Pick<Stripe.Subscription, "cancel_at_period_end" | "cancel_at">;
+
+/** Stripe carries a scheduled cancellation by `cancel_at_period_end`, by its date alone, or by both. */
+function cancellationScheduled(subscription: ScheduledEnd): boolean {
+  return subscription.cancel_at_period_end || subscription.cancel_at != null;
 }
 
 /**
@@ -1172,8 +1224,9 @@ async function syncStripeSubscription(
  * confirmation: the event journal (`begin_stripe_webhook_event`) drops a replayed event, and the
  * other events of the same cancellation do not carry the transition.
  *
- * - `scheduled`: `customer.subscription.updated` where `cancel_at_period_end` just turned true
- *   (`previous_attributes.cancel_at_period_end === false`) and is still true at Stripe.
+ * - `scheduled`: `customer.subscription.updated` that turns a subscription without a scheduled end
+ *   into one with a scheduled end (`cancellationScheduled`), still scheduled at Stripe. A new date, or
+ *   the second of the two fields, is not a new request.
  * - `immediate`: `customer.subscription.deleted` of a subscription that was not already scheduled
  *   to end (otherwise the cancellation was confirmed when it was scheduled), that Stripe did not
  *   cancel for non-payment or a dispute, and that we did not cancel after a refund or a lost
@@ -1187,20 +1240,21 @@ export function cancellationNoticeKind({
 }: {
   eventType: string;
   previousAttributes?: Partial<Stripe.Subscription>;
-  payloadSubscription: Pick<Stripe.Subscription, "cancel_at_period_end">;
-  current: Pick<Stripe.Subscription, "status" | "cancel_at_period_end" | "cancellation_details">;
+  payloadSubscription: ScheduledEnd;
+  current: ScheduledEnd & Pick<Stripe.Subscription, "status" | "cancellation_details">;
 }): CancellationNoticeKind | null {
   if (eventType === "customer.subscription.updated") {
+    // `previous_attributes` only holds the fields that changed.
     const justScheduled =
-      payloadSubscription.cancel_at_period_end === true &&
-      previousAttributes?.cancel_at_period_end === false;
-    return justScheduled && current.cancel_at_period_end === true && current.status !== "canceled"
+      cancellationScheduled(payloadSubscription) &&
+      !cancellationScheduled({ ...payloadSubscription, ...previousAttributes });
+    return justScheduled && cancellationScheduled(current) && current.status !== "canceled"
       ? "scheduled"
       : null;
   }
   if (eventType === "customer.subscription.deleted") {
     const reason = current.cancellation_details?.reason;
-    if (payloadSubscription.cancel_at_period_end === true) return null;
+    if (cancellationScheduled(payloadSubscription)) return null;
     if (reason === "payment_failed" || reason === "payment_disputed") return null;
     if (isRevocationCancellation(current.cancellation_details?.comment)) return null;
     return current.status === "canceled" ? "immediate" : null;

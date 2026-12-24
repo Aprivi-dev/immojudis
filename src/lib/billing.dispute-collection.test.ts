@@ -180,7 +180,7 @@ function deliver(
       },
     },
   });
-  return handleStripeWebhook({ payload: "{}", signature: "sig" });
+  return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
 }
 
 const pauseCall = (disputeId = "dp_1") => [

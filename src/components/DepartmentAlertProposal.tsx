@@ -16,13 +16,19 @@ const FIELD_CLASSES =
 export const DEPARTMENT_ALERT_LABEL = "Être prévenu des ventes de mon département";
 
 /**
- * Suite proposée sous les outils gratuits (simulateur, annonce exemple, fin d'article) : une alerte
+ * Suite proposée sous les outils gratuits (simulateur, annonce exemple, observatoire, fin d'article) : une alerte
  * sur le département de la personne, en plus de la simple création de compte. Elle choisit son
  * département ; un visiteur passe par la connexion (motif « alerte ») et confirme l'alerte ensuite,
  * une personne connectée la crée ici même. Rien n'est envoyé par email sans la case dédiée, jamais
  * pré-cochée (`SectorAlertForm`).
  */
-export function DepartmentAlertProposal({ className }: { className?: string }) {
+export function DepartmentAlertProposal({
+  className,
+  title = DEPARTMENT_ALERT_LABEL,
+}: {
+  className?: string;
+  title?: string;
+}) {
   const selectId = useId();
   const hintId = useId();
   const { user, loading } = useAuth();
@@ -38,7 +44,7 @@ export function DepartmentAlertProposal({ className }: { className?: string }) {
             className="flex items-center gap-2 font-display text-2xl font-semibold"
           >
             <Bell className="size-4 text-gold-text" aria-hidden />
-            {DEPARTMENT_ALERT_LABEL}
+            {title}
           </h2>
           <p className="max-w-2xl text-sm text-ink-soft">
             Choisissez votre département : l’alerte vous prévient, dans votre compte, des nouvelles

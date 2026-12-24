@@ -102,6 +102,11 @@ beforeEach(() => {
   };
 });
 
+/** Le prix vient d'`Intl` : l'espace avant « € » est insécable. */
+const SUBSCRIBE = /^Souscrire à Analyse, 59\s€\sTTC par mois$/;
+const SALE_PATH = "/sales/11111111-1111-4111-8111-111111111111";
+const plain = (text: string | null | undefined) => text?.replace(/[\u00a0\u202f]/g, " ");
+
 function renderActions(props: Partial<Parameters<typeof BillingActions>[0]> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -389,6 +394,8 @@ describe("BillingActions", () => {
           immediatePerformanceRequested: true,
           withdrawalInformationAcknowledged: true,
         },
+        announcedDeductionCents: null,
+        returnTo: undefined,
       }),
     );
     // Le paiement n'a pas démarré (le mock refuse) : rien n'est mesuré.
@@ -450,7 +457,7 @@ describe("BillingActions", () => {
     });
     renderActions();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Souscrire à Analyse" }));
+    fireEvent.click(await screen.findByRole("button", { name: SUBSCRIBE }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(screen.getByText("Abonnement mensuel, sans engagement de durée")).toBeTruthy();
     expect(screen.getByText(/Carte bancaire requise\./)).toBeTruthy();
@@ -495,6 +502,186 @@ describe("BillingActions", () => {
 
     expect(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" })).toBeTruthy();
     expect(mocks.fetchBillingOffer).not.toHaveBeenCalled();
+  });
+});
+
+describe("BillingActions : échéance de l'abonnement", () => {
+  it.each([
+    [{ kind: "renews", amountCents: 5_900 }, /Mon abonnement · prochain prélèvement le/],
+    [{ kind: "ends" }, /Mon abonnement · accès jusqu’au/],
+    [undefined, /Mon abonnement · échéance le/],
+  ])("%o", async (renewal, name) => {
+    mocks.fetchAccessPlan.mockResolvedValue({
+      plan: {
+        plan: "analyse",
+        currentPeriodEnd: "2027-01-23T10:00:00.000Z",
+        billing: {
+          status: "active",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+          suspendedByDispute: false,
+          renewal,
+        },
+      },
+    });
+    renderActions();
+    expect(await screen.findByRole("button", { name })).toBeTruthy();
+    // Déjà résilié, et seulement alors : plus rien à résilier, le portail reste.
+    const cancel = screen.queryByRole("button", { name: "Résilier mon abonnement" });
+    expect(cancel === null).toBe(renewal?.kind === "ends");
+    expect(screen.getByRole("button", { name: "Gérer mon abonnement Analyse" })).toBeTruthy();
+  });
+});
+
+describe("BillingActions : récapitulatif avant paiement", () => {
+  const subscription = (firstMonthDeductionCents?: number | null) => ({
+    configured: true,
+    trialDays: 7,
+    trialAvailable: false,
+    label: "59 € TTC / mois",
+    firstMonthDeductionCents,
+  });
+  const openReview = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: SUBSCRIBE }));
+    const lines = within(await screen.findByTestId("checkout-schedule")).getAllByRole("listitem");
+    return lines.map((line) => plain(line.textContent));
+  };
+  const order = () => {
+    for (const consent of screen.getAllByRole("checkbox")) fireEvent.click(consent);
+    fireEvent.click(screen.getByRole("button", { name: "Commander avec obligation de paiement" }));
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-23T10:00:00.000Z") });
+    mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
+  });
+
+  it("dit le montant du jour, la déduction, le prélèvement suivant et comment arrêter", async () => {
+    mocks.fetchBillingOffer.mockResolvedValue(subscription(1_900));
+    renderActions();
+
+    expect(await openReview()).toEqual([
+      "Aujourd’hui, 23 décembre 2026 : 40 € TTC (59 € moins 19 € d’achats déjà payés)",
+      "Le 23 janvier 2027, puis chaque mois : 59 € TTC, jusqu’à résiliation",
+      "Pour arrêter : Mon compte, « Résilier mon abonnement ». Vous gardez l’accès jusqu’à la fin de la période mensuelle en cours.",
+    ]);
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "Stripe affiche le montant et la périodicité avant confirmation.",
+    );
+  });
+
+  it("premier mois entièrement déduit : 0 € aujourd'hui, la suite inchangée", async () => {
+    mocks.fetchBillingOffer.mockResolvedValue(subscription(5_900));
+    renderActions();
+
+    expect((await openReview()).slice(0, 2)).toEqual([
+      "Aujourd’hui, 23 décembre 2026 : 0 € TTC (59 € moins 59 € d’achats déjà payés)",
+      "Le 23 janvier 2027, puis chaque mois : 59 € TTC, jusqu’à résiliation",
+    ]);
+  });
+
+  it("sans achat à déduire : 59 € aujourd'hui, sans parenthèse", async () => {
+    mocks.fetchBillingOffer.mockResolvedValue(subscription(0));
+    renderActions();
+    expect((await openReview())[0]).toBe("Aujourd’hui, 23 décembre 2026 : 59 € TTC");
+  });
+
+  it("déduction inconnue : aucun montant du jour, et rien d'annoncé au serveur", async () => {
+    mocks.fetchBillingOffer.mockResolvedValue(subscription(null));
+    renderActions();
+    const [today, next] = await openReview();
+    expect(today).toBe(
+      "Aujourd’hui, 23 décembre 2026 : premier mois. Vos achats à l’unité récents peuvent en être déduits : Stripe affiche le montant exact avant confirmation.",
+    );
+    expect(next).toContain("59 € TTC");
+    order();
+    await waitFor(() =>
+      expect(mocks.startAnalyseCheckout).toHaveBeenCalledWith(
+        expect.objectContaining({ announcedDeductionCents: null }),
+      ),
+    );
+  });
+
+  it("montant changé entre l'affichage et la commande : relu, et les deux accords redemandés", async () => {
+    mocks.fetchBillingOffer
+      .mockResolvedValueOnce(subscription(1_900))
+      .mockResolvedValue(subscription(0));
+    mocks.startAnalyseCheckout.mockRejectedValue(
+      Object.assign(new Error("Le montant a changé."), { code: "FIRST_MONTH_AMOUNT_CHANGED" }),
+    );
+    renderActions();
+    await openReview();
+    order();
+
+    await waitFor(() => expect(mocks.fetchBillingOffer).toHaveBeenCalledTimes(2));
+    expect(mocks.startAnalyseCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ announcedDeductionCents: 1_900 }),
+    );
+    await waitFor(() =>
+      expect(plain(screen.getByTestId("checkout-schedule").textContent)).toContain(
+        "Aujourd’hui, 23 décembre 2026 : 59 € TTC",
+      ),
+    );
+    for (const box of screen.getAllByRole("checkbox")) {
+      expect((box as HTMLInputElement).checked).toBe(false);
+    }
+    expect(screen.getByRole("alert").textContent).toBe("Le montant a changé.");
+  });
+
+  it("montant relu identique au montant refusé : le dit et arrête là, sans redemander d'accord", async () => {
+    mocks.fetchBillingOffer.mockResolvedValue(subscription(1_900));
+    mocks.startAnalyseCheckout.mockRejectedValue(
+      Object.assign(new Error("Le montant a changé."), { code: "FIRST_MONTH_AMOUNT_CHANGED" }),
+    );
+    renderActions();
+    await openReview();
+    order();
+
+    const notice = await screen.findByText(
+      "Le montant ne peut pas être confirmé pour le moment. Réessayez dans 30 minutes. Rien n’a été prélevé.",
+    );
+    expect(notice.getAttribute("role")).toBe("alert");
+    expect(screen.queryByText("Le montant a changé.")).toBeNull();
+    order();
+    expect(mocks.startAnalyseCheckout).toHaveBeenCalledTimes(1);
+
+    // Plus tard : rouvrir le récapitulatif permet de réessayer.
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    await openReview();
+    order();
+    await waitFor(() => expect(mocks.startAnalyseCheckout).toHaveBeenCalledTimes(2));
+  });
+
+  it("récapitulatif resté ouvert après minuit : ses dates sont refaites avant de commander", async () => {
+    mocks.fetchBillingOffer.mockResolvedValue(subscription(0));
+    renderActions();
+    await openReview();
+    vi.setSystemTime(new Date("2026-12-23T23:30:00.000Z"));
+    order();
+
+    expect(mocks.startAnalyseCheckout).not.toHaveBeenCalled();
+    expect(screen.getByTestId("checkout-schedule").textContent).toContain("24 décembre 2026");
+  });
+
+  it("garde la fiche d'où l'on vient pour le retour du paiement, jamais une autre adresse", async () => {
+    mocks.fetchBillingOffer.mockResolvedValue(subscription(0));
+    for (const [value, returnTo] of [
+      [SALE_PATH, SALE_PATH],
+      [`${SALE_PATH}?from=%2Fsales%3Fq%3DLyon`, SALE_PATH],
+      ["https://autre-site.example/sales/1", undefined],
+    ] as const) {
+      window.history.replaceState(null, "", `/offres?retour=${encodeURIComponent(value)}`);
+      const { unmount } = renderActions();
+      await openReview();
+      order();
+      await waitFor(() =>
+        expect(mocks.startAnalyseCheckout).toHaveBeenLastCalledWith(
+          expect.objectContaining({ returnTo }),
+        ),
+      );
+      unmount();
+    }
   });
 });
 
@@ -951,7 +1138,7 @@ describe("BillingActions : retour de Stripe", () => {
     renderActions({ handleCheckoutReturn: true });
     await flush();
 
-    expect(screen.getByText(/Paiement reçu, activation en cours/)).toBeTruthy();
+    expect(screen.getByText(/Abonnement confirmé, activation en cours/)).toBeTruthy();
     expect(window.location.search).toBe("?x=1");
     expect(mocks.fetchAccessPlan).toHaveBeenCalledTimes(1);
 
@@ -970,6 +1157,61 @@ describe("BillingActions : retour de Stripe", () => {
 
     await flush(10_000);
     expect(mocks.fetchAccessPlan).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    [
+      `&retour=${encodeURIComponent(SALE_PATH)}`,
+      "Revenir à la vente que vous consultiez",
+      SALE_PATH,
+    ],
+    ["", "Voir les ventes", "/sales"],
+    ["&retour=//autre-site.example", "Voir les ventes", "/sales"],
+  ])("accès activé : lien de retour (%s)", async (search, label, href) => {
+    window.history.replaceState(null, "", `/offres?checkout=success&session_id=cs_1${search}`);
+    mocks.fetchAccessPlan.mockResolvedValue({
+      plan: { plan: "analyse", currentPeriodEnd: "2027-01-23T10:00:00.000Z" },
+    });
+    renderActions({ handleCheckoutReturn: true });
+
+    const link = await screen.findByRole("link", { name: label });
+    expect(link.getAttribute("href")).toBe(href);
+    expect(link.closest("[role=status]")?.textContent).toBe(
+      `Abonnement confirmé. Votre accès Analyse est activé : toutes les ventes sont ouvertes. ${label}`,
+    );
+  });
+
+  it("amène au message de confirmation, puis attend l'activation", async () => {
+    vi.useFakeTimers();
+    const scroll = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scroll;
+    window.history.replaceState(null, "", "/offres?checkout=success&session_id=cs_1");
+    mocks.fetchAccessPlan
+      .mockResolvedValueOnce({ plan: { plan: "decouverte", currentPeriodEnd: null } })
+      .mockResolvedValue({
+        plan: { plan: "analyse", currentPeriodEnd: "2027-01-23T10:00:00.000Z" },
+      });
+    renderActions({ handleCheckoutReturn: true });
+    await flush();
+
+    expect(screen.getByText(/Abonnement confirmé, activation en cours/)).toBeTruthy();
+    expect(scroll).toHaveBeenCalled();
+
+    await flush(2_000);
+    await flush(10);
+    expect(screen.getByText(/Votre accès Analyse est activé/)).toBeTruthy();
+  });
+
+  it("n'annonce pas l'accès activé sur la seule foi de l'essai de lancement", async () => {
+    window.history.replaceState(null, "", "/offres?checkout=success&session_id=cs_1");
+    mocks.fetchAccessPlan.mockResolvedValue({
+      plan: { plan: "analyse", launchOffer: true, currentPeriodEnd: null },
+    });
+    renderActions({ handleCheckoutReturn: true });
+
+    expect(await screen.findByText(/activation en cours/)).toBeTruthy();
+    expect(screen.queryByText(/est activé/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Voir les ventes|Revenir/ })).toBeNull();
   });
 
   it("stops polling after 30 s and says the activation takes longer than expected", async () => {
@@ -994,7 +1236,7 @@ describe("BillingActions : retour de Stripe", () => {
     renderActions({ handleCheckoutReturn: true });
 
     expect(await screen.findByText(/Paiement annulé/)).toBeTruthy();
-    expect(screen.queryByText(/Paiement reçu/)).toBeNull();
+    expect(screen.queryByText(/Abonnement confirmé/)).toBeNull();
     expect(window.location.search).toBe("");
     await screen.findByRole("button", { name: "Démarrer l’essai Analyse" });
     expect(mocks.fetchAccessPlan).toHaveBeenCalledTimes(1);
@@ -1009,7 +1251,7 @@ describe("BillingActions : retour de Stripe", () => {
     renderActions();
 
     await screen.findByRole("button", { name: "Démarrer l’essai Analyse" });
-    expect(screen.queryByText(/Paiement reçu/)).toBeNull();
+    expect(screen.queryByText(/Abonnement confirmé/)).toBeNull();
     expect(window.location.search).toBe("?checkout=success");
   });
 });

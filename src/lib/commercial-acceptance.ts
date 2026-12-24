@@ -9,7 +9,11 @@ import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { resolveTransactionalEmailConfig } from "@/lib/email-alerts";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { ConfigurationError } from "@/lib/api-errors";
-import { formatDateTime } from "@/lib/format/dates";
+import { getStripe, stripeObjectId } from "@/lib/billing-stripe";
+import { unitPurchaseDeductionCentsOf } from "@/lib/billing-unit-deduction";
+import { subscriptionRenewal } from "@/lib/subscription-renewal";
+import { paidPurchasesDeductionText } from "@/lib/subscription-schedule";
+import { formatDate, formatDateTime } from "@/lib/format/dates";
 import {
   ANALYSIS_BILLING_MODEL,
   ANALYSIS_OFFER_CODE,
@@ -238,6 +242,9 @@ export function withdrawalWaiverAcknowledged(evidence: unknown): boolean {
 
 const SALE_UNLOCK_OFFER_LABEL = "Déblocage d’une vente à l’unité";
 
+const IMMEDIATE_ACCESS_LINE =
+  "Exécution : accès immédiat demandé avant la fin du délai de rétractation.";
+
 export async function sendCommercialConfirmation({
   acceptanceId,
   checkoutSessionId,
@@ -304,7 +311,7 @@ export async function sendCommercialConfirmation({
   }
   const { data: subscription, error: subscriptionError } = await supabaseAdmin
     .from("user_subscriptions")
-    .select("metadata")
+    .select("status,current_period_end,stripe_subscription_id,metadata")
     .eq("user_id", userId)
     .maybeSingle();
   if (subscriptionError) throw subscriptionError;
@@ -344,7 +351,10 @@ export async function sendCommercialConfirmation({
       ? `Tarif : ${formatMoney(amountCents, currency)}${formatInterval(interval, intervalCount)}`
       : "Tarif : montant affiché dans Stripe Checkout";
   const trialEnd = stringValue(subscriptionEvidence.stripe_trial_end);
-  const firstInvoiceAt = stringValue(subscriptionEvidence.stripe_first_invoice_at);
+  const paymentLines =
+    isRecurringOffer && !trialEnd
+      ? await subscriptionPaymentLines(checkoutSessionId, subscription)
+      : [];
   const offerDescription = isRecurringOffer
     ? [
         trialDays > 0
@@ -353,9 +363,8 @@ export async function sendCommercialConfirmation({
         recurringPrice,
         "L’abonnement est conclu sans durée limitée et prélevé automatiquement chaque mois, à la même date, jusqu’à sa résiliation. Vous pouvez le résilier à tout moment depuis la page « Mon compte » : la résiliation prend effet à la fin de la période mensuelle en cours.",
         trialEnd ? `Fin de l’essai prévue le : ${formatDateTime(trialEnd, trialEnd)}` : null,
-        firstInvoiceAt
-          ? `Premier prélèvement prévu le : ${formatDateTime(firstInvoiceAt, firstInvoiceAt)}`
-          : null,
+        trialEnd ? `Premier prélèvement prévu le : ${formatDateTime(trialEnd, trialEnd)}` : null,
+        ...paymentLines,
       ]
         .filter((line): line is string => Boolean(line))
         .join("\n")
@@ -380,10 +389,11 @@ export async function sendCommercialConfirmation({
     userId,
     build: (appUrl) => {
       const links = confirmationLinks(appUrl);
+      const orderedOn = formatDateTime(paidAt, paidAt);
       const withdrawalLines = withdrawalInformationLines({
         publisher: publicLegalPublisher(),
         withdrawalUrl: links.withdrawalUrl,
-        orderedOn: paidAt,
+        orderedOn,
       });
       const subject = isRecurringOffer
         ? "Confirmation de votre abonnement Immojudis Analyse"
@@ -393,11 +403,11 @@ export async function sendCommercialConfirmation({
         "",
         `Offre : ${offerLabel}`,
         offerDescription,
-        `Commande confirmée le : ${paidAt}`,
+        `Commande confirmée le : ${orderedOn}`,
         `Référence : ${checkoutSessionId}`,
         `Conditions acceptées : version ${accepted.termsVersion}`,
         `Politique de confidentialité : version ${accepted.privacyVersion}`,
-        "Exécution : accès immédiat demandé avant la fin du délai de rétractation.",
+        IMMEDIATE_ACCESS_LINE,
         "",
         ...links.lines,
         "",
@@ -416,11 +426,12 @@ export async function sendCommercialConfirmation({
             `<strong>${escapeHtml(offerLabel)}</strong><br>${escapeHtml(offerDescription).replace(/\n/g, "<br>")}`,
           ),
           emailParagraph(
-            `Confirmation : ${escapeHtml(paidAt)}<br>Référence : ${emailBreakable(checkoutSessionId)}`,
+            `Commande confirmée le : ${escapeHtml(orderedOn)}<br>Référence : ${emailBreakable(checkoutSessionId)}`,
           ),
           emailParagraph(
             `Conditions version ${escapeHtml(accepted.termsVersion)} · Confidentialité version ${escapeHtml(accepted.privacyVersion)}`,
           ),
+          emailParagraph(escapeHtml(IMMEDIATE_ACCESS_LINE)),
           links.html,
           emailParagraph(escapeHtml(withdrawalLines.join("\n")).replace(/\n/g, "<br>")),
           emailParagraph(
@@ -433,6 +444,56 @@ export async function sendCommercialConfirmation({
       return { subject, text, html };
     },
   });
+}
+
+/**
+ * Ce que la première facture de l'abonnement a encaissé, puis le prélèvement suivant. Rien n'est
+ * recalculé : les montants payés viennent de la facture Stripe, la suite de l'abonnement synchronisé.
+ * Un fait inconnu n'a pas de ligne ; l'email part quand même (il porte aussi le tarif et la périodicité).
+ */
+async function subscriptionPaymentLines(
+  checkoutSessionId: string,
+  subscription: Parameters<typeof subscriptionRenewal>[0] | null,
+): Promise<string[]> {
+  try {
+    const session = await getStripe().checkout.sessions.retrieve(checkoutSessionId, {
+      expand: ["invoice"],
+    });
+    const lines: string[] = [];
+    const invoice = typeof session.invoice === "string" ? null : session.invoice;
+    const settledAt = invoice?.status_transitions.paid_at;
+    if (invoice?.status === "paid" && settledAt) {
+      const discount = (invoice.total_discount_amounts ?? []).reduce(
+        (sum, { amount }) => sum + amount,
+        0,
+      );
+      // Les achats n'expliquent le montant payé que si toute la remise vient de leur bon, et si aucun
+      // avoir du client chez Stripe ne le réduit encore.
+      const deduction =
+        discount > 0 &&
+        discount === unitPurchaseDeductionCentsOf(session) &&
+        invoice.amount_paid === invoice.total
+          ? ` (${paidPurchasesDeductionText(invoice.total + discount, discount)})`
+          : "";
+      const date = formatDate(new Date(settledAt * 1000).toISOString());
+      lines.push(
+        `${invoice.amount_paid > 0 ? "Payé" : "Débité"} le ${date} : ${formatMoney(invoice.amount_paid, invoice.currency)} TTC${deduction}`,
+      );
+    }
+    const renewal =
+      subscription && subscription.stripe_subscription_id === stripeObjectId(session.subscription)
+        ? subscriptionRenewal(subscription)
+        : null;
+    if (renewal?.kind === "renews") {
+      lines.push(
+        `Prélèvement suivant : ${formatMoney(renewal.amountCents, ANALYSIS_RECURRING_CURRENCY)} TTC le ${formatDate(subscription?.current_period_end)}, puis chaque mois jusqu’à résiliation`,
+      );
+    }
+    return lines;
+  } catch (error) {
+    console.error("[billing] confirmation sent without the amount paid", error);
+    return [];
+  }
 }
 
 type ConfirmationContent = { subject: string; text: string; html: string };
@@ -565,6 +626,7 @@ function saleUnlockConfirmationContent({
   const saleId = stringValue(evidence.sale_id);
   const saleUrl = saleId ? `${appUrl}/sales/${encodeURIComponent(saleId)}` : null;
   const links = confirmationLinks(appUrl);
+  const orderedOn = formatDateTime(paidAt, paidAt);
   const subject = "Confirmation de votre achat Immojudis : déblocage d’une vente";
   const amount =
     amountCents != null
@@ -586,7 +648,7 @@ function saleUnlockConfirmationContent({
     amount,
     VAT_EXEMPTION_INVOICE_MENTION,
     result,
-    `Commande confirmée le : ${paidAt}`,
+    `Commande confirmée le : ${orderedOn}`,
     `Référence : ${checkoutSessionId}`,
     `Conditions acceptées : version ${accepted.termsVersion}`,
     `Politique de confidentialité : version ${accepted.privacyVersion}`,
@@ -613,7 +675,7 @@ function saleUnlockConfirmationContent({
       ),
       emailParagraph(escapeHtml(result)),
       emailParagraph(
-        `Confirmation : ${escapeHtml(paidAt)}<br>Référence : ${emailBreakable(checkoutSessionId)}`,
+        `Commande confirmée le : ${escapeHtml(orderedOn)}<br>Référence : ${emailBreakable(checkoutSessionId)}`,
       ),
       emailParagraph(
         `Conditions version ${escapeHtml(accepted.termsVersion)} · Confidentialité version ${escapeHtml(accepted.privacyVersion)}`,

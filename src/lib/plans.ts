@@ -189,6 +189,9 @@ function isActivePlanStatus(status: unknown): boolean {
 /** A failed renewal keeps access this long after the end of the paid period. */
 export const PAST_DUE_GRACE_DAYS = 7;
 
+/** Fin de la période en cours : nouveau prélèvement de ce montant, ou fin de l'abonnement résilié. */
+export type SubscriptionRenewal = { kind: "renews"; amountCents: number } | { kind: "ends" };
+
 export type PlanBilling = {
   status: PlanStatus | null;
   /** True once a Stripe customer exists (created when the payment page opens, even if abandoned). */
@@ -206,6 +209,8 @@ export type PlanBilling = {
    * it. The app never sends the dispute id to the browser.
    */
   suspendedByDispute: boolean;
+  /** Ce qui arrive à `currentPeriodEnd`, seulement quand c'est certain (`subscriptionRenewal`). */
+  renewal?: SubscriptionRenewal;
 };
 
 /**

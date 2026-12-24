@@ -149,7 +149,7 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
         débloquée reste accessible tant qu’elle est en ligne sur Immojudis, dans la limite de 24
         mois après le déblocage.{" "}
         {salePurchase
-          ? `Pour ouvrir d’autres ventes, vous pouvez les débloquer à l’unité (${salePurchase.label} TTC la vente) ou prendre l’offre Analyse.`
+          ? `Pour ouvrir d’autres ventes, vous pouvez les débloquer à l’unité (${salePurchase.label} la vente) ou prendre l’offre Analyse.`
           : "Pour ouvrir d’autres ventes, il faut l’offre Analyse."}{" "}
         Aucune carte bancaire n’est demandée et rien ne devient payant automatiquement.{" "}
         {launchActive
@@ -276,6 +276,14 @@ export function OffersPage({
             <p data-testid="offers-price-line" className="mt-4 text-sm font-semibold">
               {priceLine}
             </p>
+            {/* Lien ordinaire : l'ancre place le titre des prix sous l'en-tête collant
+                (`scroll-padding-top` de `styles.css`) et y met le focus. */}
+            <a
+              href="#tarifs"
+              className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-gold-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+            >
+              Voir les prix
+            </a>
             {/* Après le titre : l'essai tient en deux lignes, ses conditions complètes à un tap. */}
             {launch.pending && !user ? <LaunchOfferBannerPlaceholder /> : null}
             {visitorTrial ? <LaunchOfferBanner /> : null}
@@ -355,7 +363,11 @@ export function OffersPage({
         aria-labelledby="tarifs"
         className="mx-auto max-w-[1220px] px-4 py-12 sm:px-6 lg:px-8"
       >
-        <h2 id="tarifs" className="font-display text-3xl font-medium sm:text-4xl">
+        <h2
+          id="tarifs"
+          tabIndex={-1}
+          className="font-display text-3xl font-medium outline-none sm:text-4xl"
+        >
           {salePurchase
             ? `Une vente chiffrée avec le compte gratuit, les suivantes à ${salePurchase.label} l’unité, toutes avec Analyse.`
             : "Une vente chiffrée avec le compte gratuit, toutes avec Analyse."}

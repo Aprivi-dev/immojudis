@@ -28,8 +28,8 @@ export type BillingOfferState =
        * identité légale publiée, montant lisible) ; `null` sinon : rien ne le propose.
        */
       saleUnlock: SaleUnlockPurchase | null;
-      /** Ce que le serveur déduirait du premier mois d'abonnement (compte connecté) ; 0 sinon. */
-      firstMonthDeductionCents: number;
+      /** Ce que le serveur déduirait du premier mois d'abonnement ; `null` : inconnu. */
+      firstMonthDeductionCents: number | null;
     };
 
 export type BillingOfferSource = {
@@ -47,9 +47,9 @@ function openSaleUnlockPurchase(response: BillingOfferResponse): SaleUnlockPurch
   return { label, amountCents: offer.amountCents };
 }
 
-function firstMonthDeduction(response: BillingOfferResponse): number {
+function firstMonthDeduction(response: BillingOfferResponse): number | null {
   const cents: unknown = response.firstMonthDeductionCents;
-  return typeof cents === "number" && Number.isInteger(cents) && cents > 0 ? cents : 0;
+  return typeof cents === "number" && Number.isInteger(cents) && cents >= 0 ? cents : null;
 }
 
 /**

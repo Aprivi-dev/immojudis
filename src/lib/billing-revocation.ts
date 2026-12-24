@@ -38,7 +38,7 @@ type SyncStripeSubscription = (
   subscription: Stripe.Subscription,
   userId: string,
   eventCreated: number,
-) => Promise<boolean>;
+) => Promise<unknown>;
 
 /**
  * Un litige clos en faveur du commerçant, ou qui n'a jamais abouti : `won`, mais aussi

@@ -258,6 +258,7 @@ async function openStep(page: Page, step: "pieces" | "demarches") {
 
 test("offre Analyse : les cinq blocs s'affichent avec leurs passages et leurs sources", async ({
   page,
+  isMobile,
 }) => {
   await setup(page, "analyse");
   await page.goto(`/sales/${SALE_ID}`);
@@ -281,6 +282,10 @@ test("offre Analyse : les cinq blocs s'affichent avec leurs passages et leurs so
     outlook.getByRole("heading", { name: "La vente aura-t-elle vraiment lieu ?" }),
   ).toBeVisible();
   await expect(outlook.getByText("La date de l’audience a changé une fois")).toBeVisible();
+  // Sur téléphone seulement, le texte général des règles de report est replié sous son titre.
+  const lawFold = outlook.locator("details > summary");
+  await expect(lawFold).toHaveCount(isMobile ? 1 : 0);
+  if (isMobile) await lawFold.click();
   await expect(outlook.getByRole("link", { name: /art\. R\. 322-27/ }).first()).toHaveAttribute(
     "href",
     /legifrance\.gouv\.fr/,

@@ -5,7 +5,7 @@ import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
  * Withdrawal information and the model form of annex R221-1 of the Code de la
  * consommation, written into the contract confirmation e-mail so the customer
  * holds them on a durable medium (art. L221-5). `withdrawalUrl`: full address of the
- * « Renoncer au contrat ici » page.
+ * « Renoncer au contrat ici » page. `orderedOn`: order date as the customer reads it.
  */
 export function withdrawalInformationLines({
   publisher,

@@ -14,9 +14,8 @@ export function formatEuroCents(cents: number): string {
 }
 
 /**
- * Le plus petit nombre de ventes à l'unité dont le total dépasse strictement le prix d'un mois
- * d'abonnement : à partir de là, l'abonnement revient moins cher (19 € et 59 € : 4, car 3 × 19 € =
- * 57 €). `null` quand un montant manque ou n'est pas un prix positif : aucune comparaison n'est dite.
+ * Le plus petit nombre de ventes à l'unité dont le total dépasse le prix d'un mois d'abonnement
+ * (19 € et 59 € : 4, car 3 × 19 € = 57 €). `null` quand un montant manque ou n'est pas un prix positif : aucune comparaison n'est dite.
  */
 export function subscriptionCheaperFrom({
   unitCents,
@@ -34,21 +33,21 @@ export function subscriptionCheaperFrom({
 
 const NUMBER_WORDS = ["deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix"];
 
-/** « À partir de quatre ventes » : de deux à dix en lettres, au-delà en chiffres. */
+/** « À partir de quatre ventes achetées » : de deux à dix en lettres, au-delà en chiffres. */
 function fromSalesText(count: number): string {
-  if (count === 1) return "À partir d’une vente";
-  return `À partir de ${NUMBER_WORDS[count - 2] ?? String(count)} ventes`;
+  if (count === 1) return "À partir d’une vente achetée";
+  return `À partir de ${NUMBER_WORDS[count - 2] ?? String(count)} ventes achetées`;
 }
 
 /** La phrase de comparaison, ou `null` quand le seuil ne se calcule pas. */
-function cheaperFromSentence(
-  prices: { unitCents: number; subscriptionCents: number | null },
-  unitWording: string,
-): string | null {
+function cheaperFromSentence(prices: {
+  unitCents: number;
+  subscriptionCents: number | null;
+}): string | null {
   const count = subscriptionCheaperFrom(prices);
   return count == null
     ? null
-    : `${fromSalesText(count)}${unitWording}, l’abonnement revient moins cher.`;
+    : `${fromSalesText(count)} à l’unité dans le même mois, l’abonnement revient moins cher.`;
 }
 
 /**
@@ -70,6 +69,6 @@ export function salePurchaseOffersNote({
   subscriptionCents: number | null;
 }): string {
   const first = "Vous n’avez besoin que d’une vente de plus ? Elle s’achète à l’unité.";
-  const comparison = cheaperFromSentence({ unitCents, subscriptionCents }, "");
+  const comparison = cheaperFromSentence({ unitCents, subscriptionCents });
   return comparison ? `${first} ${comparison}` : first;
 }

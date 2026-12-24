@@ -11,6 +11,7 @@ const IGN_ATTRIBUTION =
   '<a href="https://www.ign.fr/" target="_blank" rel="noopener noreferrer">© IGN</a> / <a href="https://cartes.gouv.fr/" target="_blank" rel="noopener noreferrer">Géoplateforme</a>';
 const WMS_ENDPOINT = "https://data.geopf.fr/wms-r/wms?";
 const DEFAULT_ZOOM = 17;
+const GESTURE_CAPTURE = { capture: true, passive: true } as const;
 const OUTLINE_SOURCE = "sale-parcels";
 const OUTLINE_COLOR = "#1f6f4a";
 const OUTLINE_FILL_PERCENT = 16;
@@ -85,6 +86,8 @@ export function CadastralNeighborhoodMap({
     let map: MapboxGL.Map | null = null;
     let checkTimer: number | null = null;
     let mapLoaded = false;
+    const allowPageScroll = () => map?.setCooperativeGestures(true);
+    const allowWheelZoom = () => map?.setCooperativeGestures(false);
 
     void import("mapbox-gl")
       .then((module) => {
@@ -99,6 +102,7 @@ export function CadastralNeighborhoodMap({
           attributionControl: true,
           center: currentCenter(),
           container,
+          cooperativeGestures: true,
           dragRotate: false,
           locale: mapboxLocaleFr("Plan cadastral du quartier"),
           maxZoom: 19,
@@ -112,6 +116,11 @@ export function CadastralNeighborhoodMap({
 
         const mapInstance = new mapboxgl.Map(mapOptions);
         map = mapInstance;
+        // Au doigt, un doigt fait défiler la page et deux déplacent la carte. Ce même réglage de
+        // Mapbox imposerait Ctrl à la molette : il est donc remis selon le geste qui arrive, avant
+        // que la carte ne le reçoive (un écran tactile peut aussi avoir une souris).
+        container.addEventListener("touchstart", allowPageScroll, GESTURE_CAPTURE);
+        container.addEventListener("wheel", allowWheelZoom, GESTURE_CAPTURE);
         mapInstance.addControl(
           new mapboxgl.NavigationControl({ visualizePitch: false }),
           "top-right",
@@ -172,6 +181,8 @@ export function CadastralNeighborhoodMap({
     return () => {
       cancelled = true;
       if (checkTimer != null) window.clearTimeout(checkTimer);
+      container.removeEventListener("touchstart", allowPageScroll, GESTURE_CAPTURE);
+      container.removeEventListener("wheel", allowWheelZoom, GESTURE_CAPTURE);
       map?.remove();
       setLoaded(null);
       setLoadStatus(LOADING);

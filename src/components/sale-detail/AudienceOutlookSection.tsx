@@ -1,6 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   feesRules,
   outlookRules,
@@ -22,8 +25,10 @@ function Rules({ rules }: { rules: readonly OutlookRule[] }) {
   return (
     <ul className={styles.steps}>
       {rules.map((rule) => (
-        <li key={rule.text} className={styles.step}>
-          <p className={styles.itemDetail}>{rule.text}</p>
+        <li key={rule.foldable ?? rule.text} className={styles.step}>
+          <p className={styles.itemDetail}>
+            {[rule.foldable, rule.text].filter(Boolean).join(" ")}
+          </p>
           {rule.source ? (
             <p className={styles.source}>
               <a href={rule.source.url} target="_blank" rel="noopener noreferrer">
@@ -34,6 +39,60 @@ function Rules({ rules }: { rules: readonly OutlookRule[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Un téléphone, hors impression : le papier, même étroit, garde tout déplié. */
+function useFoldedOnPhone(): boolean {
+  const phone = useMediaQuery("screen and (max-width: 767px)");
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    // Rendu avant que `beforeprint` ne rende la main : le navigateur imprime la page aussitôt.
+    const start = () => flushSync(() => setPrinting(true));
+    const end = () => setPrinting(false);
+    window.addEventListener("beforeprint", start);
+    window.addEventListener("afterprint", end);
+    return () => {
+      window.removeEventListener("beforeprint", start);
+      window.removeEventListener("afterprint", end);
+    };
+  }, []);
+  return phone && !printing;
+}
+
+/**
+ * Les règles de report sous leur titre. Sur téléphone, leur `foldable` se replie avec sa source dans un
+ * `<details>` natif ; `text` reste affiché dessous. L'état du repli est gardé ici : il survit à
+ * l'impression, qui le démonte.
+ */
+function OutlookRules({ rules }: { rules: readonly OutlookRule[] }) {
+  const folds = useFoldedOnPhone();
+  const [open, setOpen] = useState(false);
+  const heading = <h4>Ce que la loi permet encore avant l’audience</h4>;
+  const folded = rules.flatMap((rule) => (rule.foldable ? { ...rule, text: undefined } : []));
+  if (!folds || !folded.length) {
+    return (
+      <>
+        {heading}
+        <Rules rules={rules} />
+      </>
+    );
+  }
+  const shown = rules.flatMap((rule) =>
+    rule.text ? { ...rule, foldable: undefined, source: rule.foldable ? null : rule.source } : [],
+  );
+  return (
+    <>
+      <details
+        className={styles.fold}
+        open={open}
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+      >
+        <summary>{heading}</summary>
+        <Rules rules={folded} />
+      </details>
+      {shown.length ? <Rules rules={shown} /> : null}
+    </>
   );
 }
 
@@ -110,8 +169,7 @@ export function AudienceOutlookSection({
             . Cela ne garantit pas la tenue de la vente.
           </p>
         )}
-        <h4>Ce que la loi permet encore avant l’audience</h4>
-        <Rules rules={outlookRules(legalFramework)} />
+        <OutlookRules rules={outlookRules(legalFramework)} />
         <p className={styles.note}>
           Signaux relevés par notre collecte sur les annonces publiées ; le montant de la dette et
           l’identité des parties ne sont ni recherchés ni affichés. Seul l’avocat poursuivant ou le

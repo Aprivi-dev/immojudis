@@ -3,6 +3,7 @@ import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
 
 const mocks = vi.hoisted(() => ({
   handle: vi.fn(),
+  reconcile: vi.fn(),
   rpc: vi.fn(),
   after: vi.fn(),
   tasks: [] as Array<() => Promise<void>>,
@@ -12,6 +13,7 @@ vi.mock("@/lib/billing", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/billing")>()),
   handleStripeWebhook: mocks.handle,
 }));
+vi.mock("@/lib/billing-reconciliation", () => ({ runBillingReconciliationJob: mocks.reconcile }));
 // `after()` n'existe que dans une requête : le test garde les tâches et les lance à la main.
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
@@ -21,7 +23,7 @@ vi.mock("next/server", async (importOriginal) => ({
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { rpc: mocks.rpc } }));
 
 import { StripeEventModeMismatchError } from "@/lib/billing";
-import { POST } from "./route";
+import { maxDuration, POST } from "./route";
 
 function post(headers: Record<string, string> = { "stripe-signature": "t=1,v1=abc" }) {
   return POST(
@@ -85,6 +87,7 @@ describe("POST /api/stripe/webhook", () => {
     expect(mocks.handle).toHaveBeenCalledWith({
       payload: '{"id":"evt_1"}',
       signature: "t=1,v1=abc",
+      reportFailedRefund: expect.any(Function),
     });
     expect(recordedReasons()).toEqual([]);
   });
@@ -200,6 +203,16 @@ describe("POST /api/stripe/webhook", () => {
         code: "TypeError",
       },
     ]);
+  });
+
+  it("laisse au rapprochement le même temps que la tâche planifiée", () => {
+    expect(maxDuration).toBe(300);
+  });
+
+  it("relance le rapprochement pour un remboursement échoué", async () => {
+    await post();
+    await mocks.handle.mock.calls[0]![0].reportFailedRefund("re_1");
+    expect(mocks.reconcile).toHaveBeenCalledWith({ failedRefundId: "re_1" });
   });
 
   it("answers 500 on an internal failure so that Stripe retries", async () => {

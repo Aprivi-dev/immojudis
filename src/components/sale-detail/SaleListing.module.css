@@ -533,6 +533,12 @@
 .visualMain {
   height: 250px;
 }
+/* Sur téléphone, un dessin n'a pas besoin de la hauteur d'une image du bien. */
+@media (max-width: 767px) {
+  .visualMain:has([data-illustration]) {
+    height: 146px;
+  }
+}
 @media (min-width: 768px) {
   .visualMain {
     height: 440px;

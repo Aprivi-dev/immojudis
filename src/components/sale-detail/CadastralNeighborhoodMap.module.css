@@ -163,23 +163,6 @@
   outline-offset: 2px;
 }
 
-.mapNotice {
-  position: absolute;
-  z-index: 2;
-  top: 12px;
-  left: 12px;
-  max-width: min(430px, calc(100% - 84px));
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--gold-light);
-  border-radius: var(--radius);
-  background: rgb(255 248 233 / 94%);
-  color: var(--gold-text);
-  font-size: 12px;
-  line-height: 1.35;
-  box-shadow: var(--shadow-float);
-}
-
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -312,12 +295,6 @@
   .mapFrame :global(.mapboxgl-ctrl-attrib) {
     max-width: 60vw;
     font-size: 8px;
-  }
-
-  .mapNotice {
-    top: 8px;
-    left: 8px;
-    max-width: calc(100% - 72px);
   }
 }
 

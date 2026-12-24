@@ -482,6 +482,53 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
     expect(screen.queryByText(/prochaine échéance/)).toBeNull();
   });
 
+  it.each([
+    [{ kind: "renews", amountCents: 5_900 }, "Prochain prélèvement : 59 € TTC le 23 janvier 2027."],
+    [
+      { kind: "ends" },
+      "Résiliation enregistrée. Accès ouvert jusqu’au 23 janvier 2027, aucun autre prélèvement.",
+    ],
+  ])("dit ce qui arrive à la fin de la période : %o", async (renewal, text) => {
+    const plan = pausedPlan(false).plan;
+    mocks.plan.mockResolvedValue({
+      plan: {
+        ...plan,
+        plan: "analyse",
+        hasAnalysisAccess: true,
+        currentPeriodEnd: "2027-01-23T10:00:00.000Z",
+        billing: { ...plan.billing, status: "active", renewal },
+      },
+    });
+    mocks.overview.mockResolvedValue(status());
+    renderPage();
+
+    const line = await screen.findByTestId("account-renewal");
+    expect(line.textContent?.replace(/[\u00a0\u202f]/g, " ")).toBe(text);
+    expect(screen.queryByText(/prochaine échéance/)).toBeNull();
+    // Déjà résilié : l'aide ne cite plus le bouton de résiliation, absent.
+    expect(screen.getByText(/portail sécurisé Stripe/)).toBeTruthy();
+    expect(screen.queryAllByText(/Résilier/).length === 0).toBe(renewal.kind === "ends");
+    expect(screen.getByRole("link", { name: "Renoncer au contrat ici" })).toBeTruthy();
+  });
+
+  it("échéance incertaine : la date neutre, sans prélèvement ni résiliation annoncés", async () => {
+    const plan = pausedPlan(false).plan;
+    mocks.plan.mockResolvedValue({
+      plan: {
+        ...plan,
+        plan: "analyse",
+        hasAnalysisAccess: true,
+        currentPeriodEnd: "2027-01-23T10:00:00.000Z",
+        billing: { ...plan.billing, status: "active" },
+      },
+    });
+    mocks.overview.mockResolvedValue(status());
+    renderPage();
+
+    expect(await screen.findByText(/prochaine échéance/)).toBeTruthy();
+    expect(screen.queryByTestId("account-renewal")).toBeNull();
+  });
+
   it("n'affiche jamais les deux avertissements ensemble", async () => {
     const plan = pausedPlan(true);
     mocks.plan.mockResolvedValue({

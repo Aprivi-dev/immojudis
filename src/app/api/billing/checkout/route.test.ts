@@ -123,6 +123,24 @@ describe("POST /api/billing/checkout", () => {
     );
   });
 
+  it("transmet la déduction annoncée et la seule fiche de vente du site", async () => {
+    const sale = "/sales/11111111-1111-4111-8111-111111111111";
+    await post({ plan: "analysis", consent, announcedDeductionCents: 1900, returnTo: sale });
+    expect(mocks.checkout).toHaveBeenLastCalledWith(
+      expect.objectContaining({ announcedDeductionCents: 1900, returnTo: sale }),
+    );
+    // La recherche d'où venait la fiche n'est pas confiée à Stripe.
+    await post({ plan: "analysis", consent, returnTo: `${sale}?from=%2Fsales%3Fq%3DLyon` });
+    expect(mocks.checkout.mock.lastCall![0].returnTo).toBe(sale);
+    for (const returnTo of ["https://autre-site.example", "//autre-site.example", "/admin", 12]) {
+      await post({ plan: "analysis", consent, returnTo });
+      expect(mocks.checkout.mock.lastCall![0].returnTo).toBeUndefined();
+    }
+    for (const announcedDeductionCents of ["1900", -1, 12.5]) {
+      expect((await post({ plan: "analysis", consent, announcedDeductionCents })).status).toBe(400);
+    }
+  });
+
   it("rejects a malformed body even when the plan is in the query string", async () => {
     const response = await POST(
       new Request("https://immojudis.test/api/billing/checkout?plan=analysis", {

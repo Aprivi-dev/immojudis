@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   customersSearch: vi.fn(),
   pricesRetrieve: vi.fn(),
   subscriptionsList: vi.fn(),
+  subscriptionsRetrieve: vi.fn(),
+  sendConfirmation: vi.fn(),
   sessionsList: vi.fn(),
   sessionsExpire: vi.fn(),
   assertOpen: vi.fn(),
@@ -26,7 +28,7 @@ vi.mock("stripe", () => ({
   default: class FakeStripe {
     customers = { create: mocks.customersCreate, search: mocks.customersSearch };
     prices = { retrieve: mocks.pricesRetrieve };
-    subscriptions = { list: mocks.subscriptionsList };
+    subscriptions = { list: mocks.subscriptionsList, retrieve: mocks.subscriptionsRetrieve };
     coupons = { create: mocks.couponsCreate, del: mocks.couponsDel };
     webhooks = { constructEvent: mocks.constructEvent };
     checkout = {
@@ -49,7 +51,7 @@ vi.mock("@/lib/analysis-checkout-readiness", async (importOriginal) => ({
 vi.mock("@/lib/launch-offer.server", () => ({ readLaunchOfferState: mocks.launchState }));
 vi.mock("@/lib/commercial-acceptance", () => ({
   recordCommercialAcceptance: vi.fn().mockResolvedValue(undefined),
-  sendCommercialConfirmation: vi.fn(),
+  sendCommercialConfirmation: mocks.sendConfirmation,
 }));
 
 import {
@@ -522,12 +524,13 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
 
   const rpcCalls = (name: string) =>
     mocks.adminRpc.mock.calls.filter(([called]) => called === name);
-  const checkout = () =>
+  const checkout = (options: Partial<Parameters<typeof createPlanCheckoutSession>[0]> = {}) =>
     createPlanCheckoutSession({
       auth: buildAuthContext(),
       origin: "https://immojudis.test",
       plan: "analyse",
       consent,
+      ...options,
     });
   const sessionParams = () =>
     mocks.checkoutCreate.mock.calls[0]?.[0] as {
@@ -536,7 +539,7 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
       metadata: Record<string, string>;
     };
 
-  it("premier abonnement : un bon unique du montant réservé, seule remise de la session", async () => {
+  it("achats récents : un bon unique du montant réservé, seule remise de la session", async () => {
     await checkout();
 
     const [, reserveArgs] = rpcCalls("reserve_unit_purchase_deduction")[0]!;
@@ -575,6 +578,56 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
     expect(sessionParams().metadata.unit_purchase_deduction_cents).toBe("5900");
   });
 
+  it("montant annoncé et montant réservé identiques : le checkout s'ouvre", async () => {
+    await expect(checkout({ announcedDeductionCents: 1_900 })).resolves.toMatchObject({
+      url: expect.any(String),
+    });
+  });
+
+  it.each([
+    [0, 1_900],
+    [1_900, 0],
+    [3_800, 1_900],
+  ])("annoncé %i, réservé %i : refusé, rien n'est ouvert ni gardé", async (announced, reserved) => {
+    deductionCents = reserved;
+    await expect(checkout({ announcedDeductionCents: announced })).rejects.toMatchObject({
+      status: 409,
+      code: "FIRST_MONTH_AMOUNT_CHANGED",
+    });
+    expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+    expect(rpcCalls("release_unit_purchase_deduction")).toHaveLength(1);
+    expect(mocks.couponsDel).toHaveBeenCalledTimes(reserved ? 1 : 0);
+  });
+
+  it("libération en échec : journalisée sans donnée personnelle, l'erreur du checkout prime", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const answer = mocks.adminRpc.getMockImplementation()!;
+    mocks.adminRpc.mockImplementation(async (name: string) =>
+      name.startsWith("release_")
+        ? { data: null, error: { message: "db down", details: "client@exemple.test" } }
+        : answer(name),
+    );
+
+    await expect(checkout({ announcedDeductionCents: 0 })).rejects.toMatchObject({
+      code: "FIRST_MONTH_AMOUNT_CHANGED",
+    });
+
+    const lines = log.mock.calls.flat().map(String).join("\n");
+    expect(lines).toContain("checkout reservation release failed");
+    expect(lines).toContain("unit purchase deduction release failed");
+    expect(lines).not.toContain("client@exemple.test");
+    log.mockRestore();
+  });
+
+  it("rend la fiche de vente à /offres au retour, payé ou annulé", async () => {
+    await checkout({ returnTo: "/sales/11111111-1111-4111-8111-111111111111" });
+    const retour = "&retour=%2Fsales%2F11111111-1111-4111-8111-111111111111";
+    expect(mocks.checkoutCreate.mock.calls[0]![0]).toMatchObject({
+      success_url: `https://immojudis.test/offres?checkout=success&session_id={CHECKOUT_SESSION_ID}${retour}`,
+      cancel_url: `https://immojudis.test/offres?checkout=cancelled${retour}`,
+    });
+  });
+
   it("limite le bon au produit Analyse quand STRIPE_ANALYSIS_PRODUCT_ID est posé", async () => {
     vi.stubEnv("STRIPE_ANALYSIS_PRODUCT_ID", "prod_analysis");
 
@@ -594,17 +647,41 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
     expect(sessionParams()).not.toHaveProperty("discounts");
   });
 
-  it("compte déjà abonné par le passé : aucune déduction réservée", async () => {
+  it("compte déjà abonné par le passé : ses achats récents sont déduits aussi", async () => {
     mocks.subscriptionsList.mockResolvedValue({
       data: [{ id: "sub_old", status: "canceled", trial_start: null, trial_end: null }],
       has_more: false,
     });
 
-    await checkout();
+    await checkout({ announcedDeductionCents: 1_900 });
+
+    expect(mocks.couponsCreate.mock.calls[0]![0]).toMatchObject({ amount_off: 1_900 });
+    expect(sessionParams().discounts).toEqual([{ coupon: "coupon_unit" }]);
+  });
+
+  it("abonnement encore en cours : refusé avant toute réservation d'achats", async () => {
+    mocks.subscriptionsList.mockResolvedValue({
+      data: [{ id: "sub_live", status: "active", trial_start: null, trial_end: null }],
+      has_more: false,
+    });
+
+    await expect(checkout()).rejects.toMatchObject({ status: 409 });
 
     expect(rpcCalls("reserve_unit_purchase_deduction")).toHaveLength(0);
-    expect(mocks.couponsCreate).not.toHaveBeenCalled();
-    expect(sessionParams()).not.toHaveProperty("discounts");
+  });
+
+  it("premier mois entièrement déduit : la carte est demandée", async () => {
+    deductionCents = 5_900;
+
+    await checkout({ announcedDeductionCents: 5_900 });
+
+    expect(mocks.couponsCreate.mock.calls[0]![0]).toMatchObject({
+      amount_off: 5_900,
+      duration: "once",
+    });
+    expect(mocks.checkoutCreate.mock.calls[0]![0]).toMatchObject({
+      payment_method_collection: "always",
+    });
   });
 
   it("checkout en échec : la déduction est rendue et le bon supprimé", async () => {
@@ -626,7 +703,7 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
       livemode: false,
       data: { object },
     });
-    return handleStripeWebhook({ payload: "{}", signature: "sig" });
+    return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
   }
 
   const deductionSession = {
@@ -650,6 +727,65 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
     });
     expect(rpcCalls("release_unit_purchase_deduction")).toHaveLength(0);
     expect(mocks.couponsDel).not.toHaveBeenCalled();
+  });
+
+  it("premier mois à 0 € : la session sans paiement ouvre l'accès et envoie la confirmation", async () => {
+    settledCents = 5_900;
+    const alert = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const subscription = {
+      id: "sub_free_month",
+      object: "subscription",
+      status: "active",
+      customer: CUSTOMER_ID,
+      metadata: { user_id: USER_ID },
+      created: 1_800_000_400,
+      cancel_at_period_end: false,
+      items: {
+        data: [
+          {
+            current_period_end: 1_802_600_000,
+            price: {
+              id: "price_analysis",
+              unit_amount: 5_900,
+              currency: "eur",
+              recurring: { interval: "month", interval_count: 1 },
+            },
+          },
+        ],
+      },
+    };
+    mocks.subscriptionsRetrieve.mockResolvedValue(subscription);
+    mocks.sendConfirmation.mockResolvedValue("sent");
+    const answer = mocks.adminRpc.getMockImplementation()!;
+    mocks.adminRpc.mockImplementation(async (name: string) =>
+      name === "apply_stripe_subscription_state"
+        ? { data: [{ applied: true, reason: "applied" }], error: null }
+        : answer(name),
+    );
+
+    const result = await deliver("checkout.session.completed", {
+      ...deductionSession,
+      payment_status: "no_payment_required",
+      amount_total: 0,
+      subscription: "sub_free_month",
+      metadata: {
+        ...deductionSession.metadata,
+        unit_purchase_deduction_cents: "5900",
+        commercial_acceptance_id: "acceptance-1",
+      },
+    });
+
+    expect(result.handled).toBe(true);
+    expect(rpcCalls("apply_stripe_subscription_state")[0]![1]).toMatchObject({
+      p_status: "active",
+      p_plan_code: "analyse",
+      p_stripe_subscription_id: "sub_free_month",
+    });
+    expect(mocks.sendConfirmation).toHaveBeenCalledWith(
+      expect.objectContaining({ acceptanceId: "acceptance-1", checkoutSessionId: "cs_analysis" }),
+    );
+    expect(alert).not.toHaveBeenCalled();
+    alert.mockRestore();
   });
 
   it("réglée sans écart : aucune alerte", async () => {

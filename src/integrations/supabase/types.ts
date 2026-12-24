@@ -17283,6 +17283,10 @@ export type Database = {
           value: string | null;
         }[];
       };
+      preview_unit_purchase_deduction: {
+        Args: { p_now: string; p_user_id: string };
+        Returns: number;
+      };
       purge_expired_auction_sales: {
         Args: { p_limit?: number; p_now?: string };
         Returns: Json;

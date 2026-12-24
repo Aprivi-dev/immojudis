@@ -543,7 +543,7 @@ describe("conditions générales : achat d'une vente à l'unité (article 2 bis)
   });
 
   it("écrivent le prix approuvé de l'achat à l'unité (`SALE_UNLOCK_PRICE_LABEL`)", () => {
-    expect(article2bis()).toContain(`Prix : ${SALE_UNLOCK_PRICE_LABEL} TTC par vente.`);
+    expect(article2bis()).toContain(`Prix : ${SALE_UNLOCK_PRICE_LABEL} par vente.`);
   });
 
   it("n'affirment jamais qu'un achat à l'unité est remboursé", () => {

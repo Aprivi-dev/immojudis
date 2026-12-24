@@ -290,14 +290,14 @@ describe("texts of the unlock", () => {
       "Vous utilisez le déblocage compris dans votre compte gratuit. Il vous est rendu si la vente est retirée avant d’avoir lieu (conditions générales, article 2).",
     );
     expect(UNLOCK_CONFIRMATION_TEXT).not.toMatch(/mois|compteur|remis/);
-    expect(unlockNextSaleText("19 €")).toBe(
-      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 €, ou toutes avec l’offre Analyse.",
+    expect(unlockNextSaleText("19 € TTC")).toBe(
+      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 € TTC, ou toutes avec l’offre Analyse.",
     );
     // Le prix de l'abonnement n'est dit que s'il est fourni (abonnement réellement ouvert).
-    expect(unlockNextSaleText("19 €", "59 € TTC / mois")).toBe(
-      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 €, ou toutes avec l’offre Analyse (59 € TTC / mois, sans engagement).",
+    expect(unlockNextSaleText("19 € TTC", "59 € TTC / mois")).toBe(
+      "Ensuite, chaque autre vente s’ouvre à l’unité pour 19 € TTC, ou toutes avec l’offre Analyse (59 € TTC / mois, sans engagement).",
     );
-    expect(unlockNextSaleText("19 €", null)).toBe(unlockNextSaleText("19 €"));
+    expect(unlockNextSaleText("19 € TTC", null)).toBe(unlockNextSaleText("19 € TTC"));
   });
 
   it("cites each highlight of the free account in the full list of what an unlock opens", () => {
@@ -383,7 +383,7 @@ describe("la carte du déblocage propose-t-elle d'ouvrir la vente (une seule rè
   const error = { status: "error" } as const;
   const ready = (purchase: unknown, analysisOpen: boolean) =>
     ({ status: "ready", purchase, analysisOpen }) as const;
-  const unit = { label: "19 €", amountCents: 1900 };
+  const unit = { label: "19 € TTC", amountCents: 1900 };
 
   it("propose le déblocage gratuit restant, que l'offre soit fermée, en lecture ou illisible", () => {
     for (const offer of [ready(null, false), loading, error, ready(unit, true)]) {

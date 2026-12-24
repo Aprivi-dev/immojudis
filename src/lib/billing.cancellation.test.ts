@@ -81,6 +81,13 @@ const scheduled = (overrides: Partial<Stripe.Subscription> = {}) =>
     ...overrides,
   });
 
+/** Le portail Stripe peut ne poser que la date de fin. */
+const scheduledByDate = (overrides: Partial<Stripe.Subscription> = {}) =>
+  scheduled({ cancel_at_period_end: false, ...overrides });
+
+/** `previous_attributes` de l'événement qui programme la résiliation. */
+const NOT_SCHEDULED = { cancel_at: null, cancel_at_period_end: false, canceled_at: null };
+
 const OPEN_ACCESS_EFFECT =
   "Votre contrat prend fin le 17 mars 2030, à la fin de la période en cours : votre accès Analyse reste ouvert jusqu’à cette date, puis l’abonnement n’est pas renouvelé.";
 const SUSPENDED_ACCESS_EFFECT =
@@ -151,7 +158,7 @@ function deliver(
     livemode: false,
     data: { object, ...(options.previous ? { previous_attributes: options.previous } : {}) },
   });
-  return handleStripeWebhook({ payload: "{}", signature: "sig" });
+  return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
 }
 
 describe("confirmation de résiliation par email", () => {
@@ -186,7 +193,7 @@ describe("confirmation de résiliation par email", () => {
     mocks.subscriptionsRetrieve.mockResolvedValue(scheduled());
 
     const result = await deliver("customer.subscription.updated", scheduled(), {
-      previous: { cancel_at_period_end: false },
+      previous: NOT_SCHEDULED,
     });
 
     expect(result.handled).toBe(true);
@@ -214,7 +221,7 @@ describe("confirmation de résiliation par email", () => {
       mocks.subscriptionsRetrieve.mockResolvedValue(scheduled());
 
       const result = await deliver("customer.subscription.updated", scheduled(), {
-        previous: { cancel_at_period_end: false },
+        previous: NOT_SCHEDULED,
       });
 
       expect(result.handled).toBe(true);
@@ -238,7 +245,7 @@ describe("confirmation de résiliation par email", () => {
       mocks.subscriptionsRetrieve.mockResolvedValue(trialing);
 
       await deliver("customer.subscription.updated", trialing, {
-        previous: { cancel_at_period_end: false },
+        previous: NOT_SCHEDULED,
       });
 
       const text = mocks.sendResendEmail.mock.calls[0]![0].message.text as string;
@@ -251,7 +258,7 @@ describe("confirmation de résiliation par email", () => {
       mocks.subscriptionsRetrieve.mockResolvedValue(unpaid);
 
       await deliver("customer.subscription.updated", unpaid, {
-        previous: { cancel_at_period_end: false },
+        previous: NOT_SCHEDULED,
       });
 
       const text = mocks.sendResendEmail.mock.calls[0]![0].message.text as string;
@@ -267,7 +274,7 @@ describe("confirmation de résiliation par email", () => {
       mocks.subscriptionsRetrieve.mockResolvedValue(paused);
 
       await deliver("customer.subscription.updated", paused, {
-        previous: { cancel_at_period_end: false },
+        previous: NOT_SCHEDULED,
       });
 
       const text = mocks.sendResendEmail.mock.calls[0]![0].message.text as string;
@@ -285,7 +292,7 @@ describe("confirmation de résiliation par email", () => {
       mocks.subscriptionsRetrieve.mockResolvedValue(pausedByHand);
 
       const result = await deliver("customer.subscription.updated", pausedByHand, {
-        previous: { cancel_at_period_end: false },
+        previous: NOT_SCHEDULED,
       });
 
       expect(result.handled).toBe(true);
@@ -313,7 +320,7 @@ describe("confirmation de résiliation par email", () => {
       mocks.subscriptionsRetrieve.mockResolvedValue(pausedByHand);
 
       await deliver("customer.subscription.updated", pausedByHand, {
-        previous: { cancel_at_period_end: false },
+        previous: NOT_SCHEDULED,
       });
 
       expect(rpcCalls("apply_stripe_subscription_state")[0]![1]).toMatchObject({
@@ -333,7 +340,7 @@ describe("confirmation de résiliation par email", () => {
     mocks.subscriptionsRetrieve.mockResolvedValue(unpaid);
 
     const result = await deliver("customer.subscription.updated", unpaid, {
-      previous: { cancel_at_period_end: false },
+      previous: NOT_SCHEDULED,
     });
 
     expect(result.handled).toBe(true);
@@ -357,7 +364,7 @@ describe("confirmation de résiliation par email", () => {
         : { data: [{ payment_intent_id: "pi_disputed" }], error: null },
     );
     mocks.subscriptionsRetrieve.mockResolvedValue(scheduled());
-    const event = { id: "evt_cancel_read", previous: { cancel_at_period_end: false } };
+    const event = { id: "evt_cancel_read", previous: NOT_SCHEDULED };
 
     await expect(deliver("customer.subscription.updated", scheduled(), event)).rejects.toThrow(
       "dispute read failed",
@@ -380,11 +387,11 @@ describe("confirmation de résiliation par email", () => {
 
     const first = await deliver("customer.subscription.updated", scheduled(), {
       id: "evt_cancel",
-      previous: { cancel_at_period_end: false },
+      previous: NOT_SCHEDULED,
     });
     const replay = await deliver("customer.subscription.updated", scheduled(), {
       id: "evt_cancel",
-      previous: { cancel_at_period_end: false },
+      previous: NOT_SCHEDULED,
     });
 
     expect(first.duplicate).toBeUndefined();
@@ -405,6 +412,57 @@ describe("confirmation de résiliation par email", () => {
     expect(mocks.sendResendEmail).not.toHaveBeenCalled();
   });
 
+  it("résiliation portée par sa seule date : un email à la demande, rien à l'échéance", async () => {
+    mocks.subscriptionsRetrieve.mockResolvedValue(scheduledByDate());
+    await deliver("customer.subscription.updated", scheduledByDate(), {
+      previous: { cancel_at: null, canceled_at: null },
+    });
+
+    expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+    const call = mocks.sendResendEmail.mock.calls[0]![0];
+    expect(call.idempotencyKey).toBe(`immojudis-cancellation-confirmation-sub_1-${REQUESTED_AT}`);
+    expect(call.message.text).toContain(OPEN_ACCESS_EFFECT);
+
+    const ended = scheduledByDate({ status: "canceled", ended_at: PERIOD_END });
+    mocks.subscriptionsRetrieve.mockResolvedValue(ended);
+    await deliver("customer.subscription.deleted", ended);
+
+    expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("les deux champs l'un après l'autre : un seul email", async () => {
+    mocks.subscriptionsRetrieve.mockResolvedValue(scheduled());
+    await deliver("customer.subscription.updated", scheduledByDate(), {
+      previous: { cancel_at: null, canceled_at: null },
+    });
+    await deliver("customer.subscription.updated", scheduled(), {
+      previous: { cancel_at_period_end: false },
+    });
+
+    expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("résiliation annulée puis redemandée : un email par demande", async () => {
+    mocks.subscriptionsRetrieve.mockResolvedValue(scheduledByDate());
+    await deliver("customer.subscription.updated", scheduledByDate(), {
+      previous: { cancel_at: null, canceled_at: null },
+    });
+    mocks.subscriptionsRetrieve.mockResolvedValue(subscription());
+    await deliver("customer.subscription.updated", subscription(), {
+      previous: { cancel_at: PERIOD_END, canceled_at: REQUESTED_AT },
+    });
+    const again = scheduledByDate({ canceled_at: REQUESTED_AT + 3_600 });
+    mocks.subscriptionsRetrieve.mockResolvedValue(again);
+    await deliver("customer.subscription.updated", again, {
+      previous: { cancel_at: null, canceled_at: null },
+    });
+
+    expect(mocks.sendResendEmail.mock.calls.map(([call]) => call.idempotencyKey)).toEqual([
+      `immojudis-cancellation-confirmation-sub_1-${REQUESTED_AT}`,
+      `immojudis-cancellation-confirmation-sub_1-${REQUESTED_AT + 3_600}`,
+    ]);
+  });
+
   it("n'envoie rien tant que l'abonnement n'est pas résilié", async () => {
     mocks.subscriptionsRetrieve.mockResolvedValue(subscription());
 
@@ -420,7 +478,7 @@ describe("confirmation de résiliation par email", () => {
     mocks.subscriptionsRetrieve.mockResolvedValue(subscription());
 
     await deliver("customer.subscription.updated", scheduled(), {
-      previous: { cancel_at_period_end: false },
+      previous: NOT_SCHEDULED,
     });
 
     expect(mocks.sendResendEmail).not.toHaveBeenCalled();
@@ -502,7 +560,7 @@ describe("confirmation de résiliation par email", () => {
     mocks.sendResendEmail.mockRejectedValue(new Error("resend down"));
 
     const result = await deliver("customer.subscription.updated", scheduled(), {
-      previous: { cancel_at_period_end: false },
+      previous: NOT_SCHEDULED,
     });
 
     expect(result.handled).toBe(true);
@@ -517,7 +575,7 @@ describe("confirmation de résiliation par email", () => {
     mocks.subscriptionsRetrieve.mockResolvedValue(scheduled());
 
     const result = await deliver("customer.subscription.updated", scheduled(), {
-      previous: { cancel_at_period_end: false },
+      previous: NOT_SCHEDULED,
     });
 
     expect(result.handled).toBe(true);
@@ -529,7 +587,7 @@ describe("confirmation de résiliation par email", () => {
     mocks.subscriptionsRetrieve.mockResolvedValue(trialing);
 
     await deliver("customer.subscription.updated", trialing, {
-      previous: { cancel_at_period_end: false },
+      previous: NOT_SCHEDULED,
     });
 
     expect(mocks.sendResendEmail.mock.calls[0]![0].message.text).toContain(
@@ -539,25 +597,58 @@ describe("confirmation de résiliation par email", () => {
 });
 
 describe("cancellationNoticeKind", () => {
-  it("ne retient qu'un passage de cancel_at_period_end de faux à vrai", () => {
-    const base = { payloadSubscription: scheduled(), current: scheduled() };
+  const updated = (
+    payloadSubscription: Stripe.Subscription,
+    previousAttributes?: Partial<Stripe.Subscription>,
+    current = payloadSubscription,
+  ) =>
+    cancellationNoticeKind({
+      eventType: "customer.subscription.updated",
+      previousAttributes,
+      payloadSubscription,
+      current,
+    });
+
+  it.each([
+    ["les deux champs ensemble", scheduled(), NOT_SCHEDULED],
+    ["la fin de période seule", scheduled({ cancel_at: null }), { cancel_at_period_end: false }],
+    ["la date seule", scheduledByDate(), { cancel_at: null, canceled_at: null }],
+  ])("retient le passage à une résiliation programmée : %s", (_label, payload, previous) => {
+    expect(updated(payload, previous)).toBe("scheduled");
+  });
+
+  it.each([
+    ["la fin de période s'ajoute à la date", scheduled(), { cancel_at_period_end: false }],
+    ["la date s'ajoute à la fin de période", scheduled(), { cancel_at: null }],
+    ["la date change", scheduledByDate(), { cancel_at: PERIOD_END - 86_400 }],
+    ["la fin de période remplace la date", scheduledByDate(), { cancel_at_period_end: true }],
+    ["un autre champ change", scheduledByDate(), {}],
+    ["aucun champ précédent n'est donné", scheduledByDate(), undefined],
+    [
+      "la résiliation est annulée",
+      subscription(),
+      { cancel_at: PERIOD_END, canceled_at: REQUESTED_AT },
+    ],
+  ])("ne retient rien quand %s", (_label, payload, previous) => {
+    expect(updated(payload, previous)).toBeNull();
+  });
+
+  it("ne retient rien quand la résiliation ne tient plus chez Stripe", () => {
+    const previous = { cancel_at: null };
+    expect(updated(scheduledByDate(), previous, subscription())).toBeNull();
+    expect(
+      updated(scheduledByDate(), previous, scheduledByDate({ status: "canceled" })),
+    ).toBeNull();
+  });
+
+  it("ne lit que les événements de l'abonnement", () => {
     expect(
       cancellationNoticeKind({
-        ...base,
-        eventType: "customer.subscription.updated",
-        previousAttributes: { cancel_at_period_end: false },
-      }),
-    ).toBe("scheduled");
-    expect(
-      cancellationNoticeKind({
-        ...base,
-        eventType: "customer.subscription.updated",
-        previousAttributes: {},
+        eventType: "invoice.payment_failed",
+        previousAttributes: NOT_SCHEDULED,
+        payloadSubscription: scheduled(),
+        current: scheduled(),
       }),
     ).toBeNull();
-    expect(
-      cancellationNoticeKind({ ...base, eventType: "customer.subscription.updated" }),
-    ).toBeNull();
-    expect(cancellationNoticeKind({ ...base, eventType: "invoice.payment_failed" })).toBeNull();
   });
 });
