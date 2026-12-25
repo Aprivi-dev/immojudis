@@ -260,6 +260,11 @@ def _amount(value: object) -> float | None:
     return amount if amount > 0 else None
 
 
+def publishes_a_place(vente: dict[str, Any]) -> bool:
+    """Le site situe la vente. Sinon (biens dans plusieurs communes), son point n'est que celui du département."""
+    return any(clean_text(vente.get(key)) for key in ("adresse", "codePostal", "ville"))
+
+
 def vente_fields(vente: dict[str, Any]) -> dict[str, Any]:
     """Champs bruts, blocs et caractéristiques déduits de l'objet ``vente``."""
     documents = vente_documents(vente)
@@ -288,6 +293,7 @@ def vente_fields(vente: dict[str, Any]) -> dict[str, Any]:
     lots = vente_lots(vente)
     adjudication = _amount(vente.get("prixAdjudication"))
     starting = _amount(vente.get("prix"))
+    located = publishes_a_place(vente)
     address = ", ".join(
         part for part in (
             clean_text(vente.get("adresse")),
@@ -309,8 +315,8 @@ def vente_fields(vente: dict[str, Any]) -> dict[str, Any]:
         "lawyer_name": lawyer.get("name"),
         "lawyer_contact": lawyer.get("phone") or lawyer.get("email"),
         "tribunal": court.get("name"),
-        "latitude": vente.get("latitude"),
-        "longitude": vente.get("longitude"),
+        "latitude": vente.get("latitude") if located else None,
+        "longitude": vente.get("longitude") if located else None,
         "documents": documents,
         "source_images": photos,
         "description_html_text": description,

@@ -241,8 +241,8 @@ def licitor_lot_count(payload: object) -> int:
     return max(counts, default=0)
 
 
-# Avoventes et Enchères Immobilières n'ont pas de lots structurés : l'annonce en plusieurs lots se lit dans
-# le titre, la description ou l'URL.
+# Avoventes et Enchères Immobilières : l'annonce en plusieurs lots se lit dans le titre, la description ou l'URL.
+# Enchères Immobilières écrit aussi « LOTS MULTIPLES » à la place de la mise à prix (``priced_by_lot``).
 MULTI_LOT_QUARANTINE = "multi_lot_first_lot_values"
 MULTI_LOT_TEXT_SOURCES = frozenset({"avoventes", "encheres_immobilieres"})
 _LOT_COUNT = r"(?:deux|trois|quatre|cinq|six|sept|huit|neuf|dix|[2-9]|1[0-9])"
@@ -278,7 +278,8 @@ def is_multi_lot_with_first_lot_values(sale: AuctionSale) -> bool:
 
     Licitor : ``parse_licitor_detail_html`` produit une seule ligne (adresse, mise à prix, surface, point du
     premier lot), repérée par ``multi_lot_sale`` et les lots structurés de la source. Avoventes et Enchères
-    Immobilières : l'annonce en plusieurs lots se lit dans le titre, la description ou l'URL. Tant que le
+    Immobilières : l'annonce en plusieurs lots se lit dans le titre, la description ou l'URL, ou la source
+    dit que chaque lot a sa mise à prix (``priced_by_lot``). Tant que le
     catalogue ne sait pas représenter un lot à part, publier cette ligne afficherait comme valeurs du bien
     celles d'un seul lot.
     """
@@ -289,7 +290,8 @@ def is_multi_lot_with_first_lot_values(sale: AuctionSale) -> bool:
             return False
         return "multi_lot_sale" in sale.quality_flags and licitor_lot_count(sale.raw_payload) > 1
     if sale.source_name in MULTI_LOT_TEXT_SOURCES:
-        return announces_several_lots(sale.title, sale.description, sale.source_url)
+        by_lot = sale.raw_payload.get("priced_by_lot") is True
+        return by_lot or announces_several_lots(sale.title, sale.description, sale.source_url)
     return False
 
 
