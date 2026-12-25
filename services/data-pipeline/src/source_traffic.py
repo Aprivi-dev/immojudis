@@ -37,6 +37,7 @@ from typing import Any
 
 from src.catalogue_lock import EXCLUSIVE, LOCK_HEARTBEAT_SECONDS, lock_sql, queued_wait, session_lock_url
 from src.config import load_settings
+from src.storage.answer_deadline import bound_database_answers
 
 LOGGER = logging.getLogger(__name__)
 
@@ -138,4 +139,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    bound_database_answers()
     sys.exit(main())

@@ -109,14 +109,18 @@ def queued_wait(connection: Any, sql: str, key: str, seconds: float) -> bool:
     it: on 17/11/2026 it cancelled the source turn wait of an enrichment unit behind a 13-minute collection (57014),
     and the unit died. It is lifted for this one statement, whose wait stays bounded by ``lock_timeout``, then put
     back to its previous value: the heartbeat and the unlock keep it. A wait cut all the same (57014) is a turn that
-    did not come, like 55P03.
+    did not come, like 55P03. The client-side limit of a bounded connection (``src.storage.answer_deadline``) follows
+    ``seconds`` for the same reason.
     """
+    from src.storage.answer_deadline import longer_answer
+
     row = connection.execute("select current_setting('statement_timeout')").fetchone()
     statement_timeout = str(row[0]) if row else "0"
     connection.execute("set statement_timeout = 0")
     connection.execute(f"set lock_timeout = '{max(1, int(seconds * 1000))}ms'")
     try:
-        connection.execute(sql, (key,))
+        with longer_answer(connection, seconds):
+            connection.execute(sql, (key,))
     except Exception as exc:
         if getattr(exc, "sqlstate", None) not in {LOCK_NOT_AVAILABLE_SQLSTATE, QUERY_CANCELED_SQLSTATE}:
             raise

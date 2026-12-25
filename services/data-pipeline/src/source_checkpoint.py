@@ -15,6 +15,7 @@ from psycopg.types.json import Jsonb
 
 from src.config import autonomous_run_id, load_settings
 from src.models import INTERNAL_CONTACTS_KEY
+from src.storage.connection_guards import DatabaseCallTimeout
 from src.timestamps import aware_timestamp
 
 # Checkpoint retention is deliberately independent from source freshness.  A
@@ -224,7 +225,7 @@ class CheckpointSales(list):
                         _connections.append(connection_context)
                     self._write_checkpoint(context, sale, payload, observed)
                     break
-                except (psycopg.OperationalError, psycopg.InterfaceError):
+                except (psycopg.OperationalError, psycopg.InterfaceError, DatabaseCallTimeout):
                     # The connection is kept for the whole scrape: a database restart or a dropped connection
                     # would otherwise end the source on its next checkpoint. A new connection after each pause,
                     # then the error.

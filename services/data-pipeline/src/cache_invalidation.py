@@ -41,6 +41,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from src.storage.answer_deadline import bound_database_answers
 from src.storage.supabase_client import connect as postgres_connect
 
 LOGGER = logging.getLogger(__name__)
@@ -233,5 +234,6 @@ def _emit(summary: FlushSummary) -> int:
 
 
 if __name__ == "__main__":
+    bound_database_answers()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
     sys.exit(main())

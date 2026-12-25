@@ -64,6 +64,29 @@ order by started_at desc limit 5;` (une alerte `cron.stale` ouverte pour cette t
   est terminé ou annulé sans avoir clos l'exécution, la marquer explicitement abandonnée (statut `failed`, avec
   la raison) puis laisser l'ordonnanceur relancer la source. Ne jamais démarrer un second run tant qu'un run sain
   est actif.
+- **Base sans réponse** (annotation « Base de données sans réponse », code de sortie 124) : le lanceur a fermé une
+  connexion restée sans réponse 150 s (les 2 minutes de `statement_timeout`, plus 30 s ;
+  `services/data-pipeline/src/storage/answer_deadline.py`) et nomme l'étape bloquée. Les attentes voulues (verrou du
+  catalogue, tour des sources) gardent leur durée. La limite vaut pour chaque réponse, pas pour le travail entier.
+  - **Durée** : le lanceur s'arrête 3 à 5 minutes après le début du silence. Si la base reste muette, les étapes
+    suivantes du workflow attendent à leur tour : compter environ un quart d'heure en tout. Si le silence commence
+    pendant le travail d'un processus fils, qui réessaie, s'y ajoute au pire ce qui reste de son budget : 35 minutes
+    pour une collecte (`src.main`), 50 pour Licitor, la fin de l'unité pour les travailleurs de la file. La limite de
+    3 h du workflow ne devrait plus être atteinte.
+  - **Autres processus** : `src.main`, `src.run_finalizer`, `src.pipeline_health` et `src.source_traffic` sortent en
+    code 1 avec la trace `DatabaseCallTimeout` dans le journal, sans cette annotation. `src.photo_mirror` sort en
+    code 1 avec son annotation « Copie des photos » ; si le silence commence pendant la copie, il peut finir en code 0
+    avec `database_error` dans son résumé. `src.cache_invalidation` garde le code 0 et une annotation d'avertissement.
+    Un collecteur isolé (`src.scrape_worker`) rend l'erreur à `src.main`, ou continue sans la base si la lecture était
+    facultative.
+  - **Clôture de l'exécution** : une transaction ouverte est annulée par la base ; un `COMMIT` dont la réponse s'est
+    perdue a pu être appliqué. L'étape `src.run_finalizer` clôt l'exécution seulement si le lanceur a reçu la réponse à
+    sa réclamation, et si la base répond de nouveau. Sinon, seule l'expiration du bail la libère, au passage suivant de
+    l'ordonnanceur : silence pendant la réclamation (étape `claim_run`) et `COMMIT` appliqué, l'exécution reste
+    `running` jusqu'à 1 h après son démarrage (2 h pour une unité de la file) ; silence avant (étapes
+    `collection_wait_budget`, `catalogue_lock`) ou `COMMIT` non appliqué, elle reste `queued` jusqu'à la fin du bail de
+    son déclenchement (1 h).
+  - Rien n'est à rejouer à la main : le passage suivant refait ce qui manque, sans compter deux fois une absence.
 - **Échecs répétés** : lire `errors` et `summary->'startup_failure'`. `failed_before_start` : voir « Échec avant
   démarrage » dans [`pipeline-source-missed`](pipeline-source-missed.md). Échec d'une seule source : traiter
   l'alerte `pipeline.source.<source>.*` correspondante.

@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 from src.config import load_settings
+from src.storage.answer_deadline import bound_database_answers
 from src.storage.supabase_client import close_open_run, connect
 
 
@@ -43,4 +44,5 @@ def main() -> int:
 
 
 if __name__ == '__main__':
+    bound_database_answers()
     raise SystemExit(main())
