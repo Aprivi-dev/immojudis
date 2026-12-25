@@ -51,6 +51,7 @@ _DEPARTMENT_CODE = r"(?:\d{2,3}|2[AB])"
 _PLACE_RE = re.compile(rf"\b([A-ZÀ-Ÿ][A-ZÀ-Ÿ' -]+)\s+\(({_DEPARTMENT_CODE})\)")
 # Des biens dans plusieurs communes : à la place de « VILLE (31) », la carte n'écrit que « Dépt. 31 ».
 _SEVERAL_PLACES_RE = re.compile(rf"\b(?i:dépt)\.?\s*({_DEPARTMENT_CODE})(?=\s+(?i:mise\s+[àa]\s+prix)\b)")
+# À la place du montant : chaque lot a sa mise à prix, la vente n'en a pas (``priced_by_lot``).
 _PRICED_BY_LOT_RE = re.compile(r"\bmise\s+[àa]\s+prix\s*:?\s*lots\s+multiples\b", re.I)
 DETAIL_OVERRIDE_FIELDS = {
     "title",
@@ -243,8 +244,7 @@ def parse_encheres_immobilieres_detail_html(html: str, source_url: str) -> dict[
     external_id = _extract_after(compact_text, r"(?:Annonce\s*n°|Réf\.\s*annonce\s*:)\s*(\d+)")
     vente = extract_vente_payload(html, external_id or _external_id_from_url(source_url))
     structured = vente_fields(vente) if vente else None
-    several_communes = bool(vente) and not publishes_a_place(vente)
-    if several_communes:
+    if vente and not publishes_a_place(vente):
         city = None  # biens dans plusieurs communes : le titre en nomme plusieurs, aucune n'est celle de la vente
     read = structured["fields"] if structured else {}
     documents = merge_documents(_detail_documents(soup, source_url), read.get("documents"))
@@ -291,9 +291,7 @@ def parse_encheres_immobilieres_detail_html(html: str, source_url: str) -> dict[
         "land_surface_m2": land_surface,
         "starting_price_eur": price,
         # Un prix d'ensemble publié l'emporte ; sans l'un ni l'autre, la carte garde ce qu'elle dit.
-        "priced_by_lot": False
-        if several_communes and read.get("starting_price_eur")
-        else _priced_by_lot(compact_text, several_communes),
+        "priced_by_lot": False if read.get("starting_price_eur") else bool(_PRICED_BY_LOT_RE.search(compact_text)) or None,
         "sale_date": sale_date,
         "visit_dates": visit_dates,
         "lawyer_name": lawyer_name,
@@ -434,12 +432,6 @@ def _rendered_listing_sales(html: str) -> tuple[list[dict[str, Any]], dict[str, 
     return sales, unreadable
 
 
-def _priced_by_lot(text: str, several_communes: bool) -> bool | None:
-    """« LOTS MULTIPLES » à la place du montant : chaque lot a sa mise à prix. ``None`` : le texte n'en dit rien."""
-    # Les ventes situées dans une seule commune attendent une décision : leur affichage ne change pas.
-    return True if several_communes and _PRICED_BY_LOT_RE.search(text) else None
-
-
 def _listing_link_text(link: Any) -> str | None:
     text = clean_text(link.get_text(" ", strip=True))
     if text and "mise" in text.lower():
@@ -477,7 +469,7 @@ def _raw_sale_from_listing_text(text: str | None, source_url: str) -> dict[str, 
         "surface_m2": surface,
         "land_surface_m2": land_surface,
         "starting_price_eur": price,
-        **({"priced_by_lot": True} if _priced_by_lot(raw_text, bool(several_places)) else {}),
+        **({"priced_by_lot": True} if _PRICED_BY_LOT_RE.search(raw_text) else {}),
         "sale_date": sale_date,
         "tribunal": tribunal,
         "documents": [],
