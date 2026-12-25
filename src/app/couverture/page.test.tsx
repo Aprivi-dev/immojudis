@@ -21,7 +21,7 @@ describe("page « Couverture et fraîcheur des données »", () => {
     );
     const updated = container.querySelector("main time");
     expect(updated?.getAttribute("dateTime")).toBe(COVERAGE_PAGE.updatedAt);
-    expect(updated?.parentElement?.textContent).toBe("Mis à jour le 9 décembre 2026");
+    expect(updated?.parentElement?.textContent).toBe("Mis à jour le 25 décembre 2026");
     expect(container.textContent).toContain("Le catalogue n’est pas exhaustif.");
   });
 

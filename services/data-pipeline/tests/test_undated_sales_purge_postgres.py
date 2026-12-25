@@ -18,6 +18,8 @@ from src.sale_schedule import POSTPONED_MARGIN
 COUNT = Path(__file__).parents[3] / "supabase/repairs/20270104160100_count_undated_sales_no_longer_shown.sql"
 # Le même instant pour les dates écrites et pour la liste : la suite peut passer minuit.
 NOW = datetime.now(UTC)
+# La liste avant et après la durée maximale : pour une vente lue récemment, les deux rendent le même verdict.
+LISTS = ("undated_sales_without_deadline", "undated_sales_with_reading_limit")
 UNREADABLE = {"sale_window": {"opens_at": "?", "closes_at": "?"}}
 
 
@@ -36,6 +38,9 @@ def undated(database):  # noqa: F811
     )
     for name in ("20270104160000_undated_sales_no_longer_shown.sql", "20270104170000_tighten_undated_sales_no_longer_shown.sql"):
         database.execute(migration(name).replace("begin;\n", "", 1).rsplit("commit;", 1)[0])
+    limited = migration("20270104190000_purge_undated_sales_no_longer_shown.sql")
+    start = limited.index(f"create or replace function app_private.{LISTS[0]}(")
+    database.execute(limited[start:limited.index("\n$$;", start) + 4].replace(LISTS[0], LISTS[1]))
     return database
 
 
@@ -84,9 +89,11 @@ def _dispute(*dates: str | None) -> dict:
 
 def _verdict(db, sale_id: UUID) -> str | None:
     """Ce qui retient la vente : ``due`` si rien, ``None`` si elle n'est pas dans la liste."""
-    row = db.execute(
-        "select due, kept_by from app_private.undated_sales_without_deadline(%s) where sale_id = %s", (NOW, sale_id)
-    ).fetchone()
+    row, limited = (
+        db.execute(f"select due, kept_by from app_private.{name}(%s) where sale_id = %s", (NOW, sale_id)).fetchone()
+        for name in LISTS
+    )
+    assert row == limited
     assert row is None or row[0] is (row[1] is None)
     return row and (row[1] or "due")
 
@@ -216,21 +223,32 @@ def test_the_count_reads_and_never_writes(undated) -> None:
     for facts in ({"absent": (("etat", 2, 5),)}, {"absent": (("etat", 0, 0),)}, {"absent": (("etat", 2, 60),), "checked": 31},
                   {"source_urls": [OTHER_SITE]}, {"raw_payload": {"kept_until": _day(5)}}):
         _sale(undated, **facts)
+    # Plus lues depuis 180 jours : la première avec toutes les traces, la seconde avec un déblocage trop ancien pour compter.
+    unread, untraced = _sale(undated, absent=(), seen=200), _sale(undated, absent=(), seen=200)
     for table in ("user_favorites", "saved_property_reports", "information_agent_cases"):
-        undated.execute(f"insert into public.{table} values (%s)", (followed,))
-    undated.execute("insert into public.user_sale_unlocks values (%s, now()), (%s, now() - interval '3 years')", (followed, attached))
+        undated.execute(f"insert into public.{table} values (%s), (%s)", (followed, unread))
+    undated.execute("insert into public.lawyer_referral_requests values (%s)", (unread,))
+    undated.execute(
+        "insert into public.user_sale_unlocks values (%s, now()), (%s, now()), (%s, now() - interval '3 years'),"
+        " (%s, now() - interval '3 years')", (followed, unread, attached, untraced),
+    )
     undated.execute(
         "insert into public.auction_sale_outcome_bridges"
         " select case when id = %s then id else gen_random_uuid() end, source_url, source_name, source_url"
-        " from public.auction_sales where id in (%s, %s)", (followed, followed, attached),
+        " from public.auction_sales where id in (%s, %s, %s)", (followed, followed, attached, unread),
     )
     text = COUNT.read_text(encoding="utf-8")
     assert "\nbegin read only;\n" in text and text.count("rollback;") == 1 and "commit" not in text
 
-    query = text[text.index("with undated as"):text.index("rollback;")]
-    rows = {row[0]: row[1:-1] for row in undated.execute(query).fetchall()}
+    second = text.index("with undated as")
+    kept = {row[0]: row[1:3] + row[4:] for row in undated.execute(text[text.index("with kept as"):second]).fetchall()}
+    rows = {row[0]: row[1:-1] for row in undated.execute(text[second:text.index("rollback;")]).fetchall()}
 
-    assert rows["TOTAL"] == rows["etat"] == (2, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1)
+    # Les traces des comptes sur la ligne du total seulement : le journal est public.
+    assert kept["TOTAL"] == (7, 2, 1, 1, 1, 1, 1)
+    assert kept["etat"] == (7, 2, None, None, None, None, None)
+    assert kept["controle absence_not_proven"] == (3, 2, None, None, None, None, None)
+    assert rows["TOTAL"] == rows["etat"] == (2, 1, 0, 1, 3, 1, 1, 0, 1, 1, 1, 1, 1)
     assert (rows["statut withdrawn"][0], rows["statut unknown"][0]) == (1, 1)
 
 

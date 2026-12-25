@@ -307,6 +307,10 @@ const ALLOWED: Record<string, { patterns: string[]; reason: string }> = {
     patterns: ["au plus tôt"],
     reason: "Reprise au plus tôt d'une source de collecte suspendue (administration).",
   },
+  "src/routes/privacy.tsx": {
+    patterns: ["au plus tôt"],
+    reason: "Durée de conservation d'une fiche sans date de vente, pas une échéance de paiement.",
+  },
   // Copies connues, hors du périmètre de ce lot : textes éditoriaux ou zone d'un autre lot. Elles
   // gardent leurs propres mots ; les reprendre du module est une décision à part.
   "src/app/comment-ca-marche/page.tsx": {

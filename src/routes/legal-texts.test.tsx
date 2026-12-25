@@ -14,6 +14,7 @@ import {
   PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
   PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
   PRIVACY_SALE_RETENTION_EFFECTIVE_DATE,
+  PRIVACY_UNDATED_SALES_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
   AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
@@ -244,12 +245,13 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2026-12-24.1 (durées de conservation des ventes) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-24.1");
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
+  it("la politique de confidentialité est en version 2026-12-25.1 (ventes sans date exploitable) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-25.1");
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_UNDATED_SALES_EFFECTIVE_DATE);
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-24.1",
       "2026-12-17.1",
       "2026-12-16.1",
       "2026-12-14.1",
@@ -273,12 +275,13 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-25.1",
     ]);
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
+      PRIVACY_SALE_RETENTION_EFFECTIVE_DATE,
     );
-    expect(earlier[0].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
-    expect(earlier[1].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
-    expect(earlier[2].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
-    expect(earlier[3].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
+    expect(earlier[0].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
+    expect(earlier[1].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
+    expect(earlier[2].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
+    expect(earlier[3].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
+    expect(earlier[4].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
     const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
     archived.forEach((item, index) => {
       expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
@@ -731,7 +734,7 @@ describe("politique de confidentialité", () => {
       "Exécution du contrat : appliquer l’avantage et sa limite prévus par les conditions générales",
     );
     expect(text).toContain(
-      "24 mois au plus après le déblocage, et suppression avec le compte. Si la vente est supprimée du site, le lien avec la vente est coupé : seuls l’identifiant de compte et la date du déblocage sont gardés, dans la même limite de 24 mois, pour que le déblocage reste compté.",
+      "24 mois au plus après le déblocage, et suppression avec le compte. Si la vente est supprimée du site, le lien avec la vente est coupé : seuls l’identifiant de compte et la date du déblocage sont gardés, dans la même limite de 24 mois, pour que le déblocage reste compté. Un déblocage rendu n’est plus compté, et cette trace est effacée avec la vente : il est rendu quand la vente est retirée, ou supprimée sans date connue, sauf si elle est reportée ou adjugée.",
     );
     expect(text).not.toContain("mois civil");
   });
@@ -1350,7 +1353,7 @@ describe("politique de confidentialité", () => {
       }),
     );
     expect(durations.get("Annonces de ventes et pièces publiques")).toBe(
-      "Fiche consultable jusqu’à la date de la vente, puis supprimée, en principe dans les 24 heures. Par exception, elle est gardée hors du catalogue : 30 jours après la plus tardive des dates connues, si les sources se contredisent ; 30 jours après l’ouverture, pour une vente en ligne dont la fin n’est pas connue ; 180 jours après l’ancienne date, pour une vente reportée sans nouvelle date. Si une date est illisible, elle est gardée jusqu’à ce que la date soit établie. Certaines données sont ensuite archivées ; opposition et demande de retrait par email, sans compte. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
+      "Fiche consultable jusqu’à la date de la vente, puis supprimée, en principe dans les 24 heures. Par exception, elle est gardée hors du catalogue : 30 jours après la plus tardive des dates connues, si les sources se contredisent ; 30 jours après l’ouverture, pour une vente en ligne dont la fin n’est pas connue ; 180 jours après l’ancienne date, pour une vente reportée sans nouvelle date. Si aucune date de vente n’est connue, la fiche sortie du catalogue est supprimée au plus tôt 30 jours après la dernière fois où un site d’origine affichait la vente. Elle est gardée plus longtemps, sans être affichée, tant que nous n’avons pas pu vérifier que la vente a disparu de ces sites, ou si une date à venir est écrite dans une annonce, une pièce ou une réponse reçue. Sans date à venir, elle est supprimée au plus tard 180 jours après notre dernière lecture de l’annonce. Certaines données sont ensuite archivées ; opposition et demande de retrait par email, sans compte. Chez Anthropic : 30 jours (voir « Destinataires et sous-traitants »)",
     );
     expect(durations.get("Ventes passées suivies")).toContain(
       "Tant que la fiche est gardée après la date de la vente, vos favoris en affichent les données clés (nom court, commune, département, type de bien, tribunal, mise à prix, avocat) et votre enchère plafond ; ensuite, résumé conservé 6 mois après la constitution du résumé, puis suppression à la purge hebdomadaire",
