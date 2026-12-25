@@ -89,6 +89,7 @@ from src.encheres_publiques_guard import (
 )
 from src.pdf_document_transport import _PinnedHTTPTransport, resolve_public_document_target
 from src.source_withdrawal import is_withdrawn_source_url, sale_is_fully_withdrawn
+from src.storage.answer_deadline import bound_database_answers
 
 LOGGER = logging.getLogger(__name__)
 
@@ -1366,5 +1367,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    bound_database_answers()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
     sys.exit(main())

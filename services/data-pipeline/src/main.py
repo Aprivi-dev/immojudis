@@ -93,6 +93,7 @@ from src.sources.robots_policy_copies import COVERAGE_KEY as ROBOTS_COPIES_KEY
 from src.sources.robots_policy_copies import install as install_robots_policy_copies
 from src.sources.vench import scrape_vench_aquitaine_result
 from src.stage_watchdog import arm_from_env, track_stage
+from src.storage.answer_deadline import bound_database_answers
 from src.storage.supabase_client import connect as postgres_connect
 from src.storage.supabase_client import (
     create_run_in_supabase,
@@ -1621,6 +1622,8 @@ if __name__ == "__main__":
     # Guard against a call that never returns (see src/stage_watchdog.py); the collectors
     # run in their own session, so they are stopped before the process ends.
     arm_from_env(label="src.main", on_fire=kill_live_source_processes)
+    # A database that stops answering ends the blocked call in minutes, long before the watchdog.
+    bound_database_answers()
     # No periodic faulthandler.dump_traceback_later: dumping the stacks of running threads from its timer
     # thread is unsafe, and it crashed 14 collections in October 2026 (SIGSEGV, exit 245) exactly on its
     # 5-minute ticks. The stage watchdog above still dumps the stacks once, when a step is really stuck.

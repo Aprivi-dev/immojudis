@@ -8,6 +8,7 @@ from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 
 from src.config import env_override, load_settings, write_step_summary
+from src.storage.answer_deadline import bound_database_answers
 from src.storage.supabase_client import connect
 
 LOGGER = logging.getLogger(__name__)
@@ -308,6 +309,7 @@ def health_failed(report: dict) -> bool:
 
 
 if __name__ == "__main__":
+    bound_database_answers()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report-only", action="store_true", help="Report global incidents without changing this collection run result")
     raise SystemExit(main(report_only=parser.parse_args().report_only))

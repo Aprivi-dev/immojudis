@@ -3047,6 +3047,9 @@ def _postgres_connect(
     delays = POSTGRES_CONNECT_RETRY_DELAYS if retry_delays is None else retry_delays
     options = _statement_timeout_options(db_url, statement_timeout_ms)
     ssl_options = postgres_ssl_options(db_url)
+    from src.storage.answer_deadline import connection_opener  # needs psycopg, checked above
+
+    open_connection = connection_opener(psycopg.connect, statement_timeout_ms)
     for attempt, delay in enumerate((0.0, *delays), start=1):
         if delay:
             time.sleep(delay)
@@ -3059,7 +3062,7 @@ def _postgres_connect(
             }
             if options:
                 connect_kwargs["options"] = options
-            return psycopg.connect(db_url, **connect_kwargs)
+            return open_connection(db_url, **connect_kwargs)
         except Exception as exc:
             message = str(exc).lower()
             if options and "unsupported startup parameter" in message:
@@ -3067,7 +3070,7 @@ def _postgres_connect(
                 # session-level SET once connected (statements that need a
                 # guaranteed limit still use SET LOCAL).
                 LOGGER.warning("PostgreSQL pooler rejected startup options; using SET statement_timeout")
-                connection = psycopg.connect(
+                connection = open_connection(
                     db_url,
                     connect_timeout=connect_timeout,
                     prepare_threshold=None,

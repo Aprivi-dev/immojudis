@@ -16,8 +16,9 @@ absentes des deux derniers inventaires complets, avec ces garde-fous, tous appli
 * deux inventaires ne comptent pour deux que s'ils sont distants d'au moins 12 h (voir
   ``src.autonomous_runner.count_absent_inventories``) ; la fonction SQL exige le même écart avant le retrait.
 
-Ce module n'est que l'appel côté pipeline : il ne lève jamais (une panne ici ne doit pas empêcher de clore le run)
-et ignore une base où la migration n'est pas encore appliquée.
+Ce module n'est que l'appel côté pipeline : une erreur SQL y est journalisée sans être levée (une panne ici ne doit pas
+empêcher de clore le run) et une base où la migration n'est pas encore appliquée est ignorée. Seule une base qui ne
+répond plus (``DatabaseCallTimeout``) est levée : continuer ferait attendre chaque étape suivante à son tour.
 
 Ventes sans date non revues (14/11/2026, D13). Une vente datée quitte « à venir » avec sa date ; une vente sans
 date d'audience n'a pas d'échéance. Le retrait ci-dessus ne voit que les inventaires complets : 33 ventes à venir sans
@@ -42,6 +43,8 @@ import logging
 import math
 from collections.abc import Callable
 from typing import Any
+
+from src.storage.connection_guards import DatabaseCallTimeout
 
 LOGGER = logging.getLogger(__name__)
 
@@ -93,6 +96,8 @@ def mark_unseen_undated_sales_of_disabled_sources(
             connect = default_connect
         with connect(db_url) as db:
             sources = [str(row[0]) for row in db.execute(_DISABLED_SOURCES_SQL).fetchall() or []]
+    except DatabaseCallTimeout:
+        raise
     except Exception as exc:  # le run est déjà clos : jamais d'échec ici
         LOGGER.warning("Unseen undated sales: disabled sources unreadable (%s: %s)", type(exc).__name__, exc)
         return []
@@ -130,7 +135,10 @@ def _call(
     label: str,
     report_result: Callable[[str, dict[str, Any]], None],
 ) -> dict[str, Any] | None:
-    """Call one of the two SQL functions for ``source``; never raises, and ignores a base without the function."""
+    """Call one of the two SQL functions for ``source``; ignores a base without the function.
+
+    An SQL error is logged, not raised; only a database that stopped answering is (``DatabaseCallTimeout``).
+    """
     if not db_url or not source:
         return None
     try:
@@ -144,6 +152,8 @@ def _call(
                 LOGGER.info("Source absence: %s function not deployed yet; nothing done.", label)
                 return None
             row = db.execute(statement, (source,)).fetchone()
+    except DatabaseCallTimeout:
+        raise
     except Exception as exc:  # le run est déjà clos : jamais d'échec ici
         LOGGER.warning("Source absence: %s for %s failed (%s: %s)", label, source, type(exc).__name__, exc)
         return None

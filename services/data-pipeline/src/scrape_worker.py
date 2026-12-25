@@ -20,6 +20,7 @@ from src.sources.licitor import scrape_licitor_aquitaine_result
 from src.sources.notaires import scrape_notaires_aquitaine_result
 from src.sources.petites_affiches import scrape_petites_affiches_aquitaine_result
 from src.sources.vench import scrape_vench_aquitaine_result
+from src.storage.answer_deadline import bound_database_answers
 
 
 def collect_source(source: str, payload: dict[str, Any]):
@@ -115,4 +116,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    bound_database_answers()
     raise SystemExit(main())

@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
@@ -60,7 +61,9 @@ from src.sources.licitor import SOURCE_BUDGET_ENV as LICITOR_SOURCE_BUDGET_ENV
 from src.sources.petites_affiches import SOURCE_BUDGET_ENV as PETITES_AFFICHES_SOURCE_BUDGET_ENV
 from src.sources.robots_policy_copies import COVERAGE_KEY as ROBOTS_COPIES_KEY
 from src.sources.robots_policy_copies import merge_copies as merge_robots_policy_copies
-from src.stage_watchdog import WATCHDOG_ENV, WATCHDOG_EXIT_CODE
+from src.stage_watchdog import WATCHDOG_ENV, WATCHDOG_EXIT_CODE, track_stage
+from src.storage.answer_deadline import bound_database_answers
+from src.storage.connection_guards import DatabaseCallTimeout
 from src.storage.supabase_client import close_open_run, merge_into_run_report
 from src.storage.supabase_client import connect as postgres_connect
 from src.timestamps import aware_timestamp
@@ -496,7 +499,8 @@ def finish_source(db_url: str, run_id: str, *, connect: Callable[[str], Any] = p
         if reference := inventory_size.reference_after(
                 coverage, previous_coverage, complete=inventory_complete or tolerated_gap, now=now):
             coverage[inventory_size.REFERENCE_KEY] = reference
-        record_source_presence(db, run_id, source, availability, inventory_complete)
+        with track_stage('source_presence'):
+            record_source_presence(db, run_id, source, availability, inventory_complete)
         # Agrasc (cartes d'archive vendues sans lien) et Enchères Immobilières (une annonce jamais montrée) gardent alors
         # coverage_complete faux. Tout ce que la source montre avec un lien a été lu : cela prouve la fraîcheur de la source
         # (last_inventory_complete_at) sans compter pour l'absence ni pour le retrait de ventes (ci-dessus et
@@ -525,14 +529,17 @@ def finish_source(db_url: str, run_id: str, *, connect: Callable[[str], Any] = p
     # Après le commit, hors de la transaction qui clôt le run : une panne ici ne doit rien défaire.
     # Seulement après un inventaire complet réussi (jamais sur un inventaire partiel).
     if inventory_complete and not denied:
-        _withdraw_missing_sales(db_url, run_id, source, connect=connect)
+        with track_stage('withdraw_missing_sales'):
+            _withdraw_missing_sales(db_url, run_id, source, connect=connect)
         # Ventes à venir sans date non revues depuis 14 jours (D13) : même condition que le retrait.
-        _record_source_absence(db_url, run_id, 'unseen_undated_sales',
-                               mark_unseen_undated_sales(db_url, source, connect=connect), connect=connect)
+        with track_stage('unseen_undated_sales'):
+            _record_source_absence(db_url, run_id, 'unseen_undated_sales',
+                                   mark_unseen_undated_sales(db_url, source, connect=connect), connect=connect)
     # Sources désactivées : la même règle, sans condition d'inventaire (décision du propriétaire du 14/11/2026). Elles
     # ne tournent pas : la fin de chaque passage d'une autre source les traite.
-    _record_source_absence(db_url, run_id, 'unseen_undated_disabled_sources',
-                           mark_unseen_undated_sales_of_disabled_sources(db_url, connect=connect), connect=connect)
+    with track_stage('unseen_undated_disabled_sources'):
+        _record_source_absence(db_url, run_id, 'unseen_undated_disabled_sources',
+                               mark_unseen_undated_sales_of_disabled_sources(db_url, connect=connect), connect=connect)
 
 
 def _sync_source_suspension_alerts(db: Any) -> None:
@@ -564,6 +571,8 @@ def _record_source_absence(db_url: str, run_id: str, key: str, result: dict[str,
         with connect(db_url) as db:
             db.execute("""update public.auction_runs set summary=coalesce(summary,'{}') || %s
                 where id=%s""", (Jsonb({key: result}), run_id))
+    except DatabaseCallTimeout:
+        raise
     except Exception as exc:  # le compte rendu du run est secondaire
         print(f'Source absence summary ({key}) not recorded: {type(exc).__name__}')
 
@@ -874,7 +883,9 @@ def _catalogue_writer(db_url: str, *, label: str, wait_seconds: float) -> Iterat
     """Hold the catalogue writer lock for the block; yields False (without it) when it stayed busy ``wait_seconds``."""
     with ExitStack() as stack:
         try:
-            stack.enter_context(catalogue_writer_lock(db_url, label=label, wait_seconds=wait_seconds, heartbeat_seconds=0))
+            with track_stage('catalogue_lock'):
+                stack.enter_context(
+                    catalogue_writer_lock(db_url, label=label, wait_seconds=wait_seconds, heartbeat_seconds=0))
         except CatalogueLockTimeout:
             yield False
             return
@@ -1199,7 +1210,8 @@ def execute(run_id: str, *, enrichment_lane: bool = False,
     db_url = str(settings.get('supabase_db_url') or '')
     if not db_url:
         raise RuntimeError('Automatic execution requires transactional PostgreSQL')
-    wait_budget = _collection_wait_budget(db_url, run_id, connect=connect)
+    with track_stage('collection_wait_budget'):
+        wait_budget = _collection_wait_budget(db_url, run_id, connect=connect)
     if wait_budget is None:
         return _execute_claimed(run_id, db_url, enrichment_lane=enrichment_lane, prewait=None, connect=connect)
     # A scheduled collection: take the source traffic turn (the queue worker ends the batch it holds, its optional
@@ -1223,7 +1235,7 @@ def _execute_claimed(run_id: str, db_url: str, *, enrichment_lane: bool, prewait
                      connect: Callable[[str], Any]) -> int:
     collection_prewait = prewait
     # Claim once even when GitHub dispatch was retried after an uncertain response.
-    with connect(db_url) as db:
+    with track_stage('claim_run'), connect(db_url) as db:
         row = db.execute("""update public.auction_runs set status='running',started_at=now(),updated_at=now()
             where id=%s and scheduler_owned and status='queued' returning source""", (run_id,)).fetchone()
     if not row:
@@ -1277,11 +1289,12 @@ def _execute_claimed(run_id: str, db_url: str, *, enrichment_lane: bool, prewait
             print(f"::error title=Réglages de la voie d'enrichissement refusés::{exc}", flush=True)
             code, failure = LANE_SETTINGS_EXIT_CODE, f'Enrichment lane settings refused: {exc}'
         else:
-            unit = _run_enrichment_unit(
-                env, db_url=db_url, unit_seconds=unit_seconds, licitor_withdrawn=LICITOR_SOURCE in withdrawn,
-                external_pass_due=lambda key: _external_pass_due(db_url, run_id, key, connect=connect),
-                general_workers=general_workers,
-            )
+            with track_stage('enrichment_unit'):
+                unit = _run_enrichment_unit(
+                    env, db_url=db_url, unit_seconds=unit_seconds, licitor_withdrawn=LICITOR_SOURCE in withdrawn,
+                    external_pass_due=lambda key: _external_pass_due(db_url, run_id, key, connect=connect),
+                    general_workers=general_workers,
+                )
             code, failure = unit.worker_code, unit.failure
     else:
         if source not in SOURCE_NAMES:
@@ -1315,7 +1328,7 @@ def _execute_claimed(run_id: str, db_url: str, *, enrichment_lane: bool, prewait
         if source != 'enrichment-queue' and not end_writes.enter_context(_catalogue_writer(
                 db_url, label=f'collection end ({source})', wait_seconds=COLLECTION_CATALOGUE_PREWAIT_SECONDS)):
             print(f'::warning title=Fin de collecte hors verrou ({source})::catalogue writer lock still busy')
-        with connect(db_url) as db:
+        with track_stage('close_run'), connect(db_url) as db:
             existing_summary = db.execute('select summary from public.auction_runs where id=%s', (run_id,)).fetchone()[0] or {}
             summary = {"scheduler_budget_seconds":budget,"execution_seconds":(datetime.now(UTC)-execution_started).total_seconds(),
                        "worker_exit_code": SOURCE_WARNING_EXIT_CODE if source_warning else worker_code}
@@ -1406,7 +1419,8 @@ def _execute_claimed(run_id: str, db_url: str, *, enrichment_lane: bool, prewait
             # src.main closes its own run: close_open_run then leaves it as it is, and the scheduler facts and errors are
             # still added.
             merge_into_run_report(db, run_id, summary, run_errors)
-        finish_source(db_url, run_id, connect=connect)
+        with track_stage('finish_source'):
+            finish_source(db_url, run_id, connect=connect)
     return SOURCE_WARNING_EXIT_CODE if source_warning and not code else code
 
 
@@ -1416,4 +1430,11 @@ if __name__ == '__main__':
     parser.add_argument('--enrichment-lane', action='store_true',
                         help="the unit runs in the enrichment queue's own concurrency group (separate lane)")
     arguments = parser.parse_args()
-    raise SystemExit(execute(arguments.run_id, enrichment_lane=arguments.enrichment_lane))
+    # Nothing else watches this process: a database that never answers used to hold it until the job limit (3 h).
+    bound_database_answers()
+    try:
+        raise SystemExit(execute(arguments.run_id, enrichment_lane=arguments.enrichment_lane))
+    except DatabaseCallTimeout as exc:
+        traceback.print_exc()
+        print(f'::error title=Base de données sans réponse::{exc}', flush=True)
+        raise SystemExit(WATCHDOG_EXIT_CODE) from exc
