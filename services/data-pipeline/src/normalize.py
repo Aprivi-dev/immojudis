@@ -1711,9 +1711,9 @@ def is_generic_listing_title(value: str | None) -> bool:
 
 def _skip_contextless_postal_code_fallback(raw_sale: dict[str, object], address: str | None) -> bool:
     source_name = strip_accents(clean_text(raw_sale.get("source_name")) or "").lower()
-    if source_name in {"cessions_etat", "encheres_publiques", "petites_affiches"}:
-        return True
-    return bool(address and source_name in {"licitor", "avoventes"})  # avoventes : « dossier-PVD 19683 DPE.pdf »
+    several_communes = source_name == "encheres_immobilieres" and not _field_or_source_block(raw_sale, "city", "ville")
+    always = several_communes or source_name in {"cessions_etat", "encheres_publiques", "petites_affiches"}
+    return always or bool(address and source_name in {"licitor", "avoventes"})  # avoventes : « dossier-PVD 19683 DPE.pdf »
 
 
 def _postal_code_is_starting_price_without_location(

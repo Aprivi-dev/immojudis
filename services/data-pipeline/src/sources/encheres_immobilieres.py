@@ -31,7 +31,7 @@ from src.sources.common import (
     unique_dicts,
 )
 from src.sources.encheres_immobilieres_gap import STOP_REASON, ListPage, only_one_listing_never_shown
-from src.sources.encheres_immobilieres_payload import extract_vente_payload, vente_fields
+from src.sources.encheres_immobilieres_payload import extract_vente_payload, publishes_a_place, vente_fields
 from src.sources.encheres_immobilieres_surface import extract_land_surface, extract_property_surface
 from src.sources.image_candidates import html_image_candidates
 from src.sources.listing_characteristics import known_detail_lacks_characteristics
@@ -47,6 +47,11 @@ _SALE_KEY_RE = re.compile(r'\\?"(titre|prix|dateVente|typeVente|codePostal|depar
 _FLIGHT_BREAK_RE = re.compile(r'"\]\)\s*;?\s*</script>\s*<script[^>]*>\s*self\.__next_f\.push\(\[1,"')
 _UNCLOSED_OBJECT_LENGTH = 4000
 _SALE_LINK_RE = re.compile(r"/ventes/\d+")
+_DEPARTMENT_CODE = r"(?:\d{2,3}|2[AB])"
+_PLACE_RE = re.compile(rf"\b([A-ZÀ-Ÿ][A-ZÀ-Ÿ' -]+)\s+\(({_DEPARTMENT_CODE})\)")
+# Des biens dans plusieurs communes : à la place de « VILLE (31) », la carte n'écrit que « Dépt. 31 ».
+_SEVERAL_PLACES_RE = re.compile(rf"\b(?i:dépt)\.?\s*({_DEPARTMENT_CODE})(?=\s+(?i:mise\s+[àa]\s+prix)\b)")
+_PRICED_BY_LOT_RE = re.compile(r"\bmise\s+[àa]\s+prix\s*:?\s*lots\s+multiples\b", re.I)
 DETAIL_OVERRIDE_FIELDS = {
     "title",
     "description",
@@ -71,11 +76,12 @@ DETAIL_OVERRIDE_FIELDS = {
     "adjudication_price_eur",
     "status",
     "source_property_features",
+    "priced_by_lot",
 }
 # Champs de la fiche qui remplacent ceux de la carte quand la fiche les publie.
 DETAIL_AUTHORITATIVE_FIELDS = {
     "description", "visit_dates", "lawyer_contact", "tribunal", "occupancy_status",
-    "lawyer_name", "sale_date", "adjudication_price_eur", "status",
+    "lawyer_name", "sale_date", "adjudication_price_eur", "status", "priced_by_lot",
 }
 SHORT_MONTHS = {
     "JANV": "janvier",
@@ -237,6 +243,9 @@ def parse_encheres_immobilieres_detail_html(html: str, source_url: str) -> dict[
     external_id = _extract_after(compact_text, r"(?:Annonce\s*n°|Réf\.\s*annonce\s*:)\s*(\d+)")
     vente = extract_vente_payload(html, external_id or _external_id_from_url(source_url))
     structured = vente_fields(vente) if vente else None
+    several_communes = bool(vente) and not publishes_a_place(vente)
+    if several_communes:
+        city = None  # biens dans plusieurs communes : le titre en nomme plusieurs, aucune n'est celle de la vente
     read = structured["fields"] if structured else {}
     documents = merge_documents(_detail_documents(soup, source_url), read.get("documents"))
     # La galerie de l'objet ``vente`` fait foi : le HTML mêle les vignettes des ventes
@@ -281,6 +290,10 @@ def parse_encheres_immobilieres_detail_html(html: str, source_url: str) -> dict[
         "surface_m2": surface,
         "land_surface_m2": land_surface,
         "starting_price_eur": price,
+        # Un prix d'ensemble publié l'emporte ; sans l'un ni l'autre, la carte garde ce qu'elle dit.
+        "priced_by_lot": False
+        if several_communes and read.get("starting_price_eur")
+        else _priced_by_lot(compact_text, several_communes),
         "sale_date": sale_date,
         "visit_dates": visit_dates,
         "lawyer_name": lawyer_name,
@@ -421,6 +434,12 @@ def _rendered_listing_sales(html: str) -> tuple[list[dict[str, Any]], dict[str, 
     return sales, unreadable
 
 
+def _priced_by_lot(text: str, several_communes: bool) -> bool | None:
+    """« LOTS MULTIPLES » à la place du montant : chaque lot a sa mise à prix. ``None`` : le texte n'en dit rien."""
+    # Les ventes situées dans une seule commune attendent une décision : leur affichage ne change pas.
+    return True if several_communes and _PRICED_BY_LOT_RE.search(text) else None
+
+
 def _listing_link_text(link: Any) -> str | None:
     text = clean_text(link.get_text(" ", strip=True))
     if text and "mise" in text.lower():
@@ -436,7 +455,8 @@ def _raw_sale_from_listing_text(text: str | None, source_url: str) -> dict[str, 
     raw_text = clean_text(re.sub(r"\bVoir\s+le\s+bien\b", "", text or "", flags=re.I))
     if not raw_text:
         return None
-    city, department = _city_department_from_text(raw_text)
+    several_places = _SEVERAL_PLACES_RE.search(raw_text)
+    city, department = (None, several_places.group(1)) if several_places else _city_department_from_text(raw_text)
     if not department:
         return None
     title = _listing_title(raw_text)
@@ -457,6 +477,7 @@ def _raw_sale_from_listing_text(text: str | None, source_url: str) -> dict[str, 
         "surface_m2": surface,
         "land_surface_m2": land_surface,
         "starting_price_eur": price,
+        **({"priced_by_lot": True} if _priced_by_lot(raw_text, bool(several_places)) else {}),
         "sale_date": sale_date,
         "tribunal": tribunal,
         "documents": [],
@@ -625,7 +646,7 @@ def _detail_title(soup: BeautifulSoup, lines: list[str]) -> str | None:
     if title:
         return title
     for line in lines:
-        if re.search(r"\(\d{2,3}\)", line) and not line.lower().startswith(("vente", "adresse")):
+        if re.search(rf"\({_DEPARTMENT_CODE}\)", line) and not line.lower().startswith(("vente", "adresse")):
             return line
     return None
 
@@ -664,10 +685,10 @@ def _detail_asset_address(lines: list[str], compact_text: str) -> str | None:
         # contient l'adresse de l'avocat ou du tribunal : on ne s'y replie pas quand le bloc existe.
         return extract_adresse_du_bien(lines)
     for line in lines:
-        match = re.search(r"^(?:À|A)\s+[A-ZÀ-Ÿ' -]+\s+\(\d{2,3}\),\s*(.+)$", line)
+        match = re.search(rf"^(?:À|A)\s+[A-ZÀ-Ÿ' -]+\s+\({_DEPARTMENT_CODE}\),\s*(.+)$", line)
         if match:
             return clean_text(match.group(1))
-    match = re.search(r"\b(?:À|A)\s+[A-ZÀ-Ÿ' -]+\s+\(\d{2,3}\),\s*([^.\n]+)", compact_text)
+    match = re.search(rf"\b(?:À|A)\s+[A-ZÀ-Ÿ' -]+\s+\({_DEPARTMENT_CODE}\),\s*([^.\n]+)", compact_text)
     if match:
         return clean_text(match.group(1))
     match = re.search(r"\b([^.\n,]+,\s*\d{5}\s+[A-ZÀ-Ÿ' -]+)\b", compact_text)
@@ -728,14 +749,15 @@ def _listing_title(text: str) -> str | None:
         body,
         flags=re.I,
     )
-    city_matches = list(re.finditer(r"\b([A-ZÀ-Ÿ][A-ZÀ-Ÿ' -]+)\s+\(\d{2,3}\)", body))
-    if city_matches:
-        body = body[: city_matches[-1].start()].strip()
+    if place := _SEVERAL_PLACES_RE.search(text):
+        body = body.partition(place.group(0))[0]
+    elif city_matches := list(_PLACE_RE.finditer(body)):
+        body = body[: city_matches[-1].start()]
     return clean_text(body)
 
 
 def _city_department_from_text(text: str) -> tuple[str | None, str | None]:
-    matches = list(re.finditer(r"\b([A-ZÀ-Ÿ][A-ZÀ-Ÿ' -]+)\s+\((\d{2,3})\)", text))
+    matches = list(_PLACE_RE.finditer(text))
     if not matches:
         return None, None
     city = clean_text(matches[-1].group(1))
