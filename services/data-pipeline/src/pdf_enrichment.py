@@ -16,7 +16,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
-from typing import Protocol
 from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit, urlunsplit
 
 import pymupdf as fitz
@@ -84,7 +83,7 @@ from src.pdf_permanent_failure import PermanentDocumentFailure, ensure_pdf_is_re
 from src.sale_local_files import document_filename, sale_storage_id
 from src.pdf_word_documents import document_tool_environment, extract_docx_document, extract_legacy_word_document
 from src.pdf_pass_outcomes import DocumentWithdrawalUnknown, DocumentWithdrawalUnreadable, documents_no_longer_read
-from src.pdf_recorded_texts import recorded_texts_to_keep, refusal_check_dates, robots_refusals_of, settle_robots_refusals
+from src.pdf_recorded_texts import recorded_texts_to_keep, robots_refusals_of, settle_robots_refusals
 from src.pipeline_usage import QueueJobDeferred
 from src.robots_refusals import ROBOTS_DISALLOWED
 from src.source_suspension import suspended_host_until
@@ -160,12 +159,6 @@ class PdfEnrichmentStats:
     sales_with_fewer_documents_read: int = 0
 
 
-class DocumentDownload(Protocol):
-    """Étape de téléchargement d'une passe : rend les fichiers obtenus et note dans ``stats`` le sort des pièces."""
-
-    def __call__(self, sale: AuctionSale, *, stats: PdfEnrichmentStats) -> list[dict[str, object]]: ...
-
-
 class DocumentSourceWithdrawn(SourceWithdrawn):
     """Requête de pièce (robots.txt, pièce ou saut de redirection) vers l'hôte d'une source retirée : refusée."""
 
@@ -192,12 +185,11 @@ def _withdrawal_state_error(db_url: str) -> DocumentWithdrawalUnknown | Document
     return DocumentWithdrawalUnreadable(since)
 
 
-def enrich_sale_from_pdfs(sale: AuctionSale, *, download: DocumentDownload | None = None) -> PdfEnrichmentStats:
-    """Une passe sur les pièces. ``download`` remplace le téléchargement (reprise de textes déjà lus, sans requête)."""
+def enrich_sale_from_pdfs(sale: AuctionSale) -> PdfEnrichmentStats:
     stats = PdfEnrichmentStats()
     recorded_analysis = sale.raw_payload.get("document_analysis")
     ensure_pdf_deadline(operation="starting document download")
-    downloaded_documents = (download or download_documents)(sale, stats=stats)
+    downloaded_documents = download_documents(sale, stats=stats)
     # Pièces d'une source retirée : leur texte, même lu avant le retrait, ne sert plus (ni cache, ni point d'étape, ni
     # faits). Celles dont le texte nourrit encore la vente (``_document_text_urls``) sont révoquées ici, avant toute
     # écriture du manifeste ; tant que la vente n'est pas enregistrée, la passe suivante les révoque encore.
@@ -210,7 +202,6 @@ def enrich_sale_from_pdfs(sale: AuctionSale, *, download: DocumentDownload | Non
         attempted=stats.attempted_document_urls,
         settled={document_url(item) for item in downloaded_documents} | withdrawn_urls | (failed_urls - refused_urls),
         cache_path=PDF_TEXTS_DIR / f"{sale_storage_id(sale)}.json",
-        refused_at=refusal_check_dates(stats),
     )
     settle_robots_refusals(stats, refused_urls, kept)
     revoked_withdrawn_urls = withdrawn_urls & _document_text_urls(sale.raw_payload)

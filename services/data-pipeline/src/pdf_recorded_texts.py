@@ -53,12 +53,6 @@ def robots_refusals_of(stats: PdfEnrichmentStats) -> set[str]:
     }
 
 
-def refusal_check_dates(stats: PdfEnrichmentStats) -> dict[str, str]:
-    """Date du contrôle de robots.txt, pour les refus qui la portent (refus déjà enregistré, repris sans requête)."""
-    dates = {document_url(item): item.get("http_checked_at") for item in stats.permanent_document_failures}
-    return {url: checked_at for url, checked_at in dates.items() if checked_at}
-
-
 def recorded_texts_to_keep(
     sale: AuctionSale,
     *,
@@ -66,13 +60,11 @@ def recorded_texts_to_keep(
     attempted: set[str],
     settled: set[str],
     cache_path: Path,
-    refused_at: dict[str, str],
 ) -> KeptTexts:
     """Textes déjà lus que la passe garde, repris du cache local, sinon de la base.
 
     ``refused`` : pièces que robots.txt vient de refuser ; ``attempted`` : pièces demandées ; ``settled`` : pièces dont
-    la passe a établi le sort (fichier obtenu, lien mort, source retirée) ; ``refused_at`` : date du contrôle d'un
-    refus, maintenant par défaut. Sont gardées :
+    la passe a établi le sort (fichier obtenu, lien mort, source retirée). Sont gardées :
 
     * les pièces refusées, à cette passe ou avant ;
     * si la passe a demandé des pièces, celles dont elle n'a rien établi (erreur réseau, plafond de pièces) : un worker
@@ -107,11 +99,10 @@ def recorded_texts_to_keep(
             if set(missing) & (refusals | attempted):
                 raise RecordedTextUnavailable(type(exc).__name__) from exc
             unrestored = missing
-    now = datetime.now(UTC).isoformat()
-    checked_at = {url: refused_at.get(url, now) for url in refused}
+    checked_at = datetime.now(UTC).isoformat()
     return KeptTexts(
         payloads={
-            url: {**payload, "http_checked_at": checked_at.get(url) or readings[url].get("http_checked_at")}
+            url: {**payload, "http_checked_at": checked_at if url in refused else readings[url].get("http_checked_at")}
             for url, payload in texts.items()
         },
         lost={url: item for url, item in readings.items() if url in refusals and url not in texts},
