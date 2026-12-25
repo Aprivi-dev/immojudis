@@ -40,8 +40,9 @@ compte peut donc débloquer une autre vente sans rien demander. La ligne n'est p
 vente existe. Quand la vente retirée est supprimée (purge de rétention `purge_expired_auction_sales`,
 nettoyage des annonces vides), le déclencheur `auction_sales_release_withdrawn_unlocks`
 (`20261122100000`) supprime d'abord ses lignes de déblocage, de toute source : le déblocage gratuit reste
-rendu et un achat reste un crédit. Une vente supprimée sans être `withdrawn` ne rend rien : sa ligne est
-détachée (`sale_id` vide) et compte jusqu'à ses 24 mois.
+rendu et un achat reste un crédit. La purge fait de même pour une vente masquée sans date exploitable
+(`20270104190000`), sauf si elle est au statut `postponed` ou `adjudicated`. Toute autre
+vente supprimée ne rend rien : sa ligne est détachée (`sale_id` vide) et compte jusqu'à ses 24 mois.
 
 Aucune intervention n'est nécessaire dans ce cas. Si un compte écrit pour une vente retirée, vérifier le
 statut de la vente (étape 1 ci-dessous) et lui répondre que le déblocage lui a déjà été rendu.
@@ -58,6 +59,7 @@ Il n'y a pas d'écran pour cela : la restitution se fait à la main, avec une fo
 | Cas                                                                                        | Restitution                                                      |
 | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
 | Vente au statut `withdrawn`                                                                | Automatique : rien à faire                                       |
+| Vente masquée sans date, supprimée par la purge, ni `postponed` ni `adjudicated`           | Automatique : rien à faire                                       |
 | Vente retirée ou publication suspendue **par Immojudis** sans passer au statut `withdrawn` | Oui, à la main : le déblocage est rendu, quelle que soit sa date |
 | Vente reportée ou adjugée                                                                  | Non (article 2)                                                  |
 | Panne technique pendant le déblocage                                                       | Rien à restituer : un déblocage en erreur n'est pas consommé     |

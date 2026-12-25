@@ -30,7 +30,7 @@ from src.timestamps import NEW_HEARING, OPENING, SALE_DATE_ROLE, sale_window
 
 INTERRUPTED = frozenset({"cancelled", "withdrawn", "postponed"})
 # Reportée sans nouvelle date : le temps qu'une audience soit fixée et publiée. Même valeur en base :
-# ``sales_due_for_purge`` et ``app_private.postponed_margin``.
+# ``app_private.postponed_margin``.
 POSTPONED_MARGIN = timedelta(days=180)
 # Report connu parce qu'une source a déplacé sa propre date : l'interruption qu'il remplace, encore affichée
 # ailleurs pour l'ancienne audience, ne revient pas.

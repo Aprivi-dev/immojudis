@@ -1,6 +1,6 @@
 {
   "path": "/couverture",
-  "updatedAt": "2026-12-09",
+  "updatedAt": "2026-12-25",
   "title": "Couverture et fraîcheur des données",
   "description": "D’où viennent les ventes affichées sur Immojudis, à quel rythme elles sont vérifiées, ce que le catalogue ne couvre pas et comment signaler une erreur.",
   "intro": [
@@ -61,7 +61,7 @@
         "Les ventes qui ne sont annoncées sur aucune des sources en ligne que nous lisons, par exemple une vente annoncée seulement par affichage au tribunal ou dans la presse papier.",
         "Les informations qu’une source ne publie pas : une date de visite, une surface ou des pièces absentes de l’annonce restent absentes de la fiche.",
         "Les pièces qui ne peuvent pas être lues automatiquement, comme certains documents numérisés : la fiche le signale et renvoie aux pièces elles-mêmes.",
-        "Les ventes passées : une vente dont l’audience est passée sort du catalogue, en général dans les heures qui suivent et en principe au plus tard 24 heures après. Une vente reportée, ou dont la date est incertaine, est gardée hors du catalogue le temps que sa date soit établie. Une vente suivie reste résumée dans le compte de la personne qui la suit.",
+        "Les ventes passées : une vente dont l’audience est passée sort du catalogue, en général dans les heures qui suivent et en principe au plus tard 24 heures après. Une vente reportée, ou dont la date est incertaine, est gardée plus longtemps, hors du catalogue, selon les règles indiquées dans la politique de confidentialité. Une vente suivie dont la date était connue reste résumée dans le compte de la personne qui la suit.",
         "Les prix DVF pour l’Alsace, la Moselle et Mayotte, absents de la base publique."
       ],
       "paragraphs": [

@@ -4,7 +4,10 @@ La purge des ventes échues (`/api/cron/sale-retention`, Supabase `pg_cron` tout
 `purge_expired_auction_sales`) a du retard : la vente échue la plus ancienne (`catalogue_expiry_deadline`
 dépassée) date de plus de **2 heures**, ou les **6 derniers passages** ont tous réussi en laissant des ventes
 restantes (`remaining` > 0). Des ventes expirées restent alors au catalogue et leurs données conservées
-au-delà de la durée prévue.
+au-delà de la durée prévue. Des ventes masquées sans date exploitable (`20270104190000` :
+plus affichées depuis 30 jours, ou plus lues depuis 180 jours) peuvent aussi ouvrir
+l'alerte par `remaining` : arriéré en cours, ou vente gardée parce que son archive statistique est refusée (`deleted`
+à 0 ; le journal Postgres la nomme : « Undated sale … is kept »).
 
 ## Diagnostic
 

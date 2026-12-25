@@ -688,6 +688,24 @@ export const LEGAL_WITHDRAWAL_PAGE_EFFECTIVE_DATE = "21 décembre 2026";
  */
 export const PRIVACY_SALE_RETENTION_EFFECTIVE_DATE = "24 décembre 2026";
 
+/**
+ * Politique de confidentialité 2026-12-25.1 : ventes sans date exploitable (texte validé mot pour mot par le
+ * propriétaire). À publier avec la règle de purge qu'elle décrit (migration 20270104190000).
+ *
+ * - Ligne « Annonces de ventes et pièces publiques » : sans date de vente connue, la fiche n'est plus gardée sans
+ *   limite. Elle est supprimée au plus tôt 30 jours après son dernier affichage par un site d'origine, gardée plus
+ *   longtemps, sans être affichée, si la disparition n'est pas vérifiée ou si une date à venir est écrite, et, sans date
+ *   à venir, supprimée au plus tard 180 jours après la dernière lecture de l'annonce.
+ * - Ligne « Déblocage de vente (offre Découverte) » : un déblocage rendu n'est plus compté, et quand il est rendu.
+ * - Aucun autre mot ne change.
+ *
+ * La version 2026-12-24.1 est archivée. Aucun consentement n'est redemandé : la version n'est qu'enregistrée avec
+ * l'acceptation d'une inscription ou d'un achat, aucun contrôle n'impose aux comptes existants de la ré-accepter.
+ * En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à décaler à la date réelle de mise en ligne si
+ * elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const PRIVACY_UNDATED_SALES_EFFECTIVE_DATE = "25 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-12-21.1",
@@ -702,9 +720,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-12-24.1",
-    sha256: "fad90432d8609706eb9a892e538d592e6d22a55b2da3c8b0ed5e13505ad7b34d",
-    effectiveDate: PRIVACY_SALE_RETENTION_EFFECTIVE_DATE,
+    version: "2026-12-25.1",
+    sha256: "b809e3b450c415e57ecd29aa9b48d8f57a5a4e1c1003b1fd638be8f85e366bee",
+    effectiveDate: PRIVACY_UNDATED_SALES_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

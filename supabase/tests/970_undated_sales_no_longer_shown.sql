@@ -71,8 +71,8 @@ select results_eq(
   'every control keeps its sale, and only the sales without any doubt are due'
 );
 select is(
-  (select count(*)::integer from queued where id in (select pg_temp.sale(n) from expected)),
-  0, 'the purge does not read the list'
+  (select array_agg(id order by id) from queued where id in (select pg_temp.sale(n) from expected)),
+  array[pg_temp.sale(1), pg_temp.sale(9)], 'the purge reads the due sales of the list, and only them'
 );
 
 select is(
