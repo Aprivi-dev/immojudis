@@ -16,6 +16,8 @@ from test_sale_purge_dates_postgres import database  # noqa: F401 - la base jeta
 from src.sale_schedule import POSTPONED_MARGIN
 
 COUNT = Path(__file__).parents[3] / "supabase/repairs/20270104160100_count_undated_sales_no_longer_shown.sql"
+# Le même instant pour les dates écrites et pour la liste : la suite peut passer minuit.
+NOW = datetime.now(UTC)
 UNREADABLE = {"sale_window": {"opens_at": "?", "closes_at": "?"}}
 
 
@@ -38,7 +40,7 @@ def undated(database):  # noqa: F811
 
 
 def _day(days: int) -> str:
-    return (datetime.now(UTC) + timedelta(days=days)).isoformat()
+    return (NOW + timedelta(days=days)).isoformat()
 
 
 def _sale(db, *, absent: tuple = (("etat", 2, 31),), seen: int = 40, collected: int | None = None,
@@ -83,7 +85,7 @@ def _dispute(*dates: str | None) -> dict:
 def _verdict(db, sale_id: UUID) -> str | None:
     """Ce qui retient la vente : ``due`` si rien, ``None`` si elle n'est pas dans la liste."""
     row = db.execute(
-        "select due, kept_by from app_private.undated_sales_without_deadline(now()) where sale_id = %s", (sale_id,)
+        "select due, kept_by from app_private.undated_sales_without_deadline(%s) where sale_id = %s", (NOW, sale_id)
     ).fetchone()
     assert row is None or row[0] is (row[1] is None)
     return row and (row[1] or "due")
