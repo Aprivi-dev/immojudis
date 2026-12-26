@@ -2,9 +2,9 @@
 
 La lecture des pièces (``src/document_reading.py``) est ce que l'abonné voit point par point. Cet essai relit
 les pièces de quelques ventes à venir avec le profil de production (« production », le témoin : même modèle,
-même jour) et les profils candidats de ``src/document_reading_candidate.py``. Il rend, pour chaque vente, les
-points stockés, les points gardés et rejetés de chaque profil et les listes de l'extraction des faits (ce que
-les mêmes pièces contiennent selon l'autre lecture), pour une comparaison point par point.
+même jour) et les profils candidats de ``src/document_reading_candidate.py``. Il compte, pour chaque vente, les
+points stockés, les points gardés et rejetés de chaque profil et les faits extraits (ce que les mêmes pièces
+contiennent selon l'autre lecture).
 
 LECTURE SEULE sur la base : la connexion est ouverte en lecture seule (``read_only``) ; aucune lecture n'est
 écrite. Seuls les appels au modèle passent par le client du pipeline (``LLM_PROVIDER`` : Claude par défaut,
@@ -13,9 +13,8 @@ Replicate en retour arrière), avec ses réservations et son budget (horaire et 
 Un appel par vente et par profil, au plus ``--max-calls`` au total. Quand le budget HORAIRE partagé avec le
 pipeline est épuisé, l'essai attend puis relance le même appel, jusqu'à ``--budget-minutes``.
 
-Rapport Markdown sur la sortie standard et dans ``$GITHUB_STEP_SUMMARY`` ; le détail (une ligne
-``READING_DETAIL {json}`` par vente) suit sur la sortie standard seulement. Tous les textes du détail passent
-par le filtre des noms de personnes.
+Rapport Markdown sur la sortie standard et dans ``$GITHUB_STEP_SUMMARY``, tous deux publics : des nombres et des
+codes. Jamais un point, une citation ni l'identifiant d'une vente (les ventes sont numérotées dans l'ordre de l'essai).
 
     python -m scripts.document_reading_trial --sales 10 --max-calls 40
 """
@@ -23,7 +22,6 @@ par le filtre des noms de personnes.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -45,10 +43,12 @@ from scripts.fact_chunk_trial import (  # noqa: E402
     _fmt_cost,
     _hourly_budget_refusal,
     _sum,
+    budget_stop,
     metered_client,
     pick_varied,
     publish,
 )
+from scripts.public_log import public_log  # noqa: E402
 from src.config import load_settings  # noqa: E402
 from src.document_reading import (  # noqa: E402
     PRODUCTION_PROFILE,
@@ -65,7 +65,6 @@ from src.document_reading_exclusions import (  # noqa: E402
 )
 from src.enrichment.anthropic_reader import AnthropicTextClient  # noqa: E402
 from src.llm_requests import llm_request_context  # noqa: E402
-from src.personal_data import redact_personal_text  # noqa: E402
 from src.sold_lot import sold_lot_from_sale  # noqa: E402
 
 # « production » is the control: the production profile read today, next to the candidates.
@@ -77,7 +76,6 @@ TRIAL_STAGE = "reading_trial"
 TRIAL_REASON = "document_reading_trial"
 TRUNCATION_RATIO = 0.98
 FACT_LISTS = ("legal_risks", "physical_risks", "servitudes", "investment_facts")
-SALE_PREFIX_CHARS = 8
 
 # Upcoming sales with a completed reading that has points, a complete fact extraction and a persisted PDF text:
 # the fact lists are the reference the readings are compared to. Only ids and sizes are read here.
@@ -109,7 +107,7 @@ select sale.id::text, jsonb_array_length(reading.documents) as documents
 SALE_SQL = """
 select sale.id::text, sale.source_url, sale.property_type, sale.city,
        sale.raw_payload -> 'source_lot_selection', sale.raw_payload -> 'llm_fact_extraction',
-       latest.result, reading.points, reading.prompt_version, reading.input_truncated
+       latest.result, reading.points, reading.input_truncated
   from public.auction_sales sale
   join public.auction_document_readings reading on reading.sale_id = sale.id
   join lateral (
@@ -129,7 +127,6 @@ select sale.id::text, sale.source_url, sale.property_type, sale.city,
 class TrialOptions:
     sales: int = DEFAULT_SALES
     profiles: tuple[str, ...] = field(default_factory=lambda: tuple(PROFILES))
-    sale_prefixes: tuple[str, ...] = ()
     max_calls: int = DEFAULT_MAX_CALLS
     budget_minutes: float = DEFAULT_BUDGET_MINUTES
 
@@ -142,9 +139,8 @@ class ProfileResult:
     truncated: bool = False
     pages_read: int = 0
     raw_points: int = 0
-    points: list[dict[str, object]] = field(default_factory=list)
+    points: list[Mapping[str, object]] = field(default_factory=list)
     rejections: dict[str, int] = field(default_factory=dict)
-    rejected: list[dict[str, object]] = field(default_factory=list)
     usage: list[CallUsage] = field(default_factory=list)
     output_cut: bool = False
     budget_waits: int = 0
@@ -154,13 +150,11 @@ class ProfileResult:
 
 @dataclass
 class SaleResult:
-    sale_id: str
     documents: int = 0
     pages: int = 0
-    stored_version: str = ""
     stored_truncated: bool = False
-    stored_points: list[dict[str, object]] = field(default_factory=list)
-    facts: dict[str, list[str]] = field(default_factory=dict)
+    stored_points: list[Mapping[str, object]] = field(default_factory=list)
+    facts: int = 0
     profiles: dict[str, ProfileResult] = field(default_factory=dict)
     skipped: str | None = None
 
@@ -177,51 +171,14 @@ class TrialReport:
     stop_reason: str | None = None
 
 
-def _safe(value: object) -> str:
-    text = str(value) if value is not None else ""
-    return redact_personal_text(text) or ""
-
-
-def fact_texts(payload: object) -> dict[str, list[str]]:
-    """The fact lists as short texts (statement or description, without the evidence), names filtered."""
+def fact_count(payload: object) -> int:
+    """Nombre d'éléments des listes de l'extraction des faits."""
     payload = payload if isinstance(payload, Mapping) else {}
-    texts: dict[str, list[str]] = {}
-    for name in FACT_LISTS:
-        values = payload.get(name)
-        items: list[str] = []
-        for value in values if isinstance(values, list) else []:
-            if isinstance(value, Mapping):
-                text = value.get("statement") or value.get("description") or value.get("fact") or ""
-            else:
-                # « risk_type: …; description: …; evidence: quote: … » : the evidence is left out.
-                text = str(value).split("; evidence:")[0]
-            text = _safe(text).strip()
-            if text and text not in items:
-                items.append(text[:300])
-        texts[name] = items
-    return texts
+    return sum(len(values) for name in FACT_LISTS if isinstance(values := payload.get(name), list))
 
 
-def point_texts(points: object) -> list[dict[str, object]]:
-    """Points reduced to what a reader compares, names filtered (stored v2 quotes predate the page filter)."""
-    kept: list[dict[str, object]] = []
-    for point in points if isinstance(points, list) else []:
-        if not isinstance(point, Mapping):
-            continue
-        kept.append(
-            {
-                "theme": point.get("theme"),
-                "importance": point.get("importance"),
-                "title": _safe(point.get("title")),
-                "explanation": _safe(point.get("explanation")),
-                # « À vérifier » : seulement dans les versions qui le lisent (v5).
-                **({"check": _safe(point.get("check"))} if point.get("check") else {}),
-                "quote": _safe(point.get("quote")),
-                "document_index": point.get("document_index"),
-                "page": point.get("page"),
-            }
-        )
-    return kept
+def readable_points(points: object) -> list[Mapping[str, object]]:
+    return [point for point in points if isinstance(point, Mapping)] if isinstance(points, list) else []
 
 
 def _pages_read(documents: Sequence[Any], profile: ReadingProfile) -> int:
@@ -265,14 +222,13 @@ def trial_profile(
                 result.refused = True
                 return result, None
         except ReadingExclusionsUnreadable as exc:
-            return result, str(exc)
+            return result, type(exc).__name__
         last_error.clear()
         usage_start = len(client.usage)
         if not isinstance(client, AnthropicTextClient):
             # Plafond de réponse de Replicate ; celui de Claude comprend sa réflexion et reste celui du pipeline.
             client.max_tokens = profile.max_output_tokens  # type: ignore[attr-defined]
         rejections: dict[str, int] = {}
-        rejected: list[dict[str, object]] = []
         with llm_request_context(source_url=source_url, sale_id=sale_id, stage=TRIAL_STAGE, reason=TRIAL_REASON):
             reading = read_sale_documents(
                 documents,
@@ -281,7 +237,6 @@ def trial_profile(
                 sold_lot=sold_lot,
                 profile=profile,
                 rejections=rejections,
-                rejected_points=rejected,
             )
         result.usage.extend(client.usage[usage_start:])
         error = last_error[-1] if last_error else None
@@ -296,17 +251,15 @@ def trial_profile(
         result.error = reading.error_code
         result.truncated = reading.input_truncated
         result.raw_points = raw_counts[-1] if raw_counts else 0
-        result.points = point_texts(reading.points)
+        result.points = readable_points(reading.points)
         result.rejections = rejections
-        # What the model wrote for each dropped point (it read filtered pages; filtered again for safety).
-        result.rejected = [{name: _safe(value) for name, value in point.items()} for point in rejected]
         result.output_cut = any(
             call.output_tokens is not None and call.output_tokens >= profile.max_output_tokens * TRUNCATION_RATIO
             for call in result.usage
         )
         stop = None
         if error is not None and not reading.attempt_counted:
-            stop = f"budget refusé : {str(error)[:200]}"
+            stop = budget_stop(error)
         return result, stop
 
 
@@ -324,12 +277,7 @@ def run_trial(
     candidates = [(str(sale_id), int(count or 0)) for sale_id, count in connection.execute(CANDIDATES_SQL).fetchall()]
     connection.rollback()
     report.candidates = len(candidates)
-    if options.sale_prefixes:
-        report.selected = [
-            sale_id for sale_id, _ in candidates if sale_id[:SALE_PREFIX_CHARS] in options.sale_prefixes
-        ]
-    else:
-        report.selected = [sale_id for sale_id, _ in pick_varied(candidates, options.sales)]
+    report.selected = [sale_id for sale_id, _ in pick_varied(candidates, options.sales)]
     for sale_id in report.selected:
         if report.stop_reason is not None:
             break
@@ -339,16 +287,14 @@ def run_trial(
         if row is None:
             report.unread += 1
             continue
-        (_, source_url, property_type, city, lot_selection, facts, manifest, points, version, truncated) = row
+        (_, source_url, property_type, city, lot_selection, facts, manifest, points, truncated) = row
         documents = documents_from_manifest(manifest)
         result = SaleResult(
-            sale_id=sale_id,
             documents=len(documents),
             pages=sum(len(doc.pages) for doc in documents),
-            stored_version=str(version or ""),
             stored_truncated=bool(truncated),
-            stored_points=point_texts(points),
-            facts=fact_texts(facts),
+            stored_points=readable_points(points),
+            facts=fact_count(facts),
         )
         report.results.append(result)
         if not documents:
@@ -405,15 +351,16 @@ def render_report(report: TrialReport) -> str:
         "",
         "### Par vente (points gardés, dont « conditions de vente »)",
         "",
-        "| Vente | Pièces / pages | Stockée | "
+        "| Vente | Pièces / pages | Faits extraits | Stockée | "
         + " | ".join(f"{name} : pages lues | {name} : rendus → gardés | {name} : rejets" for name in options.profiles)
         + " |",
-        "|---|---|---|" + "---|---|---|" * len(options.profiles),
+        "|---|---|---|---|" + "---|---|---|" * len(options.profiles),
     ]
-    for result in report.results:
+    for number, result in enumerate(report.results, start=1):
         cells = [
-            f"`{result.sale_id[:SALE_PREFIX_CHARS]}`",
+            str(number),
             f"{result.documents} / {result.pages}",
+            str(result.facts),
             f"{len(result.stored_points)} ({_generic(result.stored_points)})"
             + (" tronquée" if result.stored_truncated else ""),
         ]
@@ -459,60 +406,18 @@ def render_report(report: TrialReport) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_details(report: TrialReport) -> str:
-    """One ``READING_DETAIL {json}`` line per sale: fact lists, stored points, points of each profile."""
-    lines = [
-        json.dumps(
-            {
-                "sale_id": result.sale_id,
-                "facts": result.facts,
-                "stored": {"version": result.stored_version, "points": result.stored_points},
-                "trials": {
-                    name: {
-                        "status": trial.status,
-                        "truncated": trial.truncated,
-                        "points": trial.points,
-                        "rejected": trial.rejected,
-                    }
-                    for name, trial in result.profiles.items()
-                },
-            },
-            ensure_ascii=False,
-            sort_keys=True,
-        )
-        for result in report.results
-        if result.profiles
-    ]
-    if not lines:
-        return ""
-    return "::group::Détail des lectures\n" + "".join(f"READING_DETAIL {line}\n" for line in lines) + "::endgroup::\n"
-
-
-def _names(known: Sequence[str], pattern: str) -> Callable[[str], tuple[str, ...]]:
-    import re
-
-    def parse(text: str) -> tuple[str, ...]:
-        values = tuple(dict.fromkeys(item.strip() for item in text.split(",") if item.strip()))
-        for value in values:
-            if (known and value not in known) or not re.fullmatch(pattern, value):
-                raise argparse.ArgumentTypeError(f"valeur refusée : {value[:40]}")
-        return values
-
-    return parse
+def _profiles(text: str) -> tuple[str, ...]:
+    names = tuple(dict.fromkeys(item.strip() for item in text.split(",") if item.strip()))
+    for name in names:
+        if name not in PROFILES:
+            raise argparse.ArgumentTypeError(f"profil inconnu : {name[:40]}")
+    return names
 
 
 def parse_args(argv: Sequence[str] | None = None) -> TrialOptions:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sales", type=_bounded_int(1, 30), default=DEFAULT_SALES)
-    parser.add_argument(
-        "--profiles", type=_names(tuple(PROFILES), r"[a-z0-9_]+"), default=tuple(PROFILES)
-    )
-    parser.add_argument(
-        "--sale-prefixes",
-        type=_names((), rf"[0-9a-f]{{{SALE_PREFIX_CHARS}}}"),
-        default=(),
-        help="first 8 characters of the sale ids to read, comma separated (instead of --sales)",
-    )
+    parser.add_argument("--profiles", type=_profiles, default=tuple(PROFILES))
     parser.add_argument("--max-calls", type=_bounded_int(1, 120), default=DEFAULT_MAX_CALLS)
     parser.add_argument("--budget-minutes", type=_bounded_int(1, 170), default=DEFAULT_BUDGET_MINUTES)
     args = parser.parse_args(argv)
@@ -521,12 +426,12 @@ def parse_args(argv: Sequence[str] | None = None) -> TrialOptions:
     return TrialOptions(
         sales=args.sales,
         profiles=args.profiles,
-        sale_prefixes=args.sale_prefixes,
         max_calls=args.max_calls,
         budget_minutes=args.budget_minutes,
     )
 
 
+@public_log
 def main(argv: Sequence[str] | None = None) -> int:
     options = parse_args(argv)
     settings = load_settings()
@@ -551,8 +456,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     finally:
         connection.close()
     publish(render_report(report))
-    # Standard output only: the step summary keeps the counts.
-    sys.stdout.write(render_details(report))
     return 0
 
 

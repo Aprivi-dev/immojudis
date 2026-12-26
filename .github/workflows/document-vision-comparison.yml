@@ -8,11 +8,9 @@ name: Document vision comparison
 # SOURCE_FETCH_RELAY, comme dans le pipeline (étape du banc seulement). Lecture seule sur les ventes : rien n'est
 # écrit sur une fiche. Les appels au modèle sont réservés et notés dans llm_usage_events (étape « vision_trial ») et partagent le budget
 # quotidien du pipeline ; un refus du budget, ou le plafond de dépense max_usd de l'exécution, arrête le banc
-# proprement. Rapport agrégé (sans identifiant de vente, citation ni URL de pièce) dans le résumé de l'exécution et en
-# artefact. Liste des écarts avec la fiche (identifiant de vente, champ, deux valeurs, numéro et type de la pièce, page ;
-# jamais la citation, aucun texte ni l'URL de la pièce) dans un artefact à part, gardé 7 jours : de quoi retrouver la
-# page en base, en lecture seule, et vérifier qui a raison. La revue privée des écarts du banc n'est jamais demandée ici : elle citerait les
-# pièces. Aucun déclenchement automatique.
+# proprement. Rapport agrégé (sans identifiant de vente, valeur, citation ni URL de pièce) dans le résumé de l'exécution
+# et en artefact. La revue privée des écarts du banc n'est jamais demandée ici : elle citerait les pièces. Aucun
+# déclenchement automatique.
 on:
   workflow_dispatch:
     inputs:
@@ -92,7 +90,6 @@ jobs:
           --sample "$BENCH_SAMPLE"
           --max-usd "$BENCH_MAX_USD"
           --output "$RUNNER_TEMP/document-vision-report.md"
-          --differences "$RUNNER_TEMP/document-vision-differences.jsonl"
 
       - name: Upload the aggregated report
         if: always()
@@ -102,12 +99,3 @@ jobs:
           path: ${{ runner.temp }}/document-vision-report.md
           if-no-files-found: ignore
           retention-days: 30
-
-      - name: Upload the list of differences with the sales
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: document-vision-differences
-          path: ${{ runner.temp }}/document-vision-differences.jsonl
-          if-no-files-found: ignore
-          retention-days: 7

@@ -18,10 +18,9 @@ de durée. Au-delà, l'essai s'arrête proprement et rend le rapport des ventes 
 Quand le budget HORAIRE partagé avec le pipeline est épuisé, l'essai attend (par pas de ``HOURLY_WAIT_SECONDS``)
 puis relance le même morceau, jusqu'à ``--budget-minutes`` ; un refus du budget quotidien l'arrête.
 
-Rapport Markdown sur la sortie standard et dans ``$GITHUB_STEP_SUMMARY`` s'il existe. Avec ``--details``, le
-contenu des faits stockés et de l'essai de chaque vente comparée suit le rapport sur la sortie standard seulement
-(une ligne ``FACT_DETAIL {json}`` par vente, dans un groupe replié du journal), pour une comparaison point par
-point. Ces faits sont ceux que le pipeline stocke (noms de personnes déjà filtrés).
+Rapport Markdown sur la sortie standard et dans ``$GITHUB_STEP_SUMMARY`` s'il existe, tous deux publics : des nombres,
+des types d'erreur et des signes de comparaison. Jamais une valeur lue, un texte ni l'identifiant d'une vente (les
+ventes sont numérotées dans l'ordre de l'essai).
 
     python -m scripts.fact_chunk_trial --sales 10 --chunk-chars 25000 --max-tokens 8192 --max-calls 120
 """
@@ -29,7 +28,6 @@ point. Ces faits sont ceux que le pipeline stocke (noms de personnes déjà filt
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -42,6 +40,7 @@ PIPELINE_ROOT = Path(__file__).resolve().parents[1]
 if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
 
+from scripts.public_log import public_log  # noqa: E402
 from src.config import ANTHROPIC_PROVIDER, REPLICATE_PROVIDER, fact_fingerprint_model, load_settings, write_step_summary  # noqa: E402
 from src.document_reading_exclusions import (  # noqa: E402
     EXCLUDED_SALE_SQL,
@@ -304,13 +303,10 @@ class TrialOptions:
     max_tokens: int = DEFAULT_MAX_TOKENS
     max_calls: int = DEFAULT_MAX_CALLS
     budget_minutes: float = DEFAULT_BUDGET_MINUTES
-    details: bool = False
 
 
 @dataclass
 class SaleResult:
-    sale_id: str
-    source_url: str
     stored_chunks: int
     rebuilt_chunks_10k: int = 0
     same_input: bool | None = None
@@ -322,8 +318,6 @@ class SaleResult:
     skipped: str | None = None
     stored: dict[str, Any] = field(default_factory=dict)
     trial: dict[str, Any] | None = None
-    stored_items: dict[str, Any] = field(default_factory=dict)
-    trial_items: dict[str, Any] | None = None
     budget_waits: int = 0
     # Exclue de la lecture automatique depuis la sélection : comptée, jamais listée.
     refused: bool = False
@@ -336,7 +330,7 @@ class TrialReport:
     candidates: int = 0
     selected: list[tuple[str, int]] = field(default_factory=list)
     results: list[SaleResult] = field(default_factory=list)
-    not_processed: list[str] = field(default_factory=list)
+    not_processed: int = 0
     # Ventes retenues qui ne pouvaient plus être lues, sans dire lesquelles ni pourquoi (rapport public).
     unread: int = 0
     stop_reason: str | None = None
@@ -376,22 +370,19 @@ def fact_summary(payload: Mapping[str, Any] | None) -> dict[str, Any]:
     return summary
 
 
-def fact_items(payload: Mapping[str, Any] | None) -> dict[str, Any]:
-    """Content of a fact extraction for a point-by-point comparison: scalar fields, lists and asset lists."""
-    payload = payload if isinstance(payload, Mapping) else {}
-    items: dict[str, Any] = {name: payload.get(name) for name in SCALAR_FIELDS}
-    for name in LIST_FIELDS:
-        value = payload.get(name)
-        items[name] = value if isinstance(value, list) else []
-    assets = payload.get("assets")
-    assets = [asset for asset in assets if isinstance(asset, Mapping)] if isinstance(assets, list) else []
-    for name in ASSET_FIELDS:
-        items[f"assets.{name}"] = [item for asset in assets for item in (asset.get(name) or [])]
-    return items
-
-
 def _hourly_budget_refusal(exc: Exception) -> bool:
     return isinstance(exc, PipelineBudgetExhausted) and "hourly" in str(exc).casefold()
+
+
+def budget_stop(exc: Exception) -> str:
+    """Raison d'arrêt publiée d'un refus de budget : un libellé fixe ou le type de l'erreur, jamais son message."""
+    if _hourly_budget_refusal(exc):
+        limit = "limite horaire"
+    elif isinstance(exc, PipelineBudgetExhausted) and str(exc).startswith("Daily"):
+        limit = "limite quotidienne"
+    else:
+        limit = type(exc).__name__
+    return f"budget refusé : {limit}"
 
 
 def sale_from_row(values: Mapping[str, Any]) -> AuctionSale:
@@ -434,11 +425,8 @@ def trial_sale(
     raw_payload = values.get("raw_payload") if isinstance(values.get("raw_payload"), dict) else {}
     coverage = raw_payload.get("llm_fact_coverage") or {}
     result = SaleResult(
-        sale_id=str(values.get("id")),
-        source_url=str(values.get("source_url") or ""),
         stored_chunks=int(coverage.get("total_chunks") or 0) if isinstance(coverage, dict) else 0,
         stored=fact_summary(raw_payload.get("llm_fact_extraction")),
-        stored_items=fact_items(raw_payload.get("llm_fact_extraction")),
     )
     try:
         sale = sale_from_row(values)
@@ -450,7 +438,7 @@ def trial_sale(
             settings=settings,
         )
     except Exception as exc:  # noqa: BLE001 - one unreadable or gated sale does not stop the trial
-        result.skipped = f"vente ignorée : {str(exc)[:200]}"
+        result.skipped = f"vente ignorée : {type(exc).__name__}"
         return result, None
 
     # Same input as enrich_sale_with_llm: the source description, then every listing block and PDF page.
@@ -478,7 +466,7 @@ def trial_sale(
     if client.calls_made + len(chunks) > options.max_calls:
         result.skipped = "non traitée"
         return result, (
-            f"plafond d'appels : {len(chunks)} appels prévus pour la vente {result.sale_id}, "
+            f"plafond d'appels : {len(chunks)} appels prévus pour la vente suivante, "
             f"{options.max_calls - client.calls_made} restants sur {options.max_calls}"
         )
 
@@ -497,7 +485,7 @@ def trial_sale(
                 result.refused = True
                 return result, None
         except ReadingExclusionsUnreadable as exc:
-            stop_reason = str(exc)
+            stop_reason = type(exc).__name__
             break
         try:
             with llm_request_context(
@@ -508,7 +496,7 @@ def trial_sale(
         except PipelineBudgetExhausted as exc:
             remaining = deadline - clock()
             if not _hourly_budget_refusal(exc) or remaining <= HOURLY_WAIT_SECONDS:
-                stop_reason = f"budget refusé : {str(exc)[:200]}"
+                stop_reason = budget_stop(exc)
                 break
             # The hourly window shared with the pipeline frees up: try the same chunk again later.
             result.budget_waits += 1
@@ -519,19 +507,18 @@ def trial_sale(
             break
         except (LLMRequestDeterministicCooldown, LLMRequestTransportAmbiguous) as exc:
             result.failures["fournisseur"] += 1
-            result.errors.append(f"morceau {index}/{len(chunks)} : {str(exc)[:200]}")
+            result.errors.append(f"morceau {index}/{len(chunks)} : {type(exc).__name__}")
         except LLMTaskDeadlineExceeded as exc:
-            stop_reason = f"budget refusé : {str(exc)[:200]}"
+            stop_reason = budget_stop(exc)
             break
         except Exception as exc:  # noqa: BLE001 - a failed chunk is a measured outcome of the trial
             result.failures[_failure_kind(exc)] += 1
-            result.errors.append(f"morceau {index}/{len(chunks)} : {str(exc)[:200]}")
+            result.errors.append(f"morceau {index}/{len(chunks)} : {type(exc).__name__}")
     result.usage = list(client.usage[usage_start:])
     result.complete = len(extractions) == len(chunks)
     if result.complete:
         merged = _merge_llm_extractions(extractions).model_dump(mode="json")
         result.trial = fact_summary(merged)
-        result.trial_items = fact_items(merged)
     return result, stop_reason
 
 
@@ -563,14 +550,14 @@ def run_trial(
     connection.rollback()
     for position, (sale_id, _) in enumerate(report.selected):
         if report.stop_reason is not None:
-            report.not_processed.extend(item[0] for item in report.selected[position:])
+            report.not_processed = len(report.selected) - position
             break
         try:
             row = connection.execute(SALE_SQL, (sale_id,)).fetchone()
             connection.rollback()
         except Exception as exc:  # noqa: BLE001 - stop cleanly and report what was done
-            report.stop_reason = f"lecture de la vente {sale_id} impossible : {str(exc)[:200]}"
-            report.not_processed.extend(item[0] for item in report.selected[position:])
+            report.stop_reason = f"lecture d'une vente impossible : {type(exc).__name__}"
+            report.not_processed = len(report.selected) - position
             break
         if row is None:
             report.unread += 1
@@ -583,7 +570,7 @@ def run_trial(
             report.unread += 1
             continue
         if result.skipped == "non traitée":
-            report.not_processed.extend(item[0] for item in report.selected[position:])
+            report.not_processed = len(report.selected) - position
             break
         report.results.append(result)
     connection.rollback()
@@ -604,11 +591,17 @@ def _fmt(value: Any) -> str:
     return str(value)
 
 
-def _compare(stored: Any, trial: Any) -> str:
-    def value(item: Any) -> str:
-        return "—" if item is None else str(item)
+def _compare_values(stored: Any, trial: Any) -> str:
+    """Un champ lu dans une pièce : un signe, jamais ses valeurs."""
+    if stored == trial:
+        return "="
+    if stored is None:
+        return "+"
+    return "−" if trial is None else "≠"
 
-    return "=" if stored == trial else f"{value(stored)} → {value(trial)}"
+
+def _compare_counts(stored: int, trial: int) -> str:
+    return "=" if stored == trial else f"{stored} → {trial}"
 
 
 def render_report(report: TrialReport) -> str:
@@ -629,32 +622,37 @@ def render_report(report: TrialReport) -> str:
         f"{sum(result.budget_waits for result in results)}.",
     ]
     if report.not_processed:
-        lines.append(f"- Non traitées : {', '.join(f'`{sale_id}`' for sale_id in report.not_processed)}.")
+        lines.append(f"- Non traitées : {report.not_processed}.")
     lines += ["", "### Par vente", ""]
     lines.append(
         "| Vente | Appels à 10 000 (stocké / recalculé) | Même texte | Appels essai | Jetons entrée | Jetons sortie "
         "| JSON invalide | Tronqués | Autres échecs | Statut |"
     )
     lines.append("|---|---|---|---|---|---|---|---|---|---|")
-    for result in results:
+    for number, result in enumerate(results, start=1):
         usage = result.usage
         status = result.skipped or ("complète" if result.complete else "incomplète")
         same = {True: "oui", False: "non", None: "—"}[result.same_input]
         lines.append(
-            f"| `{result.sale_id[:8]}` | {result.stored_chunks} / {result.rebuilt_chunks_10k} | {same} "
+            f"| {number} | {result.stored_chunks} / {result.rebuilt_chunks_10k} | {same} "
             f"| {len(usage)} | {_fmt(_sum([call.input_tokens for call in usage]))} "
             f"| {_fmt(_sum([call.output_tokens for call in usage]))} | {result.failures['json_invalide']} "
             f"| {sum(call.truncated for call in usage)} "
             f"| {result.failures['validation'] + result.failures['fournisseur']} | {status} |"
         )
     lines += ["", "### Faits : stocké (10 000) → essai", ""]
-    headers = [*SCALAR_FIELDS, *LIST_FIELDS, *(f"assets.{name}" for name in ASSET_FIELDS)]
+    count_fields = [*LIST_FIELDS, *(f"assets.{name}" for name in ASSET_FIELDS)]
+    headers = [*SCALAR_FIELDS, *count_fields]
     lines.append("| Vente | " + " | ".join(headers) + " |")
     lines.append("|---|" + "---|" * len(headers))
-    for result in compared:
-        assert result.trial is not None
-        cells = [_compare(result.stored[name], result.trial[name]) for name in headers]
-        lines.append(f"| `{result.sale_id[:8]}` | " + " | ".join(cells) + " |")
+    for number, result in enumerate(results, start=1):
+        if not result.complete or result.trial is None:
+            continue
+        cells = [_compare_values(result.stored[name], result.trial[name]) for name in SCALAR_FIELDS]
+        cells += [_compare_counts(result.stored[name], result.trial[name]) for name in count_fields]
+        lines.append(f"| {number} | " + " | ".join(cells) + " |")
+    lines += ["", "Champs : = même valeur, ≠ autre valeur, + trouvé par l'essai seul, − perdu par l'essai. Listes : nombre "
+              "d'éléments."]
     lines += ["", "### Total", ""]
     all_usage = [call for result in results for call in result.usage]
     calls_10k = sum(result.stored_chunks for result in compared)
@@ -688,7 +686,7 @@ def render_report(report: TrialReport) -> str:
         totals = ", ".join(
             f"{name} {sum(result.stored[name] for result in compared)} → "
             f"{sum(result.trial[name] for result in compared if result.trial)}"
-            for name in [*LIST_FIELDS, *(f"assets.{asset}" for asset in ASSET_FIELDS)]
+            for name in count_fields
         )
         lines.append(f"- Éléments (stocké → essai) : {totals}.")
     failures = {kind: sum(result.failures[kind] for result in results) for kind in FAILURE_KINDS}
@@ -697,7 +695,7 @@ def render_report(report: TrialReport) -> str:
         f"{sum(call.truncated for call in all_usage)} réponse(s) tronquée(s) au plafond, "
         f"{failures['validation']} validation, {failures['fournisseur']} fournisseur."
     )
-    errors = [f"`{result.sale_id[:8]}` {error}" for result in results for error in result.errors]
+    errors = [f"vente {number}, {error}" for number, result in enumerate(results, start=1) for error in result.errors]
     if errors:
         lines += ["", "<details><summary>Détail des échecs</summary>", ""]
         lines += [f"- {error}" for error in errors[:40]]
@@ -709,23 +707,6 @@ def render_report(report: TrialReport) -> str:
         "n'applique pas des faits partiels.",
     ]
     return "\n".join(lines) + "\n"
-
-
-def render_details(report: TrialReport) -> str:
-    """One ``FACT_DETAIL {json}`` line per compared sale (stored and trial facts), in a folded log group."""
-    lines = [
-        json.dumps(
-            {"sale_id": result.sale_id, "stored": result.stored_items, "trial": result.trial_items},
-            ensure_ascii=False,
-            default=str,
-            sort_keys=True,
-        )
-        for result in report.results
-        if result.trial_items is not None
-    ]
-    if not lines:
-        return ""
-    return "::group::Détail des faits\n" + "".join(f"FACT_DETAIL {line}\n" for line in lines) + "::endgroup::\n"
 
 
 def _fmt_cost(values: Sequence[Decimal | None]) -> str:
@@ -753,7 +734,6 @@ def parse_args(argv: Sequence[str] | None = None) -> TrialOptions:
     parser.add_argument("--max-tokens", type=_bounded_int(512, 16_384), default=DEFAULT_MAX_TOKENS)
     parser.add_argument("--max-calls", type=_bounded_int(1, 500), default=DEFAULT_MAX_CALLS)
     parser.add_argument("--budget-minutes", type=_bounded_int(1, 170), default=DEFAULT_BUDGET_MINUTES)
-    parser.add_argument("--details", action="store_true", help="print stored and trial facts of compared sales")
     args = parser.parse_args(argv)
     return TrialOptions(
         sales=args.sales,
@@ -761,7 +741,6 @@ def parse_args(argv: Sequence[str] | None = None) -> TrialOptions:
         max_tokens=args.max_tokens,
         max_calls=args.max_calls,
         budget_minutes=args.budget_minutes,
-        details=args.details,
     )
 
 
@@ -770,6 +749,7 @@ def publish(markdown: str) -> None:
     write_step_summary(markdown)
 
 
+@public_log
 def main(argv: Sequence[str] | None = None) -> int:
     options = parse_args(argv)
     settings = load_settings()
@@ -792,9 +772,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     finally:
         connection.close()
     publish(render_report(report))
-    if options.details:
-        # Standard output only: the step summary keeps the counts.
-        sys.stdout.write(render_details(report))
     return 0
 
 

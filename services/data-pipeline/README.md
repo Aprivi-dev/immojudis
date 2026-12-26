@@ -1408,6 +1408,11 @@ clé). `REPLICATE_FACT_MAX_TOKENS` plafonne la sortie d'un segment ; il doit mon
 plus longs. Avant de changer la taille en production, le workflow « Fact chunk trial »
 (`scripts/fact_chunk_trial.py`, lecture seule) compare une autre taille aux faits stockés.
 
+Les essais lancés à la main sur de vraies ventes (`fact_chunk_trial`, `document_reading_trial`,
+`compare_document_vision`) n'écrivent que des nombres, des codes et des types d'erreur : journaux, résumés et artefacts
+de GitHub Actions sont publics. `tests/test_trials_publish_no_content.py` le vérifie ; `scripts/public_log.py` réduit
+les messages des modules appelés à leur place dans le code.
+
 Règle de sûreté : le LLM ne remplace pas une valeur déterministe déjà fiable. Il complète surtout les champs absents : `surface_m2`, `rooms_count`, `bedrooms_count`, `occupancy_status`, certains risques, `summary` et `raw_payload.llm_extraction`.
 
 ### Ventes exclues de la lecture automatique
@@ -1423,7 +1428,7 @@ juste avant chaque envoi :
 | Extraction des faits, par la collecte                                       | vente passée sans appel ni erreur                              | erreur notée pour la vente, les autres continuent   |
 | Lecture détaillée (`src/document_reading.py`)                               | ni envoyée, ni écrite si l'exclusion arrive pendant la lecture | la passe s'arrête, rien n'est écrit                 |
 | Lecture des pages (`src/document_vision_reading.py`, passe et banc)         | ni envoyée (à l'un ou l'autre lecteur), ni écrite              | la passe s'arrête, l'état de la vente ne change pas |
-| Essais (`scripts/fact_chunk_trial.py`, `scripts/document_reading_trial.py`) | comptée, jamais listée                                         | l'essai s'arrête                                    |
+| Essais (`scripts/fact_chunk_trial.py`, `scripts/document_reading_trial.py`) | comptée seulement                                              | l'essai s'arrête                                    |
 
 Aucun journal ni rapport ne désigne une vente exclue : ces lectures n'en donnent au plus qu'un total. `httpx`, qui
 écrirait l'URL de chaque vente demandée à la base, est réglé sur WARNING dans `src/config.py`. Les lectures arrêtées

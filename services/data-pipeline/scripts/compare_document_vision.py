@@ -19,17 +19,11 @@ aussi avant qu'un appel puisse porter sa propre dépense au-delà de ``--max-usd
 
 Le rapport est agrégé : par champ, accords, désaccords, « inconnu », rejets, écarts avec la fiche, diagnostic des
 rejets et des « inconnu », et pour chaque lecteur ses échecs par type et son coût réel. Il ne contient ni
-identifiant de vente, ni citation, ni texte, ni URL des pièces (le journal du téléchargement est réduit aux
-erreurs).
+identifiant de vente, ni valeur, ni citation, ni texte, ni URL des pièces ; le journal non plus.
 
-Liste des écarts, en option (``--differences CHEMIN``, activée par le workflow, en artefact) : pour chaque valeur
-retenue qui diffère de la fiche, l'identifiant de la vente, le champ, les deux valeurs, le numéro et le type de la
-pièce et le numéro de page, en JSON Lines (mode 0600). Jamais la citation, ni aucun texte de la pièce, ni son URL :
-l'URL se retrouve en base, en lecture seule, pour vérifier en relisant la page qui a raison.
-
-Revue privée des écarts, en option seulement (``--private-review CHEMIN``) : la même chose avec la citation, dans un
-fichier JSON Lines lisible du seul propriétaire (mode 0600). Jamais par défaut, jamais en artefact : le workflow ne
-l'active pas.
+Revue privée des écarts, en option seulement (``--private-review CHEMIN``) : pour chaque valeur retenue qui diffère de
+la fiche, la vente, le champ, les deux valeurs, la citation et la page, dans un fichier JSON Lines lisible du seul
+propriétaire (mode 0600). Jamais par défaut, jamais en artefact : le workflow ne l'active pas.
 
     python -m scripts.compare_document_vision --sample 10 --max-usd 3 --output document-vision-report.md
 """
@@ -38,7 +32,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import logging
 import os
 import sys
 from collections import Counter
@@ -50,11 +43,14 @@ from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
+import pymupdf
+
 PIPELINE_ROOT = Path(__file__).resolve().parents[1]
 if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
 
 from scripts.fact_chunk_trial import SALE_COLUMNS, _bounded_int, publish, sale_from_row  # noqa: E402
+from scripts.public_log import public_log  # noqa: E402
 from src.config import load_settings  # noqa: E402
 from src.document_reading import ReadingDocument  # noqa: E402
 from src.document_vision import (  # noqa: E402
@@ -82,11 +78,9 @@ from src.document_vision import (  # noqa: E402
     REJECTED,
     SEVERAL_LOTS,
     UNKNOWN_STATUS,
-    VISITS,
     Verdict,
     compare_with_sale,
     page_field_score,
-    visit_days,
 )
 from src.document_vision_pieces import (  # noqa: E402
     NO_PDF_OTHER,
@@ -113,11 +107,6 @@ from src.document_vision_reading import (  # noqa: E402
 )
 from src.enrichment.anthropic_reader import HAIKU, SONNET, ReaderCall  # noqa: E402
 from src.french_dates import PARIS  # noqa: E402
-from src.pdf_document_types import (  # noqa: E402
-    PDF_CONDITIONS_GROUP,
-    PDF_DESCRIPTION_GROUP,
-    PDF_DIAGNOSTICS_GROUP,
-)
 from src.pdf_page_analysis import SETTLED_EXCLUDED_PAGE_STATUSES  # noqa: E402
 
 MAX_SAMPLE = 30
@@ -262,45 +251,6 @@ def _jsonable(value: object) -> object:
     return value
 
 
-# Type de pièce de la liste des écarts : une liste fermée, tirée du seul type normalisé de la pièce, jamais de son
-# libellé ni de son URL.
-_DIFFERENCE_DOCUMENT_TYPES = (
-    ("cahier", PDF_CONDITIONS_GROUP),
-    ("proces_verbal", PDF_DESCRIPTION_GROUP),
-    ("diagnostic", PDF_DIAGNOSTICS_GROUP),
-)
-DIFFERENCE_OTHER_DOCUMENT = "autre"
-
-
-def difference_document_type(document_type: str) -> str:
-    """« cahier », « proces_verbal », « diagnostic » ou « autre »."""
-    return next((name for name, group in _DIFFERENCE_DOCUMENT_TYPES if document_type in group), DIFFERENCE_OTHER_DOCUMENT)
-
-
-def public_difference(row: Mapping[str, Any], name: str, verdict: Verdict, result: SaleResult) -> dict[str, object]:
-    """Une ligne de la liste des écarts (``--differences``, en artefact) : l'identifiant de la vente
-    (``auction_sales.id``), le champ, la valeur retenue, celle de la fiche, la pièce (son numéro dans le dossier, D1…Dn
-    de ``documents_from_manifest``, et son type, :func:`difference_document_type`) et le numéro de page.
-
-    Rien qui vienne du texte d'une pièce ni de son adresse : ni la citation, ni le libellé, ni l'URL (un jeton signé ou
-    un nom peuvent s'y trouver ; elle se retrouve en base, en lecture seule, par la vente et le numéro de la pièce).
-    Les dates de visite de la fiche, texte libre (une adresse, un nom, un téléphone peuvent s'y trouver), sont
-    données par les seuls jours qu'elles nomment (:func:`visit_days` ; le banc n'en compare que les jours à venir).
-    """
-    page = verdict.page
-    document = result.documents.get(page.document) if page is not None else None
-    sale_value = row.get(name)
-    return {
-        "sale_id": str(row.get("id") or ""),
-        "field": name,
-        "retained_value": _jsonable(verdict.value),
-        "sale_value": _jsonable(visit_days(sale_value) if name == VISITS else sale_value),
-        "document_index": page.document if page is not None else None,
-        "document_type": difference_document_type(document.document_type) if document is not None else None,
-        "page": page.page if page is not None else None,
-    }
-
-
 def private_difference(row: Mapping[str, Any], name: str, verdict: Verdict, result: SaleResult) -> dict[str, object]:
     """Une ligne de la revue privée : la vente, le champ, la valeur retenue, celle de la fiche, la citation, la page."""
     page = verdict.page
@@ -318,9 +268,8 @@ def private_difference(row: Mapping[str, Any], name: str, verdict: Verdict, resu
 
 
 def open_private_review(path: Path) -> TextIO:
-    """Ouvre la revue privée, ou la liste des écarts (JSON Lines), lisible du seul propriétaire (0600, même si le
-    fichier existait). Un lien symbolique n'est pas suivi : le fichier visé ne peut pas être ailleurs que là où on
-    l'a dit."""
+    """Ouvre la revue privée (JSON Lines), lisible du seul propriétaire (0600, même si le fichier existait). Un lien
+    symbolique n'est pas suivi : le fichier visé ne peut pas être ailleurs que là où on l'a dit."""
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
     handle = os.fdopen(descriptor, "w", encoding="utf-8")
     os.fchmod(handle.fileno(), 0o600)
@@ -342,13 +291,11 @@ def run_bench(
     sample: int,
     today: date,
     private_review: Callable[[dict[str, object]], None] | None = None,
-    differences: Callable[[dict[str, object]], None] | None = None,
 ) -> BenchReport:
     """Lit les ventes (lecture seule), les compare et agrège le résultat. Aucune écriture sur une vente.
 
     ``private_review`` : s'il est donné, il reçoit, au fil du banc, chaque valeur retenue qui diffère de la fiche
-    (:func:`private_difference`) ; elle n'entre jamais dans le rapport. ``differences`` : de même, la ligne publique
-    de chacun de ces écarts (:func:`public_difference`).
+    (:func:`private_difference`) ; elle n'entre jamais dans le rapport.
     """
     # Avant la première requête : chaque transaction de cette connexion est READ ONLY, une écriture échouerait.
     connection.read_only = True
@@ -414,8 +361,6 @@ def run_bench(
                 stats.versus_sale[versus] += 1
                 if versus == "different" and private_review is not None:
                     private_review(private_difference(row, name, verdict, result))
-                if versus == "different" and differences is not None:
-                    differences(public_difference(row, name, verdict, result))
     connection.rollback()
     return report
 
@@ -579,25 +524,18 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="fichier JSON Lines (mode 0600) des valeurs retenues qui diffèrent de la fiche, avec vente et citation ; "
         "jamais en artefact",
     )
-    parser.add_argument(
-        "--differences",
-        type=Path,
-        default=None,
-        help="fichier JSON Lines (mode 0600) des valeurs retenues qui diffèrent de la fiche : vente, champ, valeurs, "
-        "numéro et type de la pièce, page ; sans citation, texte ni URL de la pièce",
-    )
     args = parser.parse_args(argv)
-    paths = [path.resolve() for path in (args.output, args.private_review, args.differences) if path is not None]
-    if len(set(paths)) != len(paths):
-        parser.error("--output, --private-review et --differences doivent viser trois fichiers différents")
+    if args.private_review is not None and args.private_review.resolve() == args.output.resolve():
+        parser.error("--output et --private-review doivent viser deux fichiers différents")
     return args
 
 
+@public_log
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
-    # Le téléchargement des pièces journalise leurs URL (avertissements, informations) : seules les erreurs sortent
-    # dans le journal de l'exécution.
-    logging.getLogger("src.pdf_enrichment").setLevel(logging.ERROR)
+    # MuPDF écrit ses messages lui-même, hors du journal Python, et peut y citer le contenu du PDF.
+    pymupdf.TOOLS.mupdf_display_errors(False)
+    pymupdf.TOOLS.mupdf_display_warnings(False)
     settings = load_settings()
     db_url = settings.get("supabase_db_url")
     if not db_url:
@@ -614,7 +552,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # Ouverte avant la première vente : un chemin refusé arrête le banc avant tout appel au modèle.
     review = open_private_review(args.private_review) if args.private_review is not None else None
-    differences = open_private_review(args.differences) if args.differences is not None else None
     connection = connect(str(db_url))
     try:
         report = run_bench(
@@ -625,13 +562,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             sample=args.sample,
             today=datetime.now(PARIS).date(),
             private_review=(lambda entry: write_difference(review, entry)) if review is not None else None,
-            differences=(lambda entry: write_difference(differences, entry)) if differences is not None else None,
         )
     finally:
         connection.close()
-        for handle in (review, differences):
-            if handle is not None:
-                handle.close()
+        if review is not None:
+            review.close()
     markdown = render_report(report)
     args.output.write_text(markdown, encoding="utf-8")
     publish(markdown)

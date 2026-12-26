@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -45,7 +44,7 @@ def _row(sale_id: str) -> tuple[Any, ...]:
     stored = [{"theme": "occupation", "importance": "attention", "title": "Occupation", "explanation": None,
                "quote": OCCUPIED, "document_index": 1, "page": 1}]
     return (sale_id, f"https://example.test/{sale_id}", "house", "Lyon", None, facts, _manifest(), stored,
-            "document_reading_v2", True)
+            True)
 
 
 class FakeConnection:
@@ -124,7 +123,7 @@ def test_trial_reads_each_sale_with_each_profile_and_never_writes() -> None:
     assert all(statement.lstrip().lower().startswith("select") for statement in connection.statements)
     assert connection.rollbacks >= 2 and client.calls_made == 4
     first, second = report.results
-    assert (first.documents, first.pages, first.stored_version, first.stored_truncated) == (1, 2, "document_reading_v2", True)
+    assert (first.documents, first.pages, first.facts, first.stored_truncated) == (1, 2, 3, True)
     narrow = first.profiles["narrow"]
     assert (narrow.status, narrow.raw_points, len(narrow.points), narrow.rejections) == (
         "completed", 2, 1, {"quote_not_found": 1},
@@ -140,29 +139,9 @@ def test_trial_reads_each_sale_with_each_profile_and_never_writes() -> None:
     assert all("DURAND" not in prompt[1] for prompt in client.prompts)
 
     markdown = trial.render_report(report)
-    assert "| `aaaaaaaa` | 1 / 2 | 1 (0) tronquée | 2 | 2 → 1 (0) | quote_not_found 1 |" in markdown
+    assert "| 1 | 1 / 2 | 3 | 1 (0) tronquée | 2 | 2 → 1 (0) | quote_not_found 1 |" in markdown
     assert "failed (RuntimeError)" in markdown
     assert "- narrow : 2 lecture(s) sur 2 ; 2 points gardés sur 4 rendus" in markdown
-
-
-def test_details_carry_facts_stored_and_trial_points_without_private_names() -> None:
-    connection = FakeConnection({SALE_A: _row(SALE_A)})
-    report = trial.run_trial(connection, FakeClient([_points()]), options=trial.TrialOptions(profiles=("narrow",)))
-
-    lines = trial.render_details(report).splitlines()
-    assert lines[0] == "::group::Détail des lectures" and lines[-1] == "::endgroup::"
-    assert "DURAND" not in "\n".join(lines)
-    detail = json.loads(lines[1].removeprefix("READING_DETAIL "))
-    assert detail["sale_id"] == SALE_A
-    assert detail["facts"]["physical_risks"] == ["risk_type: asbestos; description: Toiture amiantée"]
-    assert len(detail["facts"]["investment_facts"]) == 2 and detail["facts"]["legal_risks"] == []
-    assert detail["stored"]["version"] == "document_reading_v2" and len(detail["stored"]["points"]) == 1
-    assert detail["trials"]["narrow"]["points"][0]["quote"] == ASBESTOS
-    # The dropped point is shown with its reason and what the model wrote.
-    assert detail["trials"]["narrow"]["rejected"] == [{
-        "reason": "quote_not_found", "theme": "conditions_vente", "importance": "info", "title": "Inventé",
-        "document": "D1", "page": "1", "quote": "Cette phrase ne figure dans aucune page du dossier.",
-    }]
 
 
 def test_the_production_profile_is_the_control_next_to_the_candidate_under_trial() -> None:
@@ -170,14 +149,14 @@ def test_the_production_profile_is_the_control_next_to_the_candidate_under_trial
     assert set(trial.CANDIDATE_PROFILES) == {"v5"}
 
 
-def test_sale_prefixes_select_the_sales_and_the_call_cap_stops_the_trial() -> None:
+def test_the_call_cap_stops_the_trial() -> None:
     connection = FakeConnection({SALE_A: _row(SALE_A), SALE_B: _row(SALE_B)})
     client = FakeClient([_points()])
-    options = trial.TrialOptions(sale_prefixes=("bbbbbbbb",), max_calls=1, profiles=("narrow", "production"))
+    options = trial.TrialOptions(max_calls=1, profiles=("narrow", "production"))
 
     report = trial.run_trial(connection, client, options=options)
 
-    assert report.selected == [SALE_B] and client.calls_made == 1
+    assert client.calls_made == 1
     assert list(report.results[0].profiles) == ["narrow"]
     assert report.stop_reason == "plafond de 1 appels atteint"
 
@@ -205,16 +184,15 @@ def test_a_daily_budget_refusal_stops_the_trial() -> None:
                              clock=lambda: 0.0, sleep=waits.append)
 
     assert waits == [] and len(report.results) == 1
-    assert report.stop_reason is not None and report.stop_reason.startswith("budget refusé")
+    assert report.stop_reason == "budget refusé : limite quotidienne"
 
 
 def test_options_are_bounded() -> None:
-    for argv in (["--profiles", "v9"], ["--sale-prefixes", "xyz"], ["--sale-prefixes", "' or 1=1"],
-                 ["--max-calls", "0"], ["--sales", "99"]):
+    for argv in (["--profiles", "v9"], ["--max-calls", "0"], ["--sales", "99"]):
         with pytest.raises(SystemExit):
             trial.parse_args(argv)
-    options = trial.parse_args(["--profiles", "production", "--sale-prefixes", "af8649b4,75b07f3b"])
-    assert options.profiles == ("production",) and options.sale_prefixes == ("af8649b4", "75b07f3b")
+    options = trial.parse_args(["--profiles", "production"])
+    assert options.profiles == ("production",)
     assert trial.parse_args([]) == trial.TrialOptions()
 
 

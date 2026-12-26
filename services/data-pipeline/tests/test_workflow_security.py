@@ -276,7 +276,7 @@ def test_document_reading_trial_is_manual_bounded_and_reads_only() -> None:
 
     assert [job.name for job in jobs] == ["trial"]
     assert "workflow_dispatch" in text and "pull_request" not in text and "schedule" not in text
-    for name in ("sales", "sale_prefixes", "profiles", "max_calls", "budget_minutes"):
+    for name in ("sales", "profiles", "max_calls", "budget_minutes"):
         assert re.search(rf"^      {name}:\n        description:", text, re.M), name
     assert re.search(r"^  group: immojudis-document-reading-trial$", text, re.M)
     assert re.search(r"^  cancel-in-progress: false$", text, re.M)

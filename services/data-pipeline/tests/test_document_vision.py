@@ -236,6 +236,35 @@ def test_claim_pointing_to_a_page_that_was_not_sent_is_invalid(page: object) -> 
     assert vision.parse_claim(vision.ROOMS, raw, [PAGE, PageRef(1, 2)]).status == "invalid"
 
 
+# Un champ ajouté à FIELDS sans entrée ici fait échouer le test : aucun champ ne rend un texte libre.
+VALUE_KINDS = {
+    vision.HABITABLE: "number",
+    vision.CARREZ: "number",
+    vision.LAND: "number",
+    vision.ROOMS: "integer",
+    vision.OCCUPANCY: "string",
+    vision.VISITS: "array",
+}
+
+
+def test_no_field_accepts_a_free_text() -> None:
+    assert set(vision.FIELDS) == set(VALUE_KINDS), "nouveau champ : lui donner un type sans texte libre"
+    schemas = vision.response_schema(vision.FIELDS)["properties"]["champs"]["properties"]
+    free_text = "M. Dupont, 3 rue des Lilas"
+    for name, kind in VALUE_KINDS.items():
+        value = schemas[name]["properties"]["valeur"]
+        for option in value.get("anyOf", [value]):
+            if option["type"] == "string":
+                # Un texte est toujours énuméré : « inconnu », ou un état d'occupation.
+                states = vision.OCCUPANCY_VALUES if kind == "string" else set()
+                assert set(option["enum"]) <= {"inconnu"} | states, name
+            else:
+                assert option["type"] == kind, name
+        for raw in (free_text, [free_text]):
+            claim = vision.parse_claim(name, {"valeur": raw, "citation": "une citation", "page": 1}, [PAGE])
+            assert claim.status == "invalid", name
+
+
 def test_non_object_payload_is_invalid_for_every_field() -> None:
     reading = vision.parse_reading("not json", [vision.ROOMS], [PAGE])
     assert reading.claims[vision.ROOMS].status == "invalid"
