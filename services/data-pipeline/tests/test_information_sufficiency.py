@@ -1,6 +1,7 @@
 """Miroir du résolveur de contacts de l'agent, registre de refus et porte « minimum d'une annonce » (cas fictifs)."""
 
 import json
+import os
 from decimal import Decimal
 from pathlib import Path
 
@@ -8,6 +9,7 @@ import pytest
 
 from src.information_sufficiency import (
     _EXTRACT_EMAIL_RE,
+    COURT_SALE_SQL,
     NO_BLOCKLIST,
     NO_COURT_REGISTRY,
     ContactBlocklist,
@@ -23,6 +25,7 @@ from src.information_sufficiency import (
     usable_contact_emails,
 )
 from src.models import AuctionSale
+from src.storage.supabase_client import _postgres_connect
 
 FIXTURES = Path(__file__).parent / "fixtures" / "information_agent_contact_cases.json"
 PARITY_CASES = json.loads(FIXTURES.read_text(encoding="utf-8"))["cases"]
@@ -204,6 +207,23 @@ def test_python_mirror_matches_the_typescript_court_fallback_cases(case):
     blocklist = ContactBlocklist(global_emails=frozenset(case.get("blocked", [])))
     assert is_court_sale(sale) is case["court_sale"]
     assert list(court_registry_fallback_emails(sale, COURT_REGISTRY, blocklist)) == case["expected"]
+
+
+def test_the_sql_condition_matches_the_same_court_sale_cases_on_postgres():
+    url = os.getenv("PIPELINE_TEST_DB_URL")
+    if not url:
+        pytest.skip("Requires disposable PostgreSQL")
+    columns = ("sale_venue_type", "sale_verification_status", "source_name", "primary_source", "quality_flags")
+    with _postgres_connect(url) as db:
+        for case in COURT_CASES:
+            sale = make_sale(**case["sale"])
+            values = [getattr(sale, column) for column in columns[:-1]]
+            row = db.execute(
+                f"select {COURT_SALE_SQL} from (values (%s::text, %s::text, %s::text, %s::text, %s::jsonb))"
+                f" as sale({', '.join(columns)})",
+                (*values, json.dumps(sale.quality_flags)),
+            ).fetchone()
+            assert row == (case["court_sale"],), case["name"]
 
 
 def test_the_court_registry_keeps_only_valid_addresses_of_courts_that_have_some():

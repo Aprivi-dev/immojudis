@@ -1412,6 +1412,20 @@ Les faits déjà extraits restent sur la fiche. Sans aucune base configurée (te
 liste à lire. L'inscription se fait par `python -m scripts.exclude_sale_from_document_reading` (voir
 `docs/runbooks/demandes-de-droits.md`).
 
+### Ventes dont les pages sont lues
+
+La lecture des pages (`src/document_vision_reading.py`, passe d'écriture et banc) envoie les pages PDF telles quelles
+au modèle. Elle ne prend que les ventes judiciaires (`READABLE_SALE_SQL`, dans la sélection et relu en base juste
+avant chaque envoi) :
+
+- vente au tribunal confirmée par l'annonce : `sale_venue_type = 'tribunal'` et `sale_verification_status` à
+  `verified` ou `cross_checked`, comme `information_sufficiency.is_court_sale` ;
+- jamais les sources `notaires`, `cessions_etat` et `agrasc`, ni un cadre `state_sale` ou `voluntary_notarial` ;
+- jamais un lieu inconnu, contradictoire, ou seulement déduit de l'adresse (`pending`), ni un tribunal signalé
+  incohérent (`tribunal_inconsistent`).
+
+Une vente dont le type est confirmé plus tard entre alors dans la sélection. Les valeurs déjà écrites restent.
+
 ### Repasser les lectures des pièces enregistrées, sans appel au modèle
 
 Une règle ajoutée à la lecture des pièces (`src/document_reading.py` : titre d'un point, page qui porte une

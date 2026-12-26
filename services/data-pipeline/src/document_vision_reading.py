@@ -64,6 +64,7 @@ from src.enrichment.anthropic_reader import (
     input_token_ceiling,
     pdf_page_count,
 )
+from src.information_sufficiency import COURT_SALE_SQL
 from src.llm_requests import LLMRequestDeterministicCooldown, LLMRequestTransportAmbiguous, llm_request_context
 from src.pipeline_usage import LLMModelNotPriced, PipelineBudgetExhausted
 
@@ -72,8 +73,13 @@ PRIMARY_TIMEOUT_SECONDS = 300.0
 SECOND_TIMEOUT_SECONDS = 600.0
 
 # Condition SQL vraie quand les pages de la vente ``sale`` peuvent être envoyées à un modèle : dans la sélection des
-# ventes, et au dernier contrôle avant chaque envoi (:func:`sale_is_readable`).
-READABLE_SALE_SQL = f"not {EXCLUDED_SALE_SQL}"
+# ventes, et au dernier contrôle avant chaque envoi (:func:`sale_is_readable`). Seules les ventes judiciaires sont lues :
+# une vente au tribunal confirmée par l'annonce (``information_sufficiency.is_court_sale``), dont le cadre n'est ni une
+# cession de l'État ni une vente volontaire ou notariale (une telle annonce peut citer un tribunal). Un type inconnu ou
+# non confirmé n'est pas lu.
+READABLE_SALE_SQL = f"""{COURT_SALE_SQL}
+   and sale.sale_legal_framework not in ('state_sale', 'voluntary_notarial')
+   and not {EXCLUDED_SALE_SQL}"""
 
 _SALE_READABLE_SQL = f"""
 select exists (select 1 from public.auction_sales sale where sale.id = %s::uuid and {READABLE_SALE_SQL})
@@ -81,7 +87,7 @@ select exists (select 1 from public.auction_sales sale where sale.id = %s::uuid 
 
 # Les ventes qu'une lecture peut prendre, pour le banc comme pour la passe d'écriture : à venir, pièces lues par la
 # chaîne actuelle (texte des pages persisté, extraction des faits complète), hors des ventes masquées par le retrait
-# de leurs sources et des ventes exclues de la lecture automatique des pièces (écartées ici, avant tout
+# de leurs sources et de celles qui ne peuvent pas être lues (:data:`READABLE_SALE_SQL`, écartées ici, avant tout
 # téléchargement). Alias ``sale`` (la vente) et ``latest`` (son dernier texte des pièces : ``result``,
 # ``updated_at``) ; à compléter par la liste des colonnes, puis par d'autres conditions, l'ordre et la limite.
 CANDIDATE_SALES_SQL = f"""

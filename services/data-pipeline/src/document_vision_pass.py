@@ -32,7 +32,7 @@ PDF différent du texte lu, pièces illisibles) attend que ses pièces soient re
 essai compté. Sous le verrou, avant d'écrire, l'empreinte des pièces est recalculée : si elles ont changé depuis la
 lecture, rien n'est écrit et la vente reste à relire, sans essai compté.
 
-Ventes lues : celles du banc (``CANDIDATE_SALES_SQL`` : à venir, pièces lues, faits complets, non exclues ; relu en base
+Ventes lues : celles du banc (``CANDIDATE_SALES_SQL`` : à venir, pièces lues, faits complets, judiciaires, non exclues ; relu en base
 juste avant chaque envoi, une vente qui n'y répond plus n'est pas envoyée et son état ne change pas), avec au moins un champ ouvert vide, et sans lecture déjà faite pour l'empreinte de leurs pièces et la version du prompt. Une
 lecture faite à blanc est refaite une fois en écriture. Une lecture en échec est reprise 12 h, puis 24 h, puis 72 h
 plus tard, et abandonnée au quatrième échec sur les mêmes pièces. L'état de la lecture est dans

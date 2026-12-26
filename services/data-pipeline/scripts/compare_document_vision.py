@@ -6,7 +6,8 @@ actuelle (texte des pages ``pdf_text`` et extraction des faits complète), chois
 fait relire à Claude Sonnet 5.5 les seules pages citées par les valeurs qui seraient retenues. Le verdict par champ
 (``src.document_vision``) est comparé à la valeur actuelle de la fiche. Une page citée en partie image, que ni la
 couche texte ni l'OCR du pipeline ne couvrent, est lue par Tesseract (``src.pdf_ocr``) le temps de la vérification.
-Une vente exclue de la lecture automatique des pièces (``src.document_reading_exclusions``) n'est jamais prise.
+Une vente qui n'est pas judiciaire, ou exclue de la lecture automatique des pièces, n'est jamais prise
+(``src.document_vision_reading.READABLE_SALE_SQL``).
 La lecture elle-même (pièces, pages, lecteurs, verdicts) est celle de la passe d'écriture du lot V3b-1 :
 ``src.document_vision_reading`` et ``src.document_vision_pieces``. Le banc y ajoute ses comptes et son rapport.
 

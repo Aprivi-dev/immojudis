@@ -245,6 +245,21 @@ def is_court_sale(sale: AuctionSale) -> bool:
     return COURT_FALLBACK_INCONSISTENT_FLAG not in (sale.quality_flags or [])
 
 
+def _sql_list(values: Iterable[str]) -> str:
+    return ", ".join(f"'{value}'" for value in sorted(values))
+
+
+# ``is_court_sale`` en condition SQL, pour une requête qui parcourt les ventes (alias ``sale``, public.auction_sales).
+# Mêmes constantes ; les cas partagés ci-dessus la vérifient sur PostgreSQL (tests/test_information_sufficiency.py).
+COURT_SALE_SQL = f"""(
+     sale.sale_venue_type = 'tribunal'
+     and sale.sale_verification_status in ({_sql_list(COURT_FALLBACK_VERIFIED_STATUSES)})
+     and lower(btrim(coalesce(sale.source_name, ''))) not in ({_sql_list(COURT_FALLBACK_EXCLUDED_SOURCES)})
+     and lower(btrim(coalesce(sale.primary_source, ''))) not in ({_sql_list(COURT_FALLBACK_EXCLUDED_SOURCES)})
+     and not coalesce(sale.quality_flags ? '{COURT_FALLBACK_INCONSISTENT_FLAG}', false)
+   )"""
+
+
 def court_registry_fallback_emails(
     sale: AuctionSale,
     registry: CourtRegistry,

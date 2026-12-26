@@ -1151,6 +1151,9 @@ def test_the_candidates_state_and_withdrawal_queries_run_on_postgres() -> None:
                 source_name text not null, source_urls jsonb, status text not null default 'upcoming',
                 sale_date timestamptz, observations jsonb not null default '[]', raw_payload jsonb,
                 property_type text, city text, surface_m2 numeric, app_surface_m2 numeric,
+                primary_source text, quality_flags jsonb, sale_venue_type text not null default 'tribunal',
+                sale_verification_status text not null default 'verified',
+                sale_legal_framework text not null default 'judicial_seizure',
                 habitable_surface_m2 numeric, carrez_surface_m2 numeric, land_surface_m2 numeric,
                 rooms_count integer, occupancy_status text, held_fields jsonb)"""
             )
@@ -1214,6 +1217,26 @@ def test_the_candidates_state_and_withdrawal_queries_run_on_postgres() -> None:
             assert reading.sale_is_readable(db, ids["new"])
             assert not reading.sale_is_readable(db, ids["excluded"])
             assert not reading.sale_is_readable(db, "00000000-0000-4000-8000-000000000099")
+
+            # Seule une vente judiciaire confirmée est lue, dans la sélection comme au dernier contrôle.
+            def check_new(readable: bool, **columns: object) -> None:
+                assignments = ", ".join(f"{column} = %s" for column in columns)
+                with db.transaction(force_rollback=True):
+                    db.execute(f"update public.auction_sales set {assignments} where id = %s", (*columns.values(), ids["new"]))
+                    assert reading.sale_is_readable(db, ids["new"]) is readable, columns
+                    assert ("new" in selected("write")) is readable, columns
+
+            for framework in ("judicial_seizure", "insolvency", "judicial_partition", "unknown"):
+                check_new(True, sale_legal_framework=framework)
+            check_new(True, sale_verification_status="cross_checked")
+            for source in ("notaires", "cessions_etat", "agrasc"):
+                check_new(False, source_name=source)
+            for venue in ("notary", "state", "online", "unknown"):
+                check_new(False, sale_venue_type=venue)
+            for status in ("pending", "conflict"):
+                check_new(False, sale_verification_status=status)
+            for framework in ("state_sale", "voluntary_notarial"):
+                check_new(False, sale_legal_framework=framework)
 
             db.execute(vision._RECORD_STATE_SQL, (Jsonb({"status": "completed"}), "https://example.test/new"))
             state = db.execute(
