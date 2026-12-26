@@ -309,6 +309,24 @@ describe("rapprochement Stripe quotidien", () => {
       ]);
     });
 
+    it.each([
+      ["read", { id: "ch_1", amount: 1_900 }],
+      ["no_payment", null],
+    ])("journal : une ligne avec la seule issue (%s)", async (outcome, latest_charge) => {
+      const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+      mocks.paymentIntentsList.mockResolvedValue({
+        data: [{ id: "pi_1", customer: "cus_1", amount: 1_900, latest_charge }],
+        has_more: false,
+      });
+
+      await runBillingReconciliationJob();
+
+      expect(info.mock.calls).toEqual([
+        ["[billing] reconciliation: Stripe payment read", { outcome }],
+      ]);
+      info.mockRestore();
+    });
+
     it("dernier paiement sans charge : la charge de l'avant-dernier fait foi", async () => {
       mocks.paymentIntentsList.mockResolvedValue({
         data: [

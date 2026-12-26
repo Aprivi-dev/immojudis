@@ -1313,6 +1313,8 @@ export async function runBillingReconciliationJob({
 }: { failedRefundId?: string } = {}): Promise<Record<string, unknown>> {
   if (!billingReconciliationConfigured()) return { skipped: "stripe_not_configured" };
   const report = await reconcileBillingNow(failedRefundId);
+  // À chaque passage, quelle que soit l'issue : `read` et `no_payment` n'ouvrent aucun écart.
+  console.info("[billing] reconciliation: Stripe payment read", { outcome: report.paymentRead });
   const expected = report.discrepancies.filter((discrepancy) => discrepancy.expected);
   const unexpected = report.discrepancies.filter((discrepancy) => !discrepancy.expected);
   const kinds = countByKind(unexpected);
