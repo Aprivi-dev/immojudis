@@ -33,10 +33,17 @@ def test_sales_and_fields_are_counted_once_per_sale() -> None:
     }
 
 
-def test_a_path_stops_at_three_keys() -> None:
-    before = {"surface_analysis": {"candidates": [{"evidence": {"quote": "a"}, "id": 1}]}}
-    after = {"surface_analysis": {"candidates": [{"evidence": {"quote": "b"}, "id": 2}]}}
-    assert _fields(before, after) == {"raw_payload.surface_analysis.candidates": 1}
+@pytest.mark.parametrize("block", ["surface_analysis", "asset_normalization", "investment_analysis"])
+def test_a_path_stops_at_three_keys_in_a_computed_block(block: str) -> None:
+    before = {block: {"candidates": [{"evidence": {"quote": "a"}, "id": 1}]}}
+    after = {block: {"candidates": [{"evidence": {"quote": "b"}, "id": 2}]}}
+    assert _fields(before, after) == {f"raw_payload.{block}.candidates": 1}
+
+
+@pytest.mark.parametrize("key", ["detail_ma_tre_jean_dupont", "caracteristique_ma_tre_jean_dupont"])
+def test_a_key_made_from_a_page_label_is_never_shown(key: str) -> None:
+    before = {"source_blocks": {"description": "a"}}
+    assert _fields(before, {"source_blocks": {"description": "a", key: "b"}}) == {"raw_payload.source_blocks": 1}
 
 
 @pytest.mark.parametrize(

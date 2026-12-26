@@ -1080,8 +1080,10 @@ d'affichage, que le second relit.
 
 Le journal (« Final publication ») et le résumé (`final_publication_changes`) disent pourquoi des ventes repartent :
 `reworked` (pièces ou modèle), `without_fingerprint` (vente nouvelle ou première écriture échouée), `changed`, et les 10
-champs qui changent le plus avec leur nombre de ventes. Jamais une valeur : une clé qui n'a
-pas la forme d'un nom de champ est remplacée par `*`.
+champs qui changent le plus avec leur nombre de ventes. Aucune valeur n'est citée. Un champ est nommé par deux clés au
+plus (`raw_payload.source_blocks`), car les suivantes peuvent reprendre un libellé de la page ; par trois dans les blocs
+que notre code calcule avec des clés fixes (`COMPUTED_BLOCKS`). Une clé qui n'a pas la forme d'un nom de champ est
+remplacée par `*`.
 
 ## Enrichissement PDF
 

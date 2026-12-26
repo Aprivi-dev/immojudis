@@ -1,8 +1,9 @@
 """Ce que la publication finale d'une collecte réécrit : les ventes changées depuis la publication anticipée.
 
-Le diagnostic (``describe_changes``) va dans le journal de la collecte, qui est public : jamais une valeur, une URL ni un
-nom. Une clé de ``raw_payload`` peut venir des données (``source_checks`` est rangé par URL) : seule une clé écrite comme
-un nom de champ est montrée, les autres deviennent ``*``.
+Le diagnostic (``describe_changes``) va dans le journal de la collecte, qui est public : il ne cite aucune valeur, et des
+clés seulement. Une clé peut venir de la page (``source_blocks`` reprend des libellés, ``source_checks`` est rangé par
+URL) : un chemin s'arrête donc à deux clés, trois dans un bloc de ``COMPUTED_BLOCKS``. En seconde protection, une clé
+qui n'a pas la forme d'un nom de champ devient ``*`` ; cette forme ne prouve pas l'origine de la clé.
 """
 
 from __future__ import annotations
@@ -17,8 +18,12 @@ from src.models import AuctionSale
 from src.sale_procedure import without_check_times
 
 MAX_FIELDS = 10
-# « raw_payload.surface_analysis.candidates » : plus profond, les sous-clés d'un même bloc rempliraient la liste.
-MAX_DEPTH = 3
+# Blocs calculés par notre code, dont les clés de premier niveau sont toutes écrites dans le code.
+COMPUTED_BLOCKS = frozenset({
+    ("raw_payload", "asset_normalization"),
+    ("raw_payload", "investment_analysis"),
+    ("raw_payload", "surface_analysis"),
+})
 _FIELD_NAME = re.compile(r"_?[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
 # Un identifiant ou une empreinte commence parfois par une lettre : il porte une longue suite sans séparateur.
 _DATA_LIKE = re.compile(r"\d{4}|(?=[a-z]*\d)[a-z0-9]{12}")
@@ -100,7 +105,7 @@ def _written(fingerprint: str) -> dict[str, Any]:
 
 
 def _changed_paths(before: Any, after: Any, path: tuple[str, ...] = ()) -> Iterator[str]:
-    if len(path) < MAX_DEPTH and isinstance(before, dict) and isinstance(after, dict):
+    if (len(path) < 2 or path in COMPUTED_BLOCKS) and isinstance(before, dict) and isinstance(after, dict):
         for key in before.keys() | after.keys():
             yield from _changed_paths(before.get(key, _ABSENT), after.get(key, _ABSENT), (*path, _shown(key)))
     elif isinstance(before, list) and isinstance(after, list) and len(before) == len(after):

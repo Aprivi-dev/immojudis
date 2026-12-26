@@ -915,15 +915,20 @@ def _publish_run(run: _PipelineRun) -> None:
             untouched = {url: value for url, value in run.early_publication_fingerprints.items() if url not in reworked}
             final_sales = sales_to_write_again(app_ready, untouched)
             timings["final_supabase_sales_changed"] = len(final_sales)
-            compared = [sale for sale in app_ready if sale.source_url not in reworked]
-            summary["final_publication_changes"] = changes = {
-                "reworked": len(app_ready) - len(compared),
-                **describe_changes(
-                    (run.early_publication_fingerprints.get(sale.source_url), sale_fingerprint(sale))
-                    for sale in compared
-                ),
-            }
-            LOGGER.info("Final publication sales=%s rewritten=%s %s", len(app_ready), len(final_sales), changes)
+            # Avant l'écriture, qui modifie les ventes en mémoire. Un simple diagnostic : son échec ne la bloque pas.
+            try:
+                compared = [sale for sale in app_ready if sale.source_url not in reworked]
+                summary["final_publication_changes"] = changes = {
+                    "reworked": len(app_ready) - len(compared),
+                    **describe_changes(
+                        (run.early_publication_fingerprints.get(sale.source_url), sale_fingerprint(sale))
+                        for sale in compared
+                    ),
+                }
+                LOGGER.info("Final publication sales=%s rewritten=%s %s", len(app_ready), len(final_sales), changes)
+            except Exception as exc:
+                # Journal public : le type seul, ni message ni trace.
+                LOGGER.warning("Final publication diagnostic failed: %s", type(exc).__name__)
             if final_sales:
                 run.final_upserted = upsert_sales_to_supabase(final_sales)
                 run.final_observations_upserted = upsert_observations_to_supabase(final_sales)

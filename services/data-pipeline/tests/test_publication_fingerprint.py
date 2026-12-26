@@ -258,6 +258,23 @@ def test_a_run_says_which_fields_made_it_write_again(publishing_run, caplog) -> 
     assert "raw_payload.source_checks" in line and "Dupont" not in line and "secret" not in line
 
 
+def test_a_failed_diagnostic_does_not_stop_the_final_write(publishing_run, monkeypatch, caplog) -> None:
+    run, writes = publishing_run
+    main._prepare_and_publish_early(run)
+    run.app_ready[0].description = "Une maison avec un étage."
+
+    def failing(_fingerprints):
+        raise ValueError("Jean Dupont")
+
+    monkeypatch.setattr(main, "describe_changes", failing)
+    main._publish_run(run)
+
+    assert writes == ["ventes", "observations"] * 2
+    assert (run.publication_failed, any(run.errors.values())) == (False, False)
+    assert "Final publication diagnostic failed: ValueError" in caplog.messages
+    assert "Dupont" not in caplog.text
+
+
 @pytest.mark.parametrize("changed", [None, 0, 1])
 def test_two_listings_of_one_row_are_published_again_together_and_in_order(changed: int | None) -> None:
     """Seule l'empreinte de la dernière reste : la première paraît changée, et l'écrire seule écraserait la dernière."""
