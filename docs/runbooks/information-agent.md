@@ -1415,7 +1415,7 @@ pas d'adresse, ou dont l'adresse est refusée (opposition, rebond), n'a pas de b
 
 ## Remerciement automatique
 
-**État : prêt, fermé.** La politique de confidentialité l’annonce à partir de sa version `2026-12-26.1` ; `INFORMATION_AGENT_THANK_YOU_ENABLED` est absente en production. Publier la politique n’ouvre rien : tant que la variable ne vaut pas `true`, les demandes gardent leur pied habituel et aucun remerciement ne part.
+**État : ouvert depuis le 26/12/2026** (`INFORMATION_AGENT_THANK_YOU_ENABLED` = `true`, Production seulement). La politique de confidentialité l’annonce à partir de sa version `2026-12-26.1`. Variable absente ou différente de `true` : les demandes gardent leur pied habituel et aucun remerciement ne part.
 
 Un avocat poursuivant qui répond utilement peut recevoir **un seul** message de remerciement, le jour ouvré suivant sa première réponse, dans la plage horaire du pilote. Modèle fixe (`src/lib/information-agent/thank-you-message.ts`, `emails/information-request-thank-you.tsx`), sans question ni offre, qui ne reprend rien de la réponse. Même fil que la demande, même adresse de réponse, opposition en un clic. Créneau manqué : jamais envoyé plus tard.
 

@@ -280,6 +280,7 @@ describe("operational cron errors", () => {
         dossier_ai_call_outcomes: 0,
         dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
+        llm_usage_events: 0,
       },
     });
     expect(mocks.rpc).toHaveBeenCalledWith("run_data_retention", {
@@ -324,6 +325,7 @@ describe("operational cron errors", () => {
         dossier_ai_call_outcomes: 0,
         dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
+        llm_usage_events: 0,
         information_agent_autopilot_events: 3,
         information_agent_autopilot_exclusions: 1,
       },
@@ -361,6 +363,7 @@ describe("operational cron errors", () => {
         dossier_ai_call_outcomes: 0,
         dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
+        llm_usage_events: 0,
       },
     });
   });
@@ -379,6 +382,7 @@ describe("operational cron errors", () => {
         dossier_ai_call_outcomes: 0,
         dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
+        llm_usage_events: 0,
       },
     });
     expect(mocks.rpc).toHaveBeenCalledWith("purge_onboarding_email_notices", undefined);
@@ -396,6 +400,7 @@ describe("operational cron errors", () => {
         dossier_ai_call_outcomes: 5,
         dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
+        llm_usage_events: 0,
       },
     });
     expect(mocks.rpc).toHaveBeenCalledWith("purge_dossier_ai_call_outcomes", {
@@ -415,6 +420,7 @@ describe("operational cron errors", () => {
         dossier_ai_call_outcomes: 0,
         dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 3,
+        llm_usage_events: 0,
       },
     });
     expect(mocks.rpc).toHaveBeenCalledWith("purge_dossier_ai_request_outcomes", {
@@ -449,6 +455,7 @@ describe("operational cron errors", () => {
         dossier_ai_call_outcomes: 0,
         dossier_ai_token_usage_daily: 0,
         dossier_ai_request_outcomes: 0,
+        llm_usage_events: 0,
         followed_sale_dossiers_cleared: 3,
         sale_workspace_dossiers_cleared: 1,
         followed_sale_snapshot_dossiers_cleared: 2,
@@ -485,6 +492,21 @@ describe("operational cron errors", () => {
     );
   });
 
+  it("purges the journal of the model calls, and names it when it fails", async () => {
+    retentionRpc({}, { purge_llm_usage_events: { data: 7, error: null } });
+    await expect(runDataRetention(new Date("2027-07-04T04:15:00.000Z"))).resolves.toMatchObject({
+      deleted: { llm_usage_events: 7 },
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith("purge_llm_usage_events", {
+      p_now: "2027-07-04T04:15:00.000Z",
+    });
+
+    retentionRpc({}, { purge_llm_usage_events: missingFunction });
+    await expect(runDataRetention()).rejects.toThrow(
+      "Data retention: purge failed: purge_llm_usage_events (PGRST202).",
+    );
+  });
+
   it("runs every dedicated purge after one fails, and names all the failures with their code", async () => {
     retentionRpc(
       { purge_errors: { purge_sale_unlocks: "57014" } },
@@ -514,6 +536,7 @@ describe("operational cron errors", () => {
       "purge_dossier_ai_request_outcomes",
       "purge_followed_sale_dossiers",
       "purge_expired_billing_proofs",
+      "purge_llm_usage_events",
     ]);
   });
 

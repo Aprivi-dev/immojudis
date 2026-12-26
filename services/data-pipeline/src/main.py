@@ -67,6 +67,7 @@ from src.outcome_ingestion.catalogue_bridge import bridge_auction_sales_before_c
 from src.pdf_document_types import classify_document_type
 from src.pdf_enrichment import PdfEnrichmentStats, enrich_sale_from_pdfs
 from src.pdf_progress import PDF_PROGRESS_SCHEMA_VERSION
+from src.publication_identity import take_merge_counts
 from src.quality import (
     build_extraction_gap_report,
     build_quality_report,
@@ -227,6 +228,7 @@ class _PipelineRun:
     early_observations_upserted: int = 0
     app_ready: list[AuctionSale] = field(default_factory=list)
     early_publication_fingerprints: dict[str, str] = field(default_factory=dict)
+    merge_counts: dict[str, dict[str, int]] = field(default_factory=dict)
     lifecycle_stats: SaleLifecycleStats = field(default_factory=SaleLifecycleStats)
     expired_before_enrichment: list[AuctionSale] = field(default_factory=list)
     enrichment_sales: list[AuctionSale] = field(default_factory=list)
@@ -322,6 +324,7 @@ def _open_run(options: PipelineOptions) -> _PipelineRun:
     run_id = create_run_in_supabase(options.source, options.use_llm, run_id=options.run_id) if options.upsert else None
     register_run(run_id)
     listing_minimum.reset_tally()
+    take_merge_counts()  # chemins de publication : même portée
     base_reads.reset()  # lectures en base et compteur d'écho : propres à ce passage
     if options.upsert:  # e-mails refusés par l'agent d'information : jamais comptés comme contact exploitable
         set_active_blocklist(load_contact_blocklist(settings))
@@ -606,6 +609,7 @@ def _prepare_and_publish_early(run: _PipelineRun) -> None:
     run.early_observations_upserted = 0
     run.app_ready = []
     run.early_publication_fingerprints = {}
+    run.merge_counts["progressive"] = take_merge_counts()
     run.lifecycle_stats = SaleLifecycleStats()
     preparation_seconds = 0.0
     publication_seconds = 0.0
@@ -657,6 +661,7 @@ def _prepare_and_publish_early(run: _PipelineRun) -> None:
     timings["app_ready_seconds"] = round(preparation_seconds, 2)
     timings["early_supabase_seconds"] = round(publication_seconds, 2)
     timings["base_echo_suppressed"] = base_reads.suppressed_count()
+    run.merge_counts["early"] = take_merge_counts()
 
 
 def _select_enrichment_scope(run: _PipelineRun) -> None:
@@ -929,9 +934,13 @@ def _publish_run(run: _PipelineRun) -> None:
             except Exception as exc:
                 # Journal public : le type seul, ni message ni trace.
                 LOGGER.warning("Final publication diagnostic failed: %s", type(exc).__name__)
-            if final_sales:
-                run.final_upserted = upsert_sales_to_supabase(final_sales)
-                run.final_observations_upserted = upsert_observations_to_supabase(final_sales)
+            try:
+                if final_sales:
+                    run.final_upserted = upsert_sales_to_supabase(final_sales)
+                    run.final_observations_upserted = upsert_observations_to_supabase(final_sales)
+            finally:  # une écriture en échec est justement celle qu'il faut comprendre
+                run.merge_counts["final"] = take_merge_counts()
+                LOGGER.info("Publication paths %s", run.merge_counts)
             # Valeurs seulement relues en base et non réécrites parce que la base avait bougé (publications
             # progressive, anticipée et finale du passage).
             timings["base_echo_suppressed"] = base_reads.suppressed_count()

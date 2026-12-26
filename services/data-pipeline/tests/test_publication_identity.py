@@ -7,6 +7,7 @@ from sale_table_columns import MODEL_COLUMN_TYPES, add_model_columns
 from src import base_reads
 from src.normalize import normalize_sale
 from src.publication_identity import (
+    _in_page_order,
     ensure_room_bedroom_consistency,
     merge_revision,
     resolve_publication_identities,
@@ -790,3 +791,29 @@ def test_rows_read_under_the_lock_are_remembered_for_the_next_write_of_the_run()
     assert resolve_publication_identities(connection, [again])[0].rooms_count == 4
     assert again.rooms_count == 4  # la vente de l'appelant suit la ligne résolue
     assert base_reads.suppressed_count() == 1
+
+
+@pytest.mark.parametrize(
+    ("value", "page", "keys"),
+    [
+        ({"a": 1, "bb": 2, "ccc": 3}, {"ccc": 0, "a": 0, "bb": 0}, ["ccc", "a", "bb"]),
+        ({"a": 1, "bb": 2, "seulement_en_base": 3}, {"seulement_sur_la_page": 0, "bb": 0, "a": 0},
+         ["bb", "a", "seulement_en_base"]),
+        ({"a": 1, "bb": 2}, None, ["a", "bb"]),
+        ({"a": 1, "bb": 2}, ["bb", "a"], ["a", "bb"]),
+    ],
+)
+def test_the_page_gives_the_key_order_and_nothing_else(value, page, keys):
+    ordered = _in_page_order(value, page)
+    assert ordered == value
+    assert list(ordered) == keys
+
+
+def test_the_page_key_order_reaches_nested_values():
+    value = {"liste": [{"a": 1, "bb": 2}, {"a": 3, "bb": 4}], "autre": [{"a": 1, "bb": 2}]}
+    page = {"autre": [{"bb": 0, "a": 0}, {}], "liste": [{"bb": 0, "a": 0}, "texte"]}
+    ordered = _in_page_order(value, page)
+    assert ordered == value
+    assert [list(item) for item in ordered["liste"]] == [["bb", "a"], ["a", "bb"]]
+    # Listes de longueurs différentes : rien ne dit quel élément correspond à quel autre.
+    assert list(ordered["autre"][0]) == ["a", "bb"]

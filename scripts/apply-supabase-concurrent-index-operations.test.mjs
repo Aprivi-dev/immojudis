@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  applyOperation,
   indexMatches,
   main,
   operations,
@@ -24,12 +23,6 @@ import {
 // The client that `main` creates: each test sets the factory it needs.
 const postgresClient = vi.hoisted(() => ({ factory: null }));
 vi.mock("postgres", () => ({ default: (...args) => postgresClient.factory(...args) }));
-
-function fakeSql(rows) {
-  const sql = () => Promise.resolve(rows);
-  sql.unsafe = () => Promise.resolve();
-  return sql;
-}
 
 describe("Supabase concurrent index operation allowlist", () => {
   it("keeps exactly the four reviewed hot-path operations, the DVF commune market one, the two of the fact registry and the listing addresses one", () => {
@@ -227,7 +220,6 @@ describe("Supabase concurrent index operation allowlist", () => {
             table_name: "t",
             index_name: "unknown_idx",
             create_sql: "drop table public.auction_sales",
-            status: "pending",
           },
         ]);
       };
@@ -251,9 +243,11 @@ describe("Supabase concurrent index operation allowlist", () => {
   });
 
   // Base de remplacement : garde chaque instruction dans l'ordre ; un index existe une fois construit.
-  function buildingClient(statements, built = new Map()) {
+  // `states` : état du catalogue d'un index, au lieu de celui d'une construction finie.
+  function buildingClient(statements, built = new Map(), states = {}) {
     const catalog = (operation) => ({
       indisvalid: true,
+      indisready: true,
       index_def: operation.expectedFragments.join(" "),
       access_method: operation.accessMethod,
       key_columns: operation.keyColumns,
@@ -263,6 +257,7 @@ describe("Supabase concurrent index operation allowlist", () => {
       predicate: operation.predicate ?? null,
       expressions: operation.expressions ?? null,
       statistics_target: built.get(operation.indexName),
+      ...states[operation.indexName],
     });
     return () => {
       const sql = async (strings, ...values) => {
@@ -275,7 +270,6 @@ describe("Supabase concurrent index operation allowlist", () => {
             table_name: operation.tableName,
             index_name: operation.indexName,
             create_sql: operation.createSql,
-            status: "pending",
           }));
         }
         const read = operations.find((operation) => values.includes(operation.indexName));
@@ -294,36 +288,86 @@ describe("Supabase concurrent index operation allowlist", () => {
       return sql;
     };
   }
-  const apply = (clientFactory) =>
+  const run = (clientFactory, { checkOnly = false } = {}) =>
     withEnvironment({ POSTGRES_SSL: undefined }, () =>
       runConcurrentIndexOperations({
-        checkOnly: false,
+        checkOnly,
         databaseUrl: "postgres://user:password@127.0.0.1:5432/postgres",
         clientFactory,
       }),
     );
 
-  it("lifts both timeouts of the session before it builds anything", async () => {
+  it("builds without the timeouts of the role, even when the session is cut between two indexes", async () => {
+    const built = new Map([["auction_sales_postal_code_idx", 0]]);
+    const connect = buildingClient([], built, {
+      auction_sales_postal_code_idx: { indisvalid: false },
+    });
+    const sessions = [];
+    const executed = [];
+    const clientFactory = () => {
+      const client = connect();
+      let timeouts = {};
+      const sql = (strings, ...values) => {
+        const setting = /^set (\w+) = 0$/.exec(strings.join("?").trim());
+        if (setting) timeouts[setting[1]] = 0;
+        // Toute lecture ou mise à jour se fait dans une session rouverte, sans les réglages précédents.
+        else timeouts = {};
+        return client(strings, ...values);
+      };
+      sql.unsafe = (statement) => {
+        executed.push(statement.split(" ")[0]);
+        sessions.push({ ...timeouts });
+        return client.unsafe(statement);
+      };
+      sql.end = client.end;
+      return sql;
+    };
+    // L'index invalide du catalogue de remplacement le reste après sa reconstruction.
+    await expect(run(clientFactory)).rejects.toThrow("did not pass post-build");
+    expect(executed.filter((verb) => verb === "create")).toHaveLength(operations.length);
+    expect(executed).toEqual(expect.arrayContaining(["drop", "alter"]));
+    expect(sessions).toEqual(executed.map(() => ({ statement_timeout: 0, lock_timeout: 0 })));
+  });
+
+  it("never sends a build again after a cut connection", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const statements = [];
-    await apply(buildingClient(statements));
-    expect(statements.slice(0, 2)).toEqual(["set statement_timeout = 0", "set lock_timeout = 0"]);
-    expect(statements.filter((statement) => statement.startsWith("create "))).toHaveLength(
-      operations.length,
+    const connect = buildingClient(statements);
+    const clientFactory = () => {
+      const client = connect();
+      return Object.assign((...args) => client(...args), {
+        end: client.end,
+        unsafe: async (statement) => {
+          await client.unsafe(statement);
+          if (statement === operations[0].createSql) {
+            throw Object.assign(new Error("write CONNECTION_CLOSED"), {
+              code: "CONNECTION_CLOSED",
+            });
+          }
+        },
+      });
+    };
+    await withEnvironment({ SUPABASE_MIGRATION_CONNECT_RETRIES: "3" }, () =>
+      expect(run(clientFactory)).rejects.toThrow("CONNECTION_CLOSED"),
     );
+    for (const { createSql } of operations) {
+      expect(statements.filter((statement) => statement === createSql)).toHaveLength(1);
+    }
+    vi.restoreAllMocks();
   });
 
   it("turns the statistics off for the listing addresses index only, once, after its build", async () => {
     const statements = [];
     const built = new Map();
     const alters = () => statements.filter((statement) => statement.startsWith("alter "));
-    await apply(buildingClient(statements, built));
+    await run(buildingClient(statements, built));
     expect(alters()).toEqual([
       'alter index "public"."auction_sales_contact_addresses_idx" alter column 1 set statistics 0',
     ]);
     expect(statements.indexOf(alters()[0])).toBeGreaterThan(
       statements.findIndex((statement) => statement.includes("information_agent_sale_addresses")),
     );
-    await apply(buildingClient(statements, built));
+    await run(buildingClient(statements, built));
     expect(alters()).toHaveLength(1);
   });
 
@@ -354,38 +398,158 @@ describe("Supabase concurrent index operation allowlist", () => {
     ).toThrow("transaction-pooler");
   });
 
-  it("fails --check when an applied row has no valid physical index", async () => {
-    const [operation] = operations;
-    const row = {
-      operation_key: operation.operationKey,
-      schema_name: operation.schemaName,
-      table_name: operation.tableName,
-      index_name: operation.indexName,
-      create_sql: operation.createSql,
-      status: "applied",
-    };
+  describe("--check, before a release", () => {
+    const everyIndexBuilt = () => new Map(operations.map(({ indexName }) => [indexName, -1]));
+    const check = (clientFactory) => run(clientFactory, { checkOnly: true });
 
-    await expect(applyOperation(fakeSql([]), operation, row, true)).rejects.toThrow(
-      "missing or invalid",
+    beforeEach(() => {
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("passes when every index is built, and only reads the database", async () => {
+      const statements = [];
+      await check(buildingClient(statements, everyIndexBuilt()));
+      expect(statements).toHaveLength(operations.length + 1);
+      expect(statements.every((statement) => statement.startsWith("select "))).toBe(true);
+    });
+
+    it("names a missing index, and only that one", async () => {
+      const statements = [];
+      const built = everyIndexBuilt();
+      built.delete("auction_sales_postal_code_idx");
+      const failure = await check(buildingClient(statements, built)).catch((error) => error);
+      expect(failure.message).toContain("Index auction_sales_postal_code_idx is missing.");
+      expect(failure.message.trim().split("\n")).toHaveLength(2);
+      expect(statements.every((statement) => statement.startsWith("select "))).toBe(true);
+    });
+
+    it.each([
+      ["invalid", { indisvalid: false }],
+      ["being built", { indisvalid: false, indisready: false }],
+      ["not ready", { indisready: false }],
+    ])("names an index that is %s, and leaves it as it is", async (_label, state) => {
+      const statements = [];
+      const states = { auction_sales_postal_code_idx: state };
+      await expect(check(buildingClient(statements, everyIndexBuilt(), states))).rejects.toThrow(
+        "Index auction_sales_postal_code_idx is not usable",
+      );
+      expect(statements.every((statement) => statement.startsWith("select "))).toBe(true);
+    });
+
+    it("refuses an index of the right name with another definition", async () => {
+      const states = { auction_sales_postal_code_idx: { key_columns: ["city"] } };
+      await expect(check(buildingClient([], everyIndexBuilt(), states))).rejects.toThrow(
+        "auction_sales_postal_code_idx has an unexpected definition",
+      );
+    });
+
+    it("names an operation that no migration registered, or registered with another SQL", async () => {
+      const connect = buildingClient([], everyIndexBuilt());
+      const clientFactory = () => {
+        const client = connect();
+        const sql = async (strings, ...values) => {
+          const rows = await client(strings, ...values);
+          if (!strings.join("").includes("from app_private.concurrent_index_operations"))
+            return rows;
+          return rows.slice(1).map((row, index) => (index ? row : { ...row, create_sql: "other" }));
+        };
+        return Object.assign(sql, { end: client.end });
+      };
+      const failure = await check(clientFactory).catch((error) => error);
+      expect(failure.message.split("\n").slice(1)).toEqual([
+        `${operations[0].operationKey}: operation row is missing`,
+        expect.stringContaining(`Allowlist mismatch for ${operations[1].operationKey}`),
+      ]);
+    });
+
+    // `failures` queries fail as when the database restarts, once `answered` have been answered.
+    const restartingClient = (failures, { code = "57P03", answered = 0 } = {}) => {
+      const calls = { failed: 0, answered: 0 };
+      const connect = () => {
+        const client = buildingClient([], everyIndexBuilt())();
+        const sql = (...args) => {
+          if (calls.answered < answered || calls.failed >= failures) {
+            calls.answered += 1;
+            return client(...args);
+          }
+          calls.failed += 1;
+          return Promise.reject(Object.assign(new Error("starting up"), { code }));
+        };
+        return Object.assign(sql, { unsafe: client.unsafe, end: client.end });
+      };
+      return { calls, connect };
+    };
+    const retrying = (callback) =>
+      withEnvironment(
+        { SUPABASE_MIGRATION_CONNECT_RETRIES: "3", SUPABASE_MIGRATION_RETRY_DELAY: "5" },
+        callback,
+      );
+
+    it.each([
+      "53300",
+      "57P01",
+      "57P03",
+      "EAI_AGAIN",
+      "ECONNREFUSED",
+      "ECONNRESET",
+      "ETIMEDOUT",
+      "CONNECT_TIMEOUT",
+      "CONNECTION_CLOSED",
+    ])("waits out a short outage of the database (%s)", async (code) => {
+      vi.useFakeTimers();
+      const { calls, connect } = restartingClient(2, { code });
+      const done = retrying(() => check(connect));
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(done).resolves.toBeUndefined();
+      expect(calls.failed).toBe(2);
+    });
+
+    it("starts the whole check again when the connection is cut between two indexes", async () => {
+      vi.useFakeTimers();
+      const { calls, connect } = restartingClient(1, { code: "CONNECTION_CLOSED", answered: 3 });
+      const done = retrying(() => check(connect));
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(done).resolves.toBeUndefined();
+      expect(calls).toEqual({ failed: 1, answered: 3 + operations.length + 1 });
+    });
+
+    it("does not wait after an error that a new connection would not fix", async () => {
+      const { calls, connect } = restartingClient(Infinity, { code: "42501" });
+      await expect(retrying(() => check(connect))).rejects.toThrow("starting up");
+      expect(calls.failed).toBe(1);
+    });
+
+    it("fails when the database stays unreachable", async () => {
+      const { connect } = restartingClient(Infinity);
+      await expect(check(connect)).rejects.toThrow("starting up");
+    });
+  });
+
+  it("drops and builds again an index left invalid by a failed build", async () => {
+    const statements = [];
+    const built = new Map(operations.map(({ indexName }) => [indexName, 0]));
+    const states = { auction_sales_postal_code_idx: { indisvalid: false } };
+    // Le catalogue de remplacement garde l'index invalide : la vérification finale échoue, l'ordre des
+    // instructions est ce que le test regarde.
+    await expect(run(buildingClient(statements, built, states))).rejects.toThrow(
+      "auction_sales_postal_code_idx did not pass post-build catalog verification",
     );
-    await expect(
-      applyOperation(
-        fakeSql([
-          {
-            index_def:
-              "CREATE INDEX auction_sales_source_urls_gin_idx ON public.auction_sales USING gin (source_urls)",
-            access_method: "gin",
-            key_columns: ["source_urls"],
-            is_partial: false,
-            has_expressions: false,
-            indisvalid: false,
-          },
-        ]),
-        operation,
-        row,
-        true,
+    const drop = statements.indexOf(
+      'drop index concurrently if exists "public"."auction_sales_postal_code_idx"',
+    );
+    const create = statements.findIndex((statement) =>
+      statement.startsWith(
+        'create index concurrently if not exists "auction_sales_postal_code_idx"',
       ),
-    ).rejects.toThrow("missing or invalid");
+    );
+    expect(drop).toBeGreaterThan(-1);
+    expect(create).toBeGreaterThan(drop);
   });
 
   it("closes the pool when the initial history query fails", async () => {
@@ -410,6 +574,8 @@ describe("Supabase concurrent index operation allowlist", () => {
     });
     expect(closed).toBe(1);
     expect(receivedOptions.ssl).toEqual({ rejectUnauthorized: true });
+    // A long build must not have its connection recycled by the client.
+    expect(receivedOptions.max_lifetime).toBeNull();
   });
 });
 
@@ -460,7 +626,6 @@ describe("Supabase concurrent index operation failures", () => {
               table_name: operation.tableName,
               index_name: operation.indexName,
               create_sql: operation.createSql,
-              status: "pending",
             })),
           );
         }

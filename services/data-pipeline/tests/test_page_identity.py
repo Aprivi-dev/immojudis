@@ -10,7 +10,7 @@ from src import sale_finalization, source_detail
 from src.admission import _QUARANTINE_PAYLOAD_KEYS
 from src.dedupe import _normalize_street_text
 from src.normalize import normalize_sale
-from src.publication_identity import conflicting_identity, resolve_publication_identities
+from src.publication_identity import conflicting_identity, resolve_publication_identities, take_merge_counts
 from src.reviewed_aliases import registry_from_rows
 
 FACTS = {"habitable_surface_m2": "65", "property_type": "appartement"}
@@ -317,3 +317,17 @@ def test_a_page_listed_by_two_sales_updates_the_one_it_founded():
         base, [normalize_sale(page(rows[0]["source_url"], sale_date=hearing(31)))]
     )
     assert result.id == "1" and base.updates == []
+
+
+def test_each_sale_is_counted_once_by_the_way_it_was_published():
+    row = normalize_sale(page(ALPHA)).to_storage_dict(exclude_none=False)
+    again = normalize_sale(page(ALPHA))
+    elsewhere = normalize_sale(page(BETA))
+    elsewhere.source_urls = [BETA, ALPHA]
+    take_merge_counts()
+
+    resolve_publication_identities(Base(row), [again, elsewhere])
+    resolve_publication_identities(Base(), [normalize_sale(page(ALPHA))])
+
+    assert take_merge_counts() == {"stored_row": 0, "same_source": 1, "other_page": 1, "new": 1}
+    assert not any(take_merge_counts().values())

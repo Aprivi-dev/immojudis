@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { pathToFileURL } from "node:url";
 
+import { retryTransientConnection } from "./lib/database-connection-retry.mjs";
 import { resolvePostgresSslOptions } from "./lib/database-tls.mjs";
 import { maskedDatabaseFailure } from "./lib/database-url-masking.mjs";
 
@@ -150,11 +151,10 @@ function errorText(error) {
 }
 
 function indexMatches(operation, index) {
-  const normalized = String(index?.index_def || index || "").toLowerCase();
+  const normalized = String(index.index_def || "").toLowerCase();
   if (!operation.expectedFragments.every((fragment) => normalized.includes(fragment))) {
     return false;
   }
-  if (!index || typeof index === "string") return true;
   // Un index partiel, sur une expression ou unique n'est accepté que si l'opération le déclare, et alors
   // seulement avec le prédicat et l'expression attendus, tels que le catalogue les imprime.
   const partialMatches = operation.predicate
@@ -172,10 +172,16 @@ function indexMatches(operation, index) {
   );
 }
 
+// Un index sert les lectures une fois sa construction finie : ni en cours, ni interrompue.
+function indexUsable(index) {
+  return Boolean(index?.indisvalid && index.indisready);
+}
+
 async function readIndex(sql, operation) {
   const rows = await sql`
     select relation.oid::bigint as oid,
            index_row.indisvalid,
+           index_row.indisready,
            pg_catalog.pg_get_indexdef(relation.oid) as index_def,
            access_method.amname as access_method,
            coalesce(
@@ -231,62 +237,139 @@ async function setOperationState(sql, operation, status, lastError = null) {
   `;
 }
 
-async function applyOperation(sql, operation, row, checkOnly) {
+// Ce que la base répond ne convient pas : à la différence d'une erreur de lecture, relire n'y change rien.
+class IndexProblem extends Error {}
+
+// Toutes les lignes enregistrées par les migrations (clé « horodatage:index ») : seules les opérations de la liste
+// blanche ci-dessus sont exécutées, une ligne inconnue de la liste est ignorée.
+async function readRegistry(sql) {
+  const rows = await sql`
+    select operation_key, schema_name, table_name, index_name, create_sql
+      from app_private.concurrent_index_operations
+     where operation_key ~ '^[0-9]{14}:[a-z0-9_]+$'
+  `;
+  return new Map(rows.map((row) => [String(row.operation_key), row]));
+}
+
+// L'index de l'opération tel que le catalogue le donne (null : absent), une fois sa demande et sa définition reconnues.
+async function readExpectedIndex(sql, operation, row) {
+  if (!row) throw new IndexProblem("operation row is missing");
   if (
     row.schema_name !== operation.schemaName ||
     row.table_name !== operation.tableName ||
     row.index_name !== operation.indexName ||
     row.create_sql !== operation.createSql
   ) {
-    throw new Error(
+    throw new IndexProblem(
       `Allowlist mismatch for ${operation.operationKey}; refusing to execute database-provided SQL.`,
     );
   }
-
   const existing = await readIndex(sql, operation);
   if (existing && !indexMatches(operation, existing)) {
-    throw new Error(
+    throw new IndexProblem(
       `Existing index ${operation.indexName} has an unexpected definition; it was not replaced.`,
     );
   }
-  if (checkOnly) {
-    if (!existing?.indisvalid || !indexMatches(operation, existing)) {
-      throw new Error(`Index ${operation.indexName} is missing or invalid in --check mode.`);
-    }
-    return { status: "applied", existing };
-  }
+  return existing;
+}
 
-  if (existing && !existing.indisvalid) {
+// Le délai du rôle couperait une construction longue et laisserait un index invalide. Les deux réglages sont ceux de la
+// session : ils sont posés avant chaque instruction, car une session coupée est rouverte sans eux.
+async function runWithoutTimeouts(sql, statement) {
+  await sql`set statement_timeout = 0`;
+  await sql`set lock_timeout = 0`;
+  // postgres.js sends this statement in autocommit mode. Do not wrap it in
+  // sql.begin(): PostgreSQL rejects CREATE INDEX CONCURRENTLY in a transaction.
+  await sql.unsafe(statement);
+}
+
+async function buildIndex(sql, operation, row) {
+  const existing = await readExpectedIndex(sql, operation, row);
+
+  if (existing && !indexUsable(existing)) {
     // A failed concurrent build can leave an invalid index behind. Dropping
     // only that allowlisted index concurrently makes a later retry safe.
-    await sql.unsafe(
+    await runWithoutTimeouts(
+      sql,
       `drop index concurrently if exists "${operation.schemaName.replaceAll('"', '""')}"."${operation.indexName.replaceAll('"', '""')}"`,
     );
   }
 
   await setOperationState(sql, operation, "running");
-  if (!existing || !existing.indisvalid) {
-    // postgres.js sends this statement in autocommit mode. Do not wrap it in
-    // sql.begin(): PostgreSQL rejects CREATE INDEX CONCURRENTLY in a transaction.
-    await sql.unsafe(operation.createSql);
-  }
+  if (!indexUsable(existing)) await runWithoutTimeouts(sql, operation.createSql);
 
   const verified = await readIndex(sql, operation);
-  if (!verified?.indisvalid || !indexMatches(operation, verified)) {
-    throw new Error(`Index ${operation.indexName} did not pass post-build catalog verification.`);
+  if (!indexUsable(verified) || !indexMatches(operation, verified)) {
+    throw new IndexProblem(
+      `Index ${operation.indexName} did not pass post-build catalog verification.`,
+    );
   }
   if (
     operation.statisticsTarget !== undefined &&
     verified.statistics_target !== operation.statisticsTarget
   ) {
-    await sql.unsafe(
+    await runWithoutTimeouts(
+      sql,
       `alter index "${operation.schemaName}"."${operation.indexName}" alter column 1 set statistics ${operation.statisticsTarget}`,
     );
   }
   await setOperationState(sql, operation, "applied");
-  return { status: "applied", existing: verified };
 }
 
+// Construit ce qui manque, un index après l'autre : l'échec de l'un n'arrête pas les suivants. Rend les échecs.
+async function buildIndexes(sql, databaseUrl) {
+  const failures = [];
+  const registry = await retryTransientConnection(() => readRegistry(sql));
+  for (const operation of operations) {
+    try {
+      await buildIndex(sql, operation, registry.get(operation.operationKey));
+      console.log(`[concurrent-indexes] ${operation.indexName}: applied`);
+    } catch (error) {
+      const report = maskedDatabaseFailure(error, [databaseUrl]);
+      failures.push(`${operation.operationKey}: ${report}`);
+      try {
+        // Private table: the raw text, for the diagnosis. The public log gets the masked report.
+        await setOperationState(sql, operation, "failed", errorText(error));
+      } catch (stateError) {
+        failures.push(
+          `${operation.operationKey}: failed-state update: ${maskedDatabaseFailure(stateError, [databaseUrl])}`,
+        );
+      }
+      console.error(`[concurrent-indexes] ${operation.indexName}: ${report}`);
+    }
+  }
+  return failures;
+}
+
+// Ne fait que lire. Rend les index attendus qui ne servent pas ; une erreur de lecture se propage.
+async function findUnusableIndexes(sql) {
+  const failures = [];
+  const registry = await readRegistry(sql);
+  for (const operation of operations) {
+    try {
+      const existing = await readExpectedIndex(
+        sql,
+        operation,
+        registry.get(operation.operationKey),
+      );
+      if (!existing) throw new IndexProblem(`Index ${operation.indexName} is missing.`);
+      if (!indexUsable(existing)) {
+        throw new IndexProblem(
+          `Index ${operation.indexName} is not usable: its build failed or is still running.`,
+        );
+      }
+    } catch (error) {
+      if (!(error instanceof IndexProblem)) throw error;
+      failures.push(`${operation.operationKey}: ${error.message}`);
+    }
+  }
+  return failures;
+}
+
+/**
+ * Construit les index attendus qui manquent. Avec `--check`, ne fait que lire : échoue en nommant chaque index
+ * attendu absent, inutilisable ou d'une autre définition (contrôle de release-production.yml avant une mise en ligne).
+ */
 async function runConcurrentIndexOperations({
   checkOnly = process.argv.includes("--check"),
   databaseUrl = connectionUrl(),
@@ -294,57 +377,28 @@ async function runConcurrentIndexOperations({
 } = {}) {
   const sessionUrl = withSessionConnectionUrl(databaseUrl);
   let sql;
-  const failures = [];
+  let failures;
   try {
     sql = clientFactory(sessionUrl, {
       max: 1,
+      // Sinon postgres.js ferme de lui-même une connexion après 30 à 60 minutes, durée qu'une construction peut dépasser.
+      max_lifetime: null,
       connect_timeout: Number.parseInt(process.env.PGCONNECT_TIMEOUT || "60", 10),
       ssl: resolvePostgresSslOptions(sessionUrl),
     });
-    // Le délai du rôle couperait une construction longue et laisserait un index invalide. La session est la seule de la
-    // réserve (`max: 1`) : les deux réglages valent pour toutes les opérations.
-    await sql`set statement_timeout = 0`;
-    await sql`set lock_timeout = 0`;
-    // Toutes les lignes enregistrées par les migrations (clé « horodatage:index ») : seules les opérations de la
-    // liste blanche ci-dessus sont exécutées, une ligne inconnue de la liste est ignorée.
-    const rows = await sql`
-      select operation_key, schema_name, table_name, index_name, create_sql, status
-        from app_private.concurrent_index_operations
-       where operation_key ~ '^[0-9]{14}:[a-z0-9_]+$'
-    `;
-    const byKey = new Map(rows.map((row) => [String(row.operation_key), row]));
-    for (const operation of operations) {
-      const row = byKey.get(operation.operationKey);
-      if (!row) {
-        failures.push(`${operation.operationKey}: operation row is missing`);
-        continue;
-      }
-      try {
-        const result = await applyOperation(sql, operation, row, checkOnly);
-        console.log(`[concurrent-indexes] ${operation.indexName}: ${result.status}`);
-      } catch (error) {
-        const report = maskedDatabaseFailure(error, [databaseUrl]);
-        failures.push(`${operation.operationKey}: ${report}`);
-        if (!checkOnly) {
-          try {
-            // Private table: the raw text, for the diagnosis. The public log gets the masked report.
-            await setOperationState(sql, operation, "failed", errorText(error));
-          } catch (stateError) {
-            failures.push(
-              `${operation.operationKey}: failed-state update: ${maskedDatabaseFailure(stateError, [databaseUrl])}`,
-            );
-          }
-        }
-        console.error(`[concurrent-indexes] ${operation.indexName}: ${report}`);
-      }
-    }
+    failures = checkOnly
+      ? await retryTransientConnection(() => findUnusableIndexes(sql))
+      : await buildIndexes(sql, databaseUrl);
   } finally {
     if (sql) await sql.end({ timeout: 5 });
   }
 
   if (failures.length) {
-    throw new Error(`Concurrent index operations failed:\n${failures.join("\n")}`);
+    throw new Error(
+      `Concurrent index ${checkOnly ? "check" : "operations"} failed:\n${failures.join("\n")}`,
+    );
   }
+  if (checkOnly) console.log(`[concurrent-indexes] ${operations.length} expected indexes ready.`);
 }
 
 async function main() {
@@ -361,11 +415,4 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   await main();
 }
 
-export {
-  applyOperation,
-  indexMatches,
-  main,
-  operations,
-  runConcurrentIndexOperations,
-  withSessionConnectionUrl,
-};
+export { indexMatches, main, operations, runConcurrentIndexOperations, withSessionConnectionUrl };

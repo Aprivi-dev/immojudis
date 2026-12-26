@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   invoicesList: vi.fn(),
   disputesList: vi.fn(),
   eventsList: vi.fn(),
+  paymentIntentsList: vi.fn(),
   purchasesBySession: vi.fn(),
   deductedRefunded: vi.fn(),
   paidAfterDeletion: vi.fn(),
@@ -89,6 +90,7 @@ vi.mock("stripe", () => ({
     invoices = { list: mocks.invoicesList };
     disputes = { list: mocks.disputesList };
     events = { list: mocks.eventsList };
+    paymentIntents = { list: mocks.paymentIntentsList };
   },
 }));
 
@@ -144,6 +146,7 @@ describe("rapprochement Stripe quotidien", () => {
     mocks.invoicesList.mockResolvedValue({ data: [], has_more: false });
     mocks.disputesList.mockResolvedValue({ data: [], has_more: false });
     mocks.eventsList.mockResolvedValue({ data: [], has_more: false });
+    mocks.paymentIntentsList.mockResolvedValue({ data: [], has_more: false });
     mocks.purchasesBySession.mockResolvedValue({ data: [], error: null });
     mocks.deductedRefunded.mockResolvedValue({ data: [], error: null });
     mocks.lifecycle.mockResolvedValue({ data: [], error: null });
@@ -275,6 +278,121 @@ describe("rapprochement Stripe quotidien", () => {
       const { sample } = alert().p_details;
       expect(sample).toHaveLength(10);
       expect(sample[0]).toMatchObject({ kind: "stripe_refund_failed", refund: "re_1" });
+    });
+  });
+
+  describe("lecture témoin d'un paiement", () => {
+    const warning = "[billing] reconciliation: Stripe payment read failed";
+    const stripeError = (type: string, statusCode?: number) =>
+      Object.assign(new Error("pi_1 de client@exemple.test"), { type, statusCode });
+
+    beforeEach(() => {
+      mocks.subscriptionsList.mockResolvedValue({ data: [], has_more: false });
+      mocks.rows.mockResolvedValue({ data: [], error: null });
+    });
+
+    it("paiement et charge lus : aucun écart, aucun identifiant dans le résumé", async () => {
+      mocks.paymentIntentsList.mockResolvedValue({
+        data: [{ id: "pi_1", customer: "cus_1", latest_charge: { id: "ch_1" } }],
+        has_more: true,
+      });
+
+      const result = await runBillingReconciliationJob();
+
+      expect(result).toMatchObject({ paymentRead: "read", discrepancyCount: 0, alert: "clear" });
+      expect(JSON.stringify([result, mocks.rpc.mock.calls])).not.toMatch(/pi_1|cus_1|ch_1/);
+      expect(mocks.paymentIntentsList.mock.calls).toEqual([
+        [
+          { limit: 10, expand: ["data.latest_charge"] },
+          { timeout: 5_000, maxNetworkRetries: 1 },
+        ],
+      ]);
+    });
+
+    it("dernier paiement sans charge : la charge de l'avant-dernier fait foi", async () => {
+      mocks.paymentIntentsList.mockResolvedValue({
+        data: [
+          { id: "pi_2", latest_charge: null },
+          { id: "pi_1", latest_charge: { id: "ch_1" } },
+        ],
+        has_more: false,
+      });
+
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+        paymentRead: "read",
+        discrepancyCount: 0,
+      });
+    });
+
+    it("droit refusé (403) : un écart, et les autres contrôles continuent", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      mocks.paymentIntentsList.mockRejectedValue(stripeError("StripePermissionError", 403));
+      mocks.subscriptionsList.mockResolvedValue({ data: [stripeSubscription()], has_more: false });
+
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+        paymentRead: "refused",
+        alert: "open",
+        kinds: { stripe_payment_read_refused: 1, stripe_access_without_row: 1 },
+      });
+      expect(warn).toHaveBeenCalledWith(warning, {
+        type: "StripePermissionError",
+        statusCode: 403,
+        code: null,
+      });
+      warn.mockRestore();
+    });
+
+    it("charge rendue par son seul identifiant : un écart, sans cet identifiant", async () => {
+      mocks.paymentIntentsList.mockResolvedValue({
+        data: [{ id: "pi_1", latest_charge: "ch_1" }],
+        has_more: false,
+      });
+
+      const result = await runBillingReconciliationJob();
+
+      expect(result).toMatchObject({
+        paymentRead: "refused",
+        alert: "open",
+        kinds: { stripe_payment_read_refused: 1 },
+      });
+      expect(JSON.stringify([result, mocks.rpc.mock.calls])).not.toMatch(/pi_1|ch_1/);
+    });
+
+    it.each([
+      ["connexion ou délai", stripeError("StripeConnectionError")],
+      ["limite de débit", stripeError("StripeRateLimitError", 429)],
+      ["erreur de Stripe", stripeError("StripeAPIError", 503)],
+    ])("panne passagère (%s) : aucun écart, lecture en échec", async (_cause, error) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      mocks.paymentIntentsList.mockRejectedValue(error);
+
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+        paymentRead: "failed",
+        discrepancyCount: 0,
+        alert: "clear",
+      });
+      expect(warn).toHaveBeenCalledWith(warning, expect.objectContaining({ type: error.type }));
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/pi_1|client@exemple\.test/);
+      warn.mockRestore();
+    });
+
+    it.each([
+      ["aucun paiement", []],
+      [
+        "paiements tous sans charge",
+        [
+          { id: "pi_2", latest_charge: null },
+          { id: "pi_1", latest_charge: null },
+        ],
+      ],
+    ])("%s : aucun écart, et le résumé dit que rien n'a été vérifié", async (_case, data) => {
+      mocks.paymentIntentsList.mockResolvedValue({ data, has_more: false });
+
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+        paymentRead: "no_payment",
+        discrepancyCount: 0,
+        alert: "clear",
+      });
     });
   });
 

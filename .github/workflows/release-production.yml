@@ -3,11 +3,16 @@ name: Release Production
 # Moves the `production` branch forward to the head of main, but only once no file of
 # supabase/migrations is pending in production. Vercel publishes `production`, the production branch
 # of the Vercel project since 19/12/2026 (docs/vercel_setup.md): a commit stays offline until its
-# migrations are applied.
+# migrations are applied, and until the indexes those migrations ask for are built.
 # - `pending` reads the production migration history (read-only). It is red while a migration
 #   waits, and the branch does not move: the owner dispatches "Apply Supabase Migrations", whose last
 #   job moves the branch. It is also red when the history cannot be read: the branch stays where it
 #   is, dispatch this workflow again once the database answers.
+# - `pending` then reads the catalogue (read-only) for the indexes that "Apply Supabase Migrations"
+#   builds outside the migrations. A build that failed leaves the migration history complete: only
+#   this step sees it. Red while an index is missing, invalid or still being built: dispatch
+#   "Apply Supabase Migrations" again. It never starts this workflow (its last job moves the branch
+#   itself, and a push to `production` triggers nothing here), so the two cannot loop.
 # Neither job is a CI check: scripts/check-commit-ci-green.mjs reads only the jobs of ci.yml, so a
 # red `pending` never stops "Apply Supabase Migrations".
 # The daily run (GitHub starts it hours late, sometimes) is the watchdog of pending migrations even
@@ -33,7 +38,7 @@ concurrency:
 
 jobs:
   pending:
-    name: Check that no migration is pending in production
+    name: Check that no migration or index is pending in production
     runs-on: ubuntu-24.04
     environment: Production
     timeout-minutes: 15
@@ -98,6 +103,34 @@ jobs:
             echo
             echo "1. Migrations en attente : vérifier que le CI de ce commit est vert (pas de CI, fusion automatique de Dependabot : \`docs/vercel_setup.md\`, « Pas de CI sur la tête de \`main\` »), puis lancer **Apply Supabase Migrations** depuis \`main\` (saisie : \`production\`). Son dernier travail fait avancer \`production\`."
             echo "2. Historique illisible (base injoignable) : relancer ce workflow (**Run workflow** sur \`main\`)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check that every expected index is built and valid (read-only)
+        id: indexes
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_SSL_CA: ${{ secrets.SUPABASE_DB_SSL_CA }}
+        run: node scripts/apply-supabase-concurrent-index-operations.mjs --check
+
+      - name: Say what to do about the indexes
+        if: failure() && steps.indexes.outcome == 'failure'
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          echo "::error title=Index manquants ou illisibles::Commit ${COMMIT:0:7} : un index attendu manque, est invalide ou est encore en construction, ou la base n'a pas pu être lue (l'étape précédente nomme chaque index). Ce commit n'est pas en ligne : le site reste sur le commit précédent. Index en cause : lancer Apply Supabase Migrations depuis main. Base illisible : relancer ce workflow."
+          {
+            echo "### Index manquants ou base illisible"
+            echo
+            echo "Commit \`${COMMIT:0:7}\`. La branche \`production\` n'avance pas : le site reste sur le commit précédent."
+            echo
+            echo "Le journal de l'étape « Check that every expected index is built and valid » nomme chaque index en cause."
+            echo
+            echo "Que faire :"
+            echo
+            echo "1. Index absent, invalide ou encore en construction : lancer **Apply Supabase Migrations** depuis \`main\` (saisie : \`production\`), même si aucune migration n'attend. Il refuse un commit dont le CI n'est pas vert (pas de CI, fusion automatique de Dependabot : \`docs/vercel_setup.md\`, « Pas de CI sur la tête de \`main\` »). Il attend la fin d'une exécution en cours, reconstruit ce qui manque, puis fait avancer \`production\`."
+            echo "2. Le même index échoue encore, ou le journal dit « unexpected definition », « operation row is missing » ou « Allowlist mismatch » (relancer n'y change rien) : au développeur."
+            echo "3. Base illisible (injoignable) : relancer ce workflow (**Run workflow** sur \`main\`)."
           } >> "$GITHUB_STEP_SUMMARY"
 
   advance:

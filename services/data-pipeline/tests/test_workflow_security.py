@@ -1056,8 +1056,8 @@ def test_production_release_moves_the_branch_only_after_the_pending_check_and_wi
     # Jamais deux mises en ligne en même temps, jamais une mise en ligne annulée en cours.
     assert re.search(r"^concurrency:\n  group: immojudis-production-release\n  cancel-in-progress: false$", text, re.M)
     assert list(blocks) == ["pending", "advance"]
-    # La lecture : environnement Production, secrets de la base sur la seule étape de comparaison, qui
-    # n'applique rien.
+    # La lecture : environnement Production, secrets de la base sur les deux seules étapes de contrôle
+    # (migrations, puis index), qui n'appliquent rien.
     pending = blocks["pending"]
     assert re.search(r"^    environment: Production$", pending, re.M)
     assert re.search(r"^    timeout-minutes: \d+$", pending, re.M)
@@ -1066,9 +1066,14 @@ def test_production_release_moves_the_branch_only_after_the_pending_check_and_wi
     first = jobs["pending"].steps[0]
     assert first.name == "Check the revision under inspection is main" and "refs/heads/main" in first.run
     compare = "Compare main migrations with production history (read-only)"
-    assert [name for name, step in steps.items() if SECRET.search(step.env)] == [compare]
-    assert steps[compare].run == "node scripts/apply-supabase-migrations.mjs --dry-run --fail-on-pending"
-    assert [name for name, step in steps.items() if "apply-supabase-migrations.mjs" in step.run] == [compare]
+    indexes = "Check that every expected index is built and valid (read-only)"
+    assert [step.name for step in jobs["pending"].steps if SECRET.search(step.env)] == [compare, indexes]
+    for name, script, options in (
+        (compare, "apply-supabase-migrations.mjs", "--dry-run --fail-on-pending"),
+        (indexes, "apply-supabase-concurrent-index-operations.mjs", "--check"),
+    ):
+        assert steps[name].run == f"node scripts/{script} {options}"
+        assert [step.name for step in jobs["pending"].steps if script in step.run] == [name]
     assert "db:migrate" not in text and "continue-on-error" not in text
     # Un échec s'explique en annotation et dans le résumé du run ; il ne masque jamais l'échec.
     explain = steps["Say what to do about the failure"]
@@ -1077,6 +1082,11 @@ def test_production_release_moves_the_branch_only_after_the_pending_check_and_wi
     # Vercel publie `production` : le commit attend hors ligne, il faut appliquer les migrations.
     assert explain.run.count("Ce commit n'est pas en ligne") == 2
     assert "Apply Supabase Migrations" in explain.run and "déjà en ligne" not in explain.run
+    explain_indexes = steps["Say what to do about the indexes"]
+    assert re.search(r"^        if: failure\(\) && steps\.indexes\.outcome == 'failure'$", explain_indexes.text, re.M)
+    assert "::error" in explain_indexes.run
+    assert "Ce commit n'est pas en ligne" in explain_indexes.run
+    assert "Apply Supabase Migrations" in explain_indexes.run and "déjà en ligne" not in explain_indexes.run
     # L'écriture : seulement après une lecture verte, sans secret ni environnement.
     _assert_moves_production_without_secret(
         blocks["advance"],
