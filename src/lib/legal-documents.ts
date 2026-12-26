@@ -813,6 +813,19 @@ export function assertPaidOfferLegalReadiness(
   }
 }
 
+/** Compare deux versions `AAAA-MM-JJ.n` (`n` numérique). Tout autre format est refusé : jamais « au moins ». */
+export function privacyVersionAtLeast(version: string, minimum: string): boolean {
+  const parse = (value: string) => {
+    const [, date, revision] =
+      /^(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))\.(\d+)$/.exec(value) ?? [];
+    return date ? { date, revision: Number(revision) } : null;
+  };
+  const a = parse(version);
+  const b = parse(minimum);
+  if (!a || !b) return false;
+  return a.date > b.date || (a.date === b.date && a.revision >= b.revision);
+}
+
 export function legalValue(
   value: string | null,
   fallback = "À renseigner avant commercialisation",

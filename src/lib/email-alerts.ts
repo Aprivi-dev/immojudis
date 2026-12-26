@@ -96,6 +96,8 @@ export type ResendEmailMessage = {
   unsubscribeUrl?: string | null;
   /** Advertise RFC 8058 one-click unsubscribe (the URL must accept a POST). */
   oneClickUnsubscribe?: boolean;
+  /** `Message-ID` du message auquel celui-ci répond (chevrons compris) : même fil dans la messagerie. */
+  inReplyTo?: string;
 };
 
 /**
@@ -924,8 +926,8 @@ export function resolveReplyTo(env: Pick<NodeJS.ProcessEnv, string> = process.en
 }
 
 /**
- * Réponse d'erreur de Resend : un refus établi (l'email n'est pas parti), à distinguer d'un délai
- * dépassé. `status` est le statut HTTP de Resend (429 : envoi trop rapide, à reprendre plus tard).
+ * Réponse d'erreur de Resend, à distinguer d'un délai dépassé ; elle ne prouve pas toujours que l'email n'est pas
+ * parti (`isCertainResendRefusal`). `status` est le statut HTTP de Resend (429 : envoi trop rapide, à reprendre plus tard).
  * Le message (motif donné par Resend, sinon le statut) est un détail pour l'administrateur.
  */
 export class ResendRejectedError extends Error {
@@ -936,6 +938,11 @@ export class ResendRejectedError extends Error {
     this.name = "ResendRejectedError";
     this.status = status;
   }
+}
+
+/** 409 : la clé d'idempotence a déjà servi. 5xx : Resend a pu accepter l'email avant sa panne. */
+export function isCertainResendRefusal(error: unknown): boolean {
+  return error instanceof ResendRejectedError && error.status < 500 && error.status !== 409;
 }
 
 export async function sendResendEmail({
@@ -963,14 +970,20 @@ export async function sendResendEmail({
   // `replyTo` absent : l'adresse de réponse du site ; `null` : volontairement aucune.
   const replyTo = message.replyTo === undefined ? resolveReplyTo() : message.replyTo;
   if (replyTo) payload.reply_to = replyTo;
-  if (message.unsubscribeUrl) {
-    payload.headers = {
-      "List-Unsubscribe": `<${message.unsubscribeUrl}>`,
-      ...(message.oneClickUnsubscribe
-        ? { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
-        : {}),
-    };
-  }
+  const headers = {
+    ...(message.unsubscribeUrl
+      ? {
+          "List-Unsubscribe": `<${message.unsubscribeUrl}>`,
+          ...(message.oneClickUnsubscribe
+            ? { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
+            : {}),
+        }
+      : {}),
+    ...(message.inReplyTo
+      ? { "In-Reply-To": message.inReplyTo, References: message.inReplyTo }
+      : {}),
+  };
+  if (Object.keys(headers).length) payload.headers = headers;
 
   const response = await fetchImpl("https://api.resend.com/emails", {
     method: "POST",

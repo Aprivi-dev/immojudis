@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizeSignedLinkEmail } from "@/lib/information-agent-signed-link";
+import { loadThankYous } from "@/lib/information-agent/thank-you-store";
 import { chunks } from "@/lib/chunks";
 import { escapeLikePattern } from "@/lib/like-pattern";
 import {
@@ -136,6 +137,8 @@ export type ProfessionalDataExport = {
   contacts: Array<Record<string, unknown>>;
   /** Messages reçus de cette adresse sans dossier ouvert (sans le jeton ni l'adresse de réponse). */
   unroutedMessages: Array<Record<string, unknown>>;
+  /** Remerciements automatiques envoyés, ou peut-être envoyés, après une réponse. */
+  thankYous: Array<Record<string, unknown>>;
   /** Journal des emails envoyés à cette adresse (90 jours) : date, objet, type de message, état de la remise. */
   emailLog: Array<Record<string, unknown>>;
 };
@@ -240,6 +243,8 @@ export async function collectProfessionalData(rawEmail: string): Promise<Profess
       .range(from, to),
   );
 
+  const thankYous = (await loadThankYous(caseIds)).filter(({ status }) => status !== "skipped");
+
   // Journal des emails envoyés à cette adresse (`to_address`, minuscules). Sans corps : seules les métadonnées.
   const emailLog = await fetchAll((from, to) =>
     supabaseAdmin
@@ -261,6 +266,7 @@ export async function collectProfessionalData(rawEmail: string): Promise<Profess
     fileAnalyses,
     contacts,
     unroutedMessages,
+    thankYous,
     emailLog,
   };
 }

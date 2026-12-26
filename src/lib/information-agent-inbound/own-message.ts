@@ -1,5 +1,6 @@
 import "server-only";
 import { buildInformationRequestParts } from "../../../emails/information-request";
+import { buildThankYouParts } from "../../../emails/information-request-thank-you";
 import {
   informationAgentAddressOrigin,
   type InformationAgentLegalFooter,
@@ -185,17 +186,37 @@ function ownTemplate(): OwnTemplate {
       return [text, htmlToPlainText(html)];
     })
     .map((text) => withVariables(text).replaceAll(String(ANY_DAILY_CAP), WILDCARD));
+  ownTemplateCache = templateOf(texts, addressOriginTexts().map(withVariables));
+  return ownTemplateCache;
+}
+
+/** Ce que le gabarit du remerciement ajoute autour de son texte (`thank-you-message.ts`). */
+let thankYouTemplateCache: OwnTemplate | null = null;
+function thankYouTemplate(): OwnTemplate {
+  if (thankYouTemplateCache) return thankYouTemplateCache;
+  const { text, html } = buildThankYouParts({
+    message: { subject: "", bodyText: "", requestSentOn: WILDCARD },
+    footer: {
+      controllerName: WILDCARD,
+      controllerAddress: WILDCARD,
+      contactEmail: "contact@exemple.test",
+      privacyUrl: "https://exemple.test/",
+      optOutUrl: "https://exemple.test/",
+    },
+  });
+  thankYouTemplateCache = templateOf([text, htmlToPlainText(html)].map(withVariables));
+  return thankYouTemplateCache;
+}
+
+/** `texts` : rendus entiers du gabarit ; `extracts` : phrases reconnues à part, sans compter leurs répétitions. */
+function templateOf(texts: string[], extracts: string[] = []): OwnTemplate {
   const occurrences = new Map<string, number>();
   for (const text of texts) {
     for (const [key, count] of sentenceCounts(text)) {
       occurrences.set(key, Math.max(count, occurrences.get(key) ?? 0));
     }
   }
-  ownTemplateCache = {
-    phrases: phrasesOf([...texts, ...addressOriginTexts().map(withVariables)].join("\n")),
-    occurrences,
-  };
-  return ownTemplateCache;
+  return { phrases: phrasesOf([...texts, ...extracts].join("\n")), occurrences };
 }
 
 /** Hors liens, l'hôte du site est affiché en clair dans une phrase. */
@@ -233,6 +254,7 @@ function templateVariants(): InformationAgentLegalFooter[] {
   return [
     { ...base, replyDisplay: "source_lawyer" },
     { ...base, automaticSend: true },
+    { ...base, thankYouFooterVersion: "annoncé" },
     { ...base, replyDisplay: "professional" },
     { ...base, automatedSearch: true, automatedSearchSource: "firm_website" },
     { ...base, automatedSearch: true, automatedSearchSource: "other_listing" },
@@ -544,26 +566,25 @@ function linesWithoutOwnWords(text: string, tokens: Token[], matches: OwnMatch[]
 /**
  * Retire notre message de `text`. `sentText` : corps du message envoyé (celui du dossier). `cutIndex` donne la
  * position où la lecture s'arrête dans un texte (signature, historique d'un tiers) : les réponses écrites dans la
- * citation sont remontées avant elle, sinon la signature du haut les cacherait.
+ * citation sont remontées avant elle, sinon la signature du haut les cacherait. `thankYouText` : le remerciement que
+ * le dossier peut avoir reçu ; il ne compte que cité en entier ou presque, sinon la lecture est celle de la demande seule.
  */
 export function removeOwnMessage(
   text: string,
   sentText: string,
   cutIndex: (text: string) => number,
+  thankYouText: string | null = null,
 ): string {
   const tokens = tokenize(text);
-  const own = ownMessage(sentText);
-  const occurrences = (key: string) =>
-    (own.sentOccurrences.get(key) ?? 0) + (ownTemplate().occurrences.get(key) ?? 0) || Infinity;
-  const found = ownMatchesInPlace(
-    text,
-    tokens,
-    findOwnMatches(text, tokens, own.byFirstWord),
-    occurrences,
-  );
+  const request = ownMessage(sentText, ownTemplate());
+  const thankYou = thankYouText ? ownMessage(thankYouText, thankYouTemplate()) : null;
+  const thanked =
+    thankYou !== null && isQuotedInFull(matchesOf(text, tokens, thankYou), tokens, thankYou);
+  const own = thanked ? bothMessages(request, thankYou) : request;
+  const found = matchesOf(text, tokens, own);
   const distinctive = found.filter((match) => match.distinctive);
   if (!distinctive.length) return text;
-  const quotedInFull = coverage(distinctive, tokens, own.sentTokens) >= QUOTED_IN_FULL;
+  const quotedInFull = thanked || isQuotedInFull(found, tokens, request);
   // « Bien cordialement » n'est nôtre qu'au milieu de notre message cité.
   const matches = quotedInFull ? withNearbyShortMatches(text, tokens, found) : distinctive;
 
@@ -609,25 +630,71 @@ export function removeOwnMessage(
 }
 
 type OwnMessage = {
+  phrases: OwnPhrase[];
   byFirstWord: ReturnType<typeof indexByFirstWord>;
   runs: Set<string>;
   sentTokens: Token[];
-  sentOccurrences: Map<string, number>;
+  /** Nombre de fois où chaque phrase figure dans UN exemplaire de notre message. */
+  occurrences: Map<string, number>;
 };
-let lastOwnMessage: { sentText: string; own: OwnMessage } | null = null;
+const lastOwnMessages = new Map<OwnTemplate, { sentText: string; own: OwnMessage }>();
 
-/** Message envoyé, découpé avec le gabarit. Gardé pour l'appel suivant : la version HTML suit la version texte. */
-function ownMessage(sentText: string): OwnMessage {
-  if (lastOwnMessage?.sentText === sentText) return lastOwnMessage.own;
-  const phrases = [...sentPhrases(sentText), ...ownTemplate().phrases];
-  const own = {
+/** Message envoyé, découpé avec son gabarit. Gardé pour l'appel suivant : la version HTML suit la version texte. */
+function ownMessage(sentText: string, template: OwnTemplate): OwnMessage {
+  const last = lastOwnMessages.get(template);
+  if (last?.sentText === sentText) return last.own;
+  const occurrences = new Map(template.occurrences);
+  for (const [key, count] of sentenceCounts(sentText)) {
+    occurrences.set(key, count + (occurrences.get(key) ?? 0));
+  }
+  const own = ownMessageOf(
+    [...sentPhrases(sentText), ...template.phrases],
+    tokenize(sentText),
+    occurrences,
+  );
+  lastOwnMessages.set(template, { sentText, own });
+  return own;
+}
+
+function ownMessageOf(
+  phrases: OwnPhrase[],
+  sentTokens: Token[],
+  occurrences: Map<string, number>,
+): OwnMessage {
+  return {
+    phrases,
     byFirstWord: indexByFirstWord(phrases),
     runs: wordRuns(phrases, DISTINCTIVE_WORDS),
-    sentTokens: tokenize(sentText),
-    sentOccurrences: sentenceCounts(sentText),
+    sentTokens,
+    occurrences,
   };
-  lastOwnMessage = { sentText, own };
-  return own;
+}
+
+/** Demande et remerciement cités ensemble : une phrase commune garde le compte d'un seul exemplaire. */
+function bothMessages(request: OwnMessage, thankYou: OwnMessage): OwnMessage {
+  const occurrences = new Map(request.occurrences);
+  for (const [key, count] of thankYou.occurrences) {
+    occurrences.set(key, Math.max(count, occurrences.get(key) ?? 0));
+  }
+  return ownMessageOf(
+    [...request.phrases, ...thankYou.phrases],
+    [...request.sentTokens, ...thankYou.sentTokens],
+    occurrences,
+  );
+}
+
+function matchesOf(text: string, tokens: Token[], own: OwnMessage): OwnMatch[] {
+  return ownMatchesInPlace(
+    text,
+    tokens,
+    findOwnMatches(text, tokens, own.byFirstWord),
+    (key) => own.occurrences.get(key) || Infinity,
+  );
+}
+
+function isQuotedInFull(found: OwnMatch[], tokens: Token[], own: OwnMessage): boolean {
+  const distinctive = found.filter((match) => match.distinctive);
+  return coverage(distinctive, tokens, own.sentTokens) >= QUOTED_IN_FULL;
 }
 
 /** Phrases du message envoyé ; sa première ligne reconnaissable, ou sa première phrase, ouvre une copie. */

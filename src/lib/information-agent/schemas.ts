@@ -15,6 +15,7 @@ import type {
 } from "@/lib/information-agent/contact-resolution";
 import type { INFORMATION_AGENT_COURT_REGISTRY_FALLBACK } from "@/lib/information-agent/court-registry-fallback";
 import type { InformationAgentRecipientProfile } from "@/lib/information-agent/recipient-profile";
+import type { ThankYouState } from "@/lib/information-agent/thank-you-state";
 
 // Schémas zod et types de l'agent d'information. Module sans accès réseau ni base, réexporté par
 // `information-agent.ts` (les imports existants ne changent pas).
@@ -141,6 +142,8 @@ export type InformationAgentMission = {
    * envoi antérieur au pilote), donc une mission manuelle.
    */
   trigger?: "autopilot" | "manual" | null;
+  /** Remerciement automatique du dossier, envoyé ou non et pourquoi ; liste admin seulement, `null` sans objet. */
+  thankYou?: ThankYouState | null;
 };
 
 export type InformationAgentFact = {

@@ -11,6 +11,7 @@ import {
   MISSION_DELIVERY_TONE_CLASS,
   missionDeliveryLabel,
   missionStatusLabel,
+  missionThankYouLabel,
   missionTriggerLabel,
 } from "@/components/admin/information-agent-missions-ui";
 import { adminClampOffset } from "@/lib/admin-pagination";
@@ -59,6 +60,7 @@ export function AdminInformationAgentMissionsList({
           <div className="mt-3 divide-y rounded-lg border">
             {query.data.missions.map((mission) => {
               const delivery = missionDeliveryLabel(mission.deliveryState);
+              const thankYou = missionThankYouLabel(mission.thankYou);
               return (
                 <div
                   key={mission.id}
@@ -100,6 +102,7 @@ export function AdminInformationAgentMissionsList({
                         {delivery.text} : {delivery.detail}
                       </p>
                     ) : null}
+                    {thankYou ? <p className="mt-0.5 text-xs text-ink-soft">{thankYou}</p> : null}
                     {mission.status === "failed" && mission.failureReason ? (
                       <p
                         className={`mt-0.5 line-clamp-2 text-xs ${

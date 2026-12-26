@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import { ResendRejectedError } from "@/lib/email-alerts";
+import { isCertainResendRefusal, ResendRejectedError } from "@/lib/email-alerts";
 import { errorCode } from "@/lib/log-error-code";
 
 /**
@@ -112,7 +112,7 @@ export async function deliverConfirmationOnce(
     return recorded ? "sent" : "unverified";
   } catch (error) {
     logNotSent("send", error);
-    const refused = !maybeSent && isCertainRefusal(error);
+    const refused = !maybeSent && isCertainResendRefusal(error);
     const recorded = await updateDelivery(order, attempt, {
       status: refused ? "failed" : "pending",
       // Jamais le texte du fournisseur : il peut citer l'adresse du client.
@@ -123,11 +123,6 @@ export async function deliverConfirmationOnce(
     });
     return refused && recorded ? "failed" : "unverified";
   }
-}
-
-/** 409 : la clé d'idempotence a déjà servi. 5xx : Resend a pu accepter l'email avant sa panne. */
-function isCertainRefusal(error: unknown): boolean {
-  return error instanceof ResendRejectedError && error.status < 500 && error.status !== 409;
 }
 
 /** Ouvre la ligne de suivi si elle n'existe pas ; une ligne existante n'est jamais modifiée ici. */

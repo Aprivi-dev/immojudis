@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  privacyVersionAtLeast,
   assertPaidOfferLegalReadiness,
   LEGAL_DOCUMENTS,
   legalConfigurationStatus,
@@ -77,6 +78,27 @@ describe("legal publisher configuration", () => {
 
     expect(publicLegalPublisher()).toMatchObject(COMPLETE_PUBLISHER);
     expect(legalPublisherConfigurationStatus()).toEqual({ ready: true, missing: [] });
+  });
+});
+
+describe("privacyVersionAtLeast", () => {
+  it("compare la date puis la révision, en nombre", () => {
+    expect(privacyVersionAtLeast("2026-12-25.10", "2026-12-25.9")).toBe(true);
+    expect(privacyVersionAtLeast("2026-12-25.1", "2026-12-25.2")).toBe(false);
+    expect(privacyVersionAtLeast("2027-01-01.1", "2026-12-25.2")).toBe(true);
+  });
+
+  it.each([
+    "",
+    "2026-12-25",
+    "2026-12-25.",
+    "2026-12-25.1.2",
+    "v2027-01-01.1",
+    "zzz.1",
+    "2026-13-01.1",
+  ])("« %s » n'est jamais une version suffisante, ni un minimum atteint", (value) => {
+    expect(privacyVersionAtLeast(value, "2026-12-25.1")).toBe(false);
+    expect(privacyVersionAtLeast("2026-12-25.1", value)).toBe(false);
   });
 });
 

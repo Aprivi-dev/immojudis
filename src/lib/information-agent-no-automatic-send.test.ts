@@ -18,7 +18,10 @@ import { describe, expect, it } from "vitest";
  *       n'est pas « off ».
  *   T8 (22/12/2026) `src/lib/information-agent/roundtrip-probe.ts` envoie la sonde d'aller-retour à une adresse de
  *       notre propre domaine de réception, construite dans ce fichier ; seul le pilote planifié la déclenche.
- * T1 (un seul appel au fournisseur vers un professionnel, dans `approveAndSendMission`), T4 (aucune relance), T6 (ni Vercel Cron, ni
+ *   T9 (26/12/2026) `src/lib/information-agent/thank-you.ts` envoie un remerciement unique à l'avocat qui a répondu,
+ *       le jour ouvré suivant. Fermé par défaut (`thank-you-switch.ts`), lancé par la seule route du pilote ; ce n'est
+ *       pas une relance : il ne part qu'après une réponse, sans question.
+ * T1 (un seul appel au fournisseur pour une DEMANDE à un professionnel, dans `approveAndSendMission`), T4 (aucune relance), T6 (ni Vercel Cron, ni
  * workflow, ni Python) et T7 (canari) sont inchangés.
  *
  * Ce test lit le dépôt : il échoue si un cron, un webhook, un workflow, une migration SQL, le
@@ -53,6 +56,7 @@ function walk(relative: string, extensions: readonly string[]): string[] {
 const FACADE = path.join("src", "lib", "information-agent.ts");
 const SEND_MODULE = path.join("src", "lib", "information-agent", "send.ts");
 const PROBE_MODULE = path.join("src", "lib", "information-agent", "roundtrip-probe.ts");
+const THANK_YOU_MODULE = path.join("src", "lib", "information-agent", "thank-you.ts");
 const SCHEMAS_MODULE = path.join("src", "lib", "information-agent", "schemas.ts");
 
 const AUTOPILOT_ROUTE = path.join(
@@ -78,11 +82,11 @@ function functionBody(source: string, declaration: string): string {
 }
 
 describe("agent d'information : aucun envoi automatique", () => {
-  it("n'appelle le fournisseur d'e-mails qu'à deux endroits : l'envoi validé par un admin et la sonde d'aller-retour", () => {
+  it("n'appelle le fournisseur d'e-mails qu'à trois endroits : la demande, la sonde d'aller-retour et le remerciement", () => {
     const agentFiles = sourceFiles.filter((file) => /information-agent/.test(file));
     const callers = agentFiles.filter((file) => /\bsendTrackedEmail\s*\(/.test(read(file)));
-    // Seconde exception (T8) : la sonde d'aller-retour, qui n'écrit qu'à notre domaine de réception.
-    expect(callers.sort()).toEqual([PROBE_MODULE, SEND_MODULE].sort());
+    // Exceptions T8 (la sonde, qui n'écrit qu'à notre domaine de réception) et T9 (le remerciement).
+    expect(callers.sort()).toEqual([PROBE_MODULE, SEND_MODULE, THANK_YOU_MODULE].sort());
 
     const agent = read(SEND_MODULE);
     expect(agent.match(/\bsendTrackedEmail\s*\(/g)).toHaveLength(1);
@@ -112,6 +116,33 @@ describe("agent d'information : aucun envoi automatique", () => {
       (file) => file !== PROBE_MODULE && /\bsendRoundtripProbe\b/.test(read(file)),
     );
     expect(callers).toEqual([AUTOPILOT_EXECUTOR]);
+  });
+
+  it("le remerciement est fermé par défaut, réservé en base avant l'appel, et lancé par la seule route du pilote", () => {
+    const source = read(THANK_YOU_MODULE);
+    expect(source.match(/\bsendTrackedEmail\s*\(/g)).toHaveLength(1);
+    const run = functionBody(source, "export async function runInformationAgentThankYous(");
+    expect(
+      run.indexOf("if (!informationAgentThankYouOpen(deps.env)) return null;"),
+    ).toBeGreaterThan(-1);
+    expect(run.indexOf("informationAgentThankYouOpen")).toBeLessThan(run.indexOf("await "));
+    expect(functionBody(source, "async function thankCase(")).toMatch(
+      /const claimed = await claimThankYou\([\s\S]*return claimed \? sendClaimed\(caseId, deps\) : null;/,
+    );
+    // Opposition revérifiée en dernier, après la réservation, juste avant l'appel.
+    const prepare = functionBody(source, "async function prepareThankYou(");
+    expect(prepare.lastIndexOf("await ")).toBeLessThan(
+      prepare.indexOf("assertInformationAgentContactAllowed("),
+    );
+    const send = functionBody(source, "async function sendClaimed(");
+    expect(send.indexOf("prepared = await prepareThankYou(")).toBeGreaterThan(-1);
+    expect(send.indexOf("prepared = await prepareThankYou(")).toBeLessThan(
+      send.indexOf("sendTrackedEmail("),
+    );
+    const callers = sourceFiles.filter(
+      (file) => file !== THANK_YOU_MODULE && /\brunInformationAgentThankYous\b/.test(read(file)),
+    );
+    expect(callers).toEqual([AUTOPILOT_ROUTE]);
   });
 
   it("ne déclenche l'envoi que depuis l'action admin « approve_and_send »", () => {
@@ -235,11 +266,15 @@ describe("agent d'information : aucun envoi automatique", () => {
     }
   });
 
-  it("le pilote est le seul expéditeur automatisé", () => {
-    // La route du pilote n'importe que le module du pilote (et le moniteur de tâches).
+  it("la tâche du pilote est la seule à envoyer automatiquement", () => {
+    // La route du pilote n'importe que le module du pilote, le remerciement (T9) et le moniteur de tâches.
     const route = read(AUTOPILOT_ROUTE);
     const imports = [...route.matchAll(/from "([^"]+)"/g)].map((match) => match[1]).sort();
-    expect(imports).toEqual(["@/lib/cron-jobs", "@/lib/information-agent-autopilot"]);
+    expect(imports).toEqual([
+      "@/lib/cron-jobs",
+      "@/lib/information-agent-autopilot",
+      "@/lib/information-agent/thank-you",
+    ]);
     expect(route).not.toMatch(
       /\b(?:sendResendEmail|sendTrackedEmail|approveAndSendMission|approve_and_send)\b/,
     );

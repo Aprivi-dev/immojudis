@@ -3,47 +3,35 @@
  * `french-public-holidays.ts`), module pur (aucun accès réseau ni base).
  */
 import { frenchPublicHolidays } from "@/lib/french-public-holidays";
-import { PARIS_TIME_ZONE } from "@/lib/paris-time";
-
-type ParisParts = {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-  /** 1 = lundi … 7 = dimanche. */
-  weekday: number;
-};
+import { addDays } from "@/lib/calendar-day";
+import { PARIS_TIME_ZONE, parisDateKey } from "@/lib/paris-time";
 
 // Heure et minute à Paris : seul le pilote en a besoin, le module commun ne donne que le jour civil.
 const PARIS_WALL_CLOCK = new Intl.DateTimeFormat("en-CA", {
   timeZone: PARIS_TIME_ZONE,
   hourCycle: "h23",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
 });
 
-/** Date et heure civiles à Paris (heure d'été et changement d'heure compris). */
-function parisParts(now: Date): ParisParts {
+/** Minutes écoulées depuis minuit à l'horloge de Paris (heure d'été et changement d'heure compris). */
+function parisMinutes(now: Date): number {
   const values: Record<string, number> = {};
   for (const part of PARIS_WALL_CLOCK.formatToParts(now)) values[part.type] = Number(part.value);
-  const { year, month, day, hour, minute } = values;
-  return {
-    year,
-    month,
-    day,
-    hour,
-    minute,
-    weekday: new Date(Date.UTC(year, month - 1, day)).getUTCDay() || 7,
-  };
+  return values.hour * 60 + values.minute;
 }
 
-function isFrenchPublicHoliday(parts: Pick<ParisParts, "year" | "month" | "day">): boolean {
-  const key = `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
-  return frenchPublicHolidays(parts.year).has(key);
+/** Du lundi au vendredi, hors jours fériés (`day` : AAAA-MM-JJ). */
+function isWorkingDay(day: string): boolean {
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  return weekday >= 1 && weekday <= 5 && !frenchPublicHolidays(Number(day.slice(0, 4))).has(day);
+}
+
+/** Premier jour ouvré après `day` (AAAA-MM-JJ), ce jour exclu. */
+export function nextWorkingDay(day: string): string {
+  let next = addDays(day, 1);
+  while (!isWorkingDay(next)) next = addDays(next, 1);
+  return next;
 }
 
 /**
@@ -51,9 +39,8 @@ function isFrenchPublicHoliday(parts: Pick<ParisParts, "year" | "month" | "day">
  * (Europe/Paris). La borne de fin est exclue.
  */
 export function isWithinAutopilotSendWindow(now: Date): boolean {
-  const parts = parisParts(now);
-  if (parts.weekday > 5 || isFrenchPublicHoliday(parts)) return false;
-  const minutes = parts.hour * 60 + parts.minute;
+  if (!isWorkingDay(parisDateKey(now))) return false;
+  const minutes = parisMinutes(now);
   return (
     (minutes >= 9 * 60 + 30 && minutes < 11 * 60 + 30) ||
     (minutes >= 14 * 60 && minutes < 16 * 60 + 30)
