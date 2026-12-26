@@ -32,8 +32,8 @@ PDF différent du texte lu, pièces illisibles) attend que ses pièces soient re
 essai compté. Sous le verrou, avant d'écrire, l'empreinte des pièces est recalculée : si elles ont changé depuis la
 lecture, rien n'est écrit et la vente reste à relire, sans essai compté.
 
-Ventes lues : celles du banc (``CANDIDATE_SALES_SQL`` : à venir, pièces lues, faits complets, non exclues), avec au
-moins un champ ouvert vide, et sans lecture déjà faite pour l'empreinte de leurs pièces et la version du prompt. Une
+Ventes lues : celles du banc (``CANDIDATE_SALES_SQL`` : à venir, pièces lues, faits complets, non exclues ; relu en base
+juste avant chaque envoi, une vente qui n'y répond plus n'est pas envoyée et son état ne change pas), avec au moins un champ ouvert vide, et sans lecture déjà faite pour l'empreinte de leurs pièces et la version du prompt. Une
 lecture faite à blanc est refaite une fois en écriture. Une lecture en échec est reprise 12 h, puis 24 h, puis 72 h
 plus tard, et abandonnée au quatrième échec sur les mêmes pièces. L'état de la lecture est dans
 ``raw_payload.document_vision`` (:data:`STATE_KEY`), sans valeur ni citation ; il est tenu même à blanc, pour ne pas
@@ -51,7 +51,7 @@ seule un fait déjà rempli de la fiche (règles qui ont changé depuis la derni
 Trace : ``raw_payload.pdf_fact_provenance[colonne]`` (``src.pdf_fact_scope.pdf_record_fact_projection``), avec
 ``reader: "document_vision"``, la version du prompt, les deux modèles, le moment de la lecture (``read_at``), l'index et
 le type de la pièce, sa page et la valeur d'avant (``baseline``, nulle pour un champ écrit), l'adresse et l'empreinte
-du PDF de la pièce. Jamais de citation, ni dans la trace ni dans le journal. La fiche n'en montre que le type de la
+du PDF de la pièce. Jamais de citation, ni dans la trace ni dans le journal, qui ne porte pas non plus la valeur lue. La fiche n'en montre que le type de la
 pièce et sa page, par ``public.get_public_sale_document_fact_sources`` (migration 20261210100000), tant que la
 valeur affichée est celle de la trace. Une relecture de la fiche par la collecte garde ces valeurs
 (``src.known_document_backfill``) ; une relecture complète des pièces aussi, tant que la pièce est lue telle quelle
@@ -79,6 +79,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from functools import partial
 from typing import Any
 
 from psycopg.types.json import Jsonb
@@ -98,7 +99,13 @@ from src.document_vision import (
     Verdict,
 )
 from src.document_vision_pieces import NO_PDF_NOT_CACHED, FetchedPieces, cached_sale_pdfs
-from src.document_vision_reading import CANDIDATE_SALES_SQL, NO_FIELD_PAGE, PRIMARY_FAILED
+from src.document_vision_reading import (
+    CANDIDATE_SALES_SQL,
+    NO_FIELD_PAGE,
+    NOT_READABLE,
+    PRIMARY_FAILED,
+    sale_is_readable,
+)
 from src.models import AuctionSale
 from src.pdf_fact_scope import _clear_pdf_fact_projections, _pdf_values_match, pdf_record_fact_projection
 from src.sale_finalization import derive_sale_facts
@@ -549,6 +556,11 @@ def _is_excluded(db_url: str, source_url: str) -> bool:
         return is_sale_excluded_from_document_reading(connection, source_url)
 
 
+def _is_readable(db_url: str, sale_id: str) -> bool:
+    with _connect(db_url) as connection:
+        return sale_is_readable(connection, sale_id)
+
+
 def _schema_ready(db_url: str) -> bool:
     with _connect(db_url) as connection:
         row = connection.execute(_SCHEMA_SQL).fetchone()
@@ -638,6 +650,8 @@ class PassReport:
     waiting_pieces: int = 0
     # Ventes dont les pièces ont changé entre la lecture et l'écriture : à relire.
     pieces_changed: int = 0
+    # Ventes qui ne pouvaient plus être lues au moment de l'envoi : leur état ne change pas.
+    not_readable: int = 0
     # Pièces prises dans le cache local, et pièces demandées qui n'y étaient pas (jamais téléchargées par la passe).
     pieces_from_cache: int = 0
     pieces_not_cached: int = 0
@@ -661,6 +675,7 @@ class PassReport:
             "missing": self.missing,
             "waiting_pieces": self.waiting_pieces,
             "pieces_changed": self.pieces_changed,
+            "not_readable": self.not_readable,
             "pieces_from_cache": self.pieces_from_cache,
             "pieces_not_cached": self.pieces_not_cached,
             # La passe n'a aucun chemin vers le réseau des sites : ses pièces viennent du cache local.
@@ -677,20 +692,18 @@ def _now() -> str:
 def _log_outcomes(
     sale_id: str, mode: str, plan: WritePlan, verdicts: Mapping[str, Verdict], documents: Mapping[int, ReadingDocument]
 ) -> None:
-    """Une ligne par champ retenu : identifiant de la vente, champ, valeur, pièce (index et type), page, issue.
+    """Une ligne par champ retenu : identifiant de la vente, champ, pièce (index et type), page, issue.
 
-    Jamais la citation, ni l'URL de la vente ou de la pièce. À blanc, une valeur qui serait écrite se lit
+    Jamais la valeur ni la citation, ni l'URL de la vente ou de la pièce : ce journal est public. À blanc, une valeur qui serait écrite se lit
     ``would_write``."""
     for name, outcome in plan.outcomes.items():
-        verdict = verdicts[name]
-        page = verdict.page
+        page = verdicts[name].page
         document = documents.get(page.document) if page is not None else None
         LOGGER.info(
-            "Document vision %s: sale %s field %s value %s piece D%s (%s) page %s -> %s",
+            "Document vision %s: sale %s field %s piece D%s (%s) page %s -> %s",
             mode,
             sale_id,
             name,
-            verdict.value,
             page.document if page is not None else "-",
             document.document_type if document is not None else "-",
             page.page if page is not None else "-",
@@ -776,12 +789,22 @@ def run_pass(
         }
         try:
             reading, skipped = read_sale(
-                row, primary, second, pieces_of(sale), today=today, stage=PASS_STAGE, reason=PASS_REASON
+                row,
+                primary,
+                second,
+                pieces_of(sale),
+                is_readable=partial(_is_readable, db_url, candidate.sale_id),
+                today=today,
+                stage=PASS_STAGE,
+                reason=PASS_REASON,
             )
         except ReadingStopped as exc:
-            # Budget partagé ou plafond : la vente n'est pas comptée, son état ne change pas.
+            # Budget partagé, plafond ou contrôle sans réponse : la vente n'est pas comptée, son état ne change pas.
             report.stop_reason = str(exc)
             break
+        if skipped == NOT_READABLE:
+            report.not_readable += 1
+            continue
         read_at = _now()
         new_state: dict[str, object] = {
             "prompt_version": PROMPT_VERSION,

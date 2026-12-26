@@ -1393,6 +1393,25 @@ plus longs. Avant de changer la taille en production, le workflow « Fact chunk 
 
 Règle de sûreté : le LLM ne remplace pas une valeur déterministe déjà fiable. Il complète surtout les champs absents : `surface_m2`, `rooms_count`, `bedrooms_count`, `occupancy_status`, certains risques, `summary` et `raw_payload.llm_extraction`.
 
+### Ventes exclues de la lecture automatique
+
+Une vente inscrite dans `document_reading_exclusions` (opposition, correction, autre motif) n'est envoyée à aucun
+modèle, quel que soit `LLM_PROVIDER`. La règle est dans `src/document_reading_exclusions.py` : l'URL inscrite est
+l'URL source de la vente, ou l'une de celles qu'elle a reprises en absorbant un doublon. Elle est relue en base
+juste avant chaque envoi :
+
+| Lecture                                                                     | Vente exclue                                                   | Liste illisible                                     |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
+| Extraction des faits (`enrich_sale_with_llm`), par la file                  | tâche terminée sans appel                                      | tâche reportée de 30 minutes, sans essai compté     |
+| Extraction des faits, par la collecte                                       | vente passée sans appel ni erreur                              | erreur notée pour la vente, les autres continuent   |
+| Lecture détaillée (`src/document_reading.py`)                               | ni envoyée, ni écrite si l'exclusion arrive pendant la lecture | la passe s'arrête, rien n'est écrit                 |
+| Lecture des pages (`src/document_vision_reading.py`, passe et banc)         | ni envoyée (à l'un ou l'autre lecteur), ni écrite              | la passe s'arrête, l'état de la vente ne change pas |
+| Essais (`scripts/fact_chunk_trial.py`, `scripts/document_reading_trial.py`) | passée                                                         | l'essai s'arrête                                    |
+
+Les faits déjà extraits restent sur la fiche. Sans aucune base configurée (tests, export local), il n'y a pas de
+liste à lire. L'inscription se fait par `python -m scripts.exclude_sale_from_document_reading` (voir
+`docs/runbooks/demandes-de-droits.md`).
+
 ### Repasser les lectures des pièces enregistrées, sans appel au modèle
 
 Une règle ajoutée à la lecture des pièces (`src/document_reading.py` : titre d'un point, page qui porte une

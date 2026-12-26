@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from src.config import document_reading_limits, env_flag_on_unless_false, load_settings
-from src.document_reading_exclusions import EXCLUDED_SALE_SQL
+from src.document_reading_exclusions import EXCLUDED_SALE_SQL, is_sale_excluded_from_document_reading
 from src.dpe_reading_guard import checked_energy_point, is_energy_point
 from src.enrichment.display_evidence import (
     EXCEPTIONAL,
@@ -1154,6 +1154,11 @@ def _connect(db_url: str) -> Any:
     return connect(db_url)
 
 
+def _is_excluded(db_url: str, source_url: str) -> bool:
+    with _connect(db_url) as connection:
+        return is_sale_excluded_from_document_reading(connection, source_url)
+
+
 def _documents_payload(documents: Sequence[ReadingDocument]) -> list[dict[str, object]]:
     return [
         {
@@ -1200,7 +1205,7 @@ def run_document_readings(
     started = time.monotonic()
     counts = {
         "candidates": 0, "completed": 0, "unchanged": 0, "failed": 0, "abandoned": 0, "no_text": 0, "injected_pages": 0,
-        "failure_waiting": 0,
+        "failure_waiting": 0, "excluded": 0,
     }
     with _connect(db_url) as connection:
         rows = connection.execute(
@@ -1232,10 +1237,18 @@ def run_document_readings(
             counts["failure_waiting"] += 1
             continue
         documents = documents_from_manifest(manifest)
+        # The sale may have been excluded since the candidates were selected, or while the model was reading it
+        # (up to four minutes): checked just before the call, then just before any write.
+        if _is_excluded(db_url, source_url):
+            counts["excluded"] += 1
+            continue
         result = read_sale_documents(documents, generate_json=generate_json, model=model, sold_lot=sold_lot)
         if result.status == "unavailable":
             LOGGER.info("Document reading skipped: no LLM provider configured")
             break
+        if _is_excluded(db_url, source_url):
+            counts["excluded"] += 1
+            continue
         if result.injected_pages:
             counts["injected_pages"] += result.injected_pages
             LOGGER.warning(

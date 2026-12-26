@@ -71,6 +71,14 @@ PRIMARY_TIMEOUT_SECONDS = 300.0
 # Sonnet réfléchit plus longtemps que Haiku sur les mêmes pages.
 SECOND_TIMEOUT_SECONDS = 600.0
 
+# Condition SQL vraie quand les pages de la vente ``sale`` peuvent être envoyées à un modèle : dans la sélection des
+# ventes, et au dernier contrôle avant chaque envoi (:func:`sale_is_readable`).
+READABLE_SALE_SQL = f"not {EXCLUDED_SALE_SQL}"
+
+_SALE_READABLE_SQL = f"""
+select exists (select 1 from public.auction_sales sale where sale.id = %s::uuid and {READABLE_SALE_SQL})
+"""
+
 # Les ventes qu'une lecture peut prendre, pour le banc comme pour la passe d'écriture : à venir, pièces lues par la
 # chaîne actuelle (texte des pages persisté, extraction des faits complète), hors des ventes masquées par le retrait
 # de leurs sources et des ventes exclues de la lecture automatique des pièces (écartées ici, avant tout
@@ -93,7 +101,7 @@ CANDIDATE_SALES_SQL = f"""
      sale.source_name, sale.observations, (select app_private.catalogue_withdrawn_sources())
    )
    and sale.raw_payload -> 'llm_fact_coverage' ->> 'complete' = 'true'
-   and not {EXCLUDED_SALE_SQL}"""
+   and {READABLE_SALE_SQL}"""
 
 Generate = Callable[[str, str, bytes, Mapping[str, Any]], Mapping[str, object]]
 FAILURE_KINDS = (
@@ -106,6 +114,7 @@ NOT_DOWNLOADED = "pièces non téléchargées"
 NO_USABLE_PAGE = "aucune page utilisable"
 EMPTY_EXCERPT = "extrait vide"
 PRIMARY_FAILED = "lecture principale en échec"
+NOT_READABLE = "vente qui ne peut plus être lue"
 
 
 class ReadingStopped(RuntimeError):
@@ -234,12 +243,26 @@ class SaleReading:
     second_failed: bool = False
 
 
+def sale_is_readable(connection: Any, sale_id: str) -> bool:
+    """La vente répond encore à :data:`READABLE_SALE_SQL` ; False si elle n'est plus en base."""
+    row = connection.execute(_SALE_READABLE_SQL, (sale_id,)).fetchone()
+    return bool(row and row[0])
+
+
+def _may_send(is_readable: Callable[[], bool]) -> bool:
+    try:
+        return is_readable()
+    except Exception as exc:
+        raise ReadingStopped(f"contrôle de la vente impossible : {type(exc).__name__}") from exc
+
+
 def read_sale(
     row: Mapping[str, Any],
     primary: Reader,
     second: Reader,
     fetch_pdfs: FetchPdfs,
     *,
+    is_readable: Callable[[], bool],
     today: date,
     stage: str,
     reason: str,
@@ -248,7 +271,9 @@ def read_sale(
 
     ``row`` : la vente (``id``, ``source_url``, ``raw_payload``, ``property_type``, ``city``, ``quality_flags``) et le
     manifeste ``pdf_text`` de ses pièces (``result``). ``stage`` et ``reason`` : l'étape et le motif sous lesquels les
-    appels sont comptés dans ``llm_usage_events``. Lève :class:`ReadingStopped` quand un plafond ou le budget arrête.
+    appels sont comptés dans ``llm_usage_events``. ``is_readable`` relit en base si la vente peut encore être lue
+    (:func:`sale_is_readable`) ; il est appelé juste avant chacun des deux envois. Lève :class:`ReadingStopped` quand un
+    plafond ou le budget arrête, ou quand ce contrôle ne répond pas.
     """
     raw_payload = row.get("raw_payload") if isinstance(row.get("raw_payload"), Mapping) else {}
     manifest = row.get("result")
@@ -288,6 +313,8 @@ def read_sale(
     with llm_request_context(
         sale_id=str(row.get("id") or ""), source_url=str(row.get("source_url") or ""), stage=stage, reason=reason
     ):
+        if not _may_send(is_readable):
+            return None, NOT_READABLE
         reading = primary.read(build_user_prompt(pages, FIELDS, today=today, sold_lot=context.sold_lot), excerpt, FIELDS, pages)
         if reading is None:
             return None, PRIMARY_FAILED
@@ -303,6 +330,8 @@ def read_sale(
             # copie du contexte, pour ne pas changer les pages envoyées au lecteur principal (même cache d'OCR).
             added = {ref: context.dossier_pages[ref] for ref in second_pages if ref not in context.page_texts}
             second_context = replace(context, page_texts={**context.page_texts, **added})
+            if not _may_send(is_readable):
+                return None, NOT_READABLE
             second_reading = second.read(
                 build_user_prompt(second_pages, fields, today=today, sold_lot=context.sold_lot),
                 second_excerpt,

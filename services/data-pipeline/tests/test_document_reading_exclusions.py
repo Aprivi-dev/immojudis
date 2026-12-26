@@ -12,6 +12,7 @@ import pytest
 from psycopg.types.json import Jsonb
 
 from scripts import compare_document_vision as bench
+from scripts import document_reading_trial, fact_chunk_trial
 from scripts import exclude_sale_from_document_reading as command
 from src import document_reading
 from src.document_reading_exclusions import (
@@ -74,13 +75,9 @@ def test_exclusion_keeps_a_closed_reason_and_an_optional_request() -> None:
         exclude_sale_from_document_reading(FakeConnection(None), URL, reason="M. Dupont a appelé")
 
 
-def test_the_bench_leaves_excluded_sales_out_before_any_download() -> None:
-    # La condition est dans la requête des candidates : une vente exclue n'est jamais lue, donc jamais téléchargée.
-    assert f"not {EXCLUDED_SALE_SQL}" in bench.CANDIDATES_SQL
-
-
-def test_the_qwen_reading_leaves_excluded_sales_out_with_the_same_rule() -> None:
-    assert f"not {EXCLUDED_SALE_SQL}" in document_reading.CANDIDATES_SQL
+@pytest.mark.parametrize("reader", [bench, document_reading, document_reading_trial, fact_chunk_trial])
+def test_every_selection_leaves_excluded_sales_out_with_the_same_rule(reader: Any) -> None:
+    assert f"not {EXCLUDED_SALE_SQL}" in reader.CANDIDATES_SQL
 
 
 def test_the_served_reading_of_every_excluded_sale_is_deleted() -> None:

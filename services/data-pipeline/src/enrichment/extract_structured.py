@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.config import LLM_EXTRACTIONS_DIR, PDF_TEXTS_DIR, fact_fingerprint_model, load_settings
+from src.document_reading_exclusions import is_reading_refused
 from src.encheres_publiques_guard import require_encheres_publiques_sale_access
 from src.enrichment.display_evidence import verify_display_claims
 from src.enrichment.extraction_grounding import (
@@ -439,6 +440,8 @@ class LLMEnrichmentStats:
     structured_surface_verified: int = 0
     calculated_surface_verified: int = 0
     unavailable: bool = False
+    # Vente exclue de la lecture automatique de ses pièces : aucun appel, les faits déjà extraits restent tels quels.
+    excluded: bool = False
     deferred: bool = False
     progress_made: bool = False
     error_messages: list[str] = field(default_factory=list)
@@ -484,6 +487,9 @@ def enrich_sale_with_llm(
         settings=settings,
     )
     if not settings["llm_enabled"]:
+        return stats
+    if is_reading_refused(sale.source_url, sale.source_urls):
+        stats.excluded = True
         return stats
 
     source_description = extract_source_description(sale)
@@ -600,6 +606,10 @@ def enrich_sale_with_llm(
             continue
         if not client.is_available():
             stats.unavailable = True
+            return stats
+        # Vérifié de nouveau avant chaque envoi : un dossier long prend plusieurs minutes, l'exclusion peut arriver entre deux.
+        if is_reading_refused(sale.source_url, sale.source_urls):
+            stats.excluded = True
             return stats
         try:
             with _llm_request_context(sale, stage="facts", reason="chunk_cache_miss"):

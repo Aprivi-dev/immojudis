@@ -43,6 +43,11 @@ if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
 
 from src.config import ANTHROPIC_PROVIDER, REPLICATE_PROVIDER, fact_fingerprint_model, load_settings, write_step_summary  # noqa: E402
+from src.document_reading_exclusions import (  # noqa: E402
+    EXCLUDED_SALE_SQL,
+    ReadingExclusionsUnreadable,
+    is_reading_refused,
+)
 from src.encheres_publiques_guard import require_encheres_publiques_sale_access  # noqa: E402
 from src.enrichment.anthropic_reader import AnthropicTextClient, ReaderOutputCut  # noqa: E402
 from src.enrichment.extract_structured import (  # noqa: E402
@@ -88,7 +93,7 @@ FAILURE_KINDS = ("json_invalide", "validation", "fournisseur")
 
 # Upcoming sales with complete facts, stored total_chunks within bounds, a stored extraction and a persisted
 # PDF text: same sale scope as src/document_reading.py CANDIDATES_SQL. Only ids and sizes are read here.
-CANDIDATES_SQL = """
+CANDIDATES_SQL = f"""
 select sale.id::text,
        (sale.raw_payload -> 'llm_fact_coverage' ->> 'total_chunks')::numeric::int as total_chunks
   from public.auction_sales sale
@@ -99,6 +104,7 @@ select sale.id::text,
    )
    and sale.raw_payload -> 'llm_fact_coverage' ->> 'complete' = 'true'
    and jsonb_typeof(sale.raw_payload -> 'llm_fact_extraction') = 'object'
+   and not {EXCLUDED_SALE_SQL}
    and case
          when jsonb_typeof(sale.raw_payload -> 'llm_fact_coverage' -> 'total_chunks') = 'number'
          then (sale.raw_payload -> 'llm_fact_coverage' ->> 'total_chunks')::numeric
@@ -481,6 +487,13 @@ def trial_sale(
         index += 1
         if clock() >= deadline:
             stop_reason = f"durée maximale de {options.budget_minutes:g} min atteinte"
+            break
+        try:
+            if is_reading_refused(sale.source_url, sale.source_urls):
+                result.skipped = "vente ignorée"
+                break
+        except ReadingExclusionsUnreadable as exc:
+            stop_reason = str(exc)
             break
         try:
             with llm_request_context(
