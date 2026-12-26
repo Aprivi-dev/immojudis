@@ -26,12 +26,28 @@ NOTARIAL_RULES_SOURCE_URL = (
 _VERIFIED = frozenset({"verified", "cross_checked"})
 _WINDOW_KEYS = ("sale_window", "sale_session")
 
-_EXPLICIT_TRIBUNAL_PATTERNS = (
-    re.compile(r"\btribunal\s+judiciaire\b", re.I),
-    re.compile(r"\bvente\s+(?:aux\s+ench[eè]res\s+)?(?:a|à)\s+la\s+barre\b", re.I),
-    re.compile(r"\baudience\s+d['’]?adjudication\b", re.I),
-    re.compile(r"\bavocat\s+inscrit\s+au\s+barreau\b", re.I),
+# Mots qui désignent le tribunal lui-même. La mention du barreau, plus bas, ne dit rien du lieu : une vente de gré à gré
+# peut aussi passer par un avocat.
+_COURT_WORDS = (
+    r"tribunal\s+judiciaire",
+    r"vente\s+(?:aux\s+ench[eè]res\s+)?(?:a|à)\s+la\s+barre",
+    r"audience\s+d['’]?adjudication",
 )
+_EXPLICIT_TRIBUNAL_PATTERNS = tuple(
+    re.compile(rf"\b{words}\b", re.I) for words in (*_COURT_WORDS, r"avocat\s+inscrit\s+au\s+barreau")
+)
+_COURT_WORDS_SQL = "|".join(_COURT_WORDS).replace("'", "''")
+# Condition SQL vraie quand toutes les preuves du lieu de la vente ``sale`` (``_verification_facts``, colonne
+# ``sale_procedure``) désignent le tribunal. Fausse avec une mention du barreau, même à côté du « tribunal judiciaire » :
+# ce peut être celui de l'avocat (« inscrit au barreau du tribunal judiciaire de… »). Fausse aussi sans preuve, ou quand
+# les preuves n'ont pas la forme attendue.
+COURT_EVIDENCE_SQL = f"""coalesce((
+     select bool_and(coalesce(proof #>> '{{}}' ~* '^(?:{_COURT_WORDS_SQL})$', false))
+       from jsonb_path_query(
+         sale.sale_procedure,
+         'strict $.verification.facts[*] ? (@.key == "venue_type").evidence[*]', '{{}}', true
+       ) proof
+   ), false)"""
 _EXPLICIT_NOTARY_PATTERNS = (
     re.compile(r"\bvente\s+(?:aux\s+ench[eè]res\s+)?notariale\b", re.I),
     re.compile(r"\badjudication\s+(?:devant|par)\s+(?:un\s+)?notaire\b", re.I),

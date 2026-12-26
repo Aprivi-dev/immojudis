@@ -1158,6 +1158,7 @@ def test_the_candidates_state_and_withdrawal_queries_run_on_postgres() -> None:
                 primary_source text, quality_flags jsonb, sale_venue_type text not null default 'tribunal',
                 sale_verification_status text not null default 'verified',
                 sale_legal_framework text not null default 'judicial_seizure',
+                sale_procedure jsonb not null default '{}'::jsonb,
                 habitable_surface_m2 numeric, carrez_surface_m2 numeric, land_surface_m2 numeric,
                 rooms_count integer, occupancy_status text, held_fields jsonb)"""
             )

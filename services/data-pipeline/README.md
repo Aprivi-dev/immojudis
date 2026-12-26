@@ -1426,9 +1426,13 @@ avant chaque envoi) :
 - vente au tribunal confirmée par l'annonce (`information_sufficiency.is_court_sale` : `sale_venue_type` à `tribunal`,
   `sale_verification_status` à `verified` ou `cross_checked`) et de cadre judiciaire : `judicial_seizure`,
   `insolvency` ou `judicial_partition` ;
+- ou même vente confirmée, de cadre inconnu, quand toutes les preuves du lieu (`sale_procedure`, fait `venue_type`,
+  champ `evidence`) désignent le tribunal : « tribunal judiciaire », « vente à la barre », « audience
+  d'adjudication ». Une mention « avocat inscrit au barreau », seule ou à côté d'elles, ne suffit pas
+  (`COURT_EVIDENCE_SQL`, à côté des motifs de `src/sale_procedure.py`) ;
 - ou saisie immobilière (`judicial_seizure`) dont le tribunal est seulement déduit de l'adresse (`pending`) ;
-- jamais les sources `notaires`, `cessions_etat` et `agrasc`, ni un cadre inconnu, un lieu inconnu ou contradictoire,
-  ni un tribunal signalé incohérent (`tribunal_inconsistent`).
+- jamais les sources `notaires`, `cessions_etat` et `agrasc`, ni un cadre `state_sale` ou `voluntary_notarial`, un lieu
+  inconnu ou contradictoire, ni un tribunal signalé incohérent (`tribunal_inconsistent`).
 
 Une vente dont le type ou le cadre est établi plus tard entre alors dans la sélection. Les valeurs déjà écrites restent.
 
