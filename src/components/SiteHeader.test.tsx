@@ -320,7 +320,7 @@ describe("SiteHeader", () => {
       ["Tribunaux", "/tribunaux"],
       ["Annuaire des avocats", "/avocats"],
       ["Comment ça marche", "/comment-ca-marche"],
-      ["Observatoire des enchères", "/observatoire-encheres-immobilieres"],
+      ["Observatoire des adjudications immobilières", "/observatoire-encheres-immobilieres"],
       ["Offres", "/offres"],
       ["À propos", "/a-propos"],
       ["Contact", "/contact"],

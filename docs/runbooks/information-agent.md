@@ -1415,7 +1415,7 @@ pas d'adresse, ou dont l'adresse est refusée (opposition, rebond), n'a pas de b
 
 ## Remerciement automatique
 
-**État à la livraison : fermé.** Tant qu’il est fermé, rien ne change pour les professionnels : ni envoi, ni pied, ni texte.
+**État : prêt, fermé.** La politique de confidentialité l’annonce à partir de sa version `2026-12-26.1` ; `INFORMATION_AGENT_THANK_YOU_ENABLED` est absente en production. Publier la politique n’ouvre rien : tant que la variable ne vaut pas `true`, les demandes gardent leur pied habituel et aucun remerciement ne part.
 
 Un avocat poursuivant qui répond utilement peut recevoir **un seul** message de remerciement, le jour ouvré suivant sa première réponse, dans la plage horaire du pilote. Modèle fixe (`src/lib/information-agent/thank-you-message.ts`, `emails/information-request-thank-you.tsx`), sans question ni offre, qui ne reprend rien de la réponse. Même fil que la demande, même adresse de réponse, opposition en un clic. Créneau manqué : jamais envoyé plus tard.
 
@@ -1432,12 +1432,25 @@ Un avocat poursuivant qui répond utilement peut recevoir **un seul** message de
 
 **Ouvrir, dans cet ordre :**
 
-1. Publier la politique de confidentialité qui annonce ce message, et mettre sa version **exacte** dans `THANK_YOU_MIN_PRIVACY_VERSION` (`thank-you-switch.ts`), dans le même changement. Tant que cette constante n’est pas atteinte, l’interrupteur est sans effet.
-2. Vérifier que la migration `20270104210000` est appliquée et que le suivi des ouvertures et des clics est coupé chez Resend.
-3. Mettre `INFORMATION_AGENT_THANK_YOU_ENABLED=true` en production, puis redéployer. Le nouveau pied et l’envoi s’ouvrent ensemble, mais seules les réponses aux demandes parties **avec** ce pied sont remerciées.
-4. Réafficher l’aperçu des brouillons ouverts avant l’activation : leur pied a changé, l’envoi est refusé sans nouvel aperçu. L’empreinte du modèle approuvé du pilote, elle, ne couvre pas le pied : aucune nouvelle approbation.
+1. Vérifier que la politique en ligne (`/privacy`) affiche la version `2026-12-26.1` ou une version plus récente, avec le paragraphe « Message de remerciement ». `THANK_YOU_MIN_PRIVACY_VERSION` (`thank-you-switch.ts`) porte cette version : avec une politique plus ancienne, la variable est sans effet.
+2. Vérifier que la migration `20270104210000` est appliquée.
+3. Dans Resend › Domains › domaine de `INFORMATION_AGENT_EMAIL_FROM`, vérifier que le suivi des ouvertures (« open tracking ») et celui des clics (« click tracking ») sont coupés. Ce réglage vaut pour tout le domaine : notre appel ne peut pas le couper pour un seul message.
+4. Dans Vercel, ajouter `INFORMATION_AGENT_THANK_YOU_ENABLED` = `true`, environnement Production seulement, puis redéployer la version en ligne : la variable n’est lue que par un nouveau déploiement.
+5. Réafficher l’aperçu des brouillons ouverts avant le redéploiement : leur pied a changé, l’envoi est refusé sans nouvel aperçu. L’empreinte du modèle approuvé du pilote ne couvre pas le pied : aucune nouvelle approbation.
 
-**Couper :** remettre la variable à `false`, puis redéployer ; les demandes suivantes reprennent le pied habituel. Tout de suite, sans redéploiement : arrêter ou mettre en pause le pilote (aucun remerciement ne part alors). À la **première plainte**, couper sans attendre : elle n’entre pas dans les motifs `complaint` et `complaints_14d` du pilote, qui ne lisent que ses propres envois ; elle compte seulement comme une opposition, et une seule n’arrête rien (l’adresse, elle, est déjà en opposition).
+Le pied et l’envoi s’ouvrent ensemble, mais un remerciement suppose une demande partie **avec** le nouveau pied, sa remise, une réponse, puis le jour ouvré suivant : l’annonce précède donc toujours l’envoi. Les demandes parties avant l’ouverture ne sont jamais remerciées, même si la réponse arrive après.
+
+**Vérifier après coup :**
+
+- **Agent IA › Envois**, sous la demande : « Remerciement envoyé · date », « à vérifier » ou « non envoyé : motif ». Aucune mention : pied habituel, pas encore de réponse, jour prévu pas encore venu, ou interrupteur fermé.
+- **Emails › Historique**, modèle « Remerciement à un professionnel » : l’envoi et son état de remise.
+- **En base**, lecture seule : `select case_id, status, reason, sent_at from public.information_agent_thank_yous order by updated_at desc limit 20;` (`skipped` : contrôle défavorable ; `failed` : arrêté après réservation ; `sending` : issue inconnue ; `sent` : accepté par Resend).
+- **Passages** : `select started_at, summary->'thankYous' from public.operational_job_runs where job_name = 'information-agent-autopilot' order by started_at desc limit 20;`. Valeur vide : interrupteur fermé. Sinon `sent`, `refused`, `unknown` ; un même dossier refusé est recompté à chaque passage du jour.
+- **Journaux Vercel** : `information_agent.thank_you`, seulement en cas de panne (étape et code, sans adresse).
+
+**Couper :** supprimer la variable (ou la mettre à `false`), puis redéployer ; les demandes suivantes reprennent le pied habituel et les aperçus ouverts sont à réafficher. Tout de suite, sans redéploiement : arrêter ou mettre en pause le pilote, ce qui arrête aussi ses demandes. Les demandes déjà parties avec le nouveau pied ne sont plus remerciées ; leur pied disait « vous pouvez recevoir », sans rien promettre. Après une réouverture, seules le sont celles dont le jour prévu n’est pas passé.
+
+À la **première plainte**, couper sans attendre : elle n’entre pas dans les motifs `complaint` et `complaints_14d` du pilote, qui ne lisent que ses propres envois ; elle compte seulement comme une opposition, et une seule n’arrête rien (l’adresse, elle, est déjà en opposition).
 
 ## Garanties « aucun envoi automatique »
 

@@ -23,12 +23,12 @@ import { ceilingTermText, ceilingTermWithArticleText } from "@/lib/fee-regime-la
 import {
   SALE_NOT_UNLOCKABLE_TEXT,
   UNLOCK_CALL_TO_ACTION_LABEL,
-  UNLOCK_QUOTA_REACHED_TITLE,
   saleUnlockOpening,
   unlockedItemsText,
   type SaleUnlockResult,
   type SaleUnlockStatus,
 } from "@/lib/sale-unlocks";
+import { SALE_UNLOCK_QUOTA_MESSAGE } from "@/lib/sale-unlock-quota-message";
 import {
   UNLOCK_CHOICE_TEXT,
   UNLOCK_CONFIRMATION_TEXT,
@@ -361,7 +361,7 @@ export function SaleUnlockPanel({
       if (failure instanceof SaleUnlockQuotaReachedError) {
         onStatusStale(failure.status);
         // The subscription is not read here: the sentence without it is true in every case.
-        setLive(`${UNLOCK_QUOTA_REACHED_TITLE}. ${unlockQuotaReachedText()}`);
+        setLive(`${SALE_UNLOCK_QUOTA_MESSAGE} ${unlockQuotaReachedText()}`);
         return;
       }
       setLive("");
@@ -370,13 +370,12 @@ export function SaleUnlockPanel({
   }
 
   if (opening !== "free" && opening !== "credit") {
-    // Ce qui est fermé : le plafond de la vente quand il serait chiffré une fois la vente ouverte
-    // (« Enchère plafond », « Offre plafond », ou les deux tant que le mode est inconnu), sinon
-    // l'analyse complète (vente sans plafond, plafond qui resterait à compléter).
-    const closedSubject =
-      ceilingLabel && opens.ceilingTerm && !gap
-        ? `${opens.ceilingTerm.charAt(0).toUpperCase()}${opens.ceilingTerm.slice(1)}`
-        : "Analyse complète";
+    // « Chiffrer » seulement quand le plafond serait calculé une fois la vente ouverte : une vente
+    // sans plafond, ou dont il resterait à compléter, ne promet pas un chiffre.
+    const title =
+      ceilingLabel && !gap
+        ? "Chiffrer aussi cette vente"
+        : "Analyse complète : fermée pour cette vente";
     return (
       <>
         {liveRegion}
@@ -394,7 +393,7 @@ export function SaleUnlockPanel({
             tabIndex={-1}
             className="mt-2 font-display text-2xl text-brand-navy focus:outline-none"
           >
-            {closedSubject} : fermée pour cette vente
+            {title}
           </h2>
           {noticeBlock}
           <ExhaustedNotice
@@ -602,7 +601,7 @@ function ExhaustedNotice({
   return (
     <>
       <p className="mt-2 text-sm leading-relaxed text-brand-navy">
-        {UNLOCK_QUOTA_REACHED_TITLE}.{" "}
+        {SALE_UNLOCK_QUOTA_MESSAGE}{" "}
         <Link
           href={UNLOCKED_SALES_PATH}
           className="inline-flex min-h-11 items-center font-semibold text-gold-text underline underline-offset-4"

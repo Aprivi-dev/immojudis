@@ -540,7 +540,7 @@ export default async function SharedReportPage({ params }: PageParams) {
             </p>
           ) : null}
           <SharedMetric
-            label="Score d'opportunité"
+            label="Score du dossier"
             value={
               opportunityScore != null
                 ? `${opportunityScore}/100 · ${opportunityScoreLabel(opportunityScore)}`
@@ -987,7 +987,9 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {legalAttentionAnalysis.available ? (
           <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Revue juridique</p>
+            <p className="text-xs font-semibold text-muted-foreground">
+              Points à vérifier dans les pièces
+            </p>
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
               <SharedMetric
                 label="Synthèse"

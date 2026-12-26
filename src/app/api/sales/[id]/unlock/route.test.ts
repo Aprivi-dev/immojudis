@@ -21,7 +21,7 @@ vi.mock("@/lib/account-product-events.server", () => ({
   recordAccountProductEvent: mocks.record,
 }));
 vi.mock("@/lib/sale-unlocks.server", async () => {
-  const SALE_UNLOCK_QUOTA_MESSAGE = "Votre compte gratuit a déjà débloqué une vente.";
+  const SALE_UNLOCK_QUOTA_MESSAGE = "Votre déblocage gratuit a servi pour une autre vente.";
   class SaleUnlockQuotaError extends Error {
     readonly status: SaleUnlockStatus;
     constructor(status: SaleUnlockStatus) {
@@ -128,7 +128,7 @@ describe("POST /api/sales/[id]/unlock", () => {
 
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
-      error: "Votre compte gratuit a déjà débloqué une vente.",
+      error: "Votre déblocage gratuit a servi pour une autre vente.",
       code: "unlock_quota_reached",
       status,
     });

@@ -706,6 +706,26 @@ export const PRIVACY_SALE_RETENTION_EFFECTIVE_DATE = "24 décembre 2026";
  */
 export const PRIVACY_UNDATED_SALES_EFFECTIVE_DATE = "25 décembre 2026";
 
+/**
+ * Politique de confidentialité 2026-12-26.1 : message de remerciement automatique à l'avocat poursuivant qui a répondu
+ * (texte validé mot pour mot par le propriétaire le 26/12/2026). Section « Professionnels contactés par Immojudis » :
+ *
+ * - Nouveau paragraphe « Message de remerciement » : un seul par demande, sans relecture humaine, sans question ni offre
+ *   commerciale ; seulement après une réponse à une demande qui l'annonçait.
+ * - Rythme, source de l'adresse et information de l'article 14 : « demande » au lieu de « message » ou « écrire »,
+ *   puisque le remerciement s'ajoute à la demande.
+ * - Aucun autre mot ne change.
+ *
+ * Cette version permet l'envoi sans l'ouvrir : il attend `INFORMATION_AGENT_THANK_YOU_ENABLED`
+ * (`information-agent/thank-you-switch.ts`).
+ *
+ * La version 2026-12-25.1 est archivée. Aucun consentement n'est redemandé : la version n'est qu'enregistrée avec
+ * l'acceptation d'une inscription ou d'un achat, aucun contrôle n'impose aux comptes existants de la ré-accepter.
+ * En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à décaler à la date réelle de mise en ligne si
+ * elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const PRIVACY_THANK_YOU_EFFECTIVE_DATE = "26 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-12-21.1",
@@ -720,9 +740,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-12-25.1",
-    sha256: "b809e3b450c415e57ecd29aa9b48d8f57a5a4e1c1003b1fd638be8f85e366bee",
-    effectiveDate: PRIVACY_UNDATED_SALES_EFFECTIVE_DATE,
+    version: "2026-12-26.1",
+    sha256: "194fc644fdefbeed66a685be534fdd425fbb152e54ce7f4f02def994a7c3e1b0",
+    effectiveDate: PRIVACY_THANK_YOU_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;
