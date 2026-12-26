@@ -496,6 +496,12 @@ describe("candidat du pilote", () => {
         ok: true,
       });
     });
+    it.each(["", "infinity", "date illisible"])("refuse une date illisible (%j)", (date) => {
+      expect(verdict({ contactFirstRecordedAt: date })).toEqual({
+        ok: false,
+        code: "art14_unknown",
+      });
+    });
     it("refuse une adresse enregistrée depuis plus de 30 jours et jamais informée", () => {
       expect(verdict({ contactFirstRecordedAt: "2026-09-01T10:00:00Z" })).toEqual({
         ok: false,

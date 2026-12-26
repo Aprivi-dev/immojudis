@@ -17128,8 +17128,16 @@ export type Database = {
         Args: { p_now?: string };
         Returns: Json;
       };
+      information_agent_first_collected_at: {
+        Args: { p_email: string; p_sale_id: string };
+        Returns: string;
+      };
       information_agent_indicators: {
         Args: { p_now?: string; p_since?: string };
+        Returns: Json;
+      };
+      information_agent_known_first_collections: {
+        Args: { p_emails: string[]; p_sale_ids: string[] };
         Returns: Json;
       };
       information_agent_opposed_cases: {

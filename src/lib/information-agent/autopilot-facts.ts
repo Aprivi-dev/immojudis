@@ -11,8 +11,9 @@ const DAY_MS = 86_400_000;
 
 export type AutopilotRegistryFacts = {
   /**
-   * Plus ancien `created_at` du contact au registre (toutes portées) : date du premier relevé (art. 14). Nul : absent.
-   * RÈGLE LIÉE : le tri de la file la lit pour plusieurs adresses à la fois (`loadAutopilotFirstRecordedAt`).
+   * Première collecte connue de l'adresse, toutes ventes confondues (art. 14) : la plus ancienne date du registre, de
+   * l'annuaire des avocats et des annonces en base qui la citent (`information_agent_first_collected_at`). Nulle :
+   * inconnue.
    */
   firstRecordedAt: string | null;
   /** Dernière date de relevé (`observed_at`) du contact pour cette vente. Nulle : absente (refus). */
@@ -27,16 +28,14 @@ export async function loadAutopilotRegistryFacts(
   email: string,
   saleId: string,
 ): Promise<AutopilotRegistryFacts> {
-  // Deux lectures : le premier relevé de l'adresse, toutes ventes confondues (article 14), et les lignes de CETTE
+  // Deux lectures : la première collecte de l'adresse, toutes ventes confondues (article 14), et les lignes de CETTE
   // vente, filtrées dans la requête avant la limite : pour un avocat relevé sur de nombreuses ventes, la date de
   // relevé de la vente courante n'est jamais coupée. Sans elle, `address_stale` refuse (aucun repli).
   const [first, sale] = await Promise.all([
-    supabaseAdmin
-      .from("information_agent_contacts")
-      .select("created_at")
-      .eq("normalized_email", email)
-      .order("created_at", { ascending: true })
-      .limit(1),
+    supabaseAdmin.rpc("information_agent_first_collected_at", {
+      p_email: email,
+      p_sale_id: saleId,
+    }),
     supabaseAdmin
       .from("information_agent_contacts")
       .select("observed_at,source_kind,metadata")
@@ -54,7 +53,7 @@ export async function loadAutopilotRegistryFacts(
     )
     .sort();
   return {
-    firstRecordedAt: first.data?.[0]?.created_at ?? null,
+    firstRecordedAt: first.data ?? null,
     observedAt: observed[observed.length - 1] ?? null,
     originKinds: [...new Set(forSale.flatMap((row) => (row.source_kind ? [row.source_kind] : [])))],
     licitorDecoded: forSale.some((row) => {
@@ -115,29 +114,29 @@ const GROUPED_READ_LIMIT = 500;
 const IDENTITY_KEYS_PER_READ = 100;
 
 /**
- * Premier enregistrement de plusieurs adresses, en UNE lecture : même définition que `firstRecordedAt` de
- * `loadAutopilotRegistryFacts` (plus ancien `created_at` du contact au registre, toutes portées). Lignes triées de
- * la plus ancienne : la date rendue pour une adresse est toujours son minimum, même si la limite coupe la lecture.
- * Une adresse absente du résultat (inconnue du registre, ou coupée par la limite) est absente de la table rendue.
+ * Première collecte de plusieurs adresses, en UNE lecture, pour le tri de la file : mêmes dates que `firstRecordedAt`
+ * de `loadAutopilotRegistryFacts`, sauf la recherche dans les autres annonces en base, laissée à l'examen. Une date
+ * rendue ici n'est donc jamais plus ancienne : ce que le tri refuse, l'examen le refuserait. Une adresse de date
+ * inconnue est absente de la table rendue ; une réponse d'une autre forme est une erreur.
  */
 export async function loadAutopilotFirstRecordedAt(
-  emails: readonly string[],
+  recipients: ReadonlyArray<{ email: string; saleId: string }>,
 ): Promise<Map<string, string>> {
-  const first = new Map<string, string>();
-  if (!emails.length) return first;
-  const { data, error } = await supabaseAdmin
-    .from("information_agent_contacts")
-    .select("normalized_email,created_at")
-    .in("normalized_email", [...new Set(emails)])
-    .order("created_at", { ascending: true })
-    .limit(GROUPED_READ_LIMIT);
+  if (!recipients.length) return new Map();
+  const { data, error } = await supabaseAdmin.rpc("information_agent_known_first_collections", {
+    p_emails: recipients.map((recipient) => recipient.email),
+    p_sale_ids: recipients.map((recipient) => recipient.saleId),
+  });
   if (error) throw error;
-  for (const row of data ?? []) {
-    if (row.normalized_email && !first.has(row.normalized_email)) {
-      first.set(row.normalized_email, row.created_at);
-    }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Dates de première collecte illisibles.");
   }
-  return first;
+  return new Map(
+    Object.entries(data).map(([email, date]) => {
+      if (typeof date !== "string") throw new Error("Date de première collecte illisible.");
+      return [email, date];
+    }),
+  );
 }
 
 /**

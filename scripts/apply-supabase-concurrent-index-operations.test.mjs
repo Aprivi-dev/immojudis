@@ -32,7 +32,7 @@ function fakeSql(rows) {
 }
 
 describe("Supabase concurrent index operation allowlist", () => {
-  it("keeps exactly the four reviewed hot-path operations, the DVF commune market one and the two of the fact registry", () => {
+  it("keeps exactly the four reviewed hot-path operations, the DVF commune market one, the two of the fact registry and the listing addresses one", () => {
     expect(operations.map((operation) => operation.indexName)).toEqual([
       "auction_sales_source_urls_gin_idx",
       "auction_sales_postal_code_idx",
@@ -41,6 +41,7 @@ describe("Supabase concurrent index operation allowlist", () => {
       "dvf_transactions_insee_type_sale_date_idx",
       "auction_sales_held_fields_idx",
       "auction_fact_claims_agent_fact_key",
+      "auction_sales_contact_addresses_idx",
     ]);
     expect(
       operations.every((operation) =>
@@ -140,6 +141,32 @@ describe("Supabase concurrent index operation allowlist", () => {
         }),
       ).toBe(false);
     });
+  });
+
+  it("accepts only the exact listing addresses index", () => {
+    const operation = operations.find(
+      (item) => item.indexName === "auction_sales_contact_addresses_idx",
+    );
+    const expressions =
+      "app_private.information_agent_sale_addresses(lawyer_contact, description, raw_payload)";
+    const catalog = {
+      index_def: `CREATE INDEX auction_sales_contact_addresses_idx ON public.auction_sales USING gin (${expressions})`,
+      access_method: "gin",
+      key_columns: [],
+      is_partial: false,
+      has_expressions: true,
+      is_unique: false,
+      predicate: null,
+      expressions,
+    };
+    expect(indexMatches(operation, catalog)).toBe(true);
+    for (const change of [
+      { access_method: "btree" },
+      { is_partial: true, predicate: "(status = 'upcoming'::text)" },
+      { expressions: expressions.replace("description, ", "") },
+    ]) {
+      expect(indexMatches(operation, { ...catalog, ...change })).toBe(false);
+    }
   });
 
   it("accepts only exact catalog definitions for the reviewed operation", () => {

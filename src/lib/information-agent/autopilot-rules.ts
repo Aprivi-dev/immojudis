@@ -546,7 +546,7 @@ export type AutopilotCandidateFacts = {
   hasUnpublishedGap: boolean;
   humanDraftExists: boolean;
   identityExcluded: boolean;
-  /** Première fois que l'agent a enregistré l'adresse (`created_at` du contact au registre) ; nul : refus (art. 14). */
+  /** Première collecte connue de l'adresse, toutes ventes confondues ; nulle (inconnue) : refus (art. 14). */
   contactFirstRecordedAt: string | null;
   alreadyInformed: boolean;
   lastReplyAt: string | null;
@@ -571,7 +571,7 @@ function saleTooSoon(saleDate: string | null, now: Date): boolean {
 
 /**
  * Article 14 : une personne jamais informée (aucun envoi précédent à cette adresse ou à cette identité) ne peut
- * l'être que dans les `art14MaxAgeDays` jours (plafonnés à 90) qui suivent le premier enregistrement de son adresse.
+ * l'être que dans les `art14MaxAgeDays` jours (plafonnés à 90) qui suivent la première collecte de son adresse.
  * Sans cette date, la règle est invérifiable : refus. Toujours appliquée (J9, décision du 14/11/2026), quel que soit
  * `art14RuleEnabled`. Seule définition, pour la vérification complète et pour le tri de la file.
  */
@@ -581,22 +581,22 @@ export function autopilotArt14Refusal(
   now: Date,
 ): "art14_unknown" | "art14_window_expired" | null {
   if (facts.alreadyInformed) return null;
-  if (!facts.contactFirstRecordedAt) return "art14_unknown";
-  const days = (now.getTime() - Date.parse(facts.contactFirstRecordedAt)) / DAY_MS;
+  const collected = Date.parse(facts.contactFirstRecordedAt ?? "");
+  if (!Number.isFinite(collected)) return "art14_unknown";
+  const days = (now.getTime() - collected) / DAY_MS;
   return days > effectiveArt14MaxAgeDays(settings) ? "art14_window_expired" : null;
 }
 
 /**
  * Refus que la file permet de prononcer AVANT tout examen coûteux (opposition, relevé de l'adresse, DNS, pièces) :
  * données de l'annonce (rôle, identité et adresse du contact retenu, date de la vente) puis, quand le tri de la page
- * les a lues, brouillon d'un administrateur, premier enregistrement de l'adresse et envois précédents. Un fait absent
+ * les a lues, brouillon d'un administrateur, première collecte de l'adresse et envois précédents. Un fait absent
  * (non lu) ne refuse jamais. Chaque refus rendu ici, `evaluateAutopilotCandidate` le prononcerait aussi (mêmes
  * prédicats) : la file n'écarte jamais un candidat que la vérification complète aurait admis. Le code peut différer
  * du premier motif de la vérification complète.
  *
- * Article 14 : une date de premier enregistrement absente ne refuse pas ici. L'examen enregistre l'adresse de
- * l'annonce avant de lire cette date (`persistInformationAgentContactObservations`) : une adresse encore inconnue
- * du registre y est datée du jour même.
+ * Article 14 : une date de première collecte absente ne refuse pas ici. L'examen la lit en entier et refuse
+ * (`art14_unknown`) si elle reste inconnue.
  */
 export function autopilotQueueRefusal(
   facts: Pick<

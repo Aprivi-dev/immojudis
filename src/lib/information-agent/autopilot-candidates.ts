@@ -67,7 +67,7 @@ import { saleIdentityPlace } from "@/lib/information-agent/mission-identity";
  * choisi seul par le résolveur (classe A), `autopilotQueueRefusal` (rôle, identité, messagerie, adresse Licitor
  * décodée selon le réglage, date de la vente) et la garde des envois aux notaires (vente notariale) ; puis, pour les
  * ventes restantes de la page, des lectures groupées (une par page, jamais une par vente) : brouillon d'un
- * administrateur, brouillon simulé en attente, premier enregistrement de l'adresse et, pour les adresses hors délai,
+ * administrateur, brouillon simulé en attente, première collecte de l'adresse et, pour les adresses hors délai,
  * envois précédents (article 14). Seules les ventes qui passent ce tri comptent parmi les `maxExamined` examens du
  * passage : vérification candidat par candidat, `evaluateAutopilotCandidate` (règles pures) sur des faits lus ici,
  * qui reste la garde finale. Jamais de recherche réseau d'adresse, jamais de greffe : seulement l'avocat dont
@@ -299,7 +299,7 @@ type QueueSurvivor = {
 /**
  * Tri préalable d'une page de la file, sans examen : le motif de refus de chaque vente (nul : à examiner). Deux
  * lectures légères (paquets de 50), puis, pour les ventes restantes, une lecture groupée des brouillons
- * d'administrateur, une des brouillons simulés en attente et une du premier enregistrement des adresses (article 14,
+ * d'administrateur, une des brouillons simulés en attente et une de la première collecte des adresses (article 14,
  * toujours appliqué), et une des envois précédents pour les seules adresses hors délai. Une étape du passage au sens
  * de la borne de temps.
  */
@@ -352,7 +352,7 @@ async function queuePageRefusals(
     loadHumanDraftSaleIds(survivorSaleIds),
     // Mode réel : un brouillon de simulation n'attend plus personne, il ne retient pas la vente.
     settings.mode === "live" ? new Set<string>() : salesWithPendingSimulatedDraft(survivorSaleIds),
-    loadAutopilotFirstRecordedAt(survivors.map((survivor) => survivor.email)),
+    loadAutopilotFirstRecordedAt(survivors),
   ]);
   // Envois précédents lus pour les seules adresses que l'article 14 refuserait à une personne jamais informée.
   const late = survivors.filter((survivor) => {
@@ -453,8 +453,9 @@ async function examineAutopilotSale(
     }),
   );
   if (oppositionRefusal) return { skip: oppositionRefusal };
-  // Relevé de l'adresse lue dans l'annonce : enregistré maintenant (comme à la création d'un brouillon), pour que
-  // la date de relevé et celle du premier enregistrement (art. 14) viennent du contact, jamais de la vente.
+  // Relevé de l'adresse lue dans l'annonce : enregistré maintenant (comme à la création d'un brouillon), pour que la
+  // date de relevé (`observed_at`) vienne du contact, jamais de la vente. La première collecte (art. 14) est la plus
+  // ancienne date connue, ventes comprises : cet enregistrement ne la rajeunit pas.
   await persistInformationAgentContactObservations({ saleId, candidates: [selected] });
   const [registry, history, excluded, humanDraft, claimRead] = await Promise.all([
     loadAutopilotRegistryFacts(email, saleId),

@@ -94,6 +94,21 @@ const operations = Object.freeze([
     predicate: "(evidence_locator ? 'information_agent_fact_id'::text)",
     expectedFragments: ["unique", "auction_fact_claims", "information_agent_fact_id"],
   }),
+  // Adresses de professionnels citées par une annonce (migration 20270104230100) : date de première collecte d'une
+  // adresse, sans décompresser le raw_payload de toutes les ventes.
+  Object.freeze({
+    operationKey: "20270104230100:auction_sales_contact_addresses_idx",
+    schemaName: "public",
+    tableName: "auction_sales",
+    indexName: "auction_sales_contact_addresses_idx",
+    createSql:
+      'create index concurrently if not exists "auction_sales_contact_addresses_idx" on "public"."auction_sales" using gin ("app_private"."information_agent_sale_addresses"("lawyer_contact", "description", "raw_payload"))',
+    accessMethod: "gin",
+    keyColumns: [],
+    expressions:
+      "app_private.information_agent_sale_addresses(lawyer_contact, description, raw_payload)",
+    expectedFragments: ["using gin", "auction_sales", "information_agent_sale_addresses"],
+  }),
 ]);
 
 function connectionUrl() {

@@ -118,6 +118,15 @@ CREATE INDEX auction_sales_source_urls_gin_idx ON public.auction_sales USING gin
     ).toContain("dvf_transactions_insee_type_sale_date_idx");
   });
 
+  it("ignores the exact reviewed listing addresses index and nothing close to it", () => {
+    const index = (columns) =>
+      `CREATE INDEX auction_sales_contact_addresses_idx ON public.auction_sales USING gin (app_private.information_agent_sale_addresses(${columns}));`;
+    expect(normalizeDiff(index("lawyer_contact, description, raw_payload"))).toBe("");
+    expect(normalizeDiff(index("lawyer_contact, raw_payload"))).toContain(
+      "auction_sales_contact_addresses_idx",
+    );
+  });
+
   describe("fact registry indexes (partial, expression, unique)", () => {
     // Formes possibles de l'outil de diff pour un même index : avec ou sans « USING btree », avec ou sans
     // parenthèses autour du prédicat, avec ou sans transtypage ::text des constantes.
