@@ -265,9 +265,12 @@ function occupationNeedsRelease(occupation: OccupationCase): boolean {
   return occupation === "occupe" || occupation === "squat" || occupation === "inconnu";
 }
 
+/** Plus forte réduction pour bien loué que le calcul applique, en % de la valeur. */
+export const MAX_RENTED_DISCOUNT_PCT = 50;
+
 /** Réduction pour bien loué réellement appliquée, en % de la valeur. */
 function rentedDiscountRatePct(h: CeilingHypotheses): number {
-  return clamp(h.occupation.rentedDiscountPct, 0, 50);
+  return clamp(h.occupation.rentedDiscountPct, 0, MAX_RENTED_DISCOUNT_PCT);
 }
 
 export function computeCeilingPlan(h: CeilingHypotheses): CeilingPlan {
