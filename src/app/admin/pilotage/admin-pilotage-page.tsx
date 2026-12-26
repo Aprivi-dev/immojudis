@@ -14,7 +14,7 @@ import type {
   DossierAiCount,
   AdminDossierAiTokens,
 } from "@/lib/admin-dossier-ai-pilotage";
-import type { DossierAiTokenCounts } from "@/lib/dossier-ai-prices";
+import { DOSSIER_AI_PRICES_READ_ON, type DossierAiTokenCounts } from "@/lib/dossier-ai-prices";
 import type { OfferOpeningSurveySummary } from "@/lib/admin-offer-opening-survey";
 import type {
   AdminPilotageResponse,
@@ -1065,7 +1065,8 @@ function DossierAiTokensCard({ tokens }: { tokens: AdminDossierAiTokens | null }
         L’entrée ne comprend pas le cache. Un modèle de 0 à {PILOTAGE_MASK_BELOW - 1} appels n’est
         pas affiché ; une opération dont aucun modèle n’atteint {PILOTAGE_MASK_BELOW} appels
         s’affiche « {SERVER_MASKED} ». Le coût est estimé en dollars au tarif public du modèle,
-        relevé à la main : la facture du fournisseur fait foi.
+        relevé à la main le {formatDate(DOSSIER_AI_PRICES_READ_ON)}. L’estimation est basse : un
+        appel resté sans réponse n’est pas compté. La facture du fournisseur fait foi.
       </p>
       {tokens ? (
         <div
@@ -1074,7 +1075,10 @@ function DossierAiTokensCard({ tokens }: { tokens: AdminDossierAiTokens | null }
           tabIndex={0}
           className="mt-4 overflow-x-auto"
         >
-          <table className="w-full min-w-[36rem] text-left text-sm" data-testid="dossier-ai-tokens">
+          <table
+            className="w-full min-w-[44rem] text-left text-sm whitespace-nowrap"
+            data-testid="dossier-ai-tokens"
+          >
             <thead className="text-xs text-brand-navy/70">
               <tr>
                 <th className="py-1 pr-4 font-medium">Opération</th>

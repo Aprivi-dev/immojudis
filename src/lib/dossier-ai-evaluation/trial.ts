@@ -19,6 +19,7 @@ import {
   PILOT_CASES,
   readLedger,
   recordedRequest,
+  requestedModel,
   TRIAL_CAP_MICRO_USD,
   TrialStopped,
   unsealedLedger,
@@ -66,12 +67,14 @@ async function prepareRequests(cases: readonly EvaluationCase[]) {
     const body = await captureRequest(() => readCase(test));
     requests.push({ test, body, maximum: maximumCost(body) });
   }
+  // Les seuls prix des modèles demandés : le prix d'un autre modèle ne périme pas un essai déjà payé.
+  const models = new Set(requests.map(({ body }) => requestedModel(body)));
+  const prices = Object.fromEntries(
+    Object.entries(DOSSIER_AI_PRICES).filter(([model]) => models.has(model)),
+  );
   const fingerprint = createHash("sha256")
     .update(
-      JSON.stringify([
-        DOSSIER_AI_PRICES,
-        requests.map(({ test, body }) => [test.id, test.separate, body]),
-      ]),
+      JSON.stringify([prices, requests.map(({ test, body }) => [test.id, test.separate, body])]),
     )
     .digest("hex");
   return { requests, fingerprint };

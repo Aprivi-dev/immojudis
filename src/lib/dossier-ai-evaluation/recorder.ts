@@ -37,6 +37,9 @@ function requestLimits(body: string) {
     .parse(JSON.parse(body));
 }
 
+/** Le modèle que demande une requête. */
+export const requestedModel = (body: string): string => requestLimits(body).model;
+
 /** Coût maximal d'une requête : un octet compte pour un jeton, au prix d'entrée le plus haut, sortie au plafond. */
 export function maximumCost(body: string): number {
   const { model, max_tokens } = requestLimits(body);

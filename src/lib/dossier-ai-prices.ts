@@ -6,8 +6,11 @@ export type DossierAiTokenCounts = {
   cacheWrite: number;
 };
 
+/** Jour du relevé de `DOSSIER_AI_PRICES`, affiché avec le coût : à changer avec les prix. */
+export const DOSSIER_AI_PRICES_READ_ON = "2026-12-24";
+
 /**
- * Prix en dollars par million de jetons, relevés le 24/12/2026 sur
+ * Prix en dollars par million de jetons, relevés le jour `DOSSIER_AI_PRICES_READ_ON` sur
  * https://platform.claude.com/docs/en/about-claude/pricing (écriture de cache de 5 minutes, celle de nos appels).
  * La sortie comprend la réflexion du modèle. Un modèle absent d'ici n'a pas de coût connu.
  */

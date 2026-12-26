@@ -12,6 +12,8 @@ import {
   type PilotageWindow,
   type SaleReminderAccuracy,
 } from "@/lib/admin-pilotage";
+import { DOSSIER_AI_PRICES_READ_ON } from "@/lib/dossier-ai-prices";
+import { formatDate } from "@/lib/format";
 import { MASKED_COUNT } from "@/lib/pilotage-masking";
 import { unavailableSaleSignalFeedback } from "@/lib/admin-sale-signal-feedback";
 import {
@@ -1079,6 +1081,9 @@ describe("page admin Pilotage", () => {
       ["« Ce que l’annonce ne dit pas »", "model-b", "7", "8", "9", "10", "tarif inconnu"],
     ]);
     expect(table.querySelector("tfoot")).toBeNull();
+    expect(screen.getByText(/L’estimation est basse/).textContent).toContain(
+      `relevé à la main le ${formatDate(DOSSIER_AI_PRICES_READ_ON)}`,
+    );
     cleanup();
 
     mocks.fetchPilotage.mockResolvedValue({ ...data, dossierAiTokens: null });
