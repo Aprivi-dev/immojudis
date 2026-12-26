@@ -813,6 +813,17 @@ export function assertPaidOfferLegalReadiness(
   }
 }
 
+/** Compare deux versions `AAAA-MM-JJ.n` (ordre lexicographique, `n` numérique). */
+export function privacyVersionAtLeast(version: string, minimum: string): boolean {
+  const parse = (value: string) => {
+    const [date = "", revision = "0"] = value.split(".");
+    return { date, revision: Number(revision) };
+  };
+  const a = parse(version);
+  const b = parse(minimum);
+  return a.date > b.date || (a.date === b.date && a.revision >= b.revision);
+}
+
 export function legalValue(
   value: string | null,
   fallback = "À renseigner avant commercialisation",

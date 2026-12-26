@@ -32,7 +32,9 @@ import {
   informationAgentCreateSchema,
 } from "@/lib/information-agent/schemas";
 import { informationAgentPreviewFingerprint } from "@/lib/information-agent/message-guards";
-import { withoutProfessionSuffix, withSignature } from "@/lib/information-agent/draft-checks";
+import { withSignature } from "@/lib/information-agent/draft-checks";
+import { withoutProfessionSuffix } from "@/lib/information-agent/recipient-name";
+import { THANK_YOU_MIN_PRIVACY_VERSION } from "@/lib/information-agent/thank-you-switch";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { AuctionSale } from "@/lib/types";
 import { getFactReliabilitiesFromClaims } from "@/lib/fact-reliability";
@@ -41,6 +43,24 @@ import { DEFAULT_INFORMATION_AGENT_EMAIL_TEMPLATE } from "@/lib/information-agen
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: vi.fn(), rpc: vi.fn() },
 }));
+
+/** Version publiée de la politique de confidentialité, quand un test en suppose une autre. */
+const legal = vi.hoisted(() => ({ privacyVersion: null as string | null }));
+vi.mock("@/lib/legal-documents", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/legal-documents")>();
+  return {
+    ...original,
+    LEGAL_DOCUMENTS: {
+      ...original.LEGAL_DOCUMENTS,
+      privacy: {
+        ...original.LEGAL_DOCUMENTS.privacy,
+        get version() {
+          return legal.privacyVersion ?? original.LEGAL_DOCUMENTS.privacy.version;
+        },
+      },
+    },
+  };
+});
 
 const emailMocks = vi.hoisted(() => ({ sendResendEmail: vi.fn() }));
 const ADMIN_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -52,6 +72,7 @@ function previewed<T extends Parameters<typeof informationAgentPreviewFingerprin
 ): Omit<T, "adminId"> & { previewFingerprint: string } {
   const fingerprint = informationAgentPreviewFingerprint({ adminId: ADMIN_ID, ...content } as T, {
     INFORMATION_AGENT_PORTAL_SECRET: PORTAL_SECRET,
+    INFORMATION_AGENT_THANK_YOU_ENABLED: process.env.INFORMATION_AGENT_THANK_YOU_ENABLED,
   });
   if (!fingerprint) throw new Error("fingerprint unavailable");
   return { ...content, previewFingerprint: fingerprint };
@@ -186,6 +207,7 @@ describe("supervised information agent", () => {
     "structure_opposition_before_provider",
     "sent",
     "notary_sent",
+    "thank_you_announced",
     "record_fails",
     "already_sent",
     "approval_cap",
@@ -219,6 +241,19 @@ describe("supervised information agent", () => {
             ? { question_audience: "notary", contact_identity: { role: "notary" } }
             : { question_audience: "other" },
       };
+      if (scenario === "thank_you_announced") {
+        Object.assign(mission, {
+          recipient_kind: "source_lawyer",
+          recipient_email: "new-contact@example.test",
+          metadata: {
+            question_audience: "lawyer",
+            sale_audience: null,
+            contact_identity: { role: "lawyer" },
+          },
+        });
+        legal.privacyVersion = THANK_YOU_MIN_PRIVACY_VERSION;
+        vi.stubEnv("INFORMATION_AGENT_THANK_YOU_ENABLED", "true");
+      }
       // La structure s'oppose après le premier contrôle (avant l'approbation) : le deuxième contrôle, juste
       // après l'approbation, ou le troisième, juste avant l'appel au fournisseur, doit arrêter l'envoi.
       const structureOppositionFromRead =
@@ -494,6 +529,15 @@ describe("supervised information agent", () => {
             direction: "outbound",
             metadata: { ai_provider_id: "anthropic" },
           });
+          // Pied qui annonce le remerciement : sa version est inscrite avec le message, sinon rien ne l'est.
+          const announced = scenario === "thank_you_announced";
+          const metadata = insertedMessages[0]!.metadata as Record<string, unknown>;
+          expect("thank_you_footer_version" in metadata).toBe(announced);
+          expect(
+            emailMocks.sendResendEmail.mock.calls[0][0].message.text.includes(
+              "un message automatique de remerciement",
+            ),
+          ).toBe(announced);
           expect(emailMocks.sendResendEmail.mock.calls[0][0].message.text).toContain("Anthropic (");
           expect(mission.reply_to_email).toBe(
             "enquete+44444444-4444-4444-8444-444444444444@reply.example.test",
@@ -538,8 +582,11 @@ describe("supervised information agent", () => {
         // admin-entry record (read + write), then the checks after approval and just before sending;
         // an opposition stops at the second one.
         expect(contactReads).toBe(opposition || scenario === "structure_opposition" ? 7 : 9);
-        expect(mission.recipient_kind).toBe("manual_professional");
+        expect(mission.recipient_kind).toBe(
+          scenario === "thank_you_announced" ? "source_lawyer" : "manual_professional",
+        );
       } finally {
+        legal.privacyVersion = null;
         vi.unstubAllEnvs();
         vi.mocked(supabaseAdmin.from).mockReset();
         vi.mocked(supabaseAdmin.rpc).mockReset();

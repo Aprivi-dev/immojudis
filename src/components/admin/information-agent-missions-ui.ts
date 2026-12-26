@@ -3,7 +3,9 @@ import {
   type EmailDeliveryLabel,
   type EmailDeliveryState,
 } from "@/lib/email-delivery-status";
+import { formatShortDateTime } from "@/lib/format/dates";
 import type { InformationAgentMission } from "@/lib/information-agent/schemas";
+import { THANK_YOU_REFUSAL_LABELS } from "@/lib/information-agent/thank-you-state";
 
 /** Libellés et règles partagés par l'éditeur de message (À contacter) et la liste des envois. */
 
@@ -43,6 +45,19 @@ export function missionDeliveryLabel(
   state: EmailDeliveryState | null | undefined,
 ): EmailDeliveryLabel | null {
   return state ? EMAIL_DELIVERY_LABELS[state] : null;
+}
+
+/** Remerciement automatique du dossier : parti, ou pourquoi non ; `null` quand il n'y a rien à dire. */
+export function missionThankYouLabel(thankYou: InformationAgentMission["thankYou"]): string | null {
+  if (!thankYou) return null;
+  if (thankYou.status === "sent") {
+    return `Remerciement envoyé${thankYou.sentAt ? ` · ${formatShortDateTime(thankYou.sentAt)}` : ""}`;
+  }
+  if (thankYou.status === "sending") {
+    return "Remerciement à vérifier : l’email est peut-être parti, il ne sera pas renvoyé";
+  }
+  const labels: Record<string, string> = THANK_YOU_REFUSAL_LABELS;
+  return `Remerciement non envoyé : ${labels[thankYou.reason ?? ""] ?? "motif inconnu"}`;
 }
 
 /** Couleur du texte de l'état de remise ; le texte suffit à le lire (jamais la couleur seule). */

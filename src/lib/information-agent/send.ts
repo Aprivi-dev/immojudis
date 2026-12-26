@@ -295,6 +295,8 @@ export async function approveAndSendMission({
       saleReference: missionSaleReference(subscribedMission),
       structureOpposition: courtFallback ? null : recipient.structureOpposition,
       recipientKind: edited.recipient_kind,
+      recipientRole: recipient.role,
+      saleAudience: recipient.saleAudience,
       automaticSend: Boolean(trigger),
     });
     const renderedEmail = await renderInformationRequestEmail({
@@ -376,6 +378,10 @@ export async function approveAndSendMission({
         // Journal : un message au greffe se distingue d'un message à un avocat.
         ...courtRegistryMessageMetadata(courtFallback),
         email_template_version: INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION,
+        // Pied qui annonçait le remerciement : sans cette marque, aucun remerciement n'est possible.
+        ...(legalFooter.thankYouFooterVersion
+          ? { thank_you_footer_version: legalFooter.thankYouFooterVersion }
+          : {}),
         // Prestataire d'IA nommé dans le pied : la lecture des réponses par un autre prestataire est refusée
         // (services/data-pipeline/src/information_agent_evidence.py, AI_PROVIDER_MISMATCH).
         ai_provider_id: legalFooter.aiProvider.id,

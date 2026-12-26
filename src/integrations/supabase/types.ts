@@ -8684,6 +8684,50 @@ export type Database = {
         };
         Relationships: [];
       };
+      information_agent_thank_yous: {
+        Row: {
+          body_text: string | null;
+          case_id: string;
+          created_at: string;
+          provider_message_id: string | null;
+          reason: string | null;
+          sent_at: string | null;
+          status: string;
+          subject: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          body_text?: string | null;
+          case_id: string;
+          created_at?: string;
+          provider_message_id?: string | null;
+          reason?: string | null;
+          sent_at?: string | null;
+          status: string;
+          subject?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          body_text?: string | null;
+          case_id?: string;
+          created_at?: string;
+          provider_message_id?: string | null;
+          reason?: string | null;
+          sent_at?: string | null;
+          status?: string;
+          subject?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "information_agent_thank_yous_case_id_fkey";
+            columns: ["case_id"];
+            isOneToOne: true;
+            referencedRelation: "information_agent_cases";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       information_agent_unrouted_messages: {
         Row: {
           attachment_count: number;

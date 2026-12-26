@@ -171,6 +171,10 @@ function seed() {
       },
     ],
     information_agent_fact_candidates: [],
+    information_agent_thank_yous: [
+      { case_id: CASE_ID, status: "sent", subject: "Re: Vente", body_text: "Merci" },
+      { case_id: OTHER_CASE_ID, status: "sent", subject: "Re: Autre", body_text: "Merci" },
+    ],
     information_agent_evidence_extractions: [],
     information_agent_contacts: [
       {
@@ -279,6 +283,9 @@ describe("collectProfessionalData", () => {
     expect(data.contacts.map((row) => row.id)).toEqual(["c1", "c2", "c3"]);
     // Les messages reçus sans dossier ouvert de cette adresse, pas ceux d'une autre.
     expect(data.unroutedMessages.map((row) => row.id)).toEqual(["u1"]);
+    expect(data.thankYous).toEqual([
+      expect.objectContaining({ caseId: CASE_ID, status: "sent", bodyText: "Merci" }),
+    ]);
     // Le journal des emails envoyés à cette adresse, pas ceux d'une autre.
     expect(data.emailLog.map((row) => row.id)).toEqual(["l1", "l2"]);
   });

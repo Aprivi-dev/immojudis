@@ -72,6 +72,7 @@ import {
   loadTokenlessReplyCases,
 } from "@/lib/information-agent-inbound/tokenless-reply";
 import { TOKENLESS_REPLY_CHANNEL } from "@/lib/information-agent/reply-channel";
+import { buildThankYouMessage } from "@/lib/information-agent/thank-you-message";
 import { informationAgentPortalSecret } from "@/lib/information-agent-signed-link";
 import { findRoundtripProbe } from "@/lib/information-agent/roundtrip-probe-token";
 import { processDeliveryEvent } from "@/lib/information-agent-inbound/delivery-events";
@@ -400,6 +401,13 @@ async function ingestReceivedEmail({
     received.text,
     received.html,
     sharedCase.body_text,
+    // Reconstruit sans savoir s'il est parti : un texte jamais envoyé n'est cité par personne.
+    buildThankYouMessage({
+      requestSubject: sharedCase.subject,
+      requestSentAt: sharedCase.sent_at,
+      recipientName: mission.recipient_name,
+      saleSnapshot: mission.sale_snapshot,
+    })?.bodyText,
   );
   const receivedAt = received.created_at || event.created_at;
   const senderEmail = normalizeEmail(received.from);

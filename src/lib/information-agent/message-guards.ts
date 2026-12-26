@@ -21,6 +21,11 @@ import {
 import { normalizedEmail } from "@/lib/information-agent/email-address";
 import { courtRegistryDailyCap } from "@/lib/information-agent/court-registry-fallback";
 import { InformationAgentInvalidContactEmailError } from "@/lib/information-agent/contacts";
+import {
+  informationAgentThankYouOpen,
+  thankYouFooterVersionFor,
+  THANK_YOU_FOOTER_VERSION,
+} from "@/lib/information-agent/thank-you-switch";
 import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
 
 /**
@@ -64,6 +69,8 @@ export function buildInformationAgentLegalFooter({
   saleReference = null,
   structureOpposition = null,
   recipientKind = null,
+  recipientRole = null,
+  saleAudience,
   automaticSend = false,
   env = process.env,
   preview,
@@ -80,6 +87,9 @@ export function buildInformationAgentLegalFooter({
    * Nulle : aucune section.
    */
   recipientKind?: string | null;
+  /** Rôle du destinataire et nature de la vente (`missionRecipient`) : le remerciement n'est annoncé qu'à l'avocat. */
+  recipientRole?: string | null;
+  saleAudience?: unknown;
   /** Envoi (ou aperçu) du pilote automatique : variante « envoi automatique » du pied. */
   automaticSend?: boolean;
   env?: Readonly<Record<string, string | undefined>>;
@@ -117,6 +127,13 @@ export function buildInformationAgentLegalFooter({
     automatedSearch: addressOrigin.automated,
     // En aperçu refusé, la variante automatique est retirée : le pied reste affichable, le motif est dans les blocages.
     automaticSend: automaticSend && !searchedAutomatic,
+    thankYouFooterVersion:
+      recipientKind && !addressOrigin.courtRegistry
+        ? thankYouFooterVersionFor(
+            { recipientKind, role: recipientRole, saleAudience, email: email ?? "" },
+            env,
+          )
+        : null,
     automatedSearchSource: addressOrigin.searchSource,
     structureAddress: addressOrigin.structureAddress ?? null,
     structureOpposition: addressOrigin.courtRegistry ? null : structureOpposition,
@@ -202,6 +219,8 @@ export function informationAgentPreviewFingerprint(
         bodyText: bodyText.trim(),
         recipientOriginUrl: recipientOriginUrl?.trim() || null,
         emailTemplateVersion: INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION,
+        // Remerciement ouvert ou fermé depuis l'aperçu : le pied a changé, l'aperçu est à refaire.
+        ...(informationAgentThankYouOpen(env) ? { thankYouFooter: THANK_YOU_FOOTER_VERSION } : {}),
       })}`,
     )
     .digest("hex");

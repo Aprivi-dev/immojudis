@@ -35,6 +35,8 @@ const ALLOWED_PHRASES: RegExp[] = [
   /aucun\s+compte\s+n[’']est\s+(?:n[ée]cessaire|requis)/gi,
   /pas\s+(?:besoin\s+)?d[’'e]\s*(?:un\s+)?compte/gi,
   /(?:aucune|sans)\s+(?:offre|sollicitation)s?\s+commerciale/gi,
+  // Pied du remerciement automatique : « il ne contient ni question ni offre commerciale ».
+  /ni\s+question\s+ni\s+offre\s+commerciale/gi,
   /(?:plateforme|plate-forme)\s+(?:de\s+vente|d[’']ench[èe]res?)/gi,
   /offres?\s+d[’']achat/gi,
   /d[ée]p[ôo]t\s+des\s+offres/gi,

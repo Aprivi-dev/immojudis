@@ -88,6 +88,33 @@ describe("AdminInformationAgentMissionsList (onglet Envois)", () => {
     expect(await screen.findByText("page0@example.test")).toBeTruthy();
   });
 
+  it("dit si un remerciement est parti, ou pourquoi non", async () => {
+    const states = [
+      { status: "sent", reason: null, sentAt: "2026-11-12T09:00:00Z" },
+      { status: "sending", reason: null, sentAt: null },
+      { status: "skipped", reason: "question_asked", sentAt: null },
+      { status: "failed", reason: "motif_retire", sentAt: null },
+      null,
+    ];
+    mocks.list.mockResolvedValue({
+      ok: true,
+      missions: states.map((thankYou, index) => ({
+        ...mission("sent"),
+        id: `mission-${index}`,
+        thankYou,
+      })),
+      facts: [],
+    });
+
+    renderList();
+
+    expect(await screen.findByText(/^Remerciement envoyé · 12/)).toBeTruthy();
+    expect(screen.getByText(/^Remerciement à vérifier/)).toBeTruthy();
+    expect(screen.getByText("Remerciement non envoyé : la réponse pose une question")).toBeTruthy();
+    expect(screen.getByText("Remerciement non envoyé : motif inconnu")).toBeTruthy();
+    expect(screen.getAllByText(/^Remerciement/)).toHaveLength(4);
+  });
+
   it("rend la main à l'éditeur avec la mission choisie", async () => {
     const onOpenMission = vi.fn();
     mocks.list.mockResolvedValue({ ok: true, missions: [mission("draft")], facts: [] });

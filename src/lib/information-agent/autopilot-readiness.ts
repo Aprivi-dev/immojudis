@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
+import { LEGAL_DOCUMENTS, privacyVersionAtLeast } from "@/lib/legal-documents";
 import {
   AUTOPILOT_ART14_LIVE_MAX_DAYS,
   type AutopilotSettings,
@@ -147,17 +147,6 @@ export type AutopilotReadinessInput = {
   /** Modèle publié, comparé à l'empreinte approuvée pour l'envoi automatique. */
   publishedTemplate: AutopilotPublishedTemplate;
 };
-
-/** Compare deux versions `AAAA-MM-JJ.n` (ordre lexicographique, `n` numérique). */
-export function privacyVersionAtLeast(version: string, minimum: string): boolean {
-  const parse = (value: string) => {
-    const [date = "", revision = "0"] = value.split(".");
-    return { date, revision: Number(revision) };
-  };
-  const a = parse(version);
-  const b = parse(minimum);
-  return a.date > b.date || (a.date === b.date && a.revision >= b.revision);
-}
 
 function domainOfFrom(from: string | undefined): string | null {
   const match = from?.match(/@([^>\s]+)>?\s*$/);

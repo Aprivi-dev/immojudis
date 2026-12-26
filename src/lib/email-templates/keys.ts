@@ -22,6 +22,7 @@ export const SENT_TEMPLATE_KEYS = [
   "agent_request",
   "agent_court_registry",
   "agent_roundtrip_probe",
+  "agent_thank_you",
   "privacy_request_operator",
   "privacy_request_acknowledgement",
   "privacy_request_closure",
@@ -38,4 +39,5 @@ export const GENERIC_LOG_SUBJECTS: Partial<Record<SentTemplateKey, string>> = {
   lawyer_referral: "Mise en relation avec un avocat",
   agent_request: "Demande d’information à un professionnel",
   agent_court_registry: "Demande d’information à une juridiction",
+  agent_thank_you: "Remerciement à un professionnel",
 };

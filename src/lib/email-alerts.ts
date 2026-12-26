@@ -96,6 +96,8 @@ export type ResendEmailMessage = {
   unsubscribeUrl?: string | null;
   /** Advertise RFC 8058 one-click unsubscribe (the URL must accept a POST). */
   oneClickUnsubscribe?: boolean;
+  /** `Message-ID` du message auquel celui-ci répond (chevrons compris) : même fil dans la messagerie. */
+  inReplyTo?: string;
 };
 
 /**
@@ -963,14 +965,20 @@ export async function sendResendEmail({
   // `replyTo` absent : l'adresse de réponse du site ; `null` : volontairement aucune.
   const replyTo = message.replyTo === undefined ? resolveReplyTo() : message.replyTo;
   if (replyTo) payload.reply_to = replyTo;
-  if (message.unsubscribeUrl) {
-    payload.headers = {
-      "List-Unsubscribe": `<${message.unsubscribeUrl}>`,
-      ...(message.oneClickUnsubscribe
-        ? { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
-        : {}),
-    };
-  }
+  const headers = {
+    ...(message.unsubscribeUrl
+      ? {
+          "List-Unsubscribe": `<${message.unsubscribeUrl}>`,
+          ...(message.oneClickUnsubscribe
+            ? { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
+            : {}),
+        }
+      : {}),
+    ...(message.inReplyTo
+      ? { "In-Reply-To": message.inReplyTo, References: message.inReplyTo }
+      : {}),
+  };
+  if (Object.keys(headers).length) payload.headers = headers;
 
   const response = await fetchImpl("https://api.resend.com/emails", {
     method: "POST",

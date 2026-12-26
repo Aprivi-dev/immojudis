@@ -38,6 +38,11 @@ export type InformationAgentLegalFooter = {
    * message « relu et validé par un membre de l'équipe » : la construction refuse les deux ensemble.
    */
   automaticSend?: boolean;
+  /**
+   * Version du pied qui annonce le remerciement automatique (`thank-you-switch.ts`), avocats poursuivants seulement.
+   * Absente : pied habituel. Elle est inscrite avec le message envoyé.
+   */
+  thankYouFooterVersion?: string | null;
   /** Type de source de la recherche : l'autre annonce n'est pas « une page publique » consultée. */
   automatedSearchSource?: InformationAgentAddressSourceKind;
   /**
@@ -353,7 +358,7 @@ export function informationAgentLegalFooterSections(
   const court = typeof footer.courtRegistryDailyCap === "number";
   const purpose = court
     ? informationAgentCourtRegistryPurposeStatement(footer.courtRegistryDailyCap as number)
-    : INFORMATION_AGENT_PURPOSE_STATEMENT;
+    : `${INFORMATION_AGENT_PURPOSE_STATEMENT} ${footer.thankYouFooterVersion ? INFORMATION_AGENT_FREQUENCY_WITH_THANK_YOU_STATEMENT : INFORMATION_AGENT_FREQUENCY_STATEMENT}`;
   const sections: InformationAgentFooterSection[] = [
     {
       label: "Pourquoi ce message ?",
@@ -469,7 +474,12 @@ const INFORMATION_AGENT_NO_OFFER_STATEMENT = "Ce message ne contient aucune offr
  * et aucune relance.
  */
 const INFORMATION_AGENT_PURPOSE_STATEMENT =
-  "Base : intérêt légitime à publier des informations exactes sur les ventes aux enchères (art. 6.1.f RGPD). Nous vous écrivons au plus une fois par période de 30 jours, toutes ventes confondues, et sans relance.";
+  "Base : intérêt légitime à publier des informations exactes sur les ventes aux enchères (art. 6.1.f RGPD).";
+const INFORMATION_AGENT_FREQUENCY_STATEMENT =
+  "Nous vous écrivons au plus une fois par période de 30 jours, toutes ventes confondues, et sans relance.";
+/** Demande dont la réponse peut être suivie d'un remerciement automatique (`thankYouFooterVersion`). */
+const INFORMATION_AGENT_FREQUENCY_WITH_THANK_YOU_STATEMENT =
+  "Nous vous envoyons au plus une demande par période de 30 jours, toutes ventes confondues, et sans relance. Si vous y répondez, vous pouvez recevoir en plus, une seule fois, un message automatique de remerciement, sans nouvelle question.";
 
 /**
  * Finalité et fréquence d'un message à un greffe (greffe de secours) : une fois par vente et, pour un même

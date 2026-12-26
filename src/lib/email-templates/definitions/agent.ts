@@ -164,8 +164,43 @@ const agentRoundtripProbe: EmailTemplateDefinition = {
   },
 };
 
+const agentThankYou: EmailTemplateDefinition = {
+  key: "agent_thank_you",
+  label: "Remerciement à un avocat qui a répondu",
+  description:
+    "Message automatique unique, le jour ouvré suivant une réponse utile. Fermé par défaut (docs/runbooks/information-agent.md).",
+  category: "agent",
+  sender: "INFORMATION_AGENT_EMAIL_FROM",
+  level: "readonly",
+  async sample() {
+    const [{ buildThankYouParts }, { buildThankYouMessage }] = await Promise.all([
+      import("../../../../emails/information-request-thank-you"),
+      import("@/lib/information-agent/thank-you-message"),
+    ]);
+    const message = buildThankYouMessage({
+      requestSubject: "Appartement à Bordeaux, audience du 10/12/2026 : vérification de l’annonce",
+      requestSentAt: "2026-11-10T09:30:00Z",
+      recipientName: "Maître Jean Dupont",
+      saleSnapshot: { title: "Appartement T3", city: "Bordeaux" },
+    });
+    if (!message) return [];
+    const parts = buildThankYouParts({
+      message,
+      footer: {
+        controllerName: "Immojudis (exemple)",
+        controllerAddress: "1 rue de l’Exemple, 33000 Bordeaux",
+        contactEmail: "contact@immojudis.com",
+        privacyUrl: `${SAMPLE_APP_URL}/privacy`,
+        optOutUrl: OPT_OUT_URL,
+      },
+    });
+    return [{ key: "thank_you", label: "Remerciement", subject: message.subject, ...parts }];
+  },
+};
+
 export const AGENT_EMAIL_TEMPLATES: readonly EmailTemplateDefinition[] = [
   agentRequest,
   agentCourtRegistry,
   agentRoundtripProbe,
+  agentThankYou,
 ];

@@ -13,6 +13,8 @@ import {
   missionFromRow,
 } from "@/lib/information-agent/mission-store";
 import { approveAndSendMission } from "@/lib/information-agent/send";
+import { loadThankYous } from "@/lib/information-agent/thank-you-store";
+import type { ThankYouState } from "@/lib/information-agent/thank-you-state";
 import type {
   InformationAgentAdminActionPayload,
   InformationAgentAdminListResponse,
@@ -49,11 +51,12 @@ export async function listAdminInformationAgentMissions({
   const { data, error, count } = await query;
   if (error) throw error;
   const rows = data ?? [];
-  const [saleTitles, deliveryLog] = await Promise.all([
+  const [saleTitles, deliveryLog, thankYous] = await Promise.all([
     loadSaleTitles(rows.flatMap((mission) => (mission.sale_id ? [mission.sale_id] : []))),
     loadDeliveryLog(
       rows.flatMap((mission) => (mission.provider_message_id ? [mission.provider_message_id] : [])),
     ),
+    loadThankYouStates(rows.flatMap((mission) => (mission.case_id ? [mission.case_id] : []))),
   ]);
   return {
     ok: true,
@@ -64,6 +67,7 @@ export async function listAdminInformationAgentMissions({
         row,
         row.provider_message_id ? deliveryLog.get(row.provider_message_id) : undefined,
       ),
+      thankYou: (row.case_id && thankYous.get(row.case_id)) || null,
     })),
     facts: await listFactsForCases(
       rows.flatMap((mission) => (mission.case_id ? [mission.case_id] : [])),
@@ -93,6 +97,23 @@ async function loadSaleTitles(saleIds: string[]): Promise<Map<string, string>> {
     if (typeof row.title === "string" && row.title.trim()) titles.set(row.id, row.title.trim());
   }
   return titles;
+}
+
+/** Remerciement de chaque dossier de la page ; une lecture en échec laisse les lignes sans cette mention. */
+async function loadThankYouStates(caseIds: string[]): Promise<Map<string, ThankYouState>> {
+  try {
+    return new Map(
+      (await loadThankYous(caseIds)).map(({ caseId, status, reason, sentAt }) => [
+        caseId,
+        { status, reason, sentAt },
+      ]),
+    );
+  } catch (error) {
+    console.warn("Remerciements de l'agent illisibles", {
+      code: (error as { code?: string }).code ?? null,
+    });
+    return new Map();
+  }
 }
 
 export async function runAdminInformationAgentAction({

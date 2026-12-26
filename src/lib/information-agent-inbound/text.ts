@@ -102,15 +102,16 @@ export type CleanedInboundReply = {
 
 /**
  * Réponse sans caractère invisible et, quand `sentText` (le corps de notre message) est connu, sans notre propre
- * message (`own-message.ts`).
+ * message (`own-message.ts`). `thankYouText` : le remerciement que ce dossier peut avoir reçu, retiré de même.
  */
 export function cleanInboundReply(
   text: string | null,
   html: string | null,
   sentText: string | null = null,
+  thankYouText: string | null = null,
 ): CleanedInboundReply {
   const withoutOwnMessage = (body: string) =>
-    sentText?.trim() ? removeOwnMessage(body, sentText, replyEndIndex) : body;
+    sentText?.trim() ? removeOwnMessage(body, sentText, replyEndIndex, thankYouText) : body;
   const plainText = withoutOwnMessage(
     stripInvisibleCharacters(text?.replace(/\r\n?/g, "\n") ?? "")
       .slice(0, MAX_RECEIVED_TEXT_CHARS)

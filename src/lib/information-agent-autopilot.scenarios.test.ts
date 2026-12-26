@@ -79,9 +79,9 @@ import {
   autopilotRoundtripProbeDue,
   evaluateAutopilotReadiness,
   informationAgentTemplateFingerprint,
-  privacyVersionAtLeast,
   type AutopilotRoundtripProof,
 } from "@/lib/information-agent/autopilot-readiness";
+import { privacyVersionAtLeast } from "@/lib/legal-documents";
 import {
   evaluateAutopilotCandidate,
   parseAutopilotStats,

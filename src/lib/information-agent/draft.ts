@@ -79,9 +79,9 @@ import {
 import {
   assertNoSentCaseForRecipient,
   shortenSubjectTitle,
-  withoutProfessionSuffix,
   withSignature,
 } from "@/lib/information-agent/draft-checks";
+import { withoutProfessionSuffix } from "@/lib/information-agent/recipient-name";
 import { missingRecipientMessage } from "@/lib/information-agent/email-address";
 import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent/recipient-cooldown";
 import { saleIdentityPlace } from "@/lib/information-agent/mission-identity";

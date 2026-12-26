@@ -580,7 +580,52 @@ function processedForPublication(metadata: unknown, ownMessage: boolean): boolea
       NON_BLOCKING_INBOUND_REVIEW_REASONS.has(processing.reason)
     );
   }
-  return !ownMessage && processing.status === "ignored" && processing.reason === "auto_reply";
+  return !ownMessage && isIgnoredAutomaticReply(metadata);
+}
+
+/**
+ * Ce qui empêche de tenir un message pour une réponse e-mail sûre : écrite par l'adresse contactée à l'adresse à jeton
+ * du dossier, DKIM et DMARC « pass », traitée sans motif de relecture bloquant. Vide : rien. Lu aussi par le
+ * remerciement automatique (`thank-you-policy.ts`).
+ */
+export function emailReplyRefusals(message: {
+  direction: string | null;
+  metadata: unknown;
+}): Array<
+  | "not_email_reply"
+  | "sender_not_contacted_address"
+  | "sender_not_authenticated"
+  | "reply_in_review"
+> {
+  const metadata = record(message.metadata);
+  const channel = metadata?.channel;
+  const authentication = record(metadata?.sender_authentication);
+  const refusals: ReturnType<typeof emailReplyRefusals> = [];
+  if (
+    message.direction !== "inbound" ||
+    metadata?.imported_manually !== false ||
+    (channel !== undefined && channel !== "email")
+  ) {
+    refusals.push("not_email_reply");
+  }
+  if (metadata?.sender_matches_recipient !== true) refusals.push("sender_not_contacted_address");
+  if (authentication?.dkim !== "pass" || authentication?.dmarc !== "pass") {
+    refusals.push("sender_not_authenticated");
+  }
+  if (!processedForPublication(metadata, true)) refusals.push("reply_in_review");
+  return refusals;
+}
+
+/** Réponse automatique (absence, accusé de réception), ignorée à la réception : ce n'est pas une réponse. */
+export function isIgnoredAutomaticReply(metadata: unknown): boolean {
+  const processing = record(record(metadata)?.inbound_processing);
+  return processing?.status === "ignored" && processing.reason === "auto_reply";
+}
+
+/** Un administrateur a traité ce message comme une opposition ou une erreur de destinataire. */
+export function isHandledAsRefusal(metadata: unknown): boolean {
+  const action = record(metadata)?.admin_handled_action;
+  return action === "record_opposition" || action === "wrong_recipient";
 }
 
 /**
@@ -594,7 +639,7 @@ export function isSingleLotSale(qualityFlags: unknown, sourceLotSelection: unkno
 }
 
 /** Dossier ouvert à la publication : répondu ou en relecture, sans opposition reçue. */
-function caseOpenForPublication(status: string | null, metadata: unknown): boolean {
+export function caseOpenForPublication(status: string | null, metadata: unknown): boolean {
   return (
     (status === "replied" || status === "review") &&
     record(metadata)?.last_inbound_contact_opposed !== true
@@ -644,22 +689,7 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
   if (!message || !messageMetadata) {
     reasons.add("input_unreadable");
   } else {
-    const channel = messageMetadata.channel;
-    if (
-      message.direction !== "inbound" ||
-      messageMetadata.imported_manually !== false ||
-      (channel !== undefined && channel !== "email")
-    ) {
-      reasons.add("not_email_reply");
-    }
-    if (messageMetadata.sender_matches_recipient !== true) {
-      reasons.add("sender_not_contacted_address");
-    }
-    const authentication = record(messageMetadata.sender_authentication);
-    if (authentication?.dkim !== "pass" || authentication?.dmarc !== "pass") {
-      reasons.add("sender_not_authenticated");
-    }
-    if (!processedForPublication(messageMetadata, true)) reasons.add("reply_in_review");
+    for (const reason of emailReplyRefusals(message)) reasons.add(reason);
     if (typeof message.bodyText !== "string") {
       reasons.add("input_unreadable");
     } else {
@@ -703,11 +733,9 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
     reasons.add("input_unreadable");
   } else {
     for (const other of input.otherMessages) {
-      const action = record(other.metadata)?.admin_handled_action;
       if (
         !processedForPublication(other.metadata, false) ||
-        action === "record_opposition" ||
-        action === "wrong_recipient" ||
+        isHandledAsRefusal(other.metadata) ||
         asksNotToPublish(other) ||
         depositNeedsReview(other)
       ) {

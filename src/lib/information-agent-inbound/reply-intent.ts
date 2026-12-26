@@ -238,6 +238,10 @@ const REFUSAL_PATTERNS: RegExp[] = [
   /\b(?:refus(?:e|ons)|tenue?s?\s+(?:au|par\s+le)\s+secret|secret\s+professionnel\s+(?:m['’]|nous\s+)interdi\p{L}*)\b/iu,
 ].map(unicodeWordBoundaries);
 
+export function detectRefusalToAnswer(text: string): boolean {
+  return REFUSAL_PATTERNS.some((pattern) => pattern.test(text));
+}
+
 export type InformationAgentReplyIntent = "opposition" | "agreement" | "ambiguous";
 
 // Short, unambiguous confirmations ("oui", "d'accord", "confirmé"…) with no negation.
@@ -265,7 +269,7 @@ export function classifyInformationAgentReplyIntent(
     .replace(/\u00a0/g, " ")
     .trim();
   if (!text) return hasEvidence ? "agreement" : "ambiguous";
-  if (!hasAnswer && REFUSAL_PATTERNS.some((pattern) => pattern.test(text))) return "ambiguous";
+  if (!hasAnswer && detectRefusalToAnswer(text)) return "ambiguous";
   if (NEGATION.test(text)) return hasEvidence ? "agreement" : "ambiguous";
   if (hasEvidence || EXPLICIT_AGREEMENT.test(text)) return "agreement";
   return "ambiguous";
