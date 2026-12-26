@@ -506,6 +506,9 @@ que Stripe a refusé la lecture des paiements ou celle des charges. L'alerte res
    PaymentIntents **et** des charges.
 2. Au contrôle suivant, `paymentRead` doit valoir `read` (requête de l'étape 4 de « Lire les écarts »).
 
+L'issue se lit aussi dans les journaux d'exécution Vercel de `/api/cron/billing-reconciliation`, à chaque contrôle :
+ligne `[billing] reconciliation: Stripe payment read`, champ `outcome`, mêmes valeurs que `paymentRead`.
+
 Valeurs de `paymentRead` :
 
 - `read` : paiement et charge lus, la clé a les deux droits ;
