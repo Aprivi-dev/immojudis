@@ -13,6 +13,7 @@ from test_notaires_extraction import VNI_URL, vni_payload
 
 from src import main
 from src.config import load_settings
+from src.final_publication import sale_fingerprints, sales_to_write_again
 from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.sale_finalization import finalize_sale_for_app
@@ -37,7 +38,7 @@ def _sale(**facts: Any) -> AuctionSale:
 
 
 def _changed(before: dict[str, str], sale: AuctionSale) -> bool:
-    return main._sales_changed_since_publication([sale], before) == [sale]
+    return sales_to_write_again([sale], before) == [sale]
 
 
 def _another(value: Any) -> Any:
@@ -62,7 +63,7 @@ def test_a_change_of_any_stored_field_is_published_again(field: str) -> None:
     sale = _sale()
     # Les contacts internes partent dans leur propre table ; tout le reste est dans la ligne écrite.
     assert {*sale.to_storage_dict(exclude_none=False), "internal_contacts"} == set(AuctionSale.model_fields)
-    published = main._sale_publication_fingerprints([sale])
+    published = sale_fingerprints([sale])
     assert not _changed(published, sale)
 
     changed = sale.model_copy(update={field: _another(getattr(sale, field))})
@@ -90,7 +91,7 @@ def _with_other_leaf(value: Any, path: tuple[Any, ...]) -> Any:
 def test_only_the_time_of_the_procedure_check_is_ignored() -> None:
     """Chaque feuille de la vente finalisée, une par une, dans les colonnes comme dans leurs copies."""
     sale = _sale()
-    published = main._sale_publication_fingerprints([sale])
+    published = sale_fingerprints([sale])
 
     ignored = set()
     for field in ("sale_procedure", "raw_payload", "score_factors", "documents", "premium_readiness_factors"):
@@ -119,7 +120,7 @@ def test_only_the_time_of_the_procedure_check_is_ignored() -> None:
 def test_the_same_key_elsewhere_still_counts() -> None:
     sale = _sale()
     sale.raw_payload["document_analysis"] = {"cache_proof": {"verified_at": "2026-12-01T00:00:00+00:00"}}
-    published = main._sale_publication_fingerprints([sale])
+    published = sale_fingerprints([sale])
 
     sale.raw_payload["document_analysis"]["cache_proof"]["verified_at"] = "2026-12-02T00:00:00+00:00"
 
@@ -128,7 +129,7 @@ def test_the_same_key_elsewhere_still_counts() -> None:
 
 def test_finalizing_an_unchanged_sale_again_does_not_publish_it_again() -> None:
     sale = _sale()
-    published = main._sale_publication_fingerprints([sale])
+    published = sale_fingerprints([sale])
     first_check = sale.sale_procedure["verification"]["verified_at"]
 
     finalize_sale_for_app(sale, geocode=False)
@@ -262,11 +263,11 @@ def test_two_listings_of_one_row_are_published_again_together_and_in_order(chang
     """Seule l'empreinte de la dernière reste : la première paraît changée, et l'écrire seule écraserait la dernière."""
     pair = [_sale(starting_price_eur="90000"), _sale(starting_price_eur="80000")]
     other = _sale(source_url=f"{URL}1")
-    published = main._sale_publication_fingerprints([*pair, other])
+    published = sale_fingerprints([*pair, other])
     if changed is not None:
         pair[changed].description = "Une maison avec un étage."
 
-    again = main._sales_changed_since_publication([pair[0], other, pair[1]], published)
+    again = sales_to_write_again([pair[0], other, pair[1]], published)
 
     assert [id(sale) for sale in again] == [id(sale) for sale in pair]
 

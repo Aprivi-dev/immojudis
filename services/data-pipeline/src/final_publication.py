@@ -1,8 +1,8 @@
-"""Ce que la publication finale d'une collecte réécrit, en chiffres et en noms de champs.
+"""Ce que la publication finale d'une collecte réécrit : les ventes changées depuis la publication anticipée.
 
-Le journal d'une collecte est public : jamais une valeur, une URL ni un nom. Une clé de ``raw_payload`` peut venir des
-données (``source_checks`` est rangé par URL) : seule une clé écrite comme un nom de champ est montrée, les autres
-deviennent ``*``.
+Le diagnostic (``describe_changes``) va dans le journal de la collecte, qui est public : jamais une valeur, une URL ni un
+nom. Une clé de ``raw_payload`` peut venir des données (``source_checks`` est rangé par URL) : seule une clé écrite comme
+un nom de champ est montrée, les autres deviennent ``*``.
 """
 
 from __future__ import annotations
@@ -13,6 +13,9 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 from typing import Any
 
+from src.models import AuctionSale
+from src.sale_procedure import without_check_times
+
 MAX_FIELDS = 10
 # « raw_payload.surface_analysis.candidates » : plus profond, les sous-clés d'un même bloc rempliraient la liste.
 MAX_DEPTH = 3
@@ -20,6 +23,54 @@ _FIELD_NAME = re.compile(r"_?[a-z][a-z0-9]*(?:_[a-z0-9]+)*")
 # Un identifiant ou une empreinte commence parfois par une lettre : il porte une longue suite sans séparateur.
 _DATA_LIKE = re.compile(r"\d{4}|(?=[a-z]*\d)[a-z0-9]{12}")
 _ABSENT = object()
+
+
+def sale_fingerprints(sales: list[AuctionSale]) -> dict[str, str]:
+    return {sale.source_url: sale_fingerprint(sale) for sale in sales if sale.source_url}
+
+
+def sales_to_write_again(
+    sales: list[AuctionSale],
+    fingerprints: dict[str, str],
+) -> list[AuctionSale]:
+    """Ventes à réécrire, dans l'ordre d'origine : toutes celles d'une ``source_url`` dont une au moins a changé.
+
+    Deux annonces réunies à la même ligne partagent sa ``source_url`` et la dernière écrite l'emporte. Réécrire la
+    première seule remettrait son ancien état.
+    """
+    if not fingerprints:
+        return sales
+    changed = {
+        sale.source_url for sale in sales if fingerprints.get(sale.source_url) != sale_fingerprint(sale)
+    }
+    return [sale for sale in sales if not sale.source_url or sale.source_url in changed]
+
+
+def _without_procedure_check_times(value: object) -> object:
+    """Copie de ``value`` où chaque procédure (la colonne et ses copies dans ``raw_payload``) est sans heure de contrôle."""
+    if isinstance(value, list):
+        return [_without_procedure_check_times(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    return {
+        key: without_check_times(item)
+        if key == "sale_procedure" and isinstance(item, dict)
+        else _without_procedure_check_times(item)
+        for key, item in value.items()
+    }
+
+
+def sale_fingerprint(sale: AuctionSale) -> str:
+    """Tout ce qui serait écrit, contacts internes compris, sauf l'heure du contrôle de la procédure.
+
+    Chaque finalisation refait ce contrôle : son heure seule ne justifie pas de réécrire la vente.
+    """
+    return json.dumps(
+        [_without_procedure_check_times(sale.to_storage_dict(exclude_none=False)), sale.internal_contacts],
+        sort_keys=True,
+        default=str,
+        ensure_ascii=False,
+    )
 
 
 def describe_changes(fingerprints: Iterable[tuple[str | None, str]]) -> dict[str, Any]:
