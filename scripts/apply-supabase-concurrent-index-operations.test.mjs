@@ -297,13 +297,63 @@ describe("Supabase concurrent index operation allowlist", () => {
       }),
     );
 
-  it("lifts both timeouts of the session before it builds anything", async () => {
+  it("builds without the timeouts of the role, even when the session is cut between two indexes", async () => {
+    const built = new Map([["auction_sales_postal_code_idx", 0]]);
+    const connect = buildingClient([], built, {
+      auction_sales_postal_code_idx: { indisvalid: false },
+    });
+    const sessions = [];
+    const executed = [];
+    const clientFactory = () => {
+      const client = connect();
+      let timeouts = {};
+      const sql = (strings, ...values) => {
+        const setting = /^set (\w+) = 0$/.exec(strings.join("?").trim());
+        if (setting) timeouts[setting[1]] = 0;
+        // Toute lecture ou mise à jour se fait dans une session rouverte, sans les réglages précédents.
+        else timeouts = {};
+        return client(strings, ...values);
+      };
+      sql.unsafe = (statement) => {
+        executed.push(statement.split(" ")[0]);
+        sessions.push({ ...timeouts });
+        return client.unsafe(statement);
+      };
+      sql.end = client.end;
+      return sql;
+    };
+    // L'index invalide du catalogue de remplacement le reste après sa reconstruction.
+    await expect(run(clientFactory)).rejects.toThrow("did not pass post-build");
+    expect(executed.filter((verb) => verb === "create")).toHaveLength(operations.length);
+    expect(executed).toEqual(expect.arrayContaining(["drop", "alter"]));
+    expect(sessions).toEqual(executed.map(() => ({ statement_timeout: 0, lock_timeout: 0 })));
+  });
+
+  it("never sends a build again after a cut connection", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const statements = [];
-    await run(buildingClient(statements));
-    expect(statements.slice(0, 2)).toEqual(["set statement_timeout = 0", "set lock_timeout = 0"]);
-    expect(statements.filter((statement) => statement.startsWith("create "))).toHaveLength(
-      operations.length,
+    const connect = buildingClient(statements);
+    const clientFactory = () => {
+      const client = connect();
+      return Object.assign((...args) => client(...args), {
+        end: client.end,
+        unsafe: async (statement) => {
+          await client.unsafe(statement);
+          if (statement === operations[0].createSql) {
+            throw Object.assign(new Error("write CONNECTION_CLOSED"), {
+              code: "CONNECTION_CLOSED",
+            });
+          }
+        },
+      });
+    };
+    await withEnvironment({ SUPABASE_MIGRATION_CONNECT_RETRIES: "3" }, () =>
+      expect(run(clientFactory)).rejects.toThrow("CONNECTION_CLOSED"),
     );
+    for (const { createSql } of operations) {
+      expect(statements.filter((statement) => statement === createSql)).toHaveLength(1);
+    }
+    vi.restoreAllMocks();
   });
 
   it("turns the statistics off for the listing addresses index only, once, after its build", async () => {
@@ -399,15 +449,37 @@ describe("Supabase concurrent index operation allowlist", () => {
       );
     });
 
-    // The first `failures` queries fail as when the database restarts.
-    const restartingClient = (failures) => {
-      const calls = { failed: 0 };
+    it("names an operation that no migration registered, or registered with another SQL", async () => {
+      const connect = buildingClient([], everyIndexBuilt());
+      const clientFactory = () => {
+        const client = connect();
+        const sql = async (strings, ...values) => {
+          const rows = await client(strings, ...values);
+          if (!strings.join("").includes("from app_private.concurrent_index_operations"))
+            return rows;
+          return rows.slice(1).map((row, index) => (index ? row : { ...row, create_sql: "other" }));
+        };
+        return Object.assign(sql, { end: client.end });
+      };
+      const failure = await check(clientFactory).catch((error) => error);
+      expect(failure.message.split("\n").slice(1)).toEqual([
+        `${operations[0].operationKey}: operation row is missing`,
+        expect.stringContaining(`Allowlist mismatch for ${operations[1].operationKey}`),
+      ]);
+    });
+
+    // `failures` queries fail as when the database restarts, once `answered` have been answered.
+    const restartingClient = (failures, { code = "57P03", answered = 0 } = {}) => {
+      const calls = { failed: 0, answered: 0 };
       const connect = () => {
         const client = buildingClient([], everyIndexBuilt())();
         const sql = (...args) => {
-          if (calls.failed >= failures) return client(...args);
+          if (calls.answered < answered || calls.failed >= failures) {
+            calls.answered += 1;
+            return client(...args);
+          }
           calls.failed += 1;
-          return Promise.reject(Object.assign(new Error("starting up"), { code: "57P03" }));
+          return Promise.reject(Object.assign(new Error("starting up"), { code }));
         };
         return Object.assign(sql, { unsafe: client.unsafe, end: client.end });
       };
@@ -419,13 +491,38 @@ describe("Supabase concurrent index operation allowlist", () => {
         callback,
       );
 
-    it("waits out a short outage of the database, as the migration check does", async () => {
+    it.each([
+      "53300",
+      "57P01",
+      "57P03",
+      "EAI_AGAIN",
+      "ECONNREFUSED",
+      "ECONNRESET",
+      "ETIMEDOUT",
+      "CONNECT_TIMEOUT",
+      "CONNECTION_CLOSED",
+    ])("waits out a short outage of the database (%s)", async (code) => {
       vi.useFakeTimers();
-      const { calls, connect } = restartingClient(2);
+      const { calls, connect } = restartingClient(2, { code });
       const done = retrying(() => check(connect));
       await vi.advanceTimersByTimeAsync(10_000);
       await expect(done).resolves.toBeUndefined();
       expect(calls.failed).toBe(2);
+    });
+
+    it("starts the whole check again when the connection is cut between two indexes", async () => {
+      vi.useFakeTimers();
+      const { calls, connect } = restartingClient(1, { code: "CONNECTION_CLOSED", answered: 3 });
+      const done = retrying(() => check(connect));
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(done).resolves.toBeUndefined();
+      expect(calls).toEqual({ failed: 1, answered: 3 + operations.length + 1 });
+    });
+
+    it("does not wait after an error that a new connection would not fix", async () => {
+      const { calls, connect } = restartingClient(Infinity, { code: "42501" });
+      await expect(retrying(() => check(connect))).rejects.toThrow("starting up");
+      expect(calls.failed).toBe(1);
     });
 
     it("fails when the database stays unreachable", async () => {
@@ -477,6 +574,8 @@ describe("Supabase concurrent index operation allowlist", () => {
     });
     expect(closed).toBe(1);
     expect(receivedOptions.ssl).toEqual({ rejectUnauthorized: true });
+    // A long build must not have its connection recycled by the client.
+    expect(receivedOptions.max_lifetime).toBeNull();
   });
 });
 

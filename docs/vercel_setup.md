@@ -316,8 +316,9 @@ tant que la migration n'est pas appliquée.
   alors complet, et ce contrôle est le seul à le voir. Relancer `Apply Supabase Migrations`, même sans
   migration en attente : il supprime l'index invalide, le reconstruit, puis son travail `release` fait avancer
   `production`. Lancé pendant une construction, il attend la fin de l'exécution en cours. Si le même index échoue
-  encore, ou si sa définition n'est pas celle attendue : au développeur (`last_error` de
-  `app_private.concurrent_index_operations` garde le message complet).
+  encore, ou si le journal dit « unexpected definition », « operation row is missing » ou « Allowlist mismatch » :
+  au développeur. Le détail (code, contexte) est dans le journal de l'étape « Apply reviewed concurrent index
+  operations » ; `last_error` de `app_private.concurrent_index_operations` ne garde que la phrase d'erreur.
 - `Apply Supabase Migrations` ne déclenche pas `Release Production` : `release` avance la branche lui-même, après
   la construction des index, et un push sur `production` ne lance aucun des deux workflows. Ils ne peuvent
   donc pas se relancer l'un l'autre.

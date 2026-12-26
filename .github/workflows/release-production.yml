@@ -128,8 +128,8 @@ jobs:
             echo
             echo "Que faire :"
             echo
-            echo "1. Index absent, invalide ou encore en construction : lancer **Apply Supabase Migrations** depuis \`main\` (saisie : \`production\`), même si aucune migration n'attend. Il attend la fin d'une exécution en cours, reconstruit ce qui manque, puis fait avancer \`production\`."
-            echo "2. Le même index échoue encore, ou sa définition n'est pas celle attendue (« unexpected definition ») : au développeur."
+            echo "1. Index absent, invalide ou encore en construction : lancer **Apply Supabase Migrations** depuis \`main\` (saisie : \`production\`), même si aucune migration n'attend. Il refuse un commit dont le CI n'est pas vert (pas de CI, fusion automatique de Dependabot : \`docs/vercel_setup.md\`, « Pas de CI sur la tête de \`main\` »). Il attend la fin d'une exécution en cours, reconstruit ce qui manque, puis fait avancer \`production\`."
+            echo "2. Le même index échoue encore, ou le journal dit « unexpected definition », « operation row is missing » ou « Allowlist mismatch » (relancer n'y change rien) : au développeur."
             echo "3. Base illisible (injoignable) : relancer ce workflow (**Run workflow** sur \`main\`)."
           } >> "$GITHUB_STEP_SUMMARY"
 
