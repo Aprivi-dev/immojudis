@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -8,7 +9,7 @@ from src import known_enrichment, normalize
 from src.config import DirectDatabaseMissing
 from src.fact_claims import build_fact_claim_candidates, materialize_fact_claim_rows
 from src.models import AuctionSale
-from src.storage import supabase_client
+from src.storage import fact_claim_rows, supabase_client
 
 
 def normalize_sale(raw: dict) -> AuctionSale:
@@ -880,3 +881,19 @@ def test_a_sale_whose_listing_has_no_snapshot_emits_nothing_at_all(snapshot) -> 
         ("property.occupancy_status", "source_block", sale.source_url),
         ("sale.starting_price_eur", "source_field", other),
     }
+
+
+def test_the_public_log_gives_the_weight_of_the_claims_and_nothing_else(caplog) -> None:
+    rows = [{"id": str(index), "value_jsonb": {"quote": "Maison de Mme Exemple " * 40_000}} for index in range(3)]
+    sent: list[list[dict]] = []
+    connection = SimpleNamespace(execute=lambda _statement, params: sent.append(params[0].obj))
+
+    with caplog.at_level("INFO"):
+        fact_claim_rows._insert_fact_claim_rows(connection, rows)
+
+    assert [len(part) for part in sent] == [2, 1]
+    weights = [len(json.dumps(row)) for row in rows]
+    assert [record.getMessage() for record in caplog.records] == [
+        f"Publication write table=auction_fact_claims rows=3 bytes={sum(weights) + 2 * 3} "
+        f"heaviest_row_bytes={max(weights)} statements=2"
+    ]

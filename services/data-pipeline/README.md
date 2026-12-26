@@ -132,6 +132,20 @@ d'un run sans identifiant, sa progression, les files, le cadastre et le DPE. Seu
 le drapeau `probable_duplicate` (`src.probable_duplicates`) écrit encore
 `auction_sales` en REST, sous le verrou d'écriture du catalogue.
 
+PostgreSQL ouvre un paramètre JSON en entier avant d'écrire sa première ligne, et PostgREST assemble une page en un
+seul texte JSON : le pic de mémoire de la base suit donc le poids de l'échange, pas son nombre de lignes, et une
+fiche porte ses textes et ses preuves. D'où deux règles :
+
+- une écriture part en tranches d'au plus 2 Mo de JSON et d'au moins une ligne (`json_slices`,
+  `src/storage/postgrest_payload.py`), toutes dans la transaction de l'appelant : une tranche refusée annule les
+  précédentes. Une fiche plus lourde que la limite part seule, entière. Deux lignes de même clé dans un même envoi
+  restent refusées, même dans deux tranches ;
+- une lecture REST de fiches complètes se fait par pages de 25, et une lecture REST qui n'a besoin que d'une clé de
+  `raw_payload` ne demande qu'elle.
+
+Le journal donne le poids de chaque écriture (`Publication write table=… rows=… bytes=… heaviest_row_bytes=…
+statements=…`). Il est public : des tailles, jamais un nom, une adresse ni une URL.
+
 Le port 6543 (pooler en mode transaction) convient aux écritures, mais pas au
 verrou d'écriture du catalogue (`src/catalogue_lock.py`), qui est un verrou
 consultatif de session : en mode transaction, chaque transaction peut changer de
@@ -626,8 +640,8 @@ temps, chacun par un workflow manuel. Aucune fiche n'est fusionnée ni supprimé
 
 La variable `DEDUPE_RECONCILE_ENABLED=true` remplace `apply` et `confirm_target`, jamais `approved_pairs`. Une
 collecte ne supprime aucune fiche en double ; complète (`--source all` sans limite), elle publie le rapport. La lecture se fait par
-pages de `DEDUPE_RECONCILE_PAGE_SIZE` lignes (100 par défaut), curseur sur `id`, et réduit la page quand
-un délai SQL est dépassé. Dans ce balayage, la clé de repli
+pages de `DEDUPE_RECONCILE_PAGE_SIZE` lignes (25 par défaut : la base assemble chaque page en un seul texte JSON, sa
+mémoire suit donc le poids de la page), curseur sur `id`, et réduit la page quand un délai SQL est dépassé. Dans ce balayage, la clé de repli
 stricte (tribunal, jour, mise à prix, bien) est permise hors Vench / Petites Affiches, et un (jour, prix)
 partagé par plus de 5 annonces ou un groupe de plus de 5 lignes n'est jamais fusionné. Lui seul propose aussi les
 paires « adresses proches » (`src/dedupe_close_addresses.py`) : le rapport dit ce qui diffère (« numéro 19 / numéro 23,

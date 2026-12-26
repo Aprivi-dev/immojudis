@@ -12,6 +12,8 @@ import {
   type PilotageWindow,
   type SaleReminderAccuracy,
 } from "@/lib/admin-pilotage";
+import { DOSSIER_AI_PRICES_READ_ON } from "@/lib/dossier-ai-prices";
+import { formatDate } from "@/lib/format";
 import { MASKED_COUNT } from "@/lib/pilotage-masking";
 import { unavailableSaleSignalFeedback } from "@/lib/admin-sale-signal-feedback";
 import {
@@ -1055,7 +1057,15 @@ describe("page admin Pilotage", () => {
       dossierAiTokens: {
         dossier_question: MASKED_COUNT,
         listing_gaps: [
-          { model: "model-a", input: 1200, output: 340, cacheRead: 0, cacheWrite: 56_000 },
+          {
+            model: "model-a",
+            input: 1200,
+            output: 340,
+            cacheRead: 0,
+            cacheWrite: 56_000,
+            costUsd: 1.234,
+          },
+          { model: "model-b", input: 7, output: 8, cacheRead: 9, cacheWrite: 10, costUsd: null },
         ],
       },
     });
@@ -1064,12 +1074,16 @@ describe("page admin Pilotage", () => {
     const rows = [...table.querySelectorAll("tbody tr")].map((row) =>
       [...row.querySelectorAll("td")].map((cell) => cell.textContent?.replace(/\s/g, " ")),
     );
-    // Deux lignes et rien d'autre : un total redonnerait une ligne masquée par différence.
+    // Trois lignes et rien d'autre : un total redonnerait une ligne masquée par différence.
     expect(rows).toEqual([
       ["« Interroger le dossier »", SERVER_MASKED],
-      ["« Ce que l’annonce ne dit pas »", "model-a", "1 200", "340", "0", "56 000"],
+      ["« Ce que l’annonce ne dit pas »", "model-a", "1 200", "340", "0", "56 000", "1,23 $US"],
+      ["« Ce que l’annonce ne dit pas »", "model-b", "7", "8", "9", "10", "tarif inconnu"],
     ]);
     expect(table.querySelector("tfoot")).toBeNull();
+    expect(screen.getByText(/L’estimation est basse/).textContent).toContain(
+      `relevé à la main le ${formatDate(DOSSIER_AI_PRICES_READ_ON)}`,
+    );
     cleanup();
 
     mocks.fetchPilotage.mockResolvedValue({ ...data, dossierAiTokens: null });

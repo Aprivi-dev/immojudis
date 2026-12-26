@@ -36,8 +36,9 @@ from src.storage.sale_row_builders import _secondary_source_urls
 
 LOGGER = logging.getLogger(__name__)
 
-# Lignes complètes (raw_payload, raw_text...) : 1 000 par page dépassait le statement_timeout (57014, 28/10/2026).
-PAGE_SIZE = 100
+# Lignes complètes (raw_payload, raw_text...) : la base assemble chaque page en un seul texte JSON, donc son pic de
+# mémoire suit le poids de la page. Un délai SQL dépassé la réduit encore (``fetch_candidate_rows``).
+PAGE_SIZE = 25
 MIN_PAGE_SIZE = 10
 PAGE_SIZE_ENV = "DEDUPE_RECONCILE_PAGE_SIZE"
 _TIMEOUT = httpx.Timeout(120.0, connect=30.0)
@@ -142,7 +143,7 @@ def _summary(sale: AuctionSale) -> DuplicateRowSummary:
 
 
 def _page_size() -> int:
-    """Taille de page demandée : ``DEDUPE_RECONCILE_PAGE_SIZE`` (10 à 1 000), 100 par défaut."""
+    """Taille de page demandée : ``DEDUPE_RECONCILE_PAGE_SIZE`` (10 à 1 000), 25 par défaut."""
     try:
         requested = int(os.getenv(PAGE_SIZE_ENV, "") or PAGE_SIZE)
     except ValueError:
@@ -169,7 +170,7 @@ def fetch_candidate_rows(
 
     Pagination par curseur sur ``id`` (``order=id.asc`` puis ``id=gt.<dernier id>``) : stable même si des
     lignes changent pendant le balayage, et sans le coût croissant d'un décalage. Les lignes sont lourdes
-    (``raw_payload``, ``raw_text``) : pages de ``DEDUPE_RECONCILE_PAGE_SIZE`` lignes (100 par défaut). Un
+    (``raw_payload``, ``raw_text``) : pages de ``DEDUPE_RECONCILE_PAGE_SIZE`` lignes (25 par défaut). Un
     délai dépassé (code 57014, 408/504, délai réseau) divise la taille de page par deux et relit la même page,
     jusqu'à ``MIN_PAGE_SIZE`` ; au-delà, ou pour toute autre erreur, le balayage est partiel.
     La fin des données est une page vide : le serveur peut plafonner la taille de page (``max_rows`` de

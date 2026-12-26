@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import type { KeyObject } from "node:crypto";
 import { z } from "zod";
 import { seal, unseal } from "@/lib/dossier-ai-evaluation/sealing";
+import { dossierAiCostMicroUsd, dossierAiPrices } from "@/lib/dossier-ai-prices";
 
 /**
  * Enregistreur de l'essai payant : les lectures du site tournent telles quelles, et leur appel réseau passe
@@ -22,25 +23,9 @@ export const TRIAL_CAP_MICRO_USD = 18 * MICRO;
 export const PILOT_CAP_MICRO_USD = 1 * MICRO;
 export const PILOT_CASES = 6;
 
-/**
- * Prix en dollars par million de jetons, relevés le 24/12/2026 sur
- * https://platform.claude.com/docs/en/about-claude/pricing (écriture de cache de 5 minutes, celle de nos appels).
- * La sortie comprend la réflexion du modèle. Un modèle absent d'ici n'a pas de coût maximal : l'essai refuse
- * de partir.
- */
-export const PRICES: Record<
-  string,
-  { input: number; cacheWrite: number; cacheRead: number; output: number }
-> = {
-  "claude-opus-5-5": { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 },
-};
-
-function pricesOf(model: string) {
-  const prices = Object.hasOwn(PRICES, model) ? PRICES[model] : undefined;
-  if (!prices) {
-    throw new Error("Essai refusé : modèle sans prix connu, son coût maximal ne se calcule pas.");
-  }
-  return prices;
+/** Un modèle sans prix connu n'a pas de coût maximal : l'essai refuse de partir. */
+function unknownPrice(): never {
+  throw new Error("Essai refusé : modèle sans prix connu, son coût maximal ne se calcule pas.");
 }
 
 /** Jetons que le fournisseur peut ajouter à la requête (gabarit de conversation, format de sortie). */
@@ -52,10 +37,13 @@ function requestLimits(body: string) {
     .parse(JSON.parse(body));
 }
 
+/** Le modèle que demande une requête. */
+export const requestedModel = (body: string): string => requestLimits(body).model;
+
 /** Coût maximal d'une requête : un octet compte pour un jeton, au prix d'entrée le plus haut, sortie au plafond. */
 export function maximumCost(body: string): number {
   const { model, max_tokens } = requestLimits(body);
-  const prices = pricesOf(model);
+  const prices = dossierAiPrices(model) ?? unknownPrice();
   const input = Buffer.byteLength(body, "utf8") + TEMPLATE_TOKENS;
   return Math.ceil(input * Math.max(prices.input, prices.cacheWrite) + max_tokens * prices.output);
 }
@@ -71,13 +59,13 @@ type Usage = z.infer<typeof usageSchema>;
 
 /** Coût des jetons facturés pour la requête `body`. */
 export function billedCost(body: string, usage: Usage): number {
-  const prices = pricesOf(requestLimits(body).model);
-  return Math.ceil(
-    usage.input_tokens * prices.input +
-      (usage.cache_creation_input_tokens ?? 0) * prices.cacheWrite +
-      (usage.cache_read_input_tokens ?? 0) * prices.cacheRead +
-      usage.output_tokens * prices.output,
-  );
+  const cost = dossierAiCostMicroUsd(requestLimits(body).model, {
+    input: usage.input_tokens,
+    output: usage.output_tokens,
+    cacheRead: usage.cache_read_input_tokens ?? 0,
+    cacheWrite: usage.cache_creation_input_tokens ?? 0,
+  });
+  return Math.ceil(cost ?? unknownPrice());
 }
 
 // --- Registre ---------------------------------------------------------------------------------------

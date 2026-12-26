@@ -20,6 +20,7 @@ import {
   TrialStopped,
   type Ledger,
 } from "@/lib/dossier-ai-evaluation/recorder";
+import { DOSSIER_AI_PRICES } from "@/lib/dossier-ai-prices";
 import { parseSealingKey, readSealingKey, seal, unseal } from "@/lib/dossier-ai-evaluation/sealing";
 import { saysSense, scoreComparison, scoreQuestion } from "@/lib/dossier-ai-evaluation/scoring";
 import {
@@ -679,6 +680,25 @@ describe("essai payant, avec un faux fournisseur", { timeout: 20_000 }, () => {
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
     writeFileSync(path, '{"format":');
     await expect(run(1)).rejects.toThrow("registre illisible");
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("prix : celui d'un autre modèle ne périme pas l'essai, celui du modèle demandé si", async () => {
+    const fingerprint = async (name: string) => {
+      await prepareLedger(join(directory, name));
+      return readLedger(join(directory, name))?.fingerprint;
+    };
+    const prices = DOSSIER_AI_PRICES["claude-opus-5-5"];
+    const before = await fingerprint("avant.json");
+    try {
+      DOSSIER_AI_PRICES["autre-modele"] = { input: 1, cacheWrite: 1, cacheRead: 1, output: 1 };
+      expect(await fingerprint("autre-modele.json")).toBe(before);
+      DOSSIER_AI_PRICES["claude-opus-5-5"] = { ...prices, output: prices.output + 1 };
+      expect(await fingerprint("autre-prix.json")).not.toBe(before);
+    } finally {
+      delete DOSSIER_AI_PRICES["autre-modele"];
+      DOSSIER_AI_PRICES["claude-opus-5-5"] = prices;
+    }
     expect(network).not.toHaveBeenCalled();
   });
 

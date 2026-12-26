@@ -55,7 +55,7 @@ un jeton, sortie au plafond) s'ajoute à la dépense déjà enregistrée ; l'app
 plafond. Un appel sans compteur de jetons (délai dépassé, erreur, interruption) compte à son maximum. Un appel plus
 cher que son maximum, un modèle sans prix connu, trois échecs de suite ou un
 seul refus de la clé ou de la requête (400, 401, 403) arrêtent l'essai. Les prix sont dans
-`recorder.ts`, avec leur source et leur date.
+`src/lib/dossier-ai-prices.ts`, avec leur source et leur date.
 
 **Reprise.** Chaque lancement doit reprendre la dernière exécution payante, seule à porter toute la dépense. Si son
 artefact n'existe plus (90 jours), le lancement est refusé. Une réponse obtenue ou un délai dépassé est un
