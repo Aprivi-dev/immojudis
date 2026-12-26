@@ -8,11 +8,10 @@ import { isNotaryMailDomain } from "@/lib/information-agent/contact-structure";
  */
 
 /**
- * Version minimale de la politique de confidentialité publiée : celle qui annonce le remerciement. AUCUNE ne l'annonce
- * encore. Valeur volontairement hors d'atteinte : une version publiée pour un autre motif ne doit jamais ouvrir l'envoi.
- * À remplacer par la version exacte, dans le même changement que le texte de la politique.
+ * Première version de la politique de confidentialité publiée qui annonce le remerciement. Une politique plus ancienne
+ * remise en ligne referme le pied et l'envoi, même avec la variable.
  */
-export const THANK_YOU_MIN_PRIVACY_VERSION = "9999-12-31.1";
+export const THANK_YOU_MIN_PRIVACY_VERSION = "2026-12-26.1";
 
 /** Version du pied qui annonce le remerciement, inscrite avec le message envoyé (`thank_you_footer_version`). */
 export const THANK_YOU_FOOTER_VERSION = "thank_you_footer_v1";

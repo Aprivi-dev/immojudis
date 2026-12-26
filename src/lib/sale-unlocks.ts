@@ -183,9 +183,6 @@ export const SALE_NOT_UNLOCKABLE_TEXT = "Cette vente ne peut pas être débloqu�
 /** Le bouton de la fiche et le lien principal des aperçus payants. */
 export const UNLOCK_CALL_TO_ACTION_LABEL = "Débloquer cette vente avec mon compte gratuit";
 
-/** Le titre de la fiche quand le déblocage du compte a servi pour une autre vente. */
-export const UNLOCK_QUOTA_REACHED_TITLE = "Votre compte gratuit a déjà débloqué une vente";
-
 /**
  * Ce que la carte du déblocage d'une vente fermée peut proposer d'après la seule situation du
  * compte : le déblocage gratuit (`free`), un crédit (`credit`), ou ce que l'offre lue ouvrira

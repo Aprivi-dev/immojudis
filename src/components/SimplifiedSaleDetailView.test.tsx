@@ -3083,9 +3083,7 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
 
     const card = container.querySelector("#debloquer");
     expect(card).not.toBeNull();
-    expect(card!.querySelector("h2")?.textContent).toBe(
-      "Enchère plafond : fermée pour cette vente",
-    );
+    expect(card!.querySelector("h2")?.textContent).toBe("Chiffrer aussi cette vente");
     const toc = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
     expect(card!.compareDocumentPosition(toc) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const summary = container.querySelector("[data-hero-actions]");

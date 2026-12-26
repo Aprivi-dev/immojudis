@@ -393,6 +393,8 @@ describe("valeurs absentes du rapport", () => {
     ]) {
       expect(text, label).toContain(`|${label}|Non calculé|`);
     }
+    // Le même nom que dans le PDF.
+    expect(text).toContain("|Score du dossier|À compléter|");
     expect(text).toContain("|Score rentabilité|Non calculé (bien occupé)|");
     expect(text).toContain("|Documents|Non renseigné|");
     expect(text).not.toMatch(/Prix non communiqué|\|0\/100|\|0 pièce/);

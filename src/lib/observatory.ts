@@ -1,5 +1,5 @@
 /**
- * Observatoire des ventes aux enchères immobilières (édition de décembre 2026) : adresse de la page et des
+ * Observatoire des adjudications immobilières (édition de décembre 2026) : adresse de la page et des
  * fichiers à télécharger, lus par la page, le sitemap, le pied de page et `/llms.txt`.
  *
  * Les chiffres de la page viennent de l'étude publiée (le PDF ci-dessous), calculée hors du site à partir de
@@ -8,7 +8,7 @@
  * tableaux de la page.
  */
 export const OBSERVATORY_PATH = "/observatoire-encheres-immobilieres";
-export const OBSERVATORY_TITLE = "Observatoire des ventes aux enchères immobilières";
+export const OBSERVATORY_TITLE = "Observatoire des adjudications immobilières";
 export const OBSERVATORY_EDITION = "décembre 2026";
 /** Mise en ligne de l'étude ; ne bouge plus, à la différence de `OBSERVATORY_LAST_UPDATED`. */
 const OBSERVATORY_PUBLISHED = "2026-12-04";

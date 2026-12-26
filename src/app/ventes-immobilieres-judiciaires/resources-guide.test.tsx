@@ -441,7 +441,7 @@ describe("guide des ventes immobilières judiciaires", () => {
     render(<ResourcesPage />);
     expect(
       screen
-        .getByRole("link", { name: "Observatoire des ventes aux enchères immobilières" })
+        .getByRole("link", { name: "Observatoire des adjudications immobilières" })
         .getAttribute("href"),
     ).toBe("/observatoire-encheres-immobilieres");
   });

@@ -42,6 +42,8 @@ const ENV = {
   NEXT_PUBLIC_LEGAL_CONTACT_EMAIL: "contact@editeur.example",
 };
 const CLOSED = { ...ENV, INFORMATION_AGENT_THANK_YOU_ENABLED: undefined };
+/** Dernière version de la politique qui n'annonçait pas le remerciement. */
+const EARLIER_PRIVACY_VERSION = "2026-12-25.1";
 const CURRENT_SENTENCE =
   "Nous vous écrivons au plus une fois par période de 30 jours, toutes ventes confondues, et sans relance.";
 const ANNOUNCED_SENTENCE =
@@ -69,7 +71,13 @@ afterEach(() => {
 });
 
 describe("interrupteur du remerciement", () => {
-  it("la politique publiée aujourd'hui ne l'ouvre pas, même avec la variable", () => {
+  it("la politique publiée l'annonce, mais n'ouvre rien sans la variable", () => {
+    expect(informationAgentThankYouOpen(ENV)).toBe(true);
+    expect(informationAgentThankYouOpen(CLOSED)).toBe(false);
+  });
+
+  it("une politique antérieure remise en ligne ferme, même avec la variable", () => {
+    legal.version = EARLIER_PRIVACY_VERSION;
     expect(informationAgentThankYouOpen(ENV)).toBe(false);
   });
 
@@ -87,7 +95,7 @@ describe("interrupteur du remerciement", () => {
 describe("pied de la demande", () => {
   it.each([
     ["variable absente", CLOSED, THANK_YOU_MIN_PRIVACY_VERSION],
-    ["politique qui ne l'annonce pas", ENV, null],
+    ["politique qui ne l'annonce pas", ENV, EARLIER_PRIVACY_VERSION],
   ])("fermé (%s) : pied et empreinte d'aperçu inchangés", (_label, env, version) => {
     legal.version = version;
     expect(footer({}, env).thankYouFooterVersion).toBeNull();

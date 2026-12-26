@@ -14,6 +14,7 @@ import {
   PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
   PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
   PRIVACY_SALE_RETENTION_EFFECTIVE_DATE,
+  PRIVACY_THANK_YOU_EFFECTIVE_DATE,
   PRIVACY_UNDATED_SALES_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
@@ -245,12 +246,13 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2026-12-25.1 (ventes sans date exploitable) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-25.1");
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_UNDATED_SALES_EFFECTIVE_DATE);
+  it("la politique de confidentialité est en version 2026-12-26.1 (message de remerciement) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-26.1");
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_THANK_YOU_EFFECTIVE_DATE);
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-25.1",
       "2026-12-24.1",
       "2026-12-17.1",
       "2026-12-16.1",
@@ -275,13 +277,14 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-25.1",
     ]);
     expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_SALE_RETENTION_EFFECTIVE_DATE,
+      PRIVACY_UNDATED_SALES_EFFECTIVE_DATE,
     );
-    expect(earlier[0].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
-    expect(earlier[1].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
-    expect(earlier[2].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
-    expect(earlier[3].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
-    expect(earlier[4].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
+    expect(earlier[0].effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
+    expect(earlier[1].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
+    expect(earlier[2].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
+    expect(earlier[3].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
+    expect(earlier[4].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
+    expect(earlier[5].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
     const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
     archived.forEach((item, index) => {
       expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);
@@ -1091,13 +1094,13 @@ describe("politique de confidentialité", () => {
       "Professionnels contactés par Immojudis (avocats, notaires, commissaires de justice, gestionnaires)",
     );
     expect(text).toContain(
-      "relevés dans l’annonce publique de la vente, dans un annuaire professionnel officiel (annuaire des avocats du CNB, annuaires de certains barreaux, annuaire des commissaires de justice) ou sur le site de son cabinet ou de son étude. La source et la date de relevé sont indiquées dans chaque message.",
+      "relevés dans l’annonce publique de la vente, dans un annuaire professionnel officiel (annuaire des avocats du CNB, annuaires de certains barreaux, annuaire des commissaires de justice) ou sur le site de son cabinet ou de son étude. La source et la date de relevé sont indiquées dans chaque demande.",
     );
     expect(text).not.toContain("annuaire des notaires");
     expect(text).toContain("Base juridique : intérêt légitime à publier des informations exactes");
     expect(text).toContain("Les messages ne contiennent aucune offre commerciale.");
     expect(text).toContain(
-      "Les adresses professionnelles figurant dans les annonces publiées sur Licitor, dont l’adresse e-mail est masquée par le site, sont relevées automatiquement lors de la collecte de l’annonce, avec l’accord écrit de Licitor ; elles sont conservées en interne et jamais publiées. Elles peuvent recevoir nos demandes d’information, y compris les envois automatiques décrits ci-dessous, dans les mêmes conditions que les autres adresses d’avocats poursuivants : seule l’adresse de l’avocat de la vente est utilisée ; chaque message donne l’information prévue par l’article 14 du RGPD (source et date de relevé de l’adresse) ; l’opposition décrite ci-dessous s’applique ; l’envoi automatique n’écrit qu’une fois au plus par période de 30 jours, sans relance.",
+      "Les adresses professionnelles figurant dans les annonces publiées sur Licitor, dont l’adresse e-mail est masquée par le site, sont relevées automatiquement lors de la collecte de l’annonce, avec l’accord écrit de Licitor ; elles sont conservées en interne et jamais publiées. Elles peuvent recevoir nos demandes d’information, y compris les envois automatiques décrits ci-dessous, dans les mêmes conditions que les autres adresses d’avocats poursuivants : seule l’adresse de l’avocat de la vente est utilisée ; chaque demande donne l’information prévue par l’article 14 du RGPD (source et date de relevé de l’adresse) ; l’opposition décrite ci-dessous s’applique ; l’envoi automatique n’envoie qu’une demande au plus par période de 30 jours, sans relance.",
     );
     // 2026-11-23.2 : décision du propriétaire du 23/11/2026, accord écrit de Licitor.
     expect(text).not.toContain("jamais à un envoi automatique");
@@ -1409,6 +1412,15 @@ describe("politique de confidentialité", () => {
     );
   });
 
+  it("annonce le message de remerciement, qui s'ajoute à la demande (2026-12-26.1)", () => {
+    const text = pageText(<PrivacyPage />);
+    expect(text).toContain("La source et la date de relevé sont indiquées dans chaque demande.");
+    // Texte validé par le propriétaire le 26/12/2026, repris mot pour mot.
+    expect(text).toContain(
+      "Message de remerciement. Si l’avocat poursuivant répond par email à une demande qui annonçait ce message, un outil d’Immojudis peut lui envoyer automatiquement, sans relecture humaine avant l’envoi, un seul message de remerciement par demande, en principe le jour ouvré suivant. Ce message suit un modèle fixe, qui n’est pas rédigé par une IA ; il ne contient ni question ni offre commerciale. Il s’ajoute à la demande et ne change pas le délai avant une nouvelle demande. Il n’est pas envoyé après une opposition, une demande de retrait ou le signalement d’une erreur de destinataire. Base juridique : intérêt légitime à accuser réception de votre réponse et à vous permettre de la corriger. L’opposition, les durées de conservation et les droits décrits ci-dessus s’appliquent de la même façon.",
+    );
+  });
+
   it("décrit l'envoi automatique aux seuls avocats poursuivants, adresses masquées sur Licitor comprises (2026-11-23.2)", () => {
     const text = pageText(<PrivacyPage />);
     expect(text).toContain(
@@ -1416,7 +1428,7 @@ describe("politique de confidentialité", () => {
     );
     expect(text).not.toContain("ni une adresse masquée sur Licitor");
     expect(text).toContain(
-      "L’outil n’écrit que si l’adresse a été relevée pour la première fois il y a moins de 30 jours, ou si nous vous avons déjà écrit, et au plus une fois par période de 30 jours, sans relance. Il n’écrit plus pendant 90 jours après une réponse, ni pendant 6 mois après deux messages restés sans réponse.",
+      "L’outil n’envoie une demande que si l’adresse a été relevée pour la première fois il y a moins de 30 jours, ou si nous vous avons déjà écrit, et au plus une demande par période de 30 jours, sans relance. Il n’envoie plus de demande pendant 90 jours après une réponse, ni pendant 6 mois après deux messages restés sans réponse.",
     );
     expect(text).toContain(
       "Cet envoi ne produit aucun effet juridique à votre égard et ne vous affecte pas de manière importante : selon notre analyse, il ne s’agit pas d’une décision automatisée au sens de l’article 22 du RGPD. Répondre reste facultatif.",

@@ -4,6 +4,7 @@ import { z } from "zod/mini";
 import { formatPrice } from "@/lib/format/numbers";
 import { PublicApiError } from "@/lib/api-errors";
 import { buildCeilingSnapshot, NO_CEILING_REGIME_REASON } from "./property-report/ceiling-snapshot";
+import { MAX_RENTED_DISCOUNT_PCT } from "./bid-ceiling-engine";
 import type { FeeRegimeKey } from "./fee-regime-open";
 import { listingValuationConflict } from "./listing-evidence";
 import type { AuctionSale } from "./types";
@@ -197,7 +198,7 @@ const ceilingChoicesSchema = z.object({
   occupation: optional(z.enum(["libre", "occupe", "loue", "squat", "inconnu"])),
   releaseMonths: optional(pct(60)),
   releaseCost: optional(amount),
-  rentedDiscountPct: optional(pct(50)),
+  rentedDiscountPct: optional(pct(MAX_RENTED_DISCOUNT_PCT)),
   fpt: optional(amount),
   lawyerFees: optional(amount),
   consignation: optional(amount),

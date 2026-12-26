@@ -346,7 +346,7 @@ export function PrivacyPage({
               vente, dans un annuaire professionnel officiel (annuaire des avocats du CNB, annuaires
               de certains barreaux, annuaire des commissaires de justice) ou sur le site de son
               cabinet ou de son étude. La source et la date de relevé sont indiquées dans chaque
-              message. Base juridique : intérêt légitime à publier des informations exactes sur les
+              demande. Base juridique : intérêt légitime à publier des informations exactes sur les
               ventes. Les messages ne contiennent aucune offre commerciale. Chaque message est relu
               et validé par un membre de l’équipe avant son envoi, sauf les envois automatiques
               décrits ci-dessous. Ces adresses et nos échanges ne servent jamais à proposer ou
@@ -360,9 +360,9 @@ export function PrivacyPage({
               interne et jamais publiées. Elles peuvent recevoir nos demandes d’information, y
               compris les envois automatiques décrits ci-dessous, dans les mêmes conditions que les
               autres adresses d’avocats poursuivants : seule l’adresse de l’avocat de la vente est
-              utilisée ; chaque message donne l’information prévue par l’article 14 du RGPD (source
+              utilisée ; chaque demande donne l’information prévue par l’article 14 du RGPD (source
               et date de relevé de l’adresse) ; l’opposition décrite ci-dessous s’applique ; l’envoi
-              automatique n’écrit qu’une fois au plus par période de 30 jours, sans relance. Une
+              automatique n’envoie qu’une demande au plus par période de 30 jours, sans relance. Une
               adresse relevée à la collecte de l’annonce et non utilisée pour un envoi est conservée
               tant que le détail de l’annonce est relu, jamais rafraîchie après la date de la vente,
               et supprimée au plus tard 28 jours après la dernière consultation de l’annonce (purge
@@ -450,21 +450,34 @@ export function PrivacyPage({
               gestionnaire, une adresse de messagerie grand public, ni une adresse retrouvée par une
               recherche ou saisie par l’équipe. Le message suit un modèle fixe, qui n’est pas rédigé
               par une IA, et ne pose que des questions d’une liste fermée sur les informations
-              absentes de l’annonce. L’outil n’écrit que si l’adresse a été relevée pour la première
-              fois il y a moins de 30 jours, ou si nous vous avons déjà écrit, et au plus une fois
-              par période de 30 jours, sans relance. Il n’écrit plus pendant 90 jours après une
-              réponse, ni pendant 6 mois après deux messages restés sans réponse. Il respecte des
-              plafonds quotidiens, n’écrit qu’en semaine aux heures de bureau, et s’arrête de
-              lui-même en cas de plainte, de rebonds ou d’oppositions en nombre anormal. Cet envoi
-              ne produit aucun effet juridique à votre égard et ne vous affecte pas de manière
-              importante : selon notre analyse, il ne s’agit pas d’une décision automatisée au sens
-              de l’article 22 du RGPD. Répondre reste facultatif. Si vous nous signalez que vous
-              n’êtes pas l’avocat de la vente, l’outil ne vous écrit plus pendant 24 mois et l’envoi
-              automatique est suspendu jusqu’à vérification par l’équipe. Vos réponses et leurs
-              pièces jointes sont lues avec l’aide d’un outil d’IA ; certaines informations, y
-              compris celles d’une pièce jointe, peuvent être publiées sans vérification préalable
-              par un membre de l’équipe (voir ci-dessous). L’opposition, les durées de conservation
-              et les droits décrits ci-dessus s’appliquent de la même façon.
+              absentes de l’annonce. L’outil n’envoie une demande que si l’adresse a été relevée
+              pour la première fois il y a moins de 30 jours, ou si nous vous avons déjà écrit, et
+              au plus une demande par période de 30 jours, sans relance. Il n’envoie plus de demande
+              pendant 90 jours après une réponse, ni pendant 6 mois après deux messages restés sans
+              réponse. Il respecte des plafonds quotidiens, n’écrit qu’en semaine aux heures de
+              bureau, et s’arrête de lui-même en cas de plainte, de rebonds ou d’oppositions en
+              nombre anormal. Cet envoi ne produit aucun effet juridique à votre égard et ne vous
+              affecte pas de manière importante : selon notre analyse, il ne s’agit pas d’une
+              décision automatisée au sens de l’article 22 du RGPD. Répondre reste facultatif. Si
+              vous nous signalez que vous n’êtes pas l’avocat de la vente, l’outil ne vous écrit
+              plus pendant 24 mois et l’envoi automatique est suspendu jusqu’à vérification par
+              l’équipe. Vos réponses et leurs pièces jointes sont lues avec l’aide d’un outil d’IA ;
+              certaines informations, y compris celles d’une pièce jointe, peuvent être publiées
+              sans vérification préalable par un membre de l’équipe (voir ci-dessous). L’opposition,
+              les durées de conservation et les droits décrits ci-dessus s’appliquent de la même
+              façon.
+            </p>
+            <p className="mt-3">
+              Message de remerciement. Si l’avocat poursuivant répond par email à une demande qui
+              annonçait ce message, un outil d’Immojudis peut lui envoyer automatiquement, sans
+              relecture humaine avant l’envoi, un seul message de remerciement par demande, en
+              principe le jour ouvré suivant. Ce message suit un modèle fixe, qui n’est pas rédigé
+              par une IA ; il ne contient ni question ni offre commerciale. Il s’ajoute à la demande
+              et ne change pas le délai avant une nouvelle demande. Il n’est pas envoyé après une
+              opposition, une demande de retrait ou le signalement d’une erreur de destinataire.
+              Base juridique : intérêt légitime à accuser réception de votre réponse et à vous
+              permettre de la corriger. L’opposition, les durées de conservation et les droits
+              décrits ci-dessus s’appliquent de la même façon.
             </p>
             <p className="mt-3">
               Publication automatique de certaines informations. Certaines informations d’une

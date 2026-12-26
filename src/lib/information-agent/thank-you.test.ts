@@ -4,7 +4,7 @@ import { createFakeSupabase, type FakeRow, type FakeSupabase } from "@/test/fake
 
 const mocks = vi.hoisted(() => ({
   db: null as unknown as FakeSupabase,
-  privacyVersion: "9999-12-31.1",
+  privacyVersion: "2026-12-26.1",
   contact: vi.fn(),
   deliverable: vi.fn(),
 }));
@@ -173,7 +173,7 @@ const row = () => mocks.db.tables.information_agent_thank_yous![0];
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.privacyVersion = "9999-12-31.1";
+  mocks.privacyVersion = "2026-12-26.1";
   provider.mockImplementation(async () => accepted());
   use();
   vi.spyOn(console, "error").mockImplementation(() => {});

@@ -25,6 +25,12 @@ describe("observatory page", () => {
     expect(`${String(metadata.title)} - Immojudis`.length).toBeLessThanOrEqual(60);
   });
 
+  it("has a single name, and keeps the words people search for in its description", () => {
+    expect(OBSERVATORY_TITLE).toBe("Observatoire des adjudications immobilières");
+    expect(metadata.title).toBe(OBSERVATORY_TITLE);
+    expect(metadata.description).toMatch(/ventes aux enchères immobilières/i);
+  });
+
   it("links to the study and to the data, and both files are in public/", () => {
     render(<Page />);
     expect(screen.getByRole("heading", { level: 1, name: OBSERVATORY_TITLE })).toBeTruthy();

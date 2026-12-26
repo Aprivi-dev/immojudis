@@ -139,6 +139,14 @@ describe("property report rental PDF", () => {
     expect(REPORT_PDF_HEADINGS).not.toContain("Enchère plafond");
   });
 
+  it("titles the points to check in the documents, as a heading too", () => {
+    const title = "Points à vérifier dans les pièces";
+    expect(REPORT_PDF_HEADINGS).toContain(title);
+    expect(
+      reportToPdfLines(reportWithRentalScenario(), buildPlanEntitlements("analyse")),
+    ).toContain(title);
+  });
+
   it("writes « Offre plafond (simulation) » with the seller mention and the estimated fees for a sale by offers", () => {
     const report = reportWithRentalScenario();
     report.ceiling_snapshot = {

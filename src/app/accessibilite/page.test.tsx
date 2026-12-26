@@ -36,7 +36,7 @@ describe("page Déclaration d'accessibilité", () => {
       "Vidéos en boucle sur la page d’accueil",
       "Affichage sur un écran très étroit",
       "Lien caché par la barre du bas sur mobile",
-      "Observatoire des enchères",
+      "Observatoire des adjudications immobilières",
       "Contrastes insuffisants",
       "Contenus non évalués",
     ]);

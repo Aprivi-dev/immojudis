@@ -265,6 +265,14 @@ function occupationNeedsRelease(occupation: OccupationCase): boolean {
   return occupation === "occupe" || occupation === "squat" || occupation === "inconnu";
 }
 
+/** Plus forte réduction pour bien loué que le calcul applique, en % de la valeur. */
+export const MAX_RENTED_DISCOUNT_PCT = 50;
+
+/** Réduction pour bien loué réellement appliquée, en % de la valeur. */
+function rentedDiscountRatePct(h: CeilingHypotheses): number {
+  return clamp(h.occupation.rentedDiscountPct, 0, MAX_RENTED_DISCOUNT_PCT);
+}
+
 export function computeCeilingPlan(h: CeilingHypotheses): CeilingPlan {
   const surface = positive(h.surface);
   const value = positive(h.value.amount);
@@ -281,7 +289,7 @@ export function computeCeilingPlan(h: CeilingHypotheses): CeilingPlan {
   const valueAfterWorks = Math.round(Math.min(value * (1 + uplift), ceilingValue));
   const rentedDiscount =
     h.occupation.case === "loue" && h.project !== "louer"
-      ? Math.round(valueAfterWorks * (clamp(h.occupation.rentedDiscountPct, 0, 50) / 100))
+      ? Math.round(valueAfterWorks * (rentedDiscountRatePct(h) / 100))
       : 0;
   const marginPct = marginPctFor(h);
   const extraPct = dataMarginPct(h.value);
@@ -415,7 +423,8 @@ function buildSteps(h: CeilingHypotheses, plan: CeilingPlan, value: number): Cei
       label: "Réduction pour bien loué",
       amount: -plan.rentedDiscount,
       kind: "minus",
-      detail: `Un bien vendu avec son locataire se négocie environ ${h.occupation.rentedDiscountPct} % moins cher : vous ne pourrez ni l’habiter ni le revendre libre avant la fin du bail.`,
+      // Phrase vraie aussi quand le compte a changé le taux : le champ dit d'où vient la valeur de départ.
+      detail: `Vous ne pourrez ni habiter ce bien ni le revendre libre avant la fin du bail. Nous retirons ${formatPercent(rentedDiscountRatePct(h), 1)} de sa valeur : c’est une hypothèse, pas une mesure. L’écart réel dépend du bail et du loyer. Pour changer ce taux, ouvrez « Modifier les hypothèses », puis « Réduction pour bien loué ».`,
     });
   }
   const marginLabel =

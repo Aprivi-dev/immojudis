@@ -186,6 +186,28 @@ describe("CeilingHypothesesPanel price per m²", () => {
   });
 });
 
+describe("CeilingHypothesesPanel : réduction pour bien loué", () => {
+  it("part de 10 %, dit que c'est une hypothèse d'Immojudis et garde la valeur saisie", () => {
+    render(<Harness initial={{ occupation: "loue" }} />);
+    const field = input("Réduction pour bien loué");
+    expect(field.value).toBe("10");
+    const hint = document.getElementById(field.getAttribute("aria-describedby")!)?.textContent;
+    expect(hint).toContain("est une hypothèse d’Immojudis, pas une mesure");
+    expect(hint).toContain("dépend du bail et du loyer");
+
+    fireEvent.change(field, { target: { value: "15" } });
+    expect(seen.choices.rentedDiscountPct).toBe(15);
+  });
+
+  it("n'apparaît que pour un bien loué qui n'est pas acheté pour louer", () => {
+    render(<Harness />);
+    expect(screen.queryByLabelText(withUnit("Réduction pour bien loué"))).toBeNull();
+    cleanup();
+    render(<Harness initial={{ occupation: "loue", project: "louer" }} />);
+    expect(screen.queryByLabelText(withUnit("Réduction pour bien loué"))).toBeNull();
+  });
+});
+
 describe("CeilingHypothesesPanel rent", () => {
   it("treats a rent of 0 as not entered and keeps the reference rent", () => {
     render(<Harness initial={{ project: "louer", monthlyRent: 1_200 }} />);
