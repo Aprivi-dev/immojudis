@@ -154,6 +154,22 @@ async function readInChunks<T>(
   return rows;
 }
 
+/**
+ * Identifiants retenus par une règle de la base (fonction qui rend un tableau, parmi ceux demandés) ; `null` si la
+ * lecture a échoué. Un tableau est une seule valeur : le plafond de lignes du serveur ne le tronque pas.
+ */
+async function readRetainedIds(
+  stage: string,
+  ids: string[],
+  read: (ids: string[]) => PromiseLike<{ data: string[] | null; error: unknown }>,
+): Promise<Set<string> | null> {
+  const rows = await readInChunks(stage, ids, async (part) => {
+    const { data, error } = await read(part);
+    return { data, error, count: data?.length };
+  });
+  return rows && new Set(rows);
+}
+
 /** Lecture tronquée : total inconnu, ou total supérieur aux lignes reçues. */
 function isTruncated(data: unknown[] | null, count: number | null | undefined): boolean {
   return typeof count !== "number" || count > (data ?? []).length;
@@ -382,9 +398,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
       readInChunks("cases", caseIds, (ids) =>
         supabaseAdmin
           .from("information_agent_cases")
-          .select("id,sent_at,recipient_kind,status,metadata,normalized_recipient_email", {
-            count: "exact",
-          })
+          .select("id,sent_at,recipient_kind,status,metadata", { count: "exact" })
           .in("id", ids)
           .order("id", { ascending: true })
           .limit(AUTO_PUBLICATION_REQUEST_ROWS),
@@ -469,6 +483,17 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
           )
         : Promise.resolve([]),
     ]);
+  // Opposition du destinataire (adresse, identité, structure) et exclusion de la lecture des pièces, lues en dernier.
+  const [opposedCases, excludedSales] = await Promise.all([
+    readRetainedIds("opposed_cases", caseIds, (ids) =>
+      supabaseAdmin.rpc("information_agent_opposed_cases", { p_case_ids: ids }),
+    ),
+    readRetainedIds(
+      "reading_exclusions",
+      plan.flatMap((row) => (row.evidence_asset_id ? [row.sale_id] : [])),
+      (ids) => supabaseAdmin.rpc("sales_excluded_from_document_reading", { p_sale_ids: ids }),
+    ),
+  ]);
   const analysesByMessage = new Map<string, MessageEvidenceAnalysis[]>();
   for (const row of analyses ?? []) {
     analysesByMessage.set(row.message_id, [
@@ -481,24 +506,6 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
       },
     ]);
   }
-  // Opposition du destinataire (registre des contacts, toute portée), lue après le dossier.
-  const recipients = (cases ?? []).flatMap((row) =>
-    row.normalized_recipient_email ? [row.normalized_recipient_email] : [],
-  );
-  const opposed = cases
-    ? recipients.length
-      ? await readInChunks("contacts", recipients, (emails) =>
-          supabaseAdmin
-            .from("information_agent_contacts")
-            .select("id,normalized_email", { count: "exact" })
-            .in("normalized_email", emails)
-            .eq("opposition_status", "opposed")
-            .order("id", { ascending: true })
-            .limit(AUTO_PUBLICATION_REQUEST_ROWS),
-        )
-      : []
-    : null;
-  const opposedEmails = new Set((opposed ?? []).map((row) => row.normalized_email));
   const latestArbitration = new Map<string, unknown>();
   for (const row of arbitrations ?? []) {
     if (!latestArbitration.has(row.fact_id)) latestArbitration.set(row.fact_id, row);
@@ -592,10 +599,7 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
               metadata: informationCase.metadata,
             }
           : null,
-        contactOpposed:
-          opposed && informationCase
-            ? opposedEmails.has(informationCase.normalized_recipient_email)
-            : null,
+        contactOpposed: opposedCases && opposedCases.has(row.case_id),
         sale: sale
           ? {
               propertyType: sale.property_type,
@@ -621,6 +625,9 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
           : null,
         // Pièce d'un fait d'une pièce jointe (sans objet pour un fait du corps).
         attachment: row.evidence_asset_id ? attachment : undefined,
+        attachmentReadingExcluded: row.evidence_asset_id
+          ? excludedSales && excludedSales.has(row.sale_id)
+          : undefined,
         // Un fait de la même pièce lu sur une de ses pages exclues ne compte pas (`pageExcludedFromPiece`).
         otherCandidatesForKey: related
           ? related.filter(
@@ -664,7 +671,8 @@ async function buildPlanItems(plan: CandidateRow[], now: Date): Promise<AutoPubl
           !related ||
           !assets ||
           !arbitrations ||
-          !opposed ||
+          !opposedCases ||
+          !excludedSales ||
           !analyses ||
           !attachmentAnalyses,
       },

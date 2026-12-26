@@ -288,6 +288,7 @@ def test_the_worker_flags_a_signature_image_and_keeps_it_in_review(
     settings = {"information_agent_evidence_vision_enabled": True, "information_agent_evidence_ocr_enabled": False}
     monkeypatch.setattr(evidence, "load_settings", lambda: settings)
     monkeypatch.setattr(evidence, "fetch_asset", lambda *args: asset)
+    monkeypatch.setattr(evidence, "attachment_reading_excluded", lambda *args: False)
     monkeypatch.setattr(evidence, "download_asset", lambda *args: content)
     monkeypatch.setattr(evidence, "fetch_footer_ai_provider", lambda *args: None)
     monkeypatch.setattr(evidence, "run_configured_photo_analysis", lambda *args, **kwargs: _photo(description))

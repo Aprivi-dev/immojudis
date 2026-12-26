@@ -45,6 +45,8 @@ from src.information_agent_semantic import (
 )
 from src.pdf_ocr_child_output import parse_ocr_child_output
 
+pytestmark = pytest.mark.usefixtures("sale_open_to_attachment_reading")
+
 
 def _pdf_bytes(text: str) -> bytes:
     document = pymupdf.open()

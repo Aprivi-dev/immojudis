@@ -1282,6 +1282,9 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
   // Opposition d'une personne connue sous une autre adresse : ses clés d'identité, portées par la demande.
   const identityOppositionGate =
     /and\s+not\s+exists\s*\(\s*select\s+1\s+from\s+public\.information_agent_missions\s+mission\s+where\s+mission\.case_id\s*=\s*case_row\.id\s+and\s+app_private\.information_agent_identity_is_blocked\(mission\.recipient_identity_keys\)\s*\)/i;
+  // Règle commune avec la publication automatique : adresse, identité et structure.
+  const opposedCaseGate =
+    /and\s+pg_catalog\.cardinality\(public\.information_agent_opposed_cases\(array\[case_row\.id\]\)\)\s*=\s*0/i;
   // Condition posée dans la sélection des informations passées à la règle d'affichage, donc avant toute lecture de texte.
   const inDisplaySelection = (condition) =>
     new RegExp(
@@ -1329,6 +1332,11 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
           "no message of the case handled as an opposition or a wrong recipient",
         ],
         [identityOppositionGate, "no opposition by identity"],
+        [opposedCaseGate, "the common rule of the opposed recipients"],
+        [
+          /and\s+\(\s*select\s+pg_catalog\.cardinality\(public\.sales_excluded_from_document_reading\(array\[p_sale_id\]\)\)\s*\)\s*=\s*0/i,
+          "a sale open to the reading of its pieces",
+        ],
       ],
     },
     {
@@ -1444,6 +1452,7 @@ for (const [policy, statement] of lastSavedReportsPolicy) {
       "the identifiers chosen by its caller",
     ],
     [identityOppositionGate, "no opposition by identity"],
+    [opposedCaseGate, "the common rule of the opposed recipients"],
     [/contact\.opposition_status\s*=\s*'opposed'/i, "no opposed contact"],
     [/'last_inbound_contact_opposed',\s*'false'\)\s*=\s*'false'/i, "no opposition on the case"],
     [
@@ -3124,7 +3133,8 @@ function functionSignature(schema, name, argumentText) {
 //    de procès-verbal ou de bail à ou avant elle, aucun occupant nommé sur elle, refus si une lecture manque ou si la
 //    page source est inconnue ; motif source_page_in_pv_or_lease, fonction donnée à aucun rôle de l'API),
 //    l'absence de consigne adressée à un modèle, l'absence de motif de relecture du fait (`metadata.review_reasons`),
-//    le refus de la lecture du corps par l'IA seule et d'un dépôt du portail, et l'absence d'une autre valeur dans la
+//    le refus de la lecture du corps par l'IA seule, d'un dépôt du portail, d'une pièce d'une vente exclue de la lecture
+//    des pièces et de tout fait d'un destinataire opposé (adresse, identité, structure), et l'absence d'une autre valeur dans la
 //    pièce (valeurs des règles gardées hors des faits comprises) ; elle n'est donnée à aucun rôle de l'API, pas plus
 //    que la valeur jugée d'un fait (`app_private.information_agent_auto_publication_judged_value`) ni les listes
 //    fermées (`app_private.information_agent_auto_publication_closed_lists`, dont les types de pièce publiables sont
@@ -3252,6 +3262,19 @@ function functionSignature(schema, name, argumentText) {
   if (!publishDefinition) {
     failures.push(`${PUBLISH_RPC} is not created by a migration`);
   } else {
+    // La vente est verrouillée avant les contrôles : une opposition ou une exclusion enregistrée pendant l'attente du
+    // verrou est lue.
+    const saleLock = publishDefinition.body.search(
+      /perform\s+1\s+from\s+public\.auction_sales\s+sale\s+where\s+sale\.id\s*=\s*v_fact\.sale_id\s+for\s+update\s*;/i,
+    );
+    const checks = publishDefinition.body.search(
+      /information_agent_auto_publication_source_blocks\s*\(/i,
+    );
+    if (saleLock < 0 || saleLock > checks) {
+      failures.push(
+        `${PUBLISH_RPC} must lock the sale before it reads the conditions of the source`,
+      );
+    }
     if (
       autoCalls.filter((call) => call.name === publishDefinition.migration).length !== 1 ||
       (publishDefinition.body.match(/apply_information_agent_fact\s*\(/gi) ?? []).length !== 1
@@ -3849,6 +3872,18 @@ function functionSignature(schema, name, argumentText) {
     ) {
       failures.push(
         `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must keep the conditions of a fact of an attachment (read in full by the model, page read by the model, fact of the model with its citation, a kind of the closed list, a source page outside a report or lease annex, no instruction to a model, no review reason, no other value, rule values included) and be granted to no API role`,
+      );
+    }
+    if (
+      !/cardinality\s*\(\s*public\.sales_excluded_from_document_reading\s*\(\s*array\[v_fact\.sale_id\]\s*\)\s*\)\s*>\s*0\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'attachment_reading_excluded'/i.test(
+        source?.body ?? "",
+      ) ||
+      !/cardinality\s*\(\s*public\.information_agent_opposed_cases\s*\(\s*array\[v_fact\.case_id\]\s*\)\s*\)\s*>\s*0\s+then\s+v_reasons\s*:=\s*v_reasons\s*\|\|\s*'contact_opposed'/i.test(
+        source?.body ?? "",
+      )
+    ) {
+      failures.push(
+        `${source?.migration ?? "migrations"}: ${SOURCE_BLOCKS} must refuse a fact of an attachment of a sale excluded from document reading, and every fact of an opposed recipient (address, identity or structure)`,
       );
     }
     if (sourceCall < 0 || sourceCall > publishBody.search(/apply_information_agent_fact\s*\(/i)) {

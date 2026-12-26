@@ -176,3 +176,14 @@ def _free_locks_around_scheduled_units(monkeypatch):
     runner = sys.modules.get("src.autonomous_runner")
     if runner is not None:
         monkeypatch.setattr(runner, "_catalogue_writer", granted)
+
+
+@pytest.fixture
+def sale_open_to_attachment_reading(monkeypatch):
+    """Vente hors de la liste des ventes exclues de la lecture des pièces : les tests de la lecture elle-même n'ont pas à
+    servir cette liste. La règle est testée dans ``test_information_agent_reading_exclusion.py``."""
+    from src import information_agent_evidence, information_agent_evidence_page_filter_preview
+
+    for module in (information_agent_evidence, information_agent_evidence_page_filter_preview):
+        monkeypatch.setattr(module, "attachment_reading_excluded", lambda *_args: False)
+    monkeypatch.setattr(information_agent_evidence, "require_readable_exclusions", lambda *_args: None)

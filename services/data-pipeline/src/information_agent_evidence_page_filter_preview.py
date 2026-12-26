@@ -1,7 +1,7 @@
 """Aperçu du filtre des pages sur une pièce réelle, sans IA (30/11/2026) : ``information-agent-evidence.yml``, entrée
 ``filter_preview_asset_id`` du lancement manuel.
 
-La pièce est lue depuis le bucket privé (lectures seules : ligne de la pièce, fichier), ses pages lues comme par le
+La pièce est lue depuis le bucket privé (lectures seules : exclusion de la vente, ligne de la pièce, fichier), ses pages lues comme par le
 worker (texte natif, OCR), puis ses signaux et le filtre calculés. Le résumé du job ne reçoit que des numéros de page,
 des nombres et des codes (``preview_lines``) : aucun texte, aucun nom, aucun nom de fichier. Aucun appel à l'IA,
 aucune écriture en base.
@@ -46,7 +46,7 @@ from src.information_agent_evidence_page_filter import (
     filtered_model_pages,
 )
 from src.information_agent_evidence_progress import EvidenceAnalysis
-from src.information_agent_evidence_rows import download_asset, fetch_asset
+from src.information_agent_evidence_rows import attachment_reading_excluded, download_asset, fetch_asset
 from src.information_agent_semantic import semantic_windows
 
 _ASSET_ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -191,6 +191,8 @@ def signal_lines(analysis: EvidenceAnalysis) -> list[str]:
 def run_preview(asset_id: str, *, client: httpx.Client, base_url: str, key: str, ocr_enabled: bool) -> list[str]:
     """Lit la pièce (lectures seules), calcule le filtre et rend le résumé."""
     asset = fetch_asset(client, base_url, key, asset_id)
+    if attachment_reading_excluded(client, base_url, key, str(asset["sale_id"])):
+        return ["## page_filter_preview", "- status: reading_excluded"]
     content = download_asset(client, base_url, key, asset)
     analysis = analyze_evidence_bytes(
         content,

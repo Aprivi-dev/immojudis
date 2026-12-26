@@ -632,7 +632,8 @@ les pièces, case vide seulement. Prompt de l’arbitre `auto_publication_arbite
    dans le **corps** du message (jamais l’IA seule), ou fait d’une **pièce jointe** aux conditions ci-dessous ;
    réponse par e-mail (ni portail, ni import), expéditeur = adresse
    contactée, DKIM **et** DMARC « pass », reçue moins de 30 jours après l’envoi ; dossier adressé à l’avocat poursuivant
-   (`source_lawyer`), au statut « répondu » ou « en relecture », sans opposition (dossier ni registre des contacts) ;
+   (`source_lawyer`), au statut « répondu » ou « en relecture », sans opposition (dossier, ou professionnel opposé sous
+   cette adresse, une autre ou sa structure : `public.information_agent_opposed_cases`) ;
    réponse traitée sans autre motif de relecture que le motif générique `candidate_or_attachment_review` (consigne
    adressée à un modèle, mauvais destinataire, opposition possible, réponse ambiguë, expéditeur différent, lot non
    nommé, vente reportée ou annulée, texte ajouté dans notre message, mention type mise de côté : bloquants) ; ni « ne
@@ -663,6 +664,22 @@ motifs de la phrase (conditionnel, approximation, valeur rapportée, fourchette,
 `statement_review_reason`), nom d’un particulier (`private_person_named` ; seule une valeur est publiée, jamais un
 extrait). Gardées bien que prudentielles, parce qu’elles bornent ce qu’un texte hostile peut faire publier : champ
 vide sur la fiche, plausibilité, délai de 30 jours, vente à un seul lot, plafonds.
+
+### Vente exclue de la lecture des pièces
+
+Une vente de `document_reading_exclusions` (commande `python -m scripts.exclude_sale_from_document_reading`) n’a aucune
+pièce jointe lue par l’agent : ni texte, ni OCR, ni IA, ni information proposée. Le worker relit la liste avant de
+télécharger la pièce, avant chaque fenêtre envoyée au modèle et avant d’écrire les faits ; l’arbitre la relit avant de
+lire une page, et relit l’opposition du professionnel pour tout fait. L’analyse se termine en `unsupported`, code `READING_EXCLUDED`, le motif est affiché sur la pièce, qui reste
+consultable, et le dossier passe en relecture. Une lecture commencée avant l’exclusion est close au passage suivant et
+son texte effacé. Liste illisible (base indisponible, migration `20270104230000` pas
+encore appliquée) : le lot s’arrête en erreur avant de prendre une pièce, corps de message compris, et le passage est
+rouge ; aucun essai n’est perdu, la lecture reprend au premier passage où la liste se lit. Une lecture déjà commencée est
+remise en file, son essai rendu. Le **corps** du message n’est pas une
+pièce : il reste lu ; mais un message dont une pièce n’est pas lue n’est jamais publié automatiquement
+(`attachment_unreadable`). Une exclusion levée ne relance pas les pièces déjà closes. Sur la fiche des abonnés, la
+mention des pièces de l’avocat disparaît (`get_sale_lawyer_pieces`) ; une information acceptée par une personne reste.
+L’opposition du professionnel, par sa structure aussi, retire les deux.
 
 ### Lecture des pièces par l’IA, en entier (29/11/2026)
 
@@ -966,6 +983,9 @@ des faits à juger et par la RPC de publication ; la base fait foi) :
 
 - celles d’un fait du corps : expéditeur = adresse contactée, DKIM et DMARC « pass », avocat poursuivant, aucune
   opposition, délai de 30 jours, plafonds 10 par jour et 2 par dossier ;
+- vente **non exclue de la lecture des pièces** (`document_reading_exclusions`, tout motif, par toute URL de la vente :
+  `public.sales_excluded_from_document_reading`, sinon `attachment_reading_excluded`), relue au moment de publier : un
+  fait tiré d’une pièce avant l’exclusion n’est plus publié automatiquement ;
 - pièce d’une réponse par e-mail (ni la lecture du corps par l’IA seule, `semantic_only_body`, ni un dépôt du
   portail, `not_email_reply`) ;
 - pièce **lue en entier par l’IA** : analyse terminée, `reading.complete` vrai, page source du fait dans
@@ -1060,7 +1080,8 @@ délimitation, 12 000 caractères, aucun appel sur une consigne adressée à un 
 la liste fermée y est nommé par sa clé) et la validation de la sortie. Une valeur qui n’est ni un nombre ni une
 occupation de la liste fermée (pièce jointe `document` : identifiant de la pièce) n’est jamais envoyée
 (`VALUE_UNREADABLE`). Une opposition du contact ou
-du dossier n’est jamais contournée : aucun appel (`CONTACT_OPPOSED`). Attention : le contournement
+du dossier n’est jamais contournée : aucun appel (`CONTACT_OPPOSED`), ni une vente exclue de la lecture des pièces pour
+un fait d’une pièce (`READING_EXCLUDED`). Attention : le contournement
 du prestataire envoie la réponse (expurgée) à un prestataire que le pied du message n’a peut-être pas nommé.
 Sortie : une ligne JSON par fait et un tableau dans le résumé de l’exécution, **des codes seulement** (identifiant et
 clé du fait, statut, `publish`, `reason_code`, `confidence`, code d’erreur, modèle, version du prompt, conditions

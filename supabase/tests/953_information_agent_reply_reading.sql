@@ -11,7 +11,7 @@ begin;
 set local timezone = 'UTC';
 update app_private.launch_offer set active = false where singleton;
 
-select plan(64);
+select plan(67);
 
 insert into public.auction_sales (
   id, source_name, source_url, status, sale_date, city, property_type, starting_price_eur,
@@ -444,6 +444,17 @@ insert into public.information_agent_identity_oppositions (identity_key) values 
 select is(pg_temp.visits(), 0::bigint, 'an opposition by identity removes the values');
 select is(pg_temp.pieces(), 0::bigint, 'and the mention of the piece');
 delete from public.information_agent_identity_oppositions where identity_key = 'nom:me-martin-953';
+-- Règle commune des destinataires opposés et des ventes exclues de la lecture des pièces (20270104230000).
+insert into public.information_agent_identity_oppositions (identity_key) values ('structure|domain|example.test');
+select ok(pg_temp.visits() = 0 and pg_temp.pieces() = 0, 'the opposition of a structure removes the values and the piece');
+delete from public.information_agent_identity_oppositions where identity_key = 'structure|domain|example.test';
+insert into public.document_reading_exclusions (source_url, reason) values ('https://example.test/953/01', 'correction');
+select ok(
+  pg_temp.visits() = 1 and pg_temp.pieces() = 0,
+  'a sale excluded from the reading of its pieces mentions none; a value accepted by a person stays'
+);
+delete from public.document_reading_exclusions where source_url = 'https://example.test/953/01';
+select ok(pg_temp.visits() = 1 and pg_temp.pieces() = 1, 'both are shown again without opposition nor exclusion');
 create function pg_temp.with_case(p_change jsonb) returns bigint language sql as $$
   update public.information_agent_cases set metadata = metadata || p_change
    where id = '95300000-3000-4000-8000-000000000001';

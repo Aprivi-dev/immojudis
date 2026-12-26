@@ -618,6 +618,11 @@ def prompt_injection_skip(model: str | None = None) -> SemanticAnalysis:
     return SemanticAnalysis("skipped", [], error_code="PROMPT_INJECTION_SUSPECTED", model=model)
 
 
+class WindowRefused(Exception):
+    """Levée par ``before_window`` : l'appelant interdit l'envoi. Remonte telle quelle, jamais prise pour une panne du
+    fournisseur."""
+
+
 def analyze_semantic_evidence(
     pages: Sequence[Mapping[str, object]],
     *,
@@ -632,6 +637,7 @@ def analyze_semantic_evidence(
     deadline: float | None = None,
     clock: Callable[[], float] = time.monotonic,
     selection: bool = False,
+    before_window: Callable[[], None] | None = None,
 ) -> SemanticAnalysis:
     """Lecture par l'IA, fenêtre après fenêtre, depuis la partie ``start_part`` de ``start_page`` : au plus ``max_windows`` fenêtres (ce qui reste
     des ``MAX_SEMANTIC_WINDOWS`` de la pièce), dont ``MAX_SEMANTIC_WINDOWS_PER_PASS`` à ce passage ; la suite, s'il en
@@ -645,6 +651,7 @@ def analyze_semantic_evidence(
     suivant ; erreur du fournisseur ou sortie invalide : la lecture reste partielle (relecture humaine), comme une
     lecture en une fois en échec. Une panne du fournisseur ne bloque jamais l'appelant : les faits des règles restent
     utilisables. ``selection`` : ``pages`` ne sont qu'une partie des pages de la pièce (dit dans chaque prompt).
+    ``before_window`` : appelé avant chaque envoi ; lève ``WindowRefused`` pour l'interdire.
     """
     if not enabled:
         return SemanticAnalysis("disabled", [], model=model)
@@ -696,6 +703,8 @@ def analyze_semantic_evidence(
         # milieu de page peut porter une consigne que le texte entier ne montre pas (« system: » en début de partie).
         if pages_contain_prompt_injection(window_pages):
             return prompt_injection_skip(model)
+        if before_window is not None:
+            before_window()
         try:
             # Both provider clients (Anthropic, Replicate) observe this cooperative
             # deadline and bound their HTTP timeout/polling accordingly.
@@ -1234,10 +1243,11 @@ def run_configured_semantic_analysis(
     deadline: float | None = None,
     clock: Callable[[], float] = time.monotonic,
     selection: bool = False,
+    before_window: Callable[[], None] | None = None,
 ) -> SemanticAnalysis:
     """Use the existing text provider only when explicitly enabled. This text pass analyzes native/OCR text and never
     uploads an image (:func:`run_configured_photo_analysis` owns the image input path). ``start_page``,
-    ``max_windows``, ``deadline``, ``clock`` et ``selection`` : voir :func:`analyze_semantic_evidence`."""
+    ``max_windows``, ``deadline``, ``clock``, ``selection`` et ``before_window`` : voir :func:`analyze_semantic_evidence`."""
     if not is_true_value(settings.get("information_agent_evidence_semantic_enabled")):
         return SemanticAnalysis("disabled", [])
     try:
@@ -1269,7 +1279,10 @@ def run_configured_semantic_analysis(
             deadline=deadline,
             clock=clock,
             selection=selection,
+            before_window=before_window,
         )
+    except WindowRefused:
+        raise
     except Exception:
         return SemanticAnalysis("unavailable", [], error_code="SEMANTIC_PROVIDER_NOT_CONFIGURED")
 

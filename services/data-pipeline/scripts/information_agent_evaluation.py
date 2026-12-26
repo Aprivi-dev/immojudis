@@ -209,6 +209,9 @@ class FakeSupabase:
         if method == "GET" and path.endswith("/rest/v1/information_agent_evidence_assets"):
             asset = self.assets.get(params.get("id", "").removeprefix("eq."))
             return httpx.Response(200, json=[asset[0]] if asset else [])
+        if method == "GET" and path.endswith("/rest/v1/rpc/sales_excluded_from_document_reading"):
+            # Aucune vente du banc n'est exclue de la lecture des pièces.
+            return httpx.Response(200, json=[])
         if method == "GET" and path.startswith("/storage/v1/object/information-agent-evidence/"):
             storage_path = path.removeprefix("/storage/v1/object/information-agent-evidence/")
             for row, content in self.assets.values():

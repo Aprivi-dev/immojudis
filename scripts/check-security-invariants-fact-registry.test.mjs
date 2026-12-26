@@ -386,7 +386,7 @@ $$;`;
       content:
         "create or replace function app_private.accept_information_agent_claim_automatically(p_claim_id uuid, p_policy_version text) returns jsonb language plpgsql security definer set search_path = '' as $$ begin return null; end; $$;",
       message:
-        "names app_private.accept_information_agent_claim_automatically: only 20261211100000_information_agent_auto_publication_live.sql, 20261212100200_information_agent_attachment_auto_publication.sql define and call it",
+        "names app_private.accept_information_agent_claim_automatically: only 20261211100000_information_agent_auto_publication_live.sql, 20261212100200_information_agent_attachment_auto_publication.sql, 20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql define and call it",
     },
     {
       label: "la contrainte « administrateur nommé » retirée",
