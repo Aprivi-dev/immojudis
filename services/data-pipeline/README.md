@@ -1073,7 +1073,8 @@ changé depuis (`_sales_changed_since_publication`, `src/main.py`). La comparais
 sauf l'heure à laquelle la procédure de vente a été contrôlée, refaite à chaque finalisation. Repartent toujours à la
 fin : une vente nouvelle (la fusion avec sa ligne lui donne ses observations), une vente passée par la lecture des
 pièces ou par le modèle (ses pièces s'écrivent aussi d'après des fichiers locaux) et une vente dont la première
-écriture a échoué. Refaire la finalisation d'une vente inchangée ne doit donc rien changer à la vente.
+écriture a échoué. Deux annonces réunies à la même ligne repartent ensemble, dans l'ordre : la première seule
+remettrait son ancien état. Refaire la finalisation d'une vente inchangée ne doit donc rien changer à la vente.
 
 ## Enrichissement PDF
 

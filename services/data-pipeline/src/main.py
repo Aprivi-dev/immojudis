@@ -1578,13 +1578,17 @@ def _sales_changed_since_publication(
     sales: list[AuctionSale],
     fingerprints: dict[str, str],
 ) -> list[AuctionSale]:
+    """Ventes à réécrire, dans l'ordre d'origine : toutes celles d'une ``source_url`` dont une au moins a changé.
+
+    Deux annonces réunies à la même ligne partagent sa ``source_url`` et la dernière écrite l'emporte. Réécrire la
+    première seule remettrait son ancien état.
+    """
     if not fingerprints:
         return sales
-    return [
-        sale
-        for sale in sales
-        if not sale.source_url or fingerprints.get(sale.source_url) != _sale_publication_fingerprint(sale)
-    ]
+    changed = {
+        sale.source_url for sale in sales if fingerprints.get(sale.source_url) != _sale_publication_fingerprint(sale)
+    }
+    return [sale for sale in sales if not sale.source_url or sale.source_url in changed]
 
 
 def _without_procedure_check_times(value: object) -> object:

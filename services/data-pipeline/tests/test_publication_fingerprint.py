@@ -196,6 +196,20 @@ def test_a_new_sale_is_written_twice(publishing_run) -> None:
     assert writes == ["ventes", "observations"] * 2
 
 
+@pytest.mark.parametrize("changed", [None, 0, 1])
+def test_two_listings_of_one_row_are_published_again_together_and_in_order(changed: int | None) -> None:
+    """Seule l'empreinte de la dernière reste : la première paraît changée, et l'écrire seule écraserait la dernière."""
+    pair = [_sale(starting_price_eur="90000"), _sale(starting_price_eur="80000")]
+    other = _sale(source_url=f"{URL}1")
+    published = main._sale_publication_fingerprints([*pair, other])
+    if changed is not None:
+        pair[changed].description = "Une maison avec un étage."
+
+    again = main._sales_changed_since_publication([pair[0], other, pair[1]], published)
+
+    assert [id(sale) for sale in again] == [id(sale) for sale in pair]
+
+
 @pytest.mark.parametrize("targets", ["pdf_targets", "llm_targets"])
 def test_a_sale_whose_documents_were_read_is_always_published_again(publishing_run, targets: str) -> None:
     run, writes = publishing_run

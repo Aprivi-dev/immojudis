@@ -15,7 +15,7 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -374,8 +374,8 @@ def test_a_locked_table_only_costs_a_moment_to_the_reading_ahead(base, monkeypat
 
 
 @pytest.fixture
-def run(base, monkeypatch) -> pipeline._PipelineRun:
-    """Passage dont la vente, déjà en base, vient d'être publiée par les vraies requêtes de la publication anticipée."""
+def publish_early(base, monkeypatch) -> Callable[..., pipeline._PipelineRun]:
+    """Passage qui vient de publier ses ventes par les vraies requêtes de la publication anticipée."""
     for name in ("record_sale_decisions", "ensure_catalogue_lock_held", "warm_image_validations",
                  "update_run_progress_in_supabase", "finish_run_in_supabase"):
         monkeypatch.setattr(pipeline, name, lambda *_args, **_kwargs: None)
@@ -383,16 +383,26 @@ def run(base, monkeypatch) -> pipeline._PipelineRun:
     base.other_writer.execute(
         "create table public.auction_sale_retention_tombstones (source_url text primary key, sale_date timestamptz)"
     )
+
+    def publish(*sales: AuctionSale) -> pipeline._PipelineRun:
+        current = pipeline._PipelineRun(
+            options=pipeline.PipelineOptions(source="licitor", upsert=True),
+            settings={"pipeline_pdf_workers": 1, "pipeline_llm_workers": 1}, run_id=str(uuid.uuid4()),
+        )
+        current.canonical_sales = list(sales)
+        pipeline._prepare_and_publish_early(current)
+        assert current.early_upserted == 1
+        current.summary = {"stage_status": {}}
+        return current
+
+    return publish
+
+
+@pytest.fixture
+def run(base, publish_early) -> pipeline._PipelineRun:
+    """Passage dont la vente était déjà en base."""
     base.seed(**POSED)
-    current = pipeline._PipelineRun(
-        options=pipeline.PipelineOptions(source="licitor", upsert=True),
-        settings={"pipeline_pdf_workers": 1, "pipeline_llm_workers": 1}, run_id=str(uuid.uuid4()),
-    )
-    current.canonical_sales = [collect_unchanged()]
-    pipeline._prepare_and_publish_early(current)
-    assert current.early_upserted == 1
-    current.summary = {"stage_status": {}}
-    return current
+    return publish_early(collect_unchanged())
 
 
 def _finish(run: pipeline._PipelineRun) -> None:
@@ -447,3 +457,19 @@ def test_an_enrichment_kept_in_the_payload_is_written_again(base, run) -> None:
     _finish(run)
 
     assert base.row("raw_payload")["raw_payload"]["llm_fact_extraction"] == {"occupancy": {"value": "vacant"}}
+
+
+def test_two_listings_of_one_row_keep_the_state_of_the_last_one(base, publish_early) -> None:
+    """Même heure de contrôle : la fusion ne peut pas écarter la première comme plus ancienne, seul l'ordre décide."""
+    base.seed(**{**POSED, "starting_price_eur": 100000})
+    first, last = collect_unchanged(), collect_unchanged()
+    first.starting_price_eur, first.rooms_count = Decimal("90000"), 6
+    last.starting_price_eur, last.rooms_count = Decimal("80000"), 7
+    run = publish_early(first, last)
+    published = {"starting_price_eur": 80000, "rooms_count": 7}
+    assert base.row("starting_price_eur").items() >= published.items()
+
+    pipeline._publish_run(run)
+
+    assert not run.publication_failed
+    assert base.row("starting_price_eur").items() >= published.items()
