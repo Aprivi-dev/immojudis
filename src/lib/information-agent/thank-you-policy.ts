@@ -25,7 +25,7 @@ import {
 } from "@/lib/information-agent-inbound/reply-intent";
 import { detectSaleStatusChange } from "@/lib/information-agent-inbound/sale-status-change";
 import { unicodeWordBoundaries } from "@/lib/information-agent-inbound/unicode-boundaries";
-import { parisDateKeyOrNull } from "@/lib/paris-time";
+import { parisDateKey, parisDateKeyOrNull } from "@/lib/paris-time";
 
 /**
  * Remercier ou non l'avocat qui a répondu : règles pures, sans réseau ni base (`thank-you.ts` lit et envoie). Refus par
@@ -69,9 +69,9 @@ function field(metadata: unknown, name: string): unknown {
 }
 
 /** La demande du dossier, si elle est unique et annonçait le remerciement (version du pied inscrite à l'envoi). */
-export function announcedRequest(
-  messages: readonly ThankYouMessageRow[],
-): ThankYouMessageRow | null {
+export function announcedRequest<
+  T extends Pick<ThankYouMessageRow, "direction" | "message_kind" | "metadata">,
+>(messages: readonly T[]): T | null {
   const requests = messages.filter(
     (message) => message.direction === "outbound" && message.message_kind === "initial",
   );
@@ -139,10 +139,10 @@ function refusalOfReply(reply: ThankYouMessageRow, request: ThankYouMessageRow) 
   return hasTextInsideOwnMessage(reply.body_text) ? "reply_in_review" : null;
 }
 
-/** Premier motif de refus, ou `null` : le remerciement peut partir. `today` : AAAA-MM-JJ, Paris. */
+/** Premier motif de refus, ou `null` : le remerciement peut partir. */
 export function refuseThankYou(
   facts: ThankYouFacts,
-  { now, today }: { now: Date; today: string },
+  now: Date,
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): ThankYouRefusal | null {
   const { informationCase, messages, sale } = facts;
@@ -185,7 +185,7 @@ export function refuseThankYou(
 
   if (!sale.available) return "sale_withdrawn";
   const saleDay = parisDateKeyOrNull(sale.saleDate);
-  if (!saleDay || saleDay <= today) return "sale_past";
+  if (!saleDay || saleDay <= parisDateKey(now)) return "sale_past";
   if (sale.draftSaleDate !== null && parisDateKeyOrNull(sale.draftSaleDate) !== saleDay) {
     return "sale_past";
   }

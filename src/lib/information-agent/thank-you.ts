@@ -136,12 +136,7 @@ async function casesWithRecentReply(now: Date): Promise<string[]> {
     const requests = allRows(
       await supabaseAdmin
         .from("information_agent_messages")
-        .select(
-          "id,case_id,direction,message_kind,subject,body_text,received_at,sent_at,metadata",
-          {
-            count: "exact",
-          },
-        )
+        .select("case_id,direction,message_kind,metadata", { count: "exact" })
         .in("case_id", ids)
         .eq("message_kind", "initial")
         .limit(READ_LIMIT),
@@ -205,10 +200,12 @@ async function loadThankYouCase(caseId: string): Promise<ThankYouCase> {
     loadThankYous([caseId]),
   ]);
   if (sale.error) throw sale.error;
+  const request = announcedRequest(messages);
+  if (!request) throw new Error("Thank-you request not found");
   const { data: mission, error: missionError } = await supabaseAdmin
     .from("information_agent_missions")
     .select("*")
-    .eq("id", announcedMissionId(messages))
+    .eq("id", request.mission_id)
     .single();
   if (missionError) throw missionError;
   const email = normalizedEmail(mission.recipient_email);
@@ -252,15 +249,6 @@ async function loadThankYouCase(caseId: string): Promise<ThankYouCase> {
   };
 }
 
-function announcedMissionId(
-  messages: Array<ThankYouFacts["messages"][number] & { mission_id: string }>,
-) {
-  const request = announcedRequest(messages);
-  const missionId = messages.find((message) => message.id === request?.id)?.mission_id;
-  if (!missionId) throw new Error("Thank-you request not found");
-  return missionId;
-}
-
 type Prepared =
   | { refusal: ThankYouRefusal }
   | { refusal: null; bodyText: string; email: SendTrackedEmailInput["message"]; apiKey: string };
@@ -270,8 +258,7 @@ async function prepareThankYou(
   { facts, mission, replyToken }: ThankYouCase,
   { env, now }: Deps,
 ): Promise<Prepared> {
-  const instant = now();
-  const refusal = refuseThankYou(facts, { now: instant, today: parisDateKey(instant) }, env);
+  const refusal = refuseThankYou(facts, now(), env);
   if (refusal) return { refusal };
   const request = announcedRequest(facts.messages);
   const message = buildThankYouMessage({

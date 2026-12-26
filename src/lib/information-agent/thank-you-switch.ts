@@ -32,13 +32,19 @@ export function informationAgentThankYouOpen(
  * l'État reçoit l'annonce ; une vente dont le brouillon ne dit pas la nature (`undefined`) garde le pied habituel.
  */
 export function thankYouFooterVersionFor(
-  recipient: { recipientKind: string; role: string | null; saleAudience: unknown; email: string },
+  recipient: {
+    recipientKind: string | null;
+    role: string | null;
+    saleAudience: unknown;
+    email: string | null;
+  },
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): typeof THANK_YOU_FOOTER_VERSION | null {
   return informationAgentThankYouOpen(env) &&
     recipient.recipientKind === "source_lawyer" &&
     recipient.role === "lawyer" &&
     recipient.saleAudience === null &&
+    recipient.email !== null &&
     !isNotaryMailDomain(recipient.email)
     ? THANK_YOU_FOOTER_VERSION
     : null;

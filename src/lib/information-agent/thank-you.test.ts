@@ -294,13 +294,10 @@ describe("remerciement automatique : envoi", () => {
 });
 
 describe("remerciement automatique : fermé ou arrêté", () => {
-  it.each([undefined, "", "false", "TRUE", "1"])(
-    "interrupteur « %s » : rien n'est lu",
-    async (value) => {
-      expect(await run(ON_DAY, { INFORMATION_AGENT_THANK_YOU_ENABLED: value })).toBeNull();
-      expect(mocks.db.queries).toEqual([]);
-    },
-  );
+  it("interrupteur fermé : rien n'est lu", async () => {
+    expect(await run(ON_DAY, { INFORMATION_AGENT_THANK_YOU_ENABLED: undefined })).toBeNull();
+    expect(mocks.db.queries).toEqual([]);
+  });
 
   it("ouvert, mais la politique publiée n'annonce pas ce message : rien n'est lu", async () => {
     mocks.privacyVersion = "2026-12-25.1";

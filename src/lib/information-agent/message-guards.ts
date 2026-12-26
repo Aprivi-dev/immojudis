@@ -127,13 +127,9 @@ export function buildInformationAgentLegalFooter({
     automatedSearch: addressOrigin.automated,
     // En aperçu refusé, la variante automatique est retirée : le pied reste affichable, le motif est dans les blocages.
     automaticSend: automaticSend && !searchedAutomatic,
-    thankYouFooterVersion:
-      recipientKind && !addressOrigin.courtRegistry
-        ? thankYouFooterVersionFor(
-            { recipientKind, role: recipientRole, saleAudience, email: email ?? "" },
-            env,
-          )
-        : null,
+    thankYouFooterVersion: addressOrigin.courtRegistry
+      ? null
+      : thankYouFooterVersionFor({ recipientKind, role: recipientRole, saleAudience, email }, env),
     automatedSearchSource: addressOrigin.searchSource,
     structureAddress: addressOrigin.structureAddress ?? null,
     structureOpposition: addressOrigin.courtRegistry ? null : structureOpposition,
