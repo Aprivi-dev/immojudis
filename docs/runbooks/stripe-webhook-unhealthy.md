@@ -92,16 +92,18 @@ Lexique : « point de terminaison » = l'adresse du site que Stripe appelle ; «
   ce qui est déjà en place n'est pas refait. Tant qu'un `charge.dispute.created` reste en échec, les prélèvements
   ne sont peut-être pas suspendus : le renvoyer sans attendre (voir aussi `stripe_active_payment_disputed` dans
   `billing-reconciliation-mismatch.md`).
-- **Email de confirmation d'un abonnement** (« Suivi de la confirmation de commande impossible à ouvrir » ou
-  « issue de l'envoi inconnue ») : l'accès du client est déjà ouvert, seul l'email est en cause. L'événement reste en
-  échec exprès, pour que Stripe le renvoie : l'email part alors, ou Resend reconnaît qu'il est déjà parti. À
-  regarder dans la journée ; ne compte pas dans les « Critères d'arrêt ». Ce qui se passe ensuite dépend de la ligne
-  de suivi (`commercial_confirmation_deliveries`) :
+- **Email de confirmation d'une commande**, abonnement ou achat à l'unité (« Suivi de la confirmation de commande
+  impossible à ouvrir » ou « issue de l'envoi inconnue ») : l'accès du client est déjà ouvert (abonnement, vente
+  débloquée ou crédit), seul l'email est en cause. L'événement reste en échec exprès, pour que Stripe le renvoie :
+  l'email part alors, ou Resend reconnaît qu'il est déjà parti. À regarder dans la journée ; ne compte pas dans les
+  « Critères d'arrêt ». Ce qui se passe ensuite dépend de la ligne de suivi (`commercial_confirmation_deliveries`) :
   - ligne `pending` (email peut-être parti) : plus aucun renvoi automatique passé 23 heures ; voir
     `commercial_confirmation_undelivered` dans `billing-reconciliation-mismatch.md` ;
   - aucune ligne (« impossible à ouvrir ») : rien n'a été envoyé, la limite de 23 heures ne s'applique pas et l'email
     part dès qu'un renvoi de Stripe réussit. Si tous échouent, seule `stripe.webhook.unrecovered` le signale,
-    pendant 7 jours : renvoyer l'événement avant.
+    pendant 7 jours : renvoyer l'événement avant ;
+  - achat à l'unité remboursé ou contesté entre-temps : le renvoi de Stripe n'envoie pas l'email et l'événement passe
+    en `ignored`, ce qui est attendu. S'il n'y a aucune ligne de suivi, plus rien ne signale l'email manquant.
 - **Erreur de code** sur un type d'événement, en général juste après un déploiement.
 - **Traitement coupé en route** (délai de la fonction Vercel dépassé, redéploiement) : l'événement reste en
   `processing`. Il sera traité à nouveau à la prochaine livraison de Stripe, au-delà de 15 minutes.

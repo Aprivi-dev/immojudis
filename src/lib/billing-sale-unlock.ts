@@ -9,6 +9,7 @@ import {
   VAT_EXEMPTION_INVOICE_MENTION,
 } from "@/lib/analysis-offer";
 import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
+import { confirmOrder } from "@/lib/billing-order-confirmation";
 import {
   type BillingSessionResponse,
   findOrCreateStripeCustomer,
@@ -18,11 +19,7 @@ import {
   resolveBillingOrigin,
   stripeObjectId,
 } from "@/lib/billing-stripe";
-import {
-  recordSaleUnlockAcceptance,
-  type SaleUnlockConsent,
-  sendCommercialConfirmation,
-} from "@/lib/commercial-acceptance";
+import { recordSaleUnlockAcceptance, type SaleUnlockConsent } from "@/lib/commercial-acceptance";
 import { saleDetailPath } from "@/lib/navigation";
 import { SALE_UNLOCK_CHECKOUT_RETURN_PARAM } from "@/lib/sale-unlock-checkout-contract";
 import {
@@ -288,7 +285,6 @@ export async function handleSaleUnlockCheckoutCompleted(
   const paymentIntentId = stripeObjectId(session.payment_intent);
   const { user_id: userId, sale_id: saleId, purchase_id: purchaseId } = metadata;
   if (!userId || !saleId || !purchaseId || !paymentIntentId) return false;
-  const paidAt = new Date(event.created * 1000).toISOString();
   let grant: Awaited<ReturnType<typeof grantPurchasedSaleUnlock>>;
   try {
     grant = await grantPurchasedSaleUnlock({
@@ -300,7 +296,7 @@ export async function handleSaleUnlockCheckoutCompleted(
       amountCents: session.amount_total,
       currency: session.currency,
       eventId: event.id,
-      paidAt,
+      paidAt: new Date(event.created * 1000).toISOString(),
     });
   } catch (error) {
     // Refus définitif de la base (achat inconnu ou qui ne correspond pas) : rejouer n'y changerait
@@ -312,17 +308,8 @@ export async function handleSaleUnlockCheckoutCompleted(
     });
     return false;
   }
-  const acceptanceId = metadata.commercial_acceptance_id;
-  if (grant.granted && acceptanceId) {
-    await sendCommercialConfirmation({
-      acceptanceId,
-      checkoutSessionId: session.id,
-      userId,
-      paidAt,
-      saleUnlockOutcome: grant.outcome ?? undefined,
-    }).catch((confirmationError) => {
-      console.error("[billing] durable confirmation failed", confirmationError);
-    });
+  if (grant.granted) {
+    await confirmOrder(session, userId, event.created, grant.outcome ?? undefined);
   }
   return grant.granted;
 }

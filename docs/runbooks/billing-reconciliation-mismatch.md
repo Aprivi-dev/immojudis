@@ -493,8 +493,8 @@ L'alerte reste ouverte tant que la lecture échoue.
 
 ### `commercial_confirmation_undelivered` : confirmation de commande non envoyée
 
-À traiter dans la journée : le client a payé et n'a peut-être pas reçu la confirmation de son contrat. Son accès et
-ses prélèvements ne dépendent pas de cet email.
+À traiter dans la journée : le client a payé (abonnement ou achat d'une vente à l'unité) et n'a peut-être pas reçu la
+confirmation de son contrat. Son accès, ses prélèvements et un éventuel remboursement ne dépendent pas de cet email.
 
 La relance automatique (tâche `alert-notifications`, une fois par jour, 8 essais au plus) reprend seule les envois
 qui ont échoué avec certitude. Elle ne renvoie jamais, passé 23 heures, un email peut-être déjà parti (ligne
@@ -537,7 +537,7 @@ dans le dossier de rétractation, comme preuve que la confirmation a été envoy
    ```
 
 L'écart reste signalé tant que la ligne n'est pas `sent`. Une commande sans aucune ligne dans cette table n'est ni
-relancée ni signalée ici : voir « Email de confirmation d'un abonnement » dans `stripe-webhook-unhealthy.md`.
+relancée ni signalée ici : voir « Email de confirmation d'une commande » dans `stripe-webhook-unhealthy.md`.
 
 ### `truncated` vrai
 

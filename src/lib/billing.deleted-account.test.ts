@@ -79,6 +79,16 @@ function emptyTable() {
   return query;
 }
 
+/** Suivi de confirmation qui vient d'être ouvert : rien n'est encore parti. */
+function openedDelivery() {
+  const row = { status: "failed", attempt_count: 0, created_at: new Date().toISOString() };
+  return Object.assign(emptyTable(), {
+    maybeSingle: async () => ({ data: row, error: null }),
+    upsert: async () => ({ error: null }),
+    update: emptyTable,
+  });
+}
+
 const rpcCalls = (name: string) => mocks.rpc.mock.calls.filter(([called]) => called === name);
 const completionStatus = () =>
   rpcCalls("complete_stripe_webhook_event").at(-1)?.[1].p_processing_status;
@@ -103,11 +113,11 @@ beforeEach(() => {
     vi.spyOn(console, level).mockImplementation(() => undefined);
   }
   payments = [];
-  mocks.from.mockImplementation((table: string) =>
-    table === "stripe_payment_lifecycle"
-      ? { ...emptyTable(), update: paymentsUpdate }
-      : emptyTable(),
-  );
+  mocks.from.mockImplementation((table: string) => {
+    if (table === "stripe_payment_lifecycle") return { ...emptyTable(), update: paymentsUpdate };
+    if (table === "commercial_confirmation_deliveries") return openedDelivery();
+    return emptyTable();
+  });
   mocks.getUserById.mockResolvedValue({ data: { user: null }, error: new Error("not found") });
   mocks.rpc.mockImplementation(async (name: string) => {
     if (name === "begin_stripe_webhook_event") return { data: true, error: null };
