@@ -7,6 +7,8 @@ export const THANK_YOU_REFUSAL_LABELS = {
   slot_missed: "jour prévu passé sans envoi",
   footer_not_announced: "la demande n’annonçait pas de remerciement",
   recipient_not_lawyer: "le destinataire n’est pas l’avocat poursuivant",
+  recipient_not_eligible:
+    "adresse à laquelle le pilote n’écrirait pas (hors annonce, grand public, exclue ou relevé ancien)",
   request_not_delivered: "la demande n’est pas confirmée comme remise",
   case_not_open: "dossier clos, en échec ou opposé",
   already_answered: "un autre message a déjà été envoyé dans ce dossier",

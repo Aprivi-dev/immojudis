@@ -458,6 +458,32 @@ describe("candidat du pilote", () => {
     expect(verdict(facts as Partial<AutopilotCandidateFacts>)).toEqual({ ok: false, code });
   });
 
+  it("deux refus cumulés : le premier de cet ordre est le motif journalisé", () => {
+    const ordered: Array<[string, Partial<AutopilotCandidateFacts>]> = [
+      ["source_not_sale_listing", { sourceKind: "admin_entry" }],
+      ["role_not_lawyer", { recipientRole: "notary" }],
+      ["identity_incomplete", { identityComplete: false }],
+      ["address_invalid", { addressHygieneIssue: "artifact" }],
+      ["consumer_domain", { consumerDomain: true }],
+      ["licitor_decoded_refused", { licitorDecoded: true }],
+      ["address_stale", { addressObservedAt: null }],
+      ["identity_excluded", { identityExcluded: true }],
+      ["contact_ambiguous", { selectedUnambiguously: false }],
+      ["mx_invalid", { mailDomain: "no_mail" }],
+      ["sale_too_soon", { saleDate: null }],
+      ["no_unpublished_gap", { hasUnpublishedGap: false }],
+      ["admin_draft_exists", { humanDraftExists: true }],
+      ["art14_unknown", { contactFirstRecordedAt: null }],
+      ["reply_pause", { lastReplyAt: "2026-10-30T10:00:00Z" }],
+      ["silence_pause", { silentSendsInSixMonths: 2, lastSendAt: "2026-10-01T10:00:00Z" }],
+    ];
+    ordered.forEach(([code, first], index) => {
+      for (const [, second] of ordered.slice(index + 1)) {
+        expect(verdict({ ...first, ...second })).toEqual({ ok: false, code });
+      }
+    });
+  });
+
   it("accepte l'adresse Licitor décodée seulement quand le réglage est activé", () => {
     expect(verdict({ licitorDecoded: true }, { allowLicitorDecoded: true })).toEqual({ ok: true });
   });

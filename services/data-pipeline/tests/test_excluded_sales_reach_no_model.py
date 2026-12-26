@@ -394,7 +394,7 @@ def test_a_dossier_that_is_not_excluded_is_read_and_written(
 # --- Essais lancés à la main ----------------------------------------------------------------------------------------
 
 
-def test_the_trial_reports_count_a_sale_excluded_since_its_selection_without_listing_it(
+def test_the_trial_reports_only_count_a_sale_excluded_since_its_selection(
     exclusions: ExclusionList, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     exclusions.urls.add("https://example.test/sale-a")
@@ -420,8 +420,9 @@ def test_the_trial_reports_count_a_sale_excluded_since_its_selection_without_lis
         readings, client, options=document_reading_trial.TrialOptions(sales=5, profiles=("production",))
     )
     for report, module in ((fact_report, fact_chunk_trial), (reading_report, document_reading_trial)):
-        text = module.render_report(report) + module.render_details(report)
-        assert "sale-b" in text and "sale-a" not in text
+        text = module.render_report(report)
+        assert len(report.results) == 1
+        assert "sale-a" not in text and "sale-b" not in text
         assert "plus lisibles : 1" in text and not re.search(r"exclu|opposition", text, re.I)
 
 

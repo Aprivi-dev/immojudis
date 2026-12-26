@@ -3,6 +3,7 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ANALYSIS_RECURRING_PRICE_CENTS } from "@/lib/analysis-offer";
 import { parseStored } from "@/lib/api-error-detail";
+import { chunks } from "@/lib/chunks";
 import {
   SALE_UNLOCK_PURCHASE_REFUSAL_CODES,
   type SaleUnlockCheckoutRefusal,
@@ -189,6 +190,36 @@ export async function recordSaleUnlockPaymentState(args: {
   });
   if (error) throw rpcFailure(error, "Sale unlock payment state failed.");
   return data === true;
+}
+
+/**
+ * États définitifs d'un achat dont l'accès est retiré. Un litige ouvert n'en fait pas partie : il peut être
+ * gagné, et l'achat redevient alors payé.
+ */
+const REVOKED_PURCHASE_STATES: SaleUnlockPaymentState[] = ["refunded", "dispute_lost"];
+
+/**
+ * Parmi ces sessions Checkout, celles d'un achat à l'unité dont l'accès a été retiré définitivement. L'erreur
+ * levée ne garde que le message et le code : `details` et `hint` peuvent citer des valeurs de lignes.
+ */
+export async function revokedSaleUnlockSessions(
+  checkoutSessionIds: string[],
+): Promise<ReadonlySet<string | null>> {
+  const revoked = new Set<string | null>();
+  for (const chunk of chunks(checkoutSessionIds)) {
+    const { data, error } = await supabaseAdmin
+      .from("sale_unlock_purchases")
+      .select("checkout_session_id")
+      .in("checkout_session_id", chunk)
+      .in("state", REVOKED_PURCHASE_STATES);
+    if (error) {
+      throw Object.assign(rpcFailure(error, "Revoked sale unlock purchases read failed."), {
+        code: error.code,
+      });
+    }
+    for (const purchase of data) revoked.add(purchase.checkout_session_id);
+  }
+  return revoked;
 }
 
 const deductionCentsSchema = z.number().int().nonnegative();

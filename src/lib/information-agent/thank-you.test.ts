@@ -36,8 +36,10 @@ vi.mock("@/lib/information-agent/contacts", async (importOriginal) => ({
 }));
 vi.mock("@/lib/information-agent/address-deliverability", () => ({
   assertInformationAgentAddressDeliverable: mocks.deliverable,
+  informationAgentAddressCheckEnabled: () => false,
 }));
 
+import { missionRecipient } from "@/lib/information-agent/mission-identity";
 import { runInformationAgentThankYous } from "@/lib/information-agent/thank-you";
 import { THANK_YOU_FOOTER_VERSION } from "@/lib/information-agent/thank-you-switch";
 
@@ -109,7 +111,10 @@ function tables(): Tables {
         recipient_kind: "source_lawyer",
         recipient_email: EMAIL,
         recipient_name: "Maître Jeanne Fictel",
-        metadata: { sale_audience: null, contact_identity: { role: "lawyer" } },
+        metadata: {
+          sale_audience: null,
+          contact_identity: { role: "lawyer", bar: "Bordeaux", city: "Valmont" },
+        },
         sale_snapshot: { title: "Maison", city: "Valmont", sale_date: "2026-12-10T13:00:00Z" },
       },
     ],
@@ -145,6 +150,19 @@ function tables(): Tables {
       { id: "body-1", case_id: CASE, metadata: { evidence_kind: "email_body" } },
     ],
     auction_sales: [{ id: SALE, status: "upcoming", sale_date: "2026-12-10T13:00:00Z" }],
+    information_agent_contacts: [
+      {
+        normalized_email: EMAIL,
+        scope_sale_id: SALE,
+        source_kind: "sale_listing",
+        source_name: "Exemple",
+        source_url: "https://annonces.example/1",
+        observed_at: "2026-11-05T09:00:00Z",
+        observed_by: "agent",
+        metadata: {},
+      },
+    ],
+    information_agent_autopilot_exclusions: [],
     information_agent_thank_yous: [],
   };
 }
@@ -284,6 +302,15 @@ describe("remerciement automatique : envoi", () => {
     await run();
     expect(provider).not.toHaveBeenCalled();
     expect(row()).toMatchObject({ status: "failed", reason: "contact_opposed" });
+  });
+
+  it("adresse devenue inadmissible après la réservation : aucun envoi", async () => {
+    mocks.contact.mockImplementationOnce(async () => {
+      mocks.db.tables.information_agent_contacts![0]!.source_kind = "admin_entry";
+    });
+    await run();
+    expect(provider).not.toHaveBeenCalled();
+    expect(row()).toMatchObject({ status: "failed", reason: "recipient_not_eligible" });
   });
 
   it("pilote arrêté après la réservation : aucun envoi", async () => {
@@ -592,6 +619,41 @@ describe("remerciement automatique : exclusions", () => {
       "Message-ID piégé",
       "data_missing",
       onReply({}, { rfc_message_id: "<a@b>\r\nBcc: tiers@example.test" }),
+    ],
+    ...["gmail.com", "orange.fr"].map((domain): [string, string, (seed: Tables) => void] => [
+      `messagerie grand public (${domain})`,
+      "recipient_not_eligible",
+      (seed) => {
+        const email = `jeanne.fictel@${domain}`;
+        seed.information_agent_missions![0]!.recipient_email = email;
+        seed.information_agent_cases![0]!.normalized_recipient_email = email;
+        seed.information_agent_contacts![0]!.normalized_email = email;
+      },
+    ]),
+    // La demande annonçait le remerciement : l'adresse est devenue inadmissible avant la réponse.
+    ...["firm_website", "other_listing", "admin_entry", "court_registry_fallback"].map(
+      (kind): [string, string, (seed: Tables) => void] => [
+        `origine devenue « ${kind} » depuis la demande`,
+        "recipient_not_eligible",
+        on("information_agent_contacts", { source_kind: kind }),
+      ],
+    ),
+    [
+      "adresse retirée du registre depuis la demande",
+      "recipient_not_eligible",
+      (seed) => void (seed.information_agent_contacts = []),
+    ],
+    [
+      "identité exclue du pilote depuis la demande",
+      "recipient_not_eligible",
+      (seed) => {
+        const { identityKeys } = missionRecipient(
+          seed.information_agent_missions![0] as never,
+          null,
+          EMAIL,
+        ).keys;
+        seed.information_agent_autopilot_exclusions = [{ identity_key: identityKeys[0] }];
+      },
     ],
     [
       "ville inconnue",

@@ -22,6 +22,17 @@ vi.mock("next/dynamic", async () => {
 });
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: null, loading: false }) }));
 vi.mock("@/hooks/use-viewed-sales", () => ({ useViewedSales: () => ({ isViewed: () => false }) }));
+// Le comparateur lit ses faits à l'ouverture. Aucune réponse ici : arrivée après la fin du fichier, elle écrirait dans
+// une page qui n'existe plus.
+const noAnswer = vi.hoisted(() => () => new Promise<never>(() => {}));
+vi.mock("@/lib/search/comparison-facts", () => ({
+  fetchComparedDetails: noAnswer,
+  fetchComparedMarketBand: noAnswer,
+}));
+vi.mock("@/lib/search/pepite-filter", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/search/pepite-filter")>()),
+  fetchPepiteSaleIds: noAnswer,
+}));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
 }));

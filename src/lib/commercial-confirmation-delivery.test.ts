@@ -38,6 +38,7 @@ import {
 import { handleStripeWebhook } from "@/lib/billing";
 import { runBillingReconciliationJob } from "@/lib/billing-reconciliation";
 import { retryFailedCommercialConfirmations } from "@/lib/commercial-acceptance";
+import { listOverdueConfirmations } from "@/lib/commercial-confirmation-delivery";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const EMAIL = "client@example.test";
@@ -56,7 +57,11 @@ let logged: string[];
 /** Compte propriétaire de l'acceptation ; `null` une fois le compte supprimé. */
 let ownerId: string | null;
 /** Achat à l'unité, tel que `grant_purchased_sale_unlock` le tient ; `unlocks` compte les déblocages écrits. */
-let purchase: { state: "pending" | "paid" | "refunded" | "disputed"; unlocks: number };
+let purchase: {
+  checkout_session_id: string;
+  state: "pending" | "paid" | "refunded" | "disputed" | "dispute_lost";
+  unlocks: number;
+};
 
 type Order = {
   label: string;
@@ -269,8 +274,8 @@ beforeEach(() => {
   vi.stubEnv("TRANSACTIONAL_EMAIL_FROM", "Immojudis <contact@example.test>");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://immojudis.example");
   ownerId = USER_ID;
-  purchase = { state: "pending", unlocks: 0 };
-  tables = {};
+  purchase = { checkout_session_id: "cs_1", state: "pending", unlocks: 0 };
+  tables = { sale_unlock_purchases: [purchase] };
   journal = new Map();
   failures = [];
   accepted = [];
@@ -298,7 +303,10 @@ beforeEach(() => {
       return { data: [answer], error: null };
     }
     if (name === "grant_purchased_sale_unlock") {
-      if (purchase.state === "pending") purchase = { state: "paid", unlocks: purchase.unlocks + 1 };
+      if (purchase.state === "pending") {
+        purchase.state = "paid";
+        purchase.unlocks += 1;
+      }
       const outcome = ownerId ? "unlocked" : "credit";
       return { data: [{ granted: purchase.state === "paid", outcome }], error: null };
     }
@@ -666,8 +674,110 @@ describe("confirmation d'un achat à l'unité : la vente et l'email", () => {
       purchase.state = state;
       await expect(deliverOrder()).resolves.toMatchObject({ handled: false });
       expect(journal.get("evt_order")).toBe("ignored");
-      expect(purchase).toEqual({ state, unlocks: 1 });
+      expect(purchase).toMatchObject({ state, unlocks: 1 });
       expect(accepted).toHaveLength(0);
     },
   );
+
+  describe("relance d'un envoi échoué, quand l'achat a changé depuis", () => {
+    beforeEach(async () => {
+      resend = () => new Response("", { status: 422 });
+      await deliverOrder();
+      expect(delivery()).toMatchObject({ status: "failed", attempt_count: 1 });
+      resend = () => null;
+    });
+
+    it.each(["refunded", "dispute_lost"] as const)(
+      "%s, accès retiré : aucun email, une seule reprise, aucune alerte",
+      async (state) => {
+        purchase.state = state;
+        const acceptance = structuredClone(tables.commercial_acceptances);
+        vi.setSystemTime(ORDERED_AT + 25 * HOUR);
+        await expect(runBillingReconciliationJob()).resolves.toMatchObject({ alert: "clear" });
+        logged = [];
+
+        await expect(retryAfter(26)).resolves.toMatchObject({ candidateCount: 1, sentCount: 0 });
+        await expect(retryAfter(50)).resolves.toMatchObject({ candidateCount: 0 });
+        await expect(runBillingReconciliationJob()).resolves.toMatchObject({ alert: "clear" });
+        expect(accepted).toHaveLength(0);
+        expect(delivery()).toMatchObject({ status: "failed" });
+        expect(logged.join()).not.toContain("commercial-confirmation");
+        expect(tables.commercial_acceptances).toEqual(acceptance);
+      },
+    );
+
+    it.each(["paid", "disputed"] as const)("%s : la confirmation part", async (state) => {
+      purchase.state = state;
+      await expect(retryAfter(21)).resolves.toMatchObject({ candidateCount: 1, sentCount: 1 });
+      expect(accepted).toHaveLength(1);
+    });
+
+    it("état de l'achat illisible : rien ne part, l'échec est tracé, le passage suivant réessaie", async () => {
+      failures.push({ table: "sale_unlock_purchases", operation: "read" });
+      await expect(retryAfter(21)).resolves.toMatchObject({ candidateCount: 1, sentCount: 0 });
+      expect(accepted).toHaveLength(0);
+      expect(delivery()).toMatchObject({
+        status: "failed",
+        attempt_count: 2,
+        error_message: "Préparation impossible (57014).",
+      });
+      expect(logged.join()).toContain("not_confirmed");
+
+      failures = [];
+      await expect(retryAfter(45)).resolves.toMatchObject({ candidateCount: 1, sentCount: 1 });
+      expect(accepted).toHaveLength(1);
+    });
+  });
+
+  it("état des achats illisible : les confirmations en retard restent signalées, l'échec est tracé", async () => {
+    resend = () => new Response("", { status: 422 });
+    await deliverOrder();
+    logged = [];
+    failures.push({ table: "sale_unlock_purchases", operation: "read" });
+    await expect(listOverdueConfirmations(new Date(ORDERED_AT + 25 * HOUR))).resolves.toEqual([
+      { checkoutSessionId: "cs_1", userId: USER_ID },
+    ]);
+    expect(logged.join()).toContain("57014");
+    expect(logged.join()).not.toContain(EMAIL);
+  });
+
+  it("plus de 100 confirmations en retard : l'achat remboursé du second paquet est écarté", async () => {
+    resend = () => new Response("", { status: 422 });
+    await deliverOrder();
+    purchase.state = "refunded";
+    const existing = delivery()!;
+    tables.commercial_confirmation_deliveries = [
+      ...Array.from({ length: 100 }, (_, index) => ({
+        ...existing,
+        checkout_session_id: `cs_other_${index}`,
+      })),
+      existing,
+    ];
+    db.from.mockClear();
+    const overdue = await listOverdueConfirmations(new Date(ORDERED_AT + 25 * HOUR));
+    expect(overdue).toHaveLength(100);
+    expect(overdue.map(({ checkoutSessionId }) => checkoutSessionId)).not.toContain("cs_1");
+    expect(db.from.mock.calls.filter(([table]) => table === "sale_unlock_purchases")).toHaveLength(
+      2,
+    );
+  });
+
+  it("premier envoi : l'état de l'achat, que la base vient de donner, n'est pas relu", async () => {
+    failures.push({ table: "sale_unlock_purchases", operation: "read" });
+    await deliverOrder();
+    expect(accepted).toHaveLength(1);
+  });
+
+  it("issue inconnue, puis achat remboursé : ni relance, ni alerte", async () => {
+    resend = () => new Response("", { status: 502 });
+    await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
+    resend = () => null;
+    purchase.state = "refunded";
+    await expect(retryAfter(2)).resolves.toMatchObject({ candidateCount: 1, sentCount: 0 });
+    await expect(retryAfter(4)).resolves.toMatchObject({ candidateCount: 0 });
+    vi.setSystemTime(ORDERED_AT + 25 * HOUR);
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({ alert: "clear" });
+    expect(accepted).toHaveLength(0);
+    expect(delivery()).toMatchObject({ status: "pending" });
+  });
 });

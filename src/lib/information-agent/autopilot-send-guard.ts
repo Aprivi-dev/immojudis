@@ -8,8 +8,12 @@ import { informationAgentAddressCheckEnabled } from "@/lib/information-agent/add
 import {
   loadAutopilotHistoryFacts,
   loadAutopilotRegistryFacts,
+  loadAutopilotSaleContactFacts,
 } from "@/lib/information-agent/autopilot-facts";
-import { evaluateAutopilotSendTime } from "@/lib/information-agent/autopilot-rules";
+import {
+  autopilotRecipientRefusal,
+  evaluateAutopilotSendTime,
+} from "@/lib/information-agent/autopilot-rules";
 import { personIdentityKeys } from "@/lib/information-agent/opposition-keys";
 import {
   loadAutopilotSettings,
@@ -32,6 +36,61 @@ export class AutopilotSendRefusedError extends PublicApiError {
   }
 }
 
+/** Destinataire d'un message, avec la VRAIE origine résolue de son adresse (`resolveInformationAgentAddressOrigin`). */
+export type AutopilotRecipient = {
+  saleId: string;
+  email: string;
+  identityKeys: readonly string[];
+  recipientKind: string;
+  addressOriginKind: string | null;
+};
+
+/**
+ * Faits du destinataire relus en base, communs à l'envoi du pilote et au remerciement. L'appelant choisit la lecture du
+ * registre : la première collecte de l'adresse ne sert qu'à l'article 14, donc aux demandes.
+ */
+async function loadRecipientFacts<
+  Registry extends Awaited<ReturnType<typeof loadAutopilotSaleContactFacts>>,
+>(
+  { saleId, email, identityKeys, recipientKind, addressOriginKind }: AutopilotRecipient,
+  loadRegistry: (email: string, saleId: string) => Promise<Registry>,
+) {
+  const normalized = email.trim().toLowerCase();
+  const [registry, excluded] = await Promise.all([
+    loadRegistry(normalized, saleId),
+    loadExcludedIdentityKeys(identityKeys),
+  ]);
+  const otherOrigin = registry.originKinds.some((kind) => kind !== "sale_listing");
+  const check = informationAgentAddressCheckEnabled();
+  const facts = {
+    sourceKind: otherOrigin ? "multiple_origins" : addressOriginKind,
+    recipientRole: recipientKind === "source_lawyer" ? "lawyer" : recipientKind,
+    // Une clé de structure (adresse générique) n'identifie pas le professionnel : elle ne compte pas.
+    identityComplete: personIdentityKeys(identityKeys).length > 0,
+    addressHygieneIssue: check ? informationAgentAddressHygieneIssue(normalized) : null,
+    consumerDomain: isConsumerMailAddress(normalized),
+    licitorDecoded: registry.licitorDecoded,
+    addressObservedAt: registry.observedAt,
+    identityExcluded: excluded.size > 0,
+  };
+  return { facts, registry };
+}
+
+/**
+ * Le pilote pourrait-il écrire à ce destinataire, rythme des demandes mis à part (`autopilotRecipientRefusal`) ? Une
+ * lecture impossible est propagée.
+ */
+export async function isAutopilotRecipient(
+  recipient: AutopilotRecipient,
+  now: Date,
+): Promise<boolean> {
+  const [settings, { facts }] = await Promise.all([
+    loadAutopilotSettings(),
+    loadRecipientFacts(recipient, loadAutopilotSaleContactFacts),
+  ]);
+  return autopilotRecipientRefusal(facts, settings, now) === null;
+}
+
 /**
  * Revérification des règles du pilote JUSTE AVANT l'envoi (déclencheur `autopilot` seulement) : l'état a pu changer
  * entre la sélection et l'envoi (origine de l'adresse, identité exclue, réponse reçue, pilote coupé…).
@@ -42,50 +101,22 @@ export class AutopilotSendRefusedError extends PublicApiError {
  * Licitor décodées sous réserve du réglage, date de relevé présente et récente. Une origine absente est un refus.
  */
 export async function assertAutopilotSendAllowed({
-  saleId,
-  email,
-  identityKeys,
-  recipientKind,
-  addressOriginKind,
   courtFallback,
   now = new Date(),
-}: {
-  saleId: string;
-  email: string;
-  identityKeys: readonly string[];
-  recipientKind: string;
-  addressOriginKind: string | null;
-  courtFallback: boolean;
-  now?: Date;
-}): Promise<void> {
+  ...recipient
+}: AutopilotRecipient & { courtFallback: boolean; now?: Date }): Promise<void> {
   const refuse = (code: string): never => {
     throw new AutopilotSendRefusedError(code);
   };
   const settings = await loadAutopilotSettings();
   if (settings.mode !== "live") refuse("not_live");
   if (courtFallback) refuse("court_registry_refused");
-  const normalized = email.trim().toLowerCase();
-  const [registry, history, excluded] = await Promise.all([
-    loadAutopilotRegistryFacts(normalized, saleId),
-    loadAutopilotHistoryFacts(normalized, identityKeys, now),
-    loadExcludedIdentityKeys(identityKeys),
+  const [{ facts, registry }, history] = await Promise.all([
+    loadRecipientFacts(recipient, loadAutopilotRegistryFacts),
+    loadAutopilotHistoryFacts(recipient.email.trim().toLowerCase(), recipient.identityKeys, now),
   ]);
-  const otherOrigin = registry.originKinds.some((kind) => kind !== "sale_listing");
-  const check = informationAgentAddressCheckEnabled();
   const verdict = evaluateAutopilotSendTime(
-    {
-      sourceKind: otherOrigin ? "multiple_origins" : addressOriginKind,
-      recipientRole: recipientKind === "source_lawyer" ? "lawyer" : recipientKind,
-      // Une clé de structure (adresse générique) n'identifie pas le professionnel : elle ne compte pas.
-      identityComplete: personIdentityKeys(identityKeys).length > 0,
-      addressHygieneIssue: check ? informationAgentAddressHygieneIssue(normalized) : null,
-      consumerDomain: isConsumerMailAddress(normalized),
-      licitorDecoded: registry.licitorDecoded,
-      addressObservedAt: registry.observedAt,
-      identityExcluded: excluded.size > 0,
-      contactFirstRecordedAt: registry.firstRecordedAt,
-      ...history,
-    },
+    { ...facts, contactFirstRecordedAt: registry.firstRecordedAt, ...history },
     settings,
     now,
   );

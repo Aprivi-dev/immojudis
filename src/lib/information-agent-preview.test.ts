@@ -69,6 +69,9 @@ vi.mock("@/integrations/supabase/client.server", () => {
       return { data: { ...db.mission }, error: null };
     }
     async maybeSingle() {
+      if (this.table === db.failing) {
+        return { data: null, error: { code: "57014", message: "panne pour cabinet@example.test" } };
+      }
       // Relecture de la vente à l'aperçu et à l'envoi : disponible, sans date ni prix.
       return {
         data:
@@ -267,6 +270,41 @@ describe("aperçu obligatoire avant tout envoi manuel", () => {
       "Affichage sur la fiche : Les informations que vous nous transmettez peuvent compléter ou corriger la fiche publique de cette vente, sans votre nom ni votre qualité. Pour les faire retirer : répondez à cet email.",
     );
     expect(replaced.preview.text).not.toContain("Source : avocat poursuivant");
+  });
+
+  describe("pied qui annonce le remerciement", () => {
+    const ANNOUNCED = "vous pouvez recevoir en plus, une seule fois, un message automatique";
+    const preview = async () => {
+      const result = await previewAdminInformationAgentMission({ auth: ADMIN, input: content });
+      expect(result.blockers).toEqual([]);
+      return {
+        fingerprint: result.fingerprint,
+        announced: [result.preview.html, result.preview.text].map((output) =>
+          output.includes(ANNOUNCED),
+        ),
+      };
+    };
+    beforeEach(() => {
+      Object.assign(db.mission.metadata as object, { sale_audience: null });
+      db.contacts[0]!.observed_at = new Date(Date.now() - 86_400_000).toISOString();
+    });
+
+    it("ouvert, adresse de l'annonce : affiché, et inscrit dans l'empreinte", async () => {
+      const closed = await preview();
+      expect(closed.announced).toEqual([false, false]);
+      vi.stubEnv("INFORMATION_AGENT_THANK_YOU_ENABLED", "true");
+      const open = await preview();
+      expect(open.announced).toEqual([true, true]);
+      expect(open.fingerprint).not.toBe(closed.fingerprint);
+    });
+
+    it("ouvert, réglages illisibles : pied habituel et son empreinte, sans blocage", async () => {
+      const closed = await preview();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      vi.stubEnv("INFORMATION_AGENT_THANK_YOU_ENABLED", "true");
+      db.failing = "information_agent_autopilot_settings";
+      expect(await preview()).toEqual(closed);
+    });
   });
 
   it("signale un contact opposé et l'absence d'origine connue comme bloquants", async () => {

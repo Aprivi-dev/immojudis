@@ -738,7 +738,7 @@ def validate_reading_points(
     when the rule accepts it; a refused one is dropped alone and counted as ``check_dropped``.
 
     ``rejections``, when given, counts the dropped points by reason and ``rejected_points`` keeps what the
-    model wrote for each of them (diagnostics for the trials).
+    model wrote for each of them.
     """
 
     def reject(reason: str, raw: object = None) -> None:
@@ -907,7 +907,6 @@ def read_sale_documents(
     sold_lot: SoldLot | None = None,
     profile: ReadingProfile = PRODUCTION_PROFILE,
     rejections: dict[str, int] | None = None,
-    rejected_points: list[dict[str, object]] | None = None,
 ) -> ReadingResult:
     """Read a dossier with the model and keep the points :func:`validate_reading_points` verifies.
 
@@ -958,7 +957,6 @@ def read_sale_documents(
         rejects_quote=profile.rejects_quote,
         check_rule=profile.check_rule,
         rejections=rejections,
-        rejected_points=rejected_points,
     )
     if raw_points and not points:
         return failed("READING_ALL_POINTS_REJECTED")

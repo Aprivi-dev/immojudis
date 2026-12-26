@@ -13,7 +13,7 @@ from scripts import fact_chunk_trial as trial
 from src.enrichment import extract_structured as extraction
 from src.enrichment import llm_client
 from src.enrichment.llm_client import ReplicateClient
-from src.pipeline_usage import PipelineBudgetExhausted
+from src.pipeline_usage import LLMBudgetUnavailable, PipelineBudgetExhausted
 from src.sale_local_files import sale_storage_id
 from tests.test_fact_fingerprint_chunk_size import _long_document_sale
 
@@ -181,7 +181,8 @@ def test_trial_reextracts_with_larger_chunks_and_compares_to_stored_facts(
     assert "legal_risks 1 → 2" in markdown
     assert "1 JSON invalide(s)" in markdown
     assert "moyenne de 6524 appels" in markdown
-    assert "| `sale-a` |" in markdown and "60.37 → 61.0" in markdown
+    # The surface differs, the property type and the room count do not; the lists are compared by size.
+    assert "| 1 | = | ≠ | = | = | = | 1 → 2 | = |" in markdown
 
 
 def test_trial_stops_cleanly_at_the_call_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -192,11 +193,11 @@ def test_trial_stops_cleanly_at_the_call_cap(tmp_path: Path, monkeypatch: pytest
     report = trial.run_trial(FakeConnection(rows), client, options=options, settings=_settings())
 
     assert client.calls_made == 2 <= options.max_calls
-    assert [result.sale_id for result in report.results] == ["sale-a"]
-    assert report.not_processed == ["sale-b", "sale-c"]
+    assert len(report.results) == 1
+    assert report.not_processed == 2
     assert report.stop_reason is not None and "plafond d'appels" in report.stop_reason
     markdown = trial.render_report(report)
-    assert "Non traitées : `sale-b`, `sale-c`" in markdown
+    assert "Non traitées : 2." in markdown
     assert "2 réponse(s) tronquée(s) au plafond" in markdown
 
 
@@ -352,7 +353,7 @@ def test_trial_waits_for_the_hourly_budget_and_retries_the_same_chunk(
     result = report.results[0]
     assert waits == [trial.HOURLY_WAIT_SECONDS] * 2 and result.budget_waits == 2
     assert result.complete and report.stop_reason is None
-    assert result.trial_items is not None and result.trial_items["legal_risks"] == ["Hypothèque inscrite"]
+    assert result.trial is not None and result.trial["legal_risks"] == 1
     assert "Attentes du budget horaire (pas de 5 min) : 2." in trial.render_report(report)
 
 
@@ -360,9 +361,12 @@ def test_trial_stops_on_the_daily_budget_or_when_no_time_is_left_to_wait(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rows = _stored_rows(tmp_path, monkeypatch, ("sale-a",))
-    for error, now in (
-        (PipelineBudgetExhausted("Daily LLM request budget exhausted"), 0.0),
-        (PipelineBudgetExhausted("Hourly LLM request budget exhausted"), 60 * 60 - trial.HOURLY_WAIT_SECONDS),
+    for error, now, limit in (
+        (PipelineBudgetExhausted("Daily LLM request budget exhausted"), 0.0, "limite quotidienne"),
+        (PipelineBudgetExhausted("Hourly LLM request budget exhausted"), 60 * 60 - trial.HOURLY_WAIT_SECONDS,
+         "limite horaire"),
+        # Neither limit: the budget itself could not be read.
+        (LLMBudgetUnavailable("LLM daily budget could not be verified"), 0.0, "LLMBudgetUnavailable"),
     ):
         waits: list[float] = []
         # The deadline is set at 0 (60 min later); every later reading of the clock returns ``now``.
@@ -376,23 +380,4 @@ def test_trial_stops_on_the_daily_budget_or_when_no_time_is_left_to_wait(
             sleep=waits.append,
         )
         assert waits == []
-        assert report.stop_reason is not None and report.stop_reason.startswith("budget refusé")
-
-
-def test_details_list_stored_and_trial_facts_of_compared_sales(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    rows = _stored_rows(tmp_path, monkeypatch, ("sale-a",))
-    answer = {**STORED_FACTS, "legal_risks": ["Hypothèque inscrite", "Bail en cours"]}
-    report = trial.run_trial(
-        FakeConnection(rows), FakeTrialClient([answer, {}]), options=trial.TrialOptions(sales=1), settings=_settings()
-    )
-
-    lines = trial.render_details(report).splitlines()
-    assert lines[0] == "::group::Détail des faits" and lines[-1] == "::endgroup::"
-    detail = json.loads(lines[1].removeprefix("FACT_DETAIL "))
-    assert detail["sale_id"] == "sale-a"
-    assert detail["stored"]["legal_risks"] == ["Hypothèque inscrite"]
-    assert detail["trial"]["legal_risks"] == ["Hypothèque inscrite", "Bail en cours"]
-    assert set(detail["trial"]) >= {"servitudes", "investment_facts", "assets.explicit_surfaces", "surface_m2"}
-    assert trial.parse_args(["--details"]).details is True
+        assert report.stop_reason == f"budget refusé : {limit}"

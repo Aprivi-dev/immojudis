@@ -9,13 +9,8 @@ import type { AutopilotCandidateFacts } from "@/lib/information-agent/autopilot-
  */
 const DAY_MS = 86_400_000;
 
-export type AutopilotRegistryFacts = {
-  /**
-   * Première collecte connue de l'adresse, toutes ventes confondues (art. 14) : la plus ancienne date du registre, de
-   * l'annuaire des avocats et des annonces en base qui la citent (`information_agent_first_collected_at`). Nulle :
-   * inconnue.
-   */
-  firstRecordedAt: string | null;
+/** Ce que le registre sait d'une adresse pour UNE vente. */
+type AutopilotSaleContactFacts = {
   /** Dernière date de relevé (`observed_at`) du contact pour cette vente. Nulle : absente (refus). */
   observedAt: string | null;
   /** Origines enregistrées pour cette adresse sur cette vente (`source_kind`). */
@@ -24,28 +19,31 @@ export type AutopilotRegistryFacts = {
   licitorDecoded: boolean;
 };
 
-export async function loadAutopilotRegistryFacts(
+export type AutopilotRegistryFacts = AutopilotSaleContactFacts & {
+  /**
+   * Première collecte connue de l'adresse, toutes ventes confondues (art. 14) : la plus ancienne date du registre, de
+   * l'annuaire des avocats et des annonces en base qui la citent (`information_agent_first_collected_at`). Nulle :
+   * inconnue.
+   */
+  firstRecordedAt: string | null;
+};
+
+/**
+ * Lignes de CETTE vente, filtrées dans la requête avant la limite : pour un avocat relevé sur de nombreuses ventes, la
+ * date de relevé de la vente courante n'est jamais coupée. Sans elle, `address_stale` refuse (aucun repli).
+ */
+export async function loadAutopilotSaleContactFacts(
   email: string,
   saleId: string,
-): Promise<AutopilotRegistryFacts> {
-  // Deux lectures : la première collecte de l'adresse, toutes ventes confondues (article 14), et les lignes de CETTE
-  // vente, filtrées dans la requête avant la limite : pour un avocat relevé sur de nombreuses ventes, la date de
-  // relevé de la vente courante n'est jamais coupée. Sans elle, `address_stale` refuse (aucun repli).
-  const [first, sale] = await Promise.all([
-    supabaseAdmin.rpc("information_agent_first_collected_at", {
-      p_email: email,
-      p_sale_id: saleId,
-    }),
-    supabaseAdmin
-      .from("information_agent_contacts")
-      .select("observed_at,source_kind,metadata")
-      .eq("normalized_email", email)
-      .eq("scope_sale_id", saleId)
-      .limit(50),
-  ]);
-  if (first.error) throw first.error;
-  if (sale.error) throw sale.error;
-  const forSale = sale.data ?? [];
+): Promise<AutopilotSaleContactFacts> {
+  const { data, error } = await supabaseAdmin
+    .from("information_agent_contacts")
+    .select("observed_at,source_kind,metadata")
+    .eq("normalized_email", email)
+    .eq("scope_sale_id", saleId)
+    .limit(50);
+  if (error) throw error;
+  const forSale = data ?? [];
   const observed = forSale
     .map((row) => row.observed_at)
     .filter(
@@ -53,7 +51,6 @@ export async function loadAutopilotRegistryFacts(
     )
     .sort();
   return {
-    firstRecordedAt: first.data ?? null,
     observedAt: observed[observed.length - 1] ?? null,
     originKinds: [...new Set(forSale.flatMap((row) => (row.source_kind ? [row.source_kind] : [])))],
     licitorDecoded: forSale.some((row) => {
@@ -67,6 +64,22 @@ export async function loadAutopilotRegistryFacts(
       );
     }),
   };
+}
+
+/** Faits de la vente et première collecte de l'adresse (article 14) : deux lectures. */
+export async function loadAutopilotRegistryFacts(
+  email: string,
+  saleId: string,
+): Promise<AutopilotRegistryFacts> {
+  const [first, sale] = await Promise.all([
+    supabaseAdmin.rpc("information_agent_first_collected_at", {
+      p_email: email,
+      p_sale_id: saleId,
+    }),
+    loadAutopilotSaleContactFacts(email, saleId),
+  ]);
+  if (first.error) throw first.error;
+  return { ...sale, firstRecordedAt: first.data ?? null };
 }
 
 /**
