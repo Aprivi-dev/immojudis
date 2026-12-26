@@ -15,13 +15,17 @@ export const DOSSIER_AI_PRICES: Record<string, DossierAiTokenCounts> = {
   "claude-opus-5-5": { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 },
 };
 
+export function dossierAiPrices(model: string): DossierAiTokenCounts | null {
+  return Object.hasOwn(DOSSIER_AI_PRICES, model) ? DOSSIER_AI_PRICES[model] : null;
+}
+
 /**
  * Coût en microdollars (un nombre de jetons multiplié par un prix par million de jetons) ; `null` quand le prix
  * du modèle n'est pas connu.
  */
 export function dossierAiCostMicroUsd(model: string, tokens: DossierAiTokenCounts): number | null {
-  if (!Object.hasOwn(DOSSIER_AI_PRICES, model)) return null;
-  const prices = DOSSIER_AI_PRICES[model];
+  const prices = dossierAiPrices(model);
+  if (!prices) return null;
   return (
     tokens.input * prices.input +
     tokens.cacheWrite * prices.cacheWrite +

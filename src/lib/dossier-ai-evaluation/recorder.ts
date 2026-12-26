@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import type { KeyObject } from "node:crypto";
 import { z } from "zod";
 import { seal, unseal } from "@/lib/dossier-ai-evaluation/sealing";
-import { DOSSIER_AI_PRICES, dossierAiCostMicroUsd } from "@/lib/dossier-ai-prices";
+import { dossierAiCostMicroUsd, dossierAiPrices } from "@/lib/dossier-ai-prices";
 
 /**
  * Enregistreur de l'essai payant : les lectures du site tournent telles quelles, et leur appel réseau passe
@@ -40,9 +40,7 @@ function requestLimits(body: string) {
 /** Coût maximal d'une requête : un octet compte pour un jeton, au prix d'entrée le plus haut, sortie au plafond. */
 export function maximumCost(body: string): number {
   const { model, max_tokens } = requestLimits(body);
-  const prices = Object.hasOwn(DOSSIER_AI_PRICES, model)
-    ? DOSSIER_AI_PRICES[model]
-    : unknownPrice();
+  const prices = dossierAiPrices(model) ?? unknownPrice();
   const input = Buffer.byteLength(body, "utf8") + TEMPLATE_TOKENS;
   return Math.ceil(input * Math.max(prices.input, prices.cacheWrite) + max_tokens * prices.output);
 }
