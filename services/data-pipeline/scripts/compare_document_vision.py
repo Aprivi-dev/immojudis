@@ -50,7 +50,6 @@ if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
 
 from scripts.fact_chunk_trial import SALE_COLUMNS, _bounded_int, publish, sale_from_row  # noqa: E402
-from scripts.public_log import public_log  # noqa: E402
 from src.config import load_settings  # noqa: E402
 from src.document_reading import ReadingDocument  # noqa: E402
 from src.document_vision import (  # noqa: E402
@@ -108,6 +107,7 @@ from src.document_vision_reading import (  # noqa: E402
 from src.enrichment.anthropic_reader import HAIKU, SONNET, ReaderCall  # noqa: E402
 from src.french_dates import PARIS  # noqa: E402
 from src.pdf_page_analysis import SETTLED_EXCLUDED_PAGE_STATUSES  # noqa: E402
+from src.public_log import public_log  # noqa: E402
 
 MAX_SAMPLE = 30
 DEFAULT_MAX_USD = Decimal("3")

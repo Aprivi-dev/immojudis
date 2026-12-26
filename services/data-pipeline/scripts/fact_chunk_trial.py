@@ -40,7 +40,6 @@ PIPELINE_ROOT = Path(__file__).resolve().parents[1]
 if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
 
-from scripts.public_log import public_log  # noqa: E402
 from src.config import ANTHROPIC_PROVIDER, REPLICATE_PROVIDER, fact_fingerprint_model, load_settings, write_step_summary  # noqa: E402
 from src.document_reading_exclusions import (  # noqa: E402
     EXCLUDED_SALE_SQL,
@@ -70,6 +69,7 @@ from src.llm_requests import (  # noqa: E402
 from src.llm_task_deadline import LLMTaskDeadlineExceeded  # noqa: E402
 from src.models import AuctionSale  # noqa: E402
 from src.pipeline_usage import PINNED_MODEL, PipelineBudgetExhausted, _prediction_cost, _token_counts  # noqa: E402
+from src.public_log import public_log  # noqa: E402
 
 DEFAULT_SALES = 10
 DEFAULT_CHUNK_CHARS = 25_000

@@ -160,6 +160,33 @@ export async function retrieveStripeSubscriptionIfExists(
   }
 }
 
+/** Tous les abonnements d'un client Stripe, terminés compris ; `expand` : champs à développer. */
+export async function listCustomerSubscriptions(
+  stripe: Stripe,
+  customerId: string,
+  expand?: string[],
+): Promise<Stripe.Subscription[]> {
+  const data: Stripe.Subscription[] = [];
+  let startingAfter: string | undefined;
+  let hasMore = true;
+
+  while (hasMore) {
+    const page = await stripe.subscriptions.list({
+      customer: customerId,
+      status: "all",
+      limit: 100,
+      ...(expand ? { expand } : {}),
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    data.push(...page.data);
+    hasMore = page.has_more;
+    startingAfter = page.data.at(-1)?.id;
+    if (!startingAfter) hasMore = false;
+  }
+
+  return data;
+}
+
 /**
  * L'abonnement Stripe est-il terminé ? `canceled` (résilié) et `incomplete_expired` (premier
  * paiement jamais confirmé) sont les deux statuts dont Stripe ne sort plus : rien n'y est à résilier.

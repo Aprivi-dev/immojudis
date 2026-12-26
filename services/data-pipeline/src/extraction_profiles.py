@@ -16,6 +16,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from src.contact_channels import contact_channels
+from src.generated_blocks import GENERATED_SOURCE_BLOCKS
 from src.lot_scope import fact_view
 from src.text_fact_scope import fold_aligned, select_unit_floor, unit_floor_claims
 from src.text_folding import strip_accents
@@ -139,7 +140,7 @@ def _text_values(value: Any) -> Iterable[str]:
         return
     if isinstance(value, Mapping):
         for key, item in value.items():
-            if _fold(key) == "listing_completeness":
+            if _fold(key) in GENERATED_SOURCE_BLOCKS:
                 continue
             yield from _text_values(key)
             yield from _text_values(item)
@@ -157,7 +158,8 @@ def _corpus(raw_sale: Mapping[str, Any]) -> str:
     """Build a text corpus from fields that are visible on the source page.
 
     ``source_blocks`` is deliberately included because operator adapters often
-    put labelled facts there.  It is not used as a source of invented values;
+    put labelled facts there, except the blocks written by the pipeline itself
+    (``GENERATED_SOURCE_BLOCKS``).  It is not used as a source of invented values;
     every emitted field still carries the exact matched quote.
     """
 

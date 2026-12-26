@@ -4,12 +4,15 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 
 from src.config import DEFAULT_USER_AGENT, load_settings
+from src.public_log import public_log
+from src.source_audit_report import error_code, outcome_counts, parse_audit_args, write_json
 from src.sources.cessions_etat import cessions_tls_context
 from src.sources.common import PoliteHttpClient, is_allowed_origin_url, parse_html
 
@@ -18,7 +21,7 @@ ORIGINS = {'avoventes':'https://avoventes.fr', 'cessions_etat':'https://cessions
            'agrasc':'https://www.agorastore-immo.fr', 'info_encheres':'https://www.info-encheres.com'}
 
 
-def audit(source: str, output: Path) -> None:
+def audit(source: str, output: Path, *, details: Path | None = None) -> None:
     rows = [{**r,'status':'not_attempted'} for r in json.loads(TARGETS.read_text()) if r['source_name']==source]
     if source not in ORIGINS or not rows:
         raise ValueError('Source outside the frozen reconciliation scope')
@@ -26,13 +29,12 @@ def audit(source: str, output: Path) -> None:
     client = PoliteHttpClient(base_url=base,user_agent=DEFAULT_USER_AGENT,
         delay_seconds=load_settings()["request_delay_seconds"],timeout_seconds=20,
         tls_context=cessions_tls_context() if source == 'cessions_etat' else None)
-    output.parent.mkdir(parents=True,exist_ok=True)
 
     def save():
-        temporary = output.with_suffix('.tmp')
-        temporary.write_text(json.dumps({'source':source,'scope':'Read-only public pages; no automatic admission or expiration decision',
-            'rows':rows},ensure_ascii=False,indent=2))
-        temporary.replace(output)
+        write_json(output, {'source':source, **outcome_counts(rows)})
+        if details is not None:
+            write_json(details, {'source':source,'scope':'Read-only public pages; no automatic admission or expiration decision',
+                'rows':rows})
 
     save()
     denied = 0
@@ -59,14 +61,19 @@ def audit(source: str, output: Path) -> None:
         except Exception as exc:
             if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (401, 403):
                 denied += 1
-            row.update(status='unverified',reason=str(exc)[:1000])
+            row.update(status='unverified',reason=error_code(exc),error=str(exc)[:1000])
         save()
-    print(json.dumps({'source':source,'rows':len(rows),'fetched':sum(r['status']=='review_required' for r in rows)}))
+    print(json.dumps({'source':source, **outcome_counts(rows)}))
+
+
+@public_log
+def main(argv: Sequence[str] | None = None) -> int:
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source',required=True,choices=list(ORIGINS))
+    args=parse_audit_args(parser,argv)
+    audit(args.source,args.output,details=args.details)
+    return 0
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source',required=True,choices=list(ORIGINS))
-    parser.add_argument('--output',required=True,type=Path)
-    args=parser.parse_args()
-    audit(args.source,args.output)
+    raise SystemExit(main())

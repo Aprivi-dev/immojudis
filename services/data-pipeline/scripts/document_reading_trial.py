@@ -48,7 +48,6 @@ from scripts.fact_chunk_trial import (  # noqa: E402
     pick_varied,
     publish,
 )
-from scripts.public_log import public_log  # noqa: E402
 from src.config import load_settings  # noqa: E402
 from src.document_reading import (  # noqa: E402
     PRODUCTION_PROFILE,
@@ -65,6 +64,7 @@ from src.document_reading_exclusions import (  # noqa: E402
 )
 from src.enrichment.anthropic_reader import AnthropicTextClient  # noqa: E402
 from src.llm_requests import llm_request_context  # noqa: E402
+from src.public_log import public_log  # noqa: E402
 from src.sold_lot import sold_lot_from_sale  # noqa: E402
 
 # « production » is the control: the production profile read today, next to the candidates.

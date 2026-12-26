@@ -51,6 +51,7 @@ import {
   findOrCreateStripeCustomer,
   getStripe,
   getUserSubscription,
+  listCustomerSubscriptions,
   resolveBillingOrigin,
   retrieveStripeSubscriptionIfExists,
   stripeObjectId,
@@ -339,30 +340,6 @@ export async function resolveAnalysisCheckoutAvailability(
   return {
     trialAvailable: !history.some((item) => item.trial_start != null || item.trial_end != null),
   };
-}
-
-async function listCustomerSubscriptions(
-  stripe: Stripe,
-  customerId: string,
-): Promise<Stripe.Subscription[]> {
-  const data: Stripe.Subscription[] = [];
-  let startingAfter: string | undefined;
-  let hasMore = true;
-
-  while (hasMore) {
-    const page = await stripe.subscriptions.list({
-      customer: customerId,
-      status: "all",
-      limit: 100,
-      ...(startingAfter ? { starting_after: startingAfter } : {}),
-    });
-    data.push(...page.data);
-    hasMore = page.has_more;
-    startingAfter = page.data.at(-1)?.id;
-    if (!startingAfter) hasMore = false;
-  }
-
-  return data;
 }
 
 export function buildAnalysisCheckoutSessionParams({
@@ -855,9 +832,9 @@ async function handleCheckoutCompleted(
     // déjà été appliqué, l'état en base reste le sien, mais la commande est bien conclue.
     const concluded = handled || stale;
     if (concluded) await releaseCheckoutReservation(session);
-    // L'événement plus récent a pu être la fin de l'abonnement (remboursement) : rien à confirmer.
-    const endedSince = stale && stripeSubscriptionTerminated(subscription.status);
-    if (concluded && !endedSince && session.payment_status !== "unpaid") {
+    // Abonnement déjà terminé chez Stripe (remboursement) : rien à confirmer.
+    const ended = stripeSubscriptionTerminated(subscription.status);
+    if (concluded && !ended && session.payment_status !== "unpaid") {
       await confirmOrder(session, userId, event.created);
     }
     return concluded;

@@ -354,6 +354,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("abonnement déjà terminé à la commande : ni confirmation, ni relance, ni signalement", async () => {
+  placeOrder(SUBSCRIPTION);
+  const current = await stripe.subscription();
+  stripe.subscription.mockResolvedValue({ ...current, status: "canceled" });
+
+  await expect(deliverOrder()).resolves.toMatchObject({ handled: true });
+
+  expect(accepted).toHaveLength(0);
+  await expect(retryAfter(21)).resolves.toMatchObject({ candidateCount: 0 });
+  await expect(listOverdueConfirmations(new Date(ORDERED_AT + 48 * HOUR))).resolves.toEqual([]);
+});
+
 describe.each([SUBSCRIPTION, UNIT_PURCHASE])("confirmation de commande : $label", (tested) => {
   beforeEach(() => {
     placeOrder(tested);

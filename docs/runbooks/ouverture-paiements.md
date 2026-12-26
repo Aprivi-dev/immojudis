@@ -198,10 +198,12 @@ Compléments du scénario 8 (remboursements, rétractation et litige) :
   « Confirmation de votre résiliation ». Un remboursement intégral du mois en cours coupe toujours l'abonnement,
   même pour un geste commercial. Pour un geste commercial sans coupure, rembourser une partie du montant ou offrir
   le mois suivant, jamais le mois entier.
-- **Compte sans abonnement rattaché** : un remboursement total arrivé avant que la ligne du compte ait son
-  `stripe_subscription_id` (webhooks du checkout en retard ou en échec) est ignoré
-  (`reason: "no_stripe_subscription"`) et l'abonnement Stripe reste actif. Renvoyer l'événement depuis Stripe ne
-  le retraite pas (il est déjà journalisé) : vérifier l'abonnement dans Stripe et le traiter à la main.
+- **Abonnement pas encore rattaché au compte** : quand un remboursement total arrive avant que la ligne du compte
+  porte l'abonnement payé (webhooks du checkout en retard ou en échec ; ligne vide, ou qui porte encore un ancien
+  abonnement), il est cherché chez Stripe parmi ceux du client. Celui dont la dernière facture est remboursée est
+  résilié. Les événements du checkout qui arrivent ensuite n'ouvrent pas l'accès et n'envoient pas de confirmation de
+  commande. L'accès dû à un autre abonnement ne change pas, et un nouvel abonnement ouvre l'accès normalement. Aucun
+  abonnement chez ce client : événement ignoré (`reason: "no_stripe_subscription"`).
 
 ### Scénario 9 : litige, suspension des prélèvements
 
