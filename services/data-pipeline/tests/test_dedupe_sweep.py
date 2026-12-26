@@ -439,16 +439,6 @@ def test_a_timeout_below_the_minimum_page_size_ends_the_scan_as_partial(monkeypa
     assert duplicate_sweep.MIN_PAGE_SIZE == 10
 
 
-def test_the_page_size_is_adjustable_and_bounded(monkeypatch) -> None:
-    from src.storage import duplicate_sweep
-
-    monkeypatch.delenv(duplicate_sweep.PAGE_SIZE_ENV, raising=False)
-    assert duplicate_sweep._page_size() == 25
-    for raw, expected in (("40", 40), ("1", 10), ("5000", 1000), ("abc", 25)):
-        monkeypatch.setenv(duplicate_sweep.PAGE_SIZE_ENV, raw)
-        assert duplicate_sweep._page_size() == expected
-
-
 def test_the_write_sweep_reads_through_the_same_paged_path(monkeypatch) -> None:
     paged = _configure(
         monkeypatch, _rows(_id_pair(166526)), dedupe_reconcile_max_merges=100, supabase_db_url="postgresql://example"

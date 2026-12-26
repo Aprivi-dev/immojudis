@@ -640,7 +640,7 @@ temps, chacun par un workflow manuel. Aucune fiche n'est fusionnée ni supprimé
 
 La variable `DEDUPE_RECONCILE_ENABLED=true` remplace `apply` et `confirm_target`, jamais `approved_pairs`. Une
 collecte ne supprime aucune fiche en double ; complète (`--source all` sans limite), elle publie le rapport. La lecture se fait par
-pages de `DEDUPE_RECONCILE_PAGE_SIZE` lignes (25 par défaut : la base assemble chaque page en un seul texte JSON, sa
+pages de 25 lignes (la base assemble chaque page en un seul texte JSON, sa
 mémoire suit donc le poids de la page), curseur sur `id`, et réduit la page quand un délai SQL est dépassé. Dans ce balayage, la clé de repli
 stricte (tribunal, jour, mise à prix, bien) est permise hors Vench / Petites Affiches, et un (jour, prix)
 partagé par plus de 5 annonces ou un groupe de plus de 5 lignes n'est jamais fusionné. Lui seul propose aussi les
