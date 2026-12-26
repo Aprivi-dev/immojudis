@@ -933,8 +933,8 @@ def test_enriched_hashes_keep_legacy_score_only_mode(monkeypatch) -> None:
 
         def json(self):
             return [
-                {"content_hash": "hash-current", "raw_payload": {}},
-                {"content_hash": "hash-missing", "raw_payload": {}},
+                {"content_hash": "hash-current", "document_analysis": None},
+                {"content_hash": "hash-missing", "document_analysis": None},
             ]
 
     monkeypatch.setattr(supabase_client.httpx, "get", lambda *args, **kwargs: Response())
@@ -958,94 +958,88 @@ def test_enriched_hashes_require_successful_document_analysis_when_requested(mon
             return [
                 {
                     "content_hash": "hash-extracted",
-                    "raw_payload": {
-                        "document_analysis": {
-                            "coverage_status": "partial",
-                            "documents_listed": 3,
-                            "documents_extracted": 1,
-                        }
-                    },
+                    "document_analysis": {
+                        "coverage_status": "partial",
+                        "documents_listed": 3,
+                        "documents_extracted": 1,
+                    }
                 },
                 {
                     "content_hash": "hash-source-only",
-                    "raw_payload": {
-                        "document_analysis": {
-                            "coverage_status": "source_only",
-                            "documents_listed": 0,
-                            "documents_extracted": 0,
-                        }
-                    },
+                    "document_analysis": {
+                        "coverage_status": "source_only",
+                        "documents_listed": 0,
+                        "documents_extracted": 0,
+                    }
                 },
                 {
                     "content_hash": "hash-not-extracted",
-                    "raw_payload": {
-                        "document_analysis": {
-                            "coverage_status": "documents_not_extracted",
-                            "documents_listed": 3,
-                            "documents_extracted": 0,
-                        }
-                    },
+                    "document_analysis": {
+                        "coverage_status": "documents_not_extracted",
+                        "documents_listed": 3,
+                        "documents_extracted": 0,
+                    }
                 },
                 {
                     "content_hash": "hash-policy-blocked-current",
-                    "raw_payload": {
-                        "document_analysis": {
-                            "coverage_status": "partial",
-                            "documents_listed": 1,
-                            "documents_extracted": 0,
-                            "failed_documents": 0,
-                            "blocked_documents": 1,
-                            "blocked_document_urls": ["https://www.licitor.com/data/pub/media/pv.pdf"],
-                            "blocked_document_reasons": [{
-                                "url": "https://www.licitor.com/data/pub/media/pv.pdf",
-                                "reason": "robots.txt disallows fetching this Licitor document",
-                            }],
-                            "input_fingerprint": "document-fingerprint-current",
-                            "checked_at": datetime.now(UTC).isoformat(),
-                        }
-                    },
+                    "document_analysis": {
+                        "coverage_status": "partial",
+                        "documents_listed": 1,
+                        "documents_extracted": 0,
+                        "failed_documents": 0,
+                        "blocked_documents": 1,
+                        "blocked_document_urls": ["https://www.licitor.com/data/pub/media/pv.pdf"],
+                        "blocked_document_reasons": [{
+                            "url": "https://www.licitor.com/data/pub/media/pv.pdf",
+                            "reason": "robots.txt disallows fetching this Licitor document",
+                        }],
+                        "input_fingerprint": "document-fingerprint-current",
+                        "checked_at": datetime.now(UTC).isoformat(),
+                    }
                 },
                 {
                     "content_hash": "hash-policy-blocked-stale",
-                    "raw_payload": {
-                        "document_analysis": {
-                            "coverage_status": "partial",
-                            "documents_listed": 1,
-                            "documents_extracted": 0,
-                            "failed_documents": 0,
-                            "blocked_documents": 1,
-                            "blocked_document_urls": ["https://www.licitor.com/data/pub/media/pv.pdf"],
-                            "blocked_document_reasons": [{
-                                "url": "https://www.licitor.com/data/pub/media/pv.pdf",
-                                "reason": "robots.txt disallows fetching this Licitor document",
-                            }],
-                            "input_fingerprint": "document-fingerprint-stale",
-                            "checked_at": "2026-01-01T00:00:00+00:00",
-                        }
-                    },
+                    "document_analysis": {
+                        "coverage_status": "partial",
+                        "documents_listed": 1,
+                        "documents_extracted": 0,
+                        "failed_documents": 0,
+                        "blocked_documents": 1,
+                        "blocked_document_urls": ["https://www.licitor.com/data/pub/media/pv.pdf"],
+                        "blocked_document_reasons": [{
+                            "url": "https://www.licitor.com/data/pub/media/pv.pdf",
+                            "reason": "robots.txt disallows fetching this Licitor document",
+                        }],
+                        "input_fingerprint": "document-fingerprint-stale",
+                        "checked_at": "2026-01-01T00:00:00+00:00",
+                    }
                 },
                 {
                     "content_hash": "hash-policy-blocked-without-fingerprint",
-                    "raw_payload": {
-                        "document_analysis": {
-                            "coverage_status": "partial",
-                            "documents_listed": 1,
-                            "documents_extracted": 0,
-                            "failed_documents": 0,
-                            "blocked_documents": 1,
-                            "blocked_document_urls": ["https://www.licitor.com/data/pub/media/pv.pdf"],
-                            "blocked_document_reasons": [{
-                                "url": "https://www.licitor.com/data/pub/media/pv.pdf",
-                                "reason": "robots.txt disallows fetching this Licitor document",
-                            }],
-                            "checked_at": datetime.now(UTC).isoformat(),
-                        }
-                    },
+                    "document_analysis": {
+                        "coverage_status": "partial",
+                        "documents_listed": 1,
+                        "documents_extracted": 0,
+                        "failed_documents": 0,
+                        "blocked_documents": 1,
+                        "blocked_document_urls": ["https://www.licitor.com/data/pub/media/pv.pdf"],
+                        "blocked_document_reasons": [{
+                            "url": "https://www.licitor.com/data/pub/media/pv.pdf",
+                            "reason": "robots.txt disallows fetching this Licitor document",
+                        }],
+                        "checked_at": datetime.now(UTC).isoformat(),
+                    }
                 },
-                {"content_hash": "hash-never-analyzed", "raw_payload": {}},
+                {"content_hash": "hash-never-analyzed", "document_analysis": None},
             ]
 
-    monkeypatch.setattr(supabase_client.httpx, "get", lambda *args, **kwargs: Response())
+    selected: list[str] = []
+
+    def get(_endpoint, *, params, **_kwargs):
+        selected.append(params["select"])
+        return Response()
+
+    monkeypatch.setattr(supabase_client.httpx, "get", get)
 
     assert supabase_client.fetch_enriched_content_hashes(
         [
@@ -1059,6 +1053,8 @@ def test_enriched_hashes_require_successful_document_analysis_when_requested(mon
         ],
         require_document_analysis=True,
     ) == {"hash-extracted", "hash-source-only", "hash-policy-blocked-current"}
+    # Une page de 150 fiches ne ramène jamais leur ``raw_payload`` entier.
+    assert selected == ["content_hash,document_analysis:raw_payload->document_analysis"]
 
 
 def test_delete_expired_sales_uses_atomic_retention_rpc(monkeypatch):

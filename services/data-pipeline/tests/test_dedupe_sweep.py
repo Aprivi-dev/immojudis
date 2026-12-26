@@ -296,9 +296,9 @@ def test_sweep_reads_past_the_old_two_thousand_row_window(monkeypatch) -> None:
     assert plan is not None
     assert plan.scanned == 2_302
     assert not plan.truncated
-    assert len(paged.calls) == 25  # 23 pages de 100 + 1 de 2, puis la page vide qui prouve la fin
-    assert all(call["limit"] == "100" and call["order"] == "id.asc" for call in paged.calls)
-    assert "id" not in paged.calls[0] and paged.calls[1]["id"] == "gt.00000000-0000-4000-8000-000000000099"
+    assert len(paged.calls) == 94  # 92 pages de 25 + 1 de 2, puis la page vide qui prouve la fin
+    assert all(call["limit"] == "25" and call["order"] == "id.asc" for call in paged.calls)
+    assert "id" not in paged.calls[0] and paged.calls[1]["id"] == "gt.00000000-0000-4000-8000-000000000024"
     assert len(plan.groups) == 1
     assert plan.groups[0].reason == "listing_id"
 
@@ -343,7 +343,7 @@ def test_sweep_flags_a_partial_scan_when_a_page_fails_midway(monkeypatch, tmp_pa
         plan = dedupe_candidates.report_duplicate_candidates(output=output)
 
     assert plan is not None
-    assert plan.scanned == 100  # la première page ; une erreur autre qu'un délai n'est pas réessayée
+    assert plan.scanned == 25  # la première page ; une erreur autre qu'un délai n'est pas réessayée
     assert plan.truncated
     assert plan.truncation_reason == "fetch_error"
     assert "the scan is partial" in caplog.text
@@ -382,7 +382,7 @@ def test_a_statement_timeout_halves_the_page_size_and_rereads_the_same_page(monk
     paged = _configure(monkeypatch, _rows(sales), dedupe_reconcile_max_rows=20_000)
 
     def heavy_pages(endpoint, params, headers, timeout):
-        if int(params["limit"]) > 30:  # 57014 tant que la page dépasse 30 lignes
+        if int(params["limit"]) > 15:  # 57014 tant que la page dépasse 15 lignes
             paged.calls.append(dict(params))
             return _TimeoutResponse([])
         return paged(endpoint, params, headers, timeout)
@@ -394,9 +394,9 @@ def test_a_statement_timeout_halves_the_page_size_and_rereads_the_same_page(monk
     assert plan is not None
     assert plan.scanned == 130 and not plan.truncated and plan.truncation_reason is None
     limits = [call["limit"] for call in paged.calls]
-    assert limits[:3] == ["100", "50", "25"]  # même page relue avec 100, 50 puis 25 lignes
-    assert set(limits[2:]) == {"25"}  # la taille réduite reste pour la suite
-    assert "id" not in paged.calls[1] and "id" not in paged.calls[2]  # curseur inchangé pendant la réduction
+    assert limits[:2] == ["25", "12"]  # même page relue avec 25 puis 12 lignes
+    assert set(limits[1:]) == {"12"}  # la taille réduite reste pour la suite
+    assert "id" not in paged.calls[1]  # curseur inchangé pendant la réduction
 
 
 def test_a_read_timeout_also_halves_the_page_size(monkeypatch) -> None:
@@ -407,7 +407,7 @@ def test_a_read_timeout_also_halves_the_page_size(monkeypatch) -> None:
 
     def flaky(endpoint, params, headers, timeout):
         attempts.append(params["limit"])
-        if params["limit"] == "100":
+        if params["limit"] == "25":
             raise httpx.ReadTimeout("timeout")
         return paged(endpoint, params, headers, timeout)
 
@@ -416,7 +416,7 @@ def test_a_read_timeout_also_halves_the_page_size(monkeypatch) -> None:
     plan = supabase_client.plan_duplicate_reconciliation()
 
     assert plan is not None and plan.scanned == 60 and not plan.truncated
-    assert attempts[:2] == ["100", "50"]
+    assert attempts[:2] == ["25", "12"]
 
 
 def test_a_timeout_below_the_minimum_page_size_ends_the_scan_as_partial(monkeypatch) -> None:
@@ -435,7 +435,7 @@ def test_a_timeout_below_the_minimum_page_size_ends_the_scan_as_partial(monkeypa
 
     assert plan is not None and plan.scanned == 0
     assert plan.truncated and plan.truncation_reason == "fetch_error"
-    assert limits == ["100", "50", "25", "12", "10"]  # s'arrête à MIN_PAGE_SIZE, ne boucle pas
+    assert limits == ["25", "12", "10"]  # s'arrête à MIN_PAGE_SIZE, ne boucle pas
     assert duplicate_sweep.MIN_PAGE_SIZE == 10
 
 
@@ -443,8 +443,8 @@ def test_the_page_size_is_adjustable_and_bounded(monkeypatch) -> None:
     from src.storage import duplicate_sweep
 
     monkeypatch.delenv(duplicate_sweep.PAGE_SIZE_ENV, raising=False)
-    assert duplicate_sweep._page_size() == 100
-    for raw, expected in (("40", 40), ("1", 10), ("5000", 1000), ("abc", 100)):
+    assert duplicate_sweep._page_size() == 25
+    for raw, expected in (("40", 40), ("1", 10), ("5000", 1000), ("abc", 25)):
         monkeypatch.setenv(duplicate_sweep.PAGE_SIZE_ENV, raw)
         assert duplicate_sweep._page_size() == expected
 
@@ -459,14 +459,14 @@ def test_the_write_sweep_reads_through_the_same_paged_path(monkeypatch) -> None:
     monkeypatch.setattr(merge_guards, "merge_trigger_deployed", lambda db_url: True)
 
     assert _apply_every_pair() == 1
-    assert paged.calls and all(call["limit"] == "100" and call["order"] == "id.asc" for call in paged.calls)
+    assert paged.calls and all(call["limit"] == "25" and call["order"] == "id.asc" for call in paged.calls)
 
 
 def test_sweep_keeps_reading_when_the_server_caps_the_page_size(monkeypatch) -> None:
     # PostgREST (max_rows) peut renvoyer moins de lignes que demandé : une page courte n'est pas la fin.
     sales = [*(_filler(index) for index in range(700)), *_id_pair(166526)]
     paged = _configure(monkeypatch, _rows(sales), dedupe_reconcile_max_rows=20_000)
-    server_cap = 40
+    server_cap = 20
 
     def capped(endpoint, params, headers, timeout):
         paged.calls.append(dict(params))
@@ -481,7 +481,7 @@ def test_sweep_keeps_reading_when_the_server_caps_the_page_size(monkeypatch) -> 
     assert plan is not None
     assert plan.scanned == 702
     assert not plan.truncated and plan.truncation_reason is None
-    assert len(paged.calls) == 19  # 17 pages de 40 + 1 de 22, puis la page vide qui prouve la fin
+    assert len(paged.calls) == 37  # 35 pages de 20 + 1 de 2, puis la page vide qui prouve la fin
     assert len(plan.groups) == 1
 
 

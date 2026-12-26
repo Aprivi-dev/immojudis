@@ -2,10 +2,46 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterator
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
 POSTGREST_MAX_PAYLOAD_DEPTH = 64
+# PostgreSQL ouvre un paramètre JSON en entier avant d'écrire sa première ligne : le pic de mémoire de la connexion
+# suit le poids du paramètre (plusieurs fois sa taille), pas le nombre de lignes.
+MAX_JSON_PARAMETER_BYTES = 2_000_000
+
+
+@dataclass(frozen=True)
+class JsonSlice:
+    """Lignes à envoyer dans un même paramètre JSON, et leur poids une fois sérialisées."""
+
+    rows: list[Any]
+    bytes: int
+    heaviest_row_bytes: int
+
+
+def json_slices(rows: list[Any], max_bytes: int = MAX_JSON_PARAMETER_BYTES) -> Iterator[JsonSlice]:
+    """Coupe ``rows``, dans l'ordre, en tranches d'au plus ``max_bytes`` octets de JSON et d'au moins une ligne.
+
+    Le poids est celui de ``json.dumps``, que psycopg envoie tel quel pour un ``Jsonb``. Une ligne plus lourde que la
+    limite part seule : elle n'est ni coupée ni tronquée.
+    """
+    current: list[Any] = []
+    total = heaviest = 0
+    for row in rows:
+        weight = len(json.dumps(row))
+        # Les deux crochets de la liste, ou « , » devant une ligne de plus.
+        if current and total + 2 + weight > max_bytes:
+            yield JsonSlice(current, total, heaviest)
+            current, total, heaviest = [], 0, 0
+        current.append(row)
+        total += 2 + weight
+        heaviest = max(heaviest, weight)
+    if current:
+        yield JsonSlice(current, total, heaviest)
 
 
 def _sanitize_postgrest_payload(

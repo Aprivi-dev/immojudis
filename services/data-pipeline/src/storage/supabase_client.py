@@ -134,7 +134,7 @@ from src.storage.postgrest_helpers import (
     postgrest_request_with_retries,
     rest_headers,
 )
-from src.storage.postgrest_payload import _sanitize_postgrest_payload
+from src.storage.postgrest_payload import _sanitize_postgrest_payload, json_slices
 from src.storage.sale_row_builders import (
     _document_extraction_status,
     _judicial_sale_rows_for_sales,
@@ -251,6 +251,9 @@ def _transaction_write(
 
     ``returning`` donne la ligne telle que la base l'a gardée, après ses déclencheurs, et non telle qu'elle a été
     envoyée.
+
+    Les lignes partent en tranches bornées en octets (``json_slices``), toutes dans la transaction de l'appelant : une
+    tranche refusée annule les précédentes. Les colonnes sont celles de tout le lot, une tranche n'en change pas.
     """
     connection = _publication_connection()
     if not payload:
@@ -271,11 +274,39 @@ def _transaction_write(
         )) if updates else sql.SQL("do nothing")
     if returning:
         statement += sql.SQL(" returning ") + sql.SQL(", ").join(sql.Identifier(column) for column in returning)
-    LOGGER.info("Publication write table=%s rows=%s", table, len(payload))
-    result = connection.execute(statement, (Jsonb(_sanitize_postgrest_payload(payload)),))
-    if not returning:
-        return []
-    return [dict(zip(returning, row, strict=True)) for row in result.fetchall()]
+    parts = list(json_slices(_sanitize_postgrest_payload(payload)))
+    if on_conflict and updates and len(parts) > 1:
+        _refuse_repeated_keys(payload, keys)
+    # Journal public : des tailles, jamais un contenu. Écrit avant l'envoi, donc présent même si la base s'arrête.
+    LOGGER.info(
+        "Publication write table=%s rows=%s bytes=%s heaviest_row_bytes=%s statements=%s",
+        table,
+        len(payload),
+        sum(part.bytes for part in parts),
+        max(part.heaviest_row_bytes for part in parts),
+        len(parts),
+    )
+    written: list[dict[str, object]] = []
+    for part in parts:
+        result = connection.execute(statement, (Jsonb(part.rows),))
+        if returning:
+            written.extend(dict(zip(returning, row, strict=True)) for row in result.fetchall())
+    return written
+
+
+def _refuse_repeated_keys(payload: list[dict[str, object]], keys: tuple[str, ...]) -> None:
+    """Refuse deux lignes de même clé, comme PostgreSQL le fait dans une seule instruction.
+
+    Réparties sur deux instructions, la seconde écraserait la première sans rien dire. Une clé nulle ne se répète pas.
+    """
+    seen: set[tuple[object, ...]] = set()
+    for row in payload:
+        key = tuple(row.get(column) for column in keys)
+        if None in key:
+            continue
+        if key in seen:
+            raise psycopg.errors.CardinalityViolation("Two rows of one write share the same conflict key")
+        seen.add(key)
 
 
 def pdf_enrichment_input_hash_for_sale(
@@ -2504,7 +2535,8 @@ def fetch_enriched_content_hashes(
             response = httpx.get(
                 endpoint,
                 params={
-                    "select": "content_hash,raw_payload",
+                    # Jamais ``raw_payload`` entier : la base assemble la page en un seul texte JSON.
+                    "select": "content_hash,document_analysis:raw_payload->document_analysis",
                     "content_hash": _postgrest_in_filter(batch),
                     "score_version": "not.is.null",
                 },
@@ -2519,7 +2551,7 @@ def fetch_enriched_content_hashes(
             for row in response.json():
                 value = row.get("content_hash")
                 if value and (
-                    not require_document_analysis or _has_current_document_analysis(row.get("raw_payload"))
+                    not require_document_analysis or _has_current_document_analysis(row)
                 ):
                     found.add(str(value))
         except httpx.HTTPError as exc:

@@ -16,7 +16,7 @@ except ModuleNotFoundError:  # pragma: no cover - same guard as supabase_client.
 from src.fact_claims import FACT_CLAIMS_NAMESPACE, FACT_CLAIMS_VERSION
 from src.models import AuctionSale
 from src.storage.postgrest_helpers import _is_uuid
-from src.storage.postgrest_payload import _sanitize_postgrest_payload
+from src.storage.postgrest_payload import _sanitize_postgrest_payload, json_slices
 
 FACT_CLAIMS_COLUMNS = (
     "id",
@@ -128,4 +128,5 @@ def _insert_fact_claim_rows(connection: Any, rows: list[dict[str, object]]) -> N
         names,
         sql.Identifier("public", "auction_fact_claims"),
     )
-    connection.execute(statement, (Jsonb(_sanitize_postgrest_payload(rows)),))
+    for part in json_slices(_sanitize_postgrest_payload(rows)):
+        connection.execute(statement, (Jsonb(part.rows),))
