@@ -607,7 +607,7 @@ def enrich_sale_with_llm(
         if not client.is_available():
             stats.unavailable = True
             return stats
-        # Vérifié de nouveau avant chaque envoi : un dossier long prend plusieurs minutes, l'exclusion peut arriver entre deux.
+        # Un dossier long prend plusieurs minutes : l'exclusion peut arriver entre deux envois.
         if is_reading_refused(sale.source_url, sale.source_urls):
             stats.excluded = True
             return stats

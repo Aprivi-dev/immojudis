@@ -804,9 +804,9 @@ def run_enrichment_queue_batch(
                             reason="new_fact_evidence",
                         ):
                             llm_stats = enrich_sale_with_llm(sale, client=llm_client)
-                        if getattr(llm_stats, "excluded", False):
+                        if llm_stats.excluded:
                             LOGGER.info("Fact extraction closed without a model call: sale excluded from document reading")
-                        elif llm_stats.unavailable or not llm_stats.valid_json or getattr(llm_stats, "errors", 0):
+                        elif llm_stats.unavailable or not llm_stats.valid_json or llm_stats.errors:
                             detail = llm_stats.error_messages[-1] if llm_stats.error_messages else "LLM extraction incomplete"
                             raise RuntimeError(detail)
                         elif fact_extraction_planned and not (sale.raw_payload.get("llm_fact_coverage") or {}).get("complete"):

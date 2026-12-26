@@ -186,7 +186,7 @@ class Store:
         monkeypatch.setattr(vision, "_write_sale", write)
         monkeypatch.setattr(vision, "_record_state", lambda db_url, url, state: self.states.__setitem__(url, state))
         monkeypatch.setattr(vision, "_is_excluded", lambda db_url, url: url in self.excluded)
-        monkeypatch.setattr(vision, "_is_readable", lambda db_url, sale_id: self.is_readable(), raising=False)
+        monkeypatch.setattr(vision, "_is_readable", lambda db_url, sale_id: self.is_readable())
         monkeypatch.setattr(vision, "_catalogue_lock", lock)
         monkeypatch.setattr(vision, "cached_sale_pdfs", lambda sale, urls: FetchedPieces({PIECE_URL: PDF}))
         monkeypatch.setattr(vision, "_registry_columns", lambda db_url, url: self.registry)

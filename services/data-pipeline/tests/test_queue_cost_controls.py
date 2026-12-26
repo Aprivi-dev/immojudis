@@ -1,6 +1,6 @@
-from types import SimpleNamespace
 
 from src import queued_runner
+from src.enrichment.extract_structured import LLMEnrichmentStats
 from src.llm_requests import LLMRequestDeterministicCooldown
 from src.models import AuctionSale
 
@@ -47,7 +47,7 @@ def test_planned_facts_are_extracted_once_without_a_display_pass(monkeypatch):
     def enrich(current, **kwargs):
         calls.append(kwargs)
         current.raw_payload["llm_fact_coverage"] = {"complete": True}
-        return SimpleNamespace(valid_json=1, errors=0, unavailable=False)
+        return LLMEnrichmentStats(valid_json=1)
 
     monkeypatch.setattr(queued_runner, "enrich_sale_with_llm", enrich)
     assert queued_runner.run_enrichment_queue_batch(limit=1) == 1
@@ -99,7 +99,7 @@ def test_deterministic_cooldown_defers_only_its_sale_and_keeps_batch_progress(mo
         if sale.source_url.endswith("/blocked"):
             raise LLMRequestDeterministicCooldown("deterministic request key blocked")
         sale.raw_payload["llm_fact_coverage"] = {"complete": True}
-        return SimpleNamespace(valid_json=1, errors=0, unavailable=False)
+        return LLMEnrichmentStats(valid_json=1)
 
     monkeypatch.setattr(queued_runner, "enrich_sale_with_llm", enrich)
 

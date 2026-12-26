@@ -107,7 +107,8 @@ def is_reading_refused(source_url: str, absorbed_urls: Iterable[str] = ()) -> bo
 
     try:
         with shared_postgres_connection(direct_database_url(settings)) as connection:
-            return any(is_sale_excluded_from_document_reading(connection, url) for url in dict.fromkeys((source_url, *absorbed_urls)))
+            urls = dict.fromkeys((source_url, *absorbed_urls))
+            return any(is_sale_excluded_from_document_reading(connection, url) for url in urls)
     except Exception as exc:
         raise ReadingExclusionsUnreadable(
             f"Document reading exclusions unreadable ({type(exc).__name__}); reading deferred"

@@ -124,7 +124,8 @@ NOT_READABLE = "vente qui ne peut plus être lue"
 
 
 class ReadingStopped(RuntimeError):
-    """Le budget, le plafond de dépense ou le plafond d'appels arrête la lecture : la vente en cours n'est pas lue."""
+    """Le budget, un plafond ou un contrôle de la vente sans réponse arrête la lecture : la vente en cours n'est pas
+    lue."""
 
 
 def failure_kind(error: BaseException) -> str:

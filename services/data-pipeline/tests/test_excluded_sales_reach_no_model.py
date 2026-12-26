@@ -52,7 +52,7 @@ def exclusions(monkeypatch: pytest.MonkeyPatch) -> ExclusionList:
         yield listed
 
     monkeypatch.setattr(supabase_client, "shared_postgres_connection", connection)
-    monkeypatch.setattr(document_reading_exclusions, "load_settings", lambda: {"supabase_db_url": DB_URL}, raising=False)
+    monkeypatch.setattr(document_reading_exclusions, "load_settings", lambda: {"supabase_db_url": DB_URL})
     return listed
 
 
@@ -144,7 +144,7 @@ def test_a_database_configured_without_its_direct_url_sends_nothing(
     sale: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     settings = {"supabase_url": "https://example.test", "supabase_service_role_key": "test-key"}
-    monkeypatch.setattr(document_reading_exclusions, "load_settings", lambda: settings, raising=False)
+    monkeypatch.setattr(document_reading_exclusions, "load_settings", lambda: settings)
     model = Model()
     with pytest.raises(QueueJobDeferred):
         extraction.enrich_sale_with_llm(sale, client=model, output_dir=tmp_path / "out")

@@ -12,6 +12,7 @@ import pytest
 from src import enrichment_claim_schedule, pdf_deadline
 from src.admission import is_expired
 from src.document_facts_version import DOCUMENT_FACTS_VERSION
+from src.enrichment.extract_structured import LLMEnrichmentStats
 from src.enrichment.llm_client import LLMProviderOutputRefused
 from src.enrichment_queue_limits import (
     ENRICHMENT_BUDGET_SECONDS,
@@ -260,7 +261,7 @@ def test_enrichment_queue_runs_pdf_before_fact_extraction_and_completes_jobs(mon
         "enrich_sale_with_llm",
         lambda current, client, **kwargs: calls.append("facts")
             or current.raw_payload.update({"llm_prompt_version": queued_runner.load_settings()["llm_prompt_version"], "llm_fact_coverage": {"complete": True}})
-        or SimpleNamespace(unavailable=False, valid_json=1, error_messages=[]),
+        or LLMEnrichmentStats(valid_json=1),
     )
     monkeypatch.setattr(queued_runner, "geocode_sale", lambda current: calls.append("geocode"))
     monkeypatch.setattr(
@@ -779,11 +780,7 @@ def test_enrichment_queue_marks_every_sale_job_failed_on_extraction_error(monkey
     monkeypatch.setattr(
         queued_runner,
         "enrich_sale_with_llm",
-        lambda current, client, **kwargs: SimpleNamespace(
-            unavailable=False,
-            valid_json=0,
-            error_messages=["invalid structured response"],
-        ),
+        lambda current, client, **kwargs: LLMEnrichmentStats(error_messages=["invalid structured response"]),
     )
     monkeypatch.setattr(
         queued_runner,

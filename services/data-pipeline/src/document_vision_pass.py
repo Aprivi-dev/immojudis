@@ -32,8 +32,9 @@ PDF différent du texte lu, pièces illisibles) attend que ses pièces soient re
 essai compté. Sous le verrou, avant d'écrire, l'empreinte des pièces est recalculée : si elles ont changé depuis la
 lecture, rien n'est écrit et la vente reste à relire, sans essai compté.
 
-Ventes lues : celles du banc (``CANDIDATE_SALES_SQL`` : à venir, pièces lues, faits complets, judiciaires, non exclues ; relu en base
-juste avant chaque envoi, une vente qui n'y répond plus n'est pas envoyée et son état ne change pas), avec au moins un champ ouvert vide, et sans lecture déjà faite pour l'empreinte de leurs pièces et la version du prompt. Une
+Ventes lues : celles du banc (``CANDIDATE_SALES_SQL`` : à venir, pièces lues, faits complets, judiciaires, non
+exclues), avec au moins un champ ouvert vide, et sans lecture déjà faite pour l'empreinte de leurs pièces et la version
+du prompt. Une vente devenue non judiciaire ou exclue avant un envoi n'est pas envoyée, et son état ne change pas. Une
 lecture faite à blanc est refaite une fois en écriture. Une lecture en échec est reprise 12 h, puis 24 h, puis 72 h
 plus tard, et abandonnée au quatrième échec sur les mêmes pièces. L'état de la lecture est dans
 ``raw_payload.document_vision`` (:data:`STATE_KEY`), sans valeur ni citation ; il est tenu même à blanc, pour ne pas
@@ -51,8 +52,8 @@ seule un fait déjà rempli de la fiche (règles qui ont changé depuis la derni
 Trace : ``raw_payload.pdf_fact_provenance[colonne]`` (``src.pdf_fact_scope.pdf_record_fact_projection``), avec
 ``reader: "document_vision"``, la version du prompt, les deux modèles, le moment de la lecture (``read_at``), l'index et
 le type de la pièce, sa page et la valeur d'avant (``baseline``, nulle pour un champ écrit), l'adresse et l'empreinte
-du PDF de la pièce. Jamais de citation, ni dans la trace ni dans le journal, qui ne porte pas non plus la valeur lue. La fiche n'en montre que le type de la
-pièce et sa page, par ``public.get_public_sale_document_fact_sources`` (migration 20261210100000), tant que la
+du PDF de la pièce. Jamais de citation, ni dans la trace ni dans le journal ; le journal ne porte pas non plus la
+valeur lue. La fiche n'en montre que le type de la pièce et sa page, par ``public.get_public_sale_document_fact_sources`` (migration 20261210100000), tant que la
 valeur affichée est celle de la trace. Une relecture de la fiche par la collecte garde ces valeurs
 (``src.known_document_backfill``) ; une relecture complète des pièces aussi, tant que la pièce est lue telle quelle
 (``src.document_vision.vision_traces_kept``) ; une pièce remplacée, retirée ou révoquée les emporte.
@@ -694,8 +695,8 @@ def _log_outcomes(
 ) -> None:
     """Une ligne par champ retenu : identifiant de la vente, champ, pièce (index et type), page, issue.
 
-    Jamais la valeur ni la citation, ni l'URL de la vente ou de la pièce : ce journal est public. À blanc, une valeur qui serait écrite se lit
-    ``would_write``."""
+    Jamais la valeur ni la citation, ni l'URL de la vente ou de la pièce : ce journal est public. À blanc, une valeur
+    qui serait écrite se lit ``would_write``."""
     for name, outcome in plan.outcomes.items():
         page = verdicts[name].page
         document = documents.get(page.document) if page is not None else None
