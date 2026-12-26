@@ -1,57 +1,76 @@
 /**
  * Réponse « ordinaire » d'un avocat : des informations sur la vente et des politesses, rien d'autre. Module pur.
  *
- * Liste de ce qui est ADMIS, jamais de ce qui est interdit : chaque phrase est une politesse connue, une ligne de
- * signature, ou n'emploie que le vocabulaire fermé d'une information sur le bien. Une question, une demande, une
- * réserve ou une tournure imprévue contient toujours un mot absent d'ici, et la réponse n'est pas ordinaire. Ajouter un
- * mot l'admet dans toutes les phrases : aucun pronom (« je », « vous », « votre ») ni verbe de demande.
+ * Liste de ce qui est ADMIS, jamais de ce qui est interdit : chaque phrase ENTIÈRE a une forme connue (information sur le
+ * bien, envoi de pièce, politesse, ligne de signature). Une question, une demande, une correction ou une tournure
+ * imprévue n'a aucune de ces formes, et la réponse n'est pas ordinaire. « Vente », « audience » et « prix de vente »
+ * n'en ont pas : une date d'audience peut annoncer un report, un prix de vente une vente conclue.
  */
 
-const words = (list: string): ReadonlySet<string> => new Set(list.trim().split(/\s+/));
+/** Une phrase plus longue n'est pas une réponse simple ; borne aussi le coût des formes ci-dessous. */
+const MAX_SENTENCE_CHARS = 400;
 
-/** Sans accents ni majuscules, comme les textes comparés. Une phrase d'information nomme au moins un de ces sujets. */
-const TOPICS = words(`
-  occupe occupes occupee occupees inoccupe inoccupee occupation occupant occupants libre libres vide vides loue louee
-  loues louees locataire locataires bail loyer loyers surface surfaces superficie carrez terrain jardin piece pieces
-  chambre chambres etage cave garage parking ascenseur visite visites mise cahier
-  diagnostic diagnostics dpe descriptif photo photos photographies plan plans copropriete charges chauffage lot lots
-`);
+/** Formes comparées à un texte sans accents ni majuscules (`normalized`). */
+const shape = (source: string): RegExp => new RegExp(`^(?:${source})$`);
+const list = (item: string): string => `${item}(?:(?:, et|,| et) ${item})*`;
 
-const FACT_WORDS = words(`
-  le la les l un une deux trois quatre cinq six sept huit neuf dix des de du d au aux a et ou en y par pour sur dans avec
-  il elle ils elles cet cette est sont sera seront aura auront lieu etait fixe fixee fixees prevue prevues
-  compte comprend comporte dispose situe situee environ soit total totale annuel annuelle annuelles mensuel mensuels
-  n ne pas non aucun aucune sans actuellement toujours entierement partiellement meuble meublee tout toute
-  bien biens maison appartement immeuble logement local cuisine salle sejour bain bains eau wc
-  dependance dependances cour balcon terrasse habitable habitables proprietaire proprietaires debiteur debitrice
-  euros euro eur hors taxe taxes frais m2 ha ares h heure heures rdc rez chaussee premier premiere second seconde dernier
-  lundi mardi mercredi jeudi vendredi samedi janvier fevrier mars avril mai juin juillet aout septembre octobre
-  novembre decembre place commissaire justice huissier gaz electrique electricite collectif individuel
-  ci joint joints jointe jointes copie dossier technique techniques proces verbal pv document documents
-`);
+const NUMBER = "(?:\\d{1,3}(?:[ .]\\d{3})+|\\d+)(?:,\\d{1,2})?";
+const EUROS = `${NUMBER} ?(?:€|euros?)`;
+const SQUARE_METERS = `${NUMBER} ?m2`;
+const COUNT = "(?:une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|\\d{1,2})";
+const DAY =
+  "(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi) )?(?:\\d{1,2}(?:er)? (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)(?: \\d{4})?|\\d{1,2}/\\d{1,2}/\\d{4})";
+const HOUR = "\\d{1,2} ?(?:h|heures?)(?: ?\\d{2})?";
+const MOMENT = `${DAY}(?:,? (?:a ${HOUR}|de ${HOUR} a ${HOUR}|entre ${HOUR} et ${HOUR}))?`;
 
-/**
- * Expressions dont les mots, pris seuls, diraient autre chose. « Vente », « audience » et « prix » n'existent qu'ici : une
- * date d'audience peut annoncer un report, un prix de vente une vente conclue.
- */
-const EXPRESSIONS: ReadonlyArray<[RegExp, string]> = [
-  [/\bmise a prix\b/g, "mise"],
-  [/\bcahier des (?:conditions de (?:la )?vente|charges)\b/g, "cahier"],
-  [/\bsans droit ni titre\b/g, "libre"],
-];
-
-/** « Pas de cave » informe ; « la surface n'est pas de 90 m² » corrige, « pas de photo » peut être une consigne. */
-const NEGATION = /\b(?:n|ne|pas|non|aucune?|sans)\b/;
-const NOT_WITH_NEGATION =
-  /\d|\b(?:mise|cahier|photos?|photographies|plans?|documents?|dossier|copie|pieces?|diagnostics?|dpe|descriptif|visites?)\b/;
+const PROPERTY =
+  "(?:(?:le|la|l'|cet|cette) ?(?:bien|maison|appartement|immeuble|logement|local|pavillon|studio)|il|elle)";
+const OCCUPANCY =
+  "(?:(?:libre|vide)s?(?: (?:de toute|d')? ?occupation)?|inoccupee?s?|(?:occupe|loue)e?s?(?: sans droit ni titre| par (?:(?:un|une|le|la|les|des|son|sa) |l')(?:locataire|proprietaire|occupant|debiteur|debitrice)s?)?)";
+const AMENITY = "(?:cour|garage|cave|balcon|terrasse|jardin|parking|dependance|ascenseur)s?";
+const ROOM = `(?:${AMENITY}|(?:piece|chambre|lot|etage|cuisine|sejour)s?|salles? (?:de bains?|d'eau)|wc)`;
+const FLOOR =
+  "(?:rez-de-chaussee|rdc|(?:premier|second|deuxieme|troisieme|quatrieme|cinquieme|dernier|\\d{1,2}(?:er|e|eme)) etage)";
+const PREDICATE = [
+  `est (?:(?:actuellement|toujours|entierement) )?${OCCUPANCY}`,
+  `est situee? au ${FLOOR}(?: (?:avec|sans) ascenseur)?`,
+  `(?:compte|comprend|comporte) ${list(`${COUNT} ${ROOM}`)}`,
+  `dispose (?:d'|de )${COUNT} ${ROOM}`,
+].join("|");
+const SURFACE =
+  "(?:surface|superficie)(?: habitable| totale| carrez| du terrain| de la maison| de l'appartement)?";
+const CARREZ = "(?: ?\\(?(?:loi )?carrez\\)?)?";
+const DOCUMENT =
+  "(?:(?:le|la|les|un|une|des|copie du|copie de la|copie des) |l'|copie de l')?(?:cahier des (?:conditions de (?:la )?vente|charges)|(?:proces-verbal|pv)(?: descriptif)?|descriptif|(?:dossier de )?diagnostics?(?: techniques?)?|dpe|bail|photos|photographies|plans?)";
+const ATTACHED = "(?:ci-joints?|ci-jointes?|en pieces? jointes?)";
 
 const OUR_MESSAGE = "votre (?:message|demande|courriel|mail|e-mail|courrier)";
+const CONFIRMING = "(?:(?:je|nous) vous (?:confirm|inform|indiqu|precis)(?:e|ons) (?:que |qu'))?";
+const SENDING =
+  "(?:vous trouverez|veuillez trouver|(?:je|nous) vous (?:adress|transmet|transmett|envoi|envoy|join|joign)(?:e|s|ons)|je vous prie de trouver)";
+
+const FACTS = [
+  `${CONFIRMING}(?:${[
+    `${PROPERTY} (?:${PREDICATE})(?:(?:, et|,| et) (?:${PREDICATE}))*`,
+    `il n'y a (?:pas (?:de |d')|aucune? )${AMENITY}`,
+    `(?:la|sa) ${SURFACE} est (?:de|d'environ) ${SQUARE_METERS}${CARREZ}`,
+    `(?:le|son) loyer(?: mensuel| annuel)? est de ${EUROS}(?: par (?:mois|an))?(?: (?:hors|avec) charges)?`,
+    `(?:la )?mise a prix est (?:de|fixee a) ${EUROS}`,
+    `(?:la visite (?:aura lieu|est (?:prevue|fixee))|les visites (?:auront lieu|sont (?:prevues|fixees)))(?: sur place)? (?:le |au )?${MOMENT}`,
+  ].join("|")})`,
+  `occupation ?: ${OCCUPANCY}`,
+  `${SURFACE} ?: ${SQUARE_METERS}${CARREZ}`,
+  `(?:nombre de )?(?:pieces|chambres|lots) ?: \\d{1,2}`,
+  `mise a prix ?: ${EUROS}`,
+  `loyer(?: mensuel| annuel)? ?: ${EUROS}`,
+  `visites? ?: ${MOMENT}`,
+  // « Copie du bail » seul serait une demande : la pièce est jointe, et la phrase le dit.
+  `(?:${SENDING},? )?(?:${ATTACHED},? ${list(DOCUMENT)}|${list(DOCUMENT)} ${ATTACHED})`,
+].map(shape);
+
 const GREETING =
   /^(?:(?:re)?bonjour|bonsoir|(?:chere?s? )?(?:madame|monsieur|mesdames|messieurs|maitre))(?: (?:madame|monsieur|mesdames|messieurs|maitre|et))*(?:\s*,\s*|$)/;
-const LEAD = new RegExp(
-  `^(?:(?:en reponse|suite|comme suite) a ${OUR_MESSAGE}\\s*,\\s*)?` +
-    "(?:(?:je|nous) vous (?:confirm|inform|indiqu|precis)(?:e|ons) (?:que |qu')|(?:vous trouverez|veuillez trouver|(?:je|nous) vous (?:adress|transmett?|envo[iy]|join|joign)(?:e|s|ons)|je vous prie de trouver)(?=[ ,]))?",
-);
+const REPLYING = new RegExp(`^(?:en reponse|suite|comme suite) a ${OUR_MESSAGE}\\s*,\\s*`);
 const COURTESIES = [
   `(?:merci|je vous remercie|nous vous remercions)(?: beaucoup| bien)?(?: (?:de|pour) ${OUR_MESSAGE})?`,
   `(?:je fais|nous faisons) suite a ${OUR_MESSAGE}`,
@@ -64,18 +83,22 @@ const COURTESIES = [
   "(?:je reste|nous restons|restant) a votre (?:entiere )?disposition",
   "(?:je vous prie|nous vous prions|veuillez)(?: d'| de)? ?(?:agreer|croire|recevoir)(?:[ ,]+(?:maitre|madame|monsieur|messieurs|mesdames|l'expression|l'assurance|en|a|de|mes|nos|sentiments|salutations|les|plus|meilleurs|meilleures|respectueux|distingues|distinguees|devoues|cordiales))+",
   "envoye (?:de|depuis) mon (?:iphone|ipad|mobile|telephone|smartphone)",
-].map((source) => new RegExp(`^${source}$`));
+].map(shape);
 
-/** Coordonnées sous la signature. Le nom, lui, doit être celui du destinataire (`isSignature`). */
+/** Coordonnées sous la signature. Une adresse postale a des mots libres : elle n'est pas admise. */
 const CONTACT_LINES = [
-  /^(?:tel|telephone|fax|telecopie|port|portable|mobile|standard)?[\s.:]*\+?\d[\d\s.()/-]{7,20}$/,
-  /^(?:mail|e-mail|email|courriel)?\s*:?\s*[\w.+-]+@[\w.-]+$/,
-  /^\d{1,4}(?: bis| ter)?,? (?:rue|avenue|boulevard|place|quai|cours|allee|impasse)(?: [a-z'-]+){1,5}$/,
-  /^avocate?s? (?:a la cour|(?:au|aux) barreaux? (?:de |du |d'|des )[a-z'-]+)$/,
-];
-const SIGNATURE_WORDS = words(
-  "me maitre m mme monsieur madame avocat avocate avocats associe associee associes cabinet scp selarl et",
+  "(?:(?:tel|telephone|fax|telecopie|port|portable|mobile|standard)[ .:]*)?(?:0|\\+33 ?(?:\\(0\\) ?)?)[1-9](?:[ .-]?\\d{2}){4}",
+  "avocate?s? (?:a la cour|(?:au|aux) barreaux? (?:de |du |d'|des )[a-z-]+)",
+].map(shape);
+const EMAIL_LABEL = /^(?:mail|e-mail|email|courriel) ?: ?/;
+const SIGNATURE_WORDS = new Set(
+  "me maitre m mme monsieur madame avocat avocate avocats associe associee associes cabinet scp selarl et".split(
+    " ",
+  ),
 );
+
+/** Tout autre caractère (« ? », autre écriture que latine) écarte la réponse entière, signature comprise. */
+const UNEXPECTED_CHARACTER = /[^a-z0-9\s.,:;()'"/+€%°!@_*•-]/;
 
 const normalized = (text: string): string =>
   text
@@ -88,54 +111,48 @@ const normalized = (text: string): string =>
 
 const wordsOf = (text: string): string[] => text.split(/[^a-z0-9]+/).filter(Boolean);
 
-function isFact(sentence: string): boolean {
-  // Autre caractère (« ? » compris), ou question par inversion (« est-il occupé »).
-  if (/[^a-z0-9\s.,:;()'"/+€%°!-]|-(?:il|elle)s?\b/.test(sentence)) return false;
-  const text = EXPRESSIONS.reduce((value, [from, to]) => value.replace(from, to), sentence);
-  if (NEGATION.test(text) && NOT_WITH_NEGATION.test(text)) return false;
-  const found = wordsOf(text);
-  return (
-    found.some((word) => TOPICS.has(word)) &&
-    found.every(
-      (word) =>
-        TOPICS.has(word) ||
-        FACT_WORDS.has(word) ||
-        /^(?:\d+(?:m2|h\d*|er|e|eme)?|[tf]\d)$/.test(word),
-    )
-  );
-}
+export type ReplyRecipient = { name: string | null; email: string };
+type Signature = { names: ReadonlySet<string>; email: string };
 
-/** Uniquement les mots du nom du destinataire et de sa profession : « Voir avec Me Beta » n'est pas une signature. */
-function isSignature(line: string, names: ReadonlySet<string>): boolean {
+/** Uniquement le nom, la profession et l'adresse e-mail du destinataire : « Me Beta » n'est pas une signature. */
+function isSignature(line: string, { names, email }: Signature): boolean {
+  if (line.replace(EMAIL_LABEL, "") === email) return true;
   const found = wordsOf(line);
   return found.length > 0 && found.every((word) => SIGNATURE_WORDS.has(word) || names.has(word));
 }
 
-function isOrdinaryText(text: string, names: ReadonlySet<string>): boolean {
-  const line = text.trim();
-  if (!line || CONTACT_LINES.some((pattern) => pattern.test(line))) return true;
-  return line.split(/(?<=[.!;])\s+/).every((part) => {
+function isOrdinaryText(text: string, signature: Signature): boolean {
+  // Avant la découpe en phrases : « Tél. : 01… » contient un point.
+  if (CONTACT_LINES.some((pattern) => pattern.test(text.trim()))) return true;
+  return text.split(/(?<=[.!;])\s+/).every((part) => {
+    if (part.length > MAX_SENTENCE_CHARS) return false;
     const sentence = part
-      .replace(/^[\s*•-]+|[\s.,;!]+$/g, "")
+      .replace(/^[\s*•-]+/, "")
+      .replace(/(?<![\s.,;!])[\s.,;!]+$/, "")
       .replace(GREETING, "")
-      .trim();
+      .replace(REPLYING, "");
     return (
-      !sentence ||
-      isSignature(sentence, names) ||
-      COURTESIES.some((pattern) => pattern.test(sentence)) ||
-      isFact(sentence.replace(LEAD, ""))
+      /^[\s.,;!]*$/.test(sentence) ||
+      isSignature(sentence, signature) ||
+      [...COURTESIES, ...FACTS].some((pattern) => pattern.test(sentence))
     );
   });
 }
 
-export function isOrdinaryReply(text: string, recipientName: string | null): boolean {
-  const names = new Set(wordsOf(normalized(recipientName ?? "")));
-  // Une phrase peut être coupée en fin de ligne : un paragraphe est lu ligne à ligne, sinon d'un seul tenant.
-  return normalized(text)
+export function isOrdinaryReply(text: string, recipient: ReplyRecipient): boolean {
+  const reply = normalized(text);
+  if (UNEXPECTED_CHARACTER.test(reply)) return false;
+  const signature = {
+    names: new Set(wordsOf(normalized(recipient.name ?? ""))),
+    email: recipient.email.trim().toLowerCase(),
+  };
+  // Une phrase peut être coupée en fin de ligne : un paragraphe est lu ligne à ligne, sinon d'un seul tenant. Un morceau
+  // de phrase n'a jamais une forme admise : une négation coupée en deux ne passe dans aucun des deux cas.
+  return reply
     .split(/\n\s*\n/)
     .every(
       (paragraph) =>
-        paragraph.split("\n").every((line) => isOrdinaryText(line, names)) ||
-        isOrdinaryText(paragraph.replace(/\s*\n\s*/g, " "), names),
+        paragraph.split("\n").every((line) => isOrdinaryText(line, signature)) ||
+        isOrdinaryText(paragraph.replace(/\s*\n\s*/g, " "), signature),
     );
 }
