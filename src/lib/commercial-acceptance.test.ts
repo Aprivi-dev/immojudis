@@ -429,6 +429,10 @@ describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
           },
         });
       }
+      if (name === "sale_unlock_purchases") {
+        // Aucun achat dont l'accès a été retiré.
+        return { select: () => ({ in: () => ({ in: async () => ({ data: [], error: null }) }) }) };
+      }
       return table({ data: null });
     });
   });

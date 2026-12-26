@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { isCertainResendRefusal, ResendRejectedError } from "@/lib/email-alerts";
 import { errorCode } from "@/lib/log-error-code";
+import { revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
 
 /**
  * Suivi d'envoi des confirmations de commande (`commercial_confirmation_deliveries`) : une ligne par
@@ -18,7 +19,7 @@ type DeliveryUpdate = Database["public"]["Tables"]["commercial_confirmation_deli
 
 /**
  * - `failed` : rien à relancer tout de suite. Pas parti et tracé (la relance quotidienne le reprend), à
- *   vérifier à la main, ou compte supprimé (plus personne à qui écrire).
+ *   vérifier à la main, ou plus rien à confirmer (`ConfirmationAbandonedError`).
  * - `unverified` : issue inconnue, à relancer sans attendre, tant que Resend reconnaît l'envoi.
  */
 export type ConfirmationOutcome = "sent" | "failed" | "unverified";
@@ -39,8 +40,11 @@ const MAX_ATTEMPTS = 8;
 /** L'email ne peut pas être préparé, pour une raison connue ; le message est enregistré tel quel. */
 export class ConfirmationNotSendableError extends Error {}
 
-/** Le compte n'existe plus : aucun nouvel essai n'aboutira, même si l'email est peut-être déjà parti. */
-export class ConfirmationRecipientGoneError extends ConfirmationNotSendableError {}
+/**
+ * Il n'y a plus rien à confirmer, même si l'email est peut-être déjà parti : compte supprimé, ou achat dont
+ * l'accès a été retiré. La ligne garde son statut et ses essais sont épuisés d'un coup.
+ */
+export class ConfirmationAbandonedError extends ConfirmationNotSendableError {}
 
 export type ConfirmationOrder = {
   acceptanceId: string;
@@ -80,16 +84,16 @@ export async function deliverConfirmationOnce(
   try {
     email = await prepare();
   } catch (error) {
-    logNotSent("prepare", error);
+    const abandoned = error instanceof ConfirmationAbandonedError;
+    if (!abandoned) logNotSent("prepare", error);
     await updateDelivery(order, previous.attempt_count, {
-      attempt_count: attempt,
+      attempt_count: abandoned ? Math.max(attempt, MAX_ATTEMPTS) : attempt,
       error_message:
         error instanceof ConfirmationNotSendableError
           ? error.message
           : `Préparation impossible (${errorCode(error)}).`,
     });
-    const retryNow = maybeSent && !(error instanceof ConfirmationRecipientGoneError);
-    return retryNow ? "unverified" : "failed";
+    return maybeSent && !abandoned ? "unverified" : "failed";
   }
 
   // Écrit avant l'envoi : si la suite n'est jamais enregistrée, la ligne dit que l'email a pu partir.
@@ -208,7 +212,11 @@ export async function listRetryableConfirmations(
   );
 }
 
-/** Confirmations toujours pas envoyées, ou d'issue inconnue, un jour après la commande. */
+/**
+ * Confirmations toujours pas envoyées, ou d'issue inconnue, un jour après la commande. Un achat dont l'accès a
+ * été retiré n'attend plus la sienne ; si cet état ne se lit pas, aucune n'est écartée : mieux vaut en signaler
+ * une de trop que perdre tout le rapprochement.
+ */
 export async function listOverdueConfirmations(
   now: Date,
 ): Promise<Array<{ checkoutSessionId: string; userId: string | null }>> {
@@ -219,8 +227,16 @@ export async function listOverdueConfirmations(
     .neq("status", "sent")
     .lt("created_at", new Date(now.getTime() - OVERDUE_AFTER_MS).toISOString());
   if (error) throw error;
-  return data.map((row) => ({
-    checkoutSessionId: row.checkout_session_id,
-    userId: row.commercial_acceptances.user_id,
-  }));
+  const revoked = await revokedSaleUnlockSessions(data.map((row) => row.checkout_session_id)).catch(
+    (revokedError: unknown): ReadonlySet<string | null> => {
+      logNotSent("read", revokedError);
+      return new Set();
+    },
+  );
+  return data
+    .filter((row) => !revoked.has(row.checkout_session_id))
+    .map((row) => ({
+      checkoutSessionId: row.checkout_session_id,
+      userId: row.commercial_acceptances.user_id,
+    }));
 }

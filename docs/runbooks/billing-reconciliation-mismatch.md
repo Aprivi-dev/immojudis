@@ -443,8 +443,10 @@ prélevé sans accès reste signalé en `stripe_access_database_closed`, même a
 Dans la journée : le client a payé 19 € sans obtenir le déblocage. La session est payée depuis plus de 2 heures.
 
 1. Chercher dans Stripe l'événement `checkout.session.completed` de la session (`cs_…`).
-2. S'il est en échec : le renvoyer une fois.
-3. S'il est déjà traité ou ignoré : le renvoi ne fera rien ; au développeur.
+2. Avant tout renvoi, ouvrir le paiement de la session dans Stripe et vérifier qu'il n'est **pas remboursé**.
+   Remboursé : ne pas renvoyer ; au développeur.
+3. Pas remboursé, événement en échec : le renvoyer une fois.
+4. S'il est déjà traité ou ignoré : le renvoi ne fera rien ; au développeur.
 
 ### `sale_unlock_paid_after_account_deletion` : achat payé après la suppression du compte
 
@@ -499,6 +501,9 @@ confirmation de son contrat. Son accès, ses prélèvements et un éventuel remb
 La relance automatique (tâche `alert-notifications`, une fois par jour, 8 essais au plus) reprend seule les envois
 qui ont échoué avec certitude. Elle ne renvoie jamais, passé 23 heures, un email peut-être déjà parti (ligne
 `pending`) : au-delà, Resend ne reconnaît plus l'envoi et le client recevrait deux confirmations.
+
+Un achat à l'unité remboursé en totalité, ou perdu en litige, n'attend plus sa confirmation : la relance s'arrête
+(8 essais comptés d'un coup, motif dans `error_message`) et l'écart n'est pas signalé.
 
 **Ne jamais passer une ligne à `sent` si l'email n'est pas parti**, même pour fermer l'alerte : ce statut est affiché
 dans le dossier de rétractation, comme preuve que la confirmation a été envoyée.

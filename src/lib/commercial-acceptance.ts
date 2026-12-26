@@ -10,12 +10,13 @@ import { resolveTransactionalEmailConfig } from "@/lib/email-alerts";
 import {
   type ConfirmationOrder,
   type ConfirmationOutcome,
+  ConfirmationAbandonedError,
   ConfirmationNotSendableError,
-  ConfirmationRecipientGoneError,
   deliverConfirmationOnce,
   listRetryableConfirmations,
 } from "@/lib/commercial-confirmation-delivery";
 import { errorCode } from "@/lib/log-error-code";
+import { revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { ConfigurationError } from "@/lib/api-errors";
 import { getStripe, stripeObjectId } from "@/lib/billing-stripe";
@@ -249,8 +250,8 @@ const IMMEDIATE_ACCESS_LINE =
 type ConfirmedOrder = ConfirmationOrder & {
   userId: string;
   /**
-   * Achat à l'unité : ce que le paiement a donné. Absent (relance d'un envoi échoué) : la
-   * confirmation explique les deux issues possibles.
+   * Achat à l'unité : ce que le paiement vient de donner. Absent (relance d'un envoi échoué) : l'accès a pu
+   * être retiré depuis, l'achat est relu ; la confirmation explique les deux issues possibles.
    */
   saleUnlockOutcome?: SaleUnlockConfirmationOutcome;
 };
@@ -264,7 +265,7 @@ export async function sendCommercialConfirmation(
     const { data: authUser, error: authError } = await supabaseAdmin.auth.admin.getUserById(userId);
     // Ce code seulement : un 404 sans lui peut venir d'une passerelle, donc d'une panne.
     if (errorCode(authError) === "user_not_found") {
-      throw new ConfirmationRecipientGoneError("Compte supprimé.");
+      throw new ConfirmationAbandonedError("Compte supprimé.");
     }
     if (authError) throw authError;
     const recipient = authUser.user?.email?.trim();
@@ -307,6 +308,12 @@ async function confirmationContent(
     .maybeSingle();
   if (acceptanceError) throw acceptanceError;
   if (acceptance?.offer_code === SALE_UNLOCK_OFFER_CODE) {
+    if (
+      !saleUnlockOutcome &&
+      (await revokedSaleUnlockSessions([checkoutSessionId])).has(checkoutSessionId)
+    ) {
+      throw new ConfirmationAbandonedError("Achat remboursé ou perdu en litige : accès retiré.");
+    }
     const accepted = {
       termsVersion: acceptance.terms_version,
       termsSha256: acceptance.terms_sha256,

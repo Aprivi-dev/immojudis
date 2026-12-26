@@ -104,6 +104,8 @@ Lexique : « point de terminaison » = l'adresse du site que Stripe appelle ; «
     pendant 7 jours : renvoyer l'événement avant ;
   - achat à l'unité remboursé ou contesté entre-temps : le renvoi de Stripe n'envoie pas l'email et l'événement passe
     en `ignored`, ce qui est attendu. S'il n'y a aucune ligne de suivi, plus rien ne signale l'email manquant.
+    Avant de renvoyer à la main un `checkout.session.completed` d'achat à l'unité, vérifier dans Stripe que ce
+    paiement n'est **pas remboursé**. Remboursé : ne pas renvoyer ; au développeur ;
 - **Erreur de code** sur un type d'événement, en général juste après un déploiement.
 - **Traitement coupé en route** (délai de la fonction Vercel dépassé, redéploiement) : l'événement reste en
   `processing`. Il sera traité à nouveau à la prochaine livraison de Stripe, au-delà de 15 minutes.
