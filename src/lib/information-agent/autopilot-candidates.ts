@@ -43,7 +43,6 @@ import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent
 import { PublicApiError } from "@/lib/api-errors";
 import {
   discoverInformationAgentContacts,
-  INFORMATION_AGENT_PIPELINE_CHANNEL,
   resolveInformationAgentListingContacts,
   selectInformationAgentContact,
   type InformationAgentContactCandidate,
@@ -332,9 +331,7 @@ async function queuePageRefusals(
         recipientRole: selected.role,
         identityComplete: identityKeys.length > 0,
         consumerDomain: isConsumerMailAddress(selected.email),
-        observationChannel: isLicitorRegistryAddress(sale, selected.email)
-          ? INFORMATION_AGENT_PIPELINE_CHANNEL
-          : null,
+        licitorDecoded: isLicitorRegistryAddress(sale, selected.email),
         saleDate: sale.sale_date ?? null,
       };
       const refusal =
@@ -477,7 +474,7 @@ async function examineAutopilotSale(
       identityComplete: identityKeys.length > 0,
       addressHygieneIssue: hygiene,
       consumerDomain: isConsumerMailAddress(email),
-      observationChannel: registry.licitorDecoded ? INFORMATION_AGENT_PIPELINE_CHANNEL : null,
+      licitorDecoded: registry.licitorDecoded,
       // Date de relevé du contact au registre : jamais un repli sur la date de la vente.
       addressObservedAt: registry.observedAt,
       mailDomain,

@@ -267,7 +267,7 @@ describe("rôle du contact porté par `lawyer_contact` : jamais tiré du nom du 
         identityComplete: true,
         addressHygieneIssue: null,
         consumerDomain: false,
-        observationChannel: null,
+        licitorDecoded: false,
         addressObservedAt: "2026-11-01T10:00:00Z",
         mailDomain: "ok",
         saleDate: "2026-12-20T10:00:00Z",

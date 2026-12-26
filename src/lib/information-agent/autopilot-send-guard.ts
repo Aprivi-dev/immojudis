@@ -80,7 +80,7 @@ export async function assertAutopilotSendAllowed({
       identityComplete: personIdentityKeys(identityKeys).length > 0,
       addressHygieneIssue: check ? informationAgentAddressHygieneIssue(normalized) : null,
       consumerDomain: isConsumerMailAddress(normalized),
-      observationChannel: registry.licitorDecoded ? "licitor_cloudflare_decoded" : null,
+      licitorDecoded: registry.licitorDecoded,
       addressObservedAt: registry.observedAt,
       identityExcluded: excluded.size > 0,
       contactFirstRecordedAt: registry.firstRecordedAt,

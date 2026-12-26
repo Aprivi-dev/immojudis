@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * Faits du registre lus par le pilote : la date de relevé de la VENTE COURANTE ne doit jamais être coupée par la
  * limite de lecture, même pour un avocat relevé sur des dizaines d'autres ventes. Base simulée en mémoire : filtres
- * d'égalité, tri et limite appliqués comme en base.
+ * d'égalité et limite appliqués comme en base.
  */
 const db = vi.hoisted(() => ({
   contacts: [] as Array<Record<string, unknown>>,
@@ -25,7 +25,6 @@ vi.mock("@/integrations/supabase/client.server", () => {
   };
   class Query {
     private filters: Array<(row: Row) => boolean> = [];
-    private sort: { column: string; ascending: boolean } | null = null;
     private max = Number.POSITIVE_INFINITY;
     constructor(private readonly table: string) {}
     select() {
@@ -50,24 +49,12 @@ vi.mock("@/integrations/supabase/client.server", () => {
       );
       return this;
     }
-    order(column: string, { ascending }: { ascending: boolean }) {
-      this.sort = { column, ascending };
-      return this;
-    }
     limit(count: number) {
       this.max = count;
       return this;
     }
     then(onFulfilled: (value: { data: unknown; error: null }) => unknown) {
-      let rows = tables[this.table]().filter((row) => this.filters.every((keep) => keep(row)));
-      const sort = this.sort;
-      if (sort) {
-        rows = [...rows].sort(
-          (left, right) =>
-            String(left[sort.column]).localeCompare(String(right[sort.column])) *
-            (sort.ascending ? 1 : -1),
-        );
-      }
+      const rows = tables[this.table]().filter((row) => this.filters.every((keep) => keep(row)));
       return Promise.resolve({ data: rows.slice(0, this.max), error: null }).then(onFulfilled);
     }
   }
@@ -94,12 +81,11 @@ import { evaluateAutopilotCandidate } from "@/lib/information-agent/autopilot-ru
 const EMAIL = "me.dupont@cabinet-dupont.example.test";
 const SALE_ID = "11111111-1111-4111-8111-111111111111";
 
-/** 60 relevés de la même adresse sur d'autres ventes, tous antérieurs à celui de la vente courante. */
+/** 60 relevés de la même adresse sur d'autres ventes. */
 function otherSales() {
   return Array.from({ length: 60 }, (_, n) => ({
     normalized_email: EMAIL,
     scope_sale_id: `other-sale-${n}`,
-    created_at: `2026-0${1 + (n % 9)}-${String(10 + (n % 18)).padStart(2, "0")}T08:00:00Z`,
     observed_at: "2026-01-01T08:00:00Z",
     source_kind: "agent_search",
     metadata: {},
@@ -122,7 +108,6 @@ describe("faits du registre pour une vente : lus sur la vente, avant la limite",
     db.contacts.push({
       normalized_email: EMAIL,
       scope_sale_id: SALE_ID,
-      created_at: "2026-11-10T08:00:00Z",
       observed_at: "2026-11-10T08:00:00Z",
       source_kind: "sale_listing",
       metadata: {},
@@ -155,7 +140,6 @@ describe("faits du registre pour une vente : lus sur la vente, avant la limite",
     db.contacts.push({
       normalized_email: EMAIL,
       scope_sale_id: SALE_ID,
-      created_at: "2026-11-10T08:00:00Z",
       observed_at: null,
       source_kind: "sale_listing",
       metadata: {},
@@ -171,7 +155,7 @@ describe("faits du registre pour une vente : lus sur la vente, avant la limite",
           identityComplete: true,
           addressHygieneIssue: null,
           consumerDomain: false,
-          observationChannel: null,
+          licitorDecoded: false,
           addressObservedAt: facts.observedAt,
           mailDomain: "ok",
           saleDate: "2026-12-20T10:00:00Z",

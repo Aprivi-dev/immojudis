@@ -1563,13 +1563,13 @@ describe("cas juridiques du cahier des charges", () => {
   });
 
   it("J-Licitor : adresse décodée refusée sans réglage, acceptée avec", () => {
-    expect(verdict({ observationChannel: "licitor_cloudflare_decoded" })).toEqual({
+    expect(verdict({ licitorDecoded: true })).toEqual({
       ok: false,
       code: "licitor_decoded_refused",
     });
     expect(
       evaluateAutopilotCandidate(
-        { ...okFacts, observationChannel: "licitor_cloudflare_decoded" },
+        { ...okFacts, licitorDecoded: true },
         { allowLicitorDecoded: true, art14MaxAgeDays: 30 },
         MONDAY_10H,
       ),
@@ -1750,7 +1750,7 @@ const okFacts: AutopilotCandidateFacts = {
   identityComplete: true,
   addressHygieneIssue: null,
   consumerDomain: false,
-  observationChannel: null,
+  licitorDecoded: false,
   addressObservedAt: "2026-10-20T10:00:00Z",
   mailDomain: "ok",
   saleDate: "2026-12-01T10:00:00Z",

@@ -537,8 +537,8 @@ export type AutopilotCandidateFacts = {
   identityComplete: boolean;
   addressHygieneIssue: string | null;
   consumerDomain: boolean;
-  /** `licitor_cloudflare_decoded` : adresse décodée par le pipeline. */
-  observationChannel: string | null;
+  /** Adresse Licitor décodée par le pipeline. */
+  licitorDecoded: boolean;
   addressObservedAt: string | null;
   /** Résolution MX/A : `no_mail` bloque, `unknown` (panne DNS) ne bloque pas. */
   mailDomain: "ok" | "no_mail" | "unknown";
@@ -558,10 +558,10 @@ export type AutopilotCandidateFacts = {
 export type AutopilotCandidateVerdict = { ok: true } | { ok: false; code: string };
 
 function licitorDecodedRefused(
-  observationChannel: string | null,
+  licitorDecoded: boolean,
   settings: Pick<AutopilotSettings, "allowLicitorDecoded">,
 ): boolean {
-  return observationChannel === "licitor_cloudflare_decoded" && !settings.allowLicitorDecoded;
+  return licitorDecoded && !settings.allowLicitorDecoded;
 }
 
 function saleTooSoon(saleDate: string | null, now: Date): boolean {
@@ -601,7 +601,7 @@ export function autopilotArt14Refusal(
 export function autopilotQueueRefusal(
   facts: Pick<
     AutopilotCandidateFacts,
-    "recipientRole" | "identityComplete" | "consumerDomain" | "observationChannel" | "saleDate"
+    "recipientRole" | "identityComplete" | "consumerDomain" | "licitorDecoded" | "saleDate"
   > &
     Partial<
       Pick<
@@ -615,7 +615,7 @@ export function autopilotQueueRefusal(
   if (facts.recipientRole !== "lawyer") return "role_not_lawyer";
   if (!facts.identityComplete) return "identity_incomplete";
   if (facts.consumerDomain) return "consumer_domain";
-  if (licitorDecodedRefused(facts.observationChannel, settings)) return "licitor_decoded_refused";
+  if (licitorDecodedRefused(facts.licitorDecoded, settings)) return "licitor_decoded_refused";
   if (saleTooSoon(facts.saleDate, now)) return "sale_too_soon";
   if (facts.humanDraftExists) return "admin_draft_exists";
   if (facts.alreadyInformed === false && facts.contactFirstRecordedAt) {
@@ -645,7 +645,7 @@ export function evaluateAutopilotCandidate(
   if (!facts.identityComplete) return no("identity_incomplete");
   if (facts.addressHygieneIssue) return no("address_invalid");
   if (facts.consumerDomain) return no("consumer_domain");
-  if (licitorDecodedRefused(facts.observationChannel, settings)) {
+  if (licitorDecodedRefused(facts.licitorDecoded, settings)) {
     return no("licitor_decoded_refused");
   }
   if (!(daysSince(facts.addressObservedAt) <= AUTOPILOT_ADDRESS_MAX_AGE_DAYS)) {
