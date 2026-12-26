@@ -26,6 +26,8 @@ Lexique : « Price » = le tarif Stripe (identifiant `price_…`) ; « UUID » =
   litige chez Stripe (50 relectures au plus par passage). Il lit enfin les remboursements échoués depuis moins de
   8 jours (événements `refund.failed` de Stripe), et, en base, les emails de confirmation de commande toujours pas
   envoyés avec certitude un jour après la commande (`commercial_confirmation_deliveries`).
+- Lecture témoin : il lit les derniers paiements du compte Stripe (dix au plus) et leur charge, pour vérifier que la
+  clé en a le droit (`paymentRead` du résumé, requête de l'étape 4).
 - Le webhook relance ce même contrôle dès qu'il reçoit `refund.failed`, sans attendre le passage du lendemain.
 - Un seul écart non attendu suffit à ouvrir l'alerte. Elle part au passage suivant de la santé opérationnelle
   (moins de 30 minutes après).
@@ -97,9 +99,10 @@ notification (requête de l'étape 1). Deux limites :
    écarts eux-mêmes se lisent par la requête de l'étape 1.
 3. Plus de 10 écarts, ou `truncated_details` vrai : demander la liste complète au développeur, qui la relit par le
    rapprochement en lecture seule de l'administration (`/api/admin/billing-reconciliation`) ; aucun écran ne
-   l'affiche, et le journal de la tâche ne porte que des nombres.
-4. Derniers passages du contrôle (le résumé ne porte que des nombres ; `expectedKinds` compte les écarts
-   attendus, `disputeReadFailures` les relectures de litiges en échec chez Stripe) :
+   l'affiche, et le journal de la tâche ne porte aucun identifiant.
+4. Derniers passages du contrôle (le résumé ne porte aucun identifiant ; `expectedKinds` compte les écarts
+   attendus, `disputeReadFailures` les relectures de litiges en échec chez Stripe, `paymentRead` donne l'issue de la
+   lecture témoin, voir `stripe_payment_read_refused`) :
 
    ```sql
    select status, started_at, error_message, summary
@@ -492,6 +495,24 @@ L'alerte reste ouverte tant que la lecture échoue.
 2. En attendant, chercher les remboursements échoués dans Stripe (Paiements, filtre des remboursements). Un
    remboursement signalé par le webhook n'est dans `sample` que jusqu'au contrôle suivant.
 3. La clé a déjà ce droit : panne passagère de Stripe, l'écart disparaît au contrôle suivant.
+
+### `stripe_payment_read_refused` : la clé Stripe ne peut pas lire un paiement
+
+Une fois par jour, le contrôle lit les derniers paiements du compte (dix au plus) et leur charge, pour vérifier que la
+clé Stripe du site en a le droit. Un paiement abandonné ou en attente n'a pas de charge : il est ignoré. Cet écart dit
+que Stripe a refusé la lecture des paiements ou celle des charges. L'alerte reste ouverte tant que le droit manque.
+
+1. Dans Stripe → Développeurs → Clés API → la clé restreinte du site, lui donner le droit de lecture des
+   PaymentIntents **et** des charges.
+2. Au contrôle suivant, `paymentRead` doit valoir `read` (requête de l'étape 4 de « Lire les écarts »).
+
+Valeurs de `paymentRead` :
+
+- `read` : paiement et charge lus, la clé a les deux droits ;
+- `refused` : droit refusé, cet écart ;
+- `no_payment` : aucun paiement à lire, ou aucun des dix derniers n'a de charge : **rien n'a été vérifié** ;
+- `failed` : la lecture a échoué sans refus de droit (panne passagère de Stripe, réseau) : **rien n'a été vérifié**,
+  sans écart. Si cela dure plusieurs jours : au développeur.
 
 ### `commercial_confirmation_undelivered` : confirmation de commande non envoyée
 

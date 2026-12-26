@@ -77,6 +77,8 @@ export type BillingDiscrepancyKind =
   | "stripe_refund_failed"
   /** Stripe a refusé la liste des remboursements échoués : le contrôle ne peut pas dire qu'il n'y en a pas. */
   | "stripe_failed_refunds_unread"
+  /** La clé Stripe n'a pas le droit de lire un paiement ou sa charge. */
+  | "stripe_payment_read_refused"
   /** Email de confirmation d'une commande pas envoyé, ou d'issue inconnue, un jour après elle. */
   | "commercial_confirmation_undelivered";
 

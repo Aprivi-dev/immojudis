@@ -48,6 +48,8 @@ import { isPlanPeriodActive, pastDueGraceEnd } from "@/lib/plans";
  *
  * Remboursements : ceux que la banque a refusés après coup, abonnement et achat à l'unité confondus.
  *
+ * Droits de la clé Stripe : une lecture témoin vérifie qu'elle lit un paiement et sa charge.
+ *
  * Confirmations de commande : celles qui ne sont pas parties avec certitude un jour après la commande.
  *
  * Contestation d'un paiement de l'abonnement (`billing-dispute-collection.ts`) : une suspension des
@@ -954,6 +956,45 @@ function failedRefundDiscrepancy(refundId: string): BillingDiscrepancy {
   };
 }
 
+/** 5 secondes par tentative, un seul nouvel essai (plus l'attente que Stripe demande avant lui). */
+const PAYMENT_READ_OPTIONS: Stripe.RequestOptions = { timeout: 5_000, maxNetworkRetries: 1 };
+
+/**
+ * Issue de la lecture témoin : paiement et charge lus ; droit refusé à la clé ; aucun paiement lu ne porte
+ * de charge, donc rien de vérifié ; lecture en échec pour une autre raison, donc rien de vérifié non plus.
+ */
+type PaymentReadOutcome = "read" | "refused" | "no_payment" | "failed";
+
+/**
+ * Lecture témoin : la clé Stripe lit-elle un paiement et sa charge ? Le premier des dix derniers
+ * paiements qui porte une charge fait foi : un paiement abandonné ou en attente n'en a pas. Le refus d'un
+ * droit est une réponse 403 de Stripe (`StripePermissionError`), ou une charge rendue par son seul
+ * identifiant. Toute autre erreur (réseau, délai, 429, 5xx) ne dit rien des droits de la clé.
+ */
+async function readWitnessPayment(): Promise<PaymentReadOutcome> {
+  try {
+    const { data } = await getStripe().paymentIntents.list(
+      { limit: 10, expand: ["data.latest_charge"] },
+      PAYMENT_READ_OPTIONS,
+    );
+    const charge = data.find((payment) => payment.latest_charge)?.latest_charge;
+    if (!charge) return "no_payment";
+    return typeof charge === "string" ? "refused" : "read";
+  } catch (error) {
+    const fields = stripeErrorFields(error);
+    console.warn("[billing] reconciliation: Stripe payment read failed", fields);
+    return fields.type === "StripePermissionError" ? "refused" : "failed";
+  }
+}
+
+const PAYMENT_READ_REFUSED: BillingDiscrepancy = {
+  kind: "stripe_payment_read_refused",
+  stripeSubscriptionId: null,
+  userId: null,
+  detail:
+    "Paiement ou charge illisible chez Stripe : donner à la clé le droit de lecture des PaymentIntents et des charges.",
+};
+
 type ReadResult = { data: unknown[] | null; error: { message?: string } | null };
 
 /**
@@ -1087,6 +1128,8 @@ export type BillingReconciliationReport = {
   truncated: boolean;
   /** Relectures de litiges en échec chez Stripe : les suspensions concernées alertent. */
   disputeReadFailures: number;
+  /** Lecture témoin d'un paiement : seul `refused` est un écart. */
+  paymentRead: PaymentReadOutcome;
   discrepancies: ReconciledDiscrepancy[];
 };
 
@@ -1133,6 +1176,7 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
     saleUnlocks,
     openInvoices,
     failedRefunds,
+    paymentRead,
     undeliveredConfirmations,
   ] = await Promise.all([
     listStripeSubscriptions(),
@@ -1143,6 +1187,7 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
     reconcileSaleUnlockPurchases(),
     listOpenInvoices(),
     reconcileFailedRefunds(failedRefundId),
+    readWitnessPayment(),
     listOverdueConfirmations(new Date()),
   ]);
   const rows = rowsOrThrow<SubscriptionRow>(rowsRead, "Billing subscriptions");
@@ -1169,6 +1214,7 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
       failedRefunds.truncated ||
       disputes.truncated,
     disputeReadFailures: disputes.failures,
+    paymentRead,
     discrepancies: [
       // En tête : l'échantillon de l'alerte est limité, et leur identifiant n'est gardé nulle part en base.
       ...failedRefunds.discrepancies,
@@ -1184,6 +1230,7 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
         listComplete: !stripeResult.truncated,
       }),
       ...saleUnlocks.discrepancies,
+      ...(paymentRead === "refused" ? [PAYMENT_READ_REFUSED] : []),
       ...undeliveredConfirmations.map(
         ({ checkoutSessionId, userId }): BillingDiscrepancy => ({
           kind: "commercial_confirmation_undelivered",
@@ -1203,7 +1250,8 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
 /**
  * Écarts nommés dans l'alerte, sous sa clé réservée aux identifiants (`OPERATIONAL_ALERT_IDENTIFIERS_KEY`) : lus en
  * base tant que l'alerte est ouverte, jamais notifiés, effacés à sa résolution (ou 90 jours après le dernier passage
- * si le contrôle ne tourne plus). Le rapport de la tâche (journal des exécutions) ne porte que des nombres.
+ * si le contrôle ne tourne plus). Le rapport de la tâche (journal des exécutions) ne porte
+ * que des nombres et des états, jamais d'identifiant.
  */
 const ALERT_SAMPLE_SIZE = 10;
 
@@ -1302,6 +1350,7 @@ export async function runBillingReconciliationJob({
     databaseRowCount: report.databaseRowCount,
     truncated: report.truncated,
     disputeReadFailures: report.disputeReadFailures,
+    paymentRead: report.paymentRead,
     discrepancyCount: unexpected.length,
     kinds,
     // Écarts attendus, par type : des nombres seulement.
