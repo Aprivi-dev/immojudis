@@ -245,8 +245,86 @@ describe("Supabase concurrent index operation allowlist", () => {
         }),
       ).rejects.toThrow("operation row is missing");
     });
-    expect(queries[0]).toContain("operation_key ~ '^[0-9]{14}:");
-    expect(queries[0]).not.toContain("like '20261008102334:%'");
+    const registryRead = queries.find((query) => query.includes("operation_key ~"));
+    expect(registryRead).toContain("operation_key ~ '^[0-9]{14}:");
+    expect(registryRead).not.toContain("like '20261008102334:%'");
+  });
+
+  // Base de remplacement : garde chaque instruction dans l'ordre ; un index existe une fois construit.
+  function buildingClient(statements, built = new Map()) {
+    const catalog = (operation) => ({
+      indisvalid: true,
+      index_def: operation.expectedFragments.join(" "),
+      access_method: operation.accessMethod,
+      key_columns: operation.keyColumns,
+      is_partial: Boolean(operation.predicate),
+      has_expressions: Boolean(operation.expressions),
+      is_unique: Boolean(operation.unique),
+      predicate: operation.predicate ?? null,
+      expressions: operation.expressions ?? null,
+      statistics_target: built.get(operation.indexName),
+    });
+    return () => {
+      const sql = async (strings, ...values) => {
+        const text = strings.join("?").trim();
+        statements.push(text);
+        if (text.includes("from app_private.concurrent_index_operations")) {
+          return operations.map((operation) => ({
+            operation_key: operation.operationKey,
+            schema_name: operation.schemaName,
+            table_name: operation.tableName,
+            index_name: operation.indexName,
+            create_sql: operation.createSql,
+            status: "pending",
+          }));
+        }
+        const read = operations.find((operation) => values.includes(operation.indexName));
+        return read && built.has(read.indexName) ? [catalog(read)] : [];
+      };
+      sql.unsafe = async (statement) => {
+        statements.push(statement);
+        const created = operations.find((operation) => operation.createSql === statement);
+        if (created) built.set(created.indexName, -1);
+        const altered = operations.find((operation) =>
+          statement.startsWith(`alter index "public"."${operation.indexName}"`),
+        );
+        if (altered) built.set(altered.indexName, 0);
+      };
+      sql.end = async () => {};
+      return sql;
+    };
+  }
+  const apply = (clientFactory) =>
+    withEnvironment({ POSTGRES_SSL: undefined }, () =>
+      runConcurrentIndexOperations({
+        checkOnly: false,
+        databaseUrl: "postgres://user:password@127.0.0.1:5432/postgres",
+        clientFactory,
+      }),
+    );
+
+  it("lifts both timeouts of the session before it builds anything", async () => {
+    const statements = [];
+    await apply(buildingClient(statements));
+    expect(statements.slice(0, 2)).toEqual(["set statement_timeout = 0", "set lock_timeout = 0"]);
+    expect(statements.filter((statement) => statement.startsWith("create "))).toHaveLength(
+      operations.length,
+    );
+  });
+
+  it("turns the statistics off for the listing addresses index only, once, after its build", async () => {
+    const statements = [];
+    const built = new Map();
+    const alters = () => statements.filter((statement) => statement.startsWith("alter "));
+    await apply(buildingClient(statements, built));
+    expect(alters()).toEqual([
+      'alter index "public"."auction_sales_contact_addresses_idx" alter column 1 set statistics 0',
+    ]);
+    expect(statements.indexOf(alters()[0])).toBeGreaterThan(
+      statements.findIndex((statement) => statement.includes("information_agent_sale_addresses")),
+    );
+    await apply(buildingClient(statements, built));
+    expect(alters()).toHaveLength(1);
   });
 
   it("rejects a matching table with the wrong composite-column order", () => {
@@ -373,6 +451,7 @@ describe("Supabase concurrent index operation failures", () => {
     return () => {
       const sql = (strings, ...values) => {
         const text = strings.join("?");
+        if (text.startsWith("set ")) return Promise.resolve([]);
         if (text.includes("from app_private.concurrent_index_operations")) {
           return Promise.resolve(
             operations.map((operation) => ({

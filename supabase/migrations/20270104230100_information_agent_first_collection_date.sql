@@ -22,10 +22,16 @@ set local statement_timeout = '60s';
 -- Limites : une adresse dont toutes les traces ont été supprimées, puis revue, est datée de son nouveau relevé ; une
 -- adresse retirée d'une annonce encore en base n'est plus citée par elle.
 --
--- Ordre : migration, puis index, puis CODE (sans les lectures 2, le pilote ne retient aucun candidat ; sans l'index, elles
--- donnent les mêmes dates, lentement). Le code précédent fonctionne sur cette base.
+-- Ordre : migration, puis index, puis CODE. Sans les lectures 2, ou sans l'index (chaque recherche dépasserait le délai de
+-- l'API, qui la couperait), le pilote ne retient aucun candidat : passage en erreur, rien d'envoyé. Reprise : relancer le
+-- workflow des migrations (apply-supabase-migrations.yml), qui supprime un index invalide et le reconstruit. Le code
+-- précédent fonctionne sur cette base.
+-- Toute modification de information_agent_sale_addresses impose, dans la foulée,
+-- « reindex index concurrently public.auction_sales_contact_addresses_idx » : « create or replace » ne recalcule pas les
+-- entrées déjà écrites, et une adresse manquante à l'index rajeunirait sa date.
 -- Verrous : aucun ici. La construction de l'index lit le raw_payload de chaque vente une fois, sans bloquer les
--- écritures : à lancer hors import.
+-- écritures : à lancer hors import. Le script retire ensuite les statistiques de l'index (« set statistics 0 ») : sinon
+-- chaque analyse de auction_sales relirait tous les raw_payload.
 -- Retour arrière : remettre d'abord le code précédent, puis, par une nouvelle migration, supprimer l'index, la ligne
 -- d'opération et les fonctions créées ici ; retirer l'entrée de la liste blanche du script dans la même PR.
 
@@ -71,6 +77,9 @@ $$;
 revoke all on function app_private.information_agent_sale_addresses(text, text, jsonb)
   from public, anon, authenticated;
 grant execute on function app_private.information_agent_sale_addresses(text, text, jsonb) to service_role;
+
+comment on function app_private.information_agent_sale_addresses(text, text, jsonb) is
+  'Adresses de courriel citées par une annonce, en minuscules. Indexée par auction_sales_contact_addresses_idx : toute modification impose « reindex index concurrently public.auction_sales_contact_addresses_idx », create or replace ne recalcule pas les entrées.';
 
 insert into app_private.concurrent_index_operations (
   operation_key, schema_name, table_name, index_name, create_sql
