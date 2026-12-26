@@ -94,6 +94,26 @@ describe("computeCeilingPlan", () => {
     );
   });
 
+  it("presents the reduction of a rented property as a hypothesis, with the rate really applied", () => {
+    const rentedStep = (rentedDiscountPct: number) =>
+      computeCeilingPlan(
+        hypotheses({
+          occupation: { case: "loue", releaseMonths: 12, releaseCost: 3_000, rentedDiscountPct },
+        }),
+      ).steps.find((step) => step.key === "rented");
+
+    const detail = rentedStep(10)?.detail;
+    expect(detail).toMatch(
+      /Nous retirons 10\s% de sa valeur : c’est une hypothèse, pas une mesure/,
+    );
+    expect(detail).toContain("dépend du bail et du loyer");
+    expect(detail).toContain("« Modifier les hypothèses », puis « Réduction pour bien loué »");
+    expect(rentedStep(12.5)?.detail).toMatch(/Nous retirons 12,5\s%/);
+    // Le calcul s'arrête à 50 % : la phrase aussi.
+    expect(rentedStep(80)?.amount).toBe(rentedStep(50)?.amount);
+    expect(rentedStep(80)?.detail).toMatch(/Nous retirons 50\s%/);
+  });
+
   it("treats an unconfirmed occupation as a release, by prudence", () => {
     const plan = computeCeilingPlan(
       hypotheses({

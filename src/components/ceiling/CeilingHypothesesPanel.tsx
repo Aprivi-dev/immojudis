@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import type { CeilingHypotheses, OccupationCase } from "@/lib/bid-ceiling-engine";
 import { consignationAmount, marginPctFor, targetYieldPct } from "@/lib/bid-ceiling-engine";
-import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
+import { DEFAULT_RENTED_DISCOUNT_PCT, type CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { consignationRuleOf, labelsOf } from "@/lib/fee-regime-definitions";
 import { formatPercent, formatSurface } from "@/lib/format/numbers";
 import { PARTIAL_RIGHTS_PRICE_WARNING } from "@/lib/partial-rights";
@@ -88,7 +88,7 @@ export function CeilingHypothesesPanel({
       </Group>
 
       <Group title="Occupation">
-        <label className="grid gap-1 text-sm">
+        <label className="grid content-start gap-1 text-sm">
           <span className="font-medium text-foreground">Situation du bien</span>
           <select
             value={h.occupation.case}
@@ -135,6 +135,7 @@ export function CeilingHypothesesPanel({
             label="Réduction pour bien loué"
             suffix="%"
             value={h.occupation.rentedDiscountPct}
+            hint={`Entre 0 et 50 %. La valeur de départ, ${DEFAULT_RENTED_DISCOUNT_PCT} %, est une hypothèse d’Immojudis, pas une mesure : l’écart réel dépend du bail et du loyer.`}
             onChange={(value) => set("rentedDiscountPct", value)}
           />
         ) : null}
