@@ -14,7 +14,6 @@ import { errorCode } from "@/lib/log-error-code";
  *   du succès refusée par la base). Il n'est renvoyé que pendant `SAFE_RESEND_WINDOW_MS`.
  * - `sent` : l'email est parti. Plus rien n'est envoyé.
  */
-type DeliveryRow = Database["public"]["Tables"]["commercial_confirmation_deliveries"]["Row"];
 type DeliveryUpdate = Database["public"]["Tables"]["commercial_confirmation_deliveries"]["Update"];
 
 /**
@@ -212,7 +211,7 @@ export async function listRetryableConfirmations(
 /** Confirmations toujours pas envoyées, ou d'issue inconnue, un jour après la commande. */
 export async function listOverdueConfirmations(
   now: Date,
-): Promise<Array<Pick<DeliveryRow, "checkout_session_id"> & { userId: string | null }>> {
+): Promise<Array<{ checkoutSessionId: string; userId: string | null }>> {
   const { data, error } = await supabaseAdmin
     .from("commercial_confirmation_deliveries")
     .select("checkout_session_id,commercial_acceptances!inner(user_id)")
@@ -221,7 +220,7 @@ export async function listOverdueConfirmations(
     .lt("created_at", new Date(now.getTime() - OVERDUE_AFTER_MS).toISOString());
   if (error) throw error;
   return data.map((row) => ({
-    checkout_session_id: row.checkout_session_id,
+    checkoutSessionId: row.checkout_session_id,
     userId: row.commercial_acceptances.user_id,
   }));
 }

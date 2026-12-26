@@ -8,6 +8,7 @@ import { withdrawalInformationLines } from "@/lib/withdrawal-form";
 import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { resolveTransactionalEmailConfig } from "@/lib/email-alerts";
 import {
+  type ConfirmationOrder,
   type ConfirmationOutcome,
   ConfirmationNotSendableError,
   deliverConfirmationOnce,
@@ -74,13 +75,6 @@ export const ANALYSIS_ACCEPTANCE_PURPOSE = "analyse_checkout";
 
 /** Ce que la confirmation dit de l'achat à l'unité : vente débloquée, ou crédit. */
 export type SaleUnlockConfirmationOutcome = "unlocked" | "credit";
-
-export type CommercialConfirmationRetrySummary = {
-  configured: boolean;
-  candidateCount: number;
-  sentCount: number;
-  failedCount: number;
-};
 
 export type CommercialAcceptanceOffer = {
   priceId: string;
@@ -250,24 +244,20 @@ const SALE_UNLOCK_OFFER_LABEL = "Déblocage d’une vente à l’unité";
 const IMMEDIATE_ACCESS_LINE =
   "Exécution : accès immédiat demandé avant la fin du délai de rétractation.";
 
-export async function sendCommercialConfirmation({
-  acceptanceId,
-  checkoutSessionId,
-  userId,
-  paidAt,
-  saleUnlockOutcome,
-}: {
-  acceptanceId: string;
-  checkoutSessionId: string;
+type ConfirmedOrder = ConfirmationOrder & {
   userId: string;
-  paidAt: string;
   /**
    * Achat à l'unité : ce que le paiement a donné. Absent (relance d'un envoi échoué) : la
    * confirmation explique les deux issues possibles.
    */
   saleUnlockOutcome?: SaleUnlockConfirmationOutcome;
-}): Promise<ConfirmationOutcome> {
-  return deliverConfirmationOnce({ acceptanceId, checkoutSessionId, paidAt }, async () => {
+};
+
+export async function sendCommercialConfirmation(
+  order: ConfirmedOrder,
+): Promise<ConfirmationOutcome> {
+  const { acceptanceId, userId } = order;
+  return deliverConfirmationOnce(order, async () => {
     const config = resolveTransactionalEmailConfig();
     const { data: authUser, error: authError } = await supabaseAdmin.auth.admin.getUserById(userId);
     if (authError) throw authError;
@@ -281,14 +271,7 @@ export async function sendCommercialConfirmation({
         `Configuration email incomplète: ${config.missing.join(", ")}`,
       );
     }
-    const content = await confirmationContent({
-      appUrl,
-      acceptanceId,
-      checkoutSessionId,
-      userId,
-      paidAt,
-      saleUnlockOutcome,
-    });
+    const content = await confirmationContent(order, appUrl);
     return {
       recipient,
       send: () =>
@@ -305,22 +288,10 @@ export async function sendCommercialConfirmation({
   });
 }
 
-/** L'email de confirmation tel qu'il est écrit aujourd'hui, depuis l'acceptation et l'abonnement lus en base. */
-async function confirmationContent({
-  appUrl,
-  acceptanceId,
-  checkoutSessionId,
-  userId,
-  paidAt,
-  saleUnlockOutcome,
-}: {
-  appUrl: string;
-  acceptanceId: string;
-  checkoutSessionId: string;
-  userId: string;
-  paidAt: string;
-  saleUnlockOutcome: SaleUnlockConfirmationOutcome | undefined;
-}): Promise<ConfirmationContent> {
+async function confirmationContent(
+  { acceptanceId, checkoutSessionId, userId, paidAt, saleUnlockOutcome }: ConfirmedOrder,
+  appUrl: string,
+): Promise<ConfirmationContent> {
   const { data: acceptance, error: acceptanceError } = await supabaseAdmin
     .from("commercial_acceptances")
     .select(
@@ -649,7 +620,7 @@ export async function retryFailedCommercialConfirmations({
 }: {
   limit?: number;
   now?: Date;
-} = {}): Promise<CommercialConfirmationRetrySummary> {
+} = {}) {
   const config = resolveTransactionalEmailConfig();
   if (!config.configured) {
     return {

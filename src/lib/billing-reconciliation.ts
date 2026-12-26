@@ -1185,10 +1185,10 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
       }),
       ...saleUnlocks.discrepancies,
       ...undeliveredConfirmations.map(
-        ({ checkout_session_id, userId }): BillingDiscrepancy => ({
+        ({ checkoutSessionId, userId }): BillingDiscrepancy => ({
           kind: "commercial_confirmation_undelivered",
           stripeSubscriptionId: null,
-          stripeCheckoutSessionId: checkout_session_id,
+          stripeCheckoutSessionId: checkoutSessionId,
           userId,
           detail: "Commande payée sans email de confirmation envoyé avec certitude.",
         }),
