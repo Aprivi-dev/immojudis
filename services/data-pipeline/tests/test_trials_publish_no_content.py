@@ -18,9 +18,9 @@ import pymupdf
 import pytest
 
 from scripts import compare_document_vision, document_reading_trial, fact_chunk_trial
-from scripts.public_log import public_log
 from src.document_vision import OCCUPANCY, ROOMS
 from src.llm_requests import LLMRequestTransportAmbiguous
+from src.public_log import public_log
 from src.storage import supabase_client
 from tests import test_compare_document_vision as vision_case
 from tests import test_document_reading_trial as reading_case
@@ -196,7 +196,7 @@ def test_a_trial_that_fails_publishes_the_type_of_the_error_only(
     code, text = _published(TRIALS[name][0], tmp_path, monkeypatch, capfd, RuntimeError(f"{MARK} {SALE_URL}"))
 
     assert code == 1
-    assert re.search(r"Essai arrêté : RuntimeError \(\w+\.py:\d+\)\.", text)
+    assert re.search(r"Passage arrêté : RuntimeError \(\w+\.py:\d+\)\.", text)
     assert "Traceback" not in text
     assert [part for part in FORBIDDEN if part in text] == []
 
@@ -224,6 +224,23 @@ def test_a_warning_and_a_failed_thread_publish_their_place_only(capfd: pytest.Ca
     assert re.search(r"^WARNING py\.warnings:\d+$", text, re.M)
     assert re.search(r"^Fil secondaire arrêté : ValueError \(\w+\.py:\d+\)\.$", text, re.M)
     assert [part for part in FORBIDDEN if part in text] == []
+
+
+def test_an_interruption_while_an_error_is_handled_publishes_its_place_only(capfd: pytest.CaptureFixture[str]) -> None:
+    def main(_argv: object) -> int:
+        try:
+            raise ValueError(f"{MARK} {SALE_URL}")
+        except ValueError:
+            raise KeyboardInterrupt  # noqa: B904 - the interruption keeps the handled error as its context
+
+    try:
+        code = public_log(main)()
+    except KeyboardInterrupt:  # would stop the whole pytest run instead of failing this test
+        pytest.fail("interruption non réduite : Python en afficherait la trace")
+    assert code == 130
+
+    text = "".join(capfd.readouterr())
+    assert re.fullmatch(r"Passage arrêté : KeyboardInterrupt \(\w+\.py:\d+\)\.\n", text)
 
 
 def test_the_trial_workflows_publish_the_aggregated_report_only() -> None:

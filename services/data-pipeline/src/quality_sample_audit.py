@@ -8,6 +8,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from collections import Counter
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -15,6 +17,8 @@ from psycopg.rows import dict_row
 
 from src.config import load_settings, require_encheres_publiques_access
 from src.normalize import normalize_sale
+from src.public_log import public_log
+from src.source_audit_report import error_code, outcome_counts, parse_audit_args, write_json
 from src.source_detail import fetch_public_detail
 from src.storage.supabase_client import connect
 
@@ -41,7 +45,13 @@ def compare_fields(stored: dict, extracted: dict) -> dict:
     return results
 
 
-def audit_source(source: str, output: Path, sample: Path = SAMPLE) -> None:
+def report_counts(source: str, records: list[dict]) -> dict:
+    states = {field: Counter(record['checks'][field]['state'] for record in records if 'checks' in record)
+              for field in FIELDS}
+    return {'source': source, 'checked_at': datetime.now(UTC).isoformat(), **outcome_counts(records), 'fields': states}
+
+
+def audit_source(source: str, output: Path, sample: Path = SAMPLE, *, details: Path | None = None) -> None:
     if source == "encheres_publiques":
         # Refuse before reading the sample or opening the read-only DB session;
         # the source access gate belongs to the fetch boundary, not the sample.
@@ -59,20 +69,20 @@ def audit_source(source: str, output: Path, sample: Path = SAMPLE) -> None:
     clients = {}
     records = [{**target, 'status': 'unverified', 'reason': 'not_attempted'} for target in targets]
     def save_report():
-        report = {'source': source, 'sample_file': sample.name, 'checked_at': datetime.now(UTC).isoformat(), 'scope':
+        write_json(output, report_counts(source, records))
+        if details is None:
+            return
+        write_json(details, {'source': source, 'sample_file': sample.name, 'checked_at': datetime.now(UTC).isoformat(), 'scope':
             'Frozen sample; read-only source fetch and comparison. PDF evidence is stored provenance, not independently revalidated here.',
-            'rows': records}
-        output.parent.mkdir(parents=True, exist_ok=True)
-        temporary = output.with_suffix('.tmp')
-        temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str))
-        temporary.replace(output)
+            'rows': records})
     save_report()
     for target, record in zip(targets, records, strict=True):
         record.update(checked_at=datetime.now(UTC).isoformat(), reason='verification_in_progress_or_interrupted')
         save_report()
         row = stored.get(target['id'])
         if row is None:
-            record['reason'] = 'not_in_current_catalogue; retention evidence must be checked separately'
+            # Retention evidence must be checked separately.
+            record['reason'] = 'not_in_current_catalogue'
             save_report()
             continue
         record['stored_status'] = row.get('status')
@@ -92,16 +102,20 @@ def audit_source(source: str, output: Path, sample: Path = SAMPLE) -> None:
                 checks=compare_fields(row, extracted))
             record.pop('reason', None)
         except Exception as exc:
-            record['reason'] = str(exc)[:1200]
+            record.update(reason=error_code(exc), error=str(exc)[:1200])
         save_report()
-    print(json.dumps({'source': source, 'sample_count': len(records),
-                      'source_fetched': sum(row['status'] == 'review_required' for row in records)}))
+    print(json.dumps(report_counts(source, records)))
+
+
+@public_log
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source', required=True)
+    parser.add_argument('--sample', type=Path, default=SAMPLE)
+    args = parse_audit_args(parser, argv)
+    audit_source(args.source, args.output, args.sample, details=args.details)
+    return 0
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source', required=True)
-    parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--sample', type=Path, default=SAMPLE)
-    args = parser.parse_args()
-    audit_source(args.source, args.output, args.sample)
+    raise SystemExit(main())

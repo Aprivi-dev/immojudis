@@ -8,6 +8,8 @@ import inspect
 import json
 import os
 import time
+from collections import Counter
+from collections.abc import Sequence
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,6 +21,8 @@ import httpx
 from src import source_withdrawal
 from src.catalogue_proof import canonical, certify_catalogue, public_page_proof, record_id
 from src.config import load_settings, require_encheres_publiques_access
+from src.public_log import public_log
+from src.source_audit_report import error_code, parse_audit_args, write_json
 from src.sources.agrasc_urls import classify_agrasc_operator_url
 from src.sources.cloud_transport import relay_url
 from src.sources.common import parse_html
@@ -71,8 +75,36 @@ def page_evidence(body: str, url: str) -> dict:
             'body_text_preview': soup.get_text(' ', strip=True)[:300]}
 
 
-def run_audit(source: str, output: Path, *, max_pages: int = 100,
-              max_requests: int = 300, max_seconds: int = 600, resolve_missing_locations: bool = False) -> dict:
+#: Repris tels quels du détail : nombres, booléens et codes fixes du code.
+PUBLIC_REPORT_KEYS = ('source', 'utc', 'audit_status', 'fatal_error', 'inventory_certified', 'error_count',
+                      'budgets', 'budget_exhausted', 'duration_seconds', 'listings_emitted', 'unique_listing_urls',
+                      'details_skipped', 'location_details_requested')
+#: Listes d'une partition dont seul le nombre d'éléments est publié.
+PARTITION_LISTS = ('omitted_urls', 'extra_urls', 'unhandled_urls', 'excluded_urls', 'missing_page_indices')
+PARTITION_NUMBERS = ('public_unique_urls', 'parsed_unique_urls', 'outside_scope_count', 'unlinked_public_card_count')
+
+
+def report_counts(report: dict) -> dict:
+    """Le bilan public ; les partitions sont additionnées, sans leur nom, qui peut venir d'une adresse lue."""
+    partitions = report['certificate']['partitions']
+    requests = report['requests']
+    return {
+        **{key: report[key] for key in PUBLIC_REPORT_KEYS},
+        'requests': len(requests),
+        'http_statuses': Counter(str(entry['status']) for entry in requests if 'status' in entry),
+        'request_errors': Counter(entry['error_code'] for entry in requests if 'error_code' in entry),
+        'partitions': {
+            'count': len(partitions),
+            'certified': sum(partition['certified'] for partition in partitions),
+            **{key: sum(partition[key] for partition in partitions) for key in PARTITION_NUMBERS},
+            **{key: sum(len(partition[key]) for partition in partitions) for key in PARTITION_LISTS},
+            'reasons': Counter(reason for partition in partitions for reason in partition['reasons']),
+        },
+    }
+
+
+def run_audit(source: str, output: Path, *, details: Path | None = None, max_pages: int = 100,
+              max_requests: int = 300, max_seconds: int = 600, resolve_missing_locations: bool = False) -> None:
     if source not in SOURCES or not 1 <= max_pages <= 150 or not 1 <= max_requests <= 500 or not 1 <= max_seconds <= 900:
         raise ValueError('Invalid source or audit budget')
     # Source retirée du catalogue : aucun audit réseau. L'audit ne lit la base que si SUPABASE_DB_URL est
@@ -134,7 +166,7 @@ def run_audit(source: str, output: Path, *, max_pages: int = 100,
                     proofs.append(proof)
             return response
         except Exception as exc:
-            entry['error'] = str(exc)[:250]
+            entry.update(error_code=error_code(exc), error=str(exc)[:250])
             raise
 
     def skip_detail(*args, **kwargs):
@@ -183,10 +215,10 @@ def run_audit(source: str, output: Path, *, max_pages: int = 100,
         try:
             result = collector(**arguments)
         except Exception as exc:
-            fatal = str(exc)[:500]
+            fatal = exc
     sales = result.sales if result else []
     coverage = result.coverage if result else {}
-    errors = result.errors if result else [fatal]
+    errors = result.errors if result else [str(fatal)[:500]]
     exclusions = _derive_catalogue_exclusions(source, proofs)
     certificate = certify_catalogue(source, proofs, parsed,
                                     {canonical(str(s['source_url'])) for s in sales},
@@ -203,38 +235,37 @@ def run_audit(source: str, output: Path, *, max_pages: int = 100,
         'listings_emitted': len(sales), 'unique_listing_urls': len({s.get('source_url') for s in sales}),
         'details_skipped': skipped_details, 'coverage': coverage,
         'audit_status': 'budget_exhausted' if budget_exhausted else 'source_error' if errors else 'inspected',
+        'fatal_error': error_code(fatal) if fatal else None,
         'inventory_certified': certificate['all_discovered_announcements_emitted'],
         'error_count': len(errors), 'errors': errors[:20], 'requests': trace,
         'inventory': [{'url': s.get('source_url'), 'external_id': s.get('external_id'),
                        'department': s.get('department'), 'sale_date': s.get('sale_date'),
                        'status': s.get('status'), 'source_sale_schedule': s.get('source_sale_schedule')} for s in sales],
     }
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str))
-    print(json.dumps({key: report[key] for key in ('source', 'utc', 'audit_status', 'unique_listing_urls', 'inventory_certified', 'error_count', 'budget_exhausted', 'duration_seconds')}, ensure_ascii=False))
-    return report
+    counts = report_counts(report)
+    write_json(output, counts)
+    if details is not None:
+        write_json(details, report)
+    print(json.dumps(counts))
 
 
-def main():
-    try:
-        _main()
-    except source_withdrawal.SourceWithdrawn as exc:
-        print(f'Audit ignoré : {exc}')
-
-
-def _main():
+@public_log
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', choices=SOURCES, required=True)
-    parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--resolve-missing-locations', action='store_true')
     parser.add_argument('--max-pages', type=int, default=100)
     parser.add_argument('--max-requests', type=int, default=300)
     parser.add_argument('--max-seconds', type=int, default=600)
-    args = parser.parse_args()
-    run_audit(args.source, args.output, max_pages=args.max_pages,
-              max_requests=args.max_requests, max_seconds=args.max_seconds,
-              resolve_missing_locations=args.resolve_missing_locations)
+    args = parse_audit_args(parser, argv)
+    try:
+        run_audit(args.source, args.output, details=args.details, max_pages=args.max_pages,
+                  max_requests=args.max_requests, max_seconds=args.max_seconds,
+                  resolve_missing_locations=args.resolve_missing_locations)
+    except source_withdrawal.SourceWithdrawn as exc:
+        print(f'Audit ignoré : {exc}')
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

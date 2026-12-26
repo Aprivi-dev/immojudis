@@ -1410,8 +1410,18 @@ plus longs. Avant de changer la taille en production, le workflow « Fact chunk 
 
 Les essais lancés à la main sur de vraies ventes (`fact_chunk_trial`, `document_reading_trial`,
 `compare_document_vision`) n'écrivent que des nombres, des codes et des types d'erreur : journaux, résumés et artefacts
-de GitHub Actions sont publics. `tests/test_trials_publish_no_content.py` le vérifie ; `scripts/public_log.py` réduit
+de GitHub Actions sont publics. `tests/test_trials_publish_no_content.py` le vérifie ; `src/public_log.py` réduit
 les messages des modules appelés à leur place dans le code.
+
+Même règle pour l'audit manuel des sources (workflow « Manual source coverage audit » : `source_coverage_audit`,
+`quality_sample_audit`, `source_reconciliation_audit`). `--output` et le journal donnent, par source, des nombres et des
+noms fixes (champ, état, motif, type d'erreur), sans ligne par vente. Le détail lu s'obtient en local avec
+`--details <fichier>`, à garder hors du dépôt ; cette option est refusée dans GitHub Actions.
+`tests/test_source_audits_publish_no_content.py` le vérifie pour chaque type d'audit :
+
+```bash
+python -m src.quality_sample_audit --source licitor --output /tmp/bilan.json --details /tmp/detail.json
+```
 
 Règle de sûreté : le LLM ne remplace pas une valeur déterministe déjà fiable. Il complète surtout les champs absents : `surface_m2`, `rooms_count`, `bedrooms_count`, `occupancy_status`, certains risques, `summary` et `raw_payload.llm_extraction`.
 

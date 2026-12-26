@@ -1,12 +1,12 @@
-"""Journal public d'un essai sur de vraies ventes : des nombres et des codes, jamais un contenu lu.
+"""Journal public d'un essai ou d'un audit sur de vraies ventes : des nombres et des codes, jamais un contenu lu.
 
-Les journaux, résumés et artefacts de GitHub Actions sont publics. Le rapport d'un essai est écrit par l'essai, sans
+Les journaux, résumés et artefacts de GitHub Actions sont publics. Leur rapport est écrit par le programme, sans
 extrait ni valeur. Ce module réduit à un type et à une place dans le code quatre autres sorties, dont le texte peut
 citer une pièce, une adresse ou une vente : les messages de ``logging``, les avertissements de ``warnings``, l'erreur
-qui arrête l'essai et celle qui arrête un fil secondaire.
+qui arrête le programme et celle qui arrête un fil secondaire.
 
 Il ne retient pas ce qu'un module appelé écrit lui-même sur la sortie standard ou d'erreur (``print``, bibliothèque en
-C, sous-processus) : l'essai qui en appelle un le fait taire, comme ``compare_document_vision`` pour MuPDF.
+C, sous-processus) : le programme qui en appelle un le fait taire, comme ``compare_document_vision`` pour MuPDF.
 """
 
 from __future__ import annotations
@@ -65,8 +65,8 @@ def public_log(main: Callable[[Sequence[str] | None], int]) -> Callable[..., int
         with _reduced_messages():
             try:
                 return main(argv)
-            except Exception as exc:  # noqa: BLE001 - the traceback would print the message
-                _print_stopped("Essai arrêté", type(exc), exc.__traceback__)
-                return 1
+            except (Exception, KeyboardInterrupt) as exc:  # noqa: BLE001 - the traceback would print the message
+                _print_stopped("Passage arrêté", type(exc), exc.__traceback__)
+                return 130 if isinstance(exc, KeyboardInterrupt) else 1
 
     return run

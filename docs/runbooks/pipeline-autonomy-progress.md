@@ -38,6 +38,8 @@ Une absence n’est établie qu’après un inventaire certifié complet. Une pa
 
 Les changements de documents invalident la synthèse courante. Les empreintes SHA permettent aussi de détecter un remplacement à URL identique sur un nouveau worker. Les anciennes preuves documentaires sont conservées séparément et les faits source sont utilisés avant la nouvelle extraction.
 
+L’audit manuel des sources (`source-coverage-audit.yml`) publie dans son journal et son artefact des nombres par source et des noms fixes : champ, état, motif, type d’erreur. Le détail d’une annonce s’obtient en local, avec l’option `--details` (voir `services/data-pipeline/README.md`).
+
 Les observations exposent fraîcheur, décisions, latence p95, durée et consommation. Une alerte est émise à l’ouverture d’un incident et à son rétablissement, sans répétition périodique. Les échecs de livraison restent à reprendre. Vérifier les exécutions du workflow opérationnel récepteur, pas seulement la colonne `delivered`.
 
 ## Validation avant activation
