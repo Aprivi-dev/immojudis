@@ -23,7 +23,6 @@ import { courtRegistryDailyCap } from "@/lib/information-agent/court-registry-fa
 import { InformationAgentInvalidContactEmailError } from "@/lib/information-agent/contacts";
 import {
   informationAgentThankYouOpen,
-  thankYouFooterVersionFor,
   THANK_YOU_FOOTER_VERSION,
 } from "@/lib/information-agent/thank-you-switch";
 import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
@@ -69,8 +68,7 @@ export function buildInformationAgentLegalFooter({
   saleReference = null,
   structureOpposition = null,
   recipientKind = null,
-  recipientRole = null,
-  saleAudience,
+  thankYouFooterVersion = null,
   automaticSend = false,
   env = process.env,
   preview,
@@ -87,9 +85,8 @@ export function buildInformationAgentLegalFooter({
    * Nulle : aucune section.
    */
   recipientKind?: string | null;
-  /** Rôle du destinataire et nature de la vente (`missionRecipient`) : le remerciement n'est annoncé qu'à l'avocat. */
-  recipientRole?: string | null;
-  saleAudience?: unknown;
+  /** Pied qui annonce le remerciement (`loadThankYouFooterVersion`) ; absent : pied habituel. */
+  thankYouFooterVersion?: string | null;
   /** Envoi (ou aperçu) du pilote automatique : variante « envoi automatique » du pied. */
   automaticSend?: boolean;
   env?: Readonly<Record<string, string | undefined>>;
@@ -127,9 +124,7 @@ export function buildInformationAgentLegalFooter({
     automatedSearch: addressOrigin.automated,
     // En aperçu refusé, la variante automatique est retirée : le pied reste affichable, le motif est dans les blocages.
     automaticSend: automaticSend && !searchedAutomatic,
-    thankYouFooterVersion: addressOrigin.courtRegistry
-      ? null
-      : thankYouFooterVersionFor({ recipientKind, role: recipientRole, saleAudience, email }, env),
+    thankYouFooterVersion: addressOrigin.courtRegistry ? null : thankYouFooterVersion,
     automatedSearchSource: addressOrigin.searchSource,
     structureAddress: addressOrigin.structureAddress ?? null,
     structureOpposition: addressOrigin.courtRegistry ? null : structureOpposition,
@@ -191,6 +186,7 @@ export function informationAgentPreviewFingerprint(
     subject,
     bodyText,
     recipientOriginUrl,
+    thankYouFooterVersion,
   }: {
     adminId: string;
     missionId: string;
@@ -199,6 +195,8 @@ export function informationAgentPreviewFingerprint(
     subject: string;
     bodyText: string;
     recipientOriginUrl?: string | null;
+    /** Pied affiché par cet aperçu : version de l'annonce du remerciement, ou pied habituel. */
+    thankYouFooterVersion?: string | null;
   },
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string | null {
@@ -215,13 +213,17 @@ export function informationAgentPreviewFingerprint(
         bodyText: bodyText.trim(),
         recipientOriginUrl: recipientOriginUrl?.trim() || null,
         emailTemplateVersion: INFORMATION_REQUEST_EMAIL_TEMPLATE_VERSION,
-        // Remerciement ouvert ou fermé depuis l'aperçu : le pied a changé, l'aperçu est à refaire.
-        ...(informationAgentThankYouOpen(env) ? { thankYouFooter: THANK_YOU_FOOTER_VERSION } : {}),
+        // Absent pour le pied habituel.
+        ...(thankYouFooterVersion ? { thankYouFooter: thankYouFooterVersion } : {}),
       })}`,
     )
     .digest("hex");
 }
 
+/**
+ * Refuse un contenu qui n'est pas celui de l'aperçu, et rend le pied que cet aperçu affichait : l'empreinte ne correspond
+ * qu'à l'un des deux, et seul le serveur sait la produire. Remerciement fermé depuis un aperçu qui l'annonçait : refus.
+ */
 export function assertInformationAgentPreviewFingerprint({
   adminId,
   input,
@@ -236,15 +238,23 @@ export function assertInformationAgentPreviewFingerprint({
     recipientOriginUrl?: string | null;
     previewFingerprint?: string;
   };
-}): void {
-  const expected = informationAgentPreviewFingerprint({ adminId, ...input });
-  if (!expected) throw new ConfigurationError(INFORMATION_AGENT_PORTAL_SECRET_MISSING_MESSAGE);
+}): { thankYouFooterVersion: string | null } {
   const received = Buffer.from(input.previewFingerprint ?? "", "hex");
-  const reference = Buffer.from(expected, "hex");
-  if (received.length !== reference.length || !timingSafeEqual(received, reference)) {
-    throw new PublicApiError(
-      "Le message a changé depuis l’aperçu, ou aucun aperçu n’a été affiché : affichez l’aperçu de la version finale avant d’envoyer.",
-      409,
-    );
+  const footers = informationAgentThankYouOpen() ? [null, THANK_YOU_FOOTER_VERSION] : [null];
+  for (const thankYouFooterVersion of footers) {
+    const expected = informationAgentPreviewFingerprint({
+      adminId,
+      ...input,
+      thankYouFooterVersion,
+    });
+    if (!expected) throw new ConfigurationError(INFORMATION_AGENT_PORTAL_SECRET_MISSING_MESSAGE);
+    const reference = Buffer.from(expected, "hex");
+    if (received.length === reference.length && timingSafeEqual(received, reference)) {
+      return { thankYouFooterVersion };
+    }
   }
+  throw new PublicApiError(
+    "Le message a changé depuis l’aperçu, ou aucun aperçu n’a été affiché : affichez l’aperçu de la version finale avant d’envoyer.",
+    409,
+  );
 }

@@ -527,6 +527,10 @@ const AUTOPILOT_SILENCE_PAUSE_DAYS = 183;
 const AUTOPILOT_SILENCE_SENDS = 2;
 const DAY_MS = 86_400_000;
 
+function daysSince(iso: string | null, now: Date): number {
+  return iso ? (now.getTime() - Date.parse(iso)) / DAY_MS : Infinity;
+}
+
 /** Ce que le pilote sait d'un candidat avant de préparer son brouillon. */
 export type AutopilotCandidateFacts = {
   /** `sale_listing` seulement ; `court_registry_fallback`, autre origine ou origine absente (null) : refusé. */
@@ -557,13 +561,6 @@ export type AutopilotCandidateFacts = {
 
 export type AutopilotCandidateVerdict = { ok: true } | { ok: false; code: string };
 
-function licitorDecodedRefused(
-  licitorDecoded: boolean,
-  settings: Pick<AutopilotSettings, "allowLicitorDecoded">,
-): boolean {
-  return licitorDecoded && !settings.allowLicitorDecoded;
-}
-
 function saleTooSoon(saleDate: string | null, now: Date): boolean {
   const at = saleDate ? Date.parse(saleDate) : NaN;
   return !Number.isFinite(at) || (at - now.getTime()) / DAY_MS < AUTOPILOT_MIN_DAYS_BEFORE_SALE;
@@ -585,6 +582,28 @@ export function autopilotArt14Refusal(
   if (!Number.isFinite(collected)) return "art14_unknown";
   const days = (now.getTime() - collected) / DAY_MS;
   return days > effectiveArt14MaxAgeDays(settings) ? "art14_window_expired" : null;
+}
+
+/**
+ * Rôle, identité, adresse et réglage Licitor : contrôles communs au tri de la file (`autopilotQueueRefusal`) et à la
+ * règle du destinataire (`autopilotRecipientRefusal`).
+ */
+function lawyerContactRefusal(
+  facts: Pick<
+    AutopilotCandidateFacts,
+    | "recipientRole"
+    | "identityComplete"
+    | "addressHygieneIssue"
+    | "consumerDomain"
+    | "licitorDecoded"
+  >,
+  settings: Pick<AutopilotSettings, "allowLicitorDecoded">,
+): string | null {
+  if (facts.recipientRole !== "lawyer") return "role_not_lawyer";
+  if (!facts.identityComplete) return "identity_incomplete";
+  if (facts.addressHygieneIssue) return "address_invalid";
+  if (facts.consumerDomain) return "consumer_domain";
+  return facts.licitorDecoded && !settings.allowLicitorDecoded ? "licitor_decoded_refused" : null;
 }
 
 /**
@@ -612,10 +631,9 @@ export function autopilotQueueRefusal(
   settings: Pick<AutopilotSettings, "allowLicitorDecoded"> & Art14Settings,
   now: Date,
 ): string | null {
-  if (facts.recipientRole !== "lawyer") return "role_not_lawyer";
-  if (!facts.identityComplete) return "identity_incomplete";
-  if (facts.consumerDomain) return "consumer_domain";
-  if (licitorDecodedRefused(facts.licitorDecoded, settings)) return "licitor_decoded_refused";
+  // La validité de l'adresse n'est pas lue ici : l'examen la contrôle.
+  const contact = lawyerContactRefusal({ ...facts, addressHygieneIssue: null }, settings);
+  if (contact) return contact;
   if (saleTooSoon(facts.saleDate, now)) return "sale_too_soon";
   if (facts.humanDraftExists) return "admin_draft_exists";
   if (facts.alreadyInformed === false && facts.contactFirstRecordedAt) {
@@ -628,42 +646,60 @@ export function autopilotQueueRefusal(
   return null;
 }
 
+/**
+ * Destinataire à qui aucun message automatique ne peut partir, quel que soit le message : origine de l'adresse, rôle,
+ * identité, adresse et exclusions. Même règle pour les demandes du pilote (`evaluateAutopilotCandidate`) et pour le
+ * remerciement (`isAutopilotRecipient`). L'ordre des contrôles fixe le motif journalisé. Le rythme des demandes
+ * (article 14, pauses, date de la vente) n'en fait pas partie.
+ */
+export function autopilotRecipientRefusal(
+  facts: Pick<
+    AutopilotCandidateFacts,
+    | "sourceKind"
+    | "recipientRole"
+    | "identityComplete"
+    | "addressHygieneIssue"
+    | "consumerDomain"
+    | "licitorDecoded"
+    | "addressObservedAt"
+    | "identityExcluded"
+  >,
+  settings: Pick<AutopilotSettings, "allowLicitorDecoded">,
+  now: Date,
+): string | null {
+  if (facts.sourceKind === INFORMATION_AGENT_COURT_REGISTRY_FALLBACK) {
+    return "court_registry_refused";
+  }
+  if (facts.sourceKind !== "sale_listing") return "source_not_sale_listing";
+  const contact = lawyerContactRefusal(facts, settings);
+  if (contact) return contact;
+  if (!(daysSince(facts.addressObservedAt, now) <= AUTOPILOT_ADDRESS_MAX_AGE_DAYS)) {
+    return "address_stale";
+  }
+  return facts.identityExcluded ? "identity_excluded" : null;
+}
+
 export function evaluateAutopilotCandidate(
   facts: AutopilotCandidateFacts,
   settings: Pick<AutopilotSettings, "allowLicitorDecoded"> & Art14Settings,
   now: Date,
 ): AutopilotCandidateVerdict {
   const no = (code: string): AutopilotCandidateVerdict => ({ ok: false, code });
-  const at = now.getTime();
-  const daysSince = (iso: string | null) => (iso ? (at - Date.parse(iso)) / DAY_MS : Infinity);
-  if (facts.sourceKind === INFORMATION_AGENT_COURT_REGISTRY_FALLBACK) {
-    return no("court_registry_refused");
-  }
-  if (facts.sourceKind !== "sale_listing") return no("source_not_sale_listing");
-  if (facts.recipientRole !== "lawyer") return no("role_not_lawyer");
+  const recipient = autopilotRecipientRefusal(facts, settings, now);
+  if (recipient) return no(recipient);
   if (!facts.selectedUnambiguously) return no("contact_ambiguous");
-  if (!facts.identityComplete) return no("identity_incomplete");
-  if (facts.addressHygieneIssue) return no("address_invalid");
-  if (facts.consumerDomain) return no("consumer_domain");
-  if (licitorDecodedRefused(facts.licitorDecoded, settings)) {
-    return no("licitor_decoded_refused");
-  }
-  if (!(daysSince(facts.addressObservedAt) <= AUTOPILOT_ADDRESS_MAX_AGE_DAYS)) {
-    return no("address_stale");
-  }
   if (facts.mailDomain === "no_mail") return no("mx_invalid");
   if (saleTooSoon(facts.saleDate, now)) return no("sale_too_soon");
   if (!facts.hasUnpublishedGap) return no("no_unpublished_gap");
   if (facts.humanDraftExists) return no("admin_draft_exists");
-  if (facts.identityExcluded) return no("identity_excluded");
   const art14 = autopilotArt14Refusal(facts, settings, now);
   if (art14) return no(art14);
-  if (facts.lastReplyAt && daysSince(facts.lastReplyAt) < AUTOPILOT_REPLY_PAUSE_DAYS) {
+  if (facts.lastReplyAt && daysSince(facts.lastReplyAt, now) < AUTOPILOT_REPLY_PAUSE_DAYS) {
     return no("reply_pause");
   }
   if (
     facts.silentSendsInSixMonths >= AUTOPILOT_SILENCE_SENDS &&
-    daysSince(facts.lastSendAt) < AUTOPILOT_SILENCE_PAUSE_DAYS
+    daysSince(facts.lastSendAt, now) < AUTOPILOT_SILENCE_PAUSE_DAYS
   ) {
     return no("silence_pause");
   }

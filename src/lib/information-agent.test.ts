@@ -34,7 +34,10 @@ import {
 import { informationAgentPreviewFingerprint } from "@/lib/information-agent/message-guards";
 import { withSignature } from "@/lib/information-agent/draft-checks";
 import { withoutProfessionSuffix } from "@/lib/information-agent/recipient-name";
-import { THANK_YOU_MIN_PRIVACY_VERSION } from "@/lib/information-agent/thank-you-switch";
+import {
+  THANK_YOU_FOOTER_VERSION,
+  THANK_YOU_MIN_PRIVACY_VERSION,
+} from "@/lib/information-agent/thank-you-switch";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { AuctionSale } from "@/lib/types";
 import { getFactReliabilitiesFromClaims } from "@/lib/fact-reliability";
@@ -72,7 +75,6 @@ function previewed<T extends Parameters<typeof informationAgentPreviewFingerprin
 ): Omit<T, "adminId"> & { previewFingerprint: string } {
   const fingerprint = informationAgentPreviewFingerprint({ adminId: ADMIN_ID, ...content } as T, {
     INFORMATION_AGENT_PORTAL_SECRET: PORTAL_SECRET,
-    INFORMATION_AGENT_THANK_YOU_ENABLED: process.env.INFORMATION_AGENT_THANK_YOU_ENABLED,
   });
   if (!fingerprint) throw new Error("fingerprint unavailable");
   return { ...content, previewFingerprint: fingerprint };
@@ -208,6 +210,8 @@ describe("supervised information agent", () => {
     "sent",
     "notary_sent",
     "thank_you_announced",
+    "thank_you_not_previewed",
+    "thank_you_unreadable_at_send",
     "record_fails",
     "already_sent",
     "approval_cap",
@@ -241,14 +245,16 @@ describe("supervised information agent", () => {
             ? { question_audience: "notary", contact_identity: { role: "notary" } }
             : { question_audience: "other" },
       };
-      if (scenario === "thank_you_announced") {
+      // Adresse de l'annonce, admise par le pilote : l'aperçu ou l'envoi décide seul du pied.
+      const thankYouOpen = scenario.startsWith("thank_you_");
+      if (thankYouOpen) {
         Object.assign(mission, {
           recipient_kind: "source_lawyer",
           recipient_email: "new-contact@example.test",
           metadata: {
             question_audience: "lawyer",
             sale_audience: null,
-            contact_identity: { role: "lawyer" },
+            contact_identity: { role: "lawyer", bar: "Bordeaux" },
           },
         });
         legal.privacyVersion = THANK_YOU_MIN_PRIVACY_VERSION;
@@ -287,6 +293,10 @@ describe("supervised information agent", () => {
 
         in(_column: string, values: unknown[]) {
           this.requested = values;
+          return this;
+        }
+
+        overlaps() {
           return this;
         }
 
@@ -339,6 +349,12 @@ describe("supervised information agent", () => {
         }
 
         async maybeSingle() {
+          if (
+            scenario === "thank_you_unreadable_at_send" &&
+            this.table === "information_agent_autopilot_settings"
+          ) {
+            return { data: null, error: { code: "57014", message: "panne" } };
+          }
           return {
             data:
               this.table === "auction_sales"
@@ -371,7 +387,19 @@ describe("supervised information agent", () => {
                           bounce_status: "none",
                         },
                       ]
-                    : [],
+                    : thankYouOpen
+                      ? [
+                          {
+                            scope_sale_id: saleId,
+                            opposition_status: "none",
+                            bounce_status: "none",
+                            source_kind: "sale_listing",
+                            source_name: "Exemple",
+                            observed_at: new Date().toISOString(),
+                            metadata: {},
+                          },
+                        ]
+                      : [],
                   error: null,
                 }
               : this.table === "information_agent_identity_oppositions"
@@ -462,10 +490,15 @@ describe("supervised information agent", () => {
             ...previewed({
               missionId,
               recipientEmail: "new-contact@example.test",
-              recipientName: "Me Dupont",
+              // Le pilote exige une identité complète : prénom et nom.
+              recipientName: thankYouOpen ? "Me Jeanne Dupont" : "Me Dupont",
               recipientOriginUrl: "https://annuaire.example.test/me-dupont",
               subject: "Demande de pièces",
               bodyText: "Bonjour,\n\n- Pourriez-vous transmettre les pièces du dossier ?",
+              thankYouFooterVersion:
+                thankYouOpen && scenario !== "thank_you_not_previewed"
+                  ? THANK_YOU_FOOTER_VERSION
+                  : null,
             }),
           },
         });
@@ -564,9 +597,10 @@ describe("supervised information agent", () => {
           expect(sent).toContain("https://immojudis.example/api/information-agent/opt-out?e=");
           // Origine de l'adresse citée avec son lien ; aucune invitation à créer un compte.
           expect(sent).toContain(
-            "relevée par un membre de l’équipe Immojudis sur une page publique (https://annuaire.example.test/me-dupont)",
+            thankYouOpen
+              ? "figure dans l’annonce publique de cette vente sur Exemple"
+              : "relevée par un membre de l’équipe Immojudis sur une page publique (https://annuaire.example.test/me-dupont)",
           );
-          expect(sent).toContain("https://annuaire.example.test/me-dupont");
           expect(sent).not.toContain("compte professionnel");
           expect(sent).not.toContain("mode=professional");
           expect(sent).not.toContain("service professionnel");
@@ -581,10 +615,13 @@ describe("supervised information agent", () => {
         // Registry reads: the recipient check before approval (two scopes), the origin lookup, the
         // admin-entry record (read + write), then the checks after approval and just before sending;
         // an opposition stops at the second one.
-        expect(contactReads).toBe(opposition || scenario === "structure_opposition" ? 7 : 9);
-        expect(mission.recipient_kind).toBe(
-          scenario === "thank_you_announced" ? "source_lawyer" : "manual_professional",
+        // Listing address (thank you open): no admin entry (- 2); one read of the autopilot rule (+ 1), only when the
+        // preview announced the thank-you.
+        const stopped = opposition || scenario === "structure_opposition";
+        expect(contactReads).toBe(
+          stopped ? 7 : !thankYouOpen ? 9 : scenario === "thank_you_not_previewed" ? 7 : 8,
         );
+        expect(mission.recipient_kind).toBe(thankYouOpen ? "source_lawyer" : "manual_professional");
       } finally {
         legal.privacyVersion = null;
         vi.unstubAllEnvs();

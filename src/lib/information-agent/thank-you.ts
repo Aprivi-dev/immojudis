@@ -12,7 +12,9 @@ import {
   informationAgentPortalSecret,
 } from "@/lib/information-agent-signed-link";
 import { assertInformationAgentAddressDeliverable } from "@/lib/information-agent/address-deliverability";
+import { resolveInformationAgentAddressOrigin } from "@/lib/information-agent/address-origin";
 import { autopilotRunGate } from "@/lib/information-agent/autopilot-rules";
+import { isAutopilotRecipient } from "@/lib/information-agent/autopilot-send-guard";
 import { loadAutopilotSettings } from "@/lib/information-agent/autopilot-settings";
 import {
   assertInformationAgentCanaryRecipient,
@@ -27,6 +29,7 @@ import {
   type InformationAgentMissionRecipient,
 } from "@/lib/information-agent/mission-identity";
 import { asObject, type MissionRow } from "@/lib/information-agent/mission-store";
+import { logThankYouFailure } from "@/lib/information-agent/thank-you-log";
 import { buildThankYouMessage } from "@/lib/information-agent/thank-you-message";
 import {
   announcedRequest,
@@ -97,12 +100,12 @@ export async function runInformationAgentThankYous(
         const outcome = await thankCase(caseId, previous, deps);
         if (outcome) summary[outcome] += 1;
       } catch (error) {
-        logFailure("case", error);
+        logThankYouFailure("case", error);
         summary.unknown += 1;
       }
     }
   } catch (error) {
-    logFailure("run", error);
+    logThankYouFailure("run", error);
     summary.interrupted = true;
   }
   return summary;
@@ -324,6 +327,26 @@ async function prepareThankYou(
   ) {
     return { refusal: "address_refused" };
   }
+  const { kind: addressOriginKind } = await resolveInformationAgentAddressOrigin({
+    email,
+    saleId: mission.sale_id,
+    manualOriginUrl: null,
+  });
+  if (
+    !mission.sale_id ||
+    !(await isAutopilotRecipient(
+      {
+        saleId: mission.sale_id,
+        email,
+        identityKeys: keys.identityKeys,
+        recipientKind: mission.recipient_kind,
+        addressOriginKind,
+      },
+      now(),
+    ))
+  ) {
+    return { refusal: "recipient_not_eligible" };
+  }
   if (
     await isRefused(() =>
       assertInformationAgentContactAllowed({ saleId: mission.sale_id, email, ...keys }),
@@ -385,7 +408,7 @@ async function thankCase(
   try {
     first = await prepareThankYou(loaded, deps);
   } catch (error) {
-    logFailure("prepare", error);
+    logThankYouFailure("prepare", error);
     return refuse("check_failed");
   }
   if (first.refusal) return refuse(first.refusal);
@@ -407,7 +430,7 @@ async function sendClaimed(caseId: string, deps: Deps): Promise<Outcome> {
     if (!(await agentIsRunning(deps))) return await fail("agent_stopped");
     prepared = await prepareThankYou(await loadThankYouCase(caseId), deps);
   } catch (error) {
-    logFailure("recheck", error);
+    logThankYouFailure("recheck", error);
     return fail("check_failed");
   }
   if (prepared.refusal) return fail(prepared.refusal);
@@ -422,7 +445,7 @@ async function sendClaimed(caseId: string, deps: Deps): Promise<Outcome> {
       message: prepared.email,
     });
   } catch (error) {
-    logFailure("send", error);
+    logThankYouFailure("send", error);
     return isCertainResendRefusal(error) ? fail("send_rejected") : "unknown";
   }
   await settleThankYou(caseId, {
@@ -431,17 +454,4 @@ async function sendClaimed(caseId: string, deps: Deps): Promise<Outcome> {
     sent_at: deps.now().toISOString(),
   });
   return "sent";
-}
-
-/** Étape et nature de l'erreur seulement : ni adresse, ni nom, ni texte du message. */
-function logFailure(stage: string, error: unknown): void {
-  const code = (error as { code?: unknown } | null)?.code;
-  console.error(
-    JSON.stringify({
-      scope: "information_agent.thank_you",
-      stage,
-      errorName: error instanceof Error ? error.name : "Error",
-      ...(typeof code === "string" ? { code } : {}),
-    }),
-  );
 }

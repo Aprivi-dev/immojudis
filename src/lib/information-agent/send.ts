@@ -75,6 +75,7 @@ import {
   type MissionRow,
 } from "@/lib/information-agent/mission-store";
 import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent/recipient-cooldown";
+import { loadThankYouFooterVersion } from "@/lib/information-agent/thank-you-recipient";
 import {
   assertIssuedAutopilotTrigger,
   UNVERIFIED_SEND_OUTCOME,
@@ -104,7 +105,7 @@ export async function approveAndSendMission({
   }
   assertUnverifiedSendWithinIdempotencyWindow(mission);
   // Envoi strictement manuel : l'administrateur a affiché l'aperçu de ce contenu exact.
-  assertInformationAgentPreviewFingerprint({ adminId, input });
+  const previewed = assertInformationAgentPreviewFingerprint({ adminId, input });
   // Aucune mention commerciale : le message reste purement informatif.
   assertNoInformationAgentCommercialMention(`${input.subject}\n${input.bodyText}`, {
     ignore: saleSourceTexts(mission),
@@ -288,6 +289,18 @@ export async function approveAndSendMission({
         approvedAt: approvedMission.approved_at,
       });
     }
+    // Jamais une annonce que l'aperçu n'affichait pas ; annoncée à l'aperçu, elle reste à confirmer ici.
+    const thankYouFooterVersion = previewed.thankYouFooterVersion
+      ? await loadThankYouFooterVersion({
+          saleId: subscribedMission.sale_id,
+          email: edited.recipient_email,
+          identityKeys,
+          recipientKind: edited.recipient_kind,
+          addressOriginKind: addressOrigin.kind,
+          role: recipient.role,
+          saleAudience: recipient.saleAudience,
+        })
+      : null;
     const legalFooter = buildInformationAgentLegalFooter({
       appUrl: config.appUrl,
       email: edited.recipient_email,
@@ -295,8 +308,7 @@ export async function approveAndSendMission({
       saleReference: missionSaleReference(subscribedMission),
       structureOpposition: courtFallback ? null : recipient.structureOpposition,
       recipientKind: edited.recipient_kind,
-      recipientRole: recipient.role,
-      saleAudience: recipient.saleAudience,
+      thankYouFooterVersion,
       automaticSend: Boolean(trigger),
     });
     const renderedEmail = await renderInformationRequestEmail({

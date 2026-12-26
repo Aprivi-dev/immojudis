@@ -50,6 +50,7 @@ import {
 } from "@/lib/information-agent/mission-identity";
 import { loadOwnedMission } from "@/lib/information-agent/mission-store";
 import { assertInformationAgentRecipientCooldown } from "@/lib/information-agent/recipient-cooldown";
+import { loadThankYouFooterVersion } from "@/lib/information-agent/thank-you-recipient";
 import {
   assertIssuedAutopilotTrigger,
   type InformationAgentPreviewInput,
@@ -194,15 +195,26 @@ export async function previewAdminInformationAgentMission({
 
   const appUrl = informationAgentAppOrigin(env);
   // Identité du responsable, secret du lien d'opposition et prestataire d'IA : repères et motifs de blocage.
+  const recipientKind = sentRecipientKind(mission, recipient);
   const legalFooter = buildInformationAgentLegalFooter({
     appUrl,
     email: recipient,
     addressOrigin: addressOrigin.origin,
     saleReference: missionSaleReference(mission),
     structureOpposition: courtFallback ? null : missionTarget.structureOpposition,
-    recipientKind: sentRecipientKind(mission, recipient),
-    recipientRole: missionTarget.role,
-    saleAudience: missionTarget.saleAudience,
+    recipientKind,
+    thankYouFooterVersion: await loadThankYouFooterVersion(
+      {
+        saleId: mission.sale_id,
+        email: recipient,
+        identityKeys: oppositionKeys.identityKeys,
+        recipientKind,
+        addressOriginKind: addressOrigin.kind,
+        role: missionTarget.role,
+        saleAudience: missionTarget.saleAudience,
+      },
+      env,
+    ),
     automaticSend: Boolean(trigger),
     env,
     preview: { blockers },
@@ -243,6 +255,13 @@ export async function previewAdminInformationAgentMission({
     },
     blockers: [...new Set(blockers)],
     addressOrigin: { ...addressOrigin.origin, known: addressOrigin.known },
-    fingerprint: informationAgentPreviewFingerprint({ adminId: auth.userId, ...input }, env),
+    fingerprint: informationAgentPreviewFingerprint(
+      {
+        adminId: auth.userId,
+        ...input,
+        thankYouFooterVersion: legalFooter.thankYouFooterVersion,
+      },
+      env,
+    ),
   };
 }

@@ -27,10 +27,11 @@ export function informationAgentThankYouOpen(
 }
 
 /**
- * Version du pied d'une demande, ou `null` : pied habituel. Seul l'avocat poursuivant d'une vente ni notariale ni de
- * l'État reçoit l'annonce ; une vente dont le brouillon ne dit pas la nature (`undefined`) garde le pied habituel.
+ * Remerciement ouvert, et destinataire avocat poursuivant d'une vente ni notariale ni de l'État ; une vente dont le
+ * brouillon ne dit pas la nature (`undefined`) est refusée. Condition nécessaire : l'adresse est jugée ensuite, en base
+ * (`thank-you-recipient.ts`).
  */
-export function thankYouFooterVersionFor(
+export function thankYouOpenToLawyer(
   recipient: {
     recipientKind: string | null;
     role: string | null;
@@ -38,13 +39,13 @@ export function thankYouFooterVersionFor(
     email: string | null;
   },
   env: Readonly<Record<string, string | undefined>> = process.env,
-): typeof THANK_YOU_FOOTER_VERSION | null {
-  return informationAgentThankYouOpen(env) &&
+): boolean {
+  return (
+    informationAgentThankYouOpen(env) &&
     recipient.recipientKind === "source_lawyer" &&
     recipient.role === "lawyer" &&
     recipient.saleAudience === null &&
     recipient.email !== null &&
     !isNotaryMailDomain(recipient.email)
-    ? THANK_YOU_FOOTER_VERSION
-    : null;
+  );
 }

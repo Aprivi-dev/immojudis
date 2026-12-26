@@ -14,7 +14,7 @@ import { nextWorkingDay } from "@/lib/information-agent/paris-time";
 import type { ThankYouRefusal } from "@/lib/information-agent/thank-you-state";
 import {
   THANK_YOU_FOOTER_VERSION,
-  thankYouFooterVersionFor,
+  thankYouOpenToLawyer,
 } from "@/lib/information-agent/thank-you-switch";
 import { hasTextInsideOwnMessage } from "@/lib/information-agent-inbound/answer-marker";
 import { detectPossiblePromptInjection } from "@/lib/information-agent-inbound/prompt-injection";
@@ -142,7 +142,7 @@ export function refuseThankYou(
   const request = announcedRequest(messages);
   if (!request) return "footer_not_announced";
   if (!facts.recipient) return "data_missing";
-  if (!thankYouFooterVersionFor(facts.recipient, env)) return "recipient_not_lawyer";
+  if (!thankYouOpenToLawyer(facts.recipient, env)) return "recipient_not_lawyer";
   if (field(field(informationCase.metadata, "delivery"), "status") !== "delivered") {
     return "request_not_delivered";
   }

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const legal = vi.hoisted(() => ({ version: null as string | null }));
 vi.mock("@/lib/legal-documents", async (importOriginal) => {
@@ -16,18 +16,27 @@ vi.mock("@/lib/legal-documents", async (importOriginal) => {
     },
   };
 });
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
+const mocks = vi.hoisted(() => ({ db: null as unknown as FakeSupabase }));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: {
+    from: (table: string) => mocks.db.client.from(table),
+    rpc: (name: string, args?: Record<string, unknown>) => mocks.db.client.rpc(name, args),
+  },
+}));
 
+import { createFakeSupabase, type FakeSupabase } from "@/test/fake-supabase";
 import {
   informationAgentAddressOrigin,
   informationAgentLegalFooterSections,
 } from "@/lib/information-agent-compliance";
 import {
   buildInformationAgentLegalFooter,
+  assertInformationAgentPreviewFingerprint,
   informationAgentPreviewFingerprint,
 } from "@/lib/information-agent/message-guards";
 import { nextWorkingDay } from "@/lib/information-agent/paris-time";
 import { buildThankYouMessage } from "@/lib/information-agent/thank-you-message";
+import { loadThankYouFooterVersion } from "@/lib/information-agent/thank-you-recipient";
 import {
   informationAgentThankYouOpen,
   THANK_YOU_FOOTER_VERSION,
@@ -49,23 +58,60 @@ const CURRENT_SENTENCE =
 const ANNOUNCED_SENTENCE =
   "Nous vous envoyons au plus une demande par période de 30 jours, toutes ventes confondues, et sans relance. Si vous y répondez, vous pouvez recevoir en plus, une seule fois, un message automatique de remerciement, sans nouvelle question.";
 
-type FooterInput = Partial<Parameters<typeof buildInformationAgentLegalFooter>[0]>;
-const footer = (input: FooterInput = {}, env: Record<string, string | undefined> = ENV) =>
-  buildInformationAgentLegalFooter({
-    appUrl: "https://immojudis.example",
-    email: "cabinet@fictel.example",
-    addressOrigin: informationAgentAddressOrigin({ sourceKind: "sale_listing" }),
+const SALE = "11111111-1111-4111-8111-111111111111";
+const EMAIL = "cabinet@fictel.example";
+const IDENTITY = "lawyer|bordeaux|fictel jeanne";
+
+type Recipient = Parameters<typeof loadThankYouFooterVersion>[0];
+/** Demande à un destinataire, relevé au registre avec l'origine donnée (l'annonce par défaut). */
+async function footer(
+  change: Partial<Recipient> = {},
+  env: Record<string, string | undefined> = ENV,
+  registry: Record<string, unknown> = {},
+) {
+  const recipient: Recipient = {
+    saleId: SALE,
+    email: EMAIL,
+    identityKeys: [IDENTITY],
     recipientKind: "source_lawyer",
-    recipientRole: "lawyer",
+    addressOriginKind: "sale_listing",
+    role: "lawyer",
     saleAudience: null,
+    ...change,
+  };
+  mocks.db.tables.information_agent_contacts = [
+    {
+      normalized_email: recipient.email,
+      scope_sale_id: SALE,
+      source_kind: recipient.addressOriginKind,
+      observed_at: new Date(Date.now() - 86_400_000).toISOString(),
+      metadata: {},
+      ...registry,
+    },
+  ];
+  return buildInformationAgentLegalFooter({
+    appUrl: "https://immojudis.example",
+    email: recipient.email,
+    addressOrigin: informationAgentAddressOrigin({ sourceKind: "sale_listing" }),
+    recipientKind: recipient.recipientKind,
+    thankYouFooterVersion: await loadThankYouFooterVersion(recipient, env),
     env,
-    ...input,
   });
-const wording = (input?: FooterInput, env?: Record<string, string | undefined>) =>
-  informationAgentLegalFooterSections(footer(input, env))
+}
+const wording = async (...input: Parameters<typeof footer>) =>
+  informationAgentLegalFooterSections(await footer(...input))
     .map((section) => section.text)
     .join(" ");
 
+beforeEach(() => {
+  mocks.db = createFakeSupabase(
+    {
+      information_agent_autopilot_settings: [{ singleton: true, mode: "live" }],
+      information_agent_autopilot_exclusions: [],
+    },
+    { rpc: () => ({ data: null, error: null, count: null }) },
+  );
+});
 afterEach(() => {
   legal.version = null;
 });
@@ -96,51 +142,109 @@ describe("pied de la demande", () => {
   it.each([
     ["variable absente", CLOSED, THANK_YOU_MIN_PRIVACY_VERSION],
     ["politique qui ne l'annonce pas", ENV, EARLIER_PRIVACY_VERSION],
-  ])("fermé (%s) : pied et empreinte d'aperçu inchangés", (_label, env, version) => {
+  ])("fermé (%s) : pied inchangé, rien n'est lu", async (_label, env, version) => {
     legal.version = version;
-    expect(footer({}, env).thankYouFooterVersion).toBeNull();
-    expect(wording({}, env)).toContain(CURRENT_SENTENCE);
-    expect(wording({}, env)).not.toContain("remerciement");
+    expect((await footer({}, env)).thankYouFooterVersion).toBeNull();
+    expect(await wording({}, env)).toContain(CURRENT_SENTENCE);
+    expect(await wording({}, env)).not.toContain("remerciement");
+    expect(mocks.db.queries).toEqual([]);
+    expect(mocks.db.rpcCalls).toEqual([]);
+  });
+
+  describe("empreinte d'aperçu", () => {
     const content = {
-      adminId: "admin",
       missionId: "mission",
-      recipientEmail: "cabinet@fictel.example",
+      recipientEmail: EMAIL,
       subject: "Objet",
       bodyText: "Texte",
     };
-    legal.version = null;
-    const today = informationAgentPreviewFingerprint(content, CLOSED);
-    legal.version = version;
-    expect(informationAgentPreviewFingerprint(content, env)).toBe(today);
-    // Ouvert : un aperçu affiché avant l'ouverture montrait un autre pied, il est à refaire.
-    legal.version = THANK_YOU_MIN_PRIVACY_VERSION;
-    expect(informationAgentPreviewFingerprint(content, ENV)).not.toBe(today);
+    const fingerprint = (thankYouFooterVersion: string | null) =>
+      informationAgentPreviewFingerprint(
+        { adminId: "admin", ...content, thankYouFooterVersion },
+        ENV,
+      )!;
+    const check = (previewFingerprint: string, open: boolean) => {
+      vi.stubEnv("INFORMATION_AGENT_PORTAL_SECRET", ENV.INFORMATION_AGENT_PORTAL_SECRET);
+      vi.stubEnv("INFORMATION_AGENT_THANK_YOU_ENABLED", open ? "true" : undefined);
+      return assertInformationAgentPreviewFingerprint({
+        adminId: "admin",
+        input: { ...content, previewFingerprint },
+      }).thankYouFooterVersion;
+    };
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("pied habituel : celle de la version en ligne, au caractère près", () => {
+      expect(fingerprint(null)).toBe(
+        "ffe6d3eba2cb5373bb9750fec18aa512fe3ae660c08d049972517d296001d3f6",
+      );
+    });
+
+    it("rend le pied que l'aperçu affichait ; un aperçu d'avant l'ouverture reste admis, sans annonce", () => {
+      expect(check(fingerprint(null), true)).toBeNull();
+      expect(check(fingerprint(THANK_YOU_FOOTER_VERSION), true)).toBe(THANK_YOU_FOOTER_VERSION);
+      expect(check(fingerprint(null), false)).toBeNull();
+    });
+
+    it("refuse une annonce après la fermeture, et toute empreinte inconnue", () => {
+      expect(() => check(fingerprint(THANK_YOU_FOOTER_VERSION), false)).toThrow("depuis l’aperçu");
+      expect(() => check(fingerprint("autre_pied"), true)).toThrow("depuis l’aperçu");
+      expect(() => check("a".repeat(64), true)).toThrow("depuis l’aperçu");
+    });
   });
 
-  it("ouvert : l'avocat poursuivant reçoit la phrase qui l'annonce, avec sa version", () => {
-    legal.version = THANK_YOU_MIN_PRIVACY_VERSION;
-    expect(footer().thankYouFooterVersion).toBe(THANK_YOU_FOOTER_VERSION);
-    expect(wording()).toContain(ANNOUNCED_SENTENCE);
-    expect(wording()).not.toContain(CURRENT_SENTENCE);
+  it("ouvert : l'avocat poursuivant de l'annonce reçoit la phrase, même si la demande est validée à la main", async () => {
+    expect((await footer()).thankYouFooterVersion).toBe(THANK_YOU_FOOTER_VERSION);
+    expect(await wording()).toContain(ANNOUNCED_SENTENCE);
+    expect(await wording()).not.toContain(CURRENT_SENTENCE);
   });
 
-  it.each<[string, FooterInput]>([
-    ["notaire", { recipientRole: "notary" }],
+  it.each<[string, Partial<Recipient>, Record<string, unknown>?]>([
+    ["notaire", { role: "notary" }],
     ["adresse du notariat", { email: "office@notaires.fr" }],
     ["vente notariale", { saleAudience: "notary" }],
     ["vente de l'État", { saleAudience: "state_service" }],
     ["nature de la vente inconnue", { saleAudience: undefined }],
     ["professionnel saisi à la main", { recipientKind: "manual_professional" }],
-    [
-      "greffe",
-      { addressOrigin: informationAgentAddressOrigin({ sourceKind: "court_registry_fallback" }) },
-    ],
-  ])("ouvert, pied inchangé : %s", (_label, input) => {
-    legal.version = THANK_YOU_MIN_PRIVACY_VERSION;
-    const open = wording(input);
-    expect(footer(input).thankYouFooterVersion).toBeNull();
-    legal.version = null;
-    expect(open).toBe(wording(input));
+    ["greffe", { addressOriginKind: "court_registry_fallback" }],
+    ["gmail.com", { email: "jeanne.fictel@gmail.com" }],
+    ["orange.fr", { email: "jeanne.fictel@orange.fr" }],
+    ["adresse retrouvée sur le site du cabinet", { addressOriginKind: "firm_website" }],
+    ["adresse retrouvée dans une autre annonce", { addressOriginKind: "other_listing" }],
+    ["adresse saisie par l'équipe", { addressOriginKind: "admin_entry" }],
+    ["autre origine au registre", {}, { source_kind: "admin_entry" }],
+    ["origine inconnue", { addressOriginKind: null }],
+    ["adresse absente du registre", {}, { normalized_email: "autre@fictel.example" }],
+    ["avocat sans identité", { identityKeys: [] }],
+    ["vente inconnue", { saleId: null }],
+  ])("ouvert, pied inchangé : %s", async (_label, change, registry) => {
+    expect((await footer(change, ENV, registry)).thankYouFooterVersion).toBeNull();
+    expect(await wording(change, ENV, registry)).toBe(await wording(change, CLOSED, registry));
+  });
+
+  it("ouvert, pied inchangé : identité exclue du pilote", async () => {
+    mocks.db.tables.information_agent_autopilot_exclusions = [{ identity_key: IDENTITY }];
+    expect((await footer()).thankYouFooterVersion).toBeNull();
+  });
+
+  it("ouvert, réglages illisibles : pied habituel, code au journal sans adresse", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { from } = mocks.db.client;
+    mocks.db.client.from = (table: string) => {
+      if (table === "information_agent_autopilot_settings") {
+        throw Object.assign(new Error(`panne pour ${EMAIL}`), { code: "57014" });
+      }
+      return from(table);
+    };
+    expect((await footer()).thankYouFooterVersion).toBeNull();
+    expect(log.mock.calls.map(([line]) => JSON.parse(line as string))).toEqual([
+      { scope: "information_agent.thank_you", stage: "footer", errorName: "Error", code: "57014" },
+    ]);
+    log.mockRestore();
+  });
+
+  it("ouvert : la première collecte de l'adresse, propre aux demandes, n'est pas lue", async () => {
+    await footer();
+    expect(mocks.db.rpcCalls).toEqual([]);
   });
 });
 
