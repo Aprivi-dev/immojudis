@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+from src.generated_blocks import GENERATED_SOURCE_BLOCKS
 from src.models import AuctionSale, add_quality_flag
 from src.normalize import clean_text
 from src.timestamps import OPENING, SALE_DATE_ROLE, sale_window
@@ -519,7 +520,7 @@ def _sale_corpus(sale: AuctionSale) -> str:
     # Otherwise a pending address-only court assignment can promote itself to
     # verified by matching wording in its own generated participation guide.
     block_values = (
-        [f"{key}: {value}" for key, value in source_blocks.items() if key not in {"sale_procedure", "listing_completeness"}]
+        [f"{key}: {value}" for key, value in source_blocks.items() if key not in GENERATED_SOURCE_BLOCKS]
         if isinstance(source_blocks, dict)
         else []
     )
