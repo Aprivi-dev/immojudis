@@ -1,4 +1,4 @@
-"""Vente aux biens répartis dans plusieurs communes : la carte n'écrit que « Dépt. 31 » et « LOTS MULTIPLES »."""
+"""Biens dans plusieurs communes (« Dépt. 31 » sur la carte) ou mis à prix lot par lot (« LOTS MULTIPLES »)."""
 
 from __future__ import annotations
 
@@ -108,14 +108,19 @@ def test_the_page_alone_says_that_each_lot_has_its_price() -> None:
     assert quarantine_reason(normalize_sale(read)) == MULTI_LOT_QUARANTINE
 
 
-@pytest.mark.parametrize("script", [True, False])
-def test_several_lots_in_one_commune_stay_as_they_were(script) -> None:
-    card = _ordinary("PREMIERVILLE (31)").replace("50 000 €", "LOTS MULTIPLES")
-    detail = _detail_page(9, script=script, codePostal="31000", ville="PREMIERVILLE")
+@pytest.mark.parametrize("state", [
+    pytest.param({}, id="fiche entière"),
+    pytest.param({"script": False}, id="sans objet vente"),
+    pytest.param({"lots": []}, id="aucun lot dans l'objet"),
+    pytest.param({"lots": LOTS[:1]}, id="un seul lot chiffré"),
+])
+@pytest.mark.parametrize("card_price", ["LOTS MULTIPLES", ""])
+def test_several_lots_in_one_commune_withhold_the_sale_too(card_price, state) -> None:
+    card = _ordinary("PREMIERVILLE (31)").replace("50 000 €", card_price)
+    sale = _read(card, _detail_page(9, codePostal="31000", ville="PREMIERVILLE", **state))
 
-    for sale in (_read(card), _read(card, detail)):
-        assert "priced_by_lot" not in sale.raw_payload
-        assert quarantine_reason(sale) is None
+    assert sale.city == "Premierville"
+    assert quarantine_reason(sale) == MULTI_LOT_QUARANTINE
 
 
 def test_the_card_alone_withholds_the_sale_until_the_page_gives_one_price() -> None:
