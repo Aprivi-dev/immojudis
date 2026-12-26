@@ -6,6 +6,7 @@ import {
   invoicePaymentDesignatesCharge,
   invoicePaymentSettled,
   isStripeResourceMissing,
+  listCustomerSubscriptions,
   retrieveStripeSubscriptionIfExists,
   stripeChargeFullyRefunded,
   stripeObjectId,
@@ -124,35 +125,45 @@ const KEPT_REASON_LOG_LEVEL = {
 
 type KeptReason = keyof typeof KEPT_REASON_LOG_LEVEL;
 
-type RefundScope = { revokes: false } | { revokes: true; alreadyCancelled: boolean };
-
 /**
- * Le remboursement intégral de `charge` coupe-t-il l'abonnement Stripe `subscriptionId` du compte ?
- * Oui seulement si la charge a réglé sa dernière facture, relue chez Stripe (pas dans l'événement,
- * qui peut arriver après le renouvellement) ; `alreadyCancelled` dit alors que l'abonnement est
- * terminé et que Stripe n'a plus rien à résilier. Sinon (mois antérieur, ancien abonnement, ligne
- * sans abonnement Stripe, abonnement introuvable), rien n'est écrit : la trace est ce journal, sans
- * donnée personnelle. Une ligne qui n'a pas encore son `stripe_subscription_id` (webhooks du
- * checkout en retard) est donc ignorée, et l'abonnement Stripe reste actif. Une erreur de Stripe remonte et fait rejouer l'événement.
+ * L'abonnement Stripe que le remboursement intégral de `charge` coupe : celui dont elle a réglé la
+ * dernière facture, relue chez Stripe (pas dans l'événement, qui peut arriver après le
+ * renouvellement). D'abord `storedId`, l'abonnement de la ligne du compte ; sinon un autre abonnement
+ * du même client Stripe, que la ligne ne porte pas encore (webhooks du checkout à venir) et qui n'est
+ * pas terminé. Sinon (mois antérieur, ancien abonnement, aucun abonnement), `null` et rien n'est
+ * écrit : la trace est ce journal, sans donnée personnelle. Une erreur de Stripe remonte et fait
+ * rejouer l'événement.
  */
-async function refundRevokesSubscription(
-  subscriptionId: string | null | undefined,
-  charge: Pick<Stripe.Charge, "id" | "payment_intent">,
-): Promise<RefundScope> {
-  const kept = (reason: KeptReason): RefundScope => {
-    console[KEPT_REASON_LOG_LEVEL[reason]](
-      "[billing] full refund outside the current subscription invoice: access kept",
-      { charge: charge.id, subscription: subscriptionId ?? null, reason },
-    );
-    return { revokes: false };
-  };
-  if (!subscriptionId) return kept("no_stripe_subscription");
-  const subscription = await retrieveStripeSubscriptionIfExists(subscriptionId, {
-    expand: ["latest_invoice.payments"],
-  });
-  if (!subscription) return kept("stripe_subscription_missing");
-  if (!chargePaysLatestInvoice(subscription, charge)) return kept("not_latest_invoice_payment");
-  return { revokes: true, alreadyCancelled: stripeSubscriptionTerminated(subscription.status) };
+async function subscriptionRevokedByRefund(
+  storedId: string | null,
+  charge: Pick<Stripe.Charge, "id" | "payment_intent" | "customer">,
+): Promise<Stripe.Subscription | null> {
+  const stored = storedId
+    ? await retrieveStripeSubscriptionIfExists(storedId, { expand: ["latest_invoice.payments"] })
+    : null;
+  if (stored && chargePaysLatestInvoice(stored, charge)) return stored;
+
+  const customerId = stripeObjectId(charge.customer);
+  const others = customerId
+    ? (
+        await listCustomerSubscriptions(getStripe(), customerId, ["data.latest_invoice.payments"])
+      ).filter((subscription) => subscription.id !== storedId)
+    : [];
+  const paid = others.find((subscription) => chargePaysLatestInvoice(subscription, charge));
+  // Terminé alors que la ligne porte un autre abonnement : plus rien à résilier ni à fermer.
+  if (paid && !(storedId && stripeSubscriptionTerminated(paid.status))) return paid;
+
+  const reason: KeptReason =
+    storedId && !stored
+      ? "stripe_subscription_missing"
+      : stored || others.length > 0
+        ? "not_latest_invoice_payment"
+        : "no_stripe_subscription";
+  console[KEPT_REASON_LOG_LEVEL[reason]](
+    "[billing] full refund outside the current subscription invoice: access kept",
+    { charge: charge.id, subscription: storedId, reason },
+  );
+  return null;
 }
 
 /**
@@ -231,20 +242,37 @@ export async function handleChargeRefunded(
   if (!userId) return recordDetachedPaymentState(paymentIntentId, "refunded", event);
   // Hors de la dernière facture de l'abonnement en cours, rien n'est enregistré : l'état `refunded`
   // ferait refuser à la base les renouvellements suivants du même compte (`payment_reversed`).
-  const subscriptionId = (await subscriptionRowOfUser(userId))?.stripe_subscription_id ?? null;
-  const scope = await refundRevokesSubscription(subscriptionId, charge);
-  if (!scope.revokes) return false;
-  // Stripe d'abord : si la base échoue ensuite, l'abonnement résilié garde sa dernière facture et
-  // l'événement rejoué coupe encore l'accès ; l'ordre inverse pouvait laisser coupé et prélevé.
+  const storedId = (await subscriptionRowOfUser(userId))?.stripe_subscription_id ?? null;
+  const revoked = await subscriptionRevokedByRefund(storedId, charge);
+  if (!revoked) return false;
+  // Stripe d'abord : l'accès se ferme à la réception de l'événement de résiliation
+  // (`customer.subscription.deleted`). Si la base échoue ensuite, l'abonnement résilié garde sa dernière
+  // facture et l'événement rejoué enregistre encore le remboursement ; l'ordre inverse pouvait laisser
+  // coupé et prélevé.
   // Le litige perdu (`handleChargeDispute`) coupe en base d'abord : sa coupure ne dépend pas de la
   // dernière facture, qu'un renouvellement peut changer avant que l'événement soit rejoué.
-  if (!scope.alreadyCancelled) await cancelSubscriptionForRevocation(subscriptionId, "refund");
+  // La résiliation vaut aussi pour les événements d'abonnement qui arrivent ensuite : chacun relit
+  // l'abonnement chez Stripe (`syncStripeSubscription`), et un abonnement résilié n'ouvre pas l'accès.
+  if (!stripeSubscriptionTerminated(revoked.status)) {
+    await cancelSubscriptionForRevocation(revoked.id, "refund");
+  }
+  // La ligne porte un autre abonnement : son accès ne dépend pas de ce paiement, rien n'y est écrit.
+  if (storedId && revoked.id !== storedId) return true;
   const { recorded } = await recordStripePaymentState({
     userId,
     paymentIntentId,
     state: "refunded",
     status: "cancelled",
-    event,
+    // La base refuse les états plus anciens que le remboursement (`payment_reversed`), et ceux d'un
+    // abonnement souscrit ensuite n'en dépendent pas : daté au plus tard de la fin de l'abonnement
+    // remboursé, ou de sa création quand la ligne n'en porte aucun (un autre peut déjà courir).
+    event: {
+      ...event,
+      created: Math.min(
+        event.created,
+        (storedId ? revoked.ended_at : revoked.created) ?? event.created,
+      ),
+    },
     revokeImmediately: true,
   });
   return recorded;

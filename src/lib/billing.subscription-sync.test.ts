@@ -334,6 +334,19 @@ describe("synchronisation d'un abonnement Stripe d'un ancien identifiant", () =>
       expect(mocks.sendCommercialConfirmation).not.toHaveBeenCalled();
     });
 
+    it("abonnement déjà terminé au premier événement reçu : commande traitée, aucune confirmation", async () => {
+      stubOrderedDatabase();
+      mocks.subscriptionsRetrieve.mockResolvedValue(
+        subscription({ id: "sub_new", status: "canceled" }),
+      );
+
+      const result = await deliver("checkout.session.completed", session, CHECKOUT_AT);
+
+      expect(result.handled).toBe(true);
+      expect(rpcCalls("release_analyse_checkout")).toHaveLength(1);
+      expect(mocks.sendCommercialConfirmation).not.toHaveBeenCalled();
+    });
+
     it.each(["payment_reversed", "account_deleted"])(
       "refus de la base « %s » : aucune confirmation",
       async (reason) => {

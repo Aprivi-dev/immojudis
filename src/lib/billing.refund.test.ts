@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   paymentIntentsRetrieve: vi.fn(),
   subscriptionsRetrieve: vi.fn(),
   subscriptionsCancel: vi.fn(),
+  subscriptionsList: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -16,7 +17,11 @@ vi.mock("stripe", () => ({
   default: class FakeStripe {
     webhooks = { constructEvent: mocks.constructEvent };
     paymentIntents = { retrieve: mocks.paymentIntentsRetrieve };
-    subscriptions = { retrieve: mocks.subscriptionsRetrieve, cancel: mocks.subscriptionsCancel };
+    subscriptions = {
+      retrieve: mocks.subscriptionsRetrieve,
+      cancel: mocks.subscriptionsCancel,
+      list: mocks.subscriptionsList,
+    };
   },
 }));
 
@@ -167,6 +172,7 @@ describe("charge.refunded d'un paiement d'abonnement : seule la dernière factur
     stubAccountRow();
     mocks.paymentIntentsRetrieve.mockResolvedValue({ id: "pi_month2", metadata: {} });
     mocks.subscriptionsCancel.mockResolvedValue({ id: "sub_1", status: "canceled" });
+    mocks.subscriptionsList.mockResolvedValue({ data: [], has_more: false });
   });
 
   it("remboursement intégral de la dernière facture : résiliation marquée, puis accès coupé", async () => {
@@ -281,33 +287,273 @@ describe("charge.refunded d'un paiement d'abonnement : seule la dernière factur
     expectNothingWritten();
   });
 
-  it("charge d'un ancien abonnement : la ligne porte le nouveau, qui n'est pas touché", async () => {
-    stubAccountRow({ stripe_subscription_id: "sub_new" });
-    mocks.subscriptionsRetrieve.mockResolvedValue(latestInvoicePaidBy("pi_new", { id: "sub_new" }));
+  describe("ligne du compte sans abonnement Stripe", () => {
+    const listed = (...data: Stripe.Subscription[]) =>
+      mocks.subscriptionsList.mockResolvedValue({ data, has_more: false });
 
-    const result = await deliverRefund(charge());
+    beforeEach(() => stubAccountRow({ stripe_subscription_id: null }));
 
-    expect(mocks.subscriptionsRetrieve).toHaveBeenCalledWith("sub_new", {
-      expand: ["latest_invoice.payments"],
+    it("remboursement intégral : l'abonnement du client réglé par la charge est résilié, puis enregistré", async () => {
+      listed(
+        latestInvoicePaidBy("pi_other", { id: "sub_other" }),
+        latestInvoicePaidBy("pi_month2", { id: "sub_first" }),
+      );
+
+      const result = await deliverRefund(charge());
+
+      expect(result.handled).toBe(true);
+      expect(completionStatus()).toBe("processed");
+      expect(mocks.subscriptionsList.mock.calls).toEqual([
+        [
+          {
+            customer: "cus_1",
+            status: "all",
+            limit: 100,
+            expand: ["data.latest_invoice.payments"],
+          },
+        ],
+      ]);
+      expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_first", REFUND_CANCELLATION]]);
+      expect(rpcCalls("record_stripe_payment_state")).toHaveLength(1);
+      expect(rpcCalls("record_stripe_payment_state")[0]![1]).toMatchObject({
+        p_user_id: USER_ID,
+        p_payment_intent_id: "pi_month2",
+        p_state: "refunded",
+        p_entitlement_status: "cancelled",
+        p_revoke_immediately: true,
+      });
+      expect(mocks.subscriptionsCancel.mock.invocationCallOrder[0]!).toBeLessThan(
+        recordCallOrder(),
+      );
     });
-    expect(result.handled).toBe(false);
-    expect(completionStatus()).toBe("ignored");
-    expectNothingWritten();
+
+    it("écriture en base en échec : la relivraison retrouve l'abonnement résilié, sans le résilier encore", async () => {
+      listed(latestInvoicePaidBy("pi_month2", { id: "sub_first" }));
+      stubRpc({ recordFails: true });
+      await expect(deliverRefund(charge())).rejects.toThrow("db down");
+      expect(completionStatus()).toBe("failed");
+
+      listed(latestInvoicePaidBy("pi_month2", { id: "sub_first", status: "canceled" }));
+      stubRpc();
+      await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: true });
+
+      expect(mocks.subscriptionsCancel).toHaveBeenCalledTimes(1);
+      expect(rpcCalls("record_stripe_payment_state")).toHaveLength(2);
+    });
+
+    it("événement déjà traité : aucune recherche ni résiliation", async () => {
+      stubRpc({ newEvent: false });
+
+      await expect(deliverRefund(charge())).resolves.toMatchObject({ duplicate: true });
+
+      expect(mocks.subscriptionsList).not.toHaveBeenCalled();
+      expectNothingWritten();
+    });
+
+    it("remboursement partiel : aucune recherche, rien n'est écrit", async () => {
+      const result = await deliverRefund(charge({ amount_refunded: 3_000 }));
+
+      expect(result.handled).toBe(false);
+      expect(mocks.subscriptionsList).not.toHaveBeenCalled();
+      expectNothingWritten();
+    });
+
+    it.each([
+      ["aucun abonnement chez ce client", [], "no_stripe_subscription"],
+      [
+        "dernière facture réglée par un autre paiement",
+        [latestInvoicePaidBy("pi_month3")],
+        "not_latest_invoice_payment",
+      ],
+    ])("%s : rien n'est écrit, événement ignoré", async (_label, subscriptions, reason) => {
+      listed(...subscriptions);
+
+      const result = await deliverRefund(charge());
+
+      expect(result.handled).toBe(false);
+      expect(completionStatus()).toBe("ignored");
+      expectNothingWritten();
+      expect(console.info).toHaveBeenCalledWith(expect.any(String), {
+        charge: "ch_month2",
+        subscription: null,
+        reason,
+      });
+    });
+
+    it("Stripe indisponible à la recherche : échec rejoué, rien n'est écrit", async () => {
+      mocks.subscriptionsList.mockRejectedValue(new Error("stripe down"));
+
+      await expect(deliverRefund(charge())).rejects.toThrow("stripe down");
+
+      expect(completionStatus()).toBe("failed");
+      expectNothingWritten();
+    });
   });
 
-  it("ligne sans abonnement Stripe : aucune lecture chez Stripe, rien n'est écrit", async () => {
-    stubAccountRow({ stripe_subscription_id: null });
+  describe("abonnement pas encore porté par la ligne du compte", () => {
+    let atStripe: Map<string, Stripe.Subscription>;
 
-    const result = await deliverRefund(charge());
+    /** Abonnement du client chez Stripe, dont `paymentIntent` a réglé la dernière facture. */
+    function subscribe(
+      id: string,
+      paymentIntent: string,
+      overrides: Partial<Stripe.Subscription> = {},
+    ): Stripe.Subscription {
+      const created = latestInvoicePaidBy(paymentIntent, {
+        id,
+        metadata: { user_id: USER_ID },
+        items: {
+          data: [
+            { current_period_end: 1_900_000_000, price: { id: "price_a", unit_amount: 5_900 } },
+          ],
+        } as unknown as Stripe.Subscription["items"],
+        ...overrides,
+      });
+      atStripe.set(id, created);
+      return created;
+    }
+    const ended = { status: "canceled", ended_at: 1_799_000_000 } as const;
 
-    expect(result.handled).toBe(false);
-    expect(completionStatus()).toBe("ignored");
-    expect(mocks.subscriptionsRetrieve).not.toHaveBeenCalled();
-    expectNothingWritten();
-    expect(console.info).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({ subscription: null, reason: "no_stripe_subscription" }),
+    /** L'événement garde l'état d'origine, actif : seul Stripe sait que l'abonnement est terminé. */
+    function deliverCreated(created: Stripe.Subscription, at: number) {
+      mocks.constructEvent.mockReturnValue({
+        id: `evt_${created.id}`,
+        type: "customer.subscription.created",
+        created: at,
+        livemode: false,
+        data: { object: created },
+      });
+      return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
+    }
+    const appliedStates = () =>
+      rpcCalls("apply_stripe_subscription_state").map(([, args]) => [
+        args.p_stripe_subscription_id,
+        args.p_status,
+      ]);
+
+    beforeEach(() => {
+      vi.stubEnv("STRIPE_ANALYSIS_PRICE_ID", "price_a");
+      atStripe = new Map();
+      mocks.subscriptionsRetrieve.mockImplementation(async (id: string) => atStripe.get(id));
+      mocks.subscriptionsList.mockImplementation(async () => ({
+        data: [...atStripe.values()],
+        has_more: false,
+      }));
+      mocks.subscriptionsCancel.mockImplementation(async (id: string) => {
+        atStripe.set(id, { ...atStripe.get(id)!, status: "canceled", ended_at: 1_800_000_501 });
+      });
+    });
+
+    it.each([
+      ["ligne sans abonnement", null, {}, 1],
+      ["ligne qui porte un abonnement terminé", "sub_1", ended, 0],
+      ["ligne qui porte un abonnement encore actif", "sub_1", {}, 0],
+    ])(
+      "%s : l'abonnement remboursé est résilié, n'ouvre rien ensuite, et le suivant ouvre l'accès",
+      async (_label, storedId, storedState, recorded) => {
+        stubAccountRow({ stripe_subscription_id: storedId });
+        if (storedId) subscribe(storedId, "pi_month1", storedState);
+        const refunded = subscribe("sub_refunded", "pi_month2");
+
+        const result = await deliverRefund(charge());
+
+        expect(result.handled).toBe(true);
+        expect(mocks.subscriptionsCancel.mock.calls).toEqual([
+          ["sub_refunded", REFUND_CANCELLATION],
+        ]);
+        // Rien sur la ligne quand elle porte un autre abonnement : son accès et ses renouvellements
+        // n'en dépendent pas.
+        expect(rpcCalls("record_stripe_payment_state")).toHaveLength(recorded);
+
+        await deliverCreated(refunded, 1_800_000_100);
+        await deliverCreated(subscribe("sub_next", "pi_next"), 1_800_900_000);
+        expect(appliedStates()).toEqual([
+          ["sub_refunded", "cancelled"],
+          ["sub_next", "active"],
+        ]);
+        expect(mocks.subscriptionsCancel).toHaveBeenCalledTimes(1);
+      },
     );
+
+    it("ligne sans abonnement, un autre déjà en cours : le remboursement est daté de la création de l'abonnement remboursé", async () => {
+      stubAccountRow({ stripe_subscription_id: null });
+      subscribe("sub_refunded", "pi_month2", { created: 1_799_000_000 });
+      subscribe("sub_next", "pi_next", { created: 1_799_000_300 });
+
+      await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: true });
+
+      expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_refunded", REFUND_CANCELLATION]]);
+      expect(rpcCalls("record_stripe_payment_state")[0]![1]).toMatchObject({
+        p_payment_intent_id: "pi_month2",
+        p_event_created: 1_799_000_000,
+      });
+    });
+
+    it("résiliation en échec : événement rejoué, puis l'abonnement est résilié sans rien écrire sur la ligne", async () => {
+      subscribe("sub_1", "pi_month1");
+      subscribe("sub_refunded", "pi_month2");
+      mocks.subscriptionsCancel.mockRejectedValueOnce(new Error("stripe down"));
+
+      await expect(deliverRefund(charge())).rejects.toThrow("stripe down");
+      expect(completionStatus()).toBe("failed");
+      await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: true });
+
+      expect(atStripe.get("sub_refunded")!.status).toBe("canceled");
+      expect(rpcCalls("record_stripe_payment_state")).toHaveLength(0);
+    });
+
+    it("déjà résilié alors que la ligne porte un autre abonnement : aucun effet", async () => {
+      subscribe("sub_1", "pi_month1");
+      subscribe("sub_refunded", "pi_month2", ended);
+
+      await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: false });
+
+      expectNothingWritten();
+    });
+
+    it("mois antérieur de l'abonnement en cours : rien ne change", async () => {
+      subscribe("sub_1", "pi_month3");
+
+      await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: false });
+
+      expectNothingWritten();
+    });
+
+    it("dernière facture de l'abonnement de la ligne : aucune recherche d'un autre abonnement", async () => {
+      subscribe("sub_1", "pi_month2");
+
+      await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: true });
+
+      expect(mocks.subscriptionsList).not.toHaveBeenCalled();
+    });
+
+    describe("remboursement tardif d'un abonnement terminé, un autre étant actif", () => {
+      it("l'actif est porté par la ligne : rien n'est écrit ni résilié", async () => {
+        stubAccountRow({ stripe_subscription_id: "sub_active" });
+        subscribe("sub_1", "pi_month2", ended);
+        subscribe("sub_active", "pi_active");
+
+        await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: false });
+
+        expectNothingWritten();
+      });
+
+      it("l'actif n'est pas encore enregistré : le remboursement est daté de la fin de l'abonnement terminé", async () => {
+        subscribe("sub_1", "pi_month2", ended);
+        const active = subscribe("sub_active", "pi_active");
+
+        await deliverRefund(charge());
+
+        expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+        // Antérieur à tout événement de l'abonnement actif : la base ne lui oppose pas ce remboursement.
+        expect(rpcCalls("record_stripe_payment_state")[0]![1]).toMatchObject({
+          p_payment_intent_id: "pi_month2",
+          p_event_created: ended.ended_at,
+        });
+        await deliverCreated(active, 1_800_000_100);
+        expect(appliedStates()).toEqual([["sub_active", "active"]]);
+      });
+    });
   });
 
   it("l'abonnement lu est celui du compte de la charge, pas celui d'un autre compte", async () => {
