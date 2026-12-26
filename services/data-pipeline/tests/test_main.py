@@ -898,9 +898,14 @@ def test_pipeline_skips_redundant_final_sale_upsert_when_unchanged(monkeypatch) 
     monkeypatch.setattr(main, "build_quality_report", lambda *args, **kwargs: {})
     monkeypatch.setattr(main, "format_quality_report", lambda report: [])
     monkeypatch.setattr(main, "mark_past_sales_in_supabase", lambda: 0)
-    monkeypatch.setattr(
-        main, "upsert_sales_to_supabase", lambda sales: calls.append(f"upsert:{len(sales)}") or len(sales)
-    )
+
+    def upsert_known_sales(sales: list[AuctionSale]) -> int:
+        calls.append(f"upsert:{len(sales)}")
+        for sale in sales:
+            sale.id = "00000000-0000-4000-8000-000000000001"  # la fusion avec la ligne en base donne son identifiant
+        return len(sales)
+
+    monkeypatch.setattr(main, "upsert_sales_to_supabase", upsert_known_sales)
     monkeypatch.setattr(
         main,
         "upsert_observations_to_supabase",

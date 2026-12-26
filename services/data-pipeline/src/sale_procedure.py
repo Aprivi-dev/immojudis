@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from src.models import AuctionSale
+from src.models import AuctionSale, add_quality_flag
 from src.normalize import clean_text
 from src.timestamps import OPENING, SALE_DATE_ROLE, sale_window
 from src.tribunal import fill_tribunal
@@ -175,6 +175,20 @@ def classify_sale_procedure(
     _replace_quality_flag(sale, "sale_procedure_unverified", status == "pending")
     _replace_quality_flag(sale, "sale_procedure_conflict", status == "conflict")
     return sale
+
+
+def without_check_times(procedure: dict[str, Any]) -> dict[str, Any]:
+    """La procédure sans l'heure à laquelle elle a été établie : deux contrôles au même résultat sont alors égaux."""
+    verification = procedure.get("verification")
+    if not isinstance(verification, dict):
+        return procedure
+    kept = {key: value for key, value in verification.items() if key != "verified_at"}
+    if isinstance(sources := kept.get("regulatory_sources"), list):
+        kept["regulatory_sources"] = [
+            {key: value for key, value in source.items() if key != "checked_at"} if isinstance(source, dict) else source
+            for source in sources
+        ]
+    return {**procedure, "verification": kept}
 
 
 def _sale_window_entry(sale: AuctionSale) -> dict[str, Any] | None:
@@ -762,6 +776,8 @@ def _regulatory_source(label: str, url: str, checked_at: str) -> dict[str, str]:
 
 
 def _replace_quality_flag(sale: AuctionSale, flag: str, enabled: bool) -> None:
-    sale.quality_flags = [value for value in sale.quality_flags if value != flag]
+    # Un drapeau reconduit garde sa place : refaire la procédure d'une vente inchangée ne change pas la vente.
     if enabled:
-        sale.quality_flags.append(flag)
+        add_quality_flag(sale.quality_flags, flag)
+    else:
+        sale.quality_flags = [value for value in sale.quality_flags if value != flag]

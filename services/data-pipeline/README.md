@@ -1068,6 +1068,13 @@ Le pipeline :
 15. nettoie aussi Supabase en marquant `past` les lignes déjà stockées dont la date est dépassée ;
 16. affiche un rapport qualité.
 
+Une collecte publie deux fois : d'abord la version légère de chaque vente, puis, à la fin, les seules ventes qui ont
+changé depuis (`_sales_changed_since_publication`, `src/main.py`). La comparaison porte sur tout ce qui serait écrit,
+sauf l'heure à laquelle la procédure de vente a été contrôlée, refaite à chaque finalisation. Repartent toujours à la
+fin : une vente nouvelle (la fusion avec sa ligne lui donne ses observations), une vente passée par la lecture des
+pièces ou par le modèle (ses pièces s'écrivent aussi d'après des fichiers locaux) et une vente dont la première
+écriture a échoué. Refaire la finalisation d'une vente inchangée ne doit donc rien changer à la vente.
+
 ## Enrichissement PDF
 
 Le module [pdf_enrichment.py](src/pdf_enrichment.py) :
