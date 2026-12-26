@@ -609,6 +609,9 @@ class FakeSupabase:
         method = request.method
         if method == "GET" and path.endswith("/rest/v1/information_agent_evidence_assets"):
             return httpx.Response(200, json=[self.asset])
+        if method == "GET" and path.endswith("/rest/v1/rpc/sales_excluded_from_document_reading"):
+            # Aucune vente du banc n'est exclue de la lecture des pièces.
+            return httpx.Response(200, json=[])
         if method == "GET" and path.endswith(self.asset["storage_path"]):
             return httpx.Response(200, content=self.content)
         if method == "GET" and path.endswith("/rest/v1/information_agent_cases"):
@@ -736,6 +739,8 @@ def publishable(row: Mapping[str, Any], fact: Mapping[str, Any]) -> bool:
         if table == "information_agent_fact_candidates":
             wanted = request.url.params.get("fact_key", "").removeprefix("eq.")
             return httpx.Response(200, json=[item for item in candidates if item["fact_key"] == wanted])
+        if table == "sales_excluded_from_document_reading":
+            return httpx.Response(200, json=[])
         raise BenchError(f"requête inattendue du test à blanc : {table}")
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:

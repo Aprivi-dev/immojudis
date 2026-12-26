@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: { from: mocks.from, rpc: mocks.rpc },
+  supabaseAdmin: {
+    from: mocks.from,
+    rpc: (name: string, args: Record<string, unknown>) =>
+      name in retainedIds ? readRetainedIds(name, args) : mocks.rpc(name, args),
+  },
 }));
 
 import {
@@ -25,6 +29,21 @@ let db: Record<string, Row[]>;
 let failures: Record<string, { code: string; whenFilter?: string }>;
 let queries: Array<{ table: string; filters: string[] }>;
 let maxRows: number;
+/** Règles lues en base : identifiants que chaque fonction retient parmi ceux demandés. */
+const retainedIds: Record<string, string[]> = {
+  information_agent_opposed_cases: [],
+  sales_excluded_from_document_reading: [],
+};
+
+function readRetainedIds(name: string, args: Row) {
+  queries.push({ table: name, filters: [] });
+  if (failures[name]) return Promise.resolve({ data: null, error: failures[name] });
+  const asked = Object.values(args)[0] as string[];
+  return Promise.resolve({
+    data: asked.filter((id) => retainedIds[name]!.includes(id)),
+    error: null,
+  });
+}
 
 function query(table: string) {
   const filters: Array<(row: Row) => boolean> = [];
@@ -147,7 +166,6 @@ function seedCleanFact({
     recipient_kind: "source_lawyer",
     status: "replied",
     metadata: {},
-    normalized_recipient_email: `${caseId}@example.test`,
   });
   db.information_agent_messages!.push({
     id: messageId,
@@ -195,6 +213,7 @@ beforeEach(() => {
   queries = [];
   failures = {};
   maxRows = 1000;
+  for (const name of Object.keys(retainedIds)) retainedIds[name] = [];
   db = {
     information_agent_auto_publication_settings: [{ singleton: true, mode: "simulation" }],
     information_agent_fact_candidates: [],
@@ -204,7 +223,6 @@ beforeEach(() => {
     information_agent_evidence_assets: [],
     information_agent_auto_publication_decisions: [],
     information_agent_auto_publication_arbitrations: [],
-    information_agent_contacts: [],
     information_agent_evidence_extractions: [],
   };
   mocks.from.mockImplementation(query);
@@ -759,11 +777,7 @@ describe("passe du moteur v2 : verdict de Haiku et contrôles structurels", () =
       inbound_processing: { status: "review", reason: "candidate_or_attachment_review" },
     };
     const opposed = seedCleanFact();
-    db.information_agent_contacts!.push({
-      id: "contact-1",
-      normalized_email: `${opposed.caseId}@example.test`,
-      opposition_status: "opposed",
-    });
+    retainedIds.information_agent_opposed_cases = [opposed.caseId];
     await runAutoPublicationPass({ now: NOW });
     expect(recorded().find((args) => args.p_fact_id === clean.factId)).toMatchObject({
       p_outcome: "would_publish",
@@ -1155,6 +1169,33 @@ describe("faits d'une pièce jointe, mise à prix et occupation (décision du 29
       ),
     ).toBe(true);
   });
+
+  it("vente exclue de la lecture des pièces : relecture d'un fait de pièce, pas d'un fait du corps", async () => {
+    const piece = seedCleanFact();
+    attachToPiece(piece.factId, piece.messageId);
+    const body = seedCleanFact();
+    retainedIds.sales_excluded_from_document_reading = [piece.saleId, body.saleId];
+    await runAutoPublicationPass({ now: NOW });
+    expect(recorded().find((args) => args.p_fact_id === piece.factId)).toMatchObject({
+      p_outcome: "review",
+      p_reasons: ["attachment_reading_excluded"],
+    });
+    expect(recorded().find((args) => args.p_fact_id === body.factId)).toMatchObject({
+      p_outcome: "would_publish",
+    });
+  });
+
+  it.each(["information_agent_opposed_cases", "sales_excluded_from_document_reading"])(
+    "règle illisible (%s) : relecture, jamais publié",
+    async (name) => {
+      const { factId, messageId } = seedCleanFact();
+      attachToPiece(factId, messageId);
+      failures[name] = { code: "57014" };
+      const result = await runAutoPublicationPass({ now: NOW });
+      expect(result).toMatchObject({ unreadable: 1, wouldPublish: 0 });
+      expect(recorded()[0]).toMatchObject({ p_reasons: ["input_unreadable"] });
+    },
+  );
 
   it.each<[string, Row, Row, string]>([
     [

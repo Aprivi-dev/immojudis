@@ -243,11 +243,13 @@ const DECIDE_BODY_SHA256 = "889cccd7fff80bcffe5a357889257aae87844fe7d23a91357ac9
 // de publication automatique, définie dans les seules migrations de l'étape, corps épinglé (même procédure que
 // DECIDE_BODY_SHA256). Seconde migration (accord du propriétaire du 29/11/2026, pièces jointes, mise à prix et
 // occupation) : origine email_attachment, valeur texte de l'occupation, champ hors registre enregistré sans être tenu.
+// Troisième : la RPC de publication seule, qui verrouille la vente avant ses contrôles ; la décision est inchangée.
 const AUTO_DECIDE_FUNCTION = "app_private.accept_information_agent_claim_automatically";
 const AUTO_PUBLISH_RPC = "public.publish_information_agent_fact_auto";
 const AUTO_DECISION_MIGRATIONS = new Set([
   "20261211100000_information_agent_auto_publication_live.sql",
   "20261212100200_information_agent_attachment_auto_publication.sql",
+  "20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql",
 ]);
 const AUTO_DECISION_MIGRATION_LIST = [...AUTO_DECISION_MIGRATIONS].join(", ");
 const AUTO_DECIDE_BODY_SHA256 = "f494fd7787e1cc86f120a82cd2fb3092a4679a75fd5e66a4fec93d1338a40155";

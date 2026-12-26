@@ -36,6 +36,8 @@ FACT_B = "7b9327d8-70e6-45d7-a9e2-09616b82470c"
 SUBJECT = "Re: demande SUJET-SENTINELLE"
 BODY = "Bonjour, la mise à prix est de 98765 euros. CORPS-SENTINELLE Maître Dupont, 12 rue des Lilas."
 RECIPIENT = "avocat.sentinelle@example.test"
+# Fonctions de lecture (« stable ») que le test à blanc appelle en GET.
+READ_ONLY_FUNCTIONS = {"sales_excluded_from_document_reading", "information_agent_opposed_cases"}
 
 
 class DryRunRest:
@@ -51,7 +53,8 @@ class DryRunRest:
         self.analyses: list[dict[str, Any]] = []
         self.assets: dict[str, dict[str, Any]] = {}
         self.piece: dict[str, Any] | None = None
-        self.opposed_contacts: list[str] = []
+        self.opposed_cases: list[str] = []
+        self.excluded_sales: list[str] = []
         self.message: dict[str, Any] = {
             "id": "message-1",
             "subject": SUBJECT,
@@ -67,7 +70,6 @@ class DryRunRest:
             "id": "case-1",
             "recipient_kind": "source_lawyer",
             "status": "replied",
-            "normalized_recipient_email": RECIPIENT,
             "contact_opposed": None,
         }
         self.sale: dict[str, Any] = {
@@ -100,10 +102,14 @@ class DryRunRest:
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        if request.method != "GET" or "/rpc/" in request.url.path:
-            pytest.fail(f"écriture ou RPC pendant le test à blanc : {request.method} {request.url.path}")
         table = request.url.path.rsplit("/", 1)[-1]
+        if request.method != "GET" or ("/rpc/" in request.url.path and table not in READ_ONLY_FUNCTIONS):
+            pytest.fail(f"écriture ou RPC pendant le test à blanc : {request.method} {request.url.path}")
         params = dict(request.url.params)
+        if table == "sales_excluded_from_document_reading":
+            return httpx.Response(200, json=[row for row in self.excluded_sales if params["p_sale_ids"] == f"{{{row}}}"])
+        if table == "information_agent_opposed_cases":
+            return httpx.Response(200, json=[row for row in self.opposed_cases if params["p_case_ids"] == f"{{{row}}}"])
         row_id = params.get("id", "").removeprefix("eq.")
         if table == "information_agent_auto_publication_settings":
             return httpx.Response(200, json=[{"mode": self.mode}])
@@ -124,9 +130,6 @@ class DryRunRest:
             return httpx.Response(200, json=[self.case] if row_id == self.case["id"] else [])
         if table == "auction_sales":
             return httpx.Response(200, json=[self.sale] if row_id == self.sale["id"] else [])
-        if table == "information_agent_contacts":
-            email = params.get("normalized_email", "").removeprefix("eq.")
-            return httpx.Response(200, json=[{"id": "contact-1"}] if email in self.opposed_contacts else [])
         if table == "information_agent_evidence_extractions":
             if "asset_id" in params:
                 return httpx.Response(200, json=[self.piece] if self.piece is not None else [])
@@ -163,15 +166,18 @@ def _claude_reads(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
 
 
-def test_the_dry_run_only_reads_and_never_calls_a_rpc() -> None:
+def test_the_dry_run_only_reads_and_calls_no_rpc_but_the_two_reads() -> None:
     rest = DryRunRest()
     rest.add_fact(FACT_A, "starting_price_eur", 98765, status="conflict")
     rest.add_fact(FACT_B, "document", "asset-uuid", evidence_asset_id="asset-uuid")
+    rest.assets["asset-uuid"] = {"id": "asset-uuid", "message_id": "message-1", "metadata": {}}
     reports = dry_run(rest, FakeModel(), [FACT_A, FACT_B])
 
     assert [report.fact_id for report in reports] == [FACT_A, FACT_B]
     assert rest.requests and {request.method for request in rest.requests} == {"GET"}
-    assert not any("/rpc/" in request.url.path for request in rest.requests)
+    # Le fait d'une pièce : la vente est contrôlée ; tout fait : l'opposition du destinataire.
+    called = {request.url.path.rsplit("/", 1)[-1] for request in rest.requests if "/rpc/" in request.url.path}
+    assert called == READ_ONLY_FUNCTIONS
 
 
 def test_the_read_only_transport_refuses_any_write_before_sending_it() -> None:
@@ -302,7 +308,7 @@ def test_a_footer_without_a_recorded_provider_is_no_provider_mismatch(monkeypatc
         (lambda rest: rest.case.update(recipient_kind="court_registry"), "recipient_not_lawyer"),
         (lambda rest: rest.case.update(status="sent"), "case_not_replied"),
         (lambda rest: rest.case.update(contact_opposed="true"), "contact_opposed"),
-        (lambda rest: rest.opposed_contacts.append(RECIPIENT), "contact_opposed"),
+        (lambda rest: rest.opposed_cases.append("case-1"), "contact_opposed"),
         (lambda rest: rest.sale.update(carrez_surface_m2=51), "field_not_empty"),
         (lambda rest: rest.sale.update(quality_flags=["multi_lot_sale"]), "multi_lot_sale"),
         (lambda rest: rest.sale.update(source_lot_selection={"status": "selected"}), "multi_lot_sale"),
@@ -321,7 +327,7 @@ def test_each_structural_condition_is_reported(change: Any, code: str) -> None:
     "change",
     [
         lambda rest: rest.case.update(contact_opposed="true"),
-        lambda rest: rest.opposed_contacts.append(RECIPIENT),
+        lambda rest: rest.opposed_cases.append("case-1"),
     ],
 )
 def test_an_opposition_is_never_bypassed_and_the_model_is_not_called(change: Any) -> None:
@@ -335,11 +341,31 @@ def test_an_opposition_is_never_bypassed_and_the_model_is_not_called(change: Any
     assert "contact_opposed" in report.structural_blocks
 
 
+def test_an_attachment_of_an_excluded_sale_is_never_read_nor_sent_even_dry() -> None:
+    rest = DryRunRest()
+    rest.footer_provider = "anthropic"
+    _attachment_fact(rest)
+    rest.excluded_sales.append("sale-1")
+    model = FakeModel({"publish": True, "reason_code": "clear_statement"})
+    (report,) = dry_run(rest, model, [FACT_A])
+    assert model.calls == []
+    assert (report.status, report.publish, report.error_code) == ("skipped", False, "READING_EXCLUDED")
+    assert report.structural_blocks == ("attachment_reading_excluded",)
+    # Un fait du corps du message n'est pas concerné.
+    body = DryRunRest()
+    body.footer_provider = "anthropic"
+    body.add_fact(FACT_A)
+    body.excluded_sales.append("sale-1")
+    (report,) = dry_run(body, FakeModel(), [FACT_A])
+    assert (report.status, report.structural_blocks) == ("completed", ())
+
+
 def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
     # Lien rendu visible : les conditions redites ici sont celles de list_information_agent_facts_to_arbitrate.
-    sql = (ROOT / "supabase/migrations/20261212100200_information_agent_attachment_auto_publication.sql").read_text(
-        encoding="utf-8"
-    )
+    # Définition en vigueur des conditions de la source : 20270104230000.
+    sql = (
+        ROOT / "supabase/migrations/20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql"
+    ).read_text(encoding="utf-8")
     # Définition en vigueur de la liste : 20261212100600 (décompte des verdicts d'un pied sans prestataire enregistré).
     current = (ROOT / "supabase/migrations/20261212100600_requeue_evidence_for_unrecorded_footer.sql").read_text(
         encoding="utf-8"
@@ -381,6 +407,8 @@ def test_the_structural_conditions_repeat_the_selection_rpc() -> None:
         "not like 'semantic%'",
         "closed_lists() -> 'document_kinds')",
         "information_agent_auto_publication_outside_annexes(",
+        "sales_excluded_from_document_reading(array[v_fact.sale_id])",
+        "information_agent_opposed_cases(array[v_fact.case_id])",
         "'{reading,prompt_injection_seen}'",
         "v_fact.metadata -> 'review_reasons'",
         "v_extraction.extracted_facts",

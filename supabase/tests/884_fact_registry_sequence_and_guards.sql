@@ -377,6 +377,8 @@ grant usage on schema public to registry_probe_884;
 grant select, insert, update on public.auction_sales, public.auction_fact_claims to registry_probe_884;
 -- (le journal des ventes est écrit par un déclencheur SECURITY INVOKER de auction_sales.)
 grant insert on public.auction_sale_history to registry_probe_884;
+-- (l'index auction_sales_contact_addresses_idx appelle sa fonction à chaque écriture, avec le rôle qui écrit.)
+grant execute on function app_private.information_agent_sale_addresses(text, text, jsonb) to registry_probe_884;
 create policy registry_probe_884_sales on public.auction_sales
   for all to registry_probe_884 using (true) with check (true);
 create policy registry_probe_884_claims on public.auction_fact_claims

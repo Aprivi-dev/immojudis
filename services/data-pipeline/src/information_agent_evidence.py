@@ -60,6 +60,7 @@ from src.information_agent_evidence_progress import (
 )
 from src.information_agent_evidence_rows import (
     MAX_ATTEMPTS,
+    attachment_reading_excluded,
     claim_jobs,
     download_asset,
     fail_job,
@@ -71,6 +72,8 @@ from src.information_agent_evidence_rows import (
     footer_allows_provider,
     mark_case_for_review,
     processing_lease_params,
+    release_job,
+    require_readable_exclusions,
     retry_schedule,
 )
 from src.information_agent_fact_candidates import (
@@ -82,6 +85,7 @@ from src.information_agent_semantic import (
     MAX_SEMANTIC_WINDOWS,
     PhotoSemanticAnalysis,
     SemanticAnalysis,
+    WindowRefused,
     pages_contain_prompt_injection,
     prompt_injection_skip,
     run_configured_photo_analysis,
@@ -95,6 +99,23 @@ from src.storage.postgrest_helpers import rest_headers
 # Le pied du message envoyé au professionnel nomme un autre prestataire d'IA que celui qui lirait sa réponse : ni
 # lecture du texte ni lecture de la photo par l'IA, relecture humaine.
 AI_PROVIDER_MISMATCH = "AI_PROVIDER_MISMATCH"
+# Pièce jointe d'une vente exclue de la lecture automatique (opposition, demande de correction…) : ni texte lu, ni IA,
+# ni fait proposé. La pièce reste consultable par un administrateur ; ce message lui est affiché.
+READING_EXCLUDED = "READING_EXCLUDED"
+READING_EXCLUDED_MESSAGE = (
+    "Cette vente est exclue de la lecture automatique des pièces : la pièce n'est pas lue et aucune information n'en "
+    "est tirée. Elle reste à consulter à la main."
+)
+
+
+class SaleReadingExcluded(WindowRefused):
+    """La vente est exclue de la lecture automatique des pièces."""
+
+
+class ExclusionsUnreadable(WindowRefused):
+    """La liste des ventes exclues ne se lit pas : rien n'est lu ni envoyé."""
+
+
 VISION_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"})
 # Lecture d'un long PDF en plusieurs passages du workflow (``information-agent-evidence.yml`` : 25 minutes, runner
 # éphémère, d'où la progression rangée dans la ligne d'extraction). Un passage d'une pièce lit jusqu'à
@@ -156,6 +177,7 @@ def run_information_agent_evidence_batch(*, limit: int = 5) -> int:
             read_deadline = _monotonic() + PDF_READ_PASS_SECONDS
             if read_deadline > batch_deadline:
                 break
+            require_readable_exclusions(client, supabase_url, service_key)
             jobs = claim_jobs(client, supabase_url, service_key, 1)
             if not jobs:
                 break
@@ -633,10 +655,24 @@ def _process_job(
             for field in ("case_id", "message_id", "sale_id")
         ):
             raise RuntimeError("Evidence asset association mismatch")
-        content = download_asset(client, base_url, key, asset)
-        settings = load_settings()
         asset_metadata = asset.get("metadata")
         email_body = isinstance(asset_metadata, dict) and asset_metadata.get("evidence_kind") == "email_body"
+
+        def stop_if_excluded() -> None:
+            """Relu avant le téléchargement, avant chaque envoi au modèle et avant l'écriture des faits : une exclusion peut
+            arriver pendant la lecture. Le corps du message n'est pas une pièce : il reste lu."""
+            if email_body:
+                return
+            try:
+                excluded = attachment_reading_excluded(client, base_url, key, str(job["sale_id"]))
+            except Exception as exc:
+                raise ExclusionsUnreadable(type(exc).__name__) from exc
+            if excluded:
+                raise SaleReadingExcluded
+
+        stop_if_excluded()
+        content = download_asset(client, base_url, key, asset)
+        settings = load_settings()
         if read_deadline is None:
             read_deadline = _monotonic() + PDF_READ_PASS_SECONDS
         # Lecture par l'IA à poursuivre (passage précédent arrêté par le plafond, le budget, l'échéance ou la borne des
@@ -718,6 +754,7 @@ def _process_job(
                 deadline=read_deadline + MODEL_READING_PASS_SECONDS,
                 clock=_monotonic,
                 selection=page_filter.is_selection(analysis),
+                before_window=stop_if_excluded,
             )
         if semantic_analysis.error_code == "PROMPT_INJECTION_SUSPECTED" and not prompt_injection:
             # Consigne repérée à ce passage seulement (texte relu, partie de page) : comme à la lecture, plus aucun
@@ -784,6 +821,7 @@ def _process_job(
                         error_code="VISION_IMAGE_NORMALIZATION_FAILED",
                     )
                 else:
+                    stop_if_excluded()
                     vision_content, vision_mime_type = prepared
                     photo_analysis = run_configured_photo_analysis(
                         vision_content,
@@ -799,6 +837,7 @@ def _process_job(
                 flag_signature_photo(client, base_url, key, asset_id)
                 note = " Probablement une image de signature (portrait, logo ou bandeau), à vérifier."
                 analysis = replace(analysis, summary=((analysis.summary or "") + note)[:4_000])
+        stop_if_excluded()
         if analysis.status == "completed" and analysis.facts:
             case_status = fetch_case_status(client, base_url, key, str(job.get("case_id") or ""))
             if case_status in FACT_CANDIDATE_CASE_STATUSES:
@@ -833,6 +872,18 @@ def _process_job(
         )
         mark_case_for_review(client, base_url, key, str(job.get("case_id") or ""))
         return analysis
+    except SaleReadingExcluded:
+        # Lecture close sans texte ni fait : ceux d'un passage précédent sont effacés de la ligne.
+        excluded = _unsupported(READING_EXCLUDED, READING_EXCLUDED_MESSAGE)
+        _finish_job(client, base_url, key, extraction_id, excluded, attempts=attempts, locked_at=locked_at)
+        mark_case_for_review(client, base_url, key, str(job["case_id"]))
+        return excluded
+    except ExclusionsUnreadable:
+        # La pièce n'y est pour rien : essai rendu, et le lot s'arrête en erreur.
+        release_job(
+            client, base_url, key, extraction_id, attempts, locked_at=locked_at, not_before=requeue_not_before
+        )
+        raise
     except Exception as exc:
         fail_job(
             client,

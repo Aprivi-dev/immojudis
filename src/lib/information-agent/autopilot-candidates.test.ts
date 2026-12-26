@@ -140,9 +140,10 @@ beforeEach(() => {
     silentSendsInSixMonths: 0,
     lastSendAt: null,
   });
-  // Lectures groupées du tri de la file : adresses enregistrées récemment, personne déjà informé.
+  // Lectures groupées du tri de la file : adresses collectées récemment, personne déjà informé.
   mocks.firstRecorded.mockImplementation(
-    async (emails: string[]) => new Map(emails.map((email) => [email, "2026-11-01T10:00:00Z"])),
+    async (recipients: Array<{ email: string }>) =>
+      new Map(recipients.map(({ email }) => [email, "2026-11-01T10:00:00Z"])),
   );
   mocks.informed.mockImplementation(async (recipients: unknown[]) => recipients.map(() => false));
   mocks.missions = [];
@@ -379,9 +380,11 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
     /** Premier enregistrement de chaque adresse au registre ; absente : inconnue du registre. */
     function firstRecorded(dates: Map<string, string>) {
       mocks.firstRecorded.mockImplementation(
-        async (emails: string[]) =>
+        async (recipients: Array<{ email: string }>) =>
           new Map(
-            emails.flatMap((email) => (dates.has(email) ? [[email, dates.get(email)!]] : [])),
+            recipients.flatMap(({ email }) =>
+              dates.has(email) ? [[email, dates.get(email)!]] : [],
+            ),
           ),
       );
     }
@@ -470,7 +473,9 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
       expect(result.examined).toBe(0);
       expect(result.skipped).toEqual({ art14_window_expired: 150 });
       expect(mocks.firstRecorded).toHaveBeenCalledTimes(2);
-      expect(mocks.firstRecorded.mock.calls.map(([emails]) => emails.length)).toEqual([100, 50]);
+      expect(mocks.firstRecorded.mock.calls.map(([recipients]) => recipients.length)).toEqual([
+        100, 50,
+      ]);
       // Brouillons simulés en attente (T1) : lus avec le même tri, une fois par page.
       expect(mocks.pending.mock.calls.map(([args]) => args.saleIds.length)).toEqual([100, 50]);
       expect(mocks.informed).toHaveBeenCalledTimes(2);

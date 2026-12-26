@@ -3,10 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * Faits du registre lus par le pilote : la date de relevé de la VENTE COURANTE ne doit jamais être coupée par la
  * limite de lecture, même pour un avocat relevé sur des dizaines d'autres ventes. Base simulée en mémoire : filtres
- * d'égalité, tri et limite appliqués comme en base.
+ * d'égalité et limite appliqués comme en base.
  */
 const db = vi.hoisted(() => ({
   contacts: [] as Array<Record<string, unknown>>,
+  /** Réponses des fonctions de la base (dates de première collecte), et appels reçus. */
+  rpc: {} as Record<string, { data: unknown; error: unknown }>,
+  rpcCalls: [] as Array<[string, unknown]>,
   cases: [] as Array<Record<string, unknown>>,
   missions: [] as Array<Record<string, unknown>>,
   internalDomains: [{ domain: "immojudis.com" }] as Array<Record<string, unknown>>,
@@ -22,7 +25,6 @@ vi.mock("@/integrations/supabase/client.server", () => {
   };
   class Query {
     private filters: Array<(row: Row) => boolean> = [];
-    private sort: { column: string; ascending: boolean } | null = null;
     private max = Number.POSITIVE_INFINITY;
     constructor(private readonly table: string) {}
     select() {
@@ -47,28 +49,24 @@ vi.mock("@/integrations/supabase/client.server", () => {
       );
       return this;
     }
-    order(column: string, { ascending }: { ascending: boolean }) {
-      this.sort = { column, ascending };
-      return this;
-    }
     limit(count: number) {
       this.max = count;
       return this;
     }
     then(onFulfilled: (value: { data: unknown; error: null }) => unknown) {
-      let rows = tables[this.table]().filter((row) => this.filters.every((keep) => keep(row)));
-      const sort = this.sort;
-      if (sort) {
-        rows = [...rows].sort(
-          (left, right) =>
-            String(left[sort.column]).localeCompare(String(right[sort.column])) *
-            (sort.ascending ? 1 : -1),
-        );
-      }
+      const rows = tables[this.table]().filter((row) => this.filters.every((keep) => keep(row)));
       return Promise.resolve({ data: rows.slice(0, this.max), error: null }).then(onFulfilled);
     }
   }
-  return { supabaseAdmin: { from: (table: string) => new Query(table) } };
+  return {
+    supabaseAdmin: {
+      from: (table: string) => new Query(table),
+      rpc: async (name: string, args: unknown) => {
+        db.rpcCalls.push([name, args]);
+        return db.rpc[name] ?? { data: null, error: { message: `fonction inconnue : ${name}` } };
+      },
+    },
+  };
 });
 
 import {
@@ -83,12 +81,11 @@ import { evaluateAutopilotCandidate } from "@/lib/information-agent/autopilot-ru
 const EMAIL = "me.dupont@cabinet-dupont.example.test";
 const SALE_ID = "11111111-1111-4111-8111-111111111111";
 
-/** 60 relevés de la même adresse sur d'autres ventes, tous antérieurs à celui de la vente courante. */
+/** 60 relevés de la même adresse sur d'autres ventes. */
 function otherSales() {
   return Array.from({ length: 60 }, (_, n) => ({
     normalized_email: EMAIL,
     scope_sale_id: `other-sale-${n}`,
-    created_at: `2026-0${1 + (n % 9)}-${String(10 + (n % 18)).padStart(2, "0")}T08:00:00Z`,
     observed_at: "2026-01-01T08:00:00Z",
     source_kind: "agent_search",
     metadata: {},
@@ -97,6 +94,11 @@ function otherSales() {
 
 beforeEach(() => {
   db.contacts = otherSales();
+  db.rpc = {
+    information_agent_first_collected_at: { data: "2025-12-01T08:00:00Z", error: null },
+    information_agent_known_first_collections: { data: {}, error: null },
+  };
+  db.rpcCalls = [];
   db.cases = [];
   db.missions = [];
 });
@@ -106,15 +108,14 @@ describe("faits du registre pour une vente : lus sur la vente, avant la limite",
     db.contacts.push({
       normalized_email: EMAIL,
       scope_sale_id: SALE_ID,
-      created_at: "2026-11-10T08:00:00Z",
       observed_at: "2026-11-10T08:00:00Z",
       source_kind: "sale_listing",
       metadata: {},
     });
     const facts = await loadAutopilotRegistryFacts(EMAIL, SALE_ID);
     expect(facts).toEqual({
-      // Premier relevé de l'adresse, toutes ventes confondues (article 14).
-      firstRecordedAt: "2026-01-10T08:00:00Z",
+      // Première collecte connue de l'adresse (article 14) : celle de la base, pas celle des lignes du registre.
+      firstRecordedAt: "2025-12-01T08:00:00Z",
       observedAt: "2026-11-10T08:00:00Z",
       // Origines de cette vente seulement : les recherches sur d'autres ventes ne comptent pas.
       originKinds: ["sale_listing"],
@@ -122,11 +123,23 @@ describe("faits du registre pour une vente : lus sur la vente, avant la limite",
     });
   });
 
+  it("première collecte demandée pour l'adresse et la vente courante ; inconnue : nulle", async () => {
+    db.rpc.information_agent_first_collected_at = { data: null, error: null };
+    expect((await loadAutopilotRegistryFacts(EMAIL, SALE_ID)).firstRecordedAt).toBeNull();
+    expect(db.rpcCalls).toEqual([
+      ["information_agent_first_collected_at", { p_email: EMAIL, p_sale_id: SALE_ID }],
+    ]);
+  });
+
+  it("première collecte illisible : la lecture échoue, aucun envoi", async () => {
+    db.rpc.information_agent_first_collected_at = { data: null, error: new Error("indisponible") };
+    await expect(loadAutopilotRegistryFacts(EMAIL, SALE_ID)).rejects.toThrow("indisponible");
+  });
+
   it("sans date de relevé pour la vente, le pilote refuse toujours (address_stale)", async () => {
     db.contacts.push({
       normalized_email: EMAIL,
       scope_sale_id: SALE_ID,
-      created_at: "2026-11-10T08:00:00Z",
       observed_at: null,
       source_kind: "sale_listing",
       metadata: {},
@@ -142,7 +155,7 @@ describe("faits du registre pour une vente : lus sur la vente, avant la limite",
           identityComplete: true,
           addressHygieneIssue: null,
           consumerDomain: false,
-          observationChannel: null,
+          licitorDecoded: false,
           addressObservedAt: facts.observedAt,
           mailDomain: "ok",
           saleDate: "2026-12-20T10:00:00Z",
@@ -166,42 +179,38 @@ describe("lectures groupées du tri de la file : même définition que les lectu
   const OTHER = "me.martin@cabinet-martin.example.test";
   const NOW = new Date("2026-11-14T09:30:00Z");
 
-  it("premier enregistrement : la date de la vérification complète, absente pour une adresse inconnue", async () => {
-    db.contacts.push({
-      normalized_email: OTHER,
-      scope_sale_id: SALE_ID,
-      created_at: "2026-11-02T08:00:00Z",
-      observed_at: "2026-11-02T08:00:00Z",
-      source_kind: "sale_listing",
-      metadata: {},
-    });
+  it("première collecte : une demande pour toute la page, chaque adresse avec sa vente", async () => {
+    db.rpc.information_agent_known_first_collections = {
+      data: { [EMAIL]: "2026-01-10T08:00:00Z" },
+      error: null,
+    };
     const first = await loadAutopilotFirstRecordedAt([
-      EMAIL,
-      OTHER,
-      "inconnue@cabinet.example.test",
+      { email: EMAIL, saleId: SALE_ID },
+      { email: OTHER, saleId: "22222222-2222-4222-8222-222222222222" },
     ]);
-    expect(first).toEqual(
-      new Map([
-        [EMAIL, (await loadAutopilotRegistryFacts(EMAIL, SALE_ID)).firstRecordedAt],
-        [OTHER, (await loadAutopilotRegistryFacts(OTHER, SALE_ID)).firstRecordedAt],
-      ]),
-    );
+    // Date inconnue : absente, l'examen décide.
+    expect(first).toEqual(new Map([[EMAIL, "2026-01-10T08:00:00Z"]]));
+    expect(db.rpcCalls).toEqual([
+      [
+        "information_agent_known_first_collections",
+        {
+          p_emails: [EMAIL, OTHER],
+          p_sale_ids: [SALE_ID, "22222222-2222-4222-8222-222222222222"],
+        },
+      ],
+    ]);
   });
 
-  it("lecture coupée par la limite : une adresse coupée est absente, jamais datée plus tard", async () => {
-    // 600 relevés plus anciens d'une autre adresse occupent toute la lecture.
-    db.contacts.push(
-      ...Array.from({ length: 600 }, (_, n) => ({
-        normalized_email: OTHER,
-        scope_sale_id: `old-sale-${n}`,
-        created_at: `2025-0${1 + (n % 9)}-10T08:00:00Z`,
-        observed_at: null,
-        source_kind: "sale_listing",
-        metadata: {},
-      })),
-    );
-    const first = await loadAutopilotFirstRecordedAt([EMAIL, OTHER]);
-    expect(first).toEqual(new Map([[OTHER, "2025-01-10T08:00:00Z"]]));
+  it.each([
+    ["erreur de lecture", { data: null, error: { message: "indisponible" } }],
+    ["réponse vide", { data: null, error: null }],
+    ["liste au lieu d'un objet", { data: [], error: null }],
+    ["date illisible", { data: { [EMAIL]: 3 }, error: null }],
+  ])("première collecte, %s : la lecture échoue, rien n'est supposé", async (_label, answer) => {
+    db.rpc.information_agent_known_first_collections = answer;
+    await expect(
+      loadAutopilotFirstRecordedAt([{ email: EMAIL, saleId: SALE_ID }]),
+    ).rejects.toBeTruthy();
   });
 
   it("déjà informé : même réponse que l'historique de chaque destinataire", async () => {

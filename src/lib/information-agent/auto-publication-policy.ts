@@ -28,9 +28,9 @@ import { getDisplaySurface, getRecordedSurface } from "@/lib/surface";
  * poursuivant, répondu ou en relecture, sans opposition (dossier ou contact) ; réponse traitée sans autre motif de
  * relecture que le motif générique `candidate_or_attachment_review` ; information du corps du message lue par
  * les règles (jamais de l'IA seule), ou d'une pièce jointe aux conditions de `attachmentReasons` (décision du
- * propriétaire du 29/11/2026 : pièce lue en entier par l'IA, fait de l'IA avec citation, ni procès-verbal
- * descriptif ni bail…) ; aucune autre valeur pour ce champ ni dans la réponse (corps et pièces) ni dans une autre
- * information en attente pour la vente ; aucune analyse du message (pièce jointe, lecture du corps) en file, en
+ * propriétaire du 29/11/2026 : vente non exclue de la lecture des pièces, pièce lue en entier par l'IA, fait de l'IA
+ * avec citation, ni procès-verbal descriptif ni bail…) ; aucune autre valeur pour ce champ ni dans la réponse (corps
+ * et pièces) ni dans une autre information en attente pour la vente ; aucune analyse du message (pièce jointe, lecture du corps) en file, en
  * cours ou à reprendre ; aucun autre message du dossier en relecture bloquante, opposé ou qui demande de ne pas
  * publier ; ni « ne pas publier » ni consigne adressée à un modèle (objet et corps) ; champ de la liste fermée,
  * vide sur la fiche, valeur plausible pour le type de bien ; vente à un seul lot ; plafonds par jour et par
@@ -191,7 +191,7 @@ export const AUTO_PUBLICATION_REASON_LABELS = {
   case_cap_reached: `plafond atteint : ${AUTO_PUBLICATION_CASE_CAP} informations par dossier`,
   other_message_in_case:
     "un message antérieur du dossier est en relecture, opposé ou demande de ne pas publier",
-  contact_opposed: "le contact s’est opposé",
+  contact_opposed: "le professionnel s’est opposé (cette adresse, une autre ou sa structure)",
   multi_lot_sale: "vente à plusieurs lots : rattachement au lot à vérifier",
   arbiter_pending: "verdict de l’IA (Claude Haiku) pas encore rendu",
   arbiter_unavailable: "verdict de l’IA indisponible (erreur, délai ou réponse invalide)",
@@ -212,6 +212,8 @@ export const AUTO_PUBLICATION_REASON_LABELS = {
     "valeur lue dans une annexe procès-verbal ou bail du cahier (ou citation qui nomme le preneur, le bailleur, un locataire ou un occupant), ou page source inconnue",
   source_page_in_control_sample:
     "valeur lue sur une page de l’échantillon de contrôle du filtre des pages : jamais publiée automatiquement",
+  attachment_reading_excluded:
+    "vente exclue de la lecture automatique des pièces : rien n’est publié d’une pièce",
 } as const satisfies Record<string, string>;
 
 export type AutoPublicationReason = keyof typeof AUTO_PUBLICATION_REASON_LABELS;
@@ -337,7 +339,7 @@ export type AutoPublicationInput = {
     status: string | null;
     metadata: unknown;
   } | null;
-  /** Le destinataire du dossier est opposé (registre des contacts) ; null si illisible. */
+  /** Le destinataire du dossier est opposé, par son adresse, son identité ou sa structure ; null si illisible. */
   contactOpposed: boolean | null;
   sale: {
     propertyType: string | null;
@@ -361,6 +363,8 @@ export type AutoPublicationInput = {
    * illisible ; sans objet pour un fait du corps.
    */
   attachment?: AttachmentAnalysis | null;
+  /** Vente exclue de la lecture automatique des pièces ; null si illisible ; sans objet pour un fait du corps. */
+  attachmentReadingExcluded?: boolean | null;
   /**
    * Nombre d'autres candidats du même message pour la même clé, quelle que soit leur valeur (toute provenance,
    * tout statut : corps et pièces). La même valeur dans le corps et dans une pièce compte aussi : la réponse dit
@@ -749,7 +753,11 @@ export function decideAutoPublication(input: AutoPublicationInput): AutoPublicat
   if (candidate.evidenceAssetId !== null) {
     if (candidate.evidenceKind === "email_body") reasons.add("semantic_only_body");
     else if (candidate.evidenceKind == null) reasons.add("input_unreadable");
-    else for (const reason of attachmentReasons(input, value)) reasons.add(reason);
+    else {
+      if (input.attachmentReadingExcluded == null) reasons.add("input_unreadable");
+      else if (input.attachmentReadingExcluded) reasons.add("attachment_reading_excluded");
+      for (const reason of attachmentReasons(input, value)) reasons.add(reason);
+    }
   }
   if (!record(candidate.metadata)) reasons.add("input_unreadable");
   // Tout le message est lu en entier : une pièce jointe encore à lire peut contredire le corps ; une pièce illisible

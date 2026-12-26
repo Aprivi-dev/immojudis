@@ -1219,6 +1219,25 @@ $$;`,
     },
   );
 
+  it.each([
+    ["l'exclusion de la lecture des pièces", "public.sales_excluded_from_document_reading"],
+    ["l'opposition du destinataire", "public.information_agent_opposed_cases"],
+  ])("garde dans la source d'un fait %s", (_label, rule) => {
+    const current = migration(
+      "20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql",
+    );
+    const start = current.indexOf(
+      "create or replace function app_private.information_agent_auto_publication_source_blocks(",
+    );
+    const sql = current
+      .slice(start, current.indexOf("\n$$;\n", start) + 5)
+      .replace(`${rule}(`, "public.other_rule(");
+    expect(current.includes(sql)).toBe(false);
+    const result = runInvariants({ "99990101000000_source_without_rule.sql": sql });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("must refuse a fact of an attachment of a sale excluded");
+  });
+
   it("garde le repère du procès-verbal ou du bail, les motifs de relecture, les valeurs des règles et les listes fermées", () => {
     const attachments = migration(
       "20261212100200_information_agent_attachment_auto_publication.sql",
@@ -1485,13 +1504,14 @@ describe("invariants de sécurité : origine « lecture automatique des pièces 
 describe("invariants de sécurité : pièces transmises par l'avocat poursuivant, mentionnées sans fichier", () => {
   const name = "20261212100000_sale_lawyer_pieces_mention.sql";
   const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
-  // Remplacement par une fonction : les expressions régulières de la migration contiennent « $' ». La migration qui
-  // redéfinit get_sale_lawyer_pieces plus tard est retirée : la définition contrôlée est la dernière.
+  // Remplacement par une fonction : les expressions régulières de la migration contiennent « $' ». Les migrations qui
+  // redéfinissent get_sale_lawyer_pieces plus tard sont retirées : la définition contrôlée est la dernière.
   const mutated = (from, to) => {
     expect(original).toContain(from);
     return runInvariants({ [name]: original.replace(from, () => to) }, [
       name,
       "20270102100000_information_agent_reply_reading.sql",
+      "20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql",
     ]);
   };
   const piecesGate =
@@ -1624,6 +1644,8 @@ describe("invariants de sécurité : pièces transmises par l'avocat poursuivant
 describe("invariants de sécurité : visite et DPE acceptés, affichés sur la fiche", () => {
   const name = "20270102100000_information_agent_reply_reading.sql";
   const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
+  // Redéfinit l'affichage et la mention des pièces : retirée, pour que la définition contrôlée soit la dernière.
+  const later = "20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql";
   const identityGate =
     /and not exists \(\s+select 1 from public\.information_agent_missions mission[\s\S]*?recipient_identity_keys\)\s+\)/;
 
@@ -1693,7 +1715,7 @@ describe("invariants de sécurité : visite et DPE acceptés, affichés sur la f
       typeof from === "string" ? to : to.replace("$2$1", `${second}${first}`),
     );
     expect(changed).not.toBe(original);
-    const result = runInvariants({ [name]: changed }, [name]);
+    const result = runInvariants({ [name]: changed }, [name, later]);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(failure);
   });
@@ -1702,10 +1724,51 @@ describe("invariants de sécurité : visite et DPE acceptés, affichés sur la f
     const start = original.indexOf("function app_private.get_sale_lawyer_pieces");
     const changed = original.slice(0, start) + original.slice(start).replace(identityGate, "");
     expect(changed).not.toBe(original);
-    const result = runInvariants({ [name]: changed }, [name]);
+    const result = runInvariants({ [name]: changed }, [name, later]);
     expect(result.stderr).toContain(
       "get_sale_lawyer_pieces does not require no opposition by identity",
     );
+  });
+});
+
+describe("invariants de sécurité : règle commune des destinataires opposés et des ventes exclues", () => {
+  const name = "20270104230000_information_agent_reading_exclusion_and_identity_opposition.sql";
+  const original = readFileSync(join(repo, "supabase/migrations", name), "utf8");
+  const opposedCase =
+    "and pg_catalog.cardinality(public.information_agent_opposed_cases(array[case_row.id])) = 0";
+
+  it.each([
+    [
+      "l'affichage d'une information d'un professionnel opposé",
+      "app_private.information_agent_reply_facts_display",
+      opposedCase,
+      "information_agent_reply_facts_display does not require the common rule of the opposed recipients",
+    ],
+    [
+      "la mention d'une pièce d'un professionnel opposé",
+      "app_private.get_sale_lawyer_pieces",
+      opposedCase,
+      "get_sale_lawyer_pieces does not require the common rule of the opposed recipients",
+    ],
+    [
+      "la mention d'une pièce d'une vente exclue",
+      "app_private.get_sale_lawyer_pieces",
+      "and (select pg_catalog.cardinality(public.sales_excluded_from_document_reading(array[p_sale_id]))) = 0",
+      "get_sale_lawyer_pieces does not require a sale open to the reading of its pieces",
+    ],
+    [
+      "une publication qui lit ses conditions avant de verrouiller la vente",
+      "public.publish_information_agent_fact_auto",
+      "perform 1 from public.auction_sales sale where sale.id = v_fact.sale_id for update;",
+      "must lock the sale before it reads the conditions of the source",
+    ],
+  ])("refuse %s", (_label, owner, rule, failure) => {
+    const start = original.indexOf(`create or replace function ${owner}(`);
+    const changed = original.slice(0, start) + original.slice(start).replace(rule, "");
+    expect(changed).not.toBe(original);
+    const result = runInvariants({ [name]: changed }, [name]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(failure);
   });
 });
 

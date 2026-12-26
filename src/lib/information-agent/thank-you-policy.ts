@@ -9,7 +9,7 @@ import {
   type MessageEvidenceAnalysis,
 } from "@/lib/information-agent/auto-publication-policy";
 import { mentionsDoNotPublish } from "@/lib/information-agent/auto-publication-text";
-import { isOrdinaryReply } from "@/lib/information-agent/ordinary-reply";
+import { isOrdinaryReply, type ReplyRecipient } from "@/lib/information-agent/ordinary-reply";
 import { nextWorkingDay } from "@/lib/information-agent/paris-time";
 import type { ThankYouRefusal } from "@/lib/information-agent/thank-you-state";
 import {
@@ -112,7 +112,7 @@ export function threadMessageId(messages: readonly ThankYouMessageRow[]): string
 function refusalOfReply(
   reply: ThankYouMessageRow,
   request: ThankYouMessageRow,
-  recipientName: string | null,
+  recipient: ReplyRecipient,
 ) {
   // « Re: » suivi de notre objet : ses mots sont les nôtres. Tout autre objet est lu avec le corps.
   const subject = reply.subject.replace(/^(?:\s*(?:re|r[ée]p|tr|fwd?|aw)\s*:)+\s*/iu, "").trim();
@@ -129,7 +129,7 @@ function refusalOfReply(
   if (detectPossiblePromptInjection(text)) return "tool_instruction";
   if (detectRefusalToAnswer(text)) return "refusal_to_answer";
   if (hasTextInsideOwnMessage(reply.body_text)) return "reply_in_review";
-  return isOrdinaryReply(text, recipientName) ? null : "unexpected_wording";
+  return isOrdinaryReply(text, recipient) ? null : "unexpected_wording";
 }
 
 /** Premier motif de refus, ou `null` : le remerciement peut partir. */
@@ -165,7 +165,7 @@ export function refuseThankYou(
     if (messageEvidenceState(analyses, now, hasRefusedAttachment(reply.metadata)) !== "complete") {
       return "evidence_not_read";
     }
-    const wording = refusalOfReply(reply, request, facts.recipient.name);
+    const wording = refusalOfReply(reply, request, facts.recipient);
     if (wording) return wording;
   }
   // Toutes les analyses sont ici complètes : une pièce jointe lue suffit, à défaut une information gardée.

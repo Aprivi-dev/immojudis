@@ -386,7 +386,7 @@ describe("candidat du pilote", () => {
     identityComplete: true,
     addressHygieneIssue: null,
     consumerDomain: false,
-    observationChannel: null,
+    licitorDecoded: false,
     addressObservedAt: "2026-10-20T10:00:00Z",
     mailDomain: "ok",
     saleDate: "2026-12-01T10:00:00Z",
@@ -431,11 +431,7 @@ describe("candidat du pilote", () => {
     ],
     ["adresse mal formée", { addressHygieneIssue: "artifact" }, "address_invalid"],
     ["messagerie grand public", { consumerDomain: true }, "consumer_domain"],
-    [
-      "adresse Licitor décodée sans réglage",
-      { observationChannel: "licitor_cloudflare_decoded" },
-      "licitor_decoded_refused",
-    ],
+    ["adresse Licitor décodée sans réglage", { licitorDecoded: true }, "licitor_decoded_refused"],
     [
       "adresse relevée il y a plus de 6 mois",
       { addressObservedAt: "2026-04-01T10:00:00Z" },
@@ -463,9 +459,7 @@ describe("candidat du pilote", () => {
   });
 
   it("accepte l'adresse Licitor décodée seulement quand le réglage est activé", () => {
-    expect(
-      verdict({ observationChannel: "licitor_cloudflare_decoded" }, { allowLicitorDecoded: true }),
-    ).toEqual({ ok: true });
+    expect(verdict({ licitorDecoded: true }, { allowLicitorDecoded: true })).toEqual({ ok: true });
   });
 
   it("une panne DNS (inconnu) ne bloque pas", () => {
@@ -494,6 +488,12 @@ describe("candidat du pilote", () => {
       });
       expect(verdict({ contactFirstRecordedAt: null, alreadyInformed: true })).toEqual({
         ok: true,
+      });
+    });
+    it.each(["", "infinity", "date illisible"])("refuse une date illisible (%j)", (date) => {
+      expect(verdict({ contactFirstRecordedAt: date })).toEqual({
+        ok: false,
+        code: "art14_unknown",
       });
     });
     it("refuse une adresse enregistrée depuis plus de 30 jours et jamais informée", () => {
@@ -535,7 +535,7 @@ describe("candidat du pilote", () => {
       ["messagerie grand public", { consumerDomain: true }, {}, "consumer_domain"],
       [
         "adresse Licitor décodée, réglage fermé",
-        { observationChannel: "licitor_cloudflare_decoded" },
+        { licitorDecoded: true },
         {},
         "licitor_decoded_refused",
       ],
@@ -564,15 +564,10 @@ describe("candidat du pilote", () => {
 
     it("n'écarte jamais ce que la vérification complète admet", () => {
       expect(early({})).toBeNull();
-      expect(
-        early({ observationChannel: "licitor_cloudflare_decoded" }, { allowLicitorDecoded: true }),
-      ).toBeNull();
-      expect(
-        verdict(
-          { observationChannel: "licitor_cloudflare_decoded" },
-          { allowLicitorDecoded: true },
-        ),
-      ).toEqual({ ok: true });
+      expect(early({ licitorDecoded: true }, { allowLicitorDecoded: true })).toBeNull();
+      expect(verdict({ licitorDecoded: true }, { allowLicitorDecoded: true })).toEqual({
+        ok: true,
+      });
     });
 
     describe("article 14 dans la file", () => {

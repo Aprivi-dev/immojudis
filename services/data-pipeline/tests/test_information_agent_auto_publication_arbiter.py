@@ -168,6 +168,9 @@ class FakeRest:
         self.footer_provider: str | None = "anthropic"
         self.read_tables: list[str] = []
         self.selection_requests: list[dict[str, Any]] = []
+        # Ventes exclues de la lecture automatique des pièces.
+        self.excluded_sales: set[str] = set()
+        self.opposed_cases: set[str] = set()
         self.body_text = "La surface est de 54 m²."
         # Fichiers du bucket privé, par chemin de l'API de stockage (lecture seule).
         self.storage: dict[str, bytes] = {}
@@ -267,6 +270,12 @@ class FakeRest:
             assert request.method == "GET"
             content = self.storage.get(path.removeprefix("/storage/v1/object/"))
             return httpx.Response(200, content=content) if content is not None else httpx.Response(404)
+        if path.endswith("/rpc/sales_excluded_from_document_reading"):
+            asked = request.url.params["p_sale_ids"].strip("{}").split(",")
+            return httpx.Response(200, json=[sale_id for sale_id in asked if sale_id in self.excluded_sales])
+        if path.endswith("/rpc/information_agent_opposed_cases"):
+            asked = request.url.params["p_case_ids"].strip("{}").split(",")
+            return httpx.Response(200, json=[case_id for case_id in asked if case_id in self.opposed_cases])
         table = path.rsplit("/", 1)[-1]
         self.read_tables.append(table)
         if table not in self.tables:
@@ -753,6 +762,54 @@ def test_a_fact_of_an_attachment_without_a_readable_page_is_never_sent(
     assert run(rest, generate_json) == 1
     assert calls == []
     assert (rest.recorded[0]["p_status"], rest.recorded[0]["p_error_code"]) == ("skipped", code)
+
+
+def test_the_page_of_an_attachment_of_an_excluded_sale_is_neither_read_nor_judged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Exclusion arrivée après la sélection en base : ni page lue, ni appel, ni verdict ; le corps d'un autre message
+    # reste jugé.
+    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+    rest = FakeRest()
+    rest.add_fact(
+        "fact-1", value=None, fact_key="occupancy_status", value_text="vacant", evidence_asset_id="asset-fact-1",
+        source_page=3,
+    )
+    add_attachment(rest, "fact-1")
+    rest.add_fact("fact-2")
+    rest.excluded_sales = {"sale-fact-1", "sale-fact-2"}
+    prompts: list[str] = []
+
+    def generate_json(system: str, user: str) -> dict[str, object]:
+        prompts.append(user)
+        return publish_all(system, user)
+
+    assert run(rest, generate_json) == 1
+    assert len(prompts) == 1 and "<untrusted-attachment page=" not in prompts[0]
+    assert [verdict["p_fact_id"] for verdict in rest.recorded] == ["fact-2"]
+
+
+def test_no_fact_of_an_opposed_professional_is_judged(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Opposition arrivée après la sélection en base : ni appel ni verdict, pour un fait du corps comme d'une pièce.
+    monkeypatch.setattr(arbiter, "llm_provider", lambda: "anthropic")
+    rest = FakeRest()
+    rest.add_fact(
+        "fact-1", value=None, fact_key="occupancy_status", value_text="vacant", evidence_asset_id="asset-fact-1",
+        source_page=3,
+    )
+    add_attachment(rest, "fact-1")
+    rest.add_fact("fact-2")
+    rest.add_fact("fact-3")
+    rest.opposed_cases = {str(fact["case_id"]) for fact in rest.facts if fact["fact_id"] != "fact-3"}
+    prompts: list[str] = []
+
+    def generate_json(system: str, user: str) -> dict[str, object]:
+        prompts.append(user)
+        return publish_all(system, user)
+
+    assert run(rest, generate_json) == 1
+    assert len(prompts) == 1
+    assert [verdict["p_fact_id"] for verdict in rest.recorded] == ["fact-3"]
 
 
 def test_a_passage_about_a_named_private_person_is_refused_with_its_own_reason() -> None:

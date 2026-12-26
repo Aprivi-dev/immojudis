@@ -62,6 +62,8 @@ from src.information_agent_evidence_annexes import page_excluded_from_piece, sou
 from src.information_agent_evidence_model import stored_page_text
 from src.information_agent_evidence_page_filter import source_page_in_control_sample
 from src.information_agent_evidence_rows import (
+    attachment_reading_excluded,
+    case_recipient_opposed,
     download_asset,
     fetch_asset,
     fetch_footer_ai_provider,
@@ -670,6 +672,12 @@ def run_arbitration_pass(
         body = message[0].get("body_text")
         reply_text = reply_text_of(subject, body)
         from_attachment = bool(fact.get("evidence_asset_id"))
+        # La sélection écarte déjà les professionnels opposés et les ventes exclues de la lecture des pièces ; relu ici,
+        # la passe dure plusieurs minutes : ni page lue, ni appel, ni verdict.
+        if case_recipient_opposed(client, base_url, key, str(fact["case_id"])):
+            continue
+        if from_attachment and attachment_reading_excluded(client, base_url, key, str(fact["sale_id"])):
+            continue
         attachment = (
             attachment_source(client, base_url, key, fact, ocr_enabled=ocr_enabled) if from_attachment else None
         )
@@ -725,7 +733,7 @@ MAX_FACT_AGE = timedelta(days=45)
 # list_information_agent_facts_to_arbitrate y sont redites pour être relevées ici (concordance vérifiée par un test) ;
 # la RPC reste la référence. Un code déjà employé par le moteur TypeScript garde son nom.
 # Source du fait (app_private.information_agent_auto_publication_source_blocks, redite ici) : lecture du corps par l'IA
-# seule, pièce introuvable, dépôt du portail, pièce pas lue en entier par l'IA (ou page source non lue), fait des
+# seule, pièce introuvable, dépôt du portail, vente exclue de la lecture des pièces, pièce pas lue en entier par l'IA (ou page source non lue), fait des
 # seules règles ou sans citation, type de pièce hors de la liste fermée, page source dans une annexe procès-verbal ou
 # bail (ou vocabulaire d'un bail dans la citation, ou dans le doute), consigne repérée dans la pièce, motif de relecture de la lecture, autre valeur dans la pièce (valeurs des règles
 # gardées hors des faits comprises) ou le message, autre valeur en attente pour la vente.
@@ -733,6 +741,7 @@ _SOURCE_BLOCK_CODES = (
     "semantic_only_body",
     "attachment_not_found",
     "portal_upload",
+    "attachment_reading_excluded",
     "attachment_not_read_by_ai",
     "semantic_not_confirmed",
     "attachment_kind_excluded",
@@ -778,7 +787,7 @@ _MESSAGE_COLUMNS = (
     "dkim:metadata->sender_authentication->>dkim,dmarc:metadata->sender_authentication->>dmarc"
 )
 _CASE_COLUMNS = (
-    "recipient_kind,status,normalized_recipient_email,contact_opposed:metadata->>last_inbound_contact_opposed"
+    "recipient_kind,status,contact_opposed:metadata->>last_inbound_contact_opposed"
 )
 _SALE_LOT_COLUMNS = "quality_flags,source_lot_selection:raw_payload->source_lot_selection"
 
@@ -860,23 +869,6 @@ def _timestamp(value: object) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-def _contact_opposed(client: httpx.Client, base_url: str, key: str, case: Mapping[str, Any]) -> bool:
-    if (case.get("contact_opposed") or "false") != "false":
-        return True
-    email = case.get("normalized_recipient_email")
-    if not email:
-        return False
-    return bool(
-        _get(
-            client,
-            base_url,
-            key,
-            "information_agent_contacts",
-            {"select": "id", "normalized_email": f"eq.{email}", "opposition_status": "eq.opposed", "limit": "1"},
-        )
-    )
-
-
 def _multi_lot(sale: Mapping[str, Any]) -> bool:
     flags = sale.get("quality_flags")
     flagged = "multi_lot_sale" in flags if isinstance(flags, list | dict) else flags == "multi_lot_sale"
@@ -909,6 +901,8 @@ def _source_blocks(
         else:
             if str(asset.get("provider_attachment_id") or "").startswith("portal:"):
                 blocks.add("portal_upload")
+            if attachment_reading_excluded(client, base_url, key, str(fact.get("sale_id"))):
+                blocks.add("attachment_reading_excluded")
             rows = _get(
                 client,
                 base_url,
@@ -1033,7 +1027,8 @@ def _structural_blocks(
         "sender_not_authenticated": message.get("dkim") != "pass" or message.get("dmarc") != "pass",
         "recipient_not_lawyer": case.get("recipient_kind") != "source_lawyer",
         "case_not_replied": case.get("status") not in {"replied", "review"},
-        "contact_opposed": _contact_opposed(client, base_url, key, case),
+        "contact_opposed": (case.get("contact_opposed") or "false") != "false"
+        or case_recipient_opposed(client, base_url, key, str(fact["case_id"])),
         "field_not_empty": fact_key in ARBITER_FIELDS and record_values(sale).get(str(fact_key)) is not None,
         "multi_lot_sale": _multi_lot(sale),
         "property_type_unknown": sale.get("property_type") not in AUTO_PUBLICATION_CLOSED_LISTS.property_types,
@@ -1101,9 +1096,12 @@ def dry_run_fact(
     blocks = _structural_blocks(
         client, base_url, key, mode=mode, fact=fact, message=message, case=case, sale=sale, value=value
     )
-    # Une opposition (du contact ou du dossier) n'est jamais contournée, même à blanc : rien n'est envoyé au modèle.
+    # Une opposition (du contact ou du dossier) ou une exclusion de la lecture des pièces n'est jamais contournée, même à
+    # blanc : rien n'est envoyé au modèle.
     if "contact_opposed" in blocks:
         return report(ArbiterVerdict("skipped", error_code="CONTACT_OPPOSED"), fact_key, blocks)
+    if "attachment_reading_excluded" in blocks:
+        return report(ArbiterVerdict("skipped", error_code="READING_EXCLUDED"), fact_key, blocks)
     # Le prompt réel juge un nombre ou une occupation de la liste fermée : une autre valeur (identifiant d'une pièce
     # jointe…) n'est pas envoyée.
     if value is None:

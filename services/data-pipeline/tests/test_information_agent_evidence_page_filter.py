@@ -28,6 +28,7 @@ from tests.test_information_agent_evidence import (
     _WindowClient,
 )
 
+pytestmark = pytest.mark.usefixtures("sale_open_to_attachment_reading")
 BEFORE_SAMPLE_END = date(2026, 12, 1)
 AFTER_SAMPLE_END = date(2027, 1, 1)
 FILTER_SETTINGS = {**SEMANTIC_SETTINGS, "information_agent_page_filter_enabled": True}

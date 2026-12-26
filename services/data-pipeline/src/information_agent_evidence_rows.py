@@ -52,6 +52,43 @@ def fetch_asset(client: httpx.Client, base_url: str, key: str, asset_id: str) ->
     return rows[0]
 
 
+def _retained_ids(
+    client: httpx.Client, base_url: str, key: str, function: str, argument: str, asked: list[str]
+) -> list[str]:
+    """Lecture (GET) d'une fonction qui rend, parmi les identifiants demandés, ceux que la règle retient. Toute réponse
+    d'une autre forme lève : l'appelant n'agit jamais sans avoir lu la règle."""
+    response = client.get(
+        f"{base_url}/rest/v1/rpc/{function}",
+        headers=rest_headers(key),
+        params={argument: "{" + ",".join(asked) + "}"},
+    )
+    response.raise_for_status()
+    ids = response.json()
+    if not isinstance(ids, list) or any(value not in asked for value in ids):
+        raise RuntimeError(f"Unexpected PostgREST response for {function}")
+    return ids
+
+
+def _sales_excluded_from_reading(client: httpx.Client, base_url: str, key: str, sale_ids: list[str]) -> list[str]:
+    return _retained_ids(client, base_url, key, "sales_excluded_from_document_reading", "p_sale_ids", sale_ids)
+
+
+def attachment_reading_excluded(client: httpx.Client, base_url: str, key: str, sale_id: str) -> bool:
+    """La vente est exclue de la lecture automatique des pièces (``public.document_reading_exclusions``, tout motif)."""
+    return bool(_sales_excluded_from_reading(client, base_url, key, [sale_id]))
+
+
+def require_readable_exclusions(client: httpx.Client, base_url: str, key: str) -> None:
+    """Lève si la liste des ventes exclues ne se lit pas (fonction absente, base indisponible) : à appeler avant de
+    prendre une pièce, pour qu'aucune n'y perde un essai."""
+    _sales_excluded_from_reading(client, base_url, key, [])
+
+
+def case_recipient_opposed(client: httpx.Client, base_url: str, key: str, case_id: str) -> bool:
+    """Le destinataire du dossier est opposé, par son adresse, son identité ou sa structure."""
+    return bool(_retained_ids(client, base_url, key, "information_agent_opposed_cases", "p_case_ids", [case_id]))
+
+
 def download_asset(client: httpx.Client, base_url: str, key: str, asset: dict[str, Any]) -> bytes:
     bucket = quote(str(asset.get("storage_bucket") or ""), safe="")
     path = quote(str(asset.get("storage_path") or ""), safe="/")
@@ -196,6 +233,33 @@ def fail_job(
         headers=rest_headers(key, prefer="return=minimal"),
         params=processing_lease_params(extraction_id, attempts=attempts, locked_at=locked_at),
         json=payload,
+    )
+    response.raise_for_status()
+
+
+def release_job(
+    client: httpx.Client,
+    base_url: str,
+    key: str,
+    extraction_id: str,
+    attempts: int,
+    *,
+    locked_at: str | None,
+    not_before: datetime | None,
+) -> None:
+    """Remet la pièce en file sans compter l'essai pris par la RPC : rien n'a été tenté sur elle."""
+    now = datetime.now(UTC)
+    response = client.patch(
+        f"{base_url}/rest/v1/information_agent_evidence_extractions",
+        headers=rest_headers(key, prefer="return=minimal"),
+        params=processing_lease_params(extraction_id, attempts=attempts, locked_at=locked_at),
+        json={
+            "status": "queued",
+            "attempts": attempts - 1,
+            "locked_at": None,
+            "available_at": max(now, not_before or now).isoformat(),
+            "completed_at": None,
+        },
     )
     response.raise_for_status()
 

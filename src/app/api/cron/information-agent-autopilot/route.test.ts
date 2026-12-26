@@ -34,4 +34,10 @@ describe("GET /api/cron/information-agent-autopilot", () => {
     mocks.thankYous.mockResolvedValue(thankYous);
     expect(await run()).toEqual({ outcome: "completed", sent: 2, thankYous });
   });
+
+  it("le pilote lève une erreur : la route échoue et le remerciement n'est pas appelé", async () => {
+    mocks.pilot.mockRejectedValue(new Error("panne du pilote"));
+    await expect(run()).rejects.toThrow("panne du pilote");
+    expect(mocks.thankYous).not.toHaveBeenCalled();
+  });
 });

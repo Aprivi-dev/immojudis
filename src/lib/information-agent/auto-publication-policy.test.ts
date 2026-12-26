@@ -843,6 +843,7 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
         ...candidate,
       },
       attachment: { ...readPiece, ...attachment },
+      attachmentReadingExcluded: false,
     });
 
   it("un fait lu par l'IA dans une pièce lue en entier, citation retrouvée, est publiable", () => {
@@ -930,6 +931,19 @@ describe("faits d'une pièce jointe (décision du 29/11/2026) : toutes les condi
         attached({ evidenceExcerpt: "Le bien est occupé par M. Martin, 54 m²" }),
       ).reasons,
     ).toContain("private_person_named");
+  });
+
+  it("vente exclue de la lecture des pièces : rien n'est publié d'une pièce, le corps n'est pas concerné", () => {
+    expect(
+      decideAutoPublication({ ...attached(), attachmentReadingExcluded: true }).reasons,
+    ).toEqual(["attachment_reading_excluded"]);
+    expect(
+      decideAutoPublication({ ...attached(), attachmentReadingExcluded: null }).reasons,
+    ).toEqual(["input_unreadable"]);
+    expect(decideAutoPublication(cleanInput({ attachmentReadingExcluded: undefined }))).toEqual({
+      outcome: "would_publish",
+      reasons: [],
+    });
   });
 
   it.each<[string, AutoPublicationInput, string]>([

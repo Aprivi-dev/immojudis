@@ -23,6 +23,7 @@ from src.information_agent_evidence_annexes import (
 from src.information_agent_evidence_progress import EvidenceAnalysis
 from tests.test_information_agent_evidence import FILLER, _long_pdf
 
+pytestmark = pytest.mark.usefixtures("sale_open_to_attachment_reading")
 ASSET_ID = "0f8fad5b-d9cb-469f-a165-70867728950e"
 LINE_RE = re.compile(r"^(?:## [a-z_]+|- [a-z_]+: (?:[a-z0-9_]+|\[(?:\d+(?:, \d+)*)?\]))$")
 # Une page du résumé des indicateurs : rôles (codes), cohérence (booléen), marqueurs (code, entier, booléen).
@@ -49,6 +50,7 @@ def test_the_preview_reads_only_and_writes_only_numbers_and_codes(monkeypatch) -
     content = _cahier()
     asset = {
         "id": ASSET_ID,
+        "sale_id": "sale-a",
         "storage_bucket": "information-agent-evidence",
         "storage_path": "case/message/cahier-durand.pdf",
         "original_filename": "cahier-durand.pdf",
@@ -121,6 +123,7 @@ def test_a_failure_writes_only_the_type_of_the_error(monkeypatch, capsys, tmp_pa
     storage_path = "case/message/cahier-durand.pdf"
     asset = {
         "id": ASSET_ID,
+        "sale_id": "sale-a",
         "storage_bucket": "information-agent-evidence",
         "storage_path": storage_path,
         "original_filename": "cahier-durand.pdf",
@@ -313,6 +316,7 @@ def test_a_requerant_alone_on_page_3_no_longer_excludes_the_cahier_and_the_signa
     content = _cahier_with_a_requerant_on_page_3()
     asset = {
         "id": ASSET_ID,
+        "sale_id": "sale-a",
         "storage_bucket": "information-agent-evidence",
         "storage_path": "case/message/cahier-durand.pdf",
         "original_filename": "cahier-durand.pdf",
@@ -388,6 +392,7 @@ def test_the_indicators_of_a_page_that_opens_an_exclusion_are_codes_integers_and
     content = _cahier_with_a_suspect_page_3()
     asset = {
         "id": ASSET_ID,
+        "sale_id": "sale-a",
         "storage_bucket": "information-agent-evidence",
         "storage_path": "case/message/cahier-durand.pdf",
         "original_filename": "cahier-durand.pdf",

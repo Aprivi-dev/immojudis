@@ -17128,9 +17128,21 @@ export type Database = {
         Args: { p_now?: string };
         Returns: Json;
       };
+      information_agent_first_collected_at: {
+        Args: { p_email: string; p_sale_id: string };
+        Returns: string;
+      };
       information_agent_indicators: {
         Args: { p_now?: string; p_since?: string };
         Returns: Json;
+      };
+      information_agent_known_first_collections: {
+        Args: { p_emails: string[]; p_sale_ids: string[] };
+        Returns: Json;
+      };
+      information_agent_opposed_cases: {
+        Args: { p_case_ids: string[] };
+        Returns: string[];
       };
       information_agent_replies_waiting_review: {
         Args: never;
@@ -17723,6 +17735,10 @@ export type Database = {
           source_url: string;
           width: number;
         }[];
+      };
+      sales_excluded_from_document_reading: {
+        Args: { p_sale_ids: string[] };
+        Returns: string[];
       };
       save_referenced_lawyer_with_coverage: {
         Args: { p_coverage: Json; p_lawyer: Json; p_lawyer_id: string };

@@ -308,6 +308,8 @@ def _evidence_worker_requests(
 
     def respond(request: httpx.Request) -> httpx.Response:
         path = request.url.path
+        if path.endswith("/rpc/sales_excluded_from_document_reading"):
+            return httpx.Response(200, json=[])
         if path.endswith("/information_agent_evidence_assets"):
             return httpx.Response(200, json=[asset])
         if path.endswith(f"/information-agent-evidence/case-a/message-a/{filename}"):

@@ -94,6 +94,24 @@ const operations = Object.freeze([
     predicate: "(evidence_locator ? 'information_agent_fact_id'::text)",
     expectedFragments: ["unique", "auction_fact_claims", "information_agent_fact_id"],
   }),
+  // Adresses de professionnels citées par une annonce (migration 20270104230100) : date de première collecte d'une
+  // adresse, sans décompresser le raw_payload de toutes les ventes.
+  // `statisticsTarget: 0` : les statistiques d'une colonne d'expression sont calculées à chaque analyse de la table, qui
+  // décompresserait alors le raw_payload de toutes les ventes ; le plan garde l'index sans elles.
+  Object.freeze({
+    operationKey: "20270104230100:auction_sales_contact_addresses_idx",
+    schemaName: "public",
+    tableName: "auction_sales",
+    indexName: "auction_sales_contact_addresses_idx",
+    createSql:
+      'create index concurrently if not exists "auction_sales_contact_addresses_idx" on "public"."auction_sales" using gin ("app_private"."information_agent_sale_addresses"("lawyer_contact", "description", "raw_payload"))',
+    accessMethod: "gin",
+    keyColumns: [],
+    expressions:
+      "app_private.information_agent_sale_addresses(lawyer_contact, description, raw_payload)",
+    statisticsTarget: 0,
+    expectedFragments: ["using gin", "auction_sales", "information_agent_sale_addresses"],
+  }),
 ]);
 
 function connectionUrl() {
@@ -174,6 +192,12 @@ async function readIndex(sql, operation) {
            index_row.indpred is not null as is_partial,
            index_row.indexprs is not null as has_expressions,
            index_row.indisunique as is_unique,
+           (
+             select attribute.attstattarget
+               from pg_catalog.pg_attribute attribute
+              where attribute.attrelid = relation.oid
+                and attribute.attnum = 1
+           ) as statistics_target,
            pg_catalog.pg_get_expr(index_row.indpred, index_row.indrelid) as predicate,
            pg_catalog.pg_get_expr(index_row.indexprs, index_row.indrelid) as expressions
       from pg_catalog.pg_class relation
@@ -251,6 +275,14 @@ async function applyOperation(sql, operation, row, checkOnly) {
   if (!verified?.indisvalid || !indexMatches(operation, verified)) {
     throw new Error(`Index ${operation.indexName} did not pass post-build catalog verification.`);
   }
+  if (
+    operation.statisticsTarget !== undefined &&
+    verified.statistics_target !== operation.statisticsTarget
+  ) {
+    await sql.unsafe(
+      `alter index "${operation.schemaName}"."${operation.indexName}" alter column 1 set statistics ${operation.statisticsTarget}`,
+    );
+  }
   await setOperationState(sql, operation, "applied");
   return { status: "applied", existing: verified };
 }
@@ -269,6 +301,10 @@ async function runConcurrentIndexOperations({
       connect_timeout: Number.parseInt(process.env.PGCONNECT_TIMEOUT || "60", 10),
       ssl: resolvePostgresSslOptions(sessionUrl),
     });
+    // Le délai du rôle couperait une construction longue et laisserait un index invalide. La session est la seule de la
+    // réserve (`max: 1`) : les deux réglages valent pour toutes les opérations.
+    await sql`set statement_timeout = 0`;
+    await sql`set lock_timeout = 0`;
     // Toutes les lignes enregistrées par les migrations (clé « horodatage:index ») : seules les opérations de la
     // liste blanche ci-dessus sont exécutées, une ligne inconnue de la liste est ignorée.
     const rows = await sql`
