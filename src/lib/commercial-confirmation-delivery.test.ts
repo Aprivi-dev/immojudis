@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 const { db, stripe } = vi.hoisted(() => ({
   db: { from: vi.fn(), rpc: vi.fn(), getUserById: vi.fn() },
-  stripe: { constructEvent: vi.fn(), subscription: vi.fn() },
+  stripe: { constructEvent: vi.fn(), subscription: vi.fn(), disputes: vi.fn() },
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -22,9 +22,19 @@ vi.mock("stripe", () => {
       webhooks = { constructEvent: stripe.constructEvent };
       subscriptions = { retrieve: stripe.subscription, list: none };
       checkout = { sessions: { list: none, retrieve: async () => ({ invoice: null }) } };
-      paymentIntents = { retrieve: async () => ({ metadata: {} }) };
+      paymentIntents = {
+        list: none,
+        retrieve: async () => ({
+          metadata: {},
+          latest_charge: {
+            amount: 1_900,
+            amount_refunded: 0,
+            disputed: stripe.disputes().length > 0,
+          },
+        }),
+      };
       invoices = { list: none };
-      disputes = { list: none };
+      disputes = { list: async () => ({ data: stripe.disputes(), has_more: false }) };
       events = { list: none };
     },
   };
@@ -302,6 +312,21 @@ beforeEach(() => {
         : { applied: false, reason: "account_deleted" };
       return { data: [answer], error: null };
     }
+    if (name === "record_reversed_sale_unlock_purchase") {
+      Object.assign(purchase, {
+        state: args.p_state,
+        payment_intent_id: args.p_payment_intent_id,
+        user_id: args.p_user_id,
+        commercial_acceptance_id: "acc_1",
+        paid_at: args.p_paid_at,
+        outcome: "unlocked",
+      });
+      return { data: true, error: null };
+    }
+    if (name === "record_sale_unlock_payment_state") {
+      purchase.state = args.p_state as typeof purchase.state;
+      return { data: true, error: null };
+    }
     if (name === "grant_purchased_sale_unlock") {
       if (purchase.state === "pending") {
         purchase.state = "paid";
@@ -312,6 +337,7 @@ beforeEach(() => {
     }
     return { data: null, error: null };
   });
+  stripe.disputes.mockReset().mockReturnValue([]);
   stripe.subscription.mockResolvedValue({
     id: "sub_1",
     object: "subscription",
@@ -690,6 +716,62 @@ describe("confirmation d'un achat à l'unité : la vente et l'email", () => {
       expect(accepted).toHaveLength(0);
     },
   );
+
+  describe("achat déjà contesté quand il est enregistré", () => {
+    const closeDispute = (status: "won" | "lost") => {
+      stripe.constructEvent.mockReturnValue({
+        id: "evt_closed",
+        type: "charge.dispute.closed",
+        created: Date.now() / 1000,
+        livemode: false,
+        data: {
+          object: {
+            id: "dp_1",
+            status,
+            charge: { payment_intent: "pi_1", metadata: { purpose: "sale_unlock" } },
+          },
+        },
+      });
+      return handleStripeWebhook({
+        payload: "{}",
+        signature: "sig",
+        reportFailedRefund: vi.fn(),
+      });
+    };
+
+    beforeEach(async () => {
+      stripe.disputes.mockReturnValue([{ id: "dp_1", status: "needs_response" }]);
+      await expect(deliverOrder()).resolves.toMatchObject({ handled: true });
+    });
+
+    it("tant que la contestation dure : ni email, ni relance, ni alerte", async () => {
+      await expect(retryAfter(25)).resolves.toMatchObject({ candidateCount: 0 });
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({ kinds: {} });
+      expect(purchase).toMatchObject({ state: "disputed" });
+      expect(accepted).toHaveLength(0);
+    });
+
+    it("contestation gagnée : la confirmation part, une seule fois", async () => {
+      vi.setSystemTime(ORDERED_AT + 48 * HOUR);
+      await expect(closeDispute("won")).resolves.toMatchObject({ handled: true });
+      journal.set("evt_closed", "failed");
+      await closeDispute("won");
+      expect(purchase.state).toBe("paid");
+      expect(accepted).toHaveLength(1);
+      expect(delivery()).toMatchObject({
+        status: "sent",
+        checkout_session_id: "cs_1",
+        paid_at: new Date(ORDERED_AT).toISOString(),
+      });
+    });
+
+    it("contestation perdue : aucun email", async () => {
+      await expect(closeDispute("lost")).resolves.toMatchObject({ handled: true });
+      expect(purchase.state).toBe("dispute_lost");
+      expect(accepted).toHaveLength(0);
+      expect(delivery()).toBeUndefined();
+    });
+  });
 
   describe("relance d'un envoi échoué, quand l'achat a changé depuis", () => {
     beforeEach(async () => {

@@ -446,9 +446,10 @@ prélevé sans accès reste signalé en `stripe_access_database_closed`, même a
 Dans la journée : le client a payé 19 € sans obtenir le déblocage. La session est payée depuis plus de 2 heures.
 
 1. Chercher dans Stripe l'événement `checkout.session.completed` de la session (`cs_…`).
-2. Avant tout renvoi, ouvrir le paiement de la session dans Stripe et vérifier qu'il n'est **pas remboursé**.
-   Remboursé : ne pas renvoyer ; au développeur.
-3. Pas remboursé, événement en échec : le renvoyer une fois.
+2. S'il est en échec : le renvoyer une fois.
+3. Le site relit le paiement chez Stripe avant d'ouvrir l'accès : remboursé en totalité ou contesté entre-temps,
+   l'achat est enregistré dans cet état, sans accès ni email, et l'écart disparaît au contrôle suivant. Contestation
+   gagnée : l'accès s'ouvre et l'email de confirmation part quand Stripe annonce sa clôture (`charge.dispute.closed`).
 4. S'il est déjà traité ou ignoré : le renvoi ne fera rien ; au développeur.
 
 ### `sale_unlock_paid_after_account_deletion` : achat payé après la suppression du compte

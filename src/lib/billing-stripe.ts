@@ -206,6 +206,38 @@ export function stripeChargeFullyRefunded(
   return Boolean(amount && amount > 0 && amountRefunded != null && amountRefunded >= amount);
 }
 
+/**
+ * Un litige clos en faveur du commerçant, ou qui n'a jamais abouti : `won`, mais aussi
+ * `warning_closed` (demande d'information close sans contestation) et `prevented` (litige évité).
+ * L'accès est rendu ; `lost` l'enlève, tout autre statut (ouvert, en examen) le suspend.
+ */
+export function stripeDisputeIsCleared(status: Stripe.Dispute.Status | string): boolean {
+  return status === "won" || status === "warning_closed" || status === "prevented";
+}
+
+/**
+ * Statuts connus d'un litige ouvert ou en examen. `stripeDisputeStatusToPaymentState` tient aussi un
+ * statut inconnu pour un litige ouvert (le webhook coupe l'accès dans le doute) ; le rapprochement ne
+ * confirme un litige ouvert que sur un statut connu. Un test relie les deux.
+ */
+export const KNOWN_OPEN_DISPUTE_STATUSES: ReadonlySet<string> = new Set<Stripe.Dispute.Status>([
+  "needs_response",
+  "under_review",
+  "warning_needs_response",
+  "warning_under_review",
+]);
+
+/** État d'un paiement d'après son litige : ouvert, perdu, ou clos sans perte. */
+export type StripeDisputePaymentState = "disputed" | "dispute_lost" | "cleared";
+
+export function stripeDisputeStatusToPaymentState(
+  status: Stripe.Dispute.Status | string,
+): StripeDisputePaymentState {
+  if (stripeDisputeIsCleared(status)) return "cleared";
+  if (status === "lost") return "dispute_lost";
+  return "disputed";
+}
+
 export function stripeObjectId(value: unknown): string | null {
   if (!value) return null;
   if (typeof value === "string") return value;

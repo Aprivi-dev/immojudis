@@ -122,12 +122,8 @@ export class SaleUnlockGrantRefusedError extends Error {
   }
 }
 
-/**
- * Accorde l'achat payé : déblocage de la vente, ou crédit si elle n'est plus débloquable. Idempotent :
- * un paiement déjà appliqué répond la même chose sans rien écrire. Refus définitif de la base :
- * `SaleUnlockGrantRefusedError` ; toute autre erreur se propage (le webhook est rejoué).
- */
-export async function grantPurchasedSaleUnlock(args: {
+/** Paiement d'un achat à l'unité, tel que la session Checkout payée le décrit. */
+type SaleUnlockPayment = {
   purchaseId: string;
   userId: string;
   saleId: string;
@@ -137,28 +133,64 @@ export async function grantPurchasedSaleUnlock(args: {
   currency: string;
   eventId: string;
   paidAt: string;
-}): Promise<SaleUnlockGrant> {
-  const { data, error } = await supabaseAdmin.rpc("grant_purchased_sale_unlock", {
-    p_purchase_id: args.purchaseId,
-    p_user_id: args.userId,
-    p_sale_id: args.saleId,
-    p_checkout_session_id: args.checkoutSessionId,
-    p_payment_intent_id: args.paymentIntentId,
-    p_amount_cents: args.amountCents,
-    p_currency: args.currency,
-    p_event_id: args.eventId,
-    p_paid_at: args.paidAt,
-  });
-  if (error) {
-    if (error.details === "sale_unlock_purchase_mismatch" || error.code === "P0002") {
-      throw new SaleUnlockGrantRefusedError(error.message || "Sale unlock grant refused.");
-    }
-    throw rpcFailure(error, "Sale unlock grant failed.");
-  }
+};
+
+/** Arguments communs aux deux fonctions de la base qui enregistrent un paiement. */
+const paymentArgs = (payment: SaleUnlockPayment) => ({
+  p_purchase_id: payment.purchaseId,
+  p_user_id: payment.userId,
+  p_sale_id: payment.saleId,
+  p_checkout_session_id: payment.checkoutSessionId,
+  p_payment_intent_id: payment.paymentIntentId,
+  p_amount_cents: payment.amountCents,
+  p_currency: payment.currency,
+  p_event_id: payment.eventId,
+  p_paid_at: payment.paidAt,
+});
+
+/**
+ * Refus définitif de la base : `SaleUnlockGrantRefusedError` ; toute autre erreur se propage (le webhook
+ * est rejoué).
+ */
+function paymentFailure(error: RpcError): Error {
+  return error.details === "sale_unlock_purchase_mismatch" || error.code === "P0002"
+    ? new SaleUnlockGrantRefusedError(error.message || "Sale unlock grant refused.")
+    : rpcFailure(error, "Sale unlock grant failed.");
+}
+
+/**
+ * Accorde l'achat payé : déblocage de la vente, ou crédit si elle n'est plus débloquable. Idempotent :
+ * un paiement déjà appliqué répond la même chose sans rien écrire.
+ */
+export async function grantPurchasedSaleUnlock(
+  payment: SaleUnlockPayment,
+): Promise<SaleUnlockGrant> {
+  const { data, error } = await supabaseAdmin.rpc(
+    "grant_purchased_sale_unlock",
+    paymentArgs(payment),
+  );
+  if (error) throw paymentFailure(error);
   const row = Array.isArray(data) ? data[0] : data;
   return row
     ? parseStored(grantSchema, row, "déblocage acheté")
     : { granted: false, outcome: null };
+}
+
+/**
+ * Paiement déjà remboursé en totalité ou contesté chez Stripe : mêmes contrôles que l'accord, mais l'achat
+ * passe à `state`, qui n'ouvre ni vente ni crédit. Faux quand il était déjà dans un état définitif ou plus
+ * récent.
+ */
+export async function recordReversedSaleUnlockPurchase(
+  payment: SaleUnlockPayment,
+  state: Exclude<SaleUnlockPaymentState, "paid">,
+): Promise<boolean> {
+  const { data, error } = await supabaseAdmin.rpc("record_reversed_sale_unlock_purchase", {
+    ...paymentArgs(payment),
+    p_state: state,
+  });
+  if (error) throw paymentFailure(error);
+  return data === true;
 }
 
 /**
@@ -190,6 +222,38 @@ export async function recordSaleUnlockPaymentState(args: {
   });
   if (error) throw rpcFailure(error, "Sale unlock payment state failed.");
   return data === true;
+}
+
+/** Commande d'un achat payé, pour sa confirmation ; `null` sans compte ni acceptation rattachés. */
+export async function paidSaleUnlockOrder(paymentIntentId: string): Promise<{
+  acceptanceId: string;
+  checkoutSessionId: string;
+  userId: string;
+  paidAt: string;
+  outcome: SaleUnlockGrant["outcome"];
+} | null> {
+  const { data, error } = await supabaseAdmin
+    .from("sale_unlock_purchases")
+    .select("commercial_acceptance_id,checkout_session_id,user_id,paid_at,outcome")
+    .eq("payment_intent_id", paymentIntentId)
+    .eq("state", "paid")
+    .maybeSingle();
+  if (error) throw rpcFailure(error, "Paid sale unlock purchase read failed.");
+  if (
+    !data?.commercial_acceptance_id ||
+    !data.checkout_session_id ||
+    !data.user_id ||
+    !data.paid_at
+  ) {
+    return null;
+  }
+  return {
+    acceptanceId: data.commercial_acceptance_id,
+    checkoutSessionId: data.checkout_session_id,
+    userId: data.user_id,
+    paidAt: data.paid_at,
+    outcome: parseStored(grantSchema.shape.outcome, data.outcome, "issue de l'achat"),
+  };
 }
 
 /**

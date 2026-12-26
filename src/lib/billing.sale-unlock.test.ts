@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   sendCommercialConfirmation: vi.fn(),
   requireAuth: vi.fn(),
   enforceUser: vi.fn(),
+  disputesList: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -49,6 +50,7 @@ vi.mock("stripe", () => ({
       update: mocks.subscriptionsUpdate,
     };
     invoices = { list: mocks.invoicesList };
+    disputes = { list: mocks.disputesList };
   },
 }));
 // La configuration des paiements Analyse (clé, webhook, identité légale, emails) est supposée
@@ -150,6 +152,7 @@ function stubDatabase(answers: Record<string, RpcAnswer | ((args: never) => RpcA
     if (name === "grant_purchased_sale_unlock") {
       return { data: [{ granted: true, outcome: "unlocked" }], error: null };
     }
+    if (name === "record_reversed_sale_unlock_purchase") return { data: true, error: null };
     if (name === "record_sale_unlock_payment_state") return { data: true, error: null };
     if (name === "record_stripe_payment_state") {
       return { data: [{ recorded: true, entitlement_updated: true }], error: null };
@@ -244,7 +247,10 @@ beforeEach(() => {
   mocks.customersSearch.mockResolvedValue({ data: [], has_more: false });
   mocks.recordSaleUnlockAcceptance.mockResolvedValue(undefined);
   mocks.sendCommercialConfirmation.mockResolvedValue("sent");
-  mocks.paymentIntentsRetrieve.mockResolvedValue({ metadata: {} });
+  mocks.paymentIntentsRetrieve.mockResolvedValue({
+    metadata: {},
+    latest_charge: { amount: 1_900, amount_refunded: 0 },
+  });
 });
 
 describe("prix de l'achat à l'unité", () => {
@@ -728,6 +734,188 @@ describe("webhook : achat payé", () => {
     expect(mocks.sendCommercialConfirmation).toHaveBeenCalledWith(
       expect.objectContaining({ saleUnlockOutcome: "credit" }),
     );
+  });
+
+  describe("paiement relu chez Stripe avant d'ouvrir l'accès", () => {
+    const events = ["checkout.session.completed", "checkout.session.async_payment_succeeded"];
+    const chargedWith = (amountRefunded: number) =>
+      mocks.paymentIntentsRetrieve.mockResolvedValue({
+        latest_charge: { amount: 1_900, amount_refunded: amountRefunded },
+      });
+
+    it.each(events)(
+      "%s d'un paiement remboursé en totalité : ni accès, ni email, événement accusé",
+      async (type) => {
+        chargedWith(1_900);
+
+        const result = await deliver(type, paidSession());
+
+        expect(result.handled).toBe(true);
+        expect(completionStatus()).toMatchObject({ p_processing_status: "processed" });
+        expect(rpcCalls("grant_purchased_sale_unlock")).toHaveLength(0);
+        expect(rpcCalls("record_reversed_sale_unlock_purchase")).toEqual([
+          [
+            "record_reversed_sale_unlock_purchase",
+            {
+              p_purchase_id: PURCHASE_ID,
+              p_user_id: USER_ID,
+              p_sale_id: SALE_ID,
+              p_checkout_session_id: "cs_unit",
+              p_payment_intent_id: "pi_unit",
+              p_amount_cents: 1_900,
+              p_currency: "eur",
+              p_event_id: `evt_${type}`,
+              p_paid_at: new Date(1_800_000_500 * 1000).toISOString(),
+              p_state: "refunded",
+            },
+          ],
+        ]);
+        expect(mocks.disputesList).not.toHaveBeenCalled();
+        expect(mocks.sendCommercialConfirmation).not.toHaveBeenCalled();
+      },
+    );
+
+    it("paiement remboursé en partie : l'achat est accordé et confirmé", async () => {
+      chargedWith(900);
+
+      const result = await deliver("checkout.session.completed", paidSession());
+
+      expect(result.handled).toBe(true);
+      expect(rpcCalls("grant_purchased_sale_unlock")).toHaveLength(1);
+      expect(rpcCalls("record_reversed_sale_unlock_purchase")).toHaveLength(0);
+      expect(mocks.sendCommercialConfirmation).toHaveBeenCalledTimes(1);
+    });
+
+    it("une seule lecture chez Stripe par achat, de durée bornée", async () => {
+      await deliver("checkout.session.completed", paidSession());
+
+      expect(mocks.paymentIntentsRetrieve.mock.calls).toEqual([
+        [
+          "pi_unit",
+          { expand: ["latest_charge"] },
+          { timeout: expect.any(Number), maxNetworkRetries: 1 },
+        ],
+      ]);
+      expect(mocks.disputesList).not.toHaveBeenCalled();
+      const [, , { timeout }] = mocks.paymentIntentsRetrieve.mock.calls[0]!;
+      expect(timeout).toBeLessThanOrEqual(5_000);
+    });
+
+    describe("paiement contesté", () => {
+      const disputedWith = (...statuses: string[]) => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({
+          latest_charge: { amount: 1_900, amount_refunded: 0, disputed: true },
+        });
+        mocks.disputesList.mockResolvedValue({
+          data: statuses.map((status, index) => ({ id: `dp_${index}`, status })),
+          has_more: false,
+        });
+      };
+
+      it.each([
+        ["contestation ouverte", ["needs_response"], "disputed"],
+        ["contestation en examen", ["under_review"], "disputed"],
+        ["demande d'information", ["warning_needs_response"], "disputed"],
+        ["demande close puis contestation", ["warning_closed", "needs_response"], "disputed"],
+        ["contestation perdue", ["lost"], "dispute_lost"],
+        ["une gagnée, une perdue", ["won", "lost"], "dispute_lost"],
+      ])(
+        "%s : achat enregistré sans accès ni confirmation, événement accusé",
+        async (_label, statuses, state) => {
+          disputedWith(...statuses);
+
+          const result = await deliver("checkout.session.completed", paidSession());
+
+          expect(result.handled).toBe(true);
+          expect(completionStatus()).toMatchObject({ p_processing_status: "processed" });
+          expect(mocks.disputesList.mock.calls).toEqual([
+            [
+              { payment_intent: "pi_unit", limit: 100 },
+              { timeout: 5_000, maxNetworkRetries: 1 },
+            ],
+          ]);
+          expect(rpcCalls("grant_purchased_sale_unlock")).toHaveLength(0);
+          expect(rpcCalls("record_reversed_sale_unlock_purchase")[0]![1]).toMatchObject({
+            p_payment_intent_id: "pi_unit",
+            p_state: state,
+          });
+          expect(mocks.sendCommercialConfirmation).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each(["won", "warning_closed", "prevented"])(
+        "contestation déjà close sans perte (%s) : l'achat est accordé et confirmé",
+        async (status) => {
+          disputedWith(status);
+
+          await expect(deliver("checkout.session.completed", paidSession())).resolves.toMatchObject(
+            { handled: true },
+          );
+
+          expect(rpcCalls("grant_purchased_sale_unlock")).toHaveLength(1);
+          expect(rpcCalls("record_reversed_sale_unlock_purchase")).toHaveLength(0);
+          expect(mocks.sendCommercialConfirmation).toHaveBeenCalledTimes(1);
+        },
+      );
+
+      it.each([
+        ["lecture refusée", () => mocks.disputesList.mockRejectedValue(new Error("stripe down"))],
+        ["aucun litige rendu", () => disputedWith()],
+      ])("%s : rien n'est accordé, l'événement est à rejouer", async (_label, breakRead) => {
+        disputedWith("won");
+        breakRead();
+
+        await expect(deliver("checkout.session.completed", paidSession())).rejects.toThrow();
+
+        expect(completionStatus()).toMatchObject({ p_processing_status: "failed" });
+        expect(rpcCalls("grant_purchased_sale_unlock")).toHaveLength(0);
+        expect(rpcCalls("record_reversed_sale_unlock_purchase")).toHaveLength(0);
+      });
+    });
+
+    it("Stripe injoignable : rien n'est accordé, et l'événement renvoyé ensuite accorde l'achat", async () => {
+      mocks.paymentIntentsRetrieve.mockRejectedValueOnce(new Error("stripe down"));
+
+      await expect(deliver("checkout.session.completed", paidSession())).rejects.toThrow(
+        "stripe down",
+      );
+      expect(completionStatus()).toMatchObject({ p_processing_status: "failed" });
+      expect(rpcCalls("grant_purchased_sale_unlock")).toHaveLength(0);
+      expect(mocks.sendCommercialConfirmation).not.toHaveBeenCalled();
+
+      await expect(deliver("checkout.session.completed", paidSession())).resolves.toMatchObject({
+        handled: true,
+      });
+      expect(rpcCalls("grant_purchased_sale_unlock")).toHaveLength(1);
+    });
+
+    it.each([null, "ch_not_expanded"])(
+      "charge absente de la réponse de Stripe (%s) : rien n'est accordé, l'événement est à rejouer",
+      async (latestCharge) => {
+        mocks.paymentIntentsRetrieve.mockResolvedValue({ latest_charge: latestCharge });
+
+        await expect(deliver("checkout.session.completed", paidSession())).rejects.toThrow(
+          "pi_unit",
+        );
+        expect(completionStatus()).toMatchObject({ p_processing_status: "failed" });
+        expect(rpcCalls("grant_purchased_sale_unlock")).toHaveLength(0);
+      },
+    );
+
+    it("refus définitif de la base pour un paiement remboursé : événement ignoré, sans rejeu", async () => {
+      chargedWith(1_900);
+      stubDatabase({
+        record_reversed_sale_unlock_purchase: {
+          data: null,
+          error: { code: "P0002", message: "Sale unlock purchase not found." },
+        },
+      });
+
+      await expect(deliver("checkout.session.completed", paidSession())).resolves.toMatchObject({
+        handled: false,
+      });
+      expect(completionStatus()).toMatchObject({ p_processing_status: "ignored" });
+    });
   });
 
   it("répond 5xx (rejeu par Stripe) quand la base échoue", async () => {

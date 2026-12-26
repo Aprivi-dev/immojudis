@@ -17538,6 +17538,21 @@ export type Database = {
         };
         Returns: boolean;
       };
+      record_reversed_sale_unlock_purchase: {
+        Args: {
+          p_amount_cents: number;
+          p_checkout_session_id: string;
+          p_currency: string;
+          p_event_id: string;
+          p_paid_at: string;
+          p_payment_intent_id: string;
+          p_purchase_id: string;
+          p_sale_id: string;
+          p_state: string;
+          p_user_id: string;
+        };
+        Returns: boolean;
+      };
       record_sale_unlock_payment_state: {
         Args: {
           p_event_created: number;

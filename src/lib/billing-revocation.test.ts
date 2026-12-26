@@ -16,12 +16,14 @@ import {
   cancelSubscriptionForRevocation,
   chargePaysLatestInvoice,
   isRevocationCancellation,
-  KNOWN_OPEN_DISPUTE_STATUSES,
   REVOCATION_CANCELLATION_COMMENTS,
-  stripeDisputeIsCleared,
-  stripeDisputeStatusToPaymentState,
   stripeDisputeStatusToPlanStatus,
 } from "@/lib/billing-revocation";
+import {
+  KNOWN_OPEN_DISPUTE_STATUSES,
+  stripeDisputeIsCleared,
+  stripeDisputeStatusToPaymentState,
+} from "@/lib/billing-stripe";
 import {
   expandedInvoice,
   invoicePayment,
