@@ -261,7 +261,14 @@ describe("getAdminDossierAiTokens", () => {
     const now = new Date("2026-12-13T12:00:00Z");
     expect(await getAdminDossierAiTokens("token", now)).toEqual({
       dossier_question: [
-        { model: "model-a", input: 1200, output: 340, cacheRead: 0, cacheWrite: 56_000 },
+        {
+          model: "model-a",
+          input: 1200,
+          output: 340,
+          cacheRead: 0,
+          cacheWrite: 56_000,
+          costUsd: null,
+        },
       ],
       listing_gaps: MASKED_COUNT,
     });
@@ -269,6 +276,24 @@ describe("getAdminDossierAiTokens", () => {
       p_mask_below: PILOTAGE_MASK_BELOW,
       p_now: now.toISOString(),
     });
+  });
+
+  it("prices each kind of token of a model whose price is known", async () => {
+    returns([
+      {
+        ...visible,
+        model: "claude-opus-5-5",
+        input_tokens: 1_000_000,
+        output_tokens: 100_000,
+        cache_read_tokens: 5_000_000,
+        cache_write_tokens: 200_000,
+      },
+    ]);
+    const { dossier_question } = await getAdminDossierAiTokens("token");
+    // 1 M à 4 $, 0,1 M à 20 $, 5 M à 0,20 $ et 0,2 M à 5 $.
+    expect(dossier_question).toEqual([
+      expect.objectContaining({ model: "claude-opus-5-5", costUsd: 4 + 2 + 1 + 1 }),
+    ]);
   });
 
   it("answers the same for no call and for a masked model, alone or next to a visible one", async () => {

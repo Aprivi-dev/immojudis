@@ -17,7 +17,6 @@ import {
   paidRequest,
   PILOT_CAP_MICRO_USD,
   PILOT_CASES,
-  PRICES,
   readLedger,
   recordedRequest,
   TRIAL_CAP_MICRO_USD,
@@ -34,6 +33,7 @@ import {
   type CaseScore,
   type Grade,
 } from "@/lib/dossier-ai-evaluation/scoring";
+import { DOSSIER_AI_PRICES } from "@/lib/dossier-ai-prices";
 import { askDossierAi, DossierAiUnavailableError } from "@/lib/dossier-ai.server";
 import type { DossierAnswer, RawDossierAnswer } from "@/lib/dossier-question";
 import { answerDossierQuestion } from "@/lib/dossier-question.server";
@@ -68,7 +68,10 @@ async function prepareRequests(cases: readonly EvaluationCase[]) {
   }
   const fingerprint = createHash("sha256")
     .update(
-      JSON.stringify([PRICES, requests.map(({ test, body }) => [test.id, test.separate, body])]),
+      JSON.stringify([
+        DOSSIER_AI_PRICES,
+        requests.map(({ test, body }) => [test.id, test.separate, body]),
+      ]),
     )
     .digest("hex");
   return { requests, fingerprint };

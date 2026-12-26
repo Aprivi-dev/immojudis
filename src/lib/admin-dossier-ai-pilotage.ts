@@ -4,6 +4,7 @@ import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { parseStored } from "@/lib/api-error-detail";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { DossierAiOperation } from "@/lib/dossier-ai.server";
+import { dossierAiCostMicroUsd, type DossierAiTokenCounts } from "@/lib/dossier-ai-prices";
 import {
   DOSSIER_AI_REQUEST_OUTCOMES,
   type DossierAiRequestOutcome,
@@ -105,17 +106,8 @@ export function unavailableDossierAiPilotage(): AdminDossierAiPilotage {
   };
 }
 
-/**
- * Jetons d'une opération et d'un modèle sur les 30 jours. L'entrée ne comprend pas le cache lu ni écrit : le
- * fournisseur les compte à part.
- */
-export type DossierAiTokenUsage = {
-  model: string;
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-};
+/** Jetons d'une opération et d'un modèle sur les 30 jours, et leur coût (`null` : prix du modèle inconnu). */
+export type DossierAiTokenUsage = DossierAiTokenCounts & { model: string; costUsd: number | null };
 
 /** Par opération : les modèles d'au moins 5 appels, ou « masqué » quand aucun ne les atteint. */
 export type AdminDossierAiTokens = Record<
@@ -145,19 +137,17 @@ function tokensOf(
   operation: DossierAiOperation,
   rows: z.infer<typeof tokensSchema>["last_30_days"],
 ): DossierAiTokenUsage[] | typeof MASKED_COUNT {
-  const usages = rows.flatMap((row) =>
-    row.operation === operation && !row.masked
-      ? [
-          {
-            model: row.model,
-            input: row.input_tokens,
-            output: row.output_tokens,
-            cacheRead: row.cache_read_tokens,
-            cacheWrite: row.cache_write_tokens,
-          },
-        ]
-      : [],
-  );
+  const usages = rows.flatMap((row) => {
+    if (row.operation !== operation || row.masked) return [];
+    const tokens = {
+      input: row.input_tokens,
+      output: row.output_tokens,
+      cacheRead: row.cache_read_tokens,
+      cacheWrite: row.cache_write_tokens,
+    };
+    const cost = dossierAiCostMicroUsd(row.model, tokens);
+    return [{ model: row.model, ...tokens, costUsd: cost === null ? null : cost / 1_000_000 }];
+  });
   return usages.length > 0 ? usages : MASKED_COUNT;
 }
 
