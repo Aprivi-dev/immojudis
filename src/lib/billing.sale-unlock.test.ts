@@ -662,7 +662,7 @@ describe("webhook : achat payé", () => {
     // garanti par `grant_purchased_sale_unlock` : assertions pgTAP « the same session replayed gives the
     // same answer » et « replays left one paid purchase and one bought unlock » de
     // supabase/tests/852_sale_unlock_purchases.sql. Le second envoi est écarté par la confirmation
-    // elle-même (une acceptation déjà « sent » n'est pas renvoyée : commercial-acceptance.test.ts).
+    // elle-même (une acceptation déjà « sent » n'est pas renvoyée : commercial-confirmation-delivery.test.ts).
     stubDatabase({
       grant_purchased_sale_unlock: { data: [{ granted: true, outcome: "unlocked" }], error: null },
     });

@@ -79,16 +79,6 @@ function emptyTable() {
   return query;
 }
 
-/** Suivi de confirmation qui vient d'être ouvert : rien n'est encore parti. */
-function openedDelivery() {
-  const row = { status: "failed", attempt_count: 0, created_at: new Date().toISOString() };
-  return Object.assign(emptyTable(), {
-    maybeSingle: async () => ({ data: row, error: null }),
-    upsert: async () => ({ error: null }),
-    update: emptyTable,
-  });
-}
-
 const rpcCalls = (name: string) => mocks.rpc.mock.calls.filter(([called]) => called === name);
 const completionStatus = () =>
   rpcCalls("complete_stripe_webhook_event").at(-1)?.[1].p_processing_status;
@@ -113,19 +103,16 @@ beforeEach(() => {
     vi.spyOn(console, level).mockImplementation(() => undefined);
   }
   payments = [];
-  mocks.from.mockImplementation((table: string) => {
-    if (table === "stripe_payment_lifecycle") return { ...emptyTable(), update: paymentsUpdate };
-    if (table === "commercial_confirmation_deliveries") return openedDelivery();
-    return emptyTable();
-  });
+  mocks.from.mockImplementation((table: string) =>
+    table === "stripe_payment_lifecycle"
+      ? { ...emptyTable(), update: paymentsUpdate }
+      : emptyTable(),
+  );
   mocks.getUserById.mockResolvedValue({ data: { user: null }, error: new Error("not found") });
   mocks.rpc.mockImplementation(async (name: string) => {
     if (name === "begin_stripe_webhook_event") return { data: true, error: null };
     if (name === "apply_stripe_subscription_state") {
       return { data: [{ applied: false, reason: "account_deleted" }], error: null };
-    }
-    if (name === "grant_purchased_sale_unlock") {
-      return { data: [{ granted: true, outcome: "credit" }], error: null };
     }
     return { data: null, error: null };
   });
@@ -184,31 +171,6 @@ describe("abonnement d'un compte supprimé", () => {
     await deliver(type, object);
 
     expect(completionStatus()).not.toBe("failed");
-    expect(mocks.sendTrackedEmail).not.toHaveBeenCalled();
-  });
-});
-
-describe("achat à l'unité payé après la suppression du compte", () => {
-  it("événement traité, aucun email", async () => {
-    const result = await deliver("checkout.session.completed", {
-      id: "cs_unit",
-      mode: "payment",
-      payment_status: "paid",
-      amount_total: 1_900,
-      currency: "eur",
-      payment_intent: "pi_unit",
-      metadata: {
-        purpose: "sale_unlock",
-        user_id: USER_ID,
-        sale_id: "22222222-2222-4222-8222-222222222222",
-        purchase_id: "33333333-3333-4333-8333-333333333333",
-        commercial_acceptance_id: "44444444-4444-4444-8444-444444444444",
-      },
-    });
-
-    expect(rpcCalls("grant_purchased_sale_unlock")).toHaveLength(1);
-    expect(result.handled).toBe(true);
-    expect(completionStatus()).toBe("processed");
     expect(mocks.sendTrackedEmail).not.toHaveBeenCalled();
   });
 });

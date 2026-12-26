@@ -281,7 +281,8 @@ beforeEach(() => {
     }
     if (name === "grant_purchased_sale_unlock") {
       if (purchase.state === "pending") purchase = { state: "paid", unlocks: purchase.unlocks + 1 };
-      return { data: [{ granted: purchase.state === "paid", outcome: "unlocked" }], error: null };
+      const outcome = ownerId ? "unlocked" : "credit";
+      return { data: [{ granted: purchase.state === "paid", outcome }], error: null };
     }
     return { data: null, error: null };
   });
@@ -581,6 +582,16 @@ describe("confirmation d'un achat à l'unité : la vente et l'email", () => {
     expect(purchase.unlocks).toBe(1);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(accepted).toHaveLength(1);
+  });
+
+  it("payé après la suppression du compte : achat enregistré, événement terminé, sans email ni alerte", async () => {
+    deleteAccount();
+    await expect(deliverOrder()).resolves.toMatchObject({ handled: true });
+    expect(purchase.state).toBe("paid");
+    expect(journal.get("evt_order")).toBe("processed");
+    expect(accepted).toHaveLength(0);
+    await expect(retryAfter(25)).resolves.toMatchObject({ candidateCount: 0 });
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({ kinds: {} });
   });
 
   it("trace perdue, puis relance quotidienne avant Stripe : le texte de relance ne fait pas un second email", async () => {
