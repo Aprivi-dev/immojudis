@@ -1115,7 +1115,7 @@ def listing_signature(sale: dict[str, Any]) -> str | None:
     if sale_date is None or price is None:
         return None
     date_part = sale_date.date().isoformat() if sale_date else None
-    return make_sale_signature(date_part, price, _card_interrupted_status(sale))
+    return make_sale_signature(date_part, price, card_interrupted_status(sale))
 
 
 _CARD_STATUS_KEYS = ("status", "statut", "badge", "status_label")
@@ -1123,7 +1123,7 @@ _CARD_BADGE_TEXT = re.compile(r"\b(annul[ée]e?s?|report[ée]e?s?|retir[ée]e?s?
 _CARD_SENTENCE = re.compile(r"\bvente\s+(?:est\s+)?(annul[ée]e?|report[ée]e?|retir[ée]e?)\b", re.I)
 
 
-def _card_interrupted_status(sale: dict[str, Any]) -> str | None:
+def card_interrupted_status(sale: dict[str, Any]) -> str | None:
     """The cancelled/postponed/withdrawn state a list card shows, if any."""
     from src.normalize import INTERRUPTED_SALE_STATUSES, normalize_status
 

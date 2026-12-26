@@ -44,6 +44,7 @@ from src.dedupe import (
     same_lawyer,
     street_class,
 )
+from src.known_schedule import completed_card
 from src.models import OTHER_HEARING_RESULT_KEY, AuctionSale
 from src.normalize import normalize_sale
 from src.null_text import clean_text
@@ -635,6 +636,9 @@ class Exchange:
         self.reread = was_reread(incoming.raw_payload)
         # Une autre source que celle qui vient d'être lue a contribué à la vente.
         self.is_shared = bool(self._before.keys() - self._now.keys())
+        own = self._before.get((incoming.source_url, incoming.source_name))
+        if not self.reread and own and (page := own.recorded_schedule):
+            self.incoming = completed_card(incoming, page.facts, existing, shared=self.is_shared)
 
     @cached_property
     def now(self) -> dict[SourceKey, Reading | None]:
