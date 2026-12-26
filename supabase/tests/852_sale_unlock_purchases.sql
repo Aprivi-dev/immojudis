@@ -5,7 +5,7 @@
 -- future.
 begin;
 
-select plan(80);
+select plan(85);
 
 -- Fixtures -------------------------------------------------------------------------------------------------
 -- 01 gratuit, déblocage gratuit utilisé (vente 0) ; 02 autre compte gratuit ; 03 abonné Analyse ;
@@ -54,6 +54,42 @@ begin
 exception when others then
   get stacked diagnostics v_detail = pg_exception_detail;
   return coalesce(nullif(v_detail, ''), sqlstate);
+end;
+$$;
+
+-- Rejeu d'un paiement déjà appliqué (nouvel événement, même session et même PaymentIntent) : la réponse, ou
+-- « written » si l'achat ou un déblocage du compte a changé.
+create function pg_temp.replay(p_name text, p_sale_id uuid)
+returns text
+language plpgsql
+as $$
+declare
+  v_purchase public.sale_unlock_purchases%rowtype;
+  v_unlocks jsonb;
+  v_answer text;
+begin
+  select purchase.* into strict v_purchase
+  from public.sale_unlock_purchases purchase join ids on ids.id = purchase.id
+  where ids.name = p_name;
+  select jsonb_agg(to_jsonb(u) order by u.id) into v_unlocks
+  from public.user_sale_unlocks u where u.user_id = v_purchase.user_id;
+
+  select grant_row::text into strict v_answer
+  from public.grant_purchased_sale_unlock(
+    v_purchase.id, v_purchase.user_id, p_sale_id, v_purchase.checkout_session_id,
+    v_purchase.payment_intent_id, 1900, 'eur', 'evt_852_replay', now() + interval '1 minute'
+  ) grant_row;
+
+  if v_purchase is distinct from (
+      select purchase from public.sale_unlock_purchases purchase where purchase.id = v_purchase.id
+    )
+    or v_unlocks is distinct from (
+      select jsonb_agg(to_jsonb(u) order by u.id)
+      from public.user_sale_unlocks u where u.user_id = v_purchase.user_id
+    ) then
+    return 'written';
+  end if;
+  return v_answer;
 end;
 $$;
 
@@ -333,6 +369,14 @@ select is(
   1,
   'the account has that credit'
 );
+-- La vente revient en ligne : un rejeu ne doit ni l'ouvrir, ni rouvrir l'achat une fois remboursé.
+update public.auction_sales set status = 'upcoming'
+where id = 'c8520000-1000-4000-8000-000000000002';
+select is(
+  pg_temp.replay('p2', 'c8520000-1000-4000-8000-000000000002'),
+  '(t,credit)',
+  'a credit replayed once its sale is unlockable again stays a credit'
+);
 
 -- Remboursement et litige ----------------------------------------------------------------------------------
 select ok(
@@ -344,9 +388,23 @@ select is(
   0,
   'a refunded purchase is no longer a credit'
 );
+select is(
+  pg_temp.replay('p2', 'c8520000-1000-4000-8000-000000000002'),
+  '(f,credit)',
+  'a refunded purchase replayed is not granted again'
+);
+
+-- La vente de l'achat 1, retirée plus haut, revient en ligne : un second déblocage serait possible.
+update public.auction_sales set status = 'upcoming'
+where id = 'c8520000-1000-4000-8000-000000000001';
 select ok(
   public.record_sale_unlock_payment_state('pi_852_1', 'disputed', 'evt_852_d1', 100),
   'the dispute is recorded'
+);
+select is(
+  pg_temp.replay('p1', 'c8520000-1000-4000-8000-000000000001'),
+  '(f,unlocked)',
+  'a disputed purchase replayed is not granted'
 );
 
 set local role authenticated;
@@ -364,6 +422,11 @@ select ok(
 select ok(
   public.record_sale_unlock_payment_state('pi_852_1', 'paid', 'evt_852_won', 200),
   'a won dispute is recorded'
+);
+select is(
+  pg_temp.replay('p1', 'c8520000-1000-4000-8000-000000000001'),
+  '(t,unlocked)',
+  'a purchase replayed after a won dispute keeps its one unlock'
 );
 
 set local role authenticated;
@@ -624,6 +687,11 @@ select ok(
   (select count(*) from public.user_sale_unlocks where purchase_id = (select id from ids where name = 'p8')) = 0
   and app_private.sale_unlock_credits_available('c8520000-0000-4000-8000-000000000008') = 1,
   'a bought sale withdrawn then deleted leaves its purchase a credit'
+);
+select is(
+  pg_temp.replay('p8', 'c8520000-1000-4000-8000-000000000007'),
+  '(t,unlocked)',
+  'a purchase replayed after its sale was deleted writes nothing'
 );
 select is(
   app_private.sale_unlocks_used('c8520000-0000-4000-8000-000000000009'),

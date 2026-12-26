@@ -11,9 +11,11 @@ import {
   type ConfirmationOrder,
   type ConfirmationOutcome,
   ConfirmationNotSendableError,
+  ConfirmationRecipientGoneError,
   deliverConfirmationOnce,
   listRetryableConfirmations,
 } from "@/lib/commercial-confirmation-delivery";
+import { errorCode } from "@/lib/log-error-code";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { ConfigurationError } from "@/lib/api-errors";
 import { getStripe, stripeObjectId } from "@/lib/billing-stripe";
@@ -260,6 +262,10 @@ export async function sendCommercialConfirmation(
   return deliverConfirmationOnce(order, async () => {
     const config = resolveTransactionalEmailConfig();
     const { data: authUser, error: authError } = await supabaseAdmin.auth.admin.getUserById(userId);
+    // Ce code seulement : un 404 sans lui peut venir d'une passerelle, donc d'une panne.
+    if (errorCode(authError) === "user_not_found") {
+      throw new ConfirmationRecipientGoneError("Compte supprimé.");
+    }
     if (authError) throw authError;
     const recipient = authUser.user?.email?.trim();
     if (!recipient) {

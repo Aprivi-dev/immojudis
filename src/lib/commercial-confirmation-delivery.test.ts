@@ -1,3 +1,4 @@
+import { GoTrueAdminApi } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -65,6 +66,8 @@ type Order = {
   contentTables: string[];
   /** Nombre de fois où l'accès acheté a été écrit. */
   accessWrites: () => number;
+  /** Fin de l'événement quand le compte est supprimé : un abonnement encore vivant n'est pas dit traité. */
+  statusOnceAccountDeleted: "processed" | "ignored";
 };
 
 const SUBSCRIPTION: Order = {
@@ -78,6 +81,7 @@ const SUBSCRIPTION: Order = {
   contentTables: ["commercial_acceptances", "user_subscriptions"],
   accessWrites: () =>
     db.rpc.mock.calls.filter(([name]) => name === "apply_stripe_subscription_state").length,
+  statusOnceAccountDeleted: "ignored",
 };
 
 const UNIT_PURCHASE: Order = {
@@ -98,6 +102,7 @@ const UNIT_PURCHASE: Order = {
   },
   contentTables: ["commercial_acceptances"],
   accessWrites: () => purchase.unlocks,
+  statusOnceAccountDeleted: "processed",
 };
 
 let order: Order;
@@ -232,16 +237,26 @@ function retryAfter(hours: number) {
   return retryFailedCommercialConfirmations();
 }
 
+/** Ce que supabase-js installé rend de `getUserById` pour cette réponse de l'API Auth. */
+function authAnswers(answer: () => Response) {
+  const admin = new GoTrueAdminApi({ url: "https://auth.example", fetch: async () => answer() });
+  return (userId: string) => admin.getUserById(userId);
+}
+
 /** Le compte est supprimé : plus d'adresse, et la preuve de commande est détachée. */
 function deleteAccount() {
   ownerId = null;
   for (const row of tables.commercial_confirmation_deliveries ?? []) {
     row.commercial_acceptances = { user_id: null };
   }
-  db.getUserById.mockResolvedValue({
-    data: { user: null },
-    error: { code: "user_not_found", message: "User not found" },
-  });
+  db.getUserById.mockImplementation(
+    authAnswers(() =>
+      Response.json(
+        { code: 404, error_code: "user_not_found", msg: "User not found" },
+        { status: 404 },
+      ),
+    ),
+  );
 }
 
 beforeEach(() => {
@@ -277,7 +292,10 @@ beforeEach(() => {
     }
     if (name === "complete_stripe_webhook_event") journal.set(id, String(args.p_processing_status));
     if (name === "apply_stripe_subscription_state") {
-      return { data: [{ applied: true, reason: "applied" }], error: null };
+      const answer = ownerId
+        ? { applied: true, reason: "applied" }
+        : { applied: false, reason: "account_deleted" };
+      return { data: [answer], error: null };
     }
     if (name === "grant_purchased_sale_unlock") {
       if (purchase.state === "pending") purchase = { state: "paid", unlocks: purchase.unlocks + 1 };
@@ -468,20 +486,33 @@ describe.each([SUBSCRIPTION, UNIT_PURCHASE])("confirmation de commande : $label"
     expect(accepted).toHaveLength(1);
   });
 
-  it("email peut-être parti, puis compte illisible au renvoi : Stripe doit renvoyer encore", async () => {
-    resend = () => new DOMException("timeout", "TimeoutError");
-    await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
-    resend = () => null;
-    db.getUserById.mockResolvedValueOnce({ data: {}, error: broken });
-    vi.setSystemTime(ORDERED_AT + HOUR);
-    await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
-    expect(delivery()).toMatchObject({ status: "pending" });
+  it.each([
+    ["Auth en panne", () => Response.json({ msg: "unavailable" }, { status: 503 })],
+    [
+      "réseau coupé",
+      () => {
+        throw new TypeError("fetch failed");
+      },
+    ],
+    ["404 d'une passerelle", () => Response.json({ message: "no Route matched" }, { status: 404 })],
+  ])(
+    "email peut-être parti, puis %s au renvoi : Stripe doit renvoyer encore",
+    async (_label, answer) => {
+      resend = () => new DOMException("timeout", "TimeoutError");
+      await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
+      resend = () => null;
+      db.getUserById.mockImplementationOnce(authAnswers(answer));
+      vi.setSystemTime(ORDERED_AT + HOUR);
+      await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
+      expect(journal.get("evt_order")).toBe("failed");
+      expect(delivery()).toMatchObject({ status: "pending" });
 
-    vi.setSystemTime(ORDERED_AT + 2 * HOUR);
-    await deliverOrder();
-    expect(delivery()).toMatchObject({ status: "sent" });
-    expect(accepted).toHaveLength(1);
-  });
+      vi.setSystemTime(ORDERED_AT + 2 * HOUR);
+      await deliverOrder();
+      expect(delivery()).toMatchObject({ status: "sent" });
+      expect(accepted).toHaveLength(1);
+    },
+  );
 
   it("la relance attend 15 minutes après le dernier essai", async () => {
     db.getUserById.mockResolvedValueOnce({ data: {}, error: broken });
@@ -556,10 +587,25 @@ describe.each([SUBSCRIPTION, UNIT_PURCHASE])("confirmation de commande : $label"
     failures = [];
     deleteAccount();
     await deliverOrder();
-    expect(journal.get("evt_order")).toBe("processed");
+    expect(journal.get("evt_order")).toBe(order.statusOnceAccountDeleted);
     expect(accepted).toHaveLength(0);
     await expect(retryAfter(25)).resolves.toMatchObject({ candidateCount: 0 });
     await expect(runBillingReconciliationJob()).resolves.toMatchObject({ kinds: {} });
+  });
+
+  it("email peut-être parti, puis compte supprimé : l'événement se termine, sans relance ni alerte", async () => {
+    resend = () => new DOMException("timeout", "TimeoutError");
+    await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
+    resend = () => null;
+    deleteAccount();
+    vi.setSystemTime(ORDERED_AT + HOUR);
+    await deliverOrder();
+    expect(journal.get("evt_order")).toBe(order.statusOnceAccountDeleted);
+    expect(delivery()).toMatchObject({ status: "pending" });
+    await expect(retryAfter(2)).resolves.toMatchObject({ candidateCount: 0 });
+    vi.setSystemTime(ORDERED_AT + 25 * HOUR);
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({ kinds: {} });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("commande passée sans ligne de suivi : ni relance, ni alerte", async () => {

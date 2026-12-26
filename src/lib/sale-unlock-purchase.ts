@@ -13,7 +13,7 @@ import {
  * Achat du déblocage d'une vente à l'unité : les appels à la base (lot 3, 15/11/2026). La base
  * décide de tout (réservation, accord, crédit, déduction sur le premier mois) sous verrou ; ce
  * module ne fait que l'appeler avec le client de service. Aucun appel Stripe ici : la session et le
- * webhook sont dans `billing.ts`.
+ * traitement des événements d'un achat sont dans `billing-sale-unlock.ts`.
  *
  * Fonctions et table : migration `20261122100000_sale_unlock_purchases.sql`.
  */
