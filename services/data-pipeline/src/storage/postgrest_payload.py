@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
+
+LOGGER = logging.getLogger(__name__)
 
 POSTGREST_MAX_PAYLOAD_DEPTH = 64
 # PostgreSQL ouvre un paramètre JSON en entier avant d'écrire sa première ligne : le pic de mémoire de la connexion
@@ -42,6 +45,21 @@ def json_slices(rows: list[Any], max_bytes: int = MAX_JSON_PARAMETER_BYTES) -> I
         heaviest = max(heaviest, weight)
     if current:
         yield JsonSlice(current, total, heaviest)
+
+
+def log_publication_write(table: str, parts: list[JsonSlice]) -> None:
+    """Note le poids d'une écriture, avant l'envoi : la ligne existe même si la base s'arrête.
+
+    Le journal est public : des tailles, jamais un contenu.
+    """
+    LOGGER.info(
+        "Publication write table=%s rows=%s bytes=%s heaviest_row_bytes=%s statements=%s",
+        table,
+        sum(len(part.rows) for part in parts),
+        sum(part.bytes for part in parts),
+        max(part.heaviest_row_bytes for part in parts),
+        len(parts),
+    )
 
 
 def _sanitize_postgrest_payload(

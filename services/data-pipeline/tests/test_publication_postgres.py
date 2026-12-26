@@ -109,7 +109,9 @@ def test_a_refused_slice_cancels_the_ones_already_sent(heavy_table):
 
 def test_a_key_repeated_in_one_write_is_refused_whatever_the_weight(heavy_table):
     light = [{"id": "a", "body": "un", "amount": 1}, {"id": "a", "body": "deux", "amount": 1}]
-    for rows in (light, [_heavy("a"), _heavy("b"), _heavy("a")]):
+    # L'octet nul est retiré avant l'envoi : la base reçoit deux fois « a ».
+    nul = {**_heavy("a"), "id": "a\x00"}
+    for rows in (light, [_heavy("a"), _heavy("b"), _heavy("a")], [_heavy("a"), _heavy("b"), nul]):
         with pytest.raises(storage.psycopg.errors.CardinalityViolation):
             _publish(heavy_table, rows)
     assert _read(heavy_table, "select count(*) from public.pipeline_test_heavy") == [(0,)]

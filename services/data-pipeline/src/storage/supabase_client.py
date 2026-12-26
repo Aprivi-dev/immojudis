@@ -134,7 +134,7 @@ from src.storage.postgrest_helpers import (
     postgrest_request_with_retries,
     rest_headers,
 )
-from src.storage.postgrest_payload import _sanitize_postgrest_payload, json_slices
+from src.storage.postgrest_payload import _sanitize_postgrest_payload, json_slices, log_publication_write
 from src.storage.sale_row_builders import (
     _document_extraction_status,
     _judicial_sale_rows_for_sales,
@@ -274,18 +274,11 @@ def _transaction_write(
         )) if updates else sql.SQL("do nothing")
     if returning:
         statement += sql.SQL(" returning ") + sql.SQL(", ").join(sql.Identifier(column) for column in returning)
-    parts = list(json_slices(_sanitize_postgrest_payload(payload)))
+    rows = _sanitize_postgrest_payload(payload)
+    parts = list(json_slices(rows))
     if on_conflict and updates and len(parts) > 1:
-        _refuse_repeated_keys(payload, keys)
-    # Journal public : des tailles, jamais un contenu. Écrit avant l'envoi, donc présent même si la base s'arrête.
-    LOGGER.info(
-        "Publication write table=%s rows=%s bytes=%s heaviest_row_bytes=%s statements=%s",
-        table,
-        len(payload),
-        sum(part.bytes for part in parts),
-        max(part.heaviest_row_bytes for part in parts),
-        len(parts),
-    )
+        _refuse_repeated_keys(rows, keys)
+    log_publication_write(table, parts)
     written: list[dict[str, object]] = []
     for part in parts:
         result = connection.execute(statement, (Jsonb(part.rows),))
@@ -294,13 +287,13 @@ def _transaction_write(
     return written
 
 
-def _refuse_repeated_keys(payload: list[dict[str, object]], keys: tuple[str, ...]) -> None:
-    """Refuse deux lignes de même clé, comme PostgreSQL le fait dans une seule instruction.
+def _refuse_repeated_keys(rows: list[dict[str, object]], keys: tuple[str, ...]) -> None:
+    """Refuse deux lignes nettoyées de même clé, comme PostgreSQL le fait dans une seule instruction.
 
     Réparties sur deux instructions, la seconde écraserait la première sans rien dire. Une clé nulle ne se répète pas.
     """
     seen: set[tuple[object, ...]] = set()
-    for row in payload:
+    for row in rows:
         key = tuple(row.get(column) for column in keys)
         if None in key:
             continue
