@@ -53,6 +53,8 @@ export async function runDataRetention(now = new Date()): Promise<Record<string,
   // Preuves d'achat, 10 ans après le paiement, et achats jamais payés d'un compte supprimé
   // (migration 20270103100000).
   const billingProofPurge = await purge("purge_expired_billing_proofs", { p_now });
+  // Journal technique des appels aux modèles, 6 mois (migration 20270104234000).
+  const llmUsagePurge = await purge("purge_llm_usage_events", { p_now });
 
   if (failed.length) {
     const message = `Data retention: purge failed: ${failed.join(", ")}.`;
@@ -67,6 +69,7 @@ export async function runDataRetention(now = new Date()): Promise<Record<string,
       dossier_ai_call_outcomes: dossierAiPurge ?? 0,
       dossier_ai_token_usage_daily: dossierAiTokenPurge ?? 0,
       dossier_ai_request_outcomes: dossierAiRequestPurge ?? 0,
+      llm_usage_events: llmUsagePurge ?? 0,
       ...report(autopilotPurge),
       ...report(dossierPurge),
       ...report(billingProofPurge),

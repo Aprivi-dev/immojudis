@@ -17342,6 +17342,7 @@ export type Database = {
         Returns: number;
       };
       purge_dossier_ai_token_usage: { Args: { p_now?: string }; Returns: number };
+      purge_llm_usage_events: { Args: { p_now?: string }; Returns: number };
       preview_information_agent_reply_facts: {
         Args: { p_fact_ids: string[] };
         Returns: {
