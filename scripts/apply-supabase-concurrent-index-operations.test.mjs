@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  applyOperation,
   indexMatches,
   main,
   operations,
@@ -24,12 +23,6 @@ import {
 // The client that `main` creates: each test sets the factory it needs.
 const postgresClient = vi.hoisted(() => ({ factory: null }));
 vi.mock("postgres", () => ({ default: (...args) => postgresClient.factory(...args) }));
-
-function fakeSql(rows) {
-  const sql = () => Promise.resolve(rows);
-  sql.unsafe = () => Promise.resolve();
-  return sql;
-}
 
 describe("Supabase concurrent index operation allowlist", () => {
   it("keeps exactly the four reviewed hot-path operations, the DVF commune market one, the two of the fact registry and the listing addresses one", () => {
@@ -251,9 +244,11 @@ describe("Supabase concurrent index operation allowlist", () => {
   });
 
   // Base de remplacement : garde chaque instruction dans l'ordre ; un index existe une fois construit.
-  function buildingClient(statements, built = new Map()) {
+  // `states` : état du catalogue d'un index, au lieu de celui d'une construction finie.
+  function buildingClient(statements, built = new Map(), states = {}) {
     const catalog = (operation) => ({
       indisvalid: true,
+      indisready: true,
       index_def: operation.expectedFragments.join(" "),
       access_method: operation.accessMethod,
       key_columns: operation.keyColumns,
@@ -263,6 +258,7 @@ describe("Supabase concurrent index operation allowlist", () => {
       predicate: operation.predicate ?? null,
       expressions: operation.expressions ?? null,
       statistics_target: built.get(operation.indexName),
+      ...states[operation.indexName],
     });
     return () => {
       const sql = async (strings, ...values) => {
@@ -294,10 +290,10 @@ describe("Supabase concurrent index operation allowlist", () => {
       return sql;
     };
   }
-  const apply = (clientFactory) =>
+  const run = (clientFactory, { checkOnly = false } = {}) =>
     withEnvironment({ POSTGRES_SSL: undefined }, () =>
       runConcurrentIndexOperations({
-        checkOnly: false,
+        checkOnly,
         databaseUrl: "postgres://user:password@127.0.0.1:5432/postgres",
         clientFactory,
       }),
@@ -305,7 +301,7 @@ describe("Supabase concurrent index operation allowlist", () => {
 
   it("lifts both timeouts of the session before it builds anything", async () => {
     const statements = [];
-    await apply(buildingClient(statements));
+    await run(buildingClient(statements));
     expect(statements.slice(0, 2)).toEqual(["set statement_timeout = 0", "set lock_timeout = 0"]);
     expect(statements.filter((statement) => statement.startsWith("create "))).toHaveLength(
       operations.length,
@@ -316,14 +312,14 @@ describe("Supabase concurrent index operation allowlist", () => {
     const statements = [];
     const built = new Map();
     const alters = () => statements.filter((statement) => statement.startsWith("alter "));
-    await apply(buildingClient(statements, built));
+    await run(buildingClient(statements, built));
     expect(alters()).toEqual([
       'alter index "public"."auction_sales_contact_addresses_idx" alter column 1 set statistics 0',
     ]);
     expect(statements.indexOf(alters()[0])).toBeGreaterThan(
       statements.findIndex((statement) => statement.includes("information_agent_sale_addresses")),
     );
-    await apply(buildingClient(statements, built));
+    await run(buildingClient(statements, built));
     expect(alters()).toHaveLength(1);
   });
 
@@ -354,38 +350,111 @@ describe("Supabase concurrent index operation allowlist", () => {
     ).toThrow("transaction-pooler");
   });
 
-  it("fails --check when an applied row has no valid physical index", async () => {
-    const [operation] = operations;
-    const row = {
-      operation_key: operation.operationKey,
-      schema_name: operation.schemaName,
-      table_name: operation.tableName,
-      index_name: operation.indexName,
-      create_sql: operation.createSql,
-      status: "applied",
-    };
+  describe("--check, before a release", () => {
+    const everyIndexBuilt = () => new Map(operations.map(({ indexName }) => [indexName, -1]));
+    const check = (clientFactory) => run(clientFactory, { checkOnly: true });
 
-    await expect(applyOperation(fakeSql([]), operation, row, true)).rejects.toThrow(
-      "missing or invalid",
+    beforeEach(() => {
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("passes when every index is built, and only reads the database", async () => {
+      const statements = [];
+      await check(buildingClient(statements, everyIndexBuilt()));
+      expect(statements).toHaveLength(operations.length + 1);
+      expect(statements.every((statement) => statement.startsWith("select "))).toBe(true);
+    });
+
+    it("names a missing index, and only that one", async () => {
+      const statements = [];
+      const built = everyIndexBuilt();
+      built.delete("auction_sales_postal_code_idx");
+      const failure = await check(buildingClient(statements, built)).catch((error) => error);
+      expect(failure.message).toContain("Index auction_sales_postal_code_idx is missing.");
+      expect(failure.message.trim().split("\n")).toHaveLength(2);
+      expect(statements.every((statement) => statement.startsWith("select "))).toBe(true);
+    });
+
+    it.each([
+      ["invalid", { indisvalid: false }],
+      ["being built", { indisvalid: false, indisready: false }],
+      ["not ready", { indisready: false }],
+    ])("names an index that is %s, and leaves it as it is", async (_label, state) => {
+      const statements = [];
+      const states = { auction_sales_postal_code_idx: state };
+      await expect(check(buildingClient(statements, everyIndexBuilt(), states))).rejects.toThrow(
+        "Index auction_sales_postal_code_idx is not usable",
+      );
+      expect(statements.every((statement) => statement.startsWith("select "))).toBe(true);
+    });
+
+    it("refuses an index of the right name with another definition", async () => {
+      const states = { auction_sales_postal_code_idx: { key_columns: ["city"] } };
+      await expect(check(buildingClient([], everyIndexBuilt(), states))).rejects.toThrow(
+        "auction_sales_postal_code_idx has an unexpected definition",
+      );
+    });
+
+    // The first `failures` queries fail as when the database restarts.
+    const restartingClient = (failures) => {
+      const calls = { failed: 0 };
+      const connect = () => {
+        const client = buildingClient([], everyIndexBuilt())();
+        const sql = (...args) => {
+          if (calls.failed >= failures) return client(...args);
+          calls.failed += 1;
+          return Promise.reject(Object.assign(new Error("starting up"), { code: "57P03" }));
+        };
+        return Object.assign(sql, { unsafe: client.unsafe, end: client.end });
+      };
+      return { calls, connect };
+    };
+    const retrying = (callback) =>
+      withEnvironment(
+        { SUPABASE_MIGRATION_CONNECT_RETRIES: "3", SUPABASE_MIGRATION_RETRY_DELAY: "5" },
+        callback,
+      );
+
+    it("waits out a short outage of the database, as the migration check does", async () => {
+      vi.useFakeTimers();
+      const { calls, connect } = restartingClient(2);
+      const done = retrying(() => check(connect));
+      await vi.advanceTimersByTimeAsync(10_000);
+      await expect(done).resolves.toBeUndefined();
+      expect(calls.failed).toBe(2);
+    });
+
+    it("fails when the database stays unreachable", async () => {
+      const { connect } = restartingClient(Infinity);
+      await expect(check(connect)).rejects.toThrow("starting up");
+    });
+  });
+
+  it("drops and builds again an index left invalid by a failed build", async () => {
+    const statements = [];
+    const built = new Map(operations.map(({ indexName }) => [indexName, 0]));
+    const states = { auction_sales_postal_code_idx: { indisvalid: false } };
+    // Le catalogue de remplacement garde l'index invalide : la vérification finale échoue, l'ordre des
+    // instructions est ce que le test regarde.
+    await expect(run(buildingClient(statements, built, states))).rejects.toThrow(
+      "auction_sales_postal_code_idx did not pass post-build catalog verification",
     );
-    await expect(
-      applyOperation(
-        fakeSql([
-          {
-            index_def:
-              "CREATE INDEX auction_sales_source_urls_gin_idx ON public.auction_sales USING gin (source_urls)",
-            access_method: "gin",
-            key_columns: ["source_urls"],
-            is_partial: false,
-            has_expressions: false,
-            indisvalid: false,
-          },
-        ]),
-        operation,
-        row,
-        true,
+    const drop = statements.indexOf(
+      'drop index concurrently if exists "public"."auction_sales_postal_code_idx"',
+    );
+    const create = statements.findIndex((statement) =>
+      statement.startsWith(
+        'create index concurrently if not exists "auction_sales_postal_code_idx"',
       ),
-    ).rejects.toThrow("missing or invalid");
+    );
+    expect(drop).toBeGreaterThan(-1);
+    expect(create).toBeGreaterThan(drop);
   });
 
   it("closes the pool when the initial history query fails", async () => {

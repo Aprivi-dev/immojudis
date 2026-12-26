@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { pathToFileURL } from "node:url";
 
+import { retryTransientConnection } from "./lib/database-connection-retry.mjs";
 import { resolvePostgresSslOptions } from "./lib/database-tls.mjs";
 import { maskedDatabaseFailure } from "./lib/database-url-masking.mjs";
 
@@ -172,10 +173,16 @@ function indexMatches(operation, index) {
   );
 }
 
+// Un index sert les lectures une fois sa construction finie : ni en cours, ni interrompue.
+function indexUsable(index) {
+  return Boolean(index?.indisvalid && index.indisready);
+}
+
 async function readIndex(sql, operation) {
   const rows = await sql`
     select relation.oid::bigint as oid,
            index_row.indisvalid,
+           index_row.indisready,
            pg_catalog.pg_get_indexdef(relation.oid) as index_def,
            access_method.amname as access_method,
            coalesce(
@@ -250,13 +257,16 @@ async function applyOperation(sql, operation, row, checkOnly) {
     );
   }
   if (checkOnly) {
-    if (!existing?.indisvalid || !indexMatches(operation, existing)) {
-      throw new Error(`Index ${operation.indexName} is missing or invalid in --check mode.`);
+    if (!existing) throw new Error(`Index ${operation.indexName} is missing.`);
+    if (!indexUsable(existing)) {
+      throw new Error(
+        `Index ${operation.indexName} is not usable: its build failed or is still running.`,
+      );
     }
-    return { status: "applied", existing };
+    return { status: "ready", existing };
   }
 
-  if (existing && !existing.indisvalid) {
+  if (existing && !indexUsable(existing)) {
     // A failed concurrent build can leave an invalid index behind. Dropping
     // only that allowlisted index concurrently makes a later retry safe.
     await sql.unsafe(
@@ -265,14 +275,14 @@ async function applyOperation(sql, operation, row, checkOnly) {
   }
 
   await setOperationState(sql, operation, "running");
-  if (!existing || !existing.indisvalid) {
+  if (!indexUsable(existing)) {
     // postgres.js sends this statement in autocommit mode. Do not wrap it in
     // sql.begin(): PostgreSQL rejects CREATE INDEX CONCURRENTLY in a transaction.
     await sql.unsafe(operation.createSql);
   }
 
   const verified = await readIndex(sql, operation);
-  if (!verified?.indisvalid || !indexMatches(operation, verified)) {
+  if (!indexUsable(verified) || !indexMatches(operation, verified)) {
     throw new Error(`Index ${operation.indexName} did not pass post-build catalog verification.`);
   }
   if (
@@ -287,6 +297,10 @@ async function applyOperation(sql, operation, row, checkOnly) {
   return { status: "applied", existing: verified };
 }
 
+/**
+ * Construit les index attendus qui manquent. Avec `--check`, ne fait que lire : échoue en nommant chaque index
+ * attendu absent, inutilisable ou d'une autre définition (contrôle de release-production.yml avant une mise en ligne).
+ */
 async function runConcurrentIndexOperations({
   checkOnly = process.argv.includes("--check"),
   databaseUrl = connectionUrl(),
@@ -301,17 +315,21 @@ async function runConcurrentIndexOperations({
       connect_timeout: Number.parseInt(process.env.PGCONNECT_TIMEOUT || "60", 10),
       ssl: resolvePostgresSslOptions(sessionUrl),
     });
-    // Le délai du rôle couperait une construction longue et laisserait un index invalide. La session est la seule de la
-    // réserve (`max: 1`) : les deux réglages valent pour toutes les opérations.
-    await sql`set statement_timeout = 0`;
-    await sql`set lock_timeout = 0`;
-    // Toutes les lignes enregistrées par les migrations (clé « horodatage:index ») : seules les opérations de la
-    // liste blanche ci-dessus sont exécutées, une ligne inconnue de la liste est ignorée.
-    const rows = await sql`
-      select operation_key, schema_name, table_name, index_name, create_sql, status
-        from app_private.concurrent_index_operations
-       where operation_key ~ '^[0-9]{14}:[a-z0-9_]+$'
-    `;
+    const rows = await retryTransientConnection(async () => {
+      if (!checkOnly) {
+        // Le délai du rôle couperait une construction longue et laisserait un index invalide. La session est la seule
+        // de la réserve (`max: 1`) : les deux réglages valent pour toutes les opérations.
+        await sql`set statement_timeout = 0`;
+        await sql`set lock_timeout = 0`;
+      }
+      // Toutes les lignes enregistrées par les migrations (clé « horodatage:index ») : seules les opérations de la
+      // liste blanche ci-dessus sont exécutées, une ligne inconnue de la liste est ignorée.
+      return sql`
+        select operation_key, schema_name, table_name, index_name, create_sql, status
+          from app_private.concurrent_index_operations
+         where operation_key ~ '^[0-9]{14}:[a-z0-9_]+$'
+      `;
+    });
     const byKey = new Map(rows.map((row) => [String(row.operation_key), row]));
     for (const operation of operations) {
       const row = byKey.get(operation.operationKey);
@@ -361,11 +379,4 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   await main();
 }
 
-export {
-  applyOperation,
-  indexMatches,
-  main,
-  operations,
-  runConcurrentIndexOperations,
-  withSessionConnectionUrl,
-};
+export { indexMatches, main, operations, runConcurrentIndexOperations, withSessionConnectionUrl };

@@ -3,7 +3,7 @@
 // Moves the `production` branch forward to the commit SHA, fast-forward only: never a forced push,
 // never a move backwards. Creates the branch on the first run. SHA must be on main.
 //
-// Called by .github/workflows/release-production.yml (once no migration is pending in production)
+// Called by .github/workflows/release-production.yml (once no migration or index is pending in production)
 // and by the last job of apply-supabase-migrations.yml (once the migrations are applied). Vercel
 // publishes the `production` branch, its production branch since 19/12/2026 (docs/vercel_setup.md,
 // « Activation »). Runs on the Node.js of the runner image (no setup-node): built-in modules only,

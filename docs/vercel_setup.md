@@ -246,7 +246,7 @@ l'un des travaux de `ci.yml` n'est pas terminé et vert : attendre la fin du CI 
 relancer le workflow. Les secrets de base ne sont donnés qu'aux étapes qui parlent à la base.
 Le dernier travail, `release`, fait avancer la branche `production` sur le commit appliqué ; il n'a ni
 secret ni environnement. Le workflow `Release Production`, lancé à chaque `push` sur `main` et une fois
-par jour, est rouge tant qu'une migration attend : il prévient dès la fusion. Ce rouge ne bloque pas
+par jour, est rouge tant qu'une migration attend ou qu'un index demandé par une migration manque : il prévient dès la fusion. Ce rouge ne bloque pas
 l'application, car `scripts/check-commit-ci-green.mjs` ne lit que les travaux de `ci.yml`.
 
 **Pas de CI sur la tête de `main` (fusion automatique de Dependabot).** `Apply Supabase Migrations`
@@ -300,16 +300,30 @@ tant que la migration n'est pas appliquée.
   `supabase/migrations/*.sql` du commit avec l'historique de production
   (`supabase_migrations.schema_migrations`), en lecture seule : `node scripts/apply-supabase-migrations.mjs
 --dry-run --fail-on-pending`, dont le seul accès à la base est un `SELECT` sur l'historique. Si rien
-  n'attend, le travail `advance` fait avancer `production` sur ce commit.
+  n'attend, il contrôle ensuite les index que les migrations demandent et que `Apply Supabase Migrations`
+  construit hors transaction : `node scripts/apply-supabase-concurrent-index-operations.mjs --check` lit le
+  catalogue, sans rien écrire, et échoue si un index attendu est absent, invalide, encore en construction ou
+  d'une autre définition. La liste des index est celle du script qui les construit. Tout est en place : le
+  travail `advance` fait avancer `production` sur ce commit.
 - Si une migration attend, `pending` est rouge : le journal et l'annotation `Pending Supabase migrations`
   listent les fichiers en attente, et GitHub envoie un e-mail de workflow en échec. `production` reste sur
   le commit précédent. Le propriétaire lance `Apply Supabase Migrations` comme avant ; son dernier travail,
   `release`, fait avancer `production` sur le commit appliqué. Un rouge peut aussi signaler un historique
   incohérent (« Migration history integrity checks failed ») ou une base injoignable après les reprises du
   script : le journal le précise.
+- Si un index manque, `pending` est rouge (annotation « Index manquants ou illisibles ») et le journal le nomme.
+  C'est le cas quand sa construction a échoué dans `Apply Supabase Migrations` : l'historique des migrations est
+  alors complet, et ce contrôle est le seul à le voir. Relancer `Apply Supabase Migrations`, même sans
+  migration en attente : il supprime l'index invalide, le reconstruit, puis son travail `release` fait avancer
+  `production`. Lancé pendant une construction, il attend la fin de l'exécution en cours. Si le même index échoue
+  encore, ou si sa définition n'est pas celle attendue : au développeur (`last_error` de
+  `app_private.concurrent_index_operations` garde le message complet).
+- `Apply Supabase Migrations` ne déclenche pas `Release Production` : `release` avance la branche lui-même, après
+  la construction des index, et un push sur `production` ne lance aucun des deux workflows. Ils ne peuvent
+  donc pas se relancer l'un l'autre.
 - **Le passage quotidien**, que GitHub lance souvent avec plusieurs heures de retard sur l'heure prévue,
-  part du dernier commit de `main`. Il est rouge tant qu'une migration attend, même sans nouveau `push`, et il fait
-  avancer `production` si elle est en retard (fusion automatique de Dependabot, exécution annulée ou
+  part du dernier commit de `main`. Il est rouge tant qu'une migration attend ou qu'un index manque, même sans
+  nouveau `push`, et il fait avancer `production` si elle est en retard (fusion automatique de Dependabot, exécution annulée ou
   échouée). Si `production` contient déjà ce commit, `advance` est vert sans rien pousser (« already
   contains … : nothing to do »).
 - Comme l'état de la base est lu à chaque commit, un commit sans migration fusionné après une migration
@@ -333,7 +347,8 @@ la base et publie le dernier commit de `main`), pour ne pas attendre le passage 
 - quand `pending` a échoué parce que l'historique n'a pas pu être lu (base injoignable, après les
   reprises du script) : la branche n'avance pas, on bloque plutôt que de laisser passer ;
 - quand `Apply Supabase Migrations` a appliqué les migrations mais que son travail `apply` a échoué
-  ensuite (planificateur de santé, dérive de schéma) : `release` ne part pas ;
+  ensuite (planificateur de santé, dérive de schéma) : `release` ne part pas. Si c'est la construction d'un
+  index qui a échoué, relancer plutôt `Apply Supabase Migrations` ;
 - quand un commit a été poussé sur `main` pendant l'application : son `pending` a pu lire la migration
   encore en attente.
 
@@ -390,11 +405,10 @@ n'est mis en ligne.
   `Release Production` ne part donc pas à la fusion : son passage quotidien rattrape le retard de
   `production`, et le lancement manuel reste possible pour ne pas l'attendre. Sans CI sur ce commit,
   `Apply Supabase Migrations` refuse de partir (« Pas de CI sur la tête de `main` », plus haut).
-- **Ce que `pending` ne lit pas** : il compare seulement les fichiers `supabase/migrations/*.sql` avec
-  l'historique. Il ne voit ni les index créés hors transaction par
-  `scripts/apply-supabase-concurrent-index-operations.mjs` (étape d'`Apply Supabase Migrations`), ni la
-  configuration d'authentification (workflow manuel `apply-supabase-auth-config.yml`), ni le planificateur
-  de santé (`npm run ops:health-scheduler:configure`, étape d'`Apply Supabase Migrations`).
+- **Ce que `pending` ne lit pas** : il compare les fichiers `supabase/migrations/*.sql` avec l'historique, et les
+  index de la liste de `scripts/apply-supabase-concurrent-index-operations.mjs` avec le catalogue. Il ne voit ni
+  un index créé dans une migration puis abîmé, ni la configuration d'authentification (workflow manuel
+  `apply-supabase-auth-config.yml`), ni le planificateur de santé (`npm run ops:health-scheduler:configure`, étape d'`Apply Supabase Migrations`).
 - **Relancer le seul travail `advance`** d'une ancienne exécution réutilise son `pending` vert, qui peut
   être devenu faux (après une restauration de la base, par exemple). Relancer l'exécution entière
   (« Re-run all jobs ») ou lancer `Release Production` à la main.

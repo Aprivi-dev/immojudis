@@ -80,7 +80,7 @@ describe("evaluateCiChecks", () => {
           (match) => match[1].trim(),
         ),
       );
-    expect(names).toContain("Check that no migration is pending in production");
+    expect(names).toContain("Check that no migration or index is pending in production");
     const others = names.flatMap((name, index) => [
       run(name, { id: 1000 + 2 * index, conclusion: "failure" }),
       run(name, { id: 1001 + 2 * index, status: "in_progress", conclusion: null }),
