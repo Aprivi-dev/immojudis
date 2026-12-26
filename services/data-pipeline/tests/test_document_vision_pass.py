@@ -6,7 +6,8 @@ import hashlib
 import json
 import logging
 import os
-from collections.abc import Iterator, Mapping, Sequence
+import re
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -150,6 +151,8 @@ class Store:
         self.states: dict[str, dict[str, object]] = {}
         self.written: list[AuctionSale] = []
         self.excluded: set[str] = set()
+        # Relu en base juste avant chaque envoi.
+        self.is_readable: Callable[[], bool] = lambda: True
         self.registry: frozenset[str] = frozenset()
         self.manifest: object = MANIFEST
         self.schema_ready = True
@@ -183,6 +186,7 @@ class Store:
         monkeypatch.setattr(vision, "_write_sale", write)
         monkeypatch.setattr(vision, "_record_state", lambda db_url, url, state: self.states.__setitem__(url, state))
         monkeypatch.setattr(vision, "_is_excluded", lambda db_url, url: url in self.excluded)
+        monkeypatch.setattr(vision, "_is_readable", lambda db_url, sale_id: self.is_readable())
         monkeypatch.setattr(vision, "_catalogue_lock", lock)
         monkeypatch.setattr(vision, "cached_sale_pdfs", lambda sale, urls: FetchedPieces({PIECE_URL: PDF}))
         monkeypatch.setattr(vision, "_registry_columns", lambda db_url, url: self.registry)
@@ -306,9 +310,11 @@ def test_dry_run_counts_and_logs_what_would_be_written_and_writes_nothing(
     assert store.sales[SOURCE_URL].habitable_surface_m2 is None
     state = store.states[SOURCE_URL]
     assert state["mode"] == "dry_run" and state["status"] == "completed" and state["prompt_version"] == PROMPT_VERSION
-    # Journal : par champ, sans citation ni URL.
+    # Journal public : par champ, sans valeur, citation ni URL.
     assert caplog.text.count("would_write") == 3
-    assert f"sale {SALE_ID} field {HABITABLE} value 62.4 piece D1 (cahier_conditions_vente) page 2" in caplog.text
+    assert f"sale {SALE_ID} field {HABITABLE} piece D1 (cahier_conditions_vente) page 2" in caplog.text
+    for value, _quote in VALUES.values():
+        assert not re.search(rf"\b{re.escape(str(value))}\b", caplog.text.replace(SALE_ID, ""))
     for secret in (QUOTE, "loue par bail", SOURCE_URL, PIECE_URL):
         assert secret not in caplog.text
         assert secret not in json.dumps(report.as_dict()) and secret not in json.dumps(state, default=str)
@@ -424,7 +430,10 @@ def test_a_value_that_would_change_another_filled_fact_is_not_written() -> None:
     assert plan.sale is None and plan.outcomes == {HABITABLE: "toucherait_une_case_remplie"}
 
 
-def test_an_excluded_sale_is_checked_again_just_before_writing(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_excluded_sale_is_checked_again_just_before_writing(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO")
     store = Store(_sale(), [_candidate()])
     store.install(monkeypatch)
     store.excluded.add(SOURCE_URL)  # exclue après la sélection des candidates
@@ -433,6 +442,43 @@ def test_an_excluded_sale_is_checked_again_just_before_writing(monkeypatch: pyte
 
     assert store.written == []
     assert report.fields == {HABITABLE: {"vente_exclue": 1}, ROOMS: {"vente_exclue": 1}, OCCUPANCY: {"vente_exclue": 1}}
+    assert SALE_ID not in caplog.text and SOURCE_URL not in caplog.text and "exclu" not in caplog.text
+
+
+def _run_with_readability(
+    monkeypatch: pytest.MonkeyPatch, answers: list[bool | Exception]
+) -> tuple[vision.PassReport, Store, list[int]]:
+    """Une passe où la base répond ``answers``, dans l'ordre, au contrôle fait avant chaque envoi."""
+    store = Store(_sale(), [_candidate()])
+    store.install(monkeypatch)
+
+    def is_readable() -> bool:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    store.is_readable = is_readable
+    primary, second = FakeModel(VALUES), FakeModel(VALUES)
+    report = vision.run_pass(
+        DB_URL, vision.VisionSettings("write", OPEN_FIELDS), readers=_readers(primary, second), today=TODAY
+    )
+    return report, store, [primary.calls, second.calls]
+
+
+@pytest.mark.parametrize(("answers", "calls"), [([False], [0, 0]), ([True, False], [1, 0])])
+def test_a_sale_that_can_no_longer_be_read_is_not_sent_to_the_next_reader(
+    monkeypatch: pytest.MonkeyPatch, answers: list[bool | Exception], calls: list[int]
+) -> None:
+    report, store, made = _run_with_readability(monkeypatch, answers)
+    assert made == calls
+    assert report.as_dict()["not_readable"] == 1 and store.written == [] and store.states == {}
+
+
+def test_the_pass_stops_without_sending_when_the_sale_cannot_be_checked(monkeypatch: pytest.MonkeyPatch) -> None:
+    report, store, made = _run_with_readability(monkeypatch, [ConnectionError("database unreachable")])
+    assert made == [0, 0] and store.written == [] and store.states == {}
+    assert report.stop_reason == "contrôle de la vente impossible : ConnectionError"
 
 
 def test_a_discarded_write_is_counted_as_not_recorded(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1109,6 +1155,10 @@ def test_the_candidates_state_and_withdrawal_queries_run_on_postgres() -> None:
                 source_name text not null, source_urls jsonb, status text not null default 'upcoming',
                 sale_date timestamptz, observations jsonb not null default '[]', raw_payload jsonb,
                 property_type text, city text, surface_m2 numeric, app_surface_m2 numeric,
+                primary_source text, quality_flags jsonb, sale_venue_type text not null default 'tribunal',
+                sale_verification_status text not null default 'verified',
+                sale_legal_framework text not null default 'judicial_seizure',
+                sale_procedure jsonb not null default '{}'::jsonb,
                 habitable_surface_m2 numeric, carrez_surface_m2 numeric, land_surface_m2 numeric,
                 rooms_count integer, occupancy_status text, held_fields jsonb)"""
             )
@@ -1166,6 +1216,36 @@ def test_the_candidates_state_and_withdrawal_queries_run_on_postgres() -> None:
 
             assert selected("write") == ["failed-due", "new", "read-dry"]
             assert selected("dry_run") == ["failed-due", "new"]
+
+            # Relu juste avant l'envoi : même règle que la sélection, pour une vente seule.
+            ids = {name: f"00000000-0000-4000-8000-{number:012d}" for number, (name, *_) in enumerate(rows, start=1)}
+            assert reading.sale_is_readable(db, ids["new"])
+            assert not reading.sale_is_readable(db, ids["excluded"])
+            assert not reading.sale_is_readable(db, "00000000-0000-4000-8000-000000000099")
+
+            # Seule une vente judiciaire confirmée est lue, dans la sélection comme au dernier contrôle.
+            def check_new(readable: bool, **columns: object) -> None:
+                assignments = ", ".join(f"{column} = %s" for column in columns)
+                with db.transaction(force_rollback=True):
+                    db.execute(f"update public.auction_sales set {assignments} where id = %s", (*columns.values(), ids["new"]))
+                    assert reading.sale_is_readable(db, ids["new"]) is readable, columns
+                    assert ("new" in selected("write")) is readable, columns
+
+            for framework in ("judicial_seizure", "insolvency", "judicial_partition"):
+                check_new(True, sale_legal_framework=framework)
+                # Tribunal seulement déduit de l'adresse : une saisie immobilière est lue, elle seule.
+                seizure = framework == "judicial_seizure"
+                check_new(seizure, sale_legal_framework=framework, sale_verification_status="pending")
+            check_new(True, sale_verification_status="cross_checked")
+            check_new(False, sale_verification_status="pending", source_name="notaires")
+            check_new(False, sale_verification_status="pending", quality_flags=Jsonb(["tribunal_inconsistent"]))
+            for source in ("notaires", "cessions_etat", "agrasc"):
+                check_new(False, source_name=source)
+            for venue in ("notary", "state", "online", "unknown"):
+                check_new(False, sale_venue_type=venue)
+            check_new(False, sale_verification_status="conflict")
+            for framework in ("state_sale", "voluntary_notarial", "unknown"):
+                check_new(False, sale_legal_framework=framework)
 
             db.execute(vision._RECORD_STATE_SQL, (Jsonb({"status": "completed"}), "https://example.test/new"))
             state = db.execute(

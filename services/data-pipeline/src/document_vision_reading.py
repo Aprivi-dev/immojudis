@@ -64,16 +64,35 @@ from src.enrichment.anthropic_reader import (
     input_token_ceiling,
     pdf_page_count,
 )
+from src.information_sufficiency import COURT_SALE_SQL, COURT_VENUE_SQL
 from src.llm_requests import LLMRequestDeterministicCooldown, LLMRequestTransportAmbiguous, llm_request_context
 from src.pipeline_usage import LLMModelNotPriced, PipelineBudgetExhausted
+from src.sale_procedure import COURT_EVIDENCE_SQL
 
 PRIMARY_TIMEOUT_SECONDS = 300.0
 # Sonnet réfléchit plus longtemps que Haiku sur les mêmes pages.
 SECOND_TIMEOUT_SECONDS = 600.0
 
+# Condition SQL vraie quand les pages de la vente ``sale`` peuvent être envoyées à un modèle : dans la sélection des
+# ventes, et au dernier contrôle avant chaque envoi (:func:`sale_is_readable`). Seules les ventes judiciaires sont lues :
+# une vente au tribunal confirmée par l'annonce (``information_sufficiency.is_court_sale``) et dont le cadre est
+# judiciaire ; la même, de cadre inconnu, quand l'annonce désigne le tribunal et pas seulement le barreau de l'avocat
+# (``sale_procedure.COURT_EVIDENCE_SQL``) ; ou une saisie immobilière dont le tribunal n'est que déduit de l'adresse.
+READABLE_SALE_SQL = f"""(
+     ({COURT_SALE_SQL} and sale.sale_legal_framework in ('judicial_seizure', 'insolvency', 'judicial_partition'))
+     or ({COURT_SALE_SQL} and sale.sale_legal_framework = 'unknown' and {COURT_EVIDENCE_SQL})
+     or ({COURT_VENUE_SQL}
+         and sale.sale_verification_status = 'pending' and sale.sale_legal_framework = 'judicial_seizure')
+   )
+   and not {EXCLUDED_SALE_SQL}"""
+
+_SALE_READABLE_SQL = f"""
+select exists (select 1 from public.auction_sales sale where sale.id = %s::uuid and {READABLE_SALE_SQL})
+"""
+
 # Les ventes qu'une lecture peut prendre, pour le banc comme pour la passe d'écriture : à venir, pièces lues par la
 # chaîne actuelle (texte des pages persisté, extraction des faits complète), hors des ventes masquées par le retrait
-# de leurs sources et des ventes exclues de la lecture automatique des pièces (écartées ici, avant tout
+# de leurs sources et de celles qui ne peuvent pas être lues (:data:`READABLE_SALE_SQL`, écartées ici, avant tout
 # téléchargement). Alias ``sale`` (la vente) et ``latest`` (son dernier texte des pièces : ``result``,
 # ``updated_at``) ; à compléter par la liste des colonnes, puis par d'autres conditions, l'ordre et la limite.
 CANDIDATE_SALES_SQL = f"""
@@ -93,7 +112,7 @@ CANDIDATE_SALES_SQL = f"""
      sale.source_name, sale.observations, (select app_private.catalogue_withdrawn_sources())
    )
    and sale.raw_payload -> 'llm_fact_coverage' ->> 'complete' = 'true'
-   and not {EXCLUDED_SALE_SQL}"""
+   and {READABLE_SALE_SQL}"""
 
 Generate = Callable[[str, str, bytes, Mapping[str, Any]], Mapping[str, object]]
 FAILURE_KINDS = (
@@ -106,10 +125,12 @@ NOT_DOWNLOADED = "pièces non téléchargées"
 NO_USABLE_PAGE = "aucune page utilisable"
 EMPTY_EXCERPT = "extrait vide"
 PRIMARY_FAILED = "lecture principale en échec"
+NOT_READABLE = "vente qui ne peut plus être lue"
 
 
 class ReadingStopped(RuntimeError):
-    """Le budget, le plafond de dépense ou le plafond d'appels arrête la lecture : la vente en cours n'est pas lue."""
+    """Le budget, un plafond ou un contrôle de la vente sans réponse arrête la lecture : la vente en cours n'est pas
+    lue."""
 
 
 def failure_kind(error: BaseException) -> str:
@@ -234,12 +255,26 @@ class SaleReading:
     second_failed: bool = False
 
 
+def sale_is_readable(connection: Any, sale_id: str) -> bool:
+    """La vente répond encore à :data:`READABLE_SALE_SQL` ; False si elle n'est plus en base."""
+    row = connection.execute(_SALE_READABLE_SQL, (sale_id,)).fetchone()
+    return bool(row and row[0])
+
+
+def _may_send(is_readable: Callable[[], bool]) -> bool:
+    try:
+        return is_readable()
+    except Exception as exc:
+        raise ReadingStopped(f"contrôle de la vente impossible : {type(exc).__name__}") from exc
+
+
 def read_sale(
     row: Mapping[str, Any],
     primary: Reader,
     second: Reader,
     fetch_pdfs: FetchPdfs,
     *,
+    is_readable: Callable[[], bool],
     today: date,
     stage: str,
     reason: str,
@@ -248,7 +283,9 @@ def read_sale(
 
     ``row`` : la vente (``id``, ``source_url``, ``raw_payload``, ``property_type``, ``city``, ``quality_flags``) et le
     manifeste ``pdf_text`` de ses pièces (``result``). ``stage`` et ``reason`` : l'étape et le motif sous lesquels les
-    appels sont comptés dans ``llm_usage_events``. Lève :class:`ReadingStopped` quand un plafond ou le budget arrête.
+    appels sont comptés dans ``llm_usage_events``. ``is_readable`` relit en base si la vente peut encore être lue
+    (:func:`sale_is_readable`) ; il est appelé juste avant chacun des deux envois. Lève :class:`ReadingStopped` quand un
+    plafond ou le budget arrête, ou quand ce contrôle ne répond pas.
     """
     raw_payload = row.get("raw_payload") if isinstance(row.get("raw_payload"), Mapping) else {}
     manifest = row.get("result")
@@ -288,6 +325,8 @@ def read_sale(
     with llm_request_context(
         sale_id=str(row.get("id") or ""), source_url=str(row.get("source_url") or ""), stage=stage, reason=reason
     ):
+        if not _may_send(is_readable):
+            return None, NOT_READABLE
         reading = primary.read(build_user_prompt(pages, FIELDS, today=today, sold_lot=context.sold_lot), excerpt, FIELDS, pages)
         if reading is None:
             return None, PRIMARY_FAILED
@@ -303,6 +342,8 @@ def read_sale(
             # copie du contexte, pour ne pas changer les pages envoyées au lecteur principal (même cache d'OCR).
             added = {ref: context.dossier_pages[ref] for ref in second_pages if ref not in context.page_texts}
             second_context = replace(context, page_texts={**context.page_texts, **added})
+            if not _may_send(is_readable):
+                return None, NOT_READABLE
             second_reading = second.read(
                 build_user_prompt(second_pages, fields, today=today, sold_lot=context.sold_lot),
                 second_excerpt,

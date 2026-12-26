@@ -126,8 +126,8 @@ select count(*) filter (where department is null or department = '') as sans_dep
   conservée). La clé de repli stricte y est permise hors Vench / Petites Affiches, et un groupe de plus de 5 lignes
   n'est jamais fusionné. Procédure : partie 23 ci-dessous. La variable `DEDUPE_RECONCILE_ENABLED` ne dispense
   jamais de la liste. Une collecte ne supprime aucune fiche en double ; complète, elle publie le rapport.
-  Lecture du balayage (rapport et écriture, même chemin) : pages de 100 lignes
-  (`DEDUPE_RECONCILE_PAGE_SIZE`, 10 à 1 000), curseur sur `id`. Un délai SQL dépassé (57014, 408, 504, délai
+  Lecture du balayage (rapport et écriture, même chemin) : pages de 25 lignes, curseur sur
+  `id`. Un délai SQL dépassé (57014, 408, 504, délai
   réseau) divise la page par deux et relit la même page, jusqu'à 10 lignes ; au-delà le balayage est partiel
   (`fetch_error`). Les lignes sont lues avec toutes leurs colonnes : la fusion réécrit la ligne entière.
 - Avant (lecture seule) : les paires de même identifiant. Ce sont des candidates : seules celles dont

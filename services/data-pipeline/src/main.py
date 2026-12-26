@@ -16,6 +16,7 @@ from src import base_reads, listing_minimum, retention_tombstones, source_withdr
 from src.admission import admit_sales, has_price_or_surface, is_expired, publication_rejection
 from src.cadastre import enrich_cadastre_sales
 from src.catalogue_lock import catalogue_lock_lost, ensure_catalogue_lock_held
+from src.catalogue_readiness import apply_catalogue_readiness
 from src.collection_evidence import identity as collection_identity
 from src.collection_evidence import record_items, record_sale_decisions, record_unplaced_listings
 from src.config import (
@@ -74,6 +75,7 @@ from src.quality import (
 )
 from src.run_finalizer import register_run
 from src.sale_finalization import finalize_sale_for_app
+from src.sale_procedure import without_check_times
 from src.source_health import SOURCE_WARNING_EXIT_CODE, failed_sources, warning_annotations
 from src.source_process import kill_live_source_processes, run_source_in_subprocess
 from src.source_readings import remember_reading
@@ -632,8 +634,14 @@ def _prepare_and_publish_early(run: _PipelineRun) -> None:
             started = time.perf_counter()
             try:
                 run.early_upserted += (published := retention_tombstones.publish_batch(admitted, upsert_sales_to_supabase, run_id, record_sale_decisions, errors, run.app_ready)).count
-                run.early_publication_fingerprints.update(_sale_publication_fingerprints(published.sales))
                 run.early_observations_upserted += upsert_observations_to_supabase(published.sales)
+                # Après les deux écritures : une vente dont les observations ont échoué repart à la publication finale.
+                # Une vente nouvelle (sans identifiant) aussi : c'est la fusion avec sa ligne qui lui donne ses observations.
+                known = [sale for sale in published.sales if sale.id]
+                for sale in known:
+                    # L'écriture a refait ce bilan après la fusion, sur sa copie de la vente.
+                    apply_catalogue_readiness(sale)
+                run.early_publication_fingerprints.update(_sale_publication_fingerprints(known))
             except Exception as exc:
                 record_sale_decisions(run_id, admitted, decision="publication_failed", reason=str(exc)[:1000])
                 LOGGER.exception("Early Supabase batch failed at offset %s: %s", offset, exc)
@@ -898,7 +906,11 @@ def _publish_run(run: _PipelineRun) -> None:
         ensure_catalogue_lock_held()
         try:
             started = time.perf_counter()
-            final_sales = _sales_changed_since_publication(app_ready, run.early_publication_fingerprints)
+            # Pièces et extractions s'écrivent aussi d'après les fichiers locaux de la lecture, que l'empreinte ne voit
+            # pas : une vente passée par la lecture des pièces ou par le modèle est toujours republiée.
+            reworked = {sale.source_url for sale in (*run.pdf_targets, *run.llm_targets)}
+            untouched = {url: value for url, value in run.early_publication_fingerprints.items() if url not in reworked}
+            final_sales = _sales_changed_since_publication(app_ready, untouched)
             timings["final_supabase_sales_changed"] = len(final_sales)
             if final_sales:
                 run.final_upserted = upsert_sales_to_supabase(final_sales)
@@ -1566,18 +1578,40 @@ def _sales_changed_since_publication(
     sales: list[AuctionSale],
     fingerprints: dict[str, str],
 ) -> list[AuctionSale]:
+    """Ventes à réécrire, dans l'ordre d'origine : toutes celles d'une ``source_url`` dont une au moins a changé.
+
+    Deux annonces réunies à la même ligne partagent sa ``source_url`` et la dernière écrite l'emporte. Réécrire la
+    première seule remettrait son ancien état.
+    """
     if not fingerprints:
         return sales
-    return [
-        sale
-        for sale in sales
-        if not sale.source_url or fingerprints.get(sale.source_url) != _sale_publication_fingerprint(sale)
-    ]
+    changed = {
+        sale.source_url for sale in sales if fingerprints.get(sale.source_url) != _sale_publication_fingerprint(sale)
+    }
+    return [sale for sale in sales if not sale.source_url or sale.source_url in changed]
+
+
+def _without_procedure_check_times(value: object) -> object:
+    """Copie de ``value`` où chaque procédure (la colonne et ses copies dans ``raw_payload``) est sans heure de contrôle."""
+    if isinstance(value, list):
+        return [_without_procedure_check_times(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    return {
+        key: without_check_times(item)
+        if key == "sale_procedure" and isinstance(item, dict)
+        else _without_procedure_check_times(item)
+        for key, item in value.items()
+    }
 
 
 def _sale_publication_fingerprint(sale: AuctionSale) -> str:
+    """Tout ce qui serait écrit, contacts internes compris, sauf l'heure du contrôle de la procédure.
+
+    Chaque finalisation refait ce contrôle : son heure seule ne justifie pas de réécrire la vente.
+    """
     return json.dumps(
-        sale.to_storage_dict(exclude_none=False),
+        [_without_procedure_check_times(sale.to_storage_dict(exclude_none=False)), sale.internal_contacts],
         sort_keys=True,
         default=str,
         ensure_ascii=False,

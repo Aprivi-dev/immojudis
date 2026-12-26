@@ -944,6 +944,7 @@ class LaneWorker:
             'ocr_seconds': report.get('ocr_seconds'),
             'host_turns': report.get('host_turns'),
             'publication_lock_deferrals': report.get('publication_lock_deferrals'),
+            'unreadable_exclusions': report.get('unreadable_exclusions'),
             'reading_losses': report.get('reading_losses'),
         }
 

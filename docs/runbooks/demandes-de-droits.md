@@ -97,6 +97,26 @@ et paiements gardés (`RETAINED_PROOF_TABLES`), le compte, ses demandes, le jour
 reçues à son adresse. Sans secret, jeton, empreinte ni identifiant Stripe ou Resend brut. Le fichier se remet à
 l'adresse du demandeur, et à elle seule.
 
+## Opposition à la lecture automatique des pièces d'une vente
+
+Depuis `services/data-pipeline/`, avec `SUPABASE_DB_URL` :
+
+```bash
+python -m scripts.exclude_sale_from_document_reading --source-url URL --reason opposition --request-id UUID
+```
+
+- Effet immédiat : les pièces de la vente ne sont plus envoyées à aucun modèle (extraction des faits, lecture
+  détaillée, lecture des pages, questions posées sur le dossier). Une lecture en cours s'arrête avant son envoi
+  suivant ; la réponse déjà demandée est jetée, ni gardée en cache ni écrite sur la fiche.
+- La commande supprime la lecture détaillée servie aux abonnés et l'instantané d'estimation, et retire de la fiche
+  les valeurs écrites par la lecture des pages. Les faits issus de l'extraction restent sur la fiche : leur
+  effacement se décide au cas par cas.
+- Code de sortie 1 : l'exclusion est inscrite, mais un retrait est incomplet ; relancer la même commande.
+- La sortie de la commande, les journaux de la collecte et les rapports d'essai ne disent jamais quelle vente est
+  exclue : au plus un total, sans URL ni identifiant.
+
+Détail par lecture : `services/data-pipeline/README.md`, « Ventes exclues de la lecture automatique ».
+
 ## Rétractation
 
 - Dépôt : uniquement par la page « Renoncer au contrat » (`/renoncer-au-contrat`, compte connecté), liée en tête

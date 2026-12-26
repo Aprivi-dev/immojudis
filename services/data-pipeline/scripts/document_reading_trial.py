@@ -58,6 +58,11 @@ from src.document_reading import (  # noqa: E402
     read_sale_documents,
 )
 from src.document_reading_candidate import CANDIDATE_PROFILES  # noqa: E402
+from src.document_reading_exclusions import (  # noqa: E402
+    EXCLUDED_SALE_SQL,
+    ReadingExclusionsUnreadable,
+    is_reading_refused,
+)
 from src.enrichment.anthropic_reader import AnthropicTextClient  # noqa: E402
 from src.llm_requests import llm_request_context  # noqa: E402
 from src.personal_data import redact_personal_text  # noqa: E402
@@ -76,7 +81,7 @@ SALE_PREFIX_CHARS = 8
 
 # Upcoming sales with a completed reading that has points, a complete fact extraction and a persisted PDF text:
 # the fact lists are the reference the readings are compared to. Only ids and sizes are read here.
-CANDIDATES_SQL = """
+CANDIDATES_SQL = f"""
 select sale.id::text, jsonb_array_length(reading.documents) as documents
   from public.auction_sales sale
   join public.auction_document_readings reading on reading.sale_id = sale.id
@@ -91,6 +96,7 @@ select sale.id::text, jsonb_array_length(reading.documents) as documents
    and jsonb_typeof(reading.documents) = 'array'
    and sale.raw_payload -> 'llm_fact_coverage' ->> 'complete' = 'true'
    and jsonb_typeof(sale.raw_payload -> 'llm_fact_extraction') = 'object'
+   and not {EXCLUDED_SALE_SQL}
    and exists (
      select 1 from public.auction_extractions extraction
       where extraction.source_url = sale.source_url
@@ -142,6 +148,8 @@ class ProfileResult:
     usage: list[CallUsage] = field(default_factory=list)
     output_cut: bool = False
     budget_waits: int = 0
+    # Vente exclue de la lecture automatique depuis la sélection : comptée, jamais listée.
+    refused: bool = False
 
 
 @dataclass
@@ -164,6 +172,8 @@ class TrialReport:
     candidates: int = 0
     selected: list[str] = field(default_factory=list)
     results: list[SaleResult] = field(default_factory=list)
+    # Ventes retenues qui ne pouvaient plus être lues, sans dire lesquelles ni pourquoi (rapport public).
+    unread: int = 0
     stop_reason: str | None = None
 
 
@@ -250,6 +260,12 @@ def trial_profile(
     while True:
         if clock() >= deadline:
             return result, "durée maximale atteinte"
+        try:
+            if is_reading_refused(source_url):
+                result.refused = True
+                return result, None
+        except ReadingExclusionsUnreadable as exc:
+            return result, str(exc)
         last_error.clear()
         usage_start = len(client.usage)
         if not isinstance(client, AnthropicTextClient):
@@ -321,6 +337,7 @@ def run_trial(
         # Each read ends its (read-only) transaction: none stays open while the model answers.
         connection.rollback()
         if row is None:
+            report.unread += 1
             continue
         (_, source_url, property_type, city, lot_selection, facts, manifest, points, version, truncated) = row
         documents = documents_from_manifest(manifest)
@@ -354,6 +371,10 @@ def run_trial(
                 clock=clock,
                 sleep=sleep,
             )
+            if profile_result.refused:
+                report.results.remove(result)
+                report.unread += 1
+                break
             result.profiles[name] = profile_result
             if stop is not None:
                 report.stop_reason = stop
@@ -378,7 +399,8 @@ def render_report(report: TrialReport) -> str:
         f"- Modèle : `{report.model}` ; plafond d'appels : {options.max_calls} ; "
         f"durée maximale : {options.budget_minutes:g} min.",
         f"- Ventes candidates (à venir, lecture terminée, faits complets) : {report.candidates} ; "
-        f"retenues : {len(report.selected)} ; traitées : {len(report.results)}.",
+        f"retenues : {len(report.selected)} ; traitées : {len(report.results)} ; "
+        f"plus lisibles : {report.unread}.",
         f"- Arrêt : {report.stop_reason or 'aucun (essai complet)'}.",
         "",
         "### Par vente (points gardés, dont « conditions de vente »)",

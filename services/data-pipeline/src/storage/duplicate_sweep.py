@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from collections import Counter
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
@@ -40,7 +39,6 @@ LOGGER = logging.getLogger(__name__)
 # mémoire suit le poids de la page. Un délai SQL dépassé la réduit encore (``fetch_candidate_rows``).
 PAGE_SIZE = 25
 MIN_PAGE_SIZE = 10
-PAGE_SIZE_ENV = "DEDUPE_RECONCILE_PAGE_SIZE"
 _TIMEOUT = httpx.Timeout(120.0, connect=30.0)
 # Un groupe de plus de 5 lignes (la fiche conservée et ses lignes secondaires) n'est jamais fusionné
 # automatiquement : il reste à relire à la main.
@@ -142,15 +140,6 @@ def _summary(sale: AuctionSale) -> DuplicateRowSummary:
     )
 
 
-def _page_size() -> int:
-    """Taille de page demandée : ``DEDUPE_RECONCILE_PAGE_SIZE`` (10 à 1 000), 25 par défaut."""
-    try:
-        requested = int(os.getenv(PAGE_SIZE_ENV, "") or PAGE_SIZE)
-    except ValueError:
-        requested = PAGE_SIZE
-    return min(1000, max(MIN_PAGE_SIZE, requested))
-
-
 def _is_statement_timeout(response: Any) -> bool:
     """Délai SQL dépassé : code Postgres 57014 (renvoyé en 500 par PostgREST) ou 408 / 504."""
     text = str(getattr(response, "text", "") or "")
@@ -170,7 +159,7 @@ def fetch_candidate_rows(
 
     Pagination par curseur sur ``id`` (``order=id.asc`` puis ``id=gt.<dernier id>``) : stable même si des
     lignes changent pendant le balayage, et sans le coût croissant d'un décalage. Les lignes sont lourdes
-    (``raw_payload``, ``raw_text``) : pages de ``DEDUPE_RECONCILE_PAGE_SIZE`` lignes (25 par défaut). Un
+    (``raw_payload``, ``raw_text``) : pages de ``PAGE_SIZE`` lignes. Un
     délai dépassé (code 57014, 408/504, délai réseau) divise la taille de page par deux et relit la même page,
     jusqu'à ``MIN_PAGE_SIZE`` ; au-delà, ou pour toute autre erreur, le balayage est partiel.
     La fin des données est une page vide : le serveur peut plafonner la taille de page (``max_rows`` de
@@ -180,7 +169,7 @@ def fetch_candidate_rows(
     endpoint = f"{supabase_url.rstrip('/')}/rest/v1/auction_sales"
     rows: list[dict[str, Any]] = []
     cursor: str | None = None
-    page_size = _page_size()
+    page_size = PAGE_SIZE
     while True:
         params: dict[str, str] = {
             "select": DEDUPLICATION_SALE_SELECT,

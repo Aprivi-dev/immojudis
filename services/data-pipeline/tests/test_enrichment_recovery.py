@@ -23,7 +23,7 @@ def test_worker_never_completes_partial_fact_job(monkeypatch, error_count, cover
     monkeypatch.setattr(queued_runner, 'create_llm_client', lambda: object())
     def enrich(*a, **kw):
         sale.raw_payload.update(llm_prompt_version=queued_runner.load_settings()['llm_prompt_version'], llm_fact_coverage={'complete': coverage})
-        return SimpleNamespace(valid_json=1, errors=error_count, unavailable=False, error_messages=['partial'] if error_count else [])
+        return extraction.LLMEnrichmentStats(valid_json=1, errors=error_count, error_messages=['partial'] if error_count else [])
     monkeypatch.setattr(queued_runner, 'enrich_sale_with_llm', enrich)
     monkeypatch.setattr(queued_runner, 'upsert_sales_to_supabase', lambda *a, **kw: pytest.fail('Partial data must not complete publication'))
     monkeypatch.setattr(queued_runner, 'finish_auction_enrichment_job_in_supabase', lambda job, **kw: finished.append(kw))

@@ -15,7 +15,7 @@ import os
 import re
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -32,6 +32,7 @@ from src.freshness import record_source_checks
 from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.publication_identity import _rows_to_read_again
+from src.sale_finalization import finalize_sale_for_app
 from src.source_readings import READING_VERSION
 from src.storage import supabase_client as storage
 
@@ -367,3 +368,108 @@ def test_a_locked_table_only_costs_a_moment_to_the_reading_ahead(base, monkeypat
     assert storage.upsert_sales_to_supabase([sale]) == 1
     assert time.monotonic() - started < 8  # sans délai propre, la lecture attendrait la fin de l'autre écrivain
     assert [options.get("retry_delays") for options in attempts] == [(), None]
+
+
+# --- Publication finale d'une collecte : une vente inchangée depuis la publication anticipée n'est pas réécrite ---
+
+
+@pytest.fixture
+def publish_early(base, monkeypatch) -> Callable[..., pipeline._PipelineRun]:
+    """Passage qui vient de publier ses ventes par les vraies requêtes de la publication anticipée."""
+    for name in ("record_sale_decisions", "ensure_catalogue_lock_held", "warm_image_validations",
+                 "update_run_progress_in_supabase", "finish_run_in_supabase"):
+        monkeypatch.setattr(pipeline, name, lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(pipeline, "upsert_observations_to_supabase", lambda sales: len(sales))
+    base.other_writer.execute(
+        "create table public.auction_sale_retention_tombstones (source_url text primary key, sale_date timestamptz)"
+    )
+
+    def publish(*sales: AuctionSale) -> pipeline._PipelineRun:
+        current = pipeline._PipelineRun(
+            options=pipeline.PipelineOptions(source="licitor", upsert=True),
+            settings={"pipeline_pdf_workers": 1, "pipeline_llm_workers": 1}, run_id=str(uuid.uuid4()),
+        )
+        current.canonical_sales = list(sales)
+        pipeline._prepare_and_publish_early(current)
+        assert current.early_upserted == 1
+        current.summary = {"stage_status": {}}
+        return current
+
+    return publish
+
+
+@pytest.fixture
+def run(base, publish_early) -> pipeline._PipelineRun:
+    """Passage dont la vente était déjà en base."""
+    base.seed(**POSED)
+    return publish_early(collect_unchanged())
+
+
+def _finish(run: pipeline._PipelineRun) -> None:
+    finalize_sale_for_app(run.app_ready[0], geocode=False)
+    pipeline._publish_run(run)
+    assert not run.publication_failed
+
+
+def test_an_unchanged_sale_is_written_once_by_a_run(base, run) -> None:
+    version = base.row("xmin", "updated_at", "last_seen_at", "last_run_id")
+
+    _finish(run)
+
+    assert run.timings["final_supabase_sales_changed"] == 0
+    assert base.row("xmin", "updated_at", "last_seen_at", "last_run_id") == version
+    # La publication anticipée a suffi pour ce que le retrait des ventes disparues lit.
+    assert version["last_seen_at"] is not None and str(version["last_run_id"]) == run.run_id
+    assert run.upserted == 1
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("starting_price_eur", Decimal("75000")),
+        ("sale_date", datetime.now(UTC).replace(microsecond=0) + timedelta(days=50)),
+        ("status", "postponed"),
+        ("description", "Une maison d'habitation avec un étage."),
+        ("occupancy_status", "vacant"),
+        ("rooms_count", 5),
+        ("latitude", Decimal("44.83")),
+        ("documents", [{"url": f"{URL}/cahier.pdf", "label": "Cahier des conditions de vente"}]),
+    ],
+)
+def test_a_sale_really_changed_since_its_early_publication_is_written_again(base, run, column, value) -> None:
+    before = base.row("xmin")["xmin"]
+    sale = run.app_ready[0]
+    setattr(sale, column, value)
+    if column == "latitude":
+        sale.longitude = Decimal("-0.57")
+
+    _finish(run)
+
+    assert run.timings["final_supabase_sales_changed"] == 1
+    after = base.row("xmin", column)
+    assert after["xmin"] != before
+    assert after[column] == value
+
+
+def test_an_enrichment_kept_in_the_payload_is_written_again(base, run) -> None:
+    run.app_ready[0].raw_payload["llm_fact_extraction"] = {"occupancy": {"value": "vacant"}}
+
+    _finish(run)
+
+    assert base.row("raw_payload")["raw_payload"]["llm_fact_extraction"] == {"occupancy": {"value": "vacant"}}
+
+
+def test_two_listings_of_one_row_keep_the_state_of_the_last_one(base, publish_early) -> None:
+    """Même heure de contrôle : la fusion ne peut pas écarter la première comme plus ancienne, seul l'ordre décide."""
+    base.seed(**{**POSED, "starting_price_eur": 100000})
+    first, last = collect_unchanged(), collect_unchanged()
+    first.starting_price_eur, first.rooms_count = Decimal("90000"), 6
+    last.starting_price_eur, last.rooms_count = Decimal("80000"), 7
+    run = publish_early(first, last)
+    published = {"starting_price_eur": 80000, "rooms_count": 7}
+    assert base.row("starting_price_eur").items() >= published.items()
+
+    pipeline._publish_run(run)
+
+    assert not run.publication_failed
+    assert base.row("starting_price_eur").items() >= published.items()

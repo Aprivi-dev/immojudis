@@ -47,6 +47,12 @@ MANIFEST = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _no_excluded_sale(monkeypatch):
+    """No sale is excluded here: ``test_excluded_sales_reach_no_model.py`` covers the exclusions."""
+    monkeypatch.setattr(reading, "_is_excluded", lambda _db_url, _source_url: False)
+
+
 def test_documents_are_numbered_and_blank_pages_dropped() -> None:
     documents = reading.documents_from_manifest(MANIFEST)
     assert [doc.ref for doc in documents] == ["D1", "D2"]
@@ -214,7 +220,7 @@ def test_run_stores_readings_and_skips_unchanged_texts(monkeypatch) -> None:
     )
     assert counts == {
         "candidates": 2, "completed": 1, "unchanged": 1, "failed": 0, "abandoned": 0, "no_text": 0, "injected_pages": 0,
-        "failure_waiting": 0,
+        "failure_waiting": 0, "excluded": 0,
     }
     upserts = [params for statement, params in executed if "insert into public.auction_document_readings" in statement]
     assert len(upserts) == 1 and upserts[0][0] == "sale-1" and upserts[0][5] == "completed"

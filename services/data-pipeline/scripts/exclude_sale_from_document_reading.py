@@ -3,8 +3,8 @@
     python -m scripts.exclude_sale_from_document_reading --source-url URL --reason opposition [--request-id UUID]
 
 Commande opérateur (lots V3b-0 et V3b-1). Elle inscrit l'URL source de la vente dans
-``public.document_reading_exclusions`` par la connexion directe (``SUPABASE_DB_URL``) : dès lors, ni la lecture
-Qwen, ni le banc de lecture des pièces, ni la passe d'écriture ne lisent plus ses pièces. Dans la même transaction,
+``public.document_reading_exclusions`` par la connexion directe (``SUPABASE_DB_URL``) : dès lors, aucun
+modèle ne lit plus ses pièces (``src.document_reading_exclusions``). Dans la même transaction,
 la lecture des pièces déjà servie aux abonnés est supprimée (``auction_document_readings``). Une vente déjà exclue
 garde son inscription ; pour une opposition, le motif de l'inscription existante passe à « opposition », ce qui
 efface l'instantané d'estimation de la vente, et la sortie donne le nombre d'instantanés effacés

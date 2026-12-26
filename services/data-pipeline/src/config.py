@@ -9,6 +9,9 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 LOGGER = logging.getLogger(__name__)
+# httpx écrit en INFO l'adresse de chaque requête : celles de la base portent l'URL des ventes, et le journal est public.
+# Réglé ici, que toutes les commandes chargent.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT_DIR / "data"

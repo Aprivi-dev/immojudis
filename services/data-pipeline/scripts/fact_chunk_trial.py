@@ -43,6 +43,11 @@ if str(PIPELINE_ROOT) not in sys.path:
     sys.path.insert(0, str(PIPELINE_ROOT))
 
 from src.config import ANTHROPIC_PROVIDER, REPLICATE_PROVIDER, fact_fingerprint_model, load_settings, write_step_summary  # noqa: E402
+from src.document_reading_exclusions import (  # noqa: E402
+    EXCLUDED_SALE_SQL,
+    ReadingExclusionsUnreadable,
+    is_reading_refused,
+)
 from src.encheres_publiques_guard import require_encheres_publiques_sale_access  # noqa: E402
 from src.enrichment.anthropic_reader import AnthropicTextClient, ReaderOutputCut  # noqa: E402
 from src.enrichment.extract_structured import (  # noqa: E402
@@ -88,7 +93,7 @@ FAILURE_KINDS = ("json_invalide", "validation", "fournisseur")
 
 # Upcoming sales with complete facts, stored total_chunks within bounds, a stored extraction and a persisted
 # PDF text: same sale scope as src/document_reading.py CANDIDATES_SQL. Only ids and sizes are read here.
-CANDIDATES_SQL = """
+CANDIDATES_SQL = f"""
 select sale.id::text,
        (sale.raw_payload -> 'llm_fact_coverage' ->> 'total_chunks')::numeric::int as total_chunks
   from public.auction_sales sale
@@ -99,6 +104,7 @@ select sale.id::text,
    )
    and sale.raw_payload -> 'llm_fact_coverage' ->> 'complete' = 'true'
    and jsonb_typeof(sale.raw_payload -> 'llm_fact_extraction') = 'object'
+   and not {EXCLUDED_SALE_SQL}
    and case
          when jsonb_typeof(sale.raw_payload -> 'llm_fact_coverage' -> 'total_chunks') = 'number'
          then (sale.raw_payload -> 'llm_fact_coverage' ->> 'total_chunks')::numeric
@@ -319,6 +325,8 @@ class SaleResult:
     stored_items: dict[str, Any] = field(default_factory=dict)
     trial_items: dict[str, Any] | None = None
     budget_waits: int = 0
+    # Exclue de la lecture automatique depuis la sélection : comptée, jamais listée.
+    refused: bool = False
 
 
 @dataclass
@@ -329,6 +337,8 @@ class TrialReport:
     selected: list[tuple[str, int]] = field(default_factory=list)
     results: list[SaleResult] = field(default_factory=list)
     not_processed: list[str] = field(default_factory=list)
+    # Ventes retenues qui ne pouvaient plus être lues, sans dire lesquelles ni pourquoi (rapport public).
+    unread: int = 0
     stop_reason: str | None = None
     usage_10k: tuple[int, float | None, float | None] | None = None
 
@@ -483,6 +493,13 @@ def trial_sale(
             stop_reason = f"durée maximale de {options.budget_minutes:g} min atteinte"
             break
         try:
+            if is_reading_refused(sale.source_url, sale.source_urls):
+                result.refused = True
+                return result, None
+        except ReadingExclusionsUnreadable as exc:
+            stop_reason = str(exc)
+            break
+        try:
             with llm_request_context(
                 source_url=sale.source_url, sale_id=sale.id, stage=TRIAL_STAGE, reason=TRIAL_REASON
             ):
@@ -556,11 +573,15 @@ def run_trial(
             report.not_processed.extend(item[0] for item in report.selected[position:])
             break
         if row is None:
+            report.unread += 1
             continue
         result, stop_reason = trial_sale(
             row, client, options=options, settings=settings, deadline=deadline, clock=clock, sleep=sleep
         )
         report.stop_reason = stop_reason
+        if result.refused:
+            report.unread += 1
+            continue
         if result.skipped == "non traitée":
             report.not_processed.extend(item[0] for item in report.selected[position:])
             break
@@ -601,6 +622,7 @@ def render_report(report: TrialReport) -> str:
         f"plafond d'appels : {options.max_calls} ; durée maximale : {options.budget_minutes:g} min.",
         f"- Ventes candidates (à venir, faits complets, {MIN_TOTAL_CHUNKS} à {MAX_TOTAL_CHUNKS} morceaux à 10 000) : "
         f"{report.candidates} ; retenues : {len(report.selected)} ; traitées : {len(results)} ; "
+        f"plus lisibles : {report.unread} ; "
         f"comparées (extraction complète) : {len(compared)}.",
         f"- Arrêt : {report.stop_reason or 'aucun (essai complet)'}.",
         f"- Attentes du budget horaire (pas de {HOURLY_WAIT_SECONDS // 60} min) : "

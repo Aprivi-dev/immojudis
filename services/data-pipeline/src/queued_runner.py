@@ -20,6 +20,7 @@ from src.catalogue_lock import (
 )
 from src.config import PDF_TEXTS_DIR, SOURCE_NAMES, EncheresPubliquesAccessNotAuthorized, load_settings
 from src.document_facts_version import DOCUMENT_FACTS_VERSION
+from src.document_reading_exclusions import unreadable_exclusions
 from src.dpe import enrich_dpe_sales
 from src.encheres_publiques_guard import require_encheres_publiques_sale_access
 from src.enrichment.extract_structured import (
@@ -804,14 +805,12 @@ def run_enrichment_queue_batch(
                             reason="new_fact_evidence",
                         ):
                             llm_stats = enrich_sale_with_llm(sale, client=llm_client)
-                        if llm_stats.unavailable or not llm_stats.valid_json or getattr(llm_stats, "errors", 0):
-                            detail = (
-                                llm_stats.error_messages[-1]
-                                if llm_stats.error_messages
-                                else "LLM extraction incomplete"
-                            )
+                        # A sale excluded from document reading: nothing to extract, and nothing said in the public log.
+                        facts_expected = not llm_stats.excluded
+                        if facts_expected and (llm_stats.unavailable or not llm_stats.valid_json or llm_stats.errors):
+                            detail = llm_stats.error_messages[-1] if llm_stats.error_messages else "LLM extraction incomplete"
                             raise RuntimeError(detail)
-                        if fact_extraction_planned and not (sale.raw_payload.get("llm_fact_coverage") or {}).get("complete"):
+                        if facts_expected and not (sale.raw_payload.get("llm_fact_coverage") or {}).get("complete"):
                             raise RuntimeError("Fact extraction coverage incomplete")
             if "fact_extraction" in job_types:
                 sale.raw_payload.pop("source_content_changed", None)
@@ -1256,6 +1255,7 @@ def _run_enrichment_queue_worker(
             "ocr_seconds": round(pdf_ocr.ocr_seconds(), 1),
             "host_turns": host_turn.process_stats(),
             "publication_lock_deferrals": publication_lock_deferrals(),
+            "unreadable_exclusions": unreadable_exclusions(),
             "reading_losses": reading_losses(),
         },
     )

@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from src.models import AuctionSale
+from src.models import AuctionSale, add_quality_flag
 from src.normalize import clean_text
 from src.timestamps import OPENING, SALE_DATE_ROLE, sale_window
 from src.tribunal import fill_tribunal
@@ -26,12 +26,28 @@ NOTARIAL_RULES_SOURCE_URL = (
 _VERIFIED = frozenset({"verified", "cross_checked"})
 _WINDOW_KEYS = ("sale_window", "sale_session")
 
-_EXPLICIT_TRIBUNAL_PATTERNS = (
-    re.compile(r"\btribunal\s+judiciaire\b", re.I),
-    re.compile(r"\bvente\s+(?:aux\s+ench[eè]res\s+)?(?:a|à)\s+la\s+barre\b", re.I),
-    re.compile(r"\baudience\s+d['’]?adjudication\b", re.I),
-    re.compile(r"\bavocat\s+inscrit\s+au\s+barreau\b", re.I),
+# Mots qui désignent le tribunal lui-même. La mention du barreau, plus bas, ne dit rien du lieu : une vente de gré à gré
+# peut aussi passer par un avocat.
+_COURT_WORDS = (
+    r"tribunal\s+judiciaire",
+    r"vente\s+(?:aux\s+ench[eè]res\s+)?(?:a|à)\s+la\s+barre",
+    r"audience\s+d['’]?adjudication",
 )
+_EXPLICIT_TRIBUNAL_PATTERNS = tuple(
+    re.compile(rf"\b{words}\b", re.I) for words in (*_COURT_WORDS, r"avocat\s+inscrit\s+au\s+barreau")
+)
+_COURT_WORDS_SQL = "|".join(_COURT_WORDS).replace("'", "''")
+# Condition SQL vraie quand toutes les preuves du lieu de la vente ``sale`` (``_verification_facts``, colonne
+# ``sale_procedure``) désignent le tribunal. Fausse avec une mention du barreau, même à côté du « tribunal judiciaire » :
+# ce peut être celui de l'avocat (« inscrit au barreau du tribunal judiciaire de… »). Fausse aussi sans preuve, ou quand
+# les preuves n'ont pas la forme attendue.
+COURT_EVIDENCE_SQL = f"""coalesce((
+     select bool_and(coalesce(proof #>> '{{}}' ~* '^(?:{_COURT_WORDS_SQL})$', false))
+       from jsonb_path_query(
+         sale.sale_procedure,
+         'strict $.verification.facts[*] ? (@.key == "venue_type").evidence[*]', '{{}}', true
+       ) proof
+   ), false)"""
 _EXPLICIT_NOTARY_PATTERNS = (
     re.compile(r"\bvente\s+(?:aux\s+ench[eè]res\s+)?notariale\b", re.I),
     re.compile(r"\badjudication\s+(?:devant|par)\s+(?:un\s+)?notaire\b", re.I),
@@ -159,6 +175,20 @@ def classify_sale_procedure(
     _replace_quality_flag(sale, "sale_procedure_unverified", status == "pending")
     _replace_quality_flag(sale, "sale_procedure_conflict", status == "conflict")
     return sale
+
+
+def without_check_times(procedure: dict[str, Any]) -> dict[str, Any]:
+    """La procédure sans l'heure à laquelle elle a été établie : deux contrôles au même résultat sont alors égaux."""
+    verification = procedure.get("verification")
+    if not isinstance(verification, dict):
+        return procedure
+    kept = {key: value for key, value in verification.items() if key != "verified_at"}
+    if isinstance(sources := kept.get("regulatory_sources"), list):
+        kept["regulatory_sources"] = [
+            {key: value for key, value in source.items() if key != "checked_at"} if isinstance(source, dict) else source
+            for source in sources
+        ]
+    return {**procedure, "verification": kept}
 
 
 def _sale_window_entry(sale: AuctionSale) -> dict[str, Any] | None:
@@ -746,6 +776,8 @@ def _regulatory_source(label: str, url: str, checked_at: str) -> dict[str, str]:
 
 
 def _replace_quality_flag(sale: AuctionSale, flag: str, enabled: bool) -> None:
-    sale.quality_flags = [value for value in sale.quality_flags if value != flag]
+    # Un drapeau reconduit garde sa place : refaire la procédure d'une vente inchangée ne change pas la vente.
     if enabled:
-        sale.quality_flags.append(flag)
+        add_quality_flag(sale.quality_flags, flag)
+    else:
+        sale.quality_flags = [value for value in sale.quality_flags if value != flag]

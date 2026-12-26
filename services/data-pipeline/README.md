@@ -640,7 +640,7 @@ temps, chacun par un workflow manuel. Aucune fiche n'est fusionnée ni supprimé
 
 La variable `DEDUPE_RECONCILE_ENABLED=true` remplace `apply` et `confirm_target`, jamais `approved_pairs`. Une
 collecte ne supprime aucune fiche en double ; complète (`--source all` sans limite), elle publie le rapport. La lecture se fait par
-pages de `DEDUPE_RECONCILE_PAGE_SIZE` lignes (25 par défaut : la base assemble chaque page en un seul texte JSON, sa
+pages de 25 lignes (la base assemble chaque page en un seul texte JSON, sa
 mémoire suit donc le poids de la page), curseur sur `id`, et réduit la page quand un délai SQL est dépassé. Dans ce balayage, la clé de repli
 stricte (tribunal, jour, mise à prix, bien) est permise hors Vench / Petites Affiches, et un (jour, prix)
 partagé par plus de 5 annonces ou un groupe de plus de 5 lignes n'est jamais fusionné. Lui seul propose aussi les
@@ -1068,6 +1068,14 @@ Le pipeline :
 15. nettoie aussi Supabase en marquant `past` les lignes déjà stockées dont la date est dépassée ;
 16. affiche un rapport qualité.
 
+Une collecte publie deux fois : d'abord la version légère de chaque vente, puis, à la fin, les seules ventes qui ont
+changé depuis (`_sales_changed_since_publication`, `src/main.py`). La comparaison porte sur tout ce qui serait écrit,
+sauf l'heure à laquelle la procédure de vente a été contrôlée, refaite à chaque finalisation. Repartent toujours à la
+fin : une vente nouvelle (la fusion avec sa ligne lui donne ses observations), une vente passée par la lecture des
+pièces ou par le modèle (ses pièces s'écrivent aussi d'après des fichiers locaux) et une vente dont la première
+écriture a échoué. Deux annonces réunies à la même ligne repartent ensemble, dans l'ordre : la première seule
+remettrait son ancien état. Refaire la finalisation d'une vente inchangée ne doit donc rien changer à la vente.
+
 ## Enrichissement PDF
 
 Le module [pdf_enrichment.py](src/pdf_enrichment.py) :
@@ -1392,6 +1400,49 @@ plus longs. Avant de changer la taille en production, le workflow « Fact chunk 
 (`scripts/fact_chunk_trial.py`, lecture seule) compare une autre taille aux faits stockés.
 
 Règle de sûreté : le LLM ne remplace pas une valeur déterministe déjà fiable. Il complète surtout les champs absents : `surface_m2`, `rooms_count`, `bedrooms_count`, `occupancy_status`, certains risques, `summary` et `raw_payload.llm_extraction`.
+
+### Ventes exclues de la lecture automatique
+
+Une vente inscrite dans `document_reading_exclusions` (opposition, correction, autre motif) n'est envoyée à aucun
+modèle, quel que soit `LLM_PROVIDER`. La règle est dans `src/document_reading_exclusions.py` : l'URL inscrite est
+l'URL source de la vente, ou l'une de celles qu'elle a reprises en absorbant un doublon. Elle est relue en base
+juste avant chaque envoi :
+
+| Lecture                                                                     | Vente exclue                                                   | Liste illisible                                     |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
+| Extraction des faits (`enrich_sale_with_llm`), par la file                  | tâche terminée ; une réponse reçue après l'exclusion est jetée | tâche reportée de 30 minutes, sans essai compté     |
+| Extraction des faits, par la collecte                                       | vente passée sans appel ni erreur                              | erreur notée pour la vente, les autres continuent   |
+| Lecture détaillée (`src/document_reading.py`)                               | ni envoyée, ni écrite si l'exclusion arrive pendant la lecture | la passe s'arrête, rien n'est écrit                 |
+| Lecture des pages (`src/document_vision_reading.py`, passe et banc)         | ni envoyée (à l'un ou l'autre lecteur), ni écrite              | la passe s'arrête, l'état de la vente ne change pas |
+| Essais (`scripts/fact_chunk_trial.py`, `scripts/document_reading_trial.py`) | comptée, jamais listée                                         | l'essai s'arrête                                    |
+
+Aucun journal ni rapport ne désigne une vente exclue : ces lectures n'en donnent au plus qu'un total. `httpx`, qui
+écrirait l'URL de chaque vente demandée à la base, est réglé sur WARNING dans `src/config.py`. Les lectures arrêtées
+parce que la liste ne se lit pas sont comptées par processus de la file (`unreadable_exclusions`, voir
+`docs/runbooks/pipeline-enrichment-stalled.md`).
+
+Les faits déjà extraits restent sur la fiche. Sans aucune base configurée (tests, export local), il n'y a pas de
+liste à lire. L'inscription se fait par `python -m scripts.exclude_sale_from_document_reading` (voir
+`docs/runbooks/demandes-de-droits.md`).
+
+### Ventes dont les pages sont lues
+
+La lecture des pages (`src/document_vision_reading.py`, passe d'écriture et banc) envoie les pages PDF telles quelles
+au modèle. Elle ne prend que les ventes judiciaires (`READABLE_SALE_SQL`, dans la sélection et relu en base juste
+avant chaque envoi) :
+
+- vente au tribunal confirmée par l'annonce (`information_sufficiency.is_court_sale` : `sale_venue_type` à `tribunal`,
+  `sale_verification_status` à `verified` ou `cross_checked`) et de cadre judiciaire : `judicial_seizure`,
+  `insolvency` ou `judicial_partition` ;
+- ou même vente confirmée, de cadre inconnu, quand toutes les preuves du lieu (`sale_procedure`, fait `venue_type`,
+  champ `evidence`) désignent le tribunal : « tribunal judiciaire », « vente à la barre », « audience
+  d'adjudication ». Une mention « avocat inscrit au barreau », seule ou à côté d'elles, ne suffit pas
+  (`COURT_EVIDENCE_SQL`, à côté des motifs de `src/sale_procedure.py`) ;
+- ou saisie immobilière (`judicial_seizure`) dont le tribunal est seulement déduit de l'adresse (`pending`) ;
+- jamais les sources `notaires`, `cessions_etat` et `agrasc`, ni un cadre `state_sale` ou `voluntary_notarial`, un lieu
+  inconnu ou contradictoire, ni un tribunal signalé incohérent (`tribunal_inconsistent`).
+
+Une vente dont le type ou le cadre est établi plus tard entre alors dans la sélection. Les valeurs déjà écrites restent.
 
 ### Repasser les lectures des pièces enregistrées, sans appel au modèle
 

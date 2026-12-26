@@ -420,6 +420,7 @@ select date_trunc('day', r.started_at) as jour, w->>'family' as famille,
        round(sum(coalesce((w->'host_turns'->>'wait_seconds')::numeric, 0))) as attente_tours_s,
        sum(coalesce((w->'host_turns'->>'timeouts')::integer, 0)) as tours_depasses,
        sum(coalesce((w->>'publication_lock_deferrals')::integer, 0)) as reports_lock_timeout,
+       sum(coalesce((w->>'unreadable_exclusions')::integer, 0)) as exclusions_illisibles,
        sum(coalesce((w->>'llm_budget_refusals')::integer, 0)) as refus_budget_ia,
        count(*) filter (where w->>'stop_reason' = 'llm_budget_exhausted') as arrets_budget_ia,
        count(*) filter (where (w->>'exit_code')::integer <> 0) as processus_en_echec
@@ -459,6 +460,22 @@ inchangée (dernière requête de la section précédente) ; appels IA sous leur
 « Daily AI budget exhausted » avant l'heure habituelle) ; aucune unité terminée en `queues_empty` ou en
 `llm_budget_exhausted` alors que des lectures de pièces prenables attendaient (comparer `raisons_arret` de la
 première requête de la section précédente avec la taille de la file `pdf`). Sinon : `PIPELINE_ENRICHMENT_GENERAL_WORKERS=1`, ou `0`.
+
+### Liste des exclusions illisible
+
+Une passe de faits qui ne peut pas lire `document_reading_exclusions` n'envoie rien : elle est reportée de 30 minutes
+sans essai compté, donc sans ouvrir `stalled` ni `exhausted`. Le compte par processus est `unreadable_exclusions`
+(requête de « Mesure » plus haut) ; les tâches concernées :
+
+```sql
+select count(*), min(updated_at), max(next_attempt_at)
+  from public.auction_enrichment_jobs
+ where job_type = 'fact_extraction' and status = 'queued'
+   and last_error like 'Document reading exclusions unreadable%';
+```
+
+Si le compte reste positif d'un passage à l'autre, vérifier que la table existe et que le rôle de `SUPABASE_DB_URL`
+peut la lire ; les tâches repartent seules ensuite.
 
 ## `exhausted`
 

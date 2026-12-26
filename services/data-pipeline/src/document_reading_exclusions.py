@@ -1,11 +1,13 @@
 """Ventes exclues de la lecture automatique des pièces (lot V3b-0, migration 20261208100000).
 
-Une vente exclue n'est plus lue par aucun modèle : ni par la lecture IA des pièces (``src.document_reading``, quel que
-soit ``LLM_PROVIDER``), ni par le banc
-de lecture des pièces (``scripts/compare_document_vision.py``), ni par la passe d'écriture du lot V3b-1 ; sa lecture
-déjà servie aux abonnés est supprimée (:func:`forget_readings_of_excluded_sales`). La règle « cette vente est-elle
-exclue ? » n'est écrite qu'ici : :data:`EXCLUDED_SALE_SQL` pour une requête qui parcourt les ventes (alias ``sale``),
-:func:`is_sale_excluded_from_document_reading` pour une vente seule. Les deux disent la même chose : l'URL de
+Une vente exclue n'est plus lue par aucun modèle, quel que soit ``LLM_PROVIDER`` : ni par l'extraction des faits
+(``src.enrichment.extract_structured``), ni par la lecture détaillée des pièces (``src.document_reading``), ni par la
+lecture de leurs pages (``src.document_vision_reading`` : passe d'écriture et banc), ni par les essais
+(``scripts/fact_chunk_trial.py``, ``scripts/document_reading_trial.py``). Sa lecture déjà servie aux abonnés est
+supprimée (:func:`forget_readings_of_excluded_sales`) ; les faits déjà extraits restent sur la fiche. La règle « cette
+vente est-elle exclue ? » n'est écrite qu'ici : :data:`EXCLUDED_SALE_SQL` pour une requête qui parcourt les ventes
+(alias ``sale``), :func:`is_sale_excluded_from_document_reading` pour une vente seule, et
+:func:`is_reading_refused` pour une vente en mémoire, juste avant un envoi. Toutes disent la même chose : l'URL de
 l'exclusion est l'URL source de la vente, ou l'une des URL qu'elle a reprises en absorbant un doublon.
 
 L'inscription se fait par la commande opérateur ``python -m scripts.exclude_sale_from_document_reading``.
@@ -13,11 +15,19 @@ L'inscription se fait par la commande opérateur ``python -m scripts.exclude_sal
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 from uuid import UUID
 
-REASONS = ("opposition", "correction", "autre")
+from src.config import direct_database_url, load_settings, supabase_configured
+from src.pipeline_usage import QueueJobDeferred
 
+REASONS = ("opposition", "correction", "autre")
+_UNREADABLE = [0]
+
+
+class ReadingExclusionsUnreadable(QueueJobDeferred):
+    """La liste des exclusions n'a pas pu être lue : rien n'est envoyé, la lecture est reportée sans compter d'essai."""
 
 
 def _sale_has_url_sql(url: str) -> str:
@@ -82,6 +92,34 @@ def is_sale_excluded_from_document_reading(conn: Any, source_url: str) -> bool:
     """
     row = conn.execute(_SALE_EXCLUDED_SQL, (source_url, source_url)).fetchone()
     return bool(row and row[0])
+
+
+def is_reading_refused(source_url: str, absorbed_urls: Iterable[str] = ()) -> bool:
+    """La vente en mémoire d'URL source ``source_url`` est exclue, par cette URL ou l'une de celles qu'elle a reprises
+    (peut-être pas encore écrites en base).
+
+    À appeler juste avant un envoi à un modèle. Sans aucune base configurée (tests, export local), il n'existe pas de
+    liste : False. Une base configurée qui ne répond pas lève :class:`ReadingExclusionsUnreadable`.
+    """
+    settings = load_settings()
+    if not settings.get("supabase_db_url") and not supabase_configured(settings):
+        return False
+    from src.storage.supabase_client import shared_postgres_connection
+
+    try:
+        with shared_postgres_connection(direct_database_url(settings)) as connection:
+            urls = dict.fromkeys((source_url, *absorbed_urls))
+            return any(is_sale_excluded_from_document_reading(connection, url) for url in urls)
+    except Exception as exc:
+        _UNREADABLE[0] += 1
+        raise ReadingExclusionsUnreadable(
+            f"Document reading exclusions unreadable ({type(exc).__name__}); reading deferred"
+        ) from exc
+
+
+def unreadable_exclusions() -> int:
+    """Lectures arrêtées dans ce processus parce que la liste ne se lisait pas (rapport du travailleur de la file)."""
+    return _UNREADABLE[0]
 
 
 def exclude_sale_from_document_reading(

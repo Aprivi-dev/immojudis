@@ -6,7 +6,8 @@ actuelle (texte des pages ``pdf_text`` et extraction des faits complète), chois
 fait relire à Claude Sonnet 5.5 les seules pages citées par les valeurs qui seraient retenues. Le verdict par champ
 (``src.document_vision``) est comparé à la valeur actuelle de la fiche. Une page citée en partie image, que ni la
 couche texte ni l'OCR du pipeline ne couvrent, est lue par Tesseract (``src.pdf_ocr``) le temps de la vérification.
-Une vente exclue de la lecture automatique des pièces (``src.document_reading_exclusions``) n'est jamais prise.
+Une vente qui n'est pas judiciaire, ou exclue de la lecture automatique des pièces, n'est jamais prise
+(``src.document_vision_reading.READABLE_SALE_SQL``).
 La lecture elle-même (pièces, pages, lecteurs, verdicts) est celle de la passe d'écriture du lot V3b-1 :
 ``src.document_vision_reading`` et ``src.document_vision_pieces``. Le banc y ajoute ses comptes et son rapport.
 
@@ -45,6 +46,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -107,6 +109,7 @@ from src.document_vision_reading import (  # noqa: E402
     SpendCap,
     anthropic_reader,
     read_sale,
+    sale_is_readable,
 )
 from src.enrichment.anthropic_reader import HAIKU, SONNET, ReaderCall  # noqa: E402
 from src.french_dates import PARIS  # noqa: E402
@@ -229,10 +232,13 @@ def compare_sale(
     second: Reader,
     fetch_pdfs: FetchPdfs,
     *,
+    is_readable: Callable[[], bool],
     today: date,
 ) -> tuple[SaleResult | None, str | None]:
     """Verdicts d'une vente, ou la raison pour laquelle elle n'est pas comparée."""
-    reading, skipped = read_sale(row, primary, second, fetch_pdfs, today=today, stage=TRIAL_STAGE, reason=TRIAL_REASON)
+    reading, skipped = read_sale(
+        row, primary, second, fetch_pdfs, is_readable=is_readable, today=today, stage=TRIAL_STAGE, reason=TRIAL_REASON
+    )
     if reading is None:
         return None, skipped
     with_field_words = sum(1 for doc in reading.usable for text in doc.pages.values() if page_field_score(text) > 0)
@@ -359,6 +365,11 @@ def run_bench(
         )
         return fetched
 
+    def is_readable(sale_id: str) -> bool:
+        readable = sale_is_readable(connection, sale_id)
+        connection.rollback()
+        return readable
+
     sale_ids = [str(row[0]) for row in connection.execute(CANDIDATES_SQL, (sample,)).fetchall()]
     connection.rollback()
     report.candidates = len(sale_ids)
@@ -372,7 +383,9 @@ def run_bench(
             continue
         row = dict(zip(columns, fetched, strict=True))
         try:
-            result, skipped = compare_sale(row, primary, second, fetch_and_count, today=today)
+            result, skipped = compare_sale(
+                row, primary, second, fetch_and_count, is_readable=partial(is_readable, sale_id), today=today
+            )
         except ReadingStopped as exc:
             report.stop_reason = str(exc)
             break
