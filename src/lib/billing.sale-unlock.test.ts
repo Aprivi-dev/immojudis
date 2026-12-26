@@ -969,6 +969,13 @@ describe("(e) remboursements et litiges : achat à l'unité et abonnement ne se 
     };
   }
 
+  function stripeDisputes(...statuses: string[]) {
+    mocks.disputesList.mockResolvedValue({
+      data: statuses.map((status, index) => ({ id: `dp_${index}`, status })),
+      has_more: false,
+    });
+  }
+
   function expectSubscriptionUntouched() {
     expect(rpcCalls("record_stripe_payment_state")).toHaveLength(0);
     expect(rpcCalls("apply_stripe_subscription_state")).toHaveLength(0);
@@ -1024,6 +1031,7 @@ describe("(e) remboursements et litiges : achat à l'unité et abonnement ne se 
     ["charge.dispute.closed", "warning_closed", "paid"],
   ])("litige %s (%s) d'un achat à l'unité : l'achat passe à %s", async (type, status, state) => {
     mocks.paymentIntentsRetrieve.mockResolvedValue(unitPaymentIntent);
+    stripeDisputes(status);
 
     const result = await deliver(type, { id: "dp_1", status, charge: charge() });
 
@@ -1033,6 +1041,74 @@ describe("(e) remboursements et litiges : achat à l'unité et abonnement ne se 
       p_state: state,
     });
     expectSubscriptionUntouched();
+  });
+
+  it.each([
+    ["premier litige gagné, un second court encore", "won", ["won", "needs_response"], "disputed"],
+    ["premier litige gagné, un second perdu", "won", ["won", "lost"], "dispute_lost"],
+    ["dernier litige gagné", "won", ["won", "won"], "paid"],
+  ])("%s : l'état vient de tous les litiges du paiement", async (_label, status, all, state) => {
+    mocks.paymentIntentsRetrieve.mockResolvedValue(unitPaymentIntent);
+    stripeDisputes(...all);
+
+    await deliver("charge.dispute.closed", { id: "dp_0", status, charge: charge() });
+
+    expect(mocks.disputesList.mock.calls[0]![0]).toEqual({ payment_intent: "pi_1", limit: 100 });
+    expect(rpcCalls("record_sale_unlock_payment_state").map(([, args]) => args.p_state)).toEqual([
+      state,
+    ]);
+  });
+
+  it.each([
+    ["absent de la liste : son statut compte aussi", "dp_new", "disputed"],
+    ["présent et gagné dans la liste : la liste fait foi", "dp_0", "paid"],
+  ])("ouverture d'un litige %s", async (_label, id, state) => {
+    mocks.paymentIntentsRetrieve.mockResolvedValue(unitPaymentIntent);
+    stripeDisputes("won");
+
+    await deliver("charge.dispute.created", { id, status: "needs_response", charge: charge() });
+
+    expect(rpcCalls("record_sale_unlock_payment_state").map(([, args]) => args.p_state)).toEqual([
+      state,
+    ]);
+  });
+
+  describe("litiges illisibles chez Stripe", () => {
+    beforeEach(() => {
+      mocks.paymentIntentsRetrieve.mockResolvedValue(unitPaymentIntent);
+      mocks.disputesList.mockRejectedValue(new Error("permission denied"));
+    });
+
+    it("litige perdu : l'accès est retiré, sans aucune lecture des litiges", async () => {
+      await deliver("charge.dispute.closed", { id: "dp_1", status: "lost", charge: charge() });
+
+      expect(rpcCalls("record_sale_unlock_payment_state")[0]![1]).toMatchObject({
+        p_state: "dispute_lost",
+      });
+      expect(mocks.disputesList).not.toHaveBeenCalled();
+    });
+
+    it("litige ouvert : l'accès est suspendu", async () => {
+      await deliver("charge.dispute.created", {
+        id: "dp_1",
+        status: "needs_response",
+        charge: charge(),
+      });
+
+      expect(rpcCalls("record_sale_unlock_payment_state")[0]![1]).toMatchObject({
+        p_state: "disputed",
+      });
+      expect(completionStatus()).toMatchObject({ p_processing_status: "processed" });
+    });
+
+    it("litige gagné : rien n'est rouvert, l'événement est à rejouer", async () => {
+      await expect(
+        deliver("charge.dispute.closed", { id: "dp_1", status: "won", charge: charge() }),
+      ).rejects.toThrow("permission denied");
+
+      expect(rpcCalls("record_sale_unlock_payment_state")).toHaveLength(0);
+      expect(completionStatus()).toMatchObject({ p_processing_status: "failed" });
+    });
   });
 
   it("une erreur de Stripe à la lecture de l'objet du paiement fait rejouer, sans toucher l'abonnement", async () => {

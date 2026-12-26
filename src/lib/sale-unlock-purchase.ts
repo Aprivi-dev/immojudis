@@ -230,11 +230,10 @@ export async function paidSaleUnlockOrder(paymentIntentId: string): Promise<{
   checkoutSessionId: string;
   userId: string;
   paidAt: string;
-  outcome: SaleUnlockGrant["outcome"];
 } | null> {
   const { data, error } = await supabaseAdmin
     .from("sale_unlock_purchases")
-    .select("commercial_acceptance_id,checkout_session_id,user_id,paid_at,outcome")
+    .select("commercial_acceptance_id,checkout_session_id,user_id,paid_at")
     .eq("payment_intent_id", paymentIntentId)
     .eq("state", "paid")
     .maybeSingle();
@@ -252,7 +251,6 @@ export async function paidSaleUnlockOrder(paymentIntentId: string): Promise<{
     checkoutSessionId: data.checkout_session_id,
     userId: data.user_id,
     paidAt: data.paid_at,
-    outcome: parseStored(grantSchema.shape.outcome, data.outcome, "issue de l'achat"),
   };
 }
 

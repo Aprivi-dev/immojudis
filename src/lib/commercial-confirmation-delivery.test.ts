@@ -319,7 +319,6 @@ beforeEach(() => {
         user_id: args.p_user_id,
         commercial_acceptance_id: "acc_1",
         paid_at: args.p_paid_at,
-        outcome: "unlocked",
       });
       return { data: true, error: null };
     }
@@ -719,6 +718,7 @@ describe("confirmation d'un achat à l'unité : la vente et l'email", () => {
 
   describe("achat déjà contesté quand il est enregistré", () => {
     const closeDispute = (status: "won" | "lost") => {
+      stripe.disputes.mockReturnValue([{ id: "dp_1", status }]);
       stripe.constructEvent.mockReturnValue({
         id: "evt_closed",
         type: "charge.dispute.closed",
@@ -763,6 +763,37 @@ describe("confirmation d'un achat à l'unité : la vente et l'email", () => {
         checkout_session_id: "cs_1",
         paid_at: new Date(ORDERED_AT).toISOString(),
       });
+    });
+
+    it("contestation gagnée : l'email cite le déblocage et le crédit, la vente a pu être retirée entre-temps", async () => {
+      await closeDispute("won");
+      const { text } = JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]!.body));
+      expect(text).toContain("Si elle n’était plus débloquable au moment du paiement, un crédit");
+    });
+
+    it("clôture que la base n'applique pas : aucun email", async () => {
+      const answer = db.rpc.getMockImplementation()!;
+      db.rpc.mockImplementation(async (name: string, args: Row) =>
+        name === "record_sale_unlock_payment_state"
+          ? { data: false, error: null }
+          : answer(name, args),
+      );
+      purchase.state = "paid";
+      await expect(closeDispute("won")).resolves.toMatchObject({ handled: false });
+      expect(accepted).toHaveLength(0);
+      expect(delivery()).toBeUndefined();
+    });
+
+    it("achat remboursé juste après sa réouverture : aucun email", async () => {
+      const answer = db.rpc.getMockImplementation()!;
+      db.rpc.mockImplementation(async (name: string, args: Row) => {
+        const result = await answer(name, args);
+        if (name === "record_sale_unlock_payment_state") purchase.state = "refunded";
+        return result;
+      });
+      await expect(closeDispute("won")).resolves.toMatchObject({ handled: true });
+      expect(accepted).toHaveLength(0);
+      expect(delivery()).toBeUndefined();
     });
 
     it("contestation perdue : aucun email", async () => {

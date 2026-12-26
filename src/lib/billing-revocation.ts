@@ -23,7 +23,7 @@ import {
 import {
   isSaleUnlockCharge,
   recordSaleUnlockChargeState,
-  saleUnlockStateOfDispute,
+  recordSaleUnlockDispute,
 } from "@/lib/billing-sale-unlock";
 
 /**
@@ -267,7 +267,7 @@ export async function handleChargeDispute(
       : dispute.charge;
   const state = stripeDisputeStatusToPaymentState(dispute.status);
   if (await isSaleUnlockCharge(charge)) {
-    return recordSaleUnlockChargeState(charge, saleUnlockStateOfDispute(dispute.status), event);
+    return recordSaleUnlockDispute(charge, dispute, event);
   }
   const userId = await stripeUserIdFromPaymentObject(charge);
   const paymentIntentId = stripeObjectId(charge.payment_intent);
