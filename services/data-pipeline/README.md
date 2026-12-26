@@ -1074,7 +1074,14 @@ sauf l'heure à laquelle la procédure de vente a été contrôlée, refaite à 
 fin : une vente nouvelle (la fusion avec sa ligne lui donne ses observations), une vente passée par la lecture des
 pièces ou par le modèle (ses pièces s'écrivent aussi d'après des fichiers locaux) et une vente dont la première
 écriture a échoué. Deux annonces réunies à la même ligne repartent ensemble, dans l'ordre : la première seule
-remettrait son ancien état. Refaire la finalisation d'une vente inchangée ne doit donc rien changer à la vente.
+remettrait son ancien état. Refaire la finalisation d'une vente inchangée ne doit donc rien changer à la vente : la
+publication anticipée calcule les faits deux fois, car le premier calcul remplace le titre de la source par le titre
+d'affichage, que le second relit.
+
+Le journal (« Final publication ») et le résumé (`final_publication_changes`) disent pourquoi des ventes repartent :
+`reworked` (pièces ou modèle), `without_fingerprint` (vente nouvelle ou première écriture échouée), `changed`, et les 10
+champs qui changent le plus avec leur nombre de ventes (`src/final_publication.py`). Jamais une valeur : une clé qui n'a
+pas la forme d'un nom de champ est remplacée par `*`.
 
 ## Enrichissement PDF
 

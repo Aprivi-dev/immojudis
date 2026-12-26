@@ -41,6 +41,7 @@ from src.enrichment.extract_structured import (
 )
 from src.enrichment.llm_client import LLMClientUnavailable, create_llm_client
 from src.export import export_sales
+from src.final_publication import describe_changes
 from src.freshness import (
     detail_is_fresh,
     documents_are_current,
@@ -74,7 +75,7 @@ from src.quality import (
     format_quality_report,
 )
 from src.run_finalizer import register_run
-from src.sale_finalization import finalize_sale_for_app
+from src.sale_finalization import derive_sale_facts, finalize_sale_for_app
 from src.sale_procedure import without_check_times
 from src.source_health import SOURCE_WARNING_EXIT_CODE, failed_sources, warning_annotations
 from src.source_process import kill_live_source_processes, run_source_in_subprocess
@@ -618,6 +619,10 @@ def _prepare_and_publish_early(run: _PipelineRun) -> None:
             LOGGER.info("Preparing listing source=%s index=%s/%s", sale.source_name, offset + len(batch) + 1, len(canonical_sales))
             try:
                 finalize_sale_for_app(sale, geocode=False)
+                # Le titre d'affichage vient de remplacer celui de la source, et les faits lisent aussi le titre : refaits
+                # avec lui, ils sont dès maintenant ceux que la finalisation finale retrouvera.
+                derive_sale_facts(sale)
+                apply_catalogue_readiness(sale)
                 batch.append(sale)
             except Exception as exc:
                 record_sale_decisions(run_id, [sale], decision="quarantined", reason="finalization_failed: " + str(exc)[:950])
@@ -912,6 +917,15 @@ def _publish_run(run: _PipelineRun) -> None:
             untouched = {url: value for url, value in run.early_publication_fingerprints.items() if url not in reworked}
             final_sales = _sales_changed_since_publication(app_ready, untouched)
             timings["final_supabase_sales_changed"] = len(final_sales)
+            compared = [sale for sale in app_ready if sale.source_url not in reworked]
+            summary["final_publication_changes"] = changes = {
+                "reworked": len(app_ready) - len(compared),
+                **describe_changes(
+                    (run.early_publication_fingerprints.get(sale.source_url), _sale_publication_fingerprint(sale))
+                    for sale in compared
+                ),
+            }
+            LOGGER.info("Final publication sales=%s rewritten=%s %s", len(app_ready), len(final_sales), changes)
             if final_sales:
                 run.final_upserted = upsert_sales_to_supabase(final_sales)
                 run.final_observations_upserted = upsert_observations_to_supabase(final_sales)

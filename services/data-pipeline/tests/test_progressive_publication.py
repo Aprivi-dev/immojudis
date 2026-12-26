@@ -8,6 +8,7 @@ import pytest
 
 from src import main
 from src.catalogue_lock import CatalogueLockLost
+from src.models import AuctionSale
 
 
 def _run() -> main._PipelineRun:
@@ -54,7 +55,7 @@ def test_a_lost_lock_skips_the_progressive_publication(monkeypatch) -> None:
 def test_a_lost_lock_stops_the_collection_before_its_next_batch(monkeypatch) -> None:
     run = _run()
     run.settings = {"pipeline_pdf_workers": 1, "pipeline_llm_workers": 1}
-    run.canonical_sales = [SimpleNamespace(source_name="licitor", source_url="https://example.test/a")]
+    run.canonical_sales = [AuctionSale(source_name="licitor", source_url="https://example.test/a")]
     monkeypatch.setattr(main, "warm_image_validations", lambda sales: None)
     monkeypatch.setattr(main, "finalize_sale_for_app", lambda sale, geocode: None)
     monkeypatch.setattr(main, "mark_past_sales", lambda batch: SimpleNamespace(marked_past=0))

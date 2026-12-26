@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import copy
+import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from test_notaires_extraction import VNI_URL, vni_payload
 
 from src import main
+from src.config import load_settings
 from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.sale_finalization import finalize_sale_for_app
 from src.sale_procedure import classify_sale_procedure
+from src.sources.notaires import _merge_detail, parse_notaires_detail_json, parse_notaires_json
 
 URL = "https://avoventes.fr/enchere/4242"
 
@@ -186,6 +190,49 @@ def test_a_run_writes_an_unchanged_sale_once(publishing_run) -> None:
     assert (run.upserted, run.observations_upserted, run.publication_failed) == (1, 1, False)
 
 
+def _notarial_sale() -> AuctionSale:
+    """Annonce notariale lue par le vrai extracteur : le titre affiché ne garde rien du sien."""
+    opens = datetime.now(UTC).replace(microsecond=0) + timedelta(days=40)
+    description = "Appartement lumineux de trois pièces. Appartement de 80 m² en bon état, vendu libre."
+    card = parse_notaires_json(json.dumps({"annonceResumeDto": [{
+        "annonceId": 9000002, "typeTransaction": "VNI", "urlDetailAnnonceFr": VNI_URL, "inseeDepartement": "33",
+        "communeNom": "Exempleville", "codePostal": "33000", "typeBien": "APP", "descriptionFr": description,
+        "prixAffiche": 200000,
+    }]}))[0]
+    _merge_detail(card, parse_notaires_detail_json(vni_payload(
+        descriptions=[{"langue": "fr", "descCourte": "Appartement lumineux", "descLongue": description}],
+        dateDebutEncheres=opens.isoformat(), dateFinEncheres=(opens + timedelta(days=1)).isoformat(),
+    ), card))
+    return normalize_sale(card)
+
+
+def test_a_notarial_sale_is_written_once_through_every_stage(publishing_run, monkeypatch) -> None:
+    """Le titre affiché, relu par la seconde finalisation, changeait les preuves de surface de presque toutes les ventes."""
+    run, writes = publishing_run
+    sale = _notarial_sale()
+    sale.id = "00000000-0000-4000-8000-000000000002"
+    assert sale.title == "Appartement lumineux"
+    run.canonical_sales = [sale]
+    run.options = main.PipelineOptions(source="notaires", upsert=True, use_llm=False, heavy_enrichment=False)
+    run.settings = {**load_settings(), "cadastre_enrich_enabled": False, "dpe_enrich_enabled": False}
+    monkeypatch.setattr(main, "autonomous_run_id", lambda: "run-1")  # collecte planifiée : aucun géocodage en ligne
+    monkeypatch.setattr(main, "export_sales", lambda _sales: (None, None))
+
+    main._prepare_and_publish_early(run)
+    assert sale.title == "Appartement 80 m²"
+    main._select_enrichment_scope(run)
+    main._enrich_pdf_documents(run)
+    main._enrich_with_llm(run)
+    main._finalize_enriched_sales(run)
+    main._apply_admission_and_reports(run)
+    main._publish_run(run)
+
+    assert run.summary["final_publication_changes"] == {
+        "reworked": 0, "without_fingerprint": 0, "changed": 0, "changed_fields": {},
+    }
+    assert writes == ["ventes", "observations"]
+
+
 def test_a_new_sale_is_written_twice(publishing_run) -> None:
     """La première écriture d'une vente ne la réunit à aucune ligne : ses observations viennent de la seconde."""
     run, writes = publishing_run
@@ -194,6 +241,20 @@ def test_a_new_sale_is_written_twice(publishing_run) -> None:
     _final(run)
 
     assert writes == ["ventes", "observations"] * 2
+    assert run.summary["final_publication_changes"]["without_fingerprint"] == 1
+
+
+def test_a_run_says_which_fields_made_it_write_again(publishing_run, caplog) -> None:
+    run, _writes = publishing_run
+    main._prepare_and_publish_early(run)
+    run.app_ready[0].raw_payload["source_checks"] = {"https://example.test/Jean-Dupont": {"etag": "secret"}}
+    with caplog.at_level("INFO", logger=main.__name__):
+        main._publish_run(run)
+
+    changes = run.summary["final_publication_changes"]
+    assert (changes["changed"], changes["changed_fields"]) == (1, {"raw_payload.source_checks": 1})
+    line = next(message for message in caplog.messages if message.startswith("Final publication"))
+    assert "raw_payload.source_checks" in line and "Dupont" not in line and "secret" not in line
 
 
 @pytest.mark.parametrize("changed", [None, 0, 1])
@@ -218,6 +279,7 @@ def test_a_sale_whose_documents_were_read_is_always_published_again(publishing_r
     _final(run)
 
     assert writes == ["ventes", "observations"] * 2
+    assert run.summary["final_publication_changes"]["reworked"] == 1
 
 
 def test_a_failed_early_write_is_done_again_at_the_end(publishing_run, monkeypatch) -> None:
