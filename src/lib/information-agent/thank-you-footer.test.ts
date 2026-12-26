@@ -152,6 +152,11 @@ describe("texte du remerciement", () => {
     ["Cabinet Fictel et associés", "Bonjour,"],
     ["Maître Fictel et Maître Exemple", "Bonjour,"],
     ["Maître 12 rue du Port", "Bonjour,"],
+    ["Maître chargée de la vente", "Bonjour,"],
+    ["Me Fictel de la SCP Exemple", "Bonjour,"],
+    ["Me FICTEL SELARL EXEMPLE", "Bonjour,"],
+    ["ME FICTEL ET ASSOCIÉS", "Bonjour,"],
+    ["Me Anne-Marie L’Exemple", "Bonjour Maître Anne-Marie L’Exemple,"],
     [null, "Bonjour,"],
   ])("salutation : %s", (name, expected) => {
     expect(message(name, { title: "Maison", city: "Valmont" })!.bodyText.split("\n")[0]).toBe(

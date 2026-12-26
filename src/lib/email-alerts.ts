@@ -926,8 +926,8 @@ export function resolveReplyTo(env: Pick<NodeJS.ProcessEnv, string> = process.en
 }
 
 /**
- * Réponse d'erreur de Resend : un refus établi (l'email n'est pas parti), à distinguer d'un délai
- * dépassé. `status` est le statut HTTP de Resend (429 : envoi trop rapide, à reprendre plus tard).
+ * Réponse d'erreur de Resend, à distinguer d'un délai dépassé ; elle ne prouve pas toujours que l'email n'est pas
+ * parti (`isCertainResendRefusal`). `status` est le statut HTTP de Resend (429 : envoi trop rapide, à reprendre plus tard).
  * Le message (motif donné par Resend, sinon le statut) est un détail pour l'administrateur.
  */
 export class ResendRejectedError extends Error {
@@ -938,6 +938,11 @@ export class ResendRejectedError extends Error {
     this.name = "ResendRejectedError";
     this.status = status;
   }
+}
+
+/** 409 : la clé d'idempotence a déjà servi. 5xx : Resend a pu accepter l'email avant sa panne. */
+export function isCertainResendRefusal(error: unknown): boolean {
+  return error instanceof ResendRejectedError && error.status < 500 && error.status !== 409;
 }
 
 export async function sendResendEmail({

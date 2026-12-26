@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   log: [] as string[],
   inserts: [] as Array<{ table: string; rows: Row[]; options?: unknown }>,
   failTable: null as string | null,
+  failCode: undefined as string | undefined,
   notify: vi.fn(),
 }));
 
@@ -23,7 +24,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
     let pageRange: [number, number] | null = null;
     const run = () => {
       if (state.failTable === table) {
-        return { data: null, count: null, error: { message: "boom" } };
+        return { data: null, count: null, error: { message: "boom", code: state.failCode } };
       }
       const rows = state.tables[table] ?? [];
       const matching = rows.filter((row) => filters.every((filter) => filter(row)));
@@ -222,6 +223,7 @@ function seed() {
   state.log = [];
   state.inserts = [];
   state.failTable = null;
+  state.failCode = undefined;
 }
 
 beforeEach(() => {
@@ -288,6 +290,29 @@ describe("collectProfessionalData", () => {
     ]);
     // Le journal des emails envoyés à cette adresse, pas ceux d'une autre.
     expect(data.emailLog.map((row) => row.id)).toEqual(["l1", "l2"]);
+  });
+});
+
+describe("remerciements dans l'export d'accès", () => {
+  it("un remerciement non envoyé n'est pas une donnée transmise", async () => {
+    Object.assign(state.tables.information_agent_thank_yous![0]!, {
+      status: "skipped",
+      reason: "nothing_useful",
+    });
+    expect((await collectProfessionalData(EMAIL)).thankYous).toEqual([]);
+  });
+
+  it.each(["PGRST205", "42P01"])("table absente (%s) : l'export aboutit", async (code) => {
+    state.failTable = "information_agent_thank_yous";
+    state.failCode = code;
+    const data = await collectProfessionalData(EMAIL);
+    expect(data.thankYous).toEqual([]);
+    expect(data.messages).toHaveLength(1);
+  });
+
+  it("table illisible : l'export échoue plutôt que d'être incomplet sans le dire", async () => {
+    state.failTable = "information_agent_thank_yous";
+    await expect(collectProfessionalData(EMAIL)).rejects.toMatchObject({ message: "boom" });
   });
 });
 

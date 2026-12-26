@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { isAvailableInformationAgentStatus } from "@/lib/admin-information-agent-sale";
 import { PublicApiError } from "@/lib/api-errors";
 import { chunks } from "@/lib/chunks";
-import { ResendRejectedError } from "@/lib/email-alerts";
+import { isCertainResendRefusal } from "@/lib/email-alerts";
 import { assertNoInformationAgentCommercialMention } from "@/lib/information-agent-commercial-guard";
 import { informationAgentControllerIdentity } from "@/lib/information-agent-compliance";
 import {
@@ -60,7 +60,13 @@ import { sendTrackedEmail, type SendTrackedEmailInput } from "@/lib/send-tracked
 const REPLY_WINDOW_MS = 8 * 86_400_000;
 const READ_LIMIT = 1000;
 
-export type ThankYouSummary = { sent: number; refused: number; unknown: number };
+export type ThankYouSummary = {
+  sent: number;
+  refused: number;
+  unknown: number;
+  /** Passage interrompu par une panne : les dossiers restants n'ont pas été examinés. */
+  interrupted?: true;
+};
 
 type Deps = {
   now: () => Date;
@@ -70,7 +76,7 @@ type Deps = {
   finishBy: Date;
 };
 
-/** `null` : interrupteur fermé, rien n'est lu. */
+/** `null` : interrupteur fermé, rien n'est lu. Ne lève jamais : une panne ici ne concerne pas le passage du pilote. */
 export async function runInformationAgentThankYous(
   overrides: Partial<Deps> = {},
 ): Promise<ThankYouSummary | null> {
@@ -83,16 +89,21 @@ export async function runInformationAgentThankYous(
   };
   if (!informationAgentThankYouOpen(deps.env)) return null;
   const summary: ThankYouSummary = { sent: 0, refused: 0, unknown: 0 };
-  if (!(await agentIsRunning(deps))) return summary;
-  for (const caseId of await casesWithRecentReply(deps.now())) {
-    if (deps.now() >= deps.finishBy) break;
-    try {
-      const outcome = await thankCase(caseId, deps);
-      if (outcome) summary[outcome] += 1;
-    } catch (error) {
-      logFailure("case", error);
-      summary.unknown += 1;
+  try {
+    if (!(await agentIsRunning(deps))) return summary;
+    for (const { caseId, previous } of await openCases(deps.now())) {
+      if (deps.now() >= deps.finishBy) break;
+      try {
+        const outcome = await thankCase(caseId, previous, deps);
+        if (outcome) summary[outcome] += 1;
+      } catch (error) {
+        logFailure("case", error);
+        summary.unknown += 1;
+      }
     }
+  } catch (error) {
+    logFailure("run", error);
+    summary.interrupted = true;
   }
   return summary;
 }
@@ -119,8 +130,10 @@ function allRows<T>({
   return data;
 }
 
-/** Dossiers qui ont reçu un message récemment et dont la demande annonçait le remerciement. */
-async function casesWithRecentReply(now: Date): Promise<string[]> {
+type OpenCase = { caseId: string; previous: ThankYouRow | null };
+
+/** Dossiers non réglés, qui ont reçu un message récemment et dont la demande annonçait le remerciement. */
+async function openCases(now: Date): Promise<OpenCase[]> {
   const replies = allRows(
     await supabaseAdmin
       .from("information_agent_messages")
@@ -130,7 +143,9 @@ async function casesWithRecentReply(now: Date): Promise<string[]> {
       .order("received_at", { ascending: true })
       .limit(READ_LIMIT),
   );
-  const caseIds = [...new Set(replies.flatMap((row) => row.case_id ?? []))];
+  const repliedIds = [...new Set(replies.flatMap((row) => row.case_id ?? []))];
+  const states = new Map((await loadThankYous(repliedIds)).map((row) => [row.caseId, row]));
+  const caseIds = repliedIds.filter((id) => !isSettled(states.get(id)));
   const announced = new Set<string>();
   for (const ids of chunks(caseIds)) {
     const requests = allRows(
@@ -145,16 +160,22 @@ async function casesWithRecentReply(now: Date): Promise<string[]> {
       if (request.case_id && announcedRequest([request])) announced.add(request.case_id);
     }
   }
-  return caseIds.filter((id) => announced.has(id));
+  return caseIds
+    .filter((id) => announced.has(id))
+    .map((caseId) => ({ caseId, previous: states.get(caseId) ?? null }));
+}
+
+/** Envoi tenté, ou jour passé : plus rien ne peut changer pour ce dossier. */
+function isSettled(state: ThankYouRow | undefined): boolean {
+  return state !== undefined && (state.status !== "skipped" || state.reason === "slot_missed");
 }
 
 type ThankYouCase = {
   facts: ThankYouFacts & {
-    recipient: (InformationAgentMissionRecipient & { recipientKind: string; email: string }) | null;
+    recipient: (InformationAgentMissionRecipient & NonNullable<ThankYouFacts["recipient"]>) | null;
   };
   mission: MissionRow;
   replyToken: string;
-  previous: ThankYouRow | null;
 };
 
 async function loadThankYouCase(caseId: string): Promise<ThankYouCase> {
@@ -164,7 +185,7 @@ async function loadThankYouCase(caseId: string): Promise<ThankYouCase> {
     .eq("id", caseId)
     .single();
   if (caseError) throw caseError;
-  const [messages, candidates, extractions, assets, sale, previous] = await Promise.all([
+  const [messages, candidates, extractions, assets, sale] = await Promise.all([
     supabaseAdmin
       .from("information_agent_messages")
       .select(
@@ -197,7 +218,6 @@ async function loadThankYouCase(caseId: string): Promise<ThankYouCase> {
       .select("status,sale_date")
       .eq("id", informationCase.sale_id)
       .maybeSingle(),
-    loadThankYous([caseId]),
   ]);
   if (sale.error) throw sale.error;
   const request = announcedRequest(messages);
@@ -225,6 +245,7 @@ async function loadThankYouCase(caseId: string): Promise<ThankYouCase> {
             ...missionRecipient(mission, mission.recipient_name, email),
             recipientKind: mission.recipient_kind,
             email,
+            name: mission.recipient_name,
           }
         : null,
       messages,
@@ -245,7 +266,6 @@ async function loadThankYouCase(caseId: string): Promise<ThankYouCase> {
     },
     mission,
     replyToken: informationCase.inbound_token,
-    previous: previous[0] ?? null,
   };
 }
 
@@ -340,10 +360,15 @@ async function isRefused(check: () => void | Promise<void>): Promise<boolean> {
   }
 }
 
-async function thankCase(caseId: string, deps: Deps): Promise<keyof ThankYouSummary | null> {
+type Outcome = "sent" | "refused" | "unknown";
+
+async function thankCase(
+  caseId: string,
+  previous: ThankYouRow | null,
+  deps: Deps,
+): Promise<Outcome | null> {
   const loaded = await loadThankYouCase(caseId);
-  const exists = loaded.previous !== null;
-  if (loaded.previous && loaded.previous.status !== "skipped") return null;
+  const exists = previous !== null;
   const day = thankYouDay(loaded.facts.messages);
   const today = parisDateKey(deps.now());
   if (!day || today < day) return null;
@@ -353,7 +378,7 @@ async function thankCase(caseId: string, deps: Deps): Promise<keyof ThankYouSumm
     return null;
   }
   const refuse = async (reason: ThankYouRefusal) => {
-    if (loaded.previous?.reason !== reason) await recordThankYouRefusal(caseId, exists, reason);
+    if (previous?.reason !== reason) await recordThankYouRefusal(caseId, exists, reason);
     return "refused" as const;
   };
   let first: Prepared;
@@ -372,7 +397,7 @@ async function thankCase(caseId: string, deps: Deps): Promise<keyof ThankYouSumm
 }
 
 /** Le dossier est réservé : tout est relu (une réponse ou une opposition a pu arriver), puis un seul appel. */
-async function sendClaimed(caseId: string, deps: Deps): Promise<keyof ThankYouSummary> {
+async function sendClaimed(caseId: string, deps: Deps): Promise<Outcome> {
   const fail = async (reason: ThankYouRefusal) => {
     await settleThankYou(caseId, { status: "failed", reason });
     return "refused" as const;
@@ -398,7 +423,7 @@ async function sendClaimed(caseId: string, deps: Deps): Promise<keyof ThankYouSu
     });
   } catch (error) {
     logFailure("send", error);
-    return error instanceof ResendRejectedError ? fail("send_rejected") : "unknown";
+    return isCertainResendRefusal(error) ? fail("send_rejected") : "unknown";
   }
   await settleThankYou(caseId, {
     status: "sent",

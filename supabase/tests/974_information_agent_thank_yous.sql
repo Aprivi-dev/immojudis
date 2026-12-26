@@ -59,7 +59,7 @@ select throws_ok(
   '23505', null, 'a second row for the same case is refused'
 );
 select lives_ok(
-  $$ update public.information_agent_thank_yous set reason = 'question_asked'
+  $$ update public.information_agent_thank_yous set reason = 'unexpected_wording'
      where case_id = '97400000-3000-4000-8000-000000000001' $$,
   'the reason may change while nothing is reserved'
 );

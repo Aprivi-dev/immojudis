@@ -68,6 +68,8 @@ export function createFakeSupabase(
     defaults?: Record<string, FakeRow>;
     /** Clé primaire d'une table quand ce n'est pas `id`. */
     primaryKeys?: Record<string, string>;
+    /** Réponse imposée à toute requête sur une table : table absente, panne, lecture tronquée. */
+    results?: Record<string, FakeResult>;
   } = {},
 ): FakeSupabase {
   const tables: Record<string, FakeRow[]> = Object.fromEntries(
@@ -86,6 +88,7 @@ export function createFakeSupabase(
           queries,
           options.defaults?.[name] ?? {},
           options.primaryKeys?.[name] ?? "id",
+          options.results?.[name],
         ),
       rpc: (name: string, args: Record<string, unknown> = {}) => {
         rpcCalls.push({ name, args });
@@ -137,6 +140,7 @@ class FakeQueryBuilder implements PromiseLike<FakeResult> {
     private readonly queries: FakeQuery[],
     private readonly defaults: FakeRow,
     private readonly primaryKey: string,
+    private readonly imposedResult?: FakeResult,
   ) {}
 
   select(columns = "*", options: { head?: boolean; count?: string } = {}) {
@@ -258,6 +262,7 @@ class FakeQueryBuilder implements PromiseLike<FakeResult> {
       filters: [...this.filters],
       payload: this.payload,
     });
+    if (this.imposedResult) return this.imposedResult;
     const now = new Date().toISOString();
     let result: FakeRow[];
 

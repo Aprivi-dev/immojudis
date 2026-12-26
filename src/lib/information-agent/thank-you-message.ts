@@ -24,12 +24,16 @@ type ThankYouSource = {
 const text = (value: unknown): string =>
   typeof value === "string" ? value.replace(/\s+/gu, " ").trim() : "";
 
-/** Un seul avocat, nommé avec sa civilité (« Maître Jeanne Exemple », « Me Exemple ») ; sinon le nom n'est pas sûr. */
-const LAWYER_NAME_RE = /^(?:ma[iî]tre|me)\.?\s+(\p{Lu}[\p{L}'’.-]*(?:\s+[\p{L}'’.-]+){0,4})$/iu;
+/** Un seul avocat, nommé avec sa civilité (« Maître Jeanne Exemple », « Me Exemple ») : uniquement des noms propres. */
+const LAWYER_NAME_RE =
+  /^(?:[Mm]a[iî]tre|MA[IÎ]TRE|[Mm]e|ME)\.?\s+(\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*){0,3})$/u;
+/** Mot de structure ou de liaison : ce qui suit la civilité n'est pas (ou pas seulement) un nom. */
+const NOT_A_NAME_RE =
+  /(?:^|\s)(?:et|ou|de|du|des|la|le|les|pour|charg[ée]e?s?|scp|selarl|selasu?|selurl|sarl|sas|aarpi|cabinet|[ée]tude|soci[ée]t[ée]|associ[ée]e?s?|avocate?s?|barreau|ma[iî]tre|me)(?=\s|$)/iu;
 
 function salutation(recipientName: string | null | undefined): string {
   const name = LAWYER_NAME_RE.exec(withoutProfessionSuffix(recipientName ?? "") ?? "")?.[1];
-  return name && !/\s(?:et|ou)\s/iu.test(name) ? `Bonjour Maître ${name},` : "Bonjour,";
+  return name && !NOT_A_NAME_RE.test(name) ? `Bonjour Maître ${name},` : "Bonjour,";
 }
 
 /** `null` : une donnée du dossier manque, aucun remerciement n'est possible. */

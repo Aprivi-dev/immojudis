@@ -21,8 +21,8 @@ export const THANK_YOU_REFUSAL_LABELS = {
   sale_status_change: "report, annulation ou vente conclue possible",
   tool_instruction: "consigne adressée à un outil",
   refusal_to_answer: "refus de répondre",
-  right_exercised: "demande de droits ou de correction",
-  question_asked: "la réponse pose une question",
+  unexpected_wording:
+    "la réponse contient autre chose que des informations sur le bien et des politesses",
   nothing_useful: "aucune information ni pièce lue",
   sale_withdrawn: "vente retirée",
   sale_past: "vente passée, sans date ou de date changée",

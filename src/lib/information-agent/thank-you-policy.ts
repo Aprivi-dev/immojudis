@@ -9,6 +9,7 @@ import {
   type MessageEvidenceAnalysis,
 } from "@/lib/information-agent/auto-publication-policy";
 import { mentionsDoNotPublish } from "@/lib/information-agent/auto-publication-text";
+import { isOrdinaryReply } from "@/lib/information-agent/ordinary-reply";
 import { nextWorkingDay } from "@/lib/information-agent/paris-time";
 import type { ThankYouRefusal } from "@/lib/information-agent/thank-you-state";
 import {
@@ -24,7 +25,6 @@ import {
   mentionsWrongRecipient,
 } from "@/lib/information-agent-inbound/reply-intent";
 import { detectSaleStatusChange } from "@/lib/information-agent-inbound/sale-status-change";
-import { unicodeWordBoundaries } from "@/lib/information-agent-inbound/unicode-boundaries";
 import { parisDateKey, parisDateKeyOrNull } from "@/lib/paris-time";
 
 /**
@@ -52,6 +52,7 @@ export type ThankYouFacts = {
     role: string | null;
     saleAudience: unknown;
     email: string;
+    name: string | null;
   } | null;
   /** Tous les messages du dossier, demande comprise. */
   messages: ThankYouMessageRow[];
@@ -108,17 +109,11 @@ export function threadMessageId(messages: readonly ThankYouMessageRow[]): string
   return typeof id === "string" && /^<[!-;=?A-~]{1,300}@[!-;=?A-~]{1,200}>$/.test(id) ? id : null;
 }
 
-const URL_RE = /https?:\/\/\S+/giu;
-/** Question sans point d'interrogation. */
-const QUESTION_RE = unicodeWordBoundaries(
-  /\b(?:(?:pouvez|pourriez|pourrez|avez|auriez|êtes|etes|seriez|savez|voulez|comptez)[-\s]vous|est[-\s]ce\s+que|qu['’]est[-\s]ce|(?:merci|veuillez|prie)\s+(?:de\s+|d['’])?(?:bien\s+vouloir\s+)?(?:me|nous|m['’])\s*(?:dire|pr[ée]ciser|confirmer|indiquer|rappeler|communiquer|transmettre|adresser|envoyer|faire|expliquer)|(?:souhait|voudr|aimer|d[ée]sir)\p{L}*\s+(?:savoir|conna[iî]tre|comprendre))\b/iu,
-);
-/** Droit exercé (accès, rectification, limitation, portabilité) ou correction demandée ; l'opposition a ses motifs. */
-const RIGHT_RE = unicodeWordBoundaries(
-  /\b(?:rectifi\p{L}*|corrig(?:ez|er)|modifi(?:ez|er)|droits?\s+d['’]acc[èe]s|droit\s+(?:à|a)\s+(?:la\s+)?(?:limitation|portabilit[ée])|limitation\s+du\s+traitement|portabilit[ée]|copie\s+de\s+(?:mes|nos)\s+donn[ée]es|(?:mes|nos)\s+donn[ée]es|(?:art\.?|article)\s*(?:1[2-9]|2[0-2])\b)/iu,
-);
-
-function refusalOfReply(reply: ThankYouMessageRow, request: ThankYouMessageRow) {
+function refusalOfReply(
+  reply: ThankYouMessageRow,
+  request: ThankYouMessageRow,
+  recipientName: string | null,
+) {
   // « Re: » suivi de notre objet : ses mots sont les nôtres. Tout autre objet est lu avec le corps.
   const subject = reply.subject.replace(/^(?:\s*(?:re|r[ée]p|tr|fwd?|aw)\s*:)+\s*/iu, "").trim();
   const text = [subject === request.subject.trim() ? null : reply.subject, reply.body_text]
@@ -133,10 +128,8 @@ function refusalOfReply(reply: ThankYouMessageRow, request: ThankYouMessageRow) 
   if (detectSaleStatusChange(text)) return "sale_status_change";
   if (detectPossiblePromptInjection(text)) return "tool_instruction";
   if (detectRefusalToAnswer(text)) return "refusal_to_answer";
-  if (RIGHT_RE.test(text)) return "right_exercised";
-  const withoutLinks = text.replace(URL_RE, " ");
-  if (withoutLinks.includes("?") || QUESTION_RE.test(withoutLinks)) return "question_asked";
-  return hasTextInsideOwnMessage(reply.body_text) ? "reply_in_review" : null;
+  if (hasTextInsideOwnMessage(reply.body_text)) return "reply_in_review";
+  return isOrdinaryReply(text, recipientName) ? null : "unexpected_wording";
 }
 
 /** Premier motif de refus, ou `null` : le remerciement peut partir. */
@@ -172,7 +165,7 @@ export function refuseThankYou(
     if (messageEvidenceState(analyses, now, hasRefusedAttachment(reply.metadata)) !== "complete") {
       return "evidence_not_read";
     }
-    const wording = refusalOfReply(reply, request);
+    const wording = refusalOfReply(reply, request, facts.recipient.name);
     if (wording) return wording;
   }
   // Toutes les analyses sont ici complètes : une pièce jointe lue suffit, à défaut une information gardée.

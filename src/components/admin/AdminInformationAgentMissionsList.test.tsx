@@ -92,7 +92,7 @@ describe("AdminInformationAgentMissionsList (onglet Envois)", () => {
     const states = [
       { status: "sent", reason: null, sentAt: "2026-11-12T09:00:00Z" },
       { status: "sending", reason: null, sentAt: null },
-      { status: "skipped", reason: "question_asked", sentAt: null },
+      { status: "skipped", reason: "refusal_to_answer", sentAt: null },
       { status: "failed", reason: "motif_retire", sentAt: null },
       null,
     ];
@@ -110,7 +110,7 @@ describe("AdminInformationAgentMissionsList (onglet Envois)", () => {
 
     expect(await screen.findByText(/^Remerciement envoyé · 12/)).toBeTruthy();
     expect(screen.getByText(/^Remerciement à vérifier/)).toBeTruthy();
-    expect(screen.getByText("Remerciement non envoyé : la réponse pose une question")).toBeTruthy();
+    expect(screen.getByText("Remerciement non envoyé : refus de répondre")).toBeTruthy();
     expect(screen.getByText("Remerciement non envoyé : motif inconnu")).toBeTruthy();
     expect(screen.getAllByText(/^Remerciement/)).toHaveLength(4);
   });
