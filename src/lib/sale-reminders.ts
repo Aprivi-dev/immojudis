@@ -20,7 +20,7 @@ import {
   type SaleReminderKind,
 } from "@/lib/sale-reminder-emails";
 import { saleRemindersMode, type EmailFeatureMode } from "@/lib/email-feature-mode";
-import { saleHearingTime, seoPropertyLabel, tribunalDisplayName } from "@/lib/seo";
+import { saleDisplayTime, seoPropertyLabel, tribunalDisplayName } from "@/lib/seo";
 import {
   EMAIL_PASS_BUDGET_MS,
   followedCalendar,
@@ -247,7 +247,7 @@ export function audienceReminderFor(
   const match = REMINDER_DAYS.find((reminder) => reminder.days === days);
   const dateText = formatWeekdayDate(row.sale_date, null, timeZone);
   if (!match || !dateText) return null;
-  const time = row.date_only === false ? saleHearingTime(row.sale_date, timeZone) : null;
+  const time = row.date_only === false ? saleDisplayTime(row.sale_date, timeZone) : null;
   return {
     kind: match.kind,
     dayKey,

@@ -16,7 +16,7 @@ import {
   publicTitle,
   rotateRecipients,
 } from "@/lib/sale-reminders";
-import { saleHearingTime, seoPropertyLabel } from "@/lib/seo";
+import { saleDisplayTime, seoPropertyLabel } from "@/lib/seo";
 import {
   buildWeeklyDigestMessage,
   weeklyDigestIsEmpty,
@@ -191,7 +191,7 @@ export function upcomingAudienceFor(
   if (days == null || days < 0 || days > AUDIENCE_WINDOW_DAYS) return null;
   const dateText = formatWeekdayDate(row.sale_date, null, timeZone);
   if (!dateText) return null;
-  const time = row.date_only === false ? saleHearingTime(row.sale_date, timeZone) : null;
+  const time = row.date_only === false ? saleDisplayTime(row.sale_date, timeZone) : null;
   return {
     saleDate: row.sale_date,
     item: {

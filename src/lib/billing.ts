@@ -873,7 +873,11 @@ async function handleCheckoutCompleted(
   return false;
 }
 
-/** Un échec de la confirmation ne fait pas rejouer le paiement, déjà appliqué. */
+/**
+ * L'accès est déjà appliqué : un échec tracé ne fait pas rejouer l'événement, la relance quotidienne
+ * le reprend. Sans trace, ou quand l'email est peut-être parti, l'erreur le fait renvoyer par Stripe :
+ * lui seul repasse assez tôt pour que Resend reconnaisse l'envoi au lieu de le doubler.
+ */
 async function confirmOrder(
   session: Stripe.Checkout.Session,
   userId: string,
@@ -881,14 +885,15 @@ async function confirmOrder(
 ): Promise<void> {
   const acceptanceId = session.metadata?.commercial_acceptance_id;
   if (!acceptanceId) return;
-  await sendCommercialConfirmation({
+  const outcome = await sendCommercialConfirmation({
     acceptanceId,
     checkoutSessionId: session.id,
     userId,
     paidAt: new Date(paidAt * 1000).toISOString(),
-  }).catch((confirmationError) => {
-    console.error("[billing] durable confirmation failed", confirmationError);
   });
+  if (outcome === "unverified") {
+    throw new Error("Confirmation de commande : issue de l'envoi inconnue, à relancer.");
+  }
 }
 
 async function handleCheckoutExpired(session: Stripe.Checkout.Session): Promise<boolean> {

@@ -7,6 +7,12 @@ import { LEGAL_DOCUMENTS, publicLegalPublisher } from "@/lib/legal-documents";
 import { withdrawalInformationLines } from "@/lib/withdrawal-form";
 import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { resolveTransactionalEmailConfig } from "@/lib/email-alerts";
+import {
+  type ConfirmationOutcome,
+  ConfirmationNotSendableError,
+  deliverConfirmationOnce,
+  listRetryableConfirmations,
+} from "@/lib/commercial-confirmation-delivery";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { ConfigurationError } from "@/lib/api-errors";
 import { getStripe, stripeObjectId } from "@/lib/billing-stripe";
@@ -74,7 +80,6 @@ export type CommercialConfirmationRetrySummary = {
   candidateCount: number;
   sentCount: number;
   failedCount: number;
-  skippedCount: number;
 };
 
 export type CommercialAcceptanceOffer = {
@@ -261,19 +266,61 @@ export async function sendCommercialConfirmation({
    * confirmation explique les deux issues possibles.
    */
   saleUnlockOutcome?: SaleUnlockConfirmationOutcome;
-}): Promise<"sent" | "failed"> {
-  const config = resolveTransactionalEmailConfig();
-  const { data: authUser, error: authError } = await supabaseAdmin.auth.admin.getUserById(userId);
-  if (authError) throw authError;
-  const recipient = authUser.user?.email?.trim() || null;
-  const { data: previous } = await supabaseAdmin
-    .from("commercial_confirmation_deliveries")
-    .select("attempt_count,status")
-    .eq("acceptance_id", acceptanceId)
-    .maybeSingle();
-  if (previous?.status === "sent") return "sent";
-  const attemptCount = (previous?.attempt_count ?? 0) + 1;
+}): Promise<ConfirmationOutcome> {
+  return deliverConfirmationOnce({ acceptanceId, checkoutSessionId, paidAt }, async () => {
+    const config = resolveTransactionalEmailConfig();
+    const { data: authUser, error: authError } = await supabaseAdmin.auth.admin.getUserById(userId);
+    if (authError) throw authError;
+    const recipient = authUser.user?.email?.trim();
+    if (!recipient) {
+      throw new ConfirmationNotSendableError("Adresse email du compte indisponible.");
+    }
+    const { apiKey, from, appUrl } = config;
+    if (!config.configured || !apiKey || !from || !appUrl) {
+      throw new ConfirmationNotSendableError(
+        `Configuration email incomplète: ${config.missing.join(", ")}`,
+      );
+    }
+    const content = await confirmationContent({
+      appUrl,
+      acceptanceId,
+      checkoutSessionId,
+      userId,
+      paidAt,
+      saleUnlockOutcome,
+    });
+    return {
+      recipient,
+      send: () =>
+        sendTrackedEmail({
+          apiKey,
+          idempotencyKey: `immojudis-contract-${acceptanceId}`,
+          templateKey: "commercial_confirmation",
+          userId,
+          fetchImpl: fetch,
+          message: { from, to: recipient, ...content },
+          category: "acceptance",
+        }),
+    };
+  });
+}
 
+/** L'email de confirmation tel qu'il est écrit aujourd'hui, depuis l'acceptation et l'abonnement lus en base. */
+async function confirmationContent({
+  appUrl,
+  acceptanceId,
+  checkoutSessionId,
+  userId,
+  paidAt,
+  saleUnlockOutcome,
+}: {
+  appUrl: string;
+  acceptanceId: string;
+  checkoutSessionId: string;
+  userId: string;
+  paidAt: string;
+  saleUnlockOutcome: SaleUnlockConfirmationOutcome | undefined;
+}): Promise<ConfirmationContent> {
   const { data: acceptance, error: acceptanceError } = await supabaseAdmin
     .from("commercial_acceptances")
     .select(
@@ -288,25 +335,15 @@ export async function sendCommercialConfirmation({
       termsSha256: acceptance.terms_sha256,
       privacyVersion: acceptance.privacy_version,
     };
-    return deliverConfirmation({
-      config,
-      recipient,
-      acceptanceId,
-      checkoutSessionId,
-      attemptCount,
+    return saleUnlockConfirmationContent({
+      appUrl,
+      evidence: jsonRecord(acceptance.evidence),
+      amountCents: acceptance.amount_cents,
+      currency: acceptance.currency,
+      accepted,
       paidAt,
-      userId,
-      build: (appUrl) =>
-        saleUnlockConfirmationContent({
-          appUrl,
-          evidence: jsonRecord(acceptance.evidence),
-          amountCents: acceptance.amount_cents,
-          currency: acceptance.currency,
-          accepted,
-          paidAt,
-          checkoutSessionId,
-          outcome: saleUnlockOutcome,
-        }),
+      checkoutSessionId,
+      outcome: saleUnlockOutcome,
     });
   }
   const { data: subscription, error: subscriptionError } = await supabaseAdmin
@@ -379,71 +416,60 @@ export async function sendCommercialConfirmation({
     termsSha256: acceptance?.terms_sha256 ?? LEGAL_DOCUMENTS.terms.sha256,
     privacyVersion: acceptance?.privacy_version ?? LEGAL_DOCUMENTS.privacy.version,
   };
-  return deliverConfirmation({
-    config,
-    recipient,
-    acceptanceId,
-    checkoutSessionId,
-    attemptCount,
-    paidAt,
-    userId,
-    build: (appUrl) => {
-      const links = confirmationLinks(appUrl);
-      const orderedOn = formatDateTime(paidAt, paidAt);
-      const withdrawalLines = withdrawalInformationLines({
-        publisher: publicLegalPublisher(),
-        withdrawalUrl: links.withdrawalUrl,
-        orderedOn,
-      });
-      const subject = isRecurringOffer
-        ? "Confirmation de votre abonnement Immojudis Analyse"
-        : "Confirmation de votre commande Immojudis Analyse";
-      const text = [
-        subject,
-        "",
-        `Offre : ${offerLabel}`,
-        offerDescription,
-        `Commande confirmée le : ${orderedOn}`,
-        `Référence : ${checkoutSessionId}`,
-        `Conditions acceptées : version ${accepted.termsVersion}`,
-        `Politique de confidentialité : version ${accepted.privacyVersion}`,
-        IMMEDIATE_ACCESS_LINE,
-        "",
-        ...links.lines,
-        "",
-        ...withdrawalLines,
-        "",
-        `Empreinte SHA-256 des conditions acceptées : ${accepted.termsSha256}`,
-      ].join("\n");
-      const html = emailLayout({
-        title: subject,
-        preheader: `Offre : ${offerLabel}`,
-        content: [
-          emailHeading(
-            `${isRecurringOffer ? "Abonnement" : "Commande"} Immojudis Analyse confirmé${isRecurringOffer ? "" : "e"}`,
-          ),
-          emailParagraph(
-            `<strong>${escapeHtml(offerLabel)}</strong><br>${escapeHtml(offerDescription).replace(/\n/g, "<br>")}`,
-          ),
-          emailParagraph(
-            `Commande confirmée le : ${escapeHtml(orderedOn)}<br>Référence : ${emailBreakable(checkoutSessionId)}`,
-          ),
-          emailParagraph(
-            `Conditions version ${escapeHtml(accepted.termsVersion)} · Confidentialité version ${escapeHtml(accepted.privacyVersion)}`,
-          ),
-          emailParagraph(escapeHtml(IMMEDIATE_ACCESS_LINE)),
-          links.html,
-          emailParagraph(escapeHtml(withdrawalLines.join("\n")).replace(/\n/g, "<br>")),
-          emailParagraph(
-            `Empreinte SHA-256 des conditions acceptées : ${emailBreakable(accepted.termsSha256)}`,
-            { marginBottom: 0 },
-          ),
-        ].join(""),
-        footer: {},
-      });
-      return { subject, text, html };
-    },
+  const links = confirmationLinks(appUrl);
+  const orderedOn = formatDateTime(paidAt, paidAt);
+  const withdrawalLines = withdrawalInformationLines({
+    publisher: publicLegalPublisher(),
+    withdrawalUrl: links.withdrawalUrl,
+    orderedOn,
   });
+  const subject = isRecurringOffer
+    ? "Confirmation de votre abonnement Immojudis Analyse"
+    : "Confirmation de votre commande Immojudis Analyse";
+  const text = [
+    subject,
+    "",
+    `Offre : ${offerLabel}`,
+    offerDescription,
+    `Commande confirmée le : ${orderedOn}`,
+    `Référence : ${checkoutSessionId}`,
+    `Conditions acceptées : version ${accepted.termsVersion}`,
+    `Politique de confidentialité : version ${accepted.privacyVersion}`,
+    IMMEDIATE_ACCESS_LINE,
+    "",
+    ...links.lines,
+    "",
+    ...withdrawalLines,
+    "",
+    `Empreinte SHA-256 des conditions acceptées : ${accepted.termsSha256}`,
+  ].join("\n");
+  const html = emailLayout({
+    title: subject,
+    preheader: `Offre : ${offerLabel}`,
+    content: [
+      emailHeading(
+        `${isRecurringOffer ? "Abonnement" : "Commande"} Immojudis Analyse confirmé${isRecurringOffer ? "" : "e"}`,
+      ),
+      emailParagraph(
+        `<strong>${escapeHtml(offerLabel)}</strong><br>${escapeHtml(offerDescription).replace(/\n/g, "<br>")}`,
+      ),
+      emailParagraph(
+        `Commande confirmée le : ${escapeHtml(orderedOn)}<br>Référence : ${emailBreakable(checkoutSessionId)}`,
+      ),
+      emailParagraph(
+        `Conditions version ${escapeHtml(accepted.termsVersion)} · Confidentialité version ${escapeHtml(accepted.privacyVersion)}`,
+      ),
+      emailParagraph(escapeHtml(IMMEDIATE_ACCESS_LINE)),
+      links.html,
+      emailParagraph(escapeHtml(withdrawalLines.join("\n")).replace(/\n/g, "<br>")),
+      emailParagraph(
+        `Empreinte SHA-256 des conditions acceptées : ${emailBreakable(accepted.termsSha256)}`,
+        { marginBottom: 0 },
+      ),
+    ].join(""),
+    footer: {},
+  });
+  return { subject, text, html };
 }
 
 /**
@@ -523,81 +549,6 @@ function confirmationLinks(appUrl: string): {
       `${emailLink(termsUrl, "Conditions générales")} · ${emailLink(privacyUrl, "Confidentialité")} · ${emailLink(withdrawalUrl, escapeHtml(WITHDRAWAL_PAGE_LINK.label))} · ${emailLink(rightsUrl, "Mes droits")}`,
     ),
   };
-}
-
-/**
- * Envoi suivi d'une confirmation contractuelle et trace de la tentative (relancée par
- * `retryFailedCommercialConfirmations` en cas d'échec). Sans destinataire ni configuration, la
- * tentative est enregistrée en échec.
- */
-async function deliverConfirmation({
-  config,
-  recipient,
-  acceptanceId,
-  checkoutSessionId,
-  attemptCount,
-  paidAt,
-  userId,
-  build,
-}: {
-  config: ReturnType<typeof resolveTransactionalEmailConfig>;
-  recipient: string | null;
-  acceptanceId: string;
-  checkoutSessionId: string;
-  attemptCount: number;
-  paidAt: string;
-  userId: string;
-  build: (appUrl: string) => ConfirmationContent;
-}): Promise<"sent" | "failed"> {
-  if (!recipient || !config.configured || !config.apiKey || !config.from || !config.appUrl) {
-    await recordConfirmationDelivery({
-      acceptanceId,
-      checkoutSessionId,
-      attemptCount,
-      paidAt,
-      recipient,
-      status: "failed",
-      errorMessage: recipient
-        ? `Configuration email incomplète: ${config.missing.join(", ")}`
-        : "Adresse email du compte indisponible.",
-    });
-    return "failed";
-  }
-  const { subject, text, html } = build(config.appUrl);
-
-  try {
-    const result = await sendTrackedEmail({
-      apiKey: config.apiKey,
-      idempotencyKey: `immojudis-contract-${acceptanceId}`,
-      templateKey: "commercial_confirmation",
-      userId,
-      fetchImpl: fetch,
-      message: { from: config.from, to: recipient, subject, text, html },
-      category: "acceptance",
-    });
-    await recordConfirmationDelivery({
-      acceptanceId,
-      checkoutSessionId,
-      attemptCount,
-      paidAt,
-      recipient,
-      status: "sent",
-      providerMessageId: result.id,
-      sentAt: new Date().toISOString(),
-    });
-    return "sent";
-  } catch (error) {
-    await recordConfirmationDelivery({
-      acceptanceId,
-      checkoutSessionId,
-      attemptCount,
-      paidAt,
-      recipient,
-      status: "failed",
-      errorMessage: error instanceof Error ? error.message : "Envoi impossible.",
-    });
-    return "failed";
-  }
 }
 
 /**
@@ -706,90 +657,23 @@ export async function retryFailedCommercialConfirmations({
       candidateCount: 0,
       sentCount: 0,
       failedCount: 0,
-      skippedCount: 0,
     };
   }
 
-  const retryBefore = new Date(now.getTime() - 15 * 60_000).toISOString();
-  const { data: candidates, error } = await supabaseAdmin
-    .from("commercial_confirmation_deliveries")
-    // Compte supprimé : plus de destinataire. Filtré dès la lecture : le lot ne compte que des comptes existants.
-    .select(
-      "acceptance_id,attempt_count,checkout_session_id,paid_at,commercial_acceptances!inner(user_id)",
-    )
-    .not("commercial_acceptances.user_id", "is", null)
-    .eq("status", "failed")
-    .lt("attempt_count", 8)
-    .lte("updated_at", retryBefore)
-    .order("updated_at", { ascending: true })
-    .limit(Math.min(Math.max(Math.trunc(limit), 1), 100));
-  if (error) throw error;
-
+  const candidates = await listRetryableConfirmations(
+    Math.min(Math.max(Math.trunc(limit), 1), 100),
+    now,
+  );
   let sentCount = 0;
-  let failedCount = 0;
-  let skippedCount = 0;
-  for (const candidate of candidates ?? []) {
-    const userId = candidate.commercial_acceptances.user_id;
-    if (!userId) {
-      skippedCount += 1;
-      continue;
-    }
-
-    const outcome = await sendCommercialConfirmation({
-      acceptanceId: candidate.acceptance_id,
-      checkoutSessionId: candidate.checkout_session_id,
-      userId,
-      paidAt: candidate.paid_at,
-    });
-    if (outcome === "sent") sentCount += 1;
-    else failedCount += 1;
+  for (const candidate of candidates) {
+    if ((await sendCommercialConfirmation(candidate)) === "sent") sentCount += 1;
   }
-
   return {
     configured: true,
-    candidateCount: candidates?.length ?? 0,
+    candidateCount: candidates.length,
     sentCount,
-    failedCount,
-    skippedCount,
+    failedCount: candidates.length - sentCount,
   };
-}
-
-async function recordConfirmationDelivery({
-  acceptanceId,
-  checkoutSessionId,
-  attemptCount,
-  paidAt,
-  recipient,
-  status,
-  providerMessageId = null,
-  errorMessage = null,
-  sentAt = null,
-}: {
-  acceptanceId: string;
-  checkoutSessionId: string;
-  attemptCount: number;
-  paidAt: string;
-  recipient: string | null;
-  status: "sent" | "failed";
-  providerMessageId?: string | null;
-  errorMessage?: string | null;
-  sentAt?: string | null;
-}) {
-  const { error } = await supabaseAdmin.from("commercial_confirmation_deliveries").upsert(
-    {
-      acceptance_id: acceptanceId,
-      checkout_session_id: checkoutSessionId,
-      status,
-      attempt_count: attemptCount,
-      paid_at: paidAt,
-      recipient_hash: digest(recipient?.toLowerCase() ?? null),
-      provider_message_id: providerMessageId,
-      error_message: errorMessage?.slice(0, 2000) ?? null,
-      sent_at: sentAt,
-    },
-    { onConflict: "acceptance_id" },
-  );
-  if (error) throw error;
 }
 
 function digest(value: string | null): string | null {

@@ -1,0 +1,227 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Database } from "@/integrations/supabase/types";
+import { ResendRejectedError } from "@/lib/email-alerts";
+import { errorCode } from "@/lib/log-error-code";
+
+/**
+ * Suivi d'envoi des confirmations de commande (`commercial_confirmation_deliveries`) : une ligne par
+ * acceptation, ouverte avant toute lecture, pour qu'aucune panne ne perde l'email sans trace.
+ *
+ * - `failed` : l'email n'est pas parti, c'est certain. Il peut être renvoyé à tout moment.
+ * - `pending` : l'envoi a été tenté et son issue est inconnue (pas de réponse de Resend, ou trace
+ *   du succès refusée par la base). Il n'est renvoyé que pendant `SAFE_RESEND_WINDOW_MS`.
+ * - `sent` : l'email est parti. Plus rien n'est envoyé.
+ */
+type DeliveryRow = Database["public"]["Tables"]["commercial_confirmation_deliveries"]["Row"];
+type DeliveryUpdate = Database["public"]["Tables"]["commercial_confirmation_deliveries"]["Update"];
+
+/**
+ * - `failed` : pas parti, tracé ; la relance quotidienne le reprend, ou il est à vérifier à la main.
+ * - `unverified` : issue inconnue, à relancer sans attendre, tant que Resend reconnaît l'envoi.
+ */
+export type ConfirmationOutcome = "sent" | "failed" | "unverified";
+
+const HOUR_MS = 60 * 60_000;
+
+/**
+ * Resend reconnaît une clé d'idempotence pendant 24 heures : d'ici là, renvoyer rend le premier envoi
+ * au lieu d'en faire un second. Compté depuis l'ouverture de la ligne, donc avant le premier envoi.
+ */
+const SAFE_RESEND_WINDOW_MS = 23 * HOUR_MS;
+
+/** Une confirmation encore absente après ce délai a manqué les relances : elle alerte. */
+const OVERDUE_AFTER_MS = 24 * HOUR_MS;
+
+const MAX_ATTEMPTS = 8;
+
+/** L'email ne peut pas être préparé, pour une raison connue ; le message est enregistré tel quel. */
+export class ConfirmationNotSendableError extends Error {}
+
+export type ConfirmationOrder = {
+  acceptanceId: string;
+  checkoutSessionId: string;
+  paidAt: string;
+};
+
+/**
+ * Envoie la confirmation d'une commande, une seule fois. `prepare` lit et compose l'email sans rien
+ * envoyer ; `send` doit porter une clé d'idempotence propre à l'acceptation.
+ *
+ * Lève seulement quand la ligne de suivi n'a pas pu être ouverte : sans elle, aucune relance ne
+ * retrouverait l'email, l'appelant doit faire rejouer la commande.
+ */
+export async function deliverConfirmationOnce(
+  order: ConfirmationOrder,
+  prepare: () => Promise<{ recipient: string; send: () => Promise<{ id: string | null }> }>,
+): Promise<ConfirmationOutcome> {
+  await openDelivery(order);
+  const { data: previous, error: readError } = await supabaseAdmin
+    .from("commercial_confirmation_deliveries")
+    .select("attempt_count,status,created_at")
+    .eq("acceptance_id", order.acceptanceId)
+    .maybeSingle();
+  if (readError || !previous) {
+    logNotSent("read", readError);
+    return "unverified";
+  }
+  if (previous.status === "sent") return "sent";
+  const maybeSent = previous.status === "pending";
+  if (maybeSent && Date.now() - Date.parse(previous.created_at) >= SAFE_RESEND_WINDOW_MS) {
+    return "failed";
+  }
+
+  const attempt = previous.attempt_count + 1;
+  let email: Awaited<ReturnType<typeof prepare>>;
+  try {
+    email = await prepare();
+  } catch (error) {
+    logNotSent("prepare", error);
+    await updateDelivery(order, previous.attempt_count, {
+      attempt_count: attempt,
+      error_message:
+        error instanceof ConfirmationNotSendableError
+          ? error.message
+          : `Préparation impossible (${errorCode(error)}).`,
+    });
+    return maybeSent ? "unverified" : "failed";
+  }
+
+  // Écrit avant l'envoi : si la suite n'est jamais enregistrée, la ligne dit que l'email a pu partir.
+  // Refusé quand une autre tentative a pris la ligne entre-temps.
+  const claimed = await updateDelivery(order, previous.attempt_count, {
+    status: "pending",
+    attempt_count: attempt,
+    recipient_hash: createHash("sha256").update(email.recipient.toLowerCase()).digest("hex"),
+    error_message: null,
+  });
+  if (!claimed) return "unverified";
+
+  try {
+    const { id } = await email.send();
+    const recorded = await updateDelivery(order, attempt, {
+      status: "sent",
+      provider_message_id: id,
+      sent_at: new Date().toISOString(),
+    });
+    return recorded ? "sent" : "unverified";
+  } catch (error) {
+    logNotSent("send", error);
+    const refused = !maybeSent && isCertainRefusal(error);
+    const recorded = await updateDelivery(order, attempt, {
+      status: refused ? "failed" : "pending",
+      // Jamais le texte du fournisseur : il peut citer l'adresse du client.
+      error_message:
+        error instanceof ResendRejectedError
+          ? `Envoi refusé par Resend (${error.status}).`
+          : `Envoi sans réponse (${errorCode(error)}).`,
+    });
+    return refused && recorded ? "failed" : "unverified";
+  }
+}
+
+/** 409 : la clé d'idempotence a déjà servi. 5xx : Resend a pu accepter l'email avant sa panne. */
+function isCertainRefusal(error: unknown): boolean {
+  return error instanceof ResendRejectedError && error.status < 500 && error.status !== 409;
+}
+
+/** Ouvre la ligne de suivi si elle n'existe pas ; une ligne existante n'est jamais modifiée ici. */
+async function openDelivery({
+  acceptanceId,
+  checkoutSessionId,
+  paidAt,
+}: ConfirmationOrder): Promise<void> {
+  const { error } = await supabaseAdmin.from("commercial_confirmation_deliveries").upsert(
+    {
+      acceptance_id: acceptanceId,
+      checkout_session_id: checkoutSessionId,
+      paid_at: paidAt,
+      status: "failed",
+      attempt_count: 0,
+    },
+    { onConflict: "acceptance_id", ignoreDuplicates: true },
+  );
+  if (error) {
+    throw new Error(
+      `Suivi de la confirmation de commande impossible à ouvrir (${errorCode(error)}).`,
+    );
+  }
+}
+
+/** Écrit la ligne si elle en est toujours à la tentative `attempt` ; `false` si rien n'a été écrit. */
+async function updateDelivery(
+  { acceptanceId }: ConfirmationOrder,
+  attempt: number,
+  changes: DeliveryUpdate,
+): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
+    .from("commercial_confirmation_deliveries")
+    .update(changes)
+    .eq("acceptance_id", acceptanceId)
+    .eq("attempt_count", attempt)
+    .select("acceptance_id");
+  if (error) logNotSent("record", error);
+  return !error && data.length > 0;
+}
+
+/** Ni compte, ni adresse, ni message d'erreur : l'étape et le code suffisent, la ligne porte le reste. */
+function logNotSent(step: "read" | "prepare" | "send" | "record", error: unknown): void {
+  console.error(
+    JSON.stringify({
+      scope: "commercial-confirmation",
+      level: "error",
+      event: "not_confirmed",
+      step,
+      code: errorCode(error),
+    }),
+  );
+}
+
+/** Confirmations à relancer, les plus anciennes d'abord. Compte supprimé : plus de destinataire. */
+export async function listRetryableConfirmations(
+  limit: number,
+  now: Date,
+): Promise<Array<ConfirmationOrder & { userId: string }>> {
+  const retryBefore = new Date(now.getTime() - 15 * 60_000).toISOString();
+  const resendableSince = new Date(now.getTime() - SAFE_RESEND_WINDOW_MS).toISOString();
+  const { data, error } = await supabaseAdmin
+    .from("commercial_confirmation_deliveries")
+    .select("acceptance_id,checkout_session_id,paid_at,commercial_acceptances!inner(user_id)")
+    .not("commercial_acceptances.user_id", "is", null)
+    .or(`status.eq.failed,and(status.eq.pending,created_at.gt.${resendableSince})`)
+    .lt("attempt_count", MAX_ATTEMPTS)
+    .lte("updated_at", retryBefore)
+    .order("updated_at", { ascending: true })
+    .limit(limit);
+  if (error) throw error;
+  return data.flatMap(({ commercial_acceptances: { user_id: userId }, ...row }) =>
+    userId
+      ? [
+          {
+            acceptanceId: row.acceptance_id,
+            checkoutSessionId: row.checkout_session_id,
+            paidAt: row.paid_at,
+            userId,
+          },
+        ]
+      : [],
+  );
+}
+
+/** Confirmations toujours pas envoyées, ou d'issue inconnue, un jour après la commande. */
+export async function listOverdueConfirmations(
+  now: Date,
+): Promise<Array<Pick<DeliveryRow, "checkout_session_id"> & { userId: string | null }>> {
+  const { data, error } = await supabaseAdmin
+    .from("commercial_confirmation_deliveries")
+    .select("checkout_session_id,commercial_acceptances!inner(user_id)")
+    .not("commercial_acceptances.user_id", "is", null)
+    .neq("status", "sent")
+    .lt("created_at", new Date(now.getTime() - OVERDUE_AFTER_MS).toISOString());
+  if (error) throw error;
+  return data.map((row) => ({
+    checkout_session_id: row.checkout_session_id,
+    userId: row.commercial_acceptances.user_id,
+  }));
+}
