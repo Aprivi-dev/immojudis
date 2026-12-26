@@ -225,17 +225,19 @@ def test_apply_rejects_modified_operation_even_when_plan_checksum_is_rebuilt(tmp
 
 def test_listing_completeness_is_projected_exactly_and_replay_is_idempotent(tmp_path: Path) -> None:
     row = _row()
+    # Too many digits in a row to show up in a timestamp of the context (microseconds: six).
+    stored_surface = 987654321
     row["raw_payload"] = {
         **row["raw_payload"],
         "source_blocks": {
             "property": "rez-de-jardin, 50 m2",
             # This must never be fed back into surface reasoning.
-            "listing_completeness": {"source_property_features": {"surface_m2": {"value": 9999}}},
+            "listing_completeness": {"source_property_features": {"surface_m2": {"value": stored_surface}}},
         },
     }
     expected_sale = backfill._recompute_sale(row)
     expected_projection = expected_sale.raw_payload["source_blocks"]["listing_completeness"]
-    assert "9999" not in surface_reasoning_context(expected_sale)
+    assert str(stored_surface) not in surface_reasoning_context(expected_sale)
 
     first_plan, _backup = build_plan(
         [row],
