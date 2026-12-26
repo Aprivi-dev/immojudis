@@ -23,12 +23,12 @@ import { ceilingTermText, ceilingTermWithArticleText } from "@/lib/fee-regime-la
 import {
   SALE_NOT_UNLOCKABLE_TEXT,
   UNLOCK_CALL_TO_ACTION_LABEL,
-  UNLOCK_QUOTA_REACHED_TITLE,
   saleUnlockOpening,
   unlockedItemsText,
   type SaleUnlockResult,
   type SaleUnlockStatus,
 } from "@/lib/sale-unlocks";
+import { SALE_UNLOCK_QUOTA_MESSAGE } from "@/lib/sale-unlock-quota-message";
 import {
   UNLOCK_CHOICE_TEXT,
   UNLOCK_CONFIRMATION_TEXT,
@@ -361,7 +361,7 @@ export function SaleUnlockPanel({
       if (failure instanceof SaleUnlockQuotaReachedError) {
         onStatusStale(failure.status);
         // The subscription is not read here: the sentence without it is true in every case.
-        setLive(`${UNLOCK_QUOTA_REACHED_TITLE}. ${unlockQuotaReachedText()}`);
+        setLive(`${SALE_UNLOCK_QUOTA_MESSAGE} ${unlockQuotaReachedText()}`);
         return;
       }
       setLive("");
@@ -601,7 +601,7 @@ function ExhaustedNotice({
   return (
     <>
       <p className="mt-2 text-sm leading-relaxed text-brand-navy">
-        {UNLOCK_QUOTA_REACHED_TITLE}.{" "}
+        {SALE_UNLOCK_QUOTA_MESSAGE}{" "}
         <Link
           href={UNLOCKED_SALES_PATH}
           className="inline-flex min-h-11 items-center font-semibold text-gold-text underline underline-offset-4"

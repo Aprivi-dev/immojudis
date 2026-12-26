@@ -16,7 +16,6 @@ import {
   UNLOCK_CALL_TO_ACTION_LABEL,
   UNLOCK_HIGHLIGHTS_INLINE_TEXT,
   UNLOCK_HIGHLIGHTS_TEXT,
-  UNLOCK_QUOTA_REACHED_TITLE,
   saleUnlockOpening,
   saleUnlockPanelChoice,
   type SaleUnlockStatus,
@@ -334,9 +333,8 @@ describe("texts of the unlock", () => {
     expect(unlockUsageLine({ remaining: null })).toBe("Déblocage du compte gratuit : utilisé");
   });
 
-  it("says a spent unlock without a month, and says the same in the 409 message", () => {
-    expect(UNLOCK_QUOTA_REACHED_TITLE).toBe("Votre déblocage gratuit a servi pour une autre vente");
-    expect(SALE_UNLOCK_QUOTA_MESSAGE).toBe(`${UNLOCK_QUOTA_REACHED_TITLE}.`);
+  it("says a spent unlock without a month", () => {
+    expect(SALE_UNLOCK_QUOTA_MESSAGE).toBe("Votre déblocage gratuit a servi pour une autre vente.");
   });
 
   it("explains how to open the sale: Analyse only when it can be bought, no promise otherwise", () => {

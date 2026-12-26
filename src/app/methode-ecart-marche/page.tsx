@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { Card, PageShell } from "@/components/ui/primitives";
-import { OBSERVATORY_PATH } from "@/lib/observatory";
+import { OBSERVATORY_PATH, OBSERVATORY_TITLE } from "@/lib/observatory";
 import {
   MARKET_GAP_MAX_DISCOUNT_PCT,
   MARKET_GAP_METHOD_PATH,
@@ -345,7 +345,7 @@ function PageContent() {
             </li>
             <li>
               <Link href={OBSERVATORY_PATH} className="font-semibold text-gold-text underline">
-                L’Observatoire des adjudications immobilières : l’écart de prix mesuré sur onze ans
+                L’{OBSERVATORY_TITLE} : l’écart de prix mesuré sur onze ans
               </Link>
             </li>
             <li>
