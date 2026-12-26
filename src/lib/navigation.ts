@@ -1,5 +1,5 @@
 import type { AccountType } from "@/lib/account";
-import { OBSERVATORY_PATH } from "@/lib/observatory";
+import { OBSERVATORY_PATH, OBSERVATORY_TITLE } from "@/lib/observatory";
 
 export const RESOURCES_PATH = "/ressources";
 export const OFFERS_PATH = "/offres";
@@ -86,7 +86,7 @@ const MARKET_SECTION: SiteSection = {
   label: "Marché",
   tabLabel: "Marché",
   links: [
-    { href: OBSERVATORY_PATH, label: "Observatoire des enchères" },
+    { href: OBSERVATORY_PATH, label: OBSERVATORY_TITLE },
     { href: "/methode-ecart-marche", label: "Méthode de l’écart avec le marché" },
     { href: "/methode-pepites", label: "Méthode Pépite" },
   ],

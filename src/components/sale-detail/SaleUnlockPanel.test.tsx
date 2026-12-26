@@ -353,19 +353,19 @@ describe("SaleUnlockPanel", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: "Enchère plafond ou offre plafond : fermée pour cette vente",
+        name: "Chiffrer aussi cette vente",
       }),
     ).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Voir la vente débloquée" }).parentElement?.textContent,
-    ).toBe("Votre compte gratuit a déjà débloqué une vente. Voir la vente débloquée");
+    ).toBe("Votre déblocage gratuit a servi pour une autre vente. Voir la vente débloquée");
     expect(
       screen.queryByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
     ).toBeNull();
     // Announced by the live region that stays mounted across the states, without naming the
     // subscription (its availability is not read there).
     expect(screen.getByRole("status").textContent).toBe(
-      "Votre compte gratuit a déjà débloqué une vente. Le compte gratuit ne débloque qu’une vente ; l’offre Analyse les ouvre toutes.",
+      "Votre déblocage gratuit a servi pour une autre vente. Le compte gratuit ne débloque qu’une vente ; l’offre Analyse les ouvre toutes.",
     );
     expect(screen.getByRole("status")).toBe(liveRegion);
     // The page gets the state the refusal came with: nothing has to be read again.
@@ -385,12 +385,12 @@ describe("SaleUnlockPanel", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Enchère plafond ou offre plafond : fermée pour cette vente",
+        name: "Chiffrer aussi cette vente",
       }),
     ).toBeTruthy();
     const text = container.textContent ?? "";
     expect(text).toContain(
-      "Votre compte gratuit a déjà débloqué une vente. Voir la vente débloquée",
+      "Votre déblocage gratuit a servi pour une autre vente. Voir la vente débloquée",
     );
     expect(text).toContain(
       "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes (contenu selon la vente).",
@@ -1339,15 +1339,15 @@ describe("SaleUnlockPanel, déblocage épuisé : le bloc unique d'ouverture", ()
       />,
     );
 
-  it("titles the card with the real term of the ceiling, or « Analyse complète » without one", () => {
+  it("titles the card « Chiffrer aussi cette vente », or « Analyse complète » when no ceiling would be computed", () => {
     const cases: Array<[Parameters<typeof SaleUnlockPanel>[0]["opens"], string]> = [
       [
         { ceiling: "l’enchère plafond", ceilingTerm: "enchère plafond", statistics: true },
-        "Enchère plafond : fermée pour cette vente",
+        "Chiffrer aussi cette vente",
       ],
       [
         { ceiling: "l’offre plafond", ceilingTerm: "offre plafond", statistics: false },
-        "Offre plafond : fermée pour cette vente",
+        "Chiffrer aussi cette vente",
       ],
       [
         {
@@ -1355,7 +1355,7 @@ describe("SaleUnlockPanel, déblocage épuisé : le bloc unique d'ouverture", ()
           ceilingTerm: "enchère plafond ou offre plafond",
           statistics: false,
         },
-        "Enchère plafond ou offre plafond : fermée pour cette vente",
+        "Chiffrer aussi cette vente",
       ],
       // Vente sans plafond (vente domaniale, régime fermé).
       [

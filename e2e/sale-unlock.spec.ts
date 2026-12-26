@@ -228,9 +228,9 @@ const UNLOCK_LABEL = "Débloquer cette vente avec mon compte gratuit";
 const CHOICE_TEXT =
   "Votre déblocage gratuit est disponible : utilisez-le sur cette vente pour voir son analyse complète.";
 /** Première phrase de la carte quand le déblocage du compte a servi pour une autre vente. */
-const QUOTA_REACHED_TEXT = "Votre compte gratuit a déjà débloqué une vente.";
+const QUOTA_REACHED_TEXT = "Votre déblocage gratuit a servi pour une autre vente.";
 /** Titre de la carte épuisée d'une vente au tribunal dont le plafond serait chiffré. */
-const CLOSED_TITLE = "Enchère plafond : fermée pour cette vente";
+const CLOSED_TITLE = "Chiffrer aussi cette vente";
 const ANALYSIS_OPEN_TEXT =
   "Pour ouvrir celle-ci aussi, passez à l’offre Analyse : elle ouvre toutes les ventes (contenu selon la vente).";
 /** Le lien de la ligne « Fermé pour cette vente. Voir comment l’ouvrir. » d'un bloc fermé. */

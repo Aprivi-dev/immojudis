@@ -37,7 +37,7 @@ const KNOWN_ISSUES = [
     text: "Sur la fiche d’une vente, sur mobile, la barre fixée en bas de l’écran peut cacher entièrement le lien du pied de page qui a le focus clavier.",
   },
   {
-    title: "Observatoire des enchères",
+    title: "Observatoire des adjudications immobilières",
     text: "Le rapport en PDF est déclaré en anglais : un lecteur d’écran risque de le lire avec une voix anglaise.",
   },
   {

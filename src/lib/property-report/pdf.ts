@@ -88,7 +88,7 @@ export const REPORT_PDF_HEADINGS = [
   "Signaux quartier",
   "Actions quartier",
   "Actions comparables actifs",
-  "Revue juridique",
+  "Points à vérifier dans les pièces",
   "Actions juridiques",
   "Actions cadastre",
   "Actions proximité",
@@ -705,7 +705,7 @@ export function reportToPdfLines(
         ]
       : []),
     "",
-    "Revue juridique",
+    "Points à vérifier dans les pièces",
     `Synthèse: ${stringOrNumberValue(legalAttentionAnalysis.summary, "points juridiques à relire")}`,
     `Niveau: ${stringOrNumberValue(legalAttentionAnalysis.confidenceLabel, "à vérifier")}`,
     ...(legalAttentionItems.length

@@ -334,8 +334,8 @@ describe("texts of the unlock", () => {
     expect(unlockUsageLine({ remaining: null })).toBe("Déblocage du compte gratuit : utilisé");
   });
 
-  it("titles a spent unlock without a month, and says the same in the 409 message", () => {
-    expect(UNLOCK_QUOTA_REACHED_TITLE).toBe("Votre compte gratuit a déjà débloqué une vente");
+  it("says a spent unlock without a month, and says the same in the 409 message", () => {
+    expect(UNLOCK_QUOTA_REACHED_TITLE).toBe("Votre déblocage gratuit a servi pour une autre vente");
     expect(SALE_UNLOCK_QUOTA_MESSAGE).toBe(`${UNLOCK_QUOTA_REACHED_TITLE}.`);
   });
 

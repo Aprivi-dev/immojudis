@@ -51,11 +51,11 @@
         "DVF signifie « demandes de valeurs foncières ». Cette base de l’administration fiscale recense les ventes immobilières à titre onéreux (réalisées contre un prix ou une contrepartie) des cinq dernières années, à partir des actes notariés et des informations cadastrales. Elle est publiée en données ouvertes sur data.gouv.fr et mise à jour deux fois par an, en avril et en octobre. Elle ne couvre ni l’Alsace, ni la Moselle, ni Mayotte.",
         "Le prix retenu, appelé valeur foncière, est le prix sur lequel les parties se sont mises d’accord. Il inclut la TVA et exclut les frais de notaire, les frais d’agence et les biens meubles (documentation du Cerema, l’établissement public qui expertise ces données). Quand une vente porte sur plusieurs biens, par exemple un appartement, une cave et un parking, le prix est celui de l’ensemble. Immojudis s’en sert pour établir une fourchette de prix au m² de ventes comparables : même type de bien, même secteur, surface voisine, ventes récentes.",
         "La base distingue plusieurs natures de ventes : vente, vente en l’état futur d’achèvement (sur plan), adjudication, échange, vente de terrain à bâtir et expropriation. Immojudis ne garde que les ventes de nature « Vente » : les adjudications ne servent donc pas de référence, et une mise à prix d’enchères est comparée à des prix de vente ordinaires.",
-        "Les adjudications enregistrées dans DVF font l’objet d’une étude à part, l’Observatoire des ventes aux enchères immobilières. Elle rapproche le prix au m² des logements adjugés de celui des ventes ordinaires de la même commune, de 2014 à 2024. Ce rapport porte sur le prix adjugé, pas sur la mise à prix, et ne prédit pas le prix d’une vente donnée."
+        "Les adjudications enregistrées dans DVF font l’objet d’une étude à part, l’Observatoire des adjudications immobilières. Elle rapproche le prix au m² des logements adjugés de celui des ventes ordinaires de la même commune, de 2014 à 2024. Ce rapport porte sur le prix adjugé, pas sur la mise à prix, et ne prédit pas le prix d’une vente donnée."
       ],
       "links": [
         {
-          "label": "Observatoire des ventes aux enchères immobilières",
+          "label": "Observatoire des adjudications immobilières",
           "href": "/observatoire-encheres-immobilieres"
         }
       ]

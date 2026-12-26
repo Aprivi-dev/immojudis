@@ -345,7 +345,7 @@ function PageContent() {
             </li>
             <li>
               <Link href={OBSERVATORY_PATH} className="font-semibold text-gold-text underline">
-                L’observatoire des enchères : l’écart de prix mesuré sur onze ans
+                L’Observatoire des adjudications immobilières : l’écart de prix mesuré sur onze ans
               </Link>
             </li>
             <li>

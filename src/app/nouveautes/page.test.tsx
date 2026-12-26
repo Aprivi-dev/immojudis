@@ -37,7 +37,7 @@ describe("page « Nouveautés »", () => {
     expect(first.querySelector("time")?.textContent).toBe("4 décembre 2026");
     expect(
       within(first)
-        .getByRole("link", { name: "Observatoire des ventes aux enchères immobilières" })
+        .getByRole("link", { name: "Observatoire des adjudications immobilières" })
         .getAttribute("href"),
     ).toBe("/observatoire-encheres-immobilieres");
   });

@@ -278,7 +278,7 @@ export function PricesView({ data }: { data: PublicAdjudicationPrices }) {
               Ces chiffres comparent le prix adjugé à la mise à prix. Pour le comparer au prix des
               ventes voisines, et suivre le nombre d’adjudications depuis 2014, voir{" "}
               <Link href={OBSERVATORY_PATH} className="font-semibold text-gold-text underline">
-                l’observatoire des enchères immobilières
+                l’Observatoire des adjudications immobilières
               </Link>
               .
             </p>

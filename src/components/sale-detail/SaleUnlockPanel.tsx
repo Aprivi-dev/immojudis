@@ -370,13 +370,12 @@ export function SaleUnlockPanel({
   }
 
   if (opening !== "free" && opening !== "credit") {
-    // Ce qui est fermé : le plafond de la vente quand il serait chiffré une fois la vente ouverte
-    // (« Enchère plafond », « Offre plafond », ou les deux tant que le mode est inconnu), sinon
-    // l'analyse complète (vente sans plafond, plafond qui resterait à compléter).
-    const closedSubject =
-      ceilingLabel && opens.ceilingTerm && !gap
-        ? `${opens.ceilingTerm.charAt(0).toUpperCase()}${opens.ceilingTerm.slice(1)}`
-        : "Analyse complète";
+    // « Chiffrer » seulement quand le plafond serait calculé une fois la vente ouverte : une vente
+    // sans plafond, ou dont il resterait à compléter, ne promet pas un chiffre.
+    const title =
+      ceilingLabel && !gap
+        ? "Chiffrer aussi cette vente"
+        : "Analyse complète : fermée pour cette vente";
     return (
       <>
         {liveRegion}
@@ -394,7 +393,7 @@ export function SaleUnlockPanel({
             tabIndex={-1}
             className="mt-2 font-display text-2xl text-brand-navy focus:outline-none"
           >
-            {closedSubject} : fermée pour cette vente
+            {title}
           </h2>
           {noticeBlock}
           <ExhaustedNotice

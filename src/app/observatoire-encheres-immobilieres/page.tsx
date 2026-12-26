@@ -20,9 +20,9 @@ import { siteOrigin } from "@/lib/site-url";
 
 export const metadata: Metadata = pageMetadata({
   path: OBSERVATORY_PATH,
-  title: "Observatoire des enchères immobilières",
+  title: OBSERVATORY_TITLE,
   description:
-    "Combien de biens sont vendus aux enchères en France, à quel prix et avec quel écart au marché : onze ans de données publiques (DVF), méthode et fichiers à télécharger.",
+    "Ventes aux enchères immobilières en France : combien de biens, à quel prix et avec quel écart au marché ? Onze ans de données publiques (DVF), méthode et fichiers à télécharger.",
 });
 
 /**

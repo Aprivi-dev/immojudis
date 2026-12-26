@@ -310,7 +310,7 @@ function buildChecklist({
       label: "Points juridiques",
       status: legalAttentionAnalysis.priority === "low" ? "done" : "watch",
       priority: legalAttentionAnalysis.priority === "high" ? "high" : "medium",
-      source: "Revue juridique",
+      source: "Points à vérifier dans les pièces",
       detail: legalAttentionAnalysis.summary,
       action:
         legalAttentionAnalysis.nextActions[0] ??
