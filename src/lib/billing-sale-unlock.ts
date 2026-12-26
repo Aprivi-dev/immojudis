@@ -17,6 +17,8 @@ import {
   getUserSubscription,
   isStripeResourceMissing,
   resolveBillingOrigin,
+  stripeChargeFullyRefunded,
+  stripeDisputeStatusToPaymentState,
   stripeObjectId,
 } from "@/lib/billing-stripe";
 import { recordSaleUnlockAcceptance, type SaleUnlockConsent } from "@/lib/commercial-acceptance";
@@ -30,9 +32,12 @@ import {
   attachSaleUnlockCheckout,
   expireSaleUnlockPurchase,
   grantPurchasedSaleUnlock,
+  paidSaleUnlockOrder,
+  recordReversedSaleUnlockPurchase,
   recordSaleUnlockPaymentState,
   reserveSaleUnlockPurchase,
   SaleUnlockGrantRefusedError,
+  type SaleUnlockPaymentState,
   SaleUnlockPurchaseRefusedError,
 } from "@/lib/sale-unlock-purchase";
 
@@ -265,9 +270,55 @@ async function resolveConfiguredSaleUnlockPrice(
 }
 
 /**
+ * Relecture du paiement avant d'ouvrir l'accès : 5 secondes par tentative, un seul nouvel essai. Ce n'est
+ * pas une borne stricte : environ 10,5 s si Stripe ne répond pas, et l'attente demandée par `Retry-After`
+ * (60 s au plus) sur un 503. Ensuite l'erreur remonte et Stripe renvoie l'événement.
+ */
+const PAYMENT_READ_OPTIONS: Stripe.RequestOptions = { timeout: 5_000, maxNetworkRetries: 1 };
+
+/** État d'un achat d'après le litige de son paiement : ouvert (demande d'information comprise), perdu ou clos. */
+export function saleUnlockStateOfDispute(
+  status: Stripe.Dispute.Status,
+): Exclude<SaleUnlockPaymentState, "refunded"> {
+  const state = stripeDisputeStatusToPaymentState(status);
+  return state === "cleared" ? "paid" : state;
+}
+
+/**
+ * État du paiement d'après Stripe maintenant : la session d'un événement traité plus tard date du paiement
+ * et ne le dit pas. Les litiges ne sont lus que si la charge en a eu un.
+ */
+async function readSaleUnlockPaymentState(
+  paymentIntentId: string,
+): Promise<SaleUnlockPaymentState> {
+  const { latest_charge: charge } = await getStripe().paymentIntents.retrieve(
+    paymentIntentId,
+    { expand: ["latest_charge"] },
+    PAYMENT_READ_OPTIONS,
+  );
+  if (!charge || typeof charge === "string") {
+    throw new Error(`Stripe payment ${paymentIntentId}: charge not expanded.`);
+  }
+  if (stripeChargeFullyRefunded(charge.amount, charge.amount_refunded)) return "refunded";
+  if (!charge.disputed) return "paid";
+  const { data: disputes } = await getStripe().disputes.list(
+    { payment_intent: paymentIntentId, limit: 100 },
+    PAYMENT_READ_OPTIONS,
+  );
+  if (disputes.length === 0) {
+    throw new Error(`Stripe payment ${paymentIntentId}: disputed charge without dispute.`);
+  }
+  const states = new Set(disputes.map((dispute) => saleUnlockStateOfDispute(dispute.status)));
+  if (states.has("dispute_lost")) return "dispute_lost";
+  return states.has("disputed") ? "disputed" : "paid";
+}
+
+/**
  * Session d'achat d'une vente à l'unité payée. Le déblocage n'est accordé qu'ici, jamais au retour
- * du navigateur : paiement encaissé, 19 € en EUR, puis la base accorde la vente (ou un crédit si elle
- * n'est plus débloquable) une seule fois par achat, quel que soit le nombre d'événements.
+ * du navigateur : paiement encaissé, 19 € en EUR, ni remboursé en totalité ni contesté chez Stripe, puis
+ * la base accorde la vente (ou un crédit si elle n'est plus débloquable) une seule fois par achat, quel
+ * que soit le nombre d'événements. Contesté : l'achat est enregistré sans accès ni confirmation, et la fin
+ * du litige en décide (`recordSaleUnlockChargeState`).
  */
 export async function handleSaleUnlockCheckoutCompleted(
   session: Stripe.Checkout.Session,
@@ -285,19 +336,22 @@ export async function handleSaleUnlockCheckoutCompleted(
   const paymentIntentId = stripeObjectId(session.payment_intent);
   const { user_id: userId, sale_id: saleId, purchase_id: purchaseId } = metadata;
   if (!userId || !saleId || !purchaseId || !paymentIntentId) return false;
+  const payment = {
+    purchaseId,
+    userId,
+    saleId,
+    checkoutSessionId: session.id,
+    paymentIntentId,
+    amountCents: session.amount_total,
+    currency: session.currency,
+    eventId: event.id,
+    paidAt: new Date(event.created * 1000).toISOString(),
+  };
+  const state = await readSaleUnlockPaymentState(paymentIntentId);
   let grant: Awaited<ReturnType<typeof grantPurchasedSaleUnlock>>;
   try {
-    grant = await grantPurchasedSaleUnlock({
-      purchaseId,
-      userId,
-      saleId,
-      checkoutSessionId: session.id,
-      paymentIntentId,
-      amountCents: session.amount_total,
-      currency: session.currency,
-      eventId: event.id,
-      paidAt: new Date(event.created * 1000).toISOString(),
-    });
+    if (state !== "paid") return await recordReversedSaleUnlockPurchase(payment, state);
+    grant = await grantPurchasedSaleUnlock(payment);
   } catch (error) {
     // Refus définitif de la base (achat inconnu ou qui ne correspond pas) : rejouer n'y changerait
     // rien. L'événement reste « ignoré » et le rapprochement signale le paiement sans achat payé.
@@ -334,18 +388,35 @@ async function stripePaymentPurpose(charge: Stripe.Charge): Promise<string | nul
 /**
  * Remboursement ou litige d'un achat à l'unité : seul l'achat est mis à jour. Ni `user_subscriptions`,
  * ni l'abonnement Stripe du compte ne sont touchés (un remboursement de 19 € ne coupe pas un abonné).
+ * Litige clos sans perte (`paid`) : l'accès est ouvert, et la confirmation de commande part si elle n'était
+ * pas encore partie (achat déjà contesté quand il a été enregistré).
  */
 export async function recordSaleUnlockChargeState(
   charge: Stripe.Charge,
-  state: "refunded" | "disputed" | "dispute_lost" | "paid",
+  state: SaleUnlockPaymentState,
   event: Stripe.Event,
 ): Promise<boolean> {
   const paymentIntentId = stripeObjectId(charge.payment_intent);
   if (!paymentIntentId) return false;
-  return recordSaleUnlockPaymentState({
+  const recorded = await recordSaleUnlockPaymentState({
     paymentIntentId,
     state,
     eventId: event.id,
     eventCreated: event.created,
   });
+  if (recorded && state === "paid") {
+    const order = await paidSaleUnlockOrder(paymentIntentId);
+    if (order) {
+      await confirmOrder(
+        {
+          id: order.checkoutSessionId,
+          metadata: { commercial_acceptance_id: order.acceptanceId },
+        },
+        order.userId,
+        Date.parse(order.paidAt) / 1000,
+        order.outcome ?? undefined,
+      );
+    }
+  }
+  return recorded;
 }

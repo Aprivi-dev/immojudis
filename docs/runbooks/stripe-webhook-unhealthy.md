@@ -85,8 +85,8 @@ Lexique : « point de terminaison » = l'adresse du site que Stripe appelle ; «
 
 - **Base de données momentanément injoignable ou en erreur** : le site répond 500 et Stripe renvoie l'événement
   plus tard.
-- **Appel à Stripe en échec pendant le traitement** (relecture de l'abonnement, ou de la dernière facture pour un
-  remboursement) : l'événement passe en `failed`. Un `charge.dispute.*` appelle aussi Stripe pour suspendre ou
+- **Appel à Stripe en échec pendant le traitement** (relecture de l'abonnement, de la dernière facture pour un
+  remboursement, ou du paiement d'un achat à l'unité avant d'ouvrir l'accès) : l'événement passe en `failed`. Un `charge.dispute.*` appelle aussi Stripe pour suspendre ou
   lever les prélèvements, et pour retenir ou relâcher les relances des factures : un échec de l'un de ces appels le
   fait passer en `failed`. L'accès reste alors coupé. Le rejeu est sans danger : ces écritures fixent un état, et
   ce qui est déjà en place n'est pas refait. Tant qu'un `charge.dispute.created` reste en échec, les prélèvements
@@ -104,8 +104,10 @@ Lexique : « point de terminaison » = l'adresse du site que Stripe appelle ; «
     pendant 7 jours : renvoyer l'événement avant ;
   - achat à l'unité remboursé ou contesté entre-temps : le renvoi de Stripe n'envoie pas l'email et l'événement passe
     en `ignored`, ce qui est attendu. S'il n'y a aucune ligne de suivi, plus rien ne signale l'email manquant.
-    Avant de renvoyer à la main un `checkout.session.completed` d'achat à l'unité, vérifier dans Stripe que ce
-    paiement n'est **pas remboursé**. Remboursé : ne pas renvoyer ; au développeur ;
+    Avant d'ouvrir l'accès, le site relit le paiement chez Stripe : remboursé en totalité ou contesté, l'achat est
+    enregistré dans cet état, sans accès ni email (événement `processed`). Un `checkout.session.completed` d'achat à
+    l'unité peut donc être renvoyé à la main. Contestation gagnée : l'accès s'ouvre et l'email part à la réception de
+    `charge.dispute.closed` ;
 - **Erreur de code** sur un type d'événement, en général juste après un déploiement.
 - **Traitement coupé en route** (délai de la fonction Vercel dépassé, redéploiement) : l'événement reste en
   `processing`. Il sera traité à nouveau à la prochaine livraison de Stripe, au-delà de 15 minutes.

@@ -9,6 +9,9 @@ import {
   listCustomerSubscriptions,
   retrieveStripeSubscriptionIfExists,
   stripeChargeFullyRefunded,
+  type StripeDisputePaymentState,
+  stripeDisputeIsCleared,
+  stripeDisputeStatusToPaymentState,
   stripeObjectId,
   stripeSubscriptionTerminated,
   userIdOfStripeCustomer,
@@ -17,7 +20,11 @@ import {
   resumeCollectionAfterDispute,
   suspendCollectionForDispute,
 } from "@/lib/billing-dispute-collection";
-import { isSaleUnlockCharge, recordSaleUnlockChargeState } from "@/lib/billing-sale-unlock";
+import {
+  isSaleUnlockCharge,
+  recordSaleUnlockChargeState,
+  saleUnlockStateOfDispute,
+} from "@/lib/billing-sale-unlock";
 
 /**
  * Événements Stripe qui retirent (ou rendent) l'accès payé par une charge : remboursement intégral
@@ -28,7 +35,7 @@ import { isSaleUnlockCharge, recordSaleUnlockChargeState } from "@/lib/billing-s
  * (`billing-dispute-collection.ts`).
  */
 
-type StripePaymentLifecycleState = "disputed" | "dispute_lost" | "cleared" | "refunded";
+type StripePaymentLifecycleState = StripeDisputePaymentState | "refunded";
 type StripeReconciledPlanStatus = "active" | "paused" | "cancelled" | "expired";
 
 /**
@@ -40,15 +47,6 @@ type SyncStripeSubscription = (
   userId: string,
   eventCreated: number,
 ) => Promise<unknown>;
-
-/**
- * Un litige clos en faveur du commerçant, ou qui n'a jamais abouti : `won`, mais aussi
- * `warning_closed` (demande d'information close sans contestation) et `prevented` (litige évité).
- * L'accès est rendu ; `lost` l'enlève, tout autre statut (ouvert, en examen) le suspend.
- */
-export function stripeDisputeIsCleared(status: Stripe.Dispute.Status | string): boolean {
-  return status === "won" || status === "warning_closed" || status === "prevented";
-}
 
 /**
  * Statut d'accès d'une ligne SANS abonnement Stripe (ancien paiement unique) : seule la date de fin
@@ -66,26 +64,6 @@ export function stripeDisputeStatusToPlanStatus(
   }
   if (status === "lost") return "cancelled";
   return "paused";
-}
-
-/**
- * Statuts connus d'un litige ouvert ou en examen. `stripeDisputeStatusToPaymentState` tient aussi un
- * statut inconnu pour un litige ouvert (le webhook coupe l'accès dans le doute) ; le rapprochement ne
- * confirme un litige ouvert que sur un statut connu. Un test relie les deux.
- */
-export const KNOWN_OPEN_DISPUTE_STATUSES: ReadonlySet<string> = new Set<Stripe.Dispute.Status>([
-  "needs_response",
-  "under_review",
-  "warning_needs_response",
-  "warning_under_review",
-]);
-
-export function stripeDisputeStatusToPaymentState(
-  status: Stripe.Dispute.Status | string,
-): Exclude<StripePaymentLifecycleState, "refunded"> {
-  if (stripeDisputeIsCleared(status)) return "cleared";
-  if (status === "lost") return "dispute_lost";
-  return "disputed";
 }
 
 /**
@@ -289,7 +267,7 @@ export async function handleChargeDispute(
       : dispute.charge;
   const state = stripeDisputeStatusToPaymentState(dispute.status);
   if (await isSaleUnlockCharge(charge)) {
-    return recordSaleUnlockChargeState(charge, state === "cleared" ? "paid" : state, event);
+    return recordSaleUnlockChargeState(charge, saleUnlockStateOfDispute(dispute.status), event);
   }
   const userId = await stripeUserIdFromPaymentObject(charge);
   const paymentIntentId = stripeObjectId(charge.payment_intent);
