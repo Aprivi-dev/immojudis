@@ -76,14 +76,16 @@ export type BillingDiscrepancyKind =
   /** Remboursement refusé après coup par la banque : le client n'a pas reçu son argent. */
   | "stripe_refund_failed"
   /** Stripe a refusé la liste des remboursements échoués : le contrôle ne peut pas dire qu'il n'y en a pas. */
-  | "stripe_failed_refunds_unread";
+  | "stripe_failed_refunds_unread"
+  /** Email de confirmation d'une commande pas envoyé, ou d'issue inconnue, un jour après elle. */
+  | "commercial_confirmation_undelivered";
 
 export type BillingDiscrepancy = {
   kind: BillingDiscrepancyKind;
   stripeSubscriptionId: string | null;
   userId: string | null;
   detail: string;
-  /** Session Checkout en cause (achats à l'unité). */
+  /** Session Checkout en cause (achats à l'unité, confirmation de commande). */
   stripeCheckoutSessionId?: string | null;
   /** Remboursement en cause (`re_…`). */
   stripeRefundId?: string;

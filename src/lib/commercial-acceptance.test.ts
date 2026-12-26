@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getUserById: vi.fn(),
   from: vi.fn(),
-  upsert: vi.fn(),
+  deliver: vi.fn(),
   sendResendEmail: vi.fn(),
   resolveConfig: vi.fn(),
   sessionsRetrieve: vi.fn(),
@@ -21,11 +21,22 @@ vi.mock("@/lib/email-alerts", () => ({
   resolveTransactionalEmailConfig: mocks.resolveConfig,
   sendResendEmail: mocks.sendResendEmail,
 }));
+// Le suivi d'envoi a ses propres tests (`commercial-confirmation-delivery.test.ts`) : ici, l'email part.
+vi.mock("@/lib/commercial-confirmation-delivery", () => ({
+  ConfirmationNotSendableError: class extends Error {},
+  listRetryableConfirmations: vi.fn(),
+  deliverConfirmationOnce: mocks.deliver,
+}));
+
+type Prepare = () => Promise<{ recipient: string; send: () => Promise<unknown> }>;
+const deliverNow = async (_order: unknown, prepare: Prepare) => {
+  await (await prepare()).send();
+  return "sent";
+};
 
 import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
 import {
   recordSaleUnlockAcceptance,
-  retryFailedCommercialConfirmations,
   saleUnlockConsentSchema,
   sendCommercialConfirmation,
 } from "@/lib/commercial-acceptance";
@@ -59,14 +70,11 @@ describe("sendCommercialConfirmation", () => {
       appUrl: "https://immojudis.example",
     });
     mocks.sendResendEmail.mockResolvedValue({ id: "email_1" });
-    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.deliver.mockImplementation(deliverNow);
   });
 
   function wire(acceptance: Record<string, unknown>) {
     mocks.from.mockImplementation((name: string) => {
-      if (name === "commercial_confirmation_deliveries") {
-        return { ...table({ data: null }), upsert: mocks.upsert };
-      }
       if (name === "commercial_acceptances") return table({ data: acceptance });
       return table({ data: null });
     });
@@ -117,11 +125,7 @@ describe("sendCommercialConfirmation", () => {
       },
     });
     mocks.from.mockImplementation((name: string) =>
-      name === "commercial_confirmation_deliveries"
-        ? { ...table({ data: null }), upsert: mocks.upsert }
-        : name === "commercial_acceptances"
-          ? acceptances
-          : table({ data: null }),
+      name === "commercial_acceptances" ? acceptances : table({ data: null }),
     );
     await sendCommercialConfirmation({
       acceptanceId: ACCEPTANCE_ID,
@@ -222,9 +226,6 @@ describe("sendCommercialConfirmation", () => {
       if (session instanceof Error) mocks.sessionsRetrieve.mockRejectedValue(session);
       else mocks.sessionsRetrieve.mockResolvedValue(session);
       mocks.from.mockImplementation((name: string) => {
-        if (name === "commercial_confirmation_deliveries") {
-          return { ...table({ data: null }), upsert: mocks.upsert };
-        }
         if (name === "user_subscriptions") return table({ data: subscription });
         return table({
           data: {
@@ -358,7 +359,7 @@ describe("sendCommercialConfirmation", () => {
       );
     expect(html).toContain(`Commandé le : ${shown}<br>`);
     expect(text + html).not.toContain(paidAt);
-    expect(mocks.upsert.mock.calls[0]![0].paid_at).toBe(paidAt);
+    expect(mocks.deliver.mock.calls[0]![0].paidAt).toBe(paidAt);
   });
 
   it("échappe le libellé du lien de rétractation dans le HTML", async () => {
@@ -383,55 +384,6 @@ describe("sendCommercialConfirmation", () => {
 
     const { html } = mocks.sendResendEmail.mock.calls[0]![0].message;
     expect(html).toContain(">Renoncer &lt;ici&gt; &amp; là</a>");
-  });
-});
-
-describe("retryFailedCommercialConfirmations", () => {
-  it("relance les comptes existants, même derrière un lot entier d'acceptations détachées", async () => {
-    vi.clearAllMocks();
-    mocks.resolveConfig.mockReturnValue({
-      configured: true,
-      missing: [],
-      apiKey: "re_test",
-      from: "Immojudis <contact@example.test>",
-      appUrl: "https://immojudis.example",
-    });
-    mocks.getUserById.mockResolvedValue({
-      data: { user: { email: "client@example.test" } },
-      error: null,
-    });
-    mocks.sendResendEmail.mockResolvedValue({ id: "email_1" });
-    mocks.upsert.mockResolvedValue({ error: null });
-    const failed = (index: number, userId: string | null) => ({
-      acceptance_id: `acceptance-${index}`,
-      attempt_count: 1,
-      checkout_session_id: `cs_${index}`,
-      paid_at: "2026-10-13T10:00:00.000Z",
-      commercial_acceptances: { user_id: userId },
-    });
-    // Les plus anciennes d'abord : 25 détachées, puis celle d'un compte existant.
-    const queue = [
-      ...Array.from({ length: 25 }, (_, index) => failed(index, null)),
-      failed(25, "user-1"),
-    ];
-    mocks.from.mockImplementation((name: string) => {
-      if (name !== "commercial_confirmation_deliveries") return table({ data: null });
-      let rows = queue;
-      const query: Record<string, unknown> = { ...table({ data: null }), upsert: mocks.upsert };
-      for (const method of ["select", "eq", "lt", "lte", "order"]) query[method] = () => query;
-      query.not = (column: string, operator: string, value: unknown) => {
-        expect([column, operator, value]).toEqual(["commercial_acceptances.user_id", "is", null]);
-        rows = rows.filter((row) => row.commercial_acceptances.user_id !== null);
-        return query;
-      };
-      query.limit = async (count: number) => ({ data: rows.slice(0, count), error: null });
-      return query;
-    });
-
-    const summary = await retryFailedCommercialConfirmations({ limit: 25 });
-
-    expect(summary).toMatchObject({ candidateCount: 1, sentCount: 1, skippedCount: 0 });
-    expect(mocks.sendResendEmail).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -461,11 +413,8 @@ describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
       appUrl: "https://immojudis.example",
     });
     mocks.sendResendEmail.mockResolvedValue({ id: "email_1" });
-    mocks.upsert.mockResolvedValue({ error: null });
+    mocks.deliver.mockImplementation(deliverNow);
     mocks.from.mockImplementation((name: string) => {
-      if (name === "commercial_confirmation_deliveries") {
-        return { ...table({ data: null }), upsert: mocks.upsert };
-      }
       if (name === "commercial_acceptances") {
         return table({
           data: {
@@ -555,10 +504,6 @@ describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
     expect(text).not.toContain("Modèle de formulaire de rétractation");
     expect(text).not.toContain("abonnement");
     expect(html).toContain("TVA non applicable, art. 293 B du CGI");
-    expect(mocks.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ acceptance_id: ACCEPTANCE_ID, status: "sent" }),
-      { onConflict: "acceptance_id" },
-    );
   });
 
   it("confirmation d'un déblocage : la vente est débloquée, sans parler de crédit", async () => {
@@ -599,26 +544,6 @@ describe("achat d'une vente à l'unité : acceptation et confirmation", () => {
     expect(lines).not.toContain("Exercer un droit : https://immojudis.example/mes-droits");
     expect(html).toMatch(/renoncer-au-contrat"[^>]*>Renoncer au contrat ici<\/a>/);
     expect(html).toMatch(/mes-droits"[^>]*>Mes droits<\/a>/);
-  });
-
-  it("n'envoie pas une seconde fois une confirmation déjà envoyée (webhook rejoué)", async () => {
-    mocks.from.mockImplementation((name: string) =>
-      name === "commercial_confirmation_deliveries"
-        ? { ...table({ data: { status: "sent", attempt_count: 1 } }), upsert: mocks.upsert }
-        : table({ data: null }),
-    );
-
-    const outcome = await sendCommercialConfirmation({
-      acceptanceId: ACCEPTANCE_ID,
-      checkoutSessionId: "cs_unit",
-      userId: "11111111-1111-4111-8111-111111111111",
-      paidAt: "2026-11-15T10:00:00.000Z",
-      saleUnlockOutcome: "unlocked",
-    });
-
-    expect(outcome).toBe("sent");
-    expect(mocks.sendResendEmail).not.toHaveBeenCalled();
-    expect(mocks.upsert).not.toHaveBeenCalled();
   });
 
   it("relance sans l'issue connue : la confirmation explique les deux issues", async () => {

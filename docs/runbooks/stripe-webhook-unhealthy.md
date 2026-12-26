@@ -44,6 +44,8 @@ Lexique : « point de terminaison » = l'adresse du site que Stripe appelle ; «
     `checkout.session.async_payment_succeeded`, `customer.subscription.*`, `charge.refunded` ou
     `charge.dispute.*` : un client peut payer sans accès, ou garder un accès qu'il ne paie plus ;
   - dans la journée pour les autres (`invoice.*`, `checkout.session.expired`) ;
+  - dans la journée aussi quand le message d'erreur est l'un des deux de l'email de confirmation (« Causes
+    probables »), même pour `checkout.session.completed` : l'accès est déjà ouvert ;
   - tout de suite s'il y a un doute sur un accès payant donné au mauvais compte : voir « Critères d'arrêt ».
 
 ## Vérifications, dans l'ordre (propriétaire, lecture seule)
@@ -90,6 +92,16 @@ Lexique : « point de terminaison » = l'adresse du site que Stripe appelle ; «
   ce qui est déjà en place n'est pas refait. Tant qu'un `charge.dispute.created` reste en échec, les prélèvements
   ne sont peut-être pas suspendus : le renvoyer sans attendre (voir aussi `stripe_active_payment_disputed` dans
   `billing-reconciliation-mismatch.md`).
+- **Email de confirmation d'un abonnement** (« Suivi de la confirmation de commande impossible à ouvrir » ou
+  « issue de l'envoi inconnue ») : l'accès du client est déjà ouvert, seul l'email est en cause. L'événement reste en
+  échec exprès, pour que Stripe le renvoie : l'email part alors, ou Resend reconnaît qu'il est déjà parti. À
+  regarder dans la journée ; ne compte pas dans les « Critères d'arrêt ». Ce qui se passe ensuite dépend de la ligne
+  de suivi (`commercial_confirmation_deliveries`) :
+  - ligne `pending` (email peut-être parti) : plus aucun renvoi automatique passé 23 heures ; voir
+    `commercial_confirmation_undelivered` dans `billing-reconciliation-mismatch.md` ;
+  - aucune ligne (« impossible à ouvrir ») : rien n'a été envoyé, la limite de 23 heures ne s'applique pas et l'email
+    part dès qu'un renvoi de Stripe réussit. Si tous échouent, seule `stripe.webhook.unrecovered` le signale,
+    pendant 7 jours : renvoyer l'événement avant.
 - **Erreur de code** sur un type d'événement, en général juste après un déploiement.
 - **Traitement coupé en route** (délai de la fonction Vercel dépassé, redéploiement) : l'événement reste en
   `processing`. Il sera traité à nouveau à la prochaine livraison de Stripe, au-delà de 15 minutes.
@@ -130,6 +142,10 @@ Lexique : « point de terminaison » = l'adresse du site que Stripe appelle ; «
    public.
 
 ## Critères d'arrêt
+
+Les échecs dont le message est « Suivi de la confirmation de commande impossible à ouvrir » ou « issue de l'envoi
+inconnue » ne comptent pas ici : les accès sont déjà ouverts, seul un email manque. Une panne d'email ne ferme pas la
+vente. Lire le message de chaque événement (étape 2 des vérifications) avant de compter.
 
 - **Échecs sur des paiements réels qui durent plus de 2 heures, ou qui touchent plusieurs clients** : fermer la
   vente, sans toucher aux abonnés (`ouverture-paiements.md`, § 5). Geste du propriétaire, réversible :
@@ -294,7 +310,8 @@ Dans l'administration : « Notifications de paiement Stripe restées en échec �
   - dans les 2 heures pour `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
     `customer.subscription.*` (sauf `trial_will_end`), `charge.refunded` et `charge.dispute.*` : un client peut
     payer sans accès, ou garder un accès qu'il ne paie plus ;
-  - dans la journée pour `invoice.*`, `checkout.session.expired` et `customer.subscription.trial_will_end`.
+  - dans la journée pour `invoice.*`, `checkout.session.expired` et `customer.subscription.trial_will_end`, et pour
+    un échec de l'email de confirmation, quel que soit le type (message lu à l'étape 1 ci-dessous).
 
 ### Que faire (propriétaire)
 

@@ -24,7 +24,8 @@ Lexique : « Price » = le tarif Stripe (identifiant `price_…`) ; « UUID » =
   (remboursement, litige). Il lit aussi les factures ouvertes (retenues pour un litige, ou relancées
   automatiquement par Stripe), et, pour un abonnement dont les prélèvements sont suspendus pour un litige, relit ce
   litige chez Stripe (50 relectures au plus par passage). Il lit enfin les remboursements échoués depuis moins de
-  8 jours (événements `refund.failed` de Stripe).
+  8 jours (événements `refund.failed` de Stripe), et, en base, les emails de confirmation de commande toujours pas
+  envoyés avec certitude un jour après la commande (`commercial_confirmation_deliveries`).
 - Le webhook relance ce même contrôle dès qu'il reçoit `refund.failed`, sans attendre le passage du lendemain.
 - Un seul écart non attendu suffit à ouvrir l'alerte. Elle part au passage suivant de la santé opérationnelle
   (moins de 30 minutes après).
@@ -490,6 +491,54 @@ L'alerte reste ouverte tant que la lecture échoue.
    remboursement signalé par le webhook n'est dans `sample` que jusqu'au contrôle suivant.
 3. La clé a déjà ce droit : panne passagère de Stripe, l'écart disparaît au contrôle suivant.
 
+### `commercial_confirmation_undelivered` : confirmation de commande non envoyée
+
+À traiter dans la journée : le client a payé et n'a peut-être pas reçu la confirmation de son contrat. Son accès et
+ses prélèvements ne dépendent pas de cet email.
+
+La relance automatique (tâche `alert-notifications`, une fois par jour, 8 essais au plus) reprend seule les envois
+qui ont échoué avec certitude. Elle ne renvoie jamais, passé 23 heures, un email peut-être déjà parti (ligne
+`pending`) : au-delà, Resend ne reconnaît plus l'envoi et le client recevrait deux confirmations.
+
+**Ne jamais passer une ligne à `sent` si l'email n'est pas parti**, même pour fermer l'alerte : ce statut est affiché
+dans le dossier de rétractation, comme preuve que la confirmation a été envoyée.
+
+1. Lire l'état de l'envoi, avec la session (`cs_…`, champ `session` de `sample`) :
+
+   ```sql
+   select status, attempt_count, error_message, created_at, updated_at
+   from public.commercial_confirmation_deliveries
+   where checkout_session_id = '<session>';
+   ```
+
+2. `failed`, moins de 8 essais : l'email n'est pas parti. Corriger la cause lue dans `error_message` (adresse du
+   compte absente, configuration email, refus de Resend) ; la relance suivante l'envoie et l'écart disparaît.
+3. `pending` : l'envoi a été tenté et son issue est inconnue. Chercher l'email dans Resend → Emails, à l'adresse du
+   compte et à la date de la commande, puis passer au développeur, qui note le résultat (seule écriture directe
+   admise pour cet écart). « Envoi refusé par Resend (409) » veut dire que l'email est très probablement déjà chez
+   Resend : le chercher avant tout renvoi.
+   - trouvé dans Resend :
+
+     ```sql
+     update public.commercial_confirmation_deliveries
+     set status = 'sent', sent_at = '<date lue dans Resend>'
+     where checkout_session_id = '<session>' and status = 'pending';
+     ```
+
+   - absent de Resend : le geste 4 le fait repartir.
+
+4. `failed` après 8 essais, cause corrigée, ou `pending` absent de Resend. Qui : le développeur. La relance suivante
+   envoie l'email :
+
+   ```sql
+   update public.commercial_confirmation_deliveries
+   set status = 'failed', attempt_count = 0
+   where checkout_session_id = '<session>' and status <> 'sent';
+   ```
+
+L'écart reste signalé tant que la ligne n'est pas `sent`. Une commande sans aucune ligne dans cette table n'est ni
+relancée ni signalée ici : voir « Email de confirmation d'un abonnement » dans `stripe-webhook-unhealthy.md`.
+
 ### `truncated` vrai
 
 N'ouvre pas l'alerte à lui seul. Prévenir le développeur : une partie des abonnements ou des factures n'a pas été
@@ -530,7 +579,7 @@ contrôlée, ou des litiges n'ont pas été relus (leurs suspensions sortent alo
 - Retirer `STRIPE_ANALYSIS_PRICE_ID` : les abonnés perdraient l'accès à leur prochain événement d'abonnement, et le
   contrôle signalerait chaque abonnement en `unknown_price` (`ouverture-paiements.md`, § 5).
 - Rembourser un achat à l'unité déduit d'un premier mois sans la vérification du § 8 de `ouverture-paiements.md`.
-- Corriger un écart en modifiant directement les tables.
+- Corriger un écart en modifiant directement les tables (seule exception : `commercial_confirmation_undelivered`).
 - Lever à la main une suspension qui porte `immojudis_dispute_pause` tant qu'un litige du compte est ouvert, lui
   donner une date de reprise ou un autre comportement que « annuler les factures », ou réactiver à la main la
   collecte automatique d'une facture qui porte `immojudis_dispute_hold` hors des procédures ci-dessus : le client

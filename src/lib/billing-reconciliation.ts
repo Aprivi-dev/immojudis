@@ -25,6 +25,7 @@ import {
 } from "@/lib/billing-revocation";
 import { SALE_UNLOCK_PAYMENT_PURPOSE } from "@/lib/billing-sale-unlock";
 import { stripeObjectId, stripeSubscriptionTerminated } from "@/lib/billing-stripe";
+import { listOverdueConfirmations } from "@/lib/commercial-confirmation-delivery";
 import { serverEnv } from "@/lib/env";
 import { asRecordOrNull, numberValue, stringValue } from "@/lib/guards";
 import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alert-identifiers";
@@ -46,6 +47,8 @@ import { isPlanPeriodActive, pastDueGraceEnd } from "@/lib/plans";
  * client aurait la déduction et le remboursement.
  *
  * Remboursements : ceux que la banque a refusés après coup, abonnement et achat à l'unité confondus.
+ *
+ * Confirmations de commande : celles qui ne sont pas parties avec certitude un jour après la commande.
  *
  * Contestation d'un paiement de l'abonnement (`billing-dispute-collection.ts`) : une suspension des
  * prélèvements n'est attendue que si elle porte notre repère, annule les factures (`void`) sans date
@@ -1124,7 +1127,14 @@ async function readDormantAccountIds(subscriptions: StripeSubscriptionView[]): P
  * `reconcileBillingReadOnly`.
  */
 async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReconciliationReport> {
-  const [stripeResult, rowsRead, saleUnlocks, openInvoices, failedRefunds] = await Promise.all([
+  const [
+    stripeResult,
+    rowsRead,
+    saleUnlocks,
+    openInvoices,
+    failedRefunds,
+    undeliveredConfirmations,
+  ] = await Promise.all([
     listStripeSubscriptions(),
     supabaseAdmin
       .from("user_subscriptions")
@@ -1133,6 +1143,7 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
     reconcileSaleUnlockPurchases(),
     listOpenInvoices(),
     reconcileFailedRefunds(failedRefundId),
+    listOverdueConfirmations(new Date()),
   ]);
   const rows = rowsOrThrow<SubscriptionRow>(rowsRead, "Billing subscriptions");
   const subscriptionDiscrepancies = compareStripeWithDatabase({
@@ -1173,6 +1184,15 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
         listComplete: !stripeResult.truncated,
       }),
       ...saleUnlocks.discrepancies,
+      ...undeliveredConfirmations.map(
+        ({ checkoutSessionId, userId }): BillingDiscrepancy => ({
+          kind: "commercial_confirmation_undelivered",
+          stripeSubscriptionId: null,
+          stripeCheckoutSessionId: checkoutSessionId,
+          userId,
+          detail: "Commande payée sans email de confirmation envoyé avec certitude.",
+        }),
+      ),
     ].map((discrepancy) => ({
       ...discrepancy,
       expected: EXPECTED_BILLING_DISCREPANCY_KINDS.has(discrepancy.kind),

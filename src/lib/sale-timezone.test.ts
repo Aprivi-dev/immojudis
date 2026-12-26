@@ -3,7 +3,9 @@ import { saleDeadline } from "@/components/SalePublicDeadline";
 import { listingDate as cardDate } from "@/components/search/listing-text";
 import { mapTribunalSaleRows } from "@/lib/tribunal-pages.server";
 import { audienceReminderFor } from "@/lib/sale-reminders";
+import { buildSaleReminderMessage } from "@/lib/sale-reminder-emails";
 import { upcomingAudienceFor } from "@/lib/weekly-digest";
+import { buildWeeklyDigestMessage } from "@/lib/weekly-digest-emails";
 import { groupDepartmentSalesByWeek, isSaleToday, saleDateBlock } from "./department-pages";
 import { buildPlanning, plannedSales } from "./favorite-planning";
 import { formatDateTime, formatDueDate } from "./format";
@@ -86,8 +88,44 @@ describe("vente d'outre-mer : heure du lieu", () => {
   });
 
   it("l'écrit dans les emails de rappel et le récapitulatif de la semaine", () => {
-    expect(audienceReminderFor(calendarRow(), NOW)?.item.detail).toContain("à 9 h 30");
-    expect(upcomingAudienceFor(calendarRow(), NOW)?.item.detail).toContain("à 9 h 30");
+    expect(audienceReminderFor(calendarRow(), NOW)?.item.detail).toContain(
+      "à 9 h 30 (heure locale)",
+    );
+    expect(upcomingAudienceFor(calendarRow(), NOW)?.item.detail).toContain(
+      "à 9 h 30 (heure locale)",
+    );
+  });
+
+  it.each([
+    ["outre-mer", calendarRow(), "à 9 h 30 (heure locale)", true],
+    ["métropole", calendarRow({ sale_procedure: null }), "à 13 h 30", false],
+  ])("emails d'une vente %s, en texte et en HTML", (_label, row, shown, noted) => {
+    const common = {
+      userId: "22222222-2222-4222-8222-222222222222",
+      recipientEmail: "client@example.test",
+      from: "Immojudis <alertes@example.test>",
+      appUrl: "https://immojudis.example",
+      now: NOW,
+      env: { SUPABASE_SERVICE_ROLE_KEY: "secret-de-test" },
+    };
+    const messages = [
+      buildSaleReminderMessage({ ...common, items: [audienceReminderFor(row, NOW)!.item] }),
+      buildWeeklyDigestMessage({
+        ...common,
+        content: {
+          audiences: [upcomingAudienceFor(row, NOW)!.item],
+          audiencesMore: 0,
+          changes: [],
+          changesMore: 0,
+          newSales: { departments: [], total: 0, items: [] },
+          hasAlert: true,
+        },
+      }),
+    ];
+    for (const version of messages.flatMap(({ text, html }) => [text, html])) {
+      expect(version).toContain(shown);
+      expect(version.includes("heure locale")).toBe(noted);
+    }
   });
 
   it("l'écrit sur les pages des audiences, des tribunaux et des départements", () => {
