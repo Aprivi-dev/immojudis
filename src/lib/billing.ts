@@ -12,11 +12,7 @@ import {
 } from "@/lib/plans";
 import { OFFERS_SALE_PARAM } from "@/lib/navigation";
 import { nullableRpcArg } from "@/lib/rpc-args";
-import {
-  type CheckoutConsent,
-  recordCommercialAcceptance,
-  sendCommercialConfirmation,
-} from "@/lib/commercial-acceptance";
+import { type CheckoutConsent, recordCommercialAcceptance } from "@/lib/commercial-acceptance";
 import {
   analysisPriceId,
   assertAnalysisCheckoutOpen,
@@ -25,6 +21,7 @@ import {
 import { serverEnv } from "@/lib/env";
 import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
 import type { BillingPortalIntent } from "@/lib/billing-portal-request";
+import { confirmOrder } from "@/lib/billing-order-confirmation";
 import {
   sendCancellationConfirmationNotice,
   sendPaymentActionRequiredNotice,
@@ -871,29 +868,6 @@ async function handleCheckoutCompleted(
   // période, litige ouvert, ordre des événements). L'accès vient des événements `customer.subscription.*`
   // et du rapprochement ; la session reste « ignorée » dans le journal.
   return false;
-}
-
-/**
- * L'accès est déjà appliqué : un échec tracé ne fait pas rejouer l'événement, la relance quotidienne
- * le reprend. Sans trace, ou quand l'email est peut-être parti, l'erreur le fait renvoyer par Stripe :
- * lui seul repasse assez tôt pour que Resend reconnaisse l'envoi au lieu de le doubler.
- */
-async function confirmOrder(
-  session: Stripe.Checkout.Session,
-  userId: string,
-  paidAt: number,
-): Promise<void> {
-  const acceptanceId = session.metadata?.commercial_acceptance_id;
-  if (!acceptanceId) return;
-  const outcome = await sendCommercialConfirmation({
-    acceptanceId,
-    checkoutSessionId: session.id,
-    userId,
-    paidAt: new Date(paidAt * 1000).toISOString(),
-  });
-  if (outcome === "unverified") {
-    throw new Error("Confirmation de commande : issue de l'envoi inconnue, à relancer.");
-  }
 }
 
 async function handleCheckoutExpired(session: Stripe.Checkout.Session): Promise<boolean> {

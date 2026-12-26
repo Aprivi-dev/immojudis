@@ -1,9 +1,11 @@
+import { GoTrueAdminApi } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * L'email « abonnement confirmé » de bout en bout : webhook Stripe, relance quotidienne et
- * rapprochement sur une base et un Resend en mémoire. Le faux Resend tient ses clés d'idempotence
- * 24 heures, comme le vrai : `accepted` compte les emails que le client reçoit.
+ * L'email de confirmation de commande (abonnement, achat à l'unité) de bout en bout : webhook Stripe,
+ * relance quotidienne et rapprochement sur une base et un Resend en mémoire. Le faux Resend tient ses
+ * clés d'idempotence 24 heures et refuse (409) un autre contenu sous la même clé, comme le vrai :
+ * `accepted` compte les emails que le client reçoit.
  */
 const { db, stripe } = vi.hoisted(() => ({
   db: { from: vi.fn(), rpc: vi.fn(), getUserById: vi.fn() },
@@ -28,6 +30,11 @@ vi.mock("stripe", () => {
   };
 });
 
+import {
+  SALE_UNLOCK_CURRENCY,
+  SALE_UNLOCK_OFFER_CODE,
+  SALE_UNLOCK_PRICE_CENTS,
+} from "@/lib/analysis-offer";
 import { handleStripeWebhook } from "@/lib/billing";
 import { runBillingReconciliationJob } from "@/lib/billing-reconciliation";
 import { retryFailedCommercialConfirmations } from "@/lib/commercial-acceptance";
@@ -46,6 +53,75 @@ let failures: Failure[];
 let accepted: Array<{ to: string; at: number }>;
 let resend: () => Response | Error | null;
 let logged: string[];
+/** Compte propriétaire de l'acceptation ; `null` une fois le compte supprimé. */
+let ownerId: string | null;
+/** Achat à l'unité, tel que `grant_purchased_sale_unlock` le tient ; `unlocks` compte les déblocages écrits. */
+let purchase: { state: "pending" | "paid" | "refunded" | "disputed"; unlocks: number };
+
+type Order = {
+  label: string;
+  offerCode: string;
+  session: Row;
+  /** Tables lues pour composer l'email. */
+  contentTables: string[];
+  /** Nombre de fois où l'accès acheté a été écrit. */
+  accessWrites: () => number;
+  /** Fin de l'événement quand le compte est supprimé : un abonnement encore vivant n'est pas dit traité. */
+  statusOnceAccountDeleted: "processed" | "ignored";
+};
+
+const SUBSCRIPTION: Order = {
+  label: "abonnement",
+  offerCode: "analyse_subscription_recurring",
+  session: {
+    mode: "subscription",
+    subscription: "sub_1",
+    metadata: { user_id: USER_ID, commercial_acceptance_id: "acc_1" },
+  },
+  contentTables: ["commercial_acceptances", "user_subscriptions"],
+  accessWrites: () =>
+    db.rpc.mock.calls.filter(([name]) => name === "apply_stripe_subscription_state").length,
+  statusOnceAccountDeleted: "ignored",
+};
+
+const UNIT_PURCHASE: Order = {
+  label: "achat à l’unité",
+  offerCode: SALE_UNLOCK_OFFER_CODE,
+  session: {
+    mode: "payment",
+    amount_total: SALE_UNLOCK_PRICE_CENTS,
+    currency: SALE_UNLOCK_CURRENCY,
+    payment_intent: "pi_1",
+    metadata: {
+      purpose: "sale_unlock",
+      user_id: USER_ID,
+      sale_id: "sale_1",
+      purchase_id: "purchase_1",
+      commercial_acceptance_id: "acc_1",
+    },
+  },
+  contentTables: ["commercial_acceptances"],
+  accessWrites: () => purchase.unlocks,
+  statusOnceAccountDeleted: "processed",
+};
+
+let order: Order;
+
+/** Le client a accepté l'offre et payé ; le webhook n'est pas encore passé. */
+function placeOrder(placed: Order) {
+  order = placed;
+  tables.commercial_acceptances = [
+    {
+      id: "acc_1",
+      offer_code: order.offerCode,
+      currency: "eur",
+      evidence: {},
+      terms_version: "1",
+      terms_sha256: "a".repeat(64),
+      privacy_version: "1",
+    },
+  ];
+}
 
 const now = () => new Date().toISOString();
 const broken = { code: "57014", message: `statement timeout for ${EMAIL}` };
@@ -80,7 +156,7 @@ function query(table: string) {
           ...values,
           created_at: now(),
           updated_at: now(),
-          commercial_acceptances: { user_id: USER_ID },
+          commercial_acceptances: { user_id: ownerId },
         });
       } else if (!write.upsert.ignoreDuplicates) Object.assign(existing, values);
       return { data: null, error: null };
@@ -138,19 +214,17 @@ function query(table: string) {
 
 const delivery = () => tables.commercial_confirmation_deliveries?.[0];
 
-function deliverOrder() {
+function deliverOrder(eventId = "evt_order") {
   stripe.constructEvent.mockReturnValue({
-    id: "evt_order",
+    id: eventId,
     type: "checkout.session.completed",
     created: ORDERED_AT / 1000,
     livemode: false,
     data: {
       object: {
         id: "cs_1",
-        mode: "subscription",
         payment_status: "paid",
-        subscription: "sub_1",
-        metadata: { user_id: USER_ID, commercial_acceptance_id: "acc_1" },
+        ...order.session,
       },
     },
   });
@@ -163,8 +237,27 @@ function retryAfter(hours: number) {
   return retryFailedCommercialConfirmations();
 }
 
-const accessWrites = () =>
-  db.rpc.mock.calls.filter(([name]) => name === "apply_stripe_subscription_state").length;
+/** Ce que supabase-js installé rend de `getUserById` pour cette réponse de l'API Auth. */
+function authAnswers(answer: () => Response) {
+  const admin = new GoTrueAdminApi({ url: "https://auth.example", fetch: async () => answer() });
+  return (userId: string) => admin.getUserById(userId);
+}
+
+/** Le compte est supprimé : plus d'adresse, et la preuve de commande est détachée. */
+function deleteAccount() {
+  ownerId = null;
+  for (const row of tables.commercial_confirmation_deliveries ?? []) {
+    row.commercial_acceptances = { user_id: null };
+  }
+  db.getUserById.mockImplementation(
+    authAnswers(() =>
+      Response.json(
+        { code: 404, error_code: "user_not_found", msg: "User not found" },
+        { status: 404 },
+      ),
+    ),
+  );
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: ORDERED_AT });
@@ -175,11 +268,9 @@ beforeEach(() => {
   vi.stubEnv("ALERT_EMAIL_FROM", "Immojudis <contact@example.test>");
   vi.stubEnv("TRANSACTIONAL_EMAIL_FROM", "Immojudis <contact@example.test>");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://immojudis.example");
-  tables = {
-    commercial_acceptances: [
-      { id: "acc_1", offer_code: "analyse_subscription_recurring", evidence: {} },
-    ],
-  };
+  ownerId = USER_ID;
+  purchase = { state: "pending", unlocks: 0 };
+  tables = {};
   journal = new Map();
   failures = [];
   accepted = [];
@@ -201,7 +292,15 @@ beforeEach(() => {
     }
     if (name === "complete_stripe_webhook_event") journal.set(id, String(args.p_processing_status));
     if (name === "apply_stripe_subscription_state") {
-      return { data: [{ applied: true, reason: "applied" }], error: null };
+      const answer = ownerId
+        ? { applied: true, reason: "applied" }
+        : { applied: false, reason: "account_deleted" };
+      return { data: [answer], error: null };
+    }
+    if (name === "grant_purchased_sale_unlock") {
+      if (purchase.state === "pending") purchase = { state: "paid", unlocks: purchase.unlocks + 1 };
+      const outcome = ownerId ? "unlocked" : "credit";
+      return { data: [{ granted: purchase.state === "paid", outcome }], error: null };
     }
     return { data: null, error: null };
   });
@@ -221,18 +320,19 @@ beforeEach(() => {
       ],
     },
   });
-  const keys = new Map<string, number>();
+  const keys = new Map<string, { usedAt: number; body: string }>();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (_url: string, init: RequestInit) => {
       const answer = resend();
       if (answer instanceof Response) return answer;
       const key = new Headers(init.headers).get("idempotency-key")!;
-      const usedAt = keys.get(key);
-      if (usedAt === undefined || Date.now() - usedAt >= 24 * HOUR) {
-        keys.set(key, Date.now());
-        accepted.push({ to: JSON.parse(String(init.body)).to[0], at: Date.now() });
-      }
+      const body = String(init.body);
+      const known = keys.get(key);
+      if (!known || Date.now() - known.usedAt >= 24 * HOUR) {
+        keys.set(key, { usedAt: Date.now(), body });
+        accepted.push({ to: JSON.parse(body).to[0], at: Date.now() });
+      } else if (known.body !== body) return new Response("", { status: 409 });
       if (answer instanceof Error) throw answer;
       return Response.json({ id: "email_1" });
     }),
@@ -246,7 +346,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("confirmation d'un abonnement", () => {
+describe.each([SUBSCRIPTION, UNIT_PURCHASE])("confirmation de commande : $label", (tested) => {
+  beforeEach(() => {
+    placeOrder(tested);
+  });
+
   it("part une fois, et le même événement livré deux fois n'en envoie pas une seconde", async () => {
     await deliverOrder();
     const replay = await deliverOrder();
@@ -261,10 +365,12 @@ describe("confirmation d'un abonnement", () => {
     });
   });
 
-  it.each([
+  it.each<[string, () => unknown]>([
     ["le compte", () => db.getUserById.mockResolvedValueOnce({ data: {}, error: broken })],
-    ["l'acceptation", () => failures.push({ table: "commercial_acceptances", operation: "read" })],
-    ["l'abonnement", () => failures.push({ table: "user_subscriptions", operation: "read" })],
+    ...tested.contentTables.map((table): [string, () => unknown] => [
+      table,
+      () => failures.push({ table, operation: "read" }),
+    ]),
   ])("%s illisible, puis lisible : la relance quotidienne l'envoie", async (_label, breakRead) => {
     breakRead();
     await expect(deliverOrder()).resolves.toMatchObject({ handled: true });
@@ -281,8 +387,9 @@ describe("confirmation d'un abonnement", () => {
     failures.push({ table: "commercial_confirmation_deliveries", operation: "write" });
     await expect(deliverOrder()).rejects.toThrow("Suivi de la confirmation");
     expect(journal.get("evt_order")).toBe("failed");
-    expect(accessWrites()).toBe(1);
+    expect(order.accessWrites()).toBe(1);
     expect(accepted).toHaveLength(0);
+    expect(logged.join()).not.toMatch(/cs_1|pi_1|evt_|client@/);
 
     failures = [];
     await deliverOrder();
@@ -379,20 +486,33 @@ describe("confirmation d'un abonnement", () => {
     expect(accepted).toHaveLength(1);
   });
 
-  it("email peut-être parti, puis compte illisible au renvoi : Stripe doit renvoyer encore", async () => {
-    resend = () => new DOMException("timeout", "TimeoutError");
-    await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
-    resend = () => null;
-    db.getUserById.mockResolvedValueOnce({ data: {}, error: broken });
-    vi.setSystemTime(ORDERED_AT + HOUR);
-    await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
-    expect(delivery()).toMatchObject({ status: "pending" });
+  it.each([
+    ["Auth en panne", () => Response.json({ msg: "unavailable" }, { status: 503 })],
+    [
+      "réseau coupé",
+      () => {
+        throw new TypeError("fetch failed");
+      },
+    ],
+    ["404 d'une passerelle", () => Response.json({ message: "no Route matched" }, { status: 404 })],
+  ])(
+    "email peut-être parti, puis %s au renvoi : Stripe doit renvoyer encore",
+    async (_label, answer) => {
+      resend = () => new DOMException("timeout", "TimeoutError");
+      await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
+      resend = () => null;
+      db.getUserById.mockImplementationOnce(authAnswers(answer));
+      vi.setSystemTime(ORDERED_AT + HOUR);
+      await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
+      expect(journal.get("evt_order")).toBe("failed");
+      expect(delivery()).toMatchObject({ status: "pending" });
 
-    vi.setSystemTime(ORDERED_AT + 2 * HOUR);
-    await deliverOrder();
-    expect(delivery()).toMatchObject({ status: "sent" });
-    expect(accepted).toHaveLength(1);
-  });
+      vi.setSystemTime(ORDERED_AT + 2 * HOUR);
+      await deliverOrder();
+      expect(delivery()).toMatchObject({ status: "sent" });
+      expect(accepted).toHaveLength(1);
+    },
+  );
 
   it("la relance attend 15 minutes après le dernier essai", async () => {
     db.getUserById.mockResolvedValueOnce({ data: {}, error: broken });
@@ -461,9 +581,93 @@ describe("confirmation d'un abonnement", () => {
     await expect(runBillingReconciliationJob()).resolves.toMatchObject({ kinds: {} });
   });
 
+  it("compte supprimé avant le renvoi de Stripe : l'événement se termine, sans email ni alerte", async () => {
+    failures.push({ table: "commercial_confirmation_deliveries", operation: "write" });
+    await expect(deliverOrder()).rejects.toThrow("Suivi de la confirmation");
+    failures = [];
+    deleteAccount();
+    await deliverOrder();
+    expect(journal.get("evt_order")).toBe(order.statusOnceAccountDeleted);
+    expect(accepted).toHaveLength(0);
+    await expect(retryAfter(25)).resolves.toMatchObject({ candidateCount: 0 });
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({ kinds: {} });
+  });
+
+  it("email peut-être parti, puis compte supprimé : l'événement se termine, sans relance ni alerte", async () => {
+    resend = () => new DOMException("timeout", "TimeoutError");
+    await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
+    resend = () => null;
+    deleteAccount();
+    vi.setSystemTime(ORDERED_AT + HOUR);
+    await deliverOrder();
+    expect(journal.get("evt_order")).toBe(order.statusOnceAccountDeleted);
+    expect(delivery()).toMatchObject({ status: "pending" });
+    await expect(retryAfter(2)).resolves.toMatchObject({ candidateCount: 0 });
+    vi.setSystemTime(ORDERED_AT + 25 * HOUR);
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({ kinds: {} });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("commande passée sans ligne de suivi : ni relance, ni alerte", async () => {
     await expect(retryAfter(100)).resolves.toMatchObject({ candidateCount: 0 });
     await expect(runBillingReconciliationJob()).resolves.toMatchObject({ alert: "clear" });
     expect(accepted).toHaveLength(0);
   });
+});
+
+describe("confirmation d'un achat à l'unité : la vente et l'email", () => {
+  beforeEach(() => {
+    placeOrder(UNIT_PURCHASE);
+  });
+
+  it("deux événements en même temps pour le même achat : un déblocage, un email", async () => {
+    await Promise.allSettled([deliverOrder("evt_a"), deliverOrder("evt_b")]);
+    await deliverOrder("evt_a");
+    await deliverOrder("evt_b");
+    expect([journal.get("evt_a"), journal.get("evt_b")]).toEqual(["processed", "processed"]);
+    expect(purchase.unlocks).toBe(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(accepted).toHaveLength(1);
+  });
+
+  it("payé après la suppression du compte : achat enregistré, événement terminé, sans email ni alerte", async () => {
+    deleteAccount();
+    await expect(deliverOrder()).resolves.toMatchObject({ handled: true });
+    expect(purchase.state).toBe("paid");
+    expect(journal.get("evt_order")).toBe("processed");
+    expect(accepted).toHaveLength(0);
+    await expect(retryAfter(25)).resolves.toMatchObject({ candidateCount: 0 });
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({ kinds: {} });
+  });
+
+  it("trace perdue, puis relance quotidienne avant Stripe : le texte de relance ne fait pas un second email", async () => {
+    failures.push({
+      table: "commercial_confirmation_deliveries",
+      operation: "write",
+      when: (values) => values.status === "sent",
+    });
+    await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
+    failures = [];
+    await expect(retryAfter(1)).resolves.toMatchObject({ candidateCount: 1, sentCount: 0 });
+    expect(delivery()).toMatchObject({ status: "pending" });
+    vi.setSystemTime(ORDERED_AT + 2 * HOUR);
+    await deliverOrder();
+    expect(delivery()).toMatchObject({ status: "sent" });
+    expect(purchase.unlocks).toBe(1);
+    expect(accepted).toHaveLength(1);
+  });
+
+  it.each(["refunded", "disputed"] as const)(
+    "achat %s avant le renvoi de Stripe : ni nouveau déblocage, ni email",
+    async (state) => {
+      failures.push({ table: "commercial_confirmation_deliveries", operation: "write" });
+      await expect(deliverOrder()).rejects.toThrow("Suivi de la confirmation");
+      failures = [];
+      purchase.state = state;
+      await expect(deliverOrder()).resolves.toMatchObject({ handled: false });
+      expect(journal.get("evt_order")).toBe("ignored");
+      expect(purchase).toEqual({ state, unlocks: 1 });
+      expect(accepted).toHaveLength(0);
+    },
+  );
 });

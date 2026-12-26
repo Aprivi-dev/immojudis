@@ -17,7 +17,8 @@ import { errorCode } from "@/lib/log-error-code";
 type DeliveryUpdate = Database["public"]["Tables"]["commercial_confirmation_deliveries"]["Update"];
 
 /**
- * - `failed` : pas parti, tracé ; la relance quotidienne le reprend, ou il est à vérifier à la main.
+ * - `failed` : rien à relancer tout de suite. Pas parti et tracé (la relance quotidienne le reprend), à
+ *   vérifier à la main, ou compte supprimé (plus personne à qui écrire).
  * - `unverified` : issue inconnue, à relancer sans attendre, tant que Resend reconnaît l'envoi.
  */
 export type ConfirmationOutcome = "sent" | "failed" | "unverified";
@@ -37,6 +38,9 @@ const MAX_ATTEMPTS = 8;
 
 /** L'email ne peut pas être préparé, pour une raison connue ; le message est enregistré tel quel. */
 export class ConfirmationNotSendableError extends Error {}
+
+/** Le compte n'existe plus : aucun nouvel essai n'aboutira, même si l'email est peut-être déjà parti. */
+export class ConfirmationRecipientGoneError extends ConfirmationNotSendableError {}
 
 export type ConfirmationOrder = {
   acceptanceId: string;
@@ -84,7 +88,8 @@ export async function deliverConfirmationOnce(
           ? error.message
           : `Préparation impossible (${errorCode(error)}).`,
     });
-    return maybeSent ? "unverified" : "failed";
+    const retryNow = maybeSent && !(error instanceof ConfirmationRecipientGoneError);
+    return retryNow ? "unverified" : "failed";
   }
 
   // Écrit avant l'envoi : si la suite n'est jamais enregistrée, la ligne dit que l'email a pu partir.
