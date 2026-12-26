@@ -10,14 +10,18 @@ from typing import Any
 
 import pytest
 from test_notaires_extraction import VNI_URL, vni_payload
+from test_page_identity import Base
 
-from src import main
+from src import main, publication_identity
 from src.config import load_settings
 from src.final_publication import sale_fingerprints, sales_to_write_again
 from src.models import AuctionSale
 from src.normalize import normalize_sale
+from src.publication_identity import resolve_publication_identities, take_merge_counts
+from src.reviewed_aliases import registry_from_rows
 from src.sale_finalization import finalize_sale_for_app
 from src.sale_procedure import classify_sale_procedure
+from src.source_readings import remember_reading
 from src.sources.notaires import _merge_detail, parse_notaires_detail_json, parse_notaires_json
 
 URL = "https://avoventes.fr/enchere/4242"
@@ -234,6 +238,51 @@ def test_a_notarial_sale_is_written_once_through_every_stage(publishing_run, mon
     assert writes == ["ventes", "observations"]
 
 
+def _in_database_order(value: Any) -> Any:
+    """Les clés comme ``jsonb`` les rend : les plus courtes d'abord."""
+    if isinstance(value, dict):
+        return {key: _in_database_order(value[key]) for key in sorted(value, key=lambda key: (len(key.encode()), key))}
+    return [_in_database_order(item) for item in value] if isinstance(value, list) else value
+
+
+def _checked(sale: AuctionSale, day: int) -> AuctionSale:
+    check = {"checked_at": f"2026-12-{day:02d}T08:00:00+00:00", "source_name": sale.source_name, "fingerprint": "f"}
+    sale.raw_payload["source_checks"] = {sale.source_url: check}
+    return sale
+
+
+@pytest.mark.parametrize(("read_on", "path"), [(1, "stored_row"), (2, "same_source")])
+def test_a_sale_merged_with_its_stored_row_is_written_once(publishing_run, monkeypatch, read_on: int, path: str) -> None:
+    """La ligne en base a ses clés dans un autre ordre que la page ; la seconde finalisation en tirait d'autres citations."""
+    run, writes = publishing_run
+    page = _notarial_sale()
+    stored = _checked(page.model_copy(deep=True), 2)
+    remember_reading(stored)
+    finalize_sale_for_app(stored, geocode=False)
+    main.derive_sale_facts(stored)
+    base = Base(_in_database_order(json.loads(json.dumps(stored.to_storage_dict(exclude_none=False), default=str))))
+    read = _checked(page.model_copy(deep=True), read_on)
+    read.raw_payload["_known_unchanged"] = path == "same_source"  # même lecture qu'en base : seule la vignette a été revue
+    run.canonical_sales = [read]
+
+    def upsert(sales: list[AuctionSale]) -> int:
+        writes.append("ventes")
+        return len(resolve_publication_identities(base, sales))
+
+    monkeypatch.setattr("src.publication_identity.load_reviewed_aliases", lambda _connection: registry_from_rows([]))
+    monkeypatch.setattr("src.publication_identity.drop_retired", lambda _connection, resolved, _sales: resolved)
+    monkeypatch.setattr(main, "upsert_sales_to_supabase", upsert)
+    take_merge_counts()
+
+    main._prepare_and_publish_early(run)
+    assert run.merge_counts["early"] == {"stored_row": 0, "same_source": 0, "other_page": 0, "new": 0, path: 1}
+    assert not any(run.errors.values())
+    _final(run)
+
+    assert run.summary["final_publication_changes"]["changed_fields"] == {}
+    assert writes == ["ventes", "observations"]
+
+
 def test_a_new_sale_is_written_twice(publishing_run) -> None:
     """La première écriture d'une vente ne la réunit à aucune ligne : ses observations viennent de la seconde."""
     run, writes = publishing_run
@@ -256,6 +305,32 @@ def test_a_run_says_which_fields_made_it_write_again(publishing_run, caplog) -> 
     assert (changes["changed"], changes["changed_fields"]) == (1, {"raw_payload.source_checks": 1})
     line = next(message for message in caplog.messages if message.startswith("Final publication"))
     assert "raw_payload.source_checks" in line and "Dupont" not in line and "secret" not in line
+    nothing = {"stored_row": 0, "same_source": 0, "other_page": 0, "new": 0}
+    waves = {"progressive": nothing, "early": nothing, "final": nothing}  # aucune écriture réelle dans ce test
+    assert [message for message in caplog.messages if message.startswith("Publication paths")] == [
+        f"Publication paths {waves}"
+    ]
+
+
+def test_a_failed_final_write_still_says_which_paths_the_sales_took(publishing_run, monkeypatch, caplog) -> None:
+    run, _writes = publishing_run
+    main._prepare_and_publish_early(run)
+    run.app_ready[0].description = "Une maison avec un étage."
+    take_merge_counts()
+
+    def failing(_sales):
+        publication_identity._count_merge("same_source")
+        raise RuntimeError("écriture refusée")
+
+    monkeypatch.setattr(main, "upsert_sales_to_supabase", failing)
+    caplog.set_level("INFO", logger=main.LOGGER.name)
+    main._publish_run(run)
+
+    assert len([message for message in caplog.messages if message.startswith("Publication paths")]) == 1
+    assert run.merge_counts["final"] == {"stored_row": 0, "same_source": 1, "other_page": 0, "new": 0}
+    # L'erreur d'origine arrive intacte à la clôture du passage.
+    assert (run.publication_failed, run.errors["supabase"]) == (True, ["écriture refusée"])
+    assert run.summary["stage_status"]["publication"] == "partial_or_failed"
 
 
 def test_a_failed_diagnostic_does_not_stop_the_final_write(publishing_run, monkeypatch, caplog) -> None:

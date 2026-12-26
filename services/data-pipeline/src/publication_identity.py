@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import logging
+import threading
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from datetime import UTC, datetime
 from itertools import combinations
+from typing import Any
 
 from psycopg.types.json import Jsonb
 
@@ -65,6 +68,13 @@ LOGGER = logging.getLogger(__name__)
 # Colonnes lues sous le verrou de publication : celles du modèle, et aucune autre. Une colonne interne ajoutée à la
 # table ne quitte donc jamais la base par cette lecture (``select to_jsonb(s)`` rendait la ligne entière).
 LOCKED_SALE_SELECT = DATA_REFRESH_SALE_SELECT
+
+# Ce que devient chaque vente à sa publication : la ligne en base, plus récente, est gardée telle quelle ; la nouvelle
+# lecture de sa source la remplace ; une autre page ou source s'y ajoute ; ou la vente est nouvelle.
+STORED_ROW, SAME_SOURCE, OTHER_PAGE, NEW_SALE = "stored_row", "same_source", "other_page", "new"
+MERGE_PATHS = (STORED_ROW, SAME_SOURCE, OTHER_PAGE, NEW_SALE)
+_MERGE_COUNTS: Counter[str] = Counter()
+_MERGE_COUNTS_LOCK = threading.Lock()
 
 _REVIEWED_ALIAS_RESOLVED_FLAGS = frozenset({'sale_procedure_conflict'})
 _REVIEWED_ALIAS_IDENTITY_FLAGS = frozenset({
@@ -409,6 +419,53 @@ def _absorb_secondary_change(result: AuctionSale, existing: AuctionSale, incomin
         )
 
 
+def take_merge_counts() -> dict[str, int]:
+    """Ventes par chemin de publication depuis le dernier appel, et remise à zéro. Des nombres, jamais une vente.
+
+    La somme n'est pas le nombre de ventes : une vente refusée ou mise de côté n'est pas comptée et, le compte étant
+    pris avant l'écriture, une transaction annulée puis rejouée compte deux fois.
+    """
+    with _MERGE_COUNTS_LOCK:
+        counts = {path: _MERGE_COUNTS[path] for path in MERGE_PATHS}
+        _MERGE_COUNTS.clear()
+    return counts
+
+
+def _count_merge(path: str) -> None:
+    with _MERGE_COUNTS_LOCK:
+        _MERGE_COUNTS[path] += 1
+
+
+def _merge_path(existing: AuctionSale, incoming: AuctionSale) -> str:
+    # A resumed old checkpoint must not replace a newer observation of the same source.
+    key = (incoming.source_url, incoming.source_name)
+    stored_check, new_check = last_check(existing.raw_payload, key), last_check(incoming.raw_payload, key)
+    if stored_check and new_check and stored_check > new_check:
+        return STORED_ROW
+    return SAME_SOURCE if key == (existing.source_url, existing.source_name) else OTHER_PAGE
+
+
+def _in_page_order(value: Any, page: Any) -> Any:
+    """``value``, les clés communes dans l'ordre de ``page``.
+
+    La base range les clés à sa façon. Les citations se découpent dans le texte lu clé après clé : sans l'ordre de la
+    page, la finalisation suivante en tirerait d'autres d'un contenu identique, et la vente serait réécrite pour rien.
+    """
+    if isinstance(value, dict) and isinstance(page, dict):
+        keys = [*(key for key in page if key in value), *(key for key in value if key not in page)]
+        return {key: _in_page_order(value[key], page.get(key)) for key in keys}
+    if isinstance(value, list) and isinstance(page, list) and len(value) == len(page):
+        return [_in_page_order(item, other) for item, other in zip(value, page, strict=True)]
+    return value
+
+
+def _take_result(sale: AuctionSale, result: AuctionSale) -> None:
+    """Keep caller references coherent with the canonical journal URL."""
+    result.raw_payload = _in_page_order(result.raw_payload, sale.raw_payload)
+    for key in AuctionSale.model_fields:
+        setattr(sale, key, getattr(result, key))
+
+
 def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     # Garde d'écho, pour toutes les branches : un groupe que la collecte n'a fait que relire en base n'est pas réécrit
     # si la base a bougé depuis (src.base_reads). ``submitted`` n'est pas modifiée ; sans mouvement, rien ne change.
@@ -419,10 +476,7 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     incoming_url = incoming.source_url
     previous_checks = existing.raw_payload.get('source_checks') or {}
     new_checks = incoming.raw_payload.get('source_checks') or {}
-    # A resumed old checkpoint must not replace a newer observation of the same source.
-    key = (incoming_url, incoming.source_name)
-    stored_check, new_check = last_check(existing.raw_payload, key), last_check(incoming.raw_payload, key)
-    if stored_check and new_check and stored_check > new_check:
+    if _merge_path(existing, incoming) == STORED_ROW:
         return existing.model_copy(deep=True, update={'last_run_id': incoming.last_run_id})
     stored, exchange = existing, Exchange(existing, incoming)
     existing, incoming = exchange.existing, exchange.incoming
@@ -732,11 +786,10 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
                 hold_identity(connection, sale, canonical, 'reviewed_alias_identity_conflict')
                 resolved.pop(canonical.source_url, None)
                 continue
+            _count_merge(_merge_path(canonical, sale))
             result = merge_revision(canonical, _alias_merge_input(canonical, sale))
             _replace_existing(existing_by_key, canonical, result)
-            # Keep caller references coherent with the canonical journal URL.
-            for key in AuctionSale.model_fields:
-                setattr(sale, key, getattr(result, key))
+            _take_result(sale, result)
             resolved[result.source_url] = result
             continue
 
@@ -761,10 +814,9 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
                 set_aside(connection, sale, matches, 'ambiguous_persisted_identity')
             continue
         if matches:
+            _count_merge(_merge_path(matches[0], sale))
             result = merge_revision(matches[0], sale)
-            # Keep caller references coherent with the canonical journal URL.
-            for key in AuctionSale.model_fields:
-                setattr(sale, key, getattr(result, key))
+            _take_result(sale, result)
             _replace_existing(existing_by_key, matches[0], result)
             resolved[result.source_url] = result
             continue
@@ -779,6 +831,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
             continue
         if verdict.basis == (listing_minimum.BASIS_COURT_EMAIL,):  # écrite grâce au seul email de son tribunal
             listing_minimum.count_court_email_fallback(sale)
+        _count_merge(NEW_SALE)
         ensure_room_bedroom_consistency(sale)
         existing_by_key[sale.id or sale.source_url] = sale
         resolved[sale.source_url] = sale
