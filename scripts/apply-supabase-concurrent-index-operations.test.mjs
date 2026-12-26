@@ -220,7 +220,6 @@ describe("Supabase concurrent index operation allowlist", () => {
             table_name: "t",
             index_name: "unknown_idx",
             create_sql: "drop table public.auction_sales",
-            status: "pending",
           },
         ]);
       };
@@ -271,7 +270,6 @@ describe("Supabase concurrent index operation allowlist", () => {
             table_name: operation.tableName,
             index_name: operation.indexName,
             create_sql: operation.createSql,
-            status: "pending",
           }));
         }
         const read = operations.find((operation) => values.includes(operation.indexName));
@@ -529,7 +527,6 @@ describe("Supabase concurrent index operation failures", () => {
               table_name: operation.tableName,
               index_name: operation.indexName,
               create_sql: operation.createSql,
-              status: "pending",
             })),
           );
         }

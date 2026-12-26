@@ -151,11 +151,10 @@ function errorText(error) {
 }
 
 function indexMatches(operation, index) {
-  const normalized = String(index?.index_def || index || "").toLowerCase();
+  const normalized = String(index.index_def || "").toLowerCase();
   if (!operation.expectedFragments.every((fragment) => normalized.includes(fragment))) {
     return false;
   }
-  if (!index || typeof index === "string") return true;
   // Un index partiel, sur une expression ou unique n'est accepté que si l'opération le déclare, et alors
   // seulement avec le prédicat et l'expression attendus, tels que le catalogue les imprime.
   const partialMatches = operation.predicate
@@ -263,7 +262,7 @@ async function applyOperation(sql, operation, row, checkOnly) {
         `Index ${operation.indexName} is not usable: its build failed or is still running.`,
       );
     }
-    return { status: "ready", existing };
+    return "ready";
   }
 
   if (existing && !indexUsable(existing)) {
@@ -294,7 +293,7 @@ async function applyOperation(sql, operation, row, checkOnly) {
     );
   }
   await setOperationState(sql, operation, "applied");
-  return { status: "applied", existing: verified };
+  return "applied";
 }
 
 /**
@@ -325,7 +324,7 @@ async function runConcurrentIndexOperations({
       // Toutes les lignes enregistrées par les migrations (clé « horodatage:index ») : seules les opérations de la
       // liste blanche ci-dessus sont exécutées, une ligne inconnue de la liste est ignorée.
       return sql`
-        select operation_key, schema_name, table_name, index_name, create_sql, status
+        select operation_key, schema_name, table_name, index_name, create_sql
           from app_private.concurrent_index_operations
          where operation_key ~ '^[0-9]{14}:[a-z0-9_]+$'
       `;
@@ -338,8 +337,8 @@ async function runConcurrentIndexOperations({
         continue;
       }
       try {
-        const result = await applyOperation(sql, operation, row, checkOnly);
-        console.log(`[concurrent-indexes] ${operation.indexName}: ${result.status}`);
+        const status = await applyOperation(sql, operation, row, checkOnly);
+        console.log(`[concurrent-indexes] ${operation.indexName}: ${status}`);
       } catch (error) {
         const report = maskedDatabaseFailure(error, [databaseUrl]);
         failures.push(`${operation.operationKey}: ${report}`);
