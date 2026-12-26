@@ -251,13 +251,15 @@ def _sql_list(values: Iterable[str]) -> str:
 
 # ``is_court_sale`` en condition SQL, pour une requête qui parcourt les ventes (alias ``sale``, public.auction_sales).
 # Mêmes constantes ; les cas partagés ci-dessus la vérifient sur PostgreSQL (tests/test_information_sufficiency.py).
-COURT_SALE_SQL = f"""(
+# ``COURT_VENUE_SQL`` : la même condition, que l'annonce ait confirmé le tribunal ou non.
+COURT_VENUE_SQL = f"""(
      sale.sale_venue_type = 'tribunal'
-     and sale.sale_verification_status in ({_sql_list(COURT_FALLBACK_VERIFIED_STATUSES)})
      and lower(btrim(coalesce(sale.source_name, ''))) not in ({_sql_list(COURT_FALLBACK_EXCLUDED_SOURCES)})
      and lower(btrim(coalesce(sale.primary_source, ''))) not in ({_sql_list(COURT_FALLBACK_EXCLUDED_SOURCES)})
      and not coalesce(sale.quality_flags ? '{COURT_FALLBACK_INCONSISTENT_FLAG}', false)
    )"""
+COURT_SALE_SQL = f"""({COURT_VENUE_SQL}
+     and sale.sale_verification_status in ({_sql_list(COURT_FALLBACK_VERIFIED_STATUSES)}))"""
 
 
 def court_registry_fallback_emails(

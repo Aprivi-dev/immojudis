@@ -64,7 +64,7 @@ from src.enrichment.anthropic_reader import (
     input_token_ceiling,
     pdf_page_count,
 )
-from src.information_sufficiency import COURT_SALE_SQL
+from src.information_sufficiency import COURT_SALE_SQL, COURT_VENUE_SQL
 from src.llm_requests import LLMRequestDeterministicCooldown, LLMRequestTransportAmbiguous, llm_request_context
 from src.pipeline_usage import LLMModelNotPriced, PipelineBudgetExhausted
 
@@ -74,11 +74,15 @@ SECOND_TIMEOUT_SECONDS = 600.0
 
 # Condition SQL vraie quand les pages de la vente ``sale`` peuvent être envoyées à un modèle : dans la sélection des
 # ventes, et au dernier contrôle avant chaque envoi (:func:`sale_is_readable`). Seules les ventes judiciaires sont lues :
-# une vente au tribunal confirmée par l'annonce (``information_sufficiency.is_court_sale``), dont le cadre n'est ni une
-# cession de l'État ni une vente volontaire ou notariale (une telle annonce peut citer un tribunal). Un type inconnu ou
-# non confirmé n'est pas lu.
-READABLE_SALE_SQL = f"""{COURT_SALE_SQL}
-   and sale.sale_legal_framework not in ('state_sale', 'voluntary_notarial')
+# une vente au tribunal confirmée par l'annonce (``information_sufficiency.is_court_sale``) et dont le cadre est
+# judiciaire, car une mention de l'avocat (« inscrit au barreau ») suffit à confirmer le tribunal ; ou une saisie
+# immobilière dont le tribunal n'est que déduit de l'adresse. Un cadre inconnu n'est pas lu. Le tribunal nommé par la
+# source ne sert pas : rien en base ne le distingue sûrement d'un tribunal déduit ou de celui du barreau de l'avocat.
+READABLE_SALE_SQL = f"""(
+     ({COURT_SALE_SQL} and sale.sale_legal_framework in ('judicial_seizure', 'insolvency', 'judicial_partition'))
+     or ({COURT_VENUE_SQL}
+         and sale.sale_verification_status = 'pending' and sale.sale_legal_framework = 'judicial_seizure')
+   )
    and not {EXCLUDED_SALE_SQL}"""
 
 _SALE_READABLE_SQL = f"""

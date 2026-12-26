@@ -148,6 +148,8 @@ class ProfileResult:
     usage: list[CallUsage] = field(default_factory=list)
     output_cut: bool = False
     budget_waits: int = 0
+    # Vente exclue de la lecture automatique depuis la sélection : comptée, jamais listée.
+    refused: bool = False
 
 
 @dataclass
@@ -170,6 +172,8 @@ class TrialReport:
     candidates: int = 0
     selected: list[str] = field(default_factory=list)
     results: list[SaleResult] = field(default_factory=list)
+    # Ventes retenues qui ne pouvaient plus être lues, sans dire lesquelles ni pourquoi (rapport public).
+    unread: int = 0
     stop_reason: str | None = None
 
 
@@ -258,6 +262,7 @@ def trial_profile(
             return result, "durée maximale atteinte"
         try:
             if is_reading_refused(source_url):
+                result.refused = True
                 return result, None
         except ReadingExclusionsUnreadable as exc:
             return result, str(exc)
@@ -332,6 +337,7 @@ def run_trial(
         # Each read ends its (read-only) transaction: none stays open while the model answers.
         connection.rollback()
         if row is None:
+            report.unread += 1
             continue
         (_, source_url, property_type, city, lot_selection, facts, manifest, points, version, truncated) = row
         documents = documents_from_manifest(manifest)
@@ -365,6 +371,10 @@ def run_trial(
                 clock=clock,
                 sleep=sleep,
             )
+            if profile_result.refused:
+                report.results.remove(result)
+                report.unread += 1
+                break
             result.profiles[name] = profile_result
             if stop is not None:
                 report.stop_reason = stop
@@ -389,7 +399,8 @@ def render_report(report: TrialReport) -> str:
         f"- Modèle : `{report.model}` ; plafond d'appels : {options.max_calls} ; "
         f"durée maximale : {options.budget_minutes:g} min.",
         f"- Ventes candidates (à venir, lecture terminée, faits complets) : {report.candidates} ; "
-        f"retenues : {len(report.selected)} ; traitées : {len(report.results)}.",
+        f"retenues : {len(report.selected)} ; traitées : {len(report.results)} ; "
+        f"plus lisibles : {report.unread}.",
         f"- Arrêt : {report.stop_reason or 'aucun (essai complet)'}.",
         "",
         "### Par vente (points gardés, dont « conditions de vente »)",

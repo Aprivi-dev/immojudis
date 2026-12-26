@@ -430,7 +430,10 @@ def test_a_value_that_would_change_another_filled_fact_is_not_written() -> None:
     assert plan.sale is None and plan.outcomes == {HABITABLE: "toucherait_une_case_remplie"}
 
 
-def test_an_excluded_sale_is_checked_again_just_before_writing(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_excluded_sale_is_checked_again_just_before_writing(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO")
     store = Store(_sale(), [_candidate()])
     store.install(monkeypatch)
     store.excluded.add(SOURCE_URL)  # exclue après la sélection des candidates
@@ -439,6 +442,7 @@ def test_an_excluded_sale_is_checked_again_just_before_writing(monkeypatch: pyte
 
     assert store.written == []
     assert report.fields == {HABITABLE: {"vente_exclue": 1}, ROOMS: {"vente_exclue": 1}, OCCUPANCY: {"vente_exclue": 1}}
+    assert SALE_ID not in caplog.text and SOURCE_URL not in caplog.text and "exclu" not in caplog.text
 
 
 def _run_with_readability(
@@ -1226,16 +1230,20 @@ def test_the_candidates_state_and_withdrawal_queries_run_on_postgres() -> None:
                     assert reading.sale_is_readable(db, ids["new"]) is readable, columns
                     assert ("new" in selected("write")) is readable, columns
 
-            for framework in ("judicial_seizure", "insolvency", "judicial_partition", "unknown"):
+            for framework in ("judicial_seizure", "insolvency", "judicial_partition"):
                 check_new(True, sale_legal_framework=framework)
+                # Tribunal seulement déduit de l'adresse : une saisie immobilière est lue, elle seule.
+                seizure = framework == "judicial_seizure"
+                check_new(seizure, sale_legal_framework=framework, sale_verification_status="pending")
             check_new(True, sale_verification_status="cross_checked")
+            check_new(False, sale_verification_status="pending", source_name="notaires")
+            check_new(False, sale_verification_status="pending", quality_flags=Jsonb(["tribunal_inconsistent"]))
             for source in ("notaires", "cessions_etat", "agrasc"):
                 check_new(False, source_name=source)
             for venue in ("notary", "state", "online", "unknown"):
                 check_new(False, sale_venue_type=venue)
-            for status in ("pending", "conflict"):
-                check_new(False, sale_verification_status=status)
-            for framework in ("state_sale", "voluntary_notarial"):
+            check_new(False, sale_verification_status="conflict")
+            for framework in ("state_sale", "voluntary_notarial", "unknown"):
                 check_new(False, sale_legal_framework=framework)
 
             db.execute(vision._RECORD_STATE_SQL, (Jsonb({"status": "completed"}), "https://example.test/new"))

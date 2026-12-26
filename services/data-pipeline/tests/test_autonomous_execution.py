@@ -921,7 +921,7 @@ def test_the_parallel_lane_runs_one_source_detail_worker_and_n_general_workers(m
               "claimed_by_job_type": {"source_detail": 6}, "host_turns": {"waits": 1}}
     general = {"stop_reason": "budget", "handled": 2, "handled_by_family": {"enrichment": 2},
                "claimed_by_job_type": {"pdf": 2}, "ocr_seconds": 12.5, "publication_lock_deferrals": 1,
-               "reading_losses": {"sales": 1, "documents": 2}}
+               "unreadable_exclusions": 1, "reading_losses": {"sales": 1, "documents": 2}}
     empty = {"stop_reason": "queues_empty", "handled": 0, "handled_by_family": {}}
     calls, launched = _parallel_setup(
         monkeypatch, {"source_detail": [detail, empty], "enrichment": [general, general, empty, empty]}
@@ -951,6 +951,7 @@ def test_the_parallel_lane_runs_one_source_detail_worker_and_n_general_workers(m
     assert first["workers"][1]["claimed_by_job_type"] == {"pdf": 2}
     assert first["workers"][1]["ocr_seconds"] == 12.5
     assert first["workers"][1]["publication_lock_deferrals"] == 1
+    assert first["workers"][1]["unreadable_exclusions"] == 1
     assert first["workers"][1]["reading_losses"] == {"sales": 1, "documents": 2}
     assert first["workers"][0]["host_turns"] == {"waits": 1}
     # The optional passes run once all the workers have ended, as after the single worker.

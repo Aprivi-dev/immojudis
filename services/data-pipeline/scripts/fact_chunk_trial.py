@@ -325,6 +325,8 @@ class SaleResult:
     stored_items: dict[str, Any] = field(default_factory=dict)
     trial_items: dict[str, Any] | None = None
     budget_waits: int = 0
+    # Exclue de la lecture automatique depuis la sélection : comptée, jamais listée.
+    refused: bool = False
 
 
 @dataclass
@@ -335,6 +337,8 @@ class TrialReport:
     selected: list[tuple[str, int]] = field(default_factory=list)
     results: list[SaleResult] = field(default_factory=list)
     not_processed: list[str] = field(default_factory=list)
+    # Ventes retenues qui ne pouvaient plus être lues, sans dire lesquelles ni pourquoi (rapport public).
+    unread: int = 0
     stop_reason: str | None = None
     usage_10k: tuple[int, float | None, float | None] | None = None
 
@@ -490,8 +494,8 @@ def trial_sale(
             break
         try:
             if is_reading_refused(sale.source_url, sale.source_urls):
-                result.skipped = "vente ignorée"
-                break
+                result.refused = True
+                return result, None
         except ReadingExclusionsUnreadable as exc:
             stop_reason = str(exc)
             break
@@ -569,11 +573,15 @@ def run_trial(
             report.not_processed.extend(item[0] for item in report.selected[position:])
             break
         if row is None:
+            report.unread += 1
             continue
         result, stop_reason = trial_sale(
             row, client, options=options, settings=settings, deadline=deadline, clock=clock, sleep=sleep
         )
         report.stop_reason = stop_reason
+        if result.refused:
+            report.unread += 1
+            continue
         if result.skipped == "non traitée":
             report.not_processed.extend(item[0] for item in report.selected[position:])
             break
@@ -614,6 +622,7 @@ def render_report(report: TrialReport) -> str:
         f"plafond d'appels : {options.max_calls} ; durée maximale : {options.budget_minutes:g} min.",
         f"- Ventes candidates (à venir, faits complets, {MIN_TOTAL_CHUNKS} à {MAX_TOTAL_CHUNKS} morceaux à 10 000) : "
         f"{report.candidates} ; retenues : {len(report.selected)} ; traitées : {len(results)} ; "
+        f"plus lisibles : {report.unread} ; "
         f"comparées (extraction complète) : {len(compared)}.",
         f"- Arrêt : {report.stop_reason or 'aucun (essai complet)'}.",
         f"- Attentes du budget horaire (pas de {HOURLY_WAIT_SECONDS // 60} min) : "

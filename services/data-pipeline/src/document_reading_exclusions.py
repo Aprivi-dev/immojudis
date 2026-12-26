@@ -23,6 +23,7 @@ from src.config import direct_database_url, load_settings, supabase_configured
 from src.pipeline_usage import QueueJobDeferred
 
 REASONS = ("opposition", "correction", "autre")
+_UNREADABLE = [0]
 
 
 class ReadingExclusionsUnreadable(QueueJobDeferred):
@@ -110,9 +111,15 @@ def is_reading_refused(source_url: str, absorbed_urls: Iterable[str] = ()) -> bo
             urls = dict.fromkeys((source_url, *absorbed_urls))
             return any(is_sale_excluded_from_document_reading(connection, url) for url in urls)
     except Exception as exc:
+        _UNREADABLE[0] += 1
         raise ReadingExclusionsUnreadable(
             f"Document reading exclusions unreadable ({type(exc).__name__}); reading deferred"
         ) from exc
+
+
+def unreadable_exclusions() -> int:
+    """Lectures arrêtées dans ce processus parce que la liste ne se lisait pas (rapport du travailleur de la file)."""
+    return _UNREADABLE[0]
 
 
 def exclude_sale_from_document_reading(

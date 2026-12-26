@@ -1402,11 +1402,16 @@ juste avant chaque envoi :
 
 | Lecture                                                                     | Vente exclue                                                   | Liste illisible                                     |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
-| Extraction des faits (`enrich_sale_with_llm`), par la file                  | tâche terminée sans appel                                      | tâche reportée de 30 minutes, sans essai compté     |
+| Extraction des faits (`enrich_sale_with_llm`), par la file                  | tâche terminée ; une réponse reçue après l'exclusion est jetée | tâche reportée de 30 minutes, sans essai compté     |
 | Extraction des faits, par la collecte                                       | vente passée sans appel ni erreur                              | erreur notée pour la vente, les autres continuent   |
 | Lecture détaillée (`src/document_reading.py`)                               | ni envoyée, ni écrite si l'exclusion arrive pendant la lecture | la passe s'arrête, rien n'est écrit                 |
 | Lecture des pages (`src/document_vision_reading.py`, passe et banc)         | ni envoyée (à l'un ou l'autre lecteur), ni écrite              | la passe s'arrête, l'état de la vente ne change pas |
-| Essais (`scripts/fact_chunk_trial.py`, `scripts/document_reading_trial.py`) | passée                                                         | l'essai s'arrête                                    |
+| Essais (`scripts/fact_chunk_trial.py`, `scripts/document_reading_trial.py`) | comptée, jamais listée                                         | l'essai s'arrête                                    |
+
+Aucun journal ni rapport ne désigne une vente exclue : ces lectures n'en donnent au plus qu'un total. `httpx`, qui
+écrirait l'URL de chaque vente demandée à la base, est réglé sur WARNING dans `src/config.py`. Les lectures arrêtées
+parce que la liste ne se lit pas sont comptées par processus de la file (`unreadable_exclusions`, voir
+`docs/runbooks/pipeline-enrichment-stalled.md`).
 
 Les faits déjà extraits restent sur la fiche. Sans aucune base configurée (tests, export local), il n'y a pas de
 liste à lire. L'inscription se fait par `python -m scripts.exclude_sale_from_document_reading` (voir
@@ -1418,13 +1423,14 @@ La lecture des pages (`src/document_vision_reading.py`, passe d'écriture et ban
 au modèle. Elle ne prend que les ventes judiciaires (`READABLE_SALE_SQL`, dans la sélection et relu en base juste
 avant chaque envoi) :
 
-- vente au tribunal confirmée par l'annonce : `sale_venue_type = 'tribunal'` et `sale_verification_status` à
-  `verified` ou `cross_checked`, comme `information_sufficiency.is_court_sale` ;
-- jamais les sources `notaires`, `cessions_etat` et `agrasc`, ni un cadre `state_sale` ou `voluntary_notarial` ;
-- jamais un lieu inconnu, contradictoire, ou seulement déduit de l'adresse (`pending`), ni un tribunal signalé
-  incohérent (`tribunal_inconsistent`).
+- vente au tribunal confirmée par l'annonce (`information_sufficiency.is_court_sale` : `sale_venue_type` à `tribunal`,
+  `sale_verification_status` à `verified` ou `cross_checked`) et de cadre judiciaire : `judicial_seizure`,
+  `insolvency` ou `judicial_partition` ;
+- ou saisie immobilière (`judicial_seizure`) dont le tribunal est seulement déduit de l'adresse (`pending`) ;
+- jamais les sources `notaires`, `cessions_etat` et `agrasc`, ni un cadre inconnu, un lieu inconnu ou contradictoire,
+  ni un tribunal signalé incohérent (`tribunal_inconsistent`).
 
-Une vente dont le type est confirmé plus tard entre alors dans la sélection. Les valeurs déjà écrites restent.
+Une vente dont le type ou le cadre est établi plus tard entre alors dans la sélection. Les valeurs déjà écrites restent.
 
 ### Repasser les lectures des pièces enregistrées, sans appel au modèle
 

@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.config import LLM_EXTRACTIONS_DIR, PDF_TEXTS_DIR, fact_fingerprint_model, load_settings
-from src.document_reading_exclusions import is_reading_refused
+from src.document_reading_exclusions import ReadingExclusionsUnreadable, is_reading_refused
 from src.encheres_publiques_guard import require_encheres_publiques_sale_access
 from src.enrichment.display_evidence import verify_display_claims
 from src.enrichment.extraction_grounding import (
@@ -614,6 +614,10 @@ def enrich_sale_with_llm(
         try:
             with _llm_request_context(sale, stage="facts", reason="chunk_cache_miss"):
                 raw = client.generate_json(SYSTEM_PROMPT, build_user_prompt(_provider_safe_text(context)))
+            # Exclue pendant l'appel : la réponse n'est ni gardée en cache ni appliquée.
+            if is_reading_refused(sale.source_url, sale.source_urls):
+                stats.excluded = True
+                return stats
             # An empty but schema-valid object is still a successful analysis.
             # Persisting it prevents the same absence from being paid for on
             # every retry.
@@ -625,11 +629,15 @@ def enrich_sale_with_llm(
             stats.progress_made = True
         except PipelineBudgetExhausted:
             raise
-        except LLMTaskDeadlineExceeded:
+        except (LLMTaskDeadlineExceeded, ReadingExclusionsUnreadable):
             raise
         except LLMProviderOutputRefused:
             raise
         except Exception as exc:
+            # Un appel en échec dure aussi : pas d'erreur sur une vente exclue entre-temps.
+            if is_reading_refused(sale.source_url, sale.source_urls):
+                stats.excluded = True
+                return stats
             failed_chunks += 1
             stats.errors += 1
             stats.error_messages.append(

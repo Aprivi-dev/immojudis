@@ -5,20 +5,27 @@ Fausse liste d'exclusions, faux modèle : ni base, ni réseau.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import unquote
 
+import httpx
 import pytest
 
 from scripts import document_reading_trial, fact_chunk_trial
 from src import document_reading, document_reading_exclusions, main, queued_runner
+from src import document_vision_pass as vision
 from src.enrichment import extract_structured as extraction
 from src.pipeline_usage import QueueJobDeferred
 from src.storage import supabase_client
+from tests import test_document_reading_trial as reading_trial_case
+from tests import test_document_vision_pass as vision_case
+from tests import test_fact_chunk_trial as fact_trial_case
 from tests.test_document_reading import MANIFEST
 from tests.test_document_reading_trial import _manifest, _points
 from tests.test_fact_chunk_trial import FakeTrialClient, _settings, _stored_rows
@@ -116,6 +123,39 @@ def test_an_exclusion_stops_a_reading_under_way_and_the_passes_that_resume_it(
     resumed = Model()
     assert extraction.enrich_sale_with_llm(sale, client=resumed, output_dir=tmp_path / "out").excluded
     assert resumed.calls == 0
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["answered", "failed"])
+def test_an_exclusion_during_the_only_chunk_leaves_nothing_of_the_answer(
+    sale: Any, exclusions: ExclusionList, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fails: bool
+) -> None:
+    sale.documents = []
+    saved: list[object] = []
+    monkeypatch.setattr(extraction, "save_cached_result", lambda *args, **_kw: saved.append(args))
+
+    def excluded_meanwhile() -> None:
+        exclusions.urls.add(sale.source_url)
+        if fails:
+            raise RuntimeError("provider timeout")
+
+    model = Model(after_call=excluded_meanwhile)
+    stats = extraction.enrich_sale_with_llm(sale, client=model, output_dir=tmp_path / "out")
+
+    assert model.calls == 1 and stats.excluded and not stats.errors
+    assert not any(key in sale.raw_payload for key in FACT_KEYS)
+    assert saved == [] and list((tmp_path / "out").rglob("*.json")) == []
+
+
+def test_the_answer_waits_when_the_exclusions_become_unreadable_during_the_call(
+    sale: Any, exclusions: ExclusionList, tmp_path: Path
+) -> None:
+    sale.documents = []
+    before = document_reading_exclusions.unreadable_exclusions()
+    model = Model(after_call=lambda: setattr(exclusions, "down", True))
+    with pytest.raises(QueueJobDeferred):
+        extraction.enrich_sale_with_llm(sale, client=model, output_dir=tmp_path / "out")
+    assert not any(key in sale.raw_payload for key in FACT_KEYS)
+    assert document_reading_exclusions.unreadable_exclusions() == before + 1
 
 
 def test_a_pass_keeps_the_facts_already_extracted_from_an_excluded_sale(
@@ -236,6 +276,66 @@ def test_the_queue_puts_the_task_back_when_the_exclusions_cannot_be_read(
     assert len(queue.deferred) == 1 and queue.finished == [] and queue.written == []
 
 
+# --- Journaux publics ------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("path", ["queue", "collection", "pages"])
+@pytest.mark.parametrize("when", ["before", "during"])
+def test_the_public_logs_never_point_at_an_excluded_sale(
+    sale: Any, exclusions: ExclusionList, queue: SimpleNamespace, monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str], path: str, when: str,
+) -> None:
+    caplog.set_level("INFO")
+
+    def requested_from_the_database(found: Any) -> Any:
+        """La fiche est relue par une vraie requête httpx, qui journalise son adresse."""
+        with httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200))) as client:
+            client.get("https://base.test/rest/v1/auction_sales", params={"source_url": f"eq.{found.source_url}"})
+        return found
+
+    def exclude() -> None:
+        exclusions.urls.add(sale.source_url)
+
+    if when == "before":
+        exclude()
+    if path == "pages":
+        _pages_of_an_excluded_sale(monkeypatch, requested_from_the_database, when)
+        identifiers = [vision_case.SALE_ID, vision_case.SOURCE_URL]
+    else:
+        identifiers = [sale.source_url]
+        queue.model = Model(after_call=exclude)
+        if path == "queue":
+            monkeypatch.setattr(
+                queued_runner, "fetch_sale_for_data_refresh", lambda _: requested_from_the_database(sale)
+            )
+            queued_runner.run_enrichment_queue_batch(limit=1)
+            assert queue.finished == [{"succeeded": True}]
+        else:
+            _collect(monkeypatch, [sale], queue.model)
+        assert queue.model.calls == (0 if when == "before" else 1)
+
+    printed = capsys.readouterr()
+    journal = unquote("\n".join((caplog.text, printed.out, printed.err)))
+    assert not [name for name in identifiers if name in journal]
+    assert not re.search(r"exclu|opposition", journal, re.I)
+
+
+def _pages_of_an_excluded_sale(monkeypatch: pytest.MonkeyPatch, fetched: Callable[[Any], Any], when: str) -> None:
+    """La passe des pages, sur une vente exclue avant le premier envoi, ou entre les lectures et l'écriture."""
+    store = vision_case.Store(vision_case._sale(), [vision_case._candidate()])
+    store.install(monkeypatch)
+    fetch = vision._fetch_sale
+    monkeypatch.setattr(vision, "_fetch_sale", lambda url: fetched(fetch(url)))
+    store.excluded.add(vision_case.SOURCE_URL)
+    store.is_readable = lambda: when == "during"
+    readers = vision_case._readers(
+        vision_case.FakeModel(vision_case.VALUES), vision_case.FakeModel(vision_case.VALUES)
+    )
+    settings = vision.VisionSettings("write", vision_case.OPEN_FIELDS)
+    report = vision.run_pass(vision_case.DB_URL, settings, readers=readers, today=vision_case.TODAY)
+    assert store.written == [] and (report.not_readable == 1) is (when == "before")
+
+
 # --- Lecture détaillée des pièces -----------------------------------------------------------------------------------
 
 
@@ -292,6 +392,37 @@ def test_a_dossier_that_is_not_excluded_is_read_and_written(
 
 
 # --- Essais lancés à la main ----------------------------------------------------------------------------------------
+
+
+def test_the_trial_reports_count_a_sale_excluded_since_its_selection_without_listing_it(
+    exclusions: ExclusionList, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    exclusions.urls.add("https://example.test/sale-a")
+    facts = fact_trial_case.FakeConnection(
+        {
+            sale_id: tuple(
+                f"https://example.test/{sale_id}" if column == "source_url" else value
+                for column, value in zip((*fact_chunk_trial.SALE_COLUMNS, "pdf_result"), row, strict=True)
+            )
+            for sale_id, row in _stored_rows(tmp_path, monkeypatch, ("sale-a", "sale-b")).items()
+        }
+    )
+    fact_report = fact_chunk_trial.run_trial(
+        facts, FakeTrialClient([{}] * 9), options=fact_chunk_trial.TrialOptions(sales=5), settings=_settings()
+    )
+    readings = reading_trial_case.FakeConnection(
+        {sale_id: reading_trial_case._row(sale_id) for sale_id in ("sale-a", "sale-b")}
+    )
+    client = SimpleNamespace(
+        model="test-model", usage=[], max_tokens=512, calls_made=0, generate_json_once=lambda *_: _points()
+    )
+    reading_report = document_reading_trial.run_trial(
+        readings, client, options=document_reading_trial.TrialOptions(sales=5, profiles=("production",))
+    )
+    for report, module in ((fact_report, fact_chunk_trial), (reading_report, document_reading_trial)):
+        text = module.render_report(report) + module.render_details(report)
+        assert "sale-b" in text and "sale-a" not in text
+        assert "plus lisibles : 1" in text and not re.search(r"exclu|opposition", text, re.I)
 
 
 @pytest.mark.parametrize("down", [False, True], ids=["excluded", "unreadable"])

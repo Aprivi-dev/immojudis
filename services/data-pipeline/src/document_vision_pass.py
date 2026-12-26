@@ -696,8 +696,10 @@ def _log_outcomes(
     """Une ligne par champ retenu : identifiant de la vente, champ, pièce (index et type), page, issue.
 
     Jamais la valeur ni la citation, ni l'URL de la vente ou de la pièce : ce journal est public. À blanc, une valeur
-    qui serait écrite se lit ``would_write``."""
+    qui serait écrite se lit ``would_write``. Une vente exclue n'y a aucune ligne : elle est comptée dans le total."""
     for name, outcome in plan.outcomes.items():
+        if outcome == EXCLUDED:
+            continue
         page = verdicts[name].page
         document = documents.get(page.document) if page is not None else None
         LOGGER.info(
