@@ -6,6 +6,7 @@ import {
   localMidnightUtc,
   localToday,
 } from "@/lib/paris-time";
+import { postponedNewDay } from "@/lib/postponed-sale";
 import { saleTimeZone } from "@/lib/sale-timezone";
 import type { AuctionSale } from "./types";
 
@@ -33,13 +34,30 @@ export function parseSaleWindow(value: unknown): { opens_at: string; closes_at: 
 
 type DatedSale = Pick<AuctionSale, "sale_date" | "sale_procedure"> & {
   sale_venue_type?: string | null;
-};
+} & Partial<Pick<AuctionSale, "status" | "postponed_new_date">>;
+
+/**
+ * La date enregistrée n'est plus celle de la vente : annulée, ou reportée sans nouvelle date connue et
+ * à venir (`postponedNewDay`). Ni échéance ni compte à rebours ne se calculent sur elle.
+ */
+export function saleDateIsStale(
+  sale: Pick<DatedSale, "status" | "postponed_new_date" | "sale_procedure">,
+  now?: Date,
+): boolean {
+  const { status, postponed_new_date } = sale;
+  return (
+    status === "cancelled" ||
+    status === "canceled" ||
+    (status === "postponed" && !postponedNewDay(postponed_new_date, saleTimeZone(sale), now))
+  );
+}
 
 /**
  * Fin de la vente d'après ses calendriers, du plus sûr au moins sûr : le premier lisible qui s'applique.
- * Sur un seul jour du lieu, sa fin. Sur plusieurs jours, sa clôture (`closing`), sauf quand ces jours ne
- * sont pas une période d'offres (audience au tribunal qui passe minuit) ou quand `sale_date` tombe un
- * troisième jour : la source a alors donné une date de séance propre, que la vente garde.
+ * Sur un seul jour du lieu, sa fin ; sur plusieurs jours, sa clôture (`closing`), sauf au tribunal, où ces
+ * jours ne sont pas une période d'offres (audience qui passe minuit). Un calendrier dont `sale_date` n'est
+ * ni l'ouverture ni la clôture est écarté : la source a donné une date propre (séance, vente déplacée ou
+ * reportée), que la vente garde.
  */
 export function saleScheduleEnd(
   sale: DatedSale,
@@ -52,14 +70,14 @@ export function saleScheduleEnd(
     const at = saleEndDate(schedule.closes_at, timeZone);
     const opening = localDateKey(schedule.opens_at, timeZone);
     const closing = localDateKey(at, timeZone);
-    if (opening === closing) return { at, closing: false };
-    if (sale.sale_venue_type === "tribunal") continue;
-    // Le jour brut pour l'ouverture ; pour la clôture, aussi le jour qu'un 0 h 00 achève.
     const saleDay = localDateKeyOrNull(sale.sale_date, timeZone);
+    const oneDay = opening === closing;
+    if (!oneDay && sale.sale_venue_type === "tribunal") continue;
+    // Le jour brut pour l'ouverture ; pour la clôture, aussi le jour qu'un 0 h 00 achève.
     const known = !saleDay || saleDay === opening || saleDay === closing;
     if (!known && ![closing, at].includes(saleEndDate(sale.sale_date as string, timeZone)))
       continue;
-    return { at, closing: true };
+    return { at, closing: !oneDay };
   }
   return null;
 }
@@ -96,6 +114,31 @@ export function saleEndDate(closesAt: string, timeZone?: string): string {
   return timeZone ? writtenAt(instant, timeZone) : closesAt;
 }
 
+/** Le calendrier de la vente (offres, sinon séance) que `saleScheduleEnd` n'écarte pas ; `null` : `sale_date`. */
+export function saleAppliedSchedule(
+  sale: DatedSale,
+): { opens_at: string; closes_at: string } | null {
+  return (
+    [saleWindow(sale), saleSession(sale)].find(
+      (schedule) => schedule && saleScheduleEnd(sale, [schedule]),
+    ) ?? null
+  );
+}
+
+/**
+ * Ce créneau d'un seul jour, ou d'une vente reportée, n'est plus celui de la vente : aucun écran ne le
+ * montre. Des offres de plusieurs jours avant une séance propre restent, elles, dans les rendez-vous.
+ */
+export function isDroppedSlot(
+  sale: DatedSale,
+  schedule: { opens_at: string; closes_at: string },
+): boolean {
+  if (saleScheduleEnd(sale, [schedule])) return false;
+  const timeZone = saleTimeZone(sale);
+  const closing = localDateKey(saleEndDate(schedule.closes_at, timeZone), timeZone);
+  return sale.status === "postponed" || localDateKey(schedule.opens_at, timeZone) === closing;
+}
+
 /**
  * Clôture d'une vente ouverte aux offres sur plusieurs jours ; `null` pour toutes les autres,
  * qui suivent leur date de vente (`sale_date`).
@@ -115,10 +158,11 @@ export type SaleDueDate = {
   timeZone?: string;
 };
 
-export function saleDueDate(sale: DatedSale): SaleDueDate {
+export function saleDueDate(sale: DatedSale, now?: Date): SaleDueDate {
+  const stale = saleDateIsStale(sale, now);
   return summaryDueDate({
-    saleDate: sale.sale_date,
-    closesAt: saleClosesAt(sale),
+    saleDate: stale ? null : sale.sale_date,
+    closesAt: stale ? null : saleClosesAt(sale),
     timeZone: saleTimeZone(sale),
   });
 }
@@ -141,7 +185,7 @@ export function isActiveComparableSale(sale: AuctionSale, now = new Date()): boo
     )
   )
     return false;
-  const schedule = saleWindow(sale) ?? saleSession(sale);
+  const schedule = saleAppliedSchedule(sale);
   if (schedule) return Date.parse(schedule.closes_at) > now.getTime();
   if (!sale.sale_date) return false;
   if (/^\d{4}-\d{2}-\d{2}$/.test(sale.sale_date)) {

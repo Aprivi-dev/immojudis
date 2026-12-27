@@ -5,8 +5,8 @@ import {
 } from "./ai-review-guard";
 import { formatClock, occupancyLabel } from "./format";
 import type { AuctionSale } from "./types";
-import { saleSession, saleWindow } from "./sale-window";
-import { localDateKey, localDateKeyOrNull, localToday } from "@/lib/paris-time";
+import { saleAppliedSchedule, saleWindow } from "./sale-window";
+import { isPastLocalDay, localDateKey, localDateKeyOrNull, localToday } from "@/lib/paris-time";
 import { postponedSaleLabel } from "@/lib/postponed-sale";
 import { clockZone, saleTimeZone } from "@/lib/sale-timezone";
 
@@ -148,19 +148,27 @@ export const OPEN_SALE_STATUSES: readonly string[] = ["upcoming", "unknown", "po
 /** Statuts d'une vente interrompue (annulée ou reportée) : la date connue n'est plus celle de la vente. */
 export const INTERRUPTED_SALE_STATUSES: readonly string[] = ["cancelled", "canceled", "postponed"];
 
+export const CANCELLED_SALE_LABEL = "Vente annulée";
 export const PASSED_SALE_LABEL = "Date de vente passée · résultat à confirmer";
+
+/**
+ * Une vente ouverte aux offres finit à l'heure de sa clôture ; une audience au tribunal, avec son jour,
+ * comme dans « Mon planning » : l'heure de fin publiée n'est qu'un créneau.
+ */
+function saleHasElapsed(sale: AuctionSale, now: Date): boolean {
+  const timeZone = saleTimeZone(sale);
+  const closesAt = saleAppliedSchedule(sale)?.closes_at;
+  if (closesAt && sale.sale_venue_type !== "tribunal") return now.getTime() >= Date.parse(closesAt);
+  return isPastLocalDay(sale.sale_date ?? closesAt, timeZone, now);
+}
 
 /** Le libellé d'une vente annulée, reportée ou passée ; `null` pour une vente à venir ou en cours. */
 export function saleOverStatus(sale: AuctionSale, now = new Date()): string | null {
-  if (["cancelled", "canceled"].includes(sale.status ?? "")) return "Vente annulée";
+  if (["cancelled", "canceled"].includes(sale.status ?? "")) return CANCELLED_SALE_LABEL;
   if (sale.status === "postponed") {
     return postponedSaleLabel(sale.postponed_new_date, saleTimeZone(sale), now);
   }
-  const schedule = saleWindow(sale) ?? saleSession(sale);
-  const elapsed = schedule
-    ? now.getTime() >= Date.parse(schedule.closes_at)
-    : sale.sale_date && visitHasPassed(sale.sale_date, now, saleTimeZone(sale));
-  if (sale.status === "past" || elapsed)
+  if (sale.status === "past" || saleHasElapsed(sale, now))
     return sale.adjudication_price_eur != null
       ? "Date de vente passée · résultat renseigné"
       : PASSED_SALE_LABEL;
@@ -171,7 +179,12 @@ export function listingSaleStatus(sale: AuctionSale, now = new Date()): string |
   const over = saleOverStatus(sale, now);
   if (over) return over;
   const window = saleWindow(sale);
-  return window && now.getTime() >= Date.parse(window.opens_at) ? "Enchères en cours" : null;
+  // Des offres closes avant une séance à venir ne sont plus en cours.
+  return window &&
+    now.getTime() >= Date.parse(window.opens_at) &&
+    now.getTime() < Date.parse(window.closes_at)
+    ? "Enchères en cours"
+    : null;
 }
 
 export function saleTimeConflict(sale: AuctionSale): string | null {

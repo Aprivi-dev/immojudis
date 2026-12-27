@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isActiveComparableSale,
   isPastDueDate,
+  saleAppliedSchedule,
   saleClosesAt,
   saleDueDate,
   saleWindow,
@@ -13,6 +14,8 @@ import { EXAMPLE_SALE } from "./example-sale";
 const window = { opens_at: "2026-09-16T13:00:00Z", closes_at: "2026-09-17T13:00:00Z" };
 const sale = (value: unknown = window, status = "upcoming"): AuctionSale => ({
   ...EXAMPLE_SALE,
+  // Des offres sur deux jours : jamais au tribunal, dont ce calendrier est écarté.
+  sale_venue_type: "notary",
   sale_date: window.opens_at,
   sale_procedure: { sale_window: value },
   status,
@@ -22,6 +25,7 @@ describe("source bidding window", () => {
   it("does not describe an audience slot as ongoing online bidding", () => {
     const session: AuctionSale = {
       ...EXAMPLE_SALE,
+      sale_venue_type: "notary",
       sale_date: window.opens_at,
       sale_procedure: { sale_session: window },
     };
@@ -36,6 +40,127 @@ describe("source bidding window", () => {
       "Date de vente passée · résultat à confirmer",
     );
     expect(listingSaleStatus(sale(), new Date("2026-09-16T12:59:00Z"))).toBeNull();
+  });
+  it("juge une vente sur sa propre séance quand les offres closes avant elle sont écartées", () => {
+    const own: AuctionSale = {
+      ...EXAMPLE_SALE,
+      status: "upcoming",
+      sale_venue_type: "notary",
+      sale_date: "2027-01-10T13:00:00Z",
+      sale_procedure: {
+        sale_window: { opens_at: "2026-12-15T09:00:00Z", closes_at: "2026-12-20T17:00:00Z" },
+      },
+    };
+    expect(listingSaleStatus(own, new Date("2026-12-27T10:00:00Z"))).toBeNull();
+    expect(isActiveComparableSale(own, new Date("2026-12-27T10:00:00Z"))).toBe(true);
+    expect(listingSaleStatus(own, new Date("2027-01-11T10:00:00Z"))).toContain("passée");
+  });
+  it.each(["notary", "tribunal"] as const)(
+    "écarte le créneau d'un autre jour que la vente : %s",
+    (venue) => {
+      const moved: AuctionSale = {
+        ...EXAMPLE_SALE,
+        status: "upcoming",
+        sale_venue_type: venue,
+        sale_date: "2027-01-10T13:00:00Z",
+        sale_procedure: {
+          sale_session: { opens_at: "2026-12-20T08:00:00Z", closes_at: "2026-12-20T11:00:00Z" },
+        },
+      };
+      expect(saleAppliedSchedule(moved)).toBeNull();
+      expect(listingSaleStatus(moved, new Date("2026-12-27T10:00:00Z"))).toBeNull();
+    },
+  );
+  it.each([
+    ["à Paris", undefined, "2027-01-14T08:00:00Z", "2027-01-14T17:00:00Z", "2027-01-14T08:00:00Z"],
+    ["à Paris, jour seul", undefined, "2027-01-14T08:00:00Z", "2027-01-14T17:00:00Z", "2027-01-14"],
+    // 0 h 00 le 15 à Paris achève le 14.
+    [
+      "fin à minuit",
+      undefined,
+      "2027-01-14T08:00:00Z",
+      "2027-01-14T23:00:00Z",
+      "2027-01-14T23:00:00Z",
+    ],
+    // De 9 h à 21 h en Martinique : 1 h le lendemain en temps universel.
+    [
+      "Martinique, à l'ouverture",
+      "America/Martinique",
+      "2027-01-14T13:00:00Z",
+      "2027-01-15T01:00:00Z",
+      "2027-01-14T13:00:00Z",
+    ],
+    [
+      "Martinique, à la clôture",
+      "America/Martinique",
+      "2027-01-14T13:00:00Z",
+      "2027-01-15T01:00:00Z",
+      "2027-01-15T01:00:00Z",
+    ],
+    [
+      "Martinique, jour seul",
+      "America/Martinique",
+      "2027-01-14T13:00:00Z",
+      "2027-01-15T01:00:00Z",
+      "2027-01-14",
+    ],
+    // Clôture à 20 h en Martinique : minuit pile en temps universel, comme un jour sans heure.
+    [
+      "Martinique, clôture à minuit universel",
+      "America/Martinique",
+      "2027-01-14T13:00:00Z",
+      "2027-01-15T00:00:00Z",
+      "2027-01-15T00:00:00Z",
+    ],
+    // De 6 h à 20 h à La Réunion : 2 h en temps universel.
+    [
+      "La Réunion",
+      "Indian/Reunion",
+      "2027-01-14T02:00:00Z",
+      "2027-01-14T16:00:00Z",
+      "2027-01-14T02:00:00Z",
+    ],
+  ])(
+    "garde le créneau d'une vente en ligne le même jour : %s",
+    (_, zone, opens_at, closes_at, day) => {
+      const online: AuctionSale = {
+        ...EXAMPLE_SALE,
+        status: "upcoming",
+        sale_venue_type: "notary",
+        sale_date: day,
+        sale_procedure: { sale_timezone: zone, sale_window: { opens_at, closes_at } },
+      };
+      expect(saleAppliedSchedule(online)).toEqual({ opens_at, closes_at });
+    },
+  );
+  it("ne dit pas passée une audience du jour, même après l'heure de fin publiée", () => {
+    const hearing: AuctionSale = {
+      ...EXAMPLE_SALE,
+      status: "upcoming",
+      sale_venue_type: "tribunal",
+      sale_date: "2027-01-14T08:00:00Z",
+      sale_procedure: {
+        sale_session: { opens_at: "2027-01-14T08:00:00Z", closes_at: "2027-01-14T11:00:00Z" },
+      },
+    };
+    expect(listingSaleStatus(hearing, new Date("2027-01-14T14:00:00Z"))).toBeNull();
+    expect(listingSaleStatus(hearing, new Date("2027-01-15T08:00:00Z"))).toContain("passée");
+  });
+  it("écarte la nouvelle date dépassée et l'ancien créneau d'une vente reportée", () => {
+    const now = new Date("2026-12-27T10:00:00Z");
+    const postponed = (day: string): AuctionSale => ({
+      ...EXAMPLE_SALE,
+      status: "postponed",
+      sale_date: `${day}T09:00:00Z`,
+      postponed_new_date: `${day}T09:00:00Z`,
+      sale_procedure: {
+        sale_session: { opens_at: "2026-12-10T08:00:00Z", closes_at: "2026-12-10T11:00:00Z" },
+      },
+    });
+    expect(saleDueDate(postponed("2026-12-20"), now).date).toBeNull();
+    expect(saleDueDate(postponed("2027-03-12"), now).date).toBe("2027-03-12T09:00:00Z");
+    expect(saleAppliedSchedule(postponed("2027-03-12"))).toBeNull();
+    expect(saleAppliedSchedule(postponed("2026-12-10"))).not.toBeNull();
   });
   it("preserves cancellation and postponement over the calendar", () => {
     expect(listingSaleStatus(sale(window, "cancelled"), new Date(window.opens_at))).toBe(

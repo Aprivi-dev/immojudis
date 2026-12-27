@@ -93,6 +93,7 @@ describe("saleKeyFacts", () => {
       saleKeyFacts(
         sale({
           sale_venue_type: "state",
+          sale_date: "2026-12-20T08:00:00Z",
           source_blocks: {},
           sale_procedure: {
             venue_type: "state",

@@ -18,6 +18,7 @@ export function SaleVerdict({
   plan,
   hypotheses,
   labels,
+  leaseCited,
 }: {
   sale: Pick<AuctionSale, "occupancy_status" | "risks">;
   startingPrice: number | null;
@@ -25,9 +26,11 @@ export function SaleVerdict({
   hypotheses: CeilingHypotheses;
   /** Les mots du régime de la vente ; absents : ceux du tribunal. */
   labels?: Pick<FeeRegimeLabels, "ceilingTerm" | "referencePriceTerm">;
+  leaseCited: boolean;
 }) {
   const verdict = saleVerdict({
     occupancyStatus: sale.occupancy_status,
+    leaseCited,
     startingPrice,
     startingPriceGap: plan.startingPriceGap,
     ceilingTerm: labels?.ceilingTerm,

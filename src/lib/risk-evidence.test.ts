@@ -17,7 +17,7 @@ describe("risk evidence", () => {
   });
   it("does not claim a dossier document when no source is recorded", () => {
     expect(riskEvidence(base).proofs).toEqual([
-      { label: "Source non précisée", url: null, excerpt: null, page: null },
+      { label: "Source non précisée", documentType: null, url: null, excerpt: null, page: null },
     ]);
   });
   it("retains every occurrence while rejecting unsafe document links", () => {

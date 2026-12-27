@@ -84,6 +84,7 @@ export type UnlockedSaleSummary = {
   department: string | null;
   propertyType: string | null;
   startingPriceEur: number | null;
+  /** `null` aussi pour une vente reportée sans nouvelle date connue (`saleDateIsStale`). */
   saleDate: string | null;
   /** Clôture d'une vente ouverte aux offres sur plusieurs jours (`saleClosesAt`), sinon `null`. */
   closesAt?: string | null;

@@ -22,6 +22,7 @@ import { marketGapWithheldReason, type PublicMarketGapBand } from "@/lib/market-
 import type { MarketEstimate } from "@/lib/market.server";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
+import type { SaleOverNotice } from "@/lib/sale-over-notice";
 import type { AuctionSale } from "@/lib/types";
 import { buildValuePreview, type ValuePreview } from "@/lib/value-preview";
 
@@ -55,6 +56,7 @@ export function useSalePriceSummary({
   ceilingHypotheses,
   ceilingPlan,
   feeRegime,
+  overNotice,
 }: {
   saleId: string;
   access: SaleAccessMode;
@@ -81,6 +83,8 @@ export function useSalePriceSummary({
   ceilingHypotheses: CeilingHypotheses;
   ceilingPlan: CeilingPlan;
   feeRegime: FeeRegime | null;
+  /** Vente reportée, annulée ou passée ; `null` : à venir. */
+  overNotice: SaleOverNotice | null;
 }) {
   // Repère marché et carte « Le prix » : la fourchette de valeur du même aperçu que le panneau de
   // prix (clé de requête partagée), ou son seul niveau d'écart pour une vente que le compte gratuit
@@ -155,33 +159,36 @@ export function useSalePriceSummary({
   // inconnue (réglette, tête « Votre analyse ») ; la case « Le prix » la libelle comme telle.
   const comparedValue =
     !occupancyGapWithheld && priceSummaryValue?.kind === "amount" ? priceSummaryValue.amount : null;
+  const ceilingNote = overNotice?.ceilingNote;
   const priceSummaryCeiling: PriceSummaryCeiling | null = !ceilingPromised
     ? null
-    : fullData
-      ? valuationConflict || criticalAnalysisInputsBlocked
-        ? { kind: "note", note: "En cours de vérification" }
-        : heroCeiling != null
+    : overNotice?.closed && ceilingNote
+      ? { kind: "note", note: ceilingNote }
+      : fullData
+        ? valuationConflict || criticalAnalysisInputsBlocked
+          ? { kind: "note", note: "En cours de vérification" }
+          : heroCeiling != null
+            ? {
+                kind: "amount",
+                amount: heroCeiling,
+                note: `selon vos hypothèses${ceilingNote ? `, ${ceilingNote}` : ""}`,
+                reliability: ceilingConfidence(ceilingHypotheses).label,
+                startGap: startingPrice != null ? ceilingPlan.startingPriceGap : null,
+                startTerm: feeRegime?.labels.referencePriceTerm,
+              }
+            : heroCeilingUnreachable
+              ? { kind: "note", note: UNPROFITABLE_HEADLINE }
+              : ceilingEnabled && marketPending
+                ? { kind: "note", note: "Calcul…" }
+                : ceilingMissing
+                  ? { kind: "note", note: ceilingGapText(ceilingMissing) }
+                  : null
+        : signupHref
           ? {
-              kind: "amount",
-              amount: heroCeiling,
-              note: "selon vos hypothèses",
-              reliability: ceilingConfidence(ceilingHypotheses).label,
-              startGap: startingPrice != null ? ceilingPlan.startingPriceGap : null,
-              startTerm: feeRegime?.labels.referencePriceTerm,
+              kind: "locked",
+              action: <VisitorCeilingSignupAction signupHref={signupHref} />,
             }
-          : heroCeilingUnreachable
-            ? { kind: "note", note: UNPROFITABLE_HEADLINE }
-            : ceilingEnabled && marketPending
-              ? { kind: "note", note: "Calcul…" }
-              : ceilingMissing
-                ? { kind: "note", note: ceilingGapText(ceilingMissing) }
-                : null
-      : signupHref
-        ? {
-            kind: "locked",
-            action: <VisitorCeilingSignupAction signupHref={signupHref} />,
-          }
-        : { kind: "locked", action: <ClosedForSale /> };
+          : { kind: "locked", action: <ClosedForSale /> };
   return {
     valuePreviewLoading: valuePreviewQuery.isLoading,
     valueGuarded,

@@ -1,6 +1,6 @@
 import type { AuctionSale } from "./types";
 import { addDays, calendarDaysBetween, isCalendarDay } from "@/lib/calendar-day";
-import { saleScheduleEnd } from "./sale-window";
+import { saleDateIsStale, saleScheduleEnd } from "./sale-window";
 import { asRecordOrNull } from "@/lib/guards";
 import { localDateKey, localMidnightUtc, localToday } from "@/lib/paris-time";
 import { isDayOnly, saleTimeZone } from "@/lib/sale-timezone";
@@ -29,6 +29,7 @@ export function resolveSaleCountdownTarget(
   sale: AuctionSale,
   options: { precisionUnknown?: boolean } = {},
 ): SaleCountdownTarget | null {
+  if (saleDateIsStale(sale)) return null;
   const procedure = asRecordOrNull(sale.sale_procedure);
   const rawPayload = asRecordOrNull(sale.raw_payload);
   const timeZone = saleTimeZone(sale);

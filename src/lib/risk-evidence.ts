@@ -16,6 +16,7 @@ export function riskEvidence(risk: SaleRisk) {
     label:
       text(item.document_label) ||
       (text(item.document_type) ? documentTypeLabel(item.document_type) : "Source du constat"),
+    documentType: text(item.document_type),
     url: safeExternalHttpUrl(item.document_url),
     excerpt: text(item.excerpt),
     page: item.page_number,
@@ -27,6 +28,7 @@ export function riskEvidence(risk: SaleRisk) {
         (text(evidence.document_type)
           ? documentTypeLabel(text(evidence.document_type))
           : "Source non précisée"),
+      documentType: text(evidence.document_type),
       url: safeExternalHttpUrl(evidence.document_url),
       excerpt: text(evidence.excerpt) || text(risk.evidence),
       page: typeof evidence.page_number === "number" ? evidence.page_number : null,

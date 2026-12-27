@@ -21,6 +21,7 @@ import {
 } from "@/lib/favorite-planning";
 import { formatDueDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
 import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
+import { POSTPONED_SALE_LABEL } from "@/lib/postponed-sale";
 import { listingVisits } from "@/lib/sale-listing";
 import { downloadBlob } from "@/lib/download-blob";
 import { saleHeading } from "@/lib/sale-heading";
@@ -68,8 +69,8 @@ export function FavoritePlanning({
         <div className="mt-6">
           <h3 className="font-display text-xl font-semibold">Sans date</h3>
           <p className="mt-1 text-sm text-ink-soft">
-            Ces ventes n’ont pas de date annoncée, ou leur date est reportée ou écartée : elles ne
-            figurent ni dans le planning ni dans le fichier d’agenda.
+            Ces ventes n’ont pas de date annoncée, sont reportées sans nouvelle date connue, ou leur
+            date est écartée : elles ne figurent ni dans le planning ni dans le fichier d’agenda.
           </p>
           <ul className="mt-3 grid gap-3">
             {planning.undated.map((planned) => (
@@ -82,6 +83,9 @@ export function FavoritePlanning({
                   >
                     {saleHeading(planned.sale, saleBlockedFields(reviewOf(planned.saleId))).text}
                   </SaleDetailLink>
+                  {planned.sale.status === "postponed" ? (
+                    <p className="text-sm text-ink-soft">{POSTPONED_SALE_LABEL}</p>
+                  ) : null}
                   <PlannedSaleNote planned={planned} />
                 </Card>
               </li>
@@ -223,7 +227,7 @@ function PlanningRow({ entry, review }: { entry: PlanningEntry; review: SaleRevi
           ) : null}
           <PlannedSaleNote planned={entry} />
         </div>
-        {entry.tribunal && !due.closing ? <SaleCalendarButton saleId={saleId} /> : null}
+        {entry.exportable && !due.closing ? <SaleCalendarButton saleId={saleId} /> : null}
       </div>
     </Card>
   );

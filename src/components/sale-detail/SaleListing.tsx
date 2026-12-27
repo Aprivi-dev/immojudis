@@ -6,6 +6,7 @@ import {
   INTERRUPTED_SALE_STATUSES,
   listingOccupation,
   listingSaleStatus,
+  saleOverStatus,
   propertyTypeToConfirm,
   saleTimeConflict,
   visitHasPassed,
@@ -55,11 +56,14 @@ import { saleHeading } from "@/lib/sale-heading";
 import { SALE_TIME_CONFLICT_NOTE, saleKeyFacts } from "@/lib/sale-key-facts";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
 import { saleHeadingSubtitle, saleReference } from "@/lib/seo";
+import { leaseMentionText } from "@/lib/lease-mention";
 import { stateListingStatus } from "@/lib/property-characteristics";
 import {
+  isDroppedSlot,
+  saleAppliedSchedule,
   saleClosesAt,
+  saleDateIsStale,
   saleEndDate,
-  saleScheduleEnd,
   saleSession,
   saleWindow,
 } from "@/lib/sale-window";
@@ -188,8 +192,11 @@ export function ListingOverview({
   showSecondaryAction = true,
   lead = null,
   actions = null,
+  leaseSources = [],
 }: {
   sale: AuctionSale;
+  /** Où un locataire ou un bail est cité pour un bien annoncé libre (`leaseMentionSources`). */
+  leaseSources?: readonly string[];
   /**
    * Tête du panneau à la place du prix et du repère marché (offre Analyse : « Votre analyse », le
    * plafond en grand). Les faits (date, lieu, garantie, occupation) restent ceux de la synthèse.
@@ -219,7 +226,8 @@ export function ListingOverview({
   const price = positiveListingNumber(sale.starting_price_eur);
   const procedure = getSaleProcedure(sale);
   const timeZone = saleTimeZone(sale);
-  const schedule = saleWindow(sale) ?? saleSession(sale);
+  // Calendrier écarté : la date de vente, comme sur la carte.
+  const schedule = saleAppliedSchedule(sale);
   const saleStatus = listingSaleStatus(sale);
   const sourceLink = saleSourceLinks(sale)[0];
   const notary = procedure.venueType === "notary";
@@ -229,13 +237,13 @@ export function ListingOverview({
   // Vente ouverte aux offres plusieurs jours : sa clôture (l'ouverture est dans « Rendez-vous »). Une
   // cession de l'État montre déjà la sienne sous « Échéance annoncée ».
   const closesAt = state ? null : saleClosesAt(sale);
-  // Fenêtre écartée (`saleScheduleEnd`) : la date de vente, comme sur la carte.
-  const ownDate = schedule && !saleScheduleEnd(sale, [schedule]) ? sale.sale_date : null;
   const eventDate = state
     ? schedule
       ? saleEndDate(schedule.closes_at, timeZone)
       : sale.sale_date
-    : (closesAt ?? ownDate ?? schedule?.opens_at ?? sale.sale_date);
+    : (closesAt ?? schedule?.opens_at ?? sale.sale_date);
+  // Annulée, ou reportée sans nouvelle date : l'ancienne date n'est pas donnée, le statut la remplace.
+  const dateReplaced = saleDateIsStale(sale);
   const eventLabel = announcedSaleEventLabel(closesAt ? "unknown" : procedure.venueType);
   const priceReview = getAiReviewFieldResult(
     aiReviewProjections,
@@ -399,28 +407,33 @@ export function ListingOverview({
           <div className={styles.heroFact}>
             <dt>{eventLabel}</dt>
             <dd>
-              <span className={styles.heroFactValue}>
-                <AiReviewField
-                  fieldKey="sale.sale_date"
-                  projections={aiReviewProjections}
-                  reviewStatus={aiReviewStatus}
-                  fallback="Date à confirmer"
-                  sourceName={sale.source_name}
-                  sourceUrl={sale.source_url}
-                >
-                  {closesAt
-                    ? `Clôture le ${saleMoment(closesAt, timeZone)}`
-                    : saleMoment(eventDate, timeZone)}
-                </AiReviewField>
-                {publicDateFact ? <PublicListingFactSource fact={publicDateFact} compact /> : null}
-              </span>
+              {dateReplaced ? null : (
+                <span className={styles.heroFactValue}>
+                  <AiReviewField
+                    fieldKey="sale.sale_date"
+                    projections={aiReviewProjections}
+                    reviewStatus={aiReviewStatus}
+                    fallback="Date à confirmer"
+                    sourceName={sale.source_name}
+                    sourceUrl={sale.source_url}
+                  >
+                    {closesAt
+                      ? `Clôture le ${saleMoment(closesAt, timeZone)}`
+                      : saleMoment(eventDate, timeZone)}
+                  </AiReviewField>
+                  {publicDateFact ? (
+                    <PublicListingFactSource fact={publicDateFact} compact />
+                  ) : null}
+                </span>
+              )}
               <LawyerFactSourceNote
                 items={[{ label: LAWYER_DAY_LABEL, source: lawyerDate }]}
                 cahierHref={PIECES_SECTION_HREF}
               />
               {saleStatus ? (
                 <span role="status" className={styles.summaryNote}>
-                  {saleStatus}
+                  {/* La nouvelle date est déjà au-dessus : le report suffit. */}
+                  {sale.status === "postponed" && !dateReplaced ? "Vente reportée" : saleStatus}
                 </span>
               ) : null}
               {keyFacts.timeConflict && !saleStatus && !dateReview.blocked ? (
@@ -485,6 +498,9 @@ export function ListingOverview({
               items={[{ label: "", source: lawyerOccupancy }]}
               cahierHref={PIECES_SECTION_HREF}
             />
+            {leaseSources.length ? (
+              <span className={styles.summaryNote}>{leaseMentionText(leaseSources)}</span>
+            ) : null}
           </dd>
         </div>
       </dl>
@@ -554,8 +570,10 @@ export function SaleDetailHeading({
     app_surface_m2: surfaceBlocked ? null : sale.app_surface_m2,
   };
   const title = nonBreakingUnits(saleHeading(sale, blocked).text);
+  // Une vente reportée, annulée ou passée montre son statut à la place de la date.
+  const status = saleOverStatus(sale);
   const subtitle = saleHeadingSubtitle(shown, procedure.venueType, {
-    withDate: !blocked.date,
+    withDate: !blocked.date && !status,
     // Une cession de l'État garde sa date de vente, comme dans la barre du bas.
     closesAt: procedure.venueType === "state" ? null : saleClosesAt(sale),
   });
@@ -608,6 +626,12 @@ export function SaleDetailHeading({
       <p className={styles.subtitle}>
         {address ? `${address} · ` : null}
         {subtitle}
+        {status ? (
+          <>
+            {" · "}
+            <strong className={styles.headingStatus}>{status}</strong>
+          </>
+        ) : null}
         {cityBlocked ? " · localisation à confirmer" : null}
         {showAddress && !publicDemo ? (
           <span className="tabular-nums"> · Réf. {saleReference(sale.id)}</span>
@@ -631,8 +655,11 @@ export function ListingPracticalDetails({
   const status = listingSaleStatus(sale);
   const interrupted = INTERRUPTED_SALE_STATUSES.includes(sale.status ?? "");
   const timeZone = saleTimeZone(sale);
-  const window = saleWindow(sale);
-  const session = saleSession(sale);
+  const published = [saleWindow(sale), saleSession(sale)];
+  // Un créneau qui n'est plus celui de la vente ne s'affiche pas à côté de sa date.
+  const [window, session] = published.map((slot) =>
+    slot && isDroppedSlot(sale, slot) ? null : slot,
+  );
   const schedule = window ?? session;
   const timeConflict = saleTimeConflict(sale);
   const procedure = getSaleProcedure(sale);
@@ -644,7 +671,7 @@ export function ListingPracticalDetails({
     tribunal &&
     Boolean(sale.sale_date) &&
     !status &&
-    !schedule &&
+    !published.some(Boolean) &&
     !timeConflict &&
     !getAiReviewFieldResult(aiReviewProjections, "sale.sale_date", aiReviewStatus).blocked;
   const visits = listingVisits(sale);

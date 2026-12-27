@@ -14,10 +14,12 @@ import type { SaleRisk } from "@/lib/types";
 /** Gravité à partir de laquelle un risque est « prioritaire » sur la fiche (`ListingChecks`). */
 const PRIORITY_RISK_SEVERITY = 4;
 
-function occupancyPart(status: string | null | undefined): string {
+function occupancyPart(status: string | null | undefined, leaseCited: boolean): string {
   switch (occupancyClass(status)) {
     case "vacant":
-      return "Bien annoncé libre";
+      return leaseCited
+        ? "Bien annoncé libre, mais un locataire ou un bail est cité"
+        : "Bien annoncé libre";
     case "rented":
       return "Bien loué";
     case "occupied":
@@ -65,6 +67,7 @@ function lastPart(
 /** `null` sans plafond chiffré à comparer au prix de départ : la phrase n'aurait pas d'objet. */
 export function saleVerdict({
   occupancyStatus,
+  leaseCited = false,
   startingPrice,
   startingPriceGap,
   ceilingTerm = "enchère plafond",
@@ -73,6 +76,8 @@ export function saleVerdict({
   confidence,
 }: {
   occupancyStatus: string | null | undefined;
+  /** L'annonce ou une pièce cite un locataire ou un bail (`leaseMentionSources`). */
+  leaseCited?: boolean;
   startingPrice: number | null | undefined;
   /** Plafond moins prix de départ (`startingPriceGap` du moteur) ; `null` : plafond non chiffré. */
   startingPriceGap: number | null | undefined;
@@ -84,7 +89,7 @@ export function saleVerdict({
 }): string | null {
   if (startingPriceGap == null || startingPrice == null || !(startingPrice > 0)) return null;
   return `${[
-    occupancyPart(occupancyStatus),
+    occupancyPart(occupancyStatus, leaseCited),
     pricePart(startingPriceGap, startingPrice, ceilingTerm, referencePriceTerm),
     lastPart(risks, confidence),
   ]

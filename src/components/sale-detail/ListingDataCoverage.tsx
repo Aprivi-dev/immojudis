@@ -22,7 +22,7 @@ import {
 import { listingVisits } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { saleSourceLinks } from "@/lib/sale-source-links";
-import { saleSession, saleWindow } from "@/lib/sale-window";
+import { saleAppliedSchedule, saleSession, saleWindow } from "@/lib/sale-window";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { getListingCompleteness, type ListingCompletenessResult } from "@/lib/listing-completeness";
 import {
@@ -235,7 +235,7 @@ export function getListingDataCoverage(
   const missing = items.filter((item) => !item.present);
   const total = items.length;
   const procedure = getSaleProcedure(sale);
-  const schedule = saleWindow(sale) ?? saleSession(sale);
+  const schedule = saleAppliedSchedule(sale);
   const displayedDate =
     (procedure.venueType === "state" ? schedule?.closes_at : schedule?.opens_at) ?? sale.sale_date;
   const keyFacts = KEY_FACT_FIELDS.map(({ key, field }) => {
