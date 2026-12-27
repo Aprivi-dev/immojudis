@@ -83,6 +83,85 @@ describe("redactReportSnapshot", () => {
     );
   });
 
+  it("applique le même filtre des textes à un rapport sans traçabilité", () => {
+    const snapshot = redactReportSnapshot({
+      analysis: {
+        cadastralAnalysis: {
+          documents: [
+            { label: "Plan Testeur Jean.pdf", url: "/pieces/plan.pdf" },
+            { label: FILE, url: URL },
+          ],
+          sources: ["Plan Testeur Jean.pdf", FILE, "Surface terrain"],
+        },
+        urbanPlanningAnalysis: {
+          items: [
+            { key: `document_servitude_${FILE}`, detail: "Plan Testeur Jean.pdf" },
+            { key: "permit_0", detail: "Voir annexe_testeur.DOCX, page 2." },
+          ],
+        },
+        risks: [{ evidence: `Relevé dans « ${FILE} » (plan_testeur.jpg).` }],
+      },
+    });
+
+    expect(snapshot.analysis).toEqual({
+      cadastralAnalysis: {
+        documents: [
+          { label: "Pièce jointe", url: "/pieces/plan.pdf" },
+          { label: "Pièce jointe", url: URL },
+        ],
+        sources: ["Pièce jointe", "Pièce jointe", "Surface terrain"],
+      },
+      urbanPlanningAnalysis: {
+        items: [
+          { key: "document_servitude_Pièce jointe", detail: "Pièce jointe" },
+          { key: "permit_0", detail: "Voir Pièce jointe, page 2." },
+        ],
+      },
+      risks: [{ evidence: "Relevé dans « Pièce jointe » (Pièce jointe)." }],
+    });
+  });
+
+  it("compare les libellés sans tenir compte du nombre d'espaces", () => {
+    const snapshot = snapshotOf(
+      [{ kind: "a", label: "PV  Testeur Jean.pdf" }],
+      [{ source: "PV Testeur Jean.pdf · page 2", detail: "Lu dans PV Testeur  Jean.pdf hier." }],
+    );
+
+    expect(asRecord(asRecord(snapshot.analysis).urbanPlanningAnalysis).items).toEqual([
+      { source: "Pièce jointe · page 2", detail: "Lu dans Pièce jointe hier." },
+    ]);
+  });
+
+  it("remplace un libellé d'un seul mot quand il occupe toute une source, pas dans une phrase", () => {
+    const snapshot = redactReportSnapshot({
+      analysis: {
+        cadastralAnalysis: {
+          documents: [{ label: "Testeur", url: "https://example.test/pieces/testeur" }],
+          sources: ["Testeur"],
+          summary: "Le mot Testeur dans une phrase.",
+        },
+      },
+    });
+
+    expect(asRecord(snapshot.analysis).cadastralAnalysis).toEqual({
+      documents: [{ label: "Pièce jointe", url: "https://example.test/pieces/testeur" }],
+      sources: ["Pièce jointe"],
+      summary: "Le mot Testeur dans une phrase.",
+    });
+  });
+
+  it("laisse un texte sans fichier et les adresses inchangés", () => {
+    const sale = {
+      summary:
+        "Le PDF est joint au format .pdf ; voir https://example.test/a/cahier.pdf pour le lire.",
+      note: "Surface de 65.5 m², lot n° 3. Plan au cadastre.",
+      sourceUrl: "/pieces/cahier.pdf",
+      sourceUrls: ["https://example.test/M. Testeur.pdf"],
+    };
+
+    expect(redactReportSnapshot({ sale })).toEqual({ sale });
+  });
+
   it("garde les adresses telles quelles et les textes sans nom de fichier", () => {
     const urls = [
       "https://example.test/pieces/M. Jean TESTEUR.pdf",
