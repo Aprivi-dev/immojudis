@@ -4,17 +4,14 @@ import type { SupabaseClient } from "@/lib/property-reports";
 import { createFakeSupabase } from "@/test/fake-supabase";
 
 const mocks = vi.hoisted(() => ({
-  assertSalePublicationVisible: vi.fn(),
+  answerable: vi.fn(async (ids: string[]) => new Set(ids)),
 }));
 
-vi.mock("@/lib/sale-publication-guard", () => ({
-  assertSalePublicationVisible: mocks.assertSalePublicationVisible,
-  getPublicationVisibleSaleIds: vi.fn(),
-}));
+vi.mock("@/lib/withdrawn-sales.server", () => ({ readAnswerableSaleIds: mocks.answerable }));
 
 import { getReport } from "./repository";
 
-afterEach(() => vi.resetAllMocks());
+afterEach(() => vi.clearAllMocks());
 
 /**
  * 51 rapports du même propriétaire : `report-51`, le plus ancien par `updated_at`, sort des 50
@@ -49,7 +46,9 @@ describe("property report repository", () => {
       id: "report-51",
       sale_id: "sale-51",
     });
-    expect(mocks.assertSalePublicationVisible).toHaveBeenCalledWith("sale-51");
+    expect(mocks.answerable).toHaveBeenCalledWith(["sale-51"]);
+    mocks.answerable.mockResolvedValueOnce(new Set());
+    await expect(getReport(supabase, "owner-1", "report-51")).rejects.toBeInstanceOf(NotFoundError);
     await expect(getReport(supabase, "owner-2", "report-51")).rejects.toBeInstanceOf(NotFoundError);
   });
 });

@@ -170,14 +170,17 @@ describe("/api/sale-analysis-sets", () => {
     const auth = await mocks.requireAuth();
     mocks.requireAuth.mockResolvedValue({ ...auth, accountTier: "free" });
     const [row] = mocks.db.rows("auction_sales", { id: SALE });
+    row.source_url = "https://annonces.example/vente-1";
     const status = async (value: string, sale_date = row.sale_date) => {
-      Object.assign(row, { status: value, sale_date });
-      return (await (await get()).json()).sets[0].items[0].sale.status;
+      Object.assign(row, { status: value, sale_date, listing_status: value });
+      return (await (await get()).json()).sets[0].items[0].sale?.status;
     };
 
     expect(await status("upcoming")).toBeNull();
     expect(await status("cancelled")).toBe("Annonce retirée du catalogue");
     expect(await status("withdrawn")).toBe("Annonce retirée du catalogue");
+    row.source_url = null;
+    expect(await status("withdrawn")).toBeUndefined();
     expect(await status("postponed")).toBe("Vente reportée · nouvelle date à confirmer");
     expect(await status("upcoming", "2026-01-05T10:00:00Z")).toBe(
       "Date de vente passée · résultat à confirmer",

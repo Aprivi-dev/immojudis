@@ -11,14 +11,13 @@ import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
 import { saleHeading } from "@/lib/sale-heading";
 import {
   isPublicationQuarantinedGuardRow,
+  isWithdrawnStatus,
   PUBLICATION_QUARANTINE_SELECT,
 } from "@/lib/sale-publication-guard";
 import { saleTimeZone } from "@/lib/sale-timezone";
 import { saleForSearchReview } from "@/lib/search/reviewed-sale";
 import type { AuctionSale } from "@/lib/types";
 import type { WithdrawnSale } from "@/lib/withdrawn-sales";
-
-const WITHDRAWN_STATUSES = ["cancelled", "withdrawn"];
 
 /**
  * « Retirée » par `withdraw_missing_source_sales` : la vente a été passée en `withdrawn` parce qu'elle
@@ -67,7 +66,7 @@ export async function readWithdrawnSales(
         `id,source_url,source_urls,property_type,city,sale_date,sale_procedure,starting_price_eur,app_surface_m2,habitable_surface_m2,carrez_surface_m2,land_surface_m2,occupancy_status,rooms_count,parking_count,listing_status:raw_payload->>status,source_absence:raw_payload->source_absence,${PUBLICATION_QUARANTINE_SELECT}` as const,
       )
       .in("id", ids)
-      .in("status", WITHDRAWN_STATUSES);
+      .in("status", ["cancelled", "withdrawn"]);
     if (error) throw error;
     const explained = (data ?? []).flatMap((row) => {
       const outcome = isPublicationQuarantinedGuardRow(row) ? null : publishedOutcome(row);
@@ -95,27 +94,47 @@ export async function readWithdrawnSales(
   return withdrawn;
 }
 
-/**
- * Parmi ces ventes, celles dont rien ne peut être dit : ni en ligne, ni rendues par `readWithdrawnSales`
- * (retirée ou annulée sans explication, en quarantaine, introuvable). Une lecture en échec les rend
- * toutes : dans le doute, rien n'est dit d'aucune.
- */
-async function unexplainedWithdrawnSaleIds(saleIds: readonly string[]): Promise<Set<string>> {
+/** `readWithdrawnSales` pour un écran qui s'affiche sans elles : une lecture en échec n'en nomme aucune. */
+export async function readWithdrawnSalesOrNone(
+  saleIds: readonly string[],
+): Promise<Map<string, WithdrawnSale>> {
   try {
-    const unexplained = new Set(saleIds);
-    for (const ids of chunks(saleIds)) {
-      const { data, error } = await supabaseAdmin
-        .from("auction_sales")
-        .select(`id,${PUBLICATION_QUARANTINE_SELECT}` as const)
-        .in("id", ids);
-      if (error) throw error;
-      for (const row of data ?? []) {
-        const withdrawn = WITHDRAWN_STATUSES.includes(row.status ?? "");
-        if (!withdrawn && !isPublicationQuarantinedGuardRow(row)) unexplained.delete(row.id);
-      }
+    return await readWithdrawnSales(saleIds);
+  } catch (error) {
+    console.warn("[ventes retirées] Lecture impossible:", errorCode(error));
+    return new Map();
+  }
+}
+
+/**
+ * Parmi ces ventes, celles dont le site peut parler au compte : en ligne ou passées, ou retirées et rendues
+ * par `readWithdrawnSales`. Les autres (retirée sans explication, en quarantaine, introuvable) manquent
+ * toutes de la même façon.
+ */
+export async function readAnswerableSaleIds(saleIds: readonly string[]): Promise<Set<string>> {
+  const answerable = new Set<string>();
+  const withdrawn: string[] = [];
+  for (const ids of chunks([...new Set(saleIds)])) {
+    const { data, error } = await supabaseAdmin
+      .from("auction_sales")
+      .select(`id,${PUBLICATION_QUARANTINE_SELECT}` as const)
+      .in("id", ids);
+    if (error) throw error;
+    for (const row of data ?? []) {
+      if (isPublicationQuarantinedGuardRow(row)) continue;
+      if (isWithdrawnStatus(row.status)) withdrawn.push(row.id);
+      else answerable.add(row.id);
     }
-    for (const id of (await readWithdrawnSales([...unexplained])).keys()) unexplained.delete(id);
-    return unexplained;
+  }
+  for (const id of (await readWithdrawnSalesOrNone(withdrawn)).keys()) answerable.add(id);
+  return answerable;
+}
+
+/** Les ventes que `readAnswerableSaleIds` ne rend pas. Une lecture en échec les rend toutes. */
+export async function readUnexplainedSaleIds(saleIds: readonly string[]): Promise<Set<string>> {
+  try {
+    const answerable = await readAnswerableSaleIds(saleIds);
+    return new Set(saleIds.filter((id) => !answerable.has(id)));
   } catch (error) {
     console.warn("[ventes retirées] Lecture impossible:", errorCode(error));
     return new Set(saleIds);
@@ -124,7 +143,7 @@ async function unexplainedWithdrawnSaleIds(saleIds: readonly string[]): Promise<
 
 /**
  * Le tri des passages à « annulée » ou « retirée » dont rien ne peut être dit
- * (`unexplainedWithdrawnSaleIds`). Ils ont tous le même contenu, quel que soit le motif
+ * (`readUnexplainedSaleIds`). Ils ont tous le même contenu, quel que soit le motif
  * enregistré avec le changement.
  */
 async function unexplainedWithdrawals(
@@ -132,9 +151,9 @@ async function unexplainedWithdrawals(
 ): Promise<(event: SaleChangeEventSummary) => boolean> {
   const isWithdrawal = ({ eventKind, changeSummary }: SaleChangeEventSummary) =>
     eventKind === "status_changed" &&
-    WITHDRAWN_STATUSES.includes(String(changeSummary.currentValue).toLowerCase());
+    isWithdrawnStatus(String(changeSummary.currentValue).toLowerCase());
   const saleIds = [...new Set(events.filter(isWithdrawal).map(({ saleId }) => saleId))];
-  const unexplained = saleIds.length ? await unexplainedWithdrawnSaleIds(saleIds) : new Set();
+  const unexplained = saleIds.length ? await readUnexplainedSaleIds(saleIds) : new Set();
   return (event) => isWithdrawal(event) && unexplained.has(event.saleId);
 }
 

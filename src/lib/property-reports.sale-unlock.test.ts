@@ -75,7 +75,7 @@ vi.mock("@/lib/sale-market-estimates", () => ({
 vi.mock("@/lib/rent-reference.server", () => ({ loadSaleRentReference: async () => null }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
 vi.mock("@/lib/launch-offer.server", () => ({ hasActiveSignupTrial: async () => false }));
-vi.mock("@/lib/sale-publication-guard", () => ({ getPublicationVisibleSaleIds: mocks.visible }));
+vi.mock("@/lib/withdrawn-sales.server", () => ({ readAnswerableSaleIds: mocks.visible }));
 
 import {
   enablePropertyReportShare,

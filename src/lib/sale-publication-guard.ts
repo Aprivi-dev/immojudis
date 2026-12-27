@@ -72,6 +72,11 @@ export function isPublicationQuarantinedMarker(marker: unknown, status?: unknown
   return String(marker).trim().length > 0;
 }
 
+/** Vente annulée ou retirée : sa fiche est fermée, comme celle d'une vente introuvable. */
+export function isWithdrawnStatus(status: unknown): boolean {
+  return status === "cancelled" || status === "withdrawn";
+}
+
 export function assertPublicationVisiblePayload(rawPayload: unknown): void {
   if (isPublicationQuarantined(rawPayload)) {
     throw new SalePublicationUnavailableError();
@@ -84,7 +89,7 @@ export function assertPublicationVisibleSaleRow(
   if (!row || typeof row.id !== "string" || row.id.length === 0) {
     throw new SalePublicationUnavailableError();
   }
-  if (isPublicationQuarantined(row.raw_payload, row.status)) {
+  if (isPublicationQuarantined(row.raw_payload, row.status) || isWithdrawnStatus(row.status)) {
     throw new SalePublicationUnavailableError();
   }
 }
@@ -101,7 +106,12 @@ export async function assertSalePublicationVisible(saleId: string): Promise<void
     .maybeSingle();
 
   if (error) throw error;
-  if (!data || typeof data.id !== "string" || isPublicationQuarantinedGuardRow(data)) {
+  if (
+    !data ||
+    typeof data.id !== "string" ||
+    isPublicationQuarantinedGuardRow(data) ||
+    isWithdrawnStatus(data.status)
+  ) {
     throw new SalePublicationUnavailableError();
   }
 }

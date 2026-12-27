@@ -23,6 +23,7 @@ import {
 import { TribunalCourtUnresolvedError } from "@/lib/tribunal-judicial-activity";
 import {
   isPublicationQuarantined,
+  isWithdrawnStatus,
   SalePublicationUnavailableError,
 } from "@/lib/sale-publication-guard";
 
@@ -119,7 +120,7 @@ export async function getAdjudicationPriceStatisticsForSale(
   }
   if (!saleResult.data) throw new SalePublicationUnavailableError();
   const sale = parseStored(storedSaleSchema, saleResult.data, "vente judiciaire");
-  if (isPublicationQuarantined(sale.raw_payload, sale.status)) {
+  if (isPublicationQuarantined(sale.raw_payload, sale.status) || isWithdrawnStatus(sale.status)) {
     throw new SalePublicationUnavailableError();
   }
   if (sale.sale_venue_type !== "tribunal") {

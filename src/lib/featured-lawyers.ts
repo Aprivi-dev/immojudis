@@ -3,7 +3,7 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { isLawyerEligibleForSale } from "@/lib/lawyer-bar";
-import { isPublicationQuarantined } from "@/lib/sale-publication-guard";
+import { isPublicationQuarantined, isWithdrawnStatus } from "@/lib/sale-publication-guard";
 import { resolveSaleBarAssociation } from "@/lib/sale-lawyer-bar";
 import { parseTimestamp as parseDateTime } from "@/lib/timestamp";
 import { NotFoundError } from "@/lib/api-errors";
@@ -72,7 +72,7 @@ export async function getFeaturedReferencedLawyerForSale({
 
   if (error) throw error;
   if (!sale?.id) throw new NotFoundError("Vente introuvable.");
-  if (isPublicationQuarantined(sale.raw_payload, sale.status)) {
+  if (isPublicationQuarantined(sale.raw_payload, sale.status) || isWithdrawnStatus(sale.status)) {
     throw new NotFoundError("Vente introuvable.");
   }
 

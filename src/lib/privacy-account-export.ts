@@ -11,7 +11,10 @@ import {
   ERASURE_TABLES,
   RETAINED_PROOF_TABLES,
 } from "@/lib/privacy-requests";
+import { WITHDRAWN_FROM_CATALOGUE_LABEL } from "@/lib/catalogue-withdrawn-label";
 import { exportedSaleChangeEventRows } from "@/lib/sale-change-monitor";
+import { isWithdrawnStatus } from "@/lib/sale-publication-guard";
+import { readUnexplainedSaleIds } from "@/lib/withdrawn-sales.server";
 
 /**
  * Copie des données d'un titulaire de compte (demande d'accès ou de portabilité), remise par
@@ -62,6 +65,26 @@ export type ExportRule = {
   asServed?: (rows: readonly Row[]) => Promise<Row[]>;
 };
 
+/**
+ * Journal des emails de rappel et de résultat : l'envoi d'un retrait dont rien ne peut être dit garde sa
+ * ligne, avec le libellé neutre du catalogue et sans motif. Les autres envois ne changent pas.
+ */
+async function withNeutralDispatches(rows: readonly Row[]): Promise<Row[]> {
+  const withdrawals = rows.filter(({ payload }) => {
+    const { currentValue, status } = (payload ?? {}) as Row;
+    return isWithdrawnStatus(currentValue ?? status);
+  });
+  const unexplained = await readUnexplainedSaleIds(
+    withdrawals.map(({ sale_id }) => String(sale_id)),
+  );
+  return rows.map((row) => {
+    if (!withdrawals.includes(row) || !unexplained.has(String(row.sale_id))) return row;
+    const { reason: _reason, ...payload } = row.payload as Row;
+    if ("headline" in payload) payload.headline = WITHDRAWN_FROM_CATALOGUE_LABEL;
+    return { ...row, payload };
+  });
+}
+
 /** Message qui n'est pas parti au nom du titulaire : réponse d'un professionnel, note interne. */
 function notSentForAccount(row: Row): boolean {
   return row.direction !== "outbound" || row.message_kind === "manual_note";
@@ -81,9 +104,9 @@ export const ACCOUNT_EXPORT_RULES: Readonly<Record<string, ExportRule>> = {
   user_investor_profiles: {},
   account_product_events: {},
   sale_signal_feedback: {},
-  sale_reminder_dispatches: {},
+  sale_reminder_dispatches: { asServed: withNeutralDispatches },
   weekly_digest_dispatches: {},
-  sale_result_dispatches: {},
+  sale_result_dispatches: { asServed: withNeutralDispatches },
   launch_offer_end_notices: {},
   launch_offer_end_notice_optouts: {},
   onboarding_email_notices: {},

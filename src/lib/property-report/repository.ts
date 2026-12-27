@@ -26,6 +26,7 @@ import {
   assertSalePublicationVisible,
   getPublicationVisibleSaleIds,
 } from "@/lib/sale-publication-guard";
+import { readAnswerableSaleIds } from "@/lib/withdrawn-sales.server";
 import { dpeDiagnosticRowToStructured as dpeDiagnosticRowToAnalysis } from "@/lib/dpe-diagnostic-row";
 import { NotFoundError } from "@/lib/api-errors";
 import { DETAIL_VIEW, DISCOVERY_VIEW } from "@/lib/sale-views";
@@ -321,7 +322,9 @@ export async function getReport(
 
   if (error) throw error;
   if (!data) throw new NotFoundError("Rapport introuvable.");
-  await assertSalePublicationVisible(data.sale_id);
+  if (!(await readAnswerableSaleIds([data.sale_id])).size) {
+    throw new SalePublicationUnavailableError();
+  }
   return data;
 }
 

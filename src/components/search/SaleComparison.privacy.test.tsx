@@ -42,7 +42,12 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/entitlements.server", () => ({ resolvePlanEntitlements: vi.fn() }));
 vi.mock("@/lib/sale-publication-guard", () => ({
   getPublicationVisibleSaleIds: async (ids: string[]) => new Set(ids),
+  isWithdrawnStatus: () => false,
   publicationVisibleRows: (rows: unknown[]) => rows,
+}));
+vi.mock("@/lib/withdrawn-sales.server", () => ({
+  readAnswerableSaleIds: async (ids: string[]) => new Set(ids),
+  readWithdrawnSalesOrNone: async () => new Map(),
 }));
 
 import SharedSaleComparisonPage from "@/app/comparaisons/[token]/page";

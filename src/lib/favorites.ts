@@ -4,11 +4,10 @@ import { recordAccountProductEvent } from "@/lib/account-product-events.server";
 import type { Database } from "@/integrations/supabase/types";
 import { featureAccess, featureIncluded, type FeatureAccess, type PlanCode } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
-import { errorCode } from "@/lib/log-error-code";
 import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
 import { listKeptFavoriteSales } from "@/lib/kept-favorite-sales.server";
 import type { WithdrawnSale } from "@/lib/withdrawn-sales";
-import { readWithdrawnSales } from "@/lib/withdrawn-sales.server";
+import { readWithdrawnSalesOrNone } from "@/lib/withdrawn-sales.server";
 import { DETAIL_VIEW, SALE_LIST_COLUMNS } from "@/lib/queries";
 import { saleRows } from "@/lib/sale-rows";
 import { saleWithoutListingSource } from "@/lib/property-report/entitlements";
@@ -120,20 +119,10 @@ export async function listFavoriteSales({
     favorites,
     keptSales,
     unavailableSaleIds,
-    withdrawnSales: await listWithdrawnSales(unavailableSaleIds),
+    withdrawnSales: [...(await readWithdrawnSalesOrNone(unavailableSaleIds)).values()],
     summary: buildFavoriteSalesSummary(favorites),
     plan: favoritePlanAccess(plan),
   };
-}
-
-/** Une lecture en échec ne ferme pas la page : ces ventes y restent sans nom, comme les autres. */
-async function listWithdrawnSales(saleIds: string[]): Promise<WithdrawnSale[]> {
-  try {
-    return [...(await readWithdrawnSales(saleIds)).values()];
-  } catch (error) {
-    console.warn("[favoris] Ventes retirées illisibles:", errorCode(error));
-    return [];
-  }
 }
 
 export async function addFavoriteSale({

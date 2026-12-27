@@ -39,8 +39,32 @@ function seed(sale: FakeRow, exclusions: FakeRow[] = [], exclusionsRead?: "unrea
     read_at: null,
     dismissed_at: null,
   };
+  const dispatch = { user_id: USER, sale_id: SALE, mode: "on", status: "sent", sent_at: NOW };
+  const headline = sale.source_absence ? "Annonce disparue de la source" : "Vente retirée";
   mocks.db = createFakeSupabase(
     {
+      sale_reminder_dispatches: [
+        {
+          ...dispatch,
+          id: "reminder",
+          reminder_kind: "status_changed",
+          payload: { headline, ...summary, currentValue: "withdrawn", detectedAt: NOW },
+        },
+        {
+          ...dispatch,
+          id: "audience",
+          reminder_kind: "audience_j7",
+          payload: { headline: "Audience dans 7 jours", detail: "10 h" },
+        },
+      ],
+      sale_result_dispatches: [
+        {
+          ...dispatch,
+          id: "result",
+          result_kind: "withdrawn",
+          payload: { origin: "status_event", status: "withdrawn", ...reason },
+        },
+      ],
       user_favorites: [{ id: "fav-1", user_id: USER, sale_id: SALE, created_at: "2026-10-01" }],
       auction_sales: [
         { id: SALE, source_url: URL_OF_SALE, property_type: "house", city: "Bordeaux", ...sale },
@@ -166,6 +190,42 @@ describe("copie des données du compte", () => {
     row.change_summary = { ...(row.change_summary as FakeRow), currentValue: "withdrawn" };
     const { tables } = await collectAccountData(USER);
     expect(withdrawal(tables)).toEqual(withdrawal(await exported({ status: "withdrawn" })));
+  });
+
+  const payloads = (tables: Awaited<ReturnType<typeof exported>>) =>
+    ["sale_reminder_dispatches.user_id", "sale_result_dispatches.user_id"].flatMap((name) =>
+      tables[name].rows.map(({ payload }) => payload),
+    );
+
+  it("garde les emails envoyés, sans motif, quelle que soit la raison", async () => {
+    const quarantined = { ...absence, status: "quarantined", catalogue_quarantined: true };
+    const served = [
+      payloads(await exported({ status: "withdrawn" })),
+      payloads(await exported(absence, exclusion)),
+      payloads(await exported(quarantined)),
+    ];
+    seed(absence);
+    mocks.db.tables.auction_sales = [];
+    served.push(payloads((await collectAccountData(USER)).tables));
+
+    for (const answer of served) {
+      expect(answer).toEqual([
+        {
+          headline: "Annonce retirée du catalogue",
+          field: "status",
+          previousValue: "upcoming",
+          currentValue: "withdrawn",
+          detectedAt: NOW,
+        },
+        { headline: "Audience dans 7 jours", detail: "10 h" },
+        { origin: "status_event", status: "withdrawn" },
+      ]);
+    }
+    expect(payloads(await exported(absence))).toMatchObject([
+      { headline: "Annonce disparue de la source" },
+      { headline: "Audience dans 7 jours" },
+      { reason: "source_absence" },
+    ]);
   });
 
   it("garde le motif d'une vente que le site nomme", async () => {

@@ -16,8 +16,13 @@ vi.mock("@/integrations/supabase/client.server", () => {
   return { supabaseAdmin: { from: () => query } };
 });
 vi.mock("@/lib/sale-publication-guard", () => ({
-  getPublicationVisibleSaleIds: async () => mocks.visible,
+  getPublicationVisibleSaleIds: vi.fn(),
+  isWithdrawnStatus: vi.fn(),
   publicationVisibleRows: vi.fn(),
+}));
+vi.mock("@/lib/withdrawn-sales.server", () => ({
+  readAnswerableSaleIds: async () => mocks.visible,
+  readWithdrawnSalesOrNone: vi.fn(),
 }));
 vi.mock("@/lib/property-reports", () => ({ resolvePlanEntitlements: vi.fn() }));
 

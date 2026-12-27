@@ -7,7 +7,12 @@ import type { Database } from "@/integrations/supabase/types";
 import { featureIncluded } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { cleanSaleTitle } from "@/lib/sale-title";
-import { getPublicationVisibleSaleIds, publicationVisibleRows } from "@/lib/sale-publication-guard";
+import {
+  getPublicationVisibleSaleIds,
+  isWithdrawnStatus,
+  publicationVisibleRows,
+} from "@/lib/sale-publication-guard";
+import { readAnswerableSaleIds, readWithdrawnSalesOrNone } from "@/lib/withdrawn-sales.server";
 import {
   buildSaleComparisonSnapshot,
   readSaleComparisonSnapshot,
@@ -412,7 +417,7 @@ export async function getSharedSaleComparison(token: string): Promise<PublicShar
 
   // Une vente retirée du catalogue ne fait plus échouer tout le lien : elle quitte la comparaison, qui
   // le dit (`withdrawnCount`). Le lien n'échoue que s'il ne reste aucune vente à montrer.
-  const visibleSaleIds = await getPublicationVisibleSaleIds(items.map((item) => item.id));
+  const visibleSaleIds = await readAnswerableSaleIds(items.map((item) => item.id));
   const visibleItems = items.filter((item) => visibleSaleIds.has(item.id));
   if (!visibleItems.length) {
     throw new NotFoundError("Comparaison partagée introuvable ou expirée.");
@@ -549,13 +554,18 @@ async function fetchSaleSummaries(
     if (error) throw error;
 
     const visible = publicationVisibleRows(data ?? []);
+    const withdrawnIds = visible.flatMap(({ id, status }) =>
+      isWithdrawnStatus(status) ? [id] : [],
+    );
+    const named = await readWithdrawnSalesOrNone(withdrawnIds);
+    const answerable = visible.filter(({ id }) => !withdrawnIds.includes(id) || named.has(id));
     const newDates = await readPostponedNewDates(
-      visible.filter(({ status }) => status === "postponed").map(({ id }) => id),
+      answerable.filter(({ status }) => status === "postponed").map(({ id }) => id),
     );
 
     return new Map(
-      visible.map((sale) => {
-        const withdrawn = ["cancelled", "withdrawn"].includes(sale.status ?? "");
+      answerable.map((sale) => {
+        const withdrawn = named.has(sale.id);
         return [
           sale.id,
           {
