@@ -22,6 +22,10 @@ import {
   UNSEEN_UNDATED_LABEL,
   type SaleChangeReason,
 } from "@/lib/sale-change-display";
+import {
+  withdrawnBySourceAbsence,
+  withoutUnexplainedWithdrawals,
+} from "@/lib/withdrawn-sales.server";
 import { systemAuthForUser } from "@/lib/system-auth";
 import type { AuctionSale } from "@/lib/types";
 import { recordFeatureUsageEvent } from "@/lib/usage";
@@ -206,13 +210,17 @@ export async function listSaleChangeEvents({
   const { data, error } = await query;
   if (error) throw error;
 
-  const visibleSaleIds = await getPublicationVisibleSaleIds((data ?? []).map((row) => row.sale_id));
+  return { events: await servedSaleChangeEvents(data ?? []) };
+}
 
-  return {
-    events: (data ?? [])
-      .filter((row) => visibleSaleIds.has(row.sale_id))
-      .map(saleChangeEventRowToSummary),
-  };
+/** Les changements à rendre au compte : vente publiée, et retrait dont on peut dire le motif. */
+async function servedSaleChangeEvents(
+  rows: readonly SaleChangeEventRow[],
+): Promise<SaleChangeEventSummary[]> {
+  const visibleSaleIds = await getPublicationVisibleSaleIds(rows.map((row) => row.sale_id));
+  return withoutUnexplainedWithdrawals(
+    rows.filter((row) => visibleSaleIds.has(row.sale_id)).map(saleChangeEventRowToSummary),
+  );
 }
 
 export async function updateSaleChangeEventState({
@@ -238,13 +246,12 @@ export async function updateSaleChangeEventState({
 
   const { data: existingEvent, error: existingEventError } = await supabaseAdmin
     .from("user_sale_change_events")
-    .select("sale_id")
+    .select("*")
     .eq("id", eventId)
     .eq("user_id", auth.userId)
     .single();
   if (existingEventError) throw existingEventError;
-  const existingVisibleSaleIds = await getPublicationVisibleSaleIds([existingEvent.sale_id]);
-  if (!existingVisibleSaleIds.has(existingEvent.sale_id)) {
+  if (!(await servedSaleChangeEvents([existingEvent])).length) {
     throw new SalePublicationUnavailableError();
   }
 
@@ -257,9 +264,9 @@ export async function updateSaleChangeEventState({
     .single();
 
   if (error) throw error;
-  const visibleSaleIds = await getPublicationVisibleSaleIds([data.sale_id]);
-  if (!visibleSaleIds.has(data.sale_id)) throw new SalePublicationUnavailableError();
-  return { event: saleChangeEventRowToSummary(data) };
+  const [event] = await servedSaleChangeEvents([data]);
+  if (!event) throw new SalePublicationUnavailableError();
+  return { event };
 }
 
 export async function monitorUserSaleChanges({
@@ -386,7 +393,7 @@ export async function monitorUserSaleChanges({
     changeCount: eventRows.length,
     insertedEventCount: insertedRows.length,
     baselineCount,
-    events: insertedRows.map(saleChangeEventRowToSummary),
+    events: await servedSaleChangeEvents(insertedRows),
   };
 }
 
@@ -810,26 +817,14 @@ async function loadGraveSalesOutsideCatalogue(
       if (status && GRAVE_SALE_STATUSES.has(status)) {
         result.set(row.id, {
           status,
-          reason: withdrawnBySourceAbsence(status, row.source_absence),
+          reason: withdrawnBySourceAbsence(status, row.source_absence)
+            ? SALE_CHANGE_REASON_SOURCE_ABSENCE
+            : null,
         });
       }
     }
   }
   return result;
-}
-
-/**
- * « Retirée » par `withdraw_missing_source_sales` : la vente a été passée en `withdrawn` parce qu'elle
- * manquait aux deux derniers inventaires complets de sa source (`raw_payload.source_absence`). C'est
- * une absence, pas un retrait annoncé par la source.
- */
-function withdrawnBySourceAbsence(
-  status: string,
-  sourceAbsence: unknown,
-): typeof SALE_CHANGE_REASON_SOURCE_ABSENCE | null {
-  const isObject =
-    sourceAbsence !== null && typeof sourceAbsence === "object" && !Array.isArray(sourceAbsence);
-  return status === "withdrawn" && isObject ? SALE_CHANGE_REASON_SOURCE_ABSENCE : null;
 }
 
 /**

@@ -4,6 +4,9 @@ import { aiReviewProjectionsBySaleId } from "@/lib/ai-review-guard";
 import { readAiReviewProjections } from "@/lib/ai-review-projections.server";
 import { chunks } from "@/lib/chunks";
 import { excludedSaleIds } from "@/lib/document-reading-exclusions.server";
+import { errorCode } from "@/lib/log-error-code";
+import { SALE_CHANGE_REASON_UNEXPLAINED } from "@/lib/sale-change-display";
+import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
 import { saleHeading } from "@/lib/sale-heading";
 import {
   isPublicationQuarantinedGuardRow,
@@ -14,9 +17,25 @@ import { saleForSearchReview } from "@/lib/search/reviewed-sale";
 import type { AuctionSale } from "@/lib/types";
 import type { WithdrawnSale } from "@/lib/withdrawn-sales";
 
+const WITHDRAWN_STATUSES = ["cancelled", "withdrawn"];
+
+/**
+ * « Retirée » par `withdraw_missing_source_sales` : la vente a été passée en `withdrawn` parce qu'elle
+ * manquait aux deux derniers inventaires complets de sa source (`raw_payload.source_absence`). C'est
+ * une absence, pas un retrait annoncé par la source.
+ */
+export function withdrawnBySourceAbsence(status: string | null, sourceAbsence: unknown): boolean {
+  return (
+    status === "withdrawn" &&
+    sourceAbsence !== null &&
+    typeof sourceAbsence === "object" &&
+    !Array.isArray(sourceAbsence)
+  );
+}
+
 /**
  * Ce qui est arrivé à la vente, quand la collecte l'a écrit : l'absence de l'annonce à sa source
- * (`raw_payload.source_absence`), ou le statut lu dans l'annonce (`raw_payload.status`), le même que
+ * (`withdrawnBySourceAbsence`), ou le statut lu dans l'annonce (`raw_payload.status`), le même que
  * celui de la vente. `null` sinon : un statut posé autrement ne dit pas pourquoi la vente est retirée.
  */
 function publishedOutcome(row: {
@@ -26,9 +45,7 @@ function publishedOutcome(row: {
 }): WithdrawnSale["outcome"] | null {
   const { status, listing_status, source_absence } = row;
   if (status !== "cancelled" && status !== "withdrawn") return null;
-  if (status === "withdrawn" && source_absence && typeof source_absence === "object") {
-    return "source_absence";
-  }
+  if (withdrawnBySourceAbsence(status, source_absence)) return "source_absence";
   return listing_status === status ? status : null;
 }
 
@@ -49,7 +66,7 @@ export async function readWithdrawnSales(
         `id,source_url,source_urls,property_type,city,sale_date,sale_procedure,starting_price_eur,app_surface_m2,habitable_surface_m2,carrez_surface_m2,land_surface_m2,occupancy_status,rooms_count,parking_count,listing_status:raw_payload->>status,source_absence:raw_payload->source_absence,${PUBLICATION_QUARANTINE_SELECT}` as const,
       )
       .in("id", ids)
-      .in("status", ["cancelled", "withdrawn"]);
+      .in("status", WITHDRAWN_STATUSES);
     if (error) throw error;
     const explained = (data ?? []).flatMap((row) => {
       const outcome = isPublicationQuarantinedGuardRow(row) ? null : publishedOutcome(row);
@@ -75,4 +92,67 @@ export async function readWithdrawnSales(
     }
   }
   return withdrawn;
+}
+
+/**
+ * Parmi ces ventes, celles aujourd'hui annulées ou retirées que `readWithdrawnSales` ne rend pas. Une
+ * lecture en échec les rend toutes : dans le doute, rien n'est dit d'aucune.
+ */
+async function unexplainedWithdrawnSaleIds(saleIds: readonly string[]): Promise<Set<string>> {
+  try {
+    const unexplained = new Set<string>();
+    for (const ids of chunks(saleIds)) {
+      const { data, error } = await supabaseAdmin
+        .from("auction_sales")
+        .select("id")
+        .in("id", ids)
+        .in("status", WITHDRAWN_STATUSES);
+      if (error) throw error;
+      for (const { id } of data ?? []) unexplained.add(id);
+    }
+    for (const id of (await readWithdrawnSales([...unexplained])).keys()) unexplained.delete(id);
+    return unexplained;
+  } catch (error) {
+    console.warn("[ventes retirées] Lecture impossible:", errorCode(error));
+    return new Set(saleIds);
+  }
+}
+
+/**
+ * Le tri des passages à « annulée » ou « retirée » dont rien ne peut être dit : ceux d'une vente encore
+ * dans cet état et que `readWithdrawnSales` ne rend pas. Le motif enregistré avec le changement
+ * distinguerait sinon une vente exclue de la lecture d'une vente sans trace.
+ */
+async function unexplainedWithdrawals(
+  events: readonly SaleChangeEventSummary[],
+): Promise<(event: SaleChangeEventSummary) => boolean> {
+  const isWithdrawal = ({ eventKind, changeSummary }: SaleChangeEventSummary) =>
+    eventKind === "status_changed" &&
+    WITHDRAWN_STATUSES.includes(String(changeSummary.currentValue).toLowerCase());
+  const saleIds = [...new Set(events.filter(isWithdrawal).map(({ saleId }) => saleId))];
+  const unexplained = saleIds.length ? await unexplainedWithdrawnSaleIds(saleIds) : new Set();
+  return (event) => isWithdrawal(event) && unexplained.has(event.saleId);
+}
+
+/** Les changements que le site peut servir : sans les retraits dont rien ne peut être dit. */
+export async function withoutUnexplainedWithdrawals(
+  events: readonly SaleChangeEventSummary[],
+): Promise<SaleChangeEventSummary[]> {
+  const isUnexplained = await unexplainedWithdrawals(events);
+  return events.filter((event) => !isUnexplained(event));
+}
+
+/** Les changements des emails : ces retraits y restent, avec un motif neutre, le même pour tous. */
+export async function withNeutralWithdrawals(
+  events: readonly SaleChangeEventSummary[],
+): Promise<SaleChangeEventSummary[]> {
+  const isUnexplained = await unexplainedWithdrawals(events);
+  return events.map((event) =>
+    isUnexplained(event)
+      ? {
+          ...event,
+          changeSummary: { ...event.changeSummary, reason: SALE_CHANGE_REASON_UNEXPLAINED },
+        }
+      : event,
+  );
 }

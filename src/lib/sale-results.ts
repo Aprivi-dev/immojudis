@@ -6,9 +6,10 @@ import { resolveNoReplyEmailConfig } from "@/lib/email-alerts";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { saleResultsMode, type EmailFeatureMode } from "@/lib/email-feature-mode";
 import {
+  describeSaleChange,
   isSourceAbsenceChange,
+  SALE_CHANGE_REASON_UNEXPLAINED,
   SOURCE_ABSENCE_DETAIL,
-  SOURCE_ABSENCE_LABEL,
 } from "@/lib/sale-change-display";
 import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
@@ -237,6 +238,7 @@ export async function detectSaleResultsForUser({
       }
       const row = await store.calendarEvent(event.saleId);
       const sourceAbsence = classified.kind === "withdrawn" && isSourceAbsenceChange(event);
+      const neutral = event.changeSummary.reason === SALE_CHANGE_REASON_UNEXPLAINED;
       add({
         kind: classified.kind,
         saleId: event.saleId,
@@ -247,9 +249,11 @@ export async function detectSaleResultsForUser({
           location: publicLocation(row),
           // Un « retrait » déduit de l'absence de l'annonce à sa source n'est pas annoncé comme un
           // retrait : l'annonce a disparu de la source, ce que seul l'avocat poursuivant confirme.
-          headline: sourceAbsence
-            ? `La vente que vous suivez : ${SOURCE_ABSENCE_LABEL.toLowerCase()}`
-            : SALE_RESULT_HEADLINES[classified.kind],
+          // Un retrait dont rien ne peut être dit garde le libellé neutre du catalogue.
+          headline:
+            sourceAbsence || neutral
+              ? `La vente que vous suivez : ${describeSaleChange(event)?.label.toLowerCase()}`
+              : SALE_RESULT_HEADLINES[classified.kind],
           detail: sourceAbsence ? SOURCE_ABSENCE_DETAIL : SALE_RESULT_DETAILS[classified.kind].sale,
           surenchere: null,
           link: "sale",

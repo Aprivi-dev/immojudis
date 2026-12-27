@@ -84,6 +84,7 @@ function comparisonSet(overrides: Partial<SaleAnalysisSet> = {}): SaleAnalysisSe
           department: "33",
           startingPriceEur: 100_000,
           saleDate: "2026-10-15T09:00:00.000Z",
+          withdrawn: false,
           status: null,
           investmentScore: 82,
         },
@@ -223,6 +224,24 @@ describe("ComparisonsPage", () => {
     });
     await screen.findByText("Mises à prix");
     expect(line()?.textContent).toBe("Vente reportée au 12 mars 2027");
+  });
+
+  it("gives no link to a withdrawn sale, and no date or price for a sale it cannot read", async () => {
+    const [item] = comparisonSet().items;
+    const withdrawn = { ...item.sale!, withdrawn: true, status: "Annonce retirée du catalogue" };
+    const summary = { ...comparisonSet().summary, earliestDue: null };
+    const items = [
+      { ...item, sale: withdrawn },
+      { ...item, id: "item-2", user_max_bid_eur: null, sale: null },
+    ];
+    renderPage({ sets: [comparisonSet({ items, summary })], limit: 1, itemLimit: 3 });
+
+    const [gone, unreadable] = (await screen.findAllByRole("listitem")).slice(-2);
+    expect(gone.textContent).toContain("Maison judiciaire");
+    expect(gone.textContent).toContain("Annonce retirée du catalogue");
+    expect(gone.querySelector("a")).toBeNull();
+    expect(unreadable.textContent).toBe("Annonce indisponible");
+    expect(screen.queryByText("Première échéance")).toBeNull();
   });
 
   it("writes the first deadline on the day where the sale takes place", async () => {

@@ -1,3 +1,4 @@
+import { WITHDRAWN_FROM_CATALOGUE_LABEL } from "@/lib/catalogue-withdrawn-label";
 import { formatDate, formatPrice } from "@/lib/format";
 import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
 import type { WithdrawnSale } from "@/lib/withdrawn-sales";
@@ -65,6 +66,12 @@ export const SALE_CHANGE_REASON_UNSEEN_UNDATED = "unseen_undated";
 export const UNSEEN_UNDATED_LABEL = "Annonce non revue depuis 14 jours";
 const UNSEEN_UNDATED_DETAIL =
   "Elle n’est plus présentée comme à venir. À vérifier auprès de l’organisateur de la vente.";
+
+/**
+ * Retrait ou annulation dont rien ne peut être dit (`withNeutralWithdrawals`) : l'email garde
+ * l'avertissement, sans motif. Posé à la lecture pour les emails, jamais enregistré.
+ */
+export const SALE_CHANGE_REASON_UNEXPLAINED = "unexplained";
 
 /** Motif connu d'un changement de statut qui ne vient pas de la source elle-même. */
 export type SaleChangeReason =
@@ -173,6 +180,9 @@ export function describeSaleChange(
           label: SOURCE_ABSENCE_LABEL,
           detail: SOURCE_ABSENCE_DETAIL,
         };
+      }
+      if (event.changeSummary.reason === SALE_CHANGE_REASON_UNEXPLAINED) {
+        return { event, topic: "status", label: WITHDRAWN_FROM_CATALOGUE_LABEL, detail: null };
       }
       if (event.changeSummary.reason === SALE_CHANGE_REASON_UNSEEN_UNDATED) {
         return {

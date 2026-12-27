@@ -94,6 +94,8 @@ type SaleAnalysisSaleSummary = {
   closesAt?: string | null;
   /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
   timeZone?: string;
+  /** Annulée ou retirée : sa fiche n'est plus publiée. */
+  withdrawn: boolean;
   /** État du jour quand la date ne vaut plus (`saleOverStatus`), ou annonce sortie du catalogue. */
   status: string | null;
   investmentScore: number | null;
@@ -107,9 +109,9 @@ export type SaleAnalysisItem = Omit<AnalysisItemRow, "decision_status" | "sale_i
 
 export type SaleAnalysisSummary = {
   itemCount: number;
-  /** Somme des mises à prix connues ; `null` si aucune n'est communiquée. Partielle si `pricedItemCount < itemCount`. */
+  /** Somme des mises à prix connues, hors ventes annulées ou retirées ; `null` si aucune n'est communiquée. Partielle si `pricedItemCount < itemCount`. */
   totalStartingPriceEur: number | null;
-  /** Nombre de biens dont la mise à prix est communiquée (supérieure à 0). */
+  /** Nombre de biens comptés dans cette somme. */
   pricedItemCount: number;
   totalUserMaxBidEur: number | null;
   /** Nombre de biens dont le compte a saisi un plafond. */
@@ -117,7 +119,7 @@ export type SaleAnalysisSummary = {
   averageInvestmentScore: number | null;
   /** Nombre de biens dont le score est connu. */
   scoredItemCount: number;
-  /** La plus proche échéance : une date de vente ou une clôture, avec le fuseau de sa vente. */
+  /** La plus proche échéance parmi les ventes dont la date vaut encore : une date de vente ou une clôture, avec le fuseau de sa vente. */
   earliestDue: SaleDueDate | null;
   cities: string[];
 };
@@ -429,6 +431,7 @@ export async function getSharedSaleComparison(token: string): Promise<PublicShar
 export function buildSaleAnalysisSummary(items: SaleAnalysisItem[]): SaleAnalysisSummary {
   const saleItems = items.filter((item) => item.sale);
   const startingPrices = saleItems
+    .filter(({ sale }) => !sale?.withdrawn)
     .map((item) => item.sale?.startingPriceEur)
     .filter((value): value is number => value != null && Number.isFinite(value) && value > 0);
   const userMaxBids = items
@@ -438,7 +441,7 @@ export function buildSaleAnalysisSummary(items: SaleAnalysisItem[]): SaleAnalysi
     .map((item) => item.sale?.investmentScore)
     .filter((value): value is number => value != null && Number.isFinite(value));
   const dues = saleItems
-    .flatMap(({ sale }) => (sale ? [summaryDueDate(sale)] : []))
+    .flatMap(({ sale }) => (sale && !sale.status ? [summaryDueDate(sale)] : []))
     .filter(({ date }) => date)
     .sort((a, b) => Date.parse(a.date ?? "") - Date.parse(b.date ?? ""));
   const cities = Array.from(
@@ -551,22 +554,26 @@ async function fetchSaleSummaries(
     );
 
     return new Map(
-      visible.map((sale) => [
-        sale.id,
-        {
-          id: sale.id,
-          title: null,
-          city: sale.city,
-          department: sale.department,
-          startingPriceEur: sale.starting_price_eur,
-          saleDate: sale.sale_date,
-          ...deadlineOf(sale),
-          status: ["cancelled", "withdrawn"].includes(sale.status ?? "")
-            ? WITHDRAWN_FROM_CATALOGUE_LABEL
-            : currentStatus({ ...sale, postponed_new_date: newDates.get(sale.id) ?? null }),
-          investmentScore: null,
-        },
-      ]),
+      visible.map((sale) => {
+        const withdrawn = ["cancelled", "withdrawn"].includes(sale.status ?? "");
+        return [
+          sale.id,
+          {
+            id: sale.id,
+            title: null,
+            city: sale.city,
+            department: sale.department,
+            startingPriceEur: sale.starting_price_eur,
+            saleDate: sale.sale_date,
+            ...deadlineOf(sale),
+            withdrawn,
+            status: withdrawn
+              ? WITHDRAWN_FROM_CATALOGUE_LABEL
+              : currentStatus({ ...sale, postponed_new_date: newDates.get(sale.id) ?? null }),
+            investmentScore: null,
+          },
+        ];
+      }),
     );
   }
 
@@ -597,6 +604,7 @@ async function fetchSaleSummaries(
           startingPriceEur: sale.starting_price_eur,
           saleDate: sale.sale_date,
           ...deadlineOf(sale),
+          withdrawn: false,
           status: currentStatus(sale),
           investmentScore: sale.investment_score,
         },

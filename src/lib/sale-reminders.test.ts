@@ -841,6 +841,15 @@ describe("retrait déduit de l'absence de l'annonce à la source", () => {
       },
     });
 
+  it("reste un avertissement neutre quand rien ne peut en être dit", () => {
+    const event = absence();
+    const changeSummary = { ...event.changeSummary, reason: "unexplained" };
+    expect(graveWarningFor({ ...event, changeSummary }, NOW)).toEqual({
+      kind: "status_changed",
+      headline: "Annonce retirée du catalogue",
+    });
+  });
+
   it("est annoncé comme une annonce disparue de la source, pas comme une vente retirée", () => {
     expect(graveWarningFor(absence(), NOW)).toEqual({
       kind: "status_changed",

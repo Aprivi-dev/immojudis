@@ -122,7 +122,7 @@ function auth(): SupabaseAuthContext {
   };
 }
 
-/** Une vente suivie en favori, avec son instantané précédent, absente de la vue du catalogue. */
+/** Une vente suivie en favori, avec son instantané précédent, absente de la vue du catalogue ; son annonce dit son statut. */
 function followedSaleOutsideCatalogue(sale: Row) {
   mocks.tables = {
     user_favorites: [{ id: "fav-1", user_id: USER, sale_id: SALE, created_at: "2026-10-01" }],
@@ -136,7 +136,15 @@ function followedSaleOutsideCatalogue(sale: Row) {
       },
     ],
     v_auction_sales_app: [],
-    auction_sales: [{ id: SALE, sale_date: "2026-11-10T13:00:00Z", ...sale }],
+    auction_sales: [
+      {
+        id: SALE,
+        sale_date: "2026-11-10T13:00:00Z",
+        source_url: "https://annonces.example/vente-1",
+        listing_status: sale.status,
+        ...sale,
+      },
+    ],
   };
 }
 

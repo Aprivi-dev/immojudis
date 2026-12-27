@@ -246,14 +246,16 @@ function ComparisonCard({
             note={coverageNote(summary.scoredItemCount)}
           />
         )}
-        <Metric
-          label="Première échéance"
-          value={formatDate(
-            summary.earliestDue?.date,
-            "Date à confirmer",
-            summary.earliestDue?.timeZone,
-          )}
-        />
+        {summary.earliestDue ? (
+          <Metric
+            label="Première échéance"
+            value={formatDate(
+              summary.earliestDue.date,
+              "Date à confirmer",
+              summary.earliestDue.timeZone,
+            )}
+          />
+        ) : null}
       </dl>
 
       {summary.cities.length ? (
@@ -317,7 +319,7 @@ function ComparisonItem({ item }: { item: SaleAnalysisItem }) {
     <li className="rounded-lg border border-border/70 bg-white/60 p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          {sale ? (
+          {sale && !sale.withdrawn ? (
             <SaleDetailLink
               saleId={sale.id}
               returnTo="/comparaisons"
@@ -328,15 +330,17 @@ function ComparisonItem({ item }: { item: SaleAnalysisItem }) {
           ) : (
             <p className="font-semibold text-muted-foreground">{saleLabel}</p>
           )}
-          <p className="mt-1 text-xs text-muted-foreground">
-            {sale?.status ??
-              (due?.date
-                ? `${due.closing ? "" : "Audience : "}${formatDueDate(due)}`
-                : "Audience à confirmer")}
-          </p>
+          {sale ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {sale.status ??
+                (due?.date
+                  ? `${due.closing ? "" : "Audience : "}${formatDueDate(due)}`
+                  : "Audience à confirmer")}
+            </p>
+          ) : null}
         </div>
         <div className="text-right text-xs text-muted-foreground">
-          <p>Mise à prix : {formatStartingPrice(sale?.startingPriceEur)}</p>
+          {sale ? <p>Mise à prix : {formatStartingPrice(sale.startingPriceEur)}</p> : null}
           {item.user_max_bid_eur != null ? (
             <p className="mt-1 font-semibold text-foreground">
               Plafond : {formatPrice(item.user_max_bid_eur)}

@@ -8,7 +8,7 @@ import { saleChangeEventRowToSummary } from "@/lib/sale-change-monitor";
 import { getPublicationVisibleSaleIds } from "@/lib/sale-publication-guard";
 import type { SaleReminderStore } from "@/lib/sale-reminders";
 import { readTimeZone } from "@/lib/sale-timezone";
-import { readWithdrawnSales } from "@/lib/withdrawn-sales.server";
+import { readWithdrawnSales, withNeutralWithdrawals } from "@/lib/withdrawn-sales.server";
 import { chunks } from "@/lib/chunks";
 import { EMAIL_PASS_MAX_CONSENTING_USERS, type FollowedSale } from "@/lib/email-campaign-pass";
 
@@ -223,7 +223,7 @@ export function createSupabaseSaleReminderStore(): SaleReminderStore {
         if (error) throw error;
         events.push(...(data ?? []).map(saleChangeEventRowToSummary));
       }
-      return events;
+      return withNeutralWithdrawals(events);
     },
 
     async claim({ userId, saleId, kind, dedupeKey, mode, payload }) {

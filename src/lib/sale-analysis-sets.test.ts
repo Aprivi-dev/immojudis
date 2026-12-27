@@ -52,6 +52,7 @@ function makeItem(overrides: Partial<SaleAnalysisItem> = {}): SaleAnalysisItem {
       department: "33",
       startingPriceEur: 100_000,
       saleDate: "2026-08-01T09:00:00.000Z",
+      withdrawn: false,
       status: null,
       investmentScore: 80,
     },
@@ -120,6 +121,7 @@ describe("sale analysis sets", () => {
           startingPriceEur: 80_000,
           saleDate: "2026-07-10T09:00:00.000Z",
           closesAt: "2026-07-20T09:00:00.000Z",
+          withdrawn: false,
           status: null,
           investmentScore: 70,
         },
@@ -155,6 +157,23 @@ describe("sale analysis sets", () => {
     expect(
       buildSaleAnalysisSummary([makeItem({ sale: { ...sale!, ...overseas } })]).earliestDue,
     ).toEqual({ date: overseas.closesAt, closing: true, timeZone: overseas.timeZone });
+  });
+
+  it("leaves out dates that no longer hold, and the prices of withdrawn sales", () => {
+    const sale = makeItem().sale!;
+    const withdrawn = { ...sale, withdrawn: true, status: "Annonce retirée du catalogue" };
+    const postponed = { ...sale, status: "Vente reportée · nouvelle date à confirmer" };
+    const open = { ...sale, saleDate: "2026-09-01T09:00:00.000Z" };
+    const summarize = (...sales: (typeof sale)[]) =>
+      buildSaleAnalysisSummary(sales.map((entry) => makeItem({ sale: entry })));
+
+    expect(summarize(withdrawn, postponed, open)).toMatchObject({
+      itemCount: 3,
+      pricedItemCount: 2,
+      totalStartingPriceEur: 200_000,
+      earliestDue: { date: open.saleDate },
+    });
+    expect(summarize(withdrawn)).toMatchObject({ totalStartingPriceEur: null, earliestDue: null });
   });
 
   it("counts the items behind the bid ceilings and the average score", () => {
