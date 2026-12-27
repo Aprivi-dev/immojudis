@@ -386,6 +386,10 @@ export async function monitorUserSaleChanges({
 
   await upsertWatchSnapshots(snapshotRows);
   const insertedRows = await insertChangeEvents(eventRows);
+  // Le compte lit la réponse et le journal d'usage : tous deux ne comptent que les ventes dont le site peut parler.
+  const answerable = await readAnswerableSaleIds(eventRows.map((row) => row.sale_id));
+  const changeCount = eventRows.filter((row) => answerable.has(row.sale_id)).length;
+  const events = insertedRows.filter((row) => answerable.has(row.sale_id));
 
   recordFeatureUsageEvent({
     auth,
@@ -394,21 +398,18 @@ export async function monitorUserSaleChanges({
     metadata: {
       watch_count: watches.length,
       sale_count: saleIds.length,
-      change_count: eventRows.length,
-      inserted_event_count: insertedRows.length,
+      change_count: changeCount,
+      inserted_event_count: events.length,
       baseline_count: baselineCount,
     },
   });
 
-  // La réponse va au compte : ses nombres ne comptent, comme sa liste, que les ventes dont le site peut parler.
-  const answerable = await readAnswerableSaleIds(eventRows.map((row) => row.sale_id));
-  const events = insertedRows.filter((row) => answerable.has(row.sale_id));
   return {
     ok: true,
     monitoredAt,
     watchCount: watches.length,
     saleCount: saleIds.length,
-    changeCount: eventRows.filter((row) => answerable.has(row.sale_id)).length,
+    changeCount,
     insertedEventCount: events.length,
     baselineCount,
     events: events.map(saleChangeEventRowToSummary),

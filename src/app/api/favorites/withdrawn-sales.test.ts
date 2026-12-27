@@ -248,6 +248,12 @@ describe("vente suivie retirée : les favoris et les changements lus ensemble", 
     expect(excluded.patched.status).toBe(404);
     expect(kinds(excluded.monitored)).toEqual([]);
     expect(excluded.monitored.body).toMatchObject({ changeCount: 0, insertedEventCount: 0 });
+    // Le journal d'usage est lisible par le compte : les mêmes nombres que la réponse.
+    expect(mocks.db.rows("feature_usage_events", { event_key: "sale_changes.monitored" })).toEqual([
+      expect.objectContaining({
+        metadata: expect.objectContaining({ change_count: 0, inserted_event_count: 0 }),
+      }),
+    ]);
     // Filtre de lecture : le changement relevé est bien enregistré, et rien n'est supprimé.
     expect(mocks.db.rows("user_sale_change_events", { sale_id: SALE })).toHaveLength(1);
   });
@@ -274,6 +280,14 @@ describe("vente suivie retirée : les favoris et les changements lus ensemble", 
     const served = await everythingServed(absence, [], "unreadable");
     expect(served.listed.body.withdrawnSales).toEqual([]);
     expect(kinds(served.events)).toEqual([]);
+  });
+
+  it("fait échouer la lecture des emails quand les exclusions sont illisibles", async () => {
+    for (const store of [createSupabaseSaleReminderStore(), createSupabaseWeeklyDigestStore()]) {
+      seed(absence, [], "unreadable");
+      const read = store.recentChangeEvents(USER, [SALE], new Date("2026-11-01T00:00:00Z"));
+      await expect(read).rejects.toMatchObject({ code: "57014" });
+    }
   });
 
   it("donne aux emails le même changement neutre dans les deux cas", async () => {

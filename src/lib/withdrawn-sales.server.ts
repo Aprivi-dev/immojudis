@@ -110,9 +110,13 @@ export async function readWithdrawnSalesOrNone(
 /**
  * Parmi ces ventes, celles dont le site peut parler au compte : en ligne ou passées, ou retirées et rendues
  * par `readWithdrawnSales`. Les autres (retirée sans explication, en quarantaine, introuvable) manquent
- * toutes de la même façon.
+ * toutes de la même façon. `readExplained` : avec `readWithdrawnSales`, une lecture des retraits en échec lève une
+ * erreur ; par défaut, elle laisse les ventes retirées manquer.
  */
-export async function readAnswerableSaleIds(saleIds: readonly string[]): Promise<Set<string>> {
+export async function readAnswerableSaleIds(
+  saleIds: readonly string[],
+  readExplained = readWithdrawnSalesOrNone,
+): Promise<Set<string>> {
   const answerable = new Set<string>();
   const withdrawn: string[] = [];
   for (const ids of chunks([...new Set(saleIds)])) {
@@ -127,7 +131,7 @@ export async function readAnswerableSaleIds(saleIds: readonly string[]): Promise
       else answerable.add(row.id);
     }
   }
-  for (const id of (await readWithdrawnSalesOrNone(withdrawn)).keys()) answerable.add(id);
+  for (const id of (await readExplained(withdrawn)).keys()) answerable.add(id);
   return answerable;
 }
 
@@ -156,9 +160,19 @@ function isWithdrawal({ eventKind, changeSummary }: SaleChangeEventSummary): boo
   );
 }
 
+/** Le même retrait pour toutes les ventes dont rien ne peut être dit, quel que soit le motif enregistré. */
+function neutralWithdrawal(event: SaleChangeEventSummary): SaleChangeEventSummary {
+  return {
+    ...event,
+    severity: "important",
+    summaryLabel: WITHDRAWN_FROM_CATALOGUE_LABEL,
+    changeSummary: { ...event.changeSummary, reason: SALE_CHANGE_REASON_UNEXPLAINED },
+  };
+}
+
 /**
  * Les changements de la copie du compte, tous gardés. Les passages à « annulée » ou « retirée » dont rien ne peut
- * être dit (`readUnexplainedSaleIds`) y sont neutres et tous pareils, quel que soit le motif enregistré.
+ * être dit (`readUnexplainedSaleIds`) y sont neutres.
  */
 export async function withNeutralWithdrawals(
   events: readonly SaleChangeEventSummary[],
@@ -166,26 +180,21 @@ export async function withNeutralWithdrawals(
   const saleIds = [...new Set(events.filter(isWithdrawal).map(({ saleId }) => saleId))];
   const unexplained = saleIds.length ? await readUnexplainedSaleIds(saleIds) : new Set();
   return events.map((event) =>
-    isWithdrawal(event) && unexplained.has(event.saleId)
-      ? {
-          ...event,
-          severity: "important",
-          summaryLabel: WITHDRAWN_FROM_CATALOGUE_LABEL,
-          changeSummary: { ...event.changeSummary, reason: SALE_CHANGE_REASON_UNEXPLAINED },
-        }
-      : event,
+    isWithdrawal(event) && unexplained.has(event.saleId) ? neutralWithdrawal(event) : event,
   );
 }
 
 /**
  * Les changements des emails : une vente dont le site ne dit rien n'y a que son retrait, neutre. Une lecture en
- * échec lève une erreur, pour qu'un email ne parte pas sans les changements des ventes en ligne.
+ * échec lève une erreur, pour qu'aucun email ne parte sans les changements des autres ventes.
  */
 export async function emailedSaleChanges(
   events: readonly SaleChangeEventSummary[],
 ): Promise<SaleChangeEventSummary[]> {
-  const answerable = await readAnswerableSaleIds(events.map(({ saleId }) => saleId));
-  return withNeutralWithdrawals(
-    events.filter((event) => isWithdrawal(event) || answerable.has(event.saleId)),
-  );
+  const saleIds = events.map(({ saleId }) => saleId);
+  const answerable = await readAnswerableSaleIds(saleIds, readWithdrawnSales);
+  return events.flatMap((event) => {
+    if (answerable.has(event.saleId)) return [event];
+    return isWithdrawal(event) ? [neutralWithdrawal(event)] : [];
+  });
 }
