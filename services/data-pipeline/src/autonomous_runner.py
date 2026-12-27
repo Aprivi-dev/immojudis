@@ -760,8 +760,14 @@ LICITOR_HISTORY_BUDGET_SECONDS = 330
 # Copie des lots pour les scénarios d'enchères, seule, quand le tick a épuisé son budget (60 s de SQL au plus).
 LICITOR_SNAPSHOT_ONLY_SECONDS = 90
 LICITOR_SOURCE = 'licitor'
-# Temps laissé après la lecture des fiches pour normaliser, publier et clore le run.
-LICITOR_BUDGET_MARGIN_SECONDS = 8 * 60
+# Hard bound of a collection process. Licitor's national inventory takes longer to read and to publish. The scheduler
+# gives a running collection up 60 minutes after its claim: the bound plus the closing writes must end before
+# (tests/test_pipeline_cadence_invariants.py).
+COLLECTION_BUDGET_SECONDS = 35 * 60
+LICITOR_COLLECTION_BUDGET_SECONDS = 55 * 60
+# Temps laissé, dans ce budget, après l'arrêt de la lecture des fiches : normaliser et publier tout l'inventaire.
+# La garde ci-dessous en retire ``WATCHDOG_MARGIN_SECONDS``.
+LICITOR_BUDGET_MARGIN_SECONDS = 25 * 60
 # The collection process ends itself (watchdog, src/stage_watchdog.py) this long before
 # the hard kill, so that the log names the blocked step instead of ending on a bare kill.
 WATCHDOG_MARGIN_SECONDS = 90
@@ -1301,9 +1307,7 @@ def _execute_claimed(run_id: str, db_url: str, *, enrichment_lane: bool, prewait
         if source not in SOURCE_NAMES:
             raise ValueError('Unknown scheduled source')
         command = [sys.executable,'-m','src.main','--source',source,'--run-id',run_id,'--no-llm','--no-heavy-enrichment']
-        # Licitor's full public inventory took about 27 minutes to collect on
-        # 2026-09-21, leaving too little of the ordinary budget to publish it.
-        budget = (50 if source == 'licitor' else 35) * 60
+        budget = LICITOR_COLLECTION_BUDGET_SECONDS if source == LICITOR_SOURCE else COLLECTION_BUDGET_SECONDS
         env[WATCHDOG_ENV] = str(budget - WATCHDOG_MARGIN_SECONDS)
         if source == 'petites_affiches':
             # Leave time for the main process to flush factual publications and

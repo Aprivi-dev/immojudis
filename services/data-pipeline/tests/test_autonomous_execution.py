@@ -19,7 +19,7 @@ from src.sources import licitor, petites_affiches
 @pytest.mark.parametrize(
     "source,returncode,previous_completion,expected_budget,expected_completion,budget_env,expected_source_budget",
     [
-        ("licitor", 0, "complete", 50 * 60, "complete", licitor.SOURCE_BUDGET_ENV, 42 * 60),
+        ("licitor", 0, "complete", 55 * 60, "complete", licitor.SOURCE_BUDGET_ENV, 30 * 60),
         ("petites_affiches", 1, "partial_success", 35 * 60, "partial_success", petites_affiches.SOURCE_BUDGET_ENV, 30 * 60),
     ],
 )
@@ -454,9 +454,9 @@ def test_worker_watchdog_exit_is_explained_and_armed_before_the_hard_kill(monkey
 
     budget = subprocess_calls[0][1]["timeout"]
     watchdog = int(subprocess_calls[0][1]["env"][autonomous_runner.WATCHDOG_ENV])
-    assert budget == 50 * 60
+    assert budget == 55 * 60
     assert watchdog == budget - autonomous_runner.WATCHDOG_MARGIN_SECONDS
-    # Room remains for the source budget (budget minus 8 min) to run out first.
+    # Room remains for the source budget (budget minus 25 min) to run out first.
     assert watchdog > budget - autonomous_runner.LICITOR_BUDGET_MARGIN_SECONDS
     assert updates[0][0] == "failed"
     assert updates[0][1].obj["runner"][0].startswith("Worker watchdog fired")

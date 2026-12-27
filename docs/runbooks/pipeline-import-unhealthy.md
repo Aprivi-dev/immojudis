@@ -71,7 +71,7 @@ order by started_at desc limit 5;` (une alerte `cron.stale` ouverte pour cette t
   - **Durée** : le lanceur s'arrête 3 à 5 minutes après le début du silence. Si la base reste muette, les étapes
     suivantes du workflow attendent à leur tour : compter environ un quart d'heure en tout. Si le silence commence
     pendant le travail d'un processus fils, qui réessaie, s'y ajoute au pire ce qui reste de son budget : 35 minutes
-    pour une collecte (`src.main`), 50 pour Licitor, la fin de l'unité pour les travailleurs de la file. La limite de
+    pour une collecte (`src.main`), 55 pour Licitor, la fin de l'unité pour les travailleurs de la file. La limite de
     3 h du workflow ne devrait plus être atteinte.
   - **Autres processus** : `src.main`, `src.run_finalizer`, `src.pipeline_health` et `src.source_traffic` sortent en
     code 1 avec la trace `DatabaseCallTimeout` dans le journal, sans cette annotation. `src.photo_mirror` sort en

@@ -129,7 +129,7 @@ bounded pass`. Une passe partielle est normale pour une vente de plus de six pi�
    PostgreSQL directe.
 
 5. **Le verrou.** `stop_reason = catalogue_lock`, ou de longues attentes entre deux ventes : une collecte
-   tient le verrou du catalogue (jusqu'à 35 minutes, 50 pour Licitor). Ce n'est pas un défaut du vidage.
+   tient le verrou du catalogue (jusqu'à 35 minutes, 55 pour Licitor). Ce n'est pas un défaut du vidage.
 
 6. **La lecture des pièces est-elle effacée ailleurs ?** Si le nombre de ventes à relire remonte sans
    que le vidage ait échoué, une collecte efface peut-être `document_facts_version` (incidents corrigés

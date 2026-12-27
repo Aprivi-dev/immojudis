@@ -13,8 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from src import autonomous_runner
+from src import autonomous_runner, main
 from src.sources import common, licitor
+from tests.test_finish_source_inventory import _finish
 
 DETAIL_HTML = """<html><body><h1>Une maison</h1><p>Mise à prix : 50 000 €</p></body></html>"""
 
@@ -143,6 +144,51 @@ def test_a_deferred_listing_is_read_by_the_next_run_once_the_first_ones_are_know
     assert not second.coverage.get("budget_exhausted")
 
 
+def _list_page(count: int) -> str:
+    cards = "".join(
+        f'<li><a class="Ad" href="/annonce/maison/{index:06d}.html"><p><span>33</span><span>Villefictive</span></p>'
+        f"<p>Une maison</p><p>Lot n°{index}</p><p>Mise à prix : 50 000 €</p></a></li>"
+        for index in range(count)
+    )
+    return f'<p>{count} annonces</p><ul class="AdResults">{cards}</ul>'
+
+
+def test_a_stop_at_the_budget_succeeds_and_no_unread_sale_counts_as_absent(monkeypatch) -> None:
+    clock, fetched = _Clock(), []
+
+    class Client(_Client):
+        def get(self, url: str) -> str:
+            return super().get(url) if "/annonce/" in url else _list_page(6)
+
+    monkeypatch.setattr(common, "time", clock)
+    monkeypatch.setenv(licitor.SOURCE_BUDGET_ENV, "25")
+    monkeypatch.setattr(licitor, "LicitorClient", lambda **kwargs: Client(clock, fetched))
+    monkeypatch.setattr(licitor, "TARGET_DEPARTMENTS", ("33",))
+
+    result = licitor.scrape_licitor_aquitaine_result(max_pages=1)
+
+    assert (len(fetched), result.coverage["details_deferred"], len(result.sales)) == (3, 3, 6)
+    # La liste, lue en entier, reste un inventaire certifié : seule une vente absente de la liste compte pour absente.
+    assert result.coverage["coverage_complete"] is True
+    listed = result.coverage["certificate"]["partitions"][0]["public_parsed_urls"]
+    assert {sale["source_url"] for sale in result.sales} == set(listed)
+
+    # src.main n'y voit ni échec ni source en panne : il publie et sort en réussite.
+    run = main._PipelineRun(options=main.PipelineOptions(source="licitor"), settings={}, run_id=None)
+    run.errors, run.raw_by_source = {"licitor": result.errors}, {"licitor": len(result.sales)}
+    run.scrape_coverage = {"licitor": result.coverage}
+    main._assess_collection(run, {"licitor": None})
+    assert (run.collection_failed, run.coverage_incomplete, run.broken_sources) == (False, False, {})
+
+    # La clôture tient l'inventaire pour complet, sans recul de la source.
+    db, presence, withdrawals = _finish(monkeypatch, source="licitor", coverage=result.coverage)
+    assert presence == [True]
+    assert len(withdrawals) == 1
+    assert db.saved_coverage["publication_blockers"] == []
+    failures = db.state_update[3]
+    assert failures == 0
+
+
 def test_an_invalid_budget_is_ignored(scrape) -> None:
     result, fetched = scrape(3, budget="pas-un-nombre")
 
@@ -153,16 +199,19 @@ def test_an_invalid_budget_is_ignored(scrape) -> None:
 # --- lanceur planifié ---------------------------------------------------------------------------------
 
 
-def test_the_scheduled_run_gives_licitor_a_budget_below_its_hard_kill(monkeypatch) -> None:
+def _scheduled_run(monkeypatch, summary):
+    """Un passage planifié de Licitor dont la collecte sort en réussite : (appels de processus, clôtures)."""
     run_id = "00000000-0000-0000-0000-000000000009"
-    subprocess_calls = []
+    subprocess_calls, closings = [], []
 
     class FakeDb:
         def execute(self, statement, params=None):
             if "returning source" in statement:
                 return SimpleNamespace(fetchone=lambda: ("licitor",))
             if "select summary from public.auction_runs" in statement:
-                return SimpleNamespace(fetchone=lambda: ({},))
+                return SimpleNamespace(fetchone=lambda: (summary,))
+            if "update public.auction_runs set status=%s" in statement:
+                closings.append(params)
             return SimpleNamespace(fetchone=lambda: None)
 
     monkeypatch.setattr(autonomous_runner, "load_settings", lambda: {"supabase_db_url": "postgresql://test"})
@@ -174,9 +223,24 @@ def test_the_scheduled_run_gives_licitor_a_budget_below_its_hard_kill(monkeypatc
         lambda command, **kwargs: subprocess_calls.append((command, kwargs)) or SimpleNamespace(returncode=0),
     )
 
-    autonomous_runner.execute(run_id, connect=lambda _url: nullcontext(FakeDb()))
+    assert autonomous_runner.execute(run_id, connect=lambda _url: nullcontext(FakeDb())) == 0
+    return subprocess_calls, closings
+
+
+def test_a_run_whose_reading_stopped_at_the_budget_is_closed_as_a_success(monkeypatch) -> None:
+    coverage = {"coverage_complete": True, "budget_exhausted": True, "stop_reason": "source_budget_exhausted"}
+
+    _, closings = _scheduled_run(monkeypatch, {"completion_status": "complete", "scrape_coverage": {"licitor": coverage}})
+
+    status, errors, summary = closings[0][0], closings[0][1].obj, closings[0][2].obj
+    assert (status, errors) == ("succeeded", {})
+    assert (summary["completion_status"], summary["stop_reason"]) == ("partial_success", "source_budget_exhausted")
+
+
+def test_the_scheduled_run_gives_licitor_a_budget_below_its_hard_kill(monkeypatch) -> None:
+    subprocess_calls, _ = _scheduled_run(monkeypatch, {})
 
     kwargs = subprocess_calls[0][1]
-    assert kwargs["timeout"] == 50 * 60
-    assert kwargs["env"][licitor.SOURCE_BUDGET_ENV] == str(50 * 60 - autonomous_runner.LICITOR_BUDGET_MARGIN_SECONDS)
+    assert kwargs["timeout"] == 55 * 60
+    assert kwargs["env"][licitor.SOURCE_BUDGET_ENV] == str(55 * 60 - autonomous_runner.LICITOR_BUDGET_MARGIN_SECONDS)
     assert float(kwargs["env"][licitor.SOURCE_BUDGET_ENV]) < kwargs["timeout"]
