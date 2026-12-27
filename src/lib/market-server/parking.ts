@@ -1,7 +1,8 @@
 import "server-only";
 import { fetchDataGouvParkingCommune, type DataGouvParkingSale } from "@/lib/dvf-data-gouv";
 import type { BuildEstimateInput, MarketEstimate } from "@/lib/market-server/types";
-import { URBAN_POPULATION_THRESHOLD } from "@/lib/market-server/constants";
+import { COMPARABLE_MAX_AGE_MONTHS } from "@/lib/market-estimation-engine";
+import { COMPARABLE_PERIOD_YEARS, URBAN_POPULATION_THRESHOLD } from "@/lib/market-server/constants";
 import { MarketEstimateError } from "@/lib/market-server/errors";
 import { haversineMeters } from "@/lib/market-server/geometry";
 import { roundTo } from "@/lib/market-server/numbers";
@@ -35,7 +36,7 @@ export async function buildParkingEstimate(input: BuildEstimateInput): Promise<M
       ? [500, 1_000, 2_000, 5_000]
       : [1_000, 2_500, 5_000, 10_000];
   const datedSales = collection.sales
-    .filter((sale) => recentEnough(sale.date, 60))
+    .filter((sale) => recentEnough(sale.date, COMPARABLE_MAX_AGE_MONTHS))
     .map((sale) => ({
       ...sale,
       distanceM: Math.round(haversineMeters(input.lat, input.lng, sale.latitude, sale.longitude)),
@@ -105,7 +106,7 @@ export async function buildParkingEstimate(input: BuildEstimateInput): Promise<M
     collectionComplete: collection.complete,
     missingYears: collection.missingYears,
     radiusM,
-    yearsBack: 5,
+    yearsBack: COMPARABLE_PERIOD_YEARS,
     areaKind,
     commune: commune.nom,
     sampleSize: selected.length,

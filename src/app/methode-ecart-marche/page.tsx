@@ -22,6 +22,7 @@ import {
   MARKET_WIDEN_UNTIL_COMPARABLES,
   VALUATION_MODEL_MIN_COVERAGE_PCT,
 } from "@/lib/market-comparable-minimums";
+import { COMPARABLE_MAX_AGE_MONTHS, comparableRadiiM } from "@/lib/market-estimation-engine";
 import { DVF_STATISTICS_MIN_SALES } from "@/lib/dvf-fallback-scope";
 import { aggregateMedianSentence, NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -45,7 +46,8 @@ export const metadata: Metadata = pageMetadata({
  * `page.test.tsx` : les seuils du garde-fou (importés ici), le seuil urbain de 10 000 habitants
  * (`URBAN_POPULATION_THRESHOLD`) et le minimum de ventes du repli, à la commune comme à
  * l'intercommunalité (`DVF_STATISTICS_MIN_SALES`, importé ici, vérifié par `selectStatisticScope`).
- * Les autres (4 ventes, 60 mois, rayons, tolérances de surface, plage 300 à 50 000 €/m², 24 mois,
+ * La période et les rayons viennent aussi du moteur (`COMPARABLE_MAX_AGE_MONTHS`, `comparableRadiiM`).
+ * Les autres (4 ventes, tolérances de surface, plage 300 à 50 000 €/m², 24 mois,
  * 12 % par an…) sont recopiés à la main depuis des constantes privées du moteur : quand l'une
  * change, cette page doit changer avec elle.
  */
@@ -60,8 +62,8 @@ const AGGREGATE_MEDIAN_EXAMPLE = aggregateMedianSentence({
 });
 
 const COMPARABLE_STEPS = [
-  "On retient les ventes du même type de bien que le vôtre (appartement, maison, immeuble, local commercial ou terrain), dans un rayon autour de l’adresse : de 150 m pour un appartement en ville à 10 km pour un terrain à la campagne. Une commune de 10 000 habitants ou plus est considérée comme urbaine.",
-  "Seules comptent les ventes des 60 derniers mois. Pour chaque parcelle, on garde la vente la plus récente, afin qu’un immeuble très actif ne pèse pas plus que les autres.",
+  `On retient les ventes du même type de bien que le vôtre (appartement, maison, immeuble, local commercial ou terrain), dans un rayon autour de l’adresse : de ${comparableRadiiM("apartment", "urban")[0]} m pour un appartement en ville à ${comparableRadiiM("land", "rural").at(-1)! / 1_000} km pour un terrain à la campagne. Une commune de 10 000 habitants ou plus est considérée comme urbaine.`,
+  `Seules comptent les ventes des ${COMPARABLE_MAX_AGE_MONTHS} derniers mois. Pour chaque parcelle, on garde la vente la plus récente, afin qu’un immeuble très actif ne pèse pas plus que les autres.`,
   "On garde les ventes de surface voisine (à plus ou moins 35 % pour un appartement, 40 % pour une maison, 50 % pour un immeuble ou un local, 60 % pour un terrain). Il en faut au moins 4 ; sinon l’estimation reste « indicative ».",
   "On écarte les prix au m² invraisemblables (hors de 300 à 50 000 € le m² pour le bâti), puis, à partir de 7 ventes, les valeurs extrêmes.",
   "Chaque vente reçoit un poids qui dépend de sa distance au bien, de son ancienneté (ce critère est divisé par deux tous les 24 mois), de sa surface et de sa proximité dans le quartier. Le prix au m² est ajusté de l’évolution locale des prix quand elle est mesurable (au moins 6 ventes sur 12 mois ou plus, plafonnée à 12 % par an).",

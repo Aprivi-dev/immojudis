@@ -11,6 +11,7 @@ import {
   type MarketEstimateErrorCode,
   withoutAggregateFallbackRange,
 } from "@/lib/market.server";
+import { COMPARABLE_PERIOD_YEARS } from "@/lib/market-server/constants";
 import {
   failedMarketContext,
   isMarketEstimateErrorCode,
@@ -651,7 +652,18 @@ export async function publishStoredEstimateForClaim(
 function storedEstimate(value: Json | null): MarketEstimate | null {
   if (!value || Array.isArray(value) || typeof value !== "object") return null;
   const parsed = storedEstimateSchema.safeParse(value);
-  return parsed.success ? withoutAggregateFallbackRange(parsed.data as MarketEstimate) : null;
+  if (!parsed.success) return null;
+  return withComparablePeriod(withoutAggregateFallbackRange(parsed.data as MarketEstimate));
+}
+
+/**
+ * Le moteur « v3 » n'a jamais compté de vente plus ancienne que `COMPARABLE_PERIOD_YEARS`, mais il enregistrait les
+ * six millésimes parcourus. Une vente passée n'est plus recalculée : la lecture corrige, sans rien écrire.
+ */
+function withComparablePeriod(estimate: MarketEstimate): MarketEstimate {
+  return estimate.engineVersion === "v3" && estimate.yearsBack > COMPARABLE_PERIOD_YEARS
+    ? { ...estimate, yearsBack: COMPARABLE_PERIOD_YEARS }
+    : estimate;
 }
 
 function emptyBatchResult(): SaleValuationPrecomputeResult {

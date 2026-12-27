@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { ReadingQueryArgs } from "@/components/sale-detail/DocumentReadingSection";
 import type { FinancingDraft, FinancingResult } from "@/components/sale-detail/FinancingSimulator";
 import type { ListingRentalDraft } from "@/components/sale-detail/ListingRental";
 import { DetailSection, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
@@ -41,6 +42,7 @@ export function SaleDetailWorksFinancingSection({
   saleId,
   displaySale,
   fullData,
+  reading,
   force,
   inputsToConfirm,
   retainedWorks,
@@ -67,6 +69,8 @@ export function SaleDetailWorksFinancingSection({
   displaySale: AuctionSale;
   /** Les données de la vente sont ouvertes (offre Analyse, ou vente débloquée par le compte gratuit). */
   fullData: boolean;
+  /** La lecture des pièces de la vente, telle que ce compte peut la lire. */
+  reading: ReadingQueryArgs;
   /** Une ancre a demandé la section : ses blocs lourds montent sans attendre le défilement. */
   force: boolean;
   /** Conflit de valorisation ou caractéristiques du calcul bloquées par la relecture IA. */
@@ -111,6 +115,7 @@ export function SaleDetailWorksFinancingSection({
               <WhenNear force={force} placeholder="Chargement des travaux…">
                 <ListingWorks
                   sale={displaySale}
+                  reading={reading}
                   estimatedBudget={retainedWorks}
                   worksKey={ceilingHypotheses.works.key}
                   worksBreakdown={worksBreakdown}

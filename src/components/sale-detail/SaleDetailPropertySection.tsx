@@ -39,7 +39,6 @@ export function SaleDetailPropertySection({
   saleId,
   displaySale,
   access,
-  fullData,
   publicDemo,
   userId,
   authLoading,
@@ -56,8 +55,6 @@ export function SaleDetailPropertySection({
   saleId: string;
   displaySale: AuctionSale;
   access: SaleAccessMode;
-  /** Les données de la vente sont ouvertes (offre Analyse, ou vente débloquée par le compte gratuit). */
-  fullData: boolean;
   publicDemo: boolean;
   userId: string | undefined;
   authLoading: boolean;
@@ -89,7 +86,8 @@ export function SaleDetailPropertySection({
       <ListingChecks
         sale={displaySale}
         points={pointsToVerify(displaySale, { occupancyVisible: true })}
-        showRisks={fullData}
+        showRisks={access === "analysis"}
+        showDocumentCount={access !== "discovery"}
         saleId={saleId}
         ownerId={userId ?? "guest-demo"}
         preparation={preparation}

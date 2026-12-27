@@ -276,6 +276,11 @@ describe("clôture à minuit UTC", () => {
     });
   });
 
+  it("s'écrit sous le titre de la fiche au jour du lieu", () => {
+    const subtitle = saleHeadingSubtitle(EVENING, "notary", { closesAt: saleClosesAt(EVENING) });
+    expect(subtitle).toMatch(/· clôture le 14 janvier 2027 à 20 h 00 \(heure locale\)$/);
+  });
+
   it("est passée à son heure", () => {
     expect(isPastDueDate(due, new Date("2027-01-14T23:59:00Z"))).toBe(false);
     expect(isPastDueDate(due, new Date("2027-01-15T00:00:00Z"))).toBe(true);

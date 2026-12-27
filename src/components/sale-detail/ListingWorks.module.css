@@ -45,7 +45,6 @@
 .subtitle,
 .resultNote,
 .resultSecondaryNote,
-.emptyEvidence,
 .evidenceText,
 .evidenceNote {
   color: rgb(19 34 56 / 68%);
@@ -284,7 +283,6 @@
   text-underline-offset: 4px;
 }
 
-.emptyEvidence,
 .evidenceNote {
   margin: 0;
   padding: 16px 0;

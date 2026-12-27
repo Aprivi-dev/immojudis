@@ -76,7 +76,11 @@ describe("élargissement du rayon aligné sur la porte publique", () => {
     // Appartement urbain : rayons 150, 300, 600, 1 000, 2 000. 4 ventes à 100 m, 3 de plus à 250 m.
     serve([...near(4), ...[4, 5, 6].map((index) => candidate(index, 250, 3_600 + index * 20))]);
     const response = await estimate();
-    expect(response.estimate).toMatchObject({ radiusM: 300, actionable: true });
+    expect(response.estimate).toMatchObject({
+      radiusM: 300,
+      yearsBack: 5,
+      actionable: true,
+    });
     expect(response.estimate?.sampleSize).toBeGreaterThanOrEqual(6);
     expect(response.estimate?.predictionInterval?.method).toBe("local_jackknife");
   });

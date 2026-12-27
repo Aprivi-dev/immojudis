@@ -11,6 +11,7 @@ import { getListingPublicInformation } from "./listing-public-information";
 import { propertyImages } from "./sale-media";
 import { buildCeilingHypotheses } from "./bid-ceiling-defaults";
 import { computeCeilingPlan } from "./bid-ceiling-engine";
+import { COMPARABLE_MAX_AGE_MONTHS, comparableRadiiM } from "./market-estimation-engine";
 import { estimateWorksBudget } from "./profitability";
 
 describe("example sale demonstration address", () => {
@@ -53,6 +54,17 @@ describe("example hearing date", () => {
 });
 
 describe("example is fictitious and consistent", () => {
+  it("cherche ses ventes comparables dans un rayon et une période que le calcul utilise", () => {
+    for (const key of EXAMPLE_SALE_KEYS) {
+      const { sale, marketEstimate } = getExampleSaleRecords()[key];
+      const segment = sale.property_type === "house" ? "house" : "apartment";
+      expect(comparableRadiiM(segment, marketEstimate.areaKind)).toContain(marketEstimate.radiusM);
+      for (const { distanceM } of marketEstimate.recentTransactions)
+        expect(distanceM).toBeLessThanOrEqual(marketEstimate.radiusM);
+      expect(marketEstimate.yearsBack * 12).toBe(COMPARABLE_MAX_AGE_MONTHS);
+    }
+  });
+
   it("never carries a real address", () => {
     for (const key of EXAMPLE_SALE_KEYS) {
       expect(getExampleSaleRecords()[key].sale.address).toBe("12 rue de l'Exemple");

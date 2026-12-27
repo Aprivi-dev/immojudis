@@ -6,6 +6,7 @@ import type {
   RadiusAnalysis,
   ResolvedMarketLocation,
 } from "@/lib/market-server/types";
+import { COMPARABLE_MAX_AGE_MONTHS } from "@/lib/market-estimation-engine";
 import { partialRightKinds } from "@/lib/partial-rights";
 
 // ─── DVF (Demandes de Valeurs Foncières) via API Cerema ─────────────────
@@ -13,8 +14,8 @@ import { partialRightKinds } from "@/lib/partial-rights";
 // https://apidf-preprod.cerema.fr/
 //
 // Stratégie de marché local (adresse exacte) :
-//   1. On localise la commune et sa population → rayon 100 m (ville) ou 300 m
-//      (campagne).
+//   1. On localise la commune et sa population → rayons de recherche de la ville
+//      ou de la campagne (`comparableRadiiM`).
 //   2. On collecte les mutations DVF des dernières années dans une bbox couvrant
 //      ce rayon (filtrage fin par distance ensuite).
 //   3. Historique de l'adresse : les 5 dernières ventes de la parcelle du bien.
@@ -33,10 +34,13 @@ export const DVF_USER_AGENT = "immojudis/1.0 (+https://immojudis-dezt.vercel.app
 export const PAGE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 export const COMMUNE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-// Au-delà de ce nombre d'habitants on considère la commune comme urbaine
-// (rayon resserré à 100 m) ; en deçà, rural / périurbain (rayon 300 m).
+// À partir de ce nombre d'habitants on considère la commune comme urbaine (rayons resserrés,
+// `comparableRadiiM`) ; en deçà, rural / périurbain.
 export const URBAN_POPULATION_THRESHOLD = 10_000;
-export const HISTORY_YEARS = 6; // millésimes DVF balayés (≈ profondeur publiée)
+/** Période des ventes comparables, en années (« Période de recherche : 5 ans »). */
+export const COMPARABLE_PERIOD_YEARS = COMPARABLE_MAX_AGE_MONTHS / 12;
+/** Millésimes DVF balayés : cette période, comptée à partir d'aujourd'hui, en touche un de plus. */
+export const HISTORY_YEARS = COMPARABLE_PERIOD_YEARS + 1;
 export const MIN_BUILT_SURFACE = 9;
 export const MAX_DVF_PAGES = 20;
 export const DVF_PAGE_SIZE = 500;

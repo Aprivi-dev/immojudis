@@ -2595,8 +2595,12 @@ describe("the free unlock on the sale page", () => {
   it("shows every block about an unlocked sale as for a subscriber, and keeps the workspace closed", async () => {
     const { container } = renderUnlocked();
 
-    // Aperçu: the points read in the documents, as for Analyse.
-    expect(screen.getAllByTestId("risk-proof").length).toBeGreaterThan(0);
+    // Aperçu: the points read in the documents stay with Analyse (the unlocked view serves none), and
+    // the block says so.
+    expect(screen.queryByTestId("risk-proof")).toBeNull();
+    expect(
+      screen.getByText(/Les points relevés dans les pièces ne figurent pas dans cette liste\./),
+    ).toBeTruthy();
     // Prix: the range of the value and the scale of the subscriber.
     selectTab("Prix et plafond");
     await waitFor(() => expect(screen.getByTestId("price-scale")).toBeTruthy());

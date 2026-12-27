@@ -230,6 +230,7 @@ function riskProof(proof: RiskProof, index: number) {
 export function ListingChecks({
   points,
   showRisks = false,
+  showDocumentCount = true,
   saleId,
   ownerId = "guest-demo",
   preparation = null,
@@ -239,8 +240,10 @@ export function ListingChecks({
   /** Rappel sur le prix de départ (vente aux enchères avec une mise à prix lisible). */
   startingPriceSignal?: StartingPriceSignal | null;
   points: readonly PointToVerify[];
-  /** Points relevés dans les pièces (`sale.risks`) : réservés à l'offre Analyse. */
+  /** Points relevés dans les pièces (`sale.risks`) : réservés à l'offre Analyse ; sinon, le bloc le dit. */
   showRisks?: boolean;
+  /** Faux quand le compte ne reçoit pas les pièces de la vente : leur nombre serait toujours zéro. */
+  showDocumentCount?: boolean;
   /** Avec un identifiant, un compte connecté peut dire si la liste lui est utile. */
   saleId?: string;
   ownerId?: string;
@@ -415,15 +418,20 @@ export function ListingChecks({
         </p>
       ) : null}
 
-      <p className={styles.checksNote}>{POINTS_TO_VERIFY_NOTE}</p>
+      <p className={styles.checksNote}>
+        {POINTS_TO_VERIFY_NOTE}
+        {showRisks ? null : " Les points relevés dans les pièces ne figurent pas dans cette liste."}
+      </p>
 
       <p className={styles.checksDocuments}>
-        {documentCount > 1
-          ? `${documentCount} pièces consultables`
-          : documentCount === 1
-            ? "1 pièce consultable"
-            : "Aucune pièce attachée"}
-        {" · "}
+        {!showDocumentCount
+          ? null
+          : documentCount > 1
+            ? `${documentCount} pièces consultables`
+            : documentCount === 1
+              ? "1 pièce consultable"
+              : "Aucune pièce attachée"}
+        {showDocumentCount ? " · " : null}
         <a href="#documents">Consulter les pièces du dossier</a>
         {saleId ? (
           <>
