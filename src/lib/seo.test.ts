@@ -3,6 +3,7 @@ import { formatDate } from "@/lib/format/dates";
 import type { AuctionSale } from "@/lib/types";
 import { resetWithdrawnSources, setWithdrawnSources } from "@/lib/withdrawn-sources";
 import { getSaleProcedure } from "@/lib/sale-procedure";
+import { postponedNewDay } from "@/lib/postponed-sale";
 import { publicSaleOverNotice } from "@/lib/sale-over-notice";
 import {
   atTribunal,
@@ -350,12 +351,23 @@ describe("sale structured data", () => {
       "Vente reportée au 20 octobre 2026",
     ],
     [{ status: "postponed" }, "EventPostponed", "Vente reportée · nouvelle date à confirmer"],
-    [{ status: "cancelled" }, "EventCancelled", "Vente annulée"],
+    // Nouvelle date passée : le titre la dit à confirmer, l'événement aussi.
+    [
+      {
+        status: "postponed",
+        sale_date: "2026-10-01T09:00:00+02:00",
+        postponed_new_date: "2026-10-01T09:00:00+02:00",
+      },
+      "EventPostponed",
+      "Vente reportée · nouvelle date à confirmer",
+    ],
     [{ status: "upcoming" }, "EventScheduled", null],
   ])("dit d'une vente %o son statut, sans la date enregistrée : %s", (overrides, event, status) => {
     const value = sale(overrides);
     const over = publicSaleOverNotice(value, venueOf(value), NOW)?.status;
-    const { "@graph": graph } = structuredDataFor(value, venueOf(value), { origin, over }) as {
+    const newDay = postponedNewDay(value.postponed_new_date, undefined, NOW);
+    const context = { origin, over, newDay };
+    const { "@graph": graph } = structuredDataFor(value, venueOf(value), context) as {
       "@graph": Array<Record<string, unknown>>;
     };
     expect(graph[1].eventStatus).toBe(`https://schema.org/${event}`);

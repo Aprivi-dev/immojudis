@@ -17,11 +17,13 @@ import {
 } from "@/lib/seo";
 import { pageMetadata } from "@/lib/page-metadata";
 import { rotatingResources } from "@/lib/resource-related";
+import { postponedNewDay } from "@/lib/postponed-sale";
 import { publicSaleOverNotice } from "@/lib/sale-over-notice";
 import { getSaleProcedure, salePublicPreview } from "@/lib/sale-procedure";
 import { SaleHearingNav } from "@/components/sale-detail/SaleHearingNav";
 import { saleHearing } from "@/lib/sale-hearing";
 import { tryLoadUpcomingHearings } from "@/lib/upcoming-hearings.server";
+import { saleTimeZone } from "@/lib/sale-timezone";
 import { siteOrigin } from "@/lib/site-url";
 import { SaleDetailPage } from "./sale-detail-page";
 import { jsonLdString } from "@/lib/json-ld";
@@ -176,13 +178,15 @@ export default async function Page({ params }: PageProps) {
     label: article.title,
     hint: `${article.category} · ${article.readingMinutes} min de lecture`,
   }));
+  const now = new Date();
   const structuredData = preview
     ? saleStructuredData(
         { ...preview.sale, id: preview.sale.id.toLowerCase() },
         preview.procedure.venueType,
         {
           origin: siteOrigin(),
-          over: publicSaleOverNotice(preview.sale, preview.procedure.venueType)?.status,
+          over: publicSaleOverNotice(preview.sale, preview.procedure.venueType, now)?.status,
+          newDay: postponedNewDay(preview.sale.postponed_new_date, saleTimeZone(preview.sale), now),
         },
       )
     : null;

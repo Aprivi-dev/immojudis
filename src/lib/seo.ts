@@ -466,21 +466,17 @@ type StructuredDataContext = {
   now?: Date;
   /** Voir `saleHeadline`. */
   over?: string | null;
+  /** Day of the new hearing of a postponed sale (`postponedNewDay`), read at the same time as `over`. */
+  newDay?: string | null;
 };
 
 /**
- * `eventStatus` of the hearing. Postponed without a new date, or cancelled, the event keeps its recorded
+ * `eventStatus` of the hearing. Postponed without a known new date, the event keeps its recorded
  * `startDate`, as schema.org asks; the status says that the date no longer holds.
  */
-function hearingEventStatus({ status, postponed_new_date }: SaleFacts): string {
+function hearingEventStatus(status: string | null | undefined, newDay?: string | null): string {
   const event =
-    status === "postponed"
-      ? postponed_new_date
-        ? "EventRescheduled"
-        : "EventPostponed"
-      : status === "cancelled" || status === "canceled"
-        ? "EventCancelled"
-        : "EventScheduled";
+    status !== "postponed" ? "EventScheduled" : newDay ? "EventRescheduled" : "EventPostponed";
   return `https://schema.org/${event}`;
 }
 
@@ -508,7 +504,7 @@ function thumbnail(sale: SaleFacts): string | null {
 export function saleStructuredData(
   sale: SaleFacts,
   venueType: SaleVenueType,
-  { origin, over }: StructuredDataContext,
+  { origin, over, newDay }: StructuredDataContext,
 ): Record<string, unknown> {
   const url = `${origin}/sales/${encodeURIComponent(sale.id)}`;
   const image = thumbnail(sale);
@@ -574,7 +570,7 @@ export function saleStructuredData(
       name: `Audience de vente : ${propertyLine(sale)}`,
       url,
       startDate,
-      eventStatus: hearingEventStatus(sale),
+      eventStatus: hearingEventStatus(sale.status, newDay),
       eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
       ...(image ? { image: [image] } : {}),
       description,
