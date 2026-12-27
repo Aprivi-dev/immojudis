@@ -95,7 +95,7 @@ def test_cold_restore_keeps_provenance_and_is_idempotent(monkeypatch, tmp_path: 
     )
     monkeypatch.setattr(
         storage,
-        "_fetch_persisted_pdf_texts_for_sales",
+        "_strict_persisted_pdf_texts",
         lambda *_args: pytest.fail("cold map must be fetched once by the caller"),
     )
 
@@ -138,8 +138,8 @@ def test_asset_upsert_fetches_once_and_orders_document_extraction_cache(monkeypa
 
     monkeypatch.setattr(
         storage,
-        "_fetch_persisted_pdf_texts_for_sales",
-        lambda sales: events.append(("fetch", sales)) or persisted_map,
+        "_strict_persisted_pdf_texts",
+        lambda sales, _rows: events.append(("fetch", sales)) or persisted_map,
     )
     monkeypatch.setattr(
         storage,

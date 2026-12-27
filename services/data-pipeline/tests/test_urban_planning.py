@@ -1,3 +1,4 @@
+from src import urban_planning
 from src.models import AuctionSale
 from src.urban_planning import build_urban_planning_signal_rows
 
@@ -95,3 +96,29 @@ def test_risk_notes_are_not_an_urban_planning_source() -> None:
         ),
     )
     assert build_urban_planning_signal_rows(sale) == []
+
+
+def test_a_text_already_read_is_not_normalized_again_and_gives_the_same_rows(monkeypatch) -> None:
+    sale = AuctionSale(
+        source_name="licitor",
+        source_url="https://example.test/vente-3",
+        description="Maison en zone urbaine, servitude de passage et permis de construire.",
+        raw_payload={"notes": "Immeuble en copropriété, usage d'habitation."},
+    )
+    pages = [{"url": "/cahier.pdf", "pages": [{"page": 1, "text": "Servitude de vue au cadastre. " * 40}]}]
+    whole_texts: list[str] = []
+    normalize = urban_planning._normalize_text
+
+    def counted(value: str) -> str:
+        whole_texts.append(value)
+        return normalize(value)
+
+    urban_planning._matched_terms.cache_clear()
+    first = build_urban_planning_signal_rows(sale, pdf_texts=pages)
+    monkeypatch.setattr(urban_planning, "_normalize_text", counted)
+    again = build_urban_planning_signal_rows(sale, pdf_texts=pages)
+
+    assert again == first and {row["signal_kind"] for row in first} >= {"zoning", "servitude", "permit", "coownership"}
+    # Il ne reste que les extraits (clé de la ligne, doublons), jamais le texte entier.
+    assert whole_texts and max(map(len, whole_texts)) <= 320
+    assert urban_planning._matched_terms.cache_info().maxsize == urban_planning._REMEMBERED_TEXTS

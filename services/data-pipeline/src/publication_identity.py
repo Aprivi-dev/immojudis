@@ -47,7 +47,7 @@ from src.reviewed_aliases import (
     ReviewedAliasRegistryError,
     load_reviewed_aliases,
 )
-from src.sale_finalization import keep_derived_facts
+from src.sale_finalization import keep_derived_facts, settle_merged_facts
 from src.sale_procedure import with_check_times_of
 from src.source_readings import (
     READING_KEY,
@@ -56,6 +56,7 @@ from src.source_readings import (
     Exchange,
     SourceKey,
     apply_known_ends,
+    has_several_sources,
     last_check,
     last_facts_of_page,
     readings_kept_ahead,
@@ -545,6 +546,19 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     return result
 
 
+def _published_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
+    """La vente à écrire. Réunie entre plusieurs sources, son score et sa procédure se lisent sur la vente entière.
+
+    ``incoming`` a été préparée sur sa seule page : sans ce calcul, la publication finale réécrirait la vente à chaque
+    passage. Si la base a bougé pendant le passage, la fusion vient d'en reprendre les valeurs : un calcul sur le texte
+    des pages pourrait les défaire, la vente reste telle quelle.
+    """
+    result = merge_revision(existing, incoming)
+    if has_several_sources(result) and not base_reads.moved_groups(existing.id):
+        settle_merged_facts(result)
+    return result
+
+
 def _reviewed_alias_for_sale(registry, sale: AuctionSale) -> ReviewedAlias | None:
     """Return the direct reviewed mapping for an incoming source URL.
 
@@ -794,7 +808,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
                 resolved.pop(canonical.source_url, None)
                 continue
             _count_merge(_merge_path(canonical, sale))
-            result = merge_revision(canonical, _alias_merge_input(canonical, sale))
+            result = _published_revision(canonical, _alias_merge_input(canonical, sale))
             _replace_existing(existing_by_key, canonical, result)
             _take_result(sale, result)
             resolved[result.source_url] = result
@@ -822,7 +836,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
             continue
         if matches:
             _count_merge(_merge_path(matches[0], sale))
-            result = merge_revision(matches[0], sale)
+            result = _published_revision(matches[0], sale)
             _take_result(sale, result)
             _replace_existing(existing_by_key, matches[0], result)
             resolved[result.source_url] = result

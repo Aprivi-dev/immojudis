@@ -12,12 +12,14 @@ Les mêmes scénarios contre une vraie base, avec la retenue et la projection du
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
+import time_machine
 from fake_sale_base import FakeSaleBase, patch_publication
 
 from src import base_reads, known_enrichment
@@ -197,9 +199,16 @@ def _run_a_pass(monkeypatch, state: dict[str, Any], collection, sales_by_stage: 
     return written(base), prepared
 
 
+@pytest.fixture
+def frozen_clock() -> Iterator[None]:
+    """Les deux passages comparés à la même heure : la fusion de deux sources date son contrôle de la procédure."""
+    with time_machine.travel(datetime.now(UTC), tick=False):
+        yield
+
+
 @pytest.mark.parametrize("collection", COLLECTIONS.values(), ids=COLLECTIONS.keys())
 @pytest.mark.parametrize("state", BASE_STATES.values(), ids=BASE_STATES.keys())
-def test_writes_are_identical_when_the_base_did_not_move(monkeypatch, state, collection) -> None:
+def test_writes_are_identical_when_the_base_did_not_move(monkeypatch, frozen_clock, state, collection) -> None:
     with_guard, prepared = _run_a_pass(monkeypatch, state, collection, None)
     assert base_reads.suppressed_count() == 0
 

@@ -1116,6 +1116,9 @@ def _fill_quality_flags(sale: AuctionSale) -> None:
         add_quality_flag(sale.quality_flags, "sale_date_implausible")
     if not sale.documents:
         add_quality_flag(sale.quality_flags, "source_page_only")
+    else:
+        # Posé quand une autre source de la vente a été lue seule, sans les pièces de celle-ci.
+        sale.quality_flags = [flag for flag in sale.quality_flags if flag != "source_page_only"]
     if sale_type_context(sale).get("status") == "non_judicial":
         add_quality_flag(sale.quality_flags, "non_judicial_sale_context")
     llm_confidence = sale.raw_payload.get("llm_extraction", {}).get("confidence", {})

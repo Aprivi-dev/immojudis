@@ -441,6 +441,11 @@ def _sources(sale: AuctionSale) -> dict[SourceKey, _Source]:
     return {key: _Source(key, items, sale.raw_payload) for key, items in embedded.items()}
 
 
+def has_several_sources(sale: AuctionSale) -> bool:
+    """Plus d'une page ou d'une source a contribué à la vente."""
+    return len(_sources(sale)) > 1
+
+
 def apply_known_ends(sale: AuctionSale, before: Sequence[AuctionSale] = (), *, read_pages: bool = False) -> None:
     """Pose le créneau affiché et l'échéance de garde, d'après la dernière lecture de chaque source prise ensemble.
 

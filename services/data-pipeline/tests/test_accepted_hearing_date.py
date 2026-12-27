@@ -13,6 +13,7 @@ from src.admission import catalogue_expiry_deadline, retention_deadline
 from src.dedupe import merge_duplicate_sales
 from src.models import AuctionSale
 from src.publication_identity import merge_revision
+from src.sale_finalization import settle_merged_facts
 from src.timestamps import KEPT_UNTIL, NEW_HEARING, SALE_DATE_ROLE
 
 ALPHA, BETA = "https://avoventes.fr/enchere/1001", "https://www.licitor.com/annonce/1/2/vente/1002.html"
@@ -74,6 +75,18 @@ def test_a_site_that_repeats_the_former_date_does_not_bring_it_back() -> None:
         # Minuit de Paris après le jour accepté, puis 24 heures.
         assert catalogue_expiry_deadline(sale).date().isoformat() == day_in(40)
         assert retention_deadline(sale).date().isoformat() == day_in(41)
+
+
+def test_it_holds_when_the_facts_of_a_sale_of_two_sources_are_derived_again() -> None:
+    catalogue = _accepted(_alpha(**_window(20)), _beta())
+    sale = catalogue.read(_beta())
+    before = sale.model_copy(deep=True)
+
+    settle_merged_facts(sale)
+
+    assert (day(sale), sale.status) == (day(before), before.status) == (day_in(40), "upcoming")
+    assert _protected(sale) and KEPT_UNTIL not in sale.raw_payload
+    assert "closes_at" not in str(sale.sale_procedure)
 
 
 def test_the_detail_task_keeps_it_too() -> None:

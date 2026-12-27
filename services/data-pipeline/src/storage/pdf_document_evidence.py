@@ -187,7 +187,7 @@ def validated_document_evidence(sale: AuctionSale, row: dict[str, object]) -> di
         return None
     if status == "incomplete":
         complete = False
-    known_sha = _current_known_sha(sale, url)
+    known_sha = current_document_sha(sale, url)
     if known_sha and known_sha != sha256:
         return None
     page_count = _as_int(row.get("page_count"))
@@ -217,7 +217,7 @@ def _isoformat(value: object) -> str | None:
     return isoformat() if callable(isoformat) else clean_text(value)
 
 
-def _current_known_sha(sale: AuctionSale, url: str) -> str | None:
+def current_document_sha(sale: AuctionSale, url: str) -> str | None:
     """Byte hash the current manifest or document list records for ``url``."""
 
     for document in sale.documents or []:

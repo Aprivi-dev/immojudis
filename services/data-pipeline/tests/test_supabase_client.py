@@ -1815,7 +1815,9 @@ def test_persisted_pdf_roundtrip_rejects_partial_or_legacy_result_markers(
     monkeypatch.setattr(supabase_client, "PDF_TEXTS_DIR", tmp_path / "worker-cache")
     inside_publication(monkeypatch, _PublicationReads([extraction_row]))
 
-    assert supabase_client._fetch_persisted_pdf_texts_for_sales([sale]) == {}
+    assert supabase_client._strict_persisted_pdf_texts(
+        [sale], supabase_client._persisted_pdf_rows_by_source([sale])
+    ) == {}
 
 
 def test_upsert_cadastre_parcels_uses_service_role_rest_upsert(monkeypatch) -> None:
@@ -1989,7 +1991,7 @@ def test_asset_table_cleanup_deletes_child_rows_once_per_table_in_the_transactio
     inside_publication(monkeypatch, Connection())
     monkeypatch.setattr(supabase_client, "upsert_documents_to_supabase", lambda *args, **kwargs: 0)
     monkeypatch.setattr(supabase_client, "upsert_extractions_to_supabase", lambda *args, **kwargs: 0)
-    monkeypatch.setattr(supabase_client, "_fetch_persisted_pdf_texts_for_sales", lambda *args: {})
+    monkeypatch.setattr(supabase_client, "_strict_persisted_pdf_texts", lambda *args: {})
 
     supabase_client._upsert_asset_tables(sales, "2026-06-30T13:00:00+00:00")
 
