@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { SaleLocation } from "@/lib/commune-risks.server";
 import {
   isPublicationQuarantinedGuardRow,
+  isWithdrawnStatus,
   PUBLICATION_QUARANTINE_SELECT,
 } from "@/lib/sale-publication-guard";
 
@@ -10,7 +11,7 @@ import {
  * Location of a listing for the commune-level blocks (risks, climate).
  *
  * Same visibility rule as the listing page and the other per-sale routes: a
- * sale is refused only when it does not exist or is quarantined. The returned
+ * sale is refused only when it does not exist, is quarantined or withdrawn. The returned
  * coordinates stay on the server; callers only expose commune or station data.
  */
 export async function loadVisibleSaleLocation(saleId: string): Promise<SaleLocation | null> {
@@ -22,7 +23,8 @@ export async function loadVisibleSaleLocation(saleId: string): Promise<SaleLocat
     .eq("id", saleId)
     .maybeSingle();
   if (error) throw error;
-  if (!data || isPublicationQuarantinedGuardRow(data)) return null;
+  if (!data || isPublicationQuarantinedGuardRow(data) || isWithdrawnStatus(data.status))
+    return null;
   return {
     latitude: data.latitude,
     longitude: data.longitude,

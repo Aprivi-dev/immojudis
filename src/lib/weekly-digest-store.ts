@@ -7,6 +7,7 @@ import {
   createSupabaseSaleReminderStore,
   listConsentingPreferences,
 } from "@/lib/sale-reminders-store";
+import { emailedSaleChanges } from "@/lib/withdrawn-sales.server";
 import type { NewSaleSummary, WeeklyDigestStore } from "@/lib/weekly-digest";
 import { chunks } from "@/lib/chunks";
 
@@ -102,7 +103,7 @@ export function createSupabaseWeeklyDigestStore(): WeeklyDigestStore {
         if (error) throw error;
         events.push(...(data ?? []).map(saleChangeEventRowToSummary));
       }
-      return events;
+      return emailedSaleChanges(events);
     },
 
     async alertScope(userId) {

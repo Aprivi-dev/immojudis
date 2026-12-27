@@ -7,7 +7,12 @@ import type { Database } from "@/integrations/supabase/types";
 import { featureIncluded } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { cleanSaleTitle } from "@/lib/sale-title";
-import { getPublicationVisibleSaleIds, publicationVisibleRows } from "@/lib/sale-publication-guard";
+import {
+  getPublicationVisibleSaleIds,
+  isWithdrawnStatus,
+  publicationVisibleRows,
+} from "@/lib/sale-publication-guard";
+import { readAnswerableSaleIds, readWithdrawnSalesOrNone } from "@/lib/withdrawn-sales.server";
 import {
   buildSaleComparisonSnapshot,
   readSaleComparisonSnapshot,
@@ -23,8 +28,10 @@ import { asRecord, asRecordOrNull } from "@/lib/guards";
 import { summaryDueDate } from "@/lib/format";
 import { ForbiddenError, NotFoundError } from "@/lib/api-errors";
 import { asJson } from "@/lib/supabase-json";
+import { WITHDRAWN_FROM_CATALOGUE_LABEL } from "@/lib/catalogue-withdrawn-label";
 import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
 import { readPostponedNewDates } from "@/lib/postponed-sale.server";
+import { saleOverStatus } from "@/lib/sale-over-notice";
 import { saleClosesAt, type SaleDueDate } from "@/lib/sale-window";
 import { saleTimeZone } from "@/lib/sale-timezone";
 
@@ -93,6 +100,10 @@ type SaleAnalysisSaleSummary = {
   closesAt?: string | null;
   /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
   timeZone?: string;
+  /** Annulée ou retirée : sa fiche n'est plus publiée. */
+  withdrawn: boolean;
+  /** État du jour quand la date ne vaut plus (`saleOverStatus`), ou annonce sortie du catalogue. */
+  status: string | null;
   investmentScore: number | null;
 };
 
@@ -104,9 +115,9 @@ export type SaleAnalysisItem = Omit<AnalysisItemRow, "decision_status" | "sale_i
 
 export type SaleAnalysisSummary = {
   itemCount: number;
-  /** Somme des mises à prix connues ; `null` si aucune n'est communiquée. Partielle si `pricedItemCount < itemCount`. */
+  /** Somme des mises à prix connues, hors ventes annulées ou retirées ; `null` si aucune n'est communiquée. Partielle si `pricedItemCount < itemCount`. */
   totalStartingPriceEur: number | null;
-  /** Nombre de biens dont la mise à prix est communiquée (supérieure à 0). */
+  /** Nombre de biens comptés dans cette somme. */
   pricedItemCount: number;
   totalUserMaxBidEur: number | null;
   /** Nombre de biens dont le compte a saisi un plafond. */
@@ -114,7 +125,7 @@ export type SaleAnalysisSummary = {
   averageInvestmentScore: number | null;
   /** Nombre de biens dont le score est connu. */
   scoredItemCount: number;
-  /** La plus proche échéance : une date de vente ou une clôture, avec le fuseau de sa vente. */
+  /** La plus proche échéance parmi les ventes dont la date vaut encore : une date de vente ou une clôture, avec le fuseau de sa vente. */
   earliestDue: SaleDueDate | null;
   cities: string[];
 };
@@ -407,7 +418,7 @@ export async function getSharedSaleComparison(token: string): Promise<PublicShar
 
   // Une vente retirée du catalogue ne fait plus échouer tout le lien : elle quitte la comparaison, qui
   // le dit (`withdrawnCount`). Le lien n'échoue que s'il ne reste aucune vente à montrer.
-  const visibleSaleIds = await getPublicationVisibleSaleIds(items.map((item) => item.id));
+  const visibleSaleIds = await readAnswerableSaleIds(items.map((item) => item.id));
   const visibleItems = items.filter((item) => visibleSaleIds.has(item.id));
   if (!visibleItems.length) {
     throw new NotFoundError("Comparaison partagée introuvable ou expirée.");
@@ -426,6 +437,7 @@ export async function getSharedSaleComparison(token: string): Promise<PublicShar
 export function buildSaleAnalysisSummary(items: SaleAnalysisItem[]): SaleAnalysisSummary {
   const saleItems = items.filter((item) => item.sale);
   const startingPrices = saleItems
+    .filter(({ sale }) => !sale?.withdrawn)
     .map((item) => item.sale?.startingPriceEur)
     .filter((value): value is number => value != null && Number.isFinite(value) && value > 0);
   const userMaxBids = items
@@ -435,7 +447,7 @@ export function buildSaleAnalysisSummary(items: SaleAnalysisItem[]): SaleAnalysi
     .map((item) => item.sale?.investmentScore)
     .filter((value): value is number => value != null && Number.isFinite(value));
   const dues = saleItems
-    .flatMap(({ sale }) => (sale ? [summaryDueDate(sale)] : []))
+    .flatMap(({ sale }) => (sale && !sale.status ? [summaryDueDate(sale)] : []))
     .filter(({ date }) => date)
     .sort((a, b) => Date.parse(a.date ?? "") - Date.parse(b.date ?? ""));
   const cities = Array.from(
@@ -542,27 +554,44 @@ async function fetchSaleSummaries(
       .in("id", saleIds);
     if (error) throw error;
 
+    const visible = publicationVisibleRows(data ?? []);
+    const withdrawnIds = visible.flatMap(({ id, status }) =>
+      isWithdrawnStatus(status) ? [id] : [],
+    );
+    const named = await readWithdrawnSalesOrNone(withdrawnIds);
+    const answerable = visible.filter(({ id }) => !withdrawnIds.includes(id) || named.has(id));
+    const newDates = await readPostponedNewDates(
+      answerable.filter(({ status }) => status === "postponed").map(({ id }) => id),
+    );
+
     return new Map(
-      publicationVisibleRows(data ?? []).map((sale) => [
-        sale.id,
-        {
-          id: sale.id,
-          title: null,
-          city: sale.city,
-          department: sale.department,
-          startingPriceEur: sale.starting_price_eur,
-          saleDate: sale.sale_date,
-          ...deadlineOf(sale),
-          investmentScore: null,
-        },
-      ]),
+      answerable.map((sale) => {
+        const withdrawn = named.has(sale.id);
+        return [
+          sale.id,
+          {
+            id: sale.id,
+            title: null,
+            city: sale.city,
+            department: sale.department,
+            startingPriceEur: sale.starting_price_eur,
+            saleDate: sale.sale_date,
+            ...deadlineOf(sale),
+            withdrawn,
+            status: withdrawn
+              ? WITHDRAWN_FROM_CATALOGUE_LABEL
+              : currentStatus({ ...sale, postponed_new_date: newDates.get(sale.id) ?? null }),
+            investmentScore: null,
+          },
+        ];
+      }),
     );
   }
 
   const { data, error } = await auth.supabase
     .from("v_auction_sales_app")
     .select(
-      "id,title,city,department,starting_price_eur,sale_date,sale_procedure,sale_venue_type,investment_score",
+      "id,title,city,department,starting_price_eur,sale_date,sale_procedure,sale_venue_type,status,postponed_new_date,investment_score",
     )
     .in("id", saleIds);
 
@@ -586,6 +615,8 @@ async function fetchSaleSummaries(
           startingPriceEur: sale.starting_price_eur,
           saleDate: sale.sale_date,
           ...deadlineOf(sale),
+          withdrawn: false,
+          status: currentStatus(sale),
           investmentScore: sale.investment_score,
         },
       ]),
@@ -835,4 +866,14 @@ function deadlineOf(sale: {
 }): Pick<SaleAnalysisSaleSummary, "closesAt" | "timeZone"> {
   const dated = { ...sale, sale_procedure: asRecordOrNull(sale.sale_procedure) };
   return { closesAt: saleClosesAt(dated), timeZone: saleTimeZone(dated) };
+}
+
+function currentStatus(sale: {
+  status: string | null;
+  sale_date: string | null;
+  sale_procedure: unknown;
+  sale_venue_type: string | null;
+  postponed_new_date: string | null;
+}): string | null {
+  return saleOverStatus(sale as AuctionSale);
 }

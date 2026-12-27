@@ -6,6 +6,7 @@ import {
   describeSaleChange,
   recentSaleChanges,
   saleChangeDetectedOn,
+  withdrawnSaleText,
 } from "./sale-change-display";
 
 const now = new Date("2026-10-15T10:00:00Z");
@@ -276,5 +277,41 @@ describe("saleChangeDetectedOn", () => {
     ]) {
       expect(saleChangeDetectedOn(value)).toBe(formatDate(value, null));
     }
+  });
+});
+
+describe("ventes suivies sorties du catalogue", () => {
+  it("ne rend que leur changement de statut", () => {
+    const status = event({
+      id: "event-2",
+      saleId: "gone-1",
+      eventKind: "status_changed",
+      fingerprint: "status_changed:cancelled",
+      changeSummary: { field: "status", previousValue: "upcoming", currentValue: "cancelled" },
+    });
+    const events = [event({ saleId: "gone-1" }), status, { ...status, saleId: "gone-2" }];
+    const rendered = recentSaleChanges(events, new Set(["sale-1"]), {
+      now,
+      withdrawnSaleIds: new Set(["gone-1"]),
+    });
+    expect(rendered.map(({ event: { id, saleId } }) => [id, saleId])).toEqual([
+      ["event-2", "gone-1"],
+    ]);
+  });
+
+  it("n'attribue à l'annonce que ce qu'elle indique elle-même", () => {
+    const check = "À vérifier auprès de l’organisateur de la vente.";
+    expect(withdrawnSaleText("cancelled")).toEqual({
+      label: "Vente annulée",
+      detail: `L’annonce l’indique. ${check}`,
+    });
+    expect(withdrawnSaleText("withdrawn")).toEqual({
+      label: "Vente retirée",
+      detail: `L’annonce l’indique. ${check}`,
+    });
+    expect(withdrawnSaleText("source_absence")).toEqual({
+      label: "Annonce disparue de la source",
+      detail: check,
+    });
   });
 });

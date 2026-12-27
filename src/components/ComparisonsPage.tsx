@@ -28,15 +28,6 @@ import type {
 } from "@/lib/sale-analysis-sets";
 import * as queryKeys from "@/lib/query-keys";
 
-const DECISION_STATUS_LABELS: Record<SaleAnalysisItem["decision_status"], string> = {
-  watching: "À surveiller",
-  shortlisted: "Présélectionné",
-  bid_ready: "Prêt à enchérir",
-  rejected: "Écarté",
-  won: "Gagné",
-  lost: "Perdu",
-};
-
 export function ComparisonsPage() {
   const { user, loading } = useAuth();
 
@@ -239,28 +230,32 @@ function ComparisonCard({
         <Metric
           label="Mises à prix"
           value={formatStartingPrice(summary.totalStartingPriceEur)}
-          note={partialTotalNote(summary)}
+          note={partialTotalNote(set)}
         />
-        <Metric
-          label="Plafonds saisis"
-          value={formatPrice(summary.totalUserMaxBidEur)}
-          note={coverageNote(summary.userMaxBidCount)}
-        />
-        <Metric
-          label="Score moyen"
-          value={
-            summary.averageInvestmentScore == null ? "—" : `${summary.averageInvestmentScore}/100`
-          }
-          note={coverageNote(summary.scoredItemCount)}
-        />
-        <Metric
-          label="Première échéance"
-          value={formatDate(
-            summary.earliestDue?.date,
-            "Date à confirmer",
-            summary.earliestDue?.timeZone,
-          )}
-        />
+        {summary.totalUserMaxBidEur == null ? null : (
+          <Metric
+            label="Plafonds saisis"
+            value={formatPrice(summary.totalUserMaxBidEur)}
+            note={coverageNote(summary.userMaxBidCount)}
+          />
+        )}
+        {summary.averageInvestmentScore == null ? null : (
+          <Metric
+            label="Score moyen"
+            value={`${summary.averageInvestmentScore}/100`}
+            note={coverageNote(summary.scoredItemCount)}
+          />
+        )}
+        {summary.earliestDue ? (
+          <Metric
+            label="Première échéance"
+            value={formatDate(
+              summary.earliestDue.date,
+              "Date à confirmer",
+              summary.earliestDue.timeZone,
+            )}
+          />
+        ) : null}
       </dl>
 
       {summary.cities.length ? (
@@ -322,9 +317,9 @@ function ComparisonItem({ item }: { item: SaleAnalysisItem }) {
 
   return (
     <li className="rounded-lg border border-border/70 bg-white/60 p-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
         <div className="min-w-0">
-          {sale ? (
+          {sale && !sale.withdrawn ? (
             <SaleDetailLink
               saleId={sale.id}
               returnTo="/comparaisons"
@@ -335,15 +330,17 @@ function ComparisonItem({ item }: { item: SaleAnalysisItem }) {
           ) : (
             <p className="font-semibold text-muted-foreground">{saleLabel}</p>
           )}
-          <p className="mt-1 text-xs text-muted-foreground">
-            {due?.date
-              ? `${due.closing ? "" : "Audience : "}${formatDueDate(due)}`
-              : "Audience à confirmer"}
-            {item.decision_status ? ` · ${DECISION_STATUS_LABELS[item.decision_status]}` : ""}
-          </p>
+          {sale ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {sale.status ??
+                (due?.date
+                  ? `${due.closing ? "" : "Audience : "}${formatDueDate(due)}`
+                  : "Audience à confirmer")}
+            </p>
+          ) : null}
         </div>
-        <div className="text-right text-xs text-muted-foreground">
-          <p>Mise à prix : {formatStartingPrice(sale?.startingPriceEur)}</p>
+        <div className="shrink-0 text-xs text-muted-foreground sm:text-right">
+          {sale ? <p>Mise à prix : {formatStartingPrice(sale.startingPriceEur)}</p> : null}
           {item.user_max_bid_eur != null ? (
             <p className="mt-1 font-semibold text-foreground">
               Plafond : {formatPrice(item.user_max_bid_eur)}
@@ -355,12 +352,21 @@ function ComparisonItem({ item }: { item: SaleAnalysisItem }) {
   );
 }
 
-/** Un total de mises à prix qui n'additionne pas tous les biens le dit : il ne passe pas pour complet. */
-function partialTotalNote(summary: SaleAnalysisSet["summary"]): string | null {
+/**
+ * Un total de mises à prix qui n'additionne pas tous les biens le dit : il ne passe pas pour complet. La
+ * raison est donnée quand les annonces retirées sont les seules à manquer.
+ */
+function partialTotalNote({ summary, items }: SaleAnalysisSet): string | null {
   if (summary.totalStartingPriceEur == null || summary.pricedItemCount >= summary.itemCount) {
     return null;
   }
   const priced = summary.pricedItemCount;
+  const withdrawn = items.filter(({ sale }) => sale?.withdrawn).length;
+  if (withdrawn === summary.itemCount - priced) {
+    return withdrawn > 1
+      ? `Sans les ${withdrawn} annonces retirées du catalogue`
+      : "Sans l’annonce retirée du catalogue";
+  }
   return `Total partiel : ${priced} bien${priced > 1 ? "s" : ""} sur ${summary.itemCount}`;
 }
 

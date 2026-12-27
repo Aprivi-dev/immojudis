@@ -6,6 +6,8 @@ import { featureAccess, featureIncluded, type FeatureAccess, type PlanCode } fro
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
 import { listKeptFavoriteSales } from "@/lib/kept-favorite-sales.server";
+import type { WithdrawnSale } from "@/lib/withdrawn-sales";
+import { readWithdrawnSalesOrNone } from "@/lib/withdrawn-sales.server";
 import { DETAIL_VIEW, SALE_LIST_COLUMNS } from "@/lib/queries";
 import { saleRows } from "@/lib/sale-rows";
 import { saleWithoutListingSource } from "@/lib/property-report/entitlements";
@@ -68,6 +70,8 @@ export type FavoriteSalesResponse = {
   keptSales: KeptFavoriteSale[];
   /** Les autres favoris que le catalogue ne publie plus. */
   unavailableSaleIds: string[];
+  /** Parmi elles, celles dont on peut dire le nom et ce qui s'est passé (`readWithdrawnSales`). */
+  withdrawnSales: WithdrawnSale[];
   summary: FavoriteSalesSummary;
   plan: FavoritePlanAccess;
 };
@@ -107,12 +111,15 @@ export async function listFavoriteSales({
   );
   const keptSales = await listKeptFavoriteSales(auth.userId, unpublished);
 
+  const unavailableSaleIds = unpublished
+    .map((row) => row.sale_id)
+    .filter((saleId) => !keptSales.some((kept) => kept.saleId === saleId));
+
   return {
     favorites,
     keptSales,
-    unavailableSaleIds: unpublished
-      .map((row) => row.sale_id)
-      .filter((saleId) => !keptSales.some((kept) => kept.saleId === saleId)),
+    unavailableSaleIds,
+    withdrawnSales: [...(await readWithdrawnSalesOrNone(unavailableSaleIds)).values()],
     summary: buildFavoriteSalesSummary(favorites),
     plan: favoritePlanAccess(plan),
   };

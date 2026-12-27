@@ -131,7 +131,7 @@ set local "request.jwt.claims" = '{"sub":"c4800000-0000-4000-8000-000000000001",
 
 select is(public.has_analysis_access(), true, 'active offer: has_analysis_access() is true for a free account');
 select is(
-  (select count(*) from public.auction_documents where source_url like 'https://example.test/launch-offer/%'),
+  (select count(*) from public.v_auction_sales_app where id = 'c4800000-1000-4000-8000-000000000001'),
   1::bigint,
   'active offer: a free account reads the Analyse-only rows (row level security)'
 );
@@ -242,7 +242,7 @@ set local role authenticated;
 set local "request.jwt.claims" = '{"sub":"c4800000-0000-4000-8000-000000000001","role":"authenticated"}';
 select is(public.has_analysis_access(), false, 'cut offer: has_analysis_access() is false for a free account');
 select is(
-  (select count(*) from public.auction_documents where source_url like 'https://example.test/launch-offer/%'),
+  (select count(*) from public.v_auction_sales_app where id = 'c4800000-1000-4000-8000-000000000001'),
   0::bigint,
   'cut offer: the Analyse-only rows are closed again'
 );

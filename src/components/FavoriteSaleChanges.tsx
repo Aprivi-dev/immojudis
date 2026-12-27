@@ -24,10 +24,13 @@ import {
 import { postponedNewDay } from "@/lib/postponed-sale";
 import { saleTimeZone } from "@/lib/sale-timezone";
 import { userMessage } from "@/lib/user-messages";
+import type { WithdrawnSale } from "@/lib/withdrawn-sales";
 
 type Props = {
   userId: string | null | undefined;
   favorites: readonly FavoriteSale[];
+  /** Favoris sortis du catalogue dont on peut dire le nom : leur fiche n'est plus publiée. */
+  withdrawnSales?: readonly WithdrawnSale[];
   /** The offer that includes the follow-up of the changes (`alerts.realtimeChanges`). */
   isAnalysis: boolean;
   aiReviewBySaleId?: Record<string, AiReviewProjectionReadModel[]>;
@@ -66,6 +69,7 @@ export function FavoriteSaleChanges(props: Props) {
 function AnalysisChanges({
   userId,
   favorites,
+  withdrawnSales,
   aiReviewBySaleId = {},
   aiReviewStatus = "disabled",
 }: Props) {
@@ -81,6 +85,10 @@ function AnalysisChanges({
   const salesById = useMemo(
     () => new Map(favorites.map(({ saleId, sale }) => [saleId, sale])),
     [favorites],
+  );
+  const withdrawnById = useMemo(
+    () => new Map(withdrawnSales?.map((sale) => [sale.saleId, sale])),
+    [withdrawnSales],
   );
   const changes = useMemo(() => {
     if (!query.data) return [];
@@ -102,8 +110,9 @@ function AnalysisChanges({
         const sale = salesById.get(saleId);
         return postponedNewDay(sale?.postponed_new_date, saleTimeZone(sale));
       },
+      withdrawnSaleIds: new Set(withdrawnById.keys()),
     });
-  }, [query.data, salesById, aiReviewBySaleId, aiReviewStatus]);
+  }, [query.data, salesById, withdrawnById, aiReviewBySaleId, aiReviewStatus]);
 
   if (isForbidden(query.error)) return <LockedChanges />;
 
@@ -189,13 +198,15 @@ function AnalysisChanges({
                     </div>
                     {detail ? <p className="mt-1 text-sm">{detail}</p> : null}
                     <p className="mt-1 text-sm">
-                      <SaleDetailLink
-                        saleId={event.saleId}
-                        returnTo="/favoris"
-                        className="font-semibold text-gold-text underline underline-offset-4"
-                      >
-                        {saleLabel(event.saleId)}
-                      </SaleDetailLink>
+                      {withdrawnById.get(event.saleId)?.heading ?? (
+                        <SaleDetailLink
+                          saleId={event.saleId}
+                          returnTo="/favoris"
+                          className="font-semibold text-gold-text underline underline-offset-4"
+                        >
+                          {saleLabel(event.saleId)}
+                        </SaleDetailLink>
+                      )}
                     </p>
                   </Card>
                 </li>

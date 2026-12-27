@@ -72,6 +72,16 @@ export function isPublicationQuarantinedMarker(marker: unknown, status?: unknown
   return String(marker).trim().length > 0;
 }
 
+/**
+ * Vente annulée ou retirée : sa fiche est fermée, comme celle d'une vente introuvable. Ce qui ne s'affiche qu'avec la
+ * fiche (`sale-location.server.ts`, `featured-lawyers.ts`, `lawyer-directory.ts`) se ferme donc à tout retrait, alors
+ * que ce que le compte garde après elle (rapports, comparaisons, statistiques de l'offre) reste ouvert quand le retrait
+ * est expliqué (`assertWithdrawalExplained`, `readAnswerableSaleIds`).
+ */
+export function isWithdrawnStatus(status: unknown): boolean {
+  return status === "cancelled" || status === "withdrawn";
+}
+
 export function assertPublicationVisiblePayload(rawPayload: unknown): void {
   if (isPublicationQuarantined(rawPayload)) {
     throw new SalePublicationUnavailableError();

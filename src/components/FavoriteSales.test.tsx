@@ -102,6 +102,7 @@ function favoritesResponse(): FavoriteSalesResponse {
     ],
     keptSales: [],
     unavailableSaleIds: [],
+    withdrawnSales: [],
     summary: {
       total: 1,
       upcomingAudiences: 1,
@@ -655,6 +656,56 @@ describe("FavoriteSales : changements des ventes suivies", () => {
       name: "Annonces retirées du catalogue",
     });
     expect(past.compareDocumentPosition(removed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("nomme la vente retirée que le serveur explique, dans sa carte et dans les changements", async () => {
+    setup([
+      changeEvent({
+        saleId: "gone-1",
+        eventKind: "status_changed",
+        changeSummary: { field: "status", previousValue: "upcoming", currentValue: "cancelled" },
+      }),
+      changeEvent({ id: "event-2", saleId: "gone-2", eventKind: "status_changed" }),
+    ]);
+    mocks.fetchFavoriteSales.mockResolvedValue({
+      ...favoritesResponse(),
+      favorites: [],
+      unavailableSaleIds: ["gone-1", "gone-2"],
+      withdrawnSales: [
+        {
+          saleId: "gone-1",
+          heading: "Maison de 90 m² à Bordeaux",
+          propertyType: "house",
+          city: "Bordeaux",
+          startingPriceEur: 80_000,
+          saleDate: "2026-11-12T10:00:00+01:00",
+          outcome: "cancelled",
+        },
+      ],
+    });
+    renderPage();
+
+    const removed = (
+      await screen.findByRole("heading", { name: "Annonces retirées du catalogue" })
+    ).closest("section")!;
+    const [named, unnamed] = within(removed).getAllByRole("listitem");
+    expect(within(named).getByRole("heading", { name: "Maison de 90 m² à Bordeaux" })).toBeTruthy();
+    expect(named.textContent!.replace(/\s/g, " ")).toContain(
+      "Date annoncée : 12 novembre 2026 · Mise à prix : 80 000 €" +
+        "Vente annulée. L’annonce l’indique. À vérifier auprès de l’organisateur de la vente.",
+    );
+    // Un montant ne passe jamais à la ligne sans son libellé.
+    expect(named.textContent).toMatch(/Mise\u00a0à\u00a0prix\u00a0:\u00a080\S*\s000\s€/);
+    expect(unnamed.textContent).toBe("Annonce retirée du catalogueRetirer gone-2");
+
+    const changes = (await screen.findByRole("heading", { name: "Changements récents" })).closest(
+      "section",
+    )!;
+    const listed = await within(changes).findAllByRole("listitem");
+    expect(listed).toHaveLength(1);
+    expect(listed[0].textContent).toContain("Vente annulée");
+    expect(listed[0].textContent).toContain("Maison de 90 m² à Bordeaux");
+    expect(within(listed[0]).queryByRole("link")).toBeNull();
   });
 
   describe("ventes gardées après leur date", () => {

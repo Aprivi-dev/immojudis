@@ -13,7 +13,7 @@ import {
 } from "@/lib/lawyer-bar";
 import { LAWYER_DIRECTORY_PAGE_SIZE } from "@/lib/rate-limit-policies";
 import { resolveSaleBarAssociation } from "@/lib/sale-lawyer-bar";
-import { isPublicationQuarantined } from "@/lib/sale-publication-guard";
+import { isPublicationQuarantined, isWithdrawnStatus } from "@/lib/sale-publication-guard";
 import { ConfigurationError, NotFoundError } from "@/lib/api-errors";
 
 type LawyerRow = Pick<
@@ -386,7 +386,11 @@ async function getSaleSector(saleId: string): Promise<SaleSector> {
     .maybeSingle();
 
   if (error) throw error;
-  if (!data?.id || isPublicationQuarantined(data.raw_payload, data.status)) {
+  if (
+    !data?.id ||
+    isPublicationQuarantined(data.raw_payload, data.status) ||
+    isWithdrawnStatus(data.status)
+  ) {
     throw new NotFoundError("Vente introuvable.");
   }
   return data as SaleSector;

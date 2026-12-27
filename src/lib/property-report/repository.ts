@@ -26,6 +26,7 @@ import {
   assertSalePublicationVisible,
   getPublicationVisibleSaleIds,
 } from "@/lib/sale-publication-guard";
+import { readAnswerableSaleIds } from "@/lib/withdrawn-sales.server";
 import { dpeDiagnosticRowToStructured as dpeDiagnosticRowToAnalysis } from "@/lib/dpe-diagnostic-row";
 import { NotFoundError } from "@/lib/api-errors";
 import { DETAIL_VIEW, DISCOVERY_VIEW } from "@/lib/sale-views";
@@ -307,6 +308,15 @@ async function queryActiveComparableSales({
   return matches.slice(0, limit);
 }
 
+/**
+ * Parmi ces ventes, celles dont les rapports enregistrés restent ouverts à leur propriétaire (liste et lecture ; le
+ * PDF demande en plus une vente en ligne). Seul endroit qui en décide : `getPublicationVisibleSaleIds(saleIds)` à la
+ * place rouvre ceux de toute vente retirée ou annulée, hors quarantaine.
+ */
+export function saleIdsWithOpenReports(saleIds: readonly string[]): Promise<Set<string>> {
+  return readAnswerableSaleIds(saleIds);
+}
+
 export async function getReport(
   supabase: SupabaseClient,
   userId: string,
@@ -321,7 +331,9 @@ export async function getReport(
 
   if (error) throw error;
   if (!data) throw new NotFoundError("Rapport introuvable.");
-  await assertSalePublicationVisible(data.sale_id);
+  if (!(await saleIdsWithOpenReports([data.sale_id])).size) {
+    throw new SalePublicationUnavailableError();
+  }
   return data;
 }
 

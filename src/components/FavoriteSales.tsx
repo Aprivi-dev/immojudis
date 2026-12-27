@@ -20,7 +20,6 @@ import { accountLinksFor, personalTab } from "@/lib/navigation";
 import { userMessage } from "@/lib/user-messages";
 import { Badge, Button, Card, Notice, PageShell, buttonClasses } from "@/components/ui/primitives";
 import { ListingCard } from "@/components/search/SearchResults";
-import { FavoriteButton } from "./FavoriteButton";
 import { describeDossierContent, restoreRemovedFavorite } from "./favorite-removal";
 import { FavoriteDossierLine } from "./FavoriteDossierLine";
 import { KeptSaleCard } from "./KeptSaleCard";
@@ -28,7 +27,7 @@ import { PastFollowedSales } from "./PastFollowedSales";
 import { FavoriteSaleChanges } from "./FavoriteSaleChanges";
 import { FavoritePlanning } from "./FavoritePlanning";
 import { MonDemarrage } from "./MonDemarrage";
-import { WITHDRAWN_FROM_CATALOGUE_LABEL } from "@/lib/catalogue-withdrawn-label";
+import { WithdrawnSaleCard } from "./WithdrawnSaleCard";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
 import * as queryKeys from "@/lib/query-keys";
 
@@ -372,10 +371,11 @@ export function FavoriteSales() {
           <MonDemarrage className="mt-8" />
         </>
       ) : null}
-      {data && data.favorites.length > 0 ? (
+      {data && (data.favorites.length > 0 || data.withdrawnSales?.length) ? (
         <FavoriteSaleChanges
           userId={user?.id}
           favorites={data.favorites}
+          withdrawnSales={data.withdrawnSales}
           isAnalysis={isAnalysis}
           aiReviewBySaleId={aiReviewBySaleId}
           aiReviewStatus={aiReviewStatus}
@@ -393,10 +393,10 @@ export function FavoriteSales() {
           <ul className="mt-4 grid gap-3">
             {data.unavailableSaleIds.map((saleId) => (
               <li key={saleId}>
-                <Card className="flex items-center justify-between gap-3 !py-3">
-                  <span>{WITHDRAWN_FROM_CATALOGUE_LABEL}</span>
-                  <FavoriteButton saleId={saleId} listed />
-                </Card>
+                <WithdrawnSaleCard
+                  saleId={saleId}
+                  sale={data.withdrawnSales?.find((sale) => sale.saleId === saleId)}
+                />
               </li>
             ))}
           </ul>

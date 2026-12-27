@@ -84,6 +84,8 @@ function comparisonSet(overrides: Partial<SaleAnalysisSet> = {}): SaleAnalysisSe
           department: "33",
           startingPriceEur: 100_000,
           saleDate: "2026-10-15T09:00:00.000Z",
+          withdrawn: false,
+          status: null,
           investmentScore: 82,
         },
       },
@@ -182,7 +184,32 @@ describe("ComparisonsPage", () => {
     expect(await screen.findByText("Total partiel : 2 biens sur 3")).toBeTruthy();
   });
 
-  it("says how many properties the ceilings and the score cover, and nothing without a figure", async () => {
+  it.each([
+    ["une annonce retirée", 2, 1, "Sans l’annonce retirée du catalogue"],
+    ["deux annonces retirées", 1, 2, "Sans les 2 annonces retirées du catalogue"],
+    ["une annonce retirée et une mise à prix absente", 1, 1, "Total partiel : 1 bien sur 3"],
+  ])("dit pourquoi le total est partiel : %s", async (_, pricedItemCount, withdrawn, note) => {
+    const base = comparisonSet();
+    const [item] = base.items;
+    renderPage({
+      sets: [
+        comparisonSet({
+          items: [0, 1, 2].map((index) => ({
+            ...item,
+            id: `item-${index}`,
+            sale: { ...item.sale!, withdrawn: index < withdrawn },
+          })),
+          summary: { ...base.summary, itemCount: 3, pricedItemCount },
+        }),
+      ],
+      limit: 1,
+      itemLimit: 3,
+    });
+
+    expect((await screen.findByText("Mises à prix")).parentElement?.textContent).toContain(note);
+  });
+
+  it("says how many properties the ceilings and the score cover, and hides them without a figure", async () => {
     const base = comparisonSet().summary;
     const metric = (label: string) => screen.getByText(label).parentElement?.textContent;
     const covered = { ...base, itemCount: 3, userMaxBidCount: 1, scoredItemCount: 2 };
@@ -200,9 +227,46 @@ describe("ComparisonsPage", () => {
       scoredItemCount: 0,
     };
     renderPage({ sets: [comparisonSet({ summary: empty })], limit: 1, itemLimit: 3 });
-    await screen.findByText("Plafonds saisis");
-    expect(metric("Plafonds saisis")).not.toContain("Sur");
-    expect(metric("Score moyen")).not.toContain("Sur");
+    await screen.findByText("Mises à prix");
+    expect(screen.queryByText("Plafonds saisis")).toBeNull();
+    expect(screen.queryByText("Score moyen")).toBeNull();
+  });
+
+  it("shows the current status of a sale instead of its past date, and never the stored decision", async () => {
+    const [item] = comparisonSet().items;
+    const watching = { ...item, decision_status: "watching" as const };
+    const line = () => screen.getByRole("link", { name: /Maison judiciaire/ }).nextSibling;
+    renderPage({ sets: [comparisonSet({ items: [watching] })], limit: 1, itemLimit: 3 });
+    await screen.findByText("Mises à prix");
+    expect(line()?.textContent).toBe("Audience : 15 octobre 2026");
+
+    cleanup();
+    const sale = { ...item.sale!, status: "Vente reportée au 12 mars 2027" };
+    renderPage({
+      sets: [comparisonSet({ items: [{ ...watching, sale }] })],
+      limit: 1,
+      itemLimit: 3,
+    });
+    await screen.findByText("Mises à prix");
+    expect(line()?.textContent).toBe("Vente reportée au 12 mars 2027");
+  });
+
+  it("gives no link to a withdrawn sale, and no date or price for a sale it cannot read", async () => {
+    const [item] = comparisonSet().items;
+    const withdrawn = { ...item.sale!, withdrawn: true, status: "Annonce retirée du catalogue" };
+    const summary = { ...comparisonSet().summary, earliestDue: null };
+    const items = [
+      { ...item, sale: withdrawn },
+      { ...item, id: "item-2", user_max_bid_eur: null, sale: null },
+    ];
+    renderPage({ sets: [comparisonSet({ items, summary })], limit: 1, itemLimit: 3 });
+
+    const [gone, unreadable] = (await screen.findAllByRole("listitem")).slice(-2);
+    expect(gone.textContent).toContain("Maison judiciaire");
+    expect(gone.textContent).toContain("Annonce retirée du catalogue");
+    expect(gone.querySelector("a")).toBeNull();
+    expect(unreadable.textContent).toBe("Annonce indisponible");
+    expect(screen.queryByText("Première échéance")).toBeNull();
   });
 
   it("writes the first deadline on the day where the sale takes place", async () => {

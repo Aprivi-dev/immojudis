@@ -291,6 +291,23 @@ describe("detectSaleResultsForUser", () => {
     });
   });
 
+  it("annonce sans motif un retrait dont rien ne peut être dit", async () => {
+    const changeSummary = {
+      field: "status",
+      previousValue: "upcoming",
+      currentValue: "withdrawn",
+      reason: "unexplained",
+    };
+    const { store } = makeStore({
+      events: { [USER]: [statusEvent("withdrawn", "upcoming", { changeSummary })] },
+      followed: { [USER]: [{ id: SALE, saleDate: null }] },
+    });
+    const [{ item, payload }] = await detectSaleResultsForUser({ store, userId: USER, now: NOW });
+    expect(item.headline).toBe("La vente que vous suivez : annonce retirée du catalogue");
+    expect(item.detail).toBe("Statut à vérifier auprès de l’avocat poursuivant.");
+    expect(payload).toEqual({ origin: "status_event", status: "withdrawn" });
+  });
+
   it("n'annonce pas deux fois la même vente et le même type, instantané ou changement de statut", async () => {
     const { store } = makeStore({
       snapshots: { [USER]: [snapshot()] },

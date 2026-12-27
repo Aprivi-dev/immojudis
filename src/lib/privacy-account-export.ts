@@ -11,6 +11,10 @@ import {
   ERASURE_TABLES,
   RETAINED_PROOF_TABLES,
 } from "@/lib/privacy-requests";
+import { WITHDRAWN_FROM_CATALOGUE_LABEL } from "@/lib/catalogue-withdrawn-label";
+import { exportedSaleChangeEventRows } from "@/lib/sale-change-monitor";
+import { isWithdrawnStatus } from "@/lib/sale-publication-guard";
+import { readUnexplainedSaleIds } from "@/lib/withdrawn-sales.server";
 
 /**
  * Copie des données d'un titulaire de compte (demande d'accès ou de portabilité), remise par
@@ -57,7 +61,29 @@ export type ExportRule = {
   people?: readonly string[];
   /** Contenu écrit par un tiers : masqué sur les lignes que `when` désigne. */
   thirdPartyContent?: { columns: readonly string[]; when: (row: Row) => boolean };
+  /** Lignes telles que le site les sert, avant les règles ci-dessus. */
+  asServed?: (rows: readonly Row[]) => Promise<Row[]>;
 };
+
+/**
+ * Journal des emails de rappel et de résultat : l'envoi d'un retrait dont rien ne peut être dit garde sa
+ * ligne, avec le libellé neutre du catalogue et sans motif. Les autres envois ne changent pas.
+ */
+async function withNeutralDispatches(rows: readonly Row[]): Promise<Row[]> {
+  const withdrawals = rows.filter(({ payload }) => {
+    const { currentValue, status } = (payload ?? {}) as Row;
+    return isWithdrawnStatus(currentValue ?? status);
+  });
+  const unexplained = await readUnexplainedSaleIds(
+    withdrawals.map(({ sale_id }) => String(sale_id)),
+  );
+  return rows.map((row) => {
+    if (!withdrawals.includes(row) || !unexplained.has(String(row.sale_id))) return row;
+    const { reason: _reason, ...payload } = row.payload as Row;
+    if ("headline" in payload) payload.headline = WITHDRAWN_FROM_CATALOGUE_LABEL;
+    return { ...row, payload };
+  });
+}
 
 /** Message qui n'est pas parti au nom du titulaire : réponse d'un professionnel, note interne. */
 function notSentForAccount(row: Row): boolean {
@@ -78,15 +104,15 @@ export const ACCOUNT_EXPORT_RULES: Readonly<Record<string, ExportRule>> = {
   user_investor_profiles: {},
   account_product_events: {},
   sale_signal_feedback: {},
-  sale_reminder_dispatches: {},
+  sale_reminder_dispatches: { asServed: withNeutralDispatches },
   weekly_digest_dispatches: {},
-  sale_result_dispatches: {},
+  sale_result_dispatches: { asServed: withNeutralDispatches },
   launch_offer_end_notices: {},
   launch_offer_end_notice_optouts: {},
   onboarding_email_notices: {},
   onboarding_email_optouts: {},
   user_watched_zones: {},
-  user_sale_change_events: {},
+  user_sale_change_events: { asServed: exportedSaleChangeEventRows },
   user_sale_unlocks: {},
   sale_unlock_purchases: {},
   user_sale_watch_snapshots: {},
@@ -224,7 +250,9 @@ async function readAll(
   for (let from = 0; from < MAX_ROWS_PER_TABLE; from += PAGE_SIZE) {
     const { data, error } = await page(from, from + PAGE_SIZE - 1);
     if (error) throw new Error(`Account export failed in ${table}: ${error.message ?? "unknown"}`);
-    rows.push(...(data ?? []).filter(keep).map((row) => exportRow(row, rule, account)));
+    const kept = (data ?? []).filter(keep);
+    const served = rule.asServed ? await rule.asServed(kept) : kept;
+    rows.push(...served.map((row) => exportRow(row, rule, account)));
     if ((data?.length ?? 0) < PAGE_SIZE) return { rows, truncated: false };
   }
   return { rows, truncated: true };

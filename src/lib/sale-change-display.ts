@@ -1,5 +1,7 @@
+import { WITHDRAWN_FROM_CATALOGUE_LABEL } from "@/lib/catalogue-withdrawn-label";
 import { formatDate, formatPrice } from "@/lib/format";
 import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
+import type { WithdrawnSale } from "@/lib/withdrawn-sales";
 
 /**
  * Wording of the changes detected on the sales an account follows (« Mes favoris »).
@@ -65,6 +67,12 @@ export const UNSEEN_UNDATED_LABEL = "Annonce non revue depuis 14 jours";
 const UNSEEN_UNDATED_DETAIL =
   "Elle n’est plus présentée comme à venir. À vérifier auprès de l’organisateur de la vente.";
 
+/**
+ * Retrait ou annulation dont rien ne peut être dit (`withNeutralWithdrawals`) : l'email garde
+ * l'avertissement, sans motif. Posé à la lecture pour les emails, jamais enregistré.
+ */
+export const SALE_CHANGE_REASON_UNEXPLAINED = "unexplained";
+
 /** Motif connu d'un changement de statut qui ne vient pas de la source elle-même. */
 export type SaleChangeReason =
   | typeof SALE_CHANGE_REASON_SOURCE_ABSENCE
@@ -86,6 +94,19 @@ const STATUS_LABELS: Record<string, { label: string; detail: string | null }> = 
   past: { label: "Date de la vente passée", detail: null },
   upcoming: { label: "Vente à nouveau à venir", detail: null },
 };
+
+/** Ce qui est arrivé à une vente suivie qui a quitté le catalogue, avec les mots de ses changements. */
+export function withdrawnSaleText(outcome: WithdrawnSale["outcome"]): {
+  label: string;
+  detail: string;
+} {
+  return outcome === "source_absence"
+    ? { label: SOURCE_ABSENCE_LABEL, detail: SOURCE_ABSENCE_DETAIL }
+    : {
+        label: STATUS_LABELS[outcome].label,
+        detail: `L’annonce l’indique. ${SOURCE_ABSENCE_DETAIL}`,
+      };
+}
 
 /**
  * Statuts qui justifient un avertissement (vente reportée, retirée, annulée ou adjugée) : le suivi
@@ -160,6 +181,9 @@ export function describeSaleChange(
           detail: SOURCE_ABSENCE_DETAIL,
         };
       }
+      if (event.changeSummary.reason === SALE_CHANGE_REASON_UNEXPLAINED) {
+        return { event, topic: "status", label: WITHDRAWN_FROM_CATALOGUE_LABEL, detail: null };
+      }
       if (event.changeSummary.reason === SALE_CHANGE_REASON_UNSEEN_UNDATED) {
         return {
           event,
@@ -208,10 +232,13 @@ export function recentSaleChanges(
     now = new Date(),
     hiddenTopics = () => new Set<SaleChangeTopic>(),
     postponedDay = () => null,
+    withdrawnSaleIds = new Set<string>(),
   }: {
     now?: Date;
     hiddenTopics?: (saleId: string) => ReadonlySet<SaleChangeTopic>;
     postponedDay?: (saleId: string) => string | null;
+    /** Ventes suivies hors du catalogue (`WithdrawnSale`) : seul leur changement de statut est rendu. */
+    withdrawnSaleIds?: ReadonlySet<string>;
   } = {},
 ): DescribedSaleChange[] {
   const oldest = now.getTime() - RECENT_SALE_CHANGE_DAYS * 24 * 60 * 60 * 1000;
@@ -222,7 +249,10 @@ export function recentSaleChanges(
     (a, b) => Date.parse(b.detectedAt) - Date.parse(a.detectedAt),
   );
   for (const event of newestFirst) {
-    if (!saleIds.has(event.saleId) || event.dismissedAt) continue;
+    const followed =
+      saleIds.has(event.saleId) ||
+      (withdrawnSaleIds.has(event.saleId) && event.eventKind === "status_changed");
+    if (!followed || event.dismissedAt) continue;
     const detectedAt = Date.parse(event.detectedAt);
     if (!Number.isFinite(detectedAt) || detectedAt < oldest) continue;
     const key = `${event.saleId}|${event.fingerprint}`;

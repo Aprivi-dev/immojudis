@@ -114,6 +114,7 @@ export function useFollowedSales({
   });
 
   const favorites = active ? (favoritesQuery.data?.favorites ?? null) : null;
+  const withdrawnSales = favoritesQuery.data?.withdrawnSales;
 
   const dossierBySaleId = useMemo(() => {
     if (!favorites?.length) return NO_DOSSIERS;
@@ -164,8 +165,9 @@ export function useFollowedSales({
     return recentSaleChanges(changesQuery.data.events, new Set(newDays.keys()), {
       hiddenTopics,
       postponedDay: (saleId) => newDays.get(saleId) ?? null,
+      withdrawnSaleIds: new Set(withdrawnSales?.map(({ saleId }) => saleId)),
     });
-  }, [active, aiReviewBySaleId, aiReviewStatus, changesQuery.data, favorites]);
+  }, [active, aiReviewBySaleId, aiReviewStatus, changesQuery.data, favorites, withdrawnSales]);
 
   const lastChangeBySaleId = useMemo(() => {
     if (!changes?.length) return NO_CHANGES;

@@ -161,6 +161,53 @@ describe("/api/favorites", () => {
     });
   });
 
+  describe("followed sales withdrawn from the catalogue", () => {
+    const cancelled = (id: string, overrides = {}) => ({
+      ...sale(id),
+      source_url: `https://annonces.example/${id}`,
+      property_type: "house",
+      city: "Bordeaux",
+      status: "cancelled",
+      listing_status: "cancelled",
+      ...overrides,
+    });
+    const list = async (...args: Parameters<typeof createFakeSupabase>) => {
+      mocks.db = createFakeSupabase(...args);
+      const auth = await mocks.requireAuth();
+      mocks.requireAuth.mockResolvedValue({ ...auth, supabase: mocks.db.client });
+      return (await call(GET, "GET")).json();
+    };
+    const user_favorites = [favorite("user-1", SALE_OWN), favorite("user-1", SALE_SHARED)];
+
+    it("explains the one the listing says cancelled; an excluded one looks like one without a trace", async () => {
+      const excluded = await list({
+        user_favorites,
+        auction_sales: [cancelled(SALE_OWN), cancelled(SALE_SHARED)],
+        document_reading_exclusions: [
+          { source_url: `https://annonces.example/${SALE_SHARED}`, reason: "opposition" },
+        ],
+      });
+      const untraced = await list({
+        user_favorites,
+        auction_sales: [cancelled(SALE_OWN), cancelled(SALE_SHARED, { listing_status: null })],
+      });
+
+      expect(excluded.withdrawnSales).toMatchObject([
+        { saleId: SALE_OWN, heading: "Maison à Bordeaux", outcome: "cancelled" },
+      ]);
+      expect(excluded.unavailableSaleIds).toEqual([SALE_OWN, SALE_SHARED]);
+      expect(excluded).toEqual(untraced);
+    });
+
+    it("keeps the page when they cannot be read", async () => {
+      const failure = { data: null, error: { code: "57014", message: "timeout" }, count: null };
+      const body = await list({ user_favorites }, { results: { auction_sales: failure } });
+
+      expect(body.unavailableSaleIds).toEqual([SALE_OWN, SALE_SHARED]);
+      expect(body.withdrawnSales).toEqual([]);
+    });
+  });
+
   it("adds the favorite to the token's account, never to an account named in the body", async () => {
     const response = await call(POST, "POST", {
       body: { saleId: SALE_OTHER, userId: "user-2", user_id: "user-2" },

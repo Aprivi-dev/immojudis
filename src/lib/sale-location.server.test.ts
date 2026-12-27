@@ -28,7 +28,7 @@ const row = {
 beforeEach(() => vi.resetAllMocks());
 
 describe("loadVisibleSaleLocation", () => {
-  it("returns the location of a visible sale, whatever its catalogue status", async () => {
+  it("returns the location of a visible sale", async () => {
     mocks.maybeSingle.mockResolvedValue({ data: row, error: null });
 
     await expect(loadVisibleSaleLocation("sale")).resolves.toEqual({
@@ -44,6 +44,8 @@ describe("loadVisibleSaleLocation", () => {
     ["missing", null],
     ["catalogue quarantine", { ...row, catalogue_quarantined: true }],
     ["publication quarantine marker", { ...row, publication_quarantine: "conflict" }],
+    ["withdrawn", { ...row, status: "withdrawn" }],
+    ["cancelled", { ...row, status: "cancelled" }],
     ["quarantined status", { ...row, status: "quarantined" }],
     ["publication identity conflict", { ...row, publication_identity_conflict: "other-sale" }],
     ["source identity mismatch", { ...row, source_identity_mismatch: "true" }],

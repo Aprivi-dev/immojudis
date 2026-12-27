@@ -140,9 +140,10 @@ select is(
   0::bigint,
   'before any unlock the account reads no sale'
 );
-select is(
-  (select count(*) from public.auction_documents where source_url like 'https://example.test/sale-unlock/%'),
-  0::bigint,
+select throws_ok(
+  'select 1 from public.auction_documents',
+  '42501',
+  null,
   'before any unlock the account reads no official document'
 );
 select is(
@@ -222,24 +223,22 @@ select ok(
     from public.v_auction_sales_unlocked where id = 'c4600000-1000-4000-8000-000000000001'),
   'the unlocked-sale view does not name the source platforms nor serve their page text'
 );
-select is(
-  (select count(*) from public.auction_documents where source_url = 'https://example.test/sale-unlock/1'),
-  0::bigint,
+select throws_ok(
+  'select 1 from public.auction_documents',
+  '42501',
+  null,
   'the table of official documents stays closed to an unlock: the view carries them'
 );
-select is(
-  (select count(*) from public.auction_risks where source_url = 'https://example.test/sale-unlock/1')
-  + (select count(*) from public.auction_risk_occurrences where source_url = 'https://example.test/sale-unlock/1')
-  + (select count(*) from public.auction_score_factors where source_url = 'https://example.test/sale-unlock/1'),
-  0::bigint,
+select throws_ok(
+  'select 1 from public.auction_risks',
+  '42501',
+  null,
   'the risks and the score factors of the unlocked sale stay on Analyse'
 );
-select is(
-  (select count(*) from public.auction_documents where source_url = 'https://example.test/sale-unlock/2')
-  + (select count(*) from public.auction_risks where source_url = 'https://example.test/sale-unlock/2')
-  + (select count(*) from public.auction_risk_occurrences where source_url = 'https://example.test/sale-unlock/2')
-  + (select count(*) from public.auction_score_factors where source_url = 'https://example.test/sale-unlock/2'),
-  0::bigint,
+select throws_ok(
+  'select 1 from public.auction_documents',
+  '42501',
+  null,
   'the documents and risks of a sale that was not unlocked stay hidden'
 );
 
@@ -304,9 +303,10 @@ select is(
   0::bigint,
   'another account cannot read the unlock list of someone else'
 );
-select is(
-  (select count(*) from public.auction_documents where source_url like 'https://example.test/sale-unlock/%'),
-  0::bigint,
+select throws_ok(
+  'select 1 from public.auction_documents',
+  '42501',
+  null,
   'another account does not see the documents of a sale unlocked by someone else'
 );
 

@@ -15,7 +15,9 @@ import {
   type TribunalJudicialActivityDirectorySale,
 } from "@/lib/tribunal-judicial-activity-directory";
 import {
+  PUBLICATION_QUARANTINE_SELECT,
   SALE_PUBLICATION_UNAVAILABLE_MESSAGE,
+  isPublicationQuarantinedGuardRow,
   isPublicationQuarantinedMarker,
 } from "@/lib/sale-publication-guard";
 import {
@@ -24,6 +26,7 @@ import {
   type ArchivedHearing,
 } from "@/lib/tribunal-outcome-graph-history";
 import { labelFingerprint as courtNameFingerprint } from "@/lib/label-fingerprint";
+import { assertWithdrawalExplained } from "@/lib/withdrawn-sales.server";
 
 const PAGE_SIZE = 1_000;
 // Keep a fail-closed bound while covering the current verified national corpus.
@@ -58,7 +61,10 @@ const storedSaleCourtSchema = z
     sale_venue_type: z.string().min(1),
     sale_verification_status: z.string().min(1),
     status: z.string().nullable().optional(),
+    catalogue_quarantined: z.boolean().nullable().optional(),
     publication_quarantine: z.string().nullable().optional(),
+    publication_identity_conflict: z.string().nullable().optional(),
+    source_identity_mismatch: z.string().nullable().optional(),
   })
   .strict();
 
@@ -183,14 +189,14 @@ export async function resolveCourtCodeFromSale(saleId: string): Promise<string> 
 }
 
 /**
- * Ce qui rattache une vente à son tribunal, lu une fois : 404 pour une vente absente ou en quarantaine, 503 pour
- * une vente qui n'est pas au tribunal.
+ * Ce qui rattache une vente à son tribunal, lu une fois : 404 pour une vente absente, en quarantaine ou retirée
+ * sans explication (`assertWithdrawalExplained`), 503 pour une vente qui n'est pas au tribunal.
  */
 export async function readJudicialSaleCourt(saleId: string): Promise<JudicialSaleCourt> {
   const result = await supabaseAdmin
     .from("auction_sales")
     .select(
-      "tribunal_code,tribunal,sale_venue_type,sale_verification_status,status,publication_quarantine:raw_payload->>publication_quarantine",
+      `tribunal_code,tribunal,sale_venue_type,sale_verification_status,${PUBLICATION_QUARANTINE_SELECT}` as const,
     )
     .eq("id", saleId)
     .limit(1)
@@ -204,9 +210,10 @@ export async function readJudicialSaleCourt(saleId: string): Promise<JudicialSal
     throw new TribunalJudicialSaleNotFoundError();
   }
   const sale = parseStored(storedSaleCourtSchema, result.data, "tribunal de la vente");
-  if (isPublicationQuarantinedMarker(sale.publication_quarantine, sale.status)) {
+  if (isPublicationQuarantinedGuardRow(sale)) {
     throw new TribunalJudicialSaleNotFoundError();
   }
+  await assertWithdrawalExplained(saleId, sale.status);
   if (sale.sale_venue_type !== "tribunal") {
     throw new TribunalJudicialActivityUnavailableError(
       "The sale is not identified as a judicial tribunal sale.",
