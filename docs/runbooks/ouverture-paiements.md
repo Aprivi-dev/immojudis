@@ -33,8 +33,8 @@ Libellés des droits à vérifier dans le tableau de bord (Développeurs → Cl�
   (rétractation), coupons (déduction d'un achat à l'unité).
 - **Lecture** : Prices, moyens de paiement, charges, PaymentIntents, litiges, événements (remboursements
   échoués : sans ce droit, l'écart `stripe_failed_refunds_unread` garde l'alerte ouverte). Le contrôle quotidien
-  vérifie la lecture des PaymentIntents et des charges : `paymentRead` vaut `read` dans son résumé quand la clé a les
-  deux droits, et l'écart `stripe_payment_read_refused` ouvre l'alerte quand il en manque un.
+  vérifie la lecture des PaymentIntents, des charges et des litiges : `paymentRead` vaut `read` dans son résumé quand
+  la clé a les trois droits, et l'écart `stripe_payment_read_refused` ouvre l'alerte quand il en manque un.
 
 Un droit de lecture des litiges manquant fait échouer chaque relecture du rapprochement : chaque suspension de litige
 sort alors en `stripe_dispute_pause_unconfirmed` (« non confirmé »), et le résumé du contrôle compte les échecs
