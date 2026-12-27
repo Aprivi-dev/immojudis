@@ -1,7 +1,7 @@
 {
   "slug": "mise-a-prix-valeur-de-marche-dvf-lire-ecart-encheres",
   "publishedAt": "2026-10-20",
-  "updatedAt": "2026-10-20",
+  "updatedAt": "2026-12-27",
   "title": "Mise à prix et valeur de marché : lire un écart sans se tromper",
   "seoTitle": "Mise à prix et valeur de marché : lire l’écart",
   "category": "Méthode",
@@ -149,7 +149,7 @@
       "id": "lire-le-repere",
       "title": "Lire le repère de la fiche Immojudis",
       "paragraphs": [
-        "Sur la fiche d’une vente, un repère situe la mise à prix par rapport à la fourchette des ventes comparables, sans chiffre. La fourchette va du 10e au 90e centile des prix comparés : elle laisse de côté les prix les plus bas et les plus élevés. Le pourcentage d’écart, la valeur estimée et la fourchette chiffrée sont réservés aux comptes ; la page Offres précise ce qui s’applique au vôtre."
+        "Sur la fiche d’une vente, un repère situe la mise à prix par rapport à la fourchette des ventes comparables, sans chiffre. La fourchette va du 10e au 90e centile des prix comparés : elle laisse de côté les prix les plus bas et les plus élevés. Avec un compte gratuit, le pourcentage d’écart, la valeur estimée et la fourchette chiffrée s’affichent seulement sur une vente débloquée, quand le bien a pu être estimé. Le déblocage compris dans le compte s’applique automatiquement à la première fiche que vous ouvrez une fois connecté. Avec l’offre Analyse, ces chiffres s’affichent pour toutes les ventes estimées."
       ],
       "table": {
         "headers": ["Ce que dit la fiche", "Ce que cela signifie", "Comment le lire"],
