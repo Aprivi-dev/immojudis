@@ -869,7 +869,6 @@ function SaleDetailWorkspace({
         saleId={sale.id}
         displaySale={displaySale}
         access={access}
-        fullData={fullData}
         publicDemo={publicDemo}
         userId={user?.id}
         authLoading={authLoading}
@@ -999,6 +998,12 @@ function SaleDetailWorkspace({
         saleId={sale.id}
         displaySale={displaySale}
         fullData={fullData}
+        reading={{
+          saleId: sale.id,
+          enabled: !publicDemo && !authLoading && Boolean(user),
+          access,
+          userKey: user?.id ?? null,
+        }}
         force={forced("travaux-financement")}
         inputsToConfirm={Boolean(valuationConflict || criticalAnalysisInputsBlocked)}
         retainedWorks={retainedWorks}

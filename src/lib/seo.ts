@@ -97,7 +97,7 @@ function seoLongDate(value: string | null | undefined, timeZone?: string): strin
     day: "numeric",
     month: "long",
     year: "numeric",
-    timeZone: clockZone(date, timeZone),
+    timeZone: clockZone(value ?? date, timeZone),
   })
     .formatToParts(date)
     .map(({ type, value: part }) => (type === "day" && part === "1" ? "1er" : part))
@@ -291,18 +291,23 @@ export function saleVenueSentence(venueType: SaleVenueType): string {
 }
 
 /**
- * Ligne sous le titre court, sur la fiche publique comme sur la fiche complète : « Vente au tribunal ·
+ * Ligne sous le titre court de la fiche complète : « Vente au tribunal ·
  * Doubs (25) · audience le 24 octobre 2026 à 17 h 30 ». `withDate: false` retire la date (date en
- * cours de vérification sur la fiche complète).
+ * cours de vérification sur la fiche complète). `closesAt` : la clôture d'une vente ouverte aux offres
+ * plusieurs jours, montrée (« clôture le … ») au lieu de la date de vente, qui en est l'ouverture. Le
+ * composant la donne (`saleClosesAt`) : lire le calendrier ici alourdirait la page publique, qui
+ * charge ce module.
  */
 export function saleHeadingSubtitle(
   sale: SaleFacts,
   venueType: SaleVenueType,
-  { withDate = true }: { withDate?: boolean } = {},
+  { withDate = true, closesAt = null }: { withDate?: boolean; closesAt?: string | null } = {},
 ): string {
   const department = departmentFromCode(sale.department);
-  const date = withDate ? seoLongDate(sale.sale_date, saleTimeZone(sale)) : null;
-  const time = date ? saleDisplayTime(sale.sale_date, saleTimeZone(sale)) : null;
+  const day = closesAt ?? sale.sale_date;
+  const date = withDate ? seoLongDate(day, saleTimeZone(sale)) : null;
+  const time = date ? saleDisplayTime(day, saleTimeZone(sale)) : null;
+  const lead = closesAt ? "clôture le" : venueType === "tribunal" ? "audience le" : "le";
   return [
     saleVenueSentence(venueType),
     department
@@ -310,9 +315,7 @@ export function saleHeadingSubtitle(
       : sale.department
         ? `Département ${sale.department}`
         : null,
-    date
-      ? `${venueType === "tribunal" ? "audience le" : "le"} ${date}${time ? ` à ${time}` : ""}`
-      : null,
+    date ? `${lead} ${date}${time ? ` à ${time}` : ""}` : null,
   ]
     .filter(Boolean)
     .join(" · ");

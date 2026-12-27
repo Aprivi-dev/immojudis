@@ -53,7 +53,7 @@ describe("neighborhood analysis", () => {
       available: true,
       status: "profiled",
       confidence: "medium",
-      marketPositionLabel: "forte · 12 vente(s) · 100 m",
+      marketPositionLabel: "forte · 12 vente(s) · 150 m",
       locationQualityLabel: "Coordonnées exploitables",
     });
     expect(analysis.dimensions).toEqual(

@@ -216,19 +216,21 @@ describe("DocumentReadingSection", () => {
     expect(mocks.fetchDocumentReading).toHaveBeenCalledTimes(2);
   });
 
-  it("tells that scanned documents could not be read and points to the documents", async () => {
+  it.each([
+    ["no_text", "lues automatiquement (documents numérisés). Lisez-les directement :"],
+    ["failed", "lues automatiquement. Lisez-les directement :"],
+  ])("tells that the documents could not be read (%s) and points to them", async (status, end) => {
     mocks.fetchDocumentReading.mockResolvedValue({
       access: "full",
-      status: "no_text",
+      status,
       points: [],
       generatedAt: null,
       partial: false,
     });
     renderSection();
     const section = await loadedSection();
-    expect(section.textContent).toContain(
-      "Les pièces de ce dossier n’ont pas pu être lues automatiquement (documents numérisés). Lisez-les directement :",
-    );
+    expect(section.textContent).toContain(`Les pièces de ce dossier n’ont pas pu être ${end}`);
+    expect(section.textContent).not.toContain("en préparation");
     expect(
       screen.getByRole("link", { name: "Voir les pièces disponibles" }).getAttribute("href"),
     ).toBe("#documents");

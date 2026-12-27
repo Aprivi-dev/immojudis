@@ -13,6 +13,24 @@ export type MarketPropertySegment =
   | "land"
   | "unsupported";
 
+/** Ancienneté maximale d'une vente comparable, en mois : la seule période du calcul et des écrans. */
+export const COMPARABLE_MAX_AGE_MONTHS = 60;
+
+/** Rayons de recherche des ventes comparables, en mètres, du plus proche au plus large. */
+export function comparableRadiiM(
+  segment: Exclude<MarketPropertySegment, "unsupported">,
+  areaKind: "urban" | "rural",
+): number[] {
+  if (segment === "apartment")
+    return areaKind === "urban" ? [150, 300, 600, 1_000, 2_000] : [300, 600, 1_000, 2_000, 5_000];
+  if (segment === "house")
+    return areaKind === "urban" ? [300, 600, 1_000, 2_000, 3_000] : [500, 1_000, 2_000, 5_000];
+  if (segment === "building" || segment === "commercial") {
+    return areaKind === "urban" ? [500, 1_000, 2_000, 3_000] : [1_000, 2_000, 5_000];
+  }
+  return areaKind === "urban" ? [500, 1_000, 2_000, 5_000] : [1_000, 2_000, 5_000, 10_000];
+}
+
 export type MarketComparableMode =
   | "surface_land_matched"
   | "surface_matched"
@@ -156,7 +174,7 @@ export function analyzeMarketCandidates(input: {
   maxAgeMonths?: number;
 }): MarketEngineResult | null {
   const now = input.now ?? new Date();
-  const maxAgeMonths = input.maxAgeMonths ?? 60;
+  const maxAgeMonths = input.maxAgeMonths ?? COMPARABLE_MAX_AGE_MONTHS;
   const subjectPrimarySurface =
     input.segment === "land"
       ? positive(input.subjectLandSurfaceM2)

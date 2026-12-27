@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiReviewFieldKey, AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
+import type { SaleAccessMode } from "@/lib/query-keys";
 
 // Le bilan « Mes points à écarter » affiche ce qu'il reçoit de la section. Les blocs qui lisent le
 // réseau sont remplacés par du vide.
@@ -38,13 +39,12 @@ function blockedProjection(fieldKey: AiReviewFieldKey): AiReviewProjectionReadMo
   };
 }
 
-function renderSection(blocked: AiReviewFieldKey[]) {
+function renderSection(blocked: AiReviewFieldKey[], access: SaleAccessMode = "analysis") {
   render(
     <SaleDetailPropertySection
       saleId={EXAMPLE_SALE.id}
       displaySale={EXAMPLE_SALE}
-      access="analysis"
-      fullData
+      access={access}
       publicDemo={false}
       userId="user-1"
       authLoading={false}
@@ -72,5 +72,17 @@ describe("SaleDetailPropertySection : valeurs non confirmées transmises au bila
   it("transmet une occupation non confirmée comme occupation bloquée, et elle seule", () => {
     renderSection(["property.occupancy_status"]);
     expect(screen.getByText("date bloquée : false ; occupation bloquée : true")).toBeTruthy();
+  });
+});
+
+describe("SaleDetailPropertySection : nombre de pièces", () => {
+  it.each([
+    ["analysis", true],
+    ["unlocked", true],
+    // La base ne donne pas les pièces à ce compte : un nombre serait faux.
+    ["discovery", false],
+  ] as const)("accès %s : dit %s", (access, shown) => {
+    renderSection([], access);
+    expect(screen.queryByText(/consultable|Aucune pièce attachée/) !== null).toBe(shown);
   });
 });

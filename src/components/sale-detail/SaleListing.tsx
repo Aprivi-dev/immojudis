@@ -554,7 +554,11 @@ export function SaleDetailHeading({
     app_surface_m2: surfaceBlocked ? null : sale.app_surface_m2,
   };
   const title = nonBreakingUnits(saleHeading(sale, blocked).text);
-  const subtitle = saleHeadingSubtitle(shown, procedure.venueType, { withDate: !blocked.date });
+  const subtitle = saleHeadingSubtitle(shown, procedure.venueType, {
+    withDate: !blocked.date,
+    // Une cession de l'État garde sa date de vente, comme dans la barre du bas.
+    closesAt: procedure.venueType === "state" ? null : saleClosesAt(sale),
+  });
   // Le titre montre le type de bien et la surface des colonnes de la vente : leur origine « avocat
   // poursuivant » est dite sous le titre (la date de la ligne l'est dans la synthèse, sans l'heure).
   const lawyerHeadingItems = publicDemo

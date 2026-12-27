@@ -25,7 +25,7 @@ describe("market comparables analysis", () => {
       confidenceLabel: "Échantillon DVF solide",
       comparableModeLabel: "Surfaces comparables",
       sampleSize: 12,
-      radiusM: 100,
+      radiusM: EXAMPLE_MARKET_ESTIMATE.radiusM,
       surfaceWindowLabel: "49 à 88 m²",
       priceRangeLabel: "3 050 €/m² à 3 700 €/m²",
     });

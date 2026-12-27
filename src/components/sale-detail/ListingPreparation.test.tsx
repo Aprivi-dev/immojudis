@@ -60,6 +60,16 @@ describe("signalement depuis la fiche complète", () => {
   });
 });
 
+describe("nombre de pièces du dossier", () => {
+  it("n'est pas dit quand le compte ne reçoit pas les pièces ; le lien reste", () => {
+    const { rerender } = render(<ListingChecks sale={sale()} points={[]} />);
+    expect(screen.getByText(/Aucune pièce attachée/)).toBeTruthy();
+    rerender(<ListingChecks sale={sale()} points={[]} showDocumentCount={false} />);
+    const link = screen.getByRole("link", { name: "Consulter les pièces du dossier" });
+    expect(link.parentElement?.textContent).toBe("Consulter les pièces du dossier");
+  });
+});
+
 describe("ListingPreparation", () => {
   it("exposes the real missing-field checklist without changing sale data", () => {
     const item = sale({
@@ -232,9 +242,15 @@ describe("ListingPreparation", () => {
         } as NonNullable<AuctionSale["risks"]>[number],
       ],
     });
-    render(<ListingChecks sale={item} points={[]} />);
+    const withheld = /Les points relevés dans les pièces ne figurent pas dans cette liste\./;
+    const { rerender } = render(<ListingChecks sale={item} points={[]} />);
 
     expect(screen.queryByText("Travaux à chiffrer")).toBeNull();
+    expect(screen.getByText(withheld)).toBeTruthy();
+
+    rerender(<ListingChecks sale={item} points={[]} showRisks />);
+    expect(screen.getByText("Travaux à chiffrer")).toBeTruthy();
+    expect(screen.queryByText(withheld)).toBeNull();
   });
 });
 

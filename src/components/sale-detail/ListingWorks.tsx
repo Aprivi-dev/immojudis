@@ -3,8 +3,13 @@
 import { useMemo } from "react";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import { WorksScenarioSelector } from "@/components/bid-ceiling/BidCeilingWorks";
+import {
+  useDocumentReading,
+  type ReadingQueryArgs,
+} from "@/components/sale-detail/DocumentReadingSection";
 import { WorksBreakdownPanel } from "@/components/sale-detail/WorksBreakdownPanel";
 import type { CeilingWorksKey } from "@/lib/bid-ceiling-engine";
+import { readingHighlights, unreadablePiecesSentence } from "@/lib/document-reading";
 import { buildDpeAnalysis } from "@/lib/dpe-analysis";
 import { formatPrice } from "@/lib/format";
 import { WORKS_SCENARIOS, type WorksScenarioKey } from "@/lib/profitability";
@@ -20,8 +25,50 @@ function workRisks(sale: AuctionSale): SaleRisk[] {
   );
 }
 
+/**
+ * Ce que la lecture des pièces dit de l'état du bien, quand le dossier ne relève aucun point de
+ * travaux. `count` : le nombre de points, `null` tant que les pièces ne sont pas lues.
+ */
+function useWorksReading(sale: AuctionSale, args: ReadingQueryArgs) {
+  const { data, isLoading, isError } = useDocumentReading(args);
+  if (isLoading) return { count: null, note: "Lecture des pièces en cours…" };
+  if (isError) return { count: null, note: "La lecture des pièces n’a pas pu être chargée." };
+  const textRecovered = sale.documents_rich?.some((document) => (document.text_chars ?? 0) > 0);
+  if (data?.access !== "full" || (data.status !== "completed" && !textRecovered))
+    return { count: null, note: "Aucune pièce lue." };
+  if (data.status !== "completed")
+    return {
+      count: null,
+      note: unreadablePiecesSentence(data.status) ?? "Lecture des pièces en préparation.",
+    };
+  const points = data.points.filter((point) => point.theme === "etat_travaux");
+  const [first] = readingHighlights(points, 1);
+  if (!first)
+    return { count: 0, note: "Aucun point sur l’état ou les travaux relevé dans les pièces lues." };
+  const others = points.length - 1;
+  return {
+    count: points.length,
+    note: (
+      <>
+        Relevé dans les pièces : {first.title} ({first.document?.label ?? "Pièce du dossier"}, page{" "}
+        {first.page})
+        {others > 0
+          ? `, et ${others} autre${others > 1 ? "s" : ""} point${others > 1 ? "s" : ""}`
+          : ""}
+        .{" "}
+        <a href="#pieces" className="underline underline-offset-2">
+          Voir les citations
+        </a>
+        .
+      </>
+    ),
+  };
+}
+
 export type ListingWorksProps = {
   sale: AuctionSale;
+  /** La lecture des pièces de la vente, telle que ce compte peut la lire. */
+  reading: ReadingQueryArgs;
   estimatedBudget: number | null;
   /** Ce qui fixe ce budget : un scénario au m², ou un montant chiffré par l'utilisateur. */
   worksKey?: CeilingWorksKey;
@@ -45,6 +92,7 @@ function normalizeBudget(value: number | null): number | null {
 
 export function ListingWorks({
   sale,
+  reading,
   estimatedBudget,
   worksKey,
   surface = null,
@@ -57,6 +105,8 @@ export function ListingWorks({
   const normalizedEstimatedBudget = normalizeBudget(estimatedBudget);
   const risks = workRisks(sale);
   const firstRisk = risks[0];
+  const worksReading = useWorksReading(sale, reading);
+  const findingCount = risks.length || worksReading.count;
   const scenarioSurface = surface != null && surface > 0 ? surface : null;
   const selectedScenarioConfig = WORKS_SCENARIOS.find((item) => item.key === worksKey);
   // Un scénario repris après le détail n'est plus remplacé.
@@ -146,11 +196,13 @@ export function ListingWorks({
           <article className={styles.resultCard}>
             <div className={styles.resultTopline}>
               <p className={styles.resultLabel}>État et énergie</p>
-              <span className={styles.evidenceCount}>
-                {risks.length === 0
-                  ? "Aucun constat"
-                  : `${risks.length} constat${risks.length > 1 ? "s" : ""}`}
-              </span>
+              {findingCount == null ? null : (
+                <span className={styles.evidenceCount}>
+                  {findingCount === 0
+                    ? "Aucun constat"
+                    : `${findingCount} constat${findingCount > 1 ? "s" : ""}`}
+                </span>
+              )}
             </div>
             <dl className={styles.facts}>
               <div>
@@ -177,7 +229,7 @@ export function ListingWorks({
             <p className={styles.resultSecondaryNote}>
               {firstRisk
                 ? `${firstRisk.risk_label}${risks.length > 1 ? ` et ${risks.length - 1} autre${risks.length > 2 ? "s" : ""} point${risks.length > 2 ? "s" : ""}` : ""} : voir les constats ci-dessous.`
-                : "Aucun constat de travaux documenté dans les pièces."}
+                : worksReading.note}
             </p>
           </article>
         </div>
@@ -201,38 +253,31 @@ export function ListingWorks({
             </summary>
 
             <div className={styles.evidenceBody}>
-              {risks.length > 0 ? (
-                <ul className={styles.evidenceList} aria-label="Points travaux du dossier">
-                  {risks.map((risk, index) => {
-                    const evidence = riskEvidence(risk);
-                    const proof = evidence.proofs[0];
-                    return (
-                      <li key={`${risk.risk_type}-${risk.risk_label}-${index}`}>
-                        <p className={styles.evidenceTitle}>{risk.risk_label}</p>
-                        <div className={styles.evidenceText}>
-                          {proof.excerpt ? <p>{proof.excerpt}</p> : null}
-                          <p>
-                            {proof.url ? (
-                              <a href={proof.url} target="_blank" rel="noopener noreferrer">
-                                {proof.label} (nouvel onglet)
-                              </a>
-                            ) : (
-                              proof.label
-                            )}
-                            {proof.page != null ? ` · page ${proof.page}` : ""}
-                          </p>
-                          <p>{evidence.action}</p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className={styles.emptyEvidence}>
-                  Aucun constat de travaux documenté n’est disponible dans cette fiche. Faites
-                  vérifier l’état du bien et les pièces avant de retenir un budget.
-                </p>
-              )}
+              <ul className={styles.evidenceList} aria-label="Points travaux du dossier">
+                {risks.map((risk, index) => {
+                  const evidence = riskEvidence(risk);
+                  const proof = evidence.proofs[0];
+                  return (
+                    <li key={`${risk.risk_type}-${risk.risk_label}-${index}`}>
+                      <p className={styles.evidenceTitle}>{risk.risk_label}</p>
+                      <div className={styles.evidenceText}>
+                        {proof.excerpt ? <p>{proof.excerpt}</p> : null}
+                        <p>
+                          {proof.url ? (
+                            <a href={proof.url} target="_blank" rel="noopener noreferrer">
+                              {proof.label} (nouvel onglet)
+                            </a>
+                          ) : (
+                            proof.label
+                          )}
+                          {proof.page != null ? ` · page ${proof.page}` : ""}
+                        </p>
+                        <p>{evidence.action}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
 
               {normalizedEstimatedBudget != null ? (
                 <p className={styles.evidenceNote}>

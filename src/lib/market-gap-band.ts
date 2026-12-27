@@ -85,7 +85,7 @@ export const MARKET_GAP_BAND_MIN_EFFECTIVE_SAMPLE = 5;
 export const MARKET_GAP_BAND_MAX_INTERVAL_WIDTH_PCT = 60;
 /**
  * Rayon maximal de recherche des comparables (`estimate->>'radiusM'`). Les rayons du moteur
- * (`radiiFor`, `src/lib/market.server.ts`) vont de 150 m à 2 000 m pour un appartement urbain, de
+ * (`comparableRadiiM`, `market-estimation-engine.ts`) vont de 150 m à 2 000 m pour un appartement urbain, de
  * 300 m à 3 000 m pour une maison urbaine, jusqu'à 5 000 m et plus en zone rurale : on exclut le
  * rayon le plus large, et `assessEngineQuality` retire déjà 8 points au-delà de 1 000 m.
  */

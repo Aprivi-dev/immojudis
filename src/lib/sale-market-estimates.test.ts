@@ -97,6 +97,17 @@ describe("sale market estimates", () => {
     });
   });
 
+  it.each([
+    ["v3", 6, 5],
+    ["v3", 5, 5],
+    // Un moteur antérieur : sa période réelle n'est pas connue.
+    ["v2", 6, 6],
+  ])("moteur %s, %s ans enregistrés : %s ans servis", (engineVersion, yearsBack, served) => {
+    const estimate = { source: "DVF", sampleSize: 7, qualityScore: 40, engineVersion, yearsBack };
+    const row = storedRow({ status: "ready", computed_at: "2026-07-20T11:00:00Z", estimate });
+    expect(marketContextFromStoredRow(row).estimate?.yearsBack).toBe(served);
+  });
+
   it("serves a stored aggregate fallback without the fixed margin it was saved with (n° 50)", () => {
     const context = marketContextFromStoredRow(
       storedRow({

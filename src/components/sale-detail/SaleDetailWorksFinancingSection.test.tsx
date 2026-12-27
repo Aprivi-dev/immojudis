@@ -29,6 +29,7 @@ function renderSection(startingPrice: number | null) {
     saleId: EXAMPLE_SALE.id,
     displaySale: { ...EXAMPLE_SALE, starting_price_eur: startingPrice },
     fullData: true,
+    reading: { saleId: EXAMPLE_SALE.id, enabled: false, access: "analysis", userKey: null },
     force: true,
     inputsToConfirm: false,
     retainedWorks: 10_000,

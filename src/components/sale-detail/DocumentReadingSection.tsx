@@ -11,6 +11,7 @@ import {
   groupReadingPoints,
   readingHighlights,
   type DocumentReadingResponse,
+  unreadablePiecesSentence,
 } from "@/lib/document-reading";
 import styles from "./DocumentReadingSection.module.css";
 import { ClosedForSale } from "./UnlockCallToAction";
@@ -19,15 +20,18 @@ function plural(count: number, word: string): string {
   return `${count} ${word}${count > 1 ? "s" : ""}`;
 }
 
-type ReadingQueryArgs = {
+export type ReadingQueryArgs = {
   saleId: string;
   enabled: boolean;
   access: SaleAccessMode;
   userKey: string | null;
 };
 
-/** Une seule lecture par vente et par compte, partagée par l'encart de tête et la section des pièces. */
-function useDocumentReading({ saleId, enabled, access, userKey }: ReadingQueryArgs) {
+/**
+ * Une seule lecture par vente et par compte, partagée par l'encart de tête, le bloc des travaux et la
+ * section des pièces.
+ */
+export function useDocumentReading({ saleId, enabled, access, userKey }: ReadingQueryArgs) {
   return useQuery<DocumentReadingResponse>({
     queryKey: queryKeys.documentReading(saleId, access, userKey),
     queryFn: () => fetchDocumentReading(saleId),
@@ -162,7 +166,8 @@ export function DocumentReadingSection({
     );
   }
 
-  if (data.status === "no_text") {
+  const unreadable = unreadablePiecesSentence(data.status);
+  if (unreadable) {
     return (
       <section
         id="lecture-pieces"
@@ -170,10 +175,7 @@ export function DocumentReadingSection({
         aria-labelledby="document-reading-title"
       >
         <h3 id="document-reading-title">Lecture des pièces du dossier</h3>
-        <p className={styles.lead}>
-          Les pièces de ce dossier n’ont pas pu être lues automatiquement (documents numérisés).
-          Lisez-les directement :
-        </p>
+        <p className={styles.lead}>{unreadable} Lisez-les directement :</p>
         <a href="#documents" className={styles.stateAction}>
           Voir les pièces disponibles
         </a>

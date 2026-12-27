@@ -791,6 +791,23 @@ describe("SaleDetailHeading", () => {
     ).toBeTruthy();
   });
 
+  it("dit la clôture d'une vente ouverte aux offres plusieurs jours, pas son ouverture", () => {
+    const opens_at = "2099-06-14T08:00:00Z";
+    const sale = {
+      ...notary(),
+      sale_date: opens_at,
+      sale_procedure: { sale_window: { opens_at, closes_at: "2099-06-20T08:00:00Z" } },
+    };
+    const { rerender } = render(<SaleDetailHeading sale={sale} />);
+    expect(
+      screen.getByText(/^Vente chez le notaire · .* · clôture le 20 juin 2099 à 10 h 00$/),
+    ).toBeTruthy();
+
+    // Une cession de l'État garde sa date de vente, comme dans la barre du bas.
+    rerender(<SaleDetailHeading sale={{ ...sale, sale_venue_type: "state" }} />);
+    expect(screen.getByText(/^Vente par l’État · .* · le 14 juin 2099 à 10 h 00$/)).toBeTruthy();
+  });
+
   it("marque le titre de l'annonce exemple comme fictif, jamais celui d'une vente réelle", () => {
     const { unmount } = render(<SaleDetailHeading sale={item()} publicDemo />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(

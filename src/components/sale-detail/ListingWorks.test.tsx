@@ -1,17 +1,45 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render as renderBare, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { formatPrice } from "@/lib/format";
+import type { DocumentReadingResponse } from "@/lib/document-reading";
 import { ListingWorks } from "./ListingWorks";
 
-afterEach(cleanup);
+const mocks = vi.hoisted(() => ({ fetchDocumentReading: vi.fn() }));
+vi.mock("@/lib/client-api", () => ({ fetchDocumentReading: mocks.fetchDocumentReading }));
+
+afterEach(() => {
+  cleanup();
+  mocks.fetchDocumentReading.mockReset();
+});
+
+/** Lecture des pièces fermée : les cas qui n'en parlent pas. */
+const NO_READING = {
+  saleId: EXAMPLE_SALE.id,
+  enabled: false,
+  access: "analysis",
+  userKey: null,
+} as const;
+
+function render(ui: ReactElement) {
+  const client = new QueryClient();
+  return renderBare(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
 
 describe("ListingWorks", () => {
   it("keeps the status compact and reveals dossier evidence on demand", async () => {
-    const { container } = render(<ListingWorks sale={EXAMPLE_SALE} estimatedBudget={12_500} />);
+    const { container } = render(
+      <ListingWorks reading={NO_READING} sale={EXAMPLE_SALE} estimatedBudget={12_500} />,
+    );
 
     expect(screen.getByRole("heading", { name: "Travaux et état du bien" })).toBeTruthy();
     expect(screen.getByText("État et énergie")).toBeTruthy();
@@ -36,6 +64,7 @@ describe("ListingWorks", () => {
     const energy = "DPE F. Source : avocat poursuivant, message du 13/09/2026.";
     const { rerender } = render(
       <ListingWorks
+        reading={NO_READING}
         sale={{ ...EXAMPLE_SALE, source_blocks: null, accepted_reply_facts: { energy } }}
         estimatedBudget={null}
       />,
@@ -46,6 +75,7 @@ describe("ListingWorks", () => {
     // La classe de l'annonce reste affichée à côté.
     rerender(
       <ListingWorks
+        reading={NO_READING}
         sale={{ ...EXAMPLE_SALE, accepted_reply_facts: { energy } }}
         estimatedBudget={null}
       />,
@@ -55,7 +85,7 @@ describe("ListingWorks", () => {
   });
 
   it("does not invent a budget when the analysis has no estimate", () => {
-    render(<ListingWorks sale={EXAMPLE_SALE} estimatedBudget={null} />);
+    render(<ListingWorks reading={NO_READING} sale={EXAMPLE_SALE} estimatedBudget={null} />);
 
     expect(screen.getByText("Non estimé")).toBeTruthy();
     expect(screen.getByText("Données insuffisantes")).toBeTruthy();
@@ -64,6 +94,7 @@ describe("ListingWorks", () => {
   it("no longer offers the old free editor nor any quote wording", () => {
     const { container } = render(
       <ListingWorks
+        reading={NO_READING}
         sale={EXAMPLE_SALE}
         estimatedBudget={12_500}
         surface={68}
@@ -90,6 +121,7 @@ describe("ListingWorks", () => {
     const onScenarioSelect = vi.fn();
     const { rerender } = render(
       <ListingWorks
+        reading={NO_READING}
         sale={EXAMPLE_SALE}
         estimatedBudget={0}
         surface={68}
@@ -109,6 +141,7 @@ describe("ListingWorks", () => {
 
     rerender(
       <ListingWorks
+        reading={NO_READING}
         sale={EXAMPLE_SALE}
         estimatedBudget={34_000}
         worksKey="rafraichissement"
@@ -127,6 +160,7 @@ describe("ListingWorks", () => {
   it("ne coche aucun scénario pour un montant saisi égal à l'un d'eux", () => {
     render(
       <ListingWorks
+        reading={NO_READING}
         sale={EXAMPLE_SALE}
         estimatedBudget={34_000}
         worksKey="devis"
@@ -139,9 +173,102 @@ describe("ListingWorks", () => {
     expect(screen.getByText("Montant personnalisé")).toBeTruthy();
   });
 
+  describe("sans point travaux relevé dans le dossier", () => {
+    const point = (theme: string, title: string, importance = "attention") => ({
+      theme,
+      importance,
+      title,
+      explanation: null,
+      quote: "extrait",
+      page: 4,
+      document: { label: "PV de description", url: null, documentType: "pv_descriptif" },
+    });
+    const reading = (status: string, points: unknown[] = []) =>
+      ({ access: "full", status, points, generatedAt: null, partial: false }) as Extract<
+        DocumentReadingResponse,
+        { access: "full" }
+      >;
+    const renderWith = (response: DocumentReadingResponse, sale = {}) => {
+      mocks.fetchDocumentReading.mockResolvedValue(response);
+      return render(
+        <ListingWorks
+          sale={{ ...EXAMPLE_SALE, risks: [], documents_rich: [], ...sale }}
+          reading={{ ...NO_READING, enabled: true, userKey: "u1" }}
+          estimatedBudget={null}
+        />,
+      );
+    };
+
+    it("cite le point sur l'état le plus important lu dans les pièces", async () => {
+      const { container } = renderWith(
+        reading("completed", [
+          point("occupation", "Bien occupé", "alerte"),
+          point("etat_travaux", "Cuisine ancienne", "info"),
+          point("etat_travaux", "Humidité dans le séjour"),
+        ]),
+      );
+      const link = await screen.findByRole("link", { name: "Voir les citations" });
+      expect(link.getAttribute("href")).toBe("#pieces");
+      expect(link.closest("p")?.textContent).toBe(
+        "Relevé dans les pièces : Humidité dans le séjour (PV de description, page 4), et 1 autre point. Voir les citations.",
+      );
+      expect(screen.getByText("2 constats")).toBeTruthy();
+      expect(container.textContent).not.toContain("Aucun constat");
+    });
+
+    it("ne dit « aucun point » que si les pièces ont été lues", async () => {
+      renderWith(reading("completed", [point("occupation", "Bien occupé")]));
+      expect(
+        await screen.findByText(
+          "Aucun point sur l’état ou les travaux relevé dans les pièces lues.",
+        ),
+      ).toBeTruthy();
+      expect(screen.getByText("Aucun constat")).toBeTruthy();
+    });
+
+    it.each([
+      ["no_text", {}, "Aucune pièce lue."],
+      ["pending", {}, "Aucune pièce lue."],
+      [
+        "pending",
+        { documents_rich: [{ url: "https://example.test/pv.pdf", text_chars: 1_200 }] },
+        "Lecture des pièces en préparation.",
+      ],
+      [
+        "failed",
+        { documents_rich: [{ url: "https://example.test/pv.pdf", text_chars: 1_200 }] },
+        "Les pièces de ce dossier n’ont pas pu être lues automatiquement.",
+      ],
+      [
+        "no_text",
+        { documents_rich: [{ url: "https://example.test/pv.pdf", text_chars: 1_200 }] },
+        "Les pièces de ce dossier n’ont pas pu être lues automatiquement (documents numérisés).",
+      ],
+    ])("sans lecture (%s) : le dit, sans « Aucun constat »", async (status, sale, sentence) => {
+      renderWith(reading(status), sale);
+      expect(await screen.findByText(sentence)).toBeTruthy();
+      expect(screen.queryByText("Aucun constat")).toBeNull();
+    });
+
+    it("dit le chargement, puis l'échec de la lecture", async () => {
+      mocks.fetchDocumentReading.mockRejectedValue(new Error("indisponible"));
+      render(
+        <ListingWorks
+          sale={{ ...EXAMPLE_SALE, risks: [] }}
+          reading={{ ...NO_READING, enabled: true }}
+          estimatedBudget={null}
+        />,
+      );
+      expect(screen.getByText("Lecture des pièces en cours…")).toBeTruthy();
+      expect(
+        await screen.findByText("La lecture des pièces n’a pas pu être chargée."),
+      ).toBeTruthy();
+    });
+  });
+
   describe("Détail de vos travaux", () => {
     it("is absent unless the parent keeps the breakdown", () => {
-      render(<ListingWorks sale={EXAMPLE_SALE} estimatedBudget={12_500} />);
+      render(<ListingWorks reading={NO_READING} sale={EXAMPLE_SALE} estimatedBudget={12_500} />);
 
       expect(screen.queryByRole("button", { name: "Détailler les travaux" })).toBeNull();
     });
@@ -151,6 +278,7 @@ describe("ListingWorks", () => {
       const onScenarioSelect = vi.fn();
       render(
         <ListingWorks
+          reading={NO_READING}
           sale={EXAMPLE_SALE}
           estimatedBudget={12_500}
           surface={68}

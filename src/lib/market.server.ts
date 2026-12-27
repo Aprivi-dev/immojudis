@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import {
   analyzeMarketCandidates,
+  comparableRadiiM,
   resolveMarketPropertySegment,
   type MarketPropertySegment,
 } from "@/lib/market-estimation-engine";
@@ -24,7 +25,7 @@ import {
   type MarketEstimateErrorCode,
 } from "@/lib/market-server/errors";
 import {
-  HISTORY_YEARS,
+  COMPARABLE_PERIOD_YEARS,
   inputSchema,
   MIN_BUILT_SURFACE,
   URBAN_POPULATION_THRESHOLD,
@@ -93,7 +94,7 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
   const areaKind: "urban" | "rural" =
     commune && commune.population >= URBAN_POPULATION_THRESHOLD ? "urban" : "rural";
 
-  const radii = input.radiusOverride ? [input.radiusOverride] : radiiFor(segment, areaKind);
+  const radii = input.radiusOverride ? [input.radiusOverride] : comparableRadiiM(segment, areaKind);
   let analysis = await analyzeAtRadius(lat, lng, radii[0], segment, detailedCommune);
   let engineResult = analyzeMarketCandidates({
     segment,
@@ -160,7 +161,6 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
         locationApproximate: input.locationApproximate,
         commune: commune.nom,
         radiusM,
-        yearsBack: HISTORY_YEARS,
         areaKind,
         pricePerM2Ref: input.pricePerM2Ref,
       });
@@ -307,7 +307,7 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
     collectionComplete: analysis.collectionComplete,
     missingYears: analysis.missingYears,
     radiusM,
-    yearsBack: HISTORY_YEARS,
+    yearsBack: COMPARABLE_PERIOD_YEARS,
     areaKind,
     commune: commune?.nom ?? null,
     sampleSize: engineResult?.sampleSize ?? 0,
@@ -391,7 +391,6 @@ function buildStatisticsMarketEstimate(input: {
   locationApproximate: boolean;
   commune: string;
   radiusM: number;
-  yearsBack: number;
   areaKind: "urban" | "rural";
   pricePerM2Ref: number | null | undefined;
 }): MarketEstimate {
@@ -435,7 +434,7 @@ function buildStatisticsMarketEstimate(input: {
     collectionComplete: true,
     missingYears: [],
     radiusM: input.radiusM,
-    yearsBack: input.yearsBack,
+    yearsBack: COMPARABLE_PERIOD_YEARS,
     areaKind: input.areaKind,
     commune: input.commune,
     sampleSize: input.fallback.salesCount,
@@ -462,20 +461,6 @@ function buildStatisticsMarketEstimate(input: {
     addressHistory: [],
     recentTransactions: [],
   };
-}
-
-function radiiFor(
-  segment: Exclude<MarketPropertySegment, "unsupported">,
-  areaKind: "urban" | "rural",
-): number[] {
-  if (segment === "apartment")
-    return areaKind === "urban" ? [150, 300, 600, 1_000, 2_000] : [300, 600, 1_000, 2_000, 5_000];
-  if (segment === "house")
-    return areaKind === "urban" ? [300, 600, 1_000, 2_000, 3_000] : [500, 1_000, 2_000, 5_000];
-  if (segment === "building" || segment === "commercial") {
-    return areaKind === "urban" ? [500, 1_000, 2_000, 3_000] : [1_000, 2_000, 5_000];
-  }
-  return areaKind === "urban" ? [500, 1_000, 2_000, 5_000] : [1_000, 2_000, 5_000, 10_000];
 }
 
 function assessEngineQuality({

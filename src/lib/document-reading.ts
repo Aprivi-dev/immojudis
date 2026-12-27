@@ -139,6 +139,18 @@ export function mapDocumentReading(
   };
 }
 
+/**
+ * Ce qui se dit de pièces que la lecture n'a pas pu lire ; `null` pour les autres états. Le pipeline retente un échec
+ * (`failed`) trois fois, puis l'abandonne, sans que l'état le dise : la phrase ne promet donc aucune suite.
+ */
+export function unreadablePiecesSentence(
+  status: Extract<DocumentReadingResponse, { access: "full" }>["status"],
+): string | null {
+  if (status !== "failed" && status !== "no_text") return null;
+  const cause = status === "no_text" ? " (documents numérisés)" : "";
+  return `Les pièces de ce dossier n’ont pas pu être lues automatiquement${cause}.`;
+}
+
 export function documentReadingTeaser(
   reading: Extract<DocumentReadingResponse, { access: "full" }>,
 ): Extract<DocumentReadingResponse, { access: "teaser" }> {
