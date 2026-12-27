@@ -19,7 +19,8 @@ import { recordFeatureUsageEvent } from "@/lib/usage";
 import type { SelectedRow } from "@/lib/supabase-select";
 import { dpeDiagnosticRowToStructured as dpeDiagnosticRowToExplorer } from "@/lib/dpe-diagnostic-row";
 import { emptyDpeCounts } from "@/lib/dpe-counts";
-import { escapeLikePattern } from "@/lib/like-pattern";
+import { cityContainsPattern } from "@/lib/city-pattern";
+import { storedPostalCodes } from "@/lib/postal-codes";
 import { departmentSearchValues } from "@/lib/search/french-geo-search";
 import { dataFiltersFromSearch } from "@/lib/search/search-filters";
 import { ForbiddenError } from "@/lib/api-errors";
@@ -222,7 +223,7 @@ async function queryDpeSales({
   input: DpeExplorerQuery;
 }): Promise<DpeSaleRow[]> {
   // Même lecture du lieu que la liste : « Bastia (20) », ou une ville et un département qui se contredisent.
-  const { city, department, departments } = dataFiltersFromSearch({
+  const { city, department, departments, postal_code } = dataFiltersFromSearch({
     city: input.city,
     department: input.department,
   });
@@ -234,7 +235,8 @@ async function queryDpeSales({
 
   if (departments) query = query.in("department", departmentSearchValues(departments));
   else if (department) query = query.eq("department", department);
-  if (city) query = query.ilike("city", `%${escapeLikePattern(city)}%`);
+  if (city) query = query.regexIMatch("city", cityContainsPattern(city));
+  if (postal_code) query = query.in("postal_code", storedPostalCodes(postal_code));
   if (input.propertyType) query = query.eq("property_type", input.propertyType);
 
   const { data, error } = await query;

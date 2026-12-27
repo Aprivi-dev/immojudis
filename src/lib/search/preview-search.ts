@@ -1,5 +1,6 @@
 import type { Database } from "@/integrations/supabase/types";
 import { ServiceUnavailableError } from "@/lib/api-errors";
+import { cityLikePattern } from "@/lib/city-pattern";
 import { withSaleTimeZones } from "@/lib/public-sale-timezones";
 import { isLikelyPropertyImageUrl } from "@/lib/sale-media";
 import type { TimeZoneCarrier } from "@/lib/sale-timezone";
@@ -59,7 +60,7 @@ export function buildPreviewSearchArgs(search: SalesSearchParams) {
       : null;
   return {
     p_departments: departments,
-    p_city: filters.city ?? null,
+    p_city: filters.city ? cityLikePattern(filters.city) : null,
     p_postal_code: filters.postal_code ?? null,
     p_tribunal: filters.tribunal ?? null,
     p_sale_venue_type: filters.sale_venue_type ?? null,

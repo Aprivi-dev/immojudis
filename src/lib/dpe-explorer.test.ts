@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { cityContainsPattern } from "@/lib/city-pattern";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 
 vi.mock("@/lib/entitlements.server", () => ({
@@ -63,36 +64,50 @@ describe("dpe explorer", () => {
   });
 
   it("searches the city as written: a wildcard typed by the visitor matches nothing else", async () => {
-    const ilike = vi.fn();
+    const cityFilter = vi.fn();
     const query = {
-      ilike: (...args: unknown[]) => (ilike(...args), query),
+      regexIMatch: (...args: unknown[]) => (cityFilter(...args), query),
       then: (resolve: (value: unknown) => void) => resolve({ data: [], error: null }),
     };
     const chain = { select: () => chain, order: () => chain, limit: () => query };
     const auth = { supabase: { from: () => chain } } as unknown as SupabaseAuthContext;
     const input = dpeExplorerQuerySchema.parse({ city: "50%_\\*" });
     await getDpeExplorer({ auth, input });
-    expect(ilike).toHaveBeenCalledWith("city", "%50\\%\\_\\\\_%");
+    expect(cityFilter).toHaveBeenCalledWith("city", "50%_\\\\\\*");
   });
 
   it.each([
     [{ city: "Bastia (20)" }, "Bastia", ["2A", "2B"]],
     [{ city: "Saint-Denis (93)" }, "Saint-Denis", ["93"]],
+    [{ city: "St-Denis (93)" }, "Saint-Denis", ["93"]],
     // Ville et filtre contradictoires : aucune vente, comme dans la liste.
     [{ city: "Saint-Denis (93)", department: "75" }, "Saint-Denis", ["__NO_DEPARTMENT__"]],
   ])("reads the place like the list: %o", async (place, city, departments) => {
-    const ilike = vi.fn();
+    const cityFilter = vi.fn();
     const inList = vi.fn();
     const query = {
-      ilike: (...args: unknown[]) => (ilike(...args), query),
+      regexIMatch: (...args: unknown[]) => (cityFilter(...args), query),
       in: (...args: unknown[]) => (inList(...args), query),
       then: (resolve: (value: unknown) => void) => resolve({ data: [], error: null }),
     };
     const chain = { select: () => chain, order: () => chain, limit: () => query };
     const auth = { supabase: { from: () => chain } } as unknown as SupabaseAuthContext;
     await getDpeExplorer({ auth, input: dpeExplorerQuerySchema.parse(place) });
-    expect(ilike).toHaveBeenCalledWith("city", `%${city}%`);
+    expect(cityFilter).toHaveBeenCalledWith("city", cityContainsPattern(city));
     expect(inList).toHaveBeenCalledWith("department", expect.arrayContaining(departments));
+  });
+
+  it("lit seulement l'arrondissement écrit entre parenthèses, pas toute la ville", async () => {
+    const inList = vi.fn();
+    const query = {
+      regexIMatch: () => query,
+      in: (...args: unknown[]) => (inList(...args), query),
+      then: (resolve: (value: unknown) => void) => resolve({ data: [], error: null }),
+    };
+    const chain = { select: () => chain, order: () => chain, limit: () => query };
+    const auth = { supabase: { from: () => chain } } as unknown as SupabaseAuthContext;
+    await getDpeExplorer({ auth, input: dpeExplorerQuerySchema.parse({ city: "Paris (12)" }) });
+    expect(inList).toHaveBeenCalledWith("postal_code", ["75012", "75 012"]);
   });
 
   it("builds summaries and map points from DPE items", () => {

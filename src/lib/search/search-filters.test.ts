@@ -179,6 +179,29 @@ describe("ville suivie de son département", () => {
     expect(dataFiltersFromSearch({ city })).toMatchObject({ city: name, departments });
   });
 
+  it.each([
+    [{ city: "Paris (12)" }, "Paris", "75012"],
+    [{ city: "Paris (01)" }, "Paris", "75001"],
+    [{ city: "Lyon (3)" }, "Lyon", "69003"],
+    [{ city: "marseille (8)" }, "marseille", "13008"],
+    [{ city: "Paris (12)", query: "75012" }, "Paris", "75012"],
+    // Deux arrondissements à la fois : aucune ville ne s'écrit ainsi, donc aucune vente.
+    [{ city: "Paris (12)", query: "75011" }, "Paris (12)", "75011"],
+    // Le département de la ville, et une ville sans arrondissement.
+    [{ city: "Marseille (13)" }, "Marseille", undefined],
+    // Écrits sans parenthèses : cherchés dans le nom de la ville, sans code postal.
+    [{ city: "Paris 12e" }, "Paris 12e", undefined],
+    [{ city: "Paris 12" }, "Paris 12", undefined],
+    [{ city: "Lyon 3" }, "Lyon 3", undefined],
+    [{ city: "Paris" }, "Paris", undefined],
+    [{ query: "75012" }, undefined, "75012"],
+    [{ city: "Bordeaux (12)" }, "Bordeaux", undefined],
+    // Un arrondissement qui n'existe pas : le texte reste tel quel.
+    [{ city: "Lyon (12)" }, "Lyon (12)", undefined],
+  ])("lit l'arrondissement entre parenthèses : %o", (search, city, postal_code) => {
+    expect(dataFiltersFromSearch(search)).toMatchObject({ city, postal_code });
+  });
+
   it("garde le texte tapé dans l'adresse, et relit la même recherche depuis elle", () => {
     const record = salesSearchToUrlRecord({ city: "Saint-Denis (93)" });
     expect(record).toMatchObject({ city: "Saint-Denis (93)" });

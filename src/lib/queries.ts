@@ -1,5 +1,5 @@
 import { cityContainsPattern } from "@/lib/city-pattern";
-import { equivalentPostalCodes } from "@/lib/postal-codes";
+import { storedPostalCodes } from "@/lib/postal-codes";
 import { saleDateBoundary } from "./search/sale-date-range";
 import { getSupabase, type SupabaseBrowserClient } from "@/integrations/supabase/lazy";
 import { departmentSearchValues, frenchSearchTerms } from "@/lib/search/french-geo-search";
@@ -224,16 +224,7 @@ function applyAuthenticatedSaleFilters<TQuery>(query: TQuery, filters: SaleFilte
     q = q.in("department", departmentSearchValues(filters.departments));
   }
   if (filters.city) q = q.regexIMatch("city", cityContainsPattern(filters.city));
-  if (filters.postal_code) {
-    // Les annonces l'écrivent « 33000 » ou « 33 000 ».
-    q = q.in(
-      "postal_code",
-      equivalentPostalCodes(filters.postal_code).flatMap((code) => [
-        code,
-        `${code.slice(0, 2)} ${code.slice(2)}`,
-      ]),
-    );
-  }
+  if (filters.postal_code) q = q.in("postal_code", storedPostalCodes(filters.postal_code));
   if (filters.property_type) q = q.eq("property_type", filters.property_type);
   if (filters.property_types?.length) q = q.in("property_type", filters.property_types);
   if (filters.min_price != null) q = q.gte("starting_price_eur", filters.min_price);

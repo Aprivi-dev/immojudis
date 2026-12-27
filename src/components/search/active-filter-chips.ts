@@ -1,7 +1,8 @@
 import { formatNumericDate, occupancyLabel, propertyTypeLabel } from "@/lib/format";
+import { compactPrice } from "@/lib/format/compact-price";
 import { PEPITE_FILTER_LABEL } from "@/lib/pepite-copy";
 import { saleTypeFilterLabel } from "@/lib/sale-types";
-import { cityDepartmentConflict, compactPrice } from "@/lib/search/search-filters";
+import { cityDepartmentConflict } from "@/lib/search/search-filters";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 import { YIELD_CRITERIA_SCOPE_SHORT, yieldOccupancyConflict } from "@/lib/yield-criteria";
 

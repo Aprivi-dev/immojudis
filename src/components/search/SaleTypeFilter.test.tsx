@@ -4,13 +4,9 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SaleTypeFilter as SaleTypeValue } from "@/lib/sale-types";
-import {
-  draftToSearch,
-  searchToDraft,
-  emptySearchDraft,
-  buildAlertName,
-} from "./search-page-state";
+import { draftToSearch, searchToDraft, emptySearchDraft } from "./search-page-state";
 
+import { buildAlertName } from "@/lib/alert-name";
 import { SaleTypeFilter } from "./SaleTypeFilter";
 
 function FilterHarness() {

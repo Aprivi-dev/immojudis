@@ -1,7 +1,11 @@
 import type { AuctionSale, SaleFilters, SortKey } from "@/lib/types";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { saleVenueMatchesType } from "@/lib/sale-types";
-import { currentDepartments, splitWrittenDepartment } from "@/lib/department-code";
+import {
+  currentDepartments,
+  splitWrittenArrondissement,
+  splitWrittenDepartment,
+} from "@/lib/department-code";
 import { dpeMatches, extractDpe } from "@/lib/dpe";
 import { listingVisits, saleHasVisitSoon } from "@/lib/sale-listing";
 import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
@@ -163,6 +167,13 @@ export function dataFiltersFromSearch(search: SalesSearchParams): SaleFilters {
       ? queryScope.departments
       : undefined;
   const written = splitWrittenDepartment(search.city ?? "");
+  const typedPostalCode = queryScope.kind === "postal_code" ? queryScope.postalCode : undefined;
+  const readArrondissement = splitWrittenArrondissement(search.city ?? "");
+  // Un autre code postal cherché en plus : la ville reste telle quelle, et aucune vente ne répond aux deux.
+  const arrondissement =
+    typedPostalCode && typedPostalCode !== readArrondissement?.postalCode
+      ? null
+      : readArrondissement;
   const departments = intersectDepartmentScopes(
     intersectDepartmentScopes(
       explicitDepartments,
@@ -181,8 +192,8 @@ export function dataFiltersFromSearch(search: SalesSearchParams): SaleFilters {
     department:
       departmentScope.kind === "text" && search.department ? search.department : undefined,
     departments,
-    city: written.city || undefined,
-    postal_code: queryScope.kind === "postal_code" ? queryScope.postalCode : undefined,
+    city: arrondissement?.city ?? (written.city || undefined),
+    postal_code: arrondissement?.postalCode ?? typedPostalCode,
     tribunal: search.tribunal,
     sale_venue_type: search.saleType,
     viewport: search.viewport,
@@ -473,19 +484,6 @@ export function sortClientSearchResults(
   }
 
   return next;
-}
-
-export function compactPrice(value: number | null | undefined) {
-  if (value == null || !Number.isFinite(value)) return "Prix";
-  if (Math.abs(value) >= 1_000_000) {
-    return `${new Intl.NumberFormat("fr-FR", {
-      maximumFractionDigits: Math.abs(value) >= 10_000_000 ? 0 : 1,
-    }).format(value / 1_000_000)} M€`;
-  }
-  if (Math.abs(value) >= 1_000) {
-    return `${Math.round(value / 1_000).toLocaleString("fr-FR")} k€`;
-  }
-  return `${value.toLocaleString("fr-FR")} €`;
 }
 
 export function hasCoordinates<T extends AuctionSale>(

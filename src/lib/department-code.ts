@@ -1,5 +1,6 @@
 import { FRENCH_DEPARTMENTS } from "@/lib/departments";
 import { labelFingerprint } from "@/lib/label-fingerprint";
+import { arrondissementCode } from "@/lib/sale-commune-code";
 
 const CODE_BY_NAME = new Map(
   FRENCH_DEPARTMENTS.map(({ code, name }) => [labelFingerprint(name), code]),
@@ -42,12 +43,20 @@ export function currentDepartments(code: string): string[] {
 
 const DEPARTMENT_CODES = new Set(["20", ...FRENCH_DEPARTMENTS.map(({ code }) => code)]);
 
-/** Le département des villes à arrondissements : « Paris (12) » est le 12e, « Marseille (13) » le département. */
-const ARRONDISSEMENT_CITY_DEPARTMENTS: Readonly<Record<string, string>> = {
-  paris: "75",
-  lyon: "69",
-  marseille: "13",
+type ArrondissementCity = { department: string; insee: string };
+
+/** Les trois communes à arrondissements : leur département et leur code INSEE. */
+export const ARRONDISSEMENT_CITIES: Readonly<Record<string, ArrondissementCity>> = {
+  paris: { department: "75", insee: "75056" },
+  lyon: { department: "69", insee: "69123" },
+  marseille: { department: "13", insee: "13055" },
 };
+
+/** Le code postal d'un arrondissement (75012, 69003, 13008), ou `null` si la ville n'en a pas de ce numéro. */
+export function arrondissementPostalCode(city: ArrondissementCity, number: number): string | null {
+  const postalCode = `${city.department}${String(number).padStart(3, "0")}`;
+  return arrondissementCode(city.insee, postalCode) === city.insee ? null : postalCode;
+}
 
 /**
  * « Saint-Denis (93) », « Lyon (Rhône) » : la ville, et le code du département écrit après elle entre
@@ -58,8 +67,28 @@ export function splitWrittenDepartment(text: string): { city: string; department
   const [, written, inParentheses] = /^(.*\S)\s*\(([^()]*)\)\s*$/.exec(text) ?? [];
   const department = departmentCode(inParentheses);
   const city = (written ?? "").trim();
-  const own = ARRONDISSEMENT_CITY_DEPARTMENTS[labelFingerprint(city)];
+  const own = ARRONDISSEMENT_CITIES[labelFingerprint(city)]?.department;
   return department && DEPARTMENT_CODES.has(department) && (!own || own === department)
     ? { city, department }
     : { city: text, department: null };
+}
+
+/**
+ * « Paris (12) » : la ville, et le numéro écrit après elle entre parenthèses ; `null` si c'est son département
+ * (« Marseille (13) »).
+ */
+export function splitWrittenNumber(text: string): { city: string; number: number } | null {
+  const [, city, number] = /^(.*)\((\d{1,2})\)\s*$/.exec(text) ?? [];
+  if (number === undefined || splitWrittenDepartment(text).department) return null;
+  return { city: (city ?? "").trim(), number: Number(number) };
+}
+
+/** « Paris (12) » : la ville et le code postal de cet arrondissement ; `null` pour tout autre texte. */
+export function splitWrittenArrondissement(
+  text: string,
+): { city: string; postalCode: string } | null {
+  const written = splitWrittenNumber(text);
+  const city = written && ARRONDISSEMENT_CITIES[labelFingerprint(written.city)];
+  const postalCode = city && arrondissementPostalCode(city, written.number);
+  return postalCode ? { city: written.city, postalCode } : null;
 }

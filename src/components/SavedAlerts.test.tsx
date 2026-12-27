@@ -199,6 +199,66 @@ describe("saved alert management", () => {
     );
   });
 
+  it.each([
+    ["Recherche Bordeaux · Dép. 33 · ≤ 150 k€", {}, "Recherche Bordeaux · Dép. 33 · ≤ 200 k€"],
+    // Un montant resté d'une modification passée est rattrapé.
+    ["Recherche Bordeaux · Dép. 33 · ≤ 90 k€", {}, "Recherche Bordeaux · Dép. 33 · ≤ 200 k€"],
+    [
+      "Recherche Bordeaux · Dép. 33 · Appartement · ≤ 150 k€ · DPE A/B",
+      { property_type: "apartment", dpe_classes: ["A", "B"] },
+      "Recherche Bordeaux · Dép. 33 · Appartement · ≤ 200 k€ · DPE A/B",
+    ],
+    [
+      "Recherche 33000 · ≤ 150 k€",
+      { city: null, department: null, advanced_criteria: { postal_code: "33000" } },
+      "Recherche 33000 · ≤ 200 k€",
+    ],
+    ["Recherche ≤ 150 k€", { city: null, department: null }, "Recherche ≤ 200 k€"],
+    [
+      "Recherche Bordeaux · Dép. 33",
+      { max_price_eur: null },
+      "Recherche Bordeaux · Dép. 33 · ≤ 200 k€",
+    ],
+    // Choisis par la personne, qui a pu seulement effacer le montant.
+    ["Recherche Bordeaux · Dép. 33", {}, "Recherche Bordeaux · Dép. 33"],
+    ["Pour Léa ≤ 150 k€", {}, "Pour Léa ≤ 150 k€"],
+    // Le montant déplacé.
+    ["Recherche ≤ 150 k€ · Bordeaux · Dép. 33", {}, "Recherche ≤ 150 k€ · Bordeaux · Dép. 33"],
+    [
+      "Recherche Bordeaux · Dép. 33 · ≤ 150 k€ · Léa",
+      {},
+      "Recherche Bordeaux · Dép. 33 · ≤ 150 k€ · Léa",
+    ],
+  ])("le nom « %s » suit le budget s'il vient du site", async (name, criteria, expected) => {
+    const [alert] = await state.list("first");
+    state.list.mockResolvedValue([{ ...alert, name, ...criteria }]);
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Modifier/ }));
+    fireEvent.change(screen.getByLabelText(/Mise à prix maximale/), {
+      target: { value: "200000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(state.update).toHaveBeenCalled());
+    expect(state.update.mock.calls[0][2]).toMatchObject({ name: expected, max_price_eur: 200000 });
+  });
+
+  it("retire le montant du nom avec le budget, et n'y touche pas quand seul le reste change", async () => {
+    const name = "Recherche Bordeaux · Dép. 33 · ≤ 150 k€";
+    const [alert] = await state.list("first");
+    state.list.mockResolvedValue([{ ...alert, name }]);
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Modifier/ }));
+    fireEvent.change(screen.getByLabelText("Surface minimale (m²)"), { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(state.update).toHaveBeenCalledTimes(1));
+    expect(state.update.mock.calls[0][2]).toMatchObject({ name });
+    fireEvent.click(await screen.findByRole("button", { name: /^Modifier/ }));
+    fireEvent.change(screen.getByLabelText(/Mise à prix maximale/), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(state.update).toHaveBeenCalledTimes(2));
+    expect(state.update.mock.calls[1][2]).toMatchObject({ name: "Recherche Bordeaux · Dép. 33" });
+  });
+
   it("modifie une alerte", async () => {
     setup();
     await screen.findByText("Alerte first");

@@ -8,6 +8,14 @@ export function equivalentPostalCodes(postalCode: string): string[] {
   return code === "75016" || code === "75116" ? ["75016", "75116"] : [code];
 }
 
+/** Les écritures en base d'un code postal cherché : les annonces donnent « 33000 » ou « 33 000 ». */
+export function storedPostalCodes(postalCode: string): string[] {
+  return equivalentPostalCodes(postalCode).flatMap((code) => [
+    code,
+    `${code.slice(0, 2)} ${code.slice(2)}`,
+  ]);
+}
+
 export function samePostalCode(value: string | null | undefined, wanted: string): boolean {
   return equivalentPostalCodes(wanted).includes(normalizePostalCode(value));
 }

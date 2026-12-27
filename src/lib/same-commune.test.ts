@@ -4,7 +4,9 @@ import { communeSearchWord, isSaleInCommune } from "./same-commune";
 describe("isSaleInCommune", () => {
   it("ne lit pas d'arrondissement au-delà de ceux de la ville", () => {
     expect(isSaleInCommune({ city: "Lyon", postal_code: "69100" }, "Lyon")).toBe(true);
-    expect(isSaleInCommune({ city: "Lyon 3e", postal_code: null }, "Lyon 12")).toBe(false);
+    for (const wanted of ["Lyon 12", "Lyon (12)"]) {
+      expect(isSaleInCommune({ city: "Lyon 3e", postal_code: null }, wanted)).toBe(false);
+    }
   });
 
   it.each([

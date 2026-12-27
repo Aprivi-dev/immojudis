@@ -1,18 +1,12 @@
 import { arrondissementNumber, communeLookupName } from "@/lib/commune-lookup-name";
-import { splitWrittenDepartment } from "@/lib/department-code";
+import {
+  ARRONDISSEMENT_CITIES,
+  arrondissementPostalCode,
+  splitWrittenNumber,
+} from "@/lib/department-code";
 import { normalizeCommuneName } from "@/lib/commune-names";
 import { normalizePostalCode } from "@/lib/postal-codes";
 import { arrondissementCode } from "@/lib/sale-commune-code";
-
-/**
- * Les trois communes à arrondissements : leur code INSEE, et le début du code postal de leurs
- * arrondissements (le numéro suit, sur deux chiffres : 75012, 69003, 13008).
- */
-const ARRONDISSEMENT_CITIES: Readonly<Record<string, { insee: string; postalPrefix: string }>> = {
-  paris: { insee: "75056", postalPrefix: "750" },
-  lyon: { insee: "69123", postalPrefix: "690" },
-  marseille: { insee: "13055", postalPrefix: "130" },
-};
 
 export type CommuneLabel = {
   /** Nom de recherche de la commune (`communeLookupName`). */
@@ -47,14 +41,9 @@ export function readCommuneLabel(
     return { name, postalCode: written, arrondissements: [], unknownArrondissement: false };
   }
   const cedex = /\bcedex (\d{1,2})\b/i.exec(text);
-  // « Paris (12) » : le 12e, sauf si c'est le département de la ville (« Marseille (13) »).
-  const inParentheses = splitWrittenDepartment(text).department
-    ? null
-    : /\((\d{1,2})\)\s*$/.exec(text);
-  const number = arrondissementNumber(text) ?? (inParentheses ? Number(inParentheses[1]) : null);
+  const number = arrondissementNumber(text) ?? splitWrittenNumber(text)?.number ?? null;
   const named = number ?? (cedex ? Number(cedex[1]) : null);
-  const namedPostalCode =
-    named === null ? null : `${city.postalPrefix}${String(named).padStart(2, "0")}`;
+  const namedPostalCode = named === null ? null : arrondissementPostalCode(city, named);
   const [namedCode, ...postalCodes] = [namedPostalCode, salePostalCode, written].map((code) => {
     const arrondissement = arrondissementCode(city.insee, normalizePostalCode(code));
     return arrondissement === city.insee ? null : arrondissement;

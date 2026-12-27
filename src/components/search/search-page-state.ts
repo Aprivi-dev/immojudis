@@ -2,7 +2,6 @@ import { activeMinYield } from "@/lib/min-yield";
 import { validCalendarDay } from "@/lib/calendar-day";
 import { useSearchParams } from "next/navigation";
 import { DPE_CLASSES, type DpeClass } from "@/lib/dpe";
-import { propertyTypeLabel } from "@/lib/format";
 import { geocodeAddress, type GeoPoint } from "@/lib/geo";
 import {
   formatNumericInput,
@@ -13,10 +12,9 @@ import {
 import type { AuctionSale } from "@/lib/types";
 import type { WatchedZoneInput } from "@/lib/watched-zones";
 import { summarizeSalesSample, type SalesSampleSummary } from "@/lib/sales-statistics-summary";
-import { compactPrice } from "@/lib/search/search-filters";
 import { resultsViewOf, type ResultsView } from "@/lib/search/results-view";
 import { MAX_PRICE_EUR, type SalesSearchParams } from "@/lib/search/search-url-state";
-import { parseSaleType, saleTypeFilterLabel, type SaleTypeFilter } from "@/lib/sale-types";
+import { parseSaleType, type SaleTypeFilter } from "@/lib/sale-types";
 
 export type SearchDraft = {
   minSaleDate: string;
@@ -334,20 +332,8 @@ export function useResultsView(): ResultsView {
   return resultsViewOf(useSearchParams());
 }
 
-export function buildAlertName(search: SalesSearchParams) {
-  const segments = [
-    search.saleType ? saleTypeFilterLabel(search.saleType) : null,
-    search.city,
-    search.tribunal,
-    search.department ? `Dép. ${search.department}` : null,
-    search.homeTypes?.length === 1 ? propertyTypeLabel(search.homeTypes[0]) : null,
-    search.maxPrice ? `≤ ${compactPrice(search.maxPrice)}` : null,
-    search.minYield ? `rendement brut à la mise à prix ≥ ${search.minYield}%` : null,
-    search.dpeClasses?.length ? `DPE ${search.dpeClasses.join("/")}` : null,
-  ].filter(Boolean);
-
-  return segments.length > 0 ? `Recherche ${segments.join(" · ")}` : "Recherche Immojudis";
-}
+// Servi avec ce module à `use-create-alert`, qui le charge à la demande : un import de plus y copierait ses dépendances.
+export { buildAlertName } from "@/lib/alert-name";
 
 export async function watchedZoneInputFromSearch(
   search: SalesSearchParams & { postalCode?: string },

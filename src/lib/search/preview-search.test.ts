@@ -31,8 +31,16 @@ const row = {
 describe("public preview search", () => {
   it("sépare la ville et le département écrit entre parenthèses", () => {
     expect(buildPreviewSearchArgs({ city: "Saint-Denis (93)" })).toMatchObject({
-      p_city: "Saint-Denis",
+      p_city: "s%t_Denis",
       p_departments: expect.arrayContaining(["93"]),
+    });
+  });
+
+  it("cherche l'arrondissement écrit entre parenthèses par son code postal", () => {
+    expect(buildPreviewSearchArgs({ city: "Paris (12)" })).toMatchObject({
+      p_city: "Paris",
+      p_postal_code: "75012",
+      p_departments: null,
     });
   });
 
