@@ -247,19 +247,32 @@ function propertyLine(sale: SaleFacts, options: { surface?: boolean; department?
 }
 
 /**
+ * What replaces the recorded date in the texts below. The caller gives it: reading the rules here would
+ * weigh on every page that loads this module.
+ */
+export type SaleWhen = {
+  /** Status of a sale that is over (`publicSaleOverNotice`). */
+  over?: string | null;
+  /** Closing of a sale open to bids for several days (`saleDueDate`): the recorded date is its opening. */
+  closesAt?: string | null;
+};
+
+/**
  * Visible page heading: "Appartement 50 m² à Romainville (93) – vente au tribunal
- * le 20 octobre 2026". The short reference printed next to it is added by the page. `over`: the status
- * of a sale that is over (`publicSaleOverNotice`), written instead of the recorded date. The caller
- * gives it: reading the rule here would weigh on every page that loads this module.
+ * le 20 octobre 2026". The short reference printed next to it is added by the page.
  */
 export function saleHeadline(
   sale: SaleFacts | null | undefined,
   venueType: SaleVenueType,
-  over?: string | null,
+  { over, closesAt }: SaleWhen = {},
 ): string {
   if (!sale) return GENERIC_SALE_SEO_TITLE;
-  const date = seoLongDate(sale.sale_date, saleTimeZone(sale));
-  const when = over ? ` · ${lowerFirst(over)}` : date ? ` le ${date}` : "";
+  const date = seoLongDate(closesAt ?? sale.sale_date, saleTimeZone(sale));
+  const when = over
+    ? ` · ${lowerFirst(over)}`
+    : date
+      ? `${closesAt ? " · clôture" : ""} le ${date}`
+      : "";
   return `${propertyLine(sale)} – ${venuePhrase(venueType)}${when}`;
 }
 
@@ -367,34 +380,30 @@ function truncateDescription(value: string): string {
   return `${(lastSpace > 80 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
 
-/** Meta description: starts with a capital, written from the same public facts. `over`: see `saleHeadline`. */
+/** Meta description: starts with a capital, written from the same public facts. */
 export function saleSeoDescription(
   sale: SaleFacts | null | undefined,
   venueType: SaleVenueType,
-  over?: string | null,
+  { over, closesAt }: SaleWhen = {},
 ): string {
   if (!sale) {
     return "Vente aux enchères immobilière : organisation de la vente et règles de participation vérifiées par Immojudis.";
   }
   const tribunal = venueType === "tribunal" ? tribunalDisplayName(sale) : null;
-  const date = seoLongDate(sale.sale_date, saleTimeZone(sale));
-  const place = [
-    {
-      tribunal: tribunal ? `au ${lowerFirst(tribunal)}` : "au tribunal",
-      notary: "chez le notaire",
-      state: "par l’État",
-      online: "aux enchères en ligne",
-      unknown: "aux enchères",
-    }[venueType],
-    date && !over ? `le ${date}` : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const date = seoLongDate(closesAt ?? sale.sale_date, saleTimeZone(sale));
+  const place = {
+    tribunal: tribunal ? `au ${lowerFirst(tribunal)}` : "au tribunal",
+    notary: "chez le notaire",
+    state: "par l’État",
+    online: "aux enchères en ligne",
+    unknown: "aux enchères",
+  }[venueType];
+  const when = over ? `. ${over}` : date ? `${closesAt ? ", clôture" : ""} le ${date}` : "";
   const price =
     sale.starting_price_eur != null && sale.starting_price_eur > 0
       ? ` Mise à prix : ${seoPrice(sale.starting_price_eur)}.`
       : "";
-  const base = `${upperFirst(propertyLine(sale))}, vente ${place}.${over ? ` ${over}.` : ""}${price}`;
+  const base = `${upperFirst(propertyLine(sale))}, vente ${place}${when}.${price}`;
   // Closing sentence: the longest one that still fits, so nothing is cut mid-sentence.
   const closing = [
     " Règles de participation et dossier détaillé sur Immojudis.",
@@ -461,11 +470,9 @@ export function isIndexablePublicSale(sale: IndexableSaleFacts): boolean {
   return (sale.app_surface_m2 ?? 0) > 0 || (sale.starting_price_eur ?? 0) > 0;
 }
 
-type StructuredDataContext = {
+type StructuredDataContext = SaleWhen & {
   origin: string;
   now?: Date;
-  /** Voir `saleHeadline`. */
-  over?: string | null;
   /** Day of the new hearing of a postponed sale (`postponedNewDay`), read at the same time as `over`. */
   newDay?: string | null;
 };
@@ -504,13 +511,13 @@ function thumbnail(sale: SaleFacts): string | null {
 export function saleStructuredData(
   sale: SaleFacts,
   venueType: SaleVenueType,
-  { origin, over, newDay }: StructuredDataContext,
+  { origin, newDay, ...when }: StructuredDataContext,
 ): Record<string, unknown> {
   const url = `${origin}/sales/${encodeURIComponent(sale.id)}`;
   const image = thumbnail(sale);
   const city = saleCityName(sale.city);
-  const headline = saleHeadline(sale, venueType, over);
-  const description = saleSeoDescription(sale, venueType, over);
+  const headline = saleHeadline(sale, venueType, when);
+  const description = saleSeoDescription(sale, venueType, when);
   const hasPrice = sale.starting_price_eur != null && sale.starting_price_eur > 0;
   // Date of the last VISIBLE change (price, date, status, address, surface, rooms, photo), or nothing:
   // the technical `updated_at` of the row moves with every collection run and is never published.

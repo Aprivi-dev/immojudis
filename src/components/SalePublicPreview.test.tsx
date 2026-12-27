@@ -1222,10 +1222,60 @@ describe("SalePublicPreview", () => {
       ).toContain("Vente reportée au 12 mars 2099");
     });
 
-    it("hors du tribunal, une date passée peut n'être que l'ouverture : pas de résultat annoncé", () => {
+    it("hors du tribunal, sans calendrier servi, une date passée peut n'être que l'ouverture", () => {
       const { container } = renderPreview({ sale_date: "2020-03-12T09:00:00+00:00" });
       expect(screen.getByTestId("past-sale-date").textContent).toBe("Date de vente passée");
       expect(container.textContent).not.toMatch(/résultat à confirmer|rien à préparer/);
+    });
+
+    describe("vente ouverte aux offres plusieurs jours", () => {
+      const offers = {
+        sale_date: "2020-03-12T09:00:00+00:00",
+        sale_procedure: {
+          sale_window: {
+            opens_at: "2020-03-12T09:00:00+00:00",
+            closes_at: "2099-03-20T11:00:00+00:00",
+          },
+          sale_session: null,
+        },
+      } as unknown as Partial<AuctionSale>;
+
+      it("offres en cours : la clôture partout, jamais une date passée", () => {
+        const { container } = renderPreview(offers);
+        expect(container.querySelector("header")?.textContent).toContain(
+          "Vente chez le notaire · clôture le 20 mars 2099 à 12 h 00",
+        );
+        expect(container.textContent).toContain("Date annoncéeClôture le 20 mars 2099 à 12 h 00");
+        expect(container.textContent).toContain("mise à prix · clôture le 20 mars 2099");
+        expect(container.innerHTML).not.toMatch(/passée|mars 2020/);
+      });
+
+      it("offres closes : la clôture, et le statut de la fiche d'un compte", () => {
+        const window = {
+          opens_at: "2020-03-12T09:00:00+00:00",
+          closes_at: "2020-03-20T11:00:00+00:00",
+        };
+        const { container } = renderPreview({
+          ...offers,
+          sale_procedure: { sale_window: window, sale_session: null },
+        } as unknown as Partial<AuctionSale>);
+        expect(container.textContent).toContain("Clôture le 20 mars 2020 à 12 h 00");
+        expect(screen.getByTestId("public-sale-over").textContent).toBe(
+          "Date de vente passée · résultat à confirmerIl n’y a plus rien à préparer pour cette vente.",
+        );
+      });
+
+      it("reportée puis ouverte : la nouvelle date vaut jusqu'à la clôture", () => {
+        const { container } = renderPreview({
+          ...offers,
+          status: "postponed",
+          postponed_new_date: offers.sale_date,
+        });
+        expect(screen.getByTestId("public-sale-over").textContent).toBe(
+          "Vente reportée au 12 mars 2020Faites confirmer la nouvelle date par l’organisateur.",
+        );
+        expect(container.textContent).toContain("Clôture le 20 mars 2099 à 12 h 00");
+      });
     });
   });
 

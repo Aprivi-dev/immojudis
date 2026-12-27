@@ -44,7 +44,6 @@ import {
   saleMoment,
 } from "@/lib/sale-listing";
 import { guaranteeCheck, guaranteeOrigin, saleGuarantee } from "@/lib/auction-cost-analysis";
-import { postponedNewDay } from "@/lib/postponed-sale";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
   announcedSaleEventLabel,
@@ -699,9 +698,9 @@ export function ListingPracticalDetails({
           <p className="font-semibold">{status}</p>
           {interrupted && (
             <p className="mt-2">
-              {postponedNewDay(sale.postponed_new_date, saleTimeZone(sale))
-                ? "Vérifiez cette nouvelle date auprès de l’organisateur avant tout déplacement."
-                : "Les dates conservées dans le dossier ne confirment pas un nouveau rendez-vous. Contactez l’organisateur avant tout déplacement."}
+              {saleDateIsStale(sale)
+                ? "Les dates conservées dans le dossier ne confirment pas un nouveau rendez-vous. Contactez l’organisateur avant tout déplacement."
+                : "Vérifiez cette nouvelle date auprès de l’organisateur avant tout déplacement."}
             </p>
           )}
         </div>

@@ -1,7 +1,7 @@
 import { isPastLocalDay } from "@/lib/paris-time";
-import { postponedNewDay, postponedSaleLabel } from "@/lib/postponed-sale";
+import { POSTPONED_SALE_LABEL, postponedSaleLabel } from "@/lib/postponed-sale";
 import { saleTimeZone } from "@/lib/sale-timezone";
-import { saleAppliedSchedule } from "@/lib/sale-window";
+import { saleAppliedSchedule, saleDateIsStale } from "@/lib/sale-window";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 
 export const CANCELLED_SALE_LABEL = "Vente annulée";
@@ -22,7 +22,11 @@ function saleHasElapsed(sale: AuctionSale, now: Date): boolean {
 export function saleOverStatus(sale: AuctionSale, now = new Date()): string | null {
   if (["cancelled", "canceled"].includes(sale.status ?? "")) return CANCELLED_SALE_LABEL;
   if (sale.status === "postponed") {
-    return postponedSaleLabel(sale.postponed_new_date, saleTimeZone(sale), now);
+    // Une nouvelle date encore valable se dit même après l'ouverture des offres : lue à sa propre heure.
+    const newDate = sale.postponed_new_date;
+    return newDate && !saleDateIsStale(sale, now)
+      ? postponedSaleLabel(newDate, saleTimeZone(sale), new Date(newDate))
+      : POSTPONED_SALE_LABEL;
   }
   if (sale.status === "past" || saleHasElapsed(sale, now))
     return sale.adjudication_price_eur != null
@@ -56,7 +60,7 @@ export function saleOverNotice(
   const status = saleOverStatus(sale, now);
   if (!status) return null;
   if (sale.status === "postponed") {
-    const newDayKnown = postponedNewDay(sale.postponed_new_date, saleTimeZone(sale), now) != null;
+    const newDayKnown = !saleDateIsStale(sale, now);
     const use = newDayKnown ? "pour cette date" : "d’ici là";
     return {
       status,
@@ -79,8 +83,9 @@ export function saleOverNotice(
 }
 
 /**
- * Le même avis pour un visiteur sans compte. La fin d'une vente ouverte aux offres plusieurs jours ne lui est
- * pas servie : hors du tribunal, une date passée peut n'être que l'ouverture, l'avis ne dit donc rien.
+ * Le même avis pour un visiteur sans compte. Tant que la base ne sert pas le calendrier des offres (avant la
+ * migration 20270104234800, ou vente gardée en cache), une date passée hors du tribunal peut n'être que
+ * l'ouverture : l'avis ne dit rien.
  */
 export function publicSaleOverNotice(
   sale: AuctionSale,
@@ -88,5 +93,8 @@ export function publicSaleOverNotice(
   now?: Date,
 ): SaleOverNotice | null {
   const notice = saleOverNotice(sale, { ceiling: false, now });
-  return notice?.status === PASSED_SALE_LABEL && venueType !== "tribunal" ? null : notice;
+  const scheduleServed = "sale_window" in (sale.sale_procedure ?? {});
+  return notice?.status === PASSED_SALE_LABEL && venueType !== "tribunal" && !scheduleServed
+    ? null
+    : notice;
 }

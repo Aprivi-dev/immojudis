@@ -14,6 +14,7 @@ import {
   saleSeoDescription,
   saleSeoTitle,
   saleStructuredData,
+  type SaleWhen,
 } from "@/lib/seo";
 import { pageMetadata } from "@/lib/page-metadata";
 import { rotatingResources } from "@/lib/resource-related";
@@ -24,6 +25,8 @@ import { SaleHearingNav } from "@/components/sale-detail/SaleHearingNav";
 import { saleHearing } from "@/lib/sale-hearing";
 import { tryLoadUpcomingHearings } from "@/lib/upcoming-hearings.server";
 import { saleTimeZone } from "@/lib/sale-timezone";
+import { saleDueDate } from "@/lib/sale-window";
+import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { siteOrigin } from "@/lib/site-url";
 import { SaleDetailPage } from "./sale-detail-page";
 import { jsonLdString } from "@/lib/json-ld";
@@ -71,6 +74,15 @@ const HEARINGS_TIMEOUT_MS = 1_500;
 
 /** Délai maximal de la lecture d'un droit partiel dans l'annonce : au-delà, la fiche part sans rendement. */
 const PARTIAL_RIGHTS_TIMEOUT_MS = 1_500;
+
+/** Le statut et la clôture que les textes de la page écrivent à la place de la date enregistrée. */
+function saleWhen(sale: AuctionSale, venueType: SaleVenueType, now: Date): SaleWhen {
+  const due = saleDueDate(sale, now);
+  return {
+    over: publicSaleOverNotice(sale, venueType, now)?.status,
+    closesAt: due.closing ? due.date : null,
+  };
+}
 
 function salePath(saleId: string): string {
   return `/sales/${saleId.toLowerCase()}`;
@@ -122,8 +134,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // The root layout template appends " - Immojudis": the title must not repeat it.
   const { venueType } = getSaleProcedure(lookup.sale);
   const title = saleSeoTitle(lookup.sale, venueType);
-  const over = publicSaleOverNotice(lookup.sale, venueType)?.status;
-  const description = saleSeoDescription(lookup.sale, venueType, over);
+  const when = saleWhen(lookup.sale, venueType, new Date());
+  const description = saleSeoDescription(lookup.sale, venueType, when);
   // The identifier of the URL is case-insensitive: the address announced to search engines is
   // always the lower-case one of the sale itself.
   const path = salePath(lookup.sale.id);
@@ -185,7 +197,7 @@ export default async function Page({ params }: PageProps) {
         preview.procedure.venueType,
         {
           origin: siteOrigin(),
-          over: publicSaleOverNotice(preview.sale, preview.procedure.venueType, now)?.status,
+          ...saleWhen(preview.sale, preview.procedure.venueType, now),
           newDay: postponedNewDay(preview.sale.postponed_new_date, saleTimeZone(preview.sale), now),
         },
       )

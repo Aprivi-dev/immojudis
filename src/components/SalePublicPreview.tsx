@@ -388,14 +388,18 @@ export function SalePublicPreview({
   const now = hydrated ? new Date() : new Date(0);
   // Vente reportée, annulée ou passée : le statut de la fiche des comptes.
   const over = publicSaleOverNotice(preview, procedure.venueType, now);
-  // La date de la vente ; aucune si elle est annulée, ou reportée sans nouvelle date connue.
+  // La date de la vente, ou la clôture d'offres ouvertes plusieurs jours ; aucune si la vente est annulée,
+  // ou reportée sans nouvelle date connue.
   const due = saleDueDate(preview, now);
   // Jour passé : ni bouton d'agenda ni bande d'écart (le marché qu'elle comparait à la mise à prix est
   // celui d'un jour qui n'existe plus pour cette vente).
   const pastDate = isPastDueDate(due, now);
   // Titre long : nom des données structurées et texte alternatif de la photo ; titre court : h1 et
   // fil d'Ariane (avis SEO du 24/10/2026, docs/design/fondations.md).
-  const headline = saleHeadline(preview, procedure.venueType, over?.status);
+  const headline = saleHeadline(preview, procedure.venueType, {
+    over: over?.status,
+    closesAt: due.closing ? due.date : null,
+  });
   // « 114 m² » ne se coupe pas en fin de ligne (repasse n° 24), comme le titre de la fiche abonné.
   const shortHeading = nonBreakingUnits(saleShortHeading(preview));
   const photo = preview.media?.find((item) => item?.url && (item.type ?? "image") === "image");
@@ -407,6 +411,7 @@ export function SalePublicPreview({
   const hearingDate = formatDate(due.date, null, timeZone);
   const hearingTime = saleHearingTime(due.date, timeZone);
   const displayTime = saleDisplayTime(due.date, timeZone);
+  const hearingMoment = hearingDate && `${hearingDate}${displayTime ? ` à ${displayTime}` : ""}`;
   const tribunal = procedure.venueType === "tribunal" ? tribunalDisplayName(preview) : null;
   const department = departmentFromCode(preview.department);
   const city = saleCityName(preview.city);
@@ -498,11 +503,18 @@ export function SalePublicPreview({
   const saleDateRow =
     hearingDate || over ? (
       <div className={styles.saleFact}>
-        <dt>{procedure.venueType === "tribunal" ? "Date de l’audience" : "Date de la vente"}</dt>
+        <dt>
+          {procedure.venueType === "tribunal"
+            ? "Date de l’audience"
+            : due.closing
+              ? "Date annoncée"
+              : "Date de la vente"}
+        </dt>
         <dd>
           {hearingDate ? (
             <>
               <span className={styles.num}>
+                {due.closing ? "Clôture le " : null}
                 {hearingDate}
                 {hearingTime ? (
                   <>
@@ -516,7 +528,9 @@ export function SalePublicPreview({
                 items={[
                   {
                     label: LAWYER_DAY_LABEL,
-                    source: lawyerSourceForDisplayedValue(preview, "sale_date"),
+                    source: lawyerSourceForDisplayedValue(preview, "sale_date", {
+                      displayedDate: due.date,
+                    }),
                   },
                 ]}
                 cahierHref={PIECES_SECTION_HREF}
@@ -700,8 +714,8 @@ export function SalePublicPreview({
       : preview.department
         ? `Département ${preview.department}`
         : null,
-    hearingDate && !over
-      ? `${venueSentence}${procedure.venueType === "tribunal" ? ", audience" : ""} le ${hearingDate}${displayTime ? ` à ${displayTime}` : ""}`
+    hearingMoment && !over
+      ? `${venueSentence}${due.closing ? " · clôture" : procedure.venueType === "tribunal" ? ", audience" : ""} le ${hearingMoment}`
       : venueSentence,
   ]
     .filter(Boolean)
@@ -884,8 +898,8 @@ export function SalePublicPreview({
               <SalePublicSaleStepsLazy
                 procedure={procedure}
                 hearingLabel={
-                  hearingDate
-                    ? `${hearingDate}${displayTime ? ` à ${displayTime}` : ""}`
+                  hearingMoment
+                    ? `${due.closing ? "Clôture le " : ""}${hearingMoment}`
                     : (over?.status ?? "Date à confirmer")
                 }
                 venueSentence={venueSentence}
@@ -1003,7 +1017,11 @@ export function SalePublicPreview({
                   : "À confirmer"}
             </p>
             <p className={styles.mobileBarNote}>
-              {[state ? "prix publié" : "mise à prix", formatShortDate(due.date, "", timeZone)]
+              {[
+                state ? "prix publié" : "mise à prix",
+                due.date &&
+                  `${due.closing ? "clôture le " : ""}${formatShortDate(due.date, "", timeZone)}`,
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </p>

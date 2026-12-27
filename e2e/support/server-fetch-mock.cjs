@@ -38,6 +38,8 @@ const SALE = {
   thumbnail_url: null,
   status: "upcoming",
   postponed_new_date: null,
+  sale_window: null,
+  sale_session: null,
   content_changed_at: null,
 };
 
