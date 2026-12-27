@@ -612,6 +612,11 @@
   line-height: 1.5;
 }
 
+.headingStatus {
+  color: var(--warning);
+  font-weight: 600;
+}
+
 /* Synthèse : une liste de lignes (date, visite, lieu, surface, pièces, occupation). */
 /* Haut de page allégé : prix, repère marché, quatre faits en grille 2 × 2, deux actions. */
 .heroPrice {

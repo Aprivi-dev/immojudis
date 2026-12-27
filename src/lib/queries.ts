@@ -621,6 +621,9 @@ const SALE_MAP_POINT_COLUMNS = [
   "department",
   "property_type",
   "sale_date",
+  // Reportée : la bulle donne la nouvelle date, ou aucune (`saleDateIsStale`).
+  "status",
+  "postponed_new_date",
   "sale_venue_type",
   "sale_verification_status",
   // Précision et signalements de position : un centre de commune ou un point douteux se dessine

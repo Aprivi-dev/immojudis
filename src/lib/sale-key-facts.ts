@@ -8,7 +8,7 @@ import {
 import { listingVisits, positiveListingNumber } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { announcedSaleEventLabel } from "@/lib/sale-procedure-labels";
-import { saleEndDate, saleSession, saleWindow } from "@/lib/sale-window";
+import { saleAppliedSchedule, saleEndDate } from "@/lib/sale-window";
 import { saleTimeZone } from "@/lib/sale-timezone";
 import type { AuctionSale } from "@/lib/types";
 
@@ -64,7 +64,7 @@ export function saleKeyFacts(sale: AuctionSale, now: Date = new Date()): SaleKey
   const tribunal = procedure.venueType === "tribunal";
   const notary = procedure.venueType === "notary";
   const state = procedure.venueType === "state";
-  const schedule = saleWindow(sale) ?? saleSession(sale);
+  const schedule = saleAppliedSchedule(sale);
   const status = listingSaleStatus(sale, now);
   const scheduledDate =
     schedule && (state ? saleEndDate(schedule.closes_at, saleTimeZone(sale)) : schedule.opens_at);

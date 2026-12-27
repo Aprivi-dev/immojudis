@@ -4,7 +4,7 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { parseStored } from "@/lib/api-error-detail";
 import { AuthRequiredError, PublicApiError } from "@/lib/api-errors";
 import { DETAIL_VIEW, UNLOCKED_VIEW } from "@/lib/sale-views";
-import { saleClosesAt } from "@/lib/sale-window";
+import { saleClosesAt, saleDateIsStale } from "@/lib/sale-window";
 import type {
   SaleUnlockResult,
   SaleUnlockSource,
@@ -108,6 +108,7 @@ const unlockedSaleRowSchema = z.object({
   property_type: z.string().nullable(),
   starting_price_eur: z.number().nullable(),
   sale_date: z.string().nullable(),
+  postponed_new_date: z.string().nullish(),
   // Lue ici pour la clôture et le fuseau : la procédure n'est pas envoyée au navigateur.
   sale_procedure: z.record(z.string(), z.unknown()).nullable(),
   status: z.string().nullable(),
@@ -116,7 +117,7 @@ const unlockedSaleRowSchema = z.object({
 });
 
 const UNLOCKED_SALE_COLUMNS =
-  "id,city,department,property_type,starting_price_eur,sale_date,sale_procedure,status,sale_verification_status,sale_venue_type";
+  "id,city,department,property_type,starting_price_eur,sale_date,postponed_new_date,sale_procedure,status,sale_verification_status,sale_venue_type";
 /**
  * Une vente pour le compte gratuit ; la marge couvre les ventes débloquées quand le quota était
  * mensuel (3 par mois, 24 mois de validité : 72 au plus) et un compte Analyse passé.
@@ -136,21 +137,22 @@ export async function listUnlockedSales(auth: SupabaseAuthContext): Promise<Unlo
     .order("id", { ascending: true })
     .limit(UNLOCKED_SALES_LIST_LIMIT);
   if (error) throw error;
-  return parseStored(z.array(unlockedSaleRowSchema), data ?? [], "ventes débloquées").map(
-    (row) => ({
+  return parseStored(z.array(unlockedSaleRowSchema), data ?? [], "ventes débloquées").map((row) => {
+    const stale = saleDateIsStale(row);
+    return {
       id: row.id,
       city: row.city,
       department: row.department,
       propertyType: row.property_type,
       startingPriceEur: row.starting_price_eur,
-      saleDate: row.sale_date,
-      closesAt: saleClosesAt(row),
+      saleDate: stale ? null : row.sale_date,
+      closesAt: stale ? null : saleClosesAt(row),
       timeZone: saleTimeZone(row),
       status: row.status,
       verificationStatus: row.sale_verification_status,
       venueType: row.sale_venue_type,
-    }),
-  );
+    };
+  });
 }
 
 /**

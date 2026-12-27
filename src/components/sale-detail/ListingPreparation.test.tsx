@@ -228,8 +228,15 @@ describe("ListingPreparation", () => {
     expect(rows[0].textContent).toContain("Que faire : fixez votre plafond avant l’audience.");
     // Aucune ligne « Manquante » : les informations absentes tiennent dans une seule mention.
     expect(within(block).queryByText("Manquante")).toBeNull();
-    const missing = within(block).getByText(/^\d+ informations? absentes? du dossier$/);
-    expect(missing.closest("p")?.textContent).toMatch(/absentes du dossier .+ · .+\. À demander/);
+    const missing = within(block).getByText("Absent du dossier").closest("p")?.textContent;
+    expect(missing).toMatch(/^Absent du dossier .+ · .+, entre autres\. À demander/);
+    // Un seul compte dans le bloc : celui de la liste que le bouton ouvre.
+    const button = within(block).getByRole("button", { name: /à compléter ou confirmer$/ });
+    const count = Number(/Voir les (\d+) /.exec(button.textContent ?? "")?.[1]);
+    expect(missing).not.toMatch(/\d+ information/);
+    fireEvent.click(button);
+    const list = screen.getByRole("list", { name: "Informations à compléter ou confirmer" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(count);
   });
 
   it("keeps the file's points to the Analyse offer", () => {

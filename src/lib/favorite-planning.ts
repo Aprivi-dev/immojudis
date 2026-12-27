@@ -1,6 +1,7 @@
 import type { FavoriteSale } from "@/lib/favorites";
 import { calendarDaysBetween } from "@/lib/calendar-day";
 import { summaryDueDate } from "@/lib/format";
+import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
 import { saleIsTribunalVenue } from "@/lib/sale-procedure";
 import type { UnlockedSaleSummary } from "@/lib/sale-unlocks";
 import { isPastDueDate, saleDueDate, type SaleDueDate } from "@/lib/sale-window";
@@ -12,8 +13,9 @@ import { localDateKey, localToday } from "@/lib/paris-time";
  * « Mon planning » (`/favoris`) : les ventes suivies ou débloquées, rangées par prochaine échéance :
  * l'audience, ou la clôture d'une vente ouverte aux offres sur plusieurs jours (`saleDueDate`).
  *
- * Seules les dates sourcées y figurent : une vente reportée, en conflit de sources, dont la date a été
- * écartée par la relecture ou qui n'en a pas est mise à part, sans date ni « à confirmer » inventé.
+ * Seules les dates sourcées y figurent : une vente reportée sans nouvelle date connue, en conflit de
+ * sources, dont la date a été écartée par la relecture ou qui n'en a pas est mise à part, sans date ni
+ * « à confirmer » inventé.
  * Le fichier `.ics` est refait côté serveur avec la règle de l'export d'une seule audience
  * (`get_public_sale_calendar_event`) : ce tri n'en est que la liste de départ.
  */
@@ -29,8 +31,8 @@ export type PlannedSale = {
     "property_type" | "city" | "department" | "app_surface_m2" | "starting_price_eur"
   > & { status: string | null; verificationStatus: string | null };
   due: SaleDueDate;
-  /** Audience au tribunal : la seule que le site exporte vers un agenda. */
-  tribunal: boolean;
+  /** Audience au tribunal, non reportée : la seule que le site exporte vers un agenda. */
+  exportable: boolean;
   favorite: FavoriteSale | null;
 };
 
@@ -48,12 +50,12 @@ export type Planning = {
   dated: PlanningEntry[];
   /** Audiences à venir des favoris marqués « Archivé », dans le même ordre ; jamais exportées. */
   archived: PlanningEntry[];
-  /** Ventes sans date à retenir (sans date, reportée, contredite, écartée). */
+  /** Ventes sans date à retenir (sans date, reportée sans nouvelle date, contredite, écartée). */
   undated: PlannedSale[];
 };
 
-/** Statuts dont la date d'audience compte : `postponed`, `withdrawn`… gardent une date périmée. */
-const DATED_STATUSES: ReadonlySet<string> = new Set(["upcoming", "unknown"]);
+/** Statuts dont la date compte ; celle d'une vente reportée n'arrive ici que si c'est la nouvelle. */
+const DATED_STATUSES: ReadonlySet<string> = new Set(OPEN_SALE_STATUSES);
 
 /**
  * Les ventes du compte, chacune une seule fois : les favoris, puis les ventes débloquées qui n'en sont
@@ -78,7 +80,7 @@ export function plannedSales({
         verificationStatus: favorite.sale.sale_verification_status ?? null,
       },
       due: saleDueDate(favorite.sale),
-      tribunal: saleIsTribunalVenue(favorite.sale),
+      exportable: saleIsTribunalVenue(favorite.sale) && favorite.sale.status !== "postponed",
       favorite,
     })),
     ...unlocked
@@ -95,7 +97,7 @@ export function plannedSales({
           verificationStatus: summary.verificationStatus,
         },
         due: summaryDueDate(summary),
-        tribunal: summary.venueType === "tribunal",
+        exportable: summary.venueType === "tribunal" && summary.status !== "postponed",
         favorite: null,
       })),
   ];
@@ -162,7 +164,7 @@ export function planningCalendarSaleIds(dated: readonly PlanningEntry[]): {
   truncated: boolean;
 } {
   const exportable = dated.filter(
-    (entry) => entry.tribunal && entry.favorite && !entry.due.closing,
+    (entry) => entry.exportable && entry.favorite && !entry.due.closing,
   );
   return {
     saleIds: exportable.slice(0, PLANNING_CALENDAR_MAX_SALES).map((entry) => entry.saleId),

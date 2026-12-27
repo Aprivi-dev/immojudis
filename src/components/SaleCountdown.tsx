@@ -75,7 +75,9 @@ export function SaleCountdown({
     return () => clearInterval(i);
   }, [targetMs, valid]);
 
-  if (!resolved || !valid) return <Confirmation variant={variant} />;
+  if (!resolved || !valid) {
+    return <Confirmation variant={variant} status={sale.status} />;
+  }
 
   if (now == null) {
     return variant === "chip" ? null : (
@@ -125,17 +127,23 @@ export function SaleCountdown({
   );
 }
 
-function Confirmation({ variant }: { variant: "chip" | "block" }) {
+function Confirmation({ variant, status }: { variant: "chip" | "block"; status?: string | null }) {
+  const label =
+    status === "postponed"
+      ? "Vente reportée"
+      : status === "cancelled" || status === "canceled"
+        ? "Vente annulée"
+        : "Échéance à confirmer";
   if (variant === "chip") {
     return (
       <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-        <Clock className="h-4 w-4" /> Échéance à confirmer
+        <Clock className="h-4 w-4" /> {label}
       </span>
     );
   }
   return (
     <div className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
-      Échéance à confirmer
+      {label}
     </div>
   );
 }

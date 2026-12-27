@@ -848,10 +848,12 @@ describe("FavoriteSales : « Mon planning »", () => {
     expect(rows[1]?.textContent).toContain("J-30");
     // Chaque audience au tribunal a son bouton agenda.
     expect(screen.getAllByRole("button", { name: "Ajouter à mon agenda" })).toHaveLength(2);
-    // La vente reportée n'est pas datée : mise à part, jamais « à confirmer ».
+    // La vente reportée n'est pas datée : mise à part, avec la raison.
     const undated = screen.getByRole("heading", { name: "Sans date" }).parentElement!;
     expect(undated.textContent).toContain("Appartement de 68 m² à Reportee");
-    expect(screen.queryByText(/à confirmer/i)).toBeNull();
+    expect(screen.getAllByText(/à confirmer/i).map((node) => node.textContent)).toEqual([
+      "Vente reportée · nouvelle date à confirmer",
+    ]);
     // Les changements récents et les ventes passées sont dans la vue.
     expect(await screen.findByText("Aucun changement détecté")).toBeTruthy();
   });

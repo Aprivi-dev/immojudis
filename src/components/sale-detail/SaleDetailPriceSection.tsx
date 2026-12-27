@@ -23,6 +23,7 @@ import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
 import { TribunalEstimationEvidence } from "@/components/sale-detail/SaleDetailMarket";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import type { CeilingWording } from "@/components/sale-detail/SaleListing";
+import { SaleOverNotice } from "@/components/sale-detail/SaleOverNotice";
 import { SalePassagesSection } from "@/components/sale-detail/SalePassagesSection";
 import { adjudicationVersusCeilingLine } from "@/lib/adjudication-vs-ceiling";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
@@ -31,7 +32,9 @@ import { buildDpeAnalysis } from "@/lib/dpe-analysis";
 import type { FeeRegime, FeeRegimeKey } from "@/lib/fee-regime";
 import { formatSurface } from "@/lib/format";
 import type { MarketEstimate } from "@/lib/market.server";
+import { leaseMentionText } from "@/lib/lease-mention";
 import type { SaleAccessMode } from "@/lib/query-keys";
+import type { SaleOverNotice as SaleOverNoticeText } from "@/lib/sale-over-notice";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { getMarketValuationSurfaces } from "@/lib/surface";
 import type { AuctionSale } from "@/lib/types";
@@ -75,6 +78,8 @@ export function SaleDetailPriceSection({
   startLabelText,
   priceSummaryValue,
   priceSummaryCeiling,
+  overNotice,
+  leaseSources,
   comparedValue,
   occupancyGapWithheld,
   ceilingWording,
@@ -132,6 +137,10 @@ export function SaleDetailPriceSection({
   startLabelText: string;
   priceSummaryValue: PriceSummaryValue | null;
   priceSummaryCeiling: PriceSummaryCeiling | null;
+  /** Vente reportée, annulée ou passée : dit au-dessus du calcul, replié quand il n'y a plus rien à préparer. */
+  overNotice: SaleOverNoticeText | null;
+  /** Où un locataire ou un bail est cité pour un bien annoncé libre ; vide : nulle part. */
+  leaseSources: readonly string[];
   comparedValue: number | null;
   occupancyGapWithheld: "occupied" | "occupancy_unknown" | null;
   ceilingWording: CeilingWording | null;
@@ -169,6 +178,37 @@ export function SaleDetailPriceSection({
   });
   const neverEstimated = partialRights || salePast;
   const dpeClass = useMemo(() => buildDpeAnalysis(displaySale).class, [displaySale]);
+
+  const calculation = (
+    <div>
+      {leaseSources.length && ceilingHypotheses.occupation.case === "libre" ? (
+        <p className={panelStyles.surfaceCaution}>
+          Plafond calculé pour un bien libre. {leaseMentionText(leaseSources)}{" "}
+          {
+            "Vérifiez l’occupation\u00a0; si le bien est loué, changez-la dans «\u00a0Modifier les hypothèses\u00a0»."
+          }
+        </p>
+      ) : null}
+      <LaunchOfferIncludedTag className="mb-2" />
+      <CeilingPlanner
+        hypotheses={ceilingHypotheses}
+        plan={ceilingPlan}
+        choices={ceilingChoices.choices}
+        onChoicesChange={ceilingChoices.update}
+        onReset={ceilingChoices.reset}
+        onEditWorks={onEditWorks}
+        marketLoading={marketPending}
+        valueReason={valueReason}
+        partialRights={partialRights}
+        dpeClass={dpeClass}
+        surfaceEntryHref={surfaceEntryOpen && userId ? "#mon-dossier" : null}
+        saveAction={saveAction}
+      />
+      {statisticsAvailable && heroCeiling != null && userId && !publicDemo ? (
+        <CeilingVsCourt saleId={saleId} ceiling={heroCeiling} access={access} userKey={userId} />
+      ) : null}
+    </div>
+  );
 
   return (
     <DetailSection
@@ -246,7 +286,7 @@ export function SaleDetailPriceSection({
               courtEnabled={statisticsAvailable && Boolean(userId) && !publicDemo}
               startingPrice={startingPrice}
               startLabel={startLabelText}
-              ceiling={criticalAnalysisInputsBlocked ? null : heroCeiling}
+              ceiling={criticalAnalysisInputsBlocked || overNotice?.closed ? null : heroCeiling}
               value={comparedValue}
               range={occupancyGapWithheld ? null : marketRange}
             />
@@ -277,29 +317,15 @@ export function SaleDetailPriceSection({
       </div>
       {fullData && ceilingOpen && !valuationConflict ? (
         <div id="calculation" className="scroll-mt-2">
-          <LaunchOfferIncludedTag className="mb-2" />
-          <CeilingPlanner
-            hypotheses={ceilingHypotheses}
-            plan={ceilingPlan}
-            choices={ceilingChoices.choices}
-            onChoicesChange={ceilingChoices.update}
-            onReset={ceilingChoices.reset}
-            onEditWorks={onEditWorks}
-            marketLoading={marketPending}
-            valueReason={valueReason}
-            partialRights={partialRights}
-            dpeClass={dpeClass}
-            surfaceEntryHref={surfaceEntryOpen && userId ? "#mon-dossier" : null}
-            saveAction={saveAction}
-          />
-          {statisticsAvailable && heroCeiling != null && userId && !publicDemo ? (
-            <CeilingVsCourt
-              saleId={saleId}
-              ceiling={heroCeiling}
-              access={access}
-              userKey={userId}
-            />
-          ) : null}
+          {overNotice ? <SaleOverNotice notice={overNotice} /> : null}
+          {overNotice?.closed ? (
+            <details className={panelStyles.disclosure}>
+              <summary>Voir le calcul du plafond</summary>
+              {calculation}
+            </details>
+          ) : (
+            calculation
+          )}
         </div>
       ) : fullData ? (
         <details className={panelStyles.disclosure} open={budgetOpen}>

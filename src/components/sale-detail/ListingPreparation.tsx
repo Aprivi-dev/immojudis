@@ -254,7 +254,8 @@ export function ListingChecks({
   const procedure = useMemo(() => getSaleProcedure(sale), [sale]);
   const risks = showRisks ? (sale.risks ?? []) : [];
   const documentCount = collectSaleDocuments(sale).length;
-  const unresolved = information.items.filter((item) => item.status !== "sourced");
+  // Le seul compte du bloc : celui de la liste que le bouton ouvre.
+  const unresolvedCount = information.priorityItems.length;
   // Un point relevé dans les pièces sur l'occupation dit déjà ce que la pastille et la grille disent.
   const risksCoverOccupancy = risks.some((risk) => /occup/i.test(risk.risk_type));
   const shownPoints = risksCoverOccupancy
@@ -326,9 +327,11 @@ export function ListingChecks({
           className={styles.textButton}
           onClick={() => setChecklistOpen(true)}
         >
-          {unresolved.length
-            ? `Voir les ${unresolved.length} informations à compléter`
-            : "Mes notes"}
+          {unresolvedCount > 1
+            ? `Voir les ${unresolvedCount} informations à compléter ou confirmer`
+            : unresolvedCount
+              ? "Voir l’information à compléter ou confirmer"
+              : "Mes notes"}
         </button>
       </div>
 
@@ -408,13 +411,10 @@ export function ListingChecks({
 
       {missingPriorities.length ? (
         <p className={styles.missingLine}>
-          <Badge tone="neutral">
-            {missingPriorities.length === 1
-              ? "1 information absente du dossier"
-              : `${missingPriorities.length} informations absentes du dossier`}
-          </Badge>{" "}
-          {missingPriorities.map((item) => item.label).join(" · ")}. À demander à l’interlocuteur du
-          dossier.
+          <Badge tone="neutral">Absent du dossier</Badge>{" "}
+          {missingPriorities.map((item) => item.label).join(" · ")}
+          {information.missingCount > missingPriorities.length ? ", entre autres" : ""}. À demander
+          à l’interlocuteur du dossier.
         </p>
       ) : null}
 

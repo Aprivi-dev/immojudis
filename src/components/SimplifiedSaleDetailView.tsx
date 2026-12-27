@@ -75,6 +75,8 @@ import { investorProfileFinancingDraft, investorProfileToChoices } from "@/lib/i
 import { acceptsEnteredBuiltSurface, getSaleSurface } from "@/lib/surface";
 import { SaleHearingSlot } from "@/components/sale-detail/SaleHearingSlot";
 import { SaleVerdict } from "@/components/sale-detail/SaleVerdict";
+import { SaleOverNotice } from "@/components/sale-detail/SaleOverNotice";
+import { useDocumentReading } from "@/components/sale-detail/DocumentReadingSection";
 import { AnalysisLead, hypothesesSummary } from "@/components/sale-detail/SaleAnalysisPanel";
 import type { HousingTension } from "@/lib/housing-tension";
 import type { RentReference } from "@/lib/rent-reference";
@@ -99,7 +101,7 @@ import {
 } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
 import { formatDate, formatShortDate } from "@/lib/format";
-import { saleClosesAt } from "@/lib/sale-window";
+import { saleClosesAt, saleDateIsStale } from "@/lib/sale-window";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 import { PropertyIdentity } from "@/components/sale-detail/SaleDetailPropertyIdentity";
@@ -120,6 +122,8 @@ import {
 } from "@/components/sale-detail/sale-detail-anchors";
 import { useSalePriceSummary } from "@/components/sale-detail/use-sale-price-summary";
 import { postponedNewDay } from "@/lib/postponed-sale";
+import { saleOverNotice } from "@/lib/sale-over-notice";
+import { leaseMentionSources } from "@/lib/lease-mention";
 import { saleTimeZone } from "@/lib/sale-timezone";
 
 // « Mon dossier » gratuit (point 68) : chargé à la demande, hors du JavaScript initial de la fiche.
@@ -471,17 +475,34 @@ function SaleDetailWorkspace({
   const ceilingTerms = feeRegime?.labels ?? (access === "discovery" ? venueCeilingTerms : null);
   // « Surface lue dans les pièces » dans « Mon dossier » : seulement quand elle peut servir au plafond.
   const surfaceEntryOpen = enteredSurfaceAccepted && ceilingPromised;
+  // Vente reportée, annulée ou passée : la tête et le bloc du plafond le disent.
+  const overNotice = saleOverNotice(displaySale, { ceiling: fullData && ceilingOpen });
+  const nothingToPrepare = overNotice?.closed === true;
+  // Bien annoncé libre, bail cité dans l'annonce ou une pièce : dit, sans toucher au calcul. La lecture
+  // des pièces est la requête de la section « Pièces » (même clé).
+  const { data: reading } = useDocumentReading({
+    saleId: sale.id,
+    enabled: fullData && !publicDemo && !authLoading && Boolean(user),
+    access,
+    userKey: user?.id ?? null,
+  });
+  const leaseSources = useMemo(
+    () => leaseMentionSources(displaySale, reading?.access === "full" ? reading.points : []),
+    [displaySale, reading],
+  );
   // Action principale de la synthèse et du bloc « À vérifier » : le calcul du plafond quand il est
   // possible, sinon les rendez-vous et contacts du dossier.
-  const preparation = ceilingOpen
-    ? {
-        href:
-          fullData && !valuationConflict && !criticalAnalysisInputsBlocked
-            ? "#calculation"
-            : "#rendez-vous",
-        label: feeRegime.labels.planner.prepareLabel,
-      }
-    : { href: "#rendez-vous", label: "Préparer ma démarche" };
+  const preparation = nothingToPrepare
+    ? { href: "#rendez-vous", label: "Rendez-vous et contacts" }
+    : ceilingOpen
+      ? {
+          href:
+            fullData && !valuationConflict && !criticalAnalysisInputsBlocked
+              ? "#calculation"
+              : "#rendez-vous",
+          label: feeRegime.labels.planner.prepareLabel,
+        }
+      : { href: "#rendez-vous", label: "Préparer ma démarche" };
   // Les statistiques des tribunaux restent fermées tant que le drapeau l'est : ni l'onglet, ni
   // son aperçu verrouillé, ni les ancres qui y mènent.
   const statisticsAvailable = isTribunalSale && adjudicationStatisticsEnabled;
@@ -648,6 +669,7 @@ function SaleDetailWorkspace({
     ceilingChoices.update((choices) => choicesWithWorksBreakdown(choices, items));
   const heroCeiling =
     ceilingEnabled && ceilingPlan.available && ceilingPlan.reachable ? ceilingPlan.maxBid : null;
+  const shownCeiling = nothingToPrepare ? null : heroCeiling;
   // Calculé mais inatteignable : le hero le dit au lieu de rester vide.
   const heroCeilingUnreachable = ceilingEnabled && ceilingPlan.available && !ceilingPlan.reachable;
   const signupHref =
@@ -688,6 +710,7 @@ function SaleDetailWorkspace({
     ceilingHypotheses,
     ceilingPlan,
     feeRegime,
+    overNotice,
   });
   // Avant le déblocage, l'estimation n'est pas lue : la mention lue par le serveur, ou la bande de la
   // vente (qui attend le recalcul de l'estimation), dit le droit partiel.
@@ -858,9 +881,11 @@ function SaleDetailWorkspace({
 
   // Date courte pour une clôture : la barre tient sur une ligne. Une cession de l'État garde sa date de vente.
   const barClosesAt = venueType === "state" ? null : saleClosesAt(displaySale);
-  const barDate = barClosesAt
-    ? `clôture le ${formatShortDate(barClosesAt, "—", saleTimeZone(displaySale))}`
-    : formatDate(displaySale.sale_date, null, saleTimeZone(displaySale));
+  const barDate = saleDateIsStale(displaySale)
+    ? null
+    : barClosesAt
+      ? `clôture le ${formatShortDate(barClosesAt, "—", saleTimeZone(displaySale))}`
+      : formatDate(displaySale.sale_date, null, saleTimeZone(displaySale));
 
   // Les sections de la fiche, rangées dans leurs étapes par `SALE_DETAIL_STEPS`.
   const detailSections: Record<SaleDetailSection, ReactNode> = {
@@ -912,6 +937,8 @@ function SaleDetailWorkspace({
         startLabelText={startLabelText}
         priceSummaryValue={priceSummaryValue}
         priceSummaryCeiling={priceSummaryCeiling}
+        overNotice={overNotice}
+        leaseSources={leaseSources}
         comparedValue={comparedValue}
         occupancyGapWithheld={occupancyGapWithheld}
         ceilingWording={ceilingWording}
@@ -1082,16 +1109,19 @@ function SaleDetailWorkspace({
             showAddress
           />
           {access === "discovery" ? unlockPanel : null}
-          {fullData &&
-          heroCeiling != null &&
-          !valuationConflict &&
-          !criticalAnalysisInputsBlocked ? (
+          {overNotice ? (
+            <SaleOverNotice notice={overNotice} />
+          ) : fullData &&
+            heroCeiling != null &&
+            !valuationConflict &&
+            !criticalAnalysisInputsBlocked ? (
             <SaleVerdict
               sale={displaySale}
               startingPrice={startingPrice}
               plan={ceilingPlan}
               hypotheses={ceilingHypotheses}
               labels={feeRegime?.labels}
+              leaseCited={leaseSources.length > 0}
             />
           ) : null}
           <div className={layoutStyles.split}>
@@ -1111,6 +1141,7 @@ function SaleDetailWorkspace({
                   sale={displaySale}
                   preparation={heroAction}
                   ceilingWording={ceilingWording}
+                  leaseSources={leaseSources}
                   factReliabilities={factReliabilities}
                   aiReviewProjections={resolvedAiReviewProjections}
                   aiReviewStatus={aiReviewStatus}
@@ -1146,7 +1177,7 @@ function SaleDetailWorkspace({
                         startingPrice={startingPrice}
                         value={comparedValue}
                         hypotheses={
-                          heroCeiling != null ? hypothesesSummary(ceilingHypotheses) : null
+                          shownCeiling != null ? hypothesesSummary(ceilingHypotheses) : null
                         }
                         modifyHref="#calculation"
                       />
@@ -1226,14 +1257,14 @@ function SaleDetailWorkspace({
         <MobileActionBar
           priceLabel={startLabelText}
           price={startingPrice}
-          ceiling={criticalAnalysisInputsBlocked ? null : heroCeiling}
+          ceiling={criticalAnalysisInputsBlocked ? null : shownCeiling}
           action={
             openSaleAction ??
             nextStepAction ??
             (activeSection === "prix" && heroAction.href === "#calculation" ? null : heroAction)
           }
           dossier={
-            dossierInPanel && workspaceAvailable && heroCeiling != null
+            dossierInPanel && workspaceAvailable && shownCeiling != null
               ? {
                   caption: `votre plafond${!dateBlocked && barDate ? ` · ${barDate}` : ""}`,
                   onOpen: () => setWorkspaceOpen(true),

@@ -536,12 +536,99 @@ describe("readable listing sections", () => {
       ]),
     );
   });
-  it("shows the status of a postponed sale next to its date", () => {
-    render(<ListingOverview sale={item({ status: "postponed" })} />);
-    expect(screen.getByRole("status").textContent).toBe(
+  it.each([
+    [
+      "reportée sans nouvelle date",
+      { status: "postponed", sale_date: "2099-01-02T09:00:00Z" },
       "Vente reportée · nouvelle date à confirmer",
+      "2 janvier 2099",
+    ],
+    [
+      "reportée, nouvelle date connue",
+      {
+        status: "postponed",
+        sale_date: "2099-03-12T09:00:00Z",
+        postponed_new_date: "2099-03-12T09:00:00Z",
+        sale_procedure: {
+          sale_session: { opens_at: "2099-01-02T09:00:00Z", closes_at: "2099-01-02T11:00:00Z" },
+        },
+      },
+      "Vente reportée au 12 mars 2099",
+      "2 janvier 2099",
+    ],
+    [
+      "annulée",
+      { status: "cancelled", sale_date: "2099-01-02T09:00:00Z" },
+      "Vente annulée",
+      "2 janvier 2099",
+    ],
+  ])("puts the status of a sale in place of its date: %s", (_, values, status, oldDay) => {
+    const sale = item(values);
+    const { container } = render(
+      <>
+        <SaleDetailHeading sale={sale} />
+        <ListingOverview sale={sale} />
+      </>,
     );
-    expect(screen.getByText("Audience annoncée")).toBeTruthy();
+    const heading = container.querySelector("header")!;
+    expect(heading.textContent).toContain(status);
+    expect(heading.textContent).not.toContain("audience le");
+    // La case de la date ne répète pas la nouvelle date qu'elle montre déjà.
+    const fact = screen.getByRole("status").closest("div")!.textContent;
+    expect(screen.getByRole("status").textContent).toBe(
+      status === "Vente reportée au 12 mars 2099" ? "Vente reportée" : status,
+    );
+    expect(fact!.match(/12 mars 2099/g)?.length ?? 0).toBe(status.includes("12 mars") ? 1 : 0);
+    expect(container.textContent).not.toContain(oldDay);
+  });
+
+  it.each(["tribunal", "notary"] as const)(
+    "shows the day of the sale, not a slot of another day: %s",
+    (venue) => {
+      const sale = item({
+        sale_venue_type: venue,
+        sale_date: "2099-01-10T13:00:00Z",
+        sale_procedure: {
+          venue_type: venue,
+          sale_session: { opens_at: "2098-12-20T08:00:00Z", closes_at: "2098-12-20T11:00:00Z" },
+        },
+      });
+      const { container } = render(
+        <>
+          <ListingOverview sale={sale} />
+          <ListingPracticalDetails sale={sale} />
+        </>,
+      );
+      expect(container.textContent!.match(/10 janvier 2099/g)).toHaveLength(2);
+      expect(container.textContent).not.toContain("20 décembre 2098");
+    },
+  );
+
+  it("puts the status of a past sale in the heading and keeps its date in the summary", () => {
+    const sale = item({ sale_date: "2020-01-15T09:00:00Z" });
+    const { container } = render(
+      <>
+        <SaleDetailHeading sale={sale} />
+        <ListingOverview sale={sale} />
+      </>,
+    );
+    const heading = container.querySelector("header")!.textContent;
+    expect(heading).toContain("Date de vente passée · résultat à confirmer");
+    expect(heading).not.toContain("15 janvier 2020");
+    expect(container.querySelector("dl")!.textContent).toContain("15 janvier 2020");
+  });
+
+  it("says under the occupation that a tenant or a lease is cited, with the source", () => {
+    render(
+      <ListingOverview
+        sale={item({ occupancy_status: "vacant" })}
+        leaseSources={["l’annonce", "la pièce « Procès-verbal descriptif », page 3"]}
+      />,
+    );
+    const occupation = screen.getByText("Occupation").closest("div")!;
+    expect(occupation.textContent).toContain(
+      "Un locataire ou un bail est pourtant cité dans l’annonce et dans la pièce « Procès-verbal descriptif », page 3.",
+    );
   });
 
   it("labels absent venue, visit and contact details explicitly", () => {
@@ -782,12 +869,12 @@ describe("SaleDetailHeading", () => {
   });
 
   it("gives the same short title and line as the public page", () => {
-    render(<SaleDetailHeading sale={item()} />);
+    render(<SaleDetailHeading sale={item({ sale_date: "2099-10-15T08:30:00Z" })} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
       "Appartement de 68\u00a0m² à Bordeaux",
     );
     expect(
-      screen.getByText(/^Vente au tribunal · Gironde \(33\) · audience le 15 octobre 2026/),
+      screen.getByText(/^Vente au tribunal · Gironde \(33\) · audience le 15 octobre 2099/),
     ).toBeTruthy();
   });
 
@@ -911,7 +998,7 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
         sale={item({
           sale_date: future,
           sale_procedure: {
-            sale_window: { opens_at: "2099-06-14T08:00:00Z", closes_at: "2099-06-14T10:00:00Z" },
+            sale_window: { opens_at: "2099-06-15T06:00:00Z", closes_at: "2099-06-15T10:00:00Z" },
           },
           lawyer_fact_sources: [manual("sale_date")],
         })}

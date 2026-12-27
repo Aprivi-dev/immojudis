@@ -152,6 +152,17 @@ describe("listingAccessLine", () => {
 });
 
 describe("listingDate", () => {
+  it("ne donne pas l'ancienne date d'une vente reportée, passée ou non", () => {
+    for (const sale_date of ["2026-10-18T10:00:00Z", "2026-11-06T09:00:00Z"]) {
+      const postponed = { status: "postponed", sale_date, postponed_new_date: null } as AuctionSale;
+      expect(listingDate(postponed, new Date("2026-10-19T08:00:00Z"))).toMatchObject({
+        text: "Date à confirmer",
+        shortDay: null,
+        past: false,
+      });
+    }
+  });
+
   const now = new Date("2026-10-19T10:00:00Z");
   const on = (sale_date: string | null) => ({ sale_date }) as unknown as AuctionSale;
 

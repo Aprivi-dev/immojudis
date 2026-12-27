@@ -151,7 +151,7 @@ describe("listUnlockedSales", () => {
 
     expect(from).toHaveBeenCalledWith("v_auction_sales_unlocked");
     expect(builder.select).toHaveBeenCalledWith(
-      "id,city,department,property_type,starting_price_eur,sale_date,sale_procedure,status,sale_verification_status,sale_venue_type",
+      "id,city,department,property_type,starting_price_eur,sale_date,postponed_new_date,sale_procedure,status,sale_verification_status,sale_venue_type",
     );
     expect(builder.order).toHaveBeenNthCalledWith(1, "sale_date", {
       ascending: true,
@@ -172,6 +172,36 @@ describe("listUnlockedSales", () => {
       },
     ]);
   });
+
+  it.each([
+    ["2099-12-12T09:00:00+00:00", "2099-12-12T09:00:00+00:00"],
+    // Nouvelle date dépassée : de nouveau à confirmer.
+    ["2020-12-12T09:00:00+00:00", null],
+    [null, null],
+  ])(
+    "keeps the date of a postponed sale only when it is the new one (%s)",
+    async (known, shown) => {
+      const { auth } = authWithView({
+        data: [
+          {
+            id: saleId,
+            city: null,
+            department: null,
+            property_type: null,
+            starting_price_eur: null,
+            sale_date: known ?? "2099-12-12T09:00:00+00:00",
+            postponed_new_date: known,
+            sale_procedure: null,
+            status: "postponed",
+            sale_verification_status: null,
+            sale_venue_type: "tribunal",
+          },
+        ],
+        error: null,
+      });
+      expect((await listUnlockedSales(auth))[0]).toMatchObject({ saleDate: shown, closesAt: null });
+    },
+  );
 
   it.each(["42P01", "PGRST205"])(
     "raises a missing view (%s) instead of an empty list",

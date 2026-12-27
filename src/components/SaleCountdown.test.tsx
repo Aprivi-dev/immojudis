@@ -35,6 +35,29 @@ describe("sale countdown, vente passée", () => {
   });
 });
 
+describe("sale countdown, vente reportée", () => {
+  it("ne compte pas les jours jusqu'à une date qui n'est plus celle de la vente", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-27T09:00:00Z") });
+    const postponed = sale({
+      status: "postponed",
+      sale_date: "2027-01-02T09:00:00Z",
+      postponed_new_date: null,
+    });
+    const { container, rerender } = render(<SaleCountdown sale={postponed} />);
+    expect(container.textContent?.trim()).toBe("Vente reportée");
+    expect(saleDeadline(postponed, new Date())).toBeNull();
+
+    const newDate = "2027-01-12T09:00:00Z";
+    rerender(
+      <SaleCountdown sale={{ ...postponed, sale_date: newDate, postponed_new_date: newDate }} />,
+    );
+    expect(container.textContent?.trim()).toBe("J-16");
+
+    rerender(<SaleCountdown sale={{ ...postponed, status: "cancelled" }} />);
+    expect(container.textContent?.trim()).toBe("Vente annulée");
+  });
+});
+
 describe("sale countdown deadline", () => {
   it("uses Paris midnight across both daylight-saving transitions", () => {
     expect(nextLocalMidnight("2026-03-29").toISOString()).toBe("2026-03-29T22:00:00.000Z");

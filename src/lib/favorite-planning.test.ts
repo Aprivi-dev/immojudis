@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PLANNING_CALENDAR_MAX_SALES,
   buildPlanning,
@@ -62,6 +62,8 @@ describe("plannedSales", () => {
 });
 
 describe("buildPlanning", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("classe les audiences par date, avec les jours restants", () => {
     const { dated, undated } = buildPlanning({
       now: NOW,
@@ -108,6 +110,30 @@ describe("buildPlanning", () => {
     expect(undated.map((item) => item.saleId)).toEqual(["sans", "reportee", "conflit", "ecartee"]);
   });
 
+  it("range une vente reportée à sa nouvelle date connue, sans export d'agenda", () => {
+    vi.useFakeTimers({ now: NOW });
+    const newDate = "2026-11-12T09:00:00Z";
+    const { dated, undated } = buildPlanning({
+      now: NOW,
+      sales: sales(
+        [
+          favorite("favori", {
+            status: "postponed",
+            sale_date: newDate,
+            postponed_new_date: newDate,
+          }),
+        ],
+        [unlocked("debloquee", { status: "postponed", saleDate: newDate })],
+      ),
+    });
+    expect(dated.map((entry) => [entry.saleId, entry.daysUntil])).toEqual([
+      ["debloquee", 23],
+      ["favori", 23],
+    ]);
+    expect(undated).toEqual([]);
+    expect(planningCalendarSaleIds(dated).saleIds).toEqual([]);
+  });
+
   it("mêle les ventes débloquées aux favoris, avec la même prudence sur leur date", () => {
     const { dated, undated } = buildPlanning({
       now: NOW,
@@ -122,7 +148,7 @@ describe("buildPlanning", () => {
             saleDate: "2026-11-02T09:00:00Z",
             verificationStatus: "conflict",
           }),
-          unlocked("reportee", { saleDate: "2026-11-03T09:00:00Z", status: "postponed" }),
+          unlocked("reportee", { status: "postponed" }),
           unlocked("ecartee", { saleDate: "2026-11-04T09:00:00Z" }),
         ],
       ),

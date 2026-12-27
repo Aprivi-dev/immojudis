@@ -1,6 +1,5 @@
-export function documentTypeLabel(type: string | null | undefined): string {
-  if (!type) return "Document";
-  const s = type.toLowerCase();
+/** Le nom d'un type de pièce connu ; `null` pour tout autre type. */
+export function knownDocumentTypeLabel(type: string | null | undefined): string | null {
   const labels: Record<string, string> = {
     source_listing: "Page de l'annonce",
     annonce_vente: "Annonce / insertion",
@@ -20,5 +19,10 @@ export function documentTypeLabel(type: string | null | undefined): string {
     titre_propriete: "Titre de propriété",
     pdf: "Document PDF",
   };
-  return labels[s] ?? type.replaceAll("_", " ");
+  return (type && labels[type.toLowerCase()]) || null;
+}
+
+export function documentTypeLabel(type: string | null | undefined): string {
+  if (!type) return "Document";
+  return knownDocumentTypeLabel(type) ?? type.replaceAll("_", " ");
 }

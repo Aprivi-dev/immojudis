@@ -702,6 +702,105 @@ describe("après la vente : prix d'adjudication et plafond estimé", () => {
   });
 });
 
+describe("vente reportée, annulée ou passée : ce qu'il reste à préparer", () => {
+  const NEW_DATE = "2099-03-12T09:00:00Z";
+  const planner = (container: HTMLElement) => container.querySelector("#calculation")!;
+  const amounts = () =>
+    screen.getByRole("heading", { name: "Le prix" }).closest("section")!.textContent;
+
+  function renderSale(values: Partial<AuctionSale>) {
+    mocks.authUser = { id: "user-1" };
+    mocks.pepite.mockReturnValue(null);
+    return renderDetail(
+      "analysis",
+      { ...EXAMPLE_SALE_RECORDS.bordeaux.sale, ...values } as AuctionSale,
+      false,
+    );
+  }
+
+  it.each([
+    [
+      "annulée",
+      { status: "cancelled" },
+      "Vente annulée",
+      "Il n’y a rien à préparer pour cette vente.",
+      "Rien à préparer : vente annulée",
+    ],
+    [
+      "passée",
+      { sale_date: "2020-01-15T10:00:00Z" },
+      "Date de vente passée · résultat à confirmer",
+      "Il n’y a plus rien à préparer pour cette vente.",
+      "Rien à préparer : date de vente passée",
+    ],
+  ])("%s : le dit à la place du plafond, et replie le calcul", (_, values, status, text, note) => {
+    const { container } = renderSale(values);
+    expect(screen.queryByTestId("sale-verdict")).toBeNull();
+    const notices = screen.getAllByTestId("sale-over-notice");
+    expect(notices.map((notice) => notice.textContent)).toEqual([
+      `${status}${text}`,
+      `${status}${text}`,
+    ]);
+    expect(amounts()).toContain(note);
+    expect(screen.queryByRole("link", { name: "Préparer mon enchère" })).toBeNull();
+    const calculation = planner(container).querySelector("details")!;
+    expect(calculation.open).toBe(false);
+    expect(within(calculation).getByText("Voir le calcul du plafond")).toBeTruthy();
+    expect(within(calculation).getByText("Votre enchère plafond")).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "sans nouvelle date",
+      { postponed_new_date: null },
+      "Vente reportée · nouvelle date à confirmer",
+      "L’ancienne date ne vaut plus. Faites confirmer la nouvelle par l’organisateur. Le calcul du plafond reste utile d’ici là.",
+      true,
+    ],
+    [
+      "nouvelle date connue",
+      { sale_date: NEW_DATE, postponed_new_date: NEW_DATE },
+      "Vente reportée au 12 mars 2099",
+      "Faites confirmer la nouvelle date par l’organisateur. Le calcul du plafond reste utile pour cette date.",
+      false,
+    ],
+  ])("reportée, %s : garde le plafond et son calcul", (_, values, status, text, pending) => {
+    const { container } = renderSale({ status: "postponed", ...values });
+    expect(screen.queryByTestId("sale-verdict")).toBeNull();
+    expect(screen.getAllByTestId("sale-over-notice")[0].textContent).toBe(`${status}${text}`);
+    expect(amounts()).toMatch(/selon vos hypothèses/);
+    expect(amounts()?.includes("date de vente à confirmer")).toBe(pending);
+    expect(
+      within(planner(container) as HTMLElement).getByText("Votre enchère plafond"),
+    ).toBeTruthy();
+    expect(screen.queryByText("Voir le calcul du plafond")).toBeNull();
+  });
+
+  it("vente à venir : aucun avis, la phrase de tête reste", () => {
+    renderSale({});
+    expect(screen.queryByTestId("sale-over-notice")).toBeNull();
+    expect(screen.getByTestId("sale-verdict")).toBeTruthy();
+  });
+
+  it("bien annoncé libre, bail cité dans l'annonce : le dit en tête et au plafond, sans changer le calcul", () => {
+    const plain = renderSale({ occupancy_status: "vacant" });
+    const ceiling = plain.container.querySelector("#mon-dossier")?.getAttribute("data-ceiling");
+    plain.unmount();
+    window.history.replaceState(null, "", "/");
+    const { container } = renderSale({
+      occupancy_status: "vacant",
+      source_description: "Appartement loué suivant bail d'habitation.",
+    });
+    expect(screen.getByTestId("sale-verdict").textContent).toContain(
+      "Bien annoncé libre, mais un locataire ou un bail est cité",
+    );
+    expect(planner(container).textContent).toContain(
+      "Un locataire ou un bail est pourtant cité dans l’annonce.",
+    );
+    expect(container.querySelector("#mon-dossier")?.getAttribute("data-ceiling")).toBe(ceiling);
+  });
+});
+
 describe("estimation de marché à compléter", () => {
   const FALLBACK = "L’estimation est momentanément indisponible.";
 

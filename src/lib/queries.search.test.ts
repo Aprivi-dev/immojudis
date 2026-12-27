@@ -366,9 +366,12 @@ describe("Supabase sale search query", () => {
         "starting_price_eur",
         "location_precision",
         "quality_flags",
+        // La bulle ne donne pas l'ancienne date d'une vente reportée.
+        "status",
+        "postponed_new_date",
       ]),
     );
-    expect(columns.length).toBeLessThanOrEqual(12);
+    expect(columns.length).toBeLessThanOrEqual(14);
     expect(columns).not.toContain("title");
   });
 

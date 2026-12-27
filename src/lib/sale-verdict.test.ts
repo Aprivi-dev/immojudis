@@ -34,6 +34,20 @@ describe("saleVerdict", () => {
     ).toBe("Bien annoncé libre ; enchère plafond calculée sous la mise à prix.");
   });
 
+  it("says that a lease is cited for a property announced as vacant", () => {
+    expect(
+      saleVerdict({
+        occupancyStatus: "vacant",
+        leaseCited: true,
+        startingPrice: 50_000,
+        startingPriceGap: -1_405,
+        confidence: null,
+      }),
+    ).toBe(
+      "Bien annoncé libre, mais un locataire ou un bail est cité ; enchère plafond calculée sous la mise à prix.",
+    );
+  });
+
   it("falls back on the reliability of the estimate when no risk is a priority", () => {
     expect(
       saleVerdict({
