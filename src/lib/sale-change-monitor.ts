@@ -23,9 +23,9 @@ import {
   type SaleChangeReason,
 } from "@/lib/sale-change-display";
 import {
+  readAnswerableSaleIds,
   withdrawnBySourceAbsence,
   withNeutralWithdrawals,
-  withoutUnexplainedWithdrawals,
 } from "@/lib/withdrawn-sales.server";
 import { systemAuthForUser } from "@/lib/system-auth";
 import type { AuctionSale } from "@/lib/types";
@@ -214,14 +214,12 @@ export async function listSaleChangeEvents({
   return { events: await servedSaleChangeEvents(data ?? []) };
 }
 
-/** Les changements à rendre au compte : vente publiée, et retrait dont on peut dire le motif. */
+/** Les changements à rendre au compte : ceux des ventes dont le site peut lui parler. Les autres restent en base. */
 async function servedSaleChangeEvents(
   rows: readonly SaleChangeEventRow[],
 ): Promise<SaleChangeEventSummary[]> {
-  const visibleSaleIds = await getPublicationVisibleSaleIds(rows.map((row) => row.sale_id));
-  return withoutUnexplainedWithdrawals(
-    rows.filter((row) => visibleSaleIds.has(row.sale_id)).map(saleChangeEventRowToSummary),
-  );
+  const answerable = await readAnswerableSaleIds(rows.map((row) => row.sale_id));
+  return rows.filter((row) => answerable.has(row.sale_id)).map(saleChangeEventRowToSummary);
 }
 
 /**
@@ -402,15 +400,18 @@ export async function monitorUserSaleChanges({
     },
   });
 
+  // La réponse va au compte : ses nombres ne comptent, comme sa liste, que les ventes dont le site peut parler.
+  const answerable = await readAnswerableSaleIds(eventRows.map((row) => row.sale_id));
+  const events = insertedRows.filter((row) => answerable.has(row.sale_id));
   return {
     ok: true,
     monitoredAt,
     watchCount: watches.length,
     saleCount: saleIds.length,
-    changeCount: eventRows.length,
-    insertedEventCount: insertedRows.length,
+    changeCount: eventRows.filter((row) => answerable.has(row.sale_id)).length,
+    insertedEventCount: events.length,
     baselineCount,
-    events: await servedSaleChangeEvents(insertedRows),
+    events: events.map(saleChangeEventRowToSummary),
   };
 }
 

@@ -35,6 +35,11 @@ import { getReport } from "@/lib/property-report/repository";
 import { listPropertyReports, type SupabaseClient } from "@/lib/property-reports";
 import { getSharedSaleComparison, listSaleAnalysisSets } from "@/lib/sale-analysis-sets";
 import { loadVisibleSaleLocation } from "@/lib/sale-location.server";
+import {
+  listSaleChangeEvents,
+  monitorUserSaleChanges,
+  updateSaleChangeEventState,
+} from "@/lib/sale-change-monitor";
 import { hashShareToken } from "@/lib/share-token";
 import { readJudicialSaleCourt } from "@/lib/tribunal-judicial-activity-repository";
 
@@ -44,6 +49,7 @@ const ONLINE = "0b6f2d5e-1c3a-4e8b-9f7d-2a4c6e8b0d12";
 const TOKEN = "abcDEF123_-abcDEF123_-abcDEF123_";
 const URL_OF_SALE = "https://annonces.example/vente-1";
 const absence = { status: "withdrawn", source_absence: { source: "licitor" } };
+const NOW = new Date("2026-11-03T06:45:00.000Z");
 const marker = { publication_identity_conflict: "source" };
 const conflict = { ...marker, catalogue_quarantined: true, raw_payload: marker };
 
@@ -77,6 +83,19 @@ function seed(sale: FakeRow | null, exclusions: FakeRow[] = []) {
       { id: "item-1", user_id: USER, analysis_set_id: "set-1", sale_id: SALE, item_order: 0 },
     ],
     saved_property_reports: [{ id: "report-1", user_id: USER, sale_id: SALE, report_snapshot: {} }],
+    user_favorites: [{ id: "favorite-1", user_id: USER, sale_id: SALE }],
+    user_sale_change_events: [
+      { id: "change-1", user_id: USER, sale_id: SALE, event_kind: "price_changed" },
+    ],
+    user_sale_watch_snapshots: [
+      {
+        user_id: USER,
+        sale_id: SALE,
+        watch_kind: "favorite",
+        watch_id: "favorite-1",
+        snapshot: { status: "upcoming" },
+      },
+    ],
   });
 }
 
@@ -111,6 +130,10 @@ async function everyAnswer(...args: Parameters<typeof seed>) {
     outcome: () => getOutcomeGraphForecastForSale(SALE),
     statistics: () => getAdjudicationPriceStatisticsForSale(SALE),
     court: () => readJudicialSaleCourt(SALE),
+    changes: () => listSaleChangeEvents({ auth: account("premium"), saleId: SALE }),
+    changeRead: () =>
+      updateSaleChangeEventState({ auth: account("premium"), eventId: "change-1", action: "read" }),
+    monitored: () => monitorUserSaleChanges({ auth: account("premium"), now: NOW }),
   };
   const answers: Record<string, unknown> = {};
   for (const [name, read] of Object.entries(reads)) {
@@ -173,6 +196,9 @@ describe("vente dont le site ne dit rien", () => {
         outcome: expect.stringContaining("introuvable"),
         statistics: expect.stringContaining("introuvable"),
         court: expect.stringContaining("404: Vente introuvable"),
+        changes: { events: [] },
+        changeRead: expect.stringContaining("404: Vente introuvable"),
+        monitored: { changeCount: 0, insertedEventCount: 0, events: [] },
       });
     },
   );
@@ -195,6 +221,9 @@ describe("vente dont le site ne dit rien", () => {
       outcome: { saleId: SALE },
       statistics: expect.stringContaining("No reviewed national"),
       court: { tribunal_code: "tj-bordeaux" },
+      changes: { events: [{ id: "change-1" }] },
+      changeRead: { event: { id: "change-1" } },
+      monitored: { changeCount: 1, insertedEventCount: 1, events: [{ saleId: SALE }] },
     });
   });
 

@@ -59,7 +59,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 vi.mock("@/lib/sale-publication-guard", () => ({ getPublicationVisibleSaleIds: state.visible }));
 vi.mock("@/lib/withdrawn-sales.server", () => ({
   readWithdrawnSales: state.withdrawn,
-  withNeutralWithdrawals: async (events: unknown) => events,
+  emailedSaleChanges: async (events: unknown) => events,
 }));
 vi.mock("@/lib/email-alerts", () => ({ readUserEmail: state.readUserEmail }));
 

@@ -244,28 +244,36 @@ describe("vente suivie retirée : les favoris et les changements lus ensemble", 
 
     expect(excluded).toEqual(untraced);
     expect(excluded.listed.body).toMatchObject({ unavailableSaleIds: [SALE], withdrawnSales: [] });
-    expect(kinds(excluded.events)).toEqual(["price_changed"]);
+    expect(kinds(excluded.events)).toEqual([]);
     expect(excluded.patched.status).toBe(404);
     expect(kinds(excluded.monitored)).toEqual([]);
+    expect(excluded.monitored.body).toMatchObject({ changeCount: 0, insertedEventCount: 0 });
+    // Filtre de lecture : le changement relevé est bien enregistré, et rien n'est supprimé.
+    expect(mocks.db.rows("user_sale_change_events", { sale_id: SALE })).toHaveLength(1);
   });
 
-  it("garde le changement d'une vente qu'on peut nommer, ou revenue à la vente", async () => {
+  it("garde en base tout l'historique masqué, et le rend quand la vente revient", async () => {
+    seed(absence, exclusion);
+    const get = async () =>
+      (await (await changes.GET(new Request("https://immojudis.test/api"))).json()).events;
+    expect(await get()).toEqual([]);
+    expect(mocks.db.rows("user_sale_change_events", { sale_id: SALE })).toHaveLength(2);
+    mocks.db.tables.auction_sales[0].status = "upcoming";
+    expect(await get()).toHaveLength(2);
+  });
+
+  it("garde les changements d'une vente qu'on peut nommer", async () => {
     const named = await everythingServed(absence);
     expect(named.listed.body.withdrawnSales).toHaveLength(1);
     expect(kinds(named.events)).toEqual(["status_changed", "price_changed"]);
     expect(named.patched.status).toBe(200);
     expect(kinds(named.monitored)).toEqual(["status_changed"]);
-
-    seed(absence, exclusion);
-    mocks.db.tables.auction_sales[0].status = "upcoming";
-    const back = await changes.GET(new Request("https://immojudis.test/api"));
-    expect((await back.json()).events).toHaveLength(2);
   });
 
   it("retire aussi le changement quand les exclusions sont illisibles", async () => {
     const served = await everythingServed(absence, [], "unreadable");
     expect(served.listed.body.withdrawnSales).toEqual([]);
-    expect(kinds(served.events)).toEqual(["price_changed"]);
+    expect(kinds(served.events)).toEqual([]);
   });
 
   it("donne aux emails le même changement neutre dans les deux cas", async () => {
@@ -276,6 +284,9 @@ describe("vente suivie retirée : les favoris et les changements lus ensemble", 
       const events = await Promise.all(
         stores.map((store) => store.recentChangeEvents(USER, [SALE], since)),
       );
+      // Les autres changements d'une vente dont le site ne dit rien ne partent pas non plus.
+      const others = events.flat().filter(({ id }) => id !== EVENT);
+      expect(others).toHaveLength(!args[0].source_absence || args[1] ? 0 : 1);
       return events.map((list) => list.find(({ id }) => id === EVENT)?.changeSummary);
     };
     const neutral = { field: "status", previousValue: "upcoming", currentValue: "withdrawn" };

@@ -149,37 +149,24 @@ export async function readUnexplainedSaleIds(saleIds: readonly string[]): Promis
   }
 }
 
-/**
- * Le tri des passages à « annulée » ou « retirée » dont rien ne peut être dit
- * (`readUnexplainedSaleIds`). Ils ont tous le même contenu, quel que soit le motif
- * enregistré avec le changement.
- */
-async function unexplainedWithdrawals(
-  events: readonly SaleChangeEventSummary[],
-): Promise<(event: SaleChangeEventSummary) => boolean> {
-  const isWithdrawal = ({ eventKind, changeSummary }: SaleChangeEventSummary) =>
+function isWithdrawal({ eventKind, changeSummary }: SaleChangeEventSummary): boolean {
+  return (
     eventKind === "status_changed" &&
-    isWithdrawnStatus(String(changeSummary.currentValue).toLowerCase());
-  const saleIds = [...new Set(events.filter(isWithdrawal).map(({ saleId }) => saleId))];
-  const unexplained = saleIds.length ? await readUnexplainedSaleIds(saleIds) : new Set();
-  return (event) => isWithdrawal(event) && unexplained.has(event.saleId);
+    isWithdrawnStatus(String(changeSummary.currentValue).toLowerCase())
+  );
 }
 
-/** Les changements que le site peut servir : sans les retraits dont rien ne peut être dit. */
-export async function withoutUnexplainedWithdrawals(
-  events: readonly SaleChangeEventSummary[],
-): Promise<SaleChangeEventSummary[]> {
-  const isUnexplained = await unexplainedWithdrawals(events);
-  return events.filter((event) => !isUnexplained(event));
-}
-
-/** Les changements des emails et de la copie du compte : ces retraits y restent, neutres et tous pareils. */
+/**
+ * Les changements de la copie du compte, tous gardés. Les passages à « annulée » ou « retirée » dont rien ne peut
+ * être dit (`readUnexplainedSaleIds`) y sont neutres et tous pareils, quel que soit le motif enregistré.
+ */
 export async function withNeutralWithdrawals(
   events: readonly SaleChangeEventSummary[],
 ): Promise<SaleChangeEventSummary[]> {
-  const isUnexplained = await unexplainedWithdrawals(events);
+  const saleIds = [...new Set(events.filter(isWithdrawal).map(({ saleId }) => saleId))];
+  const unexplained = saleIds.length ? await readUnexplainedSaleIds(saleIds) : new Set();
   return events.map((event) =>
-    isUnexplained(event)
+    isWithdrawal(event) && unexplained.has(event.saleId)
       ? {
           ...event,
           severity: "important",
@@ -187,5 +174,18 @@ export async function withNeutralWithdrawals(
           changeSummary: { ...event.changeSummary, reason: SALE_CHANGE_REASON_UNEXPLAINED },
         }
       : event,
+  );
+}
+
+/**
+ * Les changements des emails : une vente dont le site ne dit rien n'y a que son retrait, neutre. Une lecture en
+ * échec lève une erreur, pour qu'un email ne parte pas sans les changements des ventes en ligne.
+ */
+export async function emailedSaleChanges(
+  events: readonly SaleChangeEventSummary[],
+): Promise<SaleChangeEventSummary[]> {
+  const answerable = await readAnswerableSaleIds(events.map(({ saleId }) => saleId));
+  return withNeutralWithdrawals(
+    events.filter((event) => isWithdrawal(event) || answerable.has(event.saleId)),
   );
 }
