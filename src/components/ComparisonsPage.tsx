@@ -28,15 +28,6 @@ import type {
 } from "@/lib/sale-analysis-sets";
 import * as queryKeys from "@/lib/query-keys";
 
-const DECISION_STATUS_LABELS: Record<SaleAnalysisItem["decision_status"], string> = {
-  watching: "À surveiller",
-  shortlisted: "Présélectionné",
-  bid_ready: "Prêt à enchérir",
-  rejected: "Écarté",
-  won: "Gagné",
-  lost: "Perdu",
-};
-
 export function ComparisonsPage() {
   const { user, loading } = useAuth();
 
@@ -241,18 +232,20 @@ function ComparisonCard({
           value={formatStartingPrice(summary.totalStartingPriceEur)}
           note={partialTotalNote(summary)}
         />
-        <Metric
-          label="Plafonds saisis"
-          value={formatPrice(summary.totalUserMaxBidEur)}
-          note={coverageNote(summary.userMaxBidCount)}
-        />
-        <Metric
-          label="Score moyen"
-          value={
-            summary.averageInvestmentScore == null ? "—" : `${summary.averageInvestmentScore}/100`
-          }
-          note={coverageNote(summary.scoredItemCount)}
-        />
+        {summary.totalUserMaxBidEur == null ? null : (
+          <Metric
+            label="Plafonds saisis"
+            value={formatPrice(summary.totalUserMaxBidEur)}
+            note={coverageNote(summary.userMaxBidCount)}
+          />
+        )}
+        {summary.averageInvestmentScore == null ? null : (
+          <Metric
+            label="Score moyen"
+            value={`${summary.averageInvestmentScore}/100`}
+            note={coverageNote(summary.scoredItemCount)}
+          />
+        )}
         <Metric
           label="Première échéance"
           value={formatDate(
@@ -336,10 +329,10 @@ function ComparisonItem({ item }: { item: SaleAnalysisItem }) {
             <p className="font-semibold text-muted-foreground">{saleLabel}</p>
           )}
           <p className="mt-1 text-xs text-muted-foreground">
-            {due?.date
-              ? `${due.closing ? "" : "Audience : "}${formatDueDate(due)}`
-              : "Audience à confirmer"}
-            {item.decision_status ? ` · ${DECISION_STATUS_LABELS[item.decision_status]}` : ""}
+            {sale?.status ??
+              (due?.date
+                ? `${due.closing ? "" : "Audience : "}${formatDueDate(due)}`
+                : "Audience à confirmer")}
           </p>
         </div>
         <div className="text-right text-xs text-muted-foreground">

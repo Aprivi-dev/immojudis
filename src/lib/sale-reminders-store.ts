@@ -8,6 +8,7 @@ import { saleChangeEventRowToSummary } from "@/lib/sale-change-monitor";
 import { getPublicationVisibleSaleIds } from "@/lib/sale-publication-guard";
 import type { SaleReminderStore } from "@/lib/sale-reminders";
 import { readTimeZone } from "@/lib/sale-timezone";
+import { readWithdrawnSales } from "@/lib/withdrawn-sales.server";
 import { chunks } from "@/lib/chunks";
 import { EMAIL_PASS_MAX_CONSENTING_USERS, type FollowedSale } from "@/lib/email-campaign-pass";
 
@@ -38,6 +39,23 @@ export function latestSourceVerification(row: {
     }
   }
   return candidates.length ? new Date(Math.max(...candidates)).toISOString() : null;
+}
+
+/** De quoi nommer dans un email une vente annulée ou retirée, que la base publique ne rend plus ; sans date. */
+async function withdrawnCalendarRow(saleId: string): Promise<SaleCalendarRow | null> {
+  const sale = (await readWithdrawnSales([saleId])).get(saleId);
+  if (!sale) return null;
+  return {
+    id: saleId,
+    exportable: false,
+    sale_date: null,
+    date_only: null,
+    property_type: sale.propertyType,
+    city: sale.city,
+    tribunal_name: null,
+    tribunal_city: null,
+    updated_at: null,
+  };
 }
 
 /** Campagne d'emails à consentement : préfixe de ses colonnes dans `user_notification_preferences`. */
@@ -185,7 +203,7 @@ export function createSupabaseSaleReminderStore(): SaleReminderStore {
       });
       if (error) throw error;
       const row = (Array.isArray(data) ? data[0] : data) as unknown as SaleCalendarRow | undefined;
-      return row ?? null;
+      return row ?? withdrawnCalendarRow(saleId);
     },
 
     postponedNewDates: readPostponedNewDates,

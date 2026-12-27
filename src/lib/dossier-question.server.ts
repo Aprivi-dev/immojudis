@@ -23,6 +23,7 @@ import {
   unprovenFigures,
   unsafeModelText,
 } from "@/lib/model-text-checks";
+import { excludedSaleIds } from "@/lib/document-reading-exclusions.server";
 import { redactPersonalText } from "@/lib/personal-data-filter";
 
 /**
@@ -54,34 +55,20 @@ const answerSchema = z.object({
 });
 
 /**
- * Vrai quand la vente est exclue de toute lecture par un modèle (opposition d'une personne nommée,
- * `document_reading_exclusions`), ou introuvable. Même règle que la collecte : l'URL de l'exclusion
- * est l'URL source de la vente ou l'une de celles qu'elle a reprises d'un doublon.
+ * Vrai quand la vente est exclue de toute lecture par un modèle (`excludedSaleIds`), ou introuvable.
  */
 export async function saleReadingSource(
   saleId: string,
 ): Promise<{ sourceUrl: string | null; excluded: boolean }> {
   const { data: sale, error: saleError } = await supabaseAdmin
     .from("auction_sales")
-    .select("source_url, source_urls")
+    .select("id, source_url, source_urls")
     .eq("id", saleId)
     .maybeSingle();
   if (saleError) throw saleError;
   if (!sale?.source_url) return { sourceUrl: null, excluded: true };
 
-  const urls = [
-    sale.source_url,
-    ...(Array.isArray(sale.source_urls) ? sale.source_urls : []).filter(
-      (url): url is string => typeof url === "string",
-    ),
-  ];
-  const { data: exclusions, error: exclusionError } = await supabaseAdmin
-    .from("document_reading_exclusions")
-    .select("source_url")
-    .in("source_url", [...new Set(urls)])
-    .limit(1);
-  if (exclusionError) throw exclusionError;
-  return { sourceUrl: sale.source_url, excluded: Boolean(exclusions?.length) };
+  return { sourceUrl: sale.source_url, excluded: (await excludedSaleIds([sale])).size > 0 };
 }
 
 /**

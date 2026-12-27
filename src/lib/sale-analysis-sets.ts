@@ -23,7 +23,8 @@ import { asRecord, asRecordOrNull } from "@/lib/guards";
 import { summaryDueDate } from "@/lib/format";
 import { ForbiddenError, NotFoundError } from "@/lib/api-errors";
 import { asJson } from "@/lib/supabase-json";
-import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
+import { WITHDRAWN_FROM_CATALOGUE_LABEL } from "@/lib/catalogue-withdrawn-label";
+import { OPEN_SALE_STATUSES, saleOverStatus } from "@/lib/listing-evidence";
 import { readPostponedNewDates } from "@/lib/postponed-sale.server";
 import { saleClosesAt, type SaleDueDate } from "@/lib/sale-window";
 import { saleTimeZone } from "@/lib/sale-timezone";
@@ -93,6 +94,8 @@ type SaleAnalysisSaleSummary = {
   closesAt?: string | null;
   /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
   timeZone?: string;
+  /** État du jour quand la date ne vaut plus (`saleOverStatus`), ou annonce sortie du catalogue. */
+  status: string | null;
   investmentScore: number | null;
 };
 
@@ -542,8 +545,13 @@ async function fetchSaleSummaries(
       .in("id", saleIds);
     if (error) throw error;
 
+    const visible = publicationVisibleRows(data ?? []);
+    const newDates = await readPostponedNewDates(
+      visible.filter(({ status }) => status === "postponed").map(({ id }) => id),
+    );
+
     return new Map(
-      publicationVisibleRows(data ?? []).map((sale) => [
+      visible.map((sale) => [
         sale.id,
         {
           id: sale.id,
@@ -553,6 +561,9 @@ async function fetchSaleSummaries(
           startingPriceEur: sale.starting_price_eur,
           saleDate: sale.sale_date,
           ...deadlineOf(sale),
+          status: ["cancelled", "withdrawn"].includes(sale.status ?? "")
+            ? WITHDRAWN_FROM_CATALOGUE_LABEL
+            : currentStatus({ ...sale, postponed_new_date: newDates.get(sale.id) ?? null }),
           investmentScore: null,
         },
       ]),
@@ -562,7 +573,7 @@ async function fetchSaleSummaries(
   const { data, error } = await auth.supabase
     .from("v_auction_sales_app")
     .select(
-      "id,title,city,department,starting_price_eur,sale_date,sale_procedure,sale_venue_type,investment_score",
+      "id,title,city,department,starting_price_eur,sale_date,sale_procedure,sale_venue_type,status,postponed_new_date,investment_score",
     )
     .in("id", saleIds);
 
@@ -586,6 +597,7 @@ async function fetchSaleSummaries(
           startingPriceEur: sale.starting_price_eur,
           saleDate: sale.sale_date,
           ...deadlineOf(sale),
+          status: currentStatus(sale),
           investmentScore: sale.investment_score,
         },
       ]),
@@ -835,4 +847,14 @@ function deadlineOf(sale: {
 }): Pick<SaleAnalysisSaleSummary, "closesAt" | "timeZone"> {
   const dated = { ...sale, sale_procedure: asRecordOrNull(sale.sale_procedure) };
   return { closesAt: saleClosesAt(dated), timeZone: saleTimeZone(dated) };
+}
+
+function currentStatus(sale: {
+  status: string | null;
+  sale_date: string | null;
+  sale_procedure: unknown;
+  sale_venue_type: string | null;
+  postponed_new_date: string | null;
+}): string | null {
+  return saleOverStatus(sale as AuctionSale);
 }

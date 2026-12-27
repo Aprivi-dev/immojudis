@@ -166,6 +166,32 @@ describe("/api/sale-analysis-sets", () => {
     expect(JSON.stringify(body)).not.toContain("autrui");
   });
 
+  it("gives a free account the current status of its sales, without saying why one was withdrawn", async () => {
+    const auth = await mocks.requireAuth();
+    mocks.requireAuth.mockResolvedValue({ ...auth, accountTier: "free" });
+    const [row] = mocks.db.rows("auction_sales", { id: SALE });
+    const status = async (value: string, sale_date = row.sale_date) => {
+      Object.assign(row, { status: value, sale_date });
+      return (await (await get()).json()).sets[0].items[0].sale.status;
+    };
+
+    expect(await status("upcoming")).toBeNull();
+    expect(await status("cancelled")).toBe("Annonce retirée du catalogue");
+    expect(await status("withdrawn")).toBe("Annonce retirée du catalogue");
+    expect(await status("postponed")).toBe("Vente reportée · nouvelle date à confirmer");
+    expect(await status("upcoming", "2026-01-05T10:00:00Z")).toBe(
+      "Date de vente passée · résultat à confirmer",
+    );
+  });
+
+  it("gives an Analyse account the current status of its sales", async () => {
+    const [row] = mocks.db.rows("v_auction_sales_app", { id: SALE });
+    Object.assign(row, { status: "postponed", postponed_new_date: "2099-03-12T10:00:00+01:00" });
+
+    const [set] = (await (await get()).json()).sets;
+    expect(set.items[0].sale.status).toBe("Vente reportée au 12 mars 2099");
+  });
+
   it("adds the archived sets of the account, and only them, with includeArchived=true", async () => {
     const response = await get("?includeArchived=true");
 

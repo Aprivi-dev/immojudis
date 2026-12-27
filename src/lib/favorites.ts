@@ -4,8 +4,11 @@ import { recordAccountProductEvent } from "@/lib/account-product-events.server";
 import type { Database } from "@/integrations/supabase/types";
 import { featureAccess, featureIncluded, type FeatureAccess, type PlanCode } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
+import { errorCode } from "@/lib/log-error-code";
 import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
 import { listKeptFavoriteSales } from "@/lib/kept-favorite-sales.server";
+import type { WithdrawnSale } from "@/lib/withdrawn-sales";
+import { readWithdrawnSales } from "@/lib/withdrawn-sales.server";
 import { DETAIL_VIEW, SALE_LIST_COLUMNS } from "@/lib/queries";
 import { saleRows } from "@/lib/sale-rows";
 import { saleWithoutListingSource } from "@/lib/property-report/entitlements";
@@ -68,6 +71,8 @@ export type FavoriteSalesResponse = {
   keptSales: KeptFavoriteSale[];
   /** Les autres favoris que le catalogue ne publie plus. */
   unavailableSaleIds: string[];
+  /** Parmi elles, celles dont on peut dire le nom et ce qui s'est passé (`readWithdrawnSales`). */
+  withdrawnSales: WithdrawnSale[];
   summary: FavoriteSalesSummary;
   plan: FavoritePlanAccess;
 };
@@ -107,15 +112,28 @@ export async function listFavoriteSales({
   );
   const keptSales = await listKeptFavoriteSales(auth.userId, unpublished);
 
+  const unavailableSaleIds = unpublished
+    .map((row) => row.sale_id)
+    .filter((saleId) => !keptSales.some((kept) => kept.saleId === saleId));
+
   return {
     favorites,
     keptSales,
-    unavailableSaleIds: unpublished
-      .map((row) => row.sale_id)
-      .filter((saleId) => !keptSales.some((kept) => kept.saleId === saleId)),
+    unavailableSaleIds,
+    withdrawnSales: await listWithdrawnSales(unavailableSaleIds),
     summary: buildFavoriteSalesSummary(favorites),
     plan: favoritePlanAccess(plan),
   };
+}
+
+/** Une lecture en échec ne ferme pas la page : ces ventes y restent sans nom, comme les autres. */
+async function listWithdrawnSales(saleIds: string[]): Promise<WithdrawnSale[]> {
+  try {
+    return [...(await readWithdrawnSales(saleIds)).values()];
+  } catch (error) {
+    console.warn("[favoris] Ventes retirées illisibles:", errorCode(error));
+    return [];
+  }
 }
 
 export async function addFavoriteSale({

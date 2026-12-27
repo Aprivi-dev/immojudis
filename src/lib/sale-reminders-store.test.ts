@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   rpc: vi.fn(),
   visible: vi.fn(),
   readUserEmail: vi.fn(),
+  withdrawn: vi.fn(),
 }));
 
 /**
@@ -56,12 +57,14 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: (table: string) => builder(table), rpc: state.rpc },
 }));
 vi.mock("@/lib/sale-publication-guard", () => ({ getPublicationVisibleSaleIds: state.visible }));
+vi.mock("@/lib/withdrawn-sales.server", () => ({ readWithdrawnSales: state.withdrawn }));
 vi.mock("@/lib/email-alerts", () => ({ readUserEmail: state.readUserEmail }));
 
 import {
   createSupabaseSaleReminderStore,
   latestSourceVerification,
 } from "@/lib/sale-reminders-store";
+import { publicTitle } from "@/lib/sale-reminders";
 
 const USER = "7d335032-e935-4550-9347-ed22b0f63449";
 
@@ -73,6 +76,7 @@ beforeEach(() => {
   state.results = {};
   state.calls = [];
   state.rpc.mockReset();
+  state.withdrawn.mockReset().mockResolvedValue(new Map());
   state.visible.mockReset();
   state.readUserEmail.mockReset();
 });
@@ -310,6 +314,19 @@ describe("magasin des rappels d'audience", () => {
     expect(state.rpc).toHaveBeenCalledWith("get_public_sale_calendar_event", { p_sale_id: "s1" });
     expect(await store.calendarEvent("s2")).toBeNull();
     expect(state.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it("nomme sans date une vente annulée que la base publique ne rend plus, si on peut la nommer", async () => {
+    state.rpc.mockResolvedValue({ data: [], error: null });
+    state.withdrawn.mockResolvedValue(
+      new Map([["s1", { propertyType: "house", city: "Bordeaux", saleDate: "2026-11-12" }]]),
+    );
+    const store = createSupabaseSaleReminderStore();
+
+    const row = await store.calendarEvent("s1");
+    expect(row).toMatchObject({ exportable: false, sale_date: null });
+    expect(publicTitle(row)).toBe("Maison à Bordeaux");
+    expect(publicTitle(await store.calendarEvent("s2"))).toBe("Vente suivie");
   });
 
   it("note l'envoi ou l'échec sur les lignes du journal", async () => {
