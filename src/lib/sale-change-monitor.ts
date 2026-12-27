@@ -178,6 +178,7 @@ const DAY_MS = 86_400_000;
 // Ventes lues par requête quand on cherche celles qui ont quitté le catalogue.
 const LEFT_CATALOGUE_BATCH_SIZE = 100;
 
+/** Les changements et leurs instantanés se lisent avec le rôle de service : chaque requête filtre le compte. */
 export async function listSaleChangeEvents({
   auth,
   limit = DEFAULT_SALE_CHANGE_EVENT_LIMIT,
@@ -192,7 +193,7 @@ export async function listSaleChangeEvents({
 }): Promise<SaleChangeEventListResponse> {
   await assertRealtimeChangesAvailable(auth);
 
-  let query = auth.supabase
+  let query = supabaseAdmin
     .from("user_sale_change_events")
     .select("*")
     .eq("user_id", auth.userId)
@@ -235,7 +236,7 @@ export async function updateSaleChangeEventState({
           ? { dismissed_at: now }
           : { dismissed_at: null };
 
-  const { data: existingEvent, error: existingEventError } = await auth.supabase
+  const { data: existingEvent, error: existingEventError } = await supabaseAdmin
     .from("user_sale_change_events")
     .select("sale_id")
     .eq("id", eventId)
@@ -247,7 +248,7 @@ export async function updateSaleChangeEventState({
     throw new SalePublicationUnavailableError();
   }
 
-  const { data, error } = await auth.supabase
+  const { data, error } = await supabaseAdmin
     .from("user_sale_change_events")
     .update(patch)
     .eq("id", eventId)
@@ -744,7 +745,7 @@ async function loadExistingSnapshots(
 ): Promise<SaleWatchSnapshotRow[]> {
   if (!saleIds.length) return [];
 
-  const { data, error } = await auth.supabase
+  const { data, error } = await supabaseAdmin
     .from("user_sale_watch_snapshots")
     .select("*")
     .eq("user_id", auth.userId)
