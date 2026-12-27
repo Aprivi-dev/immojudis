@@ -4120,7 +4120,6 @@ function functionSignature(schema, name, argumentText) {
     "public.reserve_sale_unlock_purchase",
     "public.attach_sale_unlock_checkout",
     "public.expire_sale_unlock_purchase",
-    "public.record_reversed_sale_unlock_purchase",
     "public.record_sale_unlock_payment_state",
     "public.reserve_unit_purchase_deduction",
     "public.preview_unit_purchase_deduction",

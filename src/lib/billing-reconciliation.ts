@@ -19,13 +19,12 @@ import {
   disputePauseIdOf,
   releasableDisputeHold,
 } from "@/lib/billing-dispute-collection";
-import { SALE_UNLOCK_PAYMENT_PURPOSE } from "@/lib/billing-sale-unlock";
 import {
   KNOWN_OPEN_DISPUTE_STATUSES,
   stripeDisputeStatusToPaymentState,
-  stripeObjectId,
-  stripeSubscriptionTerminated,
-} from "@/lib/billing-stripe";
+} from "@/lib/billing-revocation";
+import { SALE_UNLOCK_PAYMENT_PURPOSE } from "@/lib/billing-sale-unlock";
+import { stripeObjectId, stripeSubscriptionTerminated } from "@/lib/billing-stripe";
 import { listOverdueConfirmations } from "@/lib/commercial-confirmation-delivery";
 import { serverEnv } from "@/lib/env";
 import { asRecordOrNull, numberValue, stringValue } from "@/lib/guards";

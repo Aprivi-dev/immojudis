@@ -12,7 +12,7 @@ import {
  * Resend reconnaisse l'envoi au lieu de le doubler. Ce qui précède l'appel doit donc être rejouable.
  */
 export async function confirmOrder(
-  session: Pick<Stripe.Checkout.Session, "id" | "metadata">,
+  session: Stripe.Checkout.Session,
   userId: string,
   paidAt: number,
   saleUnlockOutcome?: SaleUnlockConfirmationOutcome,
