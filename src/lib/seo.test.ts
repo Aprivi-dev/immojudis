@@ -323,6 +323,17 @@ describe("sale structured data", () => {
     expect(JSON.stringify(data)).not.toMatch(/"url":"\//);
   });
 
+  it("gives the closing day of a sale open to bids for several days, not its opening", () => {
+    const value = sale({ sale_venue_type: "notary" });
+    const closesAt = "2026-10-28T12:00:00+01:00";
+    expect(headlineFor(value, "notary", { closesAt })).toMatch(
+      / – vente chez le notaire · clôture le 28 octobre 2026$/,
+    );
+    expect(seoDescriptionFor(value, "notary", { closesAt })).toContain(
+      ", vente chez le notaire, clôture le 28 octobre 2026. Mise à prix",
+    );
+  });
+
   it("describes the starting price as an opening bid, not an asking price", () => {
     const data = saleStructuredData(sale(), { origin, now: NOW }) as {
       "@graph": Array<{ offers?: Record<string, unknown> }>;

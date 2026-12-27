@@ -16945,8 +16945,10 @@ export type Database = {
           property_type: string;
           rooms_count: number;
           sale_date: string;
+          sale_session: Json;
           sale_venue_type: string;
           sale_verification_status: string;
+          sale_window: Json;
           starting_price_eur: number;
           status: string;
           thumbnail_url: string;

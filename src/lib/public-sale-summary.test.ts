@@ -71,6 +71,36 @@ describe("public sale summary", () => {
     expect(await read(row)).toMatchObject({ status: null, postponed_new_date: null });
   });
 
+  it("carries the bidding schedule next to the time zone, and no schedule from an older function", async () => {
+    const window = {
+      opens_at: "2027-03-12T09:00:00-04:00",
+      closes_at: "2027-03-20T12:00:00-04:00",
+    };
+    const read = async (data: object) => {
+      const rpc = vi.fn((fn: string) =>
+        Promise.resolve({
+          data:
+            fn === "get_public_sale_summary"
+              ? [{ ...row, department: "971", ...data }]
+              : fn === "get_public_sale_timezones"
+                ? [{ sale_id: ID, sale_timezone: "America/Guadeloupe" }]
+                : null,
+          error: null,
+        }),
+      );
+      const result = await fetchPublicSaleSummary({ rpc }, ID);
+      if (result.kind !== "found") throw new Error("expected a found sale");
+      return result.sale.sale_procedure;
+    };
+    const zone = { sale_timezone: "America/Guadeloupe" };
+    expect(await read({ sale_window: window, sale_session: null })).toEqual({
+      ...zone,
+      sale_window: window,
+      sale_session: null,
+    });
+    expect(await read({})).toEqual(zone);
+  });
+
   it("carries the date of the last visible change, and nothing else as a modification date", async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: [{ ...row, updated_at: "2026-10-18T08:00:00Z" }],

@@ -162,6 +162,24 @@ describe("source bidding window", () => {
     expect(saleAppliedSchedule(postponed("2027-03-12"))).toBeNull();
     expect(saleAppliedSchedule(postponed("2026-12-10"))).not.toBeNull();
   });
+  it("garde la nouvelle date d'une vente reportée jusqu'à la clôture de ses offres", () => {
+    const offers: AuctionSale = {
+      ...EXAMPLE_SALE,
+      status: "postponed",
+      sale_venue_type: "notary",
+      sale_date: "2027-03-12T09:00:00Z",
+      postponed_new_date: "2027-03-12T09:00:00Z",
+      sale_procedure: {
+        sale_window: { opens_at: "2027-03-12T09:00:00Z", closes_at: "2027-03-20T11:00:00Z" },
+      },
+    };
+    const open = new Date("2027-03-15T10:00:00Z");
+    expect(saleDueDate(offers, open)).toEqual({ date: "2027-03-20T11:00:00Z", closing: true });
+    expect(listingSaleStatus(offers, open)).toBe("Vente reportée au 12 mars 2027");
+    const closed = new Date("2027-03-20T11:00:00Z");
+    expect(saleDueDate(offers, closed).date).toBeNull();
+    expect(listingSaleStatus(offers, closed)).toBe("Vente reportée · nouvelle date à confirmer");
+  });
   it("preserves cancellation and postponement over the calendar", () => {
     expect(listingSaleStatus(sale(window, "cancelled"), new Date(window.opens_at))).toBe(
       "Vente annulée",

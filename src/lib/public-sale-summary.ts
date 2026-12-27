@@ -64,6 +64,9 @@ type SummaryRow = {
   /** Statut et nouvelle date d'une vente reportée ; absents tant que la fonction ne les rend pas. */
   status?: string | null;
   postponed_new_date?: string | null;
+  /** Ouverture et clôture (offres, séance) ; absentes tant que la fonction ne les rend pas. */
+  sale_window?: unknown;
+  sale_session?: unknown;
   /** Date of the last visible change. */
   content_changed_at?: string | null;
 };
@@ -201,6 +204,11 @@ function warnMarketGapBand(saleId: string, code?: string, message?: string) {
 }
 
 function mapPublicSaleSummary(row: SummaryRow & TimeZoneCarrier): AuctionSale {
+  const { sale_window, sale_session } = row;
+  const sale_procedure =
+    sale_window === undefined
+      ? row.sale_procedure
+      : { ...row.sale_procedure, sale_window, sale_session };
   return {
     id: row.id,
     starting_price_eur: row.starting_price_eur,
@@ -221,7 +229,7 @@ function mapPublicSaleSummary(row: SummaryRow & TimeZoneCarrier): AuctionSale {
     status: row.status ?? null,
     postponed_new_date: row.postponed_new_date ?? null,
     content_changed_at: row.content_changed_at ?? null,
-    ...(row.sale_procedure && { sale_procedure: row.sale_procedure }),
+    ...(sale_procedure && { sale_procedure }),
     media: isLikelyPropertyImageUrl(row.thumbnail_url)
       ? [{ type: "image", url: row.thumbnail_url }]
       : [],

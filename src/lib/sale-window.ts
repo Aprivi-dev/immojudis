@@ -38,18 +38,18 @@ type DatedSale = Pick<AuctionSale, "sale_date" | "sale_procedure"> & {
 
 /**
  * La date enregistrée n'est plus celle de la vente : annulée, ou reportée sans nouvelle date connue et
- * à venir (`postponedNewDay`). Ni échéance ni compte à rebours ne se calculent sur elle.
+ * à venir (`postponedNewDay`). Ouverte aux offres plusieurs jours, la nouvelle date vaut jusqu'à la
+ * clôture. Ni échéance ni compte à rebours ne se calculent sur une date périmée.
  */
-export function saleDateIsStale(
-  sale: Pick<DatedSale, "status" | "postponed_new_date" | "sale_procedure">,
-  now?: Date,
-): boolean {
+export function saleDateIsStale(sale: DatedSale, now?: Date): boolean {
   const { status, postponed_new_date } = sale;
-  return (
-    status === "cancelled" ||
-    status === "canceled" ||
-    (status === "postponed" && !postponedNewDay(postponed_new_date, saleTimeZone(sale), now))
-  );
+  if (status === "cancelled" || status === "canceled") return true;
+  if (status !== "postponed") return false;
+  if (!postponed_new_date) return true;
+  const timeZone = saleTimeZone(sale);
+  if (postponedNewDay(postponed_new_date, timeZone, now)) return false;
+  const closesAt = saleClosesAt(sale);
+  return !closesAt || isPastDueDate({ date: closesAt, closing: true, timeZone }, now);
 }
 
 /**
