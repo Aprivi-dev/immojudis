@@ -274,9 +274,16 @@ const PREVIOUS_EXPECTED: Record<string, { maxBid: number; acquisitionFeesTotal: 
   },
 };
 
+/** Le moteur seul est caractérisé : le montant des travaux du cas est pris tel quel, sans surface × prix. */
+function hypothesesOf({ sale, estimate, choices }: Pick<Case, "sale" | "estimate" | "choices">) {
+  const hypotheses = buildCeilingHypotheses(sale, estimate, choices);
+  const amount = choices.works?.amount ?? hypotheses.works.amount;
+  return { ...hypotheses, works: { ...hypotheses.works, amount } };
+}
+
 describe("computeCeilingPlan on representative tribunal sales (characterization)", () => {
   it.each(cases)("$name", ({ sale, estimate, choices, expected }) => {
-    const plan = computeCeilingPlan(buildCeilingHypotheses(sale, estimate, choices));
+    const plan = computeCeilingPlan(hypothesesOf({ sale, estimate, choices }));
 
     const actual = {
       maxBid: plan.maxBid,
@@ -338,7 +345,7 @@ describe("computeCeilingPlan : frais recalculés à la main", () => {
   };
   const plan = (name: string) => {
     const { sale, estimate, choices } = byName(name);
-    return computeCeilingPlan(buildCeilingHypotheses(sale, estimate, choices));
+    return computeCeilingPlan(hypothesesOf({ sale, estimate, choices }));
   };
 
   it("33, appartement libre, mise de 176 500 €", () => {

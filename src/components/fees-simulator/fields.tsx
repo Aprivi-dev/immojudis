@@ -1,7 +1,9 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
+import { useNumericDraft } from "@/hooks/use-numeric-draft";
 import { formatPriceWithCents, formatShareAsPercent } from "@/lib/format/numbers";
+import { parseNumericInput } from "@/lib/parse-numeric-input";
 import { DMTO_TABLE_DATE, type AcquisitionCostResult } from "@/lib/profitability";
 import { formatScaleDate } from "./scale-date";
 
@@ -10,9 +12,7 @@ export const FIELD_CLASSES =
 
 /** Un champ vide vaut 0 dans le calcul, mais reste vide à l'écran. */
 export function toAmount(raw: string): number {
-  if (raw.trim() === "") return 0;
-  const value = Number(raw);
-  return Number.isFinite(value) ? Math.max(0, value) : 0;
+  return Math.max(0, parseNumericInput(raw, "amount") ?? 0);
 }
 
 export function Field({
@@ -21,9 +21,11 @@ export function Field({
   children,
   htmlFor,
   hintId,
+  error,
 }: {
   label: string;
   hint?: string;
+  error?: ReactNode;
   children: ReactNode;
   htmlFor: string;
   hintId?: string;
@@ -34,6 +36,7 @@ export function Field({
         {label}
       </label>
       {children}
+      {error}
       {hint ? (
         <p id={hintId} className="text-xs leading-relaxed text-ink-soft">
           {hint}
@@ -48,32 +51,24 @@ export function AmountField({
   hint,
   value,
   onChange,
-  max,
 }: {
   label: string;
   hint?: string;
   value: string;
   onChange: (value: string) => void;
-  /** Plafond du montant, relayé à l'attribut `max` de l'input. */
-  max?: number;
 }) {
   const id = useId();
   const hintId = `${id}-hint`;
+  const { input, error } = useNumericDraft({
+    kind: "amount",
+    value,
+    hintId: hint ? hintId : undefined,
+    onChange,
+  });
   return (
-    <Field label={label} hint={hint} htmlFor={id} hintId={hintId}>
+    <Field label={label} hint={hint} htmlFor={id} hintId={hintId} error={error}>
       <div className="flex min-w-0 items-center gap-2">
-        <input
-          id={id}
-          type="number"
-          inputMode="decimal"
-          min={0}
-          max={max}
-          step="any"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          aria-describedby={hint ? hintId : undefined}
-          className={FIELD_CLASSES}
-        />
+        <input {...input} id={id} className={FIELD_CLASSES} />
         <span aria-hidden className="shrink-0 text-sm text-ink-soft">
           €
         </span>

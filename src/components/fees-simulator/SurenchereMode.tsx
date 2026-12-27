@@ -45,7 +45,6 @@ export function SurenchereMode({
             hint="Le prix principal de la vente, tel qu’il figure au jugement d’adjudication."
             value={price}
             onChange={onPriceChange}
-            max={MAX_SURENCHERE_PRICE_EUR}
           />
         </form>
       </Card>

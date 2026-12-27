@@ -203,11 +203,14 @@ describe("mode inverse : budget vers prix maximal", () => {
     expect(live()).toBe("Saisissez un budget");
   });
 
-  it("répond proprement à un budget démesuré, sans calcul ni blocage, et plafonne l'input", () => {
+  it("répond proprement à un budget démesuré, sans calcul ni blocage", () => {
     render(<FeesSimulator />);
     choose(/Budget vers prix maximal/);
-    expect(field("Budget total").max).toBe(String(MAX_BID_BUDGET_EUR));
-    for (const value of ["1e16", "1e300", String(MAX_BID_BUDGET_EUR * 2)]) {
+    for (const value of [
+      "1" + "0".repeat(16),
+      "1" + "0".repeat(300),
+      String(MAX_BID_BUDGET_EUR * 2),
+    ]) {
       fireEvent.change(field("Budget total"), { target: { value } });
       expect(live()).toBe("Budget trop élevé");
       expect(screen.queryByRole("definition")).toBeNull();
@@ -297,11 +300,14 @@ describe("surenchère du dixième", () => {
     expect(live()).toBe("Saisissez un prix");
   });
 
-  it("répond proprement à un prix démesuré et plafonne l'input", () => {
+  it("répond proprement à un prix démesuré", () => {
     render(<FeesSimulator />);
     choose(/Surenchère du dixième/);
-    expect(field("Prix d’adjudication").max).toBe(String(MAX_SURENCHERE_PRICE_EUR));
-    for (const value of ["1e16", "1e300", String(MAX_SURENCHERE_PRICE_EUR * 2)]) {
+    for (const value of [
+      "1" + "0".repeat(16),
+      "1" + "0".repeat(300),
+      String(MAX_SURENCHERE_PRICE_EUR * 2),
+    ]) {
       fireEvent.change(field("Prix d’adjudication"), { target: { value } });
       expect(live()).toBe("Prix trop élevé");
     }

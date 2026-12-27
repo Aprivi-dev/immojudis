@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Bell from "lucide-react/dist/esm/icons/bell.js";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
+import { useTypingField } from "@/hooks/use-typing-field";
 import { useAuth } from "@/hooks/use-auth";
 import { createAlert, getAlerts, updateAlert, deleteAlert } from "@/lib/alert-queries";
 import {
@@ -25,7 +26,13 @@ import { activeMinYield } from "@/lib/min-yield";
 import { yieldOccupancyConflict } from "@/lib/yield-criteria";
 import type { UserAlert, UserWatchedZone } from "@/lib/types";
 import { toast } from "@/lib/toast";
+import {
+  formatNumericInput,
+  numericInputError,
+  parseNumericInput,
+} from "@/lib/parse-numeric-input";
 import { userMessage } from "@/lib/user-messages";
+import { FieldError } from "@/components/ui/field-error";
 import { Badge, Button, Card, PageShell, buttonClasses } from "@/components/ui/primitives";
 import * as queryKeys from "@/lib/query-keys";
 import { requestOpenNotifications } from "@/lib/notification-center-events";
@@ -453,19 +460,23 @@ function AlertEditForm({
   const [frequency, setFrequency] = useState<AlertFrequency>(
     normalizeAlertFrequency(alert.alert_frequency),
   );
-  const [maxPrice, setMaxPrice] = useState(alert.max_price_eur?.toString() ?? "");
-  const [minSurface, setMinSurface] = useState(alert.min_surface_m2?.toString() ?? "");
-  const toNumber = (value: string) => {
-    const parsed = Number(value.replace(/\s/g, "").replace(",", "."));
-    return value.trim() && Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-  };
+  const [maxPrice, setMaxPrice] = useState(formatNumericInput(alert.max_price_eur));
+  const [minSurface, setMinSurface] = useState(formatNumericInput(alert.min_surface_m2));
+  const errorId = useId();
+  const priceError = numericInputError(maxPrice, "amount");
+  const surfaceError = numericInputError(minSurface, "surface");
+  const { typing, track } = useTypingField<"price" | "surface">();
+  const shownPriceError = typing === "price" ? null : priceError;
+  const shownSurfaceError = typing === "surface" ? null : surfaceError;
   function submit(event: FormEvent) {
     event.preventDefault();
+    // Une saisie refusée n'enregistre rien : l'alerte garde ses critères.
+    if (priceError || surfaceError) return;
     onSubmit({
       name: name.trim() || alert.name,
       alert_frequency: frequency,
-      max_price_eur: toNumber(maxPrice),
-      min_surface_m2: toNumber(minSurface),
+      max_price_eur: parseNumericInput(maxPrice),
+      min_surface_m2: parseNumericInput(minSurface, "surface"),
     });
   }
   return (
@@ -483,26 +494,38 @@ function AlertEditForm({
         />
       </label>
       <div className="grid gap-3 sm:grid-cols-3">
-        <label className="grid gap-1 text-sm font-semibold">
-          Mise à prix maximale (€)
-          <input
-            className="form-input"
-            inputMode="numeric"
-            value={maxPrice}
-            placeholder="Sans limite"
-            onChange={(event) => setMaxPrice(event.target.value)}
-          />
-        </label>
-        <label className="grid gap-1 text-sm font-semibold">
-          Surface minimale (m²)
-          <input
-            className="form-input"
-            inputMode="numeric"
-            value={minSurface}
-            placeholder="Sans minimum"
-            onChange={(event) => setMinSurface(event.target.value)}
-          />
-        </label>
+        <div className="grid content-start gap-1">
+          <label className="grid gap-1 text-sm font-semibold">
+            Mise à prix maximale (€)
+            <input
+              className="form-input"
+              inputMode="decimal"
+              value={maxPrice}
+              placeholder="Sans limite"
+              {...track("price")}
+              aria-invalid={shownPriceError ? true : undefined}
+              aria-describedby={shownPriceError ? `${errorId}-price` : undefined}
+              onChange={(event) => setMaxPrice(event.target.value)}
+            />
+          </label>
+          <FieldError id={`${errorId}-price`} message={shownPriceError} />
+        </div>
+        <div className="grid content-start gap-1">
+          <label className="grid gap-1 text-sm font-semibold">
+            Surface minimale (m²)
+            <input
+              className="form-input"
+              inputMode="decimal"
+              value={minSurface}
+              placeholder="Sans minimum"
+              {...track("surface")}
+              aria-invalid={shownSurfaceError ? true : undefined}
+              aria-describedby={shownSurfaceError ? `${errorId}-surface` : undefined}
+              onChange={(event) => setMinSurface(event.target.value)}
+            />
+          </label>
+          <FieldError id={`${errorId}-surface`} message={shownSurfaceError} />
+        </div>
         <label className="grid gap-1 text-sm font-semibold">
           Fréquence
           <select

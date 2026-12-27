@@ -4,12 +4,18 @@ import { useSearchParams } from "next/navigation";
 import { DPE_CLASSES, type DpeClass } from "@/lib/dpe";
 import { propertyTypeLabel } from "@/lib/format";
 import { geocodeAddress, type GeoPoint } from "@/lib/geo";
+import {
+  formatNumericInput,
+  numericInputError,
+  parseNumericInput,
+  type NumericKind,
+} from "@/lib/parse-numeric-input";
 import type { AuctionSale } from "@/lib/types";
 import type { WatchedZoneInput } from "@/lib/watched-zones";
 import { summarizeSalesSample, type SalesSampleSummary } from "@/lib/sales-statistics-summary";
 import { compactPrice } from "@/lib/search/search-filters";
 import { resultsViewOf, type ResultsView } from "@/lib/search/results-view";
-import { boundedPrice, type SalesSearchParams } from "@/lib/search/search-url-state";
+import { MAX_PRICE_EUR, type SalesSearchParams } from "@/lib/search/search-url-state";
 import { parseSaleType, saleTypeFilterLabel, type SaleTypeFilter } from "@/lib/sale-types";
 
 export type SearchDraft = {
@@ -44,6 +50,8 @@ export type SearchDraft = {
   noPointsToVerify: boolean;
   pepite: boolean;
   visitSoon: boolean;
+  /** Ce que chaque critère chiffré disait avant la frappe : rendu quand la saisie est illisible. */
+  beforeTyping?: Partial<Record<DraftNumberField, string>>;
 };
 
 export type SearchStatistics = {
@@ -63,25 +71,25 @@ export function searchToDraft(search: SalesSearchParams): SearchDraft {
     department: search.department ?? "",
     tribunal: search.tribunal ?? "",
     query: search.query ?? "",
-    minPrice: stringifyNumber(search.minPrice),
-    maxPrice: stringifyNumber(search.maxPrice),
-    minBeds: stringifyNumber(search.minBeds),
-    minBaths: stringifyNumber(search.minBaths),
-    minSqft: stringifyNumber(search.minSqft),
-    maxSqft: stringifyNumber(search.maxSqft),
+    minPrice: formatNumericInput(search.minPrice),
+    maxPrice: formatNumericInput(search.maxPrice),
+    minBeds: formatNumericInput(search.minBeds),
+    minBaths: formatNumericInput(search.minBaths),
+    minSqft: formatNumericInput(search.minSqft),
+    maxSqft: formatNumericInput(search.maxSqft),
     homeTypes: search.homeTypes ?? [],
     status: search.status ?? [],
     keywords: search.keywords ?? "",
     occupancy: search.occupancy ?? "",
     dpeClasses: search.dpeClasses ?? [],
-    minScore: stringifyNumber(search.minScore),
-    maxPricePerM2: stringifyNumber(search.maxPricePerM2),
-    minYield: stringifyNumber(search.minYield),
-    minMarketDiscount: stringifyNumber(search.minMarketDiscount),
+    minScore: formatNumericInput(search.minScore),
+    maxPricePerM2: formatNumericInput(search.maxPricePerM2),
+    minYield: formatNumericInput(search.minYield),
+    minMarketDiscount: formatNumericInput(search.minMarketDiscount),
     houseWithLand: Boolean(search.houseWithLand),
     aroundAddress: search.aroundAddress ?? "",
-    aroundRadius: stringifyNumber(search.aroundRadius),
-    yearBuilt: stringifyNumber(search.yearBuilt),
+    aroundRadius: formatNumericInput(search.aroundRadius),
+    yearBuilt: formatNumericInput(search.yearBuilt),
     openHouse: Boolean(search.openHouse),
     belowRange: Boolean(search.belowRange),
     noPointsToVerify: Boolean(search.noPointsToVerify),
@@ -126,7 +134,19 @@ export function emptySearchDraft(): SearchDraft {
   };
 }
 
+/**
+ * Critères de l'adresse pour les champs affichés. Une saisie illisible ou hors limites rend le critère
+ * d'avant la frappe, même si un début de cette frappe a déjà été appliqué. `current` ne donne que ce
+ * que les champs ne portent pas : tri, carte et nombre de résultats.
+ */
 export function draftToSearch(draft: SearchDraft, current: SalesSearchParams): SalesSearchParams {
+  const kept = (field: DraftNumberField) =>
+    draftNumber(
+      draftNumberError(draft, field)
+        ? { ...draft, [field]: draft.beforeTyping?.[field] ?? "" }
+        : draft,
+      field,
+    );
   return {
     minSaleDate: validCalendarDay(draft.minSaleDate),
     maxSaleDate: validCalendarDay(draft.maxSaleDate),
@@ -140,26 +160,26 @@ export function draftToSearch(draft: SearchDraft, current: SalesSearchParams): S
     department: cleanString(draft.department),
     tribunal: cleanString(draft.tribunal),
     query: cleanString(draft.query),
-    minPrice: draftPrice(draft.minPrice),
-    maxPrice: draftPrice(draft.maxPrice),
-    minBeds: draftNumber(draft.minBeds),
-    minBaths: draftNumber(draft.minBaths),
-    minSqft: draftNumber(draft.minSqft),
-    maxSqft: draftNumber(draft.maxSqft),
+    minPrice: kept("minPrice"),
+    maxPrice: kept("maxPrice"),
+    minBeds: kept("minBeds"),
+    minBaths: kept("minBaths"),
+    minSqft: kept("minSqft"),
+    maxSqft: kept("maxSqft"),
     homeTypes: draft.homeTypes.length ? draft.homeTypes : undefined,
     status: draft.status.length ? draft.status : undefined,
     keywords: cleanString(draft.keywords),
     occupancy: cleanString(draft.occupancy),
     dpeClasses: draft.dpeClasses.length ? draft.dpeClasses : undefined,
-    minScore: draftNumber(draft.minScore),
-    maxPricePerM2: draftPrice(draft.maxPricePerM2),
-    minYield: activeMinYield(draftNumber(draft.minYield)) ?? undefined,
-    minMarketDiscount: draftNumber(draft.minMarketDiscount),
+    minScore: kept("minScore"),
+    maxPricePerM2: kept("maxPricePerM2"),
+    minYield: activeMinYield(kept("minYield")) ?? undefined,
+    minMarketDiscount: kept("minMarketDiscount"),
     houseWithLand: draft.houseWithLand || undefined,
     aroundAddress: cleanString(draft.aroundAddress),
     // Le rayon n'a de sens qu'autour d'une adresse : seul, il ne serait qu'un paramètre orphelin.
-    aroundRadius: cleanString(draft.aroundAddress) ? draftNumber(draft.aroundRadius) : undefined,
-    yearBuilt: draftNumber(draft.yearBuilt),
+    aroundRadius: cleanString(draft.aroundAddress) ? kept("aroundRadius") : undefined,
+    yearBuilt: kept("yearBuilt"),
     openHouse: draft.openHouse || undefined,
     belowRange: draft.belowRange || undefined,
     noPointsToVerify: draft.noPointsToVerify || undefined,
@@ -200,37 +220,80 @@ const CHOSEN_DRAFT_KEYS: ReadonlySet<keyof SearchDraft> = new Set([
  */
 export function historyModeForDraftChange(previous: SearchDraft, next: SearchDraft): HistoryMode {
   const changed = (Object.keys(next) as Array<keyof SearchDraft>).filter(
-    (key) => JSON.stringify(previous[key]) !== JSON.stringify(next[key]),
+    (key) => key !== "beforeTyping" && JSON.stringify(previous[key]) !== JSON.stringify(next[key]),
   );
   return changed.length > 0 && changed.every((key) => CHOSEN_DRAFT_KEYS.has(key))
     ? "push"
     : "replace";
 }
 
-function stringifyNumber(value: number | undefined) {
-  return value == null ? "" : String(value);
+/** Nature de chaque critère chiffré, qui décide de la lecture de « 1.500 ». */
+const DRAFT_NUMBER_KINDS = {
+  minPrice: "amount",
+  maxPrice: "amount",
+  maxPricePerM2: "amount",
+  minSqft: "surface",
+  maxSqft: "surface",
+  minBeds: "rate",
+  minBaths: "rate",
+  minScore: "rate",
+  minYield: "rate",
+  minMarketDiscount: "rate",
+  aroundRadius: "rate",
+  yearBuilt: "rate",
+} as const satisfies Partial<Record<keyof SearchDraft, NumericKind>>;
+
+export type DraftNumberField = keyof typeof DRAFT_NUMBER_KINDS;
+
+/** Le brouillon après une frappe ; `starting` : la première dans ce champ depuis qu'on y est entré. */
+export function typeDraftNumber(
+  draft: SearchDraft,
+  field: DraftNumberField,
+  text: string,
+  starting: boolean,
+): SearchDraft {
+  const keepsBefore = !starting || draftNumberError(draft, field) != null;
+  const before = (keepsBefore ? draft.beforeTyping?.[field] : undefined) ?? draft[field];
+  return { ...draft, [field]: text, beforeTyping: { ...draft.beforeTyping, [field]: before } };
 }
 
-/** Nombre saisi ; une valeur illisible ou négative est ignorée (l'adresse ne la garde pas). */
-export function draftNumber(value: string): number | undefined {
-  if (!value.trim()) return undefined;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0
-    ? Math.min(parsed, Number.MAX_SAFE_INTEGER)
-    : undefined;
+/** Ce qu'il faut dire d'un critère chiffré illisible ou hors limites, sinon `null`. */
+export function draftNumberError(
+  draft: Pick<SearchDraft, DraftNumberField>,
+  field: DraftNumberField,
+): string | null {
+  const kind = DRAFT_NUMBER_KINDS[field];
+  return numericInputError(
+    draft[field],
+    kind,
+    kind === "amount" ? { max: MAX_PRICE_EUR, unit: "€" } : { max: Number.MAX_SAFE_INTEGER },
+  );
 }
 
-/** Montant en euros saisi : entier, plafonné à 100 000 000 € (jamais `1e+30` dans l'adresse). */
-export function draftPrice(value: string): number | undefined {
-  return value.trim() ? boundedPrice(value) : undefined;
+/** Un critère chiffré au moins est refusé : la recherche garde sa valeur d'avant la frappe. */
+export function hasRefusedNumber(draft: SearchDraft): boolean {
+  return (Object.keys(DRAFT_NUMBER_KINDS) as DraftNumberField[]).some(
+    (field) => draftNumberError(draft, field) != null,
+  );
+}
+
+/** Critère chiffré saisi ; un montant est arrondi à l'euro. `undefined` : vide ou refusé. */
+export function draftNumber<F extends DraftNumberField>(
+  draft: Pick<SearchDraft, F>,
+  field: F,
+): number | undefined {
+  const kind = DRAFT_NUMBER_KINDS[field];
+  const value = parseNumericInput(draft[field], kind);
+  if (value == null || value < 0) return undefined;
+  return kind === "amount" ? Math.round(value) : value;
 }
 
 const MIN_PRICE_ABOVE_MAX_MESSAGE = "La mise à prix minimum dépasse le maximum";
 
 /** Message à afficher quand la mise à prix minimum saisie dépasse le maximum, sinon `null`. */
 export function priceRangeError(draft: Pick<SearchDraft, "minPrice" | "maxPrice">): string | null {
-  const min = draftPrice(draft.minPrice);
-  const max = draftPrice(draft.maxPrice);
+  const min = draftNumber(draft, "minPrice");
+  const max = draftNumber(draft, "maxPrice");
   return min != null && max != null && min > max ? MIN_PRICE_ABOVE_MAX_MESSAGE : null;
 }
 
@@ -238,8 +301,8 @@ const MIN_SURFACE_ABOVE_MAX_MESSAGE = "La surface minimum dépasse le maximum";
 
 /** Message à afficher quand la surface minimum saisie dépasse le maximum, sinon `null`. */
 export function surfaceRangeError(draft: Pick<SearchDraft, "minSqft" | "maxSqft">): string | null {
-  const min = draftNumber(draft.minSqft);
-  const max = draftNumber(draft.maxSqft);
+  const min = draftNumber(draft, "minSqft");
+  const max = draftNumber(draft, "maxSqft");
   return min != null && max != null && min > max ? MIN_SURFACE_ABOVE_MAX_MESSAGE : null;
 }
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type * as React from "react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import BadgeCheck from "lucide-react/dist/esm/icons/badge-check.js";
 import Clock from "lucide-react/dist/esm/icons/clock.js";
 import EyeOff from "lucide-react/dist/esm/icons/eye-off.js";
@@ -17,6 +17,8 @@ import UploadCloud from "lucide-react/dist/esm/icons/upload-cloud.js";
 import { formatShortDate } from "@/lib/format/dates";
 import { toast } from "@/lib/toast";
 import { buttonClasses, Card, Eyebrow, Notice, PageTitle } from "@/components/ui/primitives";
+import { FieldError } from "@/components/ui/field-error";
+import { useTypingField } from "@/hooks/use-typing-field";
 import { useAuth } from "@/hooks/use-auth";
 import { getProfessionalStatus, isProfessionalAccount } from "@/lib/account";
 import {
@@ -28,6 +30,7 @@ import {
   submitPublicationRequestClient,
   type PublicationRequestSummary,
 } from "@/lib/publication-requests-client";
+import { numericInputError } from "@/lib/parse-numeric-input";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 import { formatFileSize } from "@/lib/format-file-size";
@@ -125,6 +128,11 @@ export function PublishPage() {
     return Math.round((checks.filter(Boolean).length / checks.length) * 100);
   }, [draft]);
 
+  const startingPriceError = numericInputError(draft.startingPrice, "amount");
+  const startingPriceErrorId = useId();
+  const { typing, track } = useTypingField<"startingPrice">();
+  const shownPriceError = typing ? null : startingPriceError;
+
   const updateDraft = <K extends keyof PublishDraft>(key: K, value: PublishDraft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }));
   };
@@ -168,6 +176,11 @@ export function PublishPage() {
 
     if (!draft.title.trim() || !draft.location.trim() || !draft.description.trim()) {
       toast.error("Ajoutez au minimum un titre, une localisation et une description.");
+      return;
+    }
+
+    if (startingPriceError) {
+      toast.error(`Mise à prix : ${startingPriceError}`);
       return;
     }
 
@@ -325,15 +338,21 @@ export function PublishPage() {
                     placeholder="Bordeaux, département 33"
                   />
                 </Field>
-                <Field label="Mise à prix">
-                  <input
-                    value={draft.startingPrice}
-                    onChange={(event) => updateDraft("startingPrice", event.target.value)}
-                    className="form-input"
-                    inputMode="numeric"
-                    placeholder="340000"
-                  />
-                </Field>
+                <div className="grid content-start gap-2">
+                  <Field label="Mise à prix">
+                    <input
+                      value={draft.startingPrice}
+                      onChange={(event) => updateDraft("startingPrice", event.target.value)}
+                      {...track("startingPrice")}
+                      aria-invalid={shownPriceError ? true : undefined}
+                      aria-describedby={shownPriceError ? startingPriceErrorId : undefined}
+                      className="form-input"
+                      inputMode="decimal"
+                      placeholder="340000"
+                    />
+                  </Field>
+                  <FieldError id={startingPriceErrorId} message={shownPriceError} />
+                </div>
                 <Field label="Date de vente">
                   <input
                     value={draft.hearingDate}

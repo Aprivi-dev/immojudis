@@ -4,18 +4,6 @@ import { formatPrice, formatPricePerM2, formatSurface } from "@/lib/format";
 const fmt = (value: number) => formatPrice(Math.round(value || 0));
 const ppm2 = (value: number | null | undefined) => formatPricePerM2(value);
 
-/** Scenario whose surface × price matches the amount exactly, if any. */
-export function worksScenarioForAmount(
-  surface: number | null | undefined,
-  works: number,
-): WorksScenarioKey | null {
-  if (!surface || surface <= 0 || works <= 0) return null;
-  return (
-    WORKS_SCENARIOS.find((scenario) => estimateWorksBudget(surface, scenario.key) === works)?.key ??
-    null
-  );
-}
-
 export function WorksScenarioSelector({
   surface,
   works,

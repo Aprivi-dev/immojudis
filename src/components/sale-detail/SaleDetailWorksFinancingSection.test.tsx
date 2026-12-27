@@ -37,7 +37,7 @@ function renderSection(startingPrice: number | null) {
     surface: 50,
     onScenarioSelect: () => undefined,
     heroCeiling: 150_000,
-    ceilingHypotheses: {} as CeilingHypotheses,
+    ceilingHypotheses: { works: { key: "devis" } } as CeilingHypotheses,
     aiReviewProjections: null,
     aiReviewStatus: "ready",
     financingLoading: false,

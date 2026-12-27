@@ -2,16 +2,14 @@
 
 import { useMemo } from "react";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
-import {
-  worksScenarioForAmount,
-  WorksScenarioSelector,
-} from "@/components/bid-ceiling/BidCeilingWorks";
+import { WorksScenarioSelector } from "@/components/bid-ceiling/BidCeilingWorks";
 import { WorksBreakdownPanel } from "@/components/sale-detail/WorksBreakdownPanel";
+import type { CeilingWorksKey } from "@/lib/bid-ceiling-engine";
 import { buildDpeAnalysis } from "@/lib/dpe-analysis";
 import { formatPrice } from "@/lib/format";
-import { estimateWorksBudget, WORKS_SCENARIOS } from "@/lib/profitability";
+import { WORKS_SCENARIOS, type WorksScenarioKey } from "@/lib/profitability";
 import { riskEvidence } from "@/lib/risk-evidence";
-import { summarizeWorksBreakdown, type WorksBreakdownItem } from "@/lib/works-breakdown";
+import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 import { dpeRentalNote, saleCondition, suggestWorksScenario } from "@/lib/works-guidance";
 import type { AuctionSale, SaleRisk } from "@/lib/types";
 import styles from "./ListingWorks.module.css";
@@ -25,16 +23,18 @@ function workRisks(sale: AuctionSale): SaleRisk[] {
 export type ListingWorksProps = {
   sale: AuctionSale;
   estimatedBudget: number | null;
+  /** Ce qui fixe ce budget : un scénario au m², ou un montant chiffré par l'utilisateur. */
+  worksKey?: CeilingWorksKey;
   /** Built surface used by the scenario budgets; the scenario picker needs it. */
   surface?: number | null;
-  /** Retains the budget of a scenario (or 0 for « Aucun travaux »). */
-  onScenarioSelect?: (budget: number) => void;
+  /** Retains a scenario (`null` for « Aucun travaux »). */
+  onScenarioSelect?: (scenario: WorksScenarioKey | null) => void;
   /** Works envelope still compatible with the ceiling at the simulated bid. */
   maxWorks?: number | null;
   /** Postes saisis dans « Détail de vos travaux » (conservés avec les hypothèses du calcul). */
   worksBreakdown?: readonly WorksBreakdownItem[];
-  /** Reçoit les postes et leur total ; sans lui, le panneau « Détailler les travaux » est absent. */
-  onWorksBreakdownChange?: (items: WorksBreakdownItem[], total: number) => void;
+  /** Reçoit les postes ; sans lui, le panneau « Détailler les travaux » est absent. */
+  onWorksBreakdownChange?: (items: WorksBreakdownItem[]) => void;
 };
 
 function normalizeBudget(value: number | null): number | null {
@@ -44,6 +44,7 @@ function normalizeBudget(value: number | null): number | null {
 export function ListingWorks({
   sale,
   estimatedBudget,
+  worksKey,
   surface = null,
   onScenarioSelect,
   maxWorks = null,
@@ -54,8 +55,7 @@ export function ListingWorks({
   const risks = workRisks(sale);
   const firstRisk = risks[0];
   const scenarioSurface = surface != null && surface > 0 ? surface : null;
-  const selectedScenario = worksScenarioForAmount(scenarioSurface, normalizedEstimatedBudget ?? 0);
-  const selectedScenarioConfig = WORKS_SCENARIOS.find((item) => item.key === selectedScenario);
+  const selectedScenarioConfig = WORKS_SCENARIOS.find((item) => item.key === worksKey);
   const showScenarioPicker = scenarioSurface != null && onScenarioSelect != null;
   const condition = useMemo(() => saleCondition(sale), [sale]);
   const dpeClass = useMemo(() => buildDpeAnalysis(sale).class, [sale]);
@@ -85,11 +85,6 @@ export function ListingWorks({
     normalizedEstimatedBudget != null &&
     normalizedEstimatedBudget > Math.max(0, maxWorks);
 
-  const selectScenario = (scenario: (typeof WORKS_SCENARIOS)[number]["key"] | null) => {
-    if (!onScenarioSelect || scenarioSurface == null) return;
-    onScenarioSelect(scenario ? estimateWorksBudget(scenarioSurface, scenario) : 0);
-  };
-
   return (
     <section id="works" aria-labelledby="listing-works-title" className={styles.section}>
       <div className={styles.inner}>
@@ -110,10 +105,10 @@ export function ListingWorks({
             <WorksScenarioSelector
               surface={scenarioSurface}
               works={normalizedEstimatedBudget ?? 0}
-              selectedScenario={selectedScenario}
+              selectedScenario={selectedScenarioConfig?.key ?? null}
               suggestedScenario={suggestion ? suggestion.scenario : undefined}
               suggestionReason={suggestion?.reason}
-              onSelect={selectScenario}
+              onSelect={onScenarioSelect}
             />
           </div>
         ) : null}
@@ -180,12 +175,7 @@ export function ListingWorks({
         </div>
 
         {onWorksBreakdownChange ? (
-          <WorksBreakdownPanel
-            items={worksBreakdown}
-            onChange={(items) =>
-              onWorksBreakdownChange(items, summarizeWorksBreakdown(items).total)
-            }
-          />
+          <WorksBreakdownPanel items={worksBreakdown} onChange={onWorksBreakdownChange} />
         ) : null}
 
         {risks.length > 0 ? (

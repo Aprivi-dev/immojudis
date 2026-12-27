@@ -78,7 +78,7 @@ describe("FinancingSimulator", () => {
     expect(screen.getByRole("heading", { name: "Simulateur de financement" })).toBeTruthy();
     expect((screen.getByLabelText(/Prix du projet/) as HTMLInputElement).value).toBe("250000");
     expect((screen.getByLabelText(/Apport personnel/) as HTMLInputElement).value).toBe("50000");
-    expect((screen.getByLabelText(/Taux annuel/) as HTMLInputElement).value).toBe("3.5");
+    expect((screen.getByLabelText(/Taux annuel/) as HTMLInputElement).value).toBe("3,5");
     expect((screen.getByLabelText("Durée du prêt") as HTMLSelectElement).value).toBe("20");
     expect((screen.getByLabelText(/Frais de dossier bancaires/) as HTMLInputElement).value).toBe(
       "0",
@@ -99,7 +99,7 @@ describe("FinancingSimulator", () => {
     fireEvent.click(screen.getByLabelText("Ajouter une assurance indicative"));
 
     expect((screen.getByLabelText(/Taux d’assurance annuel/) as HTMLInputElement).value).toBe(
-      "0.3",
+      "0,3",
     );
     expect(screen.getByRole("status").textContent).toMatch(/1.?288/);
     expect(screen.getByText("Assurance par mois")).toBeTruthy();

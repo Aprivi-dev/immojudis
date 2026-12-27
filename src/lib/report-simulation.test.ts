@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import {
+  buildCeilingHypotheses,
+  limitCeilingChoices,
+  type CeilingUserChoices,
+} from "@/lib/bid-ceiling-defaults";
+import type { RentReference } from "@/lib/rent-reference";
 import { EXAMPLE_SALE, EXAMPLE_SALE_RECORDS } from "@/lib/example-sale";
 import { DEFAULT_OPEN_FEE_REGIMES } from "@/lib/fee-regime-open";
 import {
@@ -9,6 +15,7 @@ import {
   buildReportRentalScenario,
   computeReportRentalScenario,
   computeReportSimulation,
+  publicReportSimulation,
   reportSimulationSchema,
   type ReportRentalScenario,
 } from "./report-simulation";
@@ -195,5 +202,101 @@ describe("report rental scenario payload", () => {
         monthlyDebtService: 430,
       }),
     ).toBeNull();
+  });
+});
+
+describe("champs du scénario envoyés par la fiche", () => {
+  // Le type oblige à compléter cette liste quand un choix s'ajoute à la fiche.
+  const sent: Required<Omit<CeilingUserChoices, "worksBreakdown">> = {
+    project: "louer",
+    profile: "prudent",
+    customMarginPct: 10,
+    manualPricePerM2: 3_000,
+    works: { key: "devis", amount: 5_000, months: 2 },
+    occupation: "libre",
+    releaseMonths: 6,
+    releaseCost: 2_000,
+    rentedDiscountPct: 10,
+    fpt: 4_000,
+    lawyerFees: 1_500,
+    consignation: 5_000,
+    negotiationFeeRatePct: 3,
+    advertisingFees: 500,
+    registrationRatePct: 5.8,
+    taxRegime: "registration",
+    monthlyCharges: 80,
+    annualPropertyTax: 900,
+    financingRatePct: 4,
+    monthlyRent: 700,
+    recoverableCharges: 60,
+    targetNetYieldPct: 7,
+    sellingCostsPct: 5,
+  };
+
+  it("sont tous acceptés par le serveur, qui n'en écarte aucun", () => {
+    const simulation = { version: 2, choices: sent, expectedMaxBid: 100_000 };
+    expect(reportSimulationSchema.parse(simulation).choices).toEqual(sent);
+  });
+
+  it("donnent au serveur le même plafond avec des charges récupérables, sans les partager", () => {
+    const flat = {
+      ...EXAMPLE_SALE,
+      property_type: "apartment" as const,
+      app_surface_m2: 50,
+      app_surface_kind: "habitable" as const,
+    };
+    const rent: RentReference = {
+      rentPerM2: 14,
+      source: "anil_commune",
+      reliability: "reliable",
+      segment: "apt_all",
+      communeCode: "33063",
+      lowPerM2: null,
+      highPerM2: null,
+      observations: 500,
+      vintage: 2025,
+      sourceUpdatedOn: "2025-12-11",
+    };
+    const ceilingFor = (choices: CeilingUserChoices) =>
+      buildCeilingSnapshot(flat, null, choices, ALL_OPEN, rent).maxBid;
+    const base = { project: "louer" as const, manualPricePerM2: 9_000 };
+    const choices = { ...base, recoverableCharges: 100 };
+    const expectedMaxBid = ceilingFor(choices);
+    expect(expectedMaxBid).not.toBe(ceilingFor(base));
+
+    const received = reportSimulationSchema.parse({ version: 2, choices, expectedMaxBid });
+    expect(computeReportSimulation(flat, null, received, ALL_OPEN, rent).maxBid).toBe(
+      expectedMaxBid,
+    );
+    expect(publicReportSimulation(received)?.choices).not.toHaveProperty("recoverableCharges");
+  });
+
+  it("passent la limite que le calcul retient pour une valeur enregistrée au-delà", () => {
+    const stored = { ...sent, releaseMonths: 130, sellingCostsPct: 40 };
+    const choices = limitCeilingChoices(stored);
+    expect(choices).toEqual({ ...sent, releaseMonths: 120, sellingCostsPct: 15 });
+    const simulation = { version: 2, choices, expectedMaxBid: 0 };
+    expect(reportSimulationSchema.safeParse(simulation).success).toBe(true);
+    const hypotheses = buildCeilingHypotheses(EXAMPLE_SALE, null, stored);
+    expect(hypotheses.occupation.releaseMonths).toBe(120);
+  });
+
+  it("gardent une libération de 72 mois : la borner ferait monter le plafond", () => {
+    const choices = limitCeilingChoices({ ...sent, releaseMonths: 72 });
+    expect(choices.releaseMonths).toBe(72);
+    const simulation = { version: 2, choices, expectedMaxBid: 0 };
+    expect(reportSimulationSchema.safeParse(simulation).success).toBe(true);
+  });
+
+  it("lit les loyers saisis comme le formulaire", () => {
+    const scenario = buildReportRentalScenario({
+      draft: { monthlyRent: "1.200 €", vacancyRatePct: "7,5", annualPropertyTax: "1 100" },
+      acquisitionCost: 100_000,
+    });
+    expect(scenario).toMatchObject({
+      monthlyRent: 1_200,
+      vacancyRatePct: 7.5,
+      annualPropertyTax: 1_100,
+    });
   });
 });

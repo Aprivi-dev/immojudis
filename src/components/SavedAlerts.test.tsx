@@ -282,3 +282,37 @@ describe("saved alert management", () => {
     expect(openNotifications).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("montants d'une alerte modifiée", () => {
+  const open = async () => {
+    setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Modifier/ }));
+    return screen.getByLabelText<HTMLInputElement>("Mise à prix maximale (€)");
+  };
+  const save = () => fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+  it("lit « 180.000 » comme 180 000", async () => {
+    fireEvent.change(await open(), { target: { value: "180.000" } });
+    save();
+    await waitFor(() =>
+      expect(state.update).toHaveBeenCalledWith(
+        "first",
+        "alert-first",
+        expect.objectContaining({ max_price_eur: 180_000 }),
+      ),
+    );
+  });
+
+  it("n'enregistre pas « sans limite » pour une saisie illisible, et le dit", async () => {
+    fireEvent.change(await open(), { target: { value: "cent mille" } });
+    fireEvent.change(screen.getByLabelText("Surface minimale (m²)"), {
+      target: { value: "1.500" },
+    });
+    save();
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+      expect.stringMatching(/^Montant illisible/),
+      expect.stringMatching(/^Surface illisible/),
+    ]);
+    expect(state.update).not.toHaveBeenCalled();
+  });
+});

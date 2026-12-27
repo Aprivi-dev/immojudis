@@ -206,15 +206,26 @@ describe("WorksBreakdownPanel", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Ajouter un poste" }));
   });
 
-  it("flags a value that is not a number", () => {
+  it("dit une saisie refusée à la sortie du champ et garde le poste comme il était", () => {
     render(<Harness initial={saved} />);
 
     const quantity = screen.getByRole("textbox", { name: /^Quantité, poste 1/ });
-    expect(quantity.getAttribute("aria-invalid")).toBe("false");
+    expect(quantity.getAttribute("aria-invalid")).toBeNull();
     fireEvent.change(quantity, { target: { value: "beaucoup" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.blur(quantity);
 
     expect(quantity.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByLabelText(/^Total, poste 1/).textContent).toBe("À compléter");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Quantité illisible/);
+    expect(money(screen.getByLabelText(/^Total, poste 1/))).toBe("8000€");
+  });
+
+  it("lit un coût unitaire écrit avec un point de milliers", () => {
+    render(<Harness initial={saved} />);
+    fireEvent.change(screen.getByRole("textbox", { name: /^Coût unitaire, poste 1/ }), {
+      target: { value: "12.000" },
+    });
+    expect(money(screen.getByRole("status", { name: "Total de vos postes" }))).toBe("13000€");
   });
 
   it("stops at thirty postes", () => {

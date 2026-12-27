@@ -1,7 +1,7 @@
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import dynamic from "next/dynamic";
 import type * as React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import ArrowUpDown from "lucide-react/dist/esm/icons/arrow-up-down.js";
 import Bell from "lucide-react/dist/esm/icons/bell.js";
 import Building2 from "lucide-react/dist/esm/icons/building-2.js";
@@ -24,6 +24,8 @@ import { AGENDA_VIEW, type SearchSortKey } from "@/lib/search/search-url-state";
 import { MobileFilterChips } from "./MobileFilterChips";
 import { FORCED_COLORS_SELECTED } from "./forced-colors";
 import { SaleTypeFilter } from "./SaleTypeFilter";
+import { FieldError } from "@/components/ui/field-error";
+import { useDraftNumbers } from "./use-draft-numbers";
 import { priceRangeError, type SearchDraft } from "./search-page-state";
 
 const LazyDateFilter = dynamic(() => import("./DateFilter").then((module) => module.DateFilter), {
@@ -335,42 +337,31 @@ export function PriceFilter({
 }) {
   // Minimum au-dessus du maximum : la recherche ne trouverait rien, on le dit à côté des champs.
   const rangeError = priceRangeError(draft);
-  const invalid = rangeError ? true : undefined;
-  const rangeMessage = rangeError ? (
-    <p role="alert" className="text-sm font-semibold text-danger">
-      {rangeError}
-    </p>
-  ) : null;
+  const errorId = useId();
+  const { errorOf, field } = useDraftNumbers(draft, setDraft);
+  const errorMessage = (
+    <FieldError id={errorId} message={rangeError ?? errorOf("minPrice") ?? errorOf("maxPrice")} />
+  );
   if (stacked) {
     return (
       <div className="grid gap-2">
         <div className="grid grid-cols-2 gap-3">
           <StackedField label="Minimum (€)">
             <input
-              inputMode="numeric"
-              value={draft.minPrice}
-              aria-invalid={invalid}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, minPrice: event.target.value }))
-              }
+              {...field("minPrice", errorId, rangeError != null)}
               placeholder="Aucun"
               className="form-input h-11"
             />
           </StackedField>
           <StackedField label="Maximum (€)">
             <input
-              inputMode="numeric"
-              value={draft.maxPrice}
-              aria-invalid={invalid}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, maxPrice: event.target.value }))
-              }
+              {...field("maxPrice", errorId, rangeError != null)}
               placeholder="Aucun"
               className="form-input h-11"
             />
           </StackedField>
         </div>
-        {rangeMessage}
+        {errorMessage}
       </div>
     );
   }
@@ -382,12 +373,7 @@ export function PriceFilter({
         </span>
         <input
           aria-label="Prix minimum"
-          inputMode="numeric"
-          value={draft.minPrice}
-          aria-invalid={invalid}
-          onChange={(event) =>
-            setDraft((current) => ({ ...current, minPrice: event.target.value }))
-          }
+          {...field("minPrice", errorId, rangeError != null)}
           placeholder="min €"
           className="h-full w-24 min-w-0 bg-transparent px-3 text-sm font-semibold tabular-nums outline-none"
         />
@@ -396,17 +382,12 @@ export function PriceFilter({
         </span>
         <input
           aria-label="Prix maximum"
-          inputMode="numeric"
-          value={draft.maxPrice}
-          aria-invalid={invalid}
-          onChange={(event) =>
-            setDraft((current) => ({ ...current, maxPrice: event.target.value }))
-          }
+          {...field("maxPrice", errorId, rangeError != null)}
           placeholder="max €"
           className="h-full w-24 min-w-0 bg-transparent px-3 text-sm font-semibold tabular-nums outline-none"
         />
       </div>
-      {rangeMessage}
+      {errorMessage}
     </>
   );
 }
@@ -429,54 +410,49 @@ export function BedsBathsFilter({
   setDraft: React.Dispatch<React.SetStateAction<SearchDraft>>;
   stacked?: boolean;
 }) {
+  const errorId = useId();
+  const { errorOf, field } = useDraftNumbers(draft, setDraft);
+  const errorMessage = (
+    <FieldError id={errorId} message={errorOf("minBeds") ?? errorOf("minBaths")} />
+  );
   if (stacked) {
     return (
-      <div className="grid grid-cols-2 gap-3">
-        <StackedField label="Chambres minimum">
-          <input
-            inputMode="numeric"
-            value={draft.minBeds}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, minBeds: event.target.value }))
-            }
-            placeholder="Aucun"
-            className="form-input h-11"
-          />
-        </StackedField>
-        <StackedField label="Salles de bain minimum">
-          <input
-            inputMode="numeric"
-            value={draft.minBaths}
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, minBaths: event.target.value }))
-            }
-            placeholder="Aucun"
-            className="form-input h-11"
-          />
-        </StackedField>
+      <div className="grid gap-2">
+        <div className="grid grid-cols-2 gap-3">
+          <StackedField label="Chambres minimum">
+            <input {...field("minBeds", errorId)} placeholder="Aucun" className="form-input h-11" />
+          </StackedField>
+          <StackedField label="Salles de bain minimum">
+            <input
+              {...field("minBaths", errorId)}
+              placeholder="Aucun"
+              className="form-input h-11"
+            />
+          </StackedField>
+        </div>
+        {errorMessage}
       </div>
     );
   }
   return (
-    <div className="inline-flex h-10 shrink-0 items-center overflow-hidden rounded-md border border-line bg-white shadow-sm">
-      <span className="px-3 text-sm font-semibold text-brand-navy">Chambres / bains</span>
-      <input
-        aria-label="Nombre minimum de chambres"
-        inputMode="numeric"
-        value={draft.minBeds}
-        onChange={(event) => setDraft((current) => ({ ...current, minBeds: event.target.value }))}
-        placeholder="ch."
-        className="h-full w-16 border-l border-line-soft bg-transparent px-2 text-sm font-semibold outline-none"
-      />
-      <input
-        aria-label="Nombre minimum de salles de bain"
-        inputMode="numeric"
-        value={draft.minBaths}
-        onChange={(event) => setDraft((current) => ({ ...current, minBaths: event.target.value }))}
-        placeholder="sdb"
-        className="h-full w-16 border-l border-line-soft bg-transparent px-2 text-sm font-semibold outline-none"
-      />
-    </div>
+    <>
+      <div className="inline-flex h-10 shrink-0 items-center overflow-hidden rounded-md border border-line bg-white shadow-sm">
+        <span className="px-3 text-sm font-semibold text-brand-navy">Chambres / bains</span>
+        <input
+          aria-label="Nombre minimum de chambres"
+          {...field("minBeds", errorId)}
+          placeholder="ch."
+          className="h-full w-16 border-l border-line-soft bg-transparent px-2 text-sm font-semibold outline-none"
+        />
+        <input
+          aria-label="Nombre minimum de salles de bain"
+          {...field("minBaths", errorId)}
+          placeholder="sdb"
+          className="h-full w-16 border-l border-line-soft bg-transparent px-2 text-sm font-semibold outline-none"
+        />
+      </div>
+      {errorMessage}
+    </>
   );
 }
 

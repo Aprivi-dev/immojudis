@@ -149,16 +149,18 @@ describe("parseBidCeilingInput", () => {
     expect(parseBidCeilingInput("185 000")).toEqual({ ok: true, value: 185_000 });
     expect(parseBidCeilingInput("185\u202f000 €")).toEqual({ ok: true, value: 185_000 });
     expect(parseBidCeilingInput("185\u00a0000,6")).toEqual({ ok: true, value: 185_001 });
+    expect(parseBidCeilingInput("340.000")).toEqual({ ok: true, value: 340_000 });
+    expect(parseBidCeilingInput("150k")).toEqual({ ok: true, value: 150_000 });
+    expect(parseBidCeilingInput("1.234,56")).toEqual({ ok: true, value: 1_235 });
     expect(formatBidCeilingInput(185_000)).toMatch(/^185\s000$/);
   });
 
-  it("refuse 0 €, le vide, le texte et un point de milliers (185.000)", () => {
+  it("refuse 0 €, le vide, le négatif et le texte", () => {
     expect(parseBidCeilingInput("0")).toMatchObject({ ok: false });
     expect(parseBidCeilingInput("0,4")).toMatchObject({ ok: false });
     expect(parseBidCeilingInput("  ")).toMatchObject({ ok: false });
     expect(parseBidCeilingInput("abc")).toMatchObject({ ok: false });
     expect(parseBidCeilingInput("-5")).toMatchObject({ ok: false });
-    expect(parseBidCeilingInput("185.000")).toMatchObject({ ok: false });
   });
 
   it("refuse un montant au-delà de la borne du serveur", () => {

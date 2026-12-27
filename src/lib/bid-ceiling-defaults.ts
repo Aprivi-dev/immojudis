@@ -2,6 +2,7 @@
 // occupation, état, montants lus dans l'annonce, loyer et charges du secteur.
 import { guaranteeGapEur, saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
 import {
+  CEILING_LIMITS,
   WORKS_CONTINGENCY_PCT,
   WORKS_MONTHS,
   type CeilingHypotheses,
@@ -21,7 +22,9 @@ import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 import {
   DEFAULT_PRELIMINARY_FEES,
   DEFAULTS,
+  estimateWorksBudget,
   registrationRateForDepartment,
+  WORKS_SCENARIOS,
 } from "@/lib/profitability";
 import { isRentApplicable, resolveRentReference, type RentReference } from "@/lib/rent-reference";
 import {
@@ -120,6 +123,16 @@ export function occupationCaseForStatus(status: string | null | undefined): Occu
   }
 }
 
+/** Les choix que le calcul et le rapport retiennent : un taux ou une durée au-delà de sa limite y est ramené. */
+export function limitCeilingChoices(choices: CeilingUserChoices): CeilingUserChoices {
+  const limited = { ...choices };
+  for (const field of Object.keys(CEILING_LIMITS) as Array<keyof typeof CEILING_LIMITS>) {
+    const value = limited[field];
+    if (value != null) limited[field] = Math.min(value, CEILING_LIMITS[field].max);
+  }
+  return limited;
+}
+
 /**
  * Hypothèses de départ du plafond d'une vente. `regime` : le régime de frais de la vente ; absent,
  * le calcul est celui du tribunal (barème, frais par défaut et consignation d'origine), sans que
@@ -131,11 +144,12 @@ export function occupationCaseForStatus(status: string | null | undefined): Occu
 export function buildCeilingHypotheses(
   sale: AuctionSale,
   estimate: CeilingMarketEstimate | null,
-  choices: CeilingUserChoices = {},
+  userChoices: CeilingUserChoices = {},
   regime: FeeRegime | null = null,
   rentReference: RentReference | null = null,
   enteredSurfaceM2: number | null = null,
 ): CeilingHypotheses {
+  const choices = limitCeilingChoices(userChoices);
   const surfaces = getMarketValuationSurfaces(sale);
   // Surface lue dans les pièces par l'utilisateur (« Mon dossier ») : elle ne remplace qu'une surface
   // que l'annonce ne publie pas (absente ou estimée), jamais une surface publiée.
@@ -177,6 +191,10 @@ export function buildCeilingHypotheses(
       : null;
   const consignationPublishedEur = consignation == null ? guaranteeGapEur(guarantee) : null;
   const works = choices.works ?? { key: "aucun" as const, amount: 0 };
+  // Un scénario au m² suit la surface retenue ; un montant chiffré par l'utilisateur (« devis »), jamais.
+  const worksPerM2 = surface ? WORKS_SCENARIOS.find((item) => item.key === works.key) : undefined;
+  const worksAmount =
+    surface && worksPerM2 ? estimateWorksBudget(surface, worksPerM2.key) : works.amount;
   // 0 n'est pas un loyer : un champ vidé ou à 0 revient au loyer de référence, ou à « absent ».
   const manualRent = positive(choices.monthlyRent);
   const buyerFees = regime?.buyerFeesFromListing ? buyerFeesHypothesis(conditions, choices) : null;
@@ -198,7 +216,7 @@ export function buildCeilingHypotheses(
     value: valueHypothesis(estimate, surface, surfaceEstimated, choices),
     works: {
       key: works.key,
-      amount: Math.max(0, Math.round(works.amount || 0)),
+      amount: Math.max(0, Math.round(worksAmount || 0)),
       contingencyPct: WORKS_CONTINGENCY_PCT,
       months: works.months ?? WORKS_MONTHS[works.key],
     },

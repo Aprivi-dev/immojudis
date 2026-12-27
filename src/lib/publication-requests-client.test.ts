@@ -114,3 +114,17 @@ describe("demandes de publication côté navigateur", () => {
     expect(JSON.parse(cleanup.body as string)).toEqual({ requestId: "req-1" });
   });
 });
+
+describe("mise à prix d'une demande de publication", () => {
+  it.each(["120.000", "120 000 €", "120k"])(
+    "enregistre 120 000 pour « %s »",
+    async (startingPrice) => {
+      mocks.fetch
+        .mockResolvedValueOnce(Response.json(target))
+        .mockResolvedValueOnce(Response.json({ request: { id: "req-1" } }));
+      mocks.upload.mockResolvedValue({ error: null });
+      await submitPublicationRequestClient({ ...fields, startingPrice });
+      expect(JSON.parse(call(1)[1].body as string).fields.startingPriceEur).toBe(120_000);
+    },
+  );
+});

@@ -7,6 +7,7 @@ import Info from "lucide-react/dist/esm/icons/info.js";
 import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw.js";
 import Target from "lucide-react/dist/esm/icons/target.js";
 import {
+  addsWorksContingency,
   buildCashPlan,
   CEILING_PROFILES,
   CEILING_PROJECTS,
@@ -16,6 +17,7 @@ import {
   estimatedFeeItems,
   evaluateBid,
   feeSensitivity,
+  MAX_CEILING_AMOUNT_EUR,
   PROPERTY_TAX_NOT_COUNTED,
   propertyTaxMissing,
   summarizeCashPlan,
@@ -35,6 +37,8 @@ import { overrunCostShown } from "@/lib/ceiling-overrun-cost";
 import { describeCeilingStartGap } from "@/lib/ceiling-start-gap";
 import { labelsOf, type FeeRegimeLabels } from "@/lib/fee-regime-definitions";
 import { formatPercent, formatPrice } from "@/lib/format";
+import { formatNumericInput, parseNumericInput } from "@/lib/parse-numeric-input";
+import { useNumericDraft } from "@/hooks/use-numeric-draft";
 import { PARTIAL_RIGHTS_PRICE_WARNING } from "@/lib/partial-rights";
 import { dpeRentalNote } from "@/lib/works-guidance";
 import { CeilingHypothesesPanel } from "@/components/ceiling/CeilingHypothesesPanel";
@@ -88,6 +92,13 @@ export function CeilingPlanner({
   surfaceEntryHref?: string | null;
 }) {
   const [hypothesesOpen, setHypothesesOpen] = useState(false);
+  // Un choix fait hors du panneau remonte ses champs : aucun ne garde l'erreur d'une saisie abandonnée.
+  const [hypothesesDrafts, setHypothesesDrafts] = useState(0);
+  const clearHypothesesDrafts = () => setHypothesesDrafts((count) => count + 1);
+  const pickChoices: ChoicesUpdate = (change) => {
+    clearHypothesesDrafts();
+    onChoicesChange(change);
+  };
   useCeilingViewEvent(plan.available);
   const hypothesesPanelId = useId();
   const confidence = ceilingConfidence(hypotheses);
@@ -134,7 +145,10 @@ export function CeilingPlanner({
           </div>
           <button
             type="button"
-            onClick={onReset}
+            onClick={() => {
+              clearHypothesesDrafts();
+              onReset();
+            }}
             className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-3 text-xs font-semibold text-ink-soft hover:text-foreground"
           >
             <RotateCcw className="h-4 w-4" />
@@ -144,13 +158,13 @@ export function CeilingPlanner({
 
         {/* Les hypothèses visibles d'emblée : chaque choix recalcule le plafond en direct. */}
         <div className="mt-5 grid gap-x-4 gap-y-4 rounded-lg border border-line-soft bg-white p-4 lg:grid-cols-2">
-          <ProjectPicker project={hypotheses.project} onChoicesChange={onChoicesChange} />
+          <ProjectPicker project={hypotheses.project} onChoicesChange={pickChoices} />
           <ProfilePicker
             profiles={profilePlans}
             selected={choices.customMarginPct != null ? null : hypotheses.profile}
-            onChoicesChange={onChoicesChange}
+            onChoicesChange={pickChoices}
           />
-          <WorksPicker hypotheses={hypotheses} onChoicesChange={onChoicesChange} />
+          <WorksPicker hypotheses={hypotheses} onChoicesChange={pickChoices} />
         </div>
 
         <div className="mt-5 rounded-lg border border-gold/30 bg-gold/[0.07] p-5 sm:p-6">
@@ -252,6 +266,7 @@ export function CeilingPlanner({
         ) : null}
         {hypothesesOpen || !plan.available ? (
           <CeilingHypothesesPanel
+            key={hypothesesDrafts}
             id={hypothesesPanelId}
             hypotheses={hypotheses}
             choices={choices}
@@ -448,7 +463,7 @@ function WorksPicker({
       </div>
       <p className="mt-2 text-xs leading-relaxed text-ink-soft">
         {hypotheses.works.amount > 0
-          ? `Budget retenu : ${formatPrice(hypotheses.works.amount)}, plus ${hypotheses.works.contingencyPct} % d’imprévus.`
+          ? `Budget retenu : ${formatPrice(hypotheses.works.amount)}${addsWorksContingency(hypotheses.works.key) ? `, plus ${hypotheses.works.contingencyPct} % d’imprévus` : ""}.`
           : "Aucun budget travaux retenu."}
       </p>
     </div>
@@ -749,12 +764,15 @@ function BidSimulator({ hypotheses, plan }: { hypotheses: CeilingHypotheses; pla
     plan.reachable && startingPrice != null && startingPrice > 0 && plan.maxBid < startingPrice;
   const defaultBid = ceilingBelowStart ? plan.maxBid : (startingPrice ?? plan.maxBid);
   const [bid, setBid] = useState<number>(defaultBid);
-  // Texte en cours de saisie : effacer le champ le laisse vide au lieu de le ramener à 0. `null` :
-  // le champ montre le montant (choix rapide, sortie du champ).
-  const [bidText, setBidText] = useState<string | null>(null);
+  const { input, error, clear } = useNumericDraft({
+    kind: "amount",
+    limits: { max: MAX_CEILING_AMOUNT_EUR, unit: "€" },
+    value: formatNumericInput(bid),
+    onChange: (raw) => setBid(parseNumericInput(raw) ?? 0),
+  });
   const pickBid = (value: number) => {
     setBid(value);
-    setBidText(null);
+    clear();
   };
   const evaluation = evaluateBid(hypotheses, plan, bid);
   const fees = evaluation.fees;
@@ -799,20 +817,12 @@ function BidSimulator({ hypotheses, plan }: { hypotheses: CeilingHypotheses; pla
       <label className="flex max-w-xs items-center gap-2 rounded-lg border border-brand-navy/55 px-3 focus-within:border-gold-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft">
         <span className="sr-only">{labels.simulatorInputLabel}</span>
         <input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          step={500}
-          value={bidText ?? (Number.isFinite(bid) ? bid : 0)}
-          onChange={(event) => {
-            setBidText(event.target.value);
-            setBid(Math.max(0, Number(event.target.value) || 0));
-          }}
-          onBlur={() => setBidText(null)}
+          {...input}
           className="min-h-11 w-full bg-transparent text-lg font-semibold tabular-nums outline-none"
         />
         <span className="text-sm text-ink-soft">€</span>
       </label>
+      {error}
       <div className="mt-2 flex flex-wrap gap-2 text-xs">
         {ceilingBelowStart ? (
           <QuickBid label="Plafond" value={plan.maxBid} onPick={pickBid} />
@@ -905,6 +915,7 @@ function cashStepTerms(hypotheses: CeilingHypotheses): Record<string, TermeKey> 
 function CashSummary({ hypotheses, plan }: { hypotheses: CeilingHypotheses; plan: CeilingPlan }) {
   const { deadlines, total } = summarizeCashPlan(buildCashPlan(hypotheses, plan, plan.maxBid));
   if (deadlines.length === 0) return null;
+  const carrying = plan.carryingFixed + plan.financingAtMaxBid;
   return (
     <section
       aria-labelledby="ceiling-cash-summary-title"
@@ -926,6 +937,11 @@ function CashSummary({ hypotheses, plan }: { hypotheses: CeilingHypotheses; plan
           <dd className="text-base font-semibold tabular-nums">{formatPrice(total)}</dd>
         </div>
       </dl>
+      {carrying > 0 ? (
+        <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+          Portage non compris : {formatPrice(carrying)} sur {plan.carryMonths} mois.
+        </p>
+      ) : null}
       <p className="mt-2 text-xs leading-relaxed text-ink-soft">
         {hypotheses.regime?.kind === "notarial"
           ? null

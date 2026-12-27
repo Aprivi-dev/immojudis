@@ -11,7 +11,8 @@ import {
 } from "@/lib/ai-review-guard";
 import styles from "./FinancingSimulator.module.css";
 import { clamp } from "@/lib/guards";
-import { parseNumericInput as parseInput } from "@/lib/parse-numeric-input";
+import { useTypingField } from "@/hooks/use-typing-field";
+import { formatNumericInput, parseNumericInput as parseInput } from "@/lib/parse-numeric-input";
 
 const TERM_OPTIONS = [10, 15, 20, 25, 30] as const;
 const DEFAULT_DOWN_PAYMENT_RATE = 0.2;
@@ -167,7 +168,7 @@ export type FinancingSimulatorProps = {
 
 function inputValue(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "";
-  return String(Number(value.toFixed(2)));
+  return formatNumericInput(Number(value.toFixed(2)));
 }
 
 function normalizeTerm(value: number | undefined): number {
@@ -343,10 +344,10 @@ export function FinancingSimulator({
 
   const projectPrice = parseInput(projectPriceInput);
   const downPayment = parseInput(downPaymentInput);
-  const annualRate = parseInput(annualRateInput);
+  const annualRate = parseInput(annualRateInput, "rate");
   const bankFees = parseInput(bankFeesInput);
   const guaranteeFees = parseInput(guaranteeFeesInput);
-  const insuranceRate = parseInput(insuranceRateInput);
+  const insuranceRate = parseInput(insuranceRateInput, "rate");
 
   const totalProjectCost =
     projectPrice != null && bankFees != null && guaranteeFees != null
@@ -368,6 +369,8 @@ export function FinancingSimulator({
       (insuranceRate == null || insuranceRate < 0 || insuranceRate > MAX_INSURANCE_RATE),
   };
   const hasErrors = Object.values(errors).some(Boolean);
+  const { typing, track } = useTypingField<keyof typeof errors>();
+  const shown = typing ? { ...errors, [typing]: false } : errors;
   const result = useMemo(
     () =>
       hasErrors ||
@@ -478,15 +481,14 @@ export function FinancingSimulator({
               <input
                 id={ids.projectPrice}
                 className={styles.input}
-                type="number"
-                min="1"
-                max="1000000000"
-                step="1000"
+                type="text"
+                autoComplete="off"
                 inputMode="decimal"
                 value={projectPriceInput}
                 disabled={projectPriceIsLinked}
                 onChange={(event) => setProjectPriceInput(event.currentTarget.value)}
-                aria-invalid={errors.projectPrice || undefined}
+                {...track("projectPrice")}
+                aria-invalid={shown.projectPrice || undefined}
                 aria-describedby={ids.projectPriceHelp}
               />
               <p id={ids.projectPriceHelp} className={styles.help}>
@@ -506,7 +508,7 @@ export function FinancingSimulator({
                   </>
                 )}
               </p>
-              {errors.projectPrice ? (
+              {shown.projectPrice ? (
                 <p className={styles.error} role="alert">
                   Saisissez un prix supérieur à 0 €.
                 </p>
@@ -521,20 +523,19 @@ export function FinancingSimulator({
                 <input
                   id={ids.bankFees}
                   className={styles.input}
-                  type="number"
-                  min="0"
-                  max="1000000000"
-                  step="100"
+                  type="text"
+                  autoComplete="off"
                   inputMode="decimal"
                   value={bankFeesInput}
                   onChange={(event) => setBankFeesInput(event.currentTarget.value)}
-                  aria-invalid={errors.bankFees || undefined}
+                  {...track("bankFees")}
+                  aria-invalid={shown.bankFees || undefined}
                   aria-describedby={ids.bankFeesHelp}
                 />
                 <p id={ids.bankFeesHelp} className={styles.help}>
                   0 € si le montant n’est pas communiqué.
                 </p>
-                {errors.bankFees ? (
+                {shown.bankFees ? (
                   <p className={styles.error} role="alert">
                     Saisissez des frais bancaires supérieurs ou égaux à 0 €.
                   </p>
@@ -548,20 +549,19 @@ export function FinancingSimulator({
                 <input
                   id={ids.guaranteeFees}
                   className={styles.input}
-                  type="number"
-                  min="0"
-                  max="1000000000"
-                  step="100"
+                  type="text"
+                  autoComplete="off"
                   inputMode="decimal"
                   value={guaranteeFeesInput}
                   onChange={(event) => setGuaranteeFeesInput(event.currentTarget.value)}
-                  aria-invalid={errors.guaranteeFees || undefined}
+                  {...track("guaranteeFees")}
+                  aria-invalid={shown.guaranteeFees || undefined}
                   aria-describedby={ids.guaranteeFeesHelp}
                 />
                 <p id={ids.guaranteeFeesHelp} className={styles.help}>
                   Saisie séparément puis ajoutée au coût total.
                 </p>
-                {errors.guaranteeFees ? (
+                {shown.guaranteeFees ? (
                   <p className={styles.error} role="alert">
                     Saisissez une garantie supérieure ou égale à 0 €.
                   </p>
@@ -576,14 +576,13 @@ export function FinancingSimulator({
               <input
                 id={ids.downPayment}
                 className={styles.input}
-                type="number"
-                min="0"
-                max={totalProjectCost ?? undefined}
-                step="1000"
+                type="text"
+                autoComplete="off"
                 inputMode="decimal"
                 value={downPaymentInput}
                 onChange={(event) => setDownPaymentInput(event.currentTarget.value)}
-                aria-invalid={errors.downPayment || undefined}
+                {...track("downPayment")}
+                aria-invalid={shown.downPayment || undefined}
                 aria-describedby={ids.downPaymentHelp}
               />
               <input
@@ -611,7 +610,7 @@ export function FinancingSimulator({
               <p id={ids.downPaymentHelp} className={styles.help}>
                 Ajustez l’apport avec le curseur.
               </p>
-              {errors.downPayment ? (
+              {shown.downPayment ? (
                 <p className={styles.error} role="alert">
                   L’apport doit être compris entre 0 € et le coût total du projet.
                 </p>
@@ -627,14 +626,13 @@ export function FinancingSimulator({
                   <input
                     id={ids.annualRate}
                     className={styles.input}
-                    type="number"
-                    min="0"
-                    max={MAX_ANNUAL_RATE}
-                    step="0.01"
+                    type="text"
+                    autoComplete="off"
                     inputMode="decimal"
                     value={annualRateInput}
                     onChange={(event) => setAnnualRateInput(event.currentTarget.value)}
-                    aria-invalid={errors.annualRate || undefined}
+                    {...track("annualRate")}
+                    aria-invalid={shown.annualRate || undefined}
                     aria-describedby={ids.annualRateHelp}
                   />
                   <span aria-hidden="true">%</span>
@@ -642,7 +640,7 @@ export function FinancingSimulator({
                 <p id={ids.annualRateHelp} className={styles.help}>
                   Hypothèse de départ : 3,5 %.
                 </p>
-                {errors.annualRate ? (
+                {shown.annualRate ? (
                   <p className={styles.error} role="alert">
                     Choisissez un taux entre 0 % et 15 %.
                   </p>
@@ -688,14 +686,13 @@ export function FinancingSimulator({
                     <input
                       id={ids.insuranceRate}
                       className={styles.input}
-                      type="number"
-                      min="0"
-                      max={MAX_INSURANCE_RATE}
-                      step="0.01"
+                      type="text"
+                      autoComplete="off"
                       inputMode="decimal"
                       value={insuranceRateInput}
                       onChange={(event) => setInsuranceRateInput(event.currentTarget.value)}
-                      aria-invalid={errors.insurance || undefined}
+                      {...track("insurance")}
+                      aria-invalid={shown.insurance || undefined}
                       aria-describedby={ids.insuranceHelp}
                     />
                     <span aria-hidden="true">%</span>
@@ -703,7 +700,7 @@ export function FinancingSimulator({
                   <p id={ids.insuranceHelp} className={styles.help}>
                     Hypothèse constante sur le capital emprunté : 0,30 % / an.
                   </p>
-                  {errors.insurance ? (
+                  {shown.insurance ? (
                     <p className={styles.error} role="alert">
                       Choisissez un taux d’assurance entre 0 % et 5 %.
                     </p>

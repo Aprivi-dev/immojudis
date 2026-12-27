@@ -250,7 +250,7 @@ export function marginPctFor(
   h: Pick<CeilingHypotheses, "project" | "profile" | "customMarginPct">,
 ) {
   return h.customMarginPct != null && Number.isFinite(h.customMarginPct)
-    ? clamp(h.customMarginPct, 0, 50)
+    ? clamp(h.customMarginPct, 0, CEILING_LIMITS.customMarginPct.max)
     : PROFILE_MARGIN_PCT[h.project][h.profile];
 }
 
@@ -268,9 +268,28 @@ function occupationNeedsRelease(occupation: OccupationCase): boolean {
 /** Plus forte réduction pour bien loué que le calcul applique, en % de la valeur. */
 export const MAX_RENTED_DISCOUNT_PCT = 50;
 
+/** Limites des hypothèses en taux et en mois, communes au calcul, aux champs de saisie et au rapport. */
+export const CEILING_LIMITS = {
+  customMarginPct: { max: 50, unit: "%" },
+  releaseMonths: { max: 120, unit: "mois" },
+  rentedDiscountPct: { max: MAX_RENTED_DISCOUNT_PCT, unit: "%" },
+  negotiationFeeRatePct: { max: 20, unit: "%" },
+  registrationRatePct: { max: 20, unit: "%" },
+  financingRatePct: { max: 20, unit: "%" },
+  targetNetYieldPct: { min: 0.5, max: 20, unit: "%" },
+  sellingCostsPct: { max: 15, unit: "%" },
+};
+/** Plus grand montant en euros d'une hypothèse. */
+export const MAX_CEILING_AMOUNT_EUR = 1_000_000_000;
+
 /** Réduction pour bien loué réellement appliquée, en % de la valeur. */
 function rentedDiscountRatePct(h: CeilingHypotheses): number {
   return clamp(h.occupation.rentedDiscountPct, 0, MAX_RENTED_DISCOUNT_PCT);
+}
+
+/** Un budget au m² reçoit des imprévus ; un montant chiffré par l'utilisateur est repris tel quel. */
+export function addsWorksContingency(key: CeilingWorksKey): boolean {
+  return key !== "aucun" && key !== "devis";
 }
 
 export function computeCeilingPlan(h: CeilingHypotheses): CeilingPlan {
@@ -297,15 +316,17 @@ export function computeCeilingPlan(h: CeilingHypotheses): CeilingPlan {
   const marginAmount = Math.round(marginBase * ((marginPct + extraPct) / 100));
   const sellingCosts =
     h.project === "revendre"
-      ? Math.round(valueAfterWorks * (clamp(h.resale.sellingCostsPct, 0, 15) / 100))
+      ? Math.round(
+          valueAfterWorks *
+            (clamp(h.resale.sellingCostsPct, 0, CEILING_LIMITS.sellingCostsPct.max) / 100),
+        )
       : 0;
   const valueBudget = valueAfterWorks - rentedDiscount - marginAmount - sellingCosts;
 
   const worksBase = Math.max(0, Math.round(h.works.amount || 0));
-  const worksContingency =
-    h.works.key === "aucun" || h.works.key === "devis"
-      ? 0
-      : Math.round(worksBase * (clamp(h.works.contingencyPct, 0, 50) / 100));
+  const worksContingency = !addsWorksContingency(h.works.key)
+    ? 0
+    : Math.round(worksBase * (clamp(h.works.contingencyPct, 0, 50) / 100));
   const worksTotal = worksBase + worksContingency;
   const release = occupationNeedsRelease(h.occupation.case);
   const releaseCost = release ? Math.max(0, Math.round(h.occupation.releaseCost)) : 0;
@@ -318,7 +339,8 @@ export function computeCeilingPlan(h: CeilingHypotheses): CeilingPlan {
     Math.max(0, h.carrying.annualPropertyTax) / 12 +
     Math.max(0, h.carrying.monthlyInsurance);
   const carryingFixed = Math.round(carryMonths * monthlyCarry);
-  const financingRate = clamp(h.carrying.financingRatePct, 0, 20) / 100;
+  const financingRate =
+    clamp(h.carrying.financingRatePct, 0, CEILING_LIMITS.financingRatePct.max) / 100;
   const financing = (price: number, fees: number) =>
     Math.round((price + fees + worksTotal) * financingRate * (carryMonths / 12));
 
@@ -393,7 +415,7 @@ function rentalBudget(h: CeilingHypotheses): number | null {
 export function targetYieldPct(h: Pick<CeilingHypotheses, "profile" | "rent">): number {
   const custom = h.rent.targetNetYieldPct;
   return custom != null && Number.isFinite(custom) && custom > 0
-    ? clamp(custom, 0.5, 20)
+    ? clamp(custom, CEILING_LIMITS.targetNetYieldPct.min, CEILING_LIMITS.targetNetYieldPct.max)
     : TARGET_NET_YIELD_PCT[h.profile];
 }
 
@@ -607,7 +629,7 @@ export function evaluateBid(h: CeilingHypotheses, plan: CeilingPlan, price: numb
   const fees = computeAcquisitionCosts({ price: cleanPrice, ...h.fees, works: 0 });
   const financing = Math.round(
     (cleanPrice + fees.acquisitionFeesTotal + plan.worksTotal) *
-      (clamp(h.carrying.financingRatePct, 0, 20) / 100) *
+      (clamp(h.carrying.financingRatePct, 0, CEILING_LIMITS.financingRatePct.max) / 100) *
       (plan.carryMonths / 12),
   );
   const totalCost = Math.round(
@@ -657,7 +679,9 @@ export function maxWorksAtBid(h: CeilingHypotheses, price: number): number {
     Math.max(0, h.carrying.annualPropertyTax) / 12 +
     Math.max(0, h.carrying.monthlyInsurance);
   const extraCarry = (months - withoutWorks.carryMonths) * monthlyCarry;
-  const rate = (clamp(h.carrying.financingRatePct, 0, 20) / 100) * (months / 12);
+  const rate =
+    (clamp(h.carrying.financingRatePct, 0, CEILING_LIMITS.financingRatePct.max) / 100) *
+    (months / 12);
   const extraFinancing =
     (price + evaluation.fees.acquisitionFeesTotal) * rate - evaluation.financing;
   const room = evaluation.headroom - extraCarry - extraFinancing;

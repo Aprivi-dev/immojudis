@@ -3,46 +3,81 @@ import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
 import {
   buildSearchStatistics,
-  draftNumber,
-  draftPrice,
+  draftNumberError,
   draftToSearch,
   emptySearchDraft,
   historyModeForDraftChange,
   priceRangeError,
   searchToDraft,
   surfaceRangeError,
+  typeDraftNumber,
+  type DraftNumberField,
+  type SearchDraft,
 } from "./search-page-state";
 
 describe("saisie des nombres", () => {
-  it("ignore une valeur négative ou illisible au lieu de la mettre dans l'adresse", () => {
-    expect(draftNumber("-5")).toBeUndefined();
-    expect(draftNumber("abc")).toBeUndefined();
-    expect(draftNumber("  ")).toBeUndefined();
-    expect(draftNumber("60")).toBe(60);
-    expect(draftNumber("0")).toBe(0);
-  });
-
-  it("plafonne un nombre démesuré : jamais 1e+30 dans l'adresse", () => {
-    expect(String(draftNumber("1e30"))).not.toMatch(/e/i);
-    expect(draftNumber("1e30")).toBe(Number.MAX_SAFE_INTEGER);
-  });
-
-  it("plafonne un montant à 100 000 000 € et l'arrondit à l'euro", () => {
-    expect(draftPrice("1e30")).toBe(100_000_000);
-    expect(draftPrice("250000.4")).toBe(250_000);
-    expect(draftPrice("-5")).toBeUndefined();
-    expect(draftPrice("")).toBeUndefined();
-  });
-
-  it("applique ces règles au brouillon des critères", () => {
+  it("lit les écritures courantes d'un montant et d'une surface", () => {
     const search = draftToSearch(
-      { ...emptySearchDraft(), minPrice: "-5", maxPrice: "1e30", minSqft: "-1", minBeds: "2" },
+      {
+        ...emptySearchDraft(),
+        minPrice: "150.000",
+        maxPrice: "250k",
+        maxPricePerM2: "3 500 €/m²",
+        minSqft: "60 m²",
+        maxSqft: "62,5",
+        minBeds: "2",
+      },
       {},
     );
-    expect(search.minPrice).toBeUndefined();
-    expect(search.maxPrice).toBe(100_000_000);
-    expect(search.minSqft).toBeUndefined();
-    expect(search.minBeds).toBe(2);
+    expect(search).toMatchObject({
+      minPrice: 150_000,
+      maxPrice: 250_000,
+      maxPricePerM2: 3_500,
+      minSqft: 60,
+      maxSqft: 62.5,
+      minBeds: 2,
+    });
+  });
+
+  /** Le brouillon après ces frappes successives dans un champ où l'on vient d'entrer. */
+  const typed = (draft: SearchDraft, field: DraftNumberField, ...texts: string[]) =>
+    texts.reduce((next, text, index) => typeDraftNumber(next, field, text, index === 0), draft);
+
+  it("garde le critère d'avant la frappe, et le dit, quand la saisie est refusée", () => {
+    const before = { minPrice: 100_000, maxPrice: 200_000, minSqft: 40, minBeds: 3 };
+    let draft = typed(searchToDraft(before), "minPrice", "-5");
+    draft = typed(draft, "maxPrice", "200 000 000");
+    draft = typed(draft, "minSqft", "1.500");
+    draft = typed(draft, "minBeds", "deux");
+    expect(draftToSearch(draft, {})).toMatchObject(before);
+    expect(draftNumberError(draft, "minPrice")).toMatch(/^0\s€ au minimum\.$/);
+    expect(draftNumberError(draft, "maxPrice")).toMatch(/^100\s000\s000\s€ au maximum\.$/);
+    expect(draftNumberError(draft, "minSqft")).toMatch(/^Surface illisible/);
+    expect(draftNumberError(draft, "minBeds")).toMatch(/^Nombre illisible/);
+    expect(draftNumberError(draft, "maxSqft")).toBeNull();
+  });
+
+  it("n'applique pas le début d'une saisie illisible", () => {
+    const start = searchToDraft({ maxPrice: 250_000 });
+    const range = typed(start, "maxPrice", "180 000", "180 000 à", "180 000 à 200 000");
+    expect(draftToSearch(range, {}).maxPrice).toBe(250_000);
+    // Reprise du champ sans l'avoir corrigé : le critère d'avant reste le même.
+    expect(draftToSearch(typed(range, "maxPrice", "180 000 a"), {}).maxPrice).toBe(250_000);
+    expect(draftToSearch(typed(range, "maxPrice", "190 000"), {}).maxPrice).toBe(190_000);
+    const empty = typed(emptySearchDraft(), "maxPrice", "180 000", "180 000 à");
+    expect(draftToSearch(empty, {}).maxPrice).toBeUndefined();
+  });
+
+  it("retire le critère quand le champ est vidé, et arrondit un montant à l'euro", () => {
+    expect(draftToSearch(emptySearchDraft(), { maxPrice: 200_000 }).maxPrice).toBeUndefined();
+    const draft = { ...emptySearchDraft(), maxPrice: "250000,4" };
+    expect(draftToSearch(draft, {}).maxPrice).toBe(250_000);
+  });
+
+  it("relit sans la changer une surface à trois décimales venue de l'adresse", () => {
+    const search = { minSqft: 62.125 };
+    expect(draftToSearch(searchToDraft(search), search).minSqft).toBe(62.125);
+    expect(draftNumberError(searchToDraft(search), "minSqft")).toBeNull();
   });
 
   it("ne garde le rayon qu'avec une adresse « autour de »", () => {
@@ -72,8 +107,8 @@ describe("priceRangeError", () => {
     expect(range("abc", "100000")).toBeNull();
   });
 
-  it("compare les montants tels qu'ils seront cherchés (plafonnés)", () => {
-    expect(range("1e30", "1e31")).toBeNull();
+  it("compare les montants tels qu'ils sont lus", () => {
+    expect(range("150.000", "100k")).toBe("La mise à prix minimum dépasse le maximum");
   });
 });
 
@@ -131,6 +166,12 @@ describe("filtres « sous la fourchette » et « sans point à vérifier » dans
     const search = draftToSearch(emptySearchDraft(), {});
     expect(search.belowRange).toBeUndefined();
     expect(search.noPointsToVerify).toBeUndefined();
+  });
+
+  it("restent une étape de l'historique après la frappe d'un montant", () => {
+    const applied = searchToDraft({ maxPrice: 150_000 });
+    const draft = typeDraftNumber(emptySearchDraft(), "maxPrice", "150000", true);
+    expect(historyModeForDraftChange(applied, { ...draft, belowRange: true })).toBe("push");
   });
 
   it("s'écrivent comme un choix : « Retour » les défait", () => {

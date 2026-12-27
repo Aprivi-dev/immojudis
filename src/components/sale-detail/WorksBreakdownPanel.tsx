@@ -5,14 +5,15 @@ import Plus from "lucide-react/dist/esm/icons/plus.js";
 import Trash2 from "lucide-react/dist/esm/icons/trash-2.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { onWorksBreakdownOpenRequest } from "@/components/sale-detail/works-breakdown-open";
+import { useNumericDraft } from "@/hooks/use-numeric-draft";
 import { formatPrice } from "@/lib/format";
 import {
   emptyWorksBreakdownItem,
   MAX_WORKS_BREAKDOWN_ITEMS,
-  parseWorksNumber,
   summarizeWorksBreakdown,
   WORKS_BREAKDOWN_KINDS,
   WORKS_BREAKDOWN_LIMITS,
+  WORKS_BREAKDOWN_NUMBERS,
   worksBreakdownKindLabel,
   worksBreakdownLineTotal,
   type WorksBreakdownItem,
@@ -179,7 +180,6 @@ function WorksBreakdownRow({
 }) {
   const name = `poste ${position}${item.kind ? ` (${worksBreakdownKindLabel(item.kind)})` : ""}`;
   const total = worksBreakdownLineTotal(item);
-  const invalid = (value: string) => value.trim() !== "" && parseWorksNumber(value) == null;
   const selectRef = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
@@ -234,19 +234,13 @@ function WorksBreakdownRow({
       ) : null}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <label className="grid content-start gap-1 text-sm">
-          <span className="font-medium text-foreground">Quantité</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={item.quantity}
-            maxLength={WORKS_BREAKDOWN_LIMITS.number}
-            onChange={(event) => onChange("quantity", event.target.value)}
-            aria-label={`Quantité, ${name}`}
-            aria-invalid={invalid(item.quantity)}
-            className={INPUT_CLASS}
-          />
-        </label>
+        <WorksNumberField
+          label="Quantité"
+          name={`Quantité, ${name}`}
+          field="quantity"
+          value={item.quantity}
+          onChange={(value) => onChange("quantity", value)}
+        />
         <label className="grid content-start gap-1 text-sm">
           <span className="font-medium text-foreground">Unité</span>
           <input
@@ -257,19 +251,13 @@ function WorksBreakdownRow({
             className={INPUT_CLASS}
           />
         </label>
-        <label className="grid content-start gap-1 text-sm">
-          <span className="font-medium text-foreground">Coût unitaire (€)</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={item.unitCost}
-            maxLength={WORKS_BREAKDOWN_LIMITS.number}
-            onChange={(event) => onChange("unitCost", event.target.value)}
-            aria-label={`Coût unitaire, ${name}`}
-            aria-invalid={invalid(item.unitCost)}
-            className={INPUT_CLASS}
-          />
-        </label>
+        <WorksNumberField
+          label="Coût unitaire (€)"
+          name={`Coût unitaire, ${name}`}
+          field="unitCost"
+          value={item.unitCost}
+          onChange={(value) => onChange("unitCost", value)}
+        />
         <div className="grid content-start gap-1 text-sm">
           <span className="font-medium text-foreground">Total du poste</span>
           <output
@@ -281,5 +269,36 @@ function WorksBreakdownRow({
         </div>
       </div>
     </li>
+  );
+}
+
+function WorksNumberField({
+  label,
+  name,
+  field,
+  value,
+  onChange,
+}: {
+  label: string;
+  name: string;
+  field: keyof typeof WORKS_BREAKDOWN_NUMBERS;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { kind, ...limits } = WORKS_BREAKDOWN_NUMBERS[field];
+  const { input, error } = useNumericDraft({ kind, limits, value, onChange });
+  return (
+    <div className="grid content-start gap-1 text-sm">
+      <label className="grid gap-1">
+        <span className="font-medium text-foreground">{label}</span>
+        <input
+          {...input}
+          maxLength={WORKS_BREAKDOWN_LIMITS.number}
+          aria-label={name}
+          className={INPUT_CLASS}
+        />
+      </label>
+      {error}
+    </div>
   );
 }

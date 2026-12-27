@@ -1,4 +1,5 @@
 import { apiFetch, apiRequest } from "@/lib/client-api-core";
+import { parseNumericInput } from "@/lib/parse-numeric-input";
 import { supabase } from "@/integrations/supabase/client";
 
 export type PublicationRequestStatus = "pending" | "approved" | "rejected";
@@ -141,7 +142,7 @@ export async function submitPublicationRequestClient(
         fields: {
           title: fields.title,
           location: fields.location,
-          startingPriceEur: parseEuroAmount(fields.startingPrice),
+          startingPriceEur: parseNumericInput(fields.startingPrice),
           hearingDate: emptyToNull(fields.hearingDate),
           court: emptyToNull(fields.court),
           description: fields.description,
@@ -169,14 +170,4 @@ async function cleanupPublicationRequestUploads(requestId: string): Promise<void
 function emptyToNull(value: string): string | null {
   const normalized = value.trim();
   return normalized ? normalized : null;
-}
-
-function parseEuroAmount(value: string): number | null {
-  const normalized = value
-    .replace(/\s/g, "")
-    .replace(/[^\d.,-]/g, "")
-    .replace(",", ".");
-  if (!normalized) return null;
-  const amount = Number.parseFloat(normalized);
-  return Number.isFinite(amount) && amount >= 0 ? amount : null;
 }

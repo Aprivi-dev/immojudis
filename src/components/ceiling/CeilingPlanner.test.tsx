@@ -11,6 +11,7 @@ import {
   TRIBUNAL_FEE_REGIME,
   type FeeRegime,
 } from "@/lib/fee-regime";
+import { formatPrice } from "@/lib/format";
 import type { MarketEstimate } from "@/lib/market.server";
 import { PARTIAL_RIGHTS_MENTION } from "@/lib/partial-rights";
 import type { AuctionSale } from "@/lib/types";
@@ -284,7 +285,7 @@ describe("CeilingPlanner headline", () => {
       saleOverride: { ...sale, starting_price_eur: maxBid * 2 } as unknown as AuctionSale,
     });
 
-    const input = screen.getByRole("spinbutton", {
+    const input = screen.getByRole("textbox", {
       name: /Montant de l’enchère simulée/,
     }) as HTMLInputElement;
     expect(Number(input.value)).toBe(maxBid);
@@ -299,7 +300,7 @@ describe("CeilingPlanner headline", () => {
 
   it("montre le focus du montant simulé par un contour de 2 px, pas une bordure de 1 px", () => {
     renderPlanner();
-    const input = screen.getByRole("spinbutton", { name: /Montant de l’enchère simulée/ });
+    const input = screen.getByRole("textbox", { name: /Montant de l’enchère simulée/ });
     const field = input.closest("label")!;
     expect(field.className).toContain("focus-within:outline-2");
     expect(field.className).toContain("focus-within:outline-offset-2");
@@ -325,7 +326,7 @@ describe("CeilingPlanner headline", () => {
       );
     };
     const input = () =>
-      screen.getByRole("spinbutton", { name: /Montant de l’enchère simulée/ }) as HTMLInputElement;
+      screen.getByRole("textbox", { name: /Montant de l’enchère simulée/ }) as HTMLInputElement;
 
     const { rerender } = render(planner(30_000));
     expect(Number(input().value)).toBe(30_000);
@@ -374,7 +375,7 @@ describe("CeilingPlanner headline", () => {
   it("keeps starting the simulator at the starting price when the ceiling is above it", () => {
     renderPlanner();
 
-    const input = screen.getByRole("spinbutton", {
+    const input = screen.getByRole("textbox", {
       name: /Montant de l’enchère simulée/,
     }) as HTMLInputElement;
     expect(Number(input.value)).toBe(30_000);
@@ -815,5 +816,77 @@ describe("CeilingPlanner accessibilité", () => {
     expect(screen.queryByRole("button", { name: /hypothèses$/ })).toBeNull();
     // Les champs restent ouverts pour compléter le calcul.
     expect(screen.getByLabelText(/^Prix au m² du bien/)).toBeTruthy();
+  });
+});
+
+describe("CeilingPlanner : ce qui entre dans les montants affichés", () => {
+  const budgetLine = () => screen.getByText(/^Budget retenu : /).textContent;
+
+  it("ne parle d'imprévus que pour un budget qui en reçoit", () => {
+    renderPlanner({ choices: { works: { key: "devis", amount: 30_000 } } });
+    expect(budgetLine()).toMatch(/^Budget retenu : 30\s000\s€\.$/);
+    cleanup();
+    renderPlanner({ choices: { works: { key: "confort", amount: 115_200 } } });
+    expect(budgetLine()).toMatch(/, plus 10 % d’imprévus\.$/);
+  });
+
+  it("dit sous le total à réunir le portage qui n'y est pas compris", () => {
+    renderPlanner({ choices: { works: { key: "devis", amount: 10_000 } } });
+    const hypotheses = buildCeilingHypotheses(sale, estimate, {
+      works: { key: "devis", amount: 10_000 },
+    });
+    const plan = computeCeilingPlan(hypotheses);
+    const note = within(screen.getByTestId("cash-summary")).getByText(/^Portage non compris/);
+    expect(note.textContent).toBe(
+      `Portage non compris : ${formatPrice(plan.carryingFixed + plan.financingAtMaxBid)} sur ${plan.carryMonths} mois.`,
+    );
+    cleanup();
+    renderPlanner();
+    expect(screen.queryByText(/^Portage non compris/)).toBeNull();
+  });
+
+  it("lit l'enchère simulée écrite avec un point de milliers et refuse l'illisible", () => {
+    renderPlanner();
+    const field = screen.getByRole<HTMLInputElement>("textbox", {
+      name: /Montant de l’enchère simulée/,
+    });
+    const total = () => screen.getByText("Coût total de l’opération").nextSibling?.textContent;
+    fireEvent.change(field, { target: { value: "50000" } });
+    const expected = total();
+    fireEvent.change(field, { target: { value: "50.000" } });
+    expect(total()).toBe(expected);
+    fireEvent.blur(field);
+    fireEvent.change(field, { target: { value: "cinquante" } });
+    fireEvent.blur(field);
+    expect(screen.getByRole("alert").textContent).toMatch(/^Montant illisible/);
+    expect(total()).toBe(expected);
+  });
+});
+
+describe("CeilingPlanner : un bouton efface l'erreur d'une saisie abandonnée", () => {
+  it("« Mise à prix » repose le même montant sans garder le message", () => {
+    renderPlanner();
+    const field = screen.getByRole("textbox", { name: /Montant de l’enchère simulée/ });
+    fireEvent.change(field, { target: { value: "trente" } });
+    fireEvent.blur(field);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /^Mise à prix · 30/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(field.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it.each([
+    ["button", "Revenir aux hypothèses Immojudis"],
+    ["radio", /^Équilibré/],
+  ] as const)("%s « %s » efface celui des hypothèses", (role, name) => {
+    renderPlanner();
+    fireEvent.click(screen.getByRole("button", { name: "Modifier les hypothèses" }));
+    const fees = () => screen.getByLabelText(/^Frais préalables \(/);
+    fireEvent.change(fees(), { target: { value: "cinq mille" } });
+    fireEvent.blur(fees());
+    expect(screen.getByRole("alert")).toBeTruthy();
+    fireEvent.click(screen.getByRole(role, { name }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(fees().getAttribute("aria-invalid")).toBeNull();
   });
 });

@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchInvestorProfile } from "@/lib/client-api";
 import { EXAMPLE_SALE_RECORDS } from "@/lib/example-sale";
 import { buildCeilingHypotheses } from "@/lib/bid-ceiling-defaults";
-import { computeAcquisitionCosts } from "@/lib/profitability";
+import { parseNumericInput } from "@/lib/parse-numeric-input";
+import { computeAcquisitionCosts, estimateWorksBudget } from "@/lib/profitability";
 import { ceilingStorageKey } from "@/components/ceiling/use-ceiling-choices";
 import { AnalysisSaleDetailView, FreeSaleDetailView } from "./SimplifiedSaleDetailView";
 import type { AuctionSale } from "@/lib/types";
@@ -104,6 +105,14 @@ vi.mock("next/dynamic", () => ({
 
 const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
 const marketEstimate = EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate;
+/** Vente notariale sans régime de frais : aucun plafond, le budget travaux reste affiché. */
+const notarySale: AuctionSale = {
+  ...sale,
+  sale_venue_type: "notary",
+  sale_legal_framework: "voluntary_notarial",
+  sale_procedure: null,
+  source_blocks: { ...sale.source_blocks, sale_procedure: null },
+};
 
 function installLocalStorage() {
   const values = new Map<string, string>();
@@ -208,18 +217,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
   it.each(["notary"] as const)(
     "keeps works drafts editable without advertising an unavailable shared scenario in %s",
     async (mode) => {
-      renderDetail(
-        "analysis",
-        mode === "notary"
-          ? {
-              ...sale,
-              sale_venue_type: "notary",
-              sale_legal_framework: "voluntary_notarial",
-              sale_procedure: null,
-              source_blocks: { ...sale.source_blocks, sale_procedure: null },
-            }
-          : sale,
-      );
+      renderDetail("analysis", mode === "notary" ? notarySale : sale);
       await addWorksPoste({ kind: "peinture", quantity: "1", unitCost: "1200" });
       expect(
         screen.getByRole("status", { name: "Total de vos postes" }).textContent?.replace(/\s/g, ""),
@@ -263,7 +261,7 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     await openTab("Financement");
     await waitFor(() => {
       const projectPrice = screen.getByLabelText(/Prix du projet/) as HTMLInputElement;
-      expect(Number(projectPrice.value)).toBeCloseTo(expectedProjectCost, 1);
+      expect(parseNumericInput(projectPrice.value)).toBeCloseTo(expectedProjectCost, 1);
       expect(projectPrice.disabled).toBe(true);
       expect(screen.getByText("Coût complet retenu")).toBeTruthy();
     });
@@ -279,6 +277,72 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
       expect(row.textContent?.replace(/\s/g, "")).toContain("2200€");
       expect(screen.getByText("Travaux (votre montant)")).toBeTruthy();
     });
+  });
+
+  it("sans plafond, le budget travaux suit la saisie, le scénario et la réouverture de la fiche", async () => {
+    const unitCost = () => screen.getByRole("textbox", { name: /^Coût unitaire, poste 1/ });
+    const budget = () =>
+      screen
+        .getByText("Budget travaux retenu")
+        .closest("article")!
+        .querySelector("[aria-live]")!
+        .textContent?.replace(/\s/g, "");
+    const reopen = async () => {
+      cleanup();
+      renderDetail("analysis", notarySale);
+      await openTab("Travaux");
+      await screen.findByRole("heading", { name: "Travaux et état du bien" }, { timeout: 5_000 });
+    };
+    renderDetail("analysis", notarySale);
+    await addWorksPoste({ kind: "peinture", quantity: "1", unitCost: "8000" });
+    expect(budget()).toBe("8000€");
+
+    await reopen();
+    expect(budget()).toBe("8000€");
+    fireEvent.change(unitCost(), { target: { value: "9000" } });
+    expect(budget()).toBe("9000€");
+
+    const confort = () => screen.getByRole("radio", { name: /Rénovation confort/ });
+    const amount = estimateWorksBudget(sale.app_surface_m2, "confort");
+    fireEvent.click(confort());
+    expect(confort().getAttribute("aria-checked")).toBe("true");
+    expect(budget()).toBe(`${amount}€`);
+
+    await reopen();
+    expect(confort().getAttribute("aria-checked")).toBe("true");
+    expect(budget()).toBe(`${amount}€`);
+  });
+
+  it("n'applique pas le début d'une quantité refusée", async () => {
+    renderDetail();
+    await addWorksPoste({ kind: "peinture", quantity: "", unitCost: "100" });
+    const quantity = screen.getByRole("textbox", { name: /^Quantité, poste 1/ });
+    const stored = () =>
+      JSON.parse(window.localStorage.getItem(ceilingStorageKey("account-a", sale.id)) ?? "null");
+    fireEvent.change(quantity, { target: { value: "1.50" } });
+    await waitFor(() => expect(stored().works).toEqual({ key: "devis", amount: 150 }));
+    fireEvent.change(quantity, { target: { value: "1.500" } });
+    fireEvent.blur(quantity);
+    await waitFor(() => expect(stored().works).toEqual({ key: "aucun", amount: 0 }));
+    expect(screen.getByRole("alert").textContent).toMatch(/^Quantité illisible/);
+  });
+
+  it("garde un total saisi comme un montant, même égal au budget d'un scénario au m²", async () => {
+    const amount = estimateWorksBudget(sale.app_surface_m2, "rafraichissement");
+    expect(amount).toBeGreaterThan(0);
+    renderDetail();
+    await addWorksPoste({ kind: "peinture", quantity: "1", unitCost: String(amount) });
+    const stored = () =>
+      JSON.parse(window.localStorage.getItem(ceilingStorageKey("account-a", sale.id)) ?? "null");
+    await waitFor(() => expect(stored()?.works).toEqual({ key: "devis", amount }));
+
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Étendue estimée des travaux" })).getByRole(
+        "radio",
+        { name: /Rafraîchissement locatif/ },
+      ),
+    );
+    await waitFor(() => expect(stored()?.works).toEqual({ key: "rafraichissement", amount }));
   });
 
   it("feeds the budget travaux from « Détail de vos travaux », keeps it in the browser and restores it", async () => {

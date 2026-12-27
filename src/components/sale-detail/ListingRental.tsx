@@ -8,6 +8,7 @@ import {
   REPORT_RENTAL_EXPENSE_FIELD_LABELS,
 } from "@/lib/report-simulation";
 import styles from "./ListingRental.module.css";
+import { useTypingField } from "@/hooks/use-typing-field";
 import { parseNumericInput as parseInput } from "@/lib/parse-numeric-input";
 
 export type ListingRentalDraft = {
@@ -90,12 +91,8 @@ export function calculateRentalScenario(inputs: RentalScenarioInputs): RentalSce
   });
 }
 
-function formatInputValue(value: number | null | undefined): string {
-  return value == null || !Number.isFinite(value) ? "" : String(value);
-}
-
 function getFieldError(field: keyof ListingRentalDraft, value: string): string | null {
-  const parsed = parseInput(value);
+  const parsed = parseInput(value, field === "vacancyRatePct" ? "rate" : "amount");
   if (!value.trim()) return null;
   if (parsed == null) return "Saisissez un nombre valide.";
   if (parsed < 0) return "La valeur ne peut pas être négative.";
@@ -120,9 +117,11 @@ export function ListingRental({
   const componentId = `listing-rental-${saleId.replace(/[^a-zA-Z0-9_-]/g, "")}-${reactId}`;
   const [draft, setDraft] = useState<ListingRentalDraft>(() => normalizeInitialDraft(initialDraft));
 
+  const { typing, track } = useTypingField<keyof ListingRentalDraft>();
+
   const acquisitionCostIsValid = positiveNumber(acquisitionCost) != null;
   const parsedRent = parseInput(draft.monthlyRent);
-  const parsedVacancy = parseInput(draft.vacancyRatePct);
+  const parsedVacancy = parseInput(draft.vacancyRatePct, "rate");
   const missingExpenseFields = REPORT_RENTAL_EXPENSE_FIELDS.filter((field) => !draft[field].trim());
   const hasInvalidField = (Object.keys(draft) as Array<keyof ListingRentalDraft>).some(
     (field) => getFieldError(field, draft[field]) != null,
@@ -249,9 +248,8 @@ export function ListingRental({
 
             <div className={styles.fields}>
               {fields.map(({ key, id, helpId, suffix, inputMode, placeholder }) => {
-                const error = getFieldError(key, draft[key]);
+                const error = typing === key ? null : getFieldError(key, draft[key]);
                 const isRent = key === "monthlyRent";
-                const isVacancy = key === "vacancyRatePct";
                 return (
                   <div className={styles.field} key={key}>
                     <label htmlFor={id}>
@@ -260,13 +258,12 @@ export function ListingRental({
                     <div className={styles.inputWithSuffix}>
                       <input
                         id={id}
-                        type="number"
-                        min="0"
-                        max={isVacancy ? "100" : undefined}
-                        step="0.01"
+                        type="text"
+                        autoComplete="off"
                         inputMode={inputMode}
                         value={draft[key]}
                         onChange={(event) => updateField(key, event.currentTarget.value)}
+                        {...track(key)}
                         placeholder={placeholder}
                         aria-invalid={error ? "true" : undefined}
                         aria-describedby={error ? helpId : undefined}
@@ -373,20 +370,4 @@ export function ListingRental({
       </div>
     </section>
   );
-}
-
-export function rentalDraftFromValues(values: {
-  monthlyRent?: number | null;
-  vacancyRatePct?: number | null;
-  annualNonRecoverableCharges?: number | null;
-  annualPropertyTax?: number | null;
-  annualLandlordInsurance?: number | null;
-}): ListingRentalDraft {
-  return {
-    monthlyRent: formatInputValue(values.monthlyRent),
-    vacancyRatePct: formatInputValue(values.vacancyRatePct),
-    annualNonRecoverableCharges: formatInputValue(values.annualNonRecoverableCharges),
-    annualPropertyTax: formatInputValue(values.annualPropertyTax),
-    annualLandlordInsurance: formatInputValue(values.annualLandlordInsurance),
-  };
 }

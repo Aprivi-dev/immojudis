@@ -350,3 +350,27 @@ describe("buildCeilingHypotheses", () => {
     expect(h.value.source).toBe("absente");
   });
 });
+
+describe("budget travaux et surface", () => {
+  const unpublished = { ...sale, app_surface_m2: null } as AuctionSale;
+  const confort = (amount: number) => ({ works: { key: "confort" as const, amount } });
+
+  it("recalcule un scénario au m² sur la surface retenue, y compris une hypothèse enregistrée", () => {
+    const works = (saleAt: AuctionSale, entered: number | null = null) =>
+      buildCeilingHypotheses(saleAt, estimate, confort(120_960), null, null, entered).works.amount;
+    expect(works(sale)).toBe(84 * 1_440);
+    expect(works({ ...sale, app_surface_m2: 60 } as AuctionSale)).toBe(60 * 1_440);
+    expect(works(unpublished, 50)).toBe(50 * 1_440);
+  });
+
+  it("garde le montant d'un scénario quand la surface est inconnue", () => {
+    const other = { ...unpublished, property_type: "other", description: null } as AuctionSale;
+    expect(buildCeilingHypotheses(other, estimate, confort(9_000)).works.amount).toBe(9_000);
+  });
+
+  it("ne recalcule jamais un montant chiffré par l'utilisateur", () => {
+    const works = { key: "devis" as const, amount: 84 * 1_440 };
+    const smaller = { ...sale, app_surface_m2: 60 } as AuctionSale;
+    expect(buildCeilingHypotheses(smaller, estimate, { works }).works.amount).toBe(84 * 1_440);
+  });
+});

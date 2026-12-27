@@ -2,9 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
-import { WORKS_SCENARIOS } from "@/lib/profitability";
-import type { CeilingWorksKey } from "@/lib/bid-ceiling-engine";
-import { parseWorksBreakdown } from "@/lib/works-breakdown";
+import { CEILING_LIMITS, type CeilingWorksKey } from "@/lib/bid-ceiling-engine";
+import { formatNumericInput, readNumericInput } from "@/lib/parse-numeric-input";
+import {
+  parseWorksBreakdown,
+  summarizeWorksBreakdown,
+  type WorksBreakdownItem,
+} from "@/lib/works-breakdown";
 
 const STORAGE_PREFIX = "immojudis:ceiling:v2";
 const PROJECTS = new Set(["habiter", "louer", "revendre"]);
@@ -36,6 +40,14 @@ export function ceilingStorageKey(ownerId: string, saleId: string) {
   return `${STORAGE_PREFIX}:${ownerId}:${saleId}`;
 }
 
+/**
+ * Un montant enregistré, tel que son champ le relit : « 5,807 » y vaut 5 807 €. Une écriture que le
+ * champ refuse garde sa valeur, et le champ le dit.
+ */
+function storedAmount(value: number): number {
+  return readNumericInput(formatNumericInput(value), "amount") ?? value;
+}
+
 /** Keeps only the known fields with valid values: stored drafts are untrusted input. */
 export function parseCeilingChoices(raw: unknown): CeilingUserChoices {
   if (!raw || typeof raw !== "object") return {};
@@ -52,7 +64,7 @@ export function parseCeilingChoices(raw: unknown): CeilingUserChoices {
   for (const field of NUMBER_FIELDS) {
     const number = value[field];
     if (typeof number === "number" && Number.isFinite(number) && number >= 0)
-      choices[field] = number;
+      choices[field] = field in CEILING_LIMITS ? number : storedAmount(number);
   }
   const works = value.works as Record<string, unknown> | null | undefined;
   if (
@@ -70,6 +82,10 @@ export function parseCeilingChoices(raw: unknown): CeilingUserChoices {
   }
   const worksBreakdown = parseWorksBreakdown(value.worksBreakdown);
   if (worksBreakdown.length) choices.worksBreakdown = worksBreakdown;
+  // Le total des postes est le budget retenu, sauf scénario (ou « Aucun travaux ») choisi ensuite.
+  const { total } = summarizeWorksBreakdown(worksBreakdown);
+  if (total > 0 && (!choices.works || choices.works.key === "devis"))
+    choices.works = { ...choices.works, key: "devis", amount: total };
   return choices;
 }
 
@@ -80,17 +96,24 @@ export function choicesWithoutWorksBreakdown(choices: CeilingUserChoices): Ceili
   return copy;
 }
 
-export function worksChoiceForAmount(
-  surface: number | null | undefined,
-  amount: number,
-): NonNullable<CeilingUserChoices["works"]> {
-  const clean = Math.max(0, Math.round(amount || 0));
-  if (clean === 0) return { key: "aucun", amount: 0 };
-  const scenario =
-    surface && surface > 0
-      ? WORKS_SCENARIOS.find((item) => Math.round(surface * item.pricePerM2) === clean)
-      : undefined;
-  return { key: scenario ? (scenario.key as CeilingWorksKey) : "devis", amount: clean };
+/**
+ * « Détail de vos travaux » modifié : le total des postes devient le budget travaux. Quand ce total
+ * disparaît, le budget qui en venait disparaît avec lui ; un scénario au m² reste.
+ */
+export function choicesWithWorksBreakdown(
+  choices: CeilingUserChoices,
+  items: WorksBreakdownItem[],
+): CeilingUserChoices {
+  const next = items.length
+    ? { ...choices, worksBreakdown: items }
+    : choicesWithoutWorksBreakdown(choices);
+  const { total } = summarizeWorksBreakdown(items);
+  const budgetFromItems =
+    choices.works?.key === "devis" &&
+    summarizeWorksBreakdown(choices.worksBreakdown ?? []).total > 0;
+  if (total > 0) next.works = { key: "devis", amount: total };
+  else if (budgetFromItems) next.works = { key: "aucun", amount: 0 };
+  return next;
 }
 
 /**
