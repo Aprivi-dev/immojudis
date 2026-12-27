@@ -114,7 +114,7 @@ function nonNegativeNumber(value: unknown): number | undefined {
 export const MAX_PRICE_EUR = 100_000_000;
 
 /** Montant en euros entier, de 0 au plafond ; une valeur négative ou illisible est ignorée. */
-export function boundedPrice(value: unknown): number | undefined {
+function boundedPrice(value: unknown): number | undefined {
   const parsed = nonNegativeNumber(value);
   return parsed == null ? undefined : Math.min(Math.round(parsed), MAX_PRICE_EUR);
 }

@@ -2,8 +2,17 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
-import { CEILING_LIMITS, type CeilingWorksKey } from "@/lib/bid-ceiling-engine";
-import { formatNumericInput, readNumericInput } from "@/lib/parse-numeric-input";
+import {
+  CEILING_LIMITS,
+  MAX_CEILING_AMOUNT_EUR,
+  type CeilingWorksKey,
+} from "@/lib/bid-ceiling-engine";
+import {
+  formatNumericInput,
+  readNumericInput,
+  type NumericKind,
+  type NumericLimits,
+} from "@/lib/parse-numeric-input";
 import {
   parseWorksBreakdown,
   summarizeWorksBreakdown,
@@ -15,26 +24,38 @@ const PROJECTS = new Set(["habiter", "louer", "revendre"]);
 const PROFILES = new Set(["prudent", "equilibre", "offensif"]);
 const OCCUPATIONS = new Set(["libre", "occupe", "loue", "squat", "inconnu"]);
 const WORKS_KEYS = new Set(["aucun", "rafraichissement", "confort", "premium", "devis"]);
-const NUMBER_FIELDS = [
-  "customMarginPct",
-  "manualPricePerM2",
-  "releaseMonths",
-  "releaseCost",
-  "rentedDiscountPct",
-  "fpt",
-  "lawyerFees",
-  "consignation",
-  "negotiationFeeRatePct",
-  "advertisingFees",
-  "registrationRatePct",
-  "monthlyCharges",
-  "annualPropertyTax",
-  "financingRatePct",
-  "monthlyRent",
-  "recoverableCharges",
-  "targetNetYieldPct",
-  "sellingCostsPct",
-] as const;
+
+export type NumberChoice = {
+  [K in keyof CeilingUserChoices]-?: NonNullable<CeilingUserChoices[K]> extends number ? K : never;
+}[keyof CeilingUserChoices];
+
+export type NumberRule = NumericLimits & { kind: NumericKind };
+const EUROS: NumberRule = { kind: "amount", max: MAX_CEILING_AMOUNT_EUR, unit: "€" };
+const rate = (field: keyof typeof CEILING_LIMITS): NumberRule => ({
+  kind: "rate",
+  ...CEILING_LIMITS[field],
+});
+/** Les hypothèses chiffrées : leur lecture, au champ comme dans le navigateur, et leurs limites. */
+export const NUMBER_RULES: Record<NumberChoice, NumberRule> = {
+  customMarginPct: rate("customMarginPct"),
+  manualPricePerM2: EUROS,
+  releaseMonths: rate("releaseMonths"),
+  releaseCost: EUROS,
+  rentedDiscountPct: rate("rentedDiscountPct"),
+  fpt: EUROS,
+  lawyerFees: EUROS,
+  consignation: EUROS,
+  negotiationFeeRatePct: rate("negotiationFeeRatePct"),
+  advertisingFees: EUROS,
+  registrationRatePct: rate("registrationRatePct"),
+  monthlyCharges: EUROS,
+  annualPropertyTax: EUROS,
+  financingRatePct: rate("financingRatePct"),
+  monthlyRent: EUROS,
+  recoverableCharges: EUROS,
+  targetNetYieldPct: rate("targetNetYieldPct"),
+  sellingCostsPct: rate("sellingCostsPct"),
+};
 
 export function ceilingStorageKey(ownerId: string, saleId: string) {
   return `${STORAGE_PREFIX}:${ownerId}:${saleId}`;
@@ -61,10 +82,10 @@ export function parseCeilingChoices(raw: unknown): CeilingUserChoices {
     choices.occupation = value.occupation as CeilingUserChoices["occupation"];
   if (value.taxRegime === "vat" || value.taxRegime === "registration")
     choices.taxRegime = value.taxRegime;
-  for (const field of NUMBER_FIELDS) {
+  for (const field of Object.keys(NUMBER_RULES) as NumberChoice[]) {
     const number = value[field];
     if (typeof number === "number" && Number.isFinite(number) && number >= 0)
-      choices[field] = field in CEILING_LIMITS ? number : storedAmount(number);
+      choices[field] = NUMBER_RULES[field].kind === "amount" ? storedAmount(number) : number;
   }
   const works = value.works as Record<string, unknown> | null | undefined;
   if (

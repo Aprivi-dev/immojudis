@@ -3,8 +3,6 @@
 import { useId, type ReactNode } from "react";
 import type { CeilingHypotheses, OccupationCase } from "@/lib/bid-ceiling-engine";
 import {
-  CEILING_LIMITS,
-  MAX_CEILING_AMOUNT_EUR,
   MAX_RENTED_DISCOUNT_PCT,
   consignationAmount,
   marginPctFor,
@@ -13,47 +11,17 @@ import {
 import { DEFAULT_RENTED_DISCOUNT_PCT, type CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { consignationRuleOf, labelsOf } from "@/lib/fee-regime-definitions";
 import { formatPercent, formatSurface } from "@/lib/format/numbers";
-import {
-  formatNumericInput,
-  parseNumericInput,
-  type NumericKind,
-  type NumericLimits,
-} from "@/lib/parse-numeric-input";
+import { formatNumericInput, parseNumericInput } from "@/lib/parse-numeric-input";
 import { useNumericDraft } from "@/hooks/use-numeric-draft";
+import {
+  NUMBER_RULES,
+  type NumberChoice,
+  type NumberRule,
+} from "@/components/ceiling/use-ceiling-choices";
 import { PARTIAL_RIGHTS_PRICE_WARNING } from "@/lib/partial-rights";
 import { LazyRentSourceNotice } from "@/components/LazyRentSourceNotice";
 
 type ChoicesUpdate = (change: (choices: CeilingUserChoices) => CeilingUserChoices) => void;
-type NumberChoice = {
-  [K in keyof CeilingUserChoices]-?: NonNullable<CeilingUserChoices[K]> extends number ? K : never;
-}[keyof CeilingUserChoices];
-
-type NumberRule = NumericLimits & { kind: NumericKind };
-const EUROS: NumberRule = { kind: "amount", max: MAX_CEILING_AMOUNT_EUR, unit: "€" };
-const rate = (field: keyof typeof CEILING_LIMITS): NumberRule => ({
-  kind: "rate",
-  ...CEILING_LIMITS[field],
-});
-const NUMBER_RULES: Record<NumberChoice, NumberRule> = {
-  customMarginPct: rate("customMarginPct"),
-  manualPricePerM2: EUROS,
-  releaseMonths: rate("releaseMonths"),
-  releaseCost: EUROS,
-  rentedDiscountPct: rate("rentedDiscountPct"),
-  fpt: EUROS,
-  lawyerFees: EUROS,
-  consignation: EUROS,
-  negotiationFeeRatePct: rate("negotiationFeeRatePct"),
-  advertisingFees: EUROS,
-  registrationRatePct: rate("registrationRatePct"),
-  monthlyCharges: EUROS,
-  annualPropertyTax: EUROS,
-  financingRatePct: rate("financingRatePct"),
-  monthlyRent: EUROS,
-  recoverableCharges: EUROS,
-  targetNetYieldPct: rate("targetNetYieldPct"),
-  sellingCostsPct: rate("sellingCostsPct"),
-};
 
 const OCCUPATION_OPTIONS: Array<{ value: OccupationCase; label: string }> = [
   { value: "libre", label: "Libre" },
