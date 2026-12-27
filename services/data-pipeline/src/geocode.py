@@ -144,7 +144,7 @@ def _ban_evidence_prevails_over_point(sale: AuctionSale, evidence: dict) -> bool
         return False
     return (
         evidence.get("type") in ADDRESS_RESULT_TYPES
-        and evidence.get("query") == _build_query(sale)
+        and _evidence_answers_current_address(sale, evidence)
         and _stored_street_matches(sale, evidence)
     )
 
@@ -745,6 +745,24 @@ def _build_query(sale: AuctionSale) -> str | None:
     return build_geocode_query(sale)
 
 
+def _evidence_answers_current_address(sale: AuctionSale, evidence: dict) -> bool:
+    """La preuve stockée a été trouvée avec l'adresse actuelle de la vente.
+
+    Une page relue sans code postal retrouve le sien après le choix du point (``record_sale_commune``) : la requête de
+    la preuve peut donc le porter alors que la vente ne l'a pas encore. Même voie et même ville, c'est la même adresse.
+    Un code postal que la vente porte déjà doit être celui de la requête.
+    """
+    found_with = evidence.get("query")
+    if found_with == _build_query(sale):
+        return True
+    if sale.postal_code or not sale.city:
+        return False
+    return any(
+        found_with == _build_query(sale.model_copy(update={"postal_code": code}))
+        for code in address_postal_codes(found_with)
+    )
+
+
 def _municipality_result_has_richer_query(sale: AuctionSale, evidence: object) -> bool:
     """Le résultat BAN accepté est un centre de commune, et l'adresse actuelle donne une autre requête avec une voie.
 
@@ -759,8 +777,7 @@ def _municipality_result_has_richer_query(sale: AuctionSale, evidence: object) -
         return False
     if not has_street_or_place(sale.address, commune=sale.city or sale.postal_code):
         return False
-    query = _build_query(sale)
-    return bool(query) and evidence.get("query") != query
+    return bool(_build_query(sale)) and not _evidence_answers_current_address(sale, evidence)
 
 
 def _coordinates_match_department(sale: AuctionSale) -> bool:
