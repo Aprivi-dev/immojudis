@@ -22,7 +22,7 @@ from src.autonomous_runner import INVENTORY_CADENCE
 MIGRATIONS = Path(__file__).resolve().parents[3] / "supabase" / "migrations"
 
 # Délai de répartition (GitHub) et durée d'un run, puis deux passages de l'ordonnanceur.
-DISPATCH_AND_RUN_MARGIN = timedelta(minutes=50)
+DISPATCH_AND_RUN_MARGIN = timedelta(minutes=60)
 SCHEDULER_TICK = timedelta(minutes=15)
 
 _OLD_SECTION = re.compile(r"\$old\$.*?\$old\$", re.DOTALL)
@@ -108,6 +108,29 @@ def test_an_enrichment_unit_ends_inside_its_lease_and_before_the_tick_that_follo
     assert unit + WORKFLOW_STARTUP < lease
     # Alerte pipeline.import.unhealthy : une exécution running depuis plus de 3 h.
     assert lease < timedelta(hours=3)
+
+
+# Bail d'une exécution ``running`` sans ``running_lease_seconds`` : une collecte.
+_RUNNING_LEASE = re.compile(r"now_at-make_interval\(secs => case.*?else\s+(\d+)\s+end\)", re.DOTALL)
+# Après la fin du processus de collecte : clore l'exécution, écrire la présence, l'état de la source et les retraits.
+# Une requête restée sans réponse y est coupée au bout de 2 min 30 (src/storage/answer_deadline.py). C'est une réserve,
+# pas un maximum : la clôture peut attendre le verrou du catalogue plus longtemps.
+COLLECTION_CLOSING = timedelta(minutes=4)
+
+
+def test_a_collection_and_its_closing_end_before_the_scheduler_gives_the_run_up() -> None:
+    from src import autonomous_runner as runner
+
+    leases = [(path.name, seconds) for path in sorted(MIGRATIONS.glob("*.sql"))
+              for seconds in _RUNNING_LEASE.findall(path.read_text(encoding="utf-8"))]
+    migration, seconds = leases[-1]
+    lease = timedelta(seconds=int(seconds))
+    budget = timedelta(seconds=max(runner.COLLECTION_BUDGET_SECONDS, runner.LICITOR_COLLECTION_BUDGET_SECONDS))
+
+    assert budget + COLLECTION_CLOSING < lease, (
+        f"{migration}: une collecte de {budget} close en {COLLECTION_CLOSING} dépasse le bail de {lease}"
+    )
+    assert WORKFLOW_STARTUP + budget <= DISPATCH_AND_RUN_MARGIN
 
 
 def test_a_collection_prewait_fits_in_its_dispatch_lease() -> None:
