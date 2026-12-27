@@ -83,6 +83,12 @@ from src.storage.connection_guards import (
     postgres_ssl_options,
     retry_on_disconnect,
 )
+from src.storage.document_derived_rows import (
+    DocumentRowSources,
+    add_kept_rows,
+    readings_without_local_text,
+    with_recorded_texts,
+)
 from src.storage.duplicate_sweep import (
     DedupeScan,
     DuplicateSweepPlan,
@@ -1709,8 +1715,9 @@ def validated_persisted_pdf_texts(
     if not isinstance(proof_by_url, dict):
         return None
     validated: list[dict[str, object]] = []
-    for url in sorted(expected_urls):
-        item = result_by_url[url]
+    for url, item in result_by_url.items():  # l'ordre de lecture : il compte dans le choix des risques
+        if url not in expected_urls:
+            continue
         proof_item = proof_by_url.get(url)
         if not isinstance(proof_item, dict):
             return None
@@ -2002,55 +2009,70 @@ def persist_pdf_progress_checkpoint_to_supabase(
     )
 
 
-def _fetch_persisted_pdf_texts_for_sales(
-    sales: list[AuctionSale],
-) -> dict[str, list[dict[str, object]]]:
-    """Read complete persisted PDF text once per bounded URL batch.
-
-    Only sales with no usable local cache and a complete current manifest are
-    candidates.  Any validation failure leaves that sale on the normal
-    pending path; a partial persisted result is never mixed into materialized
-    rows.
-    """
-    candidates: dict[str, AuctionSale] = {}
-    for sale in sales:
-        source_url = clean_text(sale.source_url)
-        if not source_url or _has_usable_local_pdf_cache(sale):
-            continue
-        if _validated_persisted_pdf_manifest(sale) is not None:
-            candidates[source_url] = sale
-    if not candidates:
-        return {}
-
-    persisted_rows: list[dict[str, object]] = []
-    source_urls = list(candidates)
+def _persisted_pdf_rows_by_source(sales: list[AuctionSale]) -> dict[str, list[dict[str, object]]]:
+    """Recent extraction rows, newest first, of the sales whose local texts do not cover what was read."""
+    source_urls = [
+        sale.source_url for sale in sales
+        if readings_without_local_text(sale, _load_pdf_texts(sale)) or _may_recover_persisted_texts(sale)
+    ]
+    rows_by_source: dict[str, list[dict[str, object]]] = {}
     connection = _publication_connection()
     for offset in range(0, len(source_urls), PERSISTED_PDF_LOOKUP_BATCH_SIZE):
         batch = source_urls[offset : offset + PERSISTED_PDF_LOOKUP_BATCH_SIZE]
         try:
-            persisted_rows.extend(_read_persisted_pdf_rows_postgres(connection, batch))
+            rows = _read_persisted_pdf_rows_postgres(connection, batch)
         except (RuntimeError, TypeError, ValueError) as exc:
             LOGGER.warning("Persisted PDF extraction lookup failed; keeping normal pending rows: %s", exc)
-
-    rows_by_source: dict[str, list[dict[str, object]]] = {}
-    for row in persisted_rows:
-        source_url = clean_text(row.get("source_url"))
-        if source_url in candidates:
-            rows_by_source.setdefault(source_url, []).append(row)
-    validated: dict[str, list[dict[str, object]]] = {}
-    for source_url, sale in candidates.items():
+            continue
         # The SQL read orders newest first.  Sorting again makes the
         # choice deterministic for test doubles and drivers that do not retain
         # the requested order.
-        rows = sorted(
-            rows_by_source.get(source_url, []),
-            key=lambda row: str(row.get("updated_at") or ""),
-            reverse=True,
-        )
-        for row in rows:
+        for row in sorted(rows, key=lambda row: str(row.get("updated_at") or ""), reverse=True):
+            rows_by_source.setdefault(str(row.get("source_url")), []).append(row)
+    return rows_by_source
+
+
+def _may_recover_persisted_texts(sale: AuctionSale) -> bool:
+    return not _has_usable_local_pdf_cache(sale) and _validated_persisted_pdf_manifest(sale) is not None
+
+
+def _document_row_sources(
+    sales: list[AuctionSale],
+    persisted_rows: dict[str, list[dict[str, object]]],
+    document_rows: list[dict[str, object]],
+) -> dict[str, DocumentRowSources]:
+    """``document_rows`` : les lignes ``auction_documents`` que cette écriture va poser."""
+    sources: dict[str, DocumentRowSources] = {}
+    for sale in sales:
+        texts = _load_pdf_texts(sale)
+        if readings := readings_without_local_text(sale, texts):
+            recent = persisted_rows.get(sale.source_url, [])
+            recorded = recorded_document_texts(sale, readings, recent=recent)
+            order = dict.fromkeys(
+                document_url(item) for row in recent if _is_payload_list(row.get("result")) for item in row["result"]
+            )
+            texts = with_content_document_types(with_recorded_texts(texts, recorded, order))
+        sources[sale.source_url] = DocumentRowSources(texts)
+    add_kept_rows(_publication_connection(), sales, sources, document_rows)
+    return sources
+
+
+def _strict_persisted_pdf_texts(
+    sales: list[AuctionSale], persisted_rows: dict[str, list[dict[str, object]]]
+) -> dict[str, list[dict[str, object]]]:
+    """Complete persisted PDF texts, for the sales with a complete current manifest and no usable local cache.
+
+    Any validation failure leaves that sale on the normal pending path; a
+    partial persisted result is never mixed into materialized rows.
+    """
+    validated: dict[str, list[dict[str, object]]] = {}
+    for sale in sales:
+        if not _may_recover_persisted_texts(sale):
+            continue
+        for row in persisted_rows.get(sale.source_url, []):
             payload = validated_persisted_pdf_texts(sale, row)
             if payload is not None:
-                validated[source_url] = payload
+                validated[sale.source_url] = payload
                 break
     return validated
 
@@ -2241,17 +2263,20 @@ def _read_persisted_pdf_rows_of_file(source_url: str, url: str, sha256: str) -> 
 
 
 def recorded_document_texts(
-    sale: AuctionSale, readings: dict[str, dict[str, object]]
+    sale: AuctionSale,
+    readings: dict[str, dict[str, object]],
+    *,
+    recent: list[dict[str, object]] | None = None,
 ) -> dict[str, dict[str, object]]:
     """Texte enregistré de chaque pièce de ``readings`` (``robots_refusals.recorded_readings``), par URL.
 
     Chaque pièce est reprise seule, de la ligne la plus récente qui porte exactement la lecture prouvée (mêmes
     empreintes du fichier et du texte), quel que soit l'état des autres pièces : d'abord dans les dernières lignes de
-    la vente, sinon dans celles qui portent son fichier. Une lecture ratée de la base lève : « texte introuvable » et
-    « base injoignable » ne se confondent pas.
+    la vente (``recent``, si l'appelant les a lues), sinon dans celles qui portent son fichier. Une lecture ratée de la
+    base lève : « texte introuvable » et « base injoignable » ne se confondent pas.
     """
     found: dict[str, dict[str, object]] = {}
-    recent = _read_persisted_pdf_rows(sale.source_url)
+    recent = _read_persisted_pdf_rows(sale.source_url) if recent is None else recent
     for url, proof in readings.items():
         payload = _recorded_payload(recent, url, proof)
         if payload is None:
@@ -2312,13 +2337,27 @@ def upsert_documents_to_supabase(
     *,
     persisted_pdf_texts: dict[str, list[dict[str, object]]] | None = None,
     prune_stale: bool = False,
+    rows: list[dict[str, object]] | None = None,
 ) -> int:
-    """Write the document rows inside the caller's publication transaction."""
-    sales = [sale for sale in sales if has_price_or_surface(sale) and not is_expired(sale)]
+    """Write the document rows (``rows``, if the caller built them) inside the caller's publication transaction."""
+    if rows is None:
+        rows = _document_rows(sales, persisted_pdf_texts)
+    if rows:
+        _transaction_write("auction_documents", rows, "source_url,document_url")
+    if prune_stale:
+        _prune_stale_document_rows(_with_document_rows(sales))
+    return len(rows)
+
+
+def _document_rows(
+    sales: list[AuctionSale], persisted_pdf_texts: dict[str, list[dict[str, object]]] | None = None
+) -> list[dict[str, object]]:
+    sales = _with_document_rows(sales)
     if not sales:
-        return 0
+        return []
     if persisted_pdf_texts is None:
-        persisted_pdf_texts = _fetch_persisted_pdf_texts_for_sales(sales)
+        recoverable = [sale for sale in sales if _may_recover_persisted_texts(sale)]
+        persisted_pdf_texts = _strict_persisted_pdf_texts(recoverable, _persisted_pdf_rows_by_source(recoverable))
     # Per-document persisted evidence for the projection only (never the local text cache).
     persisted_pdf_texts = with_document_evidence(_publication_connection(), sales, persisted_pdf_texts, _load_pdf_texts)
     rows = [
@@ -2329,12 +2368,11 @@ def upsert_documents_to_supabase(
             pdf_texts=persisted_pdf_texts.get(sale.source_url),
         )
     ]
-    if rows:
-        rows = _unique_rows_by_keys(rows, ("source_url", "document_url"))
-        _transaction_write("auction_documents", rows, "source_url,document_url")
-    if prune_stale:
-        _prune_stale_document_rows(sales)
-    return len(rows)
+    return _unique_rows_by_keys(rows, ("source_url", "document_url"))
+
+
+def _with_document_rows(sales: list[AuctionSale]) -> list[AuctionSale]:
+    return [sale for sale in sales if has_price_or_surface(sale) and not is_expired(sale)]
 
 
 def _restore_persisted_pdf_text_caches(
@@ -3237,6 +3275,16 @@ def _upsert_asset_tables(sales: list[AuctionSale], now: str) -> None:
     if surfaces:
         _transaction_write("auction_surfaces", surfaces, "source_url")
     source_urls = [sale.source_url for sale in sales]
+    # Read the recorded texts once, before any child row is deleted: the risk
+    # and signal rows, the document rows and the post-extraction cache writer
+    # all come from this read, so a cold worker writes what a warm one writes.
+    persisted_rows = _persisted_pdf_rows_by_source(sales)
+    # The document rows and the post-extraction cache writer must consume this
+    # exact map so a cold worker cannot materialize a partial sibling.
+    persisted_pdf_texts = _strict_persisted_pdf_texts(sales, persisted_rows)
+    # Built before the risk rows, which compare the file hashes written here with the stored ones.
+    document_rows = _document_rows(sales, persisted_pdf_texts)
+    row_sources = _document_row_sources(sales, persisted_rows, document_rows)
     if source_urls:
         _transaction_delete_by_source_urls("auction_surface_derivations", source_urls)
         _transaction_delete_by_source_urls("auction_surface_measurements", source_urls)
@@ -3244,7 +3292,9 @@ def _upsert_asset_tables(sales: list[AuctionSale], now: str) -> None:
         _transaction_delete_by_source_urls("auction_risk_occurrences", source_urls)
         _transaction_delete_by_source_urls("auction_urban_planning_signals", source_urls)
         _transaction_delete_by_source_urls("auction_score_factors", source_urls)
-    risk_occurrences_by_source = {sale.source_url: _risk_occurrence_rows_for_sale(sale) for sale in sales}
+    risk_occurrences_by_source = {
+        sale.source_url: _risk_occurrence_rows_for_sale(sale, row_sources[sale.source_url]) for sale in sales
+    }
     risk_rows = [
         _timestamped(row, now)
         for sale in sales
@@ -3261,7 +3311,11 @@ def _upsert_asset_tables(sales: list[AuctionSale], now: str) -> None:
     urban_planning_signals = [
         _timestamped(row, now)
         for sale in sales
-        for row in build_urban_planning_signal_rows(sale, pdf_texts=_load_pdf_texts(sale))
+        for row in build_urban_planning_signal_rows(
+            sale,
+            pdf_texts=row_sources[sale.source_url].texts,
+            kept_rows=row_sources[sale.source_url].kept_signals,
+        )
     ]
     if urban_planning_signals:
         _transaction_write("auction_urban_planning_signals", urban_planning_signals)
@@ -3289,15 +3343,7 @@ def _upsert_asset_tables(sales: list[AuctionSale], now: str) -> None:
     ]
     if score_factors:
         _transaction_write("auction_score_factors", score_factors)
-    # Read the strict historical recovery map once.  The document rows and
-    # the post-extraction cache writer must consume this exact map so a cold
-    # worker cannot perform two reads or materialize a partial sibling.
-    persisted_pdf_texts = _fetch_persisted_pdf_texts_for_sales(sales)
-    upsert_documents_to_supabase(
-        sales,
-        persisted_pdf_texts=persisted_pdf_texts,
-        prune_stale=True,
-    )
+    upsert_documents_to_supabase(sales, rows=document_rows, prune_stale=True)
     upsert_extractions_to_supabase(sales)
     _restore_persisted_pdf_text_caches(sales, persisted_pdf_texts)
 
@@ -3389,10 +3435,10 @@ def _prune_stale_document_rows(sales: list[AuctionSale]) -> None:
             )
 
 
-def _risk_occurrence_rows_for_sale(sale: AuctionSale) -> list[dict[str, object]]:
+def _risk_occurrence_rows_for_sale(sale: AuctionSale, sources: DocumentRowSources) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
     seen: set[tuple[object, ...]] = set()
-    for item in _load_pdf_texts(sale):
+    for item in sources.texts:
         if not isinstance(item, dict):
             continue
         document_url = str(item.get("url") or "")
@@ -3426,6 +3472,7 @@ def _risk_occurrence_rows_for_sale(sale: AuctionSale) -> list[dict[str, object]]
                 seen.add(key)
                 rows.append(_public_occurrence_row(occurrence))
 
+    rows.extend(_public_occurrence_row(row) for row in sources.kept_occurrences)
     if rows:
         return rows[:100]
 

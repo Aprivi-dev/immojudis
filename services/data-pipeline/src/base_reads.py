@@ -185,7 +185,7 @@ def suppressed_sample(limit: int) -> list[dict[str, str]]:
 
 
 def moved_groups(row_id: Any) -> frozenset[str]:
-    """Groupes de cette ligne que la base a changés pendant le passage (diagnostic et tests)."""
+    """Groupes de cette ligne que la base a changés pendant le passage."""
     with _LOCK:
         reads = _ROWS.get(str(row_id))
         return frozenset(reads.moved) if reads else frozenset()

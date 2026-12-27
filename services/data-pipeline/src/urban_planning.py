@@ -4,6 +4,7 @@ import hashlib
 import re
 import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 
 from src.models import AuctionSale
 from src.null_text import is_null_text
@@ -12,6 +13,8 @@ DETECTOR = "urban_planning_regex"
 DETECTOR_VERSION = "urban_planning_v2"
 MAX_SIGNALS_PER_SALE = 80
 MAX_CANDIDATES_PER_DEFINITION = 8
+# Une vente repasse ici plusieurs fois par passage avec les mêmes textes. 5 000 caractères au plus par texte.
+_REMEMBERED_TEXTS = 1024
 
 
 @dataclass(frozen=True)
@@ -133,7 +136,9 @@ def build_urban_planning_signal_rows(
     sale: AuctionSale,
     *,
     pdf_texts: list[dict[str, object]] | None = None,
+    kept_rows: list[dict[str, object]] | None = None,
 ) -> list[dict[str, object]]:
+    """``kept_rows`` : signaux déjà écrits des pièces dont ``pdf_texts`` n'a pas le texte."""
     candidates = _collect_text_candidates(sale, pdf_texts or [])
     rows: list[dict[str, object]] = []
     seen: set[tuple[str, str, str | None, int | None]] = set()
@@ -141,7 +146,7 @@ def build_urban_planning_signal_rows(
     for definition in DEFINITIONS:
         matches_for_definition = 0
         for candidate in candidates:
-            matched_terms = _matched_terms(definition, candidate.text)
+            matched_terms = _matched_terms(candidate.text).get(definition.kind)
             if not matched_terms:
                 continue
             excerpt = _excerpt(candidate.text)
@@ -158,6 +163,8 @@ def build_urban_planning_signal_rows(
             rows.append(_row_for_match(sale, definition, candidate, excerpt, matched_terms))
             if matches_for_definition >= MAX_CANDIDATES_PER_DEFINITION:
                 break
+        kept = [row for row in kept_rows or [] if row.get("signal_kind") == definition.kind]
+        rows.extend(kept[: MAX_CANDIDATES_PER_DEFINITION - matches_for_definition])
 
     rows.sort(key=_signal_sort_key)
     return rows[:MAX_SIGNALS_PER_SALE]
@@ -168,7 +175,7 @@ def _row_for_match(
     definition: UrbanPlanningDefinition,
     candidate: TextCandidate,
     excerpt: str,
-    matched_terms: list[str],
+    matched_terms: tuple[str, ...],
 ) -> dict[str, object]:
     confidence = _clamp_confidence(candidate.confidence or definition.default_confidence)
     status = "documented" if candidate.source_kind in {"pdf", "document"} else "to_verify"
@@ -202,7 +209,7 @@ def _row_for_match(
         "detector": DETECTOR,
         "detector_version": DETECTOR_VERSION,
         "raw_payload": {
-            "matched_terms": matched_terms,
+            "matched_terms": list(matched_terms),
             "source_kind": candidate.source_kind,
         },
     }
@@ -262,7 +269,7 @@ def _collect_text_candidates(
     return [
         candidate
         for candidate in candidates
-        if candidate.text and any(_matched_terms(definition, candidate.text) for definition in DEFINITIONS)
+        if candidate.text and _matched_terms(candidate.text)
     ]
 
 
@@ -332,13 +339,17 @@ def _add_candidate(
     )
 
 
-def _matched_terms(definition: UrbanPlanningDefinition, text: str) -> list[str]:
+@lru_cache(maxsize=_REMEMBERED_TEXTS)
+def _matched_terms(text: str) -> dict[str, tuple[str, ...]]:
+    """Les motifs trouvés dans ``text``, par ``kind`` de définition ; une définition sans motif trouvé est absente."""
     normalized = _normalize_text(text)
-    terms: list[str] = []
-    for pattern in definition.patterns:
-        if re.search(pattern, normalized, flags=re.IGNORECASE):
-            terms.append(pattern)
-    return terms
+    found = {
+        definition.kind: tuple(
+            pattern for pattern in definition.patterns if re.search(pattern, normalized, flags=re.IGNORECASE)
+        )
+        for definition in DEFINITIONS
+    }
+    return {kind: terms for kind, terms in found.items() if terms}
 
 
 def _signal_key(

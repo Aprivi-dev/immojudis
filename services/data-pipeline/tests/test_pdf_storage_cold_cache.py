@@ -95,7 +95,7 @@ def test_cold_restore_keeps_provenance_and_is_idempotent(monkeypatch, tmp_path: 
     )
     monkeypatch.setattr(
         storage,
-        "_fetch_persisted_pdf_texts_for_sales",
+        "_strict_persisted_pdf_texts",
         lambda *_args: pytest.fail("cold map must be fetched once by the caller"),
     )
 
@@ -130,17 +130,19 @@ def test_asset_upsert_fetches_once_and_orders_document_extraction_cache(monkeypa
     persisted_map = _validated_map(sale, pdf_texts)
     events: list[tuple[str, object]] = []
     prune_flags: list[bool] = []
+    document_rows: list[dict[str, object]] = []
 
-    def write_documents(sales, *, persisted_pdf_texts, prune_stale=False):
-        events.append(("documents", persisted_pdf_texts))
+    def write_documents(sales, *, rows, prune_stale=False):
+        events.append(("documents", rows))
         prune_flags.append(prune_stale)
         return 4
 
     monkeypatch.setattr(
         storage,
-        "_fetch_persisted_pdf_texts_for_sales",
-        lambda sales: events.append(("fetch", sales)) or persisted_map,
+        "_strict_persisted_pdf_texts",
+        lambda sales, _rows: events.append(("fetch", sales)) or persisted_map,
     )
+    monkeypatch.setattr(storage, "_document_rows", lambda _sales, texts: events.append(("rows", texts)) or document_rows)
     monkeypatch.setattr(
         storage,
         "upsert_documents_to_supabase",
@@ -160,10 +162,11 @@ def test_asset_upsert_fetches_once_and_orders_document_extraction_cache(monkeypa
 
     storage._upsert_asset_tables([sale], "2026-09-30T10:00:00+00:00")
 
-    assert [name for name, _value in events] == ["fetch", "documents", "extractions", "cache"]
+    assert [name for name, _value in events] == ["fetch", "rows", "documents", "extractions", "cache"]
     assert events[1][1] is persisted_map
+    assert events[2][1] is document_rows
     assert prune_flags == [True]
-    assert events[3][1] is persisted_map
+    assert events[4][1] is persisted_map
 
 
 def test_failed_cold_restore_keeps_previous_cache_intact(monkeypatch, tmp_path: Path) -> None:

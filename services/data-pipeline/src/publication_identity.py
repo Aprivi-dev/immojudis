@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
@@ -47,7 +48,7 @@ from src.reviewed_aliases import (
     ReviewedAliasRegistryError,
     load_reviewed_aliases,
 )
-from src.sale_finalization import keep_derived_facts
+from src.sale_finalization import keep_derived_facts, settle_merged_facts
 from src.sale_procedure import with_check_times_of
 from src.source_readings import (
     READING_KEY,
@@ -56,6 +57,7 @@ from src.source_readings import (
     Exchange,
     SourceKey,
     apply_known_ends,
+    has_several_sources,
     last_check,
     last_facts_of_page,
     readings_kept_ahead,
@@ -70,6 +72,9 @@ LOGGER = logging.getLogger(__name__)
 # Colonnes lues sous le verrou de publication : celles du modèle, et aucune autre. Une colonne interne ajoutée à la
 # table ne quitte donc jamais la base par cette lecture (``select to_jsonb(s)`` rendait la ligne entière).
 LOCKED_SALE_SELECT = DATA_REFRESH_SALE_SELECT
+
+# Les autres écrivains renoncent au verrou après 15 secondes (``lock_timeout``) : le reste du lot doit y tenir aussi.
+SETTLING_SECONDS_PER_BATCH = 5.0
 
 # Ce que devient chaque vente à sa publication : la ligne en base, plus récente, est gardée telle quelle ; la nouvelle
 # lecture de sa source la remplace ; une autre page ou source s'y ajoute ; ou la vente est nouvelle.
@@ -545,6 +550,40 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     return result
 
 
+class _SettlingTime:
+    """Temps que ``settle_merged_facts`` peut encore prendre sous le verrou d'un lot : il croît avec les textes."""
+
+    def __init__(self) -> None:
+        self._left = SETTLING_SECONDS_PER_BATCH
+        self._skipped = 0
+
+    def settle(self, sale: AuctionSale) -> None:
+        if self._left <= 0:
+            self._skipped += 1
+            return
+        started = time.monotonic()
+        settle_merged_facts(sale)
+        self._left -= time.monotonic() - started
+
+    def report(self) -> None:
+        if self._skipped:
+            LOGGER.info("Merged facts left to the final publication sales=%s", self._skipped)
+
+
+def _published_revision(existing: AuctionSale, incoming: AuctionSale, settling: _SettlingTime) -> AuctionSale:
+    """La vente à écrire. Réunie entre plusieurs sources, son score et sa procédure se lisent sur la vente entière.
+
+    ``incoming`` a été préparée sur sa seule page : sans ce calcul, la publication finale réécrirait la vente à chaque
+    passage. Si la base a bougé pendant le passage, la fusion vient d'en reprendre les valeurs : un calcul sur le texte
+    des pages pourrait les défaire, la vente reste telle quelle. De même une fois le temps du lot épuisé : la publication
+    finale la réécrit.
+    """
+    result = merge_revision(existing, incoming)
+    if has_several_sources(result) and not base_reads.moved_groups(existing.id):
+        settling.settle(result)
+    return result
+
+
 def _reviewed_alias_for_sale(registry, sale: AuctionSale) -> ReviewedAlias | None:
     """Return the direct reviewed mapping for an incoming source URL.
 
@@ -771,6 +810,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
 
     resolved: dict[str, AuctionSale] = {}
     refused: list[AuctionSale] = []
+    settling = _SettlingTime()
     for sale in sales:
         reviewed_alias = _reviewed_alias_for_sale(registry, sale)
         if reviewed_alias is not None:
@@ -794,7 +834,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
                 resolved.pop(canonical.source_url, None)
                 continue
             _count_merge(_merge_path(canonical, sale))
-            result = merge_revision(canonical, _alias_merge_input(canonical, sale))
+            result = _published_revision(canonical, _alias_merge_input(canonical, sale), settling)
             _replace_existing(existing_by_key, canonical, result)
             _take_result(sale, result)
             resolved[result.source_url] = result
@@ -822,7 +862,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
             continue
         if matches:
             _count_merge(_merge_path(matches[0], sale))
-            result = merge_revision(matches[0], sale)
+            result = _published_revision(matches[0], sale, settling)
             _take_result(sale, result)
             _replace_existing(existing_by_key, matches[0], result)
             resolved[result.source_url] = result
@@ -842,6 +882,7 @@ def resolve_publication_identities(connection, sales: list[AuctionSale]) -> list
         ensure_room_bedroom_consistency(sale)
         existing_by_key[sale.id or sale.source_url] = sale
         resolved[sale.source_url] = sale
+    settling.report()
     _record_refusals(connection, listing_minimum.refuse(refused))
     # The tombstone trigger sees the resolved url/date, so the check belongs after the resolution.
     return drop_retired(connection, list(resolved.values()), sales)

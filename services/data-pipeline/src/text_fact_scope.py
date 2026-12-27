@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import lru_cache
 
 from src.text_folding import strip_accents
 
@@ -127,6 +128,8 @@ _BACK_WINDOW = 160
 _FORWARD_WINDOW = 70
 
 
+# Une dizaine de règles replient tour à tour les mêmes textes d'une vente, parfois sous le verrou de publication.
+@lru_cache(maxsize=64)
 def fold_aligned(text: str) -> str:
     """Minuscules sans accents, caractère pour caractère : un indice du texte replié vaut dans l'original."""
 

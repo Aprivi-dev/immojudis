@@ -41,10 +41,14 @@ import pytest
 from src import base_reads, known_enrichment
 from src import main as pipeline
 from src.asset_normalization import normalize_asset_features
+from src.catalogue_readiness import apply_catalogue_readiness
 from src.config import load_settings
+from src.final_publication import sale_fingerprint
 from src.freshness import record_source_checks
 from src.models import AuctionSale
 from src.normalize import normalize_sale
+from src.sale_finalization import derive_sale_facts, finalize_sale_for_app
+from src.source_readings import remember_reading
 from src.storage import supabase_client as storage
 
 DB_URL_ENV = "PIPELINE_REGISTRY_DB_URL"
@@ -801,6 +805,48 @@ def test_scenario_d_a_piece_posed_during_the_import_survives_a_sale_merged_from_
     # La collecte a renvoyé la valeur de l'annonce, que la base connaît : ce n'est pas un « changement de l'annonce ».
     assert registry.listing_events(sale_id) == []
     assert registry.listing_memory(sale_id, ROOMS) == {"rooms_count": 2}
+
+
+@pytest.mark.parametrize("other_says", [{"surface_m2": 50, "rooms_count": 2}, {"surface_m2": 58, "rooms_count": 5}, {}])
+def test_an_accepted_answer_holds_on_a_sale_of_two_sources_written_once_per_run(registry, sent, other_says) -> None:
+    """La publication anticipée refait les faits d'une vente réunie sur le texte des pages : ce que tient une réponse
+    acceptée n'en bouge pas, que l'autre site répète l'annonce, dise autre chose ou ne dise rien."""
+    url, address = _url(), f"{uuid.uuid4().int % 9000 + 1} chemin des Acacias, 33000 Alphaville"
+    text = "Une maison d'habitation de 50 m², 2 pièces, occupée."
+    facts = {"address": address, "property_type": "house", "title": "Une maison", "source_detail_status": "complete",
+             "source_blocks": {"bien": "maison"}}
+    main_page = _card(url, surface_m2=50, rooms_count=2, occupancy_status="occupé", description=text, raw_text=text, **facts)
+    other_page = _card(
+        f"https://www.avoventes.fr/enchere/une-maison-alphaville-{uuid.uuid4().hex[:12]}", source_name="avoventes",
+        description="Une maison.", raw_text="Une maison.", **facts, **other_says,
+    )
+
+    def run(raw: dict[str, Any]) -> bool:
+        """Un passage ; vrai si la publication finale réécrit la vente."""
+        base_reads.reset()
+        known = storage.fetch_known_sale_details(source_urls=[raw["source_url"]], include_enrichment_payload=True)
+        sale = _collect(dict(raw), known)
+        remember_reading(sale)
+        finalize_sale_for_app(sale, geocode=False)
+        derive_sale_facts(sale)
+        assert storage.upsert_sales_to_supabase([sale]) == 1
+        apply_catalogue_readiness(sale)
+        early = sale_fingerprint(sale)
+        finalize_sale_for_app(sale, geocode=False)
+        return sale_fingerprint(sale) != early
+
+    for raw in (main_page, other_page) * 2:
+        run(raw)
+    sale_id = registry.sale_id(url)
+    registry.accept(sale_id, ROOMS, 3, "2026-11-01 09:00+00")
+    registry.accept(sale_id, SURFACE, 54, "2026-11-01 09:00+00")
+
+    for raw in (main_page, other_page) * 2:
+        assert not run(raw)
+        row = registry.row(sale_id)
+        assert (row["rooms_count"], row["surface_m2"], row["app_surface_m2"]) == (3, 54, 54)
+        assert registry.held(sale_id) == {ROOMS, SURFACE}
+        assert registry.echo_events(sale_id) == []
 
 
 def test_the_scenario_connection_is_closed_when_its_setup_fails(monkeypatch) -> None:

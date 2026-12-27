@@ -58,6 +58,17 @@ def derive_sale_facts(sale: AuctionSale) -> None:
     record_property_rights(sale)
 
 
+def settle_merged_facts(sale: AuctionSale) -> None:
+    """Refait ces faits sur une vente réunie entre plusieurs sources, comme la finalisation finale les retrouvera.
+
+    Deux fois : le premier passage pose un titre, un tribunal ou une surface que le second relit. Sans réseau ni lecture
+    en base (le cadastre reste à ``finalize_sale_for_app``) : la publication l'appelle sous son verrou.
+    """
+    derive_sale_facts(sale)
+    derive_sale_facts(sale)
+    apply_catalogue_readiness(sale)
+
+
 # Ce que ``derive_sale_facts`` réécrit en entier, d'après toute la vente. Le reste ne se reprend pas : une surface, un
 # tribunal ou une caractéristique est aussi un fait de la page, et la description affichée le plus long de leurs textes.
 _DERIVED_COLUMNS = (
