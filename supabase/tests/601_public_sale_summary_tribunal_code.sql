@@ -12,7 +12,7 @@ select plan(11);
 
 select is(
   pg_get_function_result('public.get_public_sale_summary(uuid)'::regprocedure),
-  'TABLE(id uuid, starting_price_eur numeric, sale_venue_type text, sale_verification_status text, city text, department text, property_type text, sale_date timestamp with time zone, app_surface_m2 numeric, app_surface_kind text, rooms_count integer, bedrooms_count integer, bathrooms_count integer, tribunal_name text, tribunal_city text, tribunal_code text, thumbnail_url text, content_changed_at timestamp with time zone)',
+  'TABLE(id uuid, starting_price_eur numeric, sale_venue_type text, sale_verification_status text, city text, department text, property_type text, sale_date timestamp with time zone, app_surface_m2 numeric, app_surface_kind text, rooms_count integer, bedrooms_count integer, bathrooms_count integer, tribunal_name text, tribunal_city text, tribunal_code text, thumbnail_url text, status text, postponed_new_date timestamp with time zone, content_changed_at timestamp with time zone)',
   'la fiche publique rend tribunal_code après tribunal_city'
 );
 select is(

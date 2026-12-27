@@ -3,6 +3,7 @@ import { formatDate } from "@/lib/format/dates";
 import type { AuctionSale } from "@/lib/types";
 import { resetWithdrawnSources, setWithdrawnSources } from "@/lib/withdrawn-sources";
 import { getSaleProcedure } from "@/lib/sale-procedure";
+import { publicSaleOverNotice } from "@/lib/sale-over-notice";
 import {
   atTribunal,
   breadcrumbStructuredData,
@@ -340,6 +341,32 @@ describe("sale structured data", () => {
     expect(data["@graph"][0].offers).toBeDefined();
     expect(data["@graph"][0].offers).not.toHaveProperty("availability");
     expect(JSON.stringify(data)).not.toMatch(/SoldOut|LimitedAvailability/);
+  });
+
+  it.each([
+    [
+      { status: "postponed", postponed_new_date: "2026-10-20T09:00:00+02:00" },
+      "EventRescheduled",
+      "Vente reportée au 20 octobre 2026",
+    ],
+    [{ status: "postponed" }, "EventPostponed", "Vente reportée · nouvelle date à confirmer"],
+    [{ status: "cancelled" }, "EventCancelled", "Vente annulée"],
+    [{ status: "upcoming" }, "EventScheduled", null],
+  ])("dit d'une vente %o son statut, sans la date enregistrée : %s", (overrides, event, status) => {
+    const value = sale(overrides);
+    const over = publicSaleOverNotice(value, venueOf(value), NOW)?.status;
+    const { "@graph": graph } = structuredDataFor(value, venueOf(value), { origin, over }) as {
+      "@graph": Array<Record<string, unknown>>;
+    };
+    expect(graph[1].eventStatus).toBe(`https://schema.org/${event}`);
+    const { name, description } = graph[0] as { name: string; description: string };
+    if (!status) {
+      expect(name).toMatch(/ le 20 octobre 2026$/);
+      return;
+    }
+    expect(name).toContain(` – vente au tribunal · ${status.replace("Vente", "vente")}`);
+    expect(description).toContain(`, vente au tribunal judiciaire de Bobigny. ${status}. Mise à`);
+    expect(description.length).toBeLessThanOrEqual(158);
   });
 
   it("adds the hearing as an event only when date and court are known", () => {

@@ -42,7 +42,8 @@ import {
   LAWYER_SURFACE_LABEL,
   lawyerSourceForDisplayedValue,
 } from "@/lib/lawyer-fact-sources";
-import { isPastLocalDay } from "@/lib/paris-time";
+import { publicSaleOverNotice } from "@/lib/sale-over-notice";
+import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
 import { formatDate, formatPrice, formatPricePerM2, formatShortDate } from "@/lib/format";
 import {
   MARKET_GAP_BAND_CAUTION,
@@ -173,7 +174,7 @@ const VENUE_COPY: Record<SaleVenueType, { title: string; explanation: string }> 
   },
 };
 
-/** Rien à écouter : la valeur n'est lue qu'une fois le navigateur monté (voir `pastDate`). */
+/** Rien à écouter : la valeur n'est lue qu'une fois le navigateur monté (voir `hydrated`). */
 const subscribeNever = () => () => undefined;
 
 export function publicSaleVenueCopy(venueType: SaleVenueType) {
@@ -375,9 +376,26 @@ export function SalePublicPreview({
   const state = procedure.venueType === "state";
   const notary = procedure.venueType === "notary";
   const price = preview.starting_price_eur != null && preview.starting_price_eur > 0;
+  const timeZone = saleTimeZone(preview);
+  // Le serveur et le premier rendu du navigateur n'ont pas la même heure (à minuit, ou avec une page gardée
+  // en cache) : un « jour passé » différent ferait échouer l'hydratation. Le premier rendu lit donc une
+  // horloge fixe, où aucun jour n'est passé, puis le navigateur lit la sienne.
+  const hydrated = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+  const now = hydrated ? new Date() : new Date(0);
+  // Vente reportée, annulée ou passée : le statut de la fiche des comptes.
+  const over = publicSaleOverNotice(preview, procedure.venueType, now);
+  // La date de la vente ; aucune si elle est annulée, ou reportée sans nouvelle date connue.
+  const due = saleDueDate(preview, now);
+  // Jour passé : ni bouton d'agenda ni bande d'écart (le marché qu'elle comparait à la mise à prix est
+  // celui d'un jour qui n'existe plus pour cette vente).
+  const pastDate = isPastDueDate(due, now);
   // Titre long : nom des données structurées et texte alternatif de la photo ; titre court : h1 et
   // fil d'Ariane (avis SEO du 24/10/2026, docs/design/fondations.md).
-  const headline = saleHeadline(preview, procedure.venueType);
+  const headline = saleHeadline(preview, procedure.venueType, over?.status);
   // « 114 m² » ne se coupe pas en fin de ligne (repasse n° 24), comme le titre de la fiche abonné.
   const shortHeading = nonBreakingUnits(saleShortHeading(preview));
   const photo = preview.media?.find((item) => item?.url && (item.type ?? "image") === "image");
@@ -386,21 +404,9 @@ export function SalePublicPreview({
   const photoCount = Math.max(0, preview.photo_count ?? 0);
   const morePhotos = photoCount > (photo?.url ? 1 : 0);
   const surface = seoSurface(preview.app_surface_m2);
-  const timeZone = saleTimeZone(preview);
-  const hearingDate = formatDate(preview.sale_date, null, timeZone);
-  // Vente dont le jour est passé : signal explicite, ni bouton d'agenda ni bande d'écart (le marché
-  // qu'elle comparait à la mise à prix est celui d'un jour qui n'existe plus pour cette vente). Calculé
-  // après l'hydratation : le serveur et le premier rendu du navigateur n'ont pas la même heure (à
-  // minuit, ou avec une page gardée en cache), et un « jour passé » différent d'un côté à l'autre
-  // ferait échouer l'hydratation. Le premier rendu dit « pas passé » des deux côtés, puis le navigateur
-  // lit sa propre date.
-  const pastDate = useSyncExternalStore(
-    subscribeNever,
-    () => isPastLocalDay(preview.sale_date, timeZone),
-    () => false,
-  );
-  const hearingTime = saleHearingTime(preview.sale_date, timeZone);
-  const displayTime = saleDisplayTime(preview.sale_date, timeZone);
+  const hearingDate = formatDate(due.date, null, timeZone);
+  const hearingTime = saleHearingTime(due.date, timeZone);
+  const displayTime = saleDisplayTime(due.date, timeZone);
   const tribunal = procedure.venueType === "tribunal" ? tribunalDisplayName(preview) : null;
   const department = departmentFromCode(preview.department);
   const city = saleCityName(preview.city);
@@ -489,47 +495,56 @@ export function SalePublicPreview({
   );
   // Date de la vente, sous la mise à prix ; l'inscription la suit (P12 : le bouton reste en vue dans
   // le panneau collant, à partir de 1024 px). La mise en garde de l'agenda reste sous la date.
-  const saleDateRow = hearingDate ? (
-    <div className={styles.saleFact}>
-      <dt>{procedure.venueType === "tribunal" ? "Date de l’audience" : "Date de la vente"}</dt>
-      <dd>
-        <span className={styles.num}>
-          {hearingDate}
-          {hearingTime ? (
+  const saleDateRow =
+    hearingDate || over ? (
+      <div className={styles.saleFact}>
+        <dt>{procedure.venueType === "tribunal" ? "Date de l’audience" : "Date de la vente"}</dt>
+        <dd>
+          {hearingDate ? (
             <>
-              {" "}
-              <span className={styles.nowrap}>à {hearingTime}</span>
-              {localTimeNote(preview.sale_date, timeZone)}
+              <span className={styles.num}>
+                {hearingDate}
+                {hearingTime ? (
+                  <>
+                    {" "}
+                    <span className={styles.nowrap}>à {hearingTime}</span>
+                    {localTimeNote(due.date, timeZone)}
+                  </>
+                ) : null}
+              </span>
+              <LawyerFactSourceNote
+                items={[
+                  {
+                    label: LAWYER_DAY_LABEL,
+                    source: lawyerSourceForDisplayedValue(preview, "sale_date"),
+                  },
+                ]}
+                cahierHref={PIECES_SECTION_HREF}
+              />
             </>
           ) : null}
-        </span>
-        <LawyerFactSourceNote
-          items={[
-            {
-              label: LAWYER_DAY_LABEL,
-              source: lawyerSourceForDisplayedValue(preview, "sale_date"),
-            },
-          ]}
-          cahierHref={PIECES_SECTION_HREF}
-        />
-        {pastDate ? (
-          <span className={styles.pastDate} data-testid="past-sale-date">
-            Date de vente passée
-          </span>
-        ) : null}
-        {procedure.venueType === "tribunal" && !pastDate ? (
-          <SaleCalendarButton saleId={saleId} />
-        ) : null}
-      </dd>
-    </div>
-  ) : procedure.venueType === "notary" ? (
-    // Comme la carte de /sales (« Date à confirmer ») : une vente notariale sans date n'a pas
-    // à laisser un vide dans la fiche.
-    <div className={styles.saleFact}>
-      <dt>Date de la vente</dt>
-      <dd data-testid="sale-date-to-confirm">À confirmer</dd>
-    </div>
-  ) : null;
+          {over ? (
+            <p className={styles.over} data-testid="public-sale-over">
+              <strong>{over.status}</strong>
+              {over.text}
+            </p>
+          ) : pastDate ? (
+            <span className={styles.pastDate} data-testid="past-sale-date">
+              Date de vente passée
+            </span>
+          ) : procedure.venueType === "tribunal" ? (
+            <SaleCalendarButton saleId={saleId} />
+          ) : null}
+        </dd>
+      </div>
+    ) : procedure.venueType === "notary" ? (
+      // Comme la carte de /sales (« Date à confirmer ») : une vente notariale sans date n'a pas
+      // à laisser un vide dans la fiche.
+      <div className={styles.saleFact}>
+        <dt>Date de la vente</dt>
+        <dd data-testid="sale-date-to-confirm">À confirmer</dd>
+      </div>
+    ) : null;
   // Lieu et conditions de la vente, sous l'inscription : « Trouver un avocat » et « Estimer les
   // frais » y restent, sous « Pour enchérir ».
   const saleFactRows = (
@@ -585,12 +600,13 @@ export function SalePublicPreview({
     feeRegimeKeys,
     startingPriceFees,
   });
-  // La bande affichée sous la mise à prix (aucune pour une vente passée). Quand son libellé dit
+  // La bande affichée sous la mise à prix (aucune pour une vente passée ou annulée). Quand son libellé dit
   // l'occupation, l'inscription ne promet pas le niveau d'écart avec le marché (le compte le retient
   // aussi pour un bien occupé ou d'occupation inconnue), pas plus que pour un droit partiel mentionné par
   // l'annonce (la vente n'est pas estimée) ; pour un bien occupé, elle promet le détail
   // de l'occupation, que la bande ne dit pas.
-  const shownMarketGapBand = price && !pastDate ? (preview.market_gap_band ?? null) : null;
+  const shownMarketGapBand =
+    price && !pastDate && !over?.closed ? (preview.market_gap_band ?? null) : null;
   const occupancyShown =
     shownMarketGapBand != null && marketGapBandStatesOccupancy(shownMarketGapBand);
   // Une photo est déjà visible : le compte ouvre « les autres », pas « les photos ».
@@ -677,14 +693,14 @@ export function SalePublicPreview({
     </div>
   );
   const venueSentence = saleVenueSentence(procedure.venueType);
-  // Ligne sous le titre : lieu · type de vente · date et heure (la référence est dans le titre).
+  // Ligne sous le titre : lieu · type de vente · date et heure, ou statut (la référence est dans le titre).
   const headingLine = [
     department
       ? `${department.name} (${department.code})`
       : preview.department
         ? `Département ${preview.department}`
         : null,
-    hearingDate
+    hearingDate && !over
       ? `${venueSentence}${procedure.venueType === "tribunal" ? ", audience" : ""} le ${hearingDate}${displayTime ? ` à ${displayTime}` : ""}`
       : venueSentence,
   ]
@@ -780,7 +796,15 @@ export function SalePublicPreview({
               {shortHeading}
               <span className={styles.reference}>Réf. {saleReference(saleId)}</span>
             </h1>
-            <p className={styles.subtitle}>{headingLine}</p>
+            <p className={styles.subtitle}>
+              {headingLine}
+              {over ? (
+                <>
+                  {" · "}
+                  <strong>{over.status}</strong>
+                </>
+              ) : null}
+            </p>
           </header>
 
           <div className={styles.gallery}>
@@ -862,7 +886,7 @@ export function SalePublicPreview({
                 hearingLabel={
                   hearingDate
                     ? `${hearingDate}${displayTime ? ` à ${displayTime}` : ""}`
-                    : "Date à confirmer"
+                    : (over?.status ?? "Date à confirmer")
                 }
                 venueSentence={venueSentence}
                 explanation={venueCopy.explanation}
@@ -979,10 +1003,7 @@ export function SalePublicPreview({
                   : "À confirmer"}
             </p>
             <p className={styles.mobileBarNote}>
-              {[
-                state ? "prix publié" : "mise à prix",
-                formatShortDate(preview.sale_date, "", timeZone),
-              ]
+              {[state ? "prix publié" : "mise à prix", formatShortDate(due.date, "", timeZone)]
                 .filter(Boolean)
                 .join(" · ")}
             </p>

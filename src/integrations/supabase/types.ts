@@ -16941,12 +16941,14 @@ export type Database = {
           content_changed_at: string;
           department: string;
           id: string;
+          postponed_new_date: string;
           property_type: string;
           rooms_count: number;
           sale_date: string;
           sale_venue_type: string;
           sale_verification_status: string;
           starting_price_eur: number;
+          status: string;
           thumbnail_url: string;
           tribunal_city: string;
           tribunal_code: string;

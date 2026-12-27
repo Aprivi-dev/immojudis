@@ -1,7 +1,35 @@
-import { CANCELLED_SALE_LABEL, saleOverStatus } from "@/lib/listing-evidence";
-import { postponedNewDay } from "@/lib/postponed-sale";
+import { isPastLocalDay } from "@/lib/paris-time";
+import { postponedNewDay, postponedSaleLabel } from "@/lib/postponed-sale";
 import { saleTimeZone } from "@/lib/sale-timezone";
-import type { AuctionSale } from "@/lib/types";
+import { saleAppliedSchedule } from "@/lib/sale-window";
+import type { AuctionSale, SaleVenueType } from "@/lib/types";
+
+export const CANCELLED_SALE_LABEL = "Vente annulée";
+export const PASSED_SALE_LABEL = "Date de vente passée · résultat à confirmer";
+
+/**
+ * Une vente ouverte aux offres finit à l'heure de sa clôture ; une audience au tribunal, avec son jour,
+ * comme dans « Mon planning » : l'heure de fin publiée n'est qu'un créneau.
+ */
+function saleHasElapsed(sale: AuctionSale, now: Date): boolean {
+  const timeZone = saleTimeZone(sale);
+  const closesAt = saleAppliedSchedule(sale)?.closes_at;
+  if (closesAt && sale.sale_venue_type !== "tribunal") return now.getTime() >= Date.parse(closesAt);
+  return isPastLocalDay(sale.sale_date ?? closesAt, timeZone, now);
+}
+
+/** Le libellé d'une vente annulée, reportée ou passée ; `null` pour une vente à venir ou en cours. */
+export function saleOverStatus(sale: AuctionSale, now = new Date()): string | null {
+  if (["cancelled", "canceled"].includes(sale.status ?? "")) return CANCELLED_SALE_LABEL;
+  if (sale.status === "postponed") {
+    return postponedSaleLabel(sale.postponed_new_date, saleTimeZone(sale), now);
+  }
+  if (sale.status === "past" || saleHasElapsed(sale, now))
+    return sale.adjudication_price_eur != null
+      ? "Date de vente passée · résultat renseigné"
+      : PASSED_SALE_LABEL;
+  return null;
+}
 
 /** Ce que la fiche dit d'une vente reportée, annulée ou passée, en tête et dans le bloc du plafond. */
 export type SaleOverNotice = {
@@ -18,15 +46,17 @@ export function saleOverNotice(
   sale: AuctionSale,
   {
     ceiling,
+    now,
   }: {
     /** Le lecteur a le calcul du plafond de cette vente. */
     ceiling: boolean;
+    now?: Date;
   },
 ): SaleOverNotice | null {
-  const status = saleOverStatus(sale);
+  const status = saleOverStatus(sale, now);
   if (!status) return null;
   if (sale.status === "postponed") {
-    const newDayKnown = postponedNewDay(sale.postponed_new_date, saleTimeZone(sale)) != null;
+    const newDayKnown = postponedNewDay(sale.postponed_new_date, saleTimeZone(sale), now) != null;
     const use = newDayKnown ? "pour cette date" : "d’ici là";
     return {
       status,
@@ -46,4 +76,17 @@ export function saleOverNotice(
     closed: true,
     ceilingNote: `Rien à préparer : ${cancelled ? "vente annulée" : "date de vente passée"}`,
   };
+}
+
+/**
+ * Le même avis pour un visiteur sans compte. La fin d'une vente ouverte aux offres plusieurs jours ne lui est
+ * pas servie : hors du tribunal, une date passée peut n'être que l'ouverture, l'avis ne dit donc rien.
+ */
+export function publicSaleOverNotice(
+  sale: AuctionSale,
+  venueType: SaleVenueType,
+  now?: Date,
+): SaleOverNotice | null {
+  const notice = saleOverNotice(sale, { ceiling: false, now });
+  return notice?.status === PASSED_SALE_LABEL && venueType !== "tribunal" ? null : notice;
 }

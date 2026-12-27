@@ -1,6 +1,6 @@
 import { NOTHING_BLOCKED } from "@/lib/ai-review-guard";
 import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
-import { PASSED_SALE_LABEL } from "@/lib/listing-evidence";
+import { PASSED_SALE_LABEL } from "@/lib/sale-over-notice";
 import { POSTPONED_SALE_LABEL } from "@/lib/postponed-sale";
 import { saleHeading } from "@/lib/sale-heading";
 import { FavoriteButton } from "./FavoriteButton";

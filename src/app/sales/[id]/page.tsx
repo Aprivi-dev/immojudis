@@ -17,6 +17,7 @@ import {
 } from "@/lib/seo";
 import { pageMetadata } from "@/lib/page-metadata";
 import { rotatingResources } from "@/lib/resource-related";
+import { publicSaleOverNotice } from "@/lib/sale-over-notice";
 import { getSaleProcedure, salePublicPreview } from "@/lib/sale-procedure";
 import { SaleHearingNav } from "@/components/sale-detail/SaleHearingNav";
 import { saleHearing } from "@/lib/sale-hearing";
@@ -119,7 +120,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // The root layout template appends " - Immojudis": the title must not repeat it.
   const { venueType } = getSaleProcedure(lookup.sale);
   const title = saleSeoTitle(lookup.sale, venueType);
-  const description = saleSeoDescription(lookup.sale, venueType);
+  const over = publicSaleOverNotice(lookup.sale, venueType)?.status;
+  const description = saleSeoDescription(lookup.sale, venueType, over);
   // The identifier of the URL is case-insensitive: the address announced to search engines is
   // always the lower-case one of the sale itself.
   const path = salePath(lookup.sale.id);
@@ -178,7 +180,10 @@ export default async function Page({ params }: PageProps) {
     ? saleStructuredData(
         { ...preview.sale, id: preview.sale.id.toLowerCase() },
         preview.procedure.venueType,
-        { origin: siteOrigin() },
+        {
+          origin: siteOrigin(),
+          over: publicSaleOverNotice(preview.sale, preview.procedure.venueType)?.status,
+        },
       )
     : null;
 

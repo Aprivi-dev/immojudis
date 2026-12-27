@@ -298,7 +298,7 @@ describe("SalePublicPreview", () => {
       app_surface_m2: 50,
       city: "Romainville",
       department: "93",
-      sale_date: "2026-10-20T09:00:00+02:00",
+      sale_date: "2099-10-20T09:00:00+02:00",
       tribunal: "TJ Bobigny",
     });
     // Titre court ; le lieu, le type de vente et la date passent dans la ligne sous le titre
@@ -308,7 +308,7 @@ describe("SalePublicPreview", () => {
     expect(heading.firstChild?.textContent).toBe("Appartement de 50\u00a0m² à Romainville");
     expect(
       screen.getByText(
-        "Seine-Saint-Denis (93) · Vente au tribunal, audience le 20 octobre 2026 à 9 h 00",
+        "Seine-Saint-Denis (93) · Vente au tribunal, audience le 20 octobre 2099 à 9 h 00",
       ),
     ).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
@@ -1160,15 +1160,73 @@ describe("SalePublicPreview", () => {
     expect(document.getElementById("points-a-verifier")).toBeNull();
   });
 
-  it("signale une vente à date passée : pas de bouton d'agenda, pas de bande d'écart", () => {
+  it("vente à date passée : pas de bouton d'agenda, pas de bande d'écart", () => {
     renderPreview({
       sale_venue_type: "tribunal",
       sale_date: "2020-03-12T09:00:00+00:00",
       market_gap_band: "under",
     });
-    expect(screen.getByTestId("past-sale-date").textContent).toBe("Date de vente passée");
     expect(screen.queryByRole("button", { name: "Ajouter à mon agenda" })).toBeNull();
     expect(screen.queryByTestId("market-gap-band")).toBeNull();
+  });
+
+  describe("vente reportée, annulée ou passée : le même statut que la fiche d'un compte", () => {
+    const hearing = {
+      sale_venue_type: "tribunal",
+      sale_date: "2099-03-12T09:30:00+01:00",
+      market_gap_band: "under",
+    } as const;
+    const postponedTo = { ...hearing, status: "postponed", postponed_new_date: hearing.sale_date };
+
+    it.each([
+      [
+        "Vente reportée au 12 mars 2099",
+        postponedTo,
+        "Faites confirmer la nouvelle date par l’organisateur.",
+      ],
+      [
+        "Vente reportée · nouvelle date à confirmer",
+        { ...hearing, status: "postponed" },
+        "L’ancienne date ne vaut plus. Faites confirmer la nouvelle par l’organisateur.",
+      ],
+      [
+        "Vente annulée",
+        { ...hearing, status: "cancelled" },
+        "Il n’y a rien à préparer pour cette vente.",
+      ],
+      [
+        "Date de vente passée · résultat à confirmer",
+        { ...hearing, sale_date: "2020-03-12T09:00:00+00:00" },
+        "Il n’y a plus rien à préparer pour cette vente.",
+      ],
+    ])("« %s » en tête et dans la fiche de vente, sans agenda ni plafond", (status, sale, text) => {
+      const { container } = renderPreview(sale as Partial<AuctionSale>);
+      expect(container.querySelector("header")?.textContent).toContain(
+        `Vente au tribunal · ${status}`,
+      );
+      expect(screen.getByTestId("public-sale-over").textContent).toBe(`${status}${text}`);
+      expect(screen.queryByRole("button", { name: "Ajouter à mon agenda" })).toBeNull();
+    });
+
+    it("ne montre l'ancienne date nulle part quand la nouvelle est à confirmer", () => {
+      const { container } = renderPreview({ ...hearing, status: "postponed" });
+      expect(container.innerHTML).not.toMatch(/12 mars|12\/03|2099/);
+      // Reportée, la vente garde son repère de marché.
+      expect(screen.getByTestId("market-gap-band")).toBeTruthy();
+    });
+
+    it("porte le statut d'une vente reportée dès le HTML du serveur", () => {
+      const sale = { id: "sale-1", ...postponedTo } as unknown as AuctionSale;
+      expect(
+        renderToString(<SalePublicPreview saleId="sale-1" returnTo="/sales" preview={sale} />),
+      ).toContain("Vente reportée au 12 mars 2099");
+    });
+
+    it("hors du tribunal, une date passée peut n'être que l'ouverture : pas de résultat annoncé", () => {
+      const { container } = renderPreview({ sale_date: "2020-03-12T09:00:00+00:00" });
+      expect(screen.getByTestId("past-sale-date").textContent).toBe("Date de vente passée");
+      expect(container.textContent).not.toMatch(/résultat à confirmer|rien à préparer/);
+    });
   });
 
   it("calcule la mention « date passée » après montage : le rendu serveur ne la porte jamais", () => {
@@ -1188,7 +1246,7 @@ describe("SalePublicPreview", () => {
       />,
     );
     expect(html).not.toContain("Date de vente passée");
-    expect(html).not.toContain("past-sale-date");
+    expect(html).not.toContain("public-sale-over");
   });
 
   it("s'hydrate sans différence quand le jour de la vente passe entre le serveur et le navigateur", async () => {
@@ -1208,13 +1266,13 @@ describe("SalePublicPreview", () => {
       const container = document.createElement("div");
       document.body.appendChild(container);
       container.innerHTML = renderToString(element);
-      expect(container.querySelector("[data-testid=past-sale-date]")).toBeNull();
+      expect(container.querySelector("[data-testid=public-sale-over]")).toBeNull();
       // Le navigateur hydrate le lendemain (minuit passé) : la mention apparaît, sans erreur d'hydratation.
       vi.setSystemTime(new Date("2026-03-12T23:01:00Z"));
       await act(async () => {
         hydrateRoot(container, element, { onRecoverableError: (error) => recoverable.push(error) });
       });
-      expect(container.querySelector("[data-testid=past-sale-date]")?.textContent).toBe(
+      expect(container.querySelector("[data-testid=public-sale-over]")?.textContent).toContain(
         "Date de vente passée",
       );
       // Aucune différence entre le HTML du serveur et le premier rendu du navigateur.
