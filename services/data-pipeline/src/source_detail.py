@@ -126,7 +126,7 @@ def prepare_source_revision(existing, raw: dict):
     from src.normalize import normalize_sale
     from src.property_rights import record_property_rights
     from src.publication_identity import carry_hold, conflicting_identity, hold_evidence, merge_revision
-    from src.sale_finalization import finalize_sale_for_app
+    from src.sale_finalization import derive_sale_facts, finalize_sale_for_app
     from src.source_readings import remember_reading
 
     fetched_url = str(raw.get('source_url') or '')
@@ -168,6 +168,8 @@ def prepare_source_revision(existing, raw: dict):
             result.status = incoming.status
     else:
         result = merge_revision(existing, incoming)
+        # Aucune finalisation ne suit : le score et la procédure se calculent ici, sur la vente fusionnée.
+        derive_sale_facts(result)
         # The registry follows the freshly read detail, whichever merge branch ran.
         result.internal_contacts = named_internal_contacts(incoming)
     # This version is compared under the existing publication row lock.
