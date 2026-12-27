@@ -74,6 +74,8 @@ type Setup = {
   hidden?: string[];
   calendar?: Record<string, SaleCalendarRow | null>;
   events?: Record<string, SaleChangeEventSummary[]>;
+  /** Nouvelle date connue de ventes reportées. */
+  newDates?: Record<string, string>;
   email?: string | null;
 };
 
@@ -106,6 +108,7 @@ function makeStore(setup: Setup = {}) {
       saleId in (setup.calendar ?? {}) ? setup.calendar![saleId] : calendarRow(saleId),
     ),
     recentChangeEvents: vi.fn(async (userId: string) => setup.events?.[userId] ?? []),
+    postponedNewDates: vi.fn(async () => new Map(Object.entries(setup.newDates ?? {}))),
     claim: vi.fn(
       async (args: {
         userId: string;
@@ -424,6 +427,67 @@ describe("runSaleReminders : avertissements graves", () => {
     );
     expect(emails[0].text).toContain("Nouvelle date à confirmer auprès de l’avocat poursuivant.");
     expect(summary.sentByKind.status_changed).toBe(1);
+  });
+
+  const TO_CONFIRM = "Nouvelle date à confirmer auprès de l’avocat poursuivant.";
+  const postponedRow = { [SALE]: calendarRow(SALE, { exportable: false, sale_date: null }) };
+  const movedPostponed = change({
+    eventKind: "audience_changed",
+    fingerprint: "audience_changed:saleDate:a:b",
+    changeSummary: {
+      field: "saleDate",
+      previousValue: "2026-12-15T13:00:00Z",
+      currentValue: "2027-03-12T09:00:00Z",
+    },
+  });
+
+  it.each([
+    ["Vente reportée", change()],
+    ["La date de l’audience a changé", movedPostponed],
+  ])("« %s » donne la nouvelle date connue, en texte et en HTML", async (headline, event) => {
+    const { emails } = await run({
+      followed: farSale,
+      events: { [USER]: [event] },
+      calendar: postponedRow,
+      newDates: { [SALE]: "2027-03-12T09:00:00Z" },
+    });
+    expect(emails[0].subject).toContain(headline);
+    for (const body of [emails[0].text, emails[0].html]) {
+      expect(body).toContain(
+        "Nouvelle date : vendredi 12 mars 2027. Date issue de l’annonce, à vérifier auprès de l’avocat poursuivant.",
+      );
+      expect(body).not.toContain(TO_CONFIRM);
+    }
+  });
+
+  it("écrit la nouvelle date au jour du lieu de la vente, et la tait une fois passée", async () => {
+    const guadeloupe = "America/Guadeloupe";
+    const send = async (newDate: string) => {
+      const { emails } = await run({
+        followed: { [USER]: [{ ...farSale[USER][0], timeZone: guadeloupe }] },
+        events: { [USER]: [change()] },
+        calendar: postponedRow,
+        newDates: { [SALE]: newDate },
+      });
+      return emails[0].text;
+    };
+    expect(await send("2027-03-13T02:00:00Z")).toContain("Nouvelle date : vendredi 12 mars 2027.");
+    expect(await send("2026-11-01T13:00:00Z")).toContain(TO_CONFIRM);
+  });
+
+  it("ne renvoie pas un email déjà parti quand la nouvelle date devient connue ensuite", async () => {
+    const setup: Setup = {
+      followed: farSale,
+      events: { [USER]: [change()] },
+      calendar: postponedRow,
+    };
+    const { store, emails } = await run(setup);
+    expect(emails[0].text).toContain(TO_CONFIRM);
+    setup.newDates = { [SALE]: "2027-03-12T09:00:00Z" };
+    const again = resendOk();
+    const summary = await runSaleReminders({ store, now: NOW, env, fetchImpl: again, mode: "on" });
+    expect(summary).toMatchObject({ candidates: 1, claimed: 0 });
+    expect(again).not.toHaveBeenCalled();
   });
 
   it("prévient pour une vente retirée ou adjugée, et pas pour un simple retour à « à venir »", async () => {

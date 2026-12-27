@@ -1,12 +1,45 @@
 {
   "path": "/nouveautes",
-  "updatedAt": "2026-12-09",
+  "updatedAt": "2026-12-27",
   "title": "Nouveautés",
   "description": "Le journal daté des évolutions visibles d’Immojudis : nouvelles pages, nouveaux guides et changements sur les fiches de vente.",
   "intro": [
     "Cette page liste, de la plus récente à la plus ancienne, les évolutions du site déjà en ligne. Elle ne contient ni projet ni annonce : seulement des évolutions mises en ligne, à leur date."
   ],
   "entries": [
+    {
+      "date": "2026-12-27",
+      "title": "Alertes : la ville est vérifiée avant l’enregistrement",
+      "text": "Paris, Lyon, Marseille et les villes en « Saint- » sont reconnues dans leurs différentes écritures, avec ou sans arrondissement. Si la ville n’est pas reconnue, un message vous le dit et l’alerte n’est pas créée. Avant chaque email, la date et la mise à prix des ventes sont relues."
+    },
+    {
+      "date": "2026-12-22",
+      "title": "Comparateur : les différences d’un coup d’œil",
+      "text": "Le tableau commence par les prix, le calendrier et les points à vérifier. La case « Seulement les différences » masque les lignes identiques. Avec un compte, votre enchère plafond enregistrée s’affiche aussi.",
+      "href": "/sales"
+    },
+    {
+      "date": "2026-12-22",
+      "title": "« Mes ventes » : votre planning en premier",
+      "text": "La page des favoris devient « Mes ventes ». Elle range vos ventes par date et réunit les favoris et les ventes débloquées. Les ventes que vous archivez sont regroupées en bas du planning."
+    },
+    {
+      "date": "2026-12-21",
+      "title": "Renoncer à un contrat en ligne",
+      "text": "Une nouvelle page permet d’exercer son droit de rétractation pour un abonnement Analyse ou un achat à l’unité. Après connexion, vous choisissez le contrat et vous confirmez. Un accusé de réception vous est envoyé par email.",
+      "href": "/renoncer-au-contrat"
+    },
+    {
+      "date": "2026-12-18",
+      "title": "Recherche : la vue « Agenda »",
+      "text": "Les résultats peuvent s’afficher jour par jour, de la vente la plus proche à la plus lointaine. Les dates à confirmer sont regroupées en fin de liste.",
+      "href": "/sales"
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Fiche de vente : une liste pour préparer la visite",
+      "text": "La fiche propose une liste imprimable de ce qu’il est utile de regarder ou de demander avant, pendant et après la visite. Avec l’offre Analyse ou sur une vente débloquée, vous pouvez noter « Vu » ou « Pas pu voir » sur les ventes que vous suivez."
+    },
     {
       "date": "2026-12-04",
       "title": "Observatoire des adjudications immobilières",

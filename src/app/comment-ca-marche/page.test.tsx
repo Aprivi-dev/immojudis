@@ -86,18 +86,16 @@ describe("page Comment ça marche", () => {
     expect(document.body.textContent).not.toMatch(/sponsoris/i);
   });
 
-  it("ne dit plus que l'enchère plafond est réservée à Analyse : le compte gratuit l'ouvre sur la première fiche ouverte, si c'est une vente au tribunal", () => {
-    const { container } = render(<Page />);
+  it("dit sur quelles ventes le plafond s'ouvre, avec le compte gratuit puis Analyse", () => {
+    render(<Page />);
     const step = within(screen.getByRole("list", { name: "Les trois étapes" })).getAllByRole(
       "listitem",
     )[2]!;
-    const text = step.textContent ?? "";
-    expect(text).toContain(
-      "Le compte gratuit l’ouvre sur la première fiche que vous ouvrez une fois connecté, si c’est une vente au tribunal ; l’offre Analyse l’ouvre sur toutes les ventes au tribunal.",
+    expect(step.textContent).toContain(
+      "que vous ajustez selon votre projet. Le compte gratuit ouvre ce calcul sur la première fiche que vous ouvrez une fois connecté, si la vente est concernée ; l’offre Analyse l’ouvre sur toutes les ventes concernées : enchère plafond (ventes au tribunal et ventes notariales à la bougie) ou offre plafond (ventes notariales interactives). Fixez la limite",
     );
-    expect(text).not.toMatch(/que vous débloquez|de votre choix/);
-    expect(text).not.toContain("Avec l’offre Analyse, le simulateur chiffre");
-    expect(container.textContent).not.toMatch(/se fixe avec l’offre Analyse/);
+    // Décision du propriétaire du 09/12/2026 : jamais l'idée d'une vente choisie.
+    expect(step.textContent).not.toMatch(/que vous débloquez|de votre choix/);
   });
 
   it("donne aux liens des étapes une cible d'au moins 44 px (min-h-11)", () => {

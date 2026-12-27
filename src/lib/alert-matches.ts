@@ -5,7 +5,8 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import { isDiscoveryAlertEvaluable } from "@/lib/discovery-alerts";
 import { readUnavailableSaleIds, type AlertSaleState } from "@/lib/alert-email-sales";
 import { emailAlertConsentDate } from "@/lib/notification-preferences";
-import { alertMatchesSale, alertPostalCode, isPepiteAlert } from "@/lib/alerts";
+import { alertPostalCode } from "@/lib/alert-place";
+import { alertMatchesSale, isPepiteAlert } from "@/lib/alerts";
 import { PEPITE_ALERT_REASON } from "@/lib/alert-reasons";
 import {
   createAlertNotificationsForMatches,

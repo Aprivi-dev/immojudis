@@ -7,9 +7,9 @@ import { Card, PageShell, buttonClasses } from "@/components/ui/primitives";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { DepartmentAlertProposal } from "@/components/DepartmentAlertProposalLazy";
 import { LaunchOfferNote } from "@/components/LaunchOfferNote";
+import { ceilingAccessTextFromEnv } from "@/lib/fee-regime.server";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/page-metadata";
-import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlocks";
 import { EMOLUMENT_SCALE_DATE, EMOLUMENT_SCALE_REFERENCE } from "@/lib/profitability";
 import { getSurenchereReminder } from "@/lib/surenchere-reminder";
 
@@ -75,9 +75,7 @@ function PageContent() {
         <p className="mt-2 max-w-2xl text-ink-soft">
           Vous connaissez maintenant les frais. Le plafond fait le chemin inverse sur une vraie
           vente : il part de la valeur estimée du bien et calcule, selon vos hypothèses, l’enchère à
-          ne pas dépasser. L’enchère plafond s’ouvre avec le compte gratuit sur{" "}
-          {FIRST_OPENED_SALE_TEXT}, si c’est une vente au tribunal, et sur toutes les ventes au
-          tribunal avec l’offre Analyse.
+          ne pas dépasser. {ceilingAccessTextFromEnv()}
         </p>
         <LaunchOfferNote className="mt-3 max-w-2xl" />
         <div className="mt-4 flex flex-wrap gap-2">

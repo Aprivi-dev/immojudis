@@ -41,6 +41,15 @@ export function isDiscoveryAlertEvaluable(alert: UserAlert): boolean {
   );
 }
 
+/** Alerte qu'un compte Découverte n'évalue pas à cause de son seul texte (`advanced_criteria.query`). */
+export function isDiscoveryAlertStoppedByQuery(alert: UserAlert): boolean {
+  const withoutQuery = {
+    ...alert,
+    advanced_criteria: { ...alert.advanced_criteria, query: undefined },
+  };
+  return !isDiscoveryAlertEvaluable(alert) && isDiscoveryAlertEvaluable(withoutQuery);
+}
+
 /** Page où l'on confirme une alerte demandée depuis un secteur (département, tribunaux). */
 export const ALERT_CREATION_PATH = "/alertes/creer";
 

@@ -2,6 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { readUserEmail } from "@/lib/email-alerts";
+import { readPostponedNewDates } from "@/lib/postponed-sale.server";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
 import { saleChangeEventRowToSummary } from "@/lib/sale-change-monitor";
 import { getPublicationVisibleSaleIds } from "@/lib/sale-publication-guard";
@@ -186,6 +187,8 @@ export function createSupabaseSaleReminderStore(): SaleReminderStore {
       const row = (Array.isArray(data) ? data[0] : data) as unknown as SaleCalendarRow | undefined;
       return row ?? null;
     },
+
+    postponedNewDates: readPostponedNewDates,
 
     async recentChangeEvents(userId, saleIds, since) {
       const events = [];

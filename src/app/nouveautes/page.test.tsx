@@ -19,7 +19,7 @@ describe("page « Nouveautés »", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Nouveautés");
     const updated = container.querySelector("main time");
     expect(updated?.getAttribute("dateTime")).toBe(CHANGELOG_PAGE.updatedAt);
-    expect(updated?.parentElement?.textContent).toBe("Mis à jour le 9 décembre 2026");
+    expect(updated?.parentElement?.textContent).toBe("Mis à jour le 27 décembre 2026");
     expect(container.textContent).toContain("Elle ne contient ni projet ni annonce");
   });
 
@@ -33,10 +33,11 @@ describe("page « Nouveautés »", () => {
       expect(item.querySelector("time")?.getAttribute("dateTime")).toBe(entry.date);
       expect(item.textContent).toContain(entry.text);
     });
-    const first = items[0];
-    expect(first.querySelector("time")?.textContent).toBe("4 décembre 2026");
+    const dates = CHANGELOG_PAGE.entries!.map((entry) => entry.date);
+    expect(dates).toEqual([...dates].sort().reverse());
+    expect(items[0].querySelector("time")?.textContent).toBe("27 décembre 2026");
     expect(
-      within(first)
+      within(container.querySelector("main ol")!)
         .getByRole("link", { name: "Observatoire des adjudications immobilières" })
         .getAttribute("href"),
     ).toBe("/observatoire-encheres-immobilieres");

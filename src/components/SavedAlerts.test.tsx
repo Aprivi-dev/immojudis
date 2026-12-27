@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   create: vi.fn(),
   evaluate: vi.fn(),
   plan: { hasAnalysisAccess: false },
+  planRead: vi.fn(),
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));
 vi.mock("@/hooks/use-auth", () => ({
@@ -28,7 +29,7 @@ vi.mock("@/lib/client-api", () => ({
   createWatchedZone: vi.fn(),
   evaluateAlertMatches: state.evaluate,
 }));
-vi.mock("@/lib/client-billing", () => ({ fetchAccessPlan: async () => ({ plan: state.plan }) }));
+vi.mock("@/lib/client-billing", () => ({ fetchAccessPlan: state.planRead }));
 vi.mock("@/lib/toast", () => ({ toast: state.toast }));
 const openNotifications = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/notification-center-events", () => ({
@@ -55,6 +56,7 @@ beforeEach(() => {
   state.remove.mockResolvedValue(undefined);
   state.create.mockResolvedValue(undefined);
   state.plan = { hasAnalysisAccess: false };
+  state.planRead.mockImplementation(async () => ({ plan: state.plan }));
 });
 function setup() {
   const client = new QueryClient({
@@ -257,6 +259,58 @@ describe("saved alert management", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
     await waitFor(() => expect(state.update).toHaveBeenCalledTimes(2));
     expect(state.update.mock.calls[1][2]).toMatchObject({ name: "Recherche Bordeaux · Dép. 33" });
+  });
+
+  describe("texte libre que l'alerte ne sait pas lire", () => {
+    const NOTE = /n’est pas lu comme un lieu/;
+    const showAlert = async (criteria: object, hasAnalysisAccess = true) => {
+      state.plan = { hasAnalysisAccess };
+      const [alert] = await state.list("first");
+      state.list.mockResolvedValue([
+        {
+          ...alert,
+          city: null,
+          department: null,
+          advanced_criteria: { query: " maison Lyon " },
+          ...criteria,
+        },
+      ]);
+      setup();
+      await screen.findByText("Alerte first");
+      // L'offre du compte est lue : la fréquence quotidienne n'est plus réservée.
+      if (hasAnalysisAccess) await screen.findByRole("option", { name: "Quotidienne" });
+    };
+
+    it("dit que l'alerte suit toute la France, et comment la refaire", async () => {
+      await showAlert({ alert_frequency: "weekly" });
+      expect(screen.getByText("Texte : maison Lyon")).toBeTruthy();
+      expect((await screen.findByText(NOTE)).textContent).toBe(
+        "Cette alerte suit toute la France : le texte « maison Lyon » n’est pas lu comme un lieu. Supprimez-la et recréez-la avec une ville, un code postal ou un département.",
+      );
+    });
+
+    it.each([
+      ["en pause", { is_active: false }],
+      ["avec une ville", { city: "Lyon" }],
+      ["avec une zone", { watched_zone_id: "zone-1" }],
+      ["avec un texte lu comme un lieu", { advanced_criteria: { query: "Bretagne" } }],
+    ])("ne dit rien pour une alerte %s", async (_case, criteria) => {
+      await showAlert({ alert_frequency: "weekly", ...criteria });
+      expect(screen.queryByText(NOTE)).toBeNull();
+    });
+
+    it("dit à un compte gratuit que l'alerte ne cherche rien", async () => {
+      await showAlert({ alert_frequency: "weekly" }, false);
+      expect((await screen.findByText(NOTE)).textContent).toBe(
+        "Cette alerte ne cherche aucune vente : le texte « maison Lyon » n’est pas lu comme un lieu. Supprimez-la et recréez-la avec une ville, un code postal ou un département.",
+      );
+    });
+
+    it("ne dit rien tant que l'offre du compte n'est pas lue", async () => {
+      state.planRead.mockReturnValue(new Promise(() => {}));
+      await showAlert({ alert_frequency: "weekly" }, false);
+      expect(screen.queryByText(NOTE)).toBeNull();
+    });
   });
 
   it("modifie une alerte", async () => {

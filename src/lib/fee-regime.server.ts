@@ -1,8 +1,9 @@
 import "server-only";
 import { serverEnv, type EnvSource } from "@/lib/env";
 import { parseOpenFeeRegimes } from "@/lib/fee-regime";
-import { ceilingScopeNoteText } from "@/lib/fee-regime-labels";
+import { ceilingScopeNoteText, ceilingTermWithScopeText } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
+import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlock-visitor-texts";
 
 /**
  * Les régimes de frais dont le plafond est ouvert, lus dans `CEILING_FEE_REGIMES_OPEN` côté
@@ -27,4 +28,12 @@ export function feeRegimesSettingsFromEnv(env?: EnvSource): {
 } {
   const open = openFeeRegimesFromEnv(env);
   return { open, scopeNote: ceilingScopeNoteText(open) };
+}
+
+/**
+ * Sur quelles ventes chaque offre ouvre le calcul du plafond : phrase des pages qui viennent de le
+ * présenter à un visiteur (« Comment ça marche », simulateur de frais).
+ */
+export function ceilingAccessTextFromEnv(env?: EnvSource): string {
+  return `Le compte gratuit ouvre ce calcul sur ${FIRST_OPENED_SALE_TEXT}, si la vente est concernée ; l’offre Analyse l’ouvre sur toutes les ventes concernées : ${ceilingTermWithScopeText(openFeeRegimesFromEnv(env))}.`;
 }

@@ -4,6 +4,7 @@ import {
   alertCreationPath,
   isDiscoveryAlertCompatible,
   isDiscoveryAlertEvaluable,
+  isDiscoveryAlertStoppedByQuery,
   publicAlertCriteria,
 } from "./discovery-alerts";
 import { firstSearchToUrl } from "./onboarding";
@@ -46,6 +47,17 @@ describe("isDiscoveryAlertCompatible", () => {
     expect(
       isDiscoveryAlertCompatible({ ...baseAlert, advanced_criteria: { query: "Bordeaux" } }),
     ).toBe(false);
+  });
+});
+
+describe("isDiscoveryAlertStoppedByQuery", () => {
+  const withText = { ...baseAlert, advanced_criteria: { query: "maison Lyon" } };
+
+  it("n'est vrai que si le texte seul écarte l'alerte", () => {
+    expect(isDiscoveryAlertStoppedByQuery(withText)).toBe(true);
+    expect(isDiscoveryAlertStoppedByQuery(baseAlert)).toBe(false);
+    expect(isDiscoveryAlertStoppedByQuery({ ...withText, dpe_classes: ["A"] })).toBe(false);
+    expect(isDiscoveryAlertStoppedByQuery({ ...withText, min_yield_pct: 6 })).toBe(false);
   });
 });
 

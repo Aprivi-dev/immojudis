@@ -5,6 +5,7 @@ import {
   PRICE_PER_M2_ALERT_REASON,
   RENT_YIELD_ALERT_REASON,
 } from "./alert-reasons";
+import { alertPostalCode, alertTribunalTerms, ignoredAlertQuery } from "@/lib/alert-place";
 import { saleDateBoundary } from "./search/sale-date-range";
 import { sameDepartment } from "@/lib/department-code";
 import { dpeMatches, extractDpe } from "@/lib/dpe";
@@ -13,12 +14,7 @@ import { matchesOccupancyFilter } from "@/lib/occupancy-filter";
 import { occupancyClass } from "@/lib/occupancy-status";
 import { isHouseWithLand, matchesPropertyTypeFilter } from "@/lib/property-type-family";
 import { getSaleProcedure } from "@/lib/sale-procedure";
-import {
-  frenchSearchTerms,
-  matchesFrenchGeoSearch,
-  normalizeFrenchSearchText,
-  resolveFrenchGeoSearch,
-} from "@/lib/search/french-geo-search";
+import { matchesFrenchGeoSearch, normalizeFrenchSearchText } from "@/lib/search/french-geo-search";
 import { parseSaleType, saleVenueMatchesType } from "@/lib/sale-types";
 import { estimateSaleGrossYieldPct, salePricePerM2 } from "@/lib/geo";
 import { activeMinYield } from "@/lib/min-yield";
@@ -26,7 +22,7 @@ import type { RentLookup } from "@/lib/rent-reference";
 import { getSaleSurface } from "@/lib/surface";
 import type { AuctionSale, UserAlert, UserWatchedZone } from "@/lib/types";
 import { isSaleInCommune } from "@/lib/same-commune";
-import { normalizePostalCode, samePostalCode } from "@/lib/postal-codes";
+import { samePostalCode } from "@/lib/postal-codes";
 import { watchedZoneMatchesSale, watchedZoneSummary } from "@/lib/watched-zones-shared";
 
 export type AlertMatchContext = {
@@ -184,18 +180,6 @@ export function alertDateOrPriceMismatch(
   return null;
 }
 
-/** Le code postal suivi par une alerte (`advanced_criteria.postal_code`), ou `null`. */
-export function alertPostalCode(
-  alert: Partial<Pick<UserAlert, "advanced_criteria">>,
-): string | null {
-  const value = alert.advanced_criteria?.postal_code;
-  return typeof value === "string" ? normalizePostalCode(value) || null : null;
-}
-
-function alertTribunalTerms(tribunal: unknown): string[] {
-  return typeof tribunal === "string" ? frenchSearchTerms(tribunal) : [];
-}
-
 /**
  * Critère « tribunal » (`advanced_criteria.tribunal`) : la même règle que le filtre « tribunal » du
  * catalogue, pour que l'alerte et la recherche qu'elle ouvre désignent les mêmes ventes. Chaque mot
@@ -222,9 +206,7 @@ function matchesAlertTribunal(sale: AuctionSale, tribunal: unknown): boolean {
  */
 function matchesAlertQueryScope(sale: AuctionSale, query: unknown): boolean {
   if (typeof query !== "string" || !query.trim()) return true;
-  const scope = resolveFrenchGeoSearch(query);
-  if (scope.kind === "text" || scope.kind === "empty") return true;
-  return matchesFrenchGeoSearch(sale, query);
+  return ignoredAlertQuery(query) !== null || matchesFrenchGeoSearch(sale, query);
 }
 
 function noMatch(reason: string): AlertMatchResult {
