@@ -8,7 +8,7 @@ from typing import Any
 from src.generated_blocks import GENERATED_SOURCE_BLOCKS
 from src.models import AuctionSale, add_quality_flag
 from src.normalize import clean_text
-from src.timestamps import OPENING, SALE_DATE_ROLE, sale_window
+from src.timestamps import OPENING, SALE_DATE_ROLE, assumed_utc_timestamp, sale_window
 from src.tribunal import fill_tribunal
 from src.tribunal_labels import NOTARIAL_VENUE_PHRASE
 
@@ -84,6 +84,10 @@ _STATE_SALE_METHOD_PATTERNS = {
         re.compile(r"\bvente\s+de\s+gr[eé]\s+[àa]\s+gr[eé]\b", re.I),
     ),
 }
+
+
+# Drapeaux de la procédure, posés ou retirés à chaque classement : drapeau -> statut de contrôle qu'il signale.
+PROCEDURE_FLAGS = {"sale_procedure_unverified": "pending", "sale_procedure_conflict": "conflict"}
 
 
 def classify_sale_procedure(
@@ -173,8 +177,8 @@ def classify_sale_procedure(
     sale.sale_verification_status = status
     sale.sale_procedure = procedure
     apply_sale_window(sale, sale.source_url)
-    _replace_quality_flag(sale, "sale_procedure_unverified", status == "pending")
-    _replace_quality_flag(sale, "sale_procedure_conflict", status == "conflict")
+    for flag, flagged_status in PROCEDURE_FLAGS.items():
+        _replace_quality_flag(sale, flag, status == flagged_status)
     return sale
 
 
@@ -190,6 +194,27 @@ def without_check_times(procedure: dict[str, Any]) -> dict[str, Any]:
             for source in sources
         ]
     return {**procedure, "verification": kept}
+
+
+def with_check_times_of(procedure: dict[str, Any], checked: dict[str, Any]) -> dict[str, Any]:
+    """``procedure``, datée du contrôle de ``checked`` s'il est plus récent : les heures que ``without_check_times`` retire.
+
+    ``procedure`` n'est pas modifiée.
+    """
+    verification = procedure.get("verification")
+    checked_at = (checked.get("verification") or {}).get("verified_at")
+    new_check = assumed_utc_timestamp(checked_at)
+    if not isinstance(verification, dict) or new_check is None:
+        return procedure
+    former_check = assumed_utc_timestamp(verification.get("verified_at"))
+    if former_check is not None and former_check >= new_check:
+        return procedure
+    dated = {**verification, "verified_at": checked_at}
+    if isinstance(sources := dated.get("regulatory_sources"), list):
+        dated["regulatory_sources"] = [
+            {**source, "checked_at": checked_at} if isinstance(source, dict) else source for source in sources
+        ]
+    return {**procedure, "verification": dated}
 
 
 def _sale_window_entry(sale: AuctionSale) -> dict[str, Any] | None:

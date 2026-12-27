@@ -47,6 +47,8 @@ from src.reviewed_aliases import (
     ReviewedAliasRegistryError,
     load_reviewed_aliases,
 )
+from src.sale_finalization import keep_derived_facts
+from src.sale_procedure import with_check_times_of
 from src.source_readings import (
     READING_KEY,
     READING_VERSION,
@@ -376,15 +378,14 @@ def _merged_sources(existing: AuctionSale, incoming: AuctionSale, *, from_main: 
     return _with_merged_source(kept, observation_summary(incoming, slim_payload=True))
 
 
-def _as_main_reading(merged: AuctionSale, incoming: AuctionSale, payload: dict) -> AuctionSale:
-    """La nouvelle lecture de la source principale, avec les valeurs que la fusion a retenues."""
-    result = incoming.model_copy(deep=True)
+def _as_main_reading(merged: AuctionSale, incoming: AuctionSale, news: AuctionSale) -> AuctionSale:
+    """La nouvelle lecture de la source principale (``news``), avec les valeurs que la fusion a retenues."""
+    result = news.model_copy(deep=True)
     for column in SOURCED_COLUMNS:
         setattr(result, column, getattr(merged, column))
     result.quality_flags = merged.quality_flags
     result.internal_contacts = named_internal_contacts(incoming)
     result.raw_text = with_main_text(merged.raw_text, incoming.raw_text)
-    result.raw_payload = payload
     for key in ('source_conflicts', 'merged_sources'):
         if merged.raw_payload.get(key):
             result.raw_payload[key] = merged.raw_payload[key]
@@ -486,12 +487,18 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
         result = incoming.model_copy(deep=True)
     else:
         baseline, news = separate(exchange)
+        if exchange.same_content:
+            # La page n'a rien dit de neuf : la vente garde ce qui a été calculé sur toutes ses sources.
+            keep_derived_facts(news, existing)
         result = _merge_into(
             baseline, news, confidence='source_url' if existing.source_url == incoming_url else 'persisted_identity'
         )
         result.raw_payload['merged_sources'] = _merged_sources(existing, incoming, from_main=from_main)
         if from_main:
-            result = _as_main_reading(result, incoming, news.raw_payload)
+            result = _as_main_reading(result, incoming, news)
+        # Le contrôle vient d'être refait, même s'il n'a rien changé. ``apply_known_ends``, plus bas, recopie la procédure
+        # dans ``raw_payload``.
+        result.sale_procedure = with_check_times_of(result.sale_procedure, incoming.sale_procedure)
     result.raw_payload['source_checks'] = _merge_latest_source_checks(previous_checks, new_checks)
     # The catalogue URL and id stay stable even if another source is richer.
     result.source_url = existing.source_url
