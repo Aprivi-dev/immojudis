@@ -1,4 +1,4 @@
--- Tables annexes d'une vente (20270104234640) : lues par les vues du catalogue et le rôle de service. Le dernier test tient la liste
+-- Tables annexes d'une vente (20270104234740) : lues par les vues du catalogue et le rôle de service. Le dernier test tient la liste
 -- complète de ce qu'un client lit directement d'une vente : une table ou une vue de plus le fait échouer.
 begin;
 

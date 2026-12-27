@@ -1,4 +1,4 @@
--- Changements et instantanés des ventes suivies (20270104234600) : lus et écrits par le seul rôle de service.
+-- Changements et instantanés des ventes suivies (20270104234710) : lus et écrits par le seul rôle de service.
 begin;
 
 select plan(9);

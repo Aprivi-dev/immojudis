@@ -1,4 +1,4 @@
--- Lecture directe des ventes par un compte connecté (20270104234630) : les statuts du catalogue ; properties et judicial_sales
+-- Lecture directe des ventes par un compte connecté (20270104234730) : les statuts du catalogue ; properties et judicial_sales
 -- lues par le seul rôle de service.
 begin;
 -- L'offre de lancement donne l'accès Analyse à tout compte connecté : coupée ici (annulé par le rollback).
