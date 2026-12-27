@@ -9,7 +9,9 @@ autre exécuteur) doit écrire les mêmes lignes. Pièce par pièce :
 3. sinon les lignes déjà écrites restent (``urls_keeping_rows``), sauf si la pièce a changé.
 
 Une pièce a changé quand elle n'est plus jointe à la vente, quand le manifeste courant l'écarte ou la dit vide, ou
-quand le fichier qu'il connaît n'a pas l'empreinte de celui de ``auction_documents``.
+quand son fichier connu (manifeste courant, ou ligne ``auction_documents`` que cette écriture va poser) n'a pas
+l'empreinte enregistrée dans ``auction_documents``. Une empreinte enregistrée absente ne prouve pas que les lignes déjà
+écrites viennent de ce fichier : la pièce est écartée aussi. Sans fichier connu, rien ne dit qu'elle a changé.
 """
 
 from __future__ import annotations
@@ -93,21 +95,40 @@ def _items(value: object) -> list[Any]:
     return value if isinstance(value, list) else []
 
 
-def add_kept_rows(connection: Any, sales: list[AuctionSale], sources: dict[str, DocumentRowSources]) -> None:
-    """Complète ``sources`` des lignes à garder. À lire avant l'effacement des lignes et l'écriture des pièces."""
+def add_kept_rows(
+    connection: Any,
+    sales: list[AuctionSale],
+    sources: dict[str, DocumentRowSources],
+    document_rows: list[dict[str, Any]],
+) -> None:
+    """Complète ``sources`` des lignes à garder. À lire avant l'effacement des lignes et l'écriture des pièces.
+
+    ``document_rows`` : les lignes ``auction_documents`` que cette écriture va poser. Celle d'une pièce qui garde ses
+    lignes garde aussi l'empreinte enregistrée : c'est celle du fichier dont elles viennent, et l'oublier empêcherait
+    de voir ensuite que ce fichier est remplacé.
+    """
     urls_by_sale = {
         sale.source_url: urls for sale in sales if (urls := urls_keeping_rows(sale, sources[sale.source_url].texts))
     }
     if not urls_by_sale:
         return
-    by_url = {sale.source_url: sale for sale in sales}
-    for source_url, url, sha256 in connection.execute(
-        "select source_url, document_url, sha256 from public.auction_documents where source_url = any(%s)",
-        (list(urls_by_sale),),
-    ).fetchall():
-        known = current_document_sha(by_url[source_url], url) if source_url in urls_by_sale else None
-        if known and sha256 and known != sha256:
-            urls_by_sale[source_url].discard(url)
+    stored = {
+        (source_url, document_url(url)): sha256
+        for source_url, url, sha256 in connection.execute(
+            "select source_url, document_url, sha256 from public.auction_documents where source_url = any(%s)",
+            (list(urls_by_sale),),
+        ).fetchall()
+    }
+    row_by_document = {(row["source_url"], document_url(row["document_url"])): row for row in document_rows}
+    for sale in sales:
+        for url in sorted(urls_by_sale.get(sale.source_url, ())):
+            document = (sale.source_url, url)
+            recorded, row = stored.get(document), row_by_document.get(document, {})
+            known = current_document_sha(sale, url) or row.get("sha256")
+            if known and known != recorded:
+                urls_by_sale[sale.source_url].discard(url)
+            elif row:
+                row["sha256"] = recorded
     for table, columns, only, attribute in (
         ("auction_risk_occurrences", _OCCURRENCE_COLUMNS, "document_url is not null", "kept_occurrences"),
         ("auction_urban_planning_signals", _SIGNAL_COLUMNS, "source_kind = 'pdf'", "kept_signals"),

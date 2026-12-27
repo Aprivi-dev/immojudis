@@ -19,6 +19,7 @@ from test_base_echo_postgres import Base
 from test_base_echo_postgres import base as base  # la même base jetable, table et déclencheurs compris
 
 from src import base_reads, publication_identity
+from src.admission import MAIN_SOURCE_LOTS_KEY
 from src.catalogue_readiness import apply_catalogue_readiness
 from src.final_publication import describe_changes, sale_fingerprint
 from src.freshness import record_source_checks
@@ -140,6 +141,27 @@ def test_a_run_cut_after_its_early_write_ends_as_a_whole_run(passages) -> None:
     assert _without_times(passages.row()) == next_whole
 
 
+def test_a_sale_left_out_of_the_time_of_its_batch_ends_in_the_same_state(passages, monkeypatch) -> None:
+    def state() -> dict[str, Any]:
+        row = _without_times(passages.row())
+        # Le verdict noté pour la source principale ne survit pas à une seconde écriture de la même vente en mémoire.
+        assert not row["raw_payload"].pop(MAIN_SOURCE_LOTS_KEY, None)
+        return row
+
+    order = (RICH, POOR) * 3
+    for raw in order:
+        passages.run(raw)
+    settled = {}
+    for raw in (RICH, POOR):
+        assert passages.run(raw) == {}
+        settled[raw["source_url"]] = state()
+
+    monkeypatch.setattr(publication_identity, "SETTLING_SECONDS_PER_BATCH", 0.0)
+    for raw in (RICH, POOR) * 2:
+        assert passages.run(raw)  # la publication finale la réécrit
+        assert state() == settled[raw["source_url"]]
+
+
 def test_no_network_call_is_made_while_the_rows_are_locked(passages, monkeypatch) -> None:
     passages.run(RICH)
     sale = passages.prepare(POOR)
@@ -172,3 +194,25 @@ def test_a_value_decided_during_the_run_is_not_recomputed_from_the_pages(passage
 
     row = passages.row()
     assert (row["surface_m2"], row["app_surface_m2"], row["occupancy_status"]) == (131, 131, "rented")
+
+
+def test_the_facts_of_merged_sales_are_derived_within_the_time_of_the_batch(monkeypatch, caplog) -> None:
+    """Horloge factice : 2 secondes par vente, 5 par lot. La troisième commence encore, les suivantes attendent."""
+    clock, settled = [100.0], []
+
+    def two_seconds(sale: AuctionSale) -> None:
+        settled.append(sale.source_url)
+        clock[0] += 2
+
+    monkeypatch.setattr(publication_identity.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(publication_identity, "settle_merged_facts", two_seconds)
+
+    for _batch in range(2):
+        settled.clear()
+        settling = publication_identity._SettlingTime()
+        for number in range(6):
+            settling.settle(AuctionSale(source_name="licitor", source_url=f"https://example.test/{number}"))
+        with caplog.at_level("INFO"):
+            settling.report()
+        assert settled == [f"https://example.test/{number}" for number in range(3)]
+        assert caplog.messages[-1] == "Merged facts left to the final publication sales=3"

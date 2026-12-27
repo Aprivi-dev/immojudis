@@ -2037,8 +2037,11 @@ def _may_recover_persisted_texts(sale: AuctionSale) -> bool:
 
 
 def _document_row_sources(
-    sales: list[AuctionSale], persisted_rows: dict[str, list[dict[str, object]]]
+    sales: list[AuctionSale],
+    persisted_rows: dict[str, list[dict[str, object]]],
+    document_rows: list[dict[str, object]],
 ) -> dict[str, DocumentRowSources]:
+    """``document_rows`` : les lignes ``auction_documents`` que cette écriture va poser."""
     sources: dict[str, DocumentRowSources] = {}
     for sale in sales:
         texts = _load_pdf_texts(sale)
@@ -2050,7 +2053,7 @@ def _document_row_sources(
             )
             texts = with_content_document_types(with_recorded_texts(texts, recorded, order))
         sources[sale.source_url] = DocumentRowSources(texts)
-    add_kept_rows(_publication_connection(), sales, sources)
+    add_kept_rows(_publication_connection(), sales, sources, document_rows)
     return sources
 
 
@@ -2334,11 +2337,24 @@ def upsert_documents_to_supabase(
     *,
     persisted_pdf_texts: dict[str, list[dict[str, object]]] | None = None,
     prune_stale: bool = False,
+    rows: list[dict[str, object]] | None = None,
 ) -> int:
-    """Write the document rows inside the caller's publication transaction."""
-    sales = [sale for sale in sales if has_price_or_surface(sale) and not is_expired(sale)]
+    """Write the document rows (``rows``, if the caller built them) inside the caller's publication transaction."""
+    if rows is None:
+        rows = _document_rows(sales, persisted_pdf_texts)
+    if rows:
+        _transaction_write("auction_documents", rows, "source_url,document_url")
+    if prune_stale:
+        _prune_stale_document_rows(_with_document_rows(sales))
+    return len(rows)
+
+
+def _document_rows(
+    sales: list[AuctionSale], persisted_pdf_texts: dict[str, list[dict[str, object]]] | None = None
+) -> list[dict[str, object]]:
+    sales = _with_document_rows(sales)
     if not sales:
-        return 0
+        return []
     if persisted_pdf_texts is None:
         recoverable = [sale for sale in sales if _may_recover_persisted_texts(sale)]
         persisted_pdf_texts = _strict_persisted_pdf_texts(recoverable, _persisted_pdf_rows_by_source(recoverable))
@@ -2352,12 +2368,11 @@ def upsert_documents_to_supabase(
             pdf_texts=persisted_pdf_texts.get(sale.source_url),
         )
     ]
-    if rows:
-        rows = _unique_rows_by_keys(rows, ("source_url", "document_url"))
-        _transaction_write("auction_documents", rows, "source_url,document_url")
-    if prune_stale:
-        _prune_stale_document_rows(sales)
-    return len(rows)
+    return _unique_rows_by_keys(rows, ("source_url", "document_url"))
+
+
+def _with_document_rows(sales: list[AuctionSale]) -> list[AuctionSale]:
+    return [sale for sale in sales if has_price_or_surface(sale) and not is_expired(sale)]
 
 
 def _restore_persisted_pdf_text_caches(
@@ -3264,7 +3279,12 @@ def _upsert_asset_tables(sales: list[AuctionSale], now: str) -> None:
     # and signal rows, the document rows and the post-extraction cache writer
     # all come from this read, so a cold worker writes what a warm one writes.
     persisted_rows = _persisted_pdf_rows_by_source(sales)
-    row_sources = _document_row_sources(sales, persisted_rows)
+    # The document rows and the post-extraction cache writer must consume this
+    # exact map so a cold worker cannot materialize a partial sibling.
+    persisted_pdf_texts = _strict_persisted_pdf_texts(sales, persisted_rows)
+    # Built before the risk rows, which compare the file hashes written here with the stored ones.
+    document_rows = _document_rows(sales, persisted_pdf_texts)
+    row_sources = _document_row_sources(sales, persisted_rows, document_rows)
     if source_urls:
         _transaction_delete_by_source_urls("auction_surface_derivations", source_urls)
         _transaction_delete_by_source_urls("auction_surface_measurements", source_urls)
@@ -3323,14 +3343,7 @@ def _upsert_asset_tables(sales: list[AuctionSale], now: str) -> None:
     ]
     if score_factors:
         _transaction_write("auction_score_factors", score_factors)
-    # The document rows and the post-extraction cache writer must consume this
-    # exact map so a cold worker cannot materialize a partial sibling.
-    persisted_pdf_texts = _strict_persisted_pdf_texts(sales, persisted_rows)
-    upsert_documents_to_supabase(
-        sales,
-        persisted_pdf_texts=persisted_pdf_texts,
-        prune_stale=True,
-    )
+    upsert_documents_to_supabase(sales, rows=document_rows, prune_stale=True)
     upsert_extractions_to_supabase(sales)
     _restore_persisted_pdf_text_caches(sales, persisted_pdf_texts)
 

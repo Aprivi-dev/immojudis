@@ -288,6 +288,44 @@ def test_a_piece_which_really_changed_loses_its_rows_and_the_others_keep_theirs(
     assert catalogue.piece_rows(REPORT) == report_rows
 
 
+def _failed_reading(sha256: str | None) -> AuctionSale:
+    """Le cahier vient d'échouer à la lecture ; ``sha256`` : l'empreinte du fichier reçu, si une a été relevée."""
+    failed = {**_payload(TERMS), "text": "", "text_chars": 0, "pages": [], "page_count": 0, "sha256": sha256,
+              "extraction_status": "failed", "complete": False}
+    sale, texts = _sale(), [_payload(REPORT), failed]
+    pdf_fact_extraction.write_pdf_text_cache(sale, texts)
+    store_document_analysis_status(sale, sale.documents, texts)
+    return sale
+
+
+OTHER_FILE = hashlib.sha256(b"autre fichier").hexdigest()
+
+
+def test_a_replaced_piece_loses_its_rows_even_after_a_failure_without_a_file_hash(catalogue: Catalogue) -> None:
+    catalogue.write(_read_sale())
+    rows = catalogue.piece_rows(TERMS)
+    catalogue.write(_failed_reading(None))
+    catalogue.forget_files()
+    catalogue.write(_failed_reading(None))
+    assert catalogue.piece_rows(TERMS) == rows > 0
+
+    catalogue.write(_failed_reading(OTHER_FILE))
+
+    assert catalogue.piece_rows(TERMS) == 0
+
+
+def test_a_piece_replaced_while_the_list_of_pieces_changes_loses_its_rows(catalogue: Catalogue) -> None:
+    """Le manifeste ne vaut plus pour la nouvelle liste : seule la ligne écrite de la pièce porte la nouvelle empreinte."""
+    catalogue.write(_read_sale())
+    report_rows = catalogue.piece_rows(REPORT)
+    sale = _failed_reading(OTHER_FILE)
+    sale.documents = [*sale.documents, {"label": "Plan", "url": "https://example.test/plan.pdf"}]
+
+    catalogue.write(sale)
+
+    assert (catalogue.piece_rows(TERMS), catalogue.piece_rows(REPORT)) == (0, report_rows)
+
+
 def test_a_kept_row_goes_through_the_personal_data_filter_again(catalogue: Catalogue) -> None:
     sale = _read_sale()
     catalogue.write(sale)
