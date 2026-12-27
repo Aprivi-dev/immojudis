@@ -85,6 +85,34 @@ describe("saleDeadline", () => {
     expect(saleDeadline(offers, new Date("2026-11-07T11:00:00Z"))).toBeNull();
   });
 
+  it.each([
+    ["reportée", { status: "postponed", postponed_new_date: "2099-01-05T09:00:00Z" }],
+    ["adjugée le jour même", { adjudication_price_eur: 120_000 }],
+  ])("se tait dès la clôture d'une vente %s", (_, overrides) => {
+    const offers = sale({
+      sale_date: "2099-01-05T09:00:00Z",
+      sale_procedure: {
+        sale_window: { opens_at: "2099-01-05T09:00:00Z", closes_at: "2099-01-08T11:00:00Z" },
+      },
+      ...overrides,
+    });
+    expect(saleDeadline(offers, new Date("2099-01-08T10:00:00Z"))?.label).toBe(
+      "Clôture aujourd’hui",
+    );
+    expect(saleDeadline(offers, new Date("2099-01-08T14:00:00Z"))).toBeNull();
+  });
+
+  it("se tait après la séance d'un jour dont le résultat est renseigné", () => {
+    const sold = sale({
+      sale_date: "2026-11-06T09:00:00Z",
+      adjudication_price_eur: 120_000,
+      sale_procedure: {
+        sale_session: { opens_at: "2026-11-06T09:00:00Z", closes_at: "2026-11-06T11:00:00Z" },
+      },
+    });
+    expect(saleDeadline(sold, new Date("2026-11-06T13:00:00Z"))).toBeNull();
+  });
+
   it("ne dit rien d'une vente passée ni d'une vente sans date", () => {
     expect(saleDeadline(sale({ sale_date: "2026-11-05T09:00:00Z" }), NOW)).toBeNull();
     expect(saleDeadline(sale({ sale_date: null }), NOW)).toBeNull();

@@ -8,7 +8,7 @@ import {
   saleDeadlineCalendarDays,
   saleDeadlineTone,
 } from "@/lib/sale-countdown";
-import { PASSED_SALE_LABEL, saleOverStatus } from "@/lib/sale-over-notice";
+import { saleOverStatus } from "@/lib/sale-over-notice";
 import { saleClosesAt } from "@/lib/sale-window";
 import { saleTimeZone } from "@/lib/sale-timezone";
 import { saleDisplayTime } from "@/lib/seo";
@@ -26,7 +26,8 @@ export type SaleDeadline = { label: string; tone: BadgeTone };
  * signalée ailleurs).
  */
 export function saleDeadline(sale: AuctionSale, now: Date): SaleDeadline | null {
-  if (saleOverStatus(sale, now) === PASSED_SALE_LABEL) return null;
+  // Une vente reportée garde l'échéance de sa nouvelle date.
+  if (sale.status !== "postponed" && saleOverStatus(sale, now)) return null;
   const resolved = resolveSaleCountdownTarget(
     saleClosesAt(sale) ? sale : { ...sale, sale_procedure: { sale_timezone: saleTimeZone(sale) } },
   );
@@ -34,6 +35,7 @@ export function saleDeadline(sale: AuctionSale, now: Date): SaleDeadline | null 
   if (resolved.kind === "day" && resolved.deadlineKnown === false) return null;
   const days = saleDeadlineCalendarDays(resolved, now);
   if (days == null || days < 0) return null;
+  if (resolved.kind === "window" && resolved.target.getTime() <= now.getTime()) return null;
 
   const time =
     resolved.kind === "instant" ? saleDisplayTime(sale.sale_date, resolved.timeZone) : null;
