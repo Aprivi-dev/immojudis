@@ -26,8 +26,8 @@ Lexique : « Price » = le tarif Stripe (identifiant `price_…`) ; « UUID » =
   litige chez Stripe (50 relectures au plus par passage). Il lit enfin les remboursements échoués depuis moins de
   8 jours (événements `refund.failed` de Stripe), et, en base, les emails de confirmation de commande toujours pas
   envoyés avec certitude un jour après la commande (`commercial_confirmation_deliveries`).
-- Lecture témoin : il lit les derniers paiements du compte Stripe (dix au plus) et leur charge, pour vérifier que la
-  clé en a le droit (`paymentRead` du résumé, requête de l'étape 4).
+- Lecture témoin : il demande à Stripe une ligne de trois listes (PaymentIntents avec leur charge, charges,
+  litiges), pour vérifier que la clé a ces trois droits (`paymentRead` du résumé, requête de l'étape 4).
 - Le webhook relance ce même contrôle dès qu'il reçoit `refund.failed`, sans attendre le passage du lendemain.
 - Un seul écart non attendu suffit à ouvrir l'alerte. Elle part au passage suivant de la santé opérationnelle
   (moins de 30 minutes après).
@@ -496,26 +496,27 @@ L'alerte reste ouverte tant que la lecture échoue.
    remboursement signalé par le webhook n'est dans `sample` que jusqu'au contrôle suivant.
 3. La clé a déjà ce droit : panne passagère de Stripe, l'écart disparaît au contrôle suivant.
 
-### `stripe_payment_read_refused` : la clé Stripe ne peut pas lire un paiement
+### `stripe_payment_read_refused` : un droit de lecture manque à la clé Stripe
 
-Une fois par jour, le contrôle lit les derniers paiements du compte (dix au plus) et leur charge, pour vérifier que la
-clé Stripe du site en a le droit. Un paiement abandonné ou en attente n'a pas de charge : il est ignoré. Cet écart dit
-que Stripe a refusé la lecture des paiements ou celle des charges. L'alerte reste ouverte tant que le droit manque.
+À chaque contrôle, une lecture témoin demande à Stripe une ligne des PaymentIntents (avec leur charge), des charges et
+des litiges. Stripe juge le droit avant de chercher les données : une liste vide suffit à le vérifier. Cet écart dit
+que Stripe a refusé au moins une de ces lectures. L'alerte reste ouverte tant qu'un droit manque.
 
 1. Dans Stripe → Développeurs → Clés API → la clé restreinte du site, lui donner le droit de lecture des
-   PaymentIntents **et** des charges.
+   PaymentIntents, des charges **et** des litiges. Le droit manquant est nommé dans le détail de l'écart
+   (`/api/admin/billing-reconciliation`, par le développeur) ; l'alerte ne porte que le type de l'écart.
 2. Au contrôle suivant, `paymentRead` doit valoir `read` (requête de l'étape 4 de « Lire les écarts »).
 
 L'issue se lit aussi dans les journaux d'exécution Vercel de `/api/cron/billing-reconciliation`, à chaque contrôle :
 ligne `[billing] reconciliation: Stripe payment read`, champ `outcome`, mêmes valeurs que `paymentRead`.
+Une lecture en erreur y ajoute une ligne `Stripe payment read failed`, dont le champ `right` nomme le droit concerné.
 
 Valeurs de `paymentRead` :
 
-- `read` : paiement et charge lus, la clé a les deux droits ;
-- `refused` : droit refusé, cet écart ;
-- `no_payment` : aucun paiement à lire, ou aucun des dix derniers n'a de charge : **rien n'a été vérifié** ;
-- `failed` : la lecture a échoué sans refus de droit (panne passagère de Stripe, réseau) : **rien n'a été vérifié**,
-  sans écart. Si cela dure plusieurs jours : au développeur.
+- `read` : les trois listes ont répondu, même vides : la clé a les trois droits ;
+- `refused` : au moins un droit refusé, cet écart ;
+- `failed` : au moins une lecture a échoué, sans refus de droit (panne passagère de Stripe, réseau) : **les trois
+  droits ne sont pas tous vérifiés**, sans écart. Si cela dure plusieurs jours : au développeur.
 
 ### `commercial_confirmation_undelivered` : confirmation de commande non envoyée
 
