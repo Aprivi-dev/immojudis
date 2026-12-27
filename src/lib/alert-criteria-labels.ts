@@ -50,7 +50,10 @@ export function alertCriteriaSummary(
   const criteria: string[] = [];
   const advanced = alert.advanced_criteria ?? {};
 
-  const place = [alert.city, alert.department].filter(Boolean).join(", ") || text(advanced.query);
+  const place =
+    [alert.city, alert.department].filter(Boolean).join(", ") ||
+    text(advanced.postal_code) ||
+    text(advanced.query);
   if (place) criteria.push(`Lieu : ${place}`);
   const around = text(advanced.around_address);
   if (around) {
@@ -143,7 +146,7 @@ function alertToSalesSearch(alert: AlertSearchCriteria): SalesSearchParams {
     maxSaleDate: text(advanced.max_sale_date) ?? undefined,
     tribunal: text(advanced.tribunal) ?? undefined,
     saleType: parseSaleType(advanced.sale_type),
-    query: text(advanced.query) ?? undefined,
+    query: text(advanced.query) ?? text(advanced.postal_code) ?? undefined,
     aroundAddress: text(advanced.around_address) ?? undefined,
     aroundRadius: nonNegativeNumber(advanced.around_radius_km),
     pepite: advanced.pepite_only === true ? true : undefined,

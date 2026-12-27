@@ -12,7 +12,9 @@ export const PEPITE_ALERT_REASON = "pépite";
 export const RENT_YIELD_ALERT_REASON = "rendement";
 /** Raison d'une alerte qui demande un écart minimal avec le marché. */
 export const MARKET_GAP_ALERT_REASON = "écart marché";
-/** Nom de la même raison dans les notifications enregistrées avant son renommage. */
+/** Raison d'une alerte qui plafonne le prix au m². */
+export const PRICE_PER_M2_ALERT_REASON = "prix au m²";
+/** Nom de la raison « écart marché » dans les notifications enregistrées avant son renommage. */
 const LEGACY_MARKET_GAP_ALERT_REASON = "décote";
 
 /** Raison telle qu'affichée : jamais l'identifiant interne de la pépite, jamais l'ancien nom. */

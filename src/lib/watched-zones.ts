@@ -250,7 +250,11 @@ async function assertWatchedZoneLimit(auth: SupabaseAuthContext, limit: number |
     .eq("is_active", true);
   if (error) throw error;
   if ((count ?? 0) >= limit) {
-    throw new ForbiddenError(`Limite de ${limit} zones surveillées actives atteinte.`);
+    throw new ForbiddenError(
+      limit === 1
+        ? "Votre offre permet une seule zone surveillée active. Pour en suivre une autre, supprimez la première depuis « Mes alertes »."
+        : `Votre offre permet ${limit} zones surveillées actives. Pour en suivre une autre, supprimez-en une depuis « Mes alertes ».`,
+    );
   }
 }
 

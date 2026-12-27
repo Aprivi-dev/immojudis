@@ -53,6 +53,11 @@ vi.mock("@/lib/client-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/client-api")>()),
   fetchNotificationPreferences: vi.fn(async () => ({ preferences: { alertEmailEnabled: false } })),
   updateNotificationPreferences: state.updatePreferences,
+  fetchAlertCommune: vi.fn(async ({ city }: { city: string }) => ({
+    city,
+    department: null,
+    note: null,
+  })),
   fetchSalesAiReviewProjections: vi.fn(async () => ({ projections: [] })),
 }));
 vi.mock("@/lib/client-billing", async (importOriginal) => ({

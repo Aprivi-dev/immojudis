@@ -160,6 +160,16 @@ describe("/sales compte gratuit : alerte", () => {
     expect(state.getAlerts).toHaveBeenCalledWith("user-1");
   });
 
+  it("dit dans la fenêtre de création les critères que l'alerte ne suivra pas", async () => {
+    renderPage({ city: "Pau", minBeds: 2, homeTypes: ["house", "apartment"] });
+    fireEvent.click(await findMobileAlertButton());
+    expect(
+      await screen.findByText(
+        "Non suivi par l’alerte : plusieurs types de bien à la fois, chambres.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("compte seulement les alertes actives", async () => {
     state.getAlerts.mockResolvedValue([
       { id: "a1", is_active: true },

@@ -87,7 +87,7 @@ describe("email alerts", () => {
     id: string,
     saleId: string,
     title: string,
-    saleFacts: { saleDate?: string; startingPriceEur?: number } = {},
+    saleFacts: { saleDate?: string; startingPriceEur?: number; saleVenueType?: string } = {},
   ) => ({
     id,
     alert_id: alertA,
@@ -331,6 +331,7 @@ describe("email alerts", () => {
         notification("6b6b42a1-b719-48cc-9c9f-f0c9f707e17d", "sale-1", "Maison judiciaire", {
           saleDate: "2026-11-12T13:00:00.000Z",
           startingPriceEur: 95000,
+          saleVenueType: "tribunal",
         }),
       ],
     });
@@ -338,7 +339,7 @@ describe("email alerts", () => {
     expect(message.subject).toBe(
       "Alerte Immojudis — Maison judiciaire (Bordeaux · 33), audience le 12 novembre 2026",
     );
-    expect(message.text).toContain("Audience : 12 novembre 2026 · Mise à prix : 95");
+    expect(message.text).toContain("Audience : 12 novembre 2026 à 14 h 00 · Mise à prix : 95");
     expect(message.text).toMatch(/Mise à prix : 95\s000\s€/);
     expect(message.html).toContain("Audience : 12 novembre 2026");
   });
@@ -426,6 +427,7 @@ describe("email alerts", () => {
         notification("6b6b42a1-b719-48cc-9c9f-f0c9f707e17d", "sale-1", "Maison judiciaire", {
           saleDate: "2026-11-12T13:00:00Z",
           startingPriceEur: 95_000,
+          saleVenueType: "tribunal",
         }),
       ],
     });
@@ -435,7 +437,9 @@ describe("email alerts", () => {
     expect(message.html).toContain(reason);
     expect(message.html).toContain(`<title>${message.subject}</title>`);
     // Le pré-en-tête est masqué dans le message et reprend l'audience et la mise à prix.
-    expect(message.html).toMatch(/display:none[^>]*>Audience : 12 novembre 2026 · Mise à prix/);
+    expect(message.html).toMatch(
+      /display:none[^>]*>Audience : 12 novembre 2026 à 14 h 00 · Mise à prix/,
+    );
     // En-tête de marque (logo PNG cliquable, texte de repli) et plus de Georgia.
     expect(message.html).toContain('alt="Immojudis"');
     expect(message.html).not.toContain("Georgia");

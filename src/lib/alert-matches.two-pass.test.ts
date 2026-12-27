@@ -12,6 +12,8 @@ const db = vi.hoisted(() => ({
   matches: [] as Row[],
   notifications: [] as Row[],
   emailConsent: false,
+  /** Lectures de l'état des ventes. */
+  saleReads: 0,
   /** Lecture de la carte des loyers en échec ? */
   rentUnavailable: false,
 }));
@@ -97,6 +99,11 @@ function fakeClient() {
               error: null,
             });
           }
+          // Colonne calculée de la relecture avant envoi : la vente en base, telle quelle.
+          if (table === "auction_sales") {
+            db.saleReads += 1;
+            return resolve({ data: db.sales, error: null });
+          }
           return resolve({ data: [], error: null });
         },
       };
@@ -131,6 +138,7 @@ vi.mock("@/lib/queries", () => ({
 vi.mock("@/lib/sale-market-estimates", () => ({ getPrecomputedMarketEstimate: async () => null }));
 vi.mock("@/lib/notification-preferences", () => ({
   emailAlertConsentEnabled: async () => db.emailConsent,
+  emailAlertConsentDate: async () => null,
 }));
 vi.mock("@/lib/email-alerts", () => ({ dispatchQueuedEmailAlertNotifications: async () => ({}) }));
 vi.mock("@/lib/rent-reference.server", () => ({
@@ -301,5 +309,71 @@ describe("passe silencieuse de la clé DPE d'Avoventes : deux passages successif
     expect(statusesFor("sale-fresh")).toEqual(["email:queued", "in_app:queued"]);
     expect(queuedFor("sale-avoventes")).toEqual([]);
     expect(statusesFor("sale-avoventes")).toEqual(["email:cancelled", "in_app:cancelled"]);
+  });
+});
+
+describe("ventes qui ne s'annoncent pas aujourd'hui : passages successifs", () => {
+  const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+  const sale = (extra: Row) => ({ ...home("sale-1", "33"), status: "upcoming", ...extra });
+  const pass = async (extra: Row) => {
+    db.sales = [sale(extra)];
+    await runSmartAlertEvaluationBatch();
+    return statusesFor("sale-1");
+  };
+
+  beforeEach(() => {
+    delete process.env.ALERT_RENT_BASIS_SWITCH_AT;
+    delete process.env.ALERT_DPE_CLASS_SWITCH_AT;
+    resetPepiteSaleIdsForAlertsCache();
+    db.alerts = [
+      {
+        id: "alert-1",
+        user_id: "user-1",
+        name: "Gironde",
+        department: "33",
+        is_active: true,
+        alert_frequency: "daily",
+        last_evaluated_at: hoursAgo(5),
+        dpe_classes: [],
+        advanced_criteria: {},
+      },
+    ];
+    db.matches = [];
+    db.notifications = [];
+    db.emailConsent = true;
+    db.rentUnavailable = false;
+  });
+
+  it("relit une seule fois l'état des ventes que partagent les alertes d'un compte", async () => {
+    db.alerts = Array.from({ length: 25 }, (_, index) => ({ ...db.alerts[0], id: `a-${index}` }));
+    db.saleReads = 0;
+    await pass({ status: "postponed" });
+    expect(db.saleReads).toBe(1);
+  });
+
+  it("reportée sans date : l'email attend la nouvelle date, même si le statut ne change pas", async () => {
+    const postponed = { status: "postponed", sale_date: inDays(10) };
+    expect(await pass(postponed)).toEqual(["in_app:queued"]);
+    const dated = { ...postponed, sale_date: inDays(60), sale_date_role: "new_hearing" };
+    expect(await pass(dated)).toEqual(["email:queued", "in_app:queued"]);
+    // Une seule fois : les passages suivants n'ajoutent rien.
+    expect(await pass(dated)).toEqual(["email:queued", "in_app:queued"]);
+  });
+
+  it.each([
+    ["échue mais encore ouverte", { sale_date: inDays(-3) }],
+    [
+      "reportée à une date déjà passée",
+      {
+        status: "postponed",
+        sale_date: inDays(-3),
+        sale_date_role: "new_hearing",
+      },
+    ],
+    ["adjugée mais encore ouverte", { sale_date: inDays(10), adjudication_price_eur: 90_000 }],
+  ])("%s : aucun email à aucune collecte, puis un à la nouvelle date", async (_name, extra) => {
+    expect(await pass(extra)).toEqual(["in_app:queued"]);
+    expect(await pass(extra)).toEqual(["in_app:queued"]);
+    expect(await pass({ sale_date: inDays(30) })).toEqual(["email:queued", "in_app:queued"]);
   });
 });

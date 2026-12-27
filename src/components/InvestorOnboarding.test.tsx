@@ -726,18 +726,25 @@ describe("investor welcome flow", () => {
       ).toBe("/sales");
     });
 
-    it("grise la case pour un secteur en texte libre avec l'offre gratuite, pas avec Analyse", () => {
-      const { unmount } = render(<InvestorOnboarding />);
+    it("propose l'alerte gratuite pour une ville", () => {
+      render(<InvestorOnboarding />);
       goToLastStep("Bordeaux");
+      expect(boxes().alert.disabled).toBe(false);
+      expect(screen.getByText("Secteur").nextElementSibling?.textContent).toBe("Bordeaux");
+    });
+
+    it("grise la case pour une région avec l'offre gratuite, pas avec Analyse", () => {
+      const { unmount } = render(<InvestorOnboarding />);
+      goToLastStep("Nouvelle-Aquitaine");
       expect([boxes().alert.disabled, boxes().email.disabled]).toEqual([true, true]);
       expect(document.body.textContent).toContain(
-        "indiquez son nom, son numéro (ex. 33) ou un code postal",
+        "L’alerte gratuite suit une ville ou un département : indiquez son nom, le numéro du département (ex. 33) ou un code postal",
       );
       unmount();
 
       alerts.analysis = true;
       render(<InvestorOnboarding />);
-      goToLastStep("Bordeaux");
+      goToLastStep("Nouvelle-Aquitaine");
       expect(
         (screen.getByRole("checkbox", { name: ALERT_LABEL }) as HTMLInputElement).disabled,
       ).toBe(false);

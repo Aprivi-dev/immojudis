@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from src import commune_insee, geocode, municipality_location
 from src.commune_insee import commune_codes, record_sale_commune, resolve_sale_commune
 from src.normalize import normalize_sale
 from src.reference_data.names import department_from_insee, normalize_commune_name
+
+COMMUNE_NAME_CASES = json.loads(
+    (Path(__file__).parent / "fixtures" / "commune_names_cases.json").read_text(encoding="utf-8")
+)
 
 COMMUNES = [
     {"code_insee": "75056", "name_normalized": "paris", "department_code": "75",
@@ -317,34 +324,17 @@ class TestLookupNameMirroredInSql:
     """`app_private.commune_lookup_name` (migration 20261108120000) reproduit `commune_lookup_name` ; son test pgTAP (780)
     retrouve ces valeurs. La colonne stockée `name_normalized` reste celle de `normalize_commune_name`."""
 
-    @pytest.mark.parametrize(
-        ("label", "expected"),
-        [
-            ("Paris 8ème", "paris"),
-            ("Paris 8e", "paris"),
-            ("Paris 1er", "paris"),
-            ("Paris XVIème", "paris"),
-            ("Paris 15", "paris"),
-            ("Marseille 8e", "marseille"),
-            ("Lyon 3e arrondissement", "lyon"),
-            ("Lyon 3ème arrondissement", "lyon"),
-            ("Lyon Cedex 03", "lyon"),
-            ("Villeurbanne CEDEX", "villeurbanne"),
-            ("Saint-Denis La Réunion", "saint denis"),
-            ("Saint-Denis (974)", "saint denis"),
-            ("Saint-Pierre Martinique", "saint pierre"),
-            ("La Réunion", "la reunion"),
-            ("Les 2 Alpes", "les 2 alpes"),
-            ("Le Mans", "le mans"),
-            ("Basse-Terre", "basse terre"),
-            ("Cedex", "cedex"),
-            ("", ""),
-        ],
-    )
-    def test_the_lookup_name(self, label, expected):
+    @pytest.mark.parametrize("case", COMMUNE_NAME_CASES["lookup"], ids=lambda case: repr(case["input"]))
+    def test_the_lookup_name(self, case):
         from src.reference_data.names import commune_lookup_name
 
-        assert commune_lookup_name(label) == expected
+        assert commune_lookup_name(case["input"]) == case["expected"]
+
+    @pytest.mark.parametrize("case", COMMUNE_NAME_CASES["arrondissement"], ids=lambda case: repr(case["input"]))
+    def test_the_arrondissement_number(self, case):
+        from src.reference_data.names import arrondissement_number
+
+        assert arrondissement_number(case["input"]) == case["expected"]
 
     def test_the_stored_name_is_not_touched(self):
         assert normalize_commune_name("Paris 8ème") == "paris 8eme"

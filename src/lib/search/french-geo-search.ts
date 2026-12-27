@@ -1,6 +1,7 @@
 import { departmentFromPostalCode } from "@/lib/commune-names";
 import { DEPARTMENT_REGIONS } from "@/lib/department-geography";
 import { FRENCH_DEPARTMENTS } from "@/lib/departments";
+import { samePostalCode } from "@/lib/postal-codes";
 import type { AuctionSale } from "@/lib/types";
 
 export type FrenchGeoSearchResolution =
@@ -118,6 +119,27 @@ export function departmentFromSearchText(text: string | null | undefined): strin
     : null;
 }
 
+export type SearchTextPlace = {
+  department?: string;
+  city?: string;
+  postalCode?: string;
+  /** Texte qu'aucun des trois ne porte : une région, plusieurs départements, un code inconnu (« 20 »). */
+  query?: string;
+};
+
+/**
+ * Le critère que désigne un texte de lieu, un seul à la fois. Un texte qui n'est ni un département, ni une
+ * région, ni un code est une ville, comme dans le champ du lieu de `/sales`.
+ */
+export function placeFromSearchText(text: string | null | undefined): SearchTextPlace {
+  const scope = resolveFrenchGeoSearch(text);
+  if (scope.kind === "empty") return {};
+  if (scope.kind === "postal_code") return { postalCode: scope.postalCode };
+  if (scope.kind === "text" && /\p{L}/u.test(scope.text)) return { city: scope.text };
+  const department = departmentFromSearchText(text);
+  return department ? { department } : { query: text?.trim() };
+}
+
 /**
  * Plusieurs départements tapés à la suite (« 66, 65, 05 », « Gers et Landes », « 66 65 05 ») : la
  * liste de leurs codes, ou `null` dès qu'un élément n'est pas un département. Les éléments se
@@ -179,7 +201,7 @@ export function matchesFrenchGeoSearch(
     return resolution.departments.includes(normalizeDepartmentCode(sale.department));
   }
   if (resolution.kind === "postal_code") {
-    return normalizeFrenchSearchText(sale.postal_code) === resolution.postalCode;
+    return samePostalCode(sale.postal_code, resolution.postalCode);
   }
 
   if (resolution.kind === "text") {

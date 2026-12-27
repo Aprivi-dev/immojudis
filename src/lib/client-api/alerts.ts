@@ -3,6 +3,7 @@ import type {
   AlertNotificationListResponse,
   AlertNotificationSummary,
 } from "@/lib/alert-notifications";
+import type { AlertCommune } from "@/lib/alert-commune";
 import type { PublicAlertEvaluationResponse } from "@/lib/alert-matches";
 import type {
   NotificationPreferencesResponse,
@@ -20,6 +21,15 @@ export function evaluateAlertMatches(
     method: "POST",
     body: args,
   });
+}
+
+/** La commune connue que désigne ce texte ; erreur `NOT_FOUND` quand il n'en désigne aucune. */
+export function fetchAlertCommune(args: {
+  city: string;
+  department?: string;
+  postalCode?: string;
+}): Promise<AlertCommune> {
+  return apiRequest<AlertCommune>("/api/alerts/commune", { method: "POST", body: args });
 }
 
 export function fetchAlertNotifications(

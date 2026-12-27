@@ -75,6 +75,26 @@ describe("dpe explorer", () => {
     expect(ilike).toHaveBeenCalledWith("city", "%50\\%\\_\\\\_%");
   });
 
+  it.each([
+    [{ city: "Bastia (20)" }, "Bastia", ["2A", "2B"]],
+    [{ city: "Saint-Denis (93)" }, "Saint-Denis", ["93"]],
+    // Ville et filtre contradictoires : aucune vente, comme dans la liste.
+    [{ city: "Saint-Denis (93)", department: "75" }, "Saint-Denis", ["__NO_DEPARTMENT__"]],
+  ])("reads the place like the list: %o", async (place, city, departments) => {
+    const ilike = vi.fn();
+    const inList = vi.fn();
+    const query = {
+      ilike: (...args: unknown[]) => (ilike(...args), query),
+      in: (...args: unknown[]) => (inList(...args), query),
+      then: (resolve: (value: unknown) => void) => resolve({ data: [], error: null }),
+    };
+    const chain = { select: () => chain, order: () => chain, limit: () => query };
+    const auth = { supabase: { from: () => chain } } as unknown as SupabaseAuthContext;
+    await getDpeExplorer({ auth, input: dpeExplorerQuerySchema.parse(place) });
+    expect(ilike).toHaveBeenCalledWith("city", `%${city}%`);
+    expect(inList).toHaveBeenCalledWith("department", expect.arrayContaining(departments));
+  });
+
   it("builds summaries and map points from DPE items", () => {
     const items = [
       makeItem(),

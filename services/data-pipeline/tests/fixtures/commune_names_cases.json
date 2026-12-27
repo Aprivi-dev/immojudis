@@ -1,5 +1,5 @@
 {
-  "description": "Reference cases of normalize_commune_name (services/data-pipeline/src/reference_data/names.py, read by tests/test_reference_data.py) and of its mirror normalizeCommuneName (src/lib/commune-names.ts): both must produce the stored reference_communes.name_normalized value.",
+  "description": "Reference cases of normalize_commune_name (services/data-pipeline/src/reference_data/names.py, read by tests/test_reference_data.py) and of its mirror normalizeCommuneName (src/lib/commune-names.ts): both must produce the stored reference_communes.name_normalized value. « lookup » and « arrondissement »: reference cases of commune_lookup_name and arrondissement_number (same Python file, read by tests/test_commune_insee.py) and of their mirrors in src/lib/commune-lookup-name.ts; supabase/tests/780_commune_lookup_name.sql repeats the lookup cases.",
   "normalize": [
     {
       "input": "Saint-Étienne",
@@ -72,6 +72,126 @@
     {
       "input": "Bastia (2B)",
       "expected": "bastia 2b"
+    }
+  ],
+  "lookup": [
+    {
+      "input": "Paris 8ème",
+      "expected": "paris"
+    },
+    {
+      "input": "Paris 8e",
+      "expected": "paris"
+    },
+    {
+      "input": "Paris 1er",
+      "expected": "paris"
+    },
+    {
+      "input": "Paris XVIème",
+      "expected": "paris"
+    },
+    {
+      "input": "Paris 15",
+      "expected": "paris"
+    },
+    {
+      "input": "Marseille 8e",
+      "expected": "marseille"
+    },
+    {
+      "input": "Lyon 3e arrondissement",
+      "expected": "lyon"
+    },
+    {
+      "input": "Lyon 3ème arrondissement",
+      "expected": "lyon"
+    },
+    {
+      "input": "Lyon Cedex 03",
+      "expected": "lyon"
+    },
+    {
+      "input": "Villeurbanne CEDEX",
+      "expected": "villeurbanne"
+    },
+    {
+      "input": "Saint-Denis La Réunion",
+      "expected": "saint denis"
+    },
+    {
+      "input": "Saint-Denis (974)",
+      "expected": "saint denis"
+    },
+    {
+      "input": "Saint-Pierre Martinique",
+      "expected": "saint pierre"
+    },
+    {
+      "input": "La Réunion",
+      "expected": "la reunion"
+    },
+    {
+      "input": "Les 2 Alpes",
+      "expected": "les 2 alpes"
+    },
+    {
+      "input": "Le Mans",
+      "expected": "le mans"
+    },
+    {
+      "input": "Basse-Terre",
+      "expected": "basse terre"
+    },
+    {
+      "input": "Cedex",
+      "expected": "cedex"
+    },
+    {
+      "input": "",
+      "expected": ""
+    }
+  ],
+  "arrondissement": [
+    {
+      "input": "Marseille 8e",
+      "expected": 8
+    },
+    {
+      "input": "Paris 1er",
+      "expected": 1
+    },
+    {
+      "input": "Paris XVIème",
+      "expected": 16
+    },
+    {
+      "input": "Paris XIV",
+      "expected": 14
+    },
+    {
+      "input": "Paris IXe",
+      "expected": 9
+    },
+    {
+      "input": "Paris 15",
+      "expected": 15
+    },
+    {
+      "input": "Lyon 3ème arrondissement",
+      "expected": 3
+    },
+    {
+      "input": "Lyon",
+      "expected": null
+    },
+    {
+      "input": "Tours 37",
+      "expected": null
+    },
+    {
+      "input": "",
+      "expected": null
     }
   ]
 }

@@ -2,15 +2,16 @@ import { validCalendarDay } from "./calendar-day";
 import {
   MARKET_GAP_ALERT_REASON,
   PEPITE_ALERT_REASON,
+  PRICE_PER_M2_ALERT_REASON,
   RENT_YIELD_ALERT_REASON,
 } from "./alert-reasons";
 import { saleDateBoundary } from "./search/sale-date-range";
-import { departmentCode } from "@/lib/department-code";
+import { sameDepartment } from "@/lib/department-code";
 import { dpeMatches, extractDpe } from "@/lib/dpe";
 import { currentFilterValue } from "@/lib/legacy-filter-values";
 import { matchesOccupancyFilter } from "@/lib/occupancy-filter";
 import { occupancyClass } from "@/lib/occupancy-status";
-import { matchesPropertyTypeFilter, propertyFamily } from "@/lib/property-type-family";
+import { isHouseWithLand, matchesPropertyTypeFilter } from "@/lib/property-type-family";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
   frenchSearchTerms,
@@ -24,6 +25,8 @@ import { activeMinYield } from "@/lib/min-yield";
 import type { RentLookup } from "@/lib/rent-reference";
 import { getSaleSurface } from "@/lib/surface";
 import type { AuctionSale, UserAlert, UserWatchedZone } from "@/lib/types";
+import { isSaleInCommune } from "@/lib/same-commune";
+import { normalizePostalCode, samePostalCode } from "@/lib/postal-codes";
 import { watchedZoneMatchesSale, watchedZoneSummary } from "@/lib/watched-zones-shared";
 
 export type AlertMatchContext = {
@@ -72,23 +75,18 @@ export function alertMatchesSale(
   context: AlertMatchContext = {},
 ): AlertMatchResult {
   const reasons: string[] = [];
-  const minSaleDate = validCalendarDay(alert.advanced_criteria?.min_sale_date);
-  const maxSaleDate = validCalendarDay(alert.advanced_criteria?.max_sale_date);
-  if (minSaleDate || maxSaleDate) {
-    const saleTime = sale.sale_date ? Date.parse(sale.sale_date) : NaN;
-    if (
-      !Number.isFinite(saleTime) ||
-      (minSaleDate && saleTime < Date.parse(saleDateBoundary(minSaleDate))) ||
-      (maxSaleDate && saleTime > Date.parse(saleDateBoundary(maxSaleDate, true)))
-    )
-      return noMatch("vente hors période");
-  }
+  const dateOrPriceMismatch = alertDateOrPriceMismatch(alert, sale);
+  if (dateOrPriceMismatch) return noMatch(dateOrPriceMismatch);
   const saleType = parseSaleType(alert.advanced_criteria?.sale_type);
   if (saleType && !saleVenueMatchesType(getSaleProcedure(sale).venueType, saleType)) {
     return noMatch("type de vente différent");
   }
   if (!matchesAlertQueryScope(sale, alert.advanced_criteria?.query)) {
     return noMatch("secteur différent");
+  }
+  const postalCode = alertPostalCode(alert);
+  if (postalCode && !samePostalCode(sale.postal_code, postalCode)) {
+    return noMatch("code postal différent");
   }
   if (!matchesAlertTribunal(sale, alert.advanced_criteria?.tribunal)) {
     return noMatch("tribunal différent");
@@ -107,15 +105,12 @@ export function alertMatchesSale(
   if (context.watchedZone && !watchedZoneMatchesSale(context.watchedZone, sale)) {
     return noMatch("hors zone surveillée");
   }
-  if (alert.city && !sameText(sale.city, alert.city)) return noMatch("ville différente");
+  if (alert.city && !isSaleInCommune(sale, alert.city)) return noMatch("ville différente");
   if (alert.department && !sameDepartment(sale.department, alert.department)) {
     return noMatch("département différent");
   }
   if (alert.property_type && !matchesPropertyTypeFilter(sale.property_type, alert.property_type)) {
     return noMatch("type de bien différent");
-  }
-  if (alert.max_price_eur != null && (sale.starting_price_eur ?? Infinity) > alert.max_price_eur) {
-    return noMatch("budget dépassé");
   }
   if (alert.min_surface_m2 != null && (surface == null || surface < alert.min_surface_m2)) {
     return noMatch("surface insuffisante");
@@ -151,7 +146,7 @@ export function alertMatchesSale(
     return noMatch("décote marché insuffisante");
   }
 
-  if (alert.max_price_per_m2 != null && ppm2 != null) reasons.push("prix au m²");
+  if (alert.max_price_per_m2 != null && ppm2 != null) reasons.push(PRICE_PER_M2_ALERT_REASON);
   if (minYield != null) reasons.push(RENT_YIELD_ALERT_REASON);
   if (acceptedDpeClasses.length && dpe) reasons.push(`DPE ${dpe}`);
   if (alert.require_house_with_land) reasons.push("terrain");
@@ -162,6 +157,39 @@ export function alertMatchesSale(
   if (alertTribunalTerms(alert.advanced_criteria?.tribunal).length) reasons.push("tribunal");
 
   return { matches: true, reasons };
+}
+
+/**
+ * Pourquoi la date ou la mise à prix d'une vente la sort de l'alerte (période, budget), ou `null`. Aussi
+ * relu à l'envoi des emails, sur les valeurs du jour.
+ */
+export function alertDateOrPriceMismatch(
+  alert: Partial<Pick<UserAlert, "advanced_criteria" | "max_price_eur">>,
+  sale: Pick<AuctionSale, "sale_date" | "starting_price_eur">,
+): string | null {
+  const minSaleDate = validCalendarDay(alert.advanced_criteria?.min_sale_date);
+  const maxSaleDate = validCalendarDay(alert.advanced_criteria?.max_sale_date);
+  if (minSaleDate || maxSaleDate) {
+    const saleTime = sale.sale_date ? Date.parse(sale.sale_date) : NaN;
+    if (
+      !Number.isFinite(saleTime) ||
+      (minSaleDate && saleTime < Date.parse(saleDateBoundary(minSaleDate))) ||
+      (maxSaleDate && saleTime > Date.parse(saleDateBoundary(maxSaleDate, true)))
+    )
+      return "vente hors période";
+  }
+  if (alert.max_price_eur != null && (sale.starting_price_eur ?? Infinity) > alert.max_price_eur) {
+    return "budget dépassé";
+  }
+  return null;
+}
+
+/** Le code postal suivi par une alerte (`advanced_criteria.postal_code`), ou `null`. */
+export function alertPostalCode(
+  alert: Partial<Pick<UserAlert, "advanced_criteria">>,
+): string | null {
+  const value = alert.advanced_criteria?.postal_code;
+  return typeof value === "string" ? normalizePostalCode(value) || null : null;
 }
 
 function alertTribunalTerms(tribunal: unknown): string[] {
@@ -199,44 +227,6 @@ function matchesAlertQueryScope(sale: AuctionSale, query: unknown): boolean {
   return matchesFrenchGeoSearch(sale, query);
 }
 
-/**
- * Maison ou immeuble avec un terrain ou un jardin connu (critère `require_house_with_land`, que la
- * colonne décrit ainsi). Le titre ne sert que si le type de bien n'est pas qualifié.
- */
-export function isHouseWithLand(sale: AuctionSale): boolean {
-  const typed = propertyFamily(sale.property_type);
-  const family = typed === "unknown" || typed === "other" ? propertyFamily(sale.title) : typed;
-  const houseLike = family === "house" || family === "building";
-  return houseLike && (Boolean(sale.has_garden) || (sale.land_surface_m2 ?? 0) > 0);
-}
-
 function noMatch(reason: string): AlertMatchResult {
   return { matches: false, reasons: [reason] };
-}
-
-function sameText(a: string | null | undefined, b: string | null | undefined): boolean {
-  return normalize(a) === normalize(b);
-}
-
-/**
- * Même département des deux côtés : le catalogue stocke le code (« 33 », « 2A ») mais parfois le nom
- * (« Gironde »), comme la recherche qui compare les codes. Un texte qui n'est pas un département
- * connu ne se compare que tel quel (sans tenir compte de la casse ni des accents).
- */
-function sameDepartment(
-  saleDepartment: string | null | undefined,
-  alertDepartment: string,
-): boolean {
-  const wanted = departmentCode(alertDepartment);
-  const actual = departmentCode(saleDepartment);
-  if (wanted && actual) return wanted === actual;
-  return sameText(saleDepartment, alertDepartment);
-}
-
-function normalize(value: string | null | undefined): string {
-  return (value ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim()
-    .toLowerCase();
 }

@@ -31,8 +31,6 @@ export type PendingAlertOptions = {
   emailRecap?: AlertEmailConsentTextVersion;
   /** Nom de l'alerte quand celui construit à partir des critères ne convient pas. */
   name?: string;
-  /** Critères dont on tire le nom quand `name` n'est pas donné (par défaut, ceux de l'alerte). */
-  nameSearch?: SalesSearchParams;
 };
 
 /**
@@ -53,7 +51,6 @@ type StoredPendingAlert = {
     frequency?: "daily" | "weekly";
     emailRecap?: string;
     name?: string;
-    nameSearch?: SalesSearchUrlRecord;
   };
 };
 
@@ -80,7 +77,6 @@ export function savePendingAlert(
       ...(options.frequency ? { frequency: options.frequency } : {}),
       ...(options.emailRecap ? { emailRecap: options.emailRecap } : {}),
       ...(options.name ? { name: options.name.slice(0, 200) } : {}),
-      ...(options.nameSearch ? { nameSearch: salesSearchToUrlRecord(options.nameSearch) } : {}),
     },
   };
   try {
@@ -136,9 +132,6 @@ export function peekPendingAlert(now = Date.now()): PendingAlert | null {
         : {}),
       ...(typeof stored.name === "string" && stored.name
         ? { name: stored.name.slice(0, 200) }
-        : {}),
-      ...(isRecord(stored.nameSearch)
-        ? { nameSearch: validateSalesSearch(stored.nameSearch) }
         : {}),
     };
     return { search: validateSalesSearch(parsed.search), options };

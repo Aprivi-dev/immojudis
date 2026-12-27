@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { communeSearchWord, isSaleInCommune } from "./same-commune";
+
+describe("isSaleInCommune", () => {
+  it("ne lit pas d'arrondissement au-delà de ceux de la ville", () => {
+    expect(isSaleInCommune({ city: "Lyon", postal_code: "69100" }, "Lyon")).toBe(true);
+    expect(isSaleInCommune({ city: "Lyon 3e", postal_code: null }, "Lyon 12")).toBe(false);
+  });
+
+  it.each([
+    ["Paris Cedex 12", null, "Paris 12e"],
+    ["Paris XVIe", null, "Paris 16e"],
+    ["Paris XVIe arrondissement", null, "Paris 16e"],
+    ["Paris (75012)", null, "Paris 12e"],
+    ["75012 Paris", null, "Paris 12e"],
+    ["Paris 12e Arrdt", null, "Paris 12e"],
+    ["Paris 2nd", null, "Paris 2e"],
+    ["Lyon Cedex 03", null, "Lyon 3e"],
+    ["MARSEILLE CEDEX 08", "13285", "Marseille 8e"],
+    ["Paris", "75116", "Paris 16e"],
+    ["Saint-Denis (974)", null, "Saint-Denis"],
+    ["Villeurbanne Cedex", null, "Villeurbanne"],
+  ])("« %s » (%s) est dans « %s »", (city, postal_code, wanted) => {
+    expect(isSaleInCommune({ city, postal_code }, wanted)).toBe(true);
+    expect(isSaleInCommune({ city, postal_code }, "Paris 5e")).toBe(false);
+  });
+
+  it("retient la vente par son code postal ou par son nom quand ils se contredisent", () => {
+    const sale = { city: "Paris 11e", postal_code: "75012" };
+    expect(isSaleInCommune(sale, "Paris 12e")).toBe(true);
+    expect(isSaleInCommune(sale, "Paris 11e")).toBe(true);
+    expect(isSaleInCommune(sale, "Paris 13e")).toBe(false);
+  });
+
+  it("lit « Paris (12) » comme le 12e, et « Marseille (13) » comme la ville entière", () => {
+    const paris = (postal_code: string) => ({ city: "Paris", postal_code });
+    expect(isSaleInCommune(paris("75012"), "Paris (12)")).toBe(true);
+    expect(isSaleInCommune(paris("75011"), "Paris (12)")).toBe(false);
+    expect(isSaleInCommune({ city: "Marseille", postal_code: "13001" }, "Marseille (13)")).toBe(
+      true,
+    );
+  });
+
+  it("lit un code postal écrit avec une espace", () => {
+    expect(isSaleInCommune({ city: "Paris", postal_code: "75 012" }, "Paris 12e")).toBe(true);
+    expect(isSaleInCommune({ city: "75 012 Paris", postal_code: null }, "Paris 12e")).toBe(true);
+  });
+
+  it("réunit les deux codes postaux du 16e arrondissement", () => {
+    for (const postal_code of ["75016", "75116"]) {
+      expect(isSaleInCommune({ city: "Paris", postal_code }, "Paris 16e")).toBe(true);
+    }
+  });
+
+  it("retient toujours une vente écrite comme l'alerte", () => {
+    expect(isSaleInCommune({ city: "LYON 12", postal_code: null }, "Lyon 12")).toBe(true);
+  });
+
+  it("garde dans la commune une vente au Cedex sans arrondissement de ce numéro", () => {
+    const sale = { city: "Marseille Cedex 20", postal_code: null };
+    expect(isSaleInCommune(sale, "Marseille")).toBe(true);
+    expect(isSaleInCommune(sale, "Marseille 2e")).toBe(false);
+  });
+
+  it("ne rapproche rien d'une vente sans ville", () => {
+    expect(isSaleInCommune({ city: null, postal_code: "75012" }, "Paris")).toBe(false);
+  });
+});
+
+describe("communeSearchWord", () => {
+  it.each([
+    ["St-Étienne", "etienne", "Saint-Étienne"],
+    ["Paris 12e arrondissement", "paris", "Paris"],
+    ["Saint-Lô", "lo", "ST LO"],
+    ["Saintes", "saintes", "Saintes"],
+    ["Pau", "pau", "PAU"],
+  ])("« %s » se cherche par « %s », que contient « %s »", (city, word, stored) => {
+    expect(communeSearchWord(city)).toBe(word);
+    expect(stored.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()).toContain(word);
+    expect(isSaleInCommune({ city: stored, postal_code: null }, city)).toBe(
+      city !== "Paris 12e arrondissement",
+    );
+  });
+});

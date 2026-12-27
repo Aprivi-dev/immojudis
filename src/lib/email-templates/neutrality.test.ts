@@ -184,9 +184,15 @@ import { EMAIL_TEMPLATES } from "./registry";
  * libellés, chaque rendu redonne l'empreinte d'avant (bb81d1fb… et 6e59feec…, vérifié).
  *
  * Empreinte de lawyer_referral mise à jour : contenu du gabarit revu.
+ *
+ * Mise à jour explicite du 27/12/2026 (date des ventes dans l'email d'alerte) : l'empreinte de alert a changé, et
+ * SEULEMENT celle-là. Trois différences, en HTML et en texte : les ventes sont rangées par date ; l'heure suit la
+ * date de chacune (« Audience : 10 décembre 2026 à 11 h 00 ») ; l'aperçu de plusieurs ventes dit « avec leur date et
+ * leur mise à prix » au lieu de « avec leur audience et leur mise à prix ». Sans le tri ni l'heure, et avec l'ancien
+ * aperçu, le rendu redonne l'empreinte d'avant (e5edf969…, vérifié).
  */
 const BASELINE: Record<string, string> = {
-  alert: "e5edf96964d49e74667515e78a52b1853863b288b42023e733b41bc5090c1b0f",
+  alert: "ab7f859408bda3f51ccf502f0a7f7b0b63fd51fd15fdb6a33ba227199ab80776",
   sale_reminder: "22f4c77f81437dd81cd3e47cce98b6d59a38990de74c7f49f5076b9dca30835e",
   weekly_digest: "f9bff3f930a885cb6f7658e754b7cc1fe5c02f107c208d34dcb21fe3a0c05623",
   sale_result: "c0a1a8b39ca2ca1f0ba070f98534bc4e18d892d278628fcf22ed33cac8208c83",

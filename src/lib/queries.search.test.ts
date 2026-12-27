@@ -219,7 +219,7 @@ describe("Supabase sale search query", () => {
       String(builder.calls.find((call) => call[0] === "select")?.[1]).split(",");
     const filters = { city: "Bordeaux", max_price: 150_000 };
     const filterCalls: unknown[][] = [
-      ["ilike", "city", "%Bordeaux%"],
+      ["regexIMatch", "city", "b[oòóôõöÒÓÔÕÖ]rd[eèéêëÈÉÊË][aàáâãäåÀÁÂÃÄÅ][uùúûüÙÚÛÜ]x"],
       ["lte", "starting_price_eur", 150_000],
     ];
     const reads = {
@@ -281,6 +281,18 @@ describe("Supabase sale search query", () => {
     expect(builder.calls).toContainEqual(["in", "sale_venue_type", ["unknown", "online"]]);
   });
 
+  it("cherche le 16e arrondissement de Paris sous ses deux codes postaux", async () => {
+    const builder = new QueryRecorder();
+    await getSales({ postal_code: "75116" }, 24, "price_asc", 0, {
+      client: { from: () => builder } as never,
+    });
+    expect(builder.calls).toContainEqual([
+      "in",
+      "postal_code",
+      ["75016", "75 016", "75116", "75 116"],
+    ]);
+  });
+
   it("applies department names, postal codes and accent-tolerant multi-term text filters", async () => {
     const builder = new QueryRecorder();
     const client = { from: () => builder };
@@ -298,7 +310,7 @@ describe("Supabase sale search query", () => {
     );
 
     expect(builder.calls).toContainEqual(["in", "department", ["33", "Gironde"]]);
-    expect(builder.calls).toContainEqual(["eq", "postal_code", "33000"]);
+    expect(builder.calls).toContainEqual(["in", "postal_code", ["33000", "33 000"]]);
 
     const orFilters = builder.calls
       .filter((call) => call[0] === "or")
@@ -371,7 +383,7 @@ describe("Supabase sale search query", () => {
     expect(count.calls).toContainEqual(["not", "latitude", "is", null]);
     expect(count.calls).toContainEqual(["not", "longitude", "is", null]);
     const filters = (builder: { calls: unknown[][] }) =>
-      builder.calls.filter((call) => call[0] === "ilike" || call[0] === "not");
+      builder.calls.filter((call) => call[0] === "regexIMatch" || call[0] === "not");
     const [firstPage] = client.builders.filter((builder) => !builder.isCount);
     expect(filters(count)).toEqual(filters(firstPage));
     expect(new Set(client.views).size).toBe(1);
@@ -548,6 +560,10 @@ class PointsQuery {
     return this.record("ilike", ...args);
   }
 
+  regexIMatch(...args: unknown[]) {
+    return this.record("regexIMatch", ...args);
+  }
+
   then<TResult1, TResult2 = never>(
     onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
@@ -629,6 +645,10 @@ class QueryRecorder implements PromiseLike<{ data: unknown[]; error: unknown }> 
 
   ilike(...args: unknown[]) {
     return this.record("ilike", ...args);
+  }
+
+  regexIMatch(...args: unknown[]) {
+    return this.record("regexIMatch", ...args);
   }
 
   or(...args: unknown[]) {

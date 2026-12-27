@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  createWatchedZone,
   deleteWatchedZone,
   watchedZoneAlertDefaultsSchema,
   watchedZoneInputSchema,
@@ -8,6 +9,11 @@ import {
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { watchedZoneMatchesSale } from "@/lib/watched-zones-shared";
 import type { AuctionSale, UserWatchedZone } from "@/lib/types";
+
+const entitlements = vi.hoisted(() => ({ plan: "analyse", limits: { watchedZones: 1 } }));
+vi.mock("@/lib/entitlements.server", () => ({
+  resolvePlanEntitlements: async () => entitlements,
+}));
 
 function makeZone(overrides: Partial<UserWatchedZone> = {}): UserWatchedZone {
   return {
@@ -99,7 +105,38 @@ function makeSale(overrides: Partial<AuctionSale> = {}): AuctionSale {
   };
 }
 
+/** Client dont `count` zones sont déjà actives, sans zone du nom demandé. */
+function authWithActiveZones(count: number): SupabaseAuthContext {
+  const query = {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    then: (resolve: (value: { count: number; error: null }) => unknown) =>
+      Promise.resolve(resolve({ count, error: null })),
+  };
+  return { userId: "user-1", supabase: { from: () => query } } as unknown as SupabaseAuthContext;
+}
+
 describe("watched zones", () => {
+  it.each([
+    [
+      1,
+      "Votre offre permet une seule zone surveillée active. Pour en suivre une autre, supprimez la première depuis « Mes alertes ».",
+    ],
+    [
+      25,
+      "Votre offre permet 25 zones surveillées actives. Pour en suivre une autre, supprimez-en une depuis « Mes alertes ».",
+    ],
+  ])("dit la limite de l'offre au singulier comme au pluriel (%i)", async (limit, message) => {
+    entitlements.limits.watchedZones = limit;
+    await expect(
+      createWatchedZone({
+        auth: authWithActiveZones(limit),
+        input: watchedZoneInputSchema.parse({ name: "Lyon", zoneKind: "city", city: "Lyon" }),
+      }),
+    ).rejects.toThrow(message);
+  });
+
   it.each([false, true])(
     "disables linked alerts before deletion (update failure: %s)",
     async (fails) => {

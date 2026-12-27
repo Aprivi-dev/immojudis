@@ -1,7 +1,7 @@
 import type { AuctionSale, SaleFilters, SortKey } from "@/lib/types";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { saleVenueMatchesType } from "@/lib/sale-types";
-import { isHouseWithLand } from "@/lib/alerts";
+import { currentDepartments, splitWrittenDepartment } from "@/lib/department-code";
 import { dpeMatches, extractDpe } from "@/lib/dpe";
 import { listingVisits, saleHasVisitSoon } from "@/lib/sale-listing";
 import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
@@ -14,13 +14,15 @@ import {
   occupancyClass,
   type OccupancyClass,
 } from "@/lib/occupancy-status";
-import { matchesPropertyTypeFilter } from "@/lib/property-type-family";
+import { isHouseWithLand, matchesPropertyTypeFilter } from "@/lib/property-type-family";
 import { estimateSaleGrossYieldPct, haversineKm, salePricePerM2, type GeoPoint } from "@/lib/geo";
 import type { RentLookup } from "@/lib/rent-reference";
 import {
   matchesFrenchGeoSearch,
   matchesFrenchSearchText,
   resolveFrenchGeoSearch,
+  placeFromSearchText,
+  type SearchTextPlace,
 } from "./french-geo-search";
 import { pointsToVerify } from "./points-to-verify";
 import type { SalesSearchParams, SearchSortKey, ViewportBounds } from "./search-url-state";
@@ -66,7 +68,7 @@ export function catalogueSearch(search: SalesSearchParams): SalesSearchParams {
  * celle que l'annonce laisse ouverte, pas tout ce qui reste à contrôler (`POINTS_TO_VERIFY_NOTE`).
  */
 export const BELOW_RANGE_FILTER_LABEL = "Mise à prix sous la fourchette des ventes comparables";
-/** Ces deux filtres ne sont pas des critères d'alerte (voir `hasUnalertableSearchFilters`) : on le dit. */
+/** Ces deux filtres ne sont pas des critères d'alerte (voir `unfollowedAlertCriteria`) : on le dit. */
 export const FILTER_NOT_IN_ALERT_NOTE = "Ce filtre n’est pas inclus dans l’alerte.";
 export const BELOW_RANGE_FILTER_HINT = `Ne couvre que les ventes dont l’estimation est assez fiable, et jamais un bien occupé. Une vente absente de cette liste n’est pas forcément au-dessus de la fourchette. ${FILTER_NOT_IN_ALERT_NOTE}`;
 export const NO_POINTS_TO_VERIFY_FILTER_LABEL = "Sans point à vérifier";
@@ -160,7 +162,14 @@ export function dataFiltersFromSearch(search: SalesSearchParams): SaleFilters {
     queryScope.kind === "department" || queryScope.kind === "region"
       ? queryScope.departments
       : undefined;
-  const departments = intersectDepartmentScopes(explicitDepartments, queryDepartments);
+  const written = splitWrittenDepartment(search.city ?? "");
+  const departments = intersectDepartmentScopes(
+    intersectDepartmentScopes(
+      explicitDepartments,
+      written.department ? currentDepartments(written.department) : undefined,
+    ),
+    queryDepartments,
+  );
   const keywords =
     [queryScope.kind === "text" ? queryScope.text : undefined, search.keywords]
       .filter(Boolean)
@@ -172,7 +181,7 @@ export function dataFiltersFromSearch(search: SalesSearchParams): SaleFilters {
     department:
       departmentScope.kind === "text" && search.department ? search.department : undefined,
     departments,
-    city: search.city,
+    city: written.city || undefined,
     postal_code: queryScope.kind === "postal_code" ? queryScope.postalCode : undefined,
     tribunal: search.tribunal,
     sale_venue_type: search.saleType,
@@ -190,6 +199,18 @@ export function dataFiltersFromSearch(search: SalesSearchParams): SaleFilters {
     status_in: statusValuesForSearch(search),
     keywords,
   };
+}
+
+/**
+ * Le département écrit après la ville et le filtre « Département » s'appliquent tous les deux. S'ils se
+ * contredisent, aucune vente ne peut répondre : le dire, avec ce qu'il faut retirer.
+ */
+export function cityDepartmentConflict(search: SalesSearchParams): string | null {
+  const { department } = splitWrittenDepartment(search.city ?? "");
+  const chosen = resolveFrenchGeoSearch(search.department);
+  if (!department || (chosen.kind !== "department" && chosen.kind !== "region")) return null;
+  if (currentDepartments(department).some((code) => chosen.departments.includes(code))) return null;
+  return `La ville « ${search.city} » n’est pas dans le département choisi (${search.department}) : retirez l’un des deux critères.`;
 }
 
 function statusValuesForSearch(search: SalesSearchParams): string[] | undefined {
@@ -239,23 +260,79 @@ export function countActiveSearchFilters(search: SalesSearchParams): number {
 }
 
 /**
- * Critères actifs qu'une alerte sait enregistrer (« Seulement les pépites » en fait partie : critère
- * `pepite_only` des critères avancés). « Sous la fourchette » et « Sans point à vérifier »
- * n'en font pas partie : une alerte filtre sur la décote en pourcentage (`min_market_discount_pct`), pas sur
- * la bande publique, et ne regarde pas les points à vérifier. Une recherche qui n'a que ces critères
- * donnerait une alerte sans aucun critère.
+ * Le lieu qu'une alerte suit pour cette recherche : son texte (`query`) y devient une ville, un
+ * département ou un code postal, sauf si la recherche a déjà un lieu de ce genre. `query` ne garde que ce
+ * qu'aucun de ces critères ne porte (une région, plusieurs départements).
  */
-export function countAlertableSearchFilters(search: SalesSearchParams): number {
-  return countActiveSearchFilters({
-    ...search,
-    belowRange: undefined,
-    noPointsToVerify: undefined,
-  });
+export function alertPlaceFromSearch(search: SalesSearchParams): SearchTextPlace {
+  const { department, city } = search;
+  const typed = placeFromSearchText(search.query);
+  // Un autre département que celui déjà choisi reste du texte : l'évaluation applique les deux.
+  const otherDepartment =
+    department && typed.department && department !== typed.department
+      ? typed.department
+      : undefined;
+  return {
+    department: department || typed.department,
+    city: city || typed.city,
+    postalCode: typed.postalCode,
+    query: typed.query ?? otherDepartment,
+  };
 }
 
-/** Vrai si la recherche porte un critère que les alertes ne savent pas enregistrer. */
-export function hasUnalertableSearchFilters(search: SalesSearchParams): boolean {
-  return Boolean(search.belowRange || search.noPointsToVerify);
+/** Critères de recherche que les alertes ne savent pas suivre, et leur nom. */
+const UNFOLLOWED_CRITERIA: Partial<Record<keyof SalesSearchParams, string>> = {
+  // Avec une ville choisie à part, le texte tapé n'a plus de place dans l'alerte.
+  query: "texte de la recherche",
+  // Une alerte ne regarde que les ventes ouvertes.
+  transactionType: "ventes passées ou autres transactions",
+  viewport: "zone affichée sur la carte",
+  homeTypes: "plusieurs types de bien à la fois",
+  minPrice: "mise à prix minimum",
+  maxSqft: "surface maximum",
+  minBeds: "chambres",
+  minBaths: "salles de bain",
+  keywords: "mots-clés",
+  yearBuilt: "année de construction",
+  openHouse: "visite renseignée",
+  visitSoon: "visite dans les 7 jours",
+  // Une alerte compare à la valeur estimée en pourcentage (`min_market_discount_pct`), pas à la bande publique.
+  belowRange: "mise à prix sous la fourchette",
+  noPointsToVerify: "sans point à vérifier",
+};
+
+function isUnfollowed(search: SalesSearchParams, key: keyof SalesSearchParams): boolean {
+  if (key === "query") return Boolean(search.city && placeFromSearchText(search.query).city);
+  if (key === "homeTypes") return (search.homeTypes?.length ?? 0) > 1;
+  if (key === "transactionType" && search.transactionType === "for_sale") return false;
+  return Boolean(search[key]);
+}
+
+function unfollowedKeys(search: SalesSearchParams): Array<keyof SalesSearchParams> {
+  const keys = Object.keys(UNFOLLOWED_CRITERIA) as Array<keyof SalesSearchParams>;
+  return keys.filter((key) => isUnfollowed(search, key));
+}
+
+/**
+ * Les critères actifs qu'une alerte créée depuis cette recherche ne suivra pas, à dire avant de la créer.
+ * Un critère ajouté à la recherche mais pas aux alertes s'ajoute à `UNFOLLOWED_CRITERIA`.
+ */
+export function unfollowedAlertCriteria(search: SalesSearchParams): string[] {
+  return unfollowedKeys(search).map((key) => UNFOLLOWED_CRITERIA[key] ?? key);
+}
+
+/** « Non suivi par l’alerte : chambres, mots-clés. », ou `null` quand elle suit tous les critères. */
+export function unfollowedAlertNote(search: SalesSearchParams): string | null {
+  const labels = unfollowedAlertCriteria(search);
+  return labels.length ? `Non suivi par l’alerte : ${labels.join(", ")}.` : null;
+}
+
+/** Critères actifs que l'alerte suivra : à zéro, elle préviendrait de toutes les ventes. */
+export function countAlertableSearchFilters(search: SalesSearchParams): number {
+  // « À venir » : toutes les alertes le font déjà, il ne réduit rien.
+  const followed: SalesSearchParams = { ...search, status: undefined };
+  for (const key of unfollowedKeys(search)) delete followed[key];
+  return countActiveSearchFilters(followed);
 }
 
 export function hasClientOnlyFilters(search: SalesSearchParams): boolean {

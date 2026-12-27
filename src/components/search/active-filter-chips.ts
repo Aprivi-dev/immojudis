@@ -1,7 +1,7 @@
 import { formatNumericDate, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { PEPITE_FILTER_LABEL } from "@/lib/pepite-copy";
 import { saleTypeFilterLabel } from "@/lib/sale-types";
-import { compactPrice } from "@/lib/search/search-filters";
+import { cityDepartmentConflict, compactPrice } from "@/lib/search/search-filters";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 import { YIELD_CRITERIA_SCOPE_SHORT, yieldOccupancyConflict } from "@/lib/yield-criteria";
 
@@ -109,13 +109,20 @@ export function activeFilterChips(search: SalesSearchParams): ActiveFilterChip[]
   ) => {
     if (label) chips.push({ key, label, clear, ...(conflict ? { conflict } : {}) });
   };
-  const addPlace = (key: keyof typeof PLACE_CLEARS, label: string | null | undefined) =>
-    add(key, label, { ...PLACE_CLEARS[key], ...LEAVE_MAP_SEARCH });
+  const addPlace = (
+    key: keyof typeof PLACE_CLEARS,
+    label: string | null | undefined,
+    conflict?: string | null,
+  ) => add(key, label, { ...PLACE_CLEARS[key], ...LEAVE_MAP_SEARCH }, conflict);
   const euros = (value: number) => compactPrice(value);
   const plain = (value: number) => value.toLocaleString("fr-FR");
 
   addPlace("city", search.city);
-  addPlace("department", search.department && `Département ${search.department}`);
+  addPlace(
+    "department",
+    search.department && `Département ${search.department}`,
+    cityDepartmentConflict(search),
+  );
   addPlace("query", search.query);
   addPlace("tribunal", search.tribunal && `Tribunal ${search.tribunal}`);
   add("saleType", search.saleType ? saleTypeFilterLabel(search.saleType) : null, {

@@ -298,8 +298,13 @@ export async function upsertNotificationPreferences(
 }
 
 export async function emailAlertConsentEnabled(auth: SupabaseAuthContext): Promise<boolean> {
+  return (await emailAlertConsentDate(auth)) !== null;
+}
+
+/** Date de l'accord en cours aux alertes par email, `null` sans accord. */
+export async function emailAlertConsentDate(auth: SupabaseAuthContext): Promise<string | null> {
   const { preferences } = await getNotificationPreferences({ auth });
-  return canCreateEmailAlertNotification(preferences);
+  return canCreateEmailAlertNotification(preferences) ? preferences.alertEmailConsentedAt : null;
 }
 
 export function canCreateEmailAlertNotification(

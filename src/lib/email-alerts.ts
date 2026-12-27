@@ -15,9 +15,11 @@ import {
 } from "@/lib/notification-preferences";
 import { setOfferOpeningNotification } from "@/lib/offer-opening-notification";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
+import { chunks } from "@/lib/chunks";
 import { cleanSaleTitle } from "@/lib/sale-title";
 import { resolveSiteOrigin } from "@/lib/site-url";
 import { systemAuthForUser } from "@/lib/system-auth";
+import { errorCode } from "@/lib/log-error-code";
 import { asRecord, escapeHtml, numberValue, stringValue } from "@/lib/guards";
 import { listPepiteSaleIds, type PepiteIdsClient } from "@/lib/pepite-sale-ids";
 import {
@@ -47,9 +49,20 @@ import {
   rentSourceDetail,
 } from "@/lib/rent-source-notice";
 import { stringArrayValue as arrayOfStrings } from "@/lib/guards";
+import {
+  readAlertSaleStates,
+  withCurrentSale,
+  type AlertSaleState,
+  type CurrentAlertSale,
+} from "@/lib/alert-email-sales";
+import { alertDateOrPriceMismatch } from "@/lib/alerts";
 import { formatDate } from "@/lib/format/dates";
 import { formatPrice } from "@/lib/format/numbers";
 import { presumedSurfaceNote } from "@/lib/presumed-surface";
+import { saleMoment } from "@/lib/sale-listing";
+import { saleTimeZone } from "@/lib/sale-timezone";
+import { saleDueDate, saleWindow } from "@/lib/sale-window";
+import type { UserAlert } from "@/lib/types";
 
 type NotificationRow = Database["public"]["Tables"]["user_alert_notifications"]["Row"];
 
@@ -83,6 +96,8 @@ export type EmailAlertDispatchSummary = {
   sentCount: number;
   failedCount: number;
   skippedCount: number;
+  /** Notifications laissées en file : une vente de leur compte n'a pas pu être relue, ou une écriture a échoué. */
+  leftInQueueCount: number;
   outcomes: EmailAlertDeliveryOutcome[];
 };
 
@@ -187,6 +202,8 @@ export function resolveNoReplyEmailConfig(
 
 const MAX_DIGEST_ITEMS = 10;
 
+type SaleFact = { label: string; value: string };
+
 type DigestItem = {
   notificationId: string;
   alertId: string | null;
@@ -200,8 +217,12 @@ type DigestItem = {
   discountLine: string | null;
   /** Le critère « rendement » est calculé sur une surface présumée : la mention qui le dit. */
   surfaceNote: string | null;
-  /** Hearing date, formatted for the email, when the snapshot carries one. */
-  hearingDate: string | null;
+  /** Dates de la vente, à l'heure de son lieu, sous leur nom : « Audience », « Ouverture », « Clôture »… */
+  dates: SaleFact[];
+  /** « audience le 12 novembre 2026 », pour l'objet ; `null` sans date connue. */
+  subjectDate: string | null;
+  /** Échéance de la vente (ms), pour l'ordre de l'email ; `Infinity` sans date connue. */
+  dueAt: number;
   /** Starting price (mise à prix), formatted for the email, when known. */
   startingPrice: string | null;
 };
@@ -211,13 +232,56 @@ function formatStartingPrice(value: number | null): string | null {
   return value == null || !Number.isFinite(value) || value <= 0 ? null : formatPrice(value);
 }
 
-/** « Audience : 12 novembre 2026 · Mise à prix : 95 000 € », or null when neither is known. */
-function saleFactsLine(item: Pick<DigestItem, "hearingDate" | "startingPrice">): string | null {
-  const parts = [
-    item.hearingDate ? `Audience : ${item.hearingDate}` : null,
-    item.startingPrice ? `Mise à prix : ${item.startingPrice}` : null,
-  ].filter((part): part is string => part !== null);
-  return parts.length ? parts.join(" · ") : null;
+/**
+ * Dates d'une vente d'après son instantané : la clôture d'une vente ouverte sur plusieurs jours, avec son
+ * ouverture si elle est à venir ; sinon l'audience au tribunal, ou la date de vente ailleurs.
+ */
+function saleDates(
+  snapshotSale: Record<string, unknown>,
+  now: Date,
+): Pick<DigestItem, "dates" | "subjectDate" | "dueAt"> {
+  const venueType = stringValue(snapshotSale.saleVenueType);
+  const sale = {
+    sale_date: stringValue(snapshotSale.saleDate),
+    sale_venue_type: venueType,
+    sale_procedure: asRecord(snapshotSale.saleProcedure),
+  };
+  const { date, closing } = saleDueDate(sale);
+  const timeZone = saleTimeZone(sale);
+  const day = formatDate(date, null, timeZone);
+  if (!day) return { dates: [], subjectDate: null, dueAt: Infinity };
+  const [label, subject] = closing
+    ? ["Clôture", "clôture"]
+    : venueType === "tribunal"
+      ? ["Audience", "audience"]
+      : ["Date de vente", "vente"];
+  const opensAt = closing ? saleWindow(sale)?.opens_at : undefined;
+  const opening = opensAt && Date.parse(opensAt) > now.getTime() ? opensAt : null;
+  return {
+    dates: [
+      ...(opening ? [{ label: "Ouverture", value: saleMoment(opening, timeZone) }] : []),
+      { label, value: saleMoment(date, timeZone) },
+    ],
+    subjectDate: `${subject} le ${day}`,
+    dueAt: Date.parse(date ?? ""),
+  };
+}
+
+/** Dates et mise à prix connues de la vente, dans l'ordre où l'email les écrit. */
+function saleFacts(item: Pick<DigestItem, "dates" | "startingPrice">): SaleFact[] {
+  return [
+    ...item.dates,
+    ...(item.startingPrice ? [{ label: "Mise à prix", value: item.startingPrice }] : []),
+  ];
+}
+
+/** « Audience : 12 novembre 2026 à 14 h 00 · Mise à prix : 95 000 € », ou `null` si rien n'est connu. */
+function saleFactsLine(item: Pick<DigestItem, "dates" | "startingPrice">): string | null {
+  return (
+    saleFacts(item)
+      .map(({ label, value }) => `${label} : ${value}`)
+      .join(" · ") || null
+  );
 }
 
 export async function dispatchQueuedEmailAlertNotifications({
@@ -240,6 +304,7 @@ export async function dispatchQueuedEmailAlertNotifications({
       sentCount: 0,
       failedCount: 0,
       skippedCount: notifications.length,
+      leftInQueueCount: 0,
       outcomes: [],
     };
   }
@@ -256,19 +321,45 @@ export async function dispatchQueuedEmailAlertNotifications({
     byUser.set(notification.user_id, [...(byUser.get(notification.user_id) ?? []), notification]);
   }
 
+  const saleStates = await readAlertSaleStates(
+    notifications.map((notification) => notification.sale_id),
+    now,
+  );
+
   const outcomes: EmailAlertDeliveryOutcome[] = [];
   let skippedCount = 0;
+  let leftInQueueCount = 0;
   for (const [userId, userNotifications] of byUser) {
-    const result = await deliverEmailAlertDigest({
-      userId,
-      notifications: userNotifications,
-      config: activeConfig,
-      now,
-      fetchImpl,
-      env,
-    });
-    skippedCount += result.skipped;
-    outcomes.push(...result.outcomes);
+    // Un seul email par compte : tant qu'une de ses ventes est illisible, toute sa file attend.
+    if (userNotifications.some(({ sale_id }) => saleStates.get(sale_id)?.kind === "unread")) {
+      leftInQueueCount += userNotifications.length;
+      continue;
+    }
+    try {
+      const result = await deliverEmailAlertDigest({
+        userId,
+        notifications: userNotifications,
+        saleStates,
+        config: activeConfig,
+        now,
+        fetchImpl,
+        env,
+      });
+      skippedCount += result.skipped;
+      outcomes.push(...result.outcomes);
+    } catch (error) {
+      // L'échec d'un compte n'arrête pas les suivants : le passage le signale à la fin.
+      leftInQueueCount += userNotifications.length;
+      console.error(
+        JSON.stringify({
+          scope: "alert-notifications",
+          level: "error",
+          outcome: "account_left_in_queue",
+          userId,
+          code: errorCode(error),
+        }),
+      );
+    }
   }
 
   return {
@@ -278,6 +369,7 @@ export async function dispatchQueuedEmailAlertNotifications({
     sentCount: outcomes.filter((outcome) => outcome.status === "sent").length,
     failedCount: outcomes.filter((outcome) => outcome.status === "failed").length,
     skippedCount,
+    leftInQueueCount,
     outcomes,
   };
 }
@@ -444,7 +536,7 @@ async function cancelQueuedEmailNotifications({
  */
 const PEPITE_EMAIL_LINE = PEPITE_EXPLANATION;
 
-function digestItemFromNotification(notification: NotificationRow): DigestItem {
+function digestItemFromNotification(notification: NotificationRow, now: Date): DigestItem {
   const snapshot = asRecord(notification.notification_snapshot);
   const alert = asRecord(snapshot.alert);
   const sale = asRecord(snapshot.sale);
@@ -476,7 +568,7 @@ function digestItemFromNotification(notification: NotificationRow): DigestItem {
       marketDiscountPct == null
         ? null
         : `Mise à prix inférieure d’environ ${Math.round(marketDiscountPct)}\u00a0% à la référence DVF (indicatif : hors frais, travaux et occupation).`,
-    hearingDate: formatDate(stringValue(sale.saleDate), null),
+    ...saleDates(sale, now),
     startingPrice: formatStartingPrice(numberValue(sale.startingPriceEur)),
   };
 }
@@ -514,9 +606,10 @@ export function buildAlertDigestMessage({
    */
   audience?: "analyse" | "discovery";
 }): AlertEmailMessage {
-  const allItems = notifications.map((notification) =>
-    digestItemFromNotification(notification as NotificationRow),
-  );
+  // La plus proche d'abord : la coupe à dix ne cache que les ventes les plus lointaines, ou sans date.
+  const allItems = notifications
+    .map((notification) => digestItemFromNotification(notification as NotificationRow, now))
+    .sort((a, b) => (a.dueAt === b.dueAt ? 0 : a.dueAt - b.dueAt));
   const items = allItems.slice(0, MAX_DIGEST_ITEMS);
   const hiddenCount = allItems.length - items.length;
   const tokenUrl = (scope?: { alertId: string }) =>
@@ -549,7 +642,7 @@ export function buildAlertDigestMessage({
   const subject =
     allItems.length === 1
       ? `Alerte Immojudis — ${items[0].title}${items[0].location ? ` (${items[0].location})` : ""}${
-          items[0].hearingDate ? `, audience le ${items[0].hearingDate}` : ""
+          items[0].subjectDate ? `, ${items[0].subjectDate}` : ""
         }`
       : `Alerte Immojudis — ${allItems.length} ventes correspondent à vos alertes`;
 
@@ -640,7 +733,7 @@ export function buildAlertDigestMessage({
       preheader:
         allItems.length === 1
           ? (saleFactsLine(items[0]) ?? intro)
-          : "Les ventes qui correspondent à vos alertes, avec leur audience et leur mise à prix.",
+          : "Les ventes qui correspondent à vos alertes, avec leur date et leur mise à prix.",
       receptionReason,
       alertsUrl,
       methodUrl: `${appUrl}${PEPITE_METHOD_PATH}`,
@@ -708,9 +801,13 @@ async function withCurrentPepiteMentions<T extends Pick<NotificationRow, "notifi
 const MARK_BATCH_SIZE = 20;
 
 async function forEachInBatches<T>(items: T[], task: (item: T) => Promise<unknown>): Promise<void> {
+  const failures: unknown[] = [];
   for (let start = 0; start < items.length; start += MARK_BATCH_SIZE) {
-    await Promise.all(items.slice(start, start + MARK_BATCH_SIZE).map(task));
+    const results = await Promise.allSettled(items.slice(start, start + MARK_BATCH_SIZE).map(task));
+    for (const result of results) if (result.status === "rejected") failures.push(result.reason);
   }
+  // Après toutes les autres : une vente déjà envoyée et restée en file partirait une seconde fois.
+  if (failures.length) throw failures[0];
 }
 
 /** Âge maximal d'un email d'alerte en file : au-delà, il est annulé plutôt qu'envoyé (reprise après coupure). */
@@ -724,6 +821,7 @@ function isTooOldForEmail(notification: { scheduled_for?: string | null }, now: 
 async function deliverEmailAlertDigest({
   userId,
   notifications,
+  saleStates,
   config,
   now,
   fetchImpl,
@@ -731,27 +829,13 @@ async function deliverEmailAlertDigest({
 }: {
   userId: string;
   notifications: NotificationRow[];
+  /** État du jour de chaque vente (`readAlertSaleStates`), aucune n'étant illisible. */
+  saleStates: ReadonlyMap<string, AlertSaleState>;
   config: ActiveEmailAlertDeliveryConfig;
   now: Date;
   fetchImpl: typeof fetch;
   env: Pick<NodeJS.ProcessEnv, string>;
 }): Promise<{ outcomes: EmailAlertDeliveryOutcome[]; skipped: number }> {
-  const failAll = async (detail: string, recipient: string | null) => {
-    await forEachInBatches(notifications, (notification) =>
-      markEmailNotificationFailed({ notification, now, detail, recipient }),
-    );
-    return {
-      skipped: 0,
-      outcomes: notifications.map((notification) => ({
-        notificationId: notification.id,
-        status: "failed" as const,
-        recipient,
-        messageId: null,
-        detail,
-      })),
-    };
-  };
-
   // The consent and the plan are checked again right before sending: the user
   // may have unsubscribed or lost the subscription since the match was queued.
   const eligibility = await readEmailEligibility(userId);
@@ -761,19 +845,57 @@ async function deliverEmailAlertDigest({
   }
 
   const activeAlerts = await readActiveAlerts(userId);
-  // A free account only receives the discovery digest; matches queued while it
-  // still had Analyse are not sent once the plan has ended.
-  const sendable = notifications.filter(
-    (notification) =>
-      !isTooOldForEmail(notification, now) &&
-      (!notification.alert_id || activeAlerts.has(notification.alert_id)) &&
-      (eligibility.audience === "analyse" || notificationAudience(notification) === "discovery"),
-  );
-  const stale = notifications.filter((notification) => !sendable.includes(notification));
+  const sendable: NotificationRow[] = [];
+  const unavailable: NotificationRow[] = [];
+  const stale: NotificationRow[] = [];
+  for (const notification of notifications) {
+    const state = saleStates.get(notification.sale_id);
+    const alert = activeAlerts.get(notification.alert_id);
+    // A free account only receives the discovery digest; matches queued while it
+    // still had Analyse are not sent once the plan has ended.
+    const allowed =
+      eligibility.audience === "analyse" || notificationAudience(notification) === "discovery";
+    if (!alert || !allowed) {
+      stale.push(notification);
+    } else if (
+      state?.kind !== "current" ||
+      alertDateOrPriceMismatch(alert, dayValues(state.sale))
+    ) {
+      unavailable.push(notification);
+    } else if (isTooOldForEmail(notification, now)) {
+      stale.push(notification);
+    } else {
+      sendable.push({
+        ...notification,
+        notification_snapshot: withCurrentSale(
+          notification.notification_snapshot,
+          state.sale,
+        ) as Json,
+      });
+    }
+  }
   await forEachInBatches(stale, (notification) =>
     markEmailNotificationCancelled({ notification, now }),
   );
-  if (!sendable.length) return { outcomes: [], skipped: stale.length };
+  await deleteQueuedEmails(unavailable);
+  const skipped = stale.length + unavailable.length;
+  if (!sendable.length) return { outcomes: [], skipped };
+
+  const failAll = async (detail: string, recipient: string | null) => {
+    await forEachInBatches(sendable, (notification) =>
+      markEmailNotificationFailed({ notification, now, detail, recipient }),
+    );
+    return {
+      skipped,
+      outcomes: sendable.map((notification) => ({
+        notificationId: notification.id,
+        status: "failed" as const,
+        recipient,
+        messageId: null,
+        detail,
+      })),
+    };
+  };
 
   const recipient = await readUserEmail(userId);
   if (!recipient) {
@@ -792,7 +914,7 @@ async function deliverEmailAlertDigest({
     appUrl: config.appUrl,
     now,
     env,
-    alertActivatedAt: activeAlerts,
+    alertActivatedAt: new Map([...activeAlerts].map(([id, alert]) => [id, alert.created_at])),
     audience: eligibility.audience,
   });
   const digestKey = createHash("sha256")
@@ -815,7 +937,7 @@ async function deliverEmailAlertDigest({
       templateKey: "alert",
       userId,
     });
-    await forEachInBatches(sendable, (notification) =>
+    await forEachInBatches(current, (notification) =>
       markEmailNotificationSent({
         notification,
         now,
@@ -825,7 +947,7 @@ async function deliverEmailAlertDigest({
       }),
     );
     return {
-      skipped: stale.length,
+      skipped,
       outcomes: sendable.map((notification) => ({
         notificationId: notification.id,
         status: "sent" as const,
@@ -835,20 +957,7 @@ async function deliverEmailAlertDigest({
       })),
     };
   } catch (error) {
-    const detail = error instanceof Error ? error.message : "Envoi email impossible.";
-    await forEachInBatches(sendable, (notification) =>
-      markEmailNotificationFailed({ notification, now, detail, recipient }),
-    );
-    return {
-      skipped: stale.length,
-      outcomes: sendable.map((notification) => ({
-        notificationId: notification.id,
-        status: "failed" as const,
-        recipient,
-        messageId: null,
-        detail,
-      })),
-    };
+    return failAll(error instanceof Error ? error.message : "Envoi email impossible.", recipient);
   }
 }
 
@@ -882,15 +991,42 @@ function notificationAudience(notification: { notification_snapshot?: unknown })
     : null;
 }
 
-/** Les alertes actives du compte, avec leur date d'activation (création) : la raison de réception du pied. */
-async function readActiveAlerts(userId: string): Promise<Map<string, string | null>> {
+/** Une vente du jour, telle que la règle de l'alerte la lit. */
+function dayValues(sale: CurrentAlertSale) {
+  return { sale_date: sale.saleDate, starting_price_eur: sale.startingPriceEur };
+}
+
+type ActiveAlert = Pick<UserAlert, "id" | "created_at" | "max_price_eur" | "advanced_criteria">;
+
+/**
+ * Les alertes actives du compte : leur date d'activation (création), pour la raison de réception du pied, et
+ * les critères que la date et la mise à prix du jour peuvent ne plus remplir.
+ */
+async function readActiveAlerts(userId: string): Promise<Map<string, ActiveAlert>> {
   const { data, error } = await supabaseAdmin
     .from("user_alerts")
-    .select("id, created_at")
+    .select("id, created_at, max_price_eur, advanced_criteria")
     .eq("user_id", userId)
     .eq("is_active", true);
   if (error) throw error;
-  return new Map((data ?? []).map((row) => [row.id, row.created_at ?? null]));
+  return new Map(((data ?? []) as ActiveAlert[]).map((alert) => [alert.id, alert]));
+}
+
+/**
+ * Retire de la file les emails de ventes à ne pas annoncer aujourd'hui (`AlertSaleState`, critères du jour). Une
+ * ligne annulée interdirait pour toujours d'annoncer la vente ; sans ligne, l'évaluation des alertes en recrée
+ * une quand la vente est réécrite et correspond de nouveau. La notification dans l'application n'est pas touchée.
+ */
+async function deleteQueuedEmails(notifications: NotificationRow[]) {
+  for (const ids of chunks(notifications.map(({ id }) => id))) {
+    const { error } = await supabaseAdmin
+      .from("user_alert_notifications")
+      .delete()
+      .in("id", ids)
+      .eq("delivery_channel", "email")
+      .eq("delivery_status", "queued");
+    if (error) throw error;
+  }
 }
 
 async function markEmailNotificationCancelled({
@@ -1213,10 +1349,7 @@ function buildAlertDigestHtml({
           return emailSaleCard({
             title: item.title,
             location: item.location,
-            facts: [
-              ...(item.hearingDate ? [{ label: "Audience", value: item.hearingDate }] : []),
-              ...(item.startingPrice ? [{ label: "Mise à prix", value: item.startingPrice }] : []),
-            ],
+            facts: saleFacts(item),
             notesHtml: notes,
             action: { href: item.url, text: "Voir l’annonce" },
           });

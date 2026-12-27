@@ -48,6 +48,23 @@ describe("SearchLawyerPlacement", () => {
     mocks.fetchLawyerDirectory.mockResolvedValue(directoryResponse());
   });
 
+  it.each([
+    ["Saint-Denis (93)", undefined, { city: "Saint-Denis", department: "93" }],
+    ["Bastia (20)", undefined, { city: "Bastia", department: undefined }],
+  ])("sépare la ville et le département écrits « %s »", async (city, department, expected) => {
+    renderPlacement({ geographicLabel: city, city, department });
+    await waitFor(() => expect(mocks.fetchLawyerDirectory).toHaveBeenCalledWith(expected));
+  });
+
+  it("ne choisit pas entre une ville et un département qui se contredisent", () => {
+    renderPlacement({
+      geographicLabel: "Saint-Denis (93)",
+      city: "Saint-Denis (93)",
+      department: "75",
+    });
+    expect(mocks.fetchLawyerDirectory).not.toHaveBeenCalled();
+  });
+
   it("uses the public city and department scope and renders only a real active sponsor", async () => {
     mocks.fetchLawyerDirectory.mockResolvedValue(
       directoryResponse({

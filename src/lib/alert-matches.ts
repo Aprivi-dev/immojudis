@@ -3,7 +3,9 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { isDiscoveryAlertEvaluable } from "@/lib/discovery-alerts";
-import { alertMatchesSale, isPepiteAlert } from "@/lib/alerts";
+import { readUnavailableSaleIds, type AlertSaleState } from "@/lib/alert-email-sales";
+import { emailAlertConsentDate } from "@/lib/notification-preferences";
+import { alertMatchesSale, alertPostalCode, isPepiteAlert } from "@/lib/alerts";
 import { PEPITE_ALERT_REASON } from "@/lib/alert-reasons";
 import {
   createAlertNotificationsForMatches,
@@ -27,6 +29,7 @@ import { activeMinYield } from "@/lib/min-yield";
 import { systemAuthForUser } from "@/lib/system-auth";
 import { getPrecomputedMarketEstimate } from "@/lib/sale-market-estimates";
 import { cleanSaleTitle } from "@/lib/sale-title";
+import { communeSearchWord } from "@/lib/same-commune";
 import { getMarketValuationSurfaces, getSaleSurface } from "@/lib/surface";
 import type { AuctionSale, SaleFilters, UserAlert, UserWatchedZone } from "@/lib/types";
 import { normalizeWatchedZone } from "@/lib/watched-zones";
@@ -247,6 +250,8 @@ type AlertEvaluationEntry = {
   notificationCount?: number;
   /** Ventes enregistrées sans notification (passe silencieuse, voir `isSilentPass`). */
   silentSaleIds?: Set<string>;
+  /** Ventes notifiées dans l'application, sans email pour l'instant (`readUnavailableSaleIds`). */
+  unavailableSaleIds: ReadonlySet<string>;
 };
 
 /** Une passe silencieuse ne dure que 48 heures après sa date de bascule. */
@@ -391,6 +396,7 @@ export async function evaluateUserAlertMatches({
     }
   }
   const marketDiscountCache = new Map<string, Promise<number | null>>();
+  const saleStates = new Map<string, AlertSaleState>();
   const watchedZones = await getUserWatchedZonesForAlerts({ auth, alerts });
   // Une alerte Découverte n'a pas de critère DPE et son résumé ne garde ni DPE ni pièces.
   if (!discovery) await attachAlertDetails({ auth, alerts, sales, watchedZones, pepiteSaleIds });
@@ -401,7 +407,12 @@ export async function evaluateUserAlertMatches({
   // garde son ancienne date d'évaluation : le passage suivant la reprend en entier.
   const entries: AlertEvaluationEntry[] = [];
   for (const alert of alerts) {
-    const entry: AlertEvaluationEntry = { alert, matches: [], rows: [] };
+    const entry: AlertEvaluationEntry = {
+      alert,
+      matches: [],
+      rows: [],
+      unavailableSaleIds: new Set(),
+    };
     try {
       await collectAlertMatches({
         entry,
@@ -411,6 +422,7 @@ export async function evaluateUserAlertMatches({
         evaluatedAt,
         watchedZones,
         marketDiscountCache,
+        saleStates,
         pepiteSaleIds,
         pepiteFailure,
         pepiteOnlySaleIds,
@@ -453,6 +465,7 @@ async function collectAlertMatches({
   evaluatedAt,
   watchedZones,
   marketDiscountCache,
+  saleStates,
   pepiteSaleIds,
   pepiteFailure,
   pepiteOnlySaleIds,
@@ -466,6 +479,8 @@ async function collectAlertMatches({
   evaluatedAt: string;
   watchedZones: Map<string, UserWatchedZone>;
   marketDiscountCache: Map<string, Promise<number | null>>;
+  /** États de ventes déjà lus pour ce compte (`readUnavailableSaleIds`). */
+  saleStates: Map<string, AlertSaleState>;
   pepiteSaleIds: ReadonlySet<string> | null;
   pepiteFailure: unknown;
   /** Ventes lues seulement pour les alertes « pépites » : les autres alertes ne les évaluent pas. */
@@ -551,6 +566,12 @@ async function collectAlertMatches({
     entry.matches.push(summary);
     matched.push({ sale, summary });
   }
+
+  entry.unavailableSaleIds = await readUnavailableSaleIds(
+    matched.map(({ sale }) => sale),
+    new Date(evaluatedAt),
+    saleStates,
+  );
 
   // Les résumés enregistrés citent le rendement estimé : mêmes références que le critère.
   const snapshotRents =
@@ -665,14 +686,16 @@ async function persistAlertEvaluation({
     (match) => match.id && !entry.silentSaleIds?.has(match.saleId),
   );
   let notificationCount = 0;
+  const emailConsentedAt = discovery ? await emailAlertConsentDate(auth) : null;
   for (let offset = 0; offset < persistedMatches.length; offset += ALERT_MATCH_UPSERT_BATCH_SIZE) {
     let batch = persistedMatches.slice(offset, offset + ALERT_MATCH_UPSERT_BATCH_SIZE);
-    // Compte Découverte : seulement les correspondances sans aucune notification. La clé d'unicité comprend le
-    // genre : une vente notifiée en quotidien pendant l'essai le serait une seconde fois en hebdomadaire.
+    // Compte Découverte : seulement les correspondances jamais annoncées. La clé d'unicité comprend le genre :
+    // une vente notifiée en quotidien pendant l'essai le serait une seconde fois en hebdomadaire.
     if (discovery) {
       const notified = await readNotifiedMatchIds(
         auth.userId,
         batch.map((match) => match.id as string),
+        emailConsentedAt,
       );
       batch = batch.filter((match) => !notified.has(match.id as string));
       if (!batch.length) continue;
@@ -683,6 +706,7 @@ async function persistAlertEvaluation({
       alerts: [notificationAlert],
       now: new Date(evaluatedAt),
       discovery,
+      unavailableSaleIds: entry.unavailableSaleIds,
     });
     notificationCount += result.notificationCount;
   }
@@ -727,20 +751,38 @@ async function persistAlertEvaluation({
 }
 
 /**
- * Les correspondances de ce compte qui ont déjà une notification, quels qu'en soient le genre (quotidien,
- * hebdomadaire), le canal ou le statut. Lu avec le rôle de service : pour un compte Découverte, la règle d'accès
- * cache les notifications « analyse » de l'essai au client de la personne. Un lot de 200 correspondances rend au
- * plus 800 lignes (deux genres, deux canaux), sous la limite de 1 000 lignes d'une requête PostgREST.
+ * Les correspondances de ce compte déjà annoncées : un email, quels qu'en soient le genre et le statut, une
+ * notification quotidienne de l'essai, ou une notification dans l'application d'avant l'accord aux emails (sans
+ * accord, c'est la seule annonce ; l'accord ne renvoie pas les ventes déjà vues). Une notification
+ * hebdomadaire dans l'application créée depuis l'accord ne compte pas : seule, elle dit que l'email a été retenu ou
+ * retiré de la file (`readUnavailableSaleIds`), et il est créé quand la vente revient. Lu avec le rôle de service :
+ * pour un compte Découverte, la règle d'accès cache les notifications « analyse » de l'essai au client de la
+ * personne. Un lot de 200 correspondances rend au plus 800 lignes (deux genres, deux canaux), sous la limite de
+ * 1 000 lignes d'une requête PostgREST.
  */
-async function readNotifiedMatchIds(userId: string, matchIds: string[]): Promise<Set<string>> {
+async function readNotifiedMatchIds(
+  userId: string,
+  matchIds: string[],
+  emailConsentedAt: string | null,
+): Promise<Set<string>> {
   if (!matchIds.length) return new Set();
   const { data, error } = await supabaseAdmin
     .from("user_alert_notifications")
-    .select("match_id")
+    .select("match_id,notification_kind,delivery_channel,created_at")
     .eq("user_id", userId)
     .in("match_id", matchIds);
   if (error) throw error;
-  return new Set((data ?? []).map((row) => row.match_id));
+  return new Set(
+    (data ?? [])
+      .filter(
+        (row) =>
+          row.delivery_channel === "email" ||
+          row.notification_kind !== "weekly_digest" ||
+          !emailConsentedAt ||
+          Date.parse(row.created_at) < Date.parse(emailConsentedAt),
+      )
+      .map((row) => row.match_id),
+  );
 }
 
 /** Journalise l'échec d'une alerte avec son message et son code (jamais « Évaluation impossible »). */
@@ -804,7 +846,12 @@ async function loadSalesToEvaluate({
     status_in: [...OPEN_SALE_STATUSES],
     ...(neverEvaluated ? {} : { updated_since: new Date(Math.min(...windowStarts)).toISOString() }),
     ...(discovery && alerts.length === 1
-      ? { city: alerts[0].city ?? undefined, ...departmentPrefilter(alerts[0].department) }
+      ? {
+          // Plus large que la règle de l'alerte, qui compare ensuite les noms de communes en entier.
+          city: alerts[0].city ? communeSearchWord(alerts[0].city) : undefined,
+          postal_code: alertPostalCode(alerts[0]) ?? undefined,
+          ...departmentPrefilter(alerts[0].department),
+        }
       : {}),
   };
 

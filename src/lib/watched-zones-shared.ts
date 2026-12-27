@@ -1,4 +1,7 @@
+import { sameDepartment } from "@/lib/department-code";
 import { haversineKm } from "@/lib/geo";
+import { equivalentPostalCodes, normalizePostalCode } from "@/lib/postal-codes";
+import { isSaleInCommune } from "@/lib/same-commune";
 import type { AuctionSale, UserWatchedZone } from "@/lib/types";
 
 export const WATCHED_ZONE_KINDS = [
@@ -25,13 +28,13 @@ export function watchedZoneMatchesSale(
 ): boolean {
   if (!zone.is_active) return false;
 
-  if (zone.department && normalizeText(sale.department) !== normalizeText(zone.department)) {
-    return false;
-  }
-  if (zone.city && normalizeText(sale.city) !== normalizeText(zone.city)) return false;
+  if (zone.department && !sameDepartment(sale.department, zone.department)) return false;
+  if (zone.city && !isSaleInCommune(sale, zone.city)) return false;
   if (
     zone.postal_code_prefix &&
-    !normalizePostalCode(sale.postal_code).startsWith(normalizePostalCode(zone.postal_code_prefix))
+    !equivalentPostalCodes(zone.postal_code_prefix).some((prefix) =>
+      normalizePostalCode(sale.postal_code).startsWith(prefix),
+    )
   ) {
     return false;
   }
@@ -57,16 +60,4 @@ export function watchedZoneMatchesSale(
 
 export function watchedZoneSummary(zone: Pick<UserWatchedZone, "name" | "zone_kind">): string {
   return zone.zone_kind === "radius" ? `rayon ${zone.name}` : `zone ${zone.name}`;
-}
-
-function normalizeText(value: string | null | undefined): string {
-  return (value ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim()
-    .toLowerCase();
-}
-
-function normalizePostalCode(value: string | null | undefined): string {
-  return (value ?? "").replace(/\D/g, "");
 }

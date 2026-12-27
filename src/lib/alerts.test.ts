@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { alertMatchesSale, isHouseWithLand } from "@/lib/alerts";
+import { alertMatchesSale } from "@/lib/alerts";
+import { isHouseWithLand } from "@/lib/property-type-family";
 import type { AuctionSale, UserWatchedZone } from "@/lib/types";
 
 type AlertCriteria = Parameters<typeof alertMatchesSale>[0];
@@ -426,6 +427,112 @@ describe("recherche texte enregistrée dans l'alerte (query)", () => {
     for (const query of [null, "", "  ", "jardin piscine", 12]) {
       expect(matches(query, {})).toBe(true);
     }
+  });
+});
+
+/** Une alerte sans aucun critère : chaque cas ajoute le sien. */
+const EMPTY_CRITERIA: Partial<AlertCriteria> = {
+  city: null,
+  department: null,
+  property_type: null,
+  max_price_eur: null,
+  min_surface_m2: null,
+  occupancy_status: null,
+  min_investment_score: null,
+  max_price_per_m2: null,
+  min_yield_pct: null,
+  min_market_discount_pct: null,
+  dpe_classes: [],
+  require_house_with_land: false,
+  advanced_criteria: {},
+};
+
+describe("commune d'une alerte", () => {
+  const matches = (
+    alert: Partial<AlertCriteria>,
+    sale: Partial<AuctionSale>,
+    zone: Partial<UserWatchedZone> | null = null,
+  ) =>
+    alertMatchesSale(
+      { ...makeAlert(), ...EMPTY_CRITERIA, ...alert },
+      makeSale(sale),
+      zone
+        ? { watchedZone: { is_active: true, zone_kind: "city", ...zone } as UserWatchedZone }
+        : {},
+    ).matches;
+
+  it.each([
+    ["Lyon", { city: "Lyon 3ème" }],
+    ["Marseille", { city: "Marseille 8e arrondissement" }],
+    ["Paris", { city: "PARIS 12E" }],
+    ["Paris", { city: "Paris 1er Arrondissement" }],
+    ["St-Étienne", { city: "Saint-Étienne" }],
+    ["Saint Etienne", { city: "ST-ETIENNE" }],
+    ["Ste-Maxime", { city: "Sainte-Maxime" }],
+    ["Paris 12e", { city: "Paris 12ème arrondissement" }],
+    ["Paris 12e", { city: "Paris", postal_code: "75012" }],
+    ["Paris 16", { city: "Paris", postal_code: "75116" }],
+    ["Marseille 8e", { city: "Marseille", postal_code: "13008" }],
+  ])("« %s » reconnaît %o", (city, sale) => {
+    expect(matches({ city }, sale)).toBe(true);
+    expect(matches({}, sale, { city })).toBe(true);
+  });
+
+  it.each([
+    ["Lyon", { city: "Lyons-la-Forêt" }],
+    ["Paris", { city: "Paris-l'Hôpital" }],
+    ["Lyon 3e", { city: "Lyon 7ème" }],
+    ["Lyon 3e", { city: "Lyon" }],
+    ["Paris 12e", { city: "Paris 13e", postal_code: "75011" }],
+    ["Paris 12e", { city: "Paris 2e" }],
+  ])("« %s » écarte %o", (city, sale) => {
+    expect(matches({ city }, sale)).toBe(false);
+    expect(matches({}, sale, { city })).toBe(false);
+  });
+
+  it("sépare deux communes de même nom par le département, quand il est connu", () => {
+    const reunion = { city: "Saint-Denis", department: "974" };
+    expect(matches({ city: "St-Denis", department: "93" }, reunion)).toBe(false);
+    expect(matches({}, reunion, { city: "St-Denis", department: "93" })).toBe(false);
+    expect(matches({ city: "St-Denis", department: "974" }, reunion)).toBe(true);
+  });
+
+  it("lit le département d'une zone par son code ou par son nom", () => {
+    const zone = { zone_kind: "department", department: "33" } as const;
+    expect(matches({}, { department: "Gironde" }, zone)).toBe(true);
+    expect(matches({}, { department: "26" }, zone)).toBe(false);
+  });
+});
+
+describe("code postal d'une alerte", () => {
+  it.each([
+    ["75016", "75116"],
+    ["75116", "75016"],
+  ])(
+    "suit le 16e arrondissement de Paris sous ses deux codes : %s et %s",
+    (wanted, postal_code) => {
+      const sale = makeSale({ postal_code });
+      const alert = { ...makeAlert(), ...EMPTY_CRITERIA };
+      const zone = { is_active: true, zone_kind: "postal_code", postal_code_prefix: wanted };
+      expect(
+        alertMatchesSale({ ...alert, advanced_criteria: { postal_code: wanted } }, sale).matches,
+      ).toBe(true);
+      expect(alertMatchesSale(alert, sale, { watchedZone: zone as UserWatchedZone }).matches).toBe(
+        true,
+      );
+    },
+  );
+
+  it("retient les ventes de ce code postal, pas le reste du département", () => {
+    const matches = (postal_code: string | null) =>
+      alertMatchesSale(
+        { ...makeAlert(), ...EMPTY_CRITERIA, advanced_criteria: { postal_code: "33000" } },
+        makeSale({ postal_code }),
+      ).matches;
+    expect(matches("33000")).toBe(true);
+    expect(matches("33 000")).toBe(true);
+    expect(matches("33800")).toBe(false);
+    expect(matches(null)).toBe(false);
   });
 });
 
