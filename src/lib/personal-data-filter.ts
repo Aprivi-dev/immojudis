@@ -770,7 +770,8 @@ function lastUrlSegment(url: unknown): string {
   }
 }
 
-function redactDocumentLabel(label: string, url: unknown): string {
+/** Libellé d'une pièce : « Pièce jointe » quand il reprend le nom du fichier, sinon le texte filtré. */
+export function redactDocumentLabel(label: string, url: unknown): string {
   const text = label.trim();
   const segment = lastUrlSegment(url);
   const isFileName =

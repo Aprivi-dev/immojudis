@@ -1,4 +1,3 @@
-import { redactPersonalData } from "@/lib/personal-data-filter";
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
 import { formatDate, formatPrice, formatPricePerM2, formatStartingPrice } from "@/lib/format";
 import { cleanSaleTitle } from "@/lib/sale-title";
@@ -48,6 +47,7 @@ import {
   reportSurfaceLabel,
   snapshotReportTitle,
 } from "./serialization";
+import { redactReportSnapshot } from "./snapshot-redaction";
 import { unreliableEstimateNotes } from "./market-snapshot-reading";
 import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
 import { rentabilityLabel } from "@/lib/profitability";
@@ -141,9 +141,7 @@ export function reportToPdfLines(
   /** Comment la vente est ouverte : l'offre, ou le déblocage de cette vente (toutes les sections). */
   door: SaleFeatureDoor = "plan",
 ): string[] {
-  // Un rapport enregistré avant le durcissement du filtre peut encore porter un nom de particulier :
-  // le PDF refiltre à la lecture, comme le lien partagé.
-  const snapshot = redactPersonalData(
+  const snapshot = redactReportSnapshot(
     sanitizeReportSnapshotForPlan(asRecord(report.report_snapshot), plan, door),
   );
   const traceability = asRecord(snapshot.sourceTraceability);

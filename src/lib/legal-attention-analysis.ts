@@ -4,6 +4,7 @@ import type { OccupancyAnalysis } from "@/lib/occupation-analysis";
 import type { AuctionSale, SaleDocumentRich, SaleRisk } from "@/lib/types";
 import { dedupeNormalizedStrings as dedupeStrings } from "@/lib/analysis-text";
 import { occupancyDetail } from "@/lib/occupancy-status";
+import { redactDocumentLabel } from "@/lib/personal-data-filter";
 
 type LegalAttentionPriority = "high" | "medium" | "low";
 type LegalAttentionStatus = "missing" | "to_verify" | "watch" | "documented";
@@ -247,13 +248,16 @@ function riskItems(risks: SaleRisk[]): LegalAttentionItem[] {
     .filter((risk) => cleanText(risk.risk_label) || cleanText(risk.risk_type))
     .slice(0, 6)
     .map((risk, index) => {
+      const occurrence = risk.occurrences?.[0];
       const severity = typeof risk.severity === "number" ? risk.severity : 1;
       return {
         key: `risk_${risk.risk_type || index}`,
         label: cleanText(risk.risk_label) ?? cleanText(risk.risk_type) ?? "Risque",
         priority: severity >= 3 ? "high" : severity >= 2 ? "medium" : "low",
         status: "watch",
-        source: risk.occurrences?.[0]?.document_label ?? "Risques détectés",
+        source: occurrence?.document_label
+          ? redactDocumentLabel(occurrence.document_label, occurrence.document_url)
+          : "Risques détectés",
         reason: cleanText(risk.evidence) ?? "Point détecté dans les sources, à qualifier.",
         action: riskAction(risk),
       };
