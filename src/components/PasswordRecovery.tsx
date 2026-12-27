@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Button, Card, PageTitle } from "@/components/ui/primitives";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { PASSWORD_RESET_PATH } from "@/lib/expired-confirmation-link";
 import { userMessage } from "@/lib/user-messages";
 
 export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
@@ -99,7 +100,7 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
         await supabase.auth.signOut().catch(() => undefined);
       } else {
         const { error: sendError } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/reinitialiser-mot-de-passe`,
+          redirectTo: `${window.location.origin}${PASSWORD_RESET_PATH}`,
         });
         if (sendError) throw sendError;
         setDone(true);

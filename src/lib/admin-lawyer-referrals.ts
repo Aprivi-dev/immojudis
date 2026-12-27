@@ -211,13 +211,8 @@ export async function updateAdminLawyerReferralRequest({
   const auth = await assertAdminAuth(authToken);
   const existing = await getReferralRequest(input.id);
   if (existing.updated_at !== input.updatedAt) throw referralChangedError();
-  const requestedLawyerId =
-    input.requestedLawyerId === undefined ? existing.requested_lawyer_id : input.requestedLawyerId;
-  const shouldDispatch = shouldDispatchReferencedLawyerEmail({
-    existing,
-    request: { status: input.status, requested_lawyer_id: requestedLawyerId },
-  });
-  if (shouldDispatch) await assertAssignableReferencedLawyer(requestedLawyerId);
+  const { assignedLawyerId, sendsEmail } = referralUpdateEffect(existing, input);
+  if (sendsEmail) await assertAssignableReferencedLawyer(assignedLawyerId);
   const payload = adminLawyerReferralUpdatePayload({
     existing,
     input,
@@ -237,7 +232,7 @@ export async function updateAdminLawyerReferralRequest({
   if (!data) throw referralChangedError();
 
   let requestRow = data;
-  if (shouldDispatch) {
+  if (sendsEmail) {
     const delivery = await dispatchReferencedLawyerEmail({ request: data });
     requestRow = await recordLawyerReferralEmailDelivery(data, delivery);
   }
@@ -250,7 +245,7 @@ export async function updateAdminLawyerReferralRequest({
       requestRow,
       lawyerById.get(requestRow.requested_lawyer_id ?? "") ?? null,
     ),
-    emailDelivery: shouldDispatch ? referralEmailDelivery(requestRow.metadata) : null,
+    emailDelivery: sendsEmail ? referralEmailDelivery(requestRow.metadata) : null,
   };
 }
 
@@ -259,6 +254,25 @@ function referralChangedError() {
     "Cette demande a été modifiée entre-temps. Vérifiez sa version à jour, puis recommencez.",
     409,
   );
+}
+
+/**
+ * Avocat assigné par cette modification, et email qu'elle envoie ou non : la trace `pending` enregistrée
+ * avec la demande et l'envoi qui la suit partent de la même réponse.
+ */
+function referralUpdateEffect(
+  existing: LawyerReferralEmailDeliveryState,
+  input: AdminLawyerReferralUpdatePayload,
+): { assignedLawyerId: string | null; sendsEmail: boolean } {
+  const assignedLawyerId =
+    input.requestedLawyerId === undefined ? existing.requested_lawyer_id : input.requestedLawyerId;
+  return {
+    assignedLawyerId,
+    sendsEmail: shouldDispatchReferencedLawyerEmail({
+      existing,
+      request: { status: input.status, requested_lawyer_id: assignedLawyerId },
+    }),
+  };
 }
 
 export function adminLawyerReferralUpdatePayload({
@@ -281,14 +295,9 @@ export function adminLawyerReferralUpdatePayload({
   updatedBy: string;
   now?: Date;
 }): LawyerReferralUpdate {
-  const assignedLawyerId =
-    input.requestedLawyerId === undefined ? existing.requested_lawyer_id : input.requestedLawyerId;
+  const { assignedLawyerId, sendsEmail } = referralUpdateEffect(existing, input);
   const timestamp = now.toISOString();
   const assignmentChanged = assignedLawyerId !== existing.requested_lawyer_id;
-  const emailToSend = shouldDispatchReferencedLawyerEmail({
-    existing,
-    request: { status: input.status, requested_lawyer_id: assignedLawyerId },
-  });
 
   return {
     status: input.status,
@@ -310,7 +319,7 @@ export function adminLawyerReferralUpdatePayload({
       ...asRecord(existing.metadata),
       // Même écriture que le statut : un envoi interrompu reste « à envoyer », et la trace d'un autre
       // avocat ne vaut pas pour le nouveau.
-      ...(emailToSend || assignmentChanged
+      ...(sendsEmail || assignmentChanged
         ? {
             lawyer_email_delivery: emailTrace("pending", {
               lawyer_id: assignedLawyerId,

@@ -252,16 +252,16 @@ function FailedLink({ link }: { link: FailedAuthLink }) {
         fonctionnent qu’une fois.
       </p>
       {link.type === "signup" ? (
-        <p className="mt-3 text-sm leading-relaxed">
-          Si vous avez déjà confirmé votre adresse,{" "}
-          <Link href="/login" className="underline">
-            connectez-vous
-          </Link>
-          .
-        </p>
-      ) : null}
-      {link.type === "signup" ? (
-        <ResendConfirmationForm link={link} />
+        <>
+          <p className="mt-3 text-sm leading-relaxed">
+            Si vous avez déjà confirmé votre adresse,{" "}
+            <Link href="/login" className="underline">
+              connectez-vous
+            </Link>
+            .
+          </p>
+          <ResendConfirmationForm link={link} />
+        </>
       ) : link.type === "magiclink" ? (
         <Link href="/login" className="mt-5 block text-sm underline">
           Vous connecter pour recevoir un nouveau lien
