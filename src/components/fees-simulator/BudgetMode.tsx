@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Card, buttonClasses } from "@/components/ui/primitives";
-import { MAX_BID_BUDGET_EUR, maxPriceForBudget } from "@/lib/bid-budget";
+import { maxPriceForBudget } from "@/lib/bid-budget";
 import { consignationAmount } from "@/lib/bid-ceiling-engine";
 import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import { formatPrice, formatPriceWithCents, formatShareAsPercent } from "@/lib/format/numbers";
@@ -67,7 +67,6 @@ export function BudgetMode({
                 hint="Tout compris : prix d’adjudication, frais d’acquisition et travaux. Le simulateur cherche le prix maximal qui tient dans cette somme."
                 value={budget}
                 onChange={onBudgetChange}
-                max={MAX_BID_BUDGET_EUR}
               />
             }
           />

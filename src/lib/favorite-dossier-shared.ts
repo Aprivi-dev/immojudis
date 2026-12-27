@@ -1,3 +1,4 @@
+import { numericInputError, readNumericInput } from "@/lib/parse-numeric-input";
 import {
   SALE_WORKSPACE_STATUSES,
   SALE_WORKSPACE_STATUS_LABELS,
@@ -184,23 +185,18 @@ export function formatBidCeilingInput(amount: number): string {
 export type BidCeilingInputResult = { ok: true; value: number } | { ok: false; message: string };
 
 /**
- * Lit le montant saisi dans le champ « Mon enchère plafond » : espaces (dont insécables) et « € »
- * ignorés, virgule ou point décimal. Un point suivi de trois chiffres (« 185.000 ») est refusé plutôt
- * que lu 185 € : mieux vaut une erreur qu'un plafond divisé par mille. Mêmes bornes que le schéma
- * du serveur (au moins 1 €, au plus `MAX_SIMULATOR_AMOUNT_EUR`).
+ * Lit le montant saisi dans le champ « Mon enchère plafond », comme les autres montants du site
+ * (`readNumericInput`), arrondi à l'euro. Mêmes bornes que le schéma du serveur (au moins 1 €, au plus `MAX_SIMULATOR_AMOUNT_EUR`).
  */
 export function parseBidCeilingInput(raw: string): BidCeilingInputResult {
-  const cleaned = raw.replace(/[\s\u00a0\u202f€]/g, "").replace(",", ".");
-  if (cleaned === "") {
+  const amount = readNumericInput(raw, "amount");
+  if (amount === null) {
     return { ok: false, message: "Saisissez un montant en euros, par exemple 185 000." };
   }
-  if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) {
-    return {
-      ok: false,
-      message: "Saisissez un montant en euros, en chiffres seulement, par exemple 185 000.",
-    };
+  if (amount === undefined) {
+    return { ok: false, message: numericInputError(raw, "amount")! };
   }
-  const value = Math.round(Number(cleaned));
+  const value = Math.round(amount);
   if (value < MIN_BID_CEILING_EUR) {
     return { ok: false, message: "L’enchère plafond doit être supérieure à 0 €." };
   }

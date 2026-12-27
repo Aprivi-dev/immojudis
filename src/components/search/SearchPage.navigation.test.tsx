@@ -193,6 +193,19 @@ describe("/sales : « Retour » défait la carte, la page et les filtres validé
     expect(pushStateCalls()).toEqual([]);
   });
 
+  it("rend le critère d'avant la frappe quand la saisie devient illisible", async () => {
+    renderSales("/sales?maxPrice=250000");
+    const max = screen.getByRole("textbox", { name: "Prix maximum" });
+    fireEvent.input(max, { target: { value: "180 000" } });
+    await waitFor(() => expect(window.location.search).toBe("?maxPrice=180000"), { timeout: 3000 });
+
+    fireEvent.input(max, { target: { value: "180 000 à 200 000" } });
+    await waitFor(() => expect(window.location.search).toBe("?maxPrice=250000"), { timeout: 3000 });
+    fireEvent.blur(max);
+    expect((max as HTMLInputElement).value).toBe("180 000 à 200 000");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Montant illisible/);
+  });
+
   it("ouvre la carte mobile par une entrée d'historique et la ferme par « Retour »", async () => {
     renderSales("/sales", { desktop: false });
     const back = vi.spyOn(window.history, "back").mockImplementation(() => undefined);

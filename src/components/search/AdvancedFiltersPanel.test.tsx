@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptySearchDraft } from "./search-page-state";
 import { MobileFilterDrawer, showResultsLabel } from "./AdvancedFiltersPanel";
@@ -274,5 +275,73 @@ describe("filtre « Pépites seulement »", () => {
     renderDrawer({ pepitesActive: true, setDraft });
     fireEvent.click(screen.getByRole("checkbox", { name: /Pépites seulement/ }));
     expect(setDraft.mock.calls[0][0](emptySearchDraft())).toMatchObject({ pepite: true });
+  });
+});
+
+describe("valider avec un critère chiffré illisible", () => {
+  function openPanel() {
+    const onClose = vi.fn();
+    function Panel() {
+      const [draft, setDraft] = useState(emptySearchDraft());
+      return (
+        <MobileFilterDrawer
+          draft={draft}
+          setDraft={setDraft}
+          activeFiltersCount={0}
+          resultCount={60}
+          onClose={onClose}
+          onReset={() => setDraft(emptySearchDraft())}
+        />
+      );
+    }
+    render(<Panel />);
+    return onClose;
+  }
+  const type = (label: string, value: string) => {
+    const field = screen.getByLabelText(label);
+    field.focus();
+    fireEvent.input(field, { target: { value } });
+    return field;
+  };
+
+  it.each([
+    ["Surface maximum", "abc", /^Surface illisible/],
+    ["Surface maximum", "1.500", /^Surface illisible/],
+    ["Minimum (€)", "cent", /^Montant illisible/],
+    ["Chambres minimum", "deux", /^Nombre illisible/],
+  ])("« %s » à « %s » : reste ouvert, dit l'erreur et y met le focus", (label, value, message) => {
+    const onClose = openPanel();
+    const field = type(label, value);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Afficher les résultats" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toMatch(message);
+    expect(document.activeElement).toBe(field);
+
+    type(label, "60");
+    fireEvent.click(screen.getByRole("button", { name: "Afficher 60 annonces" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("va au premier champ en erreur ; Entrée dit l'erreur sans fermer", () => {
+    const onClose = openPanel();
+    const first = type("Surface minimum", "abc");
+    fireEvent.keyDown(first, { key: "Enter" });
+    expect(screen.getByRole("alert").textContent).toMatch(/^Surface illisible/);
+    type("Surface maximum", "abc");
+    fireEvent.click(screen.getByRole("button", { name: "Afficher les résultats" }));
+    expect(document.activeElement).toBe(first);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("« Fermer » ferme toujours, et « Réinitialiser » vide la saisie", () => {
+    const onClose = openPanel();
+    const field = type("Surface maximum", "abc") as HTMLInputElement;
+    fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Réinitialiser" }));
+    expect(field.value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Afficher 60 annonces" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

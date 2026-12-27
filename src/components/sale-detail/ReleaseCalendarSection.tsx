@@ -2,7 +2,9 @@
 
 import { useId, useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { useNumericDraft } from "@/hooks/use-numeric-draft";
 import { formatPrice } from "@/lib/format/numbers";
+import { parseNumericInput } from "@/lib/parse-numeric-input";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { buildReleaseCalendar, formatReleaseDate, monthsBetween } from "@/lib/release-calendar";
 import styles from "./DossierInsights.module.css";
@@ -31,6 +33,12 @@ export function ReleaseCalendarSection({
   );
   const [monthlyCost, setMonthlyCost] = useState("");
   const costId = useId();
+  const { input, error } = useNumericDraft({
+    kind: "amount",
+    limits: { max: 100_000, unit: "€" },
+    value: monthlyCost,
+    onChange: setMonthlyCost,
+  });
   if (!calendar) return null;
 
   if (access === "discovery") {
@@ -66,8 +74,7 @@ export function ReleaseCalendarSection({
           },
         ]
       : [];
-  const monthly = Number.parseFloat(monthlyCost.replace(/\s/g, "").replace(",", "."));
-  const monthlyValid = Number.isFinite(monthly) && monthly > 0 && monthly <= 100_000;
+  const monthly = parseNumericInput(monthlyCost) ?? 0;
 
   return (
     <section
@@ -87,7 +94,7 @@ export function ReleaseCalendarSection({
                 <p className={styles.figureValue}>{formatReleaseDate(figure.date)}</p>
                 <p className={styles.figureLabel}>
                   {figure.months} mois après l’audience
-                  {monthlyValid ? ` · ${formatPrice(Math.round(monthly * figure.months))}` : ""}
+                  {monthly > 0 ? ` · ${formatPrice(Math.round(monthly * figure.months))}` : ""}
                 </p>
               </div>
             ))}
@@ -102,17 +109,10 @@ export function ReleaseCalendarSection({
               Votre coût mensuel pendant l’attente (crédit, charges, taxe foncière, assurance), en
               euros
             </label>
-            <Input
-              id={costId}
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              value={monthlyCost}
-              onChange={(event) => setMonthlyCost(event.target.value.slice(0, 12))}
-              placeholder="Exemple : 900"
-            />
+            <Input {...input} id={costId} maxLength={20} placeholder="Exemple : 900" />
+            {error}
             <p className={styles.note} role="status">
-              {monthlyValid
+              {monthly > 0
                 ? "Le coût de l’attente s’affiche sous chaque date : votre montant multiplié par le nombre de mois."
                 : "Saisissez un montant pour chiffrer l’attente. Il reste dans votre navigateur."}
             </p>

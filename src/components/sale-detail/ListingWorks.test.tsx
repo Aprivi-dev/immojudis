@@ -105,12 +105,13 @@ describe("ListingWorks", () => {
     expect(screen.getByText(/Suggéré par l’état décrit/)).toBeTruthy();
 
     fireEvent.click(refresh);
-    expect(onScenarioSelect).toHaveBeenLastCalledWith(34_000);
+    expect(onScenarioSelect).toHaveBeenLastCalledWith("rafraichissement");
 
     rerender(
       <ListingWorks
         sale={EXAMPLE_SALE}
         estimatedBudget={34_000}
+        worksKey="rafraichissement"
         surface={68}
         onScenarioSelect={onScenarioSelect}
         maxWorks={20_000}
@@ -123,6 +124,21 @@ describe("ListingWorks", () => {
     expect(screen.getByText(/dépasse l’enveloppe travaux maximale/)).toBeTruthy();
   });
 
+  it("ne coche aucun scénario pour un montant saisi égal à l'un d'eux", () => {
+    render(
+      <ListingWorks
+        sale={EXAMPLE_SALE}
+        estimatedBudget={34_000}
+        worksKey="devis"
+        surface={68}
+        onScenarioSelect={vi.fn()}
+      />,
+    );
+    for (const radio of screen.getAllByRole("radio"))
+      expect(radio.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText("Montant personnalisé")).toBeTruthy();
+  });
+
   describe("Détail de vos travaux", () => {
     it("is absent unless the parent keeps the breakdown", () => {
       render(<ListingWorks sale={EXAMPLE_SALE} estimatedBudget={12_500} />);
@@ -130,7 +146,7 @@ describe("ListingWorks", () => {
       expect(screen.queryByRole("button", { name: "Détailler les travaux" })).toBeNull();
     });
 
-    it("hands the postes and their total to the parent, without applying anything else", () => {
+    it("hands the postes to the parent, without applying anything else", () => {
       const onWorksBreakdownChange = vi.fn();
       const onScenarioSelect = vi.fn();
       render(
@@ -151,8 +167,7 @@ describe("ListingWorks", () => {
       });
 
       expect(onWorksBreakdownChange).toHaveBeenCalledTimes(1);
-      const [items, total] = onWorksBreakdownChange.mock.calls[0];
-      expect(total).toBe(9_000);
+      const [items] = onWorksBreakdownChange.mock.calls[0];
       expect(items[0]).toMatchObject({ kind: "toiture", unitCost: "9000" });
       // The parent decides what feeds the budget; the scenario picker is left alone.
       expect(onScenarioSelect).not.toHaveBeenCalled();

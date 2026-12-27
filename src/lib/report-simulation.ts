@@ -4,7 +4,8 @@ import { z } from "zod/mini";
 import { formatPrice } from "@/lib/format/numbers";
 import { PublicApiError } from "@/lib/api-errors";
 import { buildCeilingSnapshot, NO_CEILING_REGIME_REASON } from "./property-report/ceiling-snapshot";
-import { MAX_RENTED_DISCOUNT_PCT } from "./bid-ceiling-engine";
+import { CEILING_LIMITS, MAX_CEILING_AMOUNT_EUR } from "./bid-ceiling-engine";
+import { parseNumericInput } from "./parse-numeric-input";
 import type { FeeRegimeKey } from "./fee-regime-open";
 import { listingValuationConflict } from "./listing-evidence";
 import type { AuctionSale } from "./types";
@@ -12,7 +13,7 @@ import type { MarketEstimate } from "./market.server";
 import type { RentReference } from "./rent-reference";
 
 // Nombre fini (zod 4 refuse déjà l'infini), de 0 à un milliard.
-const amount = z.number().check(z.gte(0), z.lte(1_000_000_000));
+const amount = z.number().check(z.gte(0), z.lte(MAX_CEILING_AMOUNT_EUR));
 const positiveAmount = amount.check(z.gt(0));
 export const REPORT_RENTAL_EXPENSE_FIELD_LABELS = {
   annualNonRecoverableCharges: "charges non récupérables",
@@ -74,20 +75,9 @@ function nonNegativeNumber(value: number | null | undefined): number | null {
   return value != null && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-/** Keep draft parsing identical for the listing UI and the persisted report payload. */
-function parseDraftNumber(value: string | null | undefined): number | null {
-  const normalized = (value ?? "")
-    .trim()
-    .replace(/[\s\u00a0\u202f]/g, "")
-    .replace(",", ".");
-  if (!normalized) return null;
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
 function expenseFromDraft(value: string | null | undefined): number | null {
   if (!(value ?? "").trim()) return 0;
-  const parsed = parseDraftNumber(value);
+  const parsed = parseNumericInput(value ?? "", "amount");
   return parsed != null && parsed >= 0 ? parsed : null;
 }
 
@@ -106,8 +96,8 @@ export function buildReportRentalScenario({
   acquisitionCost?: number | null;
   monthlyDebtService?: number | null;
 }): ReportRentalScenario | null {
-  const monthlyRent = parseDraftNumber(draft?.monthlyRent);
-  const vacancyRatePct = parseDraftNumber(draft?.vacancyRatePct);
+  const monthlyRent = parseNumericInput(draft?.monthlyRent ?? "", "amount");
+  const vacancyRatePct = parseNumericInput(draft?.vacancyRatePct ?? "", "rate");
   const annualNonRecoverableCharges = expenseFromDraft(draft?.annualNonRecoverableCharges);
   const annualPropertyTax = expenseFromDraft(draft?.annualPropertyTax);
   const annualLandlordInsurance = expenseFromDraft(draft?.annualLandlordInsurance);
@@ -183,10 +173,12 @@ export function computeReportRentalScenario(
 const pct = (max: number) => z.number().check(z.gte(0), z.lte(max));
 const optional = <T extends z.ZodMiniType>(schema: T) => z.optional(z.nullable(schema));
 
+const limited = (field: keyof typeof CEILING_LIMITS) => optional(pct(CEILING_LIMITS[field].max));
+
 const ceilingChoicesSchema = z.object({
   project: z.optional(z.enum(["habiter", "louer", "revendre"])),
   profile: z.optional(z.enum(["prudent", "equilibre", "offensif"])),
-  customMarginPct: optional(pct(50)),
+  customMarginPct: limited("customMarginPct"),
   manualPricePerM2: optional(amount),
   works: optional(
     z.object({
@@ -196,22 +188,24 @@ const ceilingChoicesSchema = z.object({
     }),
   ),
   occupation: optional(z.enum(["libre", "occupe", "loue", "squat", "inconnu"])),
-  releaseMonths: optional(pct(60)),
+  releaseMonths: limited("releaseMonths"),
   releaseCost: optional(amount),
-  rentedDiscountPct: optional(pct(MAX_RENTED_DISCOUNT_PCT)),
+  rentedDiscountPct: limited("rentedDiscountPct"),
   fpt: optional(amount),
   lawyerFees: optional(amount),
   consignation: optional(amount),
-  negotiationFeeRatePct: optional(pct(20)),
+  negotiationFeeRatePct: limited("negotiationFeeRatePct"),
   advertisingFees: optional(amount),
-  registrationRatePct: optional(pct(20)),
+  registrationRatePct: limited("registrationRatePct"),
   taxRegime: z.optional(z.enum(["registration", "vat"])),
   monthlyCharges: optional(amount),
   annualPropertyTax: optional(amount),
-  financingRatePct: optional(pct(20)),
+  financingRatePct: limited("financingRatePct"),
   monthlyRent: optional(amount),
+  recoverableCharges: optional(amount),
+  // Plus large que le calcul : des rapports déjà enregistrés portent un rendement visé jusqu'à 30 %.
   targetNetYieldPct: optional(pct(30)),
-  sellingCostsPct: optional(pct(15)),
+  sellingCostsPct: limited("sellingCostsPct"),
 });
 
 export const reportSimulationSchema = z.object({

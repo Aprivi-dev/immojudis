@@ -261,7 +261,7 @@ describe("SaleFileCard (Mon dossier)", () => {
     expect(input.value).toMatch(/^185\s000$/);
   });
 
-  it("refuse 0 €, un texte et un point de milliers, avec l'erreur reliée au champ", async () => {
+  it("refuse 0 € et un texte, avec l'erreur reliée au champ", async () => {
     mocks.fetchDossier.mockResolvedValue(followed());
     renderCard(null);
 
@@ -269,9 +269,7 @@ describe("SaleFileCard (Mon dossier)", () => {
     for (const [typed, message] of [
       ["0", /supérieure à 0/],
       ["", /Saisissez un montant/],
-      ["abc", /en chiffres seulement/],
-      // « 185.000 » serait lu 185 € : refusé plutôt que divisé par mille.
-      ["185.000", /en chiffres seulement/],
+      ["abc", /^Montant illisible/],
     ] as const) {
       fireEvent.change(input, { target: { value: typed } });
       fireEvent.submit(input.closest("form")!);

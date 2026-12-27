@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { buildReportRentalScenario } from "@/lib/report-simulation";
-import { calculateRentalScenario, ListingRental, rentalDraftFromValues } from "./ListingRental";
+import { calculateRentalScenario, ListingRental } from "./ListingRental";
 
 afterEach(cleanup);
 
@@ -87,13 +87,13 @@ describe("ListingRental", () => {
         acquisitionCost={200_000}
         monthlyDebtService={700}
         saleId="sale-2"
-        initialDraft={rentalDraftFromValues({
-          monthlyRent: 1_000,
-          vacancyRatePct: 5,
-          annualNonRecoverableCharges: 600,
-          annualPropertyTax: 1_200,
-          annualLandlordInsurance: 240,
-        })}
+        initialDraft={{
+          monthlyRent: "1000",
+          vacancyRatePct: "5",
+          annualNonRecoverableCharges: "600",
+          annualPropertyTax: "1200",
+          annualLandlordInsurance: "240",
+        }}
       />,
     );
 
@@ -105,6 +105,15 @@ describe("ListingRental", () => {
 
     const result = await axe(container, { rules: { "color-contrast": { enabled: false } } });
     expect(result.violations.map(({ id, help }) => ({ id, help }))).toEqual([]);
+  });
+
+  it("n'annonce une saisie illisible qu'à la sortie du champ", () => {
+    render(<ListingRental acquisitionCost={200_000} saleId="sale-4" />);
+    const rent = screen.getByLabelText(/Loyer mensuel/);
+    fireEvent.input(rent, { target: { value: "1.250.0" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.blur(rent);
+    expect(screen.getByRole("alert").textContent).toBe("Saisissez un nombre valide.");
   });
 
   it("keeps zero expenses explicit while retaining a blank critical rent", () => {

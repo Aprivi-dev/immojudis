@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { CeilingHypotheses, OccupationCase } from "@/lib/bid-ceiling-engine";
 import {
   MAX_RENTED_DISCOUNT_PCT,
@@ -11,13 +11,17 @@ import {
 import { DEFAULT_RENTED_DISCOUNT_PCT, type CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { consignationRuleOf, labelsOf } from "@/lib/fee-regime-definitions";
 import { formatPercent, formatSurface } from "@/lib/format/numbers";
+import { formatNumericInput, parseNumericInput } from "@/lib/parse-numeric-input";
+import { useNumericDraft } from "@/hooks/use-numeric-draft";
+import {
+  NUMBER_RULES,
+  type NumberChoice,
+  type NumberRule,
+} from "@/components/ceiling/use-ceiling-choices";
 import { PARTIAL_RIGHTS_PRICE_WARNING } from "@/lib/partial-rights";
 import { LazyRentSourceNotice } from "@/components/LazyRentSourceNotice";
 
 type ChoicesUpdate = (change: (choices: CeilingUserChoices) => CeilingUserChoices) => void;
-type NumberChoice = {
-  [K in keyof CeilingUserChoices]-?: NonNullable<CeilingUserChoices[K]> extends number ? K : never;
-}[keyof CeilingUserChoices];
 
 const OCCUPATION_OPTIONS: Array<{ value: OccupationCase; label: string }> = [
   { value: "libre", label: "Libre" },
@@ -42,8 +46,12 @@ export function CeilingHypothesesPanel({
   partialRights?: boolean;
   onChoicesChange: ChoicesUpdate;
 }) {
-  const set = (field: NumberChoice, value: number | null) =>
-    onChoicesChange((current) => ({ ...current, [field]: value }));
+  const choice = (field: NumberChoice) => ({
+    choice: choices[field] ?? null,
+    rule: NUMBER_RULES[field],
+    onChange: (value: number | null) =>
+      onChoicesChange((current) => ({ ...current, [field]: value })),
+  });
   const surface = h.surface ?? 0;
   const pricePerM2 = h.value.amount && surface ? Math.round(h.value.amount / surface) : null;
   // 0 n'est pas un prix : il revient à l'estimation, comme un champ vide.
@@ -81,14 +89,14 @@ export function CeilingHypothesesPanel({
           ]
             .filter(Boolean)
             .join(" ")}
-          onChange={(value) => set("manualPricePerM2", value)}
+          {...choice("manualPricePerM2")}
         />
         <NumberField
           label={h.project === "revendre" ? "Marge de revente visée" : "Marge de sécurité"}
           suffix="%"
           value={marginPctFor(h)}
           hint="Remplace celle du profil choisi."
-          onChange={(value) => set("customMarginPct", value)}
+          {...choice("customMarginPct")}
         />
       </Group>
 
@@ -124,14 +132,14 @@ export function CeilingHypothesesPanel({
                   ? "Hors vente judiciaire, il n’y a pas de titre d’expulsion automatique : délai et coût à confirmer."
                   : "Commandement, délais du juge, trêve hivernale : 6 à 18 mois en pratique."
               }
-              onChange={(value) => set("releaseMonths", value)}
+              {...choice("releaseMonths")}
             />
             <NumberField
               label="Coût de la libération"
               suffix="€"
               value={h.occupation.releaseCost}
               hint="Commissaire de justice, serrurier, garde-meubles."
-              onChange={(value) => set("releaseCost", value)}
+              {...choice("releaseCost")}
             />
           </>
         ) : null}
@@ -141,7 +149,7 @@ export function CeilingHypothesesPanel({
             suffix="%"
             value={h.occupation.rentedDiscountPct}
             hint={`Entre 0 et ${MAX_RENTED_DISCOUNT_PCT} %. La valeur de départ, ${DEFAULT_RENTED_DISCOUNT_PCT} %, est une hypothèse d’Immojudis, pas une mesure : l’écart réel dépend du bail et du loyer.`}
-            onChange={(value) => set("rentedDiscountPct", value)}
+            {...choice("rentedDiscountPct")}
           />
         ) : null}
       </Group>
@@ -159,7 +167,7 @@ export function CeilingHypothesesPanel({
                   ? "Montant que vous avez saisi."
                   : "Valeur prudente par défaut : frais préalables à lire dans le cahier des conditions de vente. Saisissez le montant lu dans le cahier : il remplace la valeur par défaut et le poste n’est plus signalé comme estimé."
             }
-            onChange={(value) => set("fpt", value)}
+            {...choice("fpt")}
           />
         ) : null}
         {labels.lawyerLabel ? (
@@ -167,7 +175,7 @@ export function CeilingHypothesesPanel({
             label={labels.lawyerLabel}
             suffix="€"
             value={h.fees.lawyerFees}
-            onChange={(value) => set("lawyerFees", value)}
+            {...choice("lawyerFees")}
           />
         ) : null}
         {notarial && h.regime?.consignation ? (
@@ -184,7 +192,7 @@ export function CeilingHypothesesPanel({
                   ? "Montant que vous avez saisi."
                   : "Valeur par défaut (20 % de la mise à prix) : montant à lire dans les conditions de la vente. Saisissez le montant lu : il remplace la valeur par défaut et le poste n’est plus signalé comme estimé."
             }
-            onChange={(value) => set("consignation", value)}
+            {...choice("consignation")}
           />
         ) : null}
         {byOffers ? (
@@ -192,7 +200,6 @@ export function CeilingHypothesesPanel({
             <NumberField
               label={labels.negotiationLabel ?? "Honoraires de négociation"}
               suffix="% du prix"
-              step={0.1}
               value={Math.round((h.fees.negotiationFeeRate ?? 0) * 1000) / 10}
               hint={
                 h.feesSource.negotiation === "document"
@@ -205,7 +212,7 @@ export function CeilingHypothesesPanel({
                       ? "Taux lu dans l’annonce, mais le redevable n’est pas indiqué : par prudence, l’acquéreur est supposé payer. À confirmer dans les conditions de la vente. Saisissez le taux lu : il remplace cette valeur et le poste n’est plus signalé comme estimé."
                       : "Taux non indiqué dans l’annonce : aucun honoraire n’est compté. À confirmer dans les conditions de la vente. Saisissez le taux lu : il remplace cette valeur et le poste n’est plus signalé comme estimé."
               }
-              onChange={(value) => set("negotiationFeeRatePct", value)}
+              {...choice("negotiationFeeRatePct")}
             />
             <NumberField
               label={labels.advertisingLabel ?? "Frais de publicité"}
@@ -218,17 +225,16 @@ export function CeilingHypothesesPanel({
                     ? "Montant que vous avez saisi."
                     : "Non indiqués dans l’annonce : 0 € est compté. À confirmer dans les conditions de la vente."
               }
-              onChange={(value) => set("advertisingFees", value)}
+              {...choice("advertisingFees")}
             />
           </>
         ) : null}
         <NumberField
           label="Droits d’enregistrement"
           suffix="%"
-          step={0.01}
           value={Math.round((h.fees.registrationRate ?? 0) * 10_000) / 100}
           hint={registrationHint}
-          onChange={(value) => set("registrationRatePct", value)}
+          {...choice("registrationRatePct")}
         />
       </Group>
 
@@ -237,7 +243,7 @@ export function CeilingHypothesesPanel({
           label="Charges de copropriété"
           suffix="€/mois"
           value={h.carrying.monthlyCharges}
-          onChange={(value) => set("monthlyCharges", value)}
+          {...choice("monthlyCharges")}
         />
         <NumberField
           label="Taxe foncière"
@@ -250,15 +256,14 @@ export function CeilingHypothesesPanel({
               ? "À renseigner. Immojudis ne l’estime pas : tant que vous ne la saisissez pas, elle n’est pas comptée dans le plafond."
               : undefined
           }
-          onChange={(value) => set("annualPropertyTax", value)}
+          {...choice("annualPropertyTax")}
         />
         <NumberField
           label="Coût de l’argent"
           suffix="%/an"
-          step={0.1}
           value={h.carrying.financingRatePct}
           hint="Taux de votre crédit, ou rendement que vous renoncez à percevoir sur votre apport."
-          onChange={(value) => set("financingRatePct", value)}
+          {...choice("financingRatePct")}
         />
       </Group>
 
@@ -270,7 +275,7 @@ export function CeilingHypothesesPanel({
             value={h.rent.monthly}
             zeroMeansEmpty
             hint={rentFieldHint(h)}
-            onChange={(value) => set("monthlyRent", value)}
+            {...choice("monthlyRent")}
           />
           <NumberField
             label="Charges récupérables comprises dans le loyer"
@@ -282,14 +287,13 @@ export function CeilingHypothesesPanel({
                 ? "Vide : le loyer d’annonce ANIL est compté charges comprises. Saisissez-les pour les retirer du loyer."
                 : undefined
             }
-            onChange={(value) => set("recoverableCharges", value)}
+            {...choice("recoverableCharges")}
           />
           <NumberField
             label={`Rendement ${h.rent.chargesIncluded ? "brut visé, charges comprises" : "net visé"}`}
             suffix="%"
-            step={0.1}
             value={targetYieldPct(h)}
-            onChange={(value) => set("targetNetYieldPct", value)}
+            {...choice("targetNetYieldPct")}
           />
         </Group>
       ) : null}
@@ -299,10 +303,9 @@ export function CeilingHypothesesPanel({
           <NumberField
             label="Frais de revente"
             suffix="%"
-            step={0.5}
             value={h.resale.sellingCostsPct}
             hint="Agence et diagnostics. La fiscalité de la plus-value n’est pas déduite."
-            onChange={(value) => set("sellingCostsPct", value)}
+            {...choice("sellingCostsPct")}
           />
         </Group>
       ) : null}
@@ -328,41 +331,36 @@ function NumberField({
   label,
   suffix,
   value,
+  choice,
+  rule: { kind, ...limits },
   hint,
-  step = 1,
   zeroMeansEmpty = false,
   onChange,
 }: {
   label: string;
   suffix: string;
+  /** Valeur retenue par le calcul : celle saisie, sinon celle par défaut. */
   value: number | null;
+  /** Valeur saisie, `null` sans saisie : gardée quand une nouvelle saisie est refusée. */
+  choice: number | null;
+  rule: NumberRule;
   hint?: ReactNode;
-  step?: number;
   zeroMeansEmpty?: boolean;
   onChange: (value: number | null) => void;
 }) {
   const id = useId();
   const hintId = `${id}-hint`;
-  const errorId = `${id}-error`;
-  const [draft, setDraft] = useState<string | null>(null);
-  // Un montant négatif est refusé : le message reste jusqu'à la prochaine saisie valide, au lieu
-  // de ramener le champ à sa valeur par défaut sans rien dire.
-  const [negative, setNegative] = useState(false);
-  const commit = (raw: string) => {
-    const number = Number(raw);
-    if (raw.trim() === "" || !Number.isFinite(number)) {
-      setNegative(false);
-      return onChange(null);
-    }
-    setNegative(number < 0);
-    const clean = Math.max(0, number);
-    onChange(zeroMeansEmpty && clean === 0 ? null : clean);
-  };
-  const leave = () => {
-    if (draft != null) commit(draft);
-    setDraft(null);
-  };
-  const describedBy = [hint ? hintId : null, negative ? errorId : null].filter(Boolean).join(" ");
+  const { input, error } = useNumericDraft({
+    kind,
+    limits,
+    value: formatNumericInput(choice),
+    shown: formatNumericInput(value),
+    hintId: hint ? hintId : undefined,
+    onChange: (raw) => {
+      const number = parseNumericInput(raw, kind);
+      onChange(zeroMeansEmpty && number === 0 ? null : number);
+    },
+  });
   return (
     <div className="grid content-start gap-1 text-sm">
       <label htmlFor={id} className="font-medium text-foreground">
@@ -372,38 +370,20 @@ function NumberField({
       </label>
       <div
         className={`flex items-center gap-2 rounded-lg border bg-white px-3 focus-within:border-gold-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft ${
-          negative ? "border-danger" : "border-brand-navy/55"
+          error ? "border-danger" : "border-brand-navy/55"
         }`}
       >
         <input
+          {...input}
           id={id}
-          type="number"
-          inputMode="decimal"
-          min={0}
-          step={step}
-          value={draft ?? value ?? ""}
-          placeholder={value != null ? String(value) : undefined}
-          aria-describedby={describedBy || undefined}
-          aria-invalid={negative || undefined}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            commit(event.target.value);
-          }}
-          onBlur={leave}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") leave();
-          }}
+          placeholder={formatNumericInput(value) || undefined}
           className="min-h-11 w-full bg-transparent tabular-nums outline-none"
         />
         <span aria-hidden className="shrink-0 text-xs text-ink-soft">
           {suffix}
         </span>
       </div>
-      {negative ? (
-        <p id={errorId} role="alert" className="text-xs font-semibold leading-relaxed text-danger">
-          Saisissez un montant positif.
-        </p>
-      ) : null}
+      {error}
       {hint ? (
         <div id={hintId} className="text-xs leading-relaxed text-ink-soft">
           {hint}

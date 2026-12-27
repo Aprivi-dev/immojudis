@@ -60,7 +60,11 @@ import {
 } from "@/lib/client-api";
 import type { MarketEstimate } from "@/lib/market.server";
 import { isDetailedMarketEstimate } from "@/lib/market-estimate-ceiling";
-import { computeAcquisitionCosts } from "@/lib/profitability";
+import {
+  computeAcquisitionCosts,
+  estimateWorksBudget,
+  type WorksScenarioKey,
+} from "@/lib/profitability";
 import { ceilingTermsFor, feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime";
 import {
   assessSaleCeilingInputs,
@@ -74,13 +78,13 @@ import { SaleVerdict } from "@/components/sale-detail/SaleVerdict";
 import { AnalysisLead, hypothesesSummary } from "@/components/sale-detail/SaleAnalysisPanel";
 import type { HousingTension } from "@/lib/housing-tension";
 import type { RentReference } from "@/lib/rent-reference";
-import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
+import { limitCeilingChoices, type CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
 import { ceilingGap, unlockCeilingGap, valueGapReason } from "@/lib/bid-ceiling-gaps";
 import { PARTIAL_RIGHTS_BAND } from "@/lib/market-gap-band";
 import {
   choicesWithoutWorksBreakdown,
+  choicesWithWorksBreakdown,
   useCeilingChoices,
-  worksChoiceForAmount,
 } from "@/components/ceiling/use-ceiling-choices";
 import {
   getSaleProcedure,
@@ -331,7 +335,6 @@ function SaleDetailWorkspace({
   pepiteKnown,
   access,
 }: SaleDetailProps & { access: SaleDetailAccess }) {
-  const [personalWorksBudget, setPersonalWorksBudget] = useState<number | null>(null);
   const [financingDraft, setFinancingDraft] = useState<FinancingDraft | null>(null);
   const [financingResult, setFinancingResult] = useState<FinancingResult | null>(null);
   const [rentalDraft, setRentalDraft] = useState<ListingRentalDraft | null>(null);
@@ -542,21 +545,9 @@ function SaleDetailWorkspace({
         estimate: marketEstimate,
         fullData,
         rentReference,
-        choices: {
-          ...ceilingChoices.choices,
-          works:
-            ceilingChoices.choices.works ?? worksChoiceForAmount(surface, personalWorksBudget ?? 0),
-        },
+        choices: ceilingChoices.choices,
       }),
-    [
-      ceilingChoices.choices,
-      ceilingInputs,
-      fullData,
-      marketEstimate,
-      personalWorksBudget,
-      rentReference,
-      surface,
-    ],
+    [ceilingChoices.choices, ceilingInputs, fullData, marketEstimate, rentReference],
   );
   const { enabled: ceilingEnabled, hypotheses: ceilingHypotheses, plan: ceilingPlan } = ceiling;
   // Le vocabulaire du plafond de cette vente (« offre plafond », « première offre possible »…), pour
@@ -631,7 +622,7 @@ function SaleDetailWorkspace({
       version: 2 as const,
       // Le détail des postes reste dans le navigateur : seul le budget retenu est enregistré.
       choices: {
-        ...choicesWithoutWorksBreakdown(ceilingChoices.choices),
+        ...limitCeilingChoices(choicesWithoutWorksBreakdown(ceilingChoices.choices)),
         works: ceilingHypotheses.works,
       },
       expectedMaxBid: ceilingPlan.maxBid,
@@ -647,27 +638,13 @@ function SaleDetailWorkspace({
     rentalDraft,
     surfaceEnteredByUser,
   ]);
-  // Scenario (or « Aucun travaux ») picked in the Travaux tab. Without a ceiling (non-judicial
-  // sale), the amount only feeds the displayed budget.
-  const selectWorksBudget = (amount: number) => {
-    if (!fullData || !Number.isFinite(amount) || amount < 0) return;
-    setPersonalWorksBudget(Math.max(0, amount));
-    if (ceilingEnabled) {
-      ceilingChoices.update((choices) => ({
-        ...choices,
-        works: worksChoiceForAmount(surface, amount),
-      }));
-    }
-  };
-  // « Détail de vos travaux » : les postes restent dans le navigateur avec les autres choix, et leur
-  // total (quand il est supérieur à 0) devient le budget travaux. Un détail vidé ne touche pas au
-  // budget : celui-ci a pu être saisi autrement.
-  const changeWorksBreakdown = (items: WorksBreakdownItem[], total: number) => {
-    ceilingChoices.update((choices) =>
-      items.length ? { ...choices, worksBreakdown: items } : choicesWithoutWorksBreakdown(choices),
-    );
-    if (total > 0) selectWorksBudget(total);
-  };
+  const selectWorksScenario = (key: WorksScenarioKey | null) =>
+    ceilingChoices.update((choices) => ({
+      ...choices,
+      works: key ? { key, amount: estimateWorksBudget(surface, key) } : { key: "aucun", amount: 0 },
+    }));
+  const changeWorksBreakdown = (items: WorksBreakdownItem[]) =>
+    ceilingChoices.update((choices) => choicesWithWorksBreakdown(choices, items));
   const heroCeiling =
     ceilingEnabled && ceilingPlan.available && ceilingPlan.reachable ? ceilingPlan.maxBid : null;
   // Calculé mais inatteignable : le hero le dit au lieu de rester vide.
@@ -1027,7 +1004,7 @@ function SaleDetailWorkspace({
         worksBreakdown={ceilingChoices.choices.worksBreakdown}
         onWorksBreakdownChange={changeWorksBreakdown}
         surface={surface}
-        onScenarioSelect={selectWorksBudget}
+        onScenarioSelect={selectWorksScenario}
         heroCeiling={heroCeiling}
         ceilingHypotheses={ceilingHypotheses}
         aiReviewProjections={resolvedAiReviewProjections}

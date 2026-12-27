@@ -9,6 +9,7 @@ import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import { ClosedForSaleBlock } from "@/components/sale-detail/UnlockCallToAction";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { maxWorksAtBid, type CeilingHypotheses } from "@/lib/bid-ceiling-engine";
+import type { WorksScenarioKey } from "@/lib/profitability";
 import type { AuctionSale } from "@/lib/types";
 import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 
@@ -67,9 +68,9 @@ export function SaleDetailWorksFinancingSection({
   inputsToConfirm: boolean;
   retainedWorks: number | null;
   worksBreakdown: readonly WorksBreakdownItem[] | undefined;
-  onWorksBreakdownChange: (items: WorksBreakdownItem[], total: number) => void;
+  onWorksBreakdownChange: (items: WorksBreakdownItem[]) => void;
   surface: number | null;
-  onScenarioSelect: (amount: number) => void;
+  onScenarioSelect: (scenario: WorksScenarioKey | null) => void;
   heroCeiling: number | null;
   ceilingHypotheses: CeilingHypotheses;
   aiReviewProjections: readonly AiReviewProjectionReadModel[] | null;
@@ -105,6 +106,7 @@ export function SaleDetailWorksFinancingSection({
                 <ListingWorks
                   sale={displaySale}
                   estimatedBudget={retainedWorks}
+                  worksKey={ceilingHypotheses.works.key}
                   worksBreakdown={worksBreakdown}
                   onWorksBreakdownChange={onWorksBreakdownChange}
                   surface={surface}

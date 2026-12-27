@@ -3,10 +3,11 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
-import type { WorksBreakdownItem } from "@/lib/works-breakdown";
+import { summarizeWorksBreakdown, type WorksBreakdownItem } from "@/lib/works-breakdown";
 import {
   ceilingStorageKey,
   choicesWithoutWorksBreakdown,
+  choicesWithWorksBreakdown,
   parseCeilingChoices,
   useCeilingChoices,
 } from "./use-ceiling-choices";
@@ -48,15 +49,28 @@ describe("parseCeilingChoices", () => {
     expect(parseCeilingChoices({ negotiationFeeRatePct: "4,5" })).toEqual({});
   });
 
+  it("relit un montant comme son champ, sans toucher aux taux ni aux durées", () => {
+    const rates = { financingRatePct: 4.125, registrationRatePct: 5.807, releaseMonths: 1.125 };
+    expect(parseCeilingChoices({ fpt: 5.807, ...rates })).toEqual({ fpt: 5_807, ...rates });
+    // Montants ordinaires, et une écriture que le champ refuse : inchangés.
+    const amounts = {
+      lawyerFees: 1234.5,
+      monthlyRent: 0,
+      monthlyCharges: 0.5,
+      releaseCost: 5.80665,
+    };
+    expect(parseCeilingChoices(amounts)).toEqual(amounts);
+  });
+
   it("restores the works breakdown next to the other choices", () => {
     const choices = parseCeilingChoices({
       project: "louer",
-      works: { key: "devis", amount: 8_900 },
+      works: { key: "devis", amount: 8_901 },
       worksBreakdown: breakdown,
     });
 
     expect(choices.project).toBe("louer");
-    expect(choices.works).toEqual({ key: "devis", amount: 8_900, months: null });
+    expect(choices.works).toEqual({ key: "devis", amount: 8_901, months: null });
     expect(choices.worksBreakdown).toEqual(breakdown);
   });
 
@@ -73,7 +87,7 @@ describe("parseCeilingChoices", () => {
   it("keeps a breakdown out of the choices sent with a saved report", () => {
     const withBreakdown = parseCeilingChoices({
       project: "habiter",
-      works: { key: "devis", amount: 100 },
+      works: { key: "devis", amount: 8_901 },
       worksBreakdown: breakdown,
     });
 
@@ -82,10 +96,75 @@ describe("parseCeilingChoices", () => {
     expect("worksBreakdown" in sent).toBe(false);
     expect(sent).toEqual({
       project: "habiter",
-      works: { key: "devis", amount: 100, months: null },
+      works: { key: "devis", amount: 8_901, months: null },
     });
     // The caller's own choices are untouched.
     expect(withBreakdown.worksBreakdown).toHaveLength(2);
+  });
+});
+
+describe("détail des travaux relu", () => {
+  const poste = (quantity: string, unitCost: string) => ({
+    id: "a",
+    kind: "toiture",
+    label: "",
+    quantity,
+    unit: "",
+    unitCost,
+  });
+  const reopen = (works: unknown, ...worksBreakdown: unknown[]) =>
+    parseCeilingChoices({ works, worksBreakdown });
+
+  it("retient le total affiché, quel que soit le montant enregistré avec les postes", () => {
+    const choices = reopen({ key: "devis", amount: 12 }, poste("1", "12.000"));
+    expect(choices.works).toMatchObject({ key: "devis", amount: 12_000 });
+    expect(summarizeWorksBreakdown(choices.worksBreakdown!).total).toBe(12_000);
+    expect(reopen(undefined, poste("1", "12.000")).works).toEqual({ key: "devis", amount: 12_000 });
+  });
+
+  it("garde le compte d'une quantité « 1.500 »", () => {
+    const choices = reopen({ key: "devis", amount: 150 }, poste("1.500", "100"));
+    expect(choices.works?.amount).toBe(150);
+    expect(summarizeWorksBreakdown(choices.worksBreakdown!).total).toBe(150);
+  });
+
+  it("ne remplace ni un scénario ni « Aucun travaux » choisis après le détail", () => {
+    for (const works of [
+      { key: "confort", amount: 72_000 },
+      { key: "aucun", amount: 0 },
+    ])
+      expect(reopen(works, poste("1", "8000")).works).toMatchObject(works);
+  });
+
+  it("ne touche pas au montant quand aucun poste n'est complet", () => {
+    expect(reopen({ key: "devis", amount: 9_000 }, poste("", "")).works?.amount).toBe(9_000);
+  });
+});
+
+describe("budget travaux issu du détail", () => {
+  const cost = (unitCost: string) => [{ ...breakdown[0], unitCost }];
+  const typed = (choices: CeilingUserChoices, ...costs: string[]) =>
+    costs.reduce((next, value) => choicesWithWorksBreakdown(next, cost(value)), choices);
+  const none = { key: "aucun", amount: 0 };
+
+  it("suit le total, et disparaît avec lui", () => {
+    const choices = typed({}, "8000");
+    expect(choices.works).toEqual({ key: "devis", amount: 8_000 });
+    expect(typed(choices, "800", "80", "8", "").works).toEqual(none);
+    expect(choicesWithWorksBreakdown(choices, [])).toEqual({ works: none });
+  });
+
+  it("garde un scénario au m², ou le montant du profil, tant qu'aucun poste n'est complet", () => {
+    for (const works of [
+      { key: "confort", amount: 72_000 },
+      { key: "devis", amount: 30_000 },
+    ] as const)
+      expect(typed({ works }, "").works).toEqual(works);
+    const chosen: CeilingUserChoices = {
+      ...typed({}, "8000"),
+      works: { key: "confort", amount: 72_000 },
+    };
+    expect(typed(chosen, "").works).toEqual({ key: "confort", amount: 72_000 });
   });
 });
 
@@ -127,7 +206,7 @@ describe("useCeilingChoices with a works breakdown", () => {
       hook.result.current.update((choices) => ({
         ...choices,
         project: "revendre",
-        works: { key: "devis", amount: 8_900 },
+        works: { key: "devis", amount: 8_901 },
         worksBreakdown: breakdown,
       })),
     );
@@ -135,7 +214,7 @@ describe("useCeilingChoices with a works breakdown", () => {
     act(() => hook.result.current.reset());
 
     expect(hook.result.current.choices).toEqual({
-      works: { key: "devis", amount: 8_900 },
+      works: { key: "devis", amount: 8_901 },
       worksBreakdown: breakdown,
     });
   });
@@ -220,10 +299,10 @@ describe("useCeilingChoices with an investor profile", () => {
         ...choices,
         project: "habiter",
         customMarginPct: 3,
-        works: { key: "devis", amount: 8_900 },
+        works: { key: "devis", amount: 8_901 },
       })),
     );
     act(() => result.current.reset());
-    expect(result.current.choices).toEqual({ ...profile, works: { key: "devis", amount: 8_900 } });
+    expect(result.current.choices).toEqual({ ...profile, works: { key: "devis", amount: 8_901 } });
   });
 });

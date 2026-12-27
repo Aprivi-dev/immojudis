@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -25,6 +25,7 @@ vi.mock("@/lib/publication-requests-client", () => ({
 }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
+import { submitPublicationRequestClient } from "@/lib/publication-requests-client";
 import { PublishPage } from "./publish-page";
 
 afterEach(cleanup);
@@ -87,5 +88,25 @@ describe("page de publication professionnelle", () => {
     expect(window.document.body.innerHTML).not.toMatch(
       /text-(?:amber|red|emerald)-(?:50|100)\b|text-\[1[01]px\]|liquid-|glass-shell|bg-white\/10/,
     );
+  });
+});
+
+describe("mise à prix illisible", () => {
+  it("le dit sous le champ et n'envoie pas la demande", () => {
+    renderPage();
+    const type = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    type("Titre de l'annonce", "Maison");
+    type("Adresse ou secteur", "Nantes");
+    fireEvent.change(document.querySelector("textarea")!, { target: { value: "Maison de ville" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cahier des conditions de vente" }));
+    type("Mise à prix", "cent mille");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Montant illisible/);
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer pour validation" }));
+    expect(submitPublicationRequestClient).not.toHaveBeenCalled();
+    type("Mise à prix", "120.000");
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer pour validation" }));
+    expect(submitPublicationRequestClient).toHaveBeenCalledTimes(1);
   });
 });

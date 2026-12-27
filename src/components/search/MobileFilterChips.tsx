@@ -18,7 +18,9 @@ import { PepiteIcon } from "@/components/PepiteBadge";
 import { PEPITE_FILTER_LABEL } from "@/lib/pepite-copy";
 import { DateRangeFields } from "./DateRangeFields";
 import { FORCED_COLORS_SELECTED } from "./forced-colors";
-import { draftPrice, priceRangeError, type SearchDraft } from "./search-page-state";
+import { FieldError } from "@/components/ui/field-error";
+import { useDraftNumbers } from "./use-draft-numbers";
+import { draftNumber, priceRangeError, type SearchDraft } from "./search-page-state";
 
 const CHIP_BASE =
   "inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft";
@@ -253,15 +255,17 @@ function MaxPriceChip({
   draft: SearchDraft;
   setDraft: React.Dispatch<React.SetStateAction<SearchDraft>>;
 }) {
-  const max = draftPrice(draft.maxPrice);
-  const rangeError = priceRangeError(draft);
+  const max = draftNumber(draft, "maxPrice");
+  const { errorOf, field, settle } = useDraftNumbers(draft, setDraft);
+  const unreadable = errorOf("maxPrice");
+  const error = unreadable ?? priceRangeError(draft);
   const errorId = useId();
   return (
-    <PopoverPrimitive.Root>
+    <PopoverPrimitive.Root onOpenChange={settle}>
       <PopoverPrimitive.Trigger asChild>
-        <button type="button" className={chipClass(max != null)}>
+        <button type="button" className={chipClass(max != null || unreadable != null)}>
           Mise à prix max.
-          {max != null ? ` · ${compactPrice(max)}` : null}
+          {unreadable ? " · à corriger" : max != null ? ` · ${compactPrice(max)}` : null}
           <ChevronDown className="h-4 w-4" aria-hidden />
         </button>
       </PopoverPrimitive.Trigger>
@@ -275,22 +279,14 @@ function MaxPriceChip({
           <label className="grid gap-1.5">
             <span className="font-semibold text-brand-navy">Mise à prix maximum (€)</span>
             <input
-              inputMode="numeric"
-              value={draft.maxPrice}
-              aria-invalid={rangeError ? true : undefined}
-              aria-describedby={rangeError ? errorId : undefined}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, maxPrice: event.target.value }))
-              }
+              {...field("maxPrice", errorId, error != null)}
               placeholder="Aucun"
               className="form-input h-11"
             />
           </label>
-          {rangeError ? (
-            <p id={errorId} role="alert" className="mt-2 text-sm font-semibold text-danger">
-              {rangeError}
-            </p>
-          ) : null}
+          <div className="mt-2 empty:hidden">
+            <FieldError id={errorId} message={error} />
+          </div>
           <button
             type="button"
             onClick={() => setDraft((current) => ({ ...current, maxPrice: "" }))}

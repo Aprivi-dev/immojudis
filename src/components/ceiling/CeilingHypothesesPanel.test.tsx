@@ -13,6 +13,7 @@ import type { MarketEstimate } from "@/lib/market.server";
 import type { RentReference } from "@/lib/rent-reference";
 import type { AuctionSale } from "@/lib/types";
 import { CeilingHypothesesPanel } from "./CeilingHypothesesPanel";
+import { parseCeilingChoices } from "./use-ceiling-choices";
 
 afterEach(cleanup);
 
@@ -343,7 +344,7 @@ describe("CeilingHypothesesPanel : ventes notariales", () => {
     expect(screen.queryByLabelText(withUnit("Frais préalables"))).toBeNull();
     expect(screen.queryByLabelText(withUnit("Honoraires de votre avocat"))).toBeNull();
     expect(screen.queryByLabelText(withUnit("Garantie à déposer"))).toBeNull();
-    expect(input("Honoraires de négociation").value).toBe("4.5");
+    expect(input("Honoraires de négociation").value).toBe("4,5");
     expect(input("Frais de publicité").value).toBe("1200");
     expect(screen.getByText("Taux lu dans l’annonce, à la charge de l’acquéreur.")).toBeTruthy();
     expect(screen.getByText("Montant lu dans l’annonce.")).toBeTruthy();
@@ -483,13 +484,91 @@ describe("CeilingHypothesesPanel : charges récupérables et rendement", () => {
     const field = input("Prix au m² du bien");
 
     fireEvent.change(field, { target: { value: "-5" } });
+    fireEvent.blur(field);
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe("Saisissez un montant positif.");
+    expect(alert.textContent).toBe("0\u00a0€ au minimum.");
     expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(field.getAttribute("aria-describedby")).toContain(alert.id);
 
     fireEvent.change(field, { target: { value: "2500" } });
     expect(screen.queryByRole("alert")).toBeNull();
     expect(field.getAttribute("aria-invalid")).toBeNull();
+  });
+});
+
+describe("limites et écritures des hypothèses", () => {
+  it("dit la limite sous le champ et garde la valeur d'avant la saisie", () => {
+    render(<Harness initial={{ customMarginPct: 12, project: "louer" }} />);
+    const margin = input("Marge de sécurité");
+    fireEvent.change(margin, { target: { value: "8" } });
+    fireEvent.change(margin, { target: { value: "80" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(seen.choices.customMarginPct).toBe(12);
+    fireEvent.keyDown(margin, { key: "Enter" });
+    expect(margin.value).toBe("12");
+    expect(screen.getByRole("alert").textContent).toBe("50\u00a0% au maximum.");
+    fireEvent.change(margin, { target: { value: "15" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    fireEvent.change(input("Rendement net visé"), { target: { value: "0,2" } });
+    fireEvent.blur(input("Rendement net visé"));
+    expect(screen.getByRole("alert").textContent).toBe("0,5\u00a0% au minimum.");
+    expect(seen.choices.targetNetYieldPct).toBeUndefined();
+  });
+
+  it("lit un montant et un taux écrits à la française", () => {
+    render(<Harness />);
+    fireEvent.change(input("Prix au m² du bien"), { target: { value: "2.500 €" } });
+    fireEvent.change(input("Droits d’enregistrement"), { target: { value: "5,807" } });
+    expect(seen.choices).toMatchObject({ manualPricePerM2: 2_500, registrationRatePct: 5.807 });
+  });
+
+  it("ne remplace pas une valeur par défaut par la saisie refusée", () => {
+    render(<Harness />);
+    const fees = input("Frais préalables");
+    fireEvent.change(fees, { target: { value: "8 ou 9" } });
+    fireEvent.blur(fees);
+    expect(fees.value).toBe("5000");
+    expect(seen.choices.fpt ?? null).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/^Montant illisible/);
+  });
+});
+
+describe("frappe et valeurs déjà enregistrées", () => {
+  it("n'interrompt pas la frappe de « 1.250.000 » et garde la valeur d'avant tant qu'elle est illisible", () => {
+    render(<Harness initial={{ fpt: 800 }} />);
+    const fees = input("Frais préalables");
+    const retained: Array<number | null | undefined> = [];
+    for (const value of ["1.250", "1.250.", "1.250.0", "1.250.00", "1.250.000"]) {
+      fireEvent.change(fees, { target: { value } });
+      expect(screen.queryByRole("alert")).toBeNull();
+      retained.push(seen.choices.fpt);
+    }
+    expect(retained).toEqual([1_250, 1_250, 800, 800, 1_250_000]);
+  });
+
+  it("dit dès l'affichage qu'une valeur enregistrée dépasse la limite, et retient la limite", () => {
+    render(<Harness initial={{ project: "revendre", sellingCostsPct: 40 }} />);
+    expect(input("Frais de revente").value).toBe("15");
+    expect(screen.getByRole("alert").textContent).toBe("15\u00a0% au maximum.");
+    fireEvent.change(input("Frais de revente"), { target: { value: "6" } });
+    fireEvent.blur(input("Frais de revente"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("CeilingHypothesesPanel : montant enregistré relu", () => {
+  it("donne la même valeur au champ, au calcul et à l'enregistrement, même après une saisie refusée", () => {
+    const choices = parseCeilingChoices({ fpt: 5.807 });
+    expect(choices.fpt).toBe(5_807);
+    expect(buildCeilingHypotheses(sale, estimate, choices).fees.fpt).toBe(5_807);
+
+    render(<Harness initial={choices} />);
+    const field = screen.getByRole("textbox", { name: /^Frais préalables/ }) as HTMLInputElement;
+    expect(field.value).toBe("5807");
+    fireEvent.change(field, { target: { value: "cinq mille" } });
+    fireEvent.blur(field);
+    expect(field.value).toBe("5807");
+    expect(parseCeilingChoices(JSON.parse(JSON.stringify(seen.choices))).fpt).toBe(5_807);
   });
 });

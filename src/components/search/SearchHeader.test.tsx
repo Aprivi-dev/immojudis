@@ -623,3 +623,33 @@ describe("ResultsViewToggle", () => {
     }
   });
 });
+
+describe("PriceFilter : saisie illisible", () => {
+  it("dit l'erreur sous les champs et ne marque que le champ en cause", () => {
+    const draft = { ...emptySearchDraft(), minPrice: "100 000 €", maxPrice: "cent mille" };
+    for (const stacked of [false, true]) {
+      const { container, unmount } = render(
+        <PriceFilter draft={draft} setDraft={vi.fn()} stacked={stacked} />,
+      );
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toMatch(/^Montant illisible/);
+      const [min, max] = container.querySelectorAll("input");
+      expect(min.getAttribute("aria-invalid")).toBeNull();
+      expect(max.getAttribute("aria-invalid")).toBe("true");
+      expect(max.getAttribute("aria-describedby")).toBe(alert.id);
+      unmount();
+    }
+  });
+});
+
+describe("PriceFilter : pendant la frappe", () => {
+  it("attend la sortie du champ ou Entrée pour dire l'erreur", () => {
+    const draft = { ...emptySearchDraft(), minPrice: "1.250.0" };
+    render(<PriceFilter draft={draft} setDraft={vi.fn()} />);
+    const min = screen.getByLabelText("Prix minimum");
+    fireEvent.input(min, { target: { value: "1.250.00" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.keyDown(min, { key: "Enter" });
+    expect(screen.getByRole("alert").textContent).toMatch(/^Montant illisible/);
+  });
+});

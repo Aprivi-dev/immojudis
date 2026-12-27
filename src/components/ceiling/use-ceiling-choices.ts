@@ -2,38 +2,71 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
-import { WORKS_SCENARIOS } from "@/lib/profitability";
-import type { CeilingWorksKey } from "@/lib/bid-ceiling-engine";
-import { parseWorksBreakdown } from "@/lib/works-breakdown";
+import {
+  CEILING_LIMITS,
+  MAX_CEILING_AMOUNT_EUR,
+  type CeilingWorksKey,
+} from "@/lib/bid-ceiling-engine";
+import {
+  formatNumericInput,
+  readNumericInput,
+  type NumericKind,
+  type NumericLimits,
+} from "@/lib/parse-numeric-input";
+import {
+  parseWorksBreakdown,
+  summarizeWorksBreakdown,
+  type WorksBreakdownItem,
+} from "@/lib/works-breakdown";
 
 const STORAGE_PREFIX = "immojudis:ceiling:v2";
 const PROJECTS = new Set(["habiter", "louer", "revendre"]);
 const PROFILES = new Set(["prudent", "equilibre", "offensif"]);
 const OCCUPATIONS = new Set(["libre", "occupe", "loue", "squat", "inconnu"]);
 const WORKS_KEYS = new Set(["aucun", "rafraichissement", "confort", "premium", "devis"]);
-const NUMBER_FIELDS = [
-  "customMarginPct",
-  "manualPricePerM2",
-  "releaseMonths",
-  "releaseCost",
-  "rentedDiscountPct",
-  "fpt",
-  "lawyerFees",
-  "consignation",
-  "negotiationFeeRatePct",
-  "advertisingFees",
-  "registrationRatePct",
-  "monthlyCharges",
-  "annualPropertyTax",
-  "financingRatePct",
-  "monthlyRent",
-  "recoverableCharges",
-  "targetNetYieldPct",
-  "sellingCostsPct",
-] as const;
+
+export type NumberChoice = {
+  [K in keyof CeilingUserChoices]-?: NonNullable<CeilingUserChoices[K]> extends number ? K : never;
+}[keyof CeilingUserChoices];
+
+export type NumberRule = NumericLimits & { kind: NumericKind };
+const EUROS: NumberRule = { kind: "amount", max: MAX_CEILING_AMOUNT_EUR, unit: "€" };
+const rate = (field: keyof typeof CEILING_LIMITS): NumberRule => ({
+  kind: "rate",
+  ...CEILING_LIMITS[field],
+});
+/** Les hypothèses chiffrées : leur lecture, au champ comme dans le navigateur, et leurs limites. */
+export const NUMBER_RULES: Record<NumberChoice, NumberRule> = {
+  customMarginPct: rate("customMarginPct"),
+  manualPricePerM2: EUROS,
+  releaseMonths: rate("releaseMonths"),
+  releaseCost: EUROS,
+  rentedDiscountPct: rate("rentedDiscountPct"),
+  fpt: EUROS,
+  lawyerFees: EUROS,
+  consignation: EUROS,
+  negotiationFeeRatePct: rate("negotiationFeeRatePct"),
+  advertisingFees: EUROS,
+  registrationRatePct: rate("registrationRatePct"),
+  monthlyCharges: EUROS,
+  annualPropertyTax: EUROS,
+  financingRatePct: rate("financingRatePct"),
+  monthlyRent: EUROS,
+  recoverableCharges: EUROS,
+  targetNetYieldPct: rate("targetNetYieldPct"),
+  sellingCostsPct: rate("sellingCostsPct"),
+};
 
 export function ceilingStorageKey(ownerId: string, saleId: string) {
   return `${STORAGE_PREFIX}:${ownerId}:${saleId}`;
+}
+
+/**
+ * Un montant enregistré, tel que son champ le relit : « 5,807 » y vaut 5 807 €. Une écriture que le
+ * champ refuse garde sa valeur, et le champ le dit.
+ */
+function storedAmount(value: number): number {
+  return readNumericInput(formatNumericInput(value), "amount") ?? value;
 }
 
 /** Keeps only the known fields with valid values: stored drafts are untrusted input. */
@@ -49,10 +82,10 @@ export function parseCeilingChoices(raw: unknown): CeilingUserChoices {
     choices.occupation = value.occupation as CeilingUserChoices["occupation"];
   if (value.taxRegime === "vat" || value.taxRegime === "registration")
     choices.taxRegime = value.taxRegime;
-  for (const field of NUMBER_FIELDS) {
+  for (const field of Object.keys(NUMBER_RULES) as NumberChoice[]) {
     const number = value[field];
     if (typeof number === "number" && Number.isFinite(number) && number >= 0)
-      choices[field] = number;
+      choices[field] = NUMBER_RULES[field].kind === "amount" ? storedAmount(number) : number;
   }
   const works = value.works as Record<string, unknown> | null | undefined;
   if (
@@ -70,6 +103,10 @@ export function parseCeilingChoices(raw: unknown): CeilingUserChoices {
   }
   const worksBreakdown = parseWorksBreakdown(value.worksBreakdown);
   if (worksBreakdown.length) choices.worksBreakdown = worksBreakdown;
+  // Le total des postes est le budget retenu, sauf scénario (ou « Aucun travaux ») choisi ensuite.
+  const { total } = summarizeWorksBreakdown(worksBreakdown);
+  if (total > 0 && (!choices.works || choices.works.key === "devis"))
+    choices.works = { ...choices.works, key: "devis", amount: total };
   return choices;
 }
 
@@ -80,17 +117,24 @@ export function choicesWithoutWorksBreakdown(choices: CeilingUserChoices): Ceili
   return copy;
 }
 
-export function worksChoiceForAmount(
-  surface: number | null | undefined,
-  amount: number,
-): NonNullable<CeilingUserChoices["works"]> {
-  const clean = Math.max(0, Math.round(amount || 0));
-  if (clean === 0) return { key: "aucun", amount: 0 };
-  const scenario =
-    surface && surface > 0
-      ? WORKS_SCENARIOS.find((item) => Math.round(surface * item.pricePerM2) === clean)
-      : undefined;
-  return { key: scenario ? (scenario.key as CeilingWorksKey) : "devis", amount: clean };
+/**
+ * « Détail de vos travaux » modifié : le total des postes devient le budget travaux. Quand ce total
+ * disparaît, le budget qui en venait disparaît avec lui ; un scénario au m² reste.
+ */
+export function choicesWithWorksBreakdown(
+  choices: CeilingUserChoices,
+  items: WorksBreakdownItem[],
+): CeilingUserChoices {
+  const next = items.length
+    ? { ...choices, worksBreakdown: items }
+    : choicesWithoutWorksBreakdown(choices);
+  const { total } = summarizeWorksBreakdown(items);
+  const budgetFromItems =
+    choices.works?.key === "devis" &&
+    summarizeWorksBreakdown(choices.worksBreakdown ?? []).total > 0;
+  if (total > 0) next.works = { key: "devis", amount: total };
+  else if (budgetFromItems) next.works = { key: "aucun", amount: 0 };
+  return next;
 }
 
 /**

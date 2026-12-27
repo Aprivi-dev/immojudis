@@ -10,6 +10,14 @@
  * `use-ceiling-choices.ts`, navigateur seulement) : aucune donnée n'est envoyée au serveur.
  */
 
+import {
+  numericInputError,
+  parseNumericInput,
+  readNumericInput,
+  type NumericKind,
+  type NumericLimits,
+} from "@/lib/parse-numeric-input";
+
 export const WORKS_BREAKDOWN_KINDS = [
   { key: "toiture", label: "Toiture" },
   { key: "facade", label: "Façade" },
@@ -45,9 +53,11 @@ export const MAX_WORKS_BREAKDOWN_ITEMS = 30;
 const MAX_TEXT_LENGTH = 60;
 const MAX_UNIT_LENGTH = 12;
 const MAX_NUMBER_LENGTH = 20;
-/** Bornes de bon sens : au-delà, la saisie est une faute de frappe, pas un poste. */
-const MAX_QUANTITY = 1_000_000;
-const MAX_UNIT_COST = 10_000_000;
+/** Lecture des deux nombres d'un poste. Au-delà des bornes, la saisie est une faute de frappe. */
+export const WORKS_BREAKDOWN_NUMBERS = {
+  quantity: { kind: "quantity", max: 1_000_000 },
+  unitCost: { kind: "amount", max: 10_000_000, unit: "€" },
+} as const satisfies Record<string, NumericLimits & { kind: NumericKind }>;
 
 const KIND_KEYS = new Set<string>(WORKS_BREAKDOWN_KINDS.map((kind) => kind.key));
 
@@ -91,25 +101,21 @@ export function addEmptyWorksBreakdownPost(
   return { outcome: "added", items: [...items, { ...emptyWorksBreakdownItem(id), ...post }] };
 }
 
-/** Nombre décimal saisi à la française ou à l'anglaise (virgule ou point), ou `null`. */
-export function parseWorksNumber(value: string): number | null {
-  const normalized = value.trim().replace(/\s/g, "").replace(",", ".");
-  if (!normalized) return null;
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-}
-
 /**
  * Total d'un poste (quantité × coût unitaire), ou `null` tant que le poste n'est pas complet : poste
  * choisi, quantité strictement positive et coût renseigné (0 € reste un coût).
  */
 export function worksBreakdownLineTotal(item: WorksBreakdownItem): number | null {
   if (!item.kind) return null;
-  const quantity = parseWorksNumber(item.quantity);
-  const unitCost = parseWorksNumber(item.unitCost);
-  if (quantity == null || quantity <= 0 || quantity > MAX_QUANTITY) return null;
-  if (unitCost == null || unitCost > MAX_UNIT_COST) return null;
-  return quantity * unitCost;
+  const read = (field: keyof typeof WORKS_BREAKDOWN_NUMBERS) => {
+    const { kind, ...limits } = WORKS_BREAKDOWN_NUMBERS[field];
+    return numericInputError(item[field], kind, limits)
+      ? null
+      : parseNumericInput(item[field], kind);
+  };
+  const quantity = read("quantity");
+  const unitCost = read("unitCost");
+  return quantity && unitCost != null ? quantity * unitCost : null;
 }
 
 export type WorksBreakdownSummary = {
@@ -138,6 +144,16 @@ function text(value: unknown, maxLength: number): string {
   return typeof value === "string" ? value.slice(0, maxLength) : "";
 }
 
+/**
+ * Le champ refuse « 1.500 » : une quantité enregistrée ainsi a été comptée comme un et demi, et le reste.
+ */
+function storedQuantity(value: unknown): string {
+  const quantity = text(value, MAX_NUMBER_LENGTH);
+  return readNumericInput(quantity, "quantity") === undefined
+    ? quantity.replace(".", ",")
+    : quantity;
+}
+
 /** Garde les postes valides d'un brouillon stocké (entrée non fiable) ; le reste est ignoré. */
 export function parseWorksBreakdown(raw: unknown): WorksBreakdownItem[] {
   if (!Array.isArray(raw)) return [];
@@ -153,7 +169,7 @@ export function parseWorksBreakdown(raw: unknown): WorksBreakdownItem[] {
           ? (value.kind as WorksBreakdownKind)
           : "",
       label: text(value.label, MAX_TEXT_LENGTH),
-      quantity: text(value.quantity, MAX_NUMBER_LENGTH),
+      quantity: storedQuantity(value.quantity),
       unit: text(value.unit, MAX_UNIT_LENGTH),
       unitCost: text(value.unitCost, MAX_NUMBER_LENGTH),
     });

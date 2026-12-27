@@ -4,7 +4,6 @@ import {
   emptyWorksBreakdownItem,
   MAX_WORKS_BREAKDOWN_ITEMS,
   parseWorksBreakdown,
-  parseWorksNumber,
   summarizeWorksBreakdown,
   WORKS_BREAKDOWN_KINDS,
   worksBreakdownKindLabel,
@@ -57,18 +56,6 @@ describe("works breakdown", () => {
   });
 });
 
-describe("parseWorksNumber", () => {
-  it("reads French and English decimals and refuses anything else", () => {
-    expect(parseWorksNumber("12,5")).toBe(12.5);
-    expect(parseWorksNumber("1 200")).toBe(1200);
-    expect(parseWorksNumber("1 200,50")).toBe(1200.5);
-    expect(parseWorksNumber("0")).toBe(0);
-    for (const bad of ["", "  ", "-3", "abc", "1e", "Infinity"]) {
-      expect(parseWorksNumber(bad), bad).toBeNull();
-    }
-  });
-});
-
 describe("worksBreakdownLineTotal", () => {
   it("multiplies the quantity by the unit cost, both typed by the user", () => {
     expect(
@@ -91,6 +78,16 @@ describe("worksBreakdownLineTotal", () => {
     expect(
       worksBreakdownLineTotal(item({ kind: "sols", quantity: "2", unitCost: "-5" })),
     ).toBeNull();
+  });
+
+  it("lit les écritures françaises et anglaises, et refuse le reste", () => {
+    const line = (quantity: string, unitCost: string) =>
+      worksBreakdownLineTotal(item({ kind: "sols", quantity, unitCost }));
+    expect(line("1", "12.000")).toBe(12_000);
+    expect(line("1", "1 200,50 €")).toBe(1_200.5);
+    expect(line("12,5 m²", "100")).toBe(1_250);
+    for (const bad of ["-3", "abc", "1e", "Infinity", "1.500"])
+      expect(line(bad, "1"), bad).toBeNull();
   });
 
   it("refuses absurd values instead of feeding them to the ceiling", () => {
@@ -198,6 +195,14 @@ describe("addEmptyWorksBreakdownPost", () => {
 });
 
 describe("parseWorksBreakdown", () => {
+  it("garde à une quantité « 1.500 » déjà enregistrée le sens qu'elle avait, et ne touche pas aux autres", () => {
+    const quantity = (value: string) =>
+      parseWorksBreakdown([{ id: "a", quantity: value }])[0].quantity;
+    expect(quantity("1.500")).toBe("1,500");
+    expect(quantity("12.5")).toBe("12.5");
+    expect(quantity("abc")).toBe("abc");
+  });
+
   it("keeps valid stored lines and drops everything else", () => {
     const parsed = parseWorksBreakdown([
       { id: "a", kind: "toiture", label: "", quantity: "1", unit: "forfait", unitCost: "5000" },

@@ -209,3 +209,37 @@ describe("formatScaleDate", () => {
     expect(formatScaleDate("octobre 2026")).toBe("octobre 2026");
   });
 });
+
+describe("lecture d'un montant saisi", () => {
+  const price = () => screen.getByLabelText<HTMLInputElement>("Prix d’adjudication");
+  const total = () => screen.getByText("Coût total", { selector: "p" }).nextSibling?.textContent;
+
+  it("lit « 150.000 », « 150 000 € » et « 150k » comme 150000", () => {
+    render(<FeesSimulator />);
+    fireEvent.change(price(), { target: { value: "150000" } });
+    const expected = total();
+    for (const value of ["150.000", "150\u202f000\u00a0€", "150k"]) {
+      fireEvent.change(price(), { target: { value: "1" } });
+      fireEvent.change(price(), { target: { value } });
+      expect(price().value).toBe(value);
+      expect(total()).toBe(expected);
+    }
+  });
+
+  it("dit une saisie illisible et garde le montant d'avant la saisie", () => {
+    render(<FeesSimulator />);
+    const before = total();
+    fireEvent.change(price(), { target: { value: "15" } });
+    fireEvent.change(price(), { target: { value: "15 à 20" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(total()).toBe(before);
+    fireEvent.blur(price());
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toMatch(/^Montant illisible/);
+    expect(price().getAttribute("aria-describedby")).toContain(alert.id);
+    expect(total()).toBe(before);
+    expect(price().value).toBe("100000");
+    fireEvent.change(price(), { target: { value: "120000" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
