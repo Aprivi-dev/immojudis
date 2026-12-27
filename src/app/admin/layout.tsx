@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AuthGate } from "@/components/AuthGate";
-import { AdminFrame } from "@/components/admin/AdminShell";
+import { AdminFrame } from "@/components/admin/AdminFrame";
 
 // Héritée par toutes les pages /admin. Une page qui définirait `robots` la remplacerait en entier
 // (les métadonnées des segments sont fusionnées clé par clé, sans fusion des objets imbriqués).

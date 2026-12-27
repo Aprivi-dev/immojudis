@@ -182,6 +182,8 @@ import { EMAIL_TEMPLATES } from "./registry";
  * libellé du lien vers /favoris diffère : « Mes favoris » devient « Mes ventes » (weekly_digest, en HTML), « Voir
  * mes favoris » devient « Voir mes ventes » (sale_result, en HTML et en texte). En remettant les anciens
  * libellés, chaque rendu redonne l'empreinte d'avant (bb81d1fb… et 6e59feec…, vérifié).
+ *
+ * Empreinte de lawyer_referral mise à jour : contenu du gabarit revu.
  */
 const BASELINE: Record<string, string> = {
   alert: "e5edf96964d49e74667515e78a52b1853863b288b42023e733b41bc5090c1b0f",
@@ -194,7 +196,7 @@ const BASELINE: Record<string, string> = {
   payment_failed: "7f9dd590191bf1347f4370fb659008857810cdad6629d628ba54e3daef6e5e53",
   trial_ending: "8a7f16127b10fe754f6b2c7a0bdeb708fd44f31864b3c7fd3f2084ab0d144da7",
   cancellation: "8c3437ee211d29b48cea7b7f11fea0d25f8626e597d25b2f911e4fc14ba69b0d",
-  lawyer_referral: "13e2a2e884e8138a6afb70af09f463d85401002d5e4028961adbff98c21a6e89",
+  lawyer_referral: "bdcbf5588acdedcc0a7970de1d48291997d5d4932e60690e5b1d43d79ef489d4",
   operations_incident: "1e060cf4fa5ff9c44ea4d501b95f3962eea981cd5aadb410f39d6e446f3dd5cc",
   replies_review_digest: "f7297b7ee825ceccae19102bbff8a98ffd01ae4c55e07ae4a1f8b0eb268a0852",
   agent_request: "461a62bdb4386e71aa319bca9998c0f71c484180c90ea03b23ed183bae2bfe4b",

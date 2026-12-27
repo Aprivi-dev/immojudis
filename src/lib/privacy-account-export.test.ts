@@ -312,7 +312,11 @@ describe("export : données de tiers et champs internes (art. 15.4 RGPD)", () =>
           admin_notes: "note interne",
           requested_lawyer_id: OTHER_ID,
           requester_email: "client@example.test",
-          metadata: { selected_lawyer_id: OTHER_ID, source: "sale_detail" },
+          metadata: {
+            selected_lawyer_id: OTHER_ID,
+            source: "sale_detail",
+            lawyer_email_delivery: { status: "sent", lawyer_id: OTHER_ID },
+          },
         },
         rule("lawyer_referral_requests"),
         account,
@@ -322,7 +326,11 @@ describe("export : données de tiers et champs internes (art. 15.4 RGPD)", () =>
       message: "Mon message",
       requested_lawyer_id: THIRD_PARTY_MASK,
       requester_email: "client@example.test",
-      metadata: { selected_lawyer_id: THIRD_PARTY_MASK, source: "sale_detail" },
+      metadata: {
+        selected_lawyer_id: THIRD_PARTY_MASK,
+        source: "sale_detail",
+        lawyer_email_delivery: { status: "sent", lawyer_id: THIRD_PARTY_MASK },
+      },
     });
     expect(
       exportRow(

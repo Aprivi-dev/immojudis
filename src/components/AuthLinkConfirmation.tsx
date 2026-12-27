@@ -5,14 +5,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/integrations/supabase/lazy";
 import { Button, Card, PageTitle } from "@/components/ui/primitives";
+import { useResendCooldown } from "@/hooks/use-resend-cooldown";
 import {
-  AUTH_CONFIRMATION_PATH,
+  expiredConfirmationReturn,
   PASSWORD_RESET_EXPIRED_PATH,
   parseAuthLink,
   postConfirmationPath,
   type AuthLink,
   type AuthLinkType,
 } from "@/lib/auth-confirmation";
+import { AUTH_CONFIRMATION_PATH } from "@/lib/expired-confirmation-link";
 
 /**
  * Page d'arrivée des liens des emails d'authentification (`/auth/confirmer`). Elle ne vérifie RIEN à
@@ -54,17 +56,30 @@ const COPY: Record<AuthLinkType, { title: string; text: string; button: string }
 
 type Phase = "reading" | "invalid" | "ready" | "verifying" | "failed";
 
+type FailedAuthLink = Pick<AuthLink, "type" | "redirectTo">;
+
+/** Lien illisible : l'email renvoyé est celui d'une inscription, vers la page d'arrivée habituelle. */
+const UNREADABLE_LINK: FailedAuthLink = { type: "signup", redirectTo: null };
+
 const RESEND_ERROR_ID = "auth-link-resend-error";
+
+/** La même réponse que l'adresse ait un compte ou non. */
+const RESEND_NOTICE =
+  "Si un compte attend d’être confirmé à cette adresse, vous recevrez un nouvel email. Pensez à vérifier vos courriers indésirables.";
 
 export function AuthLinkConfirmation() {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("reading");
   const [link, setLink] = useState<AuthLink | null>(null);
+  /** Lien refusé avant d'arriver ici (`expiredConfirmationPath`). */
+  const [expired, setExpired] = useState<FailedAuthLink | null>(null);
 
   useEffect(() => {
     const parsed = parseAuthLink(window.location.search);
     setLink(parsed);
-    setPhase(parsed ? "ready" : "invalid");
+    const refused = parsed ? null : expiredConfirmationReturn(window.location.search);
+    setExpired(refused);
+    setPhase(parsed ? "ready" : refused ? "failed" : "invalid");
   }, []);
 
   async function confirm() {
@@ -91,24 +106,29 @@ export function AuthLinkConfirmation() {
   }
 
   const copy = link ? COPY[link.type] : null;
+  const failed = phase === "failed" ? (link ?? expired) : null;
   return (
     <main id="contenu" className="mx-auto min-h-[75vh] w-full max-w-md px-4 py-12 text-foreground">
       <Card as="section" className="sm:p-8">
         {phase === "reading" ? (
           <p role="status">Vérification du lien…</p>
-        ) : phase === "invalid" || !link || !copy ? (
+        ) : failed ? (
+          <FailedLink link={failed} />
+        ) : phase === "invalid" || !copy ? (
           <>
             <PageTitle>Lien incomplet</PageTitle>
             <p role="alert" className="mt-5 text-sm leading-relaxed">
               Ce lien est incomplet ou n’est plus valable. Ouvrez-le depuis l’email le plus récent
               reçu d’Immojudis, ou demandez-en un nouveau.
             </p>
+            <p className="mt-5 text-sm leading-relaxed">
+              Vous confirmiez votre inscription ? Recevez un nouvel email de confirmation.
+            </p>
+            <ResendConfirmationForm link={UNREADABLE_LINK} />
             <Link href="/mot-de-passe-oublie" className="mt-5 block text-sm underline">
               Mot de passe oublié
             </Link>
           </>
-        ) : phase === "failed" ? (
-          <FailedLink link={link} />
         ) : (
           <>
             <PageTitle>{copy.title}</PageTitle>
@@ -134,10 +154,11 @@ export function AuthLinkConfirmation() {
   );
 }
 
-/** Lien expiré, déjà utilisé ou refusé : un message, et pour une inscription le renvoi de l'email. */
-function FailedLink({ link }: { link: AuthLink }) {
+/** Renvoi de l'email de confirmation d'une inscription, à l'adresse saisie. */
+function ResendConfirmationForm({ link }: { link: FailedAuthLink }) {
   const emailField = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const cooldown = useResendCooldown();
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** L'erreur affichée désigne le champ (adresse vide), pas un échec du renvoi. */
@@ -145,7 +166,7 @@ function FailedLink({ link }: { link: AuthLink }) {
 
   async function resend(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || cooldown.secondsLeft > 0) return;
     setNotice(null);
     // L'adresse se lit dans le champ, pas dans un état React : un autoremplissage Safari ne
     // déclenche aucun onChange, l'état resterait vide alors que le champ est rempli et que la
@@ -168,15 +189,61 @@ function FailedLink({ link }: { link: AuthLink }) {
           emailRedirectTo: `${window.location.origin}${postConfirmationPath(link, window.location.origin)}`,
         },
       });
-      if (resendError) throw resendError;
-      setNotice(`Email renvoyé à ${email}. Pensez à vérifier vos courriers indésirables.`);
+      // Limite d'envoi, propre à une adresse à confirmer ou commune au site : la réponse reste la
+      // même, pour ne pas dire si l'adresse a un compte.
+      if (resendError && resendError.code !== "over_email_send_rate_limit") throw resendError;
+      setNotice(RESEND_NOTICE);
     } catch {
       setError("Impossible de renvoyer l’email pour le moment. Réessayez.");
     } finally {
       setBusy(false);
+      cooldown.start();
     }
   }
 
+  return (
+    <form onSubmit={resend} className="mt-6 grid gap-4">
+      <label className="grid gap-2 text-sm">
+        Adresse email du compte
+        <input
+          ref={emailField}
+          type="email"
+          autoComplete="email"
+          required
+          aria-invalid={emailMissing ? true : undefined}
+          aria-describedby={emailMissing ? RESEND_ERROR_ID : undefined}
+          onChange={() => {
+            if (emailMissing) {
+              setEmailMissing(false);
+              setError(null);
+            }
+          }}
+          className="form-input"
+        />
+      </label>
+      <Button type="submit" variant="primary" disabled={busy || cooldown.secondsLeft > 0}>
+        {busy
+          ? "Veuillez patienter…"
+          : cooldown.secondsLeft > 0
+            ? `Renvoyer l’email (${cooldown.secondsLeft} s)`
+            : "Renvoyer l’email"}
+      </Button>
+      {notice ? (
+        <p role="status" className="text-sm">
+          {notice}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={RESEND_ERROR_ID} role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+/** Lien expiré, déjà utilisé ou refusé : un message, et pour une inscription le renvoi de l'email. */
+function FailedLink({ link }: { link: FailedAuthLink }) {
   return (
     <>
       <PageTitle>Ce lien n’est plus valable</PageTitle>
@@ -185,39 +252,16 @@ function FailedLink({ link }: { link: AuthLink }) {
         fonctionnent qu’une fois.
       </p>
       {link.type === "signup" ? (
-        <form onSubmit={resend} className="mt-6 grid gap-4">
-          <label className="grid gap-2 text-sm">
-            Adresse email du compte
-            <input
-              ref={emailField}
-              type="email"
-              autoComplete="email"
-              required
-              aria-invalid={emailMissing ? true : undefined}
-              aria-describedby={emailMissing ? RESEND_ERROR_ID : undefined}
-              onChange={() => {
-                if (emailMissing) {
-                  setEmailMissing(false);
-                  setError(null);
-                }
-              }}
-              className="form-input"
-            />
-          </label>
-          <Button type="submit" variant="primary" disabled={busy || notice !== null}>
-            {busy ? "Veuillez patienter…" : "Renvoyer l’email"}
-          </Button>
-          {notice ? (
-            <p role="status" className="text-sm">
-              {notice}
-            </p>
-          ) : null}
-          {error ? (
-            <p id={RESEND_ERROR_ID} role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          ) : null}
-        </form>
+        <p className="mt-3 text-sm leading-relaxed">
+          Si vous avez déjà confirmé votre adresse,{" "}
+          <Link href="/login" className="underline">
+            connectez-vous
+          </Link>
+          .
+        </p>
+      ) : null}
+      {link.type === "signup" ? (
+        <ResendConfirmationForm link={link} />
       ) : link.type === "magiclink" ? (
         <Link href="/login" className="mt-5 block text-sm underline">
           Vous connecter pour recevoir un nouveau lien

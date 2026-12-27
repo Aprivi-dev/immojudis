@@ -22,6 +22,7 @@ describe("admin lawyer referral requests", () => {
   it("normalizes update input and records assignment/sent timestamps", () => {
     const input = adminLawyerReferralUpdateInputSchema.parse({
       id: "11111111-1111-4111-8111-111111111111",
+      updatedAt: "2026-07-06T17:00:00.123456+00:00",
       status: "sent_to_lawyer",
       requestedLawyerId: "22222222-2222-4222-8222-222222222222",
       adminNotes: "Envoyé au cabinet partenaire.",
@@ -66,6 +67,7 @@ describe("admin lawyer referral requests", () => {
   it("keeps existing timestamps and marks response once", () => {
     const input = adminLawyerReferralUpdateInputSchema.parse({
       id: "11111111-1111-4111-8111-111111111111",
+      updatedAt: "2026-07-06T17:00:00.123456+00:00",
       status: "responded",
       requestedLawyerId: "",
       adminNotes: "",
@@ -119,7 +121,6 @@ describe("admin lawyer referral requests", () => {
         request: {
           status: "sent_to_lawyer",
           requested_lawyer_id: existing.requested_lawyer_id,
-          metadata: existing.metadata,
         },
       }),
     ).toBe(true);
@@ -137,7 +138,6 @@ describe("admin lawyer referral requests", () => {
         request: {
           status: "sent_to_lawyer",
           requested_lawyer_id: existing.requested_lawyer_id,
-          metadata: existing.metadata,
         },
       }),
     ).toBe(false);
@@ -147,7 +147,6 @@ describe("admin lawyer referral requests", () => {
         request: {
           status: "sent_to_lawyer",
           requested_lawyer_id: "44444444-4444-4444-8444-444444444444",
-          metadata: existing.metadata,
         },
       }),
     ).toBe(true);
@@ -156,6 +155,7 @@ describe("admin lawyer referral requests", () => {
   it("refreshes sent_at when an already sent request is reassigned", () => {
     const input = adminLawyerReferralUpdateInputSchema.parse({
       id: "11111111-1111-4111-8111-111111111111",
+      updatedAt: "2026-07-06T17:00:00.123456+00:00",
       status: "sent_to_lawyer",
       requestedLawyerId: "44444444-4444-4444-8444-444444444444",
     });
@@ -180,6 +180,8 @@ describe("admin lawyer referral requests", () => {
   });
 
   it("builds an email for the assigned referenced lawyer", () => {
+    const note = "Dossier à traiter rapidement.";
+    const row = { admin_notes: note };
     const message = buildLawyerReferralEmailMessage({
       from: "Immojudis <alertes@immojudis.fr>",
       recipientEmail: "avocat@example.test",
@@ -188,6 +190,7 @@ describe("admin lawyer referral requests", () => {
         display_name: "Me Référencé",
       },
       request: {
+        ...row,
         id: "11111111-1111-4111-8111-111111111111",
         requester_email: "acheteur@example.test",
         phone: "0600000000",
@@ -195,7 +198,6 @@ describe("admin lawyer referral requests", () => {
         message: "Je souhaite préparer l'audience.",
         financing_ready: true,
         max_bid_eur: 126_000,
-        admin_notes: "Dossier à traiter rapidement.",
         sale_snapshot: {
           id: "22222222-2222-4222-8222-222222222222",
           title: "Appartement judiciaire",
@@ -215,6 +217,7 @@ describe("admin lawyer referral requests", () => {
     expect(message.text).not.toContain("source@example.test");
     expect(message.html).toContain("Mise en relation Immojudis");
     expect(message.html).not.toContain("Me Source");
+    for (const body of [message.text, message.html]) expect(body).not.toContain(note);
   });
 
   it("rejects a lawyer outside the paid placement window", () => {
@@ -272,6 +275,7 @@ describe("refus métier d'une mise en relation", () => {
   }
 
   const existing = {
+    updated_at: "2026-07-06T17:00:00.123456+00:00",
     id: REQUEST_ID,
     status: "manual_review",
     matching_status: "manual_review",
@@ -304,10 +308,17 @@ describe("refus métier d'une mise en relation", () => {
       }),
     }).catch((error: unknown) => error);
     expect(ineligible).toBeInstanceOf(PublicApiError);
-    expect(ineligible).toMatchObject({ status: 409 });
+    expect(ineligible).toMatchObject({
+      status: 409,
+      message: expect.stringContaining("n'est pas éligible"),
+    });
   });
 
   function adminLawyerReferralUpdatePayloadInput(fields: Record<string, unknown>) {
-    return adminLawyerReferralUpdateInputSchema.parse({ id: REQUEST_ID, ...fields });
+    return adminLawyerReferralUpdateInputSchema.parse({
+      id: REQUEST_ID,
+      updatedAt: existing.updated_at,
+      ...fields,
+    });
   }
 });

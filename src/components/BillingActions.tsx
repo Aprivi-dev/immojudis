@@ -16,12 +16,7 @@ import { formatShortDate } from "@/lib/format/dates";
 import { launchOfferText } from "@/lib/launch-offer";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { openBillingPortal, openSubscriptionCancellation } from "@/lib/client-billing";
-import {
-  hasLiveStripeSubscription,
-  isCancellableSubscriptionStatus,
-  pastDueGraceEnd,
-  type PlanBilling,
-} from "@/lib/plans";
+import { billingPortalActions, pastDueGraceEnd, type PlanBilling } from "@/lib/plans";
 import type { OfferOpeningConsentSource } from "@/lib/offer-opening-consent";
 import {
   ANALYSIS_SUBSCRIPTION_ONLY_LABEL,
@@ -82,6 +77,8 @@ export function BillingActions({
   const checkoutTriggerRef = useRef<HTMLButtonElement>(null);
   const bannerRef = useRef<HTMLParagraphElement>(null);
   const activationStartedAt = useRef<number | null>(null);
+  /** Nombre de « Actualiser » : chacun relit l'accès tout de suite, puis reprend l'attente. */
+  const [activationRetries, setActivationRetries] = useState(0);
 
   const offerOpen = offer.status === "ready" && offer.open;
   const trialAvailable =
@@ -114,29 +111,22 @@ export function BillingActions({
       }
       timer = setTimeout(poll, ACTIVATION_POLL_INTERVAL_MS);
     };
-    timer = setTimeout(poll, ACTIVATION_POLL_INTERVAL_MS);
+    timer = setTimeout(poll, activationRetries ? 0 : ACTIVATION_POLL_INTERVAL_MS);
 
     return () => {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [checkoutReturn, userId, planState, hasAnalysis, refetchPlan]);
+  }, [checkoutReturn, userId, planState, hasAnalysis, refetchPlan, activationRetries]);
 
-  // Only a real Stripe subscription sends to the portal.  A Stripe customer alone is not
-  // enough: it exists as soon as the payment page opens, even if the visitor never paid.
-  // A subscriber whose renewal failed has lost the plan but still needs the portal to
-  // update the card: a new checkout would be refused for them.
-  const managesBilling = hasAnalysis || hasLiveStripeSubscription(billing, currentPeriodEnd);
-  // The server checks the subscription and its status again on the user's own row and supplies
-  // the subscription id. That Stripe's cancellation flow accepts every status offered here
-  // (`incomplete`, `unpaid` and `paused` at Stripe all read `paused`) is not verified.
-  const canCancel =
-    managesBilling &&
-    Boolean(billing?.hasStripeSubscription) &&
-    isCancellableSubscriptionStatus(billing?.status) &&
-    Boolean(currentPeriodEnd) &&
-    // Résiliation déjà enregistrée, et sûre : il n'y a plus rien à résilier.
-    billing?.renewal?.kind !== "ends";
+  function retryActivation() {
+    activationStartedAt.current = null;
+    setActivationRetries((count) => count + 1);
+  }
+
+  const portal = billingPortalActions(entitlements);
+  // Payé, activation attendue : un second abonnement serait refusé, l'achat n'est plus proposé.
+  const awaitingActivation = checkoutReturn === "success" && Boolean(userId) && !portal.manage;
   const checkingAccount = loading || (Boolean(userId) && planState === "loading");
 
   function redirectToLogin() {
@@ -236,7 +226,7 @@ export function BillingActions({
         </p>
       ) : null}
 
-      {managesBilling ? (
+      {portal.manage ? (
         <div className={`flex flex-col gap-2 sm:flex-row ${className}`}>
           <button
             type="button"
@@ -259,7 +249,7 @@ export function BillingActions({
               {busy === "portal" ? "Ouverture..." : (expiryLabel ?? "Voir mes paiements")}
             </button>
           ) : null}
-          {canCancel ? (
+          {portal.cancel ? (
             <button
               type="button"
               onClick={openCancellation}
@@ -271,6 +261,24 @@ export function BillingActions({
             </button>
           ) : null}
         </div>
+      ) : awaitingActivation ? (
+        activation === "timeout" ? (
+          <div className={`flex flex-col gap-2 sm:flex-row ${className}`}>
+            <button
+              type="button"
+              onClick={retryActivation}
+              className="ij-signup-button inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold"
+            >
+              Actualiser
+            </button>
+            <Link
+              href="/contact"
+              className="ij-login-button inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold"
+            >
+              Écrire au support
+            </Link>
+          </div>
+        ) : null
       ) : launchOfferPlan ? (
         // Pendant l'essai, la souscription n'est pas proposée (décision du 27/10/2026) ; tant qu'elle est
         // fermée, la demande « Me prévenir de l'ouverture » l'est : elle sert justement à la fin de l'essai.
@@ -340,6 +348,17 @@ export function BillingActions({
           )}
         </>
       )}
+
+      {portal.pastInvoices && !awaitingActivation ? (
+        <button
+          type="button"
+          onClick={openPortal}
+          disabled={loading || Boolean(busy)}
+          className="ij-login-button mt-2 inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {busy === "portal" ? "Ouverture..." : "Voir mes factures"}
+        </button>
+      ) : null}
 
       {review.count > 0 ? (
         <LoadBoundary fallback={<CheckoutReviewUnavailable />}>
@@ -438,7 +457,7 @@ function checkoutReturnBanner({
   if (activation === "timeout") {
     return {
       title: "Abonnement confirmé.",
-      text: "L’activation prend plus de temps que prévu. Actualisez la page dans quelques minutes : votre accès apparaîtra dès qu’elle sera terminée.",
+      text: "L’activation prend plus de temps que prévu. Actualisez dans quelques minutes. Si votre accès n’apparaît toujours pas, écrivez-nous depuis la page Contact.",
     };
   }
   return {

@@ -40,7 +40,6 @@ const lawyerReferral: EmailTemplateDefinition = {
           city: "Bordeaux",
           department: "33",
         },
-        admin_notes: "Dossier prioritaire",
       } as never,
     });
     return [variantFromMessage("referral", "Demande complète", message)];

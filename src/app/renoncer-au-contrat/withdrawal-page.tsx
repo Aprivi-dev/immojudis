@@ -588,9 +588,9 @@ function WithdrawalForm({
           </dd>
         </dl>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-          C’est l’adresse de votre compte. Pour en changer, modifiez-la d’abord dans{" "}
-          <Link href="/compte" className={withdrawalLinkClass}>
-            Mon compte
+          C’est l’adresse de votre compte. Si vous n’y avez plus accès, écrivez-nous depuis la{" "}
+          <Link href="/contact" className={withdrawalLinkClass}>
+            page Contact
           </Link>
           .
         </p>

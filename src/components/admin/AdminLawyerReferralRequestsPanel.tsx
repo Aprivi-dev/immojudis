@@ -11,11 +11,18 @@ import {
 } from "@/lib/client-api";
 import type {
   AdminLawyerReferralLawyerOption,
+  AdminLawyerReferralListResponse,
   AdminLawyerReferralSummary,
   AdminLawyerReferralUpdateInput,
 } from "@/lib/admin-lawyer-referrals";
 import { cleanSaleTitle } from "@/lib/sale-title";
 import { contactMethodLabel } from "@/lib/lawyer-contact-method";
+import {
+  lawyerEmailOutstanding,
+  sendsLawyerReferralEmail,
+  type LawyerEmailDeliveryStatus,
+  type LawyerReferralDeliveryState,
+} from "@/lib/lawyer-referral-delivery";
 import {
   formatPrice,
   formatShortDate,
@@ -39,6 +46,22 @@ const STATUS_OPTIONS: Array<[ReferralStatus, string]> = [
   ["cancelled", "Annulée"],
 ];
 
+function deliveryState(request: AdminLawyerReferralSummary): LawyerReferralDeliveryState {
+  return {
+    status: request.status,
+    lawyerId: request.requestedLawyerId,
+    sentAt: request.sentAt,
+    trace: request.emailDelivery,
+  };
+}
+
+/** Texte de l'encadré quand l'email reste à envoyer. */
+function outstandingEmailText(status: LawyerEmailDeliveryStatus | undefined): string {
+  if (status === "failed") return "L'envoi de l'email à l'avocat a échoué.";
+  if (status === "skipped") return "L'email à l'avocat n'a pas été envoyé.";
+  return "L'envoi de l'email à l'avocat n'est pas confirmé.";
+}
+
 export function AdminLawyerReferralRequestsPanel() {
   const queryClient = useQueryClient();
   const [offset, setOffset] = useState(0);
@@ -58,10 +81,29 @@ export function AdminLawyerReferralRequestsPanel() {
   const updateMutation = useMutation({
     mutationFn: (data: AdminLawyerReferralUpdateInput) =>
       updateAdminLawyerReferralRequest({ data }),
-    onSuccess: async () => {
-      toast.success("Demande avocat mise à jour.");
-      await queryClient.invalidateQueries({ queryKey: LAWYER_REFERRAL_REQUESTS_QUERY_KEY });
+    onSuccess: ({ request, emailDelivery }) => {
+      // La version enregistrée remplace l'ancienne sans attendre la relecture de la liste, qui peut échouer.
+      queryClient.setQueriesData<AdminLawyerReferralListResponse>(
+        { queryKey: LAWYER_REFERRAL_REQUESTS_QUERY_KEY },
+        (list) =>
+          list && {
+            ...list,
+            requests: list.requests.map((item) => (item.id === request.id ? request : item)),
+          },
+      );
+      if (lawyerEmailOutstanding(deliveryState(request))) {
+        toast.error("Demande enregistrée, mais l'envoi de l'email à l'avocat n'est pas confirmé.");
+      } else {
+        toast.success(
+          emailDelivery?.status === "sent"
+            ? "Email envoyé à l'avocat."
+            : "Demande avocat mise à jour.",
+        );
+      }
     },
+    // Après une erreur aussi : le statut a pu être enregistré avant elle.
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: LAWYER_REFERRAL_REQUESTS_QUERY_KEY }),
     onError: (error) => {
       toast.error(queryErrorMessage(error, "Mise à jour impossible"));
     },
@@ -124,7 +166,8 @@ export function AdminLawyerReferralRequestsPanel() {
               request={request}
               lawyers={lawyers}
               disabled={updateMutation.isPending}
-              onSave={(input) => updateMutation.mutate(input)}
+              saving={updateMutation.isPending && updateMutation.variables.id === request.id}
+              onSave={(input, onSaved) => updateMutation.mutate(input, { onSuccess: onSaved })}
             />
           ))
         ) : (
@@ -148,27 +191,79 @@ export function AdminLawyerReferralRequestsPanel() {
   );
 }
 
+type ReferralForm = { status: ReferralStatus; requestedLawyerId: string; adminNotes: string };
+
+function savedForm(request: AdminLawyerReferralSummary): ReferralForm {
+  return {
+    status: request.status,
+    requestedLawyerId: request.requestedLawyerId ?? "",
+    adminNotes: request.adminNotes ?? "",
+  };
+}
+
+/**
+ * Saisie d'une demande, liée à la version affichée (`updatedAt`). Quand une autre version arrive, la saisie
+ * repart d'elle : des choix faits sur l'ancienne ne s'enregistrent pas sur la nouvelle. `overtaken` signale
+ * une saisie ainsi écartée, avec la note qui n'a pas été enregistrée.
+ */
+function useReferralForm(request: AdminLawyerReferralSummary) {
+  const [base, setBase] = useState(request);
+  const [form, setForm] = useState(() => savedForm(request));
+  const [overtaken, setOvertaken] = useState<{ note: string | null } | null>(null);
+
+  if (request.updatedAt !== base.updatedAt) {
+    const before = savedForm(base);
+    const after = savedForm(request);
+    const lost = (key: keyof ReferralForm) =>
+      form[key].trim() !== before[key] && form[key].trim() !== after[key];
+    if (lost("status") || lost("requestedLawyerId") || lost("adminNotes")) {
+      const note = lost("adminNotes") ? form.adminNotes.trim() || null : null;
+      setOvertaken({ note: note ?? overtaken?.note ?? null });
+    }
+    setBase(request);
+    setForm(after);
+  }
+
+  return {
+    form,
+    change: (fields: Partial<ReferralForm>) => setForm((current) => ({ ...current, ...fields })),
+    overtaken,
+    dismissOvertaken: () => setOvertaken(null),
+  };
+}
+
 function LawyerReferralRequestCard({
   request,
   lawyers,
   disabled,
+  saving,
   onSave,
 }: {
   request: AdminLawyerReferralSummary;
   lawyers: AdminLawyerReferralLawyerOption[];
   disabled: boolean;
-  onSave: (input: AdminLawyerReferralUpdateInput) => void;
+  /** Cette demande s'enregistre : sa saisie attend la nouvelle version. */
+  saving: boolean;
+  onSave: (input: AdminLawyerReferralUpdateInput, onSaved: () => void) => void;
 }) {
-  const [status, setStatus] = useState<ReferralStatus>(request.status);
-  const [requestedLawyerId, setRequestedLawyerId] = useState(request.requestedLawyerId ?? "");
-  const [adminNotes, setAdminNotes] = useState(request.adminNotes ?? "");
+  const { form, change, overtaken, dismissOvertaken } = useReferralForm(request);
+  const { status, requestedLawyerId, adminNotes } = form;
+  const outstanding = lawyerEmailOutstanding(deliveryState(request));
+  const sendsEmail = sendsLawyerReferralEmail(deliveryState(request), {
+    status,
+    lawyerId: requestedLawyerId || null,
+  });
 
   return (
     <article className="rounded-lg border border-brand-navy/10 bg-brand-navy/[0.03] p-4">
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <ReferralStatusPill status={request.status} />
+            {outstanding ? (
+              <AdminPill tone="danger">Email non confirmé</AdminPill>
+            ) : (
+              <ReferralStatusPill status={request.status} />
+            )}
             <span className="text-xs text-muted-foreground">
               {formatShortDateTime(request.createdAt)}
             </span>
@@ -213,10 +308,23 @@ function LawyerReferralRequestCard({
           ) : null}
           <div className="mt-3 text-xs text-muted-foreground">
             Assignée : {request.assignedAt ? formatShortDateTime(request.assignedAt) : "—"} ·
-            Envoyée : {request.sentAt ? formatShortDateTime(request.sentAt) : "—"} · Réponse :{" "}
-            {request.respondedAt ? formatShortDateTime(request.respondedAt) : "—"}
+            Envoyée : {request.sentAt && !outstanding ? formatShortDateTime(request.sentAt) : "—"} ·
+            Réponse : {request.respondedAt ? formatShortDateTime(request.respondedAt) : "—"}
           </div>
-          {request.emailDelivery ? (
+          {outstanding ? (
+            <div
+              role="alert"
+              className="mt-2 rounded-lg border border-danger/25 bg-danger-tint p-3 text-sm text-danger"
+            >
+              <p className="font-semibold">
+                {outstandingEmailText(request.emailDelivery?.status)} Cliquez sur « Envoyer à
+                l'avocat » pour recommencer.
+              </p>
+              {request.emailDelivery?.detail ? (
+                <p className="mt-1">Motif : {request.emailDelivery.detail}</p>
+              ) : null}
+            </div>
+          ) : request.emailDelivery ? (
             <div className="mt-2 text-xs text-muted-foreground">
               Email avocat : {emailDeliveryLabel(request.emailDelivery.status)}
               {request.emailDelivery.recipient ? ` · ${request.emailDelivery.recipient}` : ""}
@@ -229,68 +337,91 @@ function LawyerReferralRequestCard({
           className="grid min-w-0 gap-3 rounded-lg border border-brand-navy/10 bg-white p-3"
           onSubmit={(event) => {
             event.preventDefault();
-            onSave({
-              id: request.id,
-              status,
-              requestedLawyerId: requestedLawyerId || null,
-              adminNotes,
-            });
+            onSave(
+              {
+                id: request.id,
+                updatedAt: request.updatedAt,
+                status,
+                requestedLawyerId: requestedLawyerId || null,
+                adminNotes,
+              },
+              dismissOvertaken,
+            );
           }}
         >
-          <label className="grid min-w-0 gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-            Statut
-            <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value as ReferralStatus)}
-              className="w-full min-w-0 rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+          {overtaken ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-danger/25 bg-danger-tint p-3 text-sm text-danger"
             >
-              {STATUS_OPTIONS.map(([optionValue, label]) => (
-                <option key={optionValue} value={optionValue}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="grid min-w-0 gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-            Avocat référencé
-            <select
-              value={requestedLawyerId}
-              onChange={(event) => setRequestedLawyerId(event.target.value)}
-              className="w-full min-w-0 rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
-            >
-              <option value="">Aucun avocat assigné</option>
-              {request.requestedLawyer &&
-              !lawyers.some((lawyer) => lawyer.id === request.requestedLawyerId) ? (
-                <option value={request.requestedLawyer.id}>
-                  {lawyerOptionLabel(request.requestedLawyer)}
-                </option>
+              <p>
+                Cette demande a été modifiée entre-temps. Le formulaire affiche sa version à jour :
+                vos choix n'ont pas été enregistrés.
+              </p>
+              {overtaken.note ? (
+                <p className="mt-2 whitespace-pre-wrap break-words">
+                  Votre note non enregistrée : {overtaken.note}
+                </p>
               ) : null}
-              {lawyers.map((lawyer) => (
-                <option key={lawyer.id} value={lawyer.id}>
-                  {lawyerOptionLabel(lawyer)}
-                </option>
-              ))}
-            </select>
-          </label>
+            </div>
+          ) : null}
 
-          <label className="grid min-w-0 gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-            Notes admin
-            <textarea
-              value={adminNotes}
-              onChange={(event) => setAdminNotes(event.target.value)}
-              rows={4}
-              className="w-full min-w-0 rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
-            />
-          </label>
+          <fieldset disabled={saving} className="contents">
+            <label className="grid min-w-0 gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              Statut
+              <select
+                value={status}
+                onChange={(event) => change({ status: event.target.value as ReferralStatus })}
+                className="w-full min-w-0 rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+              >
+                {STATUS_OPTIONS.map(([optionValue, label]) => (
+                  <option key={optionValue} value={optionValue}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="grid min-w-0 gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              Avocat référencé
+              <select
+                value={requestedLawyerId}
+                onChange={(event) => change({ requestedLawyerId: event.target.value })}
+                className="w-full min-w-0 rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+              >
+                <option value="">Aucun avocat assigné</option>
+                {request.requestedLawyer &&
+                !lawyers.some((lawyer) => lawyer.id === request.requestedLawyerId) ? (
+                  <option value={request.requestedLawyer.id}>
+                    {lawyerOptionLabel(request.requestedLawyer)}
+                  </option>
+                ) : null}
+                {lawyers.map((lawyer) => (
+                  <option key={lawyer.id} value={lawyer.id}>
+                    {lawyerOptionLabel(lawyer)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="grid min-w-0 gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              Note interne (non transmise à l'avocat)
+              <textarea
+                value={adminNotes}
+                onChange={(event) => change({ adminNotes: event.target.value })}
+                rows={4}
+                className="w-full min-w-0 rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
+              />
+            </label>
+          </fieldset>
 
           <button
             type="submit"
             disabled={disabled}
             className="bg-gold-soft text-white shadow-sm hover:bg-gold-text inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <Save className="h-3.5 w-3.5" />
-            Sauvegarder
+            {sendsEmail ? <Send className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
+            {sendsEmail ? "Envoyer à l'avocat" : "Sauvegarder"}
           </button>
         </form>
       </div>
@@ -330,5 +461,6 @@ function emailDeliveryLabel(
 ) {
   if (status === "sent") return "envoyé";
   if (status === "failed") return "échec";
+  if (status === "pending") return "à confirmer";
   return "non envoyé";
 }

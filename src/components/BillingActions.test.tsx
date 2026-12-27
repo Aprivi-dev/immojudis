@@ -318,6 +318,7 @@ describe("BillingActions", () => {
 
     const subscribe = await screen.findByRole("button", { name: "Démarrer l’essai Analyse" });
     expect((subscribe as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole("button", { name: "Voir mes factures" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Gérer mon abonnement/ })).toBeNull();
   });
 
@@ -339,6 +340,11 @@ describe("BillingActions", () => {
 
     expect(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Gérer mon abonnement/ })).toBeNull();
+
+    // Ses factures restent accessibles par le portail existant ; il n'y a plus rien à résilier.
+    expect(screen.queryByRole("button", { name: /Résilier/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Voir mes factures" }));
+    await waitFor(() => expect(mocks.openBillingPortal).toHaveBeenCalledTimes(1));
   });
 
   it("shows the refusal of the server as is when a payment dispute is still open", async () => {
@@ -1229,6 +1235,68 @@ describe("BillingActions : retour de Stripe", () => {
 
     await flush(20_000);
     expect(mocks.fetchAccessPlan).toHaveBeenCalledTimes(calls);
+  });
+
+  it("ne propose plus de souscrire après un paiement : ni pendant l'attente, ni après le délai", async () => {
+    vi.useFakeTimers();
+    window.history.replaceState(null, "", "/offres?checkout=success&session_id=cs_test_1");
+    renderActions({ handleCheckoutReturn: true });
+    await flush();
+    const purchase = () => screen.queryByRole("button", { name: /Souscrire|Démarrer l’essai/ });
+    expect(screen.getByText(/activation en cours/)).toBeTruthy();
+    expect(purchase()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Actualiser" })).toBeNull();
+
+    await flush(30_000);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Abonnement confirmé. L’activation prend plus de temps que prévu. Actualisez dans quelques minutes. Si votre accès n’apparaît toujours pas, écrivez-nous depuis la page Contact.",
+    );
+    expect(purchase()).toBeNull();
+    expect(screen.getByRole("link", { name: "Écrire au support" }).getAttribute("href")).toBe(
+      "/contact",
+    );
+
+    // « Actualiser » relit l'accès sans quitter la page.
+    mocks.fetchAccessPlan.mockResolvedValue({
+      plan: { plan: "analyse", currentPeriodEnd: "2027-01-23T10:00:00.000Z" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Actualiser" }));
+    await flush(10);
+    expect(screen.getByText(/Votre accès Analyse est activé/)).toBeTruthy();
+  });
+
+  it("ancien abonné qui vient de payer : pas de « Voir mes factures » avant l'activation", async () => {
+    window.history.replaceState(null, "", "/offres?checkout=success&session_id=cs_test_1");
+    mocks.fetchAccessPlan.mockResolvedValue({
+      plan: {
+        plan: "decouverte",
+        currentPeriodEnd: "2026-09-01T00:00:00.000Z",
+        billing: {
+          status: "cancelled",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
+      },
+    });
+    renderActions({ handleCheckoutReturn: true });
+    expect(await screen.findByText(/activation en cours/)).toBeTruthy();
+    await waitFor(() => expect(mocks.fetchAccessPlan).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("« Actualiser » reprend l'attente quand l'accès n'est pas encore ouvert", async () => {
+    vi.useFakeTimers();
+    window.history.replaceState(null, "", "/offres?checkout=success&session_id=cs_test_1");
+    renderActions({ handleCheckoutReturn: true });
+    await flush();
+    await flush(30_000);
+    fireEvent.click(screen.getByRole("button", { name: "Actualiser" }));
+    await flush(10);
+    expect(screen.getByText(/activation en cours/)).toBeTruthy();
+    await flush(32_000);
+    expect(screen.getByRole("button", { name: "Actualiser" })).toBeTruthy();
   });
 
   it("keeps a neutral message when the payment was cancelled and cleans the address", async () => {

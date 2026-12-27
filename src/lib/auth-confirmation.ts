@@ -1,4 +1,9 @@
 import { decodeURIComponentSafe as decodeOnce } from "@/lib/safe-decode-uri";
+import {
+  AUTH_CONFIRMATION_PATH,
+  EXPIRED_LINK_ERROR,
+  PASSWORD_RESET_PATH,
+} from "@/lib/expired-confirmation-link";
 import { sameSitePath } from "@/lib/same-site-path";
 /**
  * Lien des emails d'authentification (`/auth/confirmer`), lu côté navigateur.
@@ -30,10 +35,6 @@ export type AuthLink = {
 
 /** Page où la personne arrive quand `redirect_to` est absent ou n'est pas du site. */
 const DEFAULT_AFTER_CONFIRMATION_PATH = "/bienvenue";
-/** Page de saisie du nouveau mot de passe : `PasswordRecovery` y retrouve la session ouverte. */
-const PASSWORD_RESET_PATH = "/reinitialiser-mot-de-passe";
-/** Le chemin de la page elle-même : jamais une destination (boucle). */
-export const AUTH_CONFIRMATION_PATH = "/auth/confirmer";
 
 const TOKEN_HASH_PATTERN = /^[A-Za-z0-9._-]{8,512}$/;
 
@@ -43,19 +44,21 @@ function isAuthLinkType(value: string | null): value is AuthLinkType {
 
 /** Lit `?token_hash=…&type=…&redirect_to=…` ; `null` si le jeton ou le type manquent ou sont invalides. */
 export function parseAuthLink(search: string): AuthLink | null {
-  const query = search.startsWith("?") ? search.slice(1) : search;
-  // `redirect_to` est le dernier paramètre : tout ce qui suit lui appartient, `&` et `?` compris.
-  const marker = /(?:^|&)redirect_to=/.exec(query);
-  const head = marker ? query.slice(0, marker.index) : query;
-  const redirectRaw = marker ? query.slice(marker.index + marker[0].length) : "";
-  const params = new URLSearchParams(head);
+  const { params, redirectTo } = splitRedirect(search);
   const tokenHash = params.get("token_hash");
   const type = params.get("type");
   if (!tokenHash || !TOKEN_HASH_PATTERN.test(tokenHash) || !isAuthLinkType(type)) return null;
-  // `+` = espace (forme `urlquery` du lien copié), puis un seul décodage.
+  return { tokenHash, type, redirectTo };
+}
+
+/** `redirect_to` est le dernier paramètre : tout ce qui suit lui appartient, `&` et `?` compris. */
+function splitRedirect(search: string): { params: URLSearchParams; redirectTo: string | null } {
+  const query = search.startsWith("?") ? search.slice(1) : search;
+  const marker = /(?:^|&)redirect_to=/.exec(query);
+  const redirectRaw = marker ? query.slice(marker.index + marker[0].length) : "";
   return {
-    tokenHash,
-    type,
+    params: new URLSearchParams(marker ? query.slice(0, marker.index) : query),
+    // `+` = espace (forme `urlquery` du lien copié), puis un seul décodage.
     redirectTo: redirectRaw ? decodeOnce(redirectRaw.replace(/\+/g, "%20")) : null,
   };
 }
@@ -68,7 +71,10 @@ export function parseAuthLink(search: string): AuthLink | null {
  *   fragment ;
  * - sinon `/bienvenue`.
  */
-export function postConfirmationPath(link: AuthLink, origin: string): string {
+export function postConfirmationPath(
+  link: Pick<AuthLink, "type" | "redirectTo">,
+  origin: string,
+): string {
   if (link.type === "recovery") return PASSWORD_RESET_PATH;
   if (!link.redirectTo) return DEFAULT_AFTER_CONFIRMATION_PATH;
   return sameSiteDestination(link.redirectTo, origin) ?? DEFAULT_AFTER_CONFIRMATION_PATH;
@@ -88,5 +94,13 @@ function sameSiteDestination(candidate: string, origin: string): string | null {
   return path;
 }
 
+/** Relit l'adresse de `expiredConfirmationPath` : l'email à renvoyer, ou `null`. */
+export function expiredConfirmationReturn(
+  search: string,
+): Pick<AuthLink, "type" | "redirectTo"> | null {
+  const { params, redirectTo } = splitRedirect(search);
+  return params.get("error") === EXPIRED_LINK_ERROR ? { type: "signup", redirectTo } : null;
+}
+
 /** Page d'échec d'un lien de mot de passe : celle que `PasswordRecovery` sait afficher. */
-export const PASSWORD_RESET_EXPIRED_PATH = `${PASSWORD_RESET_PATH}?error=otp_expired`;
+export const PASSWORD_RESET_EXPIRED_PATH = `${PASSWORD_RESET_PATH}?error=${EXPIRED_LINK_ERROR}`;

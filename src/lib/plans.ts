@@ -316,6 +316,38 @@ export function hasLiveStripeSubscription(
   );
 }
 
+/**
+ * Boutons du portail Stripe proposés au compte : la même règle pour les boutons (`BillingActions`) et
+ * pour l'aide qui les nomme (`AccountPage`).
+ * - `manage` : abonné, ou compte premium ou administrateur. Le surclassement de l'essai à
+ *   l'inscription (`launchOffer`) n'est pas un abonnement. Un client Stripe seul ne suffit pas : il
+ *   existe dès l'ouverture de la page de paiement. Un abonné dont le renouvellement a échoué n'a plus
+ *   l'offre mais a encore besoin du portail pour changer de carte.
+ * - `cancel` : abonnement encore vivant et pas déjà résilié. Le serveur revérifie l'abonnement et son
+ *   statut sur la ligne du compte ; que Stripe accepte la résiliation de chacun des statuts proposés
+ *   (`incomplete`, `unpaid` et `paused` se lisent tous `paused`) n'est pas vérifié.
+ * - `pastInvoices` : l'abonnement est terminé ; le portail garde ses factures.
+ */
+export function billingPortalActions(
+  plan: Pick<PlanEntitlements, "plan" | "launchOffer" | "currentPeriodEnd" | "billing"> | undefined,
+): { manage: boolean; cancel: boolean; pastInvoices: boolean } {
+  const billing = plan?.billing;
+  const subscribed = Boolean(billing?.hasStripeCustomer && billing.hasStripeSubscription);
+  const manage =
+    (plan?.plan === "analyse" && !plan.launchOffer) ||
+    hasLiveStripeSubscription(billing, plan?.currentPeriodEnd);
+  return {
+    manage,
+    cancel:
+      manage &&
+      Boolean(billing?.hasStripeSubscription) &&
+      isCancellableSubscriptionStatus(billing?.status) &&
+      Boolean(plan?.currentPeriodEnd) &&
+      billing?.renewal?.kind !== "ends",
+    pastInvoices: !manage && subscribed,
+  };
+}
+
 /** Origine d'une ligne `user_subscriptions` écrite par la prolongation d'essai de l'administrateur. */
 export const TRIAL_EXTENSION_SOURCE = "admin_trial_extension";
 

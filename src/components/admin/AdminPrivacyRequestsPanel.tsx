@@ -139,7 +139,10 @@ export function AdminPrivacyRequestsPanel() {
             {overdueCount ? ` · ${overdueCount} en retard` : " · aucune échéance dépassée"}.
           </p>
           {dueSoonCount ? (
-            <p role="alert" className="mt-2 text-sm font-semibold text-amber-200">
+            <p
+              role="alert"
+              className="mt-2 rounded-lg border border-warning/25 bg-warning-tint px-3 py-2 text-sm font-semibold text-warning"
+            >
               {dueSoonCount} demande{dueSoonCount > 1 ? "s" : ""} à traiter avant J-7 : l'échéance
               d'un mois approche.
             </p>
@@ -615,8 +618,8 @@ function ErasureSection({
   });
   const requiresConfirmation = guard.data?.requiresConfirmation ?? false;
   return (
-    <div className="mt-4 rounded-lg border border-red-300/25 bg-red-400/5 p-3">
-      <p className="text-xs text-red-100">
+    <div className="mt-4 rounded-lg border border-danger/25 bg-danger-tint p-3">
+      <p className="text-xs text-danger">
         {professional
           ? "Exécuter l'effacement supprime définitivement les messages, dossiers et pièces de l'agent d'information liés à cette adresse, qui reste sur la liste des contacts à ne plus solliciter. Traitez d'abord les « Retraits à faire » de cette adresse : après l'effacement, les valeurs affichées ne peuvent plus être listées."
           : request.userId
@@ -625,14 +628,17 @@ function ErasureSection({
         Identité vérifiée requise ; action irréversible. Le demandeur reçoit un email de clôture.
       </p>
       {guard.data?.reasons.length ? (
-        <div role="alert" className="mt-3 rounded-lg border border-amber-300/30 p-2 text-xs">
-          <p className="font-semibold text-amber-200">Avant d'effacer :</p>
-          <ul className="mt-1 list-disc space-y-1 pl-4 text-amber-100">
+        <div
+          role="alert"
+          className="mt-3 rounded-lg border border-warning/25 bg-warning-tint p-2 text-xs text-warning"
+        >
+          <p className="font-semibold">Avant d'effacer :</p>
+          <ul className="mt-1 list-disc space-y-1 pl-4">
             {guard.data.reasons.map((reason) => (
               <li key={reason}>{reason}</li>
             ))}
           </ul>
-          <label className="mt-2 flex items-center gap-2 text-amber-100">
+          <label className="mt-2 flex items-center gap-2">
             <input
               type="checkbox"
               checked={confirmLoss}
@@ -655,7 +661,7 @@ function ErasureSection({
           onChange={(event) => setConfirmEmail(event.target.value)}
           placeholder="Retapez l'email du demandeur pour confirmer"
           aria-label="Email du demandeur pour confirmer l'effacement"
-          className="flex-1 rounded-lg border border-white/10 bg-background/60 px-3 py-2 text-xs text-foreground"
+          className="flex-1 rounded-lg border border-danger/25 bg-card px-3 py-2 text-xs text-foreground"
         />
         <button
           type="button"
@@ -672,7 +678,7 @@ function ErasureSection({
               ...(requiresConfirmation && confirmLoss ? { confirmFinancialImpact: true } : {}),
             })
           }
-          className="rounded-lg border border-red-300/40 bg-red-500/20 px-4 py-2 text-xs font-bold text-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-lg border border-danger bg-card px-4 py-2 text-xs font-bold text-danger disabled:cursor-not-allowed disabled:opacity-50"
         >
           Exécuter l'effacement
         </button>

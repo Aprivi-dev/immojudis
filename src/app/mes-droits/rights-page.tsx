@@ -14,6 +14,7 @@ import { createPrivacyRequestClient, fetchPrivacyRequests } from "@/lib/client-a
 import {
   PRIVACY_REQUEST_TYPE_OPTIONS as requestOptions,
   privacyRequestTypeLabel as requestTypeLabel,
+  privacyResolutionText,
   WITHDRAWAL_RECEIPT_LABELS,
   withdrawalSentAt,
   type RightsFormRequestType,
@@ -168,9 +169,9 @@ export function RightsPage() {
                     {request.message}
                   </p>
                 ) : null}
-                {request.resolutionCode ? (
+                {privacyResolutionText(request.resolutionCode) ? (
                   <p className="mt-3 text-sm font-semibold text-foreground">
-                    Résolution : {request.resolutionCode}
+                    {privacyResolutionText(request.resolutionCode)}
                   </p>
                 ) : null}
               </article>

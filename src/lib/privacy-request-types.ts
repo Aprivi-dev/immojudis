@@ -349,3 +349,18 @@ export const ERASURE_CLOSED_WITHOUT_EXECUTION_CODES = [
   "erasure_not_applicable",
   "erasure_refused",
 ] as const;
+
+/** Issue d'une demande, dite au demandeur. */
+const RESOLUTION_TEXTS = new Map<string, string>([
+  ...ERASURE_EXECUTED_CODES.map((code) => [code, "L’effacement a été effectué."] as const),
+  ["erasure_not_applicable", "Demande close : il n’y avait rien à effacer."],
+  ["erasure_refused", "L’effacement a été refusé."],
+  ["withdrawal_executed", "Votre rétractation a été traitée."],
+  ["withdrawal_executed_manually", "Votre rétractation a été traitée."],
+  ["access_copy_delivered", "La copie de vos données vous a été transmise."],
+]);
+
+/** `null` pour un code inconnu : l'opérateur peut saisir un code libre, qui reste interne. */
+export function privacyResolutionText(code: string | null): string | null {
+  return RESOLUTION_TEXTS.get(code ?? "") ?? null;
+}

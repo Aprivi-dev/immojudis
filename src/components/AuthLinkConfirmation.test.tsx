@@ -14,6 +14,8 @@ vi.mock("@/integrations/supabase/lazy", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("next/link", () => ({ default: "a" }));
 
+const NEUTRAL_NOTICE =
+  "Si un compte attend d’être confirmé à cette adresse, vous recevrez un nouvel email. Pensez à vérifier vos courriers indésirables.";
 const HASH = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6";
 
 function open(search: string) {
@@ -122,9 +124,7 @@ describe("page de confirmation des liens d'email", () => {
         options: { emailRedirectTo: `${window.location.origin}/bienvenue` },
       }),
     );
-    expect((await screen.findByRole("status")).textContent).toContain(
-      "Email renvoyé à claire@example.test",
-    );
+    expect((await screen.findByRole("status")).textContent).toBe(NEUTRAL_NOTICE);
   });
 
   it("renvoie l'email à l'adresse présente dans le champ même si aucun onChange ne l'a signalée", async () => {
@@ -141,9 +141,44 @@ describe("page de confirmation des liens d'email", () => {
         expect.objectContaining({ type: "signup", email: "claire@example.test" }),
       ),
     );
-    expect((await screen.findByRole("status")).textContent).toContain(
-      "Email renvoyé à claire@example.test",
+    expect((await screen.findByRole("status")).textContent).toBe(NEUTRAL_NOTICE);
+  });
+
+  it("répond la même chose que l'adresse ait un compte ou non, et attend 30 secondes entre deux envois", async () => {
+    mocks.resend.mockResolvedValue({
+      error: { code: "over_email_send_rate_limit", status: 429, message: "wait 40 seconds" },
+    });
+    open("?error=otp_expired");
+    render(<AuthLinkConfirmation />);
+    fireEvent.change(await screen.findByLabelText("Adresse email du compte"), {
+      target: { value: "claire@example.test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Renvoyer l’email" }));
+    expect((await screen.findByRole("status")).textContent).toBe(NEUTRAL_NOTICE);
+    const button = screen.getByRole("button", { name: /Renvoyer l’email \(\d+ s\)/ });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(button.closest("form")!);
+    expect(mocks.resend).toHaveBeenCalledTimes(1);
+  });
+
+  it("explique un lien expiré arrivé d'une autre page et renvoie l'email vers cette page", async () => {
+    const back = `${window.location.origin}/bienvenue?retour=%2Fsales%2F12`;
+    open(`?error=otp_expired&redirect_to=${encodeURIComponent(back)}`);
+    render(<AuthLinkConfirmation />);
+    expect(await screen.findByRole("heading", { name: "Ce lien n’est plus valable" })).toBeTruthy();
+    const login = screen.getByRole("link", { name: "connectez-vous" });
+    expect(login.getAttribute("href")).toBe("/login");
+    expect(login.closest("p")?.textContent).toBe(
+      "Si vous avez déjà confirmé votre adresse, connectez-vous.",
     );
+    fireEvent.change(screen.getByLabelText("Adresse email du compte"), {
+      target: { value: "claire@example.test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Renvoyer l’email" }));
+    await waitFor(() =>
+      expect(mocks.resend.mock.calls[0][0].options).toEqual({ emailRedirectTo: back }),
+    );
+    expect(mocks.verifyOtp).not.toHaveBeenCalled();
   });
 
   it("n'envoie rien quand le champ est vide et le dit sur le champ", async () => {
@@ -234,12 +269,14 @@ describe("page de confirmation des liens d'email", () => {
     ["avec un type inconnu", `?token_hash=${HASH}&type=admin`],
     ["sans paramètre", ""],
   ])(
-    "affiche un lien incomplet, sans bouton ni appel, quand le lien est %s",
+    "affiche un lien incomplet, avec le renvoi de l'email mais sans appel, quand le lien est %s",
     async (_label, search) => {
       open(search);
       render(<AuthLinkConfirmation />);
       expect((await screen.findByRole("alert")).textContent).toContain("incomplet");
-      expect(screen.queryByRole("button")).toBeNull();
+      expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+        "Renvoyer l’email",
+      ]);
       expect(mocks.verifyOtp).not.toHaveBeenCalled();
     },
   );

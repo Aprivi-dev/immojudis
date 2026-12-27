@@ -449,6 +449,44 @@ describe("lawyer referrals", () => {
     });
   });
 
+  it.each([
+    ["échoué", { lawyer_email_delivery: { status: "failed", detail: "timeout" } }],
+    ["non parti", { lawyer_email_delivery: { status: "skipped", detail: "clé absente" } }],
+    ["en cours", { lawyer_email_delivery: { status: "pending", lawyer_id: LAWYER_ID } }],
+    ["parti à un autre avocat", { lawyer_email_delivery: { status: "sent", lawyer_id: "autre" } }],
+  ])("n'annonce pas la transmission quand l'email à l'avocat est %s", async (_label, metadata) => {
+    const auth = fakeReferralListAuth(metadata);
+    serverFrom.mockImplementation((table: string) =>
+      (auth.supabase as unknown as { from: (name: string) => unknown }).from(table),
+    );
+
+    const response = await listLawyerReferralRequests({
+      auth,
+      query: { saleId: SALE_ID, limit: 1 },
+    });
+
+    expect(response.requests[0]).toMatchObject({
+      statusLabel: "Transmission en attente",
+      nextStep:
+        "La transmission à l'avocat référencé n'est pas encore confirmée. Immojudis suit cet envoi.",
+      sentAt: null,
+    });
+    // L'issue technique de l'envoi reste côté serveur.
+    expect(JSON.stringify(response)).not.toMatch(/timeout|clé absente|lawyer_email_delivery/);
+  });
+
+  it("tient pour transmise une demande antérieure aux traces d'envoi", async () => {
+    const auth = fakeReferralListAuth({});
+    serverFrom.mockImplementation((table: string) =>
+      (auth.supabase as unknown as { from: (name: string) => unknown }).from(table),
+    );
+    const { requests } = await listLawyerReferralRequests({
+      auth,
+      query: { saleId: SALE_ID, limit: 1 },
+    });
+    expect(requests[0].statusLabel).toBe("Transmise à l'avocat référencé");
+  });
+
   it("lists buyer referral status without exposing source-site lawyer contacts", async () => {
     const auth = fakeReferralListAuth();
     serverFrom.mockImplementation((table: string) =>
@@ -465,6 +503,8 @@ describe("lawyer referrals", () => {
       id: "55555555-5555-4555-8555-555555555555",
       status: "sent_to_lawyer",
       statusLabel: "Transmise à l'avocat référencé",
+      nextStep: "L'avocat référencé a reçu les éléments utiles et peut revenir vers vous.",
+      sentAt: "2026-07-06T10:00:00.000Z",
       requestedLawyerId: LAWYER_ID,
       matchedLawyer: {
         id: LAWYER_ID,
@@ -661,7 +701,9 @@ function referencedLawyerRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function fakeReferralListAuth(): SupabaseAuthContext & {
+function fakeReferralListAuth(
+  metadata: Record<string, unknown> = { lawyer_email_delivery: { status: "sent" } },
+): SupabaseAuthContext & {
   calls: Array<{ table: string; selected: string | null; filters: Record<string, unknown> }>;
 } {
   const calls: Array<{ table: string; selected: string | null; filters: Record<string, unknown> }> =
@@ -732,6 +774,7 @@ function fakeReferralListAuth(): SupabaseAuthContext & {
                     sent_at: "2026-07-06T10:00:00.000Z",
                     responded_at: null,
                     created_at: "2026-07-06T08:30:00.000Z",
+                    metadata,
                     updated_at: "2026-07-06T10:00:00.000Z",
                   },
                 ],

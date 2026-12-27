@@ -192,13 +192,21 @@ describe("/renoncer-au-contrat : personne non connectée", () => {
 });
 
 describe("/renoncer-au-contrat : formulaire", () => {
+  it("renvoie vers Contact depuis l'adresse du compte", async () => {
+    await renderForm();
+    const sentence = screen.getByText(/C’est l’adresse de votre compte/);
+    expect(within(sentence).getByRole("link", { name: "page Contact" }).getAttribute("href")).toBe(
+      "/contact",
+    );
+  });
+
   it("préremplit les informations, montre l'adresse du compte en texte et tous les textes", async () => {
     await renderForm();
     expectText(
       INTRO,
       "Vérifiez vos informations, choisissez le contrat, puis confirmez. Un accusé de réception vous est envoyé par email.",
       "Tous les champs sont obligatoires, sauf mention « facultatif ».",
-      "C’est l’adresse de votre compte. Pour en changer, modifiez-la d’abord dans Mon compte.",
+      "C’est l’adresse de votre compte. Si vous n’y avez plus accès, écrivez-nous depuis la page Contact.",
       "Vos abonnements et achats récents, du plus récent au plus ancien.",
       `Un contrat manque dans la liste ? Envoyez votre rétractation par email à ${CONTACT}, ou depuis la page Contact. Indiquez vos prénom et nom, l’adresse de votre compte et le contrat concerné, avec sa date.`,
       "Inutile de justifier votre décision ou de donner vos coordonnées bancaires. Ce texte est repris dans l’accusé de réception.",
