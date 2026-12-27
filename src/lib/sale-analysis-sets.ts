@@ -29,8 +29,9 @@ import { summaryDueDate } from "@/lib/format";
 import { ForbiddenError, NotFoundError } from "@/lib/api-errors";
 import { asJson } from "@/lib/supabase-json";
 import { WITHDRAWN_FROM_CATALOGUE_LABEL } from "@/lib/catalogue-withdrawn-label";
-import { OPEN_SALE_STATUSES, saleOverStatus } from "@/lib/listing-evidence";
+import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
 import { readPostponedNewDates } from "@/lib/postponed-sale.server";
+import { saleOverStatus } from "@/lib/sale-over-notice";
 import { saleClosesAt, type SaleDueDate } from "@/lib/sale-window";
 import { saleTimeZone } from "@/lib/sale-timezone";
 
