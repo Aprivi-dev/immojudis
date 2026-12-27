@@ -7,12 +7,12 @@ import CalendarDays from "lucide-react/dist/esm/icons/calendar-days.js";
 import Check from "lucide-react/dist/esm/icons/check.js";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import SlidersHorizontal from "lucide-react/dist/esm/icons/sliders-horizontal.js";
+import { compactPrice } from "@/lib/format/compact-price";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import {
   FILTER_NOT_IN_ALERT_NOTE,
   HOME_TYPE_OPTIONS,
   NO_POINTS_TO_VERIFY_FILTER_LABEL,
-  compactPrice,
 } from "@/lib/search/search-filters";
 import { PepiteIcon } from "@/components/PepiteBadge";
 import { PEPITE_FILTER_LABEL } from "@/lib/pepite-copy";

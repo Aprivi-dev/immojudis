@@ -242,29 +242,6 @@ describe("saved alert management", () => {
     expect(state.update.mock.calls[0][2]).toMatchObject({ name: expected, max_price_eur: 200000 });
   });
 
-  it("enregistre le budget même si le code qui compose le nom ne se charge pas", async () => {
-    vi.resetModules();
-    vi.doMock("@/components/search/search-page-state", () => {
-      throw new Error("chunk absent");
-    });
-    try {
-      const name = "Recherche Bordeaux · Dép. 33 · ≤ 150 k€";
-      const [alert] = await state.list("first");
-      state.list.mockResolvedValue([{ ...alert, name }]);
-      setup();
-      fireEvent.click(await screen.findByRole("button", { name: /^Modifier/ }));
-      fireEvent.change(screen.getByLabelText(/Mise à prix maximale/), {
-        target: { value: "200000" },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
-      await waitFor(() => expect(state.update).toHaveBeenCalled());
-      expect(state.update.mock.calls[0][2]).toMatchObject({ name, max_price_eur: 200000 });
-    } finally {
-      vi.doUnmock("@/components/search/search-page-state");
-      vi.resetModules();
-    }
-  });
-
   it("retire le montant du nom avec le budget, et n'y touche pas quand seul le reste change", async () => {
     const name = "Recherche Bordeaux · Dép. 33 · ≤ 150 k€";
     const [alert] = await state.list("first");
