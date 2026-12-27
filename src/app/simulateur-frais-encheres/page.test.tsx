@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatScaleDate } from "@/components/fees-simulator/scale-date";
 import { EMOLUMENT_SCALE_DATE } from "@/lib/profitability";
 import Page, { metadata } from "./page";
 
 const SITE_SUFFIX = " - Immojudis";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("page /simulateur-frais-encheres", () => {
   it("rend côté serveur un seul h1 et la mention de barème datée", () => {
@@ -47,25 +49,20 @@ describe("page /simulateur-frais-encheres", () => {
     expect(source).toContain("<DepartmentAlertProposal");
   });
 
-  it("dit ce que le compte gratuit et Analyse ouvrent, sans réserver l'enchère plafond à Analyse", () => {
-    const html = renderToString(<Page />).replaceAll("<!-- -->", "");
-    expect(html).toContain(
-      "L’enchère plafond s’ouvre avec le compte gratuit sur la première fiche que vous ouvrez une fois connecté, si c’est une vente au tribunal",
-    );
-    // Décision du propriétaire du 09/12/2026 : jamais l'idée d'une vente choisie.
-    expect(html).not.toMatch(/que vous débloquez|de votre choix/);
-    expect(html).toContain("toutes les ventes au tribunal avec l’offre Analyse");
-    expect(html).not.toContain("se fixe avec l’offre Analyse");
-  });
-
   it("relie les frais au plafond : le chemin inverse, de la valeur du bien au prix à ne pas dépasser", () => {
     const html = renderToString(<Page />)
       .replaceAll("<!-- -->", "")
       .replace(/\s+/g, " ");
     expect(html).toContain(
-      "Vous connaissez maintenant les frais. Le plafond fait le chemin inverse sur une vraie vente : il part de la valeur estimée du bien et calcule, selon vos hypothèses, l’enchère à ne pas dépasser. L’enchère plafond s’ouvre avec le compte gratuit sur la première fiche que vous ouvrez une fois connecté",
+      "Vous connaissez maintenant les frais. Le plafond fait le chemin inverse sur une vraie vente : il part de la valeur estimée du bien et calcule, selon vos hypothèses, l’enchère à ne pas dépasser. Le compte gratuit ouvre ce calcul sur la première fiche que vous ouvrez une fois connecté, si la vente est concernée ;",
     );
     expect(html).not.toContain("Ce simulateur chiffre les frais, pas votre limite d’enchère.");
+  });
+
+  it("nomme, sur la page aussi, les seules ventes dont le calcul est ouvert", () => {
+    vi.stubEnv("CEILING_FEE_REGIMES_OPEN", "tribunal");
+    const html = renderToString(<Page />).replaceAll("<!-- -->", "");
+    expect(html).toContain("toutes les ventes concernées : enchère plafond (ventes au tribunal).");
   });
 
   it("propose les trois calculs, le calcul direct étant celui du rendu serveur", () => {

@@ -7,6 +7,7 @@ import UserPlus from "lucide-react/dist/esm/icons/user-plus.js";
 import { Card, PageShell, buttonClasses } from "@/components/ui/primitives";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { LaunchOfferNote } from "@/components/LaunchOfferNote";
+import { ceilingAccessTextFromEnv } from "@/lib/fee-regime.server";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/page-metadata";
 import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlocks";
@@ -44,7 +45,7 @@ const STEPS = [
   {
     icon: BadgeEuro,
     title: "Fixez votre plafond",
-    text: `Le simulateur chiffre votre enchère plafond : valeur estimée, marge, travaux, libération du bien, portage (les coûts supportés tant que le bien ne rapporte rien) et tous les frais de la vente, que vous ajustez selon votre projet. Le compte gratuit l’ouvre sur ${FIRST_OPENED_SALE_TEXT}, si c’est une vente au tribunal ; l’offre Analyse l’ouvre sur toutes les ventes au tribunal. Fixez la limite avant l’audience, puis tenez-vous-y. Pour une vente au tribunal, un avocat du barreau compétent porte vos enchères ; pour une vente notariale ou domaniale, l’organisateur précise les conditions. Si vous gagnez, le prix et les frais se règlent dans des délais fixés par le Code ou le cahier de vente.`,
+    text: `Le simulateur chiffre votre enchère plafond : valeur estimée, marge, travaux, libération du bien, portage (les coûts supportés tant que le bien ne rapporte rien) et tous les frais de la vente, que vous ajustez selon votre projet. ${ceilingAccessTextFromEnv()} Fixez la limite avant l’audience, puis tenez-vous-y. Pour une vente au tribunal, un avocat du barreau compétent porte vos enchères ; pour une vente notariale ou domaniale, l’organisateur précise les conditions. Si vous gagnez, le prix et les frais se règlent dans des délais fixés par le Code ou le cahier de vente.`,
     links: [
       { href: "/annonce-exemple", label: "Essayer le simulateur" },
       { href: "/simulateur-frais-encheres", label: "Simuler les frais" },
