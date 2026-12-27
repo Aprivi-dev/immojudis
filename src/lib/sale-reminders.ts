@@ -28,6 +28,7 @@ import {
   type FollowedSale,
   runEmailPass,
 } from "@/lib/email-campaign-pass";
+import { postponedNewDay } from "@/lib/postponed-sale";
 import { saleTimeZone } from "@/lib/sale-timezone";
 
 /**
@@ -39,8 +40,8 @@ import { saleTimeZone } from "@/lib/sale-timezone";
  * - `SALE_REMINDERS_MODE` : `off` (défaut) n'envoie rien, `internal` n'écrit qu'aux administrateurs,
  *   `on` à toutes les personnes ayant consenti ;
  * - une date n'est annoncée que si la base la juge sourcée (`get_public_sale_calendar_event` :
- *   audience au tribunal, à venir, ni reportée ni contradictoire), avec la mention « à vérifier
- *   auprès de l'avocat poursuivant » ;
+ *   audience au tribunal, à venir, ni reportée ni contradictoire) ou si c'est la nouvelle date connue
+ *   d'une vente reportée, avec la mention « à vérifier auprès de l'avocat poursuivant » ;
  * - un rappel J-7 ou J-1 n'est envoyé que si la vente a été revérifiée à la source depuis moins de
  *   36 h (`isSourceCheckStale`) ; ceux qui sont écartés sont comptés (`skippedStale`) et le
  *   passage échoue quand ils dépassent 20 % des rappels dus ;
@@ -125,6 +126,8 @@ export interface SaleReminderStore {
     saleIds: string[],
     since: Date,
   ): Promise<SaleChangeEventSummary[]>;
+  /** Nouvelle date connue de ces ventes reportées ; une lecture en échec n'en rend aucune, sans erreur. */
+  postponedNewDates(saleIds: string[]): Promise<ReadonlyMap<string, string>>;
   /** Réserve un rappel : l'identifiant de la ligne du journal, ou `null` s'il a déjà été traité. */
   claim(args: {
     userId: string;
@@ -374,30 +377,31 @@ async function detectRemindersForUser({
     followedVisible.map((sale) => sale.id),
     since,
   );
+  const newDates = events.length
+    ? await store.postponedNewDates([...new Set(events.map(({ saleId }) => saleId))])
+    : new Map<string, string>();
   for (const event of events) {
-    const warning = graveWarningFor(
-      event,
-      now,
-      followedVisible.find(({ id }) => id === event.saleId)?.timeZone,
-    );
+    const timeZone = followedVisible.find(({ id }) => id === event.saleId)?.timeZone;
+    const warning = graveWarningFor(event, now, timeZone);
     if (!warning) continue;
     // Le type de bien, la commune et la nouvelle date viennent de la base publique : une date que
     // la base ne juge pas sourcée est annoncée « à confirmer », jamais recopiée.
     const row = await calendarOf(event.saleId);
+    const postponedTo = newDates.get(event.saleId);
     const newDate =
       warning.kind === "date_changed" && row?.exportable && row.sale_date
-        ? formatWeekdayDate(row.sale_date, null, saleTimeZone(row))
-        : null;
+        ? row.sale_date
+        : postponedNewDay(postponedTo, timeZone, now) && postponedTo;
+    const newDay = formatWeekdayDate(newDate, null, timeZone);
+    const dateDetail = newDay
+      ? `Nouvelle date : ${newDay}. ${SALE_CALENDAR_DISCLAIMER}`
+      : DATE_TO_CONFIRM;
     const detail =
-      warning.kind === "date_changed"
-        ? newDate
-          ? `Nouvelle date : ${newDate}. ${SALE_CALENDAR_DISCLAIMER}`
-          : DATE_TO_CONFIRM
+      warning.kind === "date_changed" || warning.headline === "Vente reportée"
+        ? dateDetail
         : warning.sourceAbsence
           ? SOURCE_ABSENCE_DETAIL
-          : warning.headline === "Vente reportée"
-            ? DATE_TO_CONFIRM
-            : "Statut à vérifier auprès de l’avocat poursuivant.";
+          : "Statut à vérifier auprès de l’avocat poursuivant.";
     add({
       kind: warning.kind,
       saleId: event.saleId,
