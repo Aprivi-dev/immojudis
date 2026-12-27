@@ -166,6 +166,36 @@ describe("budget travaux issu du détail", () => {
     };
     expect(typed(chosen, "").works).toEqual({ key: "confort", amount: 72_000 });
   });
+
+  it("rend le budget qu'il a remplacé quand le total disparaît, même après une réouverture", () => {
+    for (const works of [
+      { key: "confort", amount: 72_000, months: null },
+      { key: "devis", amount: 30_000, months: null },
+    ] as const) {
+      const detailed = typed({ works }, "8", "80", "8000");
+      expect(detailed.works).toEqual({ key: "devis", amount: 8_000 });
+      const reopened = parseCeilingChoices(JSON.parse(JSON.stringify(detailed)));
+      expect(typed(reopened, "").works).toEqual(works);
+      expect(choicesWithWorksBreakdown(reopened, [])).toEqual({ works });
+      expect(choicesWithoutWorksBreakdown(reopened)).toEqual({
+        works: { key: "devis", amount: 8_000, months: null },
+      });
+    }
+  });
+
+  it("rend le dernier scénario choisi, pas le premier", () => {
+    const first = typed({ works: { key: "confort", amount: 72_000 } }, "8000");
+    const premium = { key: "premium", amount: 92_500 } as const;
+    expect(typed({ ...first, works: premium }, "9000", "").works).toEqual(premium);
+  });
+
+  it("garde le scénario remplacé quand les hypothèses sont réinitialisées", () => {
+    const works = { key: "confort", amount: 72_000 } as const;
+    const hook = renderHook(() => useCeilingChoices("account-a", "sale-1"));
+    act(() => hook.result.current.update(() => typed({ works }, "8000")));
+    act(() => hook.result.current.reset());
+    expect(typed(hook.result.current.choices, "").works).toEqual(works);
+  });
 });
 
 describe("useCeilingChoices with a works breakdown", () => {

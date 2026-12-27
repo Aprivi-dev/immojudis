@@ -77,6 +77,8 @@ export type CeilingUserChoices = {
    * choix, jamais envoyés au serveur ; seul leur total alimente `works.amount`.
    */
   worksBreakdown?: WorksBreakdownItem[];
+  /** Budget travaux que le total des postes a remplacé : rendu quand ce total disparaît. */
+  replacedWorks?: CeilingUserChoices["works"];
   occupation?: OccupationCase | null;
   releaseMonths?: number | null;
   releaseCost?: number | null;

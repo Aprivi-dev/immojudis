@@ -207,7 +207,7 @@ describe("report rental scenario payload", () => {
 
 describe("champs du scénario envoyés par la fiche", () => {
   // Le type oblige à compléter cette liste quand un choix s'ajoute à la fiche.
-  const sent: Required<Omit<CeilingUserChoices, "worksBreakdown">> = {
+  const sent: Required<Omit<CeilingUserChoices, "worksBreakdown" | "replacedWorks">> = {
     project: "louer",
     profile: "prudent",
     customMarginPct: 10,

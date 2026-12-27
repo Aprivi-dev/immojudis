@@ -1003,6 +1003,7 @@ function SaleDetailWorkspace({
         retainedWorks={retainedWorks}
         worksBreakdown={ceilingChoices.choices.worksBreakdown}
         onWorksBreakdownChange={changeWorksBreakdown}
+        replacedWorksKey={ceilingChoices.choices.replacedWorks?.key}
         surface={surface}
         onScenarioSelect={selectWorksScenario}
         heroCeiling={heroCeiling}
