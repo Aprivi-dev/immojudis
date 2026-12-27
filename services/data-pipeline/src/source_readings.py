@@ -759,14 +759,25 @@ class Exchange:
         return _with_withdrawn_closing(reading, before.window, before.withdrawn_closing)
 
     def main_source_lots(self) -> dict[str, str | None]:
-        """Annonce en plusieurs lots : jugée sur la dernière lecture de la source principale, pas sur la fusion."""
-        key = (self.existing.source_url, self.existing.source_name)
-        reading = self.now.get(key) or self._reading_before(key)
-        if reading is None or not self.is_shared:
+        """Annonce en plusieurs lots : jugée sur la dernière lecture de la source principale, pas sur la fusion.
+
+        Rejugée à chaque écriture d'une vente à plusieurs sources ; si cette lecture n'est plus connue, le verdict noté
+        reste. Une vente à une seule source n'en porte pas : elle se juge sur elle-même.
+        """
+        if len(self._before.keys() | self._now.keys()) < 2:
             return {}
-        texts = {name: getattr(reading.facts, name) for name in ("title", "description")}
-        described = self.incoming if self.from_main and self.reread else self.existing
-        return {MAIN_SOURCE_LOTS_KEY: multi_lot_quarantine(described.model_copy(update=texts))}
+        key = (self.existing.source_url, self.existing.source_name)
+        own_page = self.reread and key == (self.incoming.source_url, self.incoming.source_name)
+        described = self.incoming if own_page else self.existing
+        if reading := self.now.get(key) or (None if own_page else self._reading_before(key)):
+            said = {name: getattr(reading.facts, name) for name in ("title", "description", "quality_flags")}
+        elif own_page:
+            page = _own_text(described.raw_payload)
+            said = {name: clean_text(page.get(name)) for name in ("title", "description")}
+        else:
+            noted = self._stored_payload
+            return {MAIN_SOURCE_LOTS_KEY: noted[MAIN_SOURCE_LOTS_KEY]} if MAIN_SOURCE_LOTS_KEY in noted else {}
+        return {MAIN_SOURCE_LOTS_KEY: multi_lot_quarantine(described.model_copy(update=said))}
 
 
 def _with_withdrawn_closing(

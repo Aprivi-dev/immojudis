@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 from merged_sale_rounds import ALPHA, BETA, Catalogue, day_in, hearing, page, pdf
 
-from src.admission import quarantine_reason
+from src.admission import MAIN_SOURCE_LOTS_KEY, quarantine_reason
 from src.dedupe import _mergeable_fields, merge_duplicate_sales
 from src.enrichment.surface_reasoning import extract_and_apply_deterministic_surface_reasoning
 from src.normalize import normalize_sale
@@ -425,6 +425,68 @@ def test_a_sale_in_several_lots_stays_masked_whatever_the_other_source_calls_it(
             assert quarantine_reason(sale) == "multi_lot_first_lot_values"
     # La source principale ne vend plus qu'un bien : la vente revient.
     assert quarantine_reason(catalogue.read(page(ALPHA))) is None
+
+
+LOTS = {"title": "Vente en 2 lots : un appartement et une cave", "description": "Vente en 2 lots."}
+ONE_FLAT = {"title": "Appartement", "description": "Un appartement."}
+
+
+def _written_again(catalogue: Catalogue):
+    """La vente entière, réécrite telle que la base la rend : publication finale, pièces, modèle."""
+    sale = catalogue.stored()
+    return catalogue.store(merge_revision(catalogue.stored(), sale))
+
+
+def test_the_lots_of_the_main_source_are_judged_again_when_it_is_read_again():
+    catalogue = Catalogue()
+    for url, facts in ((ALPHA, LOTS), (BETA, ONE_FLAT)):
+        catalogue.read(page(url, **facts))
+    assert quarantine_reason(_written_again(catalogue)) == "multi_lot_first_lot_values"
+
+    assert quarantine_reason(catalogue.read(page(ALPHA, **ONE_FLAT))) is None
+    assert quarantine_reason(_written_again(catalogue)) is None
+    assert quarantine_reason(catalogue.read(page(ALPHA, **LOTS))) == "multi_lot_first_lot_values"
+
+
+def test_both_sources_read_in_one_run_judge_the_main_one_again():
+    catalogue = Catalogue()
+    for url, facts in ((ALPHA, LOTS), (BETA, ONE_FLAT)):
+        catalogue.read(page(url, **facts))
+
+    [both] = merge_duplicate_sales([catalogue.reading(page(url, **ONE_FLAT)) for url in (ALPHA, BETA)])
+    assert len(both.observations) == 2
+    sale = catalogue.store(merge_revision(catalogue.stored(), both))
+
+    assert sale.source_url == ALPHA and quarantine_reason(sale) is None
+
+
+def test_the_uncertain_lot_of_a_main_licitor_page_stays_masked_when_the_sale_is_written_again():
+    catalogue = Catalogue()
+    catalogue.read(page(BETA, source_lots=[{"number": 1}, {"number": 2}], quality_flags=["multi_lot_sale"]))
+    for sale in (catalogue.read(page(ALPHA, **ONE_FLAT)), _written_again(catalogue)):
+        assert sale.source_url == BETA and quarantine_reason(sale) == "licitor_multi_lot_first_lot_values"
+
+
+def test_a_lots_verdict_whose_page_cannot_be_read_again_is_kept():
+    catalogue = Catalogue()
+    for url, facts in ((ALPHA, LOTS), (BETA, ONE_FLAT)):
+        catalogue.read(page(url, **facts))
+    catalogue.lose_reading(ALPHA)
+
+    assert quarantine_reason(catalogue.read(page(BETA, **ONE_FLAT))) == "multi_lot_first_lot_values"
+
+
+def test_a_lots_verdict_does_not_outlive_its_main_source_nor_the_second_source():
+    catalogue = Catalogue()
+    for url, facts in ((ALPHA, LOTS), (BETA, ONE_FLAT)):
+        catalogue.read(page(url, **facts))
+    row = deepcopy(catalogue.row)
+
+    catalogue.row.update(source_url=BETA, source_name="licitor")
+    assert quarantine_reason(_written_again(catalogue)) is None
+
+    catalogue.row = {**row, **ONE_FLAT, "source_urls": [ALPHA], "observations": row["observations"][:1]}
+    assert MAIN_SOURCE_LOTS_KEY not in _written_again(catalogue).raw_payload
 
 
 def test_every_merged_column_is_decided_source_by_source_or_recomputed():

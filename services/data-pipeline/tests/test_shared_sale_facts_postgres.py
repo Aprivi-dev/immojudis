@@ -19,7 +19,7 @@ from test_base_echo_postgres import Base
 from test_base_echo_postgres import base as base  # la même base jetable, table et déclencheurs compris
 
 from src import base_reads, publication_identity
-from src.admission import MAIN_SOURCE_LOTS_KEY
+from src.admission import MAIN_SOURCE_LOTS_KEY, MULTI_LOT_QUARANTINE, quarantine_reason
 from src.catalogue_readiness import apply_catalogue_readiness
 from src.final_publication import describe_changes, sale_fingerprint
 from src.freshness import record_source_checks
@@ -67,8 +67,12 @@ class Passages:
         derive_sale_facts(sale)
         return sale
 
+    def write(self, sale: AuctionSale) -> None:
+        shown = storage.upsert_sales_to_supabase([sale])
+        assert shown == (0 if quarantine_reason(sale) else 1)
+
     def early(self, sale: AuctionSale) -> str:
-        assert storage.upsert_sales_to_supabase([sale]) == 1
+        self.write(sale)
         apply_catalogue_readiness(sale)
         return sale_fingerprint(sale)
 
@@ -77,7 +81,7 @@ class Passages:
         finalize_sale_for_app(sale, geocode=False)
         changes = describe_changes([(early, sale_fingerprint(sale))])
         if early is None or changes["changed"]:
-            assert storage.upsert_sales_to_supabase([sale]) == 1
+            self.write(sale)
         return changes["changed_fields"]
 
     def run(self, raw: dict[str, Any]) -> dict[str, int]:
@@ -144,8 +148,7 @@ def test_a_run_cut_after_its_early_write_ends_as_a_whole_run(passages) -> None:
 def test_a_sale_left_out_of_the_time_of_its_batch_ends_in_the_same_state(passages, monkeypatch) -> None:
     def state() -> dict[str, Any]:
         row = _without_times(passages.row())
-        # Le verdict noté pour la source principale ne survit pas à une seconde écriture de la même vente en mémoire.
-        assert not row["raw_payload"].pop(MAIN_SOURCE_LOTS_KEY, None)
+        assert row["raw_payload"][MAIN_SOURCE_LOTS_KEY] is None and row["status"] == "upcoming"
         return row
 
     order = (RICH, POOR) * 3
@@ -160,6 +163,51 @@ def test_a_sale_left_out_of_the_time_of_its_batch_ends_in_the_same_state(passage
     for raw in (RICH, POOR) * 2:
         assert passages.run(raw)  # la publication finale la réécrit
         assert state() == settled[raw["source_url"]]
+
+
+ONE_HOUSE = "Maison à usage d'habitation de 120 m² avec jardin de 600 m², libre de toute occupation, dépendances et garage."
+
+
+def _house(url: str, description: str) -> dict[str, Any]:
+    return page(url, **SHARED, title="Maison", surface_m2=120, description=description, raw_text=description)
+
+
+@pytest.mark.parametrize("seconds", [publication_identity.SETTLING_SECONDS_PER_BATCH, 0.0], ids=["calculée", "reportée"])
+@pytest.mark.parametrize(
+    ("main", "other", "verdict"),
+    [
+        ("Maison de 120 m².", ONE_HOUSE + " La vente est réalisée en deux lots.", None),
+        ("Maison vendue en deux lots.", ONE_HOUSE, MULTI_LOT_QUARANTINE),
+    ],
+    ids=["principale_un_bien", "principale_deux_lots"],
+)
+def test_the_main_source_alone_says_whether_a_sale_has_several_lots(
+    passages, monkeypatch, main, other, verdict, seconds
+) -> None:
+    monkeypatch.setattr(publication_identity, "SETTLING_SECONDS_PER_BATCH", seconds)
+    status = "quarantined" if verdict else "upcoming"
+
+    def assert_judged() -> None:
+        row = passages.row()
+        assert (row["raw_payload"][MAIN_SOURCE_LOTS_KEY], row["status"]) == (verdict, status)
+
+    pages = _house(ALPHA, main), _house(BETA, other)
+    passages.run(pages[0])
+    for raw in (pages[1], *pages, *pages):
+        sale = passages.prepare(raw)
+        early = passages.early(sale)
+        assert_judged()
+        passages.final(sale, early)
+        assert_judged()
+
+    # Les pièces, puis le modèle, réécrivent la vente telle que la base la rend.
+    for found in ({"document_facts_version": "v-test"}, {"llm_display_description": other}):
+        base_reads.reset()
+        sale = AuctionSale.model_validate(passages.row())
+        sale.raw_payload.update(found)
+        passages.final(sale, None)
+        assert passages.row()["raw_payload"].items() >= found.items()
+        assert_judged()
 
 
 def test_no_network_call_is_made_while_the_rows_are_locked(passages, monkeypatch) -> None:
