@@ -87,19 +87,21 @@ export function parseCeilingChoices(raw: unknown): CeilingUserChoices {
     if (typeof number === "number" && Number.isFinite(number) && number >= 0)
       choices[field] = NUMBER_RULES[field].kind === "amount" ? storedAmount(number) : number;
   }
-  const works = value.works as Record<string, unknown> | null | undefined;
-  if (
-    works &&
-    WORKS_KEYS.has(works.key as string) &&
-    typeof works.amount === "number" &&
-    Number.isFinite(works.amount) &&
-    works.amount >= 0
-  ) {
-    choices.works = {
-      key: works.key as CeilingWorksKey,
-      amount: works.amount,
-      months: typeof works.months === "number" && works.months >= 0 ? works.months : null,
-    };
+  for (const field of ["works", "replacedWorks"] as const) {
+    const works = value[field] as Record<string, unknown> | null | undefined;
+    if (
+      works &&
+      WORKS_KEYS.has(works.key as string) &&
+      typeof works.amount === "number" &&
+      Number.isFinite(works.amount) &&
+      works.amount >= 0
+    ) {
+      choices[field] = {
+        key: works.key as CeilingWorksKey,
+        amount: works.amount,
+        months: typeof works.months === "number" && works.months >= 0 ? works.months : null,
+      };
+    }
   }
   const worksBreakdown = parseWorksBreakdown(value.worksBreakdown);
   if (worksBreakdown.length) choices.worksBreakdown = worksBreakdown;
@@ -114,12 +116,13 @@ export function parseCeilingChoices(raw: unknown): CeilingUserChoices {
 export function choicesWithoutWorksBreakdown(choices: CeilingUserChoices): CeilingUserChoices {
   const copy = { ...choices };
   delete copy.worksBreakdown;
+  delete copy.replacedWorks;
   return copy;
 }
 
 /**
  * « Détail de vos travaux » modifié : le total des postes devient le budget travaux. Quand ce total
- * disparaît, le budget qui en venait disparaît avec lui ; un scénario au m² reste.
+ * disparaît, le budget qu'il avait remplacé revient (« Aucun travaux » s'il n'y en avait pas).
  */
 export function choicesWithWorksBreakdown(
   choices: CeilingUserChoices,
@@ -132,8 +135,13 @@ export function choicesWithWorksBreakdown(
   const budgetFromItems =
     choices.works?.key === "devis" &&
     summarizeWorksBreakdown(choices.worksBreakdown ?? []).total > 0;
-  if (total > 0) next.works = { key: "devis", amount: total };
-  else if (budgetFromItems) next.works = { key: "aucun", amount: 0 };
+  if (total > 0) {
+    if (!budgetFromItems) next.replacedWorks = choices.works;
+    next.works = { key: "devis", amount: total };
+  } else if (budgetFromItems) {
+    next.works = choices.replacedWorks ?? { key: "aucun", amount: 0 };
+    delete next.replacedWorks;
+  }
   return next;
 }
 
@@ -195,7 +203,10 @@ export function useCeilingChoices(
           ...current.profile,
           works: current.choices.works,
           ...(current.choices.worksBreakdown
-            ? { worksBreakdown: current.choices.worksBreakdown }
+            ? {
+                worksBreakdown: current.choices.worksBreakdown,
+                replacedWorks: current.choices.replacedWorks,
+              }
             : {}),
         },
       })),

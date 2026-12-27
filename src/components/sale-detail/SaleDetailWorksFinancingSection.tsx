@@ -8,7 +8,11 @@ import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import { ClosedForSaleBlock } from "@/components/sale-detail/UnlockCallToAction";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
-import { maxWorksAtBid, type CeilingHypotheses } from "@/lib/bid-ceiling-engine";
+import {
+  maxWorksAtBid,
+  type CeilingHypotheses,
+  type CeilingWorksKey,
+} from "@/lib/bid-ceiling-engine";
 import type { WorksScenarioKey } from "@/lib/profitability";
 import type { AuctionSale } from "@/lib/types";
 import type { WorksBreakdownItem } from "@/lib/works-breakdown";
@@ -42,6 +46,7 @@ export function SaleDetailWorksFinancingSection({
   retainedWorks,
   worksBreakdown,
   onWorksBreakdownChange,
+  replacedWorksKey,
   surface,
   onScenarioSelect,
   heroCeiling,
@@ -69,6 +74,7 @@ export function SaleDetailWorksFinancingSection({
   retainedWorks: number | null;
   worksBreakdown: readonly WorksBreakdownItem[] | undefined;
   onWorksBreakdownChange: (items: WorksBreakdownItem[]) => void;
+  replacedWorksKey?: CeilingWorksKey;
   surface: number | null;
   onScenarioSelect: (scenario: WorksScenarioKey | null) => void;
   heroCeiling: number | null;
@@ -109,6 +115,7 @@ export function SaleDetailWorksFinancingSection({
                   worksKey={ceilingHypotheses.works.key}
                   worksBreakdown={worksBreakdown}
                   onWorksBreakdownChange={onWorksBreakdownChange}
+                  replacedWorksKey={replacedWorksKey}
                   surface={surface}
                   onScenarioSelect={retainedWorks != null ? onScenarioSelect : undefined}
                   maxWorks={

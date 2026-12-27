@@ -313,6 +313,27 @@ describe("integrated scenario workspace", { timeout: 15_000 }, () => {
     expect(budget()).toBe(`${amount}€`);
   });
 
+  it("dit quel scénario le détail des travaux remplace, et y revient quand le détail est effacé", async () => {
+    const group = () => screen.getByRole("group", { name: "Détail de vos travaux" });
+    const confort = () => screen.getByRole("radio", { name: /Rénovation confort/ });
+    const unitCost = () => screen.getByRole("textbox", { name: /^Coût unitaire, poste 1/ });
+    const sentence = "Ce total remplace votre scénario « Rénovation confort ».";
+    renderDetail("analysis", notarySale);
+    await addWorksPoste({ kind: "peinture", quantity: "1", unitCost: "8000" });
+    // Aucun scénario n'était choisi : rien à dire.
+    expect(group().textContent).not.toContain("Ce total remplace");
+
+    fireEvent.click(confort());
+    expect(group().textContent).not.toContain("Ce total remplace");
+    fireEvent.change(unitCost(), { target: { value: "9000" } });
+    expect(confort().getAttribute("aria-checked")).toBe("false");
+    expect(group().textContent).toContain(sentence);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Retirer le poste 1/ }));
+    expect(confort().getAttribute("aria-checked")).toBe("true");
+    expect(group().textContent).not.toContain("Ce total remplace");
+  });
+
   it("n'applique pas le début d'une quantité refusée", async () => {
     renderDetail();
     await addWorksPoste({ kind: "peinture", quantity: "", unitCost: "100" });

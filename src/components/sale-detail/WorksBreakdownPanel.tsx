@@ -33,9 +33,12 @@ const INPUT_CLASS =
 export function WorksBreakdownPanel({
   items,
   onChange,
+  replacedScenario,
 }: {
   items: readonly WorksBreakdownItem[];
   onChange: (items: WorksBreakdownItem[]) => void;
+  /** Nom du scénario que ce total remplace dans le calcul. */
+  replacedScenario?: string;
 }) {
   const componentId = useId();
   const panelId = `${componentId}-panel`;
@@ -138,23 +141,30 @@ export function WorksBreakdownPanel({
             ) : null}
           </div>
 
-          <div className="flex flex-col gap-1 border-t border-border pt-3 sm:flex-row sm:items-baseline sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-brand-navy">Total de vos postes</p>
-              {summary.incomplete > 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  {summary.incomplete} poste{summary.incomplete > 1 ? "s" : ""} à compléter (poste,
-                  quantité et coût) : {summary.incomplete > 1 ? "ils ne comptent" : "il ne compte"}{" "}
-                  pas dans le total.
-                </p>
-              ) : null}
+          <div className="border-t border-border pt-3">
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-brand-navy">Total de vos postes</p>
+                {summary.incomplete > 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {summary.incomplete} poste{summary.incomplete > 1 ? "s" : ""} à compléter
+                    (poste, quantité et coût) :{" "}
+                    {summary.incomplete > 1 ? "ils ne comptent" : "il ne compte"} pas dans le total.
+                  </p>
+                ) : null}
+              </div>
+              <p
+                role="status"
+                aria-label="Total de vos postes"
+                className="text-xl font-semibold tabular-nums text-brand-navy"
+              >
+                {summary.complete > 0 ? formatPrice(summary.total) : "—"}
+              </p>
             </div>
-            <p
-              role="status"
-              aria-label="Total de vos postes"
-              className="text-xl font-semibold tabular-nums text-brand-navy"
-            >
-              {summary.complete > 0 ? formatPrice(summary.total) : "—"}
+            <p aria-live="polite" className="text-sm text-muted-foreground">
+              {replacedScenario
+                ? `Ce total remplace votre scénario « ${replacedScenario} ».`
+                : null}
             </p>
           </div>
         </div>

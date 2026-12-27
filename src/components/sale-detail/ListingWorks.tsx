@@ -35,6 +35,8 @@ export type ListingWorksProps = {
   worksBreakdown?: readonly WorksBreakdownItem[];
   /** Reçoit les postes ; sans lui, le panneau « Détailler les travaux » est absent. */
   onWorksBreakdownChange?: (items: WorksBreakdownItem[]) => void;
+  /** Budget que le total de ces postes a remplacé. */
+  replacedWorksKey?: CeilingWorksKey;
 };
 
 function normalizeBudget(value: number | null): number | null {
@@ -50,12 +52,18 @@ export function ListingWorks({
   maxWorks = null,
   worksBreakdown = [],
   onWorksBreakdownChange,
+  replacedWorksKey,
 }: ListingWorksProps) {
   const normalizedEstimatedBudget = normalizeBudget(estimatedBudget);
   const risks = workRisks(sale);
   const firstRisk = risks[0];
   const scenarioSurface = surface != null && surface > 0 ? surface : null;
   const selectedScenarioConfig = WORKS_SCENARIOS.find((item) => item.key === worksKey);
+  // Un scénario repris après le détail n'est plus remplacé.
+  const replacedScenario =
+    worksKey === "devis"
+      ? WORKS_SCENARIOS.find((item) => item.key === replacedWorksKey)?.label
+      : undefined;
   const showScenarioPicker = scenarioSurface != null && onScenarioSelect != null;
   const condition = useMemo(() => saleCondition(sale), [sale]);
   const dpeClass = useMemo(() => buildDpeAnalysis(sale).class, [sale]);
@@ -175,7 +183,11 @@ export function ListingWorks({
         </div>
 
         {onWorksBreakdownChange ? (
-          <WorksBreakdownPanel items={worksBreakdown} onChange={onWorksBreakdownChange} />
+          <WorksBreakdownPanel
+            items={worksBreakdown}
+            onChange={onWorksBreakdownChange}
+            replacedScenario={replacedScenario}
+          />
         ) : null}
 
         {risks.length > 0 ? (
