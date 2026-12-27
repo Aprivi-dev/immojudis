@@ -65,6 +65,16 @@ describe("saleKeyFacts", () => {
     expect(facts.nextVisit).toBeNull();
   });
 
+  it("gives the new date of a postponed sale, still without a visit", () => {
+    const facts = saleKeyFacts(
+      sale({ status: "postponed", postponed_new_date: "2027-03-12T08:30:00Z" }),
+      NOW,
+    );
+
+    expect(facts.status).toBe("Vente reportée au 12 mars 2027");
+    expect(facts.nextVisit).toBeNull();
+  });
+
   it("leaves the court out when the file does not name it", () => {
     const withoutVenue = sale({
       sale_procedure: {

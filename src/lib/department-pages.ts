@@ -8,6 +8,7 @@ import { normalizeFrenchSearchText } from "@/lib/search/french-geo-search";
 import { median } from "@/lib/stats";
 import type { SaleVenueType } from "@/lib/types";
 import { parseTimestamp as timestamp } from "@/lib/timestamp";
+import { postponedSaleLabel } from "@/lib/postponed-sale";
 import { clockZone } from "@/lib/sale-timezone";
 
 /**
@@ -97,6 +98,8 @@ export type DepartmentSale = {
   /** Type de vente (tribunal, notaire, État…) : il décide des mots et des prix affichés. */
   venueType: SaleVenueType | null;
   status: DepartmentSaleStatus;
+  /** Nouvelle date d'une vente reportée (`postponed_new_date`) ; absente si elle n'est pas connue. */
+  postponedNewDate?: string;
 };
 
 export type DepartmentSaleInput = DepartmentSale & { department: string | null };
@@ -231,17 +234,24 @@ function saleDateWord(venueType: SaleVenueType | null): string {
   return "vente";
 }
 
+type DatedDepartmentSale = Pick<
+  DepartmentSale,
+  "venueType" | "status" | "saleDate" | "postponedNewDate" | "timeZone"
+>;
+
 /**
  * Date d'une vente pour une ligne de liste, ou `null` sans date. « audience le … » seulement au
- * tribunal ; une vente reportée n'a plus de date valable, une date passée n'est pas annoncée
- * comme à venir (mêmes mots que `listingSaleStatus`).
+ * tribunal ; une vente reportée ne dit que sa nouvelle date (`postponedSaleLabel`), une date passée
+ * n'est pas annoncée comme à venir (mêmes mots que `listingSaleStatus`).
  */
 export function departmentSaleDateText(
-  sale: Pick<DepartmentSale, "venueType" | "status" | "saleDate">,
+  sale: DatedDepartmentSale,
   formatted: { date: string | null; time: string | null },
   now: Date = new Date(),
 ): string | null {
-  if (sale.status === "postponed") return "Vente reportée · nouvelle date à confirmer";
+  if (sale.status === "postponed") {
+    return postponedSaleLabel(sale.postponedNewDate, sale.timeZone, now);
+  }
   if (!formatted.date) return null;
   const time = timestamp(sale.saleDate);
   if (time != null && time < now.getTime()) return "Date de vente passée";
@@ -251,15 +261,17 @@ export function departmentSaleDateText(
 /**
  * Heure d'une vente pour une ligne de liste dont la date est déjà affichée à part (pavé de date) :
  * « audience à 14 h 00 », « séance, heure à confirmer »… Mêmes mots et mêmes cas que
- * `departmentSaleDateText` : une vente reportée n'a plus de date valable, une date passée n'est pas
- * annoncée comme à venir. `null` sans date.
+ * `departmentSaleDateText` : une vente reportée ne dit que sa nouvelle date, une date passée
+ * n'est pas annoncée comme à venir. `null` sans date.
  */
 export function departmentSaleTimeText(
-  sale: Pick<DepartmentSale, "venueType" | "status" | "saleDate">,
+  sale: DatedDepartmentSale,
   time: string | null,
   now: Date = new Date(),
 ): string | null {
-  if (sale.status === "postponed") return "Vente reportée · nouvelle date à confirmer";
+  if (sale.status === "postponed") {
+    return postponedSaleLabel(sale.postponedNewDate, sale.timeZone, now);
+  }
   const at = timestamp(sale.saleDate);
   if (at == null) return null;
   if (at < now.getTime()) return "Date de vente passée";

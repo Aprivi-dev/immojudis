@@ -37,6 +37,7 @@ const SALE_LIST_COLUMN_NAMES = [
   "property_type",
   "starting_price_eur",
   "sale_date",
+  "postponed_new_date",
   "visit_dates",
   "lawyer_name",
   "lawyer_contact",
@@ -118,6 +119,7 @@ const ALERT_SKIPPED_COLUMN_NAMES: ReadonlySet<string> = new Set([
   "analysis_status",
   "risks",
   "quality_flags",
+  "postponed_new_date",
 ]);
 
 /**

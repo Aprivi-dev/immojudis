@@ -318,6 +318,19 @@ describe("aggregateDepartments", () => {
       expect(text(null)).toBe("vente le 10 novembre 2026 à 14 h 00");
     });
 
+    it("donne la nouvelle date d'une vente reportée, au fuseau de la vente", () => {
+      const sale = {
+        venueType: "tribunal",
+        status: "postponed",
+        saleDate: "2027-03-12T01:00:00Z",
+        postponedNewDate: "2027-03-12T01:00:00Z",
+        timeZone: "America/Guadeloupe",
+      } as const;
+      const text = "Vente reportée au 11 mars 2027";
+      expect(departmentSaleDateText(sale, { date: null, time: null }, NOW)).toBe(text);
+      expect(departmentSaleTimeText(sale, null, NOW)).toBe(text);
+    });
+
     it("n'annonce ni la date d'une vente reportée ni une date passée comme à venir", () => {
       const formatted = { date: "10 novembre 2026", time: null };
       expect(

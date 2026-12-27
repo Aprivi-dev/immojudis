@@ -157,10 +157,13 @@ export function DossierActions({
 export function SaleFollowChanges({
   saleId,
   userId,
+  postponedDay,
   hiddenTopics,
 }: {
   saleId: string;
   userId: string;
+  /** Jour de la nouvelle date d'une vente reportée (`postponedNewDay`). */
+  postponedDay: string | null;
   /** Sujets dont les valeurs restent masquées (relecture de la fiche en cours). */
   hiddenTopics: ReadonlySet<"price" | "date">;
 }) {
@@ -175,9 +178,10 @@ export function SaleFollowChanges({
       query.data
         ? recentSaleChanges(query.data.events, new Set([saleId]), {
             hiddenTopics: () => hiddenTopics,
+            postponedDay: () => postponedDay,
           }).slice(0, MAX_DISPLAYED_SALE_CHANGES)
         : [],
-    [hiddenTopics, query.data, saleId],
+    [hiddenTopics, postponedDay, query.data, saleId],
   );
   if (!query.data) return null;
   return (

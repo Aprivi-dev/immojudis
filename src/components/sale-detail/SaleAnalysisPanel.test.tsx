@@ -144,7 +144,14 @@ describe("SaleFollowChanges", () => {
         },
       ],
     });
-    wrap(<SaleFollowChanges saleId={SALE_ID} userId="user-1" hiddenTopics={new Set()} />);
+    wrap(
+      <SaleFollowChanges
+        saleId={SALE_ID}
+        userId="user-1"
+        postponedDay={null}
+        hiddenTopics={new Set()}
+      />,
+    );
 
     expect(await screen.findByRole("heading", { name: "Changements de cette vente" })).toBeTruthy();
     expect(screen.getByText(/Mise à prix abaissée/)).toBeTruthy();
@@ -155,9 +162,40 @@ describe("SaleFollowChanges", () => {
     });
   });
 
+  it("donne la nouvelle date connue d'une vente reportée", async () => {
+    mocks.fetchChanges.mockResolvedValue({
+      events: [
+        {
+          id: "e1",
+          saleId: SALE_ID,
+          eventKind: "status_changed",
+          summaryLabel: "",
+          detectedAt: new Date().toISOString(),
+          changeSummary: { previousValue: "upcoming", currentValue: "postponed" },
+        },
+      ],
+    });
+    wrap(
+      <SaleFollowChanges
+        saleId={SALE_ID}
+        userId="user-1"
+        postponedDay="12 mars 2027"
+        hiddenTopics={new Set()}
+      />,
+    );
+    expect(await screen.findByText(/Nouvelle date : 12 mars 2027\./)).toBeTruthy();
+  });
+
   it("le dit quand rien n'a changé", async () => {
     mocks.fetchChanges.mockResolvedValue({ events: [] });
-    wrap(<SaleFollowChanges saleId={SALE_ID} userId="user-1" hiddenTopics={new Set()} />);
+    wrap(
+      <SaleFollowChanges
+        saleId={SALE_ID}
+        userId="user-1"
+        postponedDay={null}
+        hiddenTopics={new Set()}
+      />,
+    );
     expect(await screen.findByText(/Aucun changement détecté ces 30 derniers jours/)).toBeTruthy();
   });
 });

@@ -108,6 +108,13 @@ const SALE_CONDITIONS_COLUMN_SINCE = Date.parse("2026-11-03T11:00:00Z");
 const factOnlyWhenTrueColumns: ReadonlySet<string> = new Set(["partial_rights"]);
 
 /**
+ * Colonnes ajoutées à la vue après les formats `v1` et `v2`, qui comptent une valeur vide : vides, elles y valent une
+ * colonne absente, comme en `v3`. Remplies, elles sont un fait nouveau, qui périme le rapport.
+ * - `postponed_new_date` : nouvelle date d'une vente reportée (migration 20270104234500).
+ */
+const factOnlyWhenFilledColumns: ReadonlySet<string> = new Set(["postponed_new_date"]);
+
+/**
  * - `v1` laisse de côté `sale_conditions` quand elle est vide ;
  * - `v2` l'inclut toujours, même nulle : un rapport enregistré conditions vides n'est plus « à jour »
  *   une fois les conditions remplies ;
@@ -143,6 +150,7 @@ function canonical(
     const entries = Object.entries(value)
       .filter(([key]) => !ignoredKeys.has(key))
       .filter(([key, item]) => depth > 0 || item === true || !factOnlyWhenTrueColumns.has(key))
+      .filter(([key, item]) => depth > 0 || item != null || !factOnlyWhenFilledColumns.has(key))
       .filter(([key, item]) => version !== "v1" || key !== "sale_conditions" || item != null)
       .filter(([, item]) => version !== "v3" || item != null)
       .map(([key, item]): [string, unknown, PathPattern[]] => [

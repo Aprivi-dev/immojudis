@@ -204,6 +204,12 @@ describe("lignes du comparateur", () => {
         sale("c", { saleDate: null }),
       ]),
     ).toEqual(["6 janvier 2027", "Reportée : nouvelle date à confirmer", "Date à confirmer"]);
+    expect(
+      cells("Date de vente", [
+        sale("a", { postponed: true, postponedNewDate: "2099-03-12T08:30:00.000Z" }),
+        sale("b", { postponed: true, postponedNewDate: "2026-01-12T08:30:00.000Z" }),
+      ]),
+    ).toEqual(["Reportée au 12 mars 2099", "Reportée : nouvelle date à confirmer"]);
   });
 
   it("ne donne les créneaux de visite et l'occupation qu'à qui y a droit", () => {

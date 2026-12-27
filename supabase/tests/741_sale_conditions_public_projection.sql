@@ -182,12 +182,12 @@ select is(
             select max(other.ordinal_position)
               from information_schema.columns other
              where other.table_schema = 'public' and other.table_name = columns.table_name
-               -- 20270103200100 appends partial_rights after it in the fiche view.
-               and other.column_name <> 'partial_rights'
+               -- Later migrations append their column after it.
+               and other.column_name not in ('partial_rights', 'postponed_new_date')
           )
      ) last_columns),
   array['v_auction_sales_app', 'v_auction_sales_unlocked']::text[],
-  'sale_conditions is the last column (partial_rights aside), of type jsonb, in the fiche view and in the unlocked view'
+  'sale_conditions is the last column (later columns aside), of type jsonb, in the fiche view and in the unlocked view'
 );
 select hasnt_column(
   'public', 'v_auction_sales_discovery', 'sale_conditions',

@@ -24,6 +24,7 @@ import { summaryDueDate } from "@/lib/format";
 import { ForbiddenError, NotFoundError } from "@/lib/api-errors";
 import { asJson } from "@/lib/supabase-json";
 import { OPEN_SALE_STATUSES } from "@/lib/listing-evidence";
+import { readPostponedNewDates } from "@/lib/postponed-sale.server";
 import { saleClosesAt, type SaleDueDate } from "@/lib/sale-window";
 import { saleTimeZone } from "@/lib/sale-timezone";
 
@@ -807,6 +808,9 @@ export async function buildCanonicalComparisonSnapshot(
   const reviewBySaleId = aiReviewProjectionsBySaleId(
     await readAiReviewProjections([...byId.values()]),
   );
+  const newDates = await readPostponedNewDates(
+    [...byId.values()].filter(({ status }) => status === "postponed").map(({ id }) => id),
+  );
   return buildSaleComparisonSnapshot(
     saleIds.map((saleId) => {
       const row = byId.get(saleId)!;
@@ -814,6 +818,7 @@ export async function buildCanonicalComparisonSnapshot(
         {
           ...(row as unknown as AuctionSale),
           partial_rights: partialRightKinds(row.property_rights_kinds).length > 0,
+          postponed_new_date: newDates.get(saleId),
         },
         reviewBySaleId[saleId],
         "ready",

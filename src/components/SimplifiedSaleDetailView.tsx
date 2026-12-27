@@ -119,6 +119,7 @@ import {
   type SaleDetailSection,
 } from "@/components/sale-detail/sale-detail-anchors";
 import { useSalePriceSummary } from "@/components/sale-detail/use-sale-price-summary";
+import { postponedNewDay } from "@/lib/postponed-sale";
 import { saleTimeZone } from "@/lib/sale-timezone";
 
 // « Mon dossier » gratuit (point 68) : chargé à la demande, hors du JavaScript initial de la fiche.
@@ -1178,6 +1179,10 @@ function SaleDetailWorkspace({
                 <SaleFollowChanges
                   saleId={sale.id}
                   userId={user.id}
+                  postponedDay={postponedNewDay(
+                    displaySale.postponed_new_date,
+                    saleTimeZone(displaySale),
+                  )}
                   hiddenTopics={followHiddenTopics}
                 />
               ) : null}

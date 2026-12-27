@@ -475,6 +475,24 @@ describe("FavoriteSales : changements des ventes suivies", () => {
     expect(mocks.fetchSaleChangeEvents).toHaveBeenCalledTimes(1);
   });
 
+  it("donne la nouvelle date connue d'une vente suivie reportée", async () => {
+    setup([
+      changeEvent({
+        eventKind: "status_changed",
+        changeSummary: { field: "status", previousValue: "upcoming", currentValue: "postponed" },
+      }),
+    ]);
+    const response = favoritesResponse();
+    response.favorites[0].sale = {
+      ...response.favorites[0].sale,
+      status: "postponed",
+      postponed_new_date: "2027-03-12T08:30:00Z",
+    };
+    mocks.fetchFavoriteSales.mockResolvedValue(response);
+    renderPage();
+    expect(await screen.findByText("Nouvelle date : 12 mars 2027.")).toBeTruthy();
+  });
+
   it("indique l'absence de changement", async () => {
     setup([]);
     renderPage();

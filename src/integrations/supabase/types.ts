@@ -15339,6 +15339,7 @@ export type Database = {
           parking_count: number | null;
           partial_rights: boolean | null;
           postal_code: string | null;
+          postponed_new_date: string | null;
           primary_source: string | null;
           property_type: string | null;
           quality_flags: Json | null;
@@ -15450,6 +15451,7 @@ export type Database = {
           parking_count: number | null;
           partial_rights: boolean | null;
           postal_code: string | null;
+          postponed_new_date: string | null;
           primary_source: string | null;
           property_type: string | null;
           quality_flags: Json | null;
@@ -15539,6 +15541,7 @@ export type Database = {
           parking_count: number | null;
           partial_rights: boolean | null;
           postal_code: string | null;
+          postponed_new_date: string | null;
           primary_source: string | null;
           property_type: string | null;
           quality_flags: Json | null;
@@ -15628,6 +15631,7 @@ export type Database = {
           parking_count: number | null;
           partial_rights: boolean | null;
           postal_code: string | null;
+          postponed_new_date: string | null;
           primary_source: string | null;
           property_type: string | null;
           quality_flags: Json | null;
@@ -15716,6 +15720,7 @@ export type Database = {
           occupancy_status: string | null;
           parking_count: number | null;
           postal_code: string | null;
+          postponed_new_date: string | null;
           primary_source: string | null;
           property_type: string | null;
           quality_flags: Json | null;

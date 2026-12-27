@@ -7,6 +7,7 @@ import { formatClock, occupancyLabel } from "./format";
 import type { AuctionSale } from "./types";
 import { saleSession, saleWindow } from "./sale-window";
 import { localDateKey, localDateKeyOrNull, localToday } from "@/lib/paris-time";
+import { postponedSaleLabel } from "@/lib/postponed-sale";
 import { clockZone, saleTimeZone } from "@/lib/sale-timezone";
 
 export function listingValuationConflict(sale: AuctionSale): string | null {
@@ -147,13 +148,14 @@ export const OPEN_SALE_STATUSES: readonly string[] = ["upcoming", "unknown", "po
 /** Statuts d'une vente interrompue (annulée ou reportée) : la date connue n'est plus celle de la vente. */
 export const INTERRUPTED_SALE_STATUSES: readonly string[] = ["cancelled", "canceled", "postponed"];
 
-export const POSTPONED_SALE_LABEL = "Vente reportée · nouvelle date à confirmer";
 export const PASSED_SALE_LABEL = "Date de vente passée · résultat à confirmer";
 
 /** Le libellé d'une vente annulée, reportée ou passée ; `null` pour une vente à venir ou en cours. */
 export function saleOverStatus(sale: AuctionSale, now = new Date()): string | null {
   if (["cancelled", "canceled"].includes(sale.status ?? "")) return "Vente annulée";
-  if (sale.status === "postponed") return POSTPONED_SALE_LABEL;
+  if (sale.status === "postponed") {
+    return postponedSaleLabel(sale.postponed_new_date, saleTimeZone(sale), now);
+  }
   const schedule = saleWindow(sale) ?? saleSession(sale);
   const elapsed = schedule
     ? now.getTime() >= Date.parse(schedule.closes_at)

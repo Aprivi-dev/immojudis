@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), client: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  client: vi.fn(),
+  newDates: vi.fn(async () => new Map()),
+}));
 
 vi.mock("next/cache", () => ({
   // Pas de cache de données hors de Next.js : chaque appel atteint la base simulée.
@@ -9,6 +13,7 @@ vi.mock("next/cache", () => ({
 vi.mock("@/lib/supabase-public.server", () => ({
   createPublicSupabaseClient: mocks.client,
 }));
+vi.mock("@/lib/postponed-sale.server", () => ({ readPostponedNewDates: mocks.newDates }));
 
 import {
   loadIndexableSaleLandingPaths,

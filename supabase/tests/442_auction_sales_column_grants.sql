@@ -121,7 +121,8 @@ select is(
 );
 
 -- The revert is kept, and the hide can be played again from it.
--- 20270103200100 gave the view a column: supabase/repairs/20270103200200 adds it to the saved definition, as here.
+-- 20270103200100 and 20270104234500 each gave the view a column. supabase/repairs/20270103200200 adds the first one to the
+-- saved definition; both are added here.
 update app_private.catalogue_view_backups
 set definition = regexp_replace(
   definition,
@@ -130,6 +131,14 @@ set definition = regexp_replace(
 )
 where view_name = 'v_auction_sales_app'
   and definition !~ 'catalogue_partial_rights';
+update app_private.catalogue_view_backups
+set definition = regexp_replace(
+  definition,
+  '\n(\s+FROM (public\.)?auction_sales s\n)',
+  E',\n    app_private.postponed_new_date(s.status, s.sale_date, s.raw_payload) AS postponed_new_date\n\\1'
+)
+where view_name = 'v_auction_sales_app'
+  and definition !~ 'postponed_new_date';
 
 select is(
   app_private.set_catalogue_raw_columns_hidden(false),

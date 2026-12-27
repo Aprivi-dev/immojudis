@@ -59,8 +59,10 @@ export type ComparedSale = {
   rooms: number | null;
   bedrooms: number | null;
   bathrooms: number | null;
-  /** Vente reportée : la date connue n'est plus la sienne. */
+  /** Vente reportée : `saleDate` peut être l'ancienne audience. */
   postponed?: boolean;
+  /** Nouvelle date d'une vente reportée (`postponed_new_date`) ; absente si elle n'est pas connue. */
+  postponedNewDate?: string;
   /** Droit partiel (`partial_rights`) : pas de prix au m². Absent quand la lecture ne le disait pas (résumé public). */
   partialRights?: boolean;
   /** Champs que la relecture retient, déjà vides ici : affichés « À confirmer ». */
@@ -112,6 +114,7 @@ export function toComparedSale(sale: SaleToCompare, closesAt: string | null): Co
     bedrooms: countOrNull(sale.bedrooms_count),
     bathrooms: countOrNull(sale.bathrooms_count),
     ...(sale.status === "postponed" ? { postponed: true } : {}),
+    ...(sale.postponed_new_date && { postponedNewDate: sale.postponed_new_date }),
     ...(sale.partial_rights == null ? {} : { partialRights: sale.partial_rights }),
     ...(withheld.length ? { withheld } : {}),
   };
@@ -204,6 +207,7 @@ function normalizeComparedSale(value: Record<string, unknown> | ComparedSale): C
   const kept: unknown[] = Array.isArray(raw.withheld) ? raw.withheld : [];
   const withheld = WITHHELD_FIELDS.filter((field) => kept.includes(field));
   const timeZone = readTimeZone(raw.timeZone);
+  const postponedNewDate = dateOrNull(raw.postponedNewDate);
   return {
     id: typeof raw.id === "string" ? raw.id : "",
     city: boundedText(raw.city, 120),
@@ -222,6 +226,7 @@ function normalizeComparedSale(value: Record<string, unknown> | ComparedSale): C
     bedrooms: boundedCount(raw.bedrooms),
     bathrooms: boundedCount(raw.bathrooms),
     ...(raw.postponed === true ? { postponed: true } : {}),
+    ...(postponedNewDate && { postponedNewDate }),
     ...(typeof raw.partialRights === "boolean" ? { partialRights: raw.partialRights } : {}),
     ...(withheld.length ? { withheld } : {}),
   };

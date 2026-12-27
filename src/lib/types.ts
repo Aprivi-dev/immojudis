@@ -183,6 +183,11 @@ export type AuctionSale = {
    */
   partial_rights?: boolean | null;
   /**
+   * Nouvelle date d'une vente reportée, quand l'annonce ou une réponse acceptée la donne ; vide sinon, et `sale_date`
+   * peut alors être l'ancienne. Servie par les vues du catalogue. À afficher par `postponed-sale.ts`.
+   */
+  postponed_new_date?: string | null;
+  /**
    * Conditions d'une vente notariale lues par le pipeline (procédure, honoraires de négociation,
    * garantie…), liste blanche `app_private.public_sale_conditions`. Servie par la vue de la fiche
    * (Analyse) et par la vue des ventes débloquées ; absente pour un compte Découverte.
