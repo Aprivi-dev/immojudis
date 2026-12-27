@@ -8,6 +8,9 @@ import {
   saleDeadlineCalendarDays,
   saleDeadlineTone,
 } from "@/lib/sale-countdown";
+import { PASSED_SALE_LABEL, saleOverStatus } from "@/lib/sale-over-notice";
+import { saleClosesAt } from "@/lib/sale-window";
+import { saleTimeZone } from "@/lib/sale-timezone";
 import { saleDisplayTime } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 
@@ -17,16 +20,20 @@ export type SaleDeadline = { label: string; tone: BadgeTone };
  * Échéance d'une vente, en clair : « Aujourd'hui à 12 h 00 », « Demain », « Dans 12 jours ». Mêmes
  * règles que le compte à rebours des cartes (`resolveSaleCountdownTarget` : fenêtre de clôture, jour
  * seul, instant) et les tons des fondations (docs/design/fondations.md) : `danger` le jour même,
- * `warning` à sept jours ou moins, neutre au-delà. Une vente dont le jour est passé, ou dont
- * l'échéance n'est pas connue, n'a pas de pastille (la date passée est signalée ailleurs).
+ * `warning` à sept jours ou moins, neutre au-delà. « Clôture » seulement pour des offres ouvertes
+ * plusieurs jours (`saleClosesAt`) : la fin d'une séance d'un jour n'est qu'un créneau. Une vente dont
+ * le jour est passé, ou dont l'échéance n'est pas connue, n'a pas de pastille (la date passée est
+ * signalée ailleurs).
  */
 export function saleDeadline(sale: AuctionSale, now: Date): SaleDeadline | null {
-  const resolved = resolveSaleCountdownTarget(sale);
+  if (saleOverStatus(sale, now) === PASSED_SALE_LABEL) return null;
+  const resolved = resolveSaleCountdownTarget(
+    saleClosesAt(sale) ? sale : { ...sale, sale_procedure: { sale_timezone: saleTimeZone(sale) } },
+  );
   if (!resolved?.target || !Number.isFinite(resolved.target.getTime())) return null;
   if (resolved.kind === "day" && resolved.deadlineKnown === false) return null;
   const days = saleDeadlineCalendarDays(resolved, now);
   if (days == null || days < 0) return null;
-  if (resolved.kind === "window" && resolved.target.getTime() <= now.getTime()) return null;
 
   const time =
     resolved.kind === "instant" ? saleDisplayTime(sale.sale_date, resolved.timeZone) : null;

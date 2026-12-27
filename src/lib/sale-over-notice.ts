@@ -1,7 +1,7 @@
 import { isPastLocalDay } from "@/lib/paris-time";
 import { POSTPONED_SALE_LABEL, postponedSaleLabel } from "@/lib/postponed-sale";
 import { saleTimeZone } from "@/lib/sale-timezone";
-import { saleAppliedSchedule, saleDateIsStale } from "@/lib/sale-window";
+import { saleAppliedSchedule, saleDateIsStale, saleSession, saleWindow } from "@/lib/sale-window";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 
 export const CANCELLED_SALE_LABEL = "Vente annulée";
@@ -83,18 +83,23 @@ export function saleOverNotice(
 }
 
 /**
- * Le même avis pour un visiteur sans compte. Tant que la base ne sert pas le calendrier des offres (avant la
- * migration 20270104234800, ou vente gardée en cache), une date passée hors du tribunal peut n'être que
- * l'ouverture : l'avis ne dit rien.
+ * Le même avis pour un visiteur sans compte. Hors du tribunal, une date passée peut n'être que l'ouverture :
+ * l'avis ne dit rien tant que la base ne sert pas le calendrier des offres (avant la migration
+ * 20270104234800, ou vente gardée en cache), ni si un créneau servi, même écarté, n'est pas fini.
  */
 export function publicSaleOverNotice(
   sale: AuctionSale,
   venueType: SaleVenueType,
-  now?: Date,
+  now = new Date(),
 ): SaleOverNotice | null {
   const notice = saleOverNotice(sale, { ceiling: false, now });
   const scheduleServed = "sale_window" in (sale.sale_procedure ?? {});
-  return notice?.status === PASSED_SALE_LABEL && venueType !== "tribunal" && !scheduleServed
+  const mayBeOpen =
+    !scheduleServed ||
+    [saleWindow(sale), saleSession(sale)].some(
+      (slot) => slot && Date.parse(slot.closes_at) > now.getTime(),
+    );
+  return notice?.status === PASSED_SALE_LABEL && venueType !== "tribunal" && mayBeOpen
     ? null
     : notice;
 }

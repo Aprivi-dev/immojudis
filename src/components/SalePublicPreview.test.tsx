@@ -1228,6 +1228,20 @@ describe("SalePublicPreview", () => {
       expect(container.textContent).not.toMatch(/résultat à confirmer|rien à préparer/);
     });
 
+    it("hors du tribunal, un créneau écarté mais pas fini tait aussi l'avis", () => {
+      const { container } = renderPreview({
+        sale_date: "2020-03-12T09:00:00+00:00",
+        sale_procedure: {
+          sale_window: {
+            opens_at: "2099-03-01T09:00:00+00:00",
+            closes_at: "2099-03-20T11:00:00+00:00",
+          },
+          sale_session: null,
+        },
+      } as unknown as Partial<AuctionSale>);
+      expect(container.textContent).not.toMatch(/résultat à confirmer|rien à préparer/);
+    });
+
     describe("vente ouverte aux offres plusieurs jours", () => {
       const offers = {
         sale_date: "2020-03-12T09:00:00+00:00",
