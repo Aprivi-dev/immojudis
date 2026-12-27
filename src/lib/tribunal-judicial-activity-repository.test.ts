@@ -7,6 +7,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: serverFrom, rpc: serverRpc },
 }));
 
+import { PUBLICATION_QUARANTINE_SELECT } from "@/lib/sale-publication-guard";
 import {
   getTribunalJudicialActivityDirectory,
   resolveCourtCodeFromSale,
@@ -157,7 +158,7 @@ describe("tribunal judicial activity repository", () => {
 
     expect(serverFrom).toHaveBeenNthCalledWith(1, "auction_sales");
     expect(saleLookup.state.selected).toBe(
-      "tribunal_code,tribunal,sale_venue_type,sale_verification_status,status,publication_quarantine:raw_payload->>publication_quarantine",
+      `tribunal_code,tribunal,sale_venue_type,sale_verification_status,${PUBLICATION_QUARANTINE_SELECT}`,
     );
     expect(saleLookup.state.selected).not.toMatch(/address|description|lawyer|document/i);
     expect(saleLookup.state.filters).toContainEqual(["eq", "id", SALE_ID]);

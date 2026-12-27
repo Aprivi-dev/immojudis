@@ -309,9 +309,9 @@ async function queryActiveComparableSales({
 }
 
 /**
- * Parmi ces ventes, celles dont les rapports enregistrés restent ouverts à leur propriétaire (liste et
- * lecture ; le PDF demande en plus une vente en ligne). Seul endroit qui en décide : `getPublicationVisibleSaleIds(saleIds)` à la place rouvre ceux de toute
- * vente retirée ou annulée, hors quarantaine.
+ * Parmi ces ventes, celles dont les rapports enregistrés restent ouverts à leur propriétaire (liste et lecture ; le
+ * PDF demande en plus une vente en ligne). Seul endroit qui en décide : `getPublicationVisibleSaleIds(saleIds)` à la
+ * place rouvre ceux de toute vente retirée ou annulée, hors quarantaine.
  */
 export function saleIdsWithOpenReports(saleIds: readonly string[]): Promise<Set<string>> {
   return readAnswerableSaleIds(saleIds);
