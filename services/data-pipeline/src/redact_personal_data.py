@@ -35,6 +35,7 @@ from src.personal_data import (
     redact_personal_text,
     redact_storage_row,
 )
+from src.urban_planning import refilter_excerpt
 
 LOGGER = logging.getLogger(__name__)
 
@@ -102,6 +103,11 @@ def plan_occurrence_changes(row: Mapping[str, Any]) -> dict[str, Any]:
     return {"excerpt": excerpt} if excerpt != row.get("excerpt") else {}
 
 
+def plan_signal_changes(row: Mapping[str, Any]) -> dict[str, Any]:
+    excerpt = refilter_excerpt(row.get("excerpt"))
+    return {"excerpt": excerpt} if excerpt != row.get("excerpt") else {}
+
+
 @dataclass(frozen=True)
 class TableSpec:
     table: str
@@ -130,6 +136,8 @@ DEPENDENT_TABLES: tuple[TableSpec, ...] = (
     ),
     TableSpec("auction_risks", "evidence, evidence_json", plan_risk_changes, json_columns=("evidence_json",)),
     TableSpec("auction_risk_occurrences", "excerpt", plan_occurrence_changes),
+    # ``signal_key`` garde sa valeur : le pipeline la recalcule en réécrivant les signaux de la vente.
+    TableSpec("auction_urban_planning_signals", "excerpt", plan_signal_changes),
 )
 
 # --- Accès base -----------------------------------------------------------------------------------

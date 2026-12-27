@@ -13,6 +13,7 @@ from src.redact_personal_data import (
     plan_occurrence_changes,
     plan_risk_changes,
     plan_sale_changes,
+    plan_signal_changes,
     repair,
 )
 
@@ -106,6 +107,15 @@ def test_plan_risk_and_occurrence_changes() -> None:
     assert plan_occurrence_changes({"excerpt": "Occupé, locataire en place"}) == {}
 
 
+def test_the_capitalized_end_of_a_cut_signal_leaves_and_a_risk_excerpt_keeps_its_own() -> None:
+    cut = "Servitude au profit de Jean TESTE..."
+    assert plan_signal_changes({"excerpt": cut}) == {"excerpt": "Servitude au profit de…"}
+    assert plan_signal_changes({"excerpt": "Servitude au profit de…"}) == {}
+    assert plan_signal_changes({"excerpt": "Servitude de passage..."}) == {}
+    assert plan_signal_changes({"excerpt": None}) == {}
+    assert plan_occurrence_changes({"excerpt": cut}) == {}
+
+
 def test_count_only_never_writes_and_never_prints_the_text() -> None:
     connection = FakeConnection(
         [_sale_row()],
@@ -115,6 +125,10 @@ def test_count_only_never_writes_and_never_prints_the_text() -> None:
                 {"id": "p2", "description": "Libre", "payload_text": {}},
             ],
             "auction_risk_occurrences": [{"id": "o1", "excerpt": "locataire Madame Sara LOPEZ"}],
+            "auction_urban_planning_signals": [
+                {"id": "u1", "excerpt": "Servitude consentie par Monsieur Jean TESTEUR"},
+                {"id": "u2", "excerpt": "Servitude de passage"},
+            ],
         },
     )
 
@@ -125,11 +139,12 @@ def test_count_only_never_writes_and_never_prints_the_text() -> None:
     assert connection.commits == 0 and connection.rollbacks == 1
     assert report["mode"] == "count-only"
     assert report["scanned_sales"] == 1
-    assert report["rows_to_update"] == 3
+    assert report["rows_to_update"] == 4
+    assert report["tables"]["auction_urban_planning_signals"]["sample_ids"] == ["u1"]
     assert report["tables"]["auction_sales"]["fields"] == {"description": 1, "observations": 1, "payload": 1}
     assert report["tables"]["properties"]["sample_ids"] == ["p1"]
     dump = json.dumps(report, ensure_ascii=False)
-    for name in ("DUPONT", "FAURE", "ROY", "LOPEZ"):
+    for name in ("DUPONT", "FAURE", "ROY", "LOPEZ", "TESTEUR"):
         assert name not in dump
 
 
