@@ -128,6 +128,17 @@ describe("alertSalesPath", () => {
   });
 });
 
+describe("texte d'une ancienne alerte", () => {
+  it.each([
+    ["maison Lyon", "Texte : maison Lyon"],
+    ["Bretagne", "Lieu : Bretagne"],
+    ["66, 65, 05", "Lieu : 66, 65, 05"],
+    ["33000", "Lieu : 33000"],
+  ])("« %s » : %s", (query, label) => {
+    expect(alertCriteriaSummary({ ...base, advanced_criteria: { query } })).toEqual([label]);
+  });
+});
+
 describe("critère « Tribunal »", () => {
   it("se lit dans les critères avancés, en texte", () => {
     expect(

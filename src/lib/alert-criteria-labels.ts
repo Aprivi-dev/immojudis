@@ -1,5 +1,6 @@
 import { activeMinYield } from "@/lib/min-yield";
 import { YIELD_CRITERIA_SCOPE } from "@/lib/yield-criteria";
+import { ignoredAlertQuery } from "@/lib/alert-place";
 import { formatDate, formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { currentFilterValue } from "@/lib/legacy-filter-values";
 import { pathWithSearch } from "@/lib/navigation";
@@ -51,10 +52,10 @@ export function alertCriteriaSummary(
   const advanced = alert.advanced_criteria ?? {};
 
   const place =
-    [alert.city, alert.department].filter(Boolean).join(", ") ||
-    text(advanced.postal_code) ||
-    text(advanced.query);
+    [alert.city, alert.department].filter(Boolean).join(", ") || text(advanced.postal_code);
+  const query = text(advanced.query);
   if (place) criteria.push(`Lieu : ${place}`);
+  else if (query) criteria.push(`${ignoredAlertQuery(query) ? "Texte" : "Lieu"} : ${query}`);
   const around = text(advanced.around_address);
   if (around) {
     const radius = number(advanced.around_radius_km);

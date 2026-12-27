@@ -22,6 +22,8 @@ import {
   type AlertFrequency,
 } from "@/lib/alert-criteria-labels";
 import { alertNameForMaxPrice } from "@/lib/alert-name";
+import { nationwideAlertQuery } from "@/lib/alert-place";
+import { isDiscoveryAlertStoppedByQuery } from "@/lib/discovery-alerts";
 import { formatDate } from "@/lib/format";
 import { PRESUMED_SURFACE_CRITERIA_NOTE } from "@/lib/presumed-surface";
 import { activeMinYield } from "@/lib/min-yield";
@@ -97,7 +99,7 @@ function AccountAlerts({ userId }: { userId: string }) {
     queryFn: () => fetchWatchedZones({ includeInactive: true }),
   });
   // Les alertes quotidiennes demandent l'offre Analyse (règle appliquée par la base).
-  const dailyAllowed = useHasAnalysisAccess(userId) === true;
+  const hasAnalysisAccess = useHasAnalysisAccess(userId);
 
   const refresh = () =>
     Promise.all([
@@ -272,7 +274,7 @@ function AccountAlerts({ userId }: { userId: string }) {
                 <AlertCard
                   alert={alert}
                   busy={mutation.isPending}
-                  dailyAllowed={dailyAllowed}
+                  hasAnalysisAccess={hasAnalysisAccess}
                   editing={editingId === alert.id}
                   onEdit={() => setEditingId(alert.id)}
                   onCancelEdit={() => setEditingId(null)}
@@ -332,10 +334,19 @@ function AccountAlerts({ userId }: { userId: string }) {
   );
 }
 
+/** Ce que devient une alerte active dont le seul lieu est un texte ignoré ; `null` tant que l'offre du compte n'est pas lue. */
+function ignoredQueryNote(alert: UserAlert, hasAnalysisAccess: boolean | undefined): string | null {
+  const query = alert.is_active ? nationwideAlertQuery(alert) : null;
+  if (!query || hasAnalysisAccess === undefined) return null;
+  if (!hasAnalysisAccess && !isDiscoveryAlertStoppedByQuery(alert)) return null;
+  const effect = hasAnalysisAccess ? "suit toute la France" : "ne cherche aucune vente";
+  return `Cette alerte ${effect} : le texte « ${query} » n’est pas lu comme un lieu. Supprimez-la et recréez-la avec une ville, un code postal ou un département.`;
+}
+
 function AlertCard({
   alert,
   busy,
-  dailyAllowed,
+  hasAnalysisAccess,
   editing,
   onEdit,
   onCancelEdit,
@@ -343,7 +354,7 @@ function AlertCard({
 }: {
   alert: UserAlert;
   busy: boolean;
-  dailyAllowed: boolean;
+  hasAnalysisAccess: boolean | undefined;
   editing: boolean;
   onEdit: () => void;
   onCancelEdit: () => void;
@@ -352,6 +363,7 @@ function AlertCard({
   const criteria = alertCriteriaSummary(alert);
   const yieldConflict = yieldOccupancyConflict(alert.min_yield_pct, alert.occupancy_status);
   const frequency = normalizeAlertFrequency(alert.alert_frequency);
+  const queryNote = ignoredQueryNote(alert, hasAnalysisAccess);
   return (
     <Card as="article" aria-label={alert.name}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -379,9 +391,9 @@ function AlertCard({
               })
             }
           >
-            <option value="daily" disabled={!dailyAllowed && frequency !== "daily"}>
+            <option value="daily" disabled={!hasAnalysisAccess && frequency !== "daily"}>
               {ALERT_FREQUENCY_LABELS.daily}
-              {dailyAllowed || frequency === "daily" ? "" : " (offre Analyse)"}
+              {hasAnalysisAccess || frequency === "daily" ? "" : " (offre Analyse)"}
             </option>
             <option value="weekly">{ALERT_FREQUENCY_LABELS.weekly}</option>
           </select>
@@ -402,6 +414,7 @@ function AlertCard({
           <p className="mt-1 text-sm text-ink-soft">Toutes les nouvelles ventes.</p>
         )}
         {yieldConflict ? <p className="mt-2 text-sm font-semibold">{yieldConflict}</p> : null}
+        {queryNote ? <p className="mt-2 text-sm break-words text-ink-soft">{queryNote}</p> : null}
         {/* Seuls ces deux critères comptent la surface présumée d'une vente (`alertMatchesSale`). */}
         {alert.min_surface_m2 != null || activeMinYield(alert.min_yield_pct) != null ? (
           <p className="mt-2 text-xs leading-relaxed text-ink-soft">
@@ -422,7 +435,7 @@ function AlertCard({
         <AlertEditForm
           alert={alert}
           busy={busy}
-          dailyAllowed={dailyAllowed}
+          hasAnalysisAccess={hasAnalysisAccess}
           onCancel={onCancelEdit}
           onSubmit={(patch) => onAction({ kind: "edit", alert, patch })}
         />
@@ -457,13 +470,13 @@ function AlertCard({
 function AlertEditForm({
   alert,
   busy,
-  dailyAllowed,
+  hasAnalysisAccess,
   onCancel,
   onSubmit,
 }: {
   alert: UserAlert;
   busy: boolean;
-  dailyAllowed: boolean;
+  hasAnalysisAccess: boolean | undefined;
   onCancel: () => void;
   onSubmit: (patch: AlertPatch) => void;
 }) {
@@ -544,7 +557,7 @@ function AlertEditForm({
             value={frequency}
             onChange={(event) => setFrequency(event.target.value as AlertFrequency)}
           >
-            <option value="daily" disabled={!dailyAllowed && frequency !== "daily"}>
+            <option value="daily" disabled={!hasAnalysisAccess && frequency !== "daily"}>
               {ALERT_FREQUENCY_LABELS.daily}
             </option>
             <option value="weekly">{ALERT_FREQUENCY_LABELS.weekly}</option>
