@@ -9,6 +9,7 @@ import type {
   OutcomeGraphQuantiles,
 } from "@/lib/outcome-graph";
 import { assertPublicationVisibleSaleRow } from "@/lib/sale-publication-guard";
+import { assertWithdrawalExplained } from "@/lib/withdrawn-sales.server";
 import { finiteNumberFromNumberOrText as finiteNumber } from "@/lib/finite-number";
 
 const horizonSchema = z.enum(["T-30", "T-14", "T-7", "T-1", "T-2h"]);
@@ -180,6 +181,7 @@ export async function getOutcomeGraphForecastForSale(
     "lecture de la visibilité de la vente",
   );
   assertPublicationVisibleSaleRow(sale);
+  await assertWithdrawalExplained(saleId, sale.status);
 
   const lot = await selectMaybeOne(
     supabaseAdmin

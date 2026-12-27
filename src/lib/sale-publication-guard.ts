@@ -89,7 +89,7 @@ export function assertPublicationVisibleSaleRow(
   if (!row || typeof row.id !== "string" || row.id.length === 0) {
     throw new SalePublicationUnavailableError();
   }
-  if (isPublicationQuarantined(row.raw_payload, row.status) || isWithdrawnStatus(row.status)) {
+  if (isPublicationQuarantined(row.raw_payload, row.status)) {
     throw new SalePublicationUnavailableError();
   }
 }
@@ -106,12 +106,7 @@ export async function assertSalePublicationVisible(saleId: string): Promise<void
     .maybeSingle();
 
   if (error) throw error;
-  if (
-    !data ||
-    typeof data.id !== "string" ||
-    isPublicationQuarantinedGuardRow(data) ||
-    isWithdrawnStatus(data.status)
-  ) {
+  if (!data || typeof data.id !== "string" || isPublicationQuarantinedGuardRow(data)) {
     throw new SalePublicationUnavailableError();
   }
 }

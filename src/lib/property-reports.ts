@@ -26,7 +26,6 @@ import {
 } from "@/lib/entitlements.server";
 import { recordFeatureUsageEvent } from "@/lib/usage";
 import { getPublicationVisibleSaleIds } from "@/lib/sale-publication-guard";
-import { readAnswerableSaleIds } from "@/lib/withdrawn-sales.server";
 import { DETAIL_VIEW, DISCOVERY_VIEW } from "@/lib/sale-views";
 import type { AuctionSale } from "@/lib/types";
 import { buildMarketSnapshot, buildReportSnapshot } from "./property-report/analysis";
@@ -67,6 +66,7 @@ import {
   getUrbanPlanningSignals,
   getValuationBacktestForReport,
   recordPdfExport,
+  saleIdsWithOpenReports,
 } from "./property-report/repository";
 import { SAVED_REPORT_COLUMNS, type SavedReportRow } from "./property-report/saved-report";
 import {
@@ -238,7 +238,7 @@ export async function listPropertyReports({
   if (error) throw error;
 
   const reports = data ?? [];
-  const visibleSaleIds = await readAnswerableSaleIds(reports.map((report) => report.sale_id));
+  const visibleSaleIds = await saleIdsWithOpenReports(reports.map((report) => report.sale_id));
 
   return {
     // A report snapshot can outlive the source listing. Do not return stale

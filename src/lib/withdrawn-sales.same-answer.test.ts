@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { createFakeSupabase, type FakeRow, type FakeSupabase } from "@/test/fake-supabase";
@@ -9,8 +8,8 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: new Proxy({}, { get: (_, key) => Reflect.get(mocks.db.client, key) }),
 }));
 
+import { getAdjudicationPriceStatisticsForSale } from "@/lib/adjudication-price-statistics-repository";
 import { getFeaturedReferencedLawyerForSale } from "@/lib/featured-lawyers";
-import { createApprovedEvidenceSignedUrl } from "@/lib/information-agent-evidence-url";
 import { lawyerDirectoryQuerySchema, listLawyerDirectory } from "@/lib/lawyer-directory";
 import { getOutcomeGraphForecastForSale } from "@/lib/outcome-graph-repository";
 import { getReport } from "@/lib/property-report/repository";
@@ -24,11 +23,15 @@ const SALE = "0b6f2d5e-1c3a-4e8b-9f7d-2a4c6e8b0d11";
 const ONLINE = "0b6f2d5e-1c3a-4e8b-9f7d-2a4c6e8b0d12";
 const TOKEN = "abcDEF123_-abcDEF123_-abcDEF123_";
 const URL_OF_SALE = "https://annonces.example/vente-1";
-const PUBLIC_PATH = `${SALE}/${randomUUID()}/photo-${randomUUID()}.webp`;
 const absence = { status: "withdrawn", source_absence: { source: "licitor" } };
 
 function seed(sale: FakeRow | null, exclusions: FakeRow[] = []) {
-  const row = { property_type: "house", city: "Bordeaux", raw_payload: {} };
+  const row = {
+    property_type: "house",
+    city: "Bordeaux",
+    sale_venue_type: "tribunal",
+    raw_payload: {},
+  };
   const set = { id: "set-1", user_id: USER, name: "Ma sélection", analysis_kind: "comparison" };
   mocks.db = createFakeSupabase({
     auction_sales: [
@@ -50,14 +53,6 @@ function seed(sale: FakeRow | null, exclusions: FakeRow[] = []) {
       { id: "item-1", user_id: USER, analysis_set_id: "set-1", sale_id: SALE, item_order: 0 },
     ],
     saved_property_reports: [{ id: "report-1", user_id: USER, sale_id: SALE, report_snapshot: {} }],
-    information_agent_fact_candidates: [
-      {
-        id: "fact",
-        sale_id: SALE,
-        status: "accepted",
-        proposed_value: { public_path: PUBLIC_PATH },
-      },
-    ],
   });
 }
 
@@ -85,7 +80,7 @@ async function everyAnswer(...args: Parameters<typeof seed>) {
     featuredLawyer: () => getFeaturedReferencedLawyerForSale({ saleId: SALE }),
     lawyers: () => listLawyerDirectory(lawyerDirectoryQuerySchema.parse({ saleId: SALE })),
     outcome: () => getOutcomeGraphForecastForSale(SALE),
-    attachment: () => createApprovedEvidenceSignedUrl(PUBLIC_PATH),
+    statistics: () => getAdjudicationPriceStatisticsForSale(SALE),
   };
   const answers: Record<string, unknown> = {};
   for (const [name, read] of Object.entries(reads)) {
@@ -95,6 +90,7 @@ async function everyAnswer(...args: Parameters<typeof seed>) {
 }
 
 beforeEach(() => {
+  vi.stubEnv("ADJUDICATION_PRICE_STATISTICS_ENABLED", "true");
   for (const method of ["info", "warn", "error"] as const) {
     vi.spyOn(console, method).mockImplementation(() => undefined);
   }
@@ -118,16 +114,18 @@ describe("vente dont le site ne dit rien", () => {
       featuredLawyer: expect.stringContaining("introuvable"),
       lawyers: expect.stringContaining("introuvable"),
       outcome: expect.stringContaining("introuvable"),
-      attachment: null,
+      statistics: expect.stringContaining("introuvable"),
     });
   });
 
-  it("garde l'affichage d'une vente retirée que le site nomme", async () => {
+  it("garde l'affichage et les accès payants d'une vente retirée que le site nomme", async () => {
     expect(await everyAnswer(absence)).toMatchObject({
       comparisonFree: { sets: [{ items: [{ sale: { status: "Annonce retirée du catalogue" } }] }] },
       sharedComparison: { withdrawnCount: 0 },
       report: { id: "report-1" },
       reports: { reports: [{ id: "report-1" }] },
+      outcome: { saleId: SALE },
+      statistics: expect.stringContaining("No reviewed national"),
     });
   });
 });

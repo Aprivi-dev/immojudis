@@ -17,8 +17,8 @@ select ok(
   'anonymous users cannot read detailed measurements'
 );
 select ok(
-  has_table_privilege('authenticated', 'public.auction_surface_measurements', 'SELECT'),
-  'analysis subscribers can reach measurements subject to RLS'
+  not has_table_privilege('authenticated', 'public.auction_surface_measurements', 'SELECT'),
+  'signed-in accounts do not read detailed measurements directly'
 );
 select ok(
   not has_table_privilege('authenticated', 'public.auction_enrichment_jobs', 'SELECT'),

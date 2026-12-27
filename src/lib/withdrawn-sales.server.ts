@@ -13,6 +13,7 @@ import {
   isPublicationQuarantinedGuardRow,
   isWithdrawnStatus,
   PUBLICATION_QUARANTINE_SELECT,
+  SalePublicationUnavailableError,
 } from "@/lib/sale-publication-guard";
 import { saleTimeZone } from "@/lib/sale-timezone";
 import { saleForSearchReview } from "@/lib/search/reviewed-sale";
@@ -128,6 +129,13 @@ export async function readAnswerableSaleIds(saleIds: readonly string[]): Promise
   }
   for (const id of (await readWithdrawnSalesOrNone(withdrawn)).keys()) answerable.add(id);
   return answerable;
+}
+
+/** Refuse une vente déjà lue, retirée ou annulée, que `readWithdrawnSales` ne rend pas : elle est introuvable. */
+export async function assertWithdrawalExplained(saleId: string, status: unknown): Promise<void> {
+  if (isWithdrawnStatus(status) && !(await readWithdrawnSalesOrNone([saleId])).has(saleId)) {
+    throw new SalePublicationUnavailableError();
+  }
 }
 
 /** Les ventes que `readAnswerableSaleIds` ne rend pas. Une lecture en échec les rend toutes. */

@@ -46,6 +46,7 @@ vi.mock("@/lib/property-report/repository", () => ({
   getReportSaleId: mocks.getReportSaleId,
   getSale: vi.fn(),
   recordPdfExport: mocks.recordPdfExport,
+  saleIdsWithOpenReports: mocks.visible,
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
@@ -75,7 +76,6 @@ vi.mock("@/lib/sale-market-estimates", () => ({
 vi.mock("@/lib/rent-reference.server", () => ({ loadSaleRentReference: async () => null }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
 vi.mock("@/lib/launch-offer.server", () => ({ hasActiveSignupTrial: async () => false }));
-vi.mock("@/lib/withdrawn-sales.server", () => ({ readAnswerableSaleIds: mocks.visible }));
 
 import {
   enablePropertyReportShare,

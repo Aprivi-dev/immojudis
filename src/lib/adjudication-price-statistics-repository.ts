@@ -23,9 +23,9 @@ import {
 import { TribunalCourtUnresolvedError } from "@/lib/tribunal-judicial-activity";
 import {
   isPublicationQuarantined,
-  isWithdrawnStatus,
   SalePublicationUnavailableError,
 } from "@/lib/sale-publication-guard";
+import { assertWithdrawalExplained } from "@/lib/withdrawn-sales.server";
 
 const STORED_COLUMNS = [
   "build_id",
@@ -120,9 +120,10 @@ export async function getAdjudicationPriceStatisticsForSale(
   }
   if (!saleResult.data) throw new SalePublicationUnavailableError();
   const sale = parseStored(storedSaleSchema, saleResult.data, "vente judiciaire");
-  if (isPublicationQuarantined(sale.raw_payload, sale.status) || isWithdrawnStatus(sale.status)) {
+  if (isPublicationQuarantined(sale.raw_payload, sale.status)) {
     throw new SalePublicationUnavailableError();
   }
+  await assertWithdrawalExplained(saleId, sale.status);
   if (sale.sale_venue_type !== "tribunal") {
     throw unavailable("The sale is not identified as a tribunal sale.");
   }
