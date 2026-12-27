@@ -17,6 +17,7 @@ import {
   ALERT_FREQUENCY_LABELS,
   alertCriteriaSummary,
   alertSalesPath,
+  alertToSalesSearch,
   normalizeAlertFrequency,
   type AlertFrequency,
 } from "@/lib/alert-criteria-labels";
@@ -50,9 +51,24 @@ type AlertAction =
   | { kind: "frequency"; id: string; frequency: AlertFrequency }
   | {
       kind: "edit";
-      id: string;
-      patch: Pick<UserAlert, "name" | "alert_frequency" | "max_price_eur" | "min_surface_m2">;
+      alert: UserAlert;
+      patch: AlertPatch;
     };
+
+type AlertPatch = Pick<UserAlert, "name" | "alert_frequency" | "max_price_eur" | "min_surface_m2">;
+
+/** Le nom enregistré : celui que la personne vient de taper, sinon un nom composé par le site suit le budget. */
+async function editedAlertName(alert: UserAlert, patch: AlertPatch): Promise<string> {
+  if (patch.name !== alert.name || patch.max_price_eur === alert.max_price_eur) return patch.name;
+  try {
+    // Chargé à la demande : ce module porte les filtres du catalogue.
+    const { alertNameForMaxPrice } = await import("@/components/search/search-page-state");
+    return alertNameForMaxPrice(alert.name, alertToSalesSearch(alert), patch.max_price_eur);
+  } catch {
+    // Page ouverte avant une mise en ligne : le budget s'enregistre quand même, avec l'ancien nom.
+    return patch.name;
+  }
+}
 
 function alertPayload(alert: UserAlert) {
   return {
@@ -146,7 +162,10 @@ function AccountAlerts({ userId }: { userId: string }) {
         case "frequency":
           return updateAlert(userId, action.id, { alert_frequency: action.frequency });
         case "edit":
-          return updateAlert(userId, action.id, action.patch);
+          return updateAlert(userId, action.alert.id, {
+            ...action.patch,
+            name: await editedAlertName(action.alert, action.patch),
+          });
         default:
           return updateAlert(userId, action.id, { is_active: action.kind === "resume" });
       }
@@ -411,7 +430,7 @@ function AlertCard({
           busy={busy}
           dailyAllowed={dailyAllowed}
           onCancel={onCancelEdit}
-          onSubmit={(patch) => onAction({ kind: "edit", id: alert.id, patch })}
+          onSubmit={(patch) => onAction({ kind: "edit", alert, patch })}
         />
       ) : (
         <div className="mt-4 flex flex-wrap gap-2">
@@ -452,9 +471,7 @@ function AlertEditForm({
   busy: boolean;
   dailyAllowed: boolean;
   onCancel: () => void;
-  onSubmit: (
-    patch: Pick<UserAlert, "name" | "alert_frequency" | "max_price_eur" | "min_surface_m2">,
-  ) => void;
+  onSubmit: (patch: AlertPatch) => void;
 }) {
   const [name, setName] = useState(alert.name);
   const [frequency, setFrequency] = useState<AlertFrequency>(

@@ -237,13 +237,7 @@ export function useCreateAlert({
         zoneId = watchedZoneResponse?.zone.id ?? null;
 
         await createAlert(user.id, {
-          name:
-            options.name ??
-            buildAlertName({
-              ...search,
-              department: place.department,
-              city: place.city ?? place.postalCode ?? place.query,
-            }),
+          name: options.name ?? buildAlertName({ ...search, ...place }),
           department: place.department ?? null,
           city: place.city ?? null,
           property_type: search.homeTypes?.length === 1 ? search.homeTypes[0] : null,
