@@ -694,6 +694,8 @@ describe("FavoriteSales : changements des ventes suivies", () => {
       "Date annoncée : 12 novembre 2026 · Mise à prix : 80 000 €" +
         "Vente annulée. L’annonce l’indique. À vérifier auprès de l’organisateur de la vente.",
     );
+    // Un montant ne passe jamais à la ligne sans son libellé.
+    expect(named.textContent).toMatch(/Mise\u00a0à\u00a0prix\u00a0:\u00a080\S*\s000\s€/);
     expect(unnamed.textContent).toBe("Annonce retirée du catalogueRetirer gone-2");
 
     const changes = (await screen.findByRole("heading", { name: "Changements récents" })).closest(

@@ -184,6 +184,31 @@ describe("ComparisonsPage", () => {
     expect(await screen.findByText("Total partiel : 2 biens sur 3")).toBeTruthy();
   });
 
+  it.each([
+    ["une annonce retirée", 2, 1, "Sans l’annonce retirée du catalogue"],
+    ["deux annonces retirées", 1, 2, "Sans les 2 annonces retirées du catalogue"],
+    ["une annonce retirée et une mise à prix absente", 1, 1, "Total partiel : 1 bien sur 3"],
+  ])("dit pourquoi le total est partiel : %s", async (_, pricedItemCount, withdrawn, note) => {
+    const base = comparisonSet();
+    const [item] = base.items;
+    renderPage({
+      sets: [
+        comparisonSet({
+          items: [0, 1, 2].map((index) => ({
+            ...item,
+            id: `item-${index}`,
+            sale: { ...item.sale!, withdrawn: index < withdrawn },
+          })),
+          summary: { ...base.summary, itemCount: 3, pricedItemCount },
+        }),
+      ],
+      limit: 1,
+      itemLimit: 3,
+    });
+
+    expect((await screen.findByText("Mises à prix")).parentElement?.textContent).toContain(note);
+  });
+
   it("says how many properties the ceilings and the score cover, and hides them without a figure", async () => {
     const base = comparisonSet().summary;
     const metric = (label: string) => screen.getByText(label).parentElement?.textContent;

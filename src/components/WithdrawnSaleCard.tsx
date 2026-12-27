@@ -10,10 +10,19 @@ import { FavoriteButton } from "./FavoriteButton";
  * (`sale`), sinon seulement qu'il n'est plus au catalogue.
  */
 export function WithdrawnSaleCard({ saleId, sale }: { saleId: string; sale?: WithdrawnSale }) {
+  if (!sale) {
+    return (
+      <Card className="flex items-center justify-between gap-3 !py-3">
+        <span>{WITHDRAWN_FROM_CATALOGUE_LABEL}</span>
+        <FavoriteButton saleId={saleId} listed />
+      </Card>
+    );
+  }
+  // Sur mobile, le texte prend la largeur : le bouton passe dessous.
   return (
-    <Card className="flex items-center justify-between gap-3 !py-3">
-      {sale ? <Explained sale={sale} /> : <span>{WITHDRAWN_FROM_CATALOGUE_LABEL}</span>}
-      <FavoriteButton saleId={saleId} listed />
+    <Card className="flex flex-col items-start gap-3 !py-3 sm:flex-row sm:items-center sm:justify-between">
+      <Explained sale={sale} />
+      <FavoriteButton saleId={saleId} listed className="shrink-0" />
     </Card>
   );
 }
@@ -21,10 +30,11 @@ export function WithdrawnSaleCard({ saleId, sale }: { saleId: string; sale?: Wit
 function Explained({ sale }: { sale: WithdrawnSale }) {
   const { label, detail } = withdrawnSaleText(sale.outcome);
   const date = formatDate(sale.saleDate, null, sale.timeZone);
+  // Chaque fait reste entier : la ligne ne se coupe qu'entre les deux.
   const facts = [
     date && `Date annoncée : ${date}`,
     sale.startingPriceEur ? `Mise à prix : ${formatPrice(sale.startingPriceEur)}` : null,
-  ].filter(Boolean);
+  ].flatMap((fact) => (fact ? [fact.replaceAll(" ", "\u00a0")] : []));
   return (
     <div className="min-w-0">
       <h3 className="font-semibold">{sale.heading}</h3>
