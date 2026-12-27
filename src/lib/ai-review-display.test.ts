@@ -59,8 +59,13 @@ describe("saleForAiReviewDisplay", () => {
   });
 
   it("masks the sale date when its row is blocking", () => {
-    const guarded = saleForAiReviewDisplay(sale, [projection("sale.sale_date", true)], "ready");
+    const guarded = saleForAiReviewDisplay(
+      { ...sale, postponed_new_date: "2027-03-12T08:30:00Z" },
+      [projection("sale.sale_date", true)],
+      "ready",
+    );
     expect(guarded.sale_date).toBeNull();
+    expect(guarded.postponed_new_date).toBeNull();
     expect(guarded.city).toBe("Lyon");
   });
 

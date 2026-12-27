@@ -82,6 +82,18 @@ describe("readable listing sections", () => {
     },
   );
 
+  it("asks to check the new date of a postponed sale, without calling it unconfirmed", () => {
+    const date = "2099-03-12T12:00:00Z";
+    render(
+      <ListingPracticalDetails
+        sale={item({ status: "postponed", sale_date: date, postponed_new_date: date })}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      "Vente reportée au 12 mars 2099Vérifiez cette nouvelle date auprès de l’organisateur avant tout déplacement.",
+    );
+  });
+
   describe("« Ajouter à mon agenda »", () => {
     const AGENDA = "Ajouter à mon agenda";
 

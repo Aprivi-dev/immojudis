@@ -65,6 +65,7 @@ const SALE_CARD_COLUMN_NAMES = [
   "property_type",
   "starting_price_eur",
   "sale_date",
+  "postponed_new_date",
   "latitude",
   "longitude",
   "occupancy_status",

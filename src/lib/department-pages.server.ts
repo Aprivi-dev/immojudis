@@ -6,6 +6,7 @@ import {
   type DepartmentSaleInput,
 } from "@/lib/department-pages";
 import { excludeHomepageExampleSales } from "@/lib/example-sale-identity";
+import { readPostponedNewDates } from "@/lib/postponed-sale.server";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
   buildPreviewSearchArgs,
@@ -41,16 +42,14 @@ type Reader = (
   page: number,
 ) => Promise<{ items: DepartmentSaleInput[]; count: number; fetched?: number }>;
 
+type PostponedSales = { ids: ReadonlySet<string>; newDates: ReadonlyMap<string, string> };
 type PublicSaleItems = Awaited<ReturnType<typeof runPreviewSearch>>["items"];
 
 /**
  * Lignes de la liste publique réduites à ce qu'une page de liste affiche, sans l'annonce de
- * démonstration. `postponedIds` : les ventes reportées, que la ligne ne dit pas.
+ * démonstration. `postponed` : les ventes reportées, que la ligne ne dit pas, et leurs nouvelles dates.
  */
-function saleRows(
-  items: PublicSaleItems,
-  postponedIds: ReadonlySet<string>,
-): DepartmentSaleInput[] {
+function saleRows(items: PublicSaleItems, postponed: PostponedSales): DepartmentSaleInput[] {
   return excludeHomepageExampleSales(items).map((sale) => ({
     id: sale.id,
     department: sale.department ?? null,
@@ -61,7 +60,8 @@ function saleRows(
     startingPriceEur: sale.starting_price_eur ?? null,
     surfaceM2: sale.app_surface_m2 ?? null,
     venueType: getSaleProcedure(sale).venueType,
-    status: postponedIds.has(sale.id) ? "postponed" : "scheduled",
+    status: postponed.ids.has(sale.id) ? "postponed" : "scheduled",
+    postponedNewDate: postponed.newDates.get(sale.id),
   }));
 }
 
@@ -145,7 +145,8 @@ export async function readPublicSaleRows(
   filter: PublicSaleFilter,
   scope: string,
 ): Promise<DepartmentSaleInput[]> {
-  const postponedIds = await readPostponedSaleIds(client, filter, scope);
+  const ids = await readPostponedSaleIds(client, filter, scope);
+  const postponed = { ids, newDates: await readPostponedNewDates([...ids]) };
   return readAllPublicSales(async (page) => {
     const response = await runPreviewSearch(client, {
       ...filter,
@@ -154,7 +155,7 @@ export async function readPublicSaleRows(
       page,
     });
     return {
-      items: saleRows(response.items, postponedIds),
+      items: saleRows(response.items, postponed),
       count: response.count,
       fetched: response.items.length,
     };
@@ -173,9 +174,10 @@ async function readDepartmentCatalogue(): Promise<DepartmentCatalogue> {
 // instance. Une erreur n'est jamais mise en cache (`unstable_cache` ne garde que les succès).
 // « v2 » : les noms d'arrondissements y sont normalisés (`normalizeDepartmentCity`) ; un catalogue
 // mis en cache avant ne l'est pas. « v3 » : le fuseau des ventes d'outre-mer.
+// « v4 » : la nouvelle date des ventes reportées.
 const cachedDepartmentCatalogue = unstable_cache(
   readDepartmentCatalogue,
-  ["department-pages", "catalogue", "v3"],
+  ["department-pages", "catalogue", "v4"],
   {
     revalidate: DEPARTMENT_CATALOGUE_REVALIDATE_SECONDS,
     tags: [DEPARTMENT_CATALOGUE_CACHE_TAG],

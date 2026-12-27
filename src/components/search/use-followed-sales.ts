@@ -20,6 +20,8 @@ import {
   type SaleChangeTopic,
 } from "@/lib/sale-change-display";
 import { localDateKeyOrNull, localToday } from "@/lib/paris-time";
+import { postponedNewDay } from "@/lib/postponed-sale";
+import { saleTimeZone } from "@/lib/sale-timezone";
 
 /**
  * Nombre de notifications lues pour la case « nouvelles ventes de vos alertes » : la même lecture
@@ -153,11 +155,16 @@ export function useFollowedSales({
       }
       return hidden;
     };
-    return recentSaleChanges(
-      changesQuery.data.events,
-      new Set(favorites.map(({ saleId }) => saleId)),
-      { hiddenTopics },
+    const newDays = new Map(
+      favorites.map(({ saleId, sale }) => [
+        saleId,
+        postponedNewDay(sale.postponed_new_date, saleTimeZone(sale)),
+      ]),
     );
+    return recentSaleChanges(changesQuery.data.events, new Set(newDays.keys()), {
+      hiddenTopics,
+      postponedDay: (saleId) => newDays.get(saleId) ?? null,
+    });
   }, [active, aiReviewBySaleId, aiReviewStatus, changesQuery.data, favorites]);
 
   const lastChangeBySaleId = useMemo(() => {

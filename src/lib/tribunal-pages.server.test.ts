@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), client: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  client: vi.fn(),
+  newDates: vi.fn(async () => new Map()),
+}));
 
 vi.mock("next/cache", () => ({
   // Pas de cache de données hors Next.js : chaque appel atteint la base simulée.
@@ -9,6 +13,7 @@ vi.mock("next/cache", () => ({
 vi.mock("@/lib/supabase-public.server", () => ({
   createPublicSupabaseClient: mocks.client,
 }));
+vi.mock("@/lib/postponed-sale.server", () => ({ readPostponedNewDates: mocks.newDates }));
 
 import {
   TRIBUNAL_SALES_REVALIDATE_SECONDS,
@@ -91,6 +96,7 @@ describe("mapTribunalSaleRows", () => {
     expect(Object.keys(sale).sort()).toEqual([
       "city",
       "id",
+      "postponedNewDate",
       "propertyType",
       "saleDate",
       "startingPriceEur",
@@ -186,6 +192,21 @@ describe("tryLoadTribunalSales", () => {
     });
     expect(result.status).toBe("ok");
     expect(result.status === "ok" ? result.sales : []).toHaveLength(1);
+  });
+
+  it("demande la nouvelle date des seules ventes reportées", async () => {
+    const postponed = { ...ROW, id: "00000000-0000-4000-8000-000000000002", status: "postponed" };
+    mocks.rpc.mockResolvedValue({
+      data: [ROW, { ...postponed, source_group: postponed.id }],
+      error: null,
+    });
+    mocks.newDates.mockResolvedValueOnce(new Map([[postponed.id, "2027-03-12T08:30:00Z"]]));
+    const result = await tryLoadTribunalSales("justice_tj_1_93");
+    expect(mocks.newDates).toHaveBeenCalledWith([postponed.id]);
+    expect(result.status === "ok" && result.sales.map((sale) => sale.postponedNewDate)).toEqual([
+      undefined,
+      "2027-03-12T08:30:00Z",
+    ]);
   });
 
   it("rend le nombre de lignes reçues, avant dédoublonnage", async () => {

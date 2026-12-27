@@ -146,11 +146,11 @@ select is(
       where attrelid = 'public.v_auction_sales_app_search'::regclass
         and attnum > 0 and not attisdropped
       order by attnum desc
-      limit 3
+      limit 4
     ) attribute
   ),
-  array['coordinates_rank', 'completeness_tier', 'partial_rights']::text[],
-  'v_auction_sales_app_search ends with coordinates_rank, completeness_tier then partial_rights'
+  array['coordinates_rank', 'completeness_tier', 'partial_rights', 'postponed_new_date']::text[],
+  'v_auction_sales_app_search ends with coordinates_rank, completeness_tier, partial_rights then postponed_new_date'
 );
 select is(
   (
@@ -161,11 +161,11 @@ select is(
       where attrelid = 'public.v_auction_sales_discovery_search'::regclass
         and attnum > 0 and not attisdropped
       order by attnum desc
-      limit 3
+      limit 4
     ) attribute
   ),
-  array['coordinates_rank', 'completeness_tier', 'partial_rights']::text[],
-  'v_auction_sales_discovery_search ends with coordinates_rank, completeness_tier then partial_rights'
+  array['coordinates_rank', 'completeness_tier', 'partial_rights', 'postponed_new_date']::text[],
+  'v_auction_sales_discovery_search ends with coordinates_rank, completeness_tier, partial_rights then postponed_new_date'
 );
 select ok(
   not exists (

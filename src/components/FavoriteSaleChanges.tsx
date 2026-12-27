@@ -21,6 +21,8 @@ import {
   saleChangeDetectedOn,
   type SaleChangeTopic,
 } from "@/lib/sale-change-display";
+import { postponedNewDay } from "@/lib/postponed-sale";
+import { saleTimeZone } from "@/lib/sale-timezone";
 import { userMessage } from "@/lib/user-messages";
 
 type Props = {
@@ -94,7 +96,13 @@ function AnalysisChanges({
       }
       return hidden;
     };
-    return recentSaleChanges(query.data.events, new Set(salesById.keys()), { hiddenTopics });
+    return recentSaleChanges(query.data.events, new Set(salesById.keys()), {
+      hiddenTopics,
+      postponedDay: (saleId) => {
+        const sale = salesById.get(saleId);
+        return postponedNewDay(sale?.postponed_new_date, saleTimeZone(sale));
+      },
+    });
   }, [query.data, salesById, aiReviewBySaleId, aiReviewStatus]);
 
   if (isForbidden(query.error)) return <LockedChanges />;

@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   select: vi.fn(),
   review: vi.fn(async (): Promise<unknown[]> => []),
   rows: [] as unknown[],
+  newDates: vi.fn(async () => new Map<string, string>()),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => {
@@ -19,6 +20,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
   return { supabaseAdmin: { from: () => query } };
 });
 
+vi.mock("@/lib/postponed-sale.server", () => ({ readPostponedNewDates: mocks.newDates }));
 vi.mock("@/lib/ai-review-projections.server", () => ({ readAiReviewProjections: mocks.review }));
 
 import {
@@ -264,12 +266,19 @@ describe("sale analysis sets", () => {
         raw_payload: {},
       },
     ];
+    mocks.newDates.mockResolvedValue(new Map([[saleId, "2027-03-12T08:30:00Z"]]));
+    const selection = [{ saleId, decisionStatus: "watching" as const }];
+    // Sans champ retenu, la nouvelle date est enregistrée.
+    expect((await buildCanonicalComparisonSnapshot(selection)).items[0].postponedNewDate).toBe(
+      "2027-03-12T08:30:00Z",
+    );
     mocks.review.mockResolvedValueOnce([held("sale.starting_price_eur"), held("sale.sale_date")]);
 
     const snapshot = await buildCanonicalComparisonSnapshot([
       { saleId, decisionStatus: "watching" },
     ]);
 
+    expect(snapshot.items[0]).not.toHaveProperty("postponedNewDate");
     expect(snapshot.items[0]).toMatchObject({
       startingPriceEur: null,
       saleDate: null,

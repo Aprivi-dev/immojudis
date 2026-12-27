@@ -81,6 +81,26 @@ describe("describeSaleChange", () => {
     ).toBe(label);
   });
 
+  it("gives the known new date of a postponed sale, unless the date is withheld", () => {
+    const postponed = event({
+      eventKind: "status_changed",
+      changeSummary: { field: "status", previousValue: "upcoming", currentValue: "postponed" },
+    });
+    const day = "12 mars 2027";
+    expect(describeSaleChange(postponed, new Set(), day)).toMatchObject({
+      label: "Vente reportée",
+      detail: "Nouvelle date : 12 mars 2027.",
+    });
+    expect(describeSaleChange(postponed, new Set(["date"]), day)?.detail).toBe(
+      "Nouvelle date à confirmer.",
+    );
+    const [change] = recentSaleChanges([postponed], new Set(["sale-1"]), {
+      now,
+      postponedDay: () => day,
+    });
+    expect(change.detail).toBe("Nouvelle date : 12 mars 2027.");
+  });
+
   it("announces a removal deduced from the source's absence as a missing announcement, not a withdrawal", () => {
     const change = describeSaleChange(
       event({

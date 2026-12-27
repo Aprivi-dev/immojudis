@@ -114,10 +114,12 @@ const DOCUMENT_LABELS = new Set([
  *   the main source of false alerts.
  * - `hidden` lists the topics whose values must stay masked (a value held back by the review of
  *   the fiche): the label stays, the previous and current values are replaced by a notice.
+ * - `postponedDay` is the new day of a postponed sale (`postponedNewDay`), when it is known.
  */
 export function describeSaleChange(
   event: SaleChangeEventSummary,
   hidden: ReadonlySet<SaleChangeTopic> = new Set(),
+  postponedDay: string | null = null,
 ): DescribedSaleChange | null {
   const previous = event.changeSummary.previousValue;
   const current = event.changeSummary.currentValue;
@@ -172,7 +174,10 @@ export function describeSaleChange(
         event,
         topic: "status",
         label: known?.label ?? "Statut de la vente modifié",
-        detail: known?.detail ?? null,
+        detail:
+          postponedDay && !hidden.has("date") && known === STATUS_LABELS.postponed
+            ? `Nouvelle date : ${postponedDay}.`
+            : (known?.detail ?? null),
       };
     }
     case "documents_changed":
@@ -202,7 +207,12 @@ export function recentSaleChanges(
   {
     now = new Date(),
     hiddenTopics = () => new Set<SaleChangeTopic>(),
-  }: { now?: Date; hiddenTopics?: (saleId: string) => ReadonlySet<SaleChangeTopic> } = {},
+    postponedDay = () => null,
+  }: {
+    now?: Date;
+    hiddenTopics?: (saleId: string) => ReadonlySet<SaleChangeTopic>;
+    postponedDay?: (saleId: string) => string | null;
+  } = {},
 ): DescribedSaleChange[] {
   const oldest = now.getTime() - RECENT_SALE_CHANGE_DAYS * 24 * 60 * 60 * 1000;
   const seen = new Set<string>();
@@ -217,7 +227,11 @@ export function recentSaleChanges(
     if (!Number.isFinite(detectedAt) || detectedAt < oldest) continue;
     const key = `${event.saleId}|${event.fingerprint}`;
     if (seen.has(key)) continue;
-    const change = describeSaleChange(event, hiddenTopics(event.saleId));
+    const change = describeSaleChange(
+      event,
+      hiddenTopics(event.saleId),
+      postponedDay(event.saleId),
+    );
     if (!change) continue;
     seen.add(key);
     described.push(change);

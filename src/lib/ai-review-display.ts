@@ -39,6 +39,7 @@ export function saleForAiReviewDisplay(
   }
   if (blocked("sale.sale_date")) {
     guarded.sale_date = null;
+    guarded.postponed_new_date = null;
     guarded.visit_dates = null;
     guarded.sale_procedure = stripSaleDateFields(guarded.sale_procedure);
     guarded.source_blocks = stripSaleDateFields(guarded.source_blocks);

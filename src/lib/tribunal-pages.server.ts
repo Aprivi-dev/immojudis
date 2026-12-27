@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import type { DepartmentSale } from "@/lib/department-pages";
+import { readPostponedNewDates } from "@/lib/postponed-sale.server";
 import { createPublicSupabaseClient } from "@/lib/supabase-public.server";
 import { TRIBUNAL_PAGE_LISTED_SALES } from "@/lib/tribunal-pages";
 import { dedupeHearings, mapHearingRows, type UpcomingHearingRow } from "@/lib/upcoming-hearings";
@@ -97,7 +98,10 @@ function dedupeTribunalSaleRows(rows: readonly TribunalSaleRow[]): TribunalSaleR
  * présenté comme une vente à venir confirmée. Une vente publiée par deux sources n'y figure qu'une
  * fois (voir `dedupeTribunalSaleRows`).
  */
-export function mapTribunalSaleRows(rows: readonly TribunalSaleRow[]): DepartmentSale[] {
+export function mapTribunalSaleRows(
+  rows: readonly TribunalSaleRow[],
+  newDates: ReadonlyMap<string, string> = new Map(),
+): DepartmentSale[] {
   return dedupeTribunalSaleRows(rows).map((row) => {
     const timeZone = saleTimeZone(row);
     return {
@@ -111,6 +115,7 @@ export function mapTribunalSaleRows(rows: readonly TribunalSaleRow[]): Departmen
       // La fonction ne rend que des ventes au tribunal.
       venueType: "tribunal" as const,
       status: tribunalSaleStatus(row.status),
+      postponedNewDate: newDates.get(row.id),
     };
   });
 }
@@ -130,11 +135,15 @@ async function readTribunalSales(tribunalCode: string): Promise<ReadTribunalSale
   );
   if (error) throw error;
   const rows = await withSaleTimeZones(client, (data ?? []) as TribunalSaleRow[]);
-  return { sales: mapTribunalSaleRows(rows), received: rows.length };
+  const newDates = await readPostponedNewDates(
+    rows.filter((row) => tribunalSaleStatus(row.status) === "postponed").map((row) => row.id),
+  );
+  return { sales: mapTribunalSaleRows(rows, newDates), received: rows.length };
 }
 
 // Une lecture par heure, tribunal par tribunal. Une erreur n'est jamais mise en cache.
-const cachedTribunalSales = unstable_cache(readTribunalSales, ["tribunal-pages", "sales", "v3"], {
+// « v4 » : la nouvelle date des ventes reportées.
+const cachedTribunalSales = unstable_cache(readTribunalSales, ["tribunal-pages", "sales", "v4"], {
   revalidate: TRIBUNAL_SALES_REVALIDATE_SECONDS,
   tags: [TRIBUNAL_SALES_CACHE_TAG],
 });

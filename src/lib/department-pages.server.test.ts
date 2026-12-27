@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), client: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  client: vi.fn(),
+  newDates: vi.fn(async () => new Map()),
+}));
 
 vi.mock("next/cache", () => ({
   // No data cache outside Next.js: every call reaches the mocked database.
@@ -9,6 +13,7 @@ vi.mock("next/cache", () => ({
 vi.mock("@/lib/supabase-public.server", () => ({
   createPublicSupabaseClient: mocks.client,
 }));
+vi.mock("@/lib/postponed-sale.server", () => ({ readPostponedNewDates: mocks.newDates }));
 
 function row(index: number, overrides: Record<string, unknown> = {}) {
   return {
@@ -196,6 +201,8 @@ describe("loadDepartmentCatalogue", () => {
       (index) => ({ sale_venue_type: index === 1 ? "notary" : "tribunal" }),
       (index) => index === 2,
     );
+    const postponedId = String(row(2).id);
+    mocks.newDates.mockResolvedValueOnce(new Map([[postponedId, "2027-03-12T08:30:00Z"]]));
     const { loadDepartmentCatalogue } = await import("./department-pages.server");
     const stats = (await loadDepartmentCatalogue()).departments["33"];
     expect(stats.sales.map((sale) => [sale.venueType, sale.status])).toEqual([
@@ -203,6 +210,13 @@ describe("loadDepartmentCatalogue", () => {
       ["notary", "scheduled"],
       ["tribunal", "postponed"],
       ["tribunal", "scheduled"],
+    ]);
+    expect(mocks.newDates).toHaveBeenCalledWith([postponedId]);
+    expect(stats.sales.map((sale) => sale.postponedNewDate)).toEqual([
+      undefined,
+      undefined,
+      "2027-03-12T08:30:00Z",
+      undefined,
     ]);
     const postponedCalls = mocks.rpc.mock.calls.filter(([, args]) => isPostponedCall(args));
     expect(postponedCalls).toHaveLength(1);

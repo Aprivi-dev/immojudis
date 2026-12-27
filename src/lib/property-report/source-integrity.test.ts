@@ -76,6 +76,22 @@ describe("saved report source integrity", () => {
     });
   });
 
+  describe("postponed_new_date (migration 20270104234500)", () => {
+    const withNewDate = (value: string | null) =>
+      ({ ...EXAMPLE_SALE, postponed_new_date: value }) as typeof EXAMPLE_SALE;
+
+    it.each(["v1", "v2", "v3"] as const)(
+      "%s : la colonne ajoutée vide ne périme pas un rapport, une nouvelle date le périme",
+      (version) => {
+        const saved = { sourceFingerprint: fingerprintAtVersion(version, EXAMPLE_SALE) };
+        expect(() => assertReportSourceCurrent(saved, withNewDate(null))).not.toThrow();
+        expect(() => assertReportSourceCurrent(saved, withNewDate("2027-03-12T08:30:00Z"))).toThrow(
+          ReportSourceChangedError,
+        );
+      },
+    );
+  });
+
   describe("sale_conditions (migration 20261103110000)", () => {
     const conditions = { procedure: "online_tender", first_offer_eur: 200_000 };
     const notarial = { ...EXAMPLE_SALE, sale_conditions: conditions } as typeof EXAMPLE_SALE;

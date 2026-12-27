@@ -89,6 +89,16 @@ describe("saved sale comparison snapshot", () => {
     expect(kept).toMatchObject({ postponed: true, withheld: ["price"] });
   });
 
+  it("garde la nouvelle date d'une vente reportée, du catalogue à la sauvegarde", () => {
+    const postponed_new_date = "2027-03-12T08:30:00Z";
+    const compared = toComparedSale(
+      { ...EXAMPLE_SALE, id: sale.id, status: "postponed", postponed_new_date } as AuctionSale,
+      null,
+    );
+    const [kept] = readSaleComparisonSnapshot(buildSaleComparisonSnapshot([compared]));
+    expect(Date.parse(kept.postponedNewDate!)).toBe(Date.parse(postponed_new_date));
+  });
+
   it("garde la mention d'un droit partiel, du catalogue à la sauvegarde", () => {
     for (const partial_rights of [true, false]) {
       const compared = toComparedSale(
