@@ -83,6 +83,8 @@ export type AlertNotificationDispatchResult = {
   emailDispatchedCount: number;
   emailFailedCount: number;
   emailSkippedCount: number;
+  /** E-mails laissés en file, à reprendre : une vente n'a pas pu être relue, ou une écriture a échoué. */
+  emailLeftInQueueCount: number;
   emailProviderConfigured: boolean;
   /** Variables d'environnement manquantes quand l'envoi d'e-mails n'est pas configuré. */
   emailMissingConfig: string[];
@@ -92,20 +94,26 @@ export type AlertNotificationDispatchResult = {
   emailHeldBackCount: number;
 };
 
-/** Part d'e-mails dus en échec à partir de laquelle le passage est déclaré en échec. */
+/** Part d'e-mails tentés en échec à partir de laquelle le passage est déclaré en échec. */
 const EMAIL_FAILURE_RATE_THRESHOLD = 0.2;
 
 /**
  * Un passage dont les e-mails ne sont pas partis ne compte pas comme un succès : sinon la
  * supervision (`cron.stale`) ne voit rien et les alertes e-mail restent en file sans bruit. Échoue
  * quand au moins un e-mail est dû et que l'envoi n'est pas configuré (Resend, expéditeur, adresse du
- * site), ou quand 20 % au moins des e-mails dus ont échoué. Les notifications dans l'application ont
+ * site), quand 20 % au moins des e-mails tentés ont échoué, ou quand des e-mails attendent en file
+ * après une lecture ou une écriture en échec. Les notifications dans l'application ont
  * déjà été publiées : le rattrapage ne reprend que les e-mails encore en file.
  */
 export function assertAlertNotificationDispatchComplete(
   result: Pick<
     AlertNotificationDispatchResult,
-    "emailCandidateCount" | "emailFailedCount" | "emailProviderConfigured" | "emailMissingConfig"
+    | "emailCandidateCount"
+    | "emailDispatchedCount"
+    | "emailFailedCount"
+    | "emailLeftInQueueCount"
+    | "emailProviderConfigured"
+    | "emailMissingConfig"
   >,
 ): void {
   if (result.emailCandidateCount <= 0) return;
@@ -117,9 +125,16 @@ export function assertAlertNotificationDispatchComplete(
       `Alertes e-mail : ${result.emailCandidateCount} envoi(s) dû(s) mais l'envoi d'e-mails n'est pas configuré${missing}.`,
     );
   }
-  if (result.emailFailedCount / result.emailCandidateCount >= EMAIL_FAILURE_RATE_THRESHOLD) {
+  // Les e-mails tentés seulement : ceux qu'une vente close ou reportée retire de la file ne sont pas des envois.
+  const attempted = result.emailDispatchedCount + result.emailFailedCount;
+  if (attempted > 0 && result.emailFailedCount / attempted >= EMAIL_FAILURE_RATE_THRESHOLD) {
     throw new Error(
-      `Alertes e-mail : ${result.emailFailedCount} envoi(s) en échec sur ${result.emailCandidateCount} dû(s) (seuil ${EMAIL_FAILURE_RATE_THRESHOLD * 100} %).`,
+      `Alertes e-mail : ${result.emailFailedCount} envoi(s) en échec sur ${attempted} tenté(s) (seuil ${EMAIL_FAILURE_RATE_THRESHOLD * 100} %).`,
+    );
+  }
+  if (result.emailLeftInQueueCount > 0) {
+    throw new Error(
+      `Alertes e-mail : ${result.emailLeftInQueueCount} envoi(s) laissé(s) en file après une lecture ou une écriture en échec.`,
     );
   }
 }
@@ -174,12 +189,15 @@ export async function createAlertNotificationsForMatches({
   alerts,
   now = new Date(),
   discovery = false,
+  unavailableSaleIds,
 }: {
   auth: SupabaseAuthContext;
   matches: AlertNotificationMatchInput[];
   alerts: Pick<UserAlert, "id" | "alert_frequency">[];
   now?: Date;
   discovery?: boolean;
+  /** Ventes sans email à préparer (`readUnavailableSaleIds`) : seule la notification dans l'application est créée. */
+  unavailableSaleIds?: ReadonlySet<string>;
 }): Promise<AlertNotificationCreateResult> {
   // Free accounts get their single alert by email too, as a weekly digest.
   const includeEmail = await emailAlertConsentEnabled(auth);
@@ -190,7 +208,7 @@ export async function createAlertNotificationsForMatches({
     now,
     includeEmail,
     discovery,
-  });
+  }).filter((row) => row.delivery_channel !== "email" || !unavailableSaleIds?.has(row.sale_id));
 
   if (!rows.length) return { notificationCount: 0 };
 
@@ -405,7 +423,14 @@ export async function dispatchDueAlertNotifications({
   });
   const emailDispatch =
     emailMode === "off"
-      ? { candidateCount: 0, sentCount: 0, failedCount: 0, skippedCount: 0, ...emailConfigStatus() }
+      ? {
+          candidateCount: 0,
+          sentCount: 0,
+          failedCount: 0,
+          skippedCount: 0,
+          leftInQueueCount: 0,
+          ...emailConfigStatus(),
+        }
       : await dispatchQueuedEmailAlertNotifications({ notifications: emailsToSend, now });
   const notifications = inApp.dispatched.map(notificationRowToSummary);
   return {
@@ -419,6 +444,7 @@ export async function dispatchDueAlertNotifications({
     emailDispatchedCount: emailDispatch.sentCount,
     emailFailedCount: emailDispatch.failedCount,
     emailSkippedCount: emailDispatch.skippedCount,
+    emailLeftInQueueCount: emailDispatch.leftInQueueCount,
     emailProviderConfigured: emailDispatch.configured,
     emailMissingConfig: emailDispatch.missing,
     emailMode,

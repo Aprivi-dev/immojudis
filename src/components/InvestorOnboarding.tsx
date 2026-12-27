@@ -26,6 +26,7 @@ import { pathWithSearch, saleDetailPath } from "@/lib/navigation";
 import { firstSearchToUrl, SALE_CEILING_ANCHOR, type FirstSearch } from "@/lib/onboarding";
 import * as queryKeys from "@/lib/query-keys";
 import { HOME_TYPE_OPTIONS, countActiveSearchFilters } from "@/lib/search/search-filters";
+import { placeFromSearchText } from "@/lib/search/french-geo-search";
 import { validateSalesSearch } from "@/lib/search/search-url-state";
 import { formatDueDate, formatPrice, formatStartingPrice } from "@/lib/format";
 import { saleDueDate } from "@/lib/sale-window";
@@ -160,13 +161,13 @@ export function InvestorOnboarding({
 
   const criteria = firstSearchToUrl(search);
   const alertSearch = validateSalesSearch(criteria);
-  // L'alerte gratuite accepte des critères publics : un secteur saisi en texte libre (ni département
-  // ni code postal) n'en est pas un, et sans aucun critère elle préviendrait de tout.
+  // L'alerte gratuite suit un seul lieu : une région ou une liste de départements reste du texte, qu'elle
+  // n'accepte pas. Sans aucun critère, elle préviendrait de tout.
   const alertUnavailable: string | null =
     countActiveSearchFilters(alertSearch) === 0
       ? "Indiquez un secteur, un type de bien ou une mise à prix maximale pour créer une alerte."
-      : hasAnalysisAccess === false && alertSearch.query
-        ? "L’alerte gratuite suit un département : indiquez son nom, son numéro (ex. 33) ou un code postal pour la créer."
+      : hasAnalysisAccess === false && placeFromSearchText(alertSearch.query).query
+        ? "L’alerte gratuite suit une ville ou un département : indiquez son nom, le numéro du département (ex. 33) ou un code postal pour la créer."
         : null;
   // Alerte devenue indisponible (critères changés, droits lus après coup) : les choix faits pour
   // d'autres critères ne reviennent pas cochés sans nouveau geste.
@@ -229,8 +230,6 @@ export function InvestorOnboarding({
       const result = await createAlertFromSearch(alertSearch, {
         frequency: firstAlert.frequency,
         ...(emailRecapWanted && emailRecapVersion ? { emailRecap: emailRecapVersion } : {}),
-        // Sans département, le secteur saisi sert de nom à l'alerte.
-        nameSearch: alertSearch.query ? { ...alertSearch, city: alertSearch.query } : alertSearch,
       });
       if (result.status !== "created") {
         setFinishing(false);

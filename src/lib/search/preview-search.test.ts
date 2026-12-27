@@ -29,6 +29,13 @@ const row = {
 };
 
 describe("public preview search", () => {
+  it("sépare la ville et le département écrit entre parenthèses", () => {
+    expect(buildPreviewSearchArgs({ city: "Saint-Denis (93)" })).toMatchObject({
+      p_city: "Saint-Denis",
+      p_departments: expect.arrayContaining(["93"]),
+    });
+  });
+
   it("builds the same arguments for the first page of an empty search", () => {
     expect(buildPreviewSearchArgs({})).toMatchObject({
       p_limit: 24,

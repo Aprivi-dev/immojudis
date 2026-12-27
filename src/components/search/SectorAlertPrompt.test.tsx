@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SectorAlertPrompt } from "./SectorAlertPrompt";
+import { RequestedAlertPrompt, SectorAlertPrompt } from "./SectorAlertPrompt";
 
 afterEach(cleanup);
 
@@ -42,5 +42,20 @@ describe("SectorAlertPrompt", () => {
     );
     const checkbox = screen.getByRole("checkbox") as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
+  });
+});
+
+describe("RequestedAlertPrompt", () => {
+  it("dit les critères que l'alerte ne suivra pas avant de la créer", () => {
+    render(
+      <RequestedAlertPrompt
+        open
+        saving={false}
+        unfollowedNote="Non suivi par l’alerte : chambres."
+        onCreate={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Non suivi par l’alerte : chambres\./)).toBeTruthy();
   });
 });

@@ -85,6 +85,7 @@ export function SearchHeader({
   pepitesActive = false,
   signupLinks,
   freeAlertUsage = null,
+  unfollowedNote = null,
   onAlertDialogOpen,
   isDesktop = false,
   intro,
@@ -107,6 +108,8 @@ export function SearchHeader({
   signupLinks?: { belowRange: string; noPointsToVerify: string };
   /** Alerte gratuite : alertes actives du compte (`used`) sur `limit`, quand c'est connu. */
   freeAlertUsage?: FreeAlertUsage | null;
+  /** Critères de la recherche que l'alerte ne suivra pas (`unfollowedAlertNote`). */
+  unfollowedNote?: string | null;
   /** La fenêtre de création d'alerte s'ouvre (compte connecté) : de quoi lire l'usage de l'alerte gratuite. */
   onAlertDialogOpen?: () => void;
   isDesktop?: boolean;
@@ -164,6 +167,7 @@ export function SearchHeader({
                   dailyAllowed={dailyAlertsAllowed}
                   emailRecapEnabled={emailRecapEnabled}
                   freeAlertUsage={dailyAlertsAllowed ? null : freeAlertUsage}
+                  unfollowedNote={unfollowedNote}
                   onOpen={onAlertDialogOpen}
                   onClick={onSaveSearch}
                 />
@@ -650,6 +654,7 @@ export function SaveSearchButton({
   dailyAllowed = false,
   emailRecapEnabled = false,
   freeAlertUsage = null,
+  unfollowedNote = null,
   onOpen,
   label = "Créer une alerte",
   secondary = false,
@@ -668,6 +673,8 @@ export function SaveSearchButton({
   emailRecapEnabled?: boolean;
   /** Compte gratuit : l'usage de l'alerte gratuite, rappelé dans la fenêtre de création. */
   freeAlertUsage?: FreeAlertUsage | null;
+  /** Critères de la recherche que l'alerte ne suivra pas, dits avant de la créer. */
+  unfollowedNote?: string | null;
   /** Appelé à l'ouverture de la fenêtre de création (compte connecté). */
   onOpen?: () => void;
   onClick: (options?: SaveSearchOptions) => void;
@@ -726,6 +733,7 @@ export function SaveSearchButton({
               ) : null}
             </p>
           ) : null}
+          {unfollowedNote ? <p className="mt-2 text-ink-soft">{unfollowedNote}</p> : null}
 
           <fieldset className="mt-3">
             <legend className="mb-1 font-semibold">Fréquence</legend>

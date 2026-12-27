@@ -287,7 +287,7 @@ export function buildAlertName(search: SalesSearchParams) {
 }
 
 export async function watchedZoneInputFromSearch(
-  search: SalesSearchParams,
+  search: SalesSearchParams & { postalCode?: string },
   center: GeoPoint | null,
 ): Promise<WatchedZoneInput | null> {
   const alertDefaults = alertDefaultsFromSearch(search);
@@ -317,6 +317,17 @@ export async function watchedZoneInputFromSearch(
       zoneKind: "city",
       department: search.department ?? null,
       city: search.city,
+      alertDefaults,
+      isActive: true,
+    };
+  }
+
+  if (search.postalCode) {
+    return {
+      name: `Code postal ${search.postalCode}`,
+      zoneKind: "postal_code",
+      department: search.department ?? null,
+      postalCodePrefix: search.postalCode,
       alertDefaults,
       isActive: true,
     };

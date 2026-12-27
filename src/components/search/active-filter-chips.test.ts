@@ -69,6 +69,15 @@ describe("activeFilterChips", () => {
     );
   });
 
+  it("garde « Saint-Denis (93) » en une seule puce, et signale un autre département choisi", () => {
+    const [chip, ...others] = activeFilterChips({ city: "Saint-Denis (93)" });
+    expect(chip.label).toBe("Saint-Denis (93)");
+    expect(others).toEqual([]);
+    const department = activeFilterChips({ city: "Saint-Denis (93)", department: "75" })[1];
+    expect(department.label).toBe("Département 75");
+    expect(department.conflict).toContain("retirez l’un des deux critères");
+  });
+
   it("groups a min and a max under one removable chip", () => {
     const chips = activeFilterChips({ minPrice: 50_000, maxPrice: 100_000 });
     expect(chips).toHaveLength(1);

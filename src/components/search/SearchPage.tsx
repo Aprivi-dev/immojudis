@@ -28,11 +28,12 @@ import type { AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import {
   DEFAULT_SEARCH_LIMIT,
   applyClientSearchFilters,
-  countAlertableSearchFilters,
   countActiveSearchFilters,
   hasCoordinates,
   sortClientSearchResults,
   visibleSearchSort,
+  countAlertableSearchFilters,
+  unfollowedAlertNote,
 } from "@/lib/search/search-filters";
 import {
   effectiveResultsView,
@@ -1051,6 +1052,7 @@ export function SearchPage({
   };
 
   const alertable = countAlertableSearchFilters(search) > 0;
+  const unfollowedNote = unfollowedAlertNote(search);
   const {
     createAlertFromSearch,
     explainReservedFeature,
@@ -1083,6 +1085,7 @@ export function SearchPage({
     dailyAllowed: hasAnalysisAccess,
     emailRecapEnabled,
     freeAlertUsage: hasAnalysisAccess ? null : freeAlertUsage,
+    unfollowedNote,
     onOpen: openAlertDialog,
     onClick: saveSearch,
   };
@@ -1171,6 +1174,7 @@ export function SearchPage({
           pepitesActive={pepitesActive}
           signupLinks={signupLinks}
           freeAlertUsage={freeAlertUsage}
+          unfollowedNote={unfollowedNote}
           onAlertDialogOpen={openAlertDialog}
           isDesktop={isDesktop}
           onFiltersOpenChange={changeFiltersOpen}
@@ -1223,6 +1227,7 @@ export function SearchPage({
         <RequestedAlertPrompt
           open={alertRequest.open}
           saving={savingAlert}
+          unfollowedNote={unfollowedNote}
           onCreate={async () => (alertRequest.stillOpen() ? saveSearch() : true)}
           onDismiss={alertRequest.close}
         />

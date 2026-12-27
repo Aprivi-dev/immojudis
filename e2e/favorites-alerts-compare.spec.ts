@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { toastMessage } from "./support/toast";
+import type { AlertCommune } from "@/lib/alert-commune";
 import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
 import { mapPreviewRows, type PreviewSearchRow } from "@/lib/search/preview-search";
 import { parsePreviewSearchRequest } from "@/lib/search/preview-search-request";
@@ -320,6 +321,11 @@ test.describe("compte gratuit connecté", () => {
       }
       await route.fulfill({ status: 200, json: [] });
     });
+    // Ville vérifiée avant la création d'une alerte. Lyon n'a pas d'homonyme : aucun département à préciser.
+    const lyon: AlertCommune = { city: "Lyon", department: null, note: null };
+    await page.route("**/api/alerts/commune", (route) =>
+      route.fulfill({ status: 200, json: lyon }),
+    );
     await page.route(/\/api\/feature-entitlements(?:\?.*)?$/, (route) =>
       route.fulfill({
         status: 200,
@@ -434,6 +440,45 @@ test.describe("compte gratuit connecté", () => {
         consentSource: "alert_creation",
       },
     ]);
+  });
+
+  test("une ville non reconnue est refusée avec un message, sans créer d'alerte", async ({
+    page,
+  }) => {
+    let created = 0;
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().includes("/rest/v1/user_alerts")) {
+        created += 1;
+      }
+    });
+    const checked: unknown[] = [];
+    await page.route("**/api/alerts/commune", async (route) => {
+      checked.push(route.request().postDataJSON());
+      await route.fulfill({
+        status: 404,
+        json: {
+          ok: false,
+          error: "nous ne reconnaissons pas cette commune.",
+          code: "NOT_FOUND",
+          requestId: "e2e-commune",
+        },
+      });
+    });
+    await page.goto("/sales?city=maison+Lyon");
+
+    const create = page.getByRole("button", { name: "Créer l’alerte" });
+    // Le premier clic peut précéder l'hydratation : on le rejoue jusqu'à ce qu'il soit pris.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Créer une alerte" }).first().click();
+      await expect(create).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await create.click();
+
+    await expect(
+      toastMessage(page, "« maison Lyon » : nous ne reconnaissons pas cette commune."),
+    ).toBeVisible();
+    expect(checked).toEqual([{ city: "maison Lyon" }]);
+    expect(created).toBe(0);
   });
 
   test("une alerte demandée dans un autre navigateur se crée en un clic, jamais toute seule", async ({

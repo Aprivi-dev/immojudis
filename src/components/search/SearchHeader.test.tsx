@@ -95,6 +95,19 @@ describe("SaveSearchButton : alerte gratuite", () => {
   });
 });
 
+describe("SaveSearchButton : critères non suivis", () => {
+  it("les dit dans la fenêtre, avant de créer l'alerte, et ne dit rien sinon", () => {
+    const note = "Non suivi par l’alerte : chambres.";
+    const props = { signedIn: true, saving: false, onClick: vi.fn() };
+    const { rerender } = render(<SaveSearchButton {...props} unfollowedNote={note} />);
+    expect(screen.queryByText(note)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Créer une alerte" }));
+    expect(screen.getByText(note)).toBeTruthy();
+    rerender(<SaveSearchButton {...props} />);
+    expect(screen.queryByText(/Non suivi/)).toBeNull();
+  });
+});
+
 describe("SaveSearchButton avec compte", () => {
   it("propose l'email hebdomadaire au compte gratuit et réserve le quotidien à l'offre Analyse", () => {
     const onClick = vi.fn();

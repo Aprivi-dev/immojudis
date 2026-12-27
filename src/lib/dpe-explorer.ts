@@ -20,6 +20,8 @@ import type { SelectedRow } from "@/lib/supabase-select";
 import { dpeDiagnosticRowToStructured as dpeDiagnosticRowToExplorer } from "@/lib/dpe-diagnostic-row";
 import { emptyDpeCounts } from "@/lib/dpe-counts";
 import { escapeLikePattern } from "@/lib/like-pattern";
+import { departmentSearchValues } from "@/lib/search/french-geo-search";
+import { dataFiltersFromSearch } from "@/lib/search/search-filters";
 import { ForbiddenError } from "@/lib/api-errors";
 
 type AppSaleRow = Database["public"]["Views"]["v_auction_sales_app"]["Row"];
@@ -219,14 +221,20 @@ async function queryDpeSales({
   auth: SupabaseAuthContext;
   input: DpeExplorerQuery;
 }): Promise<DpeSaleRow[]> {
+  // Même lecture du lieu que la liste : « Bastia (20) », ou une ville et un département qui se contredisent.
+  const { city, department, departments } = dataFiltersFromSearch({
+    city: input.city,
+    department: input.department,
+  });
   let query = auth.supabase
     .from("v_auction_sales_app")
     .select(DPE_COLUMNS)
     .order("updated_at", { ascending: false, nullsFirst: false })
     .limit(Math.min(input.limit * 3, 1000));
 
-  if (input.department) query = query.eq("department", input.department);
-  if (input.city) query = query.ilike("city", `%${escapeLikePattern(input.city)}%`);
+  if (departments) query = query.in("department", departmentSearchValues(departments));
+  else if (department) query = query.eq("department", department);
+  if (city) query = query.ilike("city", `%${escapeLikePattern(city)}%`);
   if (input.propertyType) query = query.eq("property_type", input.propertyType);
 
   const { data, error } = await query;

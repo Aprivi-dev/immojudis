@@ -42,11 +42,12 @@ export type FirstSearch = {
 
 export function firstSearchToUrl(search: FirstSearch): SalesSearchUrlRecord {
   const maxPrice = Number(search.maxPrice);
-  // A département is a public criterion the free alert accepts; a free-text
-  // query is not, so the first search could not be saved as an alert.
-  const department = departmentFromSearchText(search.area) ?? undefined;
+  // Un code postal vaut ici son département : la première recherche montre assez de ventes. Tout autre
+  // texte est cherché tel quel ; l'alerte y lit une ville (`alertPlaceFromSearch`).
+  const area = search.area.trim().slice(0, 120);
+  const department = departmentFromSearchText(area) ?? undefined;
   return {
-    query: department ? undefined : search.area.trim().slice(0, 120) || undefined,
+    query: department ? undefined : area || undefined,
     department,
     maxPrice:
       Number.isFinite(maxPrice) && maxPrice > 0 && maxPrice <= 1_000_000_000 ? maxPrice : undefined,

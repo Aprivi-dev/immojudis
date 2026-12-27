@@ -4,8 +4,8 @@ import {
   buildAlertNotificationDispatchPatch,
   buildAlertNotificationRows,
   notificationKindForFrequency,
-  selectDueEmailAlertNotifications,
   scheduledForFrequency,
+  selectDueEmailAlertNotifications,
   selectDueAlertNotificationIds,
   type AlertNotificationMatchInput,
 } from "@/lib/alert-notifications";
@@ -302,7 +302,9 @@ describe("Discovery notifications", () => {
 describe("passage d'envoi des alertes : échecs partiels", () => {
   const base = {
     emailCandidateCount: 10,
+    emailDispatchedCount: 10,
     emailFailedCount: 0,
+    emailLeftInQueueCount: 0,
     emailProviderConfigured: true,
     emailMissingConfig: [] as string[],
   };
@@ -343,16 +345,41 @@ describe("passage d'envoi des alertes : échecs partiels", () => {
   });
 
   it("échoue à 20 % d'e-mails en échec ou plus", () => {
-    expect(() => assertAlertNotificationDispatchComplete({ ...base, emailFailedCount: 2 })).toThrow(
-      "Alertes e-mail : 2 envoi(s) en échec sur 10 dû(s) (seuil 20 %).",
-    );
+    expect(() =>
+      assertAlertNotificationDispatchComplete({
+        ...base,
+        emailDispatchedCount: 8,
+        emailFailedCount: 2,
+      }),
+    ).toThrow("Alertes e-mail : 2 envoi(s) en échec sur 10 tenté(s) (seuil 20 %).");
     expect(() =>
       assertAlertNotificationDispatchComplete({
         ...base,
         emailCandidateCount: 1,
+        emailDispatchedCount: 0,
         emailFailedCount: 1,
       }),
     ).toThrow();
+  });
+
+  it("compte les échecs sur les e-mails tentés, pas sur ceux retirés de la file", () => {
+    // 100 dus, dont 96 ventes closes ou reportées : 1 échec sur 4 tentés.
+    expect(() =>
+      assertAlertNotificationDispatchComplete({
+        ...base,
+        emailCandidateCount: 100,
+        emailDispatchedCount: 3,
+        emailFailedCount: 1,
+      }),
+    ).toThrow("1 envoi(s) en échec sur 4 tenté(s)");
+  });
+
+  it("échoue dès qu'un e-mail reste en file après un échec", () => {
+    expect(() =>
+      assertAlertNotificationDispatchComplete({ ...base, emailLeftInQueueCount: 1 }),
+    ).toThrow(
+      "Alertes e-mail : 1 envoi(s) laissé(s) en file après une lecture ou une écriture en échec.",
+    );
   });
 
   it("réussit quand tous les e-mails sont partis", () => {

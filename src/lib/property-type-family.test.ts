@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { isHouseWithLand } from "@/lib/alerts";
 import { propertyTypeLabel } from "@/lib/format/property-labels";
 import { resolveMarketPropertySegment } from "@/lib/market-estimation-engine";
 import {
+  isHouseWithLand,
   matchesPropertyFamily,
   matchesPropertyTypeFilter,
   propertyFamily,

@@ -1,3 +1,5 @@
+import type { AuctionSale } from "@/lib/types";
+
 /**
  * Famille de bien, seule règle de classement d'un type de bien : le code du pipeline
  * (`auction_sales.property_type` : apartment, house, building, land, commercial, parking, mixed,
@@ -84,4 +86,17 @@ export function matchesPropertyFamily(
   const subjectFamily = propertyFamily(subject);
   if (subjectFamily === "unknown") return true;
   return subjectFamily !== "other" && propertyFamily(candidate) === subjectFamily;
+}
+
+/**
+ * Maison ou immeuble avec un terrain ou un jardin connu (critère `require_house_with_land`, que la
+ * colonne décrit ainsi). Le titre ne sert que si le type de bien n'est pas qualifié.
+ */
+export function isHouseWithLand(
+  sale: Pick<AuctionSale, "property_type" | "title" | "has_garden" | "land_surface_m2">,
+): boolean {
+  const typed = propertyFamily(sale.property_type);
+  const family = typed === "unknown" || typed === "other" ? propertyFamily(sale.title) : typed;
+  const houseLike = family === "house" || family === "building";
+  return houseLike && (Boolean(sale.has_garden) || (sale.land_surface_m2 ?? 0) > 0);
 }

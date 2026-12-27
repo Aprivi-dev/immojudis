@@ -75,6 +75,7 @@ const alert: EmailTemplateDefinition = {
             department: "33",
             saleDate: "2026-12-10T10:00:00Z",
             startingPriceEur: 95000,
+            saleVenueType: "tribunal",
           },
           { reasons: ["département 33", "prix maximum 120 000 €"], marketDiscountPct: 34.6 },
         ),
@@ -95,6 +96,7 @@ const alert: EmailTemplateDefinition = {
             department: "33",
             saleDate: `2026-12-1${index % 9}T10:00:00Z`,
             startingPriceEur: 60000 + index * 1000,
+            saleVenueType: "tribunal",
           },
           {
             reasons:

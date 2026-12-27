@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { departmentCode } from "./department-code";
+import { departmentCode, splitWrittenDepartment } from "./department-code";
 import { FRENCH_DEPARTMENTS } from "./departments";
 
 describe("departmentCode", () => {
@@ -24,5 +24,20 @@ describe("departmentCode", () => {
     for (const value of ["Corse", "Bretagne", "Gers et Landes", "Bordeaux", "", null, undefined]) {
       expect(departmentCode(value), String(value)).toBeNull();
     }
+  });
+});
+
+describe("splitWrittenDepartment", () => {
+  it.each([
+    ["Saint-Denis (93)", "Saint-Denis", "93"],
+    ["Lyon (Rhône)", "Lyon", "69"],
+    ["Marseille (13)", "Marseille", "13"],
+    ["Bastia (20)", "Bastia", "20"],
+    ["Paris (12)", "Paris (12)", null],
+    ["Marseille (12)", "Marseille (12)", null],
+    ["Lyon (999)", "Lyon (999)", null],
+    ["Rodez (999)", "Rodez (999)", null],
+  ])("%s", (text, city, department) => {
+    expect(splitWrittenDepartment(text)).toEqual({ city, department });
   });
 });

@@ -30,6 +30,8 @@ const state = vi.hoisted(() => ({
   tablesRead: [] as string[],
   /** Compte sans accès Analyse : alertes gratuites (pré-filtre SQL sur la zone). */
   discovery: false,
+  /** Date de l'accord aux alertes par email. */
+  emailConsentedAt: null as string | null,
   /** Notifications déjà enregistrées (`user_alert_notifications`), lues par correspondance. */
   existingNotifications: [] as Row[],
   /** Lectures de `user_alert_notifications` : identifiants de correspondance demandés à chaque fois. */
@@ -168,6 +170,9 @@ vi.mock("@/lib/system-auth", () => ({
     isAdmin: false,
   }),
 }));
+vi.mock("@/lib/notification-preferences", () => ({
+  emailAlertConsentDate: async () => state.emailConsentedAt,
+}));
 vi.mock("@/lib/entitlements.server", () => ({
   resolvePlanEntitlements: async () => ({
     plan: "analyse",
@@ -217,6 +222,8 @@ vi.mock("@/lib/rent-reference.server", () => ({
 const notified = vi.hoisted(() => ({
   saleIds: [] as string[],
   suppressedSaleIds: [] as string[],
+  /** Ventes dont l'email n'est pas créé. */
+  unavailableSaleIds: [] as string[],
   /** Fréquence transmise pour chaque notification créée (celle qui fixe le rythme des emails). */
   frequencies: [] as string[],
 }));
@@ -224,10 +231,13 @@ vi.mock("@/lib/alert-notifications", () => ({
   createAlertNotificationsForMatches: async ({
     matches,
     alerts,
+    unavailableSaleIds,
   }: {
     matches: Array<{ saleId: string }>;
     alerts: Array<{ alert_frequency: string }>;
+    unavailableSaleIds: ReadonlySet<string>;
   }) => {
+    notified.unavailableSaleIds.push(...unavailableSaleIds);
     notified.saleIds.push(...matches.map((match) => match.saleId));
     notified.frequencies.push(...alerts.map((alert) => alert.alert_frequency));
     return { notificationCount: matches.length };
@@ -250,6 +260,8 @@ import {
   resetPepiteSaleIdsForAlertsCache,
   runSmartAlertEvaluationBatch,
 } from "./alert-matches";
+
+import { cityContainsPattern } from "./city-pattern";
 
 function alertRow(index: number, overrides: Row = {}): Row {
   return {
@@ -292,6 +304,8 @@ describe("smart alert batch", () => {
     rents.references = {};
     notified.saleIds = [];
     notified.suppressedSaleIds = [];
+    notified.unavailableSaleIds = [];
+    state.emailConsentedAt = null;
     notified.frequencies = [];
     rents.unavailable = false;
     delete process.env.ALERT_RENT_BASIS_SWITCH_AT;
@@ -340,6 +354,47 @@ describe("smart alert batch", () => {
 
     expect(state.getSalesCalls[0].filters.departments).toEqual(["33"]);
     expect(state.getSalesCalls[0].filters.department).toBeUndefined();
+  });
+
+  it.each([
+    ["St-Étienne", "SAINT ETIENNE"],
+    ["Saint-Étienne", "St Etienne"],
+    ["Paris 12e", "PARIS 12EME ARRONDISSEMENT"],
+    ["Lyon 3e", "Lyon Cedex 03"],
+  ])(
+    "lit et retient, pour l'alerte gratuite « %s », une vente écrite « %s »",
+    async (wanted, stored) => {
+      state.discovery = true;
+      state.userAlerts = [alertRow(1, { city: wanted, alert_frequency: "weekly" })];
+      state.salesPool = [
+        { id: "sale-1", city: stored, postal_code: null },
+        { id: "sale-2", city: "Bordeaux", postal_code: "33000" },
+      ];
+
+      await runSmartAlertEvaluationBatch();
+
+      // Le filtre envoyé à la base laisse passer cette écriture ; la règle de l'alerte écarte les autres.
+      const city = String(state.getSalesCalls[0].filters.city);
+      expect(stored).toMatch(new RegExp(cityContainsPattern(city), "i"));
+      expect(notified.saleIds).toEqual(["sale-1"]);
+    },
+  );
+
+  it("lit et retient, pour une alerte gratuite par code postal, les deux écritures du code", async () => {
+    state.discovery = true;
+    state.userAlerts = [
+      alertRow(1, { alert_frequency: "weekly", advanced_criteria: { postal_code: "33 000" } }),
+    ];
+    state.salesPool = [
+      { id: "sale-1", postal_code: "33000" },
+      { id: "sale-2", postal_code: "33 000" },
+      { id: "sale-3", postal_code: "33800" },
+    ];
+
+    await runSmartAlertEvaluationBatch();
+
+    expect(state.getSalesCalls[0].filters.postal_code).toBe("33000");
+    expect(notified.saleIds).toEqual(["sale-1", "sale-2"]);
   });
 
   it("évalue en hebdomadaire l'alerte quotidienne d'un compte Découverte (créée pendant l'essai)", async () => {
@@ -403,6 +458,41 @@ describe("smart alert batch", () => {
     expect(state.updates).toEqual([
       expect.objectContaining({ id: "alert-1", alert_frequency: "weekly", last_match_count: 2 }),
     ]);
+  });
+
+  describe("compte Découverte, accord aux emails donné le 20 décembre", () => {
+    const row = { user_id: "user-1", notification_kind: "weekly_digest" };
+    const inApp = (id: string, created_at: string) => ({
+      ...row,
+      match_id: `match-${id}`,
+      delivery_channel: "in_app",
+      created_at,
+    });
+    beforeEach(() => {
+      state.discovery = true;
+      state.emailConsentedAt = "2026-12-20T10:00:00.000Z";
+      state.userAlerts = [alertRow(1, { department: "33", alert_frequency: "weekly" })];
+    });
+
+    it("prépare l'email d'une vente revenue : sa notification dans l'application ne la bloque pas", async () => {
+      state.salesPool = ["retiree", "annulee"].map((id) => ({ id, department: "33" }));
+      const since = "2026-12-21T06:15:00.000Z";
+      state.existingNotifications = [
+        inApp("retiree", since),
+        inApp("annulee", since),
+        { ...row, match_id: "match-annulee", delivery_channel: "email", created_at: since },
+      ];
+      await runSmartAlertEvaluationBatch();
+      expect(notified.saleIds).toEqual(["retiree"]);
+    });
+
+    it("n'envoie pas les 120 ventes déjà montrées avant l'accord", async () => {
+      const seen = Array.from({ length: 120 }, (_, index) => `vue-${index}`);
+      state.salesPool = [...seen, "nouvelle"].map((id) => ({ id, department: "33" }));
+      state.existingNotifications = seen.map((id) => inApp(id, "2026-12-19T06:15:00.000Z"));
+      await runSmartAlertEvaluationBatch();
+      expect(notified.saleIds).toEqual(["nouvelle"]);
+    });
   });
 
   it("applique le même filtre à une alerte Découverte déjà hebdomadaire (passée en hebdomadaire pendant l'essai)", async () => {

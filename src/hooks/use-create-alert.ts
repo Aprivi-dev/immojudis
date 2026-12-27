@@ -8,36 +8,57 @@ import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
 import { isAnalysisOfferOpen } from "@/hooks/use-billing-offer";
+import { createAlert, releaseUnusedZone } from "@/lib/alert-queries";
 import {
   createWatchedZone as createWatchedZoneRequest,
+  fetchAlertCommune,
   updateNotificationPreferences,
 } from "@/lib/client-api";
 import { ALERT_CREATION_PATH } from "@/lib/discovery-alerts";
-import { yieldOccupancyConflict } from "@/lib/yield-criteria";
 import type { GeoPoint } from "@/lib/geo";
 import { OFFERS_PATH, loginPathWithRedirect } from "@/lib/navigation";
-import { trackProductEvent, type AlertSurface } from "@/lib/product-events";
 import { savePendingAlert, type PendingAlertOptions } from "@/lib/pending-alert";
+import { trackProductEvent, type AlertSurface } from "@/lib/product-events";
 import * as queryKeys from "@/lib/query-keys";
-import { createAlert } from "@/lib/alert-queries";
-import { departmentFromSearchText, resolveFrenchGeoSearch } from "@/lib/search/french-geo-search";
 import {
+  alertPlaceFromSearch,
   countAlertableSearchFilters,
-  hasUnalertableSearchFilters,
+  unfollowedAlertNote,
 } from "@/lib/search/search-filters";
 import type { SalesSearchParams } from "@/lib/search/search-url-state";
 import { userMessage } from "@/lib/user-messages";
+import { yieldOccupancyConflict } from "@/lib/yield-criteria";
 
 /** Page où l'on retrouve ses alertes. */
 const ALERTS_PATH = "/alertes";
 
 /**
  * Critère d'alerte réservé à l'offre Analyse, pour un compte gratuit : un par champ que refuse la
- * condition de `createAlertFromSearch` (texte libre, occupation, note, rendement, écart avec le
- * marché, DPE, maison avec terrain), puis ce que l'alerte gratuite accepte.
+ * condition de `createAlertFromSearch` (occupation, note, rendement, écart avec le marché, DPE, maison
+ * avec terrain), puis ce que l'alerte gratuite accepte.
  */
 const RESERVED_ALERT_CRITERIA_TEXT =
   "Les critères avancés (écart avec le marché, rendement, occupation, DPE…) font partie des alertes de l’offre Analyse. Avec le compte gratuit : zone, type de vente, type de bien, budget, surface…";
+
+/** Un texte de lieu que l'alerte gratuite ne suit pas : une région ou plusieurs départements. */
+const RESERVED_ALERT_PLACE_TEXT =
+  "L’alerte gratuite suit un seul lieu : une ville, un code postal ou un département. Une région ou plusieurs départements font partie des alertes de l’offre Analyse.";
+
+const ALERT_LIMIT_TEXT =
+  "Vous avez atteint le nombre d’alertes actives de votre offre. Pour en créer une autre, supprimez-en une depuis « Mes alertes ».";
+
+const CITY_CHECK_UNAVAILABLE_TEXT =
+  "Nous n’avons pas pu vérifier la ville. Aucune alerte n’a été créée : réessayez dans quelques instants.";
+
+/**
+ * Limite de l'offre atteinte : refus de la zone par le serveur (`FORBIDDEN`, message prêt à lire) ou de
+ * l'alerte par la base (`P0001`, `enforce_geographic_alert_quota`). `null` pour toute autre erreur.
+ */
+function offerLimitMessage(error: unknown): string | null {
+  const { code } = (error ?? {}) as { code?: unknown };
+  if (code === "FORBIDDEN") return userMessage(error);
+  return code === "P0001" ? ALERT_LIMIT_TEXT : null;
+}
 
 /**
  * Issue d'une demande d'alerte :
@@ -126,6 +147,9 @@ export function useCreateAlert({
           !(returnTo ?? "").startsWith(ALERT_CREATION_PATH)
         ) {
           savePendingAlert(search, options);
+          // L'alerte se crée d'elle-même après la connexion : c'est le dernier moment pour le dire.
+          const unfollowed = unfollowedAlertNote(search);
+          if (unfollowed) toast.message(unfollowed);
         }
         router.push(loginPathWithRedirect(returnTo, { reason: "alerte" }));
         return { status: "login" };
@@ -141,46 +165,64 @@ export function useCreateAlert({
         );
         return { status: "blocked" };
       }
-      // « Sous la fourchette » et « Sans point à vérifier » ne sont pas des critères d'alerte : une
-      // recherche qui n'a qu'eux ne donnerait aucun critère, et sinon ils seraient ignorés sans le dire.
+      const unfollowed = unfollowedAlertNote(search);
       if (countAlertableSearchFilters(search) === 0) {
         toast.error(
-          hasUnalertableSearchFilters(search)
-            ? "Les filtres « sous la fourchette » et « sans point à vérifier » ne sont pas encore proposés dans les alertes. Ajoutez un autre filtre avant d'enregistrer."
+          unfollowed
+            ? `${unfollowed} Ajoutez un autre filtre avant d'enregistrer.`
             : "Ajoutez au moins un filtre avant d'enregistrer",
         );
         return { status: "blocked" };
       }
 
-      // Un département tapé dans la recherche texte (son nom ou son code) est un filtre département,
-      // comme dans le catalogue : il n'est pas gardé comme texte libre (que l'évaluation n'applique
-      // pas). Un code postal reste du texte : l'alerte le suit exactement, son département
-      // l'élargirait. Seul le texte restant est un critère avancé : le contrôle de l'offre gratuite
-      // porte sur lui.
-      const queryDepartment =
-        search.department || resolveFrenchGeoSearch(search.query).kind === "postal_code"
-          ? null
-          : departmentFromSearchText(search.query);
-      const residualQuery = queryDepartment ? null : search.query;
-      if (
-        !entitlements.plan.hasAnalysisAccess &&
-        (residualQuery ||
-          search.occupancy ||
-          search.minScore != null ||
-          search.minYield != null ||
-          search.minMarketDiscount != null ||
-          search.dpeClasses?.length ||
-          search.houseWithLand)
-      ) {
+      // Le lieu tapé devient un critère que l'évaluation applique et que l'alerte gratuite accepte ; seul
+      // un texte qui désigne plusieurs départements reste un critère avancé.
+      const typedPlace = alertPlaceFromSearch(search);
+      const reservedText =
+        search.occupancy ||
+        search.minScore != null ||
+        search.minYield != null ||
+        search.minMarketDiscount != null ||
+        search.dpeClasses?.length ||
+        search.houseWithLand
+          ? RESERVED_ALERT_CRITERIA_TEXT
+          : typedPlace.query
+            ? RESERVED_ALERT_PLACE_TEXT
+            : null;
+      if (!entitlements.plan.hasAnalysisAccess && reservedText) {
         // Une information, pas une erreur : ces critères existent, ils font partie de l'offre Analyse.
-        // Les exemples cités sont tous dans la condition ci-dessus, qui en compte sept.
-        toast.message(RESERVED_ALERT_CRITERIA_TEXT, {
+        toast.message(reservedText, {
           action: { label: "Voir les offres", onClick: () => router.push(OFFERS_PATH) },
         });
         return { status: "blocked" };
       }
+      // « Voir mes alertes » : la personne retrouve ses alertes et ses zones, sans chercher la page.
+      const seeAlerts = {
+        action: { label: "Voir mes alertes", onClick: () => router.push(ALERTS_PATH) },
+      };
+      let zoneId: string | null = null;
+      let homonyms: string | null = null;
       setSaving(true);
       try {
+        // Un texte qui n'est pas une commune connue ferait une alerte qui ne prévient jamais.
+        let place = typedPlace;
+        if (typedPlace.city) {
+          try {
+            const { city, department, note } = await fetchAlertCommune({
+              ...typedPlace,
+              city: typedPlace.city,
+            });
+            place = { ...typedPlace, city, department: department ?? typedPlace.department };
+            homonyms = note;
+          } catch (checkError) {
+            if ((checkError as { code?: unknown } | null)?.code === "NOT_FOUND") {
+              toast.error(`« ${typedPlace.city} » : ${userMessage(checkError)}`);
+              return { status: "blocked" };
+            }
+            toast.error(CITY_CHECK_UNAVAILABLE_TEXT);
+            return { status: "failed" };
+          }
+        }
         // Chargé à la demande : ce module (géocodage, filtres du catalogue) est lourd, et les pages
         // qui créent une alerte (accueil du compte, départements) n'ont pas à l'embarquer d'office.
         const { buildAlertName, watchedZoneInputFromSearch } =
@@ -188,15 +230,22 @@ export function useCreateAlert({
         const watchedZonesLocked = entitlements.plan.features.watchedZones === "locked";
         const watchedZoneInput = watchedZonesLocked
           ? null
-          : await watchedZoneInputFromSearch(search, center);
+          : await watchedZoneInputFromSearch({ ...search, ...place }, center);
         const watchedZoneResponse = watchedZoneInput
           ? await createWatchedZoneRequest({ data: watchedZoneInput })
           : null;
+        zoneId = watchedZoneResponse?.zone.id ?? null;
 
         await createAlert(user.id, {
-          name: options.name ?? buildAlertName(options.nameSearch ?? search),
-          department: search.department || queryDepartment || null,
-          city: search.city || null,
+          name:
+            options.name ??
+            buildAlertName({
+              ...search,
+              department: place.department,
+              city: place.city ?? place.postalCode ?? place.query,
+            }),
+          department: place.department ?? null,
+          city: place.city ?? null,
           property_type: search.homeTypes?.length === 1 ? search.homeTypes[0] : null,
           max_price_eur: search.maxPrice ?? null,
           min_surface_m2: search.minSqft ?? null,
@@ -209,26 +258,23 @@ export function useCreateAlert({
           require_house_with_land: Boolean(search.houseWithLand),
           alert_frequency:
             options.frequency ?? (entitlements.plan.hasAnalysisAccess ? "daily" : "weekly"),
-          watched_zone_id: watchedZoneResponse?.zone.id ?? null,
+          watched_zone_id: zoneId,
           advanced_criteria: {
             source: "sales_search",
             min_sale_date: search.minSaleDate ?? null,
             max_sale_date: search.maxSaleDate ?? null,
             sale_type: search.saleType ?? null,
             ...(search.tribunal ? { tribunal: search.tribunal } : {}),
-            query: residualQuery ?? null,
+            query: place.query ?? null,
+            ...(place.postalCode ? { postal_code: place.postalCode } : {}),
             around_address: search.aroundAddress ?? null,
             around_radius_km: search.aroundRadius ?? null,
             // « Seulement les pépites » : lu côté serveur à l'évaluation (liste publique des pépites).
             ...(search.pepite ? { pepite_only: true } : {}),
-            watched_zone_id: watchedZoneResponse?.zone.id ?? null,
+            watched_zone_id: zoneId,
           },
         });
-        const saved = watchedZoneResponse ? "Zone surveillée et alerte créées" : "Alerte créée";
-        // « Voir mes alertes » : la personne retrouve ce qu'elle vient de créer, sans chercher la page.
-        const seeAlerts = {
-          action: { label: "Voir mes alertes", onClick: () => router.push(ALERTS_PATH) },
-        };
+        const saved = zoneId ? "Zone surveillée et alerte créées" : "Alerte créée";
         let emailConsent = emailRecapEnabled;
         if (options.emailRecap && !emailRecapEnabled) {
           // Le consentement est explicite (case non pré-cochée), avec la version du texte accepté, et
@@ -255,11 +301,8 @@ export function useCreateAlert({
         } else {
           toast.success(saved, seeAlerts);
         }
-        if (hasUnalertableSearchFilters(search)) {
-          toast.message(
-            "Les filtres « sous la fourchette » et « sans point à vérifier » ne sont pas enregistrés dans l'alerte.",
-          );
-        }
+        if (homonyms) toast.message(homonyms);
+        if (unfollowed) toast.message(unfollowed);
         if (search.minMarketDiscount != null) {
           toast.message(
             "L'écart minimal avec le marché ne s'applique qu'aux biens déclarés libres : les biens occupés ou d'occupation inconnue n'y correspondent pas.",
@@ -274,7 +317,11 @@ export function useCreateAlert({
         });
         return { status: "created", emailConsent };
       } catch (saveError) {
-        toast.error(userMessage(saveError));
+        // La zone créée juste avant ne doit pas rester seule : elle compterait dans la limite de l'offre.
+        if (zoneId) await releaseUnusedZone(user.id, zoneId).catch(() => undefined);
+        const limit = offerLimitMessage(saveError);
+        if (limit) toast.error(limit, seeAlerts);
+        else toast.error(userMessage(saveError));
         return { status: "failed" };
       } finally {
         setSaving(false);

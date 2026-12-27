@@ -97,6 +97,7 @@ export {
 
 export {
   evaluateAlertMatches,
+  fetchAlertCommune,
   fetchAlertNotifications,
   updateAlertNotification,
   fetchSaleChangeEvents,

@@ -70,12 +70,15 @@ export function SectorAlertPrompt({
 export function RequestedAlertPrompt({
   open,
   saving,
+  unfollowedNote,
   onCreate,
   onDismiss,
 }: {
   /** Rendu même fermé : la zone d'annonce doit exister avant que son texte n'arrive. */
   open: boolean;
   saving: boolean;
+  /** Critères de la recherche que l'alerte ne suivra pas (`unfollowedAlertNote`). */
+  unfollowedNote: string | null;
   /** Rend `true` si l'invitation n'a plus lieu d'être. */
   onCreate: () => Promise<boolean>;
   onDismiss: () => void;
@@ -99,7 +102,13 @@ export function RequestedAlertPrompt({
           label="Votre alerte"
           className="mx-4 my-3 max-w-[1260px] xl:mx-auto"
           title={title}
-          text="Elle reprendra les critères de cette recherche. Vous retrouverez les nouvelles ventes dans vos alertes."
+          text={[
+            "Elle reprendra les critères de cette recherche.",
+            unfollowedNote,
+            "Vous retrouverez les nouvelles ventes dans vos alertes.",
+          ]
+            .filter(Boolean)
+            .join(" ")}
         >
           <Button
             {...busy}

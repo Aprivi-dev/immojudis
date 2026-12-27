@@ -5,6 +5,7 @@ import Megaphone from "lucide-react/dist/esm/icons/megaphone.js";
 import { fetchLawyerDirectory } from "@/lib/client-api";
 import type { LawyerDirectoryProfile } from "@/lib/lawyer-directory";
 import { resolveFrenchGeoSearch } from "@/lib/search/french-geo-search";
+import { cityDepartmentConflict, dataFiltersFromSearch } from "@/lib/search/search-filters";
 import * as queryKeys from "@/lib/query-keys";
 import {
   LAWYER_CONTACT_HREF,
@@ -43,9 +44,15 @@ export function SearchLawyerPlacement({
   className = "",
   pepites = false,
 }: SearchLawyerPlacementProps) {
-  const cityValue = cleanScopeValue(city);
-  const departmentValue = cleanScopeValue(department) ?? singleDepartmentFromLabel(geographicLabel);
-  const hasScope = Boolean(cityValue || departmentValue);
+  const place = dataFiltersFromSearch({ city, department });
+  const cityValue = cleanScopeValue(place.city);
+  // L'annuaire lit un seul département ; « Bastia (20) » en désigne deux, la ville suffit alors.
+  const writtenDepartment = place.departments?.length === 1 ? place.departments[0] : null;
+  const departmentValue =
+    cleanScopeValue(department) ?? writtenDepartment ?? singleDepartmentFromLabel(geographicLabel);
+  // Une ville et un département qui se contredisent ne désignent aucun secteur.
+  const hasScope =
+    Boolean(cityValue || departmentValue) && !cityDepartmentConflict({ city, department });
   const areaLabel =
     cleanScopeValue(geographicLabel) ||
     [cityValue, departmentValue].filter(Boolean).join(" · ") ||

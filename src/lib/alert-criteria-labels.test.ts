@@ -161,3 +161,11 @@ describe("critère « Pépites seulement »", () => {
     expect(alertSalesPath({ ...base, city: "Pau" })).not.toMatch(/pepite/);
   });
 });
+
+describe("code postal", () => {
+  it("se lit comme le lieu de l'alerte et revient dans la recherche du catalogue", () => {
+    const alert = { ...base, advanced_criteria: { postal_code: "33000" } };
+    expect(alertCriteriaSummary(alert)).toEqual(["Lieu : 33000"]);
+    expect(alertSalesPath(alert)).toBe("/sales?query=33000");
+  });
+});

@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
   preferences: vi.fn(),
   updatePreferences: vi.fn(),
   createZone: vi.fn(),
+  commune: vi.fn(),
   createAlert: vi.fn(),
+  releaseZone: vi.fn(),
   track: vi.fn(),
   offerOpen: vi.fn(),
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), message: vi.fn() }),
@@ -28,8 +30,12 @@ vi.mock("@/lib/client-api", () => ({
   fetchNotificationPreferences: mocks.preferences,
   updateNotificationPreferences: mocks.updatePreferences,
   createWatchedZone: mocks.createZone,
+  fetchAlertCommune: mocks.commune,
 }));
-vi.mock("@/lib/alert-queries", () => ({ createAlert: mocks.createAlert }));
+vi.mock("@/lib/alert-queries", () => ({
+  createAlert: mocks.createAlert,
+  releaseUnusedZone: mocks.releaseZone,
+}));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 vi.mock("@/hooks/use-billing-offer", () => ({ isAnalysisOfferOpen: mocks.offerOpen }));
 vi.mock("@/lib/toast", () => ({ toast: mocks.toast }));
@@ -86,7 +92,9 @@ beforeEach(() => {
   mocks.preferences.mockResolvedValue({ preferences: { alertEmailEnabled: false } });
   mocks.updatePreferences.mockResolvedValue({ preferences: { alertEmailEnabled: true } });
   mocks.createZone.mockResolvedValue({ zone: { id: "zone-1" } });
+  mocks.commune.mockImplementation(async ({ city }) => ({ city, department: null, note: null }));
   mocks.createAlert.mockResolvedValue(undefined);
+  mocks.releaseZone.mockResolvedValue(undefined);
   mocks.offerOpen.mockResolvedValue(true);
 });
 
@@ -266,7 +274,9 @@ describe("useCreateAlert", () => {
       const outcome = await create(hook, search);
       expect(outcome).toEqual({ status: "blocked" });
       expect(mocks.toast.error).toHaveBeenCalledWith(
-        expect.stringContaining("ne sont pas encore proposés dans les alertes"),
+        expect.stringMatching(
+          /^Non suivi par l’alerte : .+\. Ajoutez un autre filtre avant d'enregistrer\.$/,
+        ),
       );
     }
     expect(mocks.createAlert).not.toHaveBeenCalled();
@@ -278,7 +288,7 @@ describe("useCreateAlert", () => {
     expect(outcome.status).toBe("created");
     expect(mocks.createAlert).toHaveBeenCalledTimes(1);
     expect(mocks.toast.message).toHaveBeenCalledWith(
-      expect.stringContaining("ne sont pas enregistrés dans l'alerte"),
+      "Non suivi par l’alerte : mise à prix sous la fourchette.",
     );
   });
 
@@ -286,7 +296,6 @@ describe("useCreateAlert", () => {
     const hook = setup();
     // Un critère par champ que la condition refuse : chacun est nommé par le message.
     const reserved: SalesSearchParams[] = [
-      { query: "Bordeaux" },
       { department: "33", occupancy: "free" },
       { department: "33", minScore: 60 },
       { department: "33", minYield: 6 },
@@ -422,10 +431,177 @@ describe("useCreateAlert", () => {
       expect.objectContaining({
         name: "Recherche Bordeaux",
         alert_frequency: "daily",
-        advanced_criteria: expect.objectContaining({ query: "Bordeaux" }),
+        city: "Bordeaux",
+        advanced_criteria: expect.objectContaining({ query: null }),
       }),
     );
   });
+
+  it("suit la ville tapée dans la recherche, avec sa zone, y compris pour un compte gratuit", async () => {
+    const hook = setup();
+    expect((await create(hook, { query: "Bordeaux" })).status).toBe("created");
+    expect(mocks.createZone).toHaveBeenCalledWith({
+      data: expect.objectContaining({ zoneKind: "city", city: "Bordeaux" }),
+    });
+    expect(mocks.createAlert).toHaveBeenCalledWith(
+      "user-1",
+      expect.objectContaining({
+        name: "Recherche Bordeaux",
+        city: "Bordeaux",
+        department: null,
+        watched_zone_id: "zone-1",
+        advanced_criteria: expect.objectContaining({ query: null }),
+      }),
+    );
+  });
+
+  it("enregistre la commune reconnue par le serveur, pas le texte tapé", async () => {
+    mocks.commune.mockResolvedValue({
+      city: "Saint-Denis",
+      department: "974",
+      note: null,
+    });
+    const hook = setup();
+    await create(hook, { query: "97400 St Denis" });
+    expect(mocks.commune).toHaveBeenCalledWith({ city: "97400 St Denis" });
+    expect(mocks.createZone).toHaveBeenCalledWith({
+      data: expect.objectContaining({ city: "Saint-Denis", department: "974" }),
+    });
+    expect(mocks.createAlert).toHaveBeenCalledWith(
+      "user-1",
+      expect.objectContaining({
+        name: "Recherche Saint-Denis · Dép. 974",
+        city: "Saint-Denis",
+        department: "974",
+      }),
+    );
+  });
+
+  it("crée l'alerte d'une ville cherchée avec son département entre parenthèses", async () => {
+    mocks.commune.mockResolvedValue({ city: "Saint-Denis", department: "93", note: null });
+    const hook = setup();
+    expect((await create(hook, { city: "Saint-Denis (93)" })).status).toBe("created");
+    expect(mocks.commune).toHaveBeenCalledWith({ city: "Saint-Denis (93)" });
+    expect(mocks.createAlert).toHaveBeenCalledWith(
+      "user-1",
+      expect.objectContaining({ city: "Saint-Denis", department: "93" }),
+    );
+  });
+
+  it.each([
+    [
+      "refuse un texte qui n'est pas une commune",
+      Object.assign(new Error("nous ne reconnaissons pas cette commune."), { code: "NOT_FOUND" }),
+      "blocked",
+      "« maison Lyon » : nous ne reconnaissons pas cette commune.",
+    ],
+    [
+      "demande de réessayer quand la ville n'a pas pu être vérifiée",
+      Object.assign(new Error("Indisponible"), { code: "CONFIGURATION_ERROR", status: 503 }),
+      "failed",
+      "Nous n’avons pas pu vérifier la ville. Aucune alerte n’a été créée : réessayez dans quelques instants.",
+    ],
+  ])("%s, sans rien créer", async (_name, error, status, message) => {
+    mocks.commune.mockRejectedValue(error);
+    // Texte de la recherche ou champ de la ville : la même vérification.
+    for (const search of [{ query: "maison Lyon" }, { city: "maison Lyon" }]) {
+      mocks.toast.error.mockClear();
+      const hook = setup();
+      expect(await create(hook, search)).toEqual({ status });
+      expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(message);
+      expect(hook.result.current.saving).toBe(false);
+    }
+    expect(mocks.createZone).not.toHaveBeenCalled();
+    expect(mocks.createAlert).not.toHaveBeenCalled();
+  });
+
+  it("dit que l'alerte suit plusieurs communes du même nom", async () => {
+    mocks.commune.mockResolvedValue({ city: "Saint-Denis", department: null, note: "Homonymes." });
+    const hook = setup();
+    expect((await create(hook, { query: "Saint-Denis" })).status).toBe("created");
+    expect(mocks.toast.message).toHaveBeenCalledWith("Homonymes.");
+  });
+
+  it("ne vérifie aucune commune pour un département ou un code postal", async () => {
+    const hook = setup();
+    await create(hook, { query: "Gironde" });
+    await create(hook, { query: "33000" });
+    expect(mocks.commune).not.toHaveBeenCalled();
+  });
+
+  it("suit un code postal exact, pas son département, y compris pour un compte gratuit", async () => {
+    const hook = setup();
+    expect((await create(hook, { query: "33000" })).status).toBe("created");
+    expect(mocks.createZone).toHaveBeenCalledWith({
+      data: expect.objectContaining({ zoneKind: "postal_code", postalCodePrefix: "33000" }),
+    });
+    expect(mocks.createAlert).toHaveBeenCalledWith(
+      "user-1",
+      expect.objectContaining({
+        name: "Recherche 33000",
+        department: null,
+        advanced_criteria: expect.objectContaining({ query: null, postal_code: "33000" }),
+      }),
+    );
+  });
+
+  it("refuse une région ou plusieurs départements à un compte gratuit en disant pourquoi", async () => {
+    const hook = setup();
+    for (const query of ["Nouvelle-Aquitaine", "66, 65, 05"]) {
+      mocks.toast.message.mockClear();
+      expect(await create(hook, { query })).toEqual({ status: "blocked" });
+      expect(mocks.toast.message).toHaveBeenCalledWith(
+        "L’alerte gratuite suit un seul lieu : une ville, un code postal ou un département. Une région ou plusieurs départements font partie des alertes de l’offre Analyse.",
+        expect.objectContaining({ action: expect.objectContaining({ label: "Voir les offres" }) }),
+      );
+    }
+    expect(mocks.createAlert).not.toHaveBeenCalled();
+  });
+
+  it("dit à un visiteur, avant sa connexion, ce que l'alerte ne suivra pas", async () => {
+    mocks.auth = { user: null, loading: false };
+    const hook = setup();
+    await act(async () => {
+      await hook.result.current.createAlertFromSearch({ department: "33", minBeds: 2 });
+    });
+    expect(mocks.toast.message).toHaveBeenCalledWith("Non suivi par l’alerte : chambres.");
+  });
+
+  it.each([
+    [
+      "la zone",
+      () =>
+        mocks.createZone.mockRejectedValue(
+          Object.assign(new Error("Votre offre permet une seule zone surveillée active."), {
+            code: "FORBIDDEN",
+          }),
+        ),
+      "Votre offre permet une seule zone surveillée active.",
+      0,
+    ],
+    [
+      "l'alerte",
+      () => mocks.createAlert.mockRejectedValue({ code: "P0001", message: "Quota atteint." }),
+      "Vous avez atteint le nombre d’alertes actives de votre offre. Pour en créer une autre, supprimez-en une depuis « Mes alertes ».",
+      1,
+    ],
+  ])(
+    "limite de l'offre atteinte pour %s : le dit, mène à /alertes et ne laisse pas de zone seule",
+    async (_name, refuse, message, releases) => {
+      refuse();
+      const hook = setup();
+      expect(await create(hook, { department: "33" })).toEqual({ status: "failed" });
+      const [text, options] = mocks.toast.error.mock.calls[0] as [
+        string,
+        { action: { label: string; onClick: () => void } },
+      ];
+      expect(text).toBe(message);
+      expect(options.action.label).toBe("Voir mes alertes");
+      options.action.onClick();
+      expect(mocks.push).toHaveBeenCalledWith("/alertes");
+      expect(mocks.releaseZone).toHaveBeenCalledTimes(releases);
+    },
+  );
 
   it("enregistre un code de département tapé dans la recherche comme filtre département", async () => {
     mocks.plan.mockResolvedValue({
@@ -512,7 +688,7 @@ describe("useCreateAlert : « Seulement les pépites »", () => {
     );
     // Ce n'est pas un des filtres que les alertes ignorent.
     expect(mocks.toast.message).not.toHaveBeenCalledWith(
-      expect.stringContaining("ne sont pas enregistrés dans l'alerte"),
+      expect.stringContaining("Non suivi par l’alerte"),
     );
   });
 
