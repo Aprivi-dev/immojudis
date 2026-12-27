@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, type ComponentProps } from "react";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
-import { saleOverStatus } from "@/lib/listing-evidence";
+import { saleOverStatus } from "@/lib/sale-over-notice";
 import type { SaleAccessMode } from "@/lib/query-keys";
 
 /**

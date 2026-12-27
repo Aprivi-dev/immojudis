@@ -36,13 +36,15 @@ const SALE = {
   tribunal_name: "Tribunal judiciaire de Lyon",
   tribunal_city: "Lyon",
   thumbnail_url: null,
+  status: "upcoming",
+  postponed_new_date: null,
   content_changed_at: null,
 };
 
 /**
  * Varied sales for the public sale page (e2e/public-sale-page.spec.ts): a court sale with a
  * « Pépite » mark, a notarial sale with no city, price or date, a court sale whose date is past,
- * and a State sale with no price. Each answers the same reads as SALE.
+ * a State sale with no price, and a postponed court sale whose new date is unknown. Each answers the same reads as SALE.
  */
 const PEPITE_SALE_ID = "77000000-0000-4000-8000-000000000002";
 const NOTARY_SALE_ID = "77000000-0000-4000-8000-000000000003";
@@ -50,6 +52,7 @@ const PAST_SALE_ID = "77000000-0000-4000-8000-000000000004";
 const STATE_SALE_ID = "77000000-0000-4000-8000-000000000005";
 /** A court sale whose surface and starting price were sent by the prosecuting lawyer. */
 const LAWYER_SALE_ID = "77000000-0000-4000-8000-000000000006";
+const POSTPONED_SALE_ID = "77000000-0000-4000-8000-000000000007";
 const SALES = {
   [SALE.id]: SALE,
   [PEPITE_SALE_ID]: {
@@ -101,6 +104,7 @@ const SALES = {
     tribunal_name: "Tribunal judiciaire de Rennes",
     tribunal_city: "Rennes",
   },
+  [POSTPONED_SALE_ID]: { ...SALE, id: POSTPONED_SALE_ID, status: "postponed" },
 };
 
 /** Values of the listing sent by the prosecuting lawyer (key, reception day, mode): one sale only. */

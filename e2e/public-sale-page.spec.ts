@@ -15,6 +15,7 @@ const ids = {
   past: "77000000-0000-4000-8000-000000000004",
   state: "77000000-0000-4000-8000-000000000005",
   lawyer: "77000000-0000-4000-8000-000000000006",
+  postponed: "77000000-0000-4000-8000-000000000007",
 };
 
 const criteria = pepiteCriteriaPayload(
@@ -69,10 +70,21 @@ test.describe("ventes aux profils variés", () => {
   test("une vente dont la date est passée le dit, sans proposer d'agenda", async ({ page }) => {
     await mockBrowser(page);
     await openSale(page, ids.past);
-    await expect(page.getByTestId("past-sale-date")).toBeVisible();
+    await expect(page.getByTestId("public-sale-over")).toContainText("Date de vente passée");
     await expect(page.getByRole("button", { name: /agenda/i })).toHaveCount(0);
     await expect(page.getByRole("link", { name: /agenda/i })).toHaveCount(0);
     await expect(page.getByTestId("public-signup")).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test("une vente reportée le dit, sans l'ancienne date", async ({ page }) => {
+    await mockBrowser(page);
+    await openSale(page, ids.postponed);
+    await expect(page.getByTestId("public-sale-over")).toContainText(
+      "Vente reportée · nouvelle date à confirmer",
+    );
+    await expect(page.getByTestId("public-sale-deadline")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /agenda/i })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
   });
 

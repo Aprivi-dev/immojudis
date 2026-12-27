@@ -57,6 +57,20 @@ describe("public sale summary", () => {
     expect(legacy.sale.tribunal_code).toBeNull();
   });
 
+  it("carries the status and the new date of a postponed sale, or neither from an older function", async () => {
+    const read = async (data: object) => {
+      const result = await fetchPublicSaleSummary(
+        { rpc: vi.fn().mockResolvedValue({ data: [data], error: null }) },
+        ID,
+      );
+      if (result.kind !== "found") throw new Error("expected a found sale");
+      return result.sale;
+    };
+    const postponed = { status: "postponed", postponed_new_date: "2027-03-12T08:30:00Z" };
+    expect(await read({ ...row, ...postponed })).toMatchObject(postponed);
+    expect(await read(row)).toMatchObject({ status: null, postponed_new_date: null });
+  });
+
   it("carries the date of the last visible change, and nothing else as a modification date", async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: [{ ...row, updated_at: "2026-10-18T08:00:00Z" }],

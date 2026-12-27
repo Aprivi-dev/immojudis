@@ -6,11 +6,11 @@ import {
   INTERRUPTED_SALE_STATUSES,
   listingOccupation,
   listingSaleStatus,
-  saleOverStatus,
   propertyTypeToConfirm,
   saleTimeConflict,
   visitHasPassed,
 } from "@/lib/listing-evidence";
+import { saleOverStatus } from "@/lib/sale-over-notice";
 import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
 import CalendarDays from "lucide-react/dist/esm/icons/calendar-days.js";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";

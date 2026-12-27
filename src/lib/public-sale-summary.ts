@@ -61,6 +61,9 @@ type SummaryRow = {
   /** Code du tribunal (adresse de sa page). */
   tribunal_code?: string | null;
   thumbnail_url: string | null;
+  /** Statut et nouvelle date d'une vente reportée ; absents tant que la fonction ne les rend pas. */
+  status?: string | null;
+  postponed_new_date?: string | null;
   /** Date of the last visible change. */
   content_changed_at?: string | null;
 };
@@ -215,6 +218,8 @@ function mapPublicSaleSummary(row: SummaryRow & TimeZoneCarrier): AuctionSale {
     tribunal_name: row.tribunal_name,
     tribunal_city: row.tribunal_city,
     tribunal_code: row.tribunal_code ?? null,
+    status: row.status ?? null,
+    postponed_new_date: row.postponed_new_date ?? null,
     content_changed_at: row.content_changed_at ?? null,
     ...(row.sale_procedure && { sale_procedure: row.sale_procedure }),
     media: isLikelyPropertyImageUrl(row.thumbnail_url)

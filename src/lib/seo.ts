@@ -248,12 +248,19 @@ function propertyLine(sale: SaleFacts, options: { surface?: boolean; department?
 
 /**
  * Visible page heading: "Appartement 50 m² à Romainville (93) – vente au tribunal
- * le 20 octobre 2026". The short reference printed next to it is added by the page.
+ * le 20 octobre 2026". The short reference printed next to it is added by the page. `over`: the status
+ * of a sale that is over (`publicSaleOverNotice`), written instead of the recorded date. The caller
+ * gives it: reading the rule here would weigh on every page that loads this module.
  */
-export function saleHeadline(sale: SaleFacts | null | undefined, venueType: SaleVenueType): string {
+export function saleHeadline(
+  sale: SaleFacts | null | undefined,
+  venueType: SaleVenueType,
+  over?: string | null,
+): string {
   if (!sale) return GENERIC_SALE_SEO_TITLE;
   const date = seoLongDate(sale.sale_date, saleTimeZone(sale));
-  return `${propertyLine(sale)} – ${venuePhrase(venueType)}${date ? ` le ${date}` : ""}`;
+  const when = over ? ` · ${lowerFirst(over)}` : date ? ` le ${date}` : "";
+  return `${propertyLine(sale)} – ${venuePhrase(venueType)}${when}`;
 }
 
 /**
@@ -360,10 +367,11 @@ function truncateDescription(value: string): string {
   return `${(lastSpace > 80 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
 }
 
-/** Meta description: starts with a capital, written from the same public facts. */
+/** Meta description: starts with a capital, written from the same public facts. `over`: see `saleHeadline`. */
 export function saleSeoDescription(
   sale: SaleFacts | null | undefined,
   venueType: SaleVenueType,
+  over?: string | null,
 ): string {
   if (!sale) {
     return "Vente aux enchères immobilière : organisation de la vente et règles de participation vérifiées par Immojudis.";
@@ -378,7 +386,7 @@ export function saleSeoDescription(
       online: "aux enchères en ligne",
       unknown: "aux enchères",
     }[venueType],
-    date ? `le ${date}` : null,
+    date && !over ? `le ${date}` : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -386,7 +394,7 @@ export function saleSeoDescription(
     sale.starting_price_eur != null && sale.starting_price_eur > 0
       ? ` Mise à prix : ${seoPrice(sale.starting_price_eur)}.`
       : "";
-  const base = `${upperFirst(propertyLine(sale))}, vente ${place}.${price}`;
+  const base = `${upperFirst(propertyLine(sale))}, vente ${place}.${over ? ` ${over}.` : ""}${price}`;
   // Closing sentence: the longest one that still fits, so nothing is cut mid-sentence.
   const closing = [
     " Règles de participation et dossier détaillé sur Immojudis.",
@@ -456,7 +464,21 @@ export function isIndexablePublicSale(sale: IndexableSaleFacts): boolean {
 type StructuredDataContext = {
   origin: string;
   now?: Date;
+  /** Voir `saleHeadline`. */
+  over?: string | null;
+  /** Day of the new hearing of a postponed sale (`postponedNewDay`), read at the same time as `over`. */
+  newDay?: string | null;
 };
+
+/**
+ * `eventStatus` of the hearing. Postponed without a known new date, the event keeps its recorded
+ * `startDate`, as schema.org asks; the status says that the date no longer holds.
+ */
+function hearingEventStatus(status: string | null | undefined, newDay?: string | null): string {
+  const event =
+    status !== "postponed" ? "EventScheduled" : newDay ? "EventRescheduled" : "EventPostponed";
+  return `https://schema.org/${event}`;
+}
 
 /**
  * Image of the JSON-LD: the first photo the page itself would show (`propertyImages`, the filter of
@@ -482,13 +504,13 @@ function thumbnail(sale: SaleFacts): string | null {
 export function saleStructuredData(
   sale: SaleFacts,
   venueType: SaleVenueType,
-  { origin }: StructuredDataContext,
+  { origin, over, newDay }: StructuredDataContext,
 ): Record<string, unknown> {
   const url = `${origin}/sales/${encodeURIComponent(sale.id)}`;
   const image = thumbnail(sale);
   const city = saleCityName(sale.city);
-  const headline = saleHeadline(sale, venueType);
-  const description = saleSeoDescription(sale, venueType);
+  const headline = saleHeadline(sale, venueType, over);
+  const description = saleSeoDescription(sale, venueType, over);
   const hasPrice = sale.starting_price_eur != null && sale.starting_price_eur > 0;
   // Date of the last VISIBLE change (price, date, status, address, surface, rooms, photo), or nothing:
   // the technical `updated_at` of the row moves with every collection run and is never published.
@@ -548,7 +570,7 @@ export function saleStructuredData(
       name: `Audience de vente : ${propertyLine(sale)}`,
       url,
       startDate,
-      eventStatus: "https://schema.org/EventScheduled",
+      eventStatus: hearingEventStatus(sale.status, newDay),
       eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
       ...(image ? { image: [image] } : {}),
       description,

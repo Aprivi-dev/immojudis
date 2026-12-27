@@ -1,10 +1,10 @@
 import {
   listingSaleStatus,
   publishedDay,
-  saleOverStatus,
   saleTimeConflict,
   visitHasPassed,
 } from "@/lib/listing-evidence";
+import { saleOverStatus } from "@/lib/sale-over-notice";
 import { listingVisits, positiveListingNumber } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { announcedSaleEventLabel } from "@/lib/sale-procedure-labels";
