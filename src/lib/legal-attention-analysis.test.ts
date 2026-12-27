@@ -83,6 +83,31 @@ describe("legal attention analysis", () => {
     },
   );
 
+  it("nomme la pièce d'un risque par son libellé, jamais par son nom de fichier", () => {
+    const [risk] = EXAMPLE_SALE.risks ?? [];
+    const occurrence = {
+      ...risk.occurrences?.[0],
+      document_label: "PV_Testeur_Jean.pdf",
+      document_url: "https://example.test/pieces/PV_Testeur_Jean.pdf",
+    };
+    const risks = [{ ...risk, occurrences: [occurrence] }] as typeof EXAMPLE_SALE.risks;
+    const analysis = buildLegalAttentionAnalysis({
+      sale: EXAMPLE_SALE,
+      documents: [],
+      risks: risks ?? [],
+      cadastralAnalysis: buildCadastralAnalysis(EXAMPLE_SALE),
+      occupancyAnalysis: buildOccupancyAnalysis(EXAMPLE_SALE),
+      auctionCostAnalysis: buildAuctionCostAnalysis({
+        sale: EXAMPLE_SALE,
+        acquisition: computeAcquisitionCosts({ price: EXAMPLE_SALE.starting_price_eur ?? 0 }),
+      }),
+      hasDiagnostics: true,
+    });
+
+    const item = analysis.items.find(({ key }) => key === `risk_${risk.risk_type}`);
+    expect(item?.source).toBe("Pièce jointe");
+  });
+
   it("turns sourced risks into prioritized legal attention items", () => {
     const sale = {
       ...EXAMPLE_SALE,

@@ -6,7 +6,6 @@ import type { Database } from "@/integrations/supabase/types";
 import { getEnvironmentalContext } from "@/lib/environmental-context";
 import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
 import { DEFAULT_OPEN_FEE_REGIMES, type FeeRegimeKey } from "@/lib/fee-regime-open";
-import { redactPersonalData } from "@/lib/personal-data-filter";
 import {
   featureIncluded,
   isPlanPeriodActive,
@@ -78,6 +77,7 @@ import {
   saleLocation,
   shareIsExpired,
 } from "./property-report/serialization";
+import { redactReportSnapshot } from "./property-report/snapshot-redaction";
 import { createShareToken, hashShareToken, normalizeShareToken } from "@/lib/share-token";
 import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
 import { getRecordedSurface } from "@/lib/surface";
@@ -855,10 +855,12 @@ export function buildPublicSharedPropertyReport(
 ): PublicSharedPropertyReport {
   const rawSnapshot = asRecord(report.report_snapshot);
   // A shared link is the offer's alone (`shareOwnerKeepsSavedReports`): never read through an unlock.
-  const snapshot = sanitizeReportSnapshotForPlan(
-    rawSnapshot,
-    buildPlanEntitlements(normalizePlanCode(rawSnapshot.plan)),
-    "plan",
+  const snapshot = redactReportSnapshot(
+    sanitizeReportSnapshotForPlan(
+      rawSnapshot,
+      buildPlanEntitlements(normalizePlanCode(rawSnapshot.plan)),
+      "plan",
+    ),
   );
   const traceability = asRecord(snapshot.sourceTraceability);
   const { analysis, ceiling } = savedReportForDisplay({
@@ -867,8 +869,7 @@ export function buildPublicSharedPropertyReport(
     market: report.market_snapshot,
     regimes,
   });
-  // Lecture publique par lien : un rapport figé avant le durcissement du filtre est refiltré ici.
-  const sale = redactPersonalData(asRecord(snapshot.sale));
+  const sale = asRecord(snapshot.sale);
 
   return {
     id: report.id,
@@ -887,7 +888,7 @@ export function buildPublicSharedPropertyReport(
     viewCount: report.share_view_count,
     plan: typeof snapshot.plan === "string" ? snapshot.plan : null,
     sale,
-    analysis: redactPersonalData(analysis),
+    analysis,
     ceiling: buildPublicSharedCeiling(ceiling),
     sourceTrace: normalizeSourceTrace(traceability.entries),
     limitations: normalizeStringList(traceability.limitations),

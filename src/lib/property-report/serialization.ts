@@ -19,13 +19,19 @@ import { AppSaleRow, SavedPropertyReport } from "../property-reports";
 import type { SavedReportRow } from "./saved-report";
 import type { PlanEntitlements } from "@/lib/plans";
 import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
+import { asJson } from "@/lib/supabase-json";
 import { redactPersonalText, redactSaleTexts } from "@/lib/personal-data-filter";
 import { rentabilityLabel } from "@/lib/profitability";
 import { estimatedSurfaceLabel, presumedSurfaceNote } from "@/lib/presumed-surface";
 import { savedCheckpointLabel } from "./saved-wording";
+import { redactReportSnapshot } from "./snapshot-redaction";
 
 export function attachPlan(report: SavedReportRow, plan: PlanEntitlements): SavedPropertyReport {
-  return { ...report, plan };
+  return {
+    ...report,
+    report_snapshot: asJson(redactReportSnapshot(asRecord(report.report_snapshot))),
+    plan,
+  };
 }
 
 export function appSaleRowToAuctionSale(row: AppSaleRow): AuctionSale {

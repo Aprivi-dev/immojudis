@@ -5,6 +5,9 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { normalizeEmail } from "@/lib/account";
 import { PublicApiError } from "@/lib/api-errors";
 import { escapeLikePattern } from "@/lib/like-pattern";
+import { asRecord } from "@/lib/guards";
+import { redactPersonalData } from "@/lib/personal-data-filter";
+import { redactReportSnapshot } from "@/lib/property-report/snapshot-redaction";
 import { privacyRequestSubjectKind } from "@/lib/privacy-request-types";
 import {
   CASCADED_ACCOUNT_TABLES,
@@ -63,6 +66,8 @@ export type ExportRule = {
   thirdPartyContent?: { columns: readonly string[]; when: (row: Row) => boolean };
   /** Lignes telles que le site les sert, avant les règles ci-dessus. */
   asServed?: (rows: readonly Row[]) => Promise<Row[]>;
+  /** Copies d'une vente gardées dans la ligne, avec le filtre des textes qui leur est propre. */
+  saleTexts?: Readonly<Record<string, (value: unknown) => unknown>>;
 };
 
 /**
@@ -100,7 +105,7 @@ export const ACCOUNT_EXPORT_RULES: Readonly<Record<string, ExportRule>> = {
   user_alert_notifications: {},
   user_favorites: {},
   // `lawyer_name` : avocat de la vente, donnée publique de l'annonce consultée.
-  user_followed_sale_snapshots: {},
+  user_followed_sale_snapshots: { saleTexts: { title: (title) => redactPersonalData(title) } },
   user_investor_profiles: {},
   account_product_events: {},
   sale_signal_feedback: {},
@@ -118,7 +123,9 @@ export const ACCOUNT_EXPORT_RULES: Readonly<Record<string, ExportRule>> = {
   user_sale_watch_snapshots: {},
   user_sale_analysis_items: {},
   user_sale_analysis_sets: {},
-  saved_property_reports: {},
+  saved_property_reports: {
+    saleTexts: { report_snapshot: (snapshot) => redactReportSnapshot(asRecord(snapshot)) },
+  },
   property_report_exports: {},
   sale_data_exports: {},
   sale_workspace_annotations: {},
@@ -222,7 +229,8 @@ export function exportRow(row: Row, rule: ExportRule, account: Account): Row {
           ],
         ];
       }
-      return [[key, cleanJson(value, account)]];
+      const cleaned = cleanJson(value, account);
+      return [[key, rule.saleTexts?.[key]?.(cleaned) ?? cleaned]];
     }),
   );
 }

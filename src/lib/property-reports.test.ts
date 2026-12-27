@@ -330,15 +330,28 @@ describe("property report sharing", () => {
     expect(report.title).toBe("Appartement à Lyon");
   });
 
-  it("refiltre à la lecture les noms de particuliers d'un rapport figé avant le durcissement du filtre", () => {
+  it("applique le filtre des textes à la lecture du lien partagé", () => {
     const report = buildPublicSharedPropertyReport({
       id: "report-names",
       report_kind: "opportunity",
       report_snapshot: {
         plan: "analyse",
-        sale: { city: "Bordeaux", description: "Bien occupé par la famille Martin." },
-        analysis: { occupancy: { summary: "Propriété de Paul Dupont" } },
-        sourceTraceability: { entries: [], limitations: [], complianceNotice: "Notice" },
+        sale: { city: "Bordeaux", description: "Bien occupé par la famille Testeur." },
+        analysis: { occupancy: { summary: "Propriété de Jean Testeur" } },
+        sourceTraceability: {
+          entries: [
+            {
+              id: "urban-1",
+              kind: "urban_planning_context",
+              label: "Servitude",
+              sourceName: "PV_Testeur_Jean.pdf",
+              url: "https://example.test/pieces/PV_Testeur_Jean.pdf",
+              detail: "Servitude · bien occupé par la famille Testeur.",
+            },
+          ],
+          limitations: ["Occupation par Monsieur Jean TESTEUR à confirmer."],
+          complianceNotice: "Notice",
+        },
       } as Json,
       market_snapshot: {} as Json,
       environmental_snapshot: null,
@@ -349,9 +362,14 @@ describe("property report sharing", () => {
       updated_at: "2026-07-06T10:00:00.000Z",
     });
 
-    const serialized = JSON.stringify(report);
-    expect(serialized).not.toContain("Martin");
-    expect(serialized).not.toContain("Dupont");
+    const url = "https://example.test/pieces/PV_Testeur_Jean.pdf";
+    expect(JSON.stringify(report).replaceAll(url, "")).not.toMatch(/testeur/i);
+    expect(report.sourceTrace[0]).toMatchObject({
+      id: "urban_planning_context-0",
+      sourceName: "Pièce jointe",
+      url,
+      detail: "Servitude · bien occupé par la famille.",
+    });
     expect(report.title).toBe("Bien immobilier à Bordeaux");
     expect(report.sale).toMatchObject({
       city: "Bordeaux",

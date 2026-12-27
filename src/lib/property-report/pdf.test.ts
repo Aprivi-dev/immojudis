@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Json } from "@/integrations/supabase/types";
+import { asRecord } from "@/lib/guards";
 import { createTextPdf } from "../simple-pdf";
 import { buildPlanEntitlements } from "./entitlements";
 import { REPORT_PDF_HEADINGS, reportToPdfLines } from "./pdf";
@@ -311,7 +312,7 @@ describe("property report rental PDF", () => {
     expect(lines.some((line) => line.includes("Cash-flow mensuel estimé :"))).toBe(false);
   });
 
-  it("refiltre à la lecture les noms de particuliers d'un rapport enregistré", () => {
+  it("applique le filtre des textes à la lecture et garde l'adresse des pièces", () => {
     const report = reportWithRentalScenario();
     const snapshot = report.report_snapshot as { sale: Record<string, unknown> };
     const lines = reportToPdfLines(
@@ -322,7 +323,25 @@ describe("property report rental PDF", () => {
           sale: {
             ...snapshot.sale,
             title: null,
-            description: "Bien appartenant à Monsieur DUPONT Jean-Claude, retraité.",
+            description: "Bien appartenant à Monsieur TESTEUR Jean-Claude, retraité.",
+          },
+          analysis: {
+            ...asRecord(asRecord(snapshot).analysis),
+            urbanPlanningAnalysis: {
+              available: true,
+              items: [
+                {
+                  label: "Servitude",
+                  source: "PV_Testeur.pdf · page 3",
+                  detail: "pv PV_Testeur.pdf",
+                },
+              ],
+            },
+          },
+          sourceTraceability: {
+            entries: [
+              { kind: "a", label: "PV_Testeur.pdf", url: "https://example.test/M.Testeur.pdf" },
+            ],
           },
         } as Json,
       },
@@ -330,7 +349,9 @@ describe("property report rental PDF", () => {
     );
 
     const text = lines.join("\n");
-    expect(text).not.toContain("DUPONT");
+    expect(text).not.toMatch(/TESTEUR|PV_Testeur/);
+    expect(text).toContain("- Pièce jointe | Source | URL: https://example.test/M.Testeur.pdf");
+    expect(text).toContain("Servitude");
     expect(text).toContain("Titre: Rapport Bien - Bordeaux 33");
   });
 

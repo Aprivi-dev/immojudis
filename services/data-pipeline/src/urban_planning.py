@@ -8,6 +8,7 @@ from functools import lru_cache
 
 from src.models import AuctionSale
 from src.null_text import is_null_text
+from src.personal_data import redact_personal_text
 
 DETECTOR = "urban_planning_regex"
 DETECTOR_VERSION = "urban_planning_v2"
@@ -149,7 +150,7 @@ def build_urban_planning_signal_rows(
             matched_terms = _matched_terms(candidate.text).get(definition.kind)
             if not matched_terms:
                 continue
-            excerpt = _excerpt(candidate.text)
+            excerpt = _public_excerpt(candidate.text)
             dedupe_key = (
                 definition.kind,
                 _normalize_text(excerpt)[:220],
@@ -163,7 +164,10 @@ def build_urban_planning_signal_rows(
             rows.append(_row_for_match(sale, definition, candidate, excerpt, matched_terms))
             if matches_for_definition >= MAX_CANDIDATES_PER_DEFINITION:
                 break
-        kept = [row for row in kept_rows or [] if row.get("signal_kind") == definition.kind]
+        kept = [
+            {**row, "excerpt": refilter_excerpt(row.get("excerpt"))}
+            for row in kept_rows or [] if row.get("signal_kind") == definition.kind
+        ]
         rows.extend(kept[: MAX_CANDIDATES_PER_DEFINITION - matches_for_definition])
 
     rows.sort(key=_signal_sort_key)
@@ -449,6 +453,28 @@ def _normalize_text(value: str) -> str:
         .replace("’", " ")
         .lower()
     )
+
+
+# Quatre mots au plus, particules comprises entre eux : un texte tout en majuscules garde son début.
+_CUT_CAPITALIZED_END = re.compile(
+    r"(?:(?:^|\s+)[(«\"']*(?:[dl]['’])?[A-ZÀ-ÖØ-Þ][^\s]*(?:\s+(?:de|du|des|la|le)(?=\s))*){1,4}\.\.\.$"
+)
+
+
+@lru_cache(maxsize=_REMEMBERED_TEXTS)
+def _public_excerpt(text: str) -> str:
+    """L'extrait écrit et affiché : le filtre des textes passe avant la coupe."""
+    return _excerpt(redact_personal_text(text) or "")
+
+
+def refilter_excerpt(excerpt: str | None) -> str | None:
+    """Un extrait déjà écrit, repassé au filtre des textes sans le texte dont il vient.
+
+    Les derniers mots à majuscule avant la coupe « ... » sont retirés, le dernier étant incomplet. La marque devient
+    « … » : un second passage ne retire rien de plus.
+    """
+    filtered = redact_personal_text(excerpt)
+    return _CUT_CAPITALIZED_END.sub("…", filtered) if filtered else filtered
 
 
 def _excerpt(value: str, max_length: int = 320) -> str:

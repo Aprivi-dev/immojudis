@@ -134,6 +134,39 @@ describe("collectAccountData (M3)", () => {
     expect(result.privacyRequests).toHaveLength(1);
   });
 
+  it("applique le filtre des textes aux copies de vente gardées par le compte", async () => {
+    state.rows["saved_property_reports.user_id"] = [
+      {
+        id: "report-1",
+        report_snapshot: {
+          sale: { city: "Lyon" },
+          sourceTraceability: {
+            entries: [
+              { kind: "a", sourceName: "PV_Testeur.pdf", detail: "Occupé par la famille Testeur." },
+            ],
+          },
+        },
+      },
+    ];
+    state.rows["user_followed_sale_snapshots.user_id"] = [
+      { id: "snapshot-1", title: "Maison occupée par la famille Testeur" },
+    ];
+
+    const { tables } = await collectAccountData(USER_ID);
+
+    expect(tables["saved_property_reports.user_id"].rows[0].report_snapshot).toEqual({
+      sale: { city: "Lyon" },
+      sourceTraceability: {
+        entries: [
+          { id: "a-0", kind: "a", sourceName: "Pièce jointe", detail: "Occupé par la famille." },
+        ],
+      },
+    });
+    expect(tables["user_followed_sale_snapshots.user_id"].rows[0].title).toBe(
+      "Maison occupée par la famille",
+    );
+  });
+
   it("n'exporte ni secret, ni jeton, ni empreinte, ni identifiant Stripe ou Resend brut", async () => {
     const result = await collectAccountData(USER_ID);
     const serialized = JSON.stringify(result);

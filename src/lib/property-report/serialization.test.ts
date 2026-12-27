@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AppSaleRow } from "@/lib/property-reports";
 import { rentabilityLabel } from "@/lib/profitability";
+import { buildPlanEntitlements } from "./entitlements";
+import type { SavedReportRow } from "./saved-report";
 import {
   appSaleRowToAuctionSale,
+  attachPlan,
   formatReportPercent,
   normalizeEvidence,
   opportunityScoreLabel,
@@ -16,6 +19,38 @@ describe("opportunityScoreLabel", () => {
     }
     expect(opportunityScoreLabel(70)).toBe("Score moyen (hypothèses à confirmer)");
     expect(opportunityScoreLabel(null)).toBe("À compléter");
+  });
+});
+
+describe("attachPlan", () => {
+  it("applique le filtre des textes à la lecture du rapport", () => {
+    const report = attachPlan(
+      {
+        id: "report-1",
+        report_snapshot: {
+          sourceFingerprint: "abc123",
+          sale: { city: "Lyon" },
+          sourceTraceability: {
+            entries: [{ kind: "surface_evidence", detail: "Bien occupé par la famille Testeur." }],
+          },
+        },
+      } as unknown as SavedReportRow,
+      buildPlanEntitlements("analyse"),
+    );
+
+    expect(report.report_snapshot).toEqual({
+      sourceFingerprint: "abc123",
+      sale: { city: "Lyon" },
+      sourceTraceability: {
+        entries: [
+          {
+            id: "surface_evidence-0",
+            kind: "surface_evidence",
+            detail: "Bien occupé par la famille.",
+          },
+        ],
+      },
+    });
   });
 });
 

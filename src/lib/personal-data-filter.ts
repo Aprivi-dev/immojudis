@@ -755,7 +755,9 @@ export function redactSaleTexts<T extends object>(sale: T): T {
 const SALE_DOCUMENT_FIELDS = ["documents", "documents_rich"] as const;
 const DOCUMENT_LABEL_KEYS = ["label", "name"] as const;
 // Un libellé repris du nom de fichier (« PV_NOM_Prenom.pdf ») nomme souvent le saisi, sans formule.
-const FILE_NAME_LABEL = /\.(?:pdf|docx?|odt|jpe?g|png|tiff?)$/i;
+const FILE_EXTENSION = String.raw`\.(?:pdf|docx?|odt|jpe?g|png|tiff?)`;
+const FILE_NAME_LABEL = new RegExp(`${FILE_EXTENSION}$`, "i");
+const FILE_NAME_WORD = new RegExp(String.raw`[^\s«»"()]+${FILE_EXTENSION}(?![\p{L}\d_])`, "giu");
 const GENERIC_DOCUMENT_LABEL = "Pièce jointe";
 
 /** Dernier segment du chemin d'une adresse, décodé (« PV_NOM.pdf » dans « …/pieces/PV_NOM.pdf?v=2 »). */
@@ -770,12 +772,20 @@ function lastUrlSegment(url: unknown): string {
   }
 }
 
-function redactDocumentLabel(label: string, url: unknown): string {
+/** Libellé d'une pièce : « Pièce jointe » quand il reprend le nom du fichier, sinon le texte filtré. */
+export function redactDocumentLabel(label: string, url: unknown): string {
   const text = label.trim();
   const segment = lastUrlSegment(url);
   const isFileName =
     FILE_NAME_LABEL.test(text) || (text !== "" && text.toLowerCase() === segment.toLowerCase());
   return isFileName ? GENERIC_DOCUMENT_LABEL : redactPersonalText(label);
+}
+
+/** Remplace dans un texte chaque mot qui est un nom de fichier ; une adresse complète reste telle quelle. */
+export function redactFileNames(text: string): string {
+  return text.replace(FILE_NAME_WORD, (word) =>
+    word.includes("://") ? word : GENERIC_DOCUMENT_LABEL,
+  );
 }
 
 function redactDocumentLabels(document: unknown): unknown {

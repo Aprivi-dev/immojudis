@@ -1,4 +1,5 @@
 import "server-only";
+import { redactDocumentLabel, redactPersonalText } from "@/lib/personal-data-filter";
 import { isActiveComparableSale } from "@/lib/sale-window";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -202,19 +203,27 @@ export async function getUrbanPlanningSignals(
 function urbanPlanningSignalRowToAnalysis(
   row: UrbanPlanningSignalRow,
 ): StructuredUrbanPlanningSignal {
+  // Extrait et libellé viennent d'une pièce ou de l'annonce : même filtre des textes que le rapport.
+  const shown = (label: string | null) => label && redactDocumentLabel(label, row.document_url);
+  const documentLabel = shown(row.document_label);
+  // L'extrait d'une pièce sans texte lu reprend son libellé.
+  const excerpt =
+    row.document_label && documentLabel
+      ? row.excerpt?.replace(row.document_label, () => documentLabel)
+      : row.excerpt;
   return {
     signalKey: row.signal_key,
     signalKind: normalizeUrbanPlanningSignalKind(row.signal_kind),
     label: row.label ?? null,
     status: row.status === "documented" ? "documented" : "to_verify",
     priority: normalizeUrbanPlanningPriority(row.priority),
-    sourceName: row.source_name ?? null,
+    sourceName: shown(row.source_name) ?? null,
     sourceKind: row.source_kind ?? null,
     documentUrl: row.document_url ?? null,
-    documentLabel: row.document_label ?? null,
+    documentLabel: documentLabel ?? null,
     documentType: row.document_type ?? null,
     pageNumber: row.page_number ?? null,
-    excerpt: row.excerpt ?? null,
+    excerpt: redactPersonalText(excerpt) ?? null,
     action: row.action ?? null,
     confidence: row.confidence ?? null,
     updatedAt: row.updated_at ?? null,
