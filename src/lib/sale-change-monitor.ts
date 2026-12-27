@@ -24,6 +24,7 @@ import {
 } from "@/lib/sale-change-display";
 import {
   withdrawnBySourceAbsence,
+  withNeutralWithdrawals,
   withoutUnexplainedWithdrawals,
 } from "@/lib/withdrawn-sales.server";
 import { systemAuthForUser } from "@/lib/system-auth";
@@ -221,6 +222,22 @@ async function servedSaleChangeEvents(
   return withoutUnexplainedWithdrawals(
     rows.filter((row) => visibleSaleIds.has(row.sale_id)).map(saleChangeEventRowToSummary),
   );
+}
+
+/**
+ * Les changements enregistrés, pour la copie remise au compte (`privacy-account-export.ts`) : toutes les
+ * lignes, avec le libellé neutre des emails pour un retrait dont rien ne peut être dit.
+ */
+export async function exportedSaleChangeEventRows<Row extends Record<string, unknown>>(
+  rows: readonly Row[],
+): Promise<Row[]> {
+  const events = await withNeutralWithdrawals(
+    rows.map((row) => saleChangeEventRowToSummary(row as unknown as SaleChangeEventRow)),
+  );
+  return rows.map((row, index) => {
+    const { severity, summaryLabel, changeSummary } = events[index];
+    return { ...row, severity, summary_label: summaryLabel, change_summary: changeSummary };
+  });
 }
 
 export async function updateSaleChangeEventState({

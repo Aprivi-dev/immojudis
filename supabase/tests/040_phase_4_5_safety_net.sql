@@ -23,8 +23,8 @@ select ok(
 );
 
 select ok(
-  has_column_privilege('authenticated', 'public.user_sale_change_events', 'read_at', 'UPDATE'),
-  'subscribers may acknowledge a sale change event'
+  not has_column_privilege('authenticated', 'public.user_sale_change_events', 'read_at', 'UPDATE'),
+  'subscribers acknowledge a sale change event through the site'
 );
 
 select ok(

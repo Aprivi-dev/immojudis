@@ -2,6 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { aiReviewProjectionsBySaleId } from "@/lib/ai-review-guard";
 import { readAiReviewProjections } from "@/lib/ai-review-projections.server";
+import { WITHDRAWN_FROM_CATALOGUE_LABEL } from "@/lib/catalogue-withdrawn-label";
 import { chunks } from "@/lib/chunks";
 import { excludedSaleIds } from "@/lib/document-reading-exclusions.server";
 import { errorCode } from "@/lib/log-error-code";
@@ -95,20 +96,23 @@ export async function readWithdrawnSales(
 }
 
 /**
- * Parmi ces ventes, celles aujourd'hui annulées ou retirées que `readWithdrawnSales` ne rend pas. Une
- * lecture en échec les rend toutes : dans le doute, rien n'est dit d'aucune.
+ * Parmi ces ventes, celles dont rien ne peut être dit : ni en ligne, ni rendues par `readWithdrawnSales`
+ * (retirée ou annulée sans explication, en quarantaine, introuvable). Une lecture en échec les rend
+ * toutes : dans le doute, rien n'est dit d'aucune.
  */
 async function unexplainedWithdrawnSaleIds(saleIds: readonly string[]): Promise<Set<string>> {
   try {
-    const unexplained = new Set<string>();
+    const unexplained = new Set(saleIds);
     for (const ids of chunks(saleIds)) {
       const { data, error } = await supabaseAdmin
         .from("auction_sales")
-        .select("id")
-        .in("id", ids)
-        .in("status", WITHDRAWN_STATUSES);
+        .select(`id,${PUBLICATION_QUARANTINE_SELECT}` as const)
+        .in("id", ids);
       if (error) throw error;
-      for (const { id } of data ?? []) unexplained.add(id);
+      for (const row of data ?? []) {
+        const withdrawn = WITHDRAWN_STATUSES.includes(row.status ?? "");
+        if (!withdrawn && !isPublicationQuarantinedGuardRow(row)) unexplained.delete(row.id);
+      }
     }
     for (const id of (await readWithdrawnSales([...unexplained])).keys()) unexplained.delete(id);
     return unexplained;
@@ -119,9 +123,9 @@ async function unexplainedWithdrawnSaleIds(saleIds: readonly string[]): Promise<
 }
 
 /**
- * Le tri des passages à « annulée » ou « retirée » dont rien ne peut être dit : ceux d'une vente encore
- * dans cet état et que `readWithdrawnSales` ne rend pas. Le motif enregistré avec le changement
- * distinguerait sinon une vente exclue de la lecture d'une vente sans trace.
+ * Le tri des passages à « annulée » ou « retirée » dont rien ne peut être dit
+ * (`unexplainedWithdrawnSaleIds`). Ils ont tous le même contenu, quel que soit le motif
+ * enregistré avec le changement.
  */
 async function unexplainedWithdrawals(
   events: readonly SaleChangeEventSummary[],
@@ -142,7 +146,7 @@ export async function withoutUnexplainedWithdrawals(
   return events.filter((event) => !isUnexplained(event));
 }
 
-/** Les changements des emails : ces retraits y restent, avec un motif neutre, le même pour tous. */
+/** Les changements des emails et de la copie du compte : ces retraits y restent, neutres et tous pareils. */
 export async function withNeutralWithdrawals(
   events: readonly SaleChangeEventSummary[],
 ): Promise<SaleChangeEventSummary[]> {
@@ -151,6 +155,8 @@ export async function withNeutralWithdrawals(
     isUnexplained(event)
       ? {
           ...event,
+          severity: "important",
+          summaryLabel: WITHDRAWN_FROM_CATALOGUE_LABEL,
           changeSummary: { ...event.changeSummary, reason: SALE_CHANGE_REASON_UNEXPLAINED },
         }
       : event,

@@ -13,6 +13,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 vi.mock("@/lib/rate-limit", () => ({ enforceUserRateLimit: vi.fn() }));
 
 import * as changes from "@/app/api/sale-change-events/route";
+import { collectAccountData } from "@/lib/privacy-account-export";
 import { createSupabaseSaleReminderStore } from "@/lib/sale-reminders-store";
 import { createSupabaseWeeklyDigestStore } from "@/lib/weekly-digest-store";
 import * as favorites from "./route";
@@ -22,6 +23,8 @@ const SALE = "0b6f2d5e-1c3a-4e8b-9f7d-2a4c6e8b0d11";
 const EVENT = "9a1b3c5d-7e9f-4a2b-8c4d-6e8f0a2b4c33";
 const URL_OF_SALE = "https://annonces.example/vente-1";
 const NOW = "2026-11-03T06:45:00.000Z";
+/** Tables que le compte ne lit pas lui-même : le site les lit avec le rôle de service. */
+const SERVED_BY_THE_SITE = ["user_sale_change_events", "user_sale_watch_snapshots"];
 const absence = { status: "withdrawn", source_absence: { source: "licitor" } };
 
 function seed(sale: FakeRow, exclusions: FakeRow[] = [], exclusionsRead?: "unreadable") {
@@ -69,6 +72,7 @@ function seed(sale: FakeRow, exclusions: FakeRow[] = [], exclusionsRead?: "unrea
     },
     exclusionsRead === "unreadable"
       ? {
+          users: { [USER]: { id: USER } },
           results: {
             document_reading_exclusions: {
               data: null,
@@ -77,11 +81,17 @@ function seed(sale: FakeRow, exclusions: FakeRow[] = [], exclusionsRead?: "unrea
             },
           },
         }
-      : {},
+      : { users: { [USER]: { id: USER } } },
   );
   mocks.requireAuth.mockResolvedValue({
     userId: USER,
-    supabase: mocks.db.client,
+    supabase: {
+      ...mocks.db.client,
+      from: (table: string) => {
+        if (SERVED_BY_THE_SITE.includes(table)) throw new Error(`permission denied: ${table}`);
+        return mocks.db.client.from(table);
+      },
+    },
     claims: { sub: USER },
     accountTier: "premium",
     userRole: "user",
@@ -122,6 +132,47 @@ beforeEach(() => {
   for (const method of ["info", "warn", "error"] as const) {
     vi.spyOn(console, method).mockImplementation(() => undefined);
   }
+});
+
+describe("copie des données du compte", () => {
+  const exclusion = [{ source_url: URL_OF_SALE, reason: "opposition" }];
+  const exported = async (...args: Parameters<typeof seed>) => {
+    seed(...args);
+    const { tables } = await collectAccountData(USER);
+    return tables;
+  };
+  const withdrawal = (tables: Awaited<ReturnType<typeof exported>>) =>
+    tables["user_sale_change_events.user_id"].rows.find(({ id }) => id === EVENT);
+
+  it("est la même pour une vente exclue de la lecture et pour une vente sans trace", async () => {
+    const untraced = await exported({ status: "withdrawn" });
+    const excluded = await exported(absence, exclusion);
+
+    expect(excluded).toEqual(untraced);
+    expect(excluded["user_sale_change_events.user_id"].rows).toHaveLength(2);
+    expect(excluded["user_sale_watch_snapshots.user_id"].rows).toHaveLength(1);
+    expect(withdrawal(excluded)).toMatchObject({
+      summary_label: "Annonce retirée du catalogue",
+      detected_at: NOW,
+      read_at: null,
+      dismissed_at: null,
+    });
+  });
+
+  it("garde le même contenu neutre pour une vente en quarantaine", async () => {
+    const quarantined = { ...absence, status: "quarantined", catalogue_quarantined: true };
+    seed(quarantined, exclusion);
+    const row = mocks.db.tables.user_sale_change_events[0];
+    row.change_summary = { ...(row.change_summary as FakeRow), currentValue: "withdrawn" };
+    const { tables } = await collectAccountData(USER);
+    expect(withdrawal(tables)).toEqual(withdrawal(await exported({ status: "withdrawn" })));
+  });
+
+  it("garde le motif d'une vente que le site nomme", async () => {
+    expect(withdrawal(await exported(absence))).toMatchObject({
+      change_summary: { reason: "source_absence" },
+    });
+  });
 });
 
 describe("vente suivie retirée : les favoris et les changements lus ensemble", () => {

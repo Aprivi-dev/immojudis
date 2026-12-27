@@ -11,6 +11,7 @@ import {
   ERASURE_TABLES,
   RETAINED_PROOF_TABLES,
 } from "@/lib/privacy-requests";
+import { exportedSaleChangeEventRows } from "@/lib/sale-change-monitor";
 
 /**
  * Copie des données d'un titulaire de compte (demande d'accès ou de portabilité), remise par
@@ -57,6 +58,8 @@ export type ExportRule = {
   people?: readonly string[];
   /** Contenu écrit par un tiers : masqué sur les lignes que `when` désigne. */
   thirdPartyContent?: { columns: readonly string[]; when: (row: Row) => boolean };
+  /** Lignes telles que le site les sert, avant les règles ci-dessus. */
+  asServed?: (rows: readonly Row[]) => Promise<Row[]>;
 };
 
 /** Message qui n'est pas parti au nom du titulaire : réponse d'un professionnel, note interne. */
@@ -86,7 +89,7 @@ export const ACCOUNT_EXPORT_RULES: Readonly<Record<string, ExportRule>> = {
   onboarding_email_notices: {},
   onboarding_email_optouts: {},
   user_watched_zones: {},
-  user_sale_change_events: {},
+  user_sale_change_events: { asServed: exportedSaleChangeEventRows },
   user_sale_unlocks: {},
   sale_unlock_purchases: {},
   user_sale_watch_snapshots: {},
@@ -224,7 +227,9 @@ async function readAll(
   for (let from = 0; from < MAX_ROWS_PER_TABLE; from += PAGE_SIZE) {
     const { data, error } = await page(from, from + PAGE_SIZE - 1);
     if (error) throw new Error(`Account export failed in ${table}: ${error.message ?? "unknown"}`);
-    rows.push(...(data ?? []).filter(keep).map((row) => exportRow(row, rule, account)));
+    const kept = (data ?? []).filter(keep);
+    const served = rule.asServed ? await rule.asServed(kept) : kept;
+    rows.push(...served.map((row) => exportRow(row, rule, account)));
     if ((data?.length ?? 0) < PAGE_SIZE) return { rows, truncated: false };
   }
   return { rows, truncated: true };

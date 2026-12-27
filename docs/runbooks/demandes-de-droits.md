@@ -114,6 +114,8 @@ python -m scripts.exclude_sale_from_document_reading --source-url URL --reason o
 - Code de sortie 1 : l'exclusion est inscrite, mais un retrait est incomplet ; relancer la même commande.
 - La sortie de la commande, les journaux de la collecte et les rapports d'essai ne disent jamais quelle vente est
   exclue : au plus un total, sans URL ni identifiant.
+- Demande de retrait d'une vente : inscrire l'exclusion ci-dessus et mettre la vente en quarantaine, même si elle a
+  déjà quitté le catalogue. Aucune commande n'existe encore pour la quarantaine sur demande.
 
 Détail par lecture : `services/data-pipeline/README.md`, « Ventes exclues de la lecture automatique ».
 
