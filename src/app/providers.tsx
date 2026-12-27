@@ -5,7 +5,6 @@ import dynamic from "next/dynamic";
 import { Suspense, useEffect, useState } from "react";
 import { Navbar, showsNavbar } from "@/components/Navbar";
 import { SitePillFallback } from "@/components/SiteHeader";
-import { useExpiredConfirmationLink } from "@/hooks/use-expired-confirmation-link";
 import { usePublicPathname } from "@/hooks/use-public-pathname";
 import { AuthProvider } from "@/components/AuthProvider";
 import { LaunchOfferProvider } from "@/components/LaunchOfferProvider";
@@ -83,7 +82,6 @@ export function AppProviders({
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <ExpiredConfirmationLink />
         <LaunchOfferProvider>
           <div className="min-h-screen bg-background">
             <Suspense fallback={<NavigationFallback />}>
@@ -99,12 +97,6 @@ export function AppProviders({
       </AuthProvider>
     </QueryClientProvider>
   );
-}
-
-/** Sous le fournisseur d'authentification, dont il attend la vérification du compte. */
-function ExpiredConfirmationLink() {
-  useExpiredConfirmationLink();
-  return null;
 }
 
 /**

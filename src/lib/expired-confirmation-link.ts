@@ -1,13 +1,13 @@
 /**
  * Lien de confirmation refusé, relevé à l'arrivée sur n'importe quelle page. Module à part, sans
- * dépendance : il est dans le JavaScript commun, contrairement à la lecture des liens
- * (`auth-confirmation.ts`).
+ * dépendance : il se charge sans la lecture des liens (`auth-confirmation.ts`).
  */
 
 /** Page de confirmation des liens d'email : jamais une destination de retour (boucle). */
 export const AUTH_CONFIRMATION_PATH = "/auth/confirmer";
 /** Page de saisie du nouveau mot de passe : `PasswordRecovery` y retrouve la session ouverte. */
 export const PASSWORD_RESET_PATH = "/reinitialiser-mot-de-passe";
+/** Écrit aussi en toutes lettres dans `AuthProvider`, qui ne charge ce module que s'il le trouve. */
 export const EXPIRED_LINK_ERROR = "otp_expired";
 
 /**

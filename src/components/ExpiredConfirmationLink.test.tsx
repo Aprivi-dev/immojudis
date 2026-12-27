@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({
@@ -11,7 +11,7 @@ const auth = vi.hoisted(() => ({
 }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => auth.state }));
 
-import { useExpiredConfirmationLink } from "./use-expired-confirmation-link";
+import { ExpiredConfirmationLink } from "./ExpiredConfirmationLink";
 
 const navigate = vi.fn();
 const anonymous = { user: null, loading: false, authErrorKind: null };
@@ -20,10 +20,11 @@ const anonymous = { user: null, loading: false, authErrorKind: null };
 function arrive(path: string) {
   window.history.replaceState(null, "", path);
   auth.state = { user: null, loading: true, authErrorKind: null };
-  const { rerender } = renderHook(() => useExpiredConfirmationLink(navigate));
+  const { href } = window.location;
+  const { rerender } = render(<ExpiredConfirmationLink href={href} navigate={navigate} />);
   return (state: typeof auth.state) => {
     auth.state = state;
-    rerender();
+    rerender(<ExpiredConfirmationLink href={href} navigate={navigate} />);
   };
 }
 const REFUSED = "/bienvenue#error=access_denied&error_code=otp_expired";
@@ -64,6 +65,14 @@ it("sans réponse du serveur, attend le nouvel essai", () => {
   settle(anonymous);
   expect(navigate).toHaveBeenCalledTimes(1);
 });
+
+it.each(["/auth/confirmer", "/reinitialiser-mot-de-passe"])(
+  "laisse %s donner son propre message",
+  (page) => {
+    arrive(`${page}#error=access_denied&error_code=otp_expired`)(anonymous);
+    expect(navigate).not.toHaveBeenCalled();
+  },
+);
 
 it("ne déplace personne sur une adresse ordinaire", () => {
   arrive("/sales#carte")(anonymous);
