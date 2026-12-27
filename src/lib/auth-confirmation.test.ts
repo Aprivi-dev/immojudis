@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  expiredConfirmationReturn,
   PASSWORD_RESET_EXPIRED_PATH,
   parseAuthLink,
   postConfirmationPath,
   type AuthLink,
 } from "./auth-confirmation";
+import { expiredConfirmationPath } from "./expired-confirmation-link";
 import { HOSTILE_LOCAL_LOOKING_PATHS, VALID_LOCAL_PATHS } from "@/test/open-redirect-cases";
 
 const ORIGIN = "https://immojudis.com";
@@ -219,5 +221,37 @@ describe("postConfirmationPath", () => {
 
   it.each(VALID_LOCAL_PATHS)("garde la page du site %j", (path) => {
     expect(postConfirmationPath(link({ redirectTo: path }), ORIGIN)).toBe(path);
+  });
+});
+
+describe("lien de confirmation expiré, relevé dans l'adresse d'arrivée", () => {
+  const FAILURE = "#error=access_denied&error_code=otp_expired&error_description=Email+link";
+  const at = (path: string) => {
+    const { origin, pathname, search, hash } = new URL(path, ORIGIN);
+    return { origin, pathname, search, hash };
+  };
+
+  it("mène à la page de confirmation, qui retrouve la page de départ", () => {
+    const path = expiredConfirmationPath(at(`/bienvenue?retour=%2Fsales%2F12${FAILURE}`))!;
+    expect(path.startsWith("/auth/confirmer?error=otp_expired&redirect_to=")).toBe(true);
+    const back = expiredConfirmationReturn(new URL(path, ORIGIN).search)!;
+    expect(postConfirmationPath(back, ORIGIN)).toBe("/bienvenue?retour=%2Fsales%2F12");
+  });
+
+  it.each([
+    ["sans erreur", "/bienvenue#section"],
+    ["autre erreur", "/bienvenue#error=server_error&error_code=unexpected_failure"],
+    ["mot de passe, page qui l'explique déjà", `/reinitialiser-mot-de-passe${FAILURE}`],
+    ["page de confirmation elle-même", `/auth/confirmer${FAILURE}`],
+  ])("ne déplace personne : %s", (_label, path) => {
+    expect(expiredConfirmationPath(at(path))).toBeNull();
+  });
+
+  it("n'est pas lu sans l'erreur attendue, et refuse une page d'un autre site", () => {
+    expect(expiredConfirmationReturn("?error=autre")).toBeNull();
+    const back = expiredConfirmationReturn(
+      "?error=otp_expired&redirect_to=https%3A%2F%2Fevil.example%2Fx",
+    )!;
+    expect(postConfirmationPath(back, ORIGIN)).toBe("/bienvenue");
   });
 });

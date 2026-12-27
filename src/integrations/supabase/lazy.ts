@@ -66,6 +66,15 @@ export function getSupabase(): Promise<SupabaseBrowserClient> {
   return loading;
 }
 
+/** Une session est-elle stockée ? Dans le doute (stockage inaccessible), oui. */
+export function hasStoredSession(): boolean {
+  try {
+    return window.localStorage.getItem(SUPABASE_AUTH_STORAGE_KEY) !== null;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Faut-il charger Supabase dès l'arrivée sur la page ? Oui s'il y a une session stockée ou si
  * l'adresse porte un retour d'authentification (lien de confirmation ou de réinitialisation,
@@ -74,11 +83,7 @@ export function getSupabase(): Promise<SupabaseBrowserClient> {
  */
 export function hasSupabaseAuthHint(): boolean {
   if (typeof window === "undefined") return false;
-  try {
-    if (window.localStorage.getItem(SUPABASE_AUTH_STORAGE_KEY) !== null) return true;
-  } catch {
-    return true;
-  }
+  if (hasStoredSession()) return true;
   const { hash, search } = window.location;
   return /(?:^|[#?&])(?:access_token|refresh_token|error_description|error_code|code|token_hash)=/u.test(
     `${hash}&${search}`,

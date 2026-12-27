@@ -541,18 +541,122 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
     expect(screen.queryByText(/Votre dernier paiement a échoué/)).toBeNull();
   });
 
-  it("ne parle pas de contestation pour une suspension sans litige", async () => {
+  it("explique une suspension sans litige, sans parler de contestation ni d'essai", async () => {
     mocks.plan.mockResolvedValue(pausedPlan(false));
     mocks.overview.mockResolvedValue(status());
     renderPage();
 
-    await screen.findByText("Découverte");
+    const notice = await screen.findByTestId("account-suspension");
+    expect(notice.textContent).toBe(
+      "Abonnement suspendu Votre accès aux outils Analyse est suspendu : un paiement n’a pas abouti, ou l’abonnement a été mis en pause. Vérifiez votre moyen de paiement avec « Gérer mon abonnement » ci-dessous. Si tout est en ordre, écrivez-nous depuis la page Contact.",
+    );
+    expect(within(notice).getByRole("link", { name: "la page Contact" }).getAttribute("href")).toBe(
+      "/contact",
+    );
     expect(screen.queryByTestId("account-dispute-suspension")).toBeNull();
     expect(screen.queryByText(/contestation/)).toBeNull();
-    // Hors contestation, la fin de l'essai reste dite.
-    expect(screen.getByTestId("account-trial-ended").textContent).toContain(
-      "il faudra y souscrire",
+    // Un seul message : l'abonnement existe, il n'y a pas à « y souscrire ».
+    expect(screen.queryByTestId("account-trial-ended")).toBeNull();
+  });
+
+  const pastDuePlan = (hasAnalysisAccess: boolean) => ({
+    plan: {
+      plan: hasAnalysisAccess ? "analyse" : "decouverte",
+      label: hasAnalysisAccess ? "Analyse" : "Découverte",
+      hasAnalysisAccess,
+      currentPeriodEnd: "2026-12-15T12:00:00.000Z",
+      trialEndedAt: "2026-10-01T12:00:00.000Z",
+      billing: {
+        status: "past_due",
+        hasStripeCustomer: true,
+        hasStripeSubscription: true,
+        graceEndsAt: "2026-12-22T12:00:00.000Z",
+      },
+    },
+  });
+
+  it("impayé pendant le délai : une seule date, celle de la fermeture de l'accès", async () => {
+    mocks.plan.mockResolvedValue(pastDuePlan(true));
+    renderPage();
+
+    const notice = await screen.findByText(/Votre dernier paiement a échoué/);
+    expect(notice.textContent).toBe(
+      "Votre dernier paiement a échoué. Mettez à jour votre moyen de paiement avant le 22 décembre 2026 pour conserver l’accès aux outils Analyse.",
     );
+    expect(document.body.textContent).not.toContain("15 décembre 2026");
+  });
+
+  it("impayé après le délai : dit que l'accès est fermé, et depuis quand", async () => {
+    mocks.plan.mockResolvedValue(pastDuePlan(false));
+    mocks.overview.mockResolvedValue(status());
+    renderPage();
+
+    const notice = await screen.findByText(/Votre dernier paiement a échoué/);
+    expect(notice.textContent).toBe(
+      "Votre dernier paiement a échoué et votre accès aux outils Analyse est fermé depuis le 22 décembre 2026. Pour le retrouver, mettez à jour votre moyen de paiement avec « Gérer mon abonnement » ci-dessous.",
+    );
+    expect(document.body.textContent).not.toMatch(/avant le|conserver l’accès/);
+    expect(screen.queryByTestId("account-trial-ended")).toBeNull();
+  });
+
+  it.each([
+    [
+      "suspension",
+      pausedPlan(false),
+      "Abonnement suspendu Votre accès aux outils Analyse est suspendu : un paiement n’a pas abouti, ou l’abonnement a été mis en pause. Écrivez-nous depuis la page Contact.",
+    ],
+    [
+      "impayé",
+      pastDuePlan(false),
+      "Votre dernier paiement a échoué et votre accès aux outils Analyse est fermé. Pour le retrouver, écrivez-nous depuis la page Contact.",
+    ],
+    [
+      "contestation",
+      pausedPlan(true),
+      "Abonnement suspendu Votre banque nous a informés de la contestation d’un paiement de votre abonnement. Votre accès Analyse est suspendu jusqu’à la fin de la contestation, et aucun prélèvement n’est effectué pendant cette suspension. Votre compte Découverte et vos données restent accessibles.",
+    ],
+  ])("%s sans bouton affiché : le message n'en cite aucun", async (_label, { plan }, text) => {
+    // Sans fin de période enregistrée, `BillingActions` n'a ni « Gérer » ni « Résilier ».
+    mocks.plan.mockResolvedValue({
+      plan: { ...plan, currentPeriodEnd: null, billing: { ...plan.billing, graceEndsAt: null } },
+    });
+    mocks.overview.mockResolvedValue(status());
+    renderPage();
+
+    const start = await screen.findByText(/Votre (?:dernier paiement|accès|banque)/);
+    expect(start.closest("[role=status]")?.textContent).toBe(text);
+    expect(document.body.textContent).not.toMatch(/Gérer mon abonnement|Résilier mon abonnement/);
+  });
+
+  it("n'explique le portail qu'à qui a le bouton, avec le bon nom", async () => {
+    const free = { plan: "decouverte", label: "Découverte", hasAnalysisAccess: false };
+    mocks.overview.mockResolvedValue(status());
+
+    // Compte sans abonnement : ni bouton, ni aide.
+    mocks.plan.mockResolvedValue({ plan: free });
+    const { unmount } = renderPage();
+    await screen.findByText("Découverte");
+    expect(screen.queryByText(/portail sécurisé Stripe/)).toBeNull();
+    unmount();
+
+    // Ancien abonné : ses factures, rien à résilier.
+    mocks.plan.mockResolvedValue({
+      plan: {
+        ...free,
+        currentPeriodEnd: "2026-09-01T00:00:00.000Z",
+        billing: {
+          status: "cancelled",
+          hasStripeCustomer: true,
+          hasStripeSubscription: true,
+          graceEndsAt: null,
+        },
+      },
+    });
+    renderPage();
+    expect((await screen.findByText(/portail sécurisé Stripe/)).textContent).toBe(
+      "« Voir mes factures » ouvre le portail sécurisé Stripe, où vous téléchargez les factures de votre ancien abonnement.",
+    );
+    expect(screen.queryByText(/Gérer mon abonnement|Résilier/)).toBeNull();
   });
 
   it("renvoie à la politique de confidentialité depuis « Mes données » et le profil d’investisseur", async () => {

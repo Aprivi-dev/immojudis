@@ -45,25 +45,7 @@ const ADMIN_NAV_ITEMS: Array<{
 ];
 const ADMIN_SECURITY_HREF = "/admin/securite";
 
-/**
- * Cadre de la console (barre latérale, emplacement de la vue), rendu une seule fois par
- * `src/app/admin/layout.tsx`, sous la barrière d'accès : il n'apparaît qu'aux administrateurs
- * vérifiés, comme les vues qu'il entoure. Rendu par chaque page, ce module était recopié dans le
- * JavaScript de chacune des vues. Chaque vue n'apporte que son en-tête et son contenu (`AdminShell`).
- */
-export function AdminFrame({ children }: { children: ReactNode }) {
-  return (
-    <main id="contenu" className="admin-console min-h-screen bg-surface-muted text-brand-navy">
-      <aside className="admin-sidebar hidden lg:flex">
-        <AdminSidebarContent />
-      </aside>
-
-      <div className="min-w-0 lg:pl-[15rem]">{children}</div>
-    </main>
-  );
-}
-
-/** En-tête et contenu d'une vue, à rendre dans le cadre (`AdminFrame`) que pose le layout /admin. */
+/** En-tête et contenu d'une vue, à rendre dans le cadre que pose le layout /admin. */
 export function AdminShell({
   title,
   description,
@@ -188,7 +170,8 @@ function AdminMobileNavigation() {
   );
 }
 
-function AdminSidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+/** Contenu du menu : barre latérale du cadre et menu des petits écrans. */
+export function AdminSidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const adminEmail = useAuth().user?.email;
   const initials = (adminEmail?.split("@")[0] || "AD").slice(0, 2).toUpperCase();

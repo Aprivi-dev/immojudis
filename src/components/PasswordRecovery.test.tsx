@@ -150,4 +150,47 @@ describe("password recovery", () => {
     expect((await screen.findByRole("status")).textContent).toContain("a été modifié");
     expect(auth.updateUser).toHaveBeenCalledWith({ password: "test-password" });
   });
+
+  it.each([
+    [
+      { code: "same_password", message: "New password should be different from the old password." },
+      "Le nouveau mot de passe doit être différent de l'ancien.",
+    ],
+    [
+      {
+        code: "weak_password",
+        message: "Password is known to be weak and easy to guess, please choose a different one.",
+      },
+      "Ce mot de passe est trop faible. Choisissez-en un autre.",
+    ],
+    [
+      { code: "weak_password", message: "Password should be at least 12 characters." },
+      "Le mot de passe est trop court.",
+    ],
+    [{ code: "autre", message: "Unexpected failure" }, /n’a pas pu être modifié/],
+  ])("dit pourquoi le nouveau mot de passe est refusé (%o)", async (error, text) => {
+    auth.getSession.mockResolvedValue({ data: { session: { user: { id: "recovery" } } } });
+    auth.updateUser.mockResolvedValue({ error });
+    render(<PasswordRecovery reset />);
+    for (const label of ["Nouveau mot de passe", "Confirmer le mot de passe"])
+      fireEvent.change(await screen.findByLabelText(label), {
+        target: { value: "un-mot-de-passe" },
+      });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le mot de passe" }));
+    expect((await screen.findByText(text)).getAttribute("role")).toBe("alert");
+  });
+
+  it("garde un message neutre quand la demande de lien échoue", async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({
+      error: { code: "over_email_send_rate_limit", message: "email rate limit exceeded" },
+    });
+    render(<PasswordRecovery />);
+    fireEvent.change(screen.getByLabelText("Adresse email du compte"), {
+      target: { value: "claire@example.test" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Recevoir le lien de réinitialisation" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "La demande n’a pas pu être envoyée. Réessayez dans quelques instants.",
+    );
+  });
 });

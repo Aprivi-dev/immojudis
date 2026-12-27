@@ -16,13 +16,16 @@ import Mail from "lucide-react/dist/esm/icons/mail.js";
 import Scale from "lucide-react/dist/esm/icons/scale.js";
 import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { Badge, buttonClasses, Card, Notice, PageTitle } from "@/components/ui/primitives";
+import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
 import { ByEmail } from "@/components/WithdrawalByEmail";
 import { toast } from "@/lib/toast";
 import { LAWYER_CONTACT_HREF, SPONSORED_LABEL } from "@/lib/lawyer-placement-label";
 import { useAuth } from "@/hooks/use-auth";
 import { useAnalysisCheckoutOpen } from "@/hooks/use-analysis-checkout-open";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
+import { useResendCooldown } from "@/hooks/use-resend-cooldown";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { hasStoredSession } from "@/integrations/supabase/lazy";
 import {
   getAccountType,
   isAdminAccount,
@@ -32,6 +35,7 @@ import {
 } from "@/lib/account";
 import {
   loginPageMode,
+  loginPathWithRedirect,
   loginReason,
   searchParamsToRecord,
   type LoginPageMode,
@@ -89,9 +93,6 @@ const FIELD_IDS = {
   password: "login-password",
 } as const;
 type InvalidField = keyof typeof FIELD_IDS;
-
-/** Délai avant de pouvoir demander un nouvel email de confirmation. */
-const RESEND_COOLDOWN_SECONDS = 30;
 
 /**
  * Phrase du bandeau : l'action qui a envoyé la personne ici, et ce que le compte gratuit change.
@@ -233,7 +234,7 @@ const modeCopy: Record<
 };
 
 export function LoginPage() {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, authError } = useAuth();
   const launchOffer = useLaunchOffer().active;
   const checkoutOpen = useAnalysisCheckoutOpen();
   const router = useRouter();
@@ -292,23 +293,23 @@ export function LoginPage() {
    * un utilisateur sans identité (`identities` vide) et n'envoie rien. On le dit à la personne.
    */
   const [accountExists, setAccountExists] = useState(false);
+  const { secondsLeft: resendCountdown, ...resendCooldown } = useResendCooldown();
+  /** Adresse d'une connexion refusée faute de confirmation (le mot de passe, lui, était le bon). */
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
+
   /**
-   * Instant (ms) à partir duquel l'email peut être renvoyé. Le décompte se recalcule depuis
-   * l'horloge à chaque seconde : un onglet en veille ou une horloge avancée ne le figent pas.
+   * Une session était enregistrée à l'arrivée (retour de l'email de confirmation, par exemple). Lue
+   * après le montage : le rendu du serveur ne la connaît pas.
    */
-  const [resendAvailableAt, setResendAvailableAt] = useState<number | null>(null);
-  const [clockNow, setClockNow] = useState(0);
-  /** Secondes restantes avant de pouvoir renvoyer l'email (0 = disponible). */
-  const resendCountdown =
-    resendAvailableAt === null ? 0 : Math.max(0, Math.ceil((resendAvailableAt - clockNow) / 1000));
-  function startResendCooldown() {
-    const now = Date.now();
-    setClockNow(now);
-    setResendAvailableAt(now + RESEND_COOLDOWN_SECONDS * 1000);
-  }
+  const [arrivedWithSession, setArrivedWithSession] = useState(false);
+  useEffect(() => setArrivedWithSession(hasStoredSession()), []);
 
   const copy = modeCopy[mode];
   const isSignup = mode !== "login";
+  const connecting = Boolean(user) || (arrivedWithSession && loading && !pendingEmail);
+  /** Compte non vérifié : pas de formulaire d'inscription à qui a peut-être déjà un compte. */
+  const verificationFailed =
+    arrivedWithSession && isSignup && !pendingEmail && !loading && Boolean(authError);
   const accountType: AccountType = mode === "professional" ? "b2b" : "b2c";
   const postAuthTarget = useMemo(
     () =>
@@ -323,14 +324,6 @@ export function LoginPage() {
   useEffect(() => {
     if (user && !loading) router.push(postAuthTarget);
   }, [loading, postAuthTarget, router, user]);
-
-  // Compte à rebours du bouton « Renvoyer l'email » : relu sur l'horloge chaque seconde, jusqu'à 0.
-  const countingDown = resendCountdown > 0;
-  useEffect(() => {
-    if (!countingDown) return;
-    const timer = setInterval(() => setClockNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [countingDown]);
 
   /** Switches the form mode and keeps the rest of the query string (the `redirect`). */
   function switchMode(next: LoginMode) {
@@ -352,33 +345,40 @@ export function LoginPage() {
     return origin ? `${origin}${redirectPath}` : undefined;
   }
 
-  async function resendConfirmation() {
-    if (!pendingEmail || resending || resendCountdown > 0) return;
+  /**
+   * Retour d'un compte dont la connexion attend la confirmation : la même arrivée qu'à l'inscription.
+   * Son type n'est connu qu'une fois la session ouverte ; `/login` choisit alors la page (première
+   * recherche, ou espace pro).
+   */
+  function unconfirmedRedirectTo(): string {
+    return `${window.location.origin}${loginPathWithRedirect(redirect, { mode: "investor" })}`;
+  }
+
+  async function resendConfirmation(address: string, emailRedirectTo: string | undefined) {
+    if (resending || resendCountdown > 0) return;
     setResending(true);
     setResendNotice(null);
     setFormError(null);
     try {
       const { error } = await supabase.auth.resend({
         type: "signup",
-        email: pendingEmail,
-        options: { emailRedirectTo: signupRedirectTo() },
+        email: address,
+        options: { emailRedirectTo },
       });
       if (error) throw error;
-      setResendNotice(
-        `Email renvoyé à ${pendingEmail}. Pensez à vérifier vos courriers indésirables.`,
-      );
+      setResendNotice(`Email renvoyé à ${address}. Pensez à vérifier vos courriers indésirables.`);
     } catch (err: unknown) {
       setFormError(userMessage(err, "Impossible de renvoyer l'email pour le moment. Réessayez."));
     } finally {
       setResending(false);
-      startResendCooldown();
+      resendCooldown.start();
     }
   }
 
   function changeAddress() {
     setPendingEmail(null);
     setAccountExists(false);
-    setResendAvailableAt(null);
+    resendCooldown.clear();
     setResendNotice(null);
     setFormError(null);
   }
@@ -456,6 +456,8 @@ export function LoginPage() {
 
     setFormError(null);
     setInvalidField(null);
+    setUnconfirmedEmail(null);
+    setResendNotice(null);
     setBusy(true);
     try {
       if (mode === "login") {
@@ -463,7 +465,10 @@ export function LoginPage() {
           email: typedEmail,
           password: typedPassword,
         });
-        if (error) throw error;
+        if (error) {
+          if (isEmailNotConfirmed(error)) setUnconfirmedEmail(typedEmail);
+          throw error;
+        }
         // La fiche notée a servi (la page la garde pour la redirection) : l'onglet l'oublie.
         forgetSaleForSignup();
         toast.success("Connecté");
@@ -503,7 +508,7 @@ export function LoginPage() {
       if (data?.session === null) {
         setResendNotice(null);
         setAccountExists(existingAccount);
-        startResendCooldown();
+        resendCooldown.start();
         setPendingEmail(typedEmail);
         return;
       }
@@ -630,7 +635,22 @@ export function LoginPage() {
         )}
 
         <Card as="section" className="p-5 sm:p-8">
-          {pendingEmail ? (
+          {connecting ? (
+            <PageTitle role="status" className="text-foreground">
+              Connexion en cours…
+            </PageTitle>
+          ) : verificationFailed ? (
+            <>
+              <PageTitle className="text-foreground">Connexion à vérifier</PageTitle>
+              <AuthConnectionBanner
+                className="mt-4"
+                onReconnect={() => {
+                  setArrivedWithSession(false);
+                  switchMode("login");
+                }}
+              />
+            </>
+          ) : pendingEmail ? (
             <div>
               <div className="flex items-center gap-3 text-xs font-semibold text-gold-text">
                 <Mail className="h-4 w-4" />
@@ -684,7 +704,7 @@ export function LoginPage() {
                 {accountExists ? null : (
                   <button
                     type="button"
-                    onClick={() => void resendConfirmation()}
+                    onClick={() => void resendConfirmation(pendingEmail, signupRedirectTo())}
                     disabled={resending || resendCountdown > 0}
                     className={buttonClasses({ variant: "primary" })}
                   >
@@ -982,6 +1002,29 @@ export function LoginPage() {
                     {formError}
                   </Notice>
                 ) : null}
+                {unconfirmedEmail && !isSignup ? (
+                  <>
+                    {resendNotice ? (
+                      <p role="status" className="text-sm leading-relaxed">
+                        {resendNotice}
+                      </p>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void resendConfirmation(unconfirmedEmail, unconfirmedRedirectTo())
+                      }
+                      disabled={resending || resendCountdown > 0}
+                      className={buttonClasses({ variant: "secondary", className: "w-full" })}
+                    >
+                      {resending
+                        ? "Envoi..."
+                        : resendCountdown > 0
+                          ? `Renvoyer l'email de confirmation (${resendCountdown} s)`
+                          : "Renvoyer l'email de confirmation"}
+                    </button>
+                  </>
+                ) : null}
                 <button
                   type="submit"
                   disabled={busy}
@@ -1050,6 +1093,11 @@ function afterTrialLine(): string {
   if (favoriteSales != null) kept.push(`${favoriteSales} favoris`);
   const list = kept.length > 1 ? `${kept.slice(0, -1).join(", ")} et ${kept.at(-1)}` : kept[0];
   return `Après les ${ANALYSIS_TRIAL_DAYS} jours, votre compte reste gratuit en Découverte : ${list}.`;
+}
+
+/** Réponse du serveur après vérification du mot de passe : l'adresse reste à confirmer. */
+function isEmailNotConfirmed(error: { code?: string; message: string }): boolean {
+  return error.code === "email_not_confirmed" || /email not confirmed/i.test(error.message);
 }
 
 /** Une inscription « réussie » sans identité créée correspond à une adresse déjà inscrite. */

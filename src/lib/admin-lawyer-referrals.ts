@@ -3,7 +3,11 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { asJson } from "@/lib/supabase-json";
-import { resolveTransactionalEmailConfig, type ResendEmailMessage } from "@/lib/email-alerts";
+import {
+  ResendRejectedError,
+  resolveTransactionalEmailConfig,
+  type ResendEmailMessage,
+} from "@/lib/email-alerts";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { cleanSaleTitle } from "@/lib/sale-title";
 import { asRecord, escapeHtml, numberValue, trimmedStringValue } from "@/lib/guards";
@@ -18,6 +22,11 @@ import {
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { PublicApiError } from "@/lib/api-errors";
 import { contactMethodLabel } from "@/lib/lawyer-contact-method";
+import {
+  readLawyerEmailTrace,
+  sendsLawyerReferralEmail,
+  type LawyerEmailTrace,
+} from "@/lib/lawyer-referral-delivery";
 import type { AdminPageQuery } from "@/lib/admin-page-query";
 import { ADMIN_PAGE_SIZE, adminPageMeta, type AdminPageMeta } from "@/lib/admin-pagination";
 import { formatPrice } from "@/lib/format/numbers";
@@ -40,8 +49,7 @@ type AssignableReferencedLawyer = Pick<
   | "paid_placement_ends_at"
 >;
 
-type AdminLawyerReferralEmailDelivery = {
-  status: "sent" | "skipped" | "failed";
+type AdminLawyerReferralEmailDelivery = LawyerEmailTrace & {
   provider: "resend";
   recipient: string | null;
   messageId: string | null;
@@ -73,6 +81,8 @@ const optionalUuidSchema = z
 
 export const adminLawyerReferralUpdateInputSchema = z.object({
   id: z.string().guid(),
+  // Version affichée à l'écran, telle que la base l'a rendue : un `Date` en perdrait les microsecondes.
+  updatedAt: z.string().datetime({ offset: true }),
   status: referralStatusSchema,
   requestedLawyerId: optionalUuidSchema,
   adminNotes: z
@@ -140,6 +150,8 @@ export type AdminLawyerReferralListResponse = AdminPageMeta & {
 
 export type AdminLawyerReferralUpdateResponse = {
   request: AdminLawyerReferralSummary;
+  /** Issue de l'email envoyé par cette modification ; `null` si elle n'en envoyait pas. */
+  emailDelivery: AdminLawyerReferralEmailDelivery | null;
 };
 
 /** Une page des demandes ; `offset` et `limit` sont validés par `adminPageQuerySchema` (route). */
@@ -198,23 +210,9 @@ export async function updateAdminLawyerReferralRequest({
 }): Promise<AdminLawyerReferralUpdateResponse> {
   const auth = await assertAdminAuth(authToken);
   const existing = await getReferralRequest(input.id);
-  const requestedLawyerId =
-    input.requestedLawyerId === undefined ? existing.requested_lawyer_id : input.requestedLawyerId;
-  const assignmentChanged = requestedLawyerId !== existing.requested_lawyer_id;
-  const shouldDispatch = shouldDispatchReferencedLawyerEmail({
-    existing,
-    request: {
-      status: input.status,
-      requested_lawyer_id: requestedLawyerId,
-      metadata: existing.metadata,
-    },
-  });
-  if (
-    input.status === "sent_to_lawyer" &&
-    (!existing.sent_at || assignmentChanged || shouldDispatch)
-  ) {
-    await assertAssignableReferencedLawyer(requestedLawyerId);
-  }
+  if (existing.updated_at !== input.updatedAt) throw referralChangedError();
+  const { assignedLawyerId, sendsEmail } = referralUpdateEffect(existing, input);
+  if (sendsEmail) await assertAssignableReferencedLawyer(assignedLawyerId);
   const payload = adminLawyerReferralUpdatePayload({
     existing,
     input,
@@ -225,18 +223,19 @@ export async function updateAdminLawyerReferralRequest({
     .from("lawyer_referral_requests")
     .update(payload)
     .eq("id", input.id)
+    // Une autre modification a pu passer depuis la lecture ci-dessus.
+    .eq("updated_at", existing.updated_at)
     .select("*")
-    .single();
+    .maybeSingle();
 
   if (error) throw error;
+  if (!data) throw referralChangedError();
 
-  const emailDelivery = await dispatchReferencedLawyerEmailIfNeeded({
-    existing,
-    request: data,
-  });
-  const requestRow = emailDelivery
-    ? await recordLawyerReferralEmailDelivery(data, emailDelivery)
-    : data;
+  let requestRow = data;
+  if (sendsEmail) {
+    const delivery = await dispatchReferencedLawyerEmail({ request: data });
+    requestRow = await recordLawyerReferralEmailDelivery(data, delivery);
+  }
 
   const lawyerById = await getReferencedLawyersById(
     requestRow.requested_lawyer_id ? [requestRow.requested_lawyer_id] : [],
@@ -246,6 +245,33 @@ export async function updateAdminLawyerReferralRequest({
       requestRow,
       lawyerById.get(requestRow.requested_lawyer_id ?? "") ?? null,
     ),
+    emailDelivery: sendsEmail ? referralEmailDelivery(requestRow.metadata) : null,
+  };
+}
+
+function referralChangedError() {
+  return new PublicApiError(
+    "Cette demande a été modifiée entre-temps. Vérifiez sa version à jour, puis recommencez.",
+    409,
+  );
+}
+
+/**
+ * Avocat assigné par cette modification, et email qu'elle envoie ou non : la trace `pending` enregistrée
+ * avec la demande et l'envoi qui la suit partent de la même réponse.
+ */
+function referralUpdateEffect(
+  existing: LawyerReferralEmailDeliveryState,
+  input: AdminLawyerReferralUpdatePayload,
+): { assignedLawyerId: string | null; sendsEmail: boolean } {
+  const assignedLawyerId =
+    input.requestedLawyerId === undefined ? existing.requested_lawyer_id : input.requestedLawyerId;
+  return {
+    assignedLawyerId,
+    sendsEmail: shouldDispatchReferencedLawyerEmail({
+      existing,
+      request: { status: input.status, requested_lawyer_id: assignedLawyerId },
+    }),
   };
 }
 
@@ -269,8 +295,7 @@ export function adminLawyerReferralUpdatePayload({
   updatedBy: string;
   now?: Date;
 }): LawyerReferralUpdate {
-  const assignedLawyerId =
-    input.requestedLawyerId === undefined ? existing.requested_lawyer_id : input.requestedLawyerId;
+  const { assignedLawyerId, sendsEmail } = referralUpdateEffect(existing, input);
   const timestamp = now.toISOString();
   const assignmentChanged = assignedLawyerId !== existing.requested_lawyer_id;
 
@@ -292,6 +317,16 @@ export function adminLawyerReferralUpdatePayload({
       input.status === "responded" && !existing.responded_at ? timestamp : existing.responded_at,
     metadata: asJson({
       ...asRecord(existing.metadata),
+      // Même écriture que le statut : un envoi interrompu reste « à envoyer », et la trace d'un autre
+      // avocat ne vaut pas pour le nouveau.
+      ...(sendsEmail || assignmentChanged
+        ? {
+            lawyer_email_delivery: emailTrace("pending", {
+              lawyer_id: assignedLawyerId,
+              attemptedAt: timestamp,
+            }),
+          }
+        : {}),
       last_admin_update: {
         updated_by: updatedBy,
         updated_at: timestamp,
@@ -418,126 +453,116 @@ export function shouldDispatchReferencedLawyerEmail({
   request,
 }: {
   existing: LawyerReferralEmailDeliveryState;
-  request: Pick<LawyerReferralRow, "status" | "requested_lawyer_id" | "metadata">;
+  request: Pick<LawyerReferralRow, "status" | "requested_lawyer_id">;
 }): boolean {
-  if (request.status !== "sent_to_lawyer") return false;
-
-  const reassigned = request.requested_lawyer_id !== existing.requested_lawyer_id;
-  if (reassigned || !existing.sent_at) return true;
-
-  const previousDelivery = normalizeEmailDelivery(
-    asRecord(existing.metadata).lawyer_email_delivery,
+  return sendsLawyerReferralEmail(
+    {
+      lawyerId: existing.requested_lawyer_id,
+      sentAt: existing.sent_at,
+      trace: readLawyerEmailTrace(existing.metadata),
+    },
+    { status: request.status, lawyerId: request.requested_lawyer_id },
   );
-  return previousDelivery?.status === "failed" || previousDelivery?.status === "skipped";
 }
 
-async function dispatchReferencedLawyerEmailIfNeeded({
-  existing,
+function emailTrace(
+  status: AdminLawyerReferralEmailDelivery["status"],
+  fields: Pick<AdminLawyerReferralEmailDelivery, "lawyer_id" | "attemptedAt"> &
+    Partial<AdminLawyerReferralEmailDelivery>,
+): AdminLawyerReferralEmailDelivery {
+  return { provider: "resend", recipient: null, messageId: null, detail: null, ...fields, status };
+}
+
+/** Envoie l'email et rend son issue ; ne lève pas : toute panne est une issue enregistrable. */
+async function dispatchReferencedLawyerEmail({
   request,
-  now = new Date(),
   env = process.env,
   fetchImpl = fetch,
 }: {
-  existing: LawyerReferralEmailDeliveryState;
   request: LawyerReferralRow;
-  now?: Date;
   env?: Pick<NodeJS.ProcessEnv, string>;
   fetchImpl?: typeof fetch;
-}): Promise<AdminLawyerReferralEmailDelivery | null> {
-  if (!shouldDispatchReferencedLawyerEmail({ existing, request })) return null;
+}): Promise<AdminLawyerReferralEmailDelivery> {
+  const lawyerId = request.requested_lawyer_id;
+  // La date de la trace `pending` écrite avec la demande : elle identifie cet essai.
+  const attemptedAt = referralEmailDelivery(request.metadata)?.attemptedAt ?? "";
+  const skipped = (detail: string, recipient: string | null = null) =>
+    emailTrace("skipped", { lawyer_id: lawyerId, attemptedAt, recipient, detail });
+  if (!lawyerId) return skipped("Aucun avocat référencé assigné à la demande.");
 
-  const attemptedAt = now.toISOString();
-  if (!request.requested_lawyer_id) {
-    return {
-      status: "skipped",
-      provider: "resend",
-      recipient: null,
-      messageId: null,
-      detail: "Aucun avocat référencé assigné à la demande.",
-      attemptedAt,
-    };
-  }
-
-  const lawyer = await getReferencedLawyerEmailTarget(request.requested_lawyer_id);
-  const recipient = lawyer?.email?.trim() || null;
-  if (!lawyer || !recipient) {
-    return {
-      status: "skipped",
-      provider: "resend",
-      recipient,
-      messageId: null,
-      detail: "Aucune adresse email renseignée sur la fiche avocat référencée.",
-      attemptedAt,
-    };
-  }
-
-  const config = resolveTransactionalEmailConfig(env);
-  if (!config.configured || !config.apiKey || !config.from || !config.appUrl) {
-    return {
-      status: "skipped",
-      provider: "resend",
-      recipient,
-      messageId: null,
-      detail: `Configuration email incomplète: ${config.missing.join(", ")}`,
-      attemptedAt,
-    };
-  }
-
-  const message = buildLawyerReferralEmailMessage({
-    request,
-    lawyer,
-    recipientEmail: recipient,
-    from: config.from,
-    appUrl: config.appUrl,
-  });
-
+  let recipient: string | null = null;
   try {
+    const lawyer = await getReferencedLawyerEmailTarget(lawyerId);
+    recipient = lawyer?.email?.trim() || null;
+    if (!lawyer || !recipient) {
+      return skipped("Aucune adresse email renseignée sur la fiche avocat référencée.");
+    }
+
+    const config = resolveTransactionalEmailConfig(env);
+    if (!config.configured || !config.apiKey || !config.from || !config.appUrl) {
+      return skipped(`Configuration email incomplète: ${config.missing.join(", ")}`, recipient);
+    }
+
     const sendResult = await sendTrackedEmail({
       apiKey: config.apiKey,
-      message,
-      idempotencyKey: `immojudis-lawyer-referral-${request.id}-${request.requested_lawyer_id}`,
+      message: buildLawyerReferralEmailMessage({
+        request,
+        lawyer,
+        recipientEmail: recipient,
+        from: config.from,
+        appUrl: config.appUrl,
+      }),
+      // Stable d'un essai à l'autre : une reprise rend le premier envoi au lieu d'en faire un second.
+      idempotencyKey: `immojudis-lawyer-referral-${request.id}-${lawyerId}`,
       fetchImpl,
       category: "lawyer",
       templateKey: "lawyer_referral",
     });
-    return {
-      status: "sent",
-      provider: "resend",
+    return emailTrace("sent", {
+      lawyer_id: lawyerId,
+      attemptedAt,
       recipient,
       messageId: sendResult.id,
-      detail: null,
-      attemptedAt,
-    };
+    });
   } catch (error) {
-    return {
-      status: "failed",
-      provider: "resend",
-      recipient,
-      messageId: null,
-      detail: error instanceof Error ? error.message : "Envoi email avocat impossible.",
-      attemptedAt,
-    };
+    // 409 : la clé a déjà servi, un autre essai est en cours ou a abouti. L'issue reste inconnue.
+    const status =
+      error instanceof ResendRejectedError && error.status === 409 ? "pending" : "failed";
+    const detail = error instanceof Error ? error.message : "Envoi email avocat impossible.";
+    return emailTrace(status, { lawyer_id: lawyerId, attemptedAt, recipient, detail });
   }
 }
 
+/**
+ * Enregistre l'issue de l'envoi et rend la demande à jour. Un envoi réussi s'écrit toujours pour
+ * l'avocat encore assigné ; une autre issue seulement si aucun autre essai n'a pris le relais.
+ */
 async function recordLawyerReferralEmailDelivery(
   request: LawyerReferralRow,
   delivery: AdminLawyerReferralEmailDelivery,
 ): Promise<LawyerReferralRow> {
-  const { data, error } = await supabaseAdmin
+  let update = supabaseAdmin
     .from("lawyer_referral_requests")
     .update({
       metadata: asJson({
         ...asRecord(request.metadata),
         lawyer_email_delivery: delivery,
       }),
+      ...(delivery.status === "sent" ? { sent_at: new Date().toISOString() } : {}),
     })
-    .eq("id", request.id)
-    .select("*")
-    .single();
+    .eq("id", request.id);
+  update = delivery.lawyer_id
+    ? update.eq("requested_lawyer_id", delivery.lawyer_id)
+    : update.is("requested_lawyer_id", null);
+  if (delivery.status !== "sent") {
+    update = update
+      .eq("metadata->lawyer_email_delivery->>status", "pending")
+      .eq("metadata->lawyer_email_delivery->>attemptedAt", delivery.attemptedAt);
+  }
+  const { data, error } = await update.select("*").maybeSingle();
 
   if (error) throw error;
-  return data;
+  return data ?? getReferralRequest(request.id);
 }
 
 async function getReferencedLawyerEmailTarget(
@@ -570,7 +595,6 @@ export function buildLawyerReferralEmailMessage({
     | "financing_ready"
     | "max_bid_eur"
     | "sale_snapshot"
-    | "admin_notes"
   >;
   lawyer: Pick<ReferencedLawyerEmailTarget, "display_name">;
   recipientEmail: string;
@@ -600,7 +624,6 @@ export function buildLawyerReferralEmailMessage({
       ? null
       : `Financement prêt: ${request.financing_ready ? "oui" : "non"}`,
     request.message ? `Message: ${request.message}` : null,
-    request.admin_notes ? `Note Immojudis : ${request.admin_notes}` : null,
     "",
     "Les coordonnées et éléments transmis proviennent de la demande utilisateur Immojudis. Merci de vérifier votre disponibilité et les règles applicables avant toute prise en charge.",
   ].filter((line): line is string => typeof line === "string");
@@ -622,7 +645,6 @@ export function buildLawyerReferralEmailMessage({
       maxBid: request.max_bid_eur ? formatPrice(request.max_bid_eur) : null,
       financingReady: request.financing_ready,
       message: request.message,
-      adminNotes: request.admin_notes,
     }),
   };
 }
@@ -659,7 +681,7 @@ function referralRequestToSummary(
     financingReady: request.financing_ready,
     maxBidEur: request.max_bid_eur,
     adminNotes: request.admin_notes,
-    emailDelivery: normalizeEmailDelivery(asRecord(request.metadata).lawyer_email_delivery),
+    emailDelivery: referralEmailDelivery(request.metadata),
     assignedAt: request.assigned_at,
     sentAt: request.sent_at,
     respondedAt: request.responded_at,
@@ -680,7 +702,6 @@ function buildLawyerReferralEmailHtml({
   maxBid,
   financingReady,
   message,
-  adminNotes,
 }: {
   /** L'objet du message, repris dans `<title>`. */
   subject: string;
@@ -694,7 +715,6 @@ function buildLawyerReferralEmailHtml({
   maxBid: string | null;
   financingReady: boolean | null;
   message: string | null;
-  adminNotes: string | null;
 }): string {
   const rows: Array<readonly [string, string]> = [];
   const addRow = (label: string, value: string | null) => {
@@ -721,9 +741,6 @@ function buildLawyerReferralEmailHtml({
       message
         ? emailParagraph(`<strong>Message utilisateur</strong><br>${escapeHtml(message)}`)
         : "",
-      adminNotes
-        ? emailParagraph(`<strong>Note Immojudis</strong><br>${escapeHtml(adminNotes)}`)
-        : "",
       emailButton(saleUrl, "Voir l’annonce", { marginBottom: 20 }),
       emailParagraph(
         "Les éléments transmis sont indicatifs et doivent être vérifiés par le cabinet avant toute prise en charge.",
@@ -734,12 +751,13 @@ function buildLawyerReferralEmailHtml({
   });
 }
 
-function normalizeEmailDelivery(value: unknown): AdminLawyerReferralEmailDelivery | null {
-  const delivery = asRecord(value);
-  const status = trimmedStringValue(delivery.status);
-  if (status !== "sent" && status !== "skipped" && status !== "failed") return null;
+function referralEmailDelivery(metadata: unknown): AdminLawyerReferralEmailDelivery | null {
+  const trace = readLawyerEmailTrace(metadata);
+  if (!trace) return null;
+  const delivery = asRecord(asRecord(metadata).lawyer_email_delivery);
   return {
-    status,
+    status: trace.status,
+    lawyer_id: trace.lawyer_id,
     provider: "resend",
     recipient: trimmedStringValue(delivery.recipient),
     messageId: trimmedStringValue(delivery.messageId),

@@ -11,7 +11,8 @@ vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: { email: "camille@example.test" } }),
 }));
 
-import { AdminFrame, AdminShell } from "./AdminShell";
+import { AdminFrame } from "./AdminFrame";
+import { AdminShell } from "./AdminShell";
 
 afterEach(cleanup);
 

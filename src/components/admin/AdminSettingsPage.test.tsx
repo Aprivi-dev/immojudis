@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { AdminFrame } from "./AdminShell";
+import { AdminFrame } from "./AdminFrame";
 import { AdminSettingsPage } from "./AdminSettingsPage";
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn() }));

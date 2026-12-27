@@ -57,7 +57,7 @@ test.describe("admin emails", () => {
         violations.push(message.text());
       }
     });
-    await prepareAdminEmails(page);
+    const measurementScripts = await prepareAdminEmails(page);
 
     await page.goto("/admin/emails");
     await expect(page.getByRole("heading", { name: "Emails", exact: true })).toBeVisible();
@@ -72,6 +72,10 @@ test.describe("admin emails", () => {
 
     // Le script de l'email ne s'exécute pas : l'iframe n'a aucun droit.
     expect(await page.evaluate(() => "__apercuExecute" in window)).toBe(false);
+    // Demandés quand le navigateur est inactif : attendus ici pour que la CSP soit toujours jugée sur eux.
+    await expect
+      .poll(() => [...measurementScripts].sort())
+      .toEqual(["/_vercel/insights/script.js", "/_vercel/speed-insights/script.js"]);
     expect(violations.filter((text) => !/sandboxed/i.test(text))).toEqual([]);
   });
 
@@ -161,6 +165,7 @@ const receivedMessage = {
   attachments: ["pv-descriptif.pdf (240 Ko)"],
 };
 
+/** Simule les réponses du site ; rend les scripts de mesure demandés, au fil des demandes. */
 async function prepareAdminEmails(page: Page) {
   const session = createSession();
   await page.addInitScript(
@@ -218,6 +223,14 @@ async function prepareAdminEmails(page: Page) {
       json: decodeURIComponent(url.pathname).includes("case:") ? receivedMessage : sentMessage,
     });
   });
+  // Scripts de mesure servis par Vercel, absents du serveur d'essai : sa page 404 serait refusée
+  // comme script. Une réponse vide laisse la CSP s'appliquer à leur adresse.
+  const measurementScripts = new Set<string>();
+  await page.route(/\/_vercel\/(speed-)?insights\/script\.js$/, (route) => {
+    measurementScripts.add(new URL(route.request().url()).pathname);
+    return route.fulfill({ contentType: "application/javascript", body: "" });
+  });
+  return measurementScripts;
 }
 
 function createSession() {

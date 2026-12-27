@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -9,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   push: vi.fn(),
   user: null as { id: string; app_metadata: object; user_metadata: object } | null,
+  auth: {} as { loading?: boolean; authError?: string; authErrorKind?: string },
+  retry: vi.fn(),
   signIn: vi.fn(),
   signUp: vi.fn(),
   resend: vi.fn(),
@@ -22,7 +25,13 @@ vi.mock("@/hooks/use-analysis-checkout-open", () => ({
   useAnalysisCheckoutOpen: () => mocks.checkoutOpen,
 }));
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: mocks.user, profile: null, loading: false }),
+  useAuth: () => ({
+    user: mocks.user,
+    profile: null,
+    loading: false,
+    retry: mocks.retry,
+    ...mocks.auth,
+  }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   isSupabaseConfigured: true,
@@ -42,6 +51,7 @@ import {
   LAUNCH_OFFER_SIGNUP_LINE,
   LAUNCH_OFFER_VISITOR_TEXT,
 } from "@/lib/launch-offer";
+import { SUPABASE_AUTH_STORAGE_KEY } from "@/integrations/supabase/lazy";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { rememberedSaleForSignup, rememberSaleForSignup } from "@/lib/signup-return-sale";
 import { HOSTILE_LOCAL_LOOKING_PATHS, VALID_LOCAL_PATHS } from "@/test/open-redirect-cases";
@@ -57,6 +67,8 @@ beforeEach(() => {
   mocks.launch = { active: false, pending: false };
   mocks.checkoutOpen = false;
   mocks.user = null;
+  mocks.auth = {};
+  window.localStorage.clear();
   vi.clearAllMocks();
   window.sessionStorage.clear();
 });
@@ -1026,6 +1038,127 @@ describe("login page", () => {
   it("emploie « enchère plafond » et « offre plafond » au singulier", () => {
     render(<LoginPage />);
     expect(document.body.textContent).not.toMatch(/enchères plafonds|offres plafonds/);
+  });
+
+  describe("arrivée avec une session enregistrée", () => {
+    const signupButton = () => screen.queryByRole("button", { name: /Créer mon compte gratuit/ });
+    beforeEach(() => {
+      mocks.search = { mode: "investor" };
+      window.localStorage.setItem(SUPABASE_AUTH_STORAGE_KEY, "{}");
+    });
+
+    it("attend la vérification du compte sans montrer l'inscription", () => {
+      mocks.auth = { loading: true };
+      render(<LoginPage />);
+      expect(screen.getByRole("status").textContent).toBe("Connexion en cours…");
+      expect(signupButton()).toBeNull();
+    });
+
+    it("garde ce message pour un compte connecté, le temps de changer de page", () => {
+      window.localStorage.clear();
+      mocks.user = { id: "u1", app_metadata: {}, user_metadata: {} };
+      render(<LoginPage />);
+      expect(screen.getByRole("status").textContent).toBe("Connexion en cours…");
+    });
+
+    it("rend le formulaire côté serveur, quelle que soit la session", () => {
+      mocks.auth = { loading: true };
+      expect(renderToString(<LoginPage />)).toContain("Créer mon compte gratuit");
+    });
+
+    it("ne fait pas attendre un visiteur sans session", () => {
+      window.localStorage.clear();
+      mocks.auth = { loading: true };
+      render(<LoginPage />);
+      expect(signupButton()).toBeTruthy();
+    });
+
+    it("vérification sans réponse : un message et « Réessayer », pas l'inscription", () => {
+      mocks.auth = { authError: "erreur", authErrorKind: "unavailable" };
+      render(<LoginPage />);
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Nous n’avons pas pu vérifier votre connexion.",
+      );
+      expect(signupButton()).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+      expect(mocks.retry).toHaveBeenCalledTimes(1);
+    });
+
+    it("session expirée : « Se reconnecter » rend le formulaire, l'inscription reste possible", () => {
+      mocks.auth = { authError: "erreur", authErrorKind: "expired" };
+      render(<LoginPage />);
+      expect(signupButton()).toBeNull();
+      expect(screen.queryByRole("button", { name: "Réessayer" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Se reconnecter" }));
+      expect(mocks.replace).toHaveBeenCalledWith("/login");
+      expect(signupButton()).toBeTruthy();
+    });
+  });
+
+  describe("connexion d'un compte non confirmé", () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => vi.useRealTimers());
+
+    async function signIn(message: string, redirect?: string) {
+      mocks.search = redirect ? { redirect } : {};
+      mocks.signIn.mockResolvedValue({ data: {}, error: new Error(message) });
+      render(<LoginPage />);
+      fireEvent.change(screen.getByPlaceholderText("vous@exemple.fr"), {
+        target: { value: "claire@example.test" },
+      });
+      fireEvent.change(screen.getByPlaceholderText("Votre mot de passe"), {
+        target: { value: "un-mot-de-passe-solide" },
+      });
+      fireEvent.click(document.querySelector("button[type=submit]")!);
+      return screen.findByRole("alert");
+    }
+
+    it("propose de renvoyer l'email de confirmation, puis bloque 30 secondes", async () => {
+      mocks.resend.mockResolvedValue({ error: null });
+      const alert = await signIn("Email not confirmed");
+      expect(alert.textContent).toBe("Confirmez votre adresse email avant de vous connecter.");
+      fireEvent.click(screen.getByRole("button", { name: "Renvoyer l'email de confirmation" }));
+      await waitFor(() =>
+        expect(mocks.resend).toHaveBeenCalledWith({
+          type: "signup",
+          email: "claire@example.test",
+          options: { emailRedirectTo: `${window.location.origin}/login?mode=investor` },
+        }),
+      );
+      expect((await screen.findByRole("status")).textContent).toContain(
+        "Email renvoyé à claire@example.test",
+      );
+      const button = screen.getByRole("button", {
+        name: /Renvoyer l'email de confirmation \(\d+ s\)/,
+      });
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("garde la page demandée dans le retour de l'email", async () => {
+      mocks.resend.mockResolvedValue({ error: null });
+      await signIn("Email not confirmed", "/sales?city=Lyon");
+      fireEvent.click(screen.getByRole("button", { name: "Renvoyer l'email de confirmation" }));
+      await waitFor(() => expect(mocks.resend).toHaveBeenCalled());
+      expect(mocks.resend.mock.calls[0][0].options.emailRedirectTo).toBe(
+        `${window.location.origin}/login?redirect=%2Fsales%3Fcity%3DLyon&mode=investor`,
+      );
+    });
+
+    it.each([
+      ["b2c", "/bienvenue"],
+      ["b2b", "/espace-pro"],
+    ])("arrivée de l'email, compte %s : %s", async (accountType, destination) => {
+      mocks.search = { mode: "investor" };
+      mocks.user = { id: "u1", app_metadata: {}, user_metadata: { account_type: accountType } };
+      render(<LoginPage />);
+      await waitFor(() => expect(mocks.push).toHaveBeenCalledWith(destination));
+    });
+
+    it("ne propose rien pour des identifiants refusés, et ne dit pas si le compte existe", async () => {
+      const alert = await signIn("Invalid login credentials");
+      expect(alert.textContent).toBe("Email ou mot de passe incorrect.");
+      expect(screen.queryByRole("button", { name: /Renvoyer/ })).toBeNull();
+    });
   });
 
   describe("confirmation de l'adresse après l'inscription", () => {

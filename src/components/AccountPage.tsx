@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { AccountLaunchOfferEnd } from "@/components/AccountLaunchOfferEnd";
 import { AccountShareLinks } from "@/components/AccountShareLinks";
 import { AlertEmailRecapToggle } from "@/components/AlertEmailRecapToggle";
@@ -19,7 +19,11 @@ import { useSaleUnlocksOverview } from "@/hooks/use-sale-unlocks";
 import { formatDate } from "@/lib/format/dates";
 import { accountLinksFor, WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { LAUNCH_OFFER_ACCOUNT_TEXT, signupTrialStatusText } from "@/lib/launch-offer";
-import { hasLiveStripeSubscription } from "@/lib/plans";
+import {
+  billingPortalActions,
+  hasLiveStripeSubscription,
+  type PlanEntitlements,
+} from "@/lib/plans";
 import { formatEuroCents } from "@/lib/sale-unlock-offer-texts";
 import { unlockCreditsLine, unlockUsageLine } from "@/lib/sale-unlocks";
 
@@ -58,11 +62,8 @@ export function AccountPage() {
   );
   const spaceDescriptions =
     plan && !plan.hasAnalysisAccess ? FREE_ACCOUNT_SPACE_DESCRIPTIONS : SPACE_DESCRIPTIONS;
-  const pastDue = plan?.billing?.status === "past_due";
-  const graceEnd = plan?.billing?.graceEndsAt ? formatDate(plan.billing.graceEndsAt) : null;
   const periodEnd = plan?.currentPeriodEnd ? formatDate(plan.currentPeriodEnd) : null;
   const renewal = plan?.hasAnalysisAccess ? plan.billing?.renewal : undefined;
-  /** Résiliation enregistrée : `BillingActions` n'a plus de bouton pour résilier. */
   const cancelled = renewal?.kind === "ends";
   // Plan Analyse grâce à l'essai à l'inscription : pas d'abonnement, donc ni portail ni période payée.
   const launchOffer = plan?.launchOffer === true;
@@ -70,7 +71,8 @@ export function AccountPage() {
   // Abonnement Analyse encore tenu chez Stripe (actif, résiliation programmée, essai, paiement en
   // retard, suspendu) : condition du bloc « Arrêter l'abonnement ou y renoncer ».
   const liveSubscription = hasLiveStripeSubscription(plan?.billing, plan?.currentPeriodEnd);
-  const manageableSubscription = !launchOffer || liveSubscription;
+  const portal = billingPortalActions(plan);
+  const subscriptionNotice = plan ? subscriptionProblem(plan, portal) : null;
 
   return (
     <PageShell
@@ -196,8 +198,12 @@ export function AccountPage() {
                   : plan.label
                 : "Chargement…"}
             </strong>
-            {plan?.hasAnalysisAccess && periodEnd && !launchOffer && !renewal ? (
-              liveSubscription && !pastDue ? (
+            {plan?.hasAnalysisAccess &&
+            periodEnd &&
+            !launchOffer &&
+            !renewal &&
+            !subscriptionNotice ? (
+              liveSubscription ? (
                 // Abonnement mensuel, sans savoir s'il se renouvelle ou s'arrête (`renewal` absent) :
                 // la date est l'échéance, pas la fin d'un accès à durée fixe.
                 <> · abonnement mensuel, prochaine échéance le {periodEnd}</>
@@ -222,8 +228,8 @@ export function AccountPage() {
           >
             {trialStatus ?? LAUNCH_OFFER_ACCOUNT_TEXT}
           </p>
-        ) : trialStatus && !plan?.billing?.suspendedByDispute ? (
-          // Abonné suspendu pendant une contestation : la fin de son essai ne le concerne plus.
+        ) : trialStatus && !subscriptionNotice ? (
+          // Abonné suspendu ou en impayé : la fin de son essai ne le concerne plus.
           <p
             role="status"
             data-testid="account-trial-ended"
@@ -232,25 +238,7 @@ export function AccountPage() {
             {trialStatus}
           </p>
         ) : null}
-        {plan?.billing?.suspendedByDispute ? (
-          <Notice
-            role="status"
-            tone="warning"
-            className="mt-3"
-            data-testid="account-dispute-suspension"
-          >
-            <strong className="block">Abonnement suspendu</strong> Votre banque nous a informés de
-            la contestation d’un paiement de votre abonnement. Votre accès Analyse est suspendu
-            jusqu’à la fin de la contestation, et aucun prélèvement n’est effectué pendant cette
-            suspension. Vous pouvez résilier à tout moment avec le bouton « Résilier mon abonnement
-            » ci-dessous ; votre compte Découverte et vos données restent accessibles.
-          </Notice>
-        ) : pastDue ? (
-          <Notice role="status" tone="warning" className="mt-3">
-            Votre dernier paiement a échoué. Mettez à jour votre moyen de paiement
-            {graceEnd ? <> avant le {graceEnd}</> : null} pour conserver l’accès aux outils Analyse.
-          </Notice>
-        ) : null}
+        {subscriptionNotice}
         {plan && !plan.hasAnalysisAccess ? (
           <div className="mt-3 text-sm text-muted-foreground" data-testid="account-unlocks">
             {unlocksQuery.isError ? (
@@ -272,13 +260,18 @@ export function AccountPage() {
           </div>
         ) : null}
         <BillingActions openingSource="account_page" className="mt-4" hideHelper />
-        {manageableSubscription ? (
+        {portal.manage ? (
           <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
             « Gérer mon abonnement » ouvre le portail sécurisé Stripe : vous y changez de carte et
             téléchargez vos factures.
-            {cancelled
+            {!portal.cancel
               ? null
               : " « Résilier mon abonnement » ouvre directement le formulaire de résiliation, à tout moment. La résiliation prend effet à la fin de la période mensuelle en cours."}
+          </p>
+        ) : portal.pastInvoices ? (
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            « Voir mes factures » ouvre le portail sécurisé Stripe, où vous téléchargez les factures
+            de votre ancien abonnement.
           </p>
         ) : null}
         {liveSubscription ? (
@@ -307,7 +300,7 @@ export function AccountPage() {
         ) : null}
       </Card>
 
-      {launchOffer && !manageableSubscription ? (
+      {launchOffer && !liveSubscription ? (
         <AccountLaunchOfferEnd
           endsAt={plan?.trialEndsAt}
           extended={plan?.trialExtension === true}
@@ -339,4 +332,71 @@ export function AccountPage() {
       </Card>
     </PageShell>
   );
+}
+
+/** Le message de l'abonnement qui n'ouvre pas (ou bientôt plus) l'accès : un seul par état. */
+function subscriptionProblem(
+  { billing, hasAnalysisAccess }: PlanEntitlements,
+  /** Boutons affichés sous le message : il ne cite qu'eux. */
+  portal: ReturnType<typeof billingPortalActions>,
+): ReactNode {
+  const contactLink = (
+    <Link href="/contact" className="underline">
+      la page Contact
+    </Link>
+  );
+  if (billing?.suspendedByDispute) {
+    return (
+      <Notice
+        role="status"
+        tone="warning"
+        className="mt-3"
+        data-testid="account-dispute-suspension"
+      >
+        <strong className="block">Abonnement suspendu</strong> Votre banque nous a informés de la
+        contestation d’un paiement de votre abonnement. Votre accès Analyse est suspendu jusqu’à la
+        fin de la contestation, et aucun prélèvement n’est effectué pendant cette suspension.{" "}
+        {portal.cancel
+          ? "Vous pouvez résilier à tout moment avec le bouton « Résilier mon abonnement » ci-dessous ; votre compte Découverte et vos données restent accessibles."
+          : "Votre compte Découverte et vos données restent accessibles."}
+      </Notice>
+    );
+  }
+  if (billing?.status === "past_due") {
+    const graceEnd = billing.graceEndsAt ? formatDate(billing.graceEndsAt) : null;
+    return (
+      <Notice role="status" tone="warning" className="mt-3">
+        {hasAnalysisAccess ? (
+          <>
+            Votre dernier paiement a échoué. Mettez à jour votre moyen de paiement
+            {graceEnd ? <> avant le {graceEnd}</> : null} pour conserver l’accès aux outils Analyse.
+          </>
+        ) : (
+          <>
+            Votre dernier paiement a échoué et votre accès aux outils Analyse est fermé
+            {graceEnd ? <> depuis le {graceEnd}</> : null}. Pour le retrouver,{" "}
+            {portal.manage ? (
+              "mettez à jour votre moyen de paiement avec « Gérer mon abonnement » ci-dessous"
+            ) : (
+              <>écrivez-nous depuis {contactLink}</>
+            )}
+            .
+          </>
+        )}
+      </Notice>
+    );
+  }
+  if (billing?.status === "paused" && !hasAnalysisAccess) {
+    return (
+      <Notice role="status" tone="warning" className="mt-3" data-testid="account-suspension">
+        <strong className="block">Abonnement suspendu</strong> Votre accès aux outils Analyse est
+        suspendu : un paiement n’a pas abouti, ou l’abonnement a été mis en pause.{" "}
+        {portal.manage
+          ? "Vérifiez votre moyen de paiement avec « Gérer mon abonnement » ci-dessous. Si tout est en ordre, écrivez-nous"
+          : "Écrivez-nous"}{" "}
+        depuis {contactLink}.
+      </Notice>
+    );
+  }
+  return null;
 }

@@ -63,7 +63,7 @@ test.describe("admin management", () => {
     await page
       .getByRole("combobox", { name: "Avocat référencé", exact: true })
       .selectOption(lawyerId);
-    await page.getByRole("button", { name: "Sauvegarder", exact: true }).click();
+    await page.getByRole("button", { name: "Envoyer à l'avocat", exact: true }).click();
 
     await expect.poll(() => state.referralPayloads.length).toBe(1);
     expect(state.referralPayloads[0]).toMatchObject({

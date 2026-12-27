@@ -31,7 +31,7 @@ describe("arborescence /admin", () => {
     // Rendu ailleurs, le cadre (barre latérale, liens de la console) pourrait apparaître sans
     // l'accès accordé. Les tests (fichiers `.test.`) peuvent l'importer : ils ne sont pas livrés.
     const SRC = join(process.cwd(), "src");
-    const allowed = new Set(["app/admin/layout.tsx", "components/admin/AdminShell.tsx"]);
+    const allowed = new Set(["app/admin/layout.tsx", "components/admin/AdminFrame.tsx"]);
     const sources = (dir: string): string[] =>
       readdirSync(dir).flatMap((name) => {
         const path = join(dir, name);

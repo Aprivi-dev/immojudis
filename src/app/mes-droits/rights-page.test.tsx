@@ -94,6 +94,38 @@ describe("/mes-droits (repasse n° 6 et 14)", () => {
   });
 });
 
+describe("/mes-droits : issue d'une demande", () => {
+  it.each([
+    ["erasure_executed", "L’effacement a été effectué."],
+    ["information_agent_professional_erasure_executed", "L’effacement a été effectué."],
+    ["erasure_not_applicable", "Demande close : il n’y avait rien à effacer."],
+    ["erasure_refused", "L’effacement a été refusé."],
+    ["withdrawal_executed", "Votre rétractation a été traitée."],
+    ["withdrawal_executed_manually", "Votre rétractation a été traitée."],
+    ["access_copy_delivered", "La copie de vos données vous a été transmise."],
+  ])("traduit le code %s en phrase", async (resolutionCode, text) => {
+    mocks.fetchPrivacyRequests.mockResolvedValue({
+      requests: [request({ status: "completed", resolutionCode })],
+    });
+    renderPage();
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(document.body.textContent).not.toContain(resolutionCode);
+  });
+
+  it.each(["objection_refused", "vu avec le client", "constructor"])(
+    "n'affiche rien pour un code inconnu (%s)",
+    async (resolutionCode) => {
+      mocks.fetchPrivacyRequests.mockResolvedValue({
+        requests: [request({ status: "completed", resolutionCode })],
+      });
+      renderPage();
+      expect(await screen.findByText("Traitée")).toBeTruthy();
+      expect(document.body.textContent).not.toContain(resolutionCode);
+      expect(document.body.textContent).not.toContain("Résolution");
+    },
+  );
+});
+
 describe("/mes-droits : la rétractation passe par « Renoncer au contrat »", () => {
   it("décrit la page sans rétractation et renvoie vers la page dédiée en tête", () => {
     renderPage();

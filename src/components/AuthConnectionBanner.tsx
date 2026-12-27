@@ -15,10 +15,13 @@ import { Button, Notice, buttonClasses } from "@/components/ui/primitives";
  */
 export function AuthConnectionBanner({
   loginHref,
+  onReconnect,
   className = "",
 }: {
   /** Adresse de connexion ; par défaut, un retour sur la page courante. */
   loginHref?: string;
+  /** Sur la page de connexion : montre le formulaire au lieu de suivre `loginHref`. */
+  onReconnect?: () => void;
   className?: string;
 }) {
   const { authError, authErrorKind, loading, retry } = useAuth();
@@ -47,9 +50,15 @@ export function AuthConnectionBanner({
           Réessayer
         </Button>
       )}
-      <a href={href} className={buttonClasses({ variant: expired ? "dark" : "secondary" })}>
-        Se reconnecter
-      </a>
+      {onReconnect ? (
+        <Button variant={expired ? "dark" : "secondary"} onClick={onReconnect}>
+          Se reconnecter
+        </Button>
+      ) : (
+        <a href={href} className={buttonClasses({ variant: expired ? "dark" : "secondary" })}>
+          Se reconnecter
+        </a>
+      )}
     </Notice>
   );
 }

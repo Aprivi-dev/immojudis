@@ -1,12 +1,29 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { AuthContext, createAuthStore, useVerifiedAuth } from "@/hooks/use-auth";
 import { usePublicPathname } from "@/hooks/use-public-pathname";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [store] = useState(createAuthStore);
   const auth = useVerifiedAuth(true, usePublicPathname());
+  // Arrivée par un lien de confirmation refusé, seul cas où l'explication est chargée. L'adresse est
+  // relevée tout de suite : une redirection en perd le fragment. `null` : chargement en cours, pendant
+  // lequel le compte reste « en vérification », sinon une page réservée aux comptes enverrait d'abord
+  // vers la connexion.
+  const [explanation, setExplanation] = useState<React.ReactNode>();
+  useEffect(() => {
+    const { hash, href } = window.location;
+    if (!hash.includes("otp_expired")) return;
+    setExplanation(null);
+    import("@/components/ExpiredConfirmationLink").then(
+      ({ ExpiredConfirmationLink }) => setExplanation(<ExpiredConfirmationLink href={href} />),
+      (error: unknown) => {
+        console.error("[compte] Lien refusé non expliqué", String(error));
+        setExplanation(undefined);
+      },
+    );
+  }, []);
   // La valeur du contexte reste le même magasin : seuls les consommateurs déjà montés sont
   // réveillés (voir `createAuthStore`). Publié avant l'affichage : un changement d'identité ne
   // laisse pas une image avec l'ancien état.
@@ -16,7 +33,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Aucune décision d'accès ni écriture ne doit reposer sur `user` côté client sans passer par
   // `loading` et par le serveur.
   useLayoutEffect(() => {
-    store.publish(auth);
+    store.publish(explanation === null ? { ...auth, loading: true } : auth);
   });
-  return <AuthContext.Provider value={store}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={store}>
+      {explanation}
+      {children}
+    </AuthContext.Provider>
+  );
 }

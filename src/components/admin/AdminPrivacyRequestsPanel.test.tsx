@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrivacyRequestAdminSummary } from "@/lib/privacy-requests";
@@ -423,5 +425,82 @@ describe("AdminPrivacyRequestsPanel : export d'un titulaire de compte (M3) et re
       status: "rejected",
       response: "Motif impérieux et légitime : obligation de publication.",
     });
+  });
+});
+
+describe("AdminPrivacyRequestsPanel : lisibilité", () => {
+  const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+  /** Couleur d'un jeton du thème (première définition, `:root`), en RVB. */
+  function token(name: string): number[] {
+    const value = new RegExp(`--${name}:\\s*([^;]+);`).exec(css)![1].trim();
+    const alias = /^var\(--([\w-]+)\)$/.exec(value);
+    if (alias) return token(alias[1]);
+    return [1, 3, 5].map((start) => parseInt(value.slice(start, start + 2), 16));
+  }
+  function contrast(a: number[], b: number[]): number {
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb
+        .map((channel) => channel / 255)
+        .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (high + 0.05) / (low + 0.05);
+  }
+  /** Premier jeton de couleur `text-…` ou `bg-…` porté par l'élément ou un de ses parents. */
+  function color(element: Element | null, kind: "text" | "bg"): number[] {
+    for (let node = element; node; node = node.parentElement) {
+      const found = [...node.classList]
+        .map((name) => new RegExp(`^${kind}-(danger|warning|foreground|card)(-tint)?$`).exec(name))
+        .find(Boolean);
+      if (found) return token(found[0].slice(kind.length + 1));
+    }
+    throw new Error(`aucun jeton ${kind}`);
+  }
+
+  it("la zone d'effacement et l'alerte d'échéance ont un contraste d'au moins 4,5", async () => {
+    mocks.guard.mockResolvedValue({
+      reasons: ["Un abonnement est en cours."],
+      requiresConfirmation: true,
+    });
+    mocks.fetchRequests.mockResolvedValue({
+      ...list([
+        {
+          ...WITHDRAWAL,
+          requestType: "erasure",
+          identityStatus: "verified",
+          deadline: { daysRemaining: 3, overdue: false, dueSoon: true },
+        },
+      ]),
+      dueSoonCount: 1,
+    });
+    renderPanel();
+
+    const guard = await screen.findByText("Un abonnement est en cours.");
+    const button = screen.getByRole("button", { name: "Exécuter l'effacement" });
+    const texts = [
+      screen.getByText(/action irréversible/),
+      screen.getByText("Avant d'effacer :"),
+      guard,
+      screen.getByText("Je confirme l'effacement malgré ces éléments."),
+      screen.getByRole("textbox", { name: "Email du demandeur pour confirmer l'effacement" }),
+      button,
+    ];
+    for (const element of texts)
+      expect(contrast(color(element, "text"), color(element, "bg"))).toBeGreaterThanOrEqual(4.5);
+
+    // L'alerte d'échéance est posée sur le panneau (`--card`) : jeton porté par elle-même.
+    const alert = screen.getByText(/à traiter avant J-7/);
+    expect(contrast(color(alert, "text"), color(alert, "bg"))).toBeGreaterThanOrEqual(4.5);
+
+    // Les confirmations restent exigées.
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Email du demandeur pour confirmer l'effacement" }),
+      { target: { value: "client@example.test" } },
+    );
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect((button as HTMLButtonElement).disabled).toBe(false);
   });
 });

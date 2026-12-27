@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Button, Card, PageTitle } from "@/components/ui/primitives";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
+import { PASSWORD_RESET_PATH } from "@/lib/expired-confirmation-link";
+import { userMessage } from "@/lib/user-messages";
 
 export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
   const emailField = useRef<HTMLInputElement>(null);
@@ -98,15 +100,19 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
         await supabase.auth.signOut().catch(() => undefined);
       } else {
         const { error: sendError } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/reinitialiser-mot-de-passe`,
+          redirectTo: `${window.location.origin}${PASSWORD_RESET_PATH}`,
         });
         if (sendError) throw sendError;
         setDone(true);
       }
-    } catch {
+    } catch (failure) {
+      // La demande de lien garde un message neutre : il ne dit jamais si l'adresse a un compte.
       setError(
         reset
-          ? "Le mot de passe n’a pas pu être modifié. Vérifiez le lien et choisissez un mot de passe conforme aux exigences du compte."
+          ? userMessage(
+              failure,
+              "Le mot de passe n’a pas pu être modifié. Vérifiez le lien et choisissez un mot de passe conforme aux exigences du compte.",
+            )
           : "La demande n’a pas pu être envoyée. Réessayez dans quelques instants.",
       );
     } finally {

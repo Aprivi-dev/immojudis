@@ -4,6 +4,7 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { isLawyerEligibleForSale } from "@/lib/lawyer-bar";
+import { lawyerEmailOutstanding, readLawyerEmailTrace } from "@/lib/lawyer-referral-delivery";
 import { featureIncluded } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { enforceDailyOperationLimits } from "@/lib/rate-limit";
@@ -164,7 +165,7 @@ const SALE_SNAPSHOT_COLUMNS =
 const OPEN_REQUEST_STATUSES = ["new", "manual_review", "sent_to_lawyer"] as const;
 
 const USER_REFERRAL_COLUMNS =
-  "id,status,matching_status,requested_lawyer_id,sale_id,sale_snapshot,preferred_contact_method,financing_ready,max_bid_eur,assigned_at,sent_at,responded_at,created_at,updated_at";
+  "id,status,matching_status,requested_lawyer_id,sale_id,sale_snapshot,preferred_contact_method,financing_ready,max_bid_eur,assigned_at,sent_at,responded_at,created_at,updated_at,metadata";
 const REFERENCED_LAWYER_MATCH_COLUMNS =
   "id,display_name,firm_name,bar_association,city,department,paid_placement_status,paid_placement_starts_at,paid_placement_ends_at";
 
@@ -320,6 +321,7 @@ export async function listLawyerReferralRequests({
       | "responded_at"
       | "created_at"
       | "updated_at"
+      | "metadata"
     >
   >;
   const lawyerIds = Array.from(
@@ -559,6 +561,7 @@ function referralRowToSummary(
     | "responded_at"
     | "created_at"
     | "updated_at"
+    | "metadata"
   >,
   matchedLawyer: LawyerReferralResponse["matchedLawyer"] | undefined,
 ): LawyerReferralSummary {
@@ -566,11 +569,18 @@ function referralRowToSummary(
   // Colonnes text protégées par des contraintes CHECK : les types générés les exposent en string.
   const status = row.status as LawyerReferralStatus;
   const matchingStatus = row.matching_status as LawyerReferralMatchingStatus;
+  // Le statut est enregistré avant l'envoi : il ne vaut transmission qu'une fois l'email parti.
+  const awaitingDelivery = lawyerEmailOutstanding({
+    status,
+    lawyerId: row.requested_lawyer_id,
+    sentAt: row.sent_at,
+    trace: readLawyerEmailTrace(row.metadata),
+  });
 
   return {
     id: row.id,
     status,
-    statusLabel: referralStatusLabel(status),
+    statusLabel: awaitingDelivery ? "Transmission en attente" : referralStatusLabel(status),
     matchingStatus,
     requestedLawyerId: row.requested_lawyer_id,
     matchedLawyer: matchedLawyer ?? null,
@@ -581,11 +591,13 @@ function referralRowToSummary(
     financingReady: row.financing_ready,
     maxBidEur: row.max_bid_eur,
     assignedAt: row.assigned_at,
-    sentAt: row.sent_at,
+    sentAt: awaitingDelivery ? null : row.sent_at,
     respondedAt: row.responded_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    nextStep: referralNextStep(status, Boolean(matchedLawyer), matchingStatus),
+    nextStep: awaitingDelivery
+      ? "La transmission à l'avocat référencé n'est pas encore confirmée. Immojudis suit cet envoi."
+      : referralNextStep(status, Boolean(matchedLawyer), matchingStatus),
   };
 }
 
