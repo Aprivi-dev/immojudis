@@ -41,83 +41,50 @@ describe("blocage des outils Supabase qui écrivent", () => {
   });
 
   const command = entry?.hooks[0].command ?? "";
-  const run = (env) =>
+  const run = (input, env = {}) =>
     spawnSync("/bin/sh", ["-c", command], {
-      input: JSON.stringify({ tool_name: WRITE_TOOLS[0], tool_input: { query: "x" } }),
+      input,
       encoding: "utf8",
       cwd: "/",
-      env: { CLAUDE_PROJECT_DIR: root, ...env },
+      env: { CLAUDE_PROJECT_DIR: root, PATH: dirname(process.execPath), ...env },
     });
 
-  it("sort en 2 avec le message d'interdiction, quel que soit le répertoire courant", () => {
-    const result = run({ PATH: dirname(process.execPath) });
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain(
-      "interdit : aucun agent n'écrit dans la base ; passez par une migration et la CI",
-    );
+  it.each(WRITE_TOOLS)(
+    "bloque %s sur la production, sur toute autre cible et sans cible",
+    (tool) => {
+      for (const toolInput of [
+        { project_id: "sgpakxtyvenlpeihuucm", name: "x", query: "select 1" },
+        { project_id: "autreprojet", name: "x", query: "select 1" },
+        { branch_id: "00000000-0000-4000-8000-000000000001" },
+        {},
+        undefined,
+      ]) {
+        const result = run(JSON.stringify({ tool_name: tool, tool_input: toolInput }));
+        expect(result.status, JSON.stringify(toolInput)).toBe(2);
+        expect(result.stderr).toContain(
+          "interdit : aucun agent n'écrit dans la base ; passez par une migration et la CI",
+        );
+      }
+    },
+  );
+
+  it.each([
+    ["vide", ""],
+    ["illisible", "{pas du json"],
+    ["nulle", "null"],
+  ])("bloque une entrée %s", (_label, input) => {
+    expect(run(input).status).toBe(2);
   });
 
-  it("sort en 2 sans entrée ni arguments", () => {
-    const result = spawnSync(
-      process.execPath,
-      [resolve(root, ".claude/hooks/bloquer-ecriture-supabase.mjs")],
-      { input: "", encoding: "utf8", cwd: "/" },
-    );
-    expect(result.status).toBe(2);
-  });
-
-  const call = (toolName, toolInput) =>
-    spawnSync("/bin/sh", ["-c", command], {
-      input: JSON.stringify({ tool_name: toolName, tool_input: toolInput }),
-      encoding: "utf8",
-      cwd: "/",
-      env: { CLAUDE_PROJECT_DIR: root, PATH: dirname(process.execPath) },
-    });
-  const PRODUCTION = "sgpakxtyvenlpeihuucm";
-  const STAGING = "sxhxzhogzccpdjxpgzuk";
-  const STAGING_BRANCH = "43b9dfd2-d530-408d-a7eb-b21b2bc9914f";
-  const MIGRATION = { name: "x", query: "select 1" };
-
-  it("laisse passer la base de test seule : mise à niveau de sa branche, migration sur son projet", () => {
-    expect(call("mcp__Supabase__rebase_branch", { branch_id: STAGING_BRANCH }).status).toBe(0);
-    expect(
-      call("mcp__Supabase__apply_migration", { ...MIGRATION, project_id: STAGING }).status,
-    ).toBe(0);
-  });
-
-  it("bloque toujours la production et toute autre cible", () => {
-    for (const [tool, input] of [
-      ["mcp__Supabase__apply_migration", { ...MIGRATION, project_id: PRODUCTION }],
-      ["mcp__Supabase__apply_migration", { ...MIGRATION, project_id: "autreprojet" }],
-      ["mcp__Supabase__apply_migration", MIGRATION],
-      ["mcp__Supabase__rebase_branch", { branch_id: "e1ba937e-1edf-4781-b69d-e5e396ce283f" }],
-      ["mcp__Supabase__rebase_branch", {}],
-    ]) {
-      const result = call(tool, input);
-      expect(result.status, `${tool} ${JSON.stringify(input)}`).toBe(2);
-      expect(result.stderr).toContain("interdit : aucun agent n'écrit dans la base");
-    }
-  });
-
-  it("bloque les autres outils d'écriture, même sur la base de test", () => {
-    for (const tool of WRITE_TOOLS.filter(
-      (name) => !name.endsWith("__apply_migration") && !name.endsWith("__rebase_branch"),
-    )) {
-      expect(call(tool, { project_id: STAGING, branch_id: STAGING_BRANCH }).status, tool).toBe(2);
-    }
-  });
-
-  it("bloque une entrée illisible", () => {
-    const result = spawnSync(
-      process.execPath,
-      [resolve(root, ".claude/hooks/bloquer-ecriture-supabase.mjs")],
-      { input: "{pas du json", encoding: "utf8", cwd: "/" },
-    );
+  it("lit une grosse entrée jusqu'au bout : l'appelant n'a pas d'erreur d'écriture", () => {
+    const query = "x".repeat(1024 * 1024);
+    const result = run(JSON.stringify({ tool_name: WRITE_TOOLS[0], tool_input: { query } }));
+    expect(result.error).toBeUndefined();
     expect(result.status).toBe(2);
   });
 
   it("bloque aussi quand node est introuvable (`|| exit 2`)", () => {
     expect(command).toMatch(/\|\| exit 2$/);
-    expect(run({ PATH: "/nonexistent" }).status).toBe(2);
+    expect(run("", { PATH: "/nonexistent" }).status).toBe(2);
   });
 });
