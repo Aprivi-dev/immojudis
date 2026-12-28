@@ -330,6 +330,24 @@ describe("buildDigestContent", () => {
     );
   });
 
+  it("garde le lieu de chaque vente, pour le contact donné au bas de l'email", async () => {
+    const { store } = makeStore({
+      followed: { [USER]: [{ id: SALE, saleDate: null, venueType: "state" }] },
+      events: { [USER]: [change()] },
+      newSales: {
+        total: 1,
+        sales: [
+          { id: "n1", propertyType: "house", city: null, department: "33", venueType: "notary" },
+        ],
+      },
+    });
+    const { changes, newSales } = await buildDigestContent({ store, userId: USER, now: TUESDAY });
+    expect([...changes, ...newSales.items].map(({ venueType }) => venueType)).toEqual([
+      "state",
+      "notary",
+    ]);
+  });
+
   it("n'annonce que les dates sourcées et revérifiées à la source depuis moins de 36 h", async () => {
     const stats = { skippedStale: 0 };
     const stale = makeStore({ verified: { [SALE]: "2026-10-30T00:00:00Z" } });

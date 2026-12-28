@@ -8,6 +8,10 @@ export type FollowedSale = {
   saleDate: string | null;
   /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
   timeZone?: string;
+  /** Lieu de la vente (`sale_venue_type`) : qui la confirme (`withSaleContact`). */
+  venueType?: string | null;
+  /** Clôture d'une vente ouverte aux offres plusieurs jours (`saleClosesAt`). */
+  closesAt?: string | null;
 };
 
 /**

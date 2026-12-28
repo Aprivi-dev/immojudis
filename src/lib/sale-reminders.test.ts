@@ -460,6 +460,75 @@ describe("runSaleReminders : avertissements graves", () => {
     }
   });
 
+  const ORGANIZER = "auprès de l’organisateur de la vente";
+  const LAWYER = "auprès de l’avocat poursuivant";
+  const withdrawnEvent = change({
+    fingerprint: "status_changed:status:upcoming:withdrawn",
+    changeSummary: { field: "status", previousValue: "upcoming", currentValue: "withdrawn" },
+  });
+
+  it.each([
+    ["state", ORGANIZER, LAWYER],
+    ["notary", ORGANIZER, LAWYER],
+    ["tribunal", LAWYER, ORGANIZER],
+    ["unknown", LAWYER, ORGANIZER],
+    [undefined, LAWYER, ORGANIZER],
+  ])("renvoie, pour un lieu « %s », %s", async (venueType, expected, other) => {
+    for (const setup of [
+      { events: { [USER]: [withdrawnEvent] } },
+      { events: { [USER]: [change()] } },
+      { events: { [USER]: [change()] }, newDates: { [SALE]: "2027-03-12T09:00:00Z" } },
+    ]) {
+      const { emails } = await run({
+        followed: { [USER]: [{ ...farSale[USER][0], venueType }] },
+        calendar: postponedRow,
+        ...setup,
+      });
+      for (const body of [emails[0].text, emails[0].html]) {
+        // Sous la vente, puis au bas de l'email.
+        expect(body.split(expected).length).toBeGreaterThan(2);
+        expect(body).not.toContain(other);
+      }
+    }
+  });
+
+  it("garde au bas de l'email le texte du tribunal dès qu'une de ses ventes y est", async () => {
+    const { emails } = await run({
+      followed: {
+        [USER]: [
+          { ...farSale[USER][0], venueType: "state" },
+          { id: SALE_2, saleDate: null, venueType: "tribunal" },
+        ],
+      },
+      events: { [USER]: [withdrawnEvent, { ...withdrawnEvent, saleId: SALE_2 }] },
+    });
+    for (const text of [
+      `Statut à vérifier ${ORGANIZER}.`,
+      `Statut à vérifier ${LAWYER}.`,
+      `la vente ${LAWYER} avant tout déplacement.`,
+    ]) {
+      expect(emails[0].text).toContain(text);
+    }
+  });
+
+  it("donne la clôture d'une vente reportée ouverte plusieurs jours, sans changer la clé du journal", async () => {
+    const { emails, store } = await run({
+      followed: {
+        [USER]: [{ ...farSale[USER][0], venueType: "state", closesAt: "2027-03-20T17:00:00Z" }],
+      },
+      events: { [USER]: [change()] },
+      calendar: postponedRow,
+      newDates: { [SALE]: "2027-03-12T09:00:00Z" },
+    });
+    for (const body of [emails[0].text, emails[0].html]) {
+      expect(body).toContain(
+        `Nouvelle date : clôture le 20 mars 2027. Date issue de l’annonce, à vérifier ${ORGANIZER}.`,
+      );
+      expect(body).not.toContain("12 mars");
+    }
+    expect(store.claim.mock.calls[0][0].dedupeKey).toBe(change().fingerprint);
+  });
+
   it("écrit la nouvelle date au jour du lieu de la vente, et la tait une fois passée", async () => {
     const guadeloupe = "America/Guadeloupe";
     const send = async (newDate: string) => {

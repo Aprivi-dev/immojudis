@@ -194,7 +194,14 @@ describe("magasin du récapitulatif hebdomadaire", () => {
     state.results.v_auction_sales_app = [
       {
         data: [
-          { id: "n1", property_type: "house", city: "Pessac", department: "33", created_at: "x" },
+          {
+            id: "n1",
+            property_type: "house",
+            city: "Pessac",
+            department: "33",
+            sale_venue_type: "notary",
+            created_at: "x",
+          },
           {
             id: "n2",
             property_type: "apartment",
@@ -215,9 +222,16 @@ describe("magasin du récapitulatif hebdomadaire", () => {
     );
     expect(found.total).toBe(2);
     expect(found.sales).toEqual([
-      { id: "n1", propertyType: "house", city: "Pessac", department: "33" },
+      {
+        id: "n1",
+        propertyType: "house",
+        city: "Pessac",
+        department: "33",
+        venueType: "notary",
+      },
     ]);
     expect(state.visible).toHaveBeenCalledWith(["n1", "n2", "n3"]);
+    expect(callsOf("v_auction_sales_app", "select")[0].args[0]).toContain("sale_venue_type");
     expect(callsOf("v_auction_sales_app", "in")[0].args).toEqual(["department", ["33"]]);
     expect(callsOf("v_auction_sales_app", "gte")[0].args).toEqual([
       "created_at",

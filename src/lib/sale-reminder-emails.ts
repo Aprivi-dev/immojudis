@@ -29,6 +29,8 @@ export type SaleReminderItem = {
   headline: string;
   /** Date de l'audience ou ancienne et nouvelle date, déjà formatées ; `null` sans date sourcée. */
   detail: string | null;
+  /** Lieu de la vente, pour le contact à donner (`withSaleContact`). */
+  venueType?: string | null;
 };
 
 /** Début commun des mentions des emails de ventes suivies (rappels, résultats). */
@@ -36,6 +38,19 @@ export const FOLLOWED_SALE_EMAIL_DISCLAIMER =
   "Ces informations viennent des annonces collectées et peuvent évoluer. Seul un avocat peut vous conseiller.";
 
 export const SALE_REMINDER_DISCLAIMER = `${FOLLOWED_SALE_EMAIL_DISCLAIMER} Vérifiez la date et le statut de la vente auprès de l’avocat poursuivant avant tout déplacement.`;
+
+/**
+ * Un texte écrit pour le tribunal, au contact de ces ventes : hors du tribunal, c'est l'organisateur qui
+ * confirme. Une vente au tribunal ou de lieu inconnu suffit à garder « l’avocat poursuivant ».
+ */
+export function withSaleContact(
+  text: string,
+  sales: ReadonlyArray<{ venueType?: string | null }>,
+): string {
+  return sales.every(({ venueType }) => !["tribunal", "unknown"].includes(venueType || "unknown"))
+    ? text.replace("l’avocat poursuivant", "l’organisateur de la vente")
+    : text;
+}
 
 const AUDIENCE_KINDS: ReadonlySet<SaleReminderKind> = new Set(["audience_j7", "audience_j1"]);
 
@@ -51,7 +66,7 @@ export function saleReminderSubject(items: readonly SaleReminderItem[], internal
 
 export function buildSaleReminderMessage({
   userId,
-  items,
+  items: detected,
   recipientEmail,
   from,
   appUrl,
@@ -69,7 +84,12 @@ export function buildSaleReminderMessage({
   now?: Date;
   env?: Pick<NodeJS.ProcessEnv, string>;
 }): ResendEmailMessage & { unsubscribeUrl: string } {
-  if (items.length === 0) throw new Error("Sale reminder email: no item to send.");
+  if (detected.length === 0) throw new Error("Sale reminder email: no item to send.");
+  const items = detected.map((item) => ({
+    ...item,
+    detail: item.detail && withSaleContact(item.detail, [item]),
+  }));
+  const disclaimer = withSaleContact(SALE_REMINDER_DISCLAIMER, items);
   const unsubscribeUrl = `${appUrl}/api/notification-preferences/unsubscribe?token=${encodeURIComponent(
     createUnsubscribeToken({ userId, scope: { kind: "reminders" }, now, env }),
   )}`;
@@ -110,7 +130,7 @@ export function buildSaleReminderMessage({
     textLines.push("");
   }
   textLines.push(
-    SALE_REMINDER_DISCLAIMER,
+    disclaimer,
     "",
     "Vous recevez ce message parce que vous avez activé les rappels d'audience dans votre compte.",
     `Se désinscrire des rappels : ${unsubscribeUrl}`,
@@ -134,6 +154,7 @@ export function buildSaleReminderMessage({
         url: saleUrl(item),
         calendarUrl: AUDIENCE_KINDS.has(item.kind) ? calendarUrl(item) : null,
       })),
+      disclaimer,
       unsubscribeUrl,
       settingsUrl,
     }),
@@ -146,6 +167,7 @@ function buildSaleReminderHtml({
   title,
   intro,
   items,
+  disclaimer,
   unsubscribeUrl,
   settingsUrl,
 }: {
@@ -153,6 +175,7 @@ function buildSaleReminderHtml({
   title: string;
   intro: string;
   items: Array<SaleReminderItem & { url: string; calendarUrl: string | null }>;
+  disclaimer: string;
   unsubscribeUrl: string;
   settingsUrl: string;
 }): string {
@@ -191,7 +214,7 @@ function buildSaleReminderHtml({
       emailParagraph("Bonjour,", { marginBottom: 8 }),
       emailParagraph(escapeHtml(intro), { marginBottom: 20 }),
       cards,
-      emailParagraph(escapeHtml(SALE_REMINDER_DISCLAIMER), {
+      emailParagraph(escapeHtml(disclaimer), {
         tone: "muted",
         size: "caption",
         marginBottom: 0,

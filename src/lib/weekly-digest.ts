@@ -114,6 +114,7 @@ export type NewSaleSummary = {
   propertyType: string | null;
   city: string | null;
   department: string | null;
+  venueType?: string | null;
 };
 
 /** Accès aux données : réel en production (`weekly-digest-store.ts`), simulé dans les tests. */
@@ -277,6 +278,7 @@ export async function buildDigestContent({
       location: publicLocation(row),
       label: change.label,
       detail: change.detail,
+      venueType: followedVisible.find(({ id }) => id === change.event.saleId)?.venueType,
     });
   }
 
@@ -294,6 +296,7 @@ export async function buildDigestContent({
         title: `${seoPropertyLabel(sale.propertyType)}${sale.city ? ` à ${sale.city}` : ""}`,
         location: sale.department ? `Département ${sale.department}` : "",
         detail: null,
+        venueType: sale.venueType,
       });
     }
   }
