@@ -11,13 +11,10 @@ import {
   subscribeGoogleAnalyticsState,
 } from "@/lib/google-analytics-state";
 
-/** Texte du bandeau sur téléphone ; le texte complet s'affiche dès `sm`. */
-const MOBILE_TEXT =
-  "Si vous acceptez, Google Analytics dépose des cookies pour savoir d’où viennent les visites, inscriptions, alertes et achats, sans publicité. Refuser ne change rien ; vous pouvez changer d’avis à tout moment.";
-
 /**
  * Demande d'accord aux cookies de Google Analytics, tant qu'aucun choix n'est en cours de validité.
- * Refuser est aussi simple qu'accepter (deux boutons identiques) et le bandeau ne bloque pas la
+ * Refuser est aussi simple qu'accepter (deux boutons identiques, exigence de la CNIL : un accord
+ * obtenu en cachant ou en ternissant le refus ne vaudrait rien) et le bandeau ne bloque pas la
  * navigation : sans réponse, rien n'est chargé. Le choix se modifie à tout moment sur la politique
  * de confidentialité (lien « Gérer les cookies » du pied de page).
  *
@@ -70,6 +67,11 @@ export function CookieConsentBanner() {
   function choose(choice: AnalyticsConsentChoice) {
     const focusWasInside = sectionRef.current?.contains(document.activeElement) ?? false;
     setAnalyticsConsent(choice);
+    // Import à la demande : importé en tête, le module serait recopié dans le fichier du bandeau.
+    void import("@/lib/product-events").then(
+      (module) => module.trackProductEvent("cookie_choice_made", { choice }),
+      () => undefined,
+    );
     if (!focusWasInside) return;
     // Le bandeau disparaît avec le bouton qui avait le focus : on le rend au contenu principal.
     const main = document.querySelector("main");
@@ -88,15 +90,17 @@ export function CookieConsentBanner() {
       className="pointer-events-none fixed inset-x-0 bottom-0 z-50 p-3 sm:p-4 [@media(max-height:30rem)]:static"
       data-testid="cookie-consent-banner"
     >
-      <div className="pointer-events-auto mx-auto flex max-w-3xl flex-col gap-3 rounded-lg border border-border bg-white p-4 text-sm text-muted-foreground shadow-[0_-12px_32px_rgba(15,23,42,0.14)] sm:flex-row sm:items-center sm:gap-5">
-        <div className="flex-1">
-          <h2 id={headingId} className="font-sans font-semibold text-foreground">
-            Cookies de mesure d’audience
+      {/* Sur un grand écran, dans le coin droit : au centre, il recouvrait les boutons de l'accueil. */}
+      <div className="pointer-events-auto ml-auto flex flex-col gap-3 rounded-lg border border-border bg-white p-4 text-sm text-muted-foreground shadow-[0_-12px_32px_rgba(15,23,42,0.14)] sm:max-w-md sm:p-5">
+        <div>
+          <h2 id={headingId} className="font-sans text-base font-semibold text-foreground">
+            Cookies : nous aider à améliorer le site ?
           </h2>
-          {/* Sur téléphone, un texte court et « En savoir plus » : un bandeau plus court ne devient pas
-              le plus grand élément du premier écran (LCP). Le texte complet reste dès `sm`. */}
-          <p className="mt-1 sm:hidden">
-            {MOBILE_TEXT}{" "}
+          {/* Court : le bandeau ne doit pas devenir le plus grand élément du premier écran (LCP). */}
+          <p className="mt-1">
+            Avec votre accord, des cookies Google Analytics nous montrent les pages utiles et d’où
+            viennent visites, inscriptions, alertes et achats, sans publicité. Refuser ne change
+            rien au site ; vous pouvez changer d’avis à tout moment.{" "}
             <Link
               href="/privacy#cookies"
               className="font-semibold text-gold-text underline underline-offset-4"
@@ -104,22 +108,14 @@ export function CookieConsentBanner() {
               En savoir plus
             </Link>
           </p>
-          <p className="mt-1 hidden sm:block">
-            Nous mesurons déjà la fréquentation sans cookie. Si vous acceptez, Google Analytics
-            dépose des cookies pour nous aider à comprendre l’usage du site et à savoir d’où
-            viennent les inscriptions, les alertes et les achats, sans publicité. Refuser ne change
-            rien à votre navigation ; vous pouvez changer d’avis à tout moment.{" "}
-            <Link
-              href="/privacy#cookies"
-              className="font-semibold text-gold-text underline underline-offset-4"
-            >
-              En savoir plus et gérer mes choix
-            </Link>
-          </p>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-col">
-          <Button onClick={() => choose("denied")}>Refuser</Button>
-          <Button onClick={() => choose("granted")}>Accepter</Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="primary" onClick={() => choose("denied")}>
+            Refuser
+          </Button>
+          <Button variant="primary" onClick={() => choose("granted")}>
+            Accepter
+          </Button>
         </div>
       </div>
     </section>

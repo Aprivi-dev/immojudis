@@ -1,4 +1,5 @@
 import { track } from "@vercel/analytics";
+import type { AnalyticsConsentChoice } from "@/lib/analytics-consent";
 import { isAudienceOptedOut } from "@/lib/audience-opt-out";
 import { recordGoogleConversion } from "@/lib/google-conversions";
 import { LOGIN_REASONS } from "@/lib/navigation";
@@ -43,6 +44,7 @@ export const PRODUCT_EVENT_NAMES = [
   "visit_checklist_opened",
   "visit_works_line_added",
   "visit_check_answered",
+  "cookie_choice_made",
 ] as const;
 
 export type ProductEventName = (typeof PRODUCT_EVENT_NAMES)[number];
@@ -132,6 +134,11 @@ export type ProductEventProperties = {
    * effacer ne compte pas. Sans aucune propriété : ni la vente, ni la ligne, ni la réponse.
    */
   visit_check_answered: undefined;
+  /**
+   * Réponse donnée dans le bandeau des cookies (`CookieConsentBanner`), pour savoir s'il est compris.
+   * Ne part que vers Vercel Analytics, sans cookie, comme le reste.
+   */
+  cookie_choice_made: { choice: AnalyticsConsentChoice };
 };
 
 /** Domaine d'une propriété : un booléen, ou la liste fermée de ses valeurs. */
@@ -158,6 +165,7 @@ const PROPERTY_SPECS: { [N in ProductEventName]?: Record<string, PropertySpec> }
   pepite_block_viewed: { access: ["locked", "detail"] },
   home_cta_clicked: { target: HOME_CTA_TARGETS },
   shared_report_viewed: { state: SHARED_REPORT_STATES },
+  cookie_choice_made: { choice: ["granted", "denied"] },
 };
 
 type TrackArguments<N extends ProductEventName> = ProductEventProperties[N] extends undefined

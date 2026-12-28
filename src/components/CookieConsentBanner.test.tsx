@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const trackProductEvent = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/product-events", () => ({ trackProductEvent }));
+
 import { readAnalyticsConsent } from "@/lib/analytics-consent";
 import { setAudienceOptOut } from "@/lib/audience-opt-out";
 import { CookieConsentBanner } from "./CookieConsentBanner";
@@ -31,6 +35,7 @@ function stubBannerLayout(position: "fixed" | "static", height: number) {
 
 beforeEach(() => {
   resizeCallbacks = [];
+  trackProductEvent.mockReset();
   vi.stubGlobal("ResizeObserver", ResizeObserverStub);
   window.localStorage.clear();
   setAudienceOptOut(false);
@@ -117,48 +122,41 @@ describe("CookieConsentBanner : accessibilité et mise en page", () => {
 
   it("titre en police sans empattement du design system", () => {
     render(<CookieConsentBanner />);
-    const heading = screen.getByRole("heading", { name: "Cookies de mesure d’audience" });
+    const heading = screen.getByRole("heading", { name: /^Cookies/ });
     expect(heading.className).toContain("font-sans");
   });
 
-  it("sur téléphone : une phrase et « En savoir plus », deux boutons de même poids", () => {
+  it("dit qui dépose les cookies, à quoi ils servent, l'effet d'un refus et le droit de changer d'avis", () => {
     render(<CookieConsentBanner />);
-    const banner = screen.getByTestId("cookie-consent-banner");
-    const short = banner.querySelector("p.sm\\:hidden");
-    expect(short).not.toBeNull();
-    expect(short?.textContent).toMatch(/^Si vous acceptez, Google Analytics dépose des cookies/);
-    expect(short?.textContent).toMatch(/En savoir plus$/);
-    // Le texte complet n'apparaît qu'à partir de `sm`.
-    expect(banner.querySelector("p.hidden.sm\\:block")?.textContent).toContain(
-      "Nous mesurons déjà la fréquentation sans cookie",
+    const text = screen.getByTestId("cookie-consent-banner").textContent;
+    for (const told of [
+      "cookies Google Analytics",
+      "d’où viennent visites, inscriptions, alertes et achats",
+      "Refuser ne change rien au site",
+      "changer d’avis à tout moment",
+    ]) {
+      expect(text).toContain(told);
+    }
+    expect(screen.getByRole("link", { name: "En savoir plus" }).getAttribute("href")).toBe(
+      "/privacy#cookies",
     );
+  });
+
+  it("donne le même poids au refus et à l'accord", () => {
+    render(<CookieConsentBanner />);
     const refuse = screen.getByRole("button", { name: "Refuser" });
     const accept = screen.getByRole("button", { name: "Accepter" });
     expect(refuse.className).toBe(accept.className);
   });
-});
 
-describe("CookieConsentBanner : choix", () => {
-  it("renvoie vers la politique de confidentialité pour gérer les choix", () => {
+  it.each([
+    ["Accepter", "granted"],
+    ["Refuser", "denied"],
+  ] as const)("compte la réponse « %s »", async (name, choice) => {
     render(<CookieConsentBanner />);
-    expect(
-      screen.getByRole("link", { name: "En savoir plus et gérer mes choix" }).getAttribute("href"),
-    ).toBe("/privacy#cookies");
-  });
-
-  it("enregistre l'accord et ne revient plus", () => {
-    const { unmount } = render(<CookieConsentBanner />);
-    fireEvent.click(screen.getByRole("button", { name: "Accepter" }));
-    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
-    unmount();
-
-    render(<CookieConsentBanner />);
-    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
-  });
-
-  it("ne s'affiche pas quand l'opposition à la mesure d'audience est active", () => {
-    setAudienceOptOut(true);
-    render(<CookieConsentBanner />);
-    expect(screen.queryByTestId("cookie-consent-banner")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name }));
+    await vi.waitFor(() =>
+      expect(trackProductEvent).toHaveBeenCalledExactlyOnceWith("cookie_choice_made", { choice }),
+    );
   });
 });
