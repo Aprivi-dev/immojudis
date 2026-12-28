@@ -81,12 +81,18 @@ select is(
 select is(
   (
     select coalesce(array_agg(table_name || '.' || column_name order by table_name, column_name), array[]::text[])
-      from pgtap_989_columns
+      from pgtap_989_columns path
      where role = 'blocking'
-       and has_column_privilege('service_role', attrelid, attnum, 'select') is not true
+       -- Le compte se fait sur created_at, filtré par la colonne du couple.
+       and (has_column_privilege('service_role', attrelid, attnum, 'select')
+            and exists (
+              select 1 from pg_attribute counted
+               where counted.attrelid = path.attrelid and counted.attname = 'created_at' and not counted.attisdropped
+                 and has_column_privilege('service_role', counted.attrelid, counted.attnum, 'select')
+            )) is not true
   ),
   array[]::text[],
-  'service_role can count the rows that hold the account, by an existing column'
+  'service_role can count the rows that hold the account (created_at), by an existing column'
 );
 
 select is(

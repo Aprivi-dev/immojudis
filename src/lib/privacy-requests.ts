@@ -626,9 +626,10 @@ export class ErasureTableError extends Error {
 async function listBlockingReferences(userId: string): Promise<string[]> {
   const blocking: string[] = [];
   for (const [table, column, label] of ERASURE_BLOCKING_REFERENCES) {
+    // Simple compte : une de ces tables n'a pas d'`id`, et un nom littéral reste lisible par check-security-invariants.
     const { count, error } = await (supabaseAdmin as unknown as CountBuilder)
       .from(table)
-      .select(column, { count: "exact", head: true })
+      .select("created_at", { count: "exact", head: true })
       .eq(column, userId);
     if (error) throw new ErasureTableError(table, error.message, "Erasure check");
     if ((count ?? 0) > 0) blocking.push(`${count} ${label} (${table}.${column})`);
