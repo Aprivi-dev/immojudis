@@ -22,6 +22,18 @@ faits** : cocher chaque ligne après l'avoir regardée à l'écran, puis consign
 - Consent Mode : stockage publicitaire refusé (`ad_storage`, `ad_user_data`, `ad_personalization` à
   `denied`), seul le stockage de mesure est accordé puisque la personne l'a accepté.
 - L'opposition à la mesure d'audience l'emporte sur l'accord.
+- Quatre conversions, liste fermée de `src/lib/google-conversions.ts` :
+
+  | Événement       | Quand                                                     | Paramètre                            |
+  | --------------- | --------------------------------------------------------- | ------------------------------------ |
+  | `sign_up`       | compte confirmé (pas le simple envoi du formulaire)       | aucun                                |
+  | `alert_created` | alerte enregistrée                                        | aucun                                |
+  | `buy_clicked`   | clic sur l'un des deux achats d'une fiche, avant paiement | `product` : `unit` ou `subscription` |
+  | `purchase`      | retour d'un paiement réussi                               | `product` : `unit` ou `subscription` |
+
+  Elles partent avec l'adresse fictive `/conversion`, jamais celle de la page (souvent la fiche d'une vente).
+  Aucun montant n'est envoyé : Stripe reste la référence des ventes. `/offres` n'envoie pas `buy_clicked`,
+  seulement `purchase`.
 
 Le conteneur GTM ne doit porter aucune balise Google Analytics (`docs/runbooks/google-tag-manager.md`).
 Ni le code ni GTM ne peuvent empêcher ce que la console réactive : d'où la liste suivante.
@@ -75,9 +87,24 @@ réglage le plus risqué de la liste.
 - [ ] _Collecte et modification des données > Collecte des données fournies par l'utilisateur_ :
       **désactivée**. Contrôlé le 30/10/2026 : la détection automatique des adresses email, numéros de
       téléphone et adresses postales est **activée** sur le flux. Elle n'a pas de raison d'être sur un
-      site sans publicité, et la politique de confidentialité ne l'annonce pas.
+      site sans publicité, et la politique de confidentialité ne l'annonce pas : elle dit même que l'email n'est
+      pas transmis. À couper dans la propriété et dans la balise.
 
-### 5. Accès
+### 5. Conversions
+
+- [ ] _Affichage des données > Événements clés_ : `sign_up`, `alert_created`, `buy_clicked` et `purchase` y
+      figurent. Méthode de comptage **une fois par session** pour `sign_up` : la confirmation d'un même
+      compte peut être envoyée deux fois (`src/lib/signup-confirmation.ts`).
+- [ ] _Affichage des données > Définitions personnalisées_ : dimension « Type d'achat », portée événement,
+      paramètre `product`. Sans elle, `unit` et `subscription` ne se distinguent pas dans les rapports.
+
+Lire les inscriptions par **premier canal de l'utilisateur** (_Rapports > Acquisition > Acquisition
+d'utilisateurs_) : l'inscription se termine souvent dans l'email de confirmation, et une session ouverte
+depuis une messagerie web peut être attribuée à cette messagerie. Les chiffres ne couvrent que les visiteurs
+qui ont accepté les cookies : comparer les canaux entre eux, et lire les totaux dans Vercel Analytics, la base
+et Stripe.
+
+### 6. Accès
 
 - [ ] _Gestion des accès au compte et à la propriété_ : seules les personnes habilitées y figurent.
 - [ ] Les exports et rapports ne sont pas partagés par un lien public.

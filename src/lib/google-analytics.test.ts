@@ -90,7 +90,7 @@ describe("analytics consent", () => {
     expect(getGoogleAnalyticsState()).toBe("unset");
   });
 
-  it("mémorise la version du texte avec le choix et redemande si elle change", () => {
+  it("redemande un accord donné sur un autre texte, mais garde un refus", () => {
     setAnalyticsConsent("granted");
     expect(JSON.parse(window.localStorage.getItem(ANALYTICS_CONSENT_STORAGE_KEY)!)).toMatchObject({
       choice: "granted",
@@ -105,7 +105,12 @@ describe("analytics consent", () => {
     expect(readAnalyticsConsent()).toBeNull();
     expect(getGoogleAnalyticsState()).toBe("unset");
 
-    // Un choix enregistré avant l'introduction de la version vaut pour la version 1.
+    // Sans version : choix enregistré avant son introduction, donc sur le premier texte.
+    window.localStorage.setItem(
+      ANALYTICS_CONSENT_STORAGE_KEY,
+      JSON.stringify({ choice: "granted", at }),
+    );
+    expect(readAnalyticsConsent()).toBeNull();
     window.localStorage.setItem(
       ANALYTICS_CONSENT_STORAGE_KEY,
       JSON.stringify({ choice: "denied", at }),

@@ -30,6 +30,7 @@
  */
 
 import { maskAnalyticsTokenPath } from "@/lib/analytics-token-paths";
+import type { GoogleConversion } from "@/lib/google-conversions";
 
 export const GTM_CONTAINER_ID = "GTM-M2MWWPJQ";
 export const GTM_SCRIPT_URL = `https://www.googletagmanager.com/gtm.js?id=${GTM_CONTAINER_ID}`;
@@ -153,6 +154,22 @@ export function trackGooglePageView(location: string, referrer: string | null): 
   // l'adresse complète du navigateur.
   window.gtag("set", page);
   window.gtag("event", "page_view", page);
+}
+
+/**
+ * Conversion de la liste fermée de `google-conversions.ts`. Sans cette page de remplacement, elle
+ * reprendrait l'adresse et le titre de la dernière page vue, souvent la fiche de la vente achetée :
+ * comparer les canaux n'en a pas besoin, et la politique de confidentialité dit qu'ils ne partent pas.
+ */
+export function trackGoogleConversion({ name, ...properties }: GoogleConversion): void {
+  if (!configured) return;
+  const { origin } = window.location;
+  window.gtag?.("event", name, {
+    ...properties,
+    page_location: `${origin}/conversion`,
+    page_referrer: `${origin}/`,
+    page_title: "Conversion",
+  });
 }
 
 /** Suspend les envois sans effacer les cookies (page où la mesure est exclue, puis retour). */
