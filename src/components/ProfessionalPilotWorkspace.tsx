@@ -9,6 +9,7 @@ import {
   saveFavoriteDossier,
   saveProfessionalPilotDossier,
 } from "@/lib/client-api";
+import { shownDocuments } from "@/lib/document-file-name";
 import { safeDocumentUrl } from "@/lib/documents";
 import { formatPercent, formatPrice } from "@/lib/format";
 import { MAX_SIMULATOR_AMOUNT_EUR } from "@/lib/simulator-limits";
@@ -106,7 +107,7 @@ export function ProfessionalPilotWorkspace({
   // Un plafond de 0 € n'existe pas : une ancienne valeur nulle compte comme absente.
   const savedCeiling =
     dossier?.bidCeilingEur != null && dossier.bidCeilingEur > 0 ? dossier.bidCeilingEur : null;
-  const documents = useMemo(() => collectSaleDocuments(sale), [sale]);
+  const documents = useMemo(() => shownDocuments(collectSaleDocuments(sale)), [sale]);
   const knownFacts = definition.facts.filter((fact) => Boolean(fact.value?.trim()));
   const missingFacts = definition.facts.filter((fact) => !fact.value?.trim());
   const datedMilestones = definition.milestones.filter((milestone) => Boolean(milestone.date));
@@ -303,7 +304,7 @@ export function ProfessionalPilotWorkspace({
       saleTitle,
       saleUrl: safeDocumentUrl(sale.source_url),
       documents: documents.map((document) => ({
-        label: document.label ?? document.type ?? "Document du dossier",
+        label: document.title,
         url: document.url,
       })),
     });
@@ -466,7 +467,7 @@ export function ProfessionalPilotWorkspace({
                       rel="noopener noreferrer"
                       className="font-semibold text-gold-text underline"
                     >
-                      {document.label ?? document.type ?? "Document du dossier"}
+                      {document.title}
                     </a>
                     <div className="mt-2 flex flex-wrap gap-2">
                       <label className="flex items-center gap-2 text-slate-700">
@@ -485,7 +486,7 @@ export function ProfessionalPilotWorkspace({
                             })
                           }
                           className="min-h-9 rounded-md border border-slate-300 bg-white px-2"
-                          aria-label={`Statut de la pièce : ${document.label ?? document.type ?? "Document du dossier"}`}
+                          aria-label={`Statut de la pièce : ${document.title}`}
                         >
                           <option value="todo">À relire</option>
                           <option value="reviewed">Relue par moi</option>
@@ -504,7 +505,7 @@ export function ProfessionalPilotWorkspace({
                         })
                       }
                       maxLength={1000}
-                      aria-label={`Note sur la pièce : ${document.label ?? document.type ?? "Document du dossier"}`}
+                      aria-label={`Note sur la pièce : ${document.title}`}
                       placeholder="Note ou question sur cette pièce"
                       className="mt-2 w-full rounded-md border border-slate-300 p-2"
                     />

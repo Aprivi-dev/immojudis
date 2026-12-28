@@ -21,8 +21,7 @@ import {
   saleChangeDetectedOn,
   type SaleChangeTopic,
 } from "@/lib/sale-change-display";
-import { postponedNewDay } from "@/lib/postponed-sale";
-import { saleTimeZone } from "@/lib/sale-timezone";
+import { postponedSaleDay } from "@/lib/sale-window";
 import { userMessage } from "@/lib/user-messages";
 import type { WithdrawnSale } from "@/lib/withdrawn-sales";
 
@@ -108,7 +107,7 @@ function AnalysisChanges({
       hiddenTopics,
       postponedDay: (saleId) => {
         const sale = salesById.get(saleId);
-        return postponedNewDay(sale?.postponed_new_date, saleTimeZone(sale));
+        return sale ? postponedSaleDay(sale) : null;
       },
       withdrawnSaleIds: new Set(withdrawnById.keys()),
     });

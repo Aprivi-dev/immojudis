@@ -24,6 +24,7 @@ import {
   unsafeModelText,
 } from "@/lib/model-text-checks";
 import { excludedSaleIds } from "@/lib/document-reading-exclusions.server";
+import { readableDocumentLabel } from "@/lib/document-file-name";
 import { redactPersonalText } from "@/lib/personal-data-filter";
 
 /**
@@ -94,7 +95,10 @@ export async function getDossierDocuments(saleId: string): Promise<DossierDocume
   return dossierDocumentsFromManifest(extraction?.result)
     .map((document) => ({
       ...document,
-      label: redactPersonalText(document.label).trim() || DOSSIER_DOCUMENT_DEFAULT_LABEL,
+      label:
+        redactPersonalText(
+          readableDocumentLabel(document.label, document.url, document.documentType),
+        ).trim() || DOSSIER_DOCUMENT_DEFAULT_LABEL,
       pages: document.pages
         .map((page) => ({ page: page.page, text: redactPersonalText(page.text).trim() }))
         .filter((page) => page.text),

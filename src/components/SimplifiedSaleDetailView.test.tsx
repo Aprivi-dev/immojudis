@@ -197,6 +197,7 @@ vi.mock("next/dynamic", () => ({
       saleTitle?: string;
       requireSimulation?: boolean;
       initialInsuranceRate?: number;
+      postponedDay?: string | null;
     }) {
       const {
         images,
@@ -287,6 +288,9 @@ vi.mock("next/dynamic", () => ({
       }
       if (saleId && requireSimulation !== undefined) {
         return <button data-sale-id={saleId}>Export PDF</button>;
+      }
+      if (props.postponedDay !== undefined) {
+        return <p data-testid="follow-changes">{props.postponedDay}</p>;
       }
       // Simulateur de financement, simulation locative, météo : sans objet ici.
       if (initialInsuranceRate !== undefined || saleId) return null;
@@ -774,6 +778,33 @@ describe("vente reportée, annulée ou passée : ce qu'il reste à préparer", (
       within(planner(container) as HTMLElement).getByText("Votre enchère plafond"),
     ).toBeTruthy();
     expect(screen.queryByText("Voir le calcul du plafond")).toBeNull();
+  });
+
+  it("reportée, offres ouvertes : le suivi des changements reçoit la clôture", () => {
+    mocks.authUser = { id: "user-1" };
+    mocks.fetchAiReviewProjections.mockResolvedValue({ projections: [] });
+    const opens_at = "2026-01-12T08:30:00Z";
+    const sale = {
+      ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+      status: "postponed",
+      sale_date: opens_at,
+      postponed_new_date: opens_at,
+      sale_venue_type: "notary",
+      sale_legal_framework: "voluntary_notarial",
+      sale_procedure: { sale_window: { opens_at, closes_at: "2099-03-20T11:00:00Z" } },
+      source_blocks: null,
+      sale_conditions: { procedure: "online_tender", negotiation_fee_payer: "ACQUEREUR" },
+    } as unknown as AuctionSale;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AnalysisSaleDetailView
+          sale={sale}
+          marketEstimateOverride={EXAMPLE_SALE_RECORDS.bordeaux.marketEstimate}
+          openFeeRegimes={["notary_online"]}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId("follow-changes").textContent).toBe("clôture le 20 mars 2099");
   });
 
   it("vente à venir : aucun avis, la phrase de tête reste", () => {

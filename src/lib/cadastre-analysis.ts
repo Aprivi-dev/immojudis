@@ -1,6 +1,7 @@
 import { flattenKeyValues } from "@/lib/analysis-text";
 import type { AuctionSale, SaleDocumentRich } from "@/lib/types";
 import { cleanText } from "@/lib/clean-text";
+import { shownDocumentLabel } from "@/lib/document-file-name";
 import { riskTexts } from "@/lib/sale-risk-texts";
 
 export type CadastralReference = {
@@ -286,7 +287,9 @@ function collectCadastralDocuments(documents: SaleDocumentRich[]): CadastralDocu
     )
     .map((document, index) => ({
       label:
-        cleanText(document.label) ?? cleanText(document.type) ?? `Document cadastral ${index + 1}`,
+        cleanText(shownDocumentLabel(document)) ??
+        cleanText(document.type) ??
+        `Document cadastral ${index + 1}`,
       type: cleanText(document.type) ?? cleanText(document.document_type),
       url: cleanText(document.url),
     }))

@@ -1286,7 +1286,7 @@ describe("SalePublicPreview", () => {
           postponed_new_date: offers.sale_date,
         });
         expect(screen.getByTestId("public-sale-over").textContent).toBe(
-          "Vente reportée au 12 mars 2020Faites confirmer la nouvelle date par l’organisateur.",
+          "Vente reportée, clôture le 20 mars 2099Faites confirmer la nouvelle date par l’organisateur.",
         );
         expect(container.textContent).toContain("Clôture le 20 mars 2099 à 12 h 00");
       });

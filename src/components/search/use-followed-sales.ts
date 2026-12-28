@@ -13,15 +13,13 @@ import {
 import { favoriteDossierStatusLabel } from "@/lib/favorite-dossier-shared";
 import type { FavoriteSale } from "@/lib/favorites";
 import * as queryKeys from "@/lib/query-keys";
-import { isPastDueDate, saleDueDate } from "@/lib/sale-window";
+import { isPastDueDate, postponedSaleDay, saleDueDate } from "@/lib/sale-window";
 import {
   recentSaleChanges,
   type DescribedSaleChange,
   type SaleChangeTopic,
 } from "@/lib/sale-change-display";
 import { localDateKeyOrNull, localToday } from "@/lib/paris-time";
-import { postponedNewDay } from "@/lib/postponed-sale";
-import { saleTimeZone } from "@/lib/sale-timezone";
 
 /**
  * Nombre de notifications lues pour la case « nouvelles ventes de vos alertes » : la même lecture
@@ -156,12 +154,7 @@ export function useFollowedSales({
       }
       return hidden;
     };
-    const newDays = new Map(
-      favorites.map(({ saleId, sale }) => [
-        saleId,
-        postponedNewDay(sale.postponed_new_date, saleTimeZone(sale)),
-      ]),
-    );
+    const newDays = new Map(favorites.map(({ saleId, sale }) => [saleId, postponedSaleDay(sale)]));
     return recentSaleChanges(changesQuery.data.events, new Set(newDays.keys()), {
       hiddenTopics,
       postponedDay: (saleId) => newDays.get(saleId) ?? null,

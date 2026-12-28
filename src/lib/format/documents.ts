@@ -17,6 +17,7 @@ export function knownDocumentTypeLabel(type: string | null | undefined): string 
     cadastre: "Cadastre / plan",
     copropriete: "Copropriété",
     titre_propriete: "Titre de propriété",
+    urbanisme: "Urbanisme",
     pdf: "Document PDF",
   };
   return (type && labels[type.toLowerCase()]) || null;

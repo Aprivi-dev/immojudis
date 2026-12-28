@@ -14,6 +14,7 @@ import {
   saleGuarantee,
   type SaleGuarantee,
 } from "@/lib/auction-cost-analysis";
+import { readableDocumentLabel } from "@/lib/document-file-name";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { SALE_CONDITIONS_BOOK } from "@/lib/guarantee-check";
 import { getSaleProcedure, type SaleProcedurePresentation } from "@/lib/sale-procedure";
@@ -310,13 +311,17 @@ function VerificationDetails({ procedure }: { procedure: SaleProcedurePresentati
   // an unlock or the Analyse offer): it is listed by its label, without a link.
   const listedSources = procedure.sources.flatMap((source, index) => {
     const href = safeExternalHttpUrl(source.url);
+    const shown = (name: string | null | undefined) =>
+      name && source.kind === "document"
+        ? readableDocumentLabel(name, source.url, source.document_type)
+        : name;
     return href || source.kind === "document"
       ? [
           {
             key: href ?? `document-${index}`,
             href,
-            label: source.label ?? source.source_name ?? `Source ${index + 1}`,
-            sourceName: source.source_name ?? null,
+            label: shown(source.label) ?? shown(source.source_name) ?? `Source ${index + 1}`,
+            sourceName: shown(source.source_name),
           },
         ]
       : [];

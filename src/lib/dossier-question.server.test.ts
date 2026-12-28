@@ -83,6 +83,20 @@ describe("getDossierDocuments", () => {
     expect(first?.pages[0]?.text).not.toContain("Dupont");
   });
 
+  it("names a document by its type when its label is a file name", async () => {
+    const url = "https://pieces.example.fr/PV_MARTINEAU.pdf";
+    const file = { label: "scan_MARTINEAU.pdf", url, pages: [page(1, "Description.")] };
+    mocks.rows = {
+      ...mocks.rows,
+      auction_extractions: { result: [{ ...file, document_type: "pv_descriptif" }, file] },
+    };
+    const documents = await getDossierDocuments("sale-1");
+    expect(documents.map(({ label, url }) => [label, url])).toEqual([
+      ["PV descriptif", url],
+      ["Pièce jointe", url],
+    ]);
+  });
+
   it("leaves out a page the filter empties, with its document when it was the only one, and names an emptied label neutrally", async () => {
     mocks.redact.mockImplementation((text: string) =>
       /^(?:Nom|PV Dupont)/.test(text) ? " " : text,

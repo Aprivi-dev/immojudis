@@ -1,3 +1,4 @@
+import { shownDocumentLabel } from "./document-file-name";
 import { formatStartingPrice } from "./format";
 import { buildCadastralAnalysis, formatCadastralReference } from "./cadastre-analysis";
 import { listingVisits, saleMoment } from "./sale-listing";
@@ -58,7 +59,7 @@ export function buildStatePilot(sale: AuctionSale): PilotDefinition {
   const deadline = sale.sale_date?.trim() ? saleMoment(sale.sale_date, saleTimeZone(sale)) : null;
   const visits = listingVisits(sale);
   const documentLabels = documents
-    .map((document) => document.label?.trim() || document.name?.trim())
+    .map((document) => shownDocumentLabel(document)?.trim())
     .filter((label): label is string => Boolean(label))
     .slice(0, 4);
   const documentsValue = documents.length

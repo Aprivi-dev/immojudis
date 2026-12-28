@@ -18,14 +18,12 @@ import {
 } from "@/lib/seo";
 import { pageMetadata } from "@/lib/page-metadata";
 import { rotatingResources } from "@/lib/resource-related";
-import { postponedNewDay } from "@/lib/postponed-sale";
 import { publicSaleOverNotice } from "@/lib/sale-over-notice";
 import { getSaleProcedure, salePublicPreview } from "@/lib/sale-procedure";
 import { SaleHearingNav } from "@/components/sale-detail/SaleHearingNav";
 import { saleHearing } from "@/lib/sale-hearing";
 import { tryLoadUpcomingHearings } from "@/lib/upcoming-hearings.server";
-import { saleTimeZone } from "@/lib/sale-timezone";
-import { saleDueDate } from "@/lib/sale-window";
+import { postponedSaleDay, saleDueDate } from "@/lib/sale-window";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { siteOrigin } from "@/lib/site-url";
 import { SaleDetailPage } from "./sale-detail-page";
@@ -198,7 +196,7 @@ export default async function Page({ params }: PageProps) {
         {
           origin: siteOrigin(),
           ...saleWhen(preview.sale, preview.procedure.venueType, now),
-          newDay: postponedNewDay(preview.sale.postponed_new_date, saleTimeZone(preview.sale), now),
+          newDay: postponedSaleDay(preview.sale, now),
         },
       )
     : null;

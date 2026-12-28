@@ -1,3 +1,4 @@
+import { readableDocumentLabel } from "@/lib/document-file-name";
 import type { DocumentReadingResponse } from "@/lib/document-reading";
 import { redactPersonalText } from "@/lib/personal-data-filter";
 
@@ -18,6 +19,14 @@ export function redactReadingTexts(reading: FullReading): FullReading {
       title: redactPersonalText(point.title),
       explanation: point.explanation === null ? null : redactPersonalText(point.explanation),
       quote: redactPersonalText(point.quote),
+      document: point.document && {
+        ...point.document,
+        label: readableDocumentLabel(
+          point.document.label,
+          point.document.url,
+          point.document.documentType,
+        ),
+      },
     })),
   };
 }

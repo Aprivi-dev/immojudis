@@ -1,3 +1,4 @@
+import { readableDocumentLabel } from "./document-file-name";
 import { safeExternalHttpUrl } from "./external-url";
 import { documentTypeLabel } from "./format/documents";
 import type { SaleRisk } from "./types";
@@ -11,10 +12,14 @@ export function riskEvidence(risk: SaleRisk) {
       : {};
   const text = (value: unknown) =>
     typeof value === "string" && value.trim() ? value.replace(/\p{Cc}/gu, " ").trim() : null;
+  const label = (piece: Record<string, unknown>) => {
+    const name = text(piece.document_label);
+    return name && readableDocumentLabel(name, piece.document_url, piece.document_type);
+  };
   const occurrences = risk.occurrences ?? [];
   const proofs = occurrences.map((item) => ({
     label:
-      text(item.document_label) ||
+      label(item) ||
       (text(item.document_type) ? documentTypeLabel(item.document_type) : "Source du constat"),
     documentType: text(item.document_type),
     url: safeExternalHttpUrl(item.document_url),
@@ -24,7 +29,7 @@ export function riskEvidence(risk: SaleRisk) {
   if (!proofs.length) {
     proofs.push({
       label:
-        text(evidence.document_label) ||
+        label(evidence) ||
         (text(evidence.document_type)
           ? documentTypeLabel(text(evidence.document_type))
           : "Source non précisée"),

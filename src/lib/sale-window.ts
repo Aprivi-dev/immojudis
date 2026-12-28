@@ -6,7 +6,7 @@ import {
   localMidnightUtc,
   localToday,
 } from "@/lib/paris-time";
-import { postponedNewDay } from "@/lib/postponed-sale";
+import { isPastClosing, postponedDue } from "@/lib/postponed-sale";
 import { saleTimeZone } from "@/lib/sale-timezone";
 import type { AuctionSale } from "./types";
 
@@ -38,18 +38,30 @@ type DatedSale = Pick<AuctionSale, "sale_date" | "sale_procedure"> & {
 
 /**
  * La date enregistrée n'est plus celle de la vente : annulée, ou reportée sans nouvelle date connue et
- * à venir (`postponedNewDay`). Ouverte aux offres plusieurs jours, la nouvelle date vaut jusqu'à la
- * clôture. Ni échéance ni compte à rebours ne se calculent sur une date périmée.
+ * à venir (`postponedDue`). Ni échéance ni compte à rebours ne se calculent sur une date périmée.
  */
 export function saleDateIsStale(sale: DatedSale, now?: Date): boolean {
-  const { status, postponed_new_date } = sale;
+  const { status } = sale;
   if (status === "cancelled" || status === "canceled") return true;
-  if (status !== "postponed") return false;
-  if (!postponed_new_date) return true;
-  const timeZone = saleTimeZone(sale);
-  if (postponedNewDay(postponed_new_date, timeZone, now)) return false;
-  const closesAt = saleClosesAt(sale);
-  return !closesAt || isPastDueDate({ date: closesAt, closing: true, timeZone }, now);
+  return status === "postponed" && !postponedSaleDue(sale, now);
+}
+
+/** `postponedDue` d'une vente : son calendrier et son fuseau. */
+export function postponedSaleDue(sale: DatedSale, now?: Date) {
+  return postponedDue(
+    {
+      postponedNewDate: sale.postponed_new_date,
+      closesAt: saleClosesAt(sale),
+      timeZone: saleTimeZone(sale),
+    },
+    now,
+  );
+}
+
+/** « 12 mars 2027 » ou « clôture le 20 mars 2027 », après « Nouvelle date : » ; `null` : à confirmer. */
+export function postponedSaleDay(sale: DatedSale, now?: Date): string | null {
+  const due = postponedSaleDue(sale, now);
+  return due && (due.closing ? `clôture le ${due.day}` : due.day);
 }
 
 /**
@@ -167,14 +179,12 @@ export function saleDueDate(sale: DatedSale, now?: Date): SaleDueDate {
   });
 }
 
-/** Une clôture est passée à son heure ; sans heure, comme un jour de vente, au minuit qui suit. */
+/** L'échéance est passée : une clôture à son heure (`isPastClosing`), un jour de vente au minuit qui suit. */
 export function isPastDueDate(
   { date, closing, timeZone }: SaleDueDate,
   now: Date = new Date(),
 ): boolean {
-  return closing && date?.includes("T")
-    ? Date.parse(date) <= now.getTime()
-    : isPastLocalDay(date, timeZone, now);
+  return (closing ? isPastClosing : isPastLocalDay)(date, timeZone, now);
 }
 
 /** Eligibility for the active-offer comparison, independent of similarity. */

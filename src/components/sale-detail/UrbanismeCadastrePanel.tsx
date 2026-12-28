@@ -25,6 +25,7 @@ import {
   type StructuredUrbanPlanningSignal,
   type UrbanPlanningItem,
 } from "@/lib/urban-planning-analysis";
+import { readableDocumentLabel } from "@/lib/document-file-name";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { formatShareAsPercent, formatSurface } from "@/lib/format/numbers";
 import { CadastralPlanDisclosure } from "./CadastralPlanDisclosure";
@@ -521,10 +522,10 @@ function DocumentsBlock({ documents }: { documents: CadastralAnalysis["documents
       </h5>
       {documents.length > 0 ? (
         <ul className={styles.documentList}>
-          {documents.map((document) => {
+          {documents.map((document, index) => {
             const href = safeExternalHttpUrl(document.url);
             return (
-              <li key={`${document.label}-${document.url ?? ""}`} className={styles.documentItem}>
+              <li key={`${index}-${document.url ?? ""}`} className={styles.documentItem}>
                 <FileText size={15} aria-hidden="true" />
                 <div>
                   {href ? (
@@ -683,7 +684,9 @@ function riskSourceText(risk: SaleRisk): string | null {
   const firstOccurrence = risk.occurrences?.find(
     (item) => item.document_label || item.document_type,
   );
-  return firstOccurrence?.document_label ?? firstOccurrence?.document_type ?? null;
+  if (!firstOccurrence) return null;
+  const { document_label: label, document_url: url, document_type: type } = firstOccurrence;
+  return label ? readableDocumentLabel(label, url, type) : (type ?? null);
 }
 
 function parcelTitle(parcel: StructuredCadastralParcel): string {

@@ -1,4 +1,5 @@
 import { guaranteeLabel, saleGuarantee } from "@/lib/auction-cost-analysis";
+import { shownDocumentLabel } from "@/lib/document-file-name";
 import { formatPrice, occupancyLabel, propertyTypeLabel } from "@/lib/format";
 import { safeDocumentUrl } from "@/lib/documents";
 import { collectSaleDocuments } from "@/lib/sale-documents";
@@ -360,7 +361,7 @@ function moneyValue(value: number | null | undefined): string | null {
 function documentsSummary(documents: ReturnType<typeof collectSaleDocuments>): string | null {
   if (!documents.length) return null;
   const labels = documents
-    .map((document) => document.label?.trim() || document.name?.trim())
+    .map((document) => shownDocumentLabel(document)?.trim())
     .filter((label): label is string => Boolean(label))
     .slice(0, 4);
   return `${documents.length} pièce${documents.length > 1 ? "s" : ""}${labels.length ? ` · ${labels.join(" · ")}` : ""}`;
