@@ -94,18 +94,23 @@ export type AutopilotCandidateSearch = {
 };
 
 const SALE_BATCH = 100;
+/**
+ * Ventes demandées par lecture de la file, triées ensuite par pages de `SALE_BATCH` : chaque lecture classe toute la
+ * file, quelle que soit la page. 200 est le maximum que la RPC accepte.
+ */
+const QUEUE_READ_SIZE = 200;
 /** Lecture légère par paquets de 50 identifiants, comme la classe de contact (`classifyInformationAgentSaleContacts`). */
 const CONTACT_SALES_CHUNK = 50;
 /**
- * Ventes de la file lues au plus par passage : borne le coût d'une file dont la tête est refusée d'avance (10 pages,
- * soit par page une lecture de la file, deux lectures légères et les lectures groupées du tri). Les examens réels
+ * Ventes de la file lues au plus par passage : borne le coût d'une file dont la tête est refusée d'avance (5 lectures
+ * de la file, et pour chacune des 10 pages deux lectures légères et les lectures groupées du tri). Les examens réels
  * restent bornés par `maxExamined`.
  */
 const MAX_QUEUE_SCAN = 1000;
 
-async function readQueuePage(offset: number): Promise<string[]> {
+async function readQueue(offset: number): Promise<string[]> {
   const { data, error } = await supabaseAdmin.rpc("admin_information_agent_queue", {
-    p_limit: SALE_BATCH,
+    p_limit: QUEUE_READ_SIZE,
     p_offset: offset,
     p_class: "A",
   });
@@ -407,11 +412,10 @@ export async function findAutopilotCandidates({
     result.candidates.length >= limit || result.examined >= maxExamined || shouldStop();
   const checkAddresses = informationAgentAddressCheckEnabled(env);
 
-  for (let offset = 0; offset < MAX_QUEUE_SCAN && !done(); offset += SALE_BATCH) {
-    const queued = await readQueuePage(offset);
-    const refusals = await queuePageRefusals(queued, settings, now, env, checkAddresses);
-    for (const saleId of queued) {
-      if (done()) break;
+  const sortPage = async (page: string[]) => {
+    const refusals = await queuePageRefusals(page, settings, now, env, checkAddresses);
+    for (const saleId of page) {
+      if (done()) return;
       const refusal = refusals.get(saleId);
       if (refusal) {
         skip(refusal);
@@ -422,7 +426,14 @@ export async function findAutopilotCandidates({
       if ("skip" in examined) skip(examined.skip);
       else result.candidates.push(examined);
     }
-    if (queued.length < SALE_BATCH) break;
+  };
+
+  for (let offset = 0; offset < MAX_QUEUE_SCAN && !done(); offset += QUEUE_READ_SIZE) {
+    const queued = await readQueue(offset);
+    for (let start = 0; start < queued.length && !done(); start += SALE_BATCH) {
+      await sortPage(queued.slice(start, start + SALE_BATCH));
+    }
+    if (queued.length < QUEUE_READ_SIZE) break;
   }
   return result;
 }
