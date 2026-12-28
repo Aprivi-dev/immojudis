@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -73,6 +74,7 @@ from src.timestamps import KEPT_UNTIL, OPENING, SALE_DATE_ROLE, assumed_utc_time
 LOGGER = logging.getLogger(__name__)
 
 SourceKey = tuple[str, str]
+PageContent = tuple[SourceKey, str]
 
 READING_KEY = "reading"
 # Ce que la chaîne ajoute à la vente brute après la lecture de la page : jamais un fait de la source.
@@ -326,27 +328,46 @@ def _reading(facts: AuctionSale, key: SourceKey, payload: Mapping[str, Any], rel
     return Reading(facts, read_at, fingerprint, relayed)
 
 
-_READ_AHEAD: ContextVar[dict[tuple[SourceKey, str], Reading | None] | None] = ContextVar("read_ahead", default=None)
+@dataclass
+class ReadAhead:
+    """Ce qui a été relu avant la transaction, par page et par contenu : un contenu changé depuis n'y est pas."""
+
+    readings: dict[PageContent, Reading | None] = field(default_factory=dict)
+    # (motif du conflit, procédure de vente) d'une page jugée seule, voir ``src.page_conflicts``.
+    verdicts: dict[PageContent, tuple[str | None, dict[str, Any] | None]] = field(default_factory=dict)
+    seconds_left: float = math.inf  # temps que les verdicts manquants peuvent encore prendre
+
+
+_READ_AHEAD: ContextVar[ReadAhead | None] = ContextVar("read_ahead", default=None)
 
 
 @contextmanager
-def readings_kept_ahead() -> Iterator[None]:
+def readings_kept_ahead() -> Iterator[ReadAhead]:
     """Dans ce bloc, une observation déjà relue ne l'est plus : même page, même source, même contenu."""
-    token = _READ_AHEAD.set({})
+    ahead = ReadAhead()
+    token = _READ_AHEAD.set(ahead)
     try:
-        yield
+        yield ahead
     finally:
         _READ_AHEAD.reset(token)
 
 
+def read_ahead() -> ReadAhead | None:
+    return _READ_AHEAD.get()
+
+
+def page_content(key: SourceKey, payload: Mapping[str, Any]) -> PageContent:
+    return key, hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
+
+
 def _read_again(key: SourceKey, payload: Mapping[str, Any]) -> Reading | None:
-    ahead = _READ_AHEAD.get()
+    ahead = read_ahead()
     if ahead is None:
         return _normalized_again(key, payload)
-    content = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
-    if (key, content) not in ahead:
-        ahead[key, content] = _normalized_again(key, payload)
-    reading = ahead[key, content]
+    content = page_content(key, payload)
+    if content not in ahead.readings:
+        ahead.readings[content] = _normalized_again(key, payload)
+    reading = ahead.readings[content]
     return replace(reading, facts=reading.facts.model_copy(deep=True)) if reading else None
 
 
@@ -561,6 +582,21 @@ def last_facts_of_page(sale: AuctionSale, source_url: str, source_name: str) -> 
     return source.reading.facts if source and source.reading else None
 
 
+def shows_another_sale(page: Mapping[str, Any] | None) -> bool:
+    """Le collecteur a ouvert la fiche d'une autre annonce : il en laisse la preuve sur la vente brute."""
+    return isinstance((page or {}).get("source_identity_mismatch"), Mapping)
+
+
+def page_found_at(page: Mapping[str, Any] | None) -> datetime | None:
+    """Quand la collecte a trouvé cette annonce dans la liste de son site, fiche lue ou non."""
+    return aware_timestamp((page or {}).get("_discovered_at"))
+
+
+def last_pages(sale: AuctionSale) -> dict[SourceKey, dict[str, Any] | None]:
+    """La vente brute de la dernière lecture de chaque source, ou ``None`` si elle n'est plus connue."""
+    return {key: source.page for key, source in _sources(sale).items()}
+
+
 def pages_of_sources(sale: AuctionSale) -> list[AuctionSale]:
     """La page de chaque source d'une vente qui en a plusieurs, source principale comprise ; vide pour une seule source.
 
@@ -688,6 +724,24 @@ class Exchange:
     @cached_property
     def others(self) -> list[Reading]:
         return sorted((reading for reading in self._others if reading), key=_age, reverse=True)
+
+    @cached_property
+    def pages_read(self) -> dict[SourceKey, dict[str, Any] | None]:
+        """Les pages que cette lecture apporte, lues ou en échec. Aucune quand la vente enregistrée se réécrit."""
+        payload = self.incoming.raw_payload
+        pages: dict[SourceKey, dict[str, Any] | None] = {}
+        for key, source in self._now.items():
+            read, known = last_check(payload, key), last_check(self._stored_payload, key)
+            first_seen = read is None and key not in self._before
+            if first_seen or (read and read > (known or _NEVER)) or self._shows_again_another_sale(key):
+                pages[key] = source.page
+        return pages
+
+    def _shows_again_another_sale(self, key: SourceKey) -> bool:
+        """Vu à ce passage, et non repris de la vente enregistrée ; sans date, on ne peut pas le savoir."""
+        page, before = self._now[key].page, self._before.get(key)
+        seen = page_found_at(page)
+        return shows_another_sale(page) and (seen is None or before is None or seen != page_found_at(before.page))
 
     @property
     def others_known(self) -> bool:

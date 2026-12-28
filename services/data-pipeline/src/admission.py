@@ -309,6 +309,28 @@ def multi_lot_quarantine(sale: AuctionSale) -> str | None:
     return LICITOR_MULTI_LOT_QUARANTINE if sale.source_name == "licitor" else MULTI_LOT_QUARANTINE
 
 
+FIXED_PRICE_CONFLICT = "fixed_price_sale_conflicts_with_auction_scope"
+_NO_AUCTION = re.compile(r"\bpas\s+d['’]ench[eè]res\s+sur\s+ce\s+bien", re.IGNORECASE)
+
+
+def _announces_no_auction(sale: AuctionSale) -> bool:
+    return bool(_NO_AUCTION.search(str(sale.raw_payload.get("description") or sale.raw_payload.get("raw_text") or "")))
+
+
+def _contradiction(sale: AuctionSale) -> str | None:
+    if sale.sale_verification_status == "conflict" or "sale_procedure_conflict" in sale.quality_flags:
+        return "conflicting_sale_procedure"
+    for flag in ("property_identity_conflict", "lot_identity_conflict", "source_identity_mismatch"):
+        if flag in sale.quality_flags:
+            return flag
+    return None
+
+
+def page_conflict(page: AuctionSale) -> str | None:
+    """Ce qui, dans une page lue seule, masque la vente. Une contradiction passe avant une vente à prix fixe."""
+    return _contradiction(page) or (FIXED_PRICE_CONFLICT if _announces_no_auction(page) else None)
+
+
 def quarantine_reason(sale: AuctionSale) -> str | None:
     """Only positive evidence of inconsistency blocks publication, never a missing secondary fact.
 
@@ -316,15 +338,10 @@ def quarantine_reason(sale: AuctionSale) -> str | None:
     l'écriture la refusait (``publication_rejection``) et la ligne publiée gardait ses anciennes valeurs, fausses
     (lots Licitor incertains de 110280 et 110285, restés visibles avec la mise à prix du premier lot, 03/11/2026).
     """
-    import re
-    text = str(sale.raw_payload.get("description") or sale.raw_payload.get("raw_text") or "")
-    if re.search(r"\bpas\s+d['’]ench[eè]res\s+sur\s+ce\s+bien", text, re.I):
-        return "fixed_price_sale_conflicts_with_auction_scope"
-    if sale.sale_verification_status == "conflict" or "sale_procedure_conflict" in sale.quality_flags:
-        return "conflicting_sale_procedure"
-    for flag in ("property_identity_conflict", "lot_identity_conflict", "source_identity_mismatch"):
-        if flag in sale.quality_flags:
-            return flag
+    if _announces_no_auction(sale):
+        return FIXED_PRICE_CONFLICT
+    if contradiction := _contradiction(sale):
+        return contradiction
     known = MAIN_SOURCE_LOTS_KEY in sale.raw_payload
     lots = sale.raw_payload[MAIN_SOURCE_LOTS_KEY] if known else multi_lot_quarantine(sale)
     if lots:
