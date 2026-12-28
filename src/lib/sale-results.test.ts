@@ -308,6 +308,33 @@ describe("detectSaleResultsForUser", () => {
     expect(payload).toEqual({ origin: "status_event", status: "withdrawn" });
   });
 
+  it.each([
+    ["state", "l’organisateur de la vente"],
+    ["tribunal", "l’avocat poursuivant"],
+    ["unknown", "l’avocat poursuivant"],
+  ])("renvoie, pour un lieu « %s », à %s", async (venueType, contact) => {
+    const events = { [USER]: [statusEvent("withdrawn")] };
+    const relisted = { [USER]: [statusEvent("upcoming", "withdrawn")] };
+    const followed = { [USER]: [{ id: SALE, saleDate: null, venueType }] };
+    const cases: Array<[Setup, string]> = [
+      [
+        { snapshots: { [USER]: [snapshot({ resultStatus: "unknown", venueType })] } },
+        "Immojudis ne connaît pas encore le résultat de l’adjudication. Vérifiez-le auprès de",
+      ],
+      [{ followed, events }, "Statut à vérifier auprès de"],
+      [
+        { followed, events: relisted },
+        "La vente figure à nouveau parmi les ventes à venir. La date de la nouvelle audience est à vérifier auprès de",
+      ],
+    ];
+    for (const [setup, sentence] of cases) {
+      const { emails } = await run(setup);
+      for (const body of [emails[0].text, emails[0].html]) {
+        expect(body).toContain(`${sentence} ${contact}.`);
+      }
+    }
+  });
+
   it("n'annonce pas deux fois la même vente et le même type, instantané ou changement de statut", async () => {
     const { store } = makeStore({
       snapshots: { [USER]: [snapshot()] },

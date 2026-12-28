@@ -8,6 +8,7 @@ import { saleChangeEventRowToSummary } from "@/lib/sale-change-monitor";
 import { getPublicationVisibleSaleIds } from "@/lib/sale-publication-guard";
 import type { SaleReminderStore } from "@/lib/sale-reminders";
 import { readTimeZone } from "@/lib/sale-timezone";
+import { saleClosesAt } from "@/lib/sale-window";
 import { readWithdrawnSales, emailedSaleChanges } from "@/lib/withdrawn-sales.server";
 import { chunks } from "@/lib/chunks";
 import { EMAIL_PASS_MAX_CONSENTING_USERS, type FollowedSale } from "@/lib/email-campaign-pass";
@@ -171,12 +172,22 @@ export function createSupabaseSaleReminderStore(): SaleReminderStore {
       for (const chunk of chunks(ids)) {
         const { data, error } = await supabaseAdmin
           .from("auction_sales")
-          .select("id,sale_date,sale_timezone:sale_procedure->sale_timezone")
+          .select(
+            "id,sale_date,sale_venue_type,sale_window:sale_procedure->sale_window,sale_session:sale_procedure->sale_session,sale_timezone:sale_procedure->sale_timezone",
+          )
           .in("id", chunk);
         if (error) throw error;
         for (const row of data ?? []) {
-          const timeZone = readTimeZone(row.sale_timezone);
-          sales.push({ id: row.id, saleDate: row.sale_date, ...(timeZone && { timeZone }) });
+          const { sale_date, sale_venue_type, sale_window, sale_session, sale_timezone } = row;
+          const timeZone = readTimeZone(sale_timezone);
+          const sale_procedure = { sale_window, sale_session, sale_timezone };
+          sales.push({
+            id: row.id,
+            saleDate: sale_date,
+            venueType: sale_venue_type,
+            closesAt: saleClosesAt({ sale_date, sale_venue_type, sale_procedure }) ?? undefined,
+            ...(timeZone && { timeZone }),
+          });
         }
       }
       return sales;

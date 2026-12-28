@@ -124,7 +124,7 @@ export function createSupabaseWeeklyDigestStore(): WeeklyDigestStore {
       if (!departments.length) return { total: 0, sales: [] };
       const { data, error } = await supabaseAdmin
         .from("v_auction_sales_app")
-        .select("id,property_type,city,department,created_at")
+        .select("id,property_type,city,department,sale_venue_type,created_at")
         .in("department", departments)
         .gte("created_at", since.toISOString())
         .order("created_at", { ascending: false })
@@ -142,6 +142,7 @@ export function createSupabaseWeeklyDigestStore(): WeeklyDigestStore {
           propertyType: row.property_type,
           city: row.city,
           department: row.department,
+          venueType: row.sale_venue_type,
         }));
       // Le total est celui des ventes lues (NEW_SALES_SCAN_LIMIT au plus).
       return { total: sales.length, sales: sales.slice(0, limit) };

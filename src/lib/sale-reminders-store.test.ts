@@ -191,6 +191,29 @@ describe("magasin des rappels d'audience", () => {
     ]);
   });
 
+  it("lit le lieu de la vente, et sa clôture quand elle est ouverte plusieurs jours", async () => {
+    state.results.user_favorites = [{ data: [{ sale_id: "s1" }, { sale_id: "s2" }], error: null }];
+    const saleDate = "2027-03-12T09:00:00Z";
+    const sale_window = { opens_at: saleDate, closes_at: "2027-03-20T17:00:00Z" };
+    state.results.auction_sales = [
+      {
+        data: [
+          { id: "s1", sale_date: saleDate, sale_venue_type: "state", sale_window },
+          { id: "s2", sale_date: saleDate, sale_venue_type: "tribunal", sale_window },
+        ],
+        error: null,
+      },
+    ];
+    expect(await createSupabaseSaleReminderStore().followedSales(USER)).toEqual([
+      { id: "s1", saleDate, venueType: "state", closesAt: sale_window.closes_at },
+      { id: "s2", saleDate, venueType: "tribunal" },
+    ]);
+    const columns = callsOf("auction_sales", "select")[0].args[0];
+    expect(columns).toContain("sale_venue_type");
+    expect(columns).toContain("sale_window:sale_procedure->sale_window");
+    expect(columns).toContain("sale_session:sale_procedure->sale_session");
+  });
+
   it("lit tous les favoris et toutes les ventes débloquées, page par page, sans plafond de 500", async () => {
     const page = Array.from({ length: 1_000 }, (_, index) => ({ sale_id: `f${index}` }));
     state.results.user_favorites = [
