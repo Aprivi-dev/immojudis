@@ -15,12 +15,8 @@ from psycopg.types.json import Jsonb
 
 from src import base_reads, listing_minimum, rejected_listings
 from src.admission import (
-    LICITOR_MULTI_LOT_QUARANTINE,
     MAIN_SOURCE_LOTS_KEY,
-    MISSING_PRICE_AND_SURFACE_QUARANTINE,
-    MULTI_LOT_QUARANTINE,
     licitor_lot_count,
-    quarantine_reason,
 )
 from src.collection_evidence import record_sale_decisions
 from src.dedupe import (
@@ -40,6 +36,14 @@ from src.freshness import invalidate_analysis, is_new_source_change
 from src.geocode import drop_precision_of_another_point
 from src.information_sufficiency import publication_gate
 from src.models import AuctionSale
+from src.page_conflicts import (
+    EVIDENCE_KEY,
+    JUDGING_SECONDS_UNDER_LOCK,
+    MASK_KEY,
+    carry_page_conflicts,
+    judge_former_row,
+    judge_new_pages,
+)
 from src.page_identity import is_another_property
 from src.property_rights import record_property_rights
 from src.retention_tombstones import drop_retired
@@ -527,13 +531,7 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
         _absorb_secondary_change(result, existing, incoming)
     drop_precision_of_another_point(result)
     ensure_room_bedroom_consistency(result, existing, incoming)
-    reason = quarantine_reason(incoming)
-    # La quarantaine multi-lots est recalculée à chaque collecte : pas un conflit d'identité à conserver.
-    if reason and reason not in {LICITOR_MULTI_LOT_QUARANTINE, MULTI_LOT_QUARANTINE, MISSING_PRICE_AND_SURFACE_QUARANTINE}:
-        result.raw_payload['source_identity_mismatch'] = True
-        result.raw_payload['publication_conflict_evidence'] = {
-            'source_url': incoming_url, 'reason': reason, 'sale_procedure': incoming.sale_procedure,
-        }
+    carry_page_conflicts(result, existing, incoming, exchange)
     result.id = existing.id
     result.first_seen_at = existing.first_seen_at
     result.created_at = existing.created_at
@@ -706,17 +704,24 @@ def _record_refusals(connection, refused: list[AuctionSale]) -> None:
 
 @contextmanager
 def readings_ahead(connect: Callable[[], AbstractContextManager], sales: list[AuctionSale]) -> Iterator[None]:
-    """Relit avant la transaction les pages dont une ligne d'avant n'a pas gardé les faits.
+    """Relit avant la transaction les pages dont une ligne d'avant n'a pas gardé les faits, et juge celles en conflit.
 
     Relire une page prend jusqu'à une seconde : sous le verrou, un lot entier ferait renoncer les autres écrivains. Ici
     les lignes sont lues sans verrou et la fusion jouée une fois à blanc. Sous le verrou, une observation au contenu
-    identique reprend sa relecture ; une autre est relue. Un échec ici ne coûte que ce temps, jamais la publication.
+    identique reprend sa relecture ; une autre est relue. Un échec ici ne coûte que ce temps, jamais la publication. Les
+    verdicts qui manqueraient encore ont alors un temps borné (``src.page_conflicts``).
     """
-    with readings_kept_ahead():
+    with readings_kept_ahead() as ahead:
         try:
-            _rehearse(_rows_to_read_again(connect, sales), sales)
+            for sale in sales:
+                judge_new_pages(sale)
+            rows = _rows_to_read_again(connect, sales)
+            for row in rows:
+                judge_former_row(row)
+            _rehearse(rows, sales)
         except Exception as exc:  # noqa: BLE001 - simple avance : la transaction refait tout ce qui manque
             LOGGER.warning("Unable to read old observations ahead error=%s", type(exc).__name__)
+        ahead.seconds_left = JUDGING_SECONDS_UNDER_LOCK
         yield
 
 
@@ -729,7 +734,9 @@ def _rows_to_read_again(connect: Callable[[], AbstractContextManager], sales: li
               select {LOCKED_SALE_SELECT} from public.auction_sales
               where (source_url=any(%s) or source_urls ?| %s)
                 and (not jsonb_path_exists(coalesce(observations, '[]'), '$[*]')
-                     or jsonb_path_exists(observations, '$[*] ? (!(@.{READING_KEY}.version == {READING_VERSION}))'))
+                     or jsonb_path_exists(observations, '$[*] ? (!(@.{READING_KEY}.version == {READING_VERSION}))')
+                     or (raw_payload->'{MASK_KEY}' = 'true'
+                         and not coalesce(raw_payload->'{EVIDENCE_KEY}' ? 'pages', false)))
             ) s""", (urls, urls)).fetchall()
     return [_from_row(row[0]) for row in rows]
 
