@@ -121,8 +121,11 @@ Compte Stripe : « environnement de test Immojudis ». Déjà créés le 09/11/2
 - produit `prod_Vb9wBbHMcjd77m` « Immojudis — offre Analyse » ;
 - Price `price_1UZxcpA15i2ch0eFyrVWw4yk` : 59 €, EUR, mensuel, « inclusive » (passe le contrôle du code).
 
-### Avant de commencer : trois points à vérifier
+### Avant de commencer : quatre points à vérifier
 
+- **Il n'existe plus de base de test permanente.** Le propriétaire la crée pour la recette (Supabase → Branches),
+  y fait pointer les variables Supabase du Preview, puis la supprime à la fin : elle est facturée tant qu'elle
+  existe.
 - **La base du Preview ne doit pas être la base de production.** Les variables Supabase du Preview
   (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`…) doivent viser un projet de test : un abonnement de test écrit
   dans `user_subscriptions` ouvrirait un vrai accès Analyse.
