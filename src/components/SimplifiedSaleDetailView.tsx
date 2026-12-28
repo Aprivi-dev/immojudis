@@ -101,7 +101,7 @@ import {
 } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
 import { formatDate, formatShortDate } from "@/lib/format";
-import { saleClosesAt, saleDateIsStale } from "@/lib/sale-window";
+import { postponedSaleDay, saleClosesAt, saleDateIsStale } from "@/lib/sale-window";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 import { PropertyIdentity } from "@/components/sale-detail/SaleDetailPropertyIdentity";
@@ -121,7 +121,6 @@ import {
   type SaleDetailSection,
 } from "@/components/sale-detail/sale-detail-anchors";
 import { useSalePriceSummary } from "@/components/sale-detail/use-sale-price-summary";
-import { postponedNewDay } from "@/lib/postponed-sale";
 import { saleOverNotice } from "@/lib/sale-over-notice";
 import { leaseMentionSources } from "@/lib/lease-mention";
 import { saleTimeZone } from "@/lib/sale-timezone";
@@ -1215,10 +1214,7 @@ function SaleDetailWorkspace({
                 <SaleFollowChanges
                   saleId={sale.id}
                   userId={user.id}
-                  postponedDay={postponedNewDay(
-                    displaySale.postponed_new_date,
-                    saleTimeZone(displaySale),
-                  )}
+                  postponedDay={postponedSaleDay(displaySale)}
                   hiddenTopics={followHiddenTopics}
                 />
               ) : null}

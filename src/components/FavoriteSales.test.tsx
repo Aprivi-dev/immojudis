@@ -140,6 +140,9 @@ function blockedProjection(
   };
 }
 
+/** Ouverture passée des offres d'une vente reportée. */
+const OPENED = "2026-01-12T08:30:00Z";
+
 describe("FavoriteSales", () => {
   it("masks blocked city, price and date values in the client workspace", async () => {
     mocks.fetchFavoriteSales.mockResolvedValue(favoritesResponse());
@@ -476,7 +479,11 @@ describe("FavoriteSales : changements des ventes suivies", () => {
     expect(mocks.fetchSaleChangeEvents).toHaveBeenCalledTimes(1);
   });
 
-  it("donne la nouvelle date connue d'une vente suivie reportée", async () => {
+  it.each([
+    ["un seul jour", "2099-03-12T08:30:00Z", undefined, "Nouvelle date : 12 mars 2099."],
+    ["offres en cours", OPENED, "2099-03-20T11:00:00Z", "Nouvelle date : clôture le 20 mars 2099."],
+    ["offres closes", OPENED, "2026-01-20T11:00:00Z", "Nouvelle date à confirmer."],
+  ])("donne l'échéance d'une vente suivie reportée : %s", async (_, newDate, closes_at, text) => {
     setup([
       changeEvent({
         eventKind: "status_changed",
@@ -487,11 +494,14 @@ describe("FavoriteSales : changements des ventes suivies", () => {
     response.favorites[0].sale = {
       ...response.favorites[0].sale,
       status: "postponed",
-      postponed_new_date: "2027-03-12T08:30:00Z",
+      sale_date: newDate,
+      postponed_new_date: newDate,
+      sale_venue_type: "notary",
+      sale_procedure: closes_at ? { sale_window: { opens_at: newDate, closes_at } } : null,
     };
     mocks.fetchFavoriteSales.mockResolvedValue(response);
     renderPage();
-    expect(await screen.findByText("Nouvelle date : 12 mars 2027.")).toBeTruthy();
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 
   it("indique l'absence de changement", async () => {

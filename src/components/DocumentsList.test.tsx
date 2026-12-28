@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { DocumentsList } from "./DocumentsList";
 
@@ -37,4 +37,39 @@ it("shows extraction limits beside each original document link", () => {
   expect(screen.getByRole("link", { name: /Grand dossier/ }).getAttribute("href")).toBe(
     "https://www.info-encheres.com/upload/partial.pdf",
   );
+});
+
+it("nomme les pièces sans leur fichier, numérote les noms répétés et n'écrit pas deux fois le type", () => {
+  const url = "https://www.info-encheres.com/upload/PV_MARTINEAU.pdf";
+  const piece = (index: number, values: object) => ({ url: `${url}?v=${index}`, ...values });
+  render(
+    <DocumentsList
+      documents={[
+        piece(1, { type: "pv_descriptif" }),
+        piece(2, { label: "PV_MARTINEAU.pdf", type: "pv_descriptif" }),
+        piece(3, { label: "PV descriptif complémentaire", type: "pv_descriptif" }),
+        piece(4, { label: "MARTINEAU.pdf", type: "pdf" }),
+        piece(5, {}),
+        piece(6, { label: "Annexe" }),
+        piece(7, { label: "Annexe" }),
+        piece(8, { label: "a.pdf", type: "pdf", document_type: "procedure_saisie" }),
+        piece(9, { label: "b.pdf", type: "pdf", document_type: "procedure_saisie" }),
+      ]}
+    />,
+  );
+  const links = screen.getAllByRole("link");
+  expect(links.map((link) => link.querySelector(".font-medium")?.textContent)).toEqual([
+    "PV descriptif",
+    "PV descriptif (2)",
+    "PV descriptif complémentaire",
+    "Pièce jointe",
+    "Pièce jointe (2)",
+    "Annexe",
+    "Annexe",
+    "Procédure de saisie",
+    "Procédure de saisie (2)",
+  ]);
+  expect(links[1].getAttribute("href")).toBe(`${url}?v=2`);
+  expect(within(links[1]).queryByText("PV descriptif")).toBeNull();
+  expect(within(links[2]).getByText("PV descriptif")).toBeTruthy();
 });

@@ -210,6 +210,13 @@ describe("lignes du comparateur", () => {
         sale("b", { postponed: true, postponedNewDate: "2026-01-12T08:30:00.000Z" }),
       ]),
     ).toEqual(["Reportée au 12 mars 2099", "Reportée : nouvelle date à confirmer"]);
+    const offers = { postponed: true, postponedNewDate: "2026-01-12T08:30:00.000Z" };
+    expect(
+      cells("Date de vente", [
+        sale("a", { ...offers, closesAt: "2099-03-20T11:00:00.000Z" }),
+        sale("b", { ...offers, closesAt: "2026-01-20T11:00:00.000Z" }),
+      ]),
+    ).toEqual(["Reportée : clôture le 20 mars 2099", "Reportée : nouvelle date à confirmer"]);
   });
 
   it("ne donne les créneaux de visite et l'occupation qu'à qui y a droit", () => {

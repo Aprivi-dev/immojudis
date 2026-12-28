@@ -473,7 +473,7 @@ export function isIndexablePublicSale(sale: IndexableSaleFacts): boolean {
 type StructuredDataContext = SaleWhen & {
   origin: string;
   now?: Date;
-  /** Day of the new hearing of a postponed sale (`postponedNewDay`), read at the same time as `over`. */
+  /** Day of the new hearing of a postponed sale (`postponedSaleDay`), read at the same time as `over`. */
   newDay?: string | null;
 };
 

@@ -1,4 +1,5 @@
 import type { AuctionSale, SaleVenueType } from "./types";
+import { readableDocumentLabel } from "./document-file-name";
 import { formatDate, formatDateTime, formatPrice } from "./format";
 import { asRecordOrNull, stringValue } from "./guards";
 import { GUARANTEE_CHECK_IN_CAHIER } from "./guarantee-check";
@@ -248,7 +249,9 @@ function sourceCharacteristics(
   const attachmentCounts = new Map<string, number>();
   for (const entry of Array.isArray(block.attachments) ? block.attachments : []) {
     const record = asRecordOrNull(entry);
-    const label = text(record?.kind_label) ?? text(record?.label);
+    const file = text(record?.label);
+    const label =
+      text(record?.kind_label) ?? (file && readableDocumentLabel(file, record?.url, null));
     if (label) attachmentCounts.set(label, (attachmentCounts.get(label) ?? 0) + 1);
   }
   const attachments = [...attachmentCounts].map(([label, count]) => ({ label, count }));

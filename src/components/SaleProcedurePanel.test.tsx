@@ -12,6 +12,21 @@ import type { AuctionSale } from "@/lib/types";
 describe("sale procedure identity", () => {
   afterEach(cleanup);
 
+  it("remplace le nom de fichier d'une pièce, jamais le nom du site d'une annonce", () => {
+    const procedure = EXAMPLE_SALE.source_blocks!.sale_procedure;
+    const url = "https://www.agorastore.fr";
+    const case_sources = [
+      { kind: "listing", label: "www.agorastore.fr", url },
+      { kind: "document", label: "MARTINEAU.pdf", url: `${url}/MARTINEAU.pdf` },
+    ];
+    const verification = { ...procedure.verification, case_sources };
+    const source_blocks = { sale_procedure: { ...procedure, verification } };
+    render(<SaleProcedurePanel sale={{ ...EXAMPLE_SALE, source_blocks } as AuctionSale} />);
+    expect(screen.getByText("www.agorastore.fr")).toBeTruthy();
+    expect(screen.getByText("Pièce jointe")).toBeTruthy();
+    expect(screen.queryByText("MARTINEAU.pdf")).toBeNull();
+  });
+
   it("shows the public family without disclosing contacts or participation rules", () => {
     const { container } = render(
       <SaleProcedureBadge

@@ -162,7 +162,7 @@ export function SaleFollowChanges({
 }: {
   saleId: string;
   userId: string;
-  /** Jour de la nouvelle date d'une vente reportée (`postponedNewDay`). */
+  /** Nouvelle échéance d'une vente reportée (`postponedSaleDay`). */
   postponedDay: string | null;
   /** Sujets dont les valeurs restent masquées (relecture de la fiche en cours). */
   hiddenTopics: ReadonlySet<"price" | "date">;

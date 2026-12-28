@@ -1,7 +1,13 @@
 import { isPastLocalDay } from "@/lib/paris-time";
-import { POSTPONED_SALE_LABEL, postponedSaleLabel } from "@/lib/postponed-sale";
+import { POSTPONED_SALE_LABEL } from "@/lib/postponed-sale";
 import { saleTimeZone } from "@/lib/sale-timezone";
-import { saleAppliedSchedule, saleDateIsStale, saleSession, saleWindow } from "@/lib/sale-window";
+import {
+  postponedSaleDue,
+  saleAppliedSchedule,
+  saleDateIsStale,
+  saleSession,
+  saleWindow,
+} from "@/lib/sale-window";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 
 export const CANCELLED_SALE_LABEL = "Vente annulée";
@@ -22,10 +28,9 @@ function saleHasElapsed(sale: AuctionSale, now: Date): boolean {
 export function saleOverStatus(sale: AuctionSale, now = new Date()): string | null {
   if (["cancelled", "canceled"].includes(sale.status ?? "")) return CANCELLED_SALE_LABEL;
   if (sale.status === "postponed") {
-    // Une nouvelle date encore valable se dit même après l'ouverture des offres : lue à sa propre heure.
-    const newDate = sale.postponed_new_date;
-    return newDate && !saleDateIsStale(sale, now)
-      ? postponedSaleLabel(newDate, saleTimeZone(sale), new Date(newDate))
+    const due = postponedSaleDue(sale, now);
+    return due
+      ? `Vente reportée${due.closing ? ", clôture le" : " au"} ${due.day}`
       : POSTPONED_SALE_LABEL;
   }
   if (sale.status === "past" || saleHasElapsed(sale, now))
@@ -37,7 +42,7 @@ export function saleOverStatus(sale: AuctionSale, now = new Date()): string | nu
 
 /** Ce que la fiche dit d'une vente reportée, annulée ou passée, en tête et dans le bloc du plafond. */
 export type SaleOverNotice = {
-  /** « Vente reportée au 12 mars 2027 », « Vente annulée »… (`saleOverStatus`). */
+  /** « Vente reportée au 12 mars 2027 », « Vente reportée, clôture le 20 mars 2027 », « Vente annulée »… (`saleOverStatus`). */
   status: string;
   text: string;
   /** Annulée ou passée : plus rien à préparer. Une vente reportée garde son plafond. */

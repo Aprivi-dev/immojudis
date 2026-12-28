@@ -1,10 +1,14 @@
 import { flattenKeyValues, type FlattenedValue } from "@/lib/analysis-text";
 import { cleanTextDeep, type TextCandidate } from "@/lib/clean-text";
 import { riskTexts, type RiskTextOptions } from "@/lib/sale-risk-texts";
+import { readableDocumentLabel, shownDocumentLabel } from "@/lib/document-file-name";
 import type { AuctionSale, SaleDocumentRich, SaleRisk } from "@/lib/types";
 
-/** Un texte lu, et le champ des blocs source dont il vient, s'il vient d'un bloc. */
-type SaleTextCandidate = TextCandidate & { field?: FlattenedValue };
+/**
+ * Un texte lu, et le champ des blocs source dont il vient, s'il vient d'un bloc. `displayText` : ce que l'écran
+ * en montre, quand le texte recopie le nom de fichier d'une pièce.
+ */
+export type SaleTextCandidate = TextCandidate & { field?: FlattenedValue; displayText?: string };
 
 /** Ce qu'une analyse lit d'une vente ; une source absente n'est pas lue. */
 type SaleTextSources = {
@@ -59,15 +63,33 @@ export function collectSaleTextCandidates(
     }
   }
 
+  const addShown = (value: unknown, source: string, shown: unknown) => {
+    const text = cleanTextDeep(value);
+    const displayText = cleanTextDeep(shown);
+    if (text)
+      candidates.push(
+        displayText && displayText !== text ? { text, source, displayText } : { text, source },
+      );
+  };
   for (const document of sources.documents ?? []) {
-    add(
-      `${document.type ?? ""} ${document.document_type ?? ""} ${document.label ?? ""}`,
+    const withLabel = (label: string | null | undefined) =>
+      `${document.type ?? ""} ${document.document_type ?? ""} ${label ?? ""}`;
+    addShown(
+      withLabel(document.label),
       "Pièces du dossier",
+      withLabel(shownDocumentLabel(document)),
     );
   }
 
   for (const risk of sources.risks ?? []) {
-    for (const text of riskTexts(risk, sources.riskOptions)) add(text, "Preuves de risques");
+    const shownLabels = new Map(
+      (risk.occurrences ?? []).map(({ document_label: label, document_url, document_type }) => [
+        cleanTextDeep(label),
+        label && readableDocumentLabel(label, document_url, document_type),
+      ]),
+    );
+    for (const text of riskTexts(risk, sources.riskOptions))
+      addShown(text, "Preuves de risques", shownLabels.get(text));
   }
 
   return candidates;

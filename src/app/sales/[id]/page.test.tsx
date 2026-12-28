@@ -53,6 +53,8 @@ vi.mock("./sale-detail-page", () => ({
   ),
 }));
 
+import { saleOverStatus } from "@/lib/sale-over-notice";
+import type { AuctionSale } from "@/lib/types";
 import Page, { generateMetadata, generateStaticParams, revalidate } from "./page";
 
 const ID = "005a914d-563c-427b-88a4-740cbf851afb";
@@ -128,6 +130,41 @@ describe("public sale page", () => {
     expect(metadata.openGraph).toMatchObject({ siteName: "Immojudis", locale: "fr_FR" });
     expect(metadata.twitter).toMatchObject({ card: "summary_large_image" });
     expect(metadata.robots).toBeUndefined();
+  });
+
+  it.each([
+    ["offres en cours", "2026-01-12T08:30:00Z", "2099-03-20T11:00:00Z", "clôture le 20 mars 2099"],
+    ["un seul jour", "2099-03-12T08:30:00Z", "2099-03-12T11:00:00Z", "reportée au 12 mars 2099"],
+    ["offres closes", "2026-01-12T08:30:00Z", "2026-01-20T11:00:00Z", "date à confirmer"],
+    [
+      "nouvelle date le jour de la clôture",
+      "2026-01-12T08:30:00Z",
+      "2099-03-20T11:00:00Z",
+      "clôture le 20 mars 2099",
+      "2099-03-20T11:00:00Z",
+    ],
+    [
+      "clôture à minuit",
+      "2026-01-12T08:30:00Z",
+      "2099-03-20T23:00:00Z",
+      "clôture le 20 mars 2099",
+      "2099-03-20T23:00:00Z",
+    ],
+  ])("décrit une vente reportée par son échéance : %s", async (...values) => {
+    const [, opens_at, closes_at, when, newDate = opens_at] = values;
+    const postponed = {
+      ...sale,
+      sale_venue_type: "notary",
+      status: "postponed",
+      sale_date: newDate,
+      postponed_new_date: newDate,
+      sale_procedure: { sale_window: { opens_at, closes_at } },
+    };
+    mocks.lookup.mockResolvedValue({ status: "found", sale: postponed });
+    const { description } = await generateMetadata({ params });
+    expect(description).toContain(`${when}. Mise à prix`);
+    // La fiche et la description disent le même statut.
+    expect(description).toContain(saleOverStatus(postponed as unknown as AuctionSale));
   });
 
   it("keeps a thin sale out of the index but follows its links", async () => {

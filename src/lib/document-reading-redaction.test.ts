@@ -36,6 +36,27 @@ describe("redactReadingTexts", () => {
     expect(JSON.stringify(result)).not.toMatch(/DUPONT|MARTIN|Sophie|Jean/);
   });
 
+  it("names a document by its type when its label is a file name, and keeps its link", () => {
+    const url = "https://pieces.example.fr/PV_MARTINEAU.pdf";
+    const point = { title: "Titre", quote: "Extrait", page: 1 };
+    const { points } = redactReadingTexts(
+      mapDocumentReading({
+        status: "completed",
+        documents: [
+          { index: 1, label: "PV_MARTINEAU.pdf", url, document_type: "pv_descriptif" },
+          { index: 2, label: "scan_MARTINEAU.pdf", url, document_type: "pdf" },
+          { index: 3, label: "Cahier des conditions de vente", url, document_type: "pdf" },
+        ],
+        points: [1, 2, 3].map((document_index) => ({ ...point, document_index })),
+      }),
+    );
+    expect(points.map(({ document }) => [document?.label, document?.url])).toEqual([
+      ["PV descriptif", url],
+      ["Pièce jointe", url],
+      ["Cahier des conditions de vente", url],
+    ]);
+  });
+
   it("keeps professional contacts, places and amounts untouched, and a missing explanation null", () => {
     const result = reading([
       {

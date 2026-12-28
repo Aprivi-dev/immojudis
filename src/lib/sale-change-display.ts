@@ -135,7 +135,7 @@ const DOCUMENT_LABELS = new Set([
  *   the main source of false alerts.
  * - `hidden` lists the topics whose values must stay masked (a value held back by the review of
  *   the fiche): the label stays, the previous and current values are replaced by a notice.
- * - `postponedDay` is the new day of a postponed sale (`postponedNewDay`), when it is known.
+ * - `postponedDay` is the new day or closing of a postponed sale (`postponedSaleDay`), when known.
  */
 export function describeSaleChange(
   event: SaleChangeEventSummary,

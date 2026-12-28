@@ -9,7 +9,7 @@ import {
 } from "@/lib/format";
 import { pricePerM2 } from "@/lib/geo";
 import { PARTIAL_RIGHTS_BAND, type PublicMarketGapBand } from "@/lib/market-gap-band";
-import { postponedNewDay } from "@/lib/postponed-sale";
+import { postponedDue } from "@/lib/postponed-sale";
 import type { ComparedSaleDetails } from "@/lib/search/comparison-facts";
 import type { PointToVerify } from "@/lib/search/points-to-verify";
 import {
@@ -320,8 +320,9 @@ function ceilingGapText(ceiling: number, startingPrice: number | null): string |
 function dateCell(sales: readonly SelectedSale[], index: number): ComparisonCell {
   const sale = sales[index];
   if (sale.postponed) {
-    const newDay = postponedNewDay(sale.postponedNewDate, sale.timeZone);
-    return { text: newDay ? `Reportée au ${newDay}` : "Reportée : nouvelle date à confirmer" };
+    const due = postponedDue(sale);
+    if (!due) return { text: "Reportée : nouvelle date à confirmer" };
+    return { text: due.closing ? `Reportée : clôture le ${due.day}` : `Reportée au ${due.day}` };
   }
   const day = saleDay(sale);
   const sameDay = sales.flatMap((other, position) =>

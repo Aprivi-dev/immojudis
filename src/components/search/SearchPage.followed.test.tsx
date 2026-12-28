@@ -237,6 +237,36 @@ describe("/sales : abonné de l'offre Analyse", () => {
     expect(within(cards[0]).getByText("Occupation")).toBeTruthy();
   });
 
+  it("donne la clôture d'une vente reportée dont les offres sont ouvertes", async () => {
+    const opens_at = "2026-01-12T08:30:00Z";
+    const sale = {
+      ...rows[0],
+      status: "postponed",
+      sale_date: opens_at,
+      postponed_new_date: opens_at,
+      sale_venue_type: "notary",
+      sale_procedure: { sale_window: { opens_at, closes_at: "2099-03-20T11:00:00Z" } },
+    };
+    state.fetchFavoriteSales.mockResolvedValue({
+      favorites: [{ id: "fav-a", saleId: "sale-a", sale }],
+    });
+    state.fetchSaleChangeEvents.mockResolvedValue({
+      events: [
+        {
+          id: "event-1",
+          saleId: "sale-a",
+          eventKind: "status_changed",
+          fingerprint: "status-1",
+          changeSummary: { previousValue: "upcoming", currentValue: "postponed" },
+          detectedAt: new Date().toISOString(),
+        },
+      ],
+    });
+    renderPage();
+    const change = await screen.findByTestId("card-last-change", {}, { timeout: PANEL_TIMEOUT });
+    expect(change.textContent).toContain("clôture le 20 mars 2099");
+  });
+
   it("ne lit rien de tout cela pour l'offre Découverte", async () => {
     state.plan.hasAnalysisAccess = false;
     try {

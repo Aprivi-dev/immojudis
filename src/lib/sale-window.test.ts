@@ -175,7 +175,7 @@ describe("source bidding window", () => {
     };
     const open = new Date("2027-03-15T10:00:00Z");
     expect(saleDueDate(offers, open)).toEqual({ date: "2027-03-20T11:00:00Z", closing: true });
-    expect(listingSaleStatus(offers, open)).toBe("Vente reportée au 12 mars 2027");
+    expect(listingSaleStatus(offers, open)).toBe("Vente reportée, clôture le 20 mars 2027");
     const closed = new Date("2027-03-20T11:00:00Z");
     expect(saleDueDate(offers, closed).date).toBeNull();
     expect(listingSaleStatus(offers, closed)).toBe("Vente reportée · nouvelle date à confirmer");

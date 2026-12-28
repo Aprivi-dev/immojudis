@@ -1,3 +1,4 @@
+import { readableDocumentLabel } from "@/lib/document-file-name";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import { occupancyLabel, propertyTypeLabel } from "@/lib/format/property-labels";
@@ -997,7 +998,20 @@ function sourcesForFields(context: FieldSourceContext): PublicListingSource[] {
         .filter((source): source is PublicListingSource => source !== null),
     );
   }
-  return dedupeSources(projected);
+  // Point commun des deux provenances : le libellé montré, une fois les doublons écartés.
+  return dedupeSources(projected).map((source) => ({
+    ...source,
+    // L'annonce garde le nom de son site.
+    label:
+      source.kind === "listing"
+        ? source.label
+        : readableDocumentLabel(
+            source.label,
+            source.url,
+            context.documents.find((document) => safeExternalHttpUrl(document.url) === source.url)
+              ?.type,
+          ),
+  }));
 }
 
 function fieldsForDisplayedValue(
