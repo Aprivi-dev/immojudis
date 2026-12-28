@@ -3,17 +3,19 @@ import { z } from "zod";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
+import { runAfterResponse } from "@/lib/after-response.server";
 import { isLawyerEligibleForSale } from "@/lib/lawyer-bar";
 import {
   OPEN_LAWYER_REFERRAL_STATUSES,
   lawyerEmailOutstanding,
   readLawyerEmailTrace,
 } from "@/lib/lawyer-referral-delivery";
+import { notifyLawyerReferralReceived } from "@/lib/lawyer-referral-operator-notice";
 import { featureIncluded } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { enforceDailyOperationLimits } from "@/lib/rate-limit";
 import { resolveSaleBarAssociation } from "@/lib/sale-lawyer-bar";
-import { cleanSaleTitle } from "@/lib/sale-title";
+import { cleanSaleTitle, saleDisplayTitle } from "@/lib/sale-title";
 import { recordFeatureUsageEvent } from "@/lib/usage";
 import { parseTimestamp as parseDateTime } from "@/lib/timestamp";
 import { ForbiddenError, NotFoundError, PublicApiError } from "@/lib/api-errors";
@@ -253,6 +255,15 @@ export async function createLawyerReferralRequest({
       requested_lawyer_id: matchedLawyer?.id ?? null,
     },
   });
+  // Après la réponse : l'acheteur n'attend pas l'email à l'exploitation.
+  runAfterResponse(() =>
+    notifyLawyerReferralReceived(data.id, {
+      saleTitle: saleDisplayTitle(sale),
+      tribunal: sale.tribunal?.trim() || null,
+      saleDate: sale.sale_date,
+      lawyerProposed: matchedLawyer !== null,
+    }),
+  );
 
   return {
     requestId: data.id,

@@ -106,7 +106,8 @@ describe("AdminPipelinePanel", () => {
 
     renderPanel();
 
-    await screen.findByText("agrasc");
+    await screen.findByText("AGRASC");
+    expect(screen.getByRole("button", { name: /^(Suspendre|Activer) AGRASC$/ })).toBeTruthy();
     expect(screen.queryByText(/Bloquée par/)).toBeNull();
   });
 

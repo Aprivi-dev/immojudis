@@ -59,7 +59,11 @@ describe("updatePrivacyRequestForAdmin", () => {
     await expect(update({ resolutionCode: "erasure_executed" })).rejects.toMatchObject({
       status: 409,
     });
-    await expect(update({ resolutionCode: "done" })).rejects.toMatchObject({ status: 409 });
+    await expect(update({ resolutionCode: "done" })).rejects.toMatchObject({
+      status: 409,
+      message:
+        "Une demande d'effacement passe à « Traitée » par « Exécuter l'effacement », ou avec l'issue « Rien à effacer » ou « Effacement refusé ».",
+    });
     expect(mocks.db.rows("data_subject_requests")[0]).toMatchObject({ status: "in_review" });
     expect(mocks.notifyClosed).not.toHaveBeenCalled();
   });

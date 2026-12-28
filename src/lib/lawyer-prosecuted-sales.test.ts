@@ -131,5 +131,9 @@ describe("matchProsecutedSales", () => {
     );
 
     expect(matches.get("lawyer-bobigny")).toEqual(["a"]);
+    // « TJ Saint-Denis » est celui de La Réunion.
+    expect(
+      matchProsecutedSales([bobigny], [sale("b", "Me Marc LEFEVRE", "TJ Saint-Denis")]).size,
+    ).toBe(0);
   });
 });

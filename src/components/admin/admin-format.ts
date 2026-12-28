@@ -1,6 +1,7 @@
 import type { AuctionRun } from "@/lib/admin.server";
 import { formatShortDateTime } from "@/lib/format/dates";
 import { PARIS_TIME_ZONE } from "@/lib/paris-time";
+import { sourceDisplayName } from "@/lib/source-names";
 
 export function queryErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -58,6 +59,13 @@ const RUN_STATUS_LABELS: Record<string, string> = {
 
 export function runStatusLabel(status: string): string {
   return Object.hasOwn(RUN_STATUS_LABELS, status) ? RUN_STATUS_LABELS[status] : status;
+}
+
+/** Source d'une collecte : nom lisible, ou « toutes les sources » pour un lancement complet (`all`). */
+export function runSourceName(source: string | null): string {
+  if (!source) return "source inconnue";
+  if (source === "all") return "toutes les sources";
+  return sourceDisplayName(source) ?? source;
 }
 
 export function summaryNumber(run: AuctionRun, key: string): string {

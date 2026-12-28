@@ -25,10 +25,12 @@ import {
   privacyDeadlineLabel,
   privacyResponseDelayLabel,
 } from "@/lib/privacy-deadline";
+import { privacyRequestTypeLabel } from "@/lib/privacy-request-types";
 import {
-  ERASURE_CLOSED_WITHOUT_EXECUTION_CODES,
-  privacyRequestTypeLabel,
-} from "@/lib/privacy-request-types";
+  isKnownResolution,
+  proposedResolutionCodes,
+  resolutionLabel,
+} from "@/lib/privacy-resolution-options";
 import type { WithdrawalPeriodFacts } from "@/lib/contract-withdrawal";
 import { sentAfterLastDay, type WithdrawalTiming } from "@/lib/withdrawal-period";
 import type {
@@ -175,7 +177,8 @@ export function AdminPrivacyRequestsPanel() {
       <div className="mt-5 space-y-3">
         {requests.map((request) => (
           <PrivacyRequestEditor
-            key={request.id}
+            // Statut ou issue changés côté serveur : la fiche repart de la version rechargée.
+            key={`${request.id}:${request.status}:${request.resolutionCode ?? ""}`}
             request={request}
             busy={
               mutation.isPending ||
@@ -215,6 +218,19 @@ export function AdminPrivacyRequestsPanel() {
   );
 }
 
+/** Valeur du choix « Autre », jamais enregistrée : le code saisi l'est. */
+const OTHER_RESOLUTION = "other";
+
+/** États d'un achat à l'unité ; un autre état reste affiché tel quel. */
+const PURCHASE_STATE_LABELS: Record<string, string> = {
+  pending: "paiement en attente",
+  paid: "payé",
+  refunded: "remboursé",
+  disputed: "contesté, litige ouvert",
+  dispute_lost: "perdu en litige",
+  expired: "paiement expiré",
+};
+
 type IdentityStatus = "authenticated" | "additional_verification_required" | "verified";
 
 const NOTIFICATION_LABELS: Record<string, string> = {
@@ -248,7 +264,17 @@ function PrivacyRequestEditor({
   const [identityStatus, setIdentityStatus] = useState<IdentityStatus>(
     request.identityStatus as IdentityStatus,
   );
-  const [resolutionCode, setResolutionCode] = useState(request.resolutionCode ?? "");
+  const recordedCode = request.resolutionCode ?? "";
+  const recordedFreely = recordedCode !== "" && !isKnownResolution(recordedCode);
+  const [resolutionChoice, setResolutionChoice] = useState(
+    recordedFreely ? OTHER_RESOLUTION : recordedCode,
+  );
+  const [freeCode, setFreeCode] = useState(recordedFreely ? recordedCode : "");
+  // Ce qui est affiché est ce qui est envoyé : une issue que le statut ne permet plus vaut « À choisir ».
+  const resolutionCodes = proposedResolutionCodes(request, status);
+  const otherResolution = resolutionChoice === OTHER_RESOLUTION;
+  const proposedCode = resolutionCodes.includes(resolutionChoice) ? resolutionChoice : "";
+  const resolutionCode = otherResolution ? freeCode : proposedCode;
   const [operatorNotes, setOperatorNotes] = useState(request.operatorNotes ?? "");
   const [response, setResponse] = useState(request.closureResponse ?? "");
 
@@ -326,20 +352,34 @@ function PrivacyRequestEditor({
           </select>
         </label>
         <label className="grid gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground md:col-span-2">
-          Code de résolution {terminal ? "(obligatoire)" : ""}
-          <input
-            value={resolutionCode}
-            maxLength={120}
+          Issue de la demande {terminal ? "(obligatoire)" : ""}
+          <select
+            value={otherResolution ? OTHER_RESOLUTION : proposedCode}
             disabled={busy}
-            onChange={(event) => setResolutionCode(event.target.value)}
-            placeholder={
-              request.requestType === "erasure"
-                ? `Traitée sans exécution : ${ERASURE_CLOSED_WITHOUT_EXECUTION_CODES.join(" ou ")}`
-                : "Ex. access_copy_delivered"
-            }
+            onChange={(event) => setResolutionChoice(event.target.value)}
             className="rounded-lg border border-brand-navy/10 bg-background/60 px-3 py-2 text-xs normal-case tracking-normal text-foreground"
-          />
+          >
+            <option value="">À choisir</option>
+            {resolutionCodes.map((code) => (
+              <option key={code} value={code}>
+                {resolutionLabel(code)}
+              </option>
+            ))}
+            <option value={OTHER_RESOLUTION}>Autre (saisir un code)</option>
+          </select>
         </label>
+        {otherResolution ? (
+          <label className="grid gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground md:col-span-2">
+            Autre code de résolution
+            <input
+              value={freeCode}
+              maxLength={120}
+              disabled={busy}
+              onChange={(event) => setFreeCode(event.target.value)}
+              className="rounded-lg border border-brand-navy/10 bg-background/60 px-3 py-2 text-xs normal-case tracking-normal text-foreground"
+            />
+          </label>
+        ) : null}
         <label className="grid gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground md:col-span-2">
           Journal opérateur
           <textarea
@@ -497,7 +537,8 @@ function WithdrawalSection({
             <ul className="mt-2 space-y-1 text-muted-foreground">
               <li>
                 Payé le {formatShortDate(facts.paidAt)} :{" "}
-                {formatPriceWithCents(facts.amountCents / 100)} ({facts.state}).
+                {formatPriceWithCents(facts.amountCents / 100)} (
+                {PURCHASE_STATE_LABELS[facts.state] ?? facts.state}).
               </li>
               <li>{withdrawalPeriodLabel(period)}</li>
               <li>Accès fourni (vente ouverte avec cet achat) : {yesNo(facts.accessProvided)}.</li>

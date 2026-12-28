@@ -8,6 +8,7 @@ import { departmentFromCode } from "@/lib/department-pages";
 import {
   isProsecutingLawyer,
   isSameBar,
+  referenceTribunalBar,
   resolveCnbDatasetBarKey,
   tribunalBarAssociation,
 } from "@/lib/lawyer-bar";
@@ -472,7 +473,7 @@ async function getDepartmentBars(department: string): Promise<string[]> {
   if (error) throw error;
   const bars = new Map<string, string>();
   for (const row of (data ?? []) as Array<{ canonical_name: string | null; city: string | null }>) {
-    const bar = tribunalBarAssociation(row.canonical_name) ?? clean(row.city);
+    const bar = referenceTribunalBar(row);
     const key = resolveCnbDatasetBarKey(bar);
     if (bar && key && !bars.has(key)) bars.set(key, bar);
   }

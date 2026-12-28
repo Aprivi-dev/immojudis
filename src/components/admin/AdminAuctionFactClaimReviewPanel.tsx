@@ -14,7 +14,11 @@ import { toast } from "@/lib/toast";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { AdminPill } from "@/components/admin/admin-pill";
 import { CATALOGUE_READINESS_QUERY_KEY } from "@/components/admin/information-agent-queries";
-import { factFieldLabel, formatFactValue } from "@/components/admin/fact-claim-format";
+import {
+  factEvidenceLabel,
+  factFieldLabel,
+  formatFactValue,
+} from "@/components/admin/fact-claim-format";
 import { ADMIN_PAGE_SIZE, adminClampOffset } from "@/lib/admin-pagination";
 import {
   fetchAdminAuctionFactClaimReview,
@@ -229,7 +233,9 @@ function ClaimLine({
             </div>
           </dl>
           <div className="mt-3 rounded-lg border border-dashed p-3 text-xs text-ink-soft">
-            <p className="font-medium text-brand-navy">Preuve · {item.evidence.kind}</p>
+            <p className="font-medium text-brand-navy">
+              Preuve · {factEvidenceLabel(item.evidence.kind)}
+            </p>
             {locatorQuote ? <p className="mt-1 whitespace-pre-wrap">« {locatorQuote} »</p> : null}
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
               {item.evidence.sourceUrl ? (

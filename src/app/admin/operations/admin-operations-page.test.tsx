@@ -271,6 +271,18 @@ describe("AdminOperationsPage", () => {
     await waitFor(() => expect(mocks.toast.error).toHaveBeenCalledWith(refusal));
   });
 
+  it("nomme en français la source d'une collecte", async () => {
+    mocks.fetchRuns.mockResolvedValue({
+      ...RUNS,
+      runs: [{ ...RUNS.runs[0], source: "encheres_publiques" }],
+    });
+    renderOperations();
+    await screen.findByRole("button", { name: "Relancer" });
+    // Le tableau des collectes et le détail de la collecte choisie.
+    expect(screen.getAllByText("Enchères Publiques", { selector: "span, dd" })).toHaveLength(2);
+    expect(screen.queryByText("encheres_publiques")).toBeNull();
+  });
+
   it.each([
     ["running", "avoventes"],
     ["queued", "all"],

@@ -662,7 +662,7 @@ export function AdminInformationAgentReviewPanel() {
                             Droits d’usage : {rightsStatusLabel(asset?.rights_status)}
                           </span>
                           <span className="text-ink-soft">
-                            Analyse : {extraction?.status ?? "en attente"}
+                            Analyse : {extractionStatusLabel(extraction?.status)}
                           </span>
                         </div>
                         {extraction?.summary ? (
@@ -997,6 +997,20 @@ function factLabel(key: string): string {
       photo: "Photo",
     }[key] ?? key
   );
+}
+
+/** États de l'analyse d'une pièce jointe ; un autre état reste affiché tel quel. */
+const EXTRACTION_STATUS_LABELS: Record<string, string> = {
+  queued: "en attente",
+  processing: "en cours",
+  completed: "terminée",
+  needs_password: "protégée par un mot de passe",
+  unsupported: "format non pris en charge",
+  failed: "en échec",
+};
+
+function extractionStatusLabel(status: string | undefined): string {
+  return status ? (EXTRACTION_STATUS_LABELS[status] ?? status) : "en attente";
 }
 
 function rightsStatusLabel(value: string | undefined): string {

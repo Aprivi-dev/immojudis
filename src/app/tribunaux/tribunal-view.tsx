@@ -11,7 +11,7 @@ import {
 } from "@/lib/department-pages";
 import { departmentIn } from "@/lib/department-grammar";
 import { formatDate, formatStartingPrice, propertyTypeLabel } from "@/lib/format";
-import { tribunalBarAssociation } from "@/lib/lawyer-bar";
+import { saleTribunalBar } from "@/lib/lawyer-bar";
 import { pathWithSearch } from "@/lib/navigation";
 import {
   tribunalPriceFigure,
@@ -84,7 +84,7 @@ export function TribunalView({
   // L'annuaire filtré sur le barreau du tribunal (« Tribunal judiciaire de Bobigny » → Bobigny,
   // « Tribunal de première instance de Papeete » → Papeete). À défaut de barreau lisible (tribunal
   // sans nom, nom dont le siège ne se lit pas), le département, sinon l'annuaire entier.
-  const bar = hasReadableTribunalName(tribunal) ? tribunalBarAssociation(longName) : null;
+  const bar = hasReadableTribunalName(tribunal) ? saleTribunalBar(longName) : null;
   // Format de l'annuaire : `/avocats?bar=<barreau encodé>` (voir `lawyer-directory-search.ts`).
   const lawyers: TribunalLawyersLink = bar
     ? { href: `/avocats?bar=${encodeURIComponent(bar)}`, scope: "bar" }

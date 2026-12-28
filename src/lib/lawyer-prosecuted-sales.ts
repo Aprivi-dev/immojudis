@@ -1,7 +1,7 @@
 import {
   normalizeLawyerIdentity,
   resolveCnbDatasetBarKey,
-  tribunalBarAssociation,
+  saleTribunalBar,
 } from "@/lib/lawyer-bar";
 
 /**
@@ -108,7 +108,7 @@ function lawyerBarIdentity(lawyer: ProsecutionLawyer): string | null {
 
 function saleBarIdentity(sale: ProsecutionSaleCandidate): string | null {
   const key = personIdentityKey(sale.lawyerName);
-  const barKey = resolveCnbDatasetBarKey(tribunalBarAssociation(sale.tribunal));
+  const barKey = resolveCnbDatasetBarKey(saleTribunalBar(sale.tribunal));
   return key && barKey ? `${key}|${barKey}` : null;
 }
 

@@ -16,6 +16,7 @@ import {
   formatInteger,
   formatRelativeTime,
   queryErrorMessage,
+  runSourceName,
 } from "@/components/admin/admin-format";
 import { AdminPill } from "@/components/admin/admin-pill";
 import { AdminQueryErrorNotice, StatusPill, useAdminRefresh } from "@/components/admin/admin-ui";
@@ -46,7 +47,6 @@ import {
   fetchAdminPublicationRequests,
 } from "@/lib/client-api";
 import { formatShortDate, formatShortDateTime } from "@/lib/format/dates";
-import { sourceDisplayName } from "@/lib/source-names";
 import { privacyDeadlineLabel } from "@/lib/privacy-deadline";
 import type { PrivacyRequestAdminSummary } from "@/lib/privacy-requests";
 
@@ -235,8 +235,7 @@ export function AdminHomePage() {
 
 const SECOND_FACTOR_EXPOSURE_LABELS: Record<AdminSecondFactorExposure, string> = {
   payment: "le paiement de l’offre Analyse est ouvert",
-  information_agent_outbound:
-    "l’envoi de l’agent d’information est ouvert (INFORMATION_AGENT_OUTBOUND_ENABLED)",
+  information_agent_outbound: "l’envoi de l’agent d’information est ouvert",
 };
 
 /**
@@ -258,13 +257,14 @@ function SecondFactorWarning({ exposures }: { exposures: AdminSecondFactorExposu
         Second facteur non exigé
       </h2>
       <p className="mt-2">
-        L’administration n’exige pas de second facteur (ADMIN_MFA_REQUIRED) alors que{" "}
+        L’administration n’exige pas de second facteur alors que{" "}
         {exposures.map((exposure) => SECOND_FACTOR_EXPOSURE_LABELS[exposure]).join(" et que ")}. Un
         mot de passe volé suffirait pour agir.
       </p>
       <p className="mt-2">
-        Enrôlez le second facteur sur la page Sécurité, puis activez les trois interrupteurs dans
-        l’ordre de la procédure (docs/runbooks/ouverture-paiements.md, section 6).
+        Enregistrez d’abord votre second facteur (code à 6 chiffres donné par une application) sur
+        la page Sécurité. Rendez-le ensuite obligatoire en suivant la procédure « Ouverture des
+        paiements », section 6 (docs/runbooks/ouverture-paiements.md).
       </p>
       <Link
         href="/admin/securite"
@@ -279,13 +279,6 @@ function SecondFactorWarning({ exposures }: { exposures: AdminSecondFactorExposu
 /** « 2 collectées », « 1 intégrée » : nombre et mot accordé. */
 function quantity(value: number, singular: string, plural: string): string {
   return `${formatInteger(value)} ${value > 1 ? plural : singular}`;
-}
-
-/** Source d'une collecte : nom lisible, ou « toutes les sources » pour un lancement complet (`all`). */
-function runSourceName(source: string | null): string {
-  if (!source) return "source inconnue";
-  if (source === "all") return "toutes les sources";
-  return sourceDisplayName(source) ?? source;
 }
 
 function summaryCount(run: AuctionRun, key: string): number | null {

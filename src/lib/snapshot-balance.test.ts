@@ -23,13 +23,12 @@ describe("parseFinalPriceInput", () => {
     expect(parseFinalPriceInput("172500,60")).toEqual({ ok: true, value: 172_501 });
   });
 
-  it("refuse plutôt que de diviser par mille un point de milliers", () => {
-    const result = parseFinalPriceInput("185.000");
-    expect(result.ok).toBe(false);
+  it("lit un point de milliers comme une espace", () => {
+    expect(parseFinalPriceInput("340.000")).toEqual({ ok: true, value: 340_000 });
   });
 
   it("refuse le vide, le texte, zéro et les montants hors borne", () => {
-    for (const raw of ["", "  ", "abc", "-5", "0", "0,4", "99999999999"]) {
+    for (const raw of ["", "  ", "abc", "-5", "0", "0,4", "1.50.000", "99999999999"]) {
       expect(parseFinalPriceInput(raw).ok).toBe(false);
     }
   });

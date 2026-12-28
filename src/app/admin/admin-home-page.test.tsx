@@ -459,7 +459,9 @@ describe("AdminHomePage", () => {
 
     const heading = await screen.findByRole("heading", { name: "Second facteur non exigé" });
     const warning = heading.parentElement as HTMLElement;
-    expect(warning.textContent).toContain("ADMIN_MFA_REQUIRED");
+    // Aucun nom de réglage technique ; le chemin de la procédure est donné.
+    expect(warning.textContent).not.toMatch(/[A-Z]+_[A-Z]+/);
+    expect(warning.textContent).toContain("docs/runbooks/ouverture-paiements.md");
     expect(warning.textContent).toContain(
       "alors que le paiement de l’offre Analyse est ouvert et que l’envoi de l’agent d’information est ouvert",
     );

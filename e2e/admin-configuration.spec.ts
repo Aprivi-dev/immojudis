@@ -162,13 +162,13 @@ test.describe("admin configuration", () => {
     await expect(page.getByRole("row", { name: /notaires/ })).toContainText(
       "Publication partielle",
     );
-    await expect(page.getByRole("row", { name: /petites_affiches/ })).toContainText(
+    await expect(page.getByRole("row", { name: /Petites Affiches/ })).toContainText(
       "Collecte à reprendre",
     );
-    await expect(page.getByRole("row", { name: /agrasc/ })).toContainText(
+    await expect(page.getByRole("row", { name: /AGRASC/ })).toContainText(
       "Catalogue accessible vérifié",
     );
-    await expect(page.getByRole("row", { name: /agrasc/ })).toContainText(
+    await expect(page.getByRole("row", { name: /AGRASC/ })).toContainText(
       "annonces sans lien ou non affichées exclues",
     );
     expect(await page.locator("[data-nextjs-dialog], .vite-error-overlay").count()).toBe(0);

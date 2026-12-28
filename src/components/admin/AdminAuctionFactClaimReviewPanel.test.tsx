@@ -88,6 +88,7 @@ describe("AdminAuctionFactClaimReviewPanel", () => {
     expect(screen.getByText("Valeur extraite")).toBeTruthy();
     expect(screen.getByText("Valeur canonique actuelle")).toBeTruthy();
     expect(screen.getByText(/Mise à prix : 92 000/)).toBeTruthy();
+    expect(screen.getByText("Preuve · Annonce")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Ouvrir la source/ }).getAttribute("href")).toBe(
       "https://source.example/sale",
     );

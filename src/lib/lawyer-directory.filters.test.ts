@@ -126,6 +126,39 @@ describe("filtres de l'annuaire des avocats", () => {
     expect(directory.lawyers.map((lawyer) => lawyer.id)).toEqual(["cnb:aix-1"]);
   });
 
+  it.each([
+    ["TJ Saint-Denis", null],
+    ["Tribunal", "Saint-Denis"],
+  ])(
+    "?department=974 mène au barreau de La Réunion, pas à Bobigny (« %s », ville %s)",
+    async (canonical_name, city) => {
+      mocks.rows = {
+        tribunals: [{ canonical_name, city }],
+        referenced_lawyers: [
+          referencedLawyer("reunion", { bar_association: "Saint-Denis-de-La-Réunion" }),
+          referencedLawyer("bobigny", { bar_association: "Seine-Saint-Denis" }),
+        ],
+      };
+      const result = await listLawyerDirectory(
+        lawyerDirectoryQuerySchema.parse({ department: "974" }),
+      );
+      expect(result.lawyers.map((lawyer) => lawyer.id)).toEqual(["reunion"]);
+    },
+  );
+
+  it("« Saint-Denis » cherché comme barreau ou ville mène toujours à la Seine-Saint-Denis", async () => {
+    mocks.rows = {
+      referenced_lawyers: [
+        referencedLawyer("reunion", { bar_association: "Saint-Denis-de-La-Réunion" }),
+        referencedLawyer("bobigny", { bar_association: "Seine-Saint-Denis" }),
+      ],
+    };
+    for (const query of [{ bar: "Saint-Denis" }, { city: "Saint-Denis" }]) {
+      const result = await listLawyerDirectory(lawyerDirectoryQuerySchema.parse(query));
+      expect(result.lawyers.map((lawyer) => lawyer.id)).toEqual(["bobigny"]);
+    }
+  });
+
   it("?department= ne garde que les barreaux des tribunaux du département", async () => {
     mocks.rows = {
       tribunals: [

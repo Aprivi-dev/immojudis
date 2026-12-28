@@ -6,7 +6,7 @@
  * - `bar=<barreau>` : un barreau, sous le nom de la ville du tribunal (« Aix-en-Provence »,
  *   « Bobigny ») ou sous son nom officiel (« Seine-Saint-Denis », « Barreau de Lyon »). C'est le
  *   format à utiliser depuis une page tribunal : `/avocats?bar=${encodeURIComponent(barreau)}`,
- *   avec `barreau = tribunalBarAssociation(nom du tribunal)` (`src/lib/lawyer-bar.ts`).
+ *   avec `barreau = saleTribunalBar(nom du tribunal)` (`src/lib/lawyer-bar.ts`).
  * - `city=<ville>` : lu comme un barreau quand `bar` est absent.
  * - `department=<code ou nom>` : les barreaux des tribunaux judiciaires du département.
  *

@@ -68,12 +68,17 @@ describe("tribunal judicial activity repository", () => {
         ["lt", "sale_date", "2027-08-20T12:00:00.000Z"],
       ]),
     );
-    expect(salesQuery.state.selected).toContain(
-      "publication_quarantine:raw_payload->>publication_quarantine",
+    expect(salesQuery.state.selected.split(",")).toEqual(
+      expect.arrayContaining(PUBLICATION_QUARANTINE_SELECT.split(",")),
     );
   });
 
-  it("continue après une page pleine même si une vente de cette page est quarantainée", async () => {
+  it.each([
+    { catalogue_quarantined: true },
+    { publication_quarantine: "operator_hold" },
+    { publication_identity_conflict: "x" },
+    { source_identity_mismatch: "x" },
+  ])("continue après une page pleine dont une vente est masquée : %o", async (marker) => {
     const saleRow = (index: number) => ({
       tribunal_code: "justice_tj_1_59",
       id: `11111111-1111-4111-8111-${String(index).padStart(12, "0")}`,
@@ -86,7 +91,11 @@ describe("tribunal judicial activity repository", () => {
       occupancy_status: null,
       city: "Marseille",
       first_seen_at: "2026-08-01T09:00:00.000Z",
-      publication_quarantine: index === 0 ? "operator_hold" : null,
+      catalogue_quarantined: false,
+      publication_quarantine: null,
+      publication_identity_conflict: null,
+      source_identity_mismatch: null,
+      ...(index === 0 ? marker : {}),
     });
     const firstPage = fakeQuery({
       data: Array.from({ length: 1_000 }, (_, index) => saleRow(index)),

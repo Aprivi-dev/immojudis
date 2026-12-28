@@ -9,7 +9,8 @@ import {
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { recordFeatureUsageEvent } from "@/lib/usage";
 
-const { serverFrom, dailyLimits } = vi.hoisted(() => ({
+const { serverFrom, dailyLimits, notifyReceived } = vi.hoisted(() => ({
+  notifyReceived: vi.fn(async () => undefined),
   serverFrom: vi.fn(),
   dailyLimits: vi.fn(async () => undefined),
 }));
@@ -19,6 +20,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 }));
 
 vi.mock("@/lib/rate-limit", () => ({ enforceDailyOperationLimits: dailyLimits }));
+
+vi.mock("@/lib/lawyer-referral-operator-notice", () => ({
+  notifyLawyerReferralReceived: notifyReceived,
+}));
 
 vi.mock("@/lib/entitlements.server", () => ({
   resolvePlanEntitlements: vi.fn(),
@@ -182,6 +187,63 @@ describe("lawyer referrals", () => {
         subjectType: "lawyer_referral_request",
       }),
     );
+  });
+
+  it("prévient l'exploitation d'une nouvelle demande, sans rien dire de l'acheteur ni de l'avocat", async () => {
+    vi.mocked(resolvePlanEntitlements).mockResolvedValue(planEntitlements("analyse"));
+    // L'envoi ne finit jamais : l'acheteur a quand même sa réponse.
+    notifyReceived.mockReturnValueOnce(new Promise<undefined>(() => {}));
+
+    const response = await createLawyerReferralRequest({
+      auth: fakeReferralAuth(),
+      input: confirmedInput(),
+      request,
+    });
+
+    expect(notifyReceived.mock.calls).toEqual([
+      [
+        response.requestId,
+        {
+          saleTitle: "Appartement judiciaire",
+          tribunal: "Tribunal judiciaire de Bordeaux",
+          saleDate: "2026-07-20",
+          lawyerProposed: true,
+        },
+      ],
+    ]);
+  });
+
+  it("n'écrit pas le code du tribunal dans l'email quand son nom manque", async () => {
+    vi.mocked(resolvePlanEntitlements).mockResolvedValue(planEntitlements("analyse"));
+    await createLawyerReferralRequest({
+      auth: fakeReferralAuth({ saleRow: { tribunal: " " } }),
+      input: confirmedInput(),
+      request,
+    });
+    expect(notifyReceived).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ tribunal: null }),
+    );
+  });
+
+  it("ne prévient pas l'exploitation quand une demande est déjà ouverte pour cette vente", async () => {
+    vi.mocked(resolvePlanEntitlements).mockResolvedValue(planEntitlements("analyse"));
+
+    const response = await createLawyerReferralRequest({
+      auth: fakeReferralAuth({
+        openRequest: {
+          id: "55555555-5555-4555-8555-555555555555",
+          status: "new",
+          matching_status: "manual_review",
+          requested_lawyer_id: null,
+        },
+      }),
+      input: confirmedInput(),
+      request,
+    });
+
+    expect(response.reusedExisting).toBe(true);
+    expect(notifyReceived).not.toHaveBeenCalled();
   });
 
   it("does not match expired paid lawyer placements", async () => {
@@ -554,6 +616,7 @@ function fakeReferralAuth(
   options: {
     referencedLawyerRows?: Array<Record<string, unknown>>;
     saleRow?: Record<string, unknown>;
+    openRequest?: Record<string, unknown>;
   } = {},
 ): SupabaseAuthContext & {
   calls: Array<{ table: string; selected: string | null; filters: Record<string, unknown> }>;
@@ -631,7 +694,7 @@ function fakeReferralAuth(
             }
 
             if (table === "lawyer_referral_requests" && !insertPayload) {
-              return { data: null, error: null };
+              return { data: options.openRequest ?? null, error: null };
             }
 
             if (table === "referenced_lawyers") {
@@ -640,6 +703,8 @@ function fakeReferralAuth(
                 error: null,
               };
             }
+
+            if (table === "tribunals") return { data: null, error: null };
 
             return { data: null, error: new Error(`Unexpected maybeSingle on ${table}`) };
           },

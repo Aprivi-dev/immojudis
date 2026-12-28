@@ -46,6 +46,13 @@ const STATUS_OPTIONS: Array<[ReferralStatus, string]> = [
   ["cancelled", "Annulée"],
 ];
 
+/** « Proposé » vaut aussi pour un avocat choisi à la main : la base enregistre le même état. */
+const MATCHING_STATUS_LABELS: Record<AdminLawyerReferralSummary["matchingStatus"], string> = {
+  matched: "Avocat proposé",
+  manual_review: "Avocat à choisir",
+  unmatched: "Aucun avocat proposé",
+};
+
 function deliveryState(request: AdminLawyerReferralSummary): LawyerReferralDeliveryState {
   return {
     status: request.status,
@@ -278,7 +285,7 @@ function LawyerReferralRequestCard({
               {formatShortDateTime(request.createdAt)}
             </span>
             <span className="rounded-full border border-brand-navy/10 px-2.5 py-1 text-xs text-muted-foreground">
-              {request.matchingStatus}
+              {MATCHING_STATUS_LABELS[request.matchingStatus]}
             </span>
           </div>
           <h3 className="mt-3 text-lg font-semibold text-foreground">

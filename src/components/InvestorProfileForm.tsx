@@ -16,10 +16,10 @@ import {
   INVESTOR_STRATEGY_LABELS,
   INVESTOR_WORKS_PER_M2_MAX_EUR,
   investorProfileIsEmpty,
-  parseProfileNumber,
   type InvestorProfile,
   type InvestorStrategy,
 } from "@/lib/investor-profile";
+import { parseProfileNumber } from "@/lib/investor-profile-number";
 import * as queryKeys from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import { userMessage } from "@/lib/user-messages";

@@ -17,6 +17,7 @@ export const SENT_TEMPLATE_KEYS = [
   "cancellation",
   "commercial_confirmation",
   "lawyer_referral",
+  "lawyer_referral_operator",
   "operations_incident",
   "replies_review_digest",
   "agent_request",

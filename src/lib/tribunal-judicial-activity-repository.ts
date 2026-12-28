@@ -18,7 +18,7 @@ import {
   PUBLICATION_QUARANTINE_SELECT,
   SALE_PUBLICATION_UNAVAILABLE_MESSAGE,
   isPublicationQuarantinedGuardRow,
-  isPublicationQuarantinedMarker,
+  publicationQuarantineShape,
 } from "@/lib/sale-publication-guard";
 import {
   loadArchivedPastHearings,
@@ -35,14 +35,13 @@ const MAX_DIRECTORY_COURTS = 250;
 const SALE_COLUMNS = [
   "id",
   "sale_date",
-  "status",
   "starting_price_eur",
   "property_type",
   "visit_dates",
   "occupancy_status",
   "city",
   "first_seen_at",
-  "publication_quarantine:raw_payload->>publication_quarantine",
+  PUBLICATION_QUARANTINE_SELECT,
 ].join(",");
 const DIRECTORY_SALE_COLUMNS = `tribunal_code,${SALE_COLUMNS}`;
 
@@ -60,11 +59,7 @@ const storedSaleCourtSchema = z
     tribunal: z.string().min(1).nullable(),
     sale_venue_type: z.string().min(1),
     sale_verification_status: z.string().min(1),
-    status: z.string().nullable().optional(),
-    catalogue_quarantined: z.boolean().nullable().optional(),
-    publication_quarantine: z.string().nullable().optional(),
-    publication_identity_conflict: z.string().nullable().optional(),
-    source_identity_mismatch: z.string().nullable().optional(),
+    ...publicationQuarantineShape,
   })
   .strict();
 
@@ -85,6 +80,7 @@ const storedSaleSchema = z
   .object({
     id: z.string().guid(),
     sale_date: z.string().datetime({ offset: true }),
+    ...publicationQuarantineShape,
     status: z.string().min(1),
     starting_price_eur: z
       .union([
@@ -100,7 +96,6 @@ const storedSaleSchema = z
     occupancy_status: z.string().nullable().optional(),
     city: z.string().nullable().optional(),
     first_seen_at: z.string().datetime({ offset: true }).nullable(),
-    publication_quarantine: z.string().nullable().optional(),
   })
   .strict();
 
@@ -369,10 +364,7 @@ async function loadEligibleDirectorySales(input: {
       result.data ?? [],
       "ventes judiciaires",
     );
-    for (const row of page.filter(
-      (candidate) =>
-        !isPublicationQuarantinedMarker(candidate.publication_quarantine, candidate.status),
-    )) {
+    for (const row of page.filter((candidate) => !isPublicationQuarantinedGuardRow(candidate))) {
       rows.push({
         tribunalCode: row.tribunal_code,
         ...mapStoredSale(row),

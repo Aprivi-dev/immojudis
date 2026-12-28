@@ -11,7 +11,11 @@ import { queryErrorMessage } from "@/components/admin/admin-format";
 import { formatShortDateTime } from "@/lib/format/dates";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { AdminPill, type AdminPillTone } from "@/components/admin/admin-pill";
-import { factFieldLabel, formatFactValue } from "@/components/admin/fact-claim-format";
+import {
+  factEvidenceLabel,
+  factFieldLabel,
+  formatFactValue,
+} from "@/components/admin/fact-claim-format";
 import type {
   AdminFactClaimDecisionInput,
   AdminFactClaimDecisionItem,
@@ -24,7 +28,6 @@ import {
   FACT_CLAIM_DECISIONS_SECTION_ID,
   FACT_CLAIM_LOT_ATTACHMENTS,
   FACT_CLAIM_REJECT_REASONS,
-  FACT_CLAIM_RESERVED_EVIDENCE_KINDS,
   FACT_CLAIM_WITHDRAW_REASONS,
   factClaimLotAttachmentHolds,
   isFinalFactClaimAction,
@@ -45,17 +48,6 @@ const ACTION_LABELS: Record<FactClaimDecisionAction, string> = {
   reject: "Rejeter l’observation",
   withdraw: "Retirer de la fiche",
   oppose: "Enregistrer une opposition",
-};
-
-const ORIGIN_LABELS: Record<string, string> = {
-  ...FACT_CLAIM_RESERVED_EVIDENCE_KINDS,
-  source_listing: "Annonce",
-  source_document: "Document de la vente",
-  source_record: "Fiche de la source",
-  email_attachment: "Pièce jointe d’un e-mail",
-  portal_upload: "Dépôt sur le portail",
-  manual_review: "Relecture manuelle",
-  agent_research: "Recherche de l’agent",
 };
 
 const OCCUPANCY_LABELS: Record<string, string> = {
@@ -365,7 +357,7 @@ function DecisionLine({
       </dl>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-dashed p-3 text-xs text-ink-soft">
         <span className="font-medium text-brand-navy">
-          Origine : {ORIGIN_LABELS[item.origin] ?? "Autre origine"}
+          Origine : {factEvidenceLabel(item.origin)}
         </span>
         {item.sourceUrl ? (
           <a

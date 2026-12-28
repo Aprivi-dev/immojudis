@@ -30,6 +30,7 @@ const EDITABLE_LATER = [
 const READ_ONLY = [
   "commercial_confirmation",
   "lawyer_referral",
+  "lawyer_referral_operator",
   "operations_incident",
   "replies_review_digest",
   "contact_message",

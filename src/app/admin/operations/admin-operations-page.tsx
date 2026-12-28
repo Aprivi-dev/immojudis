@@ -26,6 +26,7 @@ import {
   formatInteger,
   formatRelativeTime,
   queryErrorMessage,
+  runSourceName,
   runStatusLabel,
 } from "@/components/admin/admin-format";
 import {
@@ -118,7 +119,13 @@ export function AdminOperationsPage() {
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase("fr-FR");
   const filteredRuns = (data?.runs ?? []).filter((run) =>
     normalizedSearch
-      ? [run.id, run.source, run.status, runStatusLabel(run.status)].some((value) =>
+      ? [
+          run.id,
+          run.source,
+          runSourceName(run.source),
+          run.status,
+          runStatusLabel(run.status),
+        ].some((value) =>
           String(value ?? "")
             .toLocaleLowerCase("fr-FR")
             .includes(normalizedSearch),

@@ -46,6 +46,38 @@ const lawyerReferral: EmailTemplateDefinition = {
   },
 };
 
+const lawyerReferralOperator: EmailTemplateDefinition = {
+  key: "lawyer_referral_operator",
+  label: "Nouvelle demande de mise en relation (exploitation)",
+  description:
+    "Envoyé au propriétaire quand une demande arrive : la vente, si un avocat est proposé, lien vers Avocats (ni les coordonnées de l’acheteur ni le nom de l’avocat).",
+  category: "operations",
+  sender: "ALERT_EMAIL_FROM",
+  level: "readonly",
+  async sample() {
+    const { buildLawyerReferralOperatorMessage } =
+      await import("@/lib/lawyer-referral-operator-notice");
+    const facts = {
+      saleTitle: "Maison à Bordeaux",
+      tribunal: "Tribunal judiciaire de Bordeaux",
+      saleDate: "2027-01-14",
+    };
+    const envelope = { from: SAMPLE_FROM, to: "proprietaire@exemple.fr", appUrl: SAMPLE_APP_URL };
+    return [
+      variantFromMessage(
+        "proposed",
+        "Un avocat est proposé",
+        buildLawyerReferralOperatorMessage({ ...facts, lawyerProposed: true }, envelope),
+      ),
+      variantFromMessage(
+        "manual",
+        "À traiter à la main",
+        buildLawyerReferralOperatorMessage({ ...facts, lawyerProposed: false }, envelope),
+      ),
+    ];
+  },
+};
+
 const operationsIncident: EmailTemplateDefinition = {
   key: "operations_incident",
   label: "Incident d’exploitation",
@@ -146,6 +178,7 @@ const contactMessage: EmailTemplateDefinition = {
 
 export const OPERATIONS_EMAIL_TEMPLATES: readonly EmailTemplateDefinition[] = [
   lawyerReferral,
+  lawyerReferralOperator,
   operationsIncident,
   repliesReviewDigest,
   contactMessage,

@@ -18,7 +18,7 @@ Migration : `supabase/migrations/20261202100000_privacy_requests_follow_up.sql`.
 | Clôture (traitée, refusée)                      | le demandeur (`requester_email`)                                                                     | suites données, « Réponse au demandeur » saisie dans le panneau ; pour un effacement, ce qui est effacé et ce qui est conservé (citations de la politique de confidentialité) ; pour un refus RGPD, la CNIL                                                                                                                                                                                 |
 
 Pour recevoir aussi un email direct au dépôt, définir `OPERATIONS_ALERT_EMAIL_TO` sur Vercel (Production). Sans
-elle (cas actuel), l'exploitation n'est prévenue que par l'alerte d'exploitation, ouverte au dépôt et notifiée à la
+elle, l'exploitation n'est prévenue que par l'alerte d'exploitation, ouverte au dépôt et notifiée à la
 remise suivante des alertes (passage d'`operational-health`, 30 minutes au plus).
 
 Un échec d'envoi ne fait jamais échouer le dépôt ni la clôture. Il est journalisé (`privacy-request-notifications` :
@@ -88,8 +88,11 @@ après l'effacement met à jour la ligne détachée s'il en existe une ; sinon l
 l'unité payé après l'effacement n'ouvre rien : il est à rembourser
 (`sale_unlock_paid_after_account_deletion`, `docs/runbooks/billing-reconciliation-mismatch.md`).
 
-« Traitée » à la main : refusé pour un effacement non exécuté, sauf code `erasure_not_applicable` (rien à
-effacer) ou `erasure_refused`. Un refus (« Rejetée ») exige la réponse au demandeur (motifs).
+« Traitée » à la main : refusé pour un effacement non exécuté, sauf issue « Rien à effacer »
+(`erasure_not_applicable`) ou « Effacement refusé » (`erasure_refused`). L'« Issue de la demande » dépend de la
+nature et du statut choisi ; « Demande traitée » (`request_handled`) et « Demande refusée » (`request_refused`) sont
+internes : le demandeur n'en lit rien dans Mes droits.
+Un refus (« Rejetée ») exige la réponse au demandeur (motifs).
 
 ### Effacement approuvé sans ouvrir l'administration
 
@@ -300,7 +303,7 @@ pas.
 
 ## Variables d'environnement
 
-Aucune nouvelle. Email direct à l'exploitation (facultatif, non défini en production aujourd'hui) :
+Aucune nouvelle. Email direct à l'exploitation (facultatif) :
 `OPERATIONS_ALERT_EMAIL_TO`, `RESEND_API_KEY`, `ALERT_EMAIL_FROM`. Demandeur :
 `RESEND_API_KEY`, `TRANSACTIONAL_EMAIL_FROM` (à défaut `ALERT_EMAIL_FROM`), `SITE_URL`. Effacement : `STRIPE_SECRET_KEY`
 (désormais lue à chaque effacement d'un compte, pour la recherche des clients).
