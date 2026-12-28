@@ -268,7 +268,7 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
     expect(mocks.registry).toHaveBeenCalledTimes(3);
   });
 
-  it("toute une page de ventes refusées d'avance : la page suivante de la file est lue", async () => {
+  it("toute une page de ventes refusées d'avance : la suivante est triée, sans relire la file", async () => {
     const soon = (n: number) => ({ ...eligible(n), sale_date: "2026-11-08T10:00:00Z" });
     queue([
       ...Array.from({ length: 60 }, (_, n) => licitorOnly(n)),
@@ -278,10 +278,17 @@ describe("file du pilote : les ventes refusées d'avance ne consomment pas les 2
     const result = await search();
     expect(result.candidates.map((candidate) => candidate.saleId)).toEqual([id(300)]);
     expect(result.skipped).toEqual({ licitor_decoded_refused: 60, sale_too_soon: 60 });
-    expect(mocks.rpc).toHaveBeenCalledWith(
-      "admin_information_agent_queue",
-      expect.objectContaining({ p_offset: 100, p_class: "A" }),
-    );
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("200 ventes refusées d'avance : la file est lue une seconde fois, à partir de la 201e", async () => {
+    queue([...Array.from({ length: 200 }, (_, n) => licitorOnly(n)), eligible(300)]);
+    const result = await search();
+    expect(result.candidates.map((candidate) => candidate.saleId)).toEqual([id(300)]);
+    expect(mocks.rpc.mock.calls.map(([name, args]) => [name, args])).toEqual([
+      ["admin_information_agent_queue", { p_limit: 200, p_offset: 0, p_class: "A" }],
+      ["admin_information_agent_queue", { p_limit: 200, p_offset: 200, p_class: "A" }],
+    ]);
   });
 
   it("la borne de 25 examens réels par passage tient", async () => {

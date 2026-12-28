@@ -91,16 +91,18 @@ colonnes manquent, `available` vaut faux et le rapport continue.
 select count(*) as lignes_en_derive
 from public.auction_sales
 where catalogue_quarantined
-        is distinct from (coalesce(raw_payload ->> 'publication_quarantine', '') <> '');
+        is distinct from app_private.catalogue_quarantine_from_payload(raw_payload);
 ```
 
 Le résultat attendu est `0`. Pour voir les lignes :
 
 ```sql
-select id, catalogue_quarantined, raw_payload ->> 'publication_quarantine' as marqueur
+select id, catalogue_quarantined, raw_payload ->> 'publication_quarantine' as marqueur,
+       raw_payload -> 'publication_identity_conflict' as conflit,
+       raw_payload -> 'source_identity_mismatch' as ecart_de_source
 from public.auction_sales
 where catalogue_quarantined
-        is distinct from (coalesce(raw_payload ->> 'publication_quarantine', '') <> '')
+        is distinct from app_private.catalogue_quarantine_from_payload(raw_payload)
 limit 50;
 ```
 
@@ -129,10 +131,14 @@ where case
       end;
 ```
 
-**Si le résultat n'est pas `0`** : une annonce marquée `publication_quarantine` peut être publique. La
-corriger tout de suite, hors collecte, en rejouant `20261027100100_catalogue_visibility_projection.sql`
-(son rattrapage recalcule les quatre colonnes des seules lignes en dérive, sans déclencher le journal des
-ventes), puis relancer la requête. Chercher ensuite qui a écrit hors déclencheur.
+**Si la première requête ne rend pas `0`** : une annonce en quarantaine peut être publique, ou une annonce
+publiable masquée. Corriger tout de suite, hors collecte, avec
+`select app_private.repair_catalogue_quarantine_drift();`, puis relancer la requête. Chercher ensuite qui a
+écrit hors déclencheur.
+
+Ne pas rejouer `20261027100100_catalogue_visibility_projection.sql`, même pour les colonnes de repli : elle
+remettrait l'ancienne règle, limitée à `publication_quarantine`. Une dérive des colonnes de repli demande un
+rattrapage dédié.
 
 ## Contrôle d'équivalence (lecture seule)
 
