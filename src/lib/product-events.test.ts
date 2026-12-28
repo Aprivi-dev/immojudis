@@ -249,6 +249,7 @@ describe("product events", () => {
       "visit_checklist_opened",
       "visit_works_line_added",
       "visit_check_answered",
+      "cookie_choice_made",
     ]);
     expect(sanitizeProductEventProperties("alert_created", null)).toBeUndefined();
   });
