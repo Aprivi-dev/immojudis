@@ -181,8 +181,8 @@ describe("POST /api/pipeline/revalidate-sale", () => {
   });
 
   it("also expires the department pages and the sitemaps, once per call", async () => {
-    // Un département ou un tribunal passé sous le seuil de trois ventes est en `noindex` : il ne doit
-    // pas rester annoncé par `/sitemap.xml`, ni une vente retirée par `/sales/sitemap/<n>.xml`.
+    // Une page de département ou de tribunal qui perd sa dernière vente peut passer en `noindex` : elle ne doit
+    // pas rester annoncée par `/sitemap.xml`, ni une vente retirée par `/sales/sitemap/<n>.xml`.
     const response = await POST(request({ saleIds: [ID, OTHER_ID] }, `Bearer ${SECRET}`));
     expect(response.status).toBe(200);
     expect(DEPARTMENT_CATALOGUE_CACHE_TAG).toBe("department-pages");

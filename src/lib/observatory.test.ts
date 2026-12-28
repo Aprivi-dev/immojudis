@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { DEPARTMENTS } from "./department-pages";
 import { OBSERVATORY_DATA_PATH } from "./observatory";
+import { departmentAdjudications } from "./observatory-departments";
 
 /** Fichiers du lot, lus dans leurs en-têtes : nom → contenu. */
 function readZip(zip: Buffer): Map<string, string> {
@@ -31,6 +33,25 @@ describe("lot de données de l'observatoire", () => {
         .slice(1)
         .map((line) => line.split(",")[0]);
       expect(codes.filter((code) => !/^(\d{2}|2[AB]|97\d)$/.test(code))).toEqual([]);
+    }
+  });
+
+  it("donne aux pages de département les mêmes nombres que le fichier publié", () => {
+    const csv = files.get("adjudications_departement_annee_2014_2024.csv")!;
+    const [header, ...rows] = csv
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => line.split(","));
+    const years = header.slice(1).map(Number);
+    const published = new Map(
+      rows.map(([code, ...counts]) => [
+        code,
+        years.map((year, index) => ({ year, count: Number(counts[index]) })),
+      ]),
+    );
+    expect(published.size).toBe(97);
+    for (const { code } of DEPARTMENTS) {
+      expect(departmentAdjudications(code), code).toEqual(published.get(code) ?? null);
     }
   });
 

@@ -4,8 +4,8 @@
  *
  * Les chiffres de la page viennent de l'étude publiée (le PDF ci-dessous), calculée hors du site à partir de
  * DVF (DGFiP, Etalab) et de DVF+ open data (Cerema) : ils ne sont pas recalculés ici. Une nouvelle édition
- * change ensemble le PDF, le lot de données, `OBSERVATORY_EDITION`, `OBSERVATORY_PRICE_GAP` et les
- * tableaux de la page.
+ * change ensemble le PDF, le lot de données, `OBSERVATORY_EDITION`, `OBSERVATORY_PRICE_GAP`, les
+ * tableaux de la page et les séries par département (`observatory-departments.ts`).
  */
 export const OBSERVATORY_PATH = "/observatoire-encheres-immobilieres";
 export const OBSERVATORY_TITLE = "Observatoire des adjudications immobilières";

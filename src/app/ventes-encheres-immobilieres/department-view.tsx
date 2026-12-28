@@ -7,18 +7,20 @@ import { SectorAlertCta } from "@/components/SectorAlertCta";
 import { Card, Eyebrow, PageTitle, buttonClasses } from "@/components/ui/primitives";
 import {
   DEPARTMENT_PAGES_PATH,
-  departmentFromCode,
   departmentNextDateLabel,
   departmentSearchPath,
+  hasFewDepartmentSales,
   isSaleToday,
   type DepartmentRef,
+  type DepartmentSaleInput,
   type DepartmentStats,
 } from "@/lib/department-pages";
 import { departmentRegionName } from "@/lib/department-geography";
-import { neighboringDepartmentCodes } from "@/lib/department-neighbors";
 import { departmentIn } from "@/lib/department-grammar";
 import { formatDate, formatStartingPrice, formatWeekday } from "@/lib/format";
 import { pathWithSearch } from "@/lib/navigation";
+import { OBSERVATORY_PATH, OBSERVATORY_TITLE } from "@/lib/observatory";
+import { departmentAdjudications } from "@/lib/observatory-departments";
 import type { PublicTribunalActivity } from "@/lib/public-tribunal-activity";
 import { EXISTING_GUIDE } from "@/lib/resource-articles";
 import { understandingAndRotatingResources } from "@/lib/resource-related";
@@ -51,6 +53,47 @@ function saleWord(total: number): string {
   return total > 1 ? "ventes" : "vente";
 }
 
+/** Les adjudications enregistrées dans le département depuis 2014 (absentes là où DVF ne couvre pas). */
+function AdjudicationHistory({ department, where }: { department: DepartmentRef; where: string }) {
+  const years = departmentAdjudications(department.code);
+  if (!years) return null;
+  const total = years.reduce((sum, year) => sum + year.count, 0);
+  const first = years[0].year;
+  const last = years[years.length - 1].year;
+  return (
+    <section aria-labelledby="historique" className="mt-11">
+      <h2 id="historique" className="font-display text-xl font-semibold">
+        Les adjudications {where} depuis {first}
+      </h2>
+      <p className="mt-2 max-w-[45rem] text-ink-soft">
+        De {first} à {last}, les fichiers fonciers enregistrent{" "}
+        <strong className="font-semibold text-foreground">
+          {count.format(total)} adjudications immobilières
+        </strong>{" "}
+        {where}, devant un tribunal ou un notaire.
+      </p>
+      <Card className="mt-3 [&>ul]:mt-0">
+        <ProportionalBars
+          unit={(value) => (value > 1 ? "adjudications" : "adjudication")}
+          items={years.map(({ year, count }) => ({
+            key: String(year),
+            label: year === last ? `${year} (provisoire)` : String(year),
+            count,
+          }))}
+        />
+      </Card>
+      <p className="mt-3 text-sm text-ink-soft">
+        Dans un département qui compte peu d’adjudications, quelques dossiers suffisent à faire
+        varier le nombre d’une année à l’autre. Source :{" "}
+        <Link href={OBSERVATORY_PATH} className="font-semibold text-gold-text underline">
+          {OBSERVATORY_TITLE}
+        </Link>
+        , d’après DVF+ open data (Cerema).
+      </p>
+    </section>
+  );
+}
+
 function SidePanel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <Card as="section" aria-labelledby={id}>
@@ -63,22 +106,25 @@ function SidePanel({ id, title, children }: { id: string; title: string; childre
 }
 
 /**
- * Contenu d'une page de département. Tous les chiffres viennent du catalogue public à venir
- * (`department-pages.ts`) ; le texte d'introduction reste générique et factuel.
+ * Contenu d'une page de département. Les chiffres viennent du catalogue public à venir
+ * (`department-pages.ts`), sauf l'historique des adjudications (`observatory-departments.ts`) ; le texte d'introduction reste générique et factuel.
  */
 export function DepartmentView({
   department,
   stats,
   tribunals,
   generatedAt,
-  neighborCounts = {},
+  neighbors,
+  nearbySales,
 }: {
   department: DepartmentRef;
   stats: DepartmentStats | null;
   tribunals: readonly PublicTribunalActivity[];
   generatedAt: string;
-  /** Ventes à venir des départements limitrophes, par code (absent : le catalogue n'a rien à dire). */
-  neighborCounts?: Readonly<Record<string, number>>;
+  /** Départements limitrophes et leur nombre de ventes à venir (aucun outre-mer). */
+  neighbors: ReadonlyArray<DepartmentRef & { upcomingCount: number }>;
+  /** Prochaines ventes des départements limitrophes, montrées quand celui-ci en a peu. */
+  nearbySales: readonly DepartmentSaleInput[];
 }) {
   const total = stats?.upcomingCount ?? 0;
   const now = new Date();
@@ -95,9 +141,6 @@ export function DepartmentView({
   const searchHref = departmentSearchPath(department);
   const where = departmentIn(department);
   const region = departmentRegionName(department.code);
-  const neighbors = neighboringDepartmentCodes(department.code)
-    .map((code) => departmentFromCode(code))
-    .filter((neighbor): neighbor is DepartmentRef => neighbor != null);
 
   return (
     <main id="contenu" className="mx-auto w-full max-w-7xl px-4 pb-12 sm:px-6">
@@ -262,6 +305,20 @@ export function DepartmentView({
             )}
           </section>
 
+          {hasFewDepartmentSales(total) && nearbySales.length > 0 ? (
+            <section aria-labelledby="a-proximite" className="mt-11">
+              <h2 id="a-proximite" className="font-display text-xl font-semibold">
+                Les prochaines ventes dans les départements limitrophes
+              </h2>
+              <UpcomingSaleWeeks
+                sales={nearbySales}
+                now={now}
+                returnTo={department.path}
+                showDepartment
+              />
+            </section>
+          ) : null}
+
           <section aria-labelledby="tribunaux" className="mt-11">
             <h2 id="tribunaux" className="font-display text-xl font-semibold">
               Tribunaux et ventes
@@ -305,6 +362,8 @@ export function DepartmentView({
             </p>
           </section>
 
+          <AdjudicationHistory department={department} where={where} />
+
           <section aria-labelledby="comprendre" className="mt-11">
             <h2 id="comprendre" className="font-display text-xl font-semibold">
               Pour comprendre
@@ -328,9 +387,10 @@ export function DepartmentView({
           </section>
 
           <p className="mt-5 max-w-[45rem] text-xs leading-relaxed text-ink-soft">
-            Chiffres calculés sur le catalogue public{updated ? ` au ${updated}` : ""} ; ils peuvent
-            évoluer. La mise à prix médiane ne compte que les ventes au tribunal. Ces informations
-            ne constituent pas un conseil juridique.
+            Chiffres des ventes à venir calculés sur le catalogue public
+            {updated ? ` au ${updated}` : ""} ; ils peuvent évoluer. La mise à prix médiane ne
+            compte que les ventes au tribunal. Ces informations ne constituent pas un conseil
+            juridique.
           </p>
         </div>
 
@@ -395,23 +455,20 @@ export function DepartmentView({
           >
             {neighbors.length ? (
               <ul className="mt-3 flex flex-wrap gap-2">
-                {neighbors.map((neighbor) => {
-                  const sales = neighborCounts[neighbor.code] ?? 0;
-                  return (
-                    <li key={neighbor.code}>
-                      <Link
-                        href={neighbor.path}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-sm font-semibold hover:border-brand-navy"
-                      >
-                        {neighbor.name}
-                        <span className="font-medium text-ink-soft tabular-nums">
-                          {count.format(sales)}
-                          <span className="sr-only"> {saleWord(sales)} à venir</span>
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
+                {neighbors.map((neighbor) => (
+                  <li key={neighbor.code}>
+                    <Link
+                      href={neighbor.path}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-sm font-semibold hover:border-brand-navy"
+                    >
+                      {neighbor.name}
+                      <span className="font-medium text-ink-soft tabular-nums">
+                        {count.format(neighbor.upcomingCount)}
+                        <span className="sr-only"> {saleWord(neighbor.upcomingCount)} à venir</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
               </ul>
             ) : null}
             <p className="mt-3.5 text-sm">

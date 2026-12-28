@@ -1,9 +1,5 @@
 import type { Metadata } from "next";
-import {
-  DEPARTMENT_PAGE_LISTED_SALES,
-  DEPARTMENT_PAGE_MIN_SALES,
-  type DepartmentSaleInput,
-} from "@/lib/department-pages";
+import { DEPARTMENT_PAGE_LISTED_SALES, type DepartmentSaleInput } from "@/lib/department-pages";
 import { pathWithSearch } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/page-metadata";
 import { visibleSaleTypeOptions } from "@/lib/sale-types";
@@ -91,16 +87,21 @@ export function visibleSaleLandingKeys(): SaleLandingKey[] {
 export const SALE_LANDING_LISTED_SALES = DEPARTMENT_PAGE_LISTED_SALES;
 
 /**
+ * Ventes à venir qu'il faut pour qu'une page par type soit indexable. En dessous de trois, une page de
+ * liste est mince.
+ */
+const SALE_LANDING_MIN_SALES = 3;
+
+/**
  * Vrai quand la page peut être indexée et figurer au sitemap : une page proposée
- * (`isSaleLandingVisible`), au même seuil que les pages de département
- * (`DEPARTMENT_PAGE_MIN_SALES`). En dessous de trois ventes à venir, une page de liste est mince ;
- * elle reste consultable, en `noindex, follow`.
+ * (`isSaleLandingVisible`), avec assez de ventes. Sinon elle reste consultable, en
+ * `noindex, follow`.
  */
 export function isSaleLandingIndexable(
   page: Pick<SaleLandingPage, "search">,
   upcomingCount: number,
 ): boolean {
-  return isSaleLandingVisible(page) && upcomingCount >= DEPARTMENT_PAGE_MIN_SALES;
+  return isSaleLandingVisible(page) && upcomingCount >= SALE_LANDING_MIN_SALES;
 }
 
 /** Lien vers la recherche des mêmes ventes (`/sales?homeTypes=house`, `/sales?saleType=notary`). */
