@@ -401,10 +401,12 @@ export function autopilotRunGate(
 }
 
 /**
- * Cadence de la tâche pg_cron du pilote : toutes les 10 minutes, heure UTC. RÈGLE LIÉE : `cron.schedule` de
- * `immojudis-information-agent-autopilot` (migration 20261110230000) ; les deux changent ensemble.
+ * Horaire de la tâche pg_cron du pilote : toutes les 10 minutes, aux minutes 3, 13, 23… 53. RÈGLE LIÉE : horaire de
+ * `immojudis-information-agent-autopilot` (migration 20270104235900) ; les deux changent ensemble,
+ * `autopilot-rules.test.ts` le vérifie.
  */
 const AUTOPILOT_RUN_EVERY_MINUTES = 10;
+const AUTOPILOT_RUN_MINUTE = 3;
 /**
  * Au-delà de deux semaines sans passage possible (pause la plus longue : 7 jours), on ne cherche plus : ni le
  * prochain passage, ni la plage ouverte depuis le dernier.
@@ -412,14 +414,15 @@ const AUTOPILOT_RUN_EVERY_MINUTES = 10;
 const NEXT_RUN_HORIZON_MS = 14 * 86_400_000;
 
 /**
- * Prochain passage planifié que la garde de tête laisserait travailler : premier multiple de 10 minutes à partir de
+ * Prochain passage planifié que la garde de tête laisserait travailler : première minute de la tâche à partir de
  * `now`, dans la plage d'envoi et hors pause. Nul quand le pilote est éteint ou arrêté automatiquement : aucun
  * passage n'aura lieu avant une action d'un administrateur. Ne dit rien d'une panne de la planification elle-même.
  */
 export function nextAutopilotRunAt(settings: AutopilotSettings, now: Date): Date | null {
   const step = AUTOPILOT_RUN_EVERY_MINUTES * 60_000;
+  const offset = AUTOPILOT_RUN_MINUTE * 60_000;
   const end = now.getTime() + NEXT_RUN_HORIZON_MS;
-  for (let at = Math.ceil(now.getTime() / step) * step; at <= end; at += step) {
+  for (let at = Math.ceil((now.getTime() - offset) / step) * step + offset; at <= end; at += step) {
     const gate = autopilotRunGate(settings, new Date(at));
     if (gate.ok) return new Date(at);
     if (gate.code === "disabled" || gate.code === "auto_stopped") return null;
@@ -466,7 +469,8 @@ export function autopilotSilence(
   );
   const threshold = AUTOPILOT_SILENT_AFTER_MINUTES * 60_000;
   const step = AUTOPILOT_RUN_EVERY_MINUTES * 60_000;
-  // Du créneau en cours vers le passé, jusqu'au seuil : la plage s'ouvre et se ferme sur un créneau.
+  // Du créneau en cours vers le passé, jusqu'au seuil. Créneaux de 10 minutes rondes, et non minutes de la tâche : la
+  // plage d'envoi s'ouvre et se ferme sur eux.
   let open = 0;
   for (
     let slot = Math.floor(at / step) * step;

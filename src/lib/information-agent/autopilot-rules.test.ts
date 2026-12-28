@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   AUTOPILOT_ART14_MAX_DAYS,
@@ -19,6 +21,28 @@ import { frenchPublicHolidays } from "@/lib/french-public-holidays";
 import { isWithinAutopilotSendWindow } from "@/lib/information-agent/paris-time";
 
 const NOW = new Date("2026-11-03T09:30:00Z"); // mardi 10 h 30 à Paris
+
+/** Dernier horaire donné par les migrations à la tâche pg_cron du pilote (création ou changement d'horaire). */
+function pilotCronSchedule(): string {
+  const directory = join(process.cwd(), "supabase/migrations");
+  let schedule = "";
+  for (const file of readdirSync(directory).sort()) {
+    if (!file.endsWith(".sql")) continue;
+    const sql = readFileSync(join(directory, file), "utf8").replace(/^\s*--.*$/gm, "");
+    if (!sql.includes("'immojudis-information-agent-autopilot'")) continue;
+    // Le nom, puis un horaire (création) ou deux (ancien, nouveau) : le dernier est celui qui s'applique.
+    const found = [
+      ...sql.matchAll(
+        /'immojudis-information-agent-autopilot'((?:\s*,\s*'[^\s']+(?: [^\s']+){4}')+)/g,
+      ),
+    ].at(-1);
+    if (!found && /cron\.(?:schedule|alter_job)\s*\(/i.test(sql)) {
+      throw new Error(`${file} : horaire du pilote illisible, compléter pilotCronSchedule().`);
+    }
+    if (found) schedule = [...found[1]!.matchAll(/'([^']+)'/g)].at(-1)![1]!;
+  }
+  return schedule;
+}
 
 const stats = (overrides: Partial<AutopilotStats> = {}): AutopilotStats => ({
   ...parseAutopilotStats({}),
@@ -111,25 +135,47 @@ describe("plage d'envoi (Europe/Paris)", () => {
     expect(autopilotRunGate(settings(), NOW)).toEqual({ ok: true });
   });
 
-  it("prochain passage : prochain multiple de 10 minutes que le garde laisse passer (P12)", () => {
+  it("prochain passage : prochaine minute de la tâche (3, 13, 23…) que le garde laisse passer (P12)", () => {
     const next = (at: string, overrides: Partial<AutopilotSettings> = {}) =>
       nextAutopilotRunAt(settings(overrides), new Date(at))?.toISOString() ?? null;
-    // Mardi 10 h 31 à Paris : 10 h 40.
-    expect(next("2026-11-03T09:31:00Z")).toBe("2026-11-03T09:40:00.000Z");
-    // Lundi 16/11, 8 h à Paris : rien avant le passage de 9 h 30.
-    expect(next("2026-11-16T07:00:00Z")).toBe("2026-11-16T08:30:00.000Z");
-    // Pause de midi : 14 h.
-    expect(next("2026-11-03T10:31:00Z")).toBe("2026-11-03T13:00:00.000Z");
-    // Vendredi soir : lundi 9 h 30 ; veille du 11 novembre (férié) : jeudi 9 h 30.
-    expect(next("2026-11-06T16:00:00Z")).toBe("2026-11-09T08:30:00.000Z");
-    expect(next("2026-11-10T16:00:00Z")).toBe("2026-11-12T08:30:00.000Z");
+    // Mardi 10 h 31 à Paris : 10 h 33 ; à 10 h 33 pile, ce passage ; juste après, 10 h 43.
+    expect(next("2026-11-03T09:31:00Z")).toBe("2026-11-03T09:33:00.000Z");
+    expect(next("2026-11-03T09:33:00Z")).toBe("2026-11-03T09:33:00.000Z");
+    expect(next("2026-11-03T09:33:01Z")).toBe("2026-11-03T09:43:00.000Z");
+    // Lundi 16/11, 8 h à Paris : rien avant le passage de 9 h 33.
+    expect(next("2026-11-16T07:00:00Z")).toBe("2026-11-16T08:33:00.000Z");
+    // Pause de midi, dès le passage de 11 h 23 : 14 h 03.
+    expect(next("2026-11-03T10:24:00Z")).toBe("2026-11-03T13:03:00.000Z");
+    // Vendredi soir : lundi 9 h 33 ; veille du 11 novembre (férié) : jeudi 9 h 33.
+    expect(next("2026-11-06T16:00:00Z")).toBe("2026-11-09T08:33:00.000Z");
+    expect(next("2026-11-10T16:00:00Z")).toBe("2026-11-12T08:33:00.000Z");
+    // Week-end du passage à l'heure d'hiver : lundi 9 h 33 à Paris, une heure plus tard en UTC.
+    expect(next("2026-10-23T16:00:00Z")).toBe("2026-10-26T08:33:00.000Z");
     // Pause : premier passage après sa fin.
     expect(next("2026-11-03T09:31:00Z", { pausedUntil: "2026-11-04T09:05:00Z" })).toBe(
-      "2026-11-04T09:10:00.000Z",
+      "2026-11-04T09:13:00.000Z",
     );
     // Éteint ou arrêté automatiquement : aucun passage sans action d'un administrateur.
     expect(next("2026-11-03T09:31:00Z", { mode: "off" })).toBeNull();
     expect(next("2026-11-03T09:31:00Z", { autoStoppedAt: "2026-11-03T09:00:00Z" })).toBeNull();
+  });
+
+  it("prochain passage : les minutes annoncées sont celles de la tâche pg_cron des migrations", () => {
+    const schedule = pilotCronSchedule();
+    const [, first, last, step] = /^(\d+)-(\d+)\/(\d+) \* \* \* \*$/.exec(schedule) ?? [];
+    expect(step, `horaire « ${schedule} » attendu sous la forme « a-b/n * * * * »`).toBeDefined();
+    const planned: number[] = [];
+    for (let minute = Number(first); minute <= Number(last); minute += Number(step)) {
+      planned.push(minute);
+    }
+    // Mardi, de 10 h à 11 h à Paris : la plage d'envoi est ouverte toute l'heure.
+    const announced = new Set(
+      Array.from({ length: 60 }, (_, minute) => {
+        const now = new Date(Date.UTC(2026, 10, 3, 9, minute));
+        return nextAutopilotRunAt(settings(), now)!.getUTCMinutes();
+      }),
+    );
+    expect([...announced].sort((a, b) => a - b)).toEqual(planned);
   });
 
   it("passage à la demande : simulation seulement, sans plage horaire ; pause et arrêt tiennent", () => {

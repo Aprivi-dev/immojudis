@@ -260,13 +260,13 @@ describe("panneau du pilote (serveur)", () => {
   });
 
   it("dit le dernier passage et le prochain (heure de Paris)", async () => {
-    mocks.lastRun.mockResolvedValue("2026-11-16T08:40:00Z");
+    mocks.lastRun.mockResolvedValue("2026-11-16T08:33:00Z");
     const view = await getAdminAutopilotView("token", {
       env: {},
       now: new Date("2026-11-16T08:41:00Z"),
     });
     expect(view.runs).toBe(
-      "Dernier passage planifié : 16/11/2026 09:40 · prochain passage : 16/11/2026 09:50",
+      "Dernier passage planifié : 16/11/2026 09:33 · prochain passage : 16/11/2026 09:43",
     );
     mocks.settings.mockResolvedValue({ ...settings, mode: "off" });
     mocks.lastRun.mockResolvedValue(null);
