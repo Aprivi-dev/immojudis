@@ -726,6 +726,19 @@ export const PRIVACY_UNDATED_SALES_EFFECTIVE_DATE = "25 décembre 2026";
  */
 export const PRIVACY_THANK_YOU_EFFECTIVE_DATE = "26 décembre 2026";
 
+/**
+ * Politique de confidentialité 2026-12-28.1 : Google Analytics reçoit aussi quatre conversions (compte confirmé, alerte
+ * créée, clic vers un achat, paiement réussi), toujours avec accord seulement (`google-conversions.ts`). Tableau des
+ * traitements et section « Cookies, stockage local et mesure d’audience ». Aucun autre mot ne change.
+ *
+ * L'accord aux cookies est redemandé (`ANALYTICS_CONSENT_TEXT_VERSION`) ; un refus déjà donné reste valable jusqu'au
+ * bout de ses 6 mois.
+ *
+ * La version 2026-12-26.1 est archivée. En vigueur à la mise en ligne, sans préavis. Date de rédaction ; à décaler à la
+ * date réelle de mise en ligne si elle diffère (elle n'entre pas dans l'empreinte du texte).
+ */
+export const PRIVACY_CONVERSIONS_EFFECTIVE_DATE = "28 décembre 2026";
+
 export const LEGAL_DOCUMENTS = {
   legal: {
     version: "2026-12-21.1",
@@ -740,9 +753,9 @@ export const LEGAL_DOCUMENTS = {
     path: "/conditions-generales",
   },
   privacy: {
-    version: "2026-12-26.1",
-    sha256: "194fc644fdefbeed66a685be534fdd425fbb152e54ce7f4f02def994a7c3e1b0",
-    effectiveDate: PRIVACY_THANK_YOU_EFFECTIVE_DATE,
+    version: "2026-12-28.1",
+    sha256: "b5b35baa619d27b0e22f5e1d3b2115a5dd975c8e89bacf3577941461f719c80b",
+    effectiveDate: PRIVACY_CONVERSIONS_EFFECTIVE_DATE,
     path: "/privacy",
   },
 } as const;

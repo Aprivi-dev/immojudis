@@ -57,7 +57,7 @@ test("Refuser : aucune requête Google, le choix est mémorisé et le bandeau ne
   await expect(banner(page)).toHaveCount(0);
   await page.waitForTimeout(1_500);
   expect(google.urls).toEqual([]);
-  expect(await storedChoice(page)).toMatchObject({ choice: "denied", version: 1 });
+  expect(await storedChoice(page)).toMatchObject({ choice: "denied", version: 2 });
 
   await page.reload();
   await page.waitForTimeout(2_500);
@@ -75,7 +75,7 @@ test("Accepter : le conteneur GTM est chargé, puis plus de bandeau au rechargem
   await gtmRequest;
 
   await expect(banner(page)).toHaveCount(0);
-  expect(await storedChoice(page)).toMatchObject({ choice: "granted", version: 1 });
+  expect(await storedChoice(page)).toMatchObject({ choice: "granted", version: 2 });
   // La page vue part dans dataLayer, avec l'adresse nettoyée.
   await expect
     .poll(
@@ -164,7 +164,7 @@ for (const path of ["/login", "/mes-droits", "/contribuer/22222222-2222-4222-822
     await page.evaluate((key) => {
       window.localStorage.setItem(
         key,
-        JSON.stringify({ choice: "granted", at: new Date().toISOString(), version: 1 }),
+        JSON.stringify({ choice: "granted", at: new Date().toISOString(), version: 2 }),
       );
     }, CONSENT_KEY);
     await page.reload().catch(() => undefined);

@@ -5,9 +5,9 @@
  * Contrairement à Vercel Analytics (sans cookie, opposition possible : `audience-opt-out.ts`),
  * Google Analytics dépose des cookies : il n'est chargé qu'après un accord explicite. Le choix,
  * accord comme refus, est mémorisé dans `localStorage` avec sa date et redemandé après
- * `ANALYTICS_CONSENT_MAX_AGE_MS` (6 mois, durée recommandée par la CNIL) ou quand le texte
- * sur lequel il a été donné change (`ANALYTICS_CONSENT_TEXT_VERSION`). Si le stockage est
- * inaccessible, le choix vaut jusqu'à la fermeture de l'onglet.
+ * `ANALYTICS_CONSENT_MAX_AGE_MS` (6 mois, durée recommandée par la CNIL). Un accord est redemandé
+ * plus tôt quand le texte sur lequel il a été donné change (`ANALYTICS_CONSENT_TEXT_VERSION`) ; un
+ * refus reste valable. Si le stockage est inaccessible, le choix vaut jusqu'à la fermeture de l'onglet.
  */
 
 import { subscribeStoredChoice } from "@/lib/stored-choice-subscription";
@@ -17,11 +17,12 @@ const ANALYTICS_CONSENT_EVENT = "immojudis:analytics-consent-change";
 export const ANALYTICS_CONSENT_MAX_AGE_MS = 182 * 24 * 60 * 60 * 1000;
 /**
  * Version du texte sur lequel le choix est donné (bandeau et section « Cookies » de la politique
- * de confidentialité). À incrémenter quand ce texte change sur le fond (finalité, destinataires,
- * durées) : les choix enregistrés avec une autre version ne comptent plus et le bandeau redemande.
- * Un choix enregistré avant l'introduction de la version vaut pour la version 1.
+ * de confidentialité). À incrémenter quand ce texte change sur le fond (finalité, données,
+ * destinataires, durées) : les accords donnés sur une autre version ne comptent plus et le bandeau
+ * redemande. Un accord enregistré avant l'introduction de la version vaut pour la version 1.
+ * Version 2 (28/12/2026) : les conversions s'ajoutent aux pages vues (`google-conversions.ts`).
  */
-export const ANALYTICS_CONSENT_TEXT_VERSION = 1;
+export const ANALYTICS_CONSENT_TEXT_VERSION = 2;
 
 export type AnalyticsConsentChoice = "granted" | "denied";
 
@@ -35,7 +36,8 @@ function parseStoredChoice(raw: string | null, now: number): AnalyticsConsentCho
   try {
     const stored = JSON.parse(raw) as Partial<StoredChoice>;
     if (stored.choice !== "granted" && stored.choice !== "denied") return null;
-    if ((stored.version ?? 1) !== ANALYTICS_CONSENT_TEXT_VERSION) return null;
+    const outdated = (stored.version ?? 1) !== ANALYTICS_CONSENT_TEXT_VERSION;
+    if (stored.choice === "granted" && outdated) return null;
     const at = Date.parse(stored.at ?? "");
     if (!Number.isFinite(at) || at > now || now - at > ANALYTICS_CONSENT_MAX_AGE_MS) return null;
     return stored.choice;

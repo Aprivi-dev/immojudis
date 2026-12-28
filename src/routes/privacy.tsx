@@ -244,11 +244,11 @@ const processingRows = [
   },
   {
     purpose: "Mesure d’audience par Google Analytics (avec votre accord)",
-    data: "Identifiant aléatoire déposé en cookie, pages consultées (adresse nettoyée par le site avant envoi : sans jeton de partage ni code de connexion), provenance de la visite, appareil et navigateur, ville approximative ; aucun signal publicitaire ni recoupement avec un compte Google",
+    data: "Identifiant aléatoire déposé en cookie, pages consultées (adresse nettoyée par le site avant envoi : sans jeton de partage ni code de connexion), quatre étapes si vous les franchissez (compte confirmé, alerte créée, clic vers un achat, paiement réussi) avec le type d’achat (vente à l’unité ou abonnement), sans l’adresse de la page, votre nom, votre email, l’identifiant de votre compte ni le montant payé, provenance de la visite, appareil et navigateur, ville approximative ; aucun signal publicitaire ni recoupement avec un compte Google",
     basis:
       "Consentement, demandé par le bandeau et retirable à tout moment sur cette page ; sans accord, Google Analytics n’est pas chargé",
     retention:
-      "Cookies : 13 mois au plus, sans prolongation à chaque visite ; choix d’accord ou de refus : 6 mois dans le navigateur ; données conservées par Google selon la durée réglée dans notre compte Google Analytics",
+      "Cookies : 13 mois au plus, sans prolongation à chaque visite ; choix d’accord ou de refus : 6 mois au plus dans le navigateur (accord redemandé plus tôt si les données transmises ou leur usage changent) ; données conservées par Google selon la durée réglée dans notre compte Google Analytics",
   },
   {
     purpose: "Repère « Pépite » : contrôle du risque d’inondation d’une vente",
@@ -784,13 +784,20 @@ export function PrivacyPage({
             <AudienceOptOutSwitch />
             <p className="mt-4">
               Avec votre accord seulement, nous utilisons aussi Google Analytics, qui dépose des
-              cookies (« _ga » et « _ga_ » suivi de l’identifiant du flux) pour compter les visites
-              et comprendre l’usage du site. Le bandeau affiché à la première visite permet
-              d’accepter ou de refuser aussi simplement ; sans réponse, rien n’est chargé. Les
-              adresses transmises sont nettoyées par le site (ni jeton de partage ni code de
-              connexion) ; les signaux Google et la personnalisation publicitaire sont désactivés.
-              Votre choix est mémorisé 6 mois dans ce navigateur, puis redemandé ; vous pouvez le
-              modifier à tout moment ci-dessous ou par le lien « Gérer les cookies » du pied de
+              cookies (« _ga » et « _ga_ » suivi de l’identifiant du flux) pour compter les visites,
+              comprendre l’usage du site et savoir d’où viennent les inscriptions, les alertes et
+              les achats. Google Analytics reçoit alors les pages consultées et quatre étapes, si
+              vous les franchissez : compte confirmé, alerte créée, clic vers un achat et paiement
+              réussi, avec le type d’achat (vente à l’unité ou abonnement). Chaque étape est
+              rattachée à l’identifiant du cookie, comme les pages consultées ; nous n’y joignons ni
+              l’adresse de la page, ni votre nom, ni votre email, ni l’identifiant de votre compte,
+              ni le montant payé. Le bandeau affiché à la première visite permet d’accepter ou de
+              refuser aussi simplement ; sans réponse, rien n’est chargé. Les adresses transmises
+              sont nettoyées par le site (ni jeton de partage ni code de connexion) ; les signaux
+              Google et la personnalisation publicitaire sont désactivés. Votre choix est mémorisé 6
+              mois dans ce navigateur, puis redemandé ; un accord est redemandé plus tôt si les
+              données transmises à Google Analytics ou leur usage changent. Vous pouvez modifier
+              votre choix à tout moment ci-dessous ou par le lien « Gérer les cookies » du pied de
               page. Retirer votre accord arrête les envois et efface ces cookies. L’opposition à la
               mesure d’audience ci-dessus coupe aussi Google Analytics.
             </p>

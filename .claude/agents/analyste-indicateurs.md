@@ -38,7 +38,8 @@ l'honnêteté sur la taille des échantillons compte plus que les beaux tableaux
   cohortes individuelles, pas de rétention par utilisateur depuis cette source.
 - **Google Analytics 4** : chargé seulement après l'accord du visiteur dans le bandeau
   (`src/lib/google-analytics.ts`, `src/components/GoogleAnalytics.tsx`) ; il dépose des cookies
-  `_ga` (13 mois au plus). Ses chiffres ne couvrent que les visiteurs qui ont accepté : ce sont
+  `_ga` (13 mois au plus). Il reçoit les pages vues et quatre conversions (liste fermée dans
+  `src/lib/google-conversions.ts`). Ses chiffres ne couvrent que les visiteurs qui ont accepté : ce sont
   des minimums, à ne pas rapprocher tels quels de ceux de Vercel Analytics. Les réglages de la
   console (conservation, mesure améliorée) ne se lisent pas dans le dépôt : voir
   `docs/runbooks/reglages-google-analytics.md`, et n'affirme pas qu'ils sont faits.

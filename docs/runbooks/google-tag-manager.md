@@ -7,12 +7,12 @@ déposé (`src/lib/google-analytics.ts`, `src/components/GoogleAnalytics.tsx`).
 
 ## Qui fait quoi
 
-| Où                       | Quoi                                                                                                                                                                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Code (dépôt)             | Charge `gtm.js` après accord ; pose le Consent Mode et **tous les réglages GA4** par `gtag('set')` avant `gtag('js')` ; envoie chaque page vue (`gtag('event', 'page_view')`) avec l'adresse nettoyée ; coupe tout au retrait. |
-| Conteneur GTM            | Relie la destination GA4 `G-FVY2EYX5MP`. **Aucune balise Google Analytics à ajouter** (voir plus bas).                                                                                                                         |
-| Console Google Analytics | Conservation, signaux Google, mesure améliorée, collecte des données fournies : `docs/runbooks/reglages-google-analytics.md`.                                                                                                  |
-| Search Console           | Propriété Domaine vérifiée par DNS ; liaison avec Google Analytics (section dédiée).                                                                                                                                           |
+| Où                       | Quoi                                                                                                                                                                                                                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Code (dépôt)             | Charge `gtm.js` après accord ; pose le Consent Mode et **tous les réglages GA4** par `gtag('set')` avant `gtag('js')` ; envoie chaque page vue (`gtag('event', 'page_view')`) avec l'adresse nettoyée, et les conversions (`src/lib/google-conversions.ts`) ; coupe tout au retrait. |
+| Conteneur GTM            | Relie la destination GA4 `G-FVY2EYX5MP`. **Aucune balise Google Analytics à ajouter** (voir plus bas).                                                                                                                                                                               |
+| Console Google Analytics | Conservation, signaux Google, mesure améliorée, collecte des données fournies : `docs/runbooks/reglages-google-analytics.md`.                                                                                                                                                        |
+| Search Console           | Propriété Domaine vérifiée par DNS ; liaison avec Google Analytics (section dédiée).                                                                                                                                                                                                 |
 
 Réglages posés par le code, avant le démarrage du conteneur : `send_page_view: false`, `page_location`
 nettoyée, `cookie_expires` de 13 mois, `cookie_update: false`, `allow_google_signals: false`,
@@ -30,7 +30,7 @@ suppriment cette page vue et ramènent les cookies à 13 mois.
 ## Ce qu'il ne faut pas faire dans GTM
 
 - **N'ajouter aucune balise « Balise Google » ni « Événement GA4 » pour `G-FVY2EYX5MP`** : le site envoie
-  déjà les pages vues ; une balise de plus les doublerait, et une balise sur « Toutes les pages » ou
+  déjà les pages vues et les conversions ; une balise de plus les doublerait, et une balise sur « Toutes les pages » ou
   « Initialisation » les enverrait avec l'adresse brute.
 - Ne pas créer de variable « JavaScript personnalisé » (bloquée en production par la CSP, `'unsafe-eval'`
   refusé) ni de variable qui lit l'adresse (`{{Page URL}}`, `{{Page Path}}`) dans une balise : elle

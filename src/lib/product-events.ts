@@ -1,10 +1,12 @@
 import { track } from "@vercel/analytics";
 import { isAudienceOptedOut } from "@/lib/audience-opt-out";
+import { recordGoogleConversion } from "@/lib/google-conversions";
 import { LOGIN_REASONS } from "@/lib/navigation";
 
 /**
  * Mesure du parcours : événements agrégés, sans identifiant de personne ni cookie, envoyés à
- * Vercel Analytics.
+ * Vercel Analytics. Quelques-uns, les conversions, vont aussi à Google Analytics si la personne a
+ * accepté ses cookies (`google-conversions.ts`).
  *
  * Règles (voir « Mesure et performance » dans `docs/rgpd-processing-register.md`) :
  * - rien n'est envoyé quand le visiteur s'est opposé à la mesure d'audience dans ce navigateur
@@ -207,12 +209,17 @@ export function trackProductEvent<N extends ProductEventName>(
 ): void {
   if (!trackingEnabled()) return;
   if (!PRODUCT_EVENT_NAMES.includes(name)) return;
+  const properties = sanitizeProductEventProperties(name, args[0]);
   try {
     ensureVercelQueue();
-    const properties = sanitizeProductEventProperties(name, args[0]);
     if (properties) track(name, properties);
     else track(name);
   } catch {
     // La mesure ne doit jamais gêner le parcours.
+  }
+  try {
+    recordGoogleConversion(name, properties as ProductEventProperties[N]);
+  } catch {
+    // Idem.
   }
 }
