@@ -71,16 +71,13 @@ select is(pg_temp.notes_read_by('revoque-1'), 'aucune', 'un collaborateur révoq
 select is(pg_temp.notes_read_by('etranger'), 'aucune', 'un autre compte Analyse ne lit rien');
 select is(pg_temp.notes_read_by('admin'), '1,2', 'l''administrateur lit les deux dossiers');
 
--- Un compte qui a son propre dossier et s'y inscrit comme collaborateur ne lit que ce dossier.
-select set_config('request.jwt.claim.sub', 'f9860000-0000-4000-8000-000000000005', true);
-set local role authenticated;
+-- Un compte collaborateur de son propre dossier (ligne écrite hors de sa session, voir 987) ne lit que ce dossier.
 insert into public.sale_workspaces (id, user_id, sale_id) values
   ('f9860000-0000-4000-8000-0000000000a3', 'f9860000-0000-4000-8000-000000000005', 'f9860000-0000-4000-8000-0000000000b1');
 insert into public.sale_workspace_collaborators
   (workspace_id, owner_id, invited_by, invited_email, collaborator_user_id, status)
 values ('f9860000-0000-4000-8000-0000000000a3', 'f9860000-0000-4000-8000-000000000005', 'f9860000-0000-4000-8000-000000000005',
   'pgtap-986-etranger@example.test', 'f9860000-0000-4000-8000-000000000005', 'accepted');
-reset role;
 select is(pg_temp.notes_read_by('etranger'), 'aucune', 'inscrit dans son propre dossier, il ne lit pas les autres');
 
 -- Écritures du collaborateur du dossier 1 sur le dossier 2.
@@ -113,7 +110,7 @@ set local role authenticated;
 select throws_ok(
   $$insert into public.sale_workspace_collaborators (workspace_id, owner_id, invited_by, invited_email, collaborator_user_id, status)
     values ('f9860000-0000-4000-8000-0000000000a1', 'f9860000-0000-4000-8000-000000000005',
-      'f9860000-0000-4000-8000-000000000005', 'x@example.test', 'f9860000-0000-4000-8000-000000000005', 'accepted')$$,
+      'f9860000-0000-4000-8000-000000000005', 'x@example.test', null, 'invited')$$,
   '42501', null, 'un compte ne s''inscrit pas dans le dossier d''un autre'
 );
 select is(
