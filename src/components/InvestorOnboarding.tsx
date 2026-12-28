@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { FieldError } from "@/components/ui/field-error";
 import { Button, Card, Eyebrow, PageTitle } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { useAccessPlan } from "@/hooks/use-access-plan";
@@ -11,6 +12,7 @@ import { useCreateAlert } from "@/hooks/use-create-alert";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
+import { useTypingField } from "@/hooks/use-typing-field";
 import type { AlertEmailConsentTextVersion } from "@/lib/alert-email-consent-texts";
 import { ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/onboarding";
 import { ALERT_EMAIL_RECAP_ENABLED_TEXT } from "@/lib/alert-email-recap-enabled";
@@ -23,11 +25,13 @@ import {
 } from "@/lib/launch-offer";
 import { MARKETING_EMAILS_CONSENT_TEXT } from "@/lib/marketing-emails-consent";
 import { pathWithSearch, saleDetailPath } from "@/lib/navigation";
-import { firstSearchToUrl, SALE_CEILING_ANCHOR, type FirstSearch } from "@/lib/onboarding";
+import { firstSearchToUrl, type FirstSearch } from "@/lib/first-search";
+import { SALE_CEILING_ANCHOR } from "@/lib/onboarding";
+import { numericInputError } from "@/lib/parse-numeric-input";
 import * as queryKeys from "@/lib/query-keys";
 import { HOME_TYPE_OPTIONS, countActiveSearchFilters } from "@/lib/search/search-filters";
 import { placeFromSearchText } from "@/lib/search/french-geo-search";
-import { validateSalesSearch } from "@/lib/search/search-url-state";
+import { MAX_PRICE_EUR, validateSalesSearch } from "@/lib/search/search-url-state";
 import { formatDueDate, formatPrice, formatStartingPrice } from "@/lib/format";
 import { saleDueDate } from "@/lib/sale-window";
 import { saleDisplayTitle } from "@/lib/sale-title";
@@ -140,6 +144,7 @@ export function InvestorOnboarding({
   // commerciale), proposé seulement quand `MARKETING_EMAILS_MODE` l'ouvre à cette personne.
   const [wantsMarketing, setWantsMarketing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const priceInput = useRef<HTMLInputElement>(null);
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const preferences = useNotificationPreferencesQuery(user?.id).data;
@@ -159,6 +164,13 @@ export function InvestorOnboarding({
     heading.current?.focus();
   }, [step]);
 
+  const priceError = numericInputError(search.maxPrice, "amount", {
+    min: 1,
+    max: MAX_PRICE_EUR,
+    unit: "€",
+  });
+  const { typing, track } = useTypingField<"maxPrice">();
+  const shownPriceError = typing ? null : priceError;
   const criteria = firstSearchToUrl(search);
   const alertSearch = validateSalesSearch(criteria);
   // L'alerte gratuite suit un seul lieu : une région ou une liste de départements reste du texte, qu'elle
@@ -210,6 +222,10 @@ export function InvestorOnboarding({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (step === 1 && priceError) {
+      priceInput.current?.focus();
+      return;
+    }
     if (step < steps.length - 1) {
       setStep((current) => current + 1);
       return;
@@ -342,23 +358,26 @@ export function InvestorOnboarding({
                   ))}
                 </select>
               </label>
-              <label className="grid gap-2 text-sm font-medium">
-                Mise à prix maximale (€)
-                <input
-                  type="number"
-                  min={1}
-                  max={1_000_000_000}
-                  step="any"
-                  inputMode="decimal"
-                  className={inputClass}
-                  value={search.maxPrice}
-                  onChange={(event) =>
-                    setSearch((current) => ({ ...current, maxPrice: event.target.value }))
-                  }
-                  placeholder="Sans plafond"
-                  aria-describedby="starting-price-help"
-                />
-              </label>
+              <div className="grid gap-2">
+                <label className="grid gap-2 text-sm font-medium">
+                  Mise à prix maximale (€)
+                  <input
+                    ref={priceInput}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    className={inputClass}
+                    value={search.maxPrice}
+                    {...track("maxPrice")}
+                    onChange={(event) =>
+                      setSearch((current) => ({ ...current, maxPrice: event.target.value }))
+                    }
+                    placeholder="Sans plafond"
+                    aria-invalid={shownPriceError ? true : undefined}
+                    aria-describedby={`starting-price-help${shownPriceError ? " starting-price-error" : ""}`}
+                  />
+                </label>
+                <FieldError id="starting-price-error" message={shownPriceError} />
+              </div>
               <p id="starting-price-help" className="text-xs leading-relaxed text-muted-foreground">
                 C’est le point de départ des enchères, hors frais et travaux. Le prix final peut le
                 dépasser : ce filtre n’est pas votre budget total d’acquisition.

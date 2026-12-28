@@ -223,10 +223,10 @@ export function useCreateAlert({
             return { status: "failed" };
           }
         }
-        // Chargé à la demande : ce module (géocodage, filtres du catalogue) est lourd, et les pages
-        // qui créent une alerte (accueil du compte, départements) n'ont pas à l'embarquer d'office.
+        // Chargé à la demande : les pages qui créent une alerte (accueil du compte, départements) n'ont
+        // pas à embarquer ce module d'office.
         const { buildAlertName, watchedZoneInputFromSearch } =
-          await import("@/components/search/search-page-state");
+          await import("@/lib/search/alert-from-search");
         const watchedZonesLocked = entitlements.plan.features.watchedZones === "locked";
         const watchedZoneInput = watchedZonesLocked
           ? null

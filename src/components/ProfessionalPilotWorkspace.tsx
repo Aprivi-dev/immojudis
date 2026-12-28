@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
+import { useNumericDraft } from "@/hooks/use-numeric-draft";
 import {
   fetchFavoriteDossier,
   fetchSaleWorkspace,
@@ -12,6 +14,12 @@ import {
 import { shownDocuments } from "@/lib/document-file-name";
 import { safeDocumentUrl } from "@/lib/documents";
 import { formatPercent, formatPrice } from "@/lib/format";
+import {
+  formatNumericInput,
+  numericInputError,
+  parseNumericInput,
+  type NumericLimits,
+} from "@/lib/parse-numeric-input";
 import { MAX_SIMULATOR_AMOUNT_EUR } from "@/lib/simulator-limits";
 import { toast } from "@/lib/toast";
 import {
@@ -48,6 +56,10 @@ const AMOUNT_FIELDS: Array<{ key: AmountField; label: string }> = [
   { key: "targetProfitEur", label: "Profit cible" },
 ];
 
+const AMOUNT_LIMITS: NumericLimits = { max: 1_000_000_000, unit: "€" };
+
+const REFUSED_DRAFT_TEXT = "Vérifiez les montants et les textes saisis avant d'enregistrer.";
+
 export function ProfessionalPilotWorkspace({
   sale,
   saleTitle,
@@ -66,6 +78,8 @@ export function ProfessionalPilotWorkspace({
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [activeStep, setActiveStep] = useState<"sources" | "budget" | "checks">("sources");
+  const amountsRef = useRef<HTMLDivElement>(null);
+  const [accountLoads, setAccountLoads] = useState(0);
   const [conflict, setConflict] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const storageKey = `immojudis:professional-pilot:v1:${user?.id ?? "guest"}:${sale.id}`;
@@ -230,7 +244,34 @@ export function ProfessionalPilotWorkspace({
     setSaveMessage("");
   };
 
+  /**
+   * Le brouillon garde le montant d'avant une saisie refusée : avant de s'en servir, ramène au premier
+   * champ refusé (parmi tous, ou `only`), qui dit son erreur. Renvoie vrai s'il y en a un.
+   */
+  const returnToRefusedAmount = (only?: AmountField) => {
+    const inputs = amountsRef.current?.querySelectorAll<HTMLInputElement>(
+      only ? `input[name="${only}"]` : "input",
+    );
+    // Sorti du champ, le texte refusé n'est plus affiché : seule l'erreur reste.
+    const refused = [...(inputs ?? [])].find(
+      (input) =>
+        input.getAttribute("aria-invalid") === "true" ||
+        numericInputError(input.value, "amount", AMOUNT_LIMITS),
+    );
+    if (!refused) return false;
+    // Un champ caché ne prend pas le focus : l'étape s'affiche d'abord.
+    flushSync(() => setActiveStep("budget"));
+    // Sortir du champ fait dire son erreur, même s'il était encore en cours de frappe.
+    refused.blur();
+    refused.focus();
+    return true;
+  };
+
   const save = async () => {
+    if (returnToRefusedAmount()) {
+      setSaveMessage(REFUSED_DRAFT_TEXT);
+      return;
+    }
     if (!canSync) {
       setSaveMessage(
         "Brouillon conservé sur cet appareil. Connectez-vous avec l'accès Analyse pour le retrouver ailleurs.",
@@ -247,7 +288,7 @@ export function ProfessionalPilotWorkspace({
     }
     const parsed = pilotDraftSchema.safeParse(draft);
     if (!parsed.success) {
-      setSaveMessage("Vérifiez les montants et les textes saisis avant d'enregistrer.");
+      setSaveMessage(REFUSED_DRAFT_TEXT);
       return;
     }
     setSaving(true);
@@ -291,6 +332,7 @@ export function ProfessionalPilotWorkspace({
         ? { ...accountDraft, workspaceRevision: workspace?.updated_at ?? null }
         : { ...emptyPilotDraft(definition.kind), workspaceRevision: workspace?.updated_at ?? null },
     );
+    setAccountLoads((count) => count + 1);
     setConflict(false);
     setSaveMessage(
       "Version du compte chargée. Votre ancien brouillon peut être conservé par export.",
@@ -298,6 +340,10 @@ export function ProfessionalPilotWorkspace({
   };
 
   const exportPacket = () => {
+    if (returnToRefusedAmount()) {
+      setSaveMessage("");
+      return;
+    }
     const markdown = buildPilotPacket({
       definition,
       draft,
@@ -521,28 +567,16 @@ export function ProfessionalPilotWorkspace({
               Saisissez vos propres montants. La marge est brute, avant fiscalité et aléas non
               chiffrés.
             </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div ref={amountsRef} className="mt-4 grid gap-3 sm:grid-cols-2">
               {AMOUNT_FIELDS.map(({ key, label }) => (
-                <label key={key} className="block text-xs font-semibold text-brand-navy">
-                  {key === "priceEur" ? definition.priceLabel : label}
-                  <span className="mt-1 flex items-center rounded-md border border-slate-300 bg-white focus-within:outline-2 focus-within:outline-gold-soft">
-                    <input
-                      type="number"
-                      min="0"
-                      max="1000000000"
-                      step="1"
-                      value={draft[key] ?? ""}
-                      onChange={(event) =>
-                        updateDraft({
-                          [key]: event.target.value === "" ? null : Number(event.target.value),
-                        })
-                      }
-                      className="min-w-0 w-full rounded-md px-3 py-2 text-sm outline-none"
-                      aria-label={key === "priceEur" ? definition.priceLabel : label}
-                    />
-                    <span className="pr-3 text-slate-500">€</span>
-                  </span>
-                </label>
+                <AmountInput
+                  // Un autre compte, ou la version du compte chargée, efface la saisie en cours.
+                  key={`${storageKey}:${accountLoads}:${key}`}
+                  name={key}
+                  label={key === "priceEur" ? definition.priceLabel : label}
+                  value={draft[key]}
+                  onChange={(value) => updateDraft({ [key]: value })}
+                />
               ))}
             </div>
             {canSync && dossier ? (
@@ -568,7 +602,7 @@ export function ProfessionalPilotWorkspace({
                         aria-describedby="saved-ceiling-hint"
                         aria-disabled={saveCeiling.isPending || undefined}
                         onClick={() => {
-                          if (saveCeiling.isPending) return;
+                          if (saveCeiling.isPending || returnToRefusedAmount("priceEur")) return;
                           saveCeiling.mutate(draftPrice);
                         }}
                         className="min-h-9 rounded-md border border-brand-navy px-3 font-semibold text-brand-navy aria-disabled:cursor-wait aria-disabled:opacity-60"
@@ -726,5 +760,41 @@ export function ProfessionalPilotWorkspace({
         </div>
       </div>
     </section>
+  );
+}
+
+function AmountInput({
+  name,
+  label,
+  value,
+  onChange,
+}: {
+  name: AmountField;
+  label: string;
+  value: number | null;
+  onChange: (value: number | null) => void;
+}) {
+  const { input, error } = useNumericDraft({
+    kind: "amount",
+    limits: AMOUNT_LIMITS,
+    value: formatNumericInput(value),
+    onChange: (raw) => onChange(parseNumericInput(raw)),
+  });
+  return (
+    <div>
+      <label className="block text-xs font-semibold text-brand-navy">
+        {label}
+        <span className="mt-1 flex items-center rounded-md border border-slate-300 bg-white focus-within:outline-2 focus-within:outline-gold-soft">
+          <input
+            {...input}
+            name={name}
+            className="min-w-0 w-full rounded-md px-3 py-2 text-sm outline-none"
+            aria-label={label}
+          />
+          <span className="pr-3 text-slate-500">€</span>
+        </span>
+      </label>
+      {error}
+    </div>
   );
 }

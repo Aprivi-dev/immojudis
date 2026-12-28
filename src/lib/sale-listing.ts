@@ -206,13 +206,3 @@ export function listingContactLinks(value: string | null | undefined): ListingCo
     (link, index) => links.findIndex((other) => other.href === link.href) === index,
   );
 }
-
-export function parseBudgetAmount(value: string): number | null {
-  const normalized = value
-    .trim()
-    .replace(/[\s\u00a0\u202f]/g, "")
-    .replace(",", ".");
-  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return null;
-  const amount = Number(normalized);
-  return Number.isFinite(amount) && amount <= 1_000_000_000 ? amount : null;
-}

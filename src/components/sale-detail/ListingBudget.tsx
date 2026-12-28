@@ -3,8 +3,11 @@
 import { useState } from "react";
 import Calculator from "lucide-react/dist/esm/icons/calculator.js";
 import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
+import { FieldError } from "@/components/ui/field-error";
+import { useTypingField } from "@/hooks/use-typing-field";
 import { formatPrice } from "@/lib/format";
-import { parseBudgetAmount, positiveListingNumber } from "@/lib/sale-listing";
+import { numericInputError, parseNumericInput } from "@/lib/parse-numeric-input";
+import { positiveListingNumber } from "@/lib/sale-listing";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import type { AuctionSale } from "@/lib/types";
 import {
@@ -94,35 +97,36 @@ function BudgetCalculator({ startingPrice }: { startingPrice: number | null }) {
   const [priceInput, setPriceInput] = useState(startingPrice == null ? "" : String(startingPrice));
   const [feesInput, setFeesInput] = useState("");
   const [worksInput, setWorksInput] = useState("");
-  const price = parseBudgetAmount(priceInput);
-  const fees = parseBudgetAmount(feesInput);
-  const works = parseBudgetAmount(worksInput);
-  const complete = price != null && price > 0 && fees != null && works != null;
-  const validPrice = price != null && price > 0;
-  const total = validPrice ? price + (fees ?? 0) + (works ?? 0) : null;
-  const fields = [
+  const { typing, track } = useTypingField<string>();
+  const [purchase, fees, works] = [
     {
       id: "budget-purchase",
       label: "Prix d’achat envisagé (€)",
       value: priceInput,
       setValue: setPriceInput,
-      invalid: !!priceInput.trim() && !validPrice,
+      min: 0.01,
     },
     {
       id: "budget-fees",
       label: "Ensemble des frais d’acquisition (€)",
       value: feesInput,
       setValue: setFeesInput,
-      invalid: !!feesInput.trim() && fees == null,
+      min: 0,
     },
     {
       id: "budget-works",
       label: "Travaux et autres dépenses (€)",
       value: worksInput,
       setValue: setWorksInput,
-      invalid: !!worksInput.trim() && works == null,
+      min: 0,
     },
-  ];
+  ].map(({ min, ...field }) => {
+    const error = numericInputError(field.value, "amount", { min, max: 1_000_000_000, unit: "€" });
+    return { ...field, error, amount: error ? null : parseNumericInput(field.value) };
+  });
+  const complete = [purchase, fees, works].every(({ amount }) => amount != null);
+  const total =
+    purchase.amount == null ? null : purchase.amount + (fees.amount ?? 0) + (works.amount ?? 0);
   return (
     <details className={styles.calculator}>
       <summary className={styles.button}>
@@ -134,27 +138,25 @@ function BudgetCalculator({ startingPrice }: { startingPrice: number | null }) {
         n’est appliqué automatiquement. Saisissez 0 uniquement si le poste est réellement nul.
       </p>
       <div className={styles.fields}>
-        {fields.map(({ id, label, value, setValue, invalid }) => (
-          <div key={id} className={styles.field}>
-            <label htmlFor={id}>{label}</label>
-            <input
-              id={id}
-              inputMode="decimal"
-              value={value}
-              onChange={(event) => setValue(event.target.value)}
-              placeholder="À renseigner"
-              aria-invalid={invalid || undefined}
-              aria-describedby={invalid ? `${id}-error` : undefined}
-            />
-            {invalid ? (
-              <span id={`${id}-error`} className="text-xs font-normal text-red-700">
-                Saisissez un montant valide
-                {id === "budget-purchase" ? " supérieur à 0" : " positif ou nul"} (maximum 1
-                milliard d’euros).
-              </span>
-            ) : null}
-          </div>
-        ))}
+        {[purchase, fees, works].map(({ id, label, value, setValue, error }) => {
+          const shownError = typing === id ? null : error;
+          return (
+            <div key={id} className={styles.field}>
+              <label htmlFor={id}>{label}</label>
+              <input
+                id={id}
+                inputMode="decimal"
+                value={value}
+                {...track(id)}
+                onChange={(event) => setValue(event.target.value)}
+                placeholder="À renseigner"
+                aria-invalid={shownError ? true : undefined}
+                aria-describedby={shownError ? `${id}-error` : undefined}
+              />
+              <FieldError id={`${id}-error`} message={shownError} />
+            </div>
+          );
+        })}
       </div>
       <div className={styles.total} role="status" aria-live="polite" aria-atomic="true">
         <span className={styles.muted}>
