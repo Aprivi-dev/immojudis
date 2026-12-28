@@ -135,6 +135,7 @@ describe("ComparisonsPage", () => {
       "/sales/0d335032-e935-4550-9347-ed22b0f63440?from=%2Fcomparaisons",
     );
     expect(screen.getByText(/Plafonds saisis/)).toBeTruthy();
+    expect(screen.getByText(/^Mise à jour le .* · 1 bien$/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Créer un lien de partage" }));
 
@@ -182,6 +183,7 @@ describe("ComparisonsPage", () => {
     });
 
     expect(await screen.findByText("Total partiel : 2 biens sur 3")).toBeTruthy();
+    expect(screen.getByText(/^Mise à jour le .* · 3 biens$/)).toBeTruthy();
   });
 
   it.each([

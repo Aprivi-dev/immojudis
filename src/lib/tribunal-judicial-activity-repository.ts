@@ -15,6 +15,7 @@ import {
   type TribunalJudicialActivityDirectorySale,
 } from "@/lib/tribunal-judicial-activity-directory";
 import {
+  PUBLICATION_QUARANTINE_FIRST_PASS_SELECT,
   PUBLICATION_QUARANTINE_SELECT,
   SALE_PUBLICATION_UNAVAILABLE_MESSAGE,
   isPublicationQuarantinedGuardRow,
@@ -41,7 +42,7 @@ const SALE_COLUMNS = [
   "occupancy_status",
   "city",
   "first_seen_at",
-  PUBLICATION_QUARANTINE_SELECT,
+  PUBLICATION_QUARANTINE_FIRST_PASS_SELECT,
 ].join(",");
 const DIRECTORY_SALE_COLUMNS = `tribunal_code,${SALE_COLUMNS}`;
 
@@ -80,7 +81,8 @@ const storedSaleSchema = z
   .object({
     id: z.string().guid(),
     sale_date: z.string().datetime({ offset: true }),
-    ...publicationQuarantineShape,
+    // Seule garde de ce comptage : une ligne qui ne la porte pas est refusée.
+    catalogue_quarantined: z.boolean(),
     status: z.string().min(1),
     starting_price_eur: z
       .union([

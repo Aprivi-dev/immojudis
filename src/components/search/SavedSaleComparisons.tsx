@@ -11,6 +11,7 @@ import {
   fetchSaleAnalysisSets,
 } from "@/lib/client-api";
 import { formatDate } from "@/lib/format";
+import { counted } from "@/lib/format/counted";
 import Link from "next/link";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import type {
@@ -269,8 +270,8 @@ function SavedComparisonRow({
       <div>
         <p className="font-semibold">{set.name}</p>
         <p className="text-xs text-ink-soft">
-          {readSaleComparisonSnapshot(set.summary_snapshot).length} bien(s) · mise à jour le{" "}
-          {formatDate(set.updated_at)}
+          {counted(readSaleComparisonSnapshot(set.summary_snapshot).length, "bien")} · mise à jour
+          le {formatDate(set.updated_at)}
           {set.sharing.enabled ? ` · lien actif jusqu’au ${formatDate(set.sharing.expiresAt)}` : ""}
         </p>
       </div>

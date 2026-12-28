@@ -45,6 +45,7 @@ describe("tribunal judicial activity repository", () => {
           occupancy_status: "occupied",
           city: "Marseille",
           first_seen_at: "2026-08-01T09:00:00.000Z",
+          catalogue_quarantined: false,
         },
       ],
       error: null,
@@ -68,17 +69,12 @@ describe("tribunal judicial activity repository", () => {
         ["lt", "sale_date", "2027-08-20T12:00:00.000Z"],
       ]),
     );
-    expect(salesQuery.state.selected.split(",")).toEqual(
-      expect.arrayContaining(PUBLICATION_QUARANTINE_SELECT.split(",")),
-    );
+    // Un comptage de tout le catalogue : jamais `raw_payload`, trop lourd à lire pour chaque vente.
+    expect(salesQuery.state.selected).toContain("status,catalogue_quarantined");
+    expect(salesQuery.state.selected).not.toContain("raw_payload");
   });
 
-  it.each([
-    { catalogue_quarantined: true },
-    { publication_quarantine: "operator_hold" },
-    { publication_identity_conflict: "x" },
-    { source_identity_mismatch: "x" },
-  ])("continue après une page pleine dont une vente est masquée : %o", async (marker) => {
+  it("continue après une page pleine dont une vente est masquée", async () => {
     const saleRow = (index: number) => ({
       tribunal_code: "justice_tj_1_59",
       id: `11111111-1111-4111-8111-${String(index).padStart(12, "0")}`,
@@ -91,11 +87,7 @@ describe("tribunal judicial activity repository", () => {
       occupancy_status: null,
       city: "Marseille",
       first_seen_at: "2026-08-01T09:00:00.000Z",
-      catalogue_quarantined: false,
-      publication_quarantine: null,
-      publication_identity_conflict: null,
-      source_identity_mismatch: null,
-      ...(index === 0 ? marker : {}),
+      catalogue_quarantined: index === 0,
     });
     const firstPage = fakeQuery({
       data: Array.from({ length: 1_000 }, (_, index) => saleRow(index)),
@@ -128,6 +120,7 @@ describe("tribunal judicial activity repository", () => {
           occupancy_status: "occupied",
           city: "Marseille",
           first_seen_at: "2026-07-01T09:00:00.000Z",
+          catalogue_quarantined: false,
         },
       ],
       error: null,
@@ -290,6 +283,23 @@ describe("tribunal judicial activity repository", () => {
     expect(serverFrom).toHaveBeenCalledOnce();
   });
 
+  it("refuse une lecture qui ne dit pas si la vente est masquée", async () => {
+    const row = {
+      tribunal_code: MARSEILLE.code,
+      id: SALE_ID,
+      sale_date: "2026-09-10T09:00:00.000Z",
+      status: "upcoming",
+      starting_price_eur: null,
+      property_type: null,
+      first_seen_at: null,
+    };
+    serverFrom
+      .mockReturnValueOnce(fakeQuery({ data: [MARSEILLE], error: null }).query)
+      .mockReturnValueOnce(fakeQuery({ data: [row], error: null }).query);
+
+    await expect(directory()).rejects.toThrow("catalogue_quarantined");
+  });
+
   it("ne transforme pas une erreur de lecture en statistique vide", async () => {
     serverFrom
       .mockReturnValueOnce(fakeQuery({ data: [MARSEILLE], error: null }).query)
@@ -326,6 +336,7 @@ describe("tribunal judicial activity repository", () => {
           occupancy_status: "rented",
           city: "Marseille",
           first_seen_at: "2026-08-01T09:00:00.000Z",
+          catalogue_quarantined: false,
         },
       ],
       error: null,
@@ -365,6 +376,7 @@ describe("tribunal judicial activity repository", () => {
           occupancy_status: null,
           city: "Marseille",
           first_seen_at: "2026-05-01T09:00:00.000Z",
+          catalogue_quarantined: false,
         },
       ],
       error: null,

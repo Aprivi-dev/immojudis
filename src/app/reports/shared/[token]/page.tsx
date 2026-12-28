@@ -22,6 +22,7 @@ import {
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
 import { describeReportSimulation, isCurrentReportSimulation } from "@/lib/report-simulation";
 import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
+import { counted } from "@/lib/format/counted";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { reportIndicativeNotice, reportWording } from "@/lib/property-report/report-wording";
 import { RentSourceNotice } from "@/components/RentSourceNotice";
@@ -33,6 +34,7 @@ import {
   formatRenovationBudgetRange,
   normalizeCadastralReferences,
   normalizeNearbyCategoryLabels,
+  formatReportQuantity,
   normalizeStringList,
   normalizeValuationRiskFlags,
   opportunityScoreLabel,
@@ -284,7 +286,7 @@ export default async function SharedReportPage({ params }: PageParams) {
               label="Échantillon DVF"
               value={
                 refused ??
-                formatKnownCount(valueEstimate.sampleSize, " vente(s) comparable(s)", NOT_COMPUTED)
+                formatReportQuantity(valueEstimate.sampleSize, "vente comparable", NOT_COMPUTED)
               }
             />
           )}
@@ -400,8 +402,8 @@ export default async function SharedReportPage({ params }: PageParams) {
               <div className="mt-4">
                 <p className="text-xs font-semibold text-muted-foreground">Historique adresse</p>
                 <ul className="mt-2 space-y-2 text-sm leading-relaxed text-foreground">
-                  {addressHistory.slice(0, 3).map((row) => (
-                    <li key={row}>{row}</li>
+                  {addressHistory.slice(0, 3).map((row, index) => (
+                    <li key={`${index}-${row}`}>{row}</li>
                   ))}
                 </ul>
               </div>
@@ -524,7 +526,10 @@ export default async function SharedReportPage({ params }: PageParams) {
               />
               <SharedMetric
                 label="Visites"
-                value={`${normalizeStringList(audienceReadinessAnalysis.visitDates).length} mention(s)`}
+                value={counted(
+                  normalizeStringList(audienceReadinessAnalysis.visitDates).length,
+                  "mention",
+                )}
               />
             </div>
             <SharedList items={audienceChecklistItems} limit={8} />
@@ -660,7 +665,7 @@ export default async function SharedReportPage({ params }: PageParams) {
           />
           <SharedMetric
             label="Documents"
-            value={formatKnownCount(analysis.documentsCount, " pièce(s)", "Non renseigné")}
+            value={formatReportQuantity(analysis.documentsCount, "pièce", "Non renseigné")}
           />
           <SharedMetric label="Vues du lien" value={String(report.viewCount)} />
         </section>
@@ -763,7 +768,7 @@ export default async function SharedReportPage({ params }: PageParams) {
               />
               <SharedMetric
                 label="Contrôles manquants"
-                value={`${urbanPlanningMissingChecks.length} point(s)`}
+                value={counted(urbanPlanningMissingChecks.length, "point")}
               />
               <SharedMetric
                 label="Impact décision"
@@ -899,7 +904,7 @@ export default async function SharedReportPage({ params }: PageParams) {
               />
               <SharedMetric
                 label="Données manquantes"
-                value={`${demographicMissingData.length} point(s)`}
+                value={counted(demographicMissingData.length, "point")}
               />
               <SharedMetric
                 label="Impact décision"
@@ -1115,8 +1120,8 @@ function SharedList({
           : "mt-4 space-y-2 text-sm leading-relaxed text-foreground"
       }
     >
-      {(limit == null ? items : items.slice(0, limit)).map((item) => (
-        <li key={item}>{item}</li>
+      {(limit == null ? items : items.slice(0, limit)).map((item, index) => (
+        <li key={`${index}-${item}`}>{item}</li>
       ))}
     </ul>
   );

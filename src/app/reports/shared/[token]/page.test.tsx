@@ -400,6 +400,26 @@ describe("valeurs absentes du rapport", () => {
     expect(text).not.toMatch(/Prix non communiqué|\|0\/100|\|0 pièce/);
   });
 
+  it("accorde les nombres", async () => {
+    const counts = (count: number) => ({
+      documentsCount: count,
+      audienceReadinessAnalysis: {
+        available: true,
+        visitDates: Array.from({ length: count }, (_, index) => `visite ${index}`),
+      },
+      urbanPlanningAnalysis: {
+        available: true,
+        missingChecks: Array.from({ length: count }, (_, index) => `contrôle ${index}`),
+      },
+    });
+    expect(await metrics(counts(1))).toMatch(
+      /(?=.*\|Documents\|1 pièce\|)(?=.*\|Visites\|1 mention\|)(?=.*\|Contrôles manquants\|1 point\|)/s,
+    );
+    expect(await metrics(counts(2))).toMatch(
+      /(?=.*\|Documents\|2 pièces\|)(?=.*\|Visites\|2 mentions\|)(?=.*\|Contrôles manquants\|2 points\|)/s,
+    );
+  });
+
   it("garde un vrai zéro", async () => {
     const text = await metrics({
       documentsCount: 0,
@@ -407,7 +427,7 @@ describe("valeurs absentes du rapport", () => {
       opportunity: { rentabilityScore: { cashflowMonthly: 0 } },
     });
 
-    expect(text).toContain("|Documents|0 pièce(s)|");
+    expect(text).toContain("|Documents|0 pièce|");
     expect(text).toContain("|Score|0/100|");
     expect(text).toMatch(/\|Cashflow mensuel\|0\s€\|/);
   });

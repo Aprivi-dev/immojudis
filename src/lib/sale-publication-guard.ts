@@ -27,8 +27,10 @@ export const PUBLICATION_QUARANTINE_PAYLOAD_KEYS = [
 export const PUBLICATION_QUARANTINE_SELECT =
   "status,catalogue_quarantined,publication_quarantine:raw_payload->>publication_quarantine,publication_identity_conflict:raw_payload->>publication_identity_conflict,source_identity_mismatch:raw_payload->>source_identity_mismatch" as const;
 /**
- * Columns for a first pass over many sales, without the heavy `raw_payload`. A sorting step, not the
- * guard: every sale kept by such a pass must be read again with `PUBLICATION_QUARANTINE_SELECT`.
+ * Columns to read many sales without the heavy `raw_payload`. Enough on their own only for aggregate
+ * figures (counts, medians, hearing dates or towns of a court), with no sale, address or person's name.
+ * A sale that is shown, or a list of sales to show, must be read again with
+ * `PUBLICATION_QUARANTINE_SELECT`.
  */
 export const PUBLICATION_QUARANTINE_FIRST_PASS_SELECT = "status,catalogue_quarantined" as const;
 
