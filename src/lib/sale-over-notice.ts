@@ -2,6 +2,7 @@ import { isPastLocalDay } from "@/lib/paris-time";
 import { POSTPONED_SALE_LABEL } from "@/lib/postponed-sale";
 import { saleTimeZone } from "@/lib/sale-timezone";
 import {
+  type DatedSale,
   postponedSaleDue,
   saleAppliedSchedule,
   saleDateIsStale,
@@ -17,7 +18,7 @@ export const PASSED_SALE_LABEL = "Date de vente passée · résultat à confirme
  * Une vente ouverte aux offres finit à l'heure de sa clôture ; une audience au tribunal, avec son jour,
  * comme dans « Mon planning » : l'heure de fin publiée n'est qu'un créneau.
  */
-function saleHasElapsed(sale: AuctionSale, now: Date): boolean {
+function saleHasElapsed(sale: DatedSale, now: Date): boolean {
   const timeZone = saleTimeZone(sale);
   const closesAt = saleAppliedSchedule(sale)?.closes_at;
   if (closesAt && sale.sale_venue_type !== "tribunal") return now.getTime() >= Date.parse(closesAt);
@@ -25,7 +26,10 @@ function saleHasElapsed(sale: AuctionSale, now: Date): boolean {
 }
 
 /** Le libellé d'une vente annulée, reportée ou passée ; `null` pour une vente à venir ou en cours. */
-export function saleOverStatus(sale: AuctionSale, now = new Date()): string | null {
+export function saleOverStatus(
+  sale: DatedSale & Partial<Pick<AuctionSale, "adjudication_price_eur">>,
+  now = new Date(),
+): string | null {
   if (["cancelled", "canceled"].includes(sale.status ?? "")) return CANCELLED_SALE_LABEL;
   if (sale.status === "postponed") {
     const due = postponedSaleDue(sale, now);

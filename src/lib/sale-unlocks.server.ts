@@ -4,6 +4,7 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { parseStored } from "@/lib/api-error-detail";
 import { AuthRequiredError, PublicApiError } from "@/lib/api-errors";
 import { DETAIL_VIEW, UNLOCKED_VIEW } from "@/lib/sale-views";
+import { saleOverStatus } from "@/lib/sale-over-notice";
 import { saleClosesAt, saleDateIsStale } from "@/lib/sale-window";
 import type {
   SaleUnlockResult,
@@ -149,6 +150,7 @@ export async function listUnlockedSales(auth: SupabaseAuthContext): Promise<Unlo
       closesAt: stale ? null : saleClosesAt(row),
       timeZone: saleTimeZone(row),
       status: row.status,
+      overStatus: saleOverStatus(row),
       verificationStatus: row.sale_verification_status,
       venueType: row.sale_venue_type,
     };

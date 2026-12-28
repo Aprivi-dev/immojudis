@@ -3188,6 +3188,7 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
   function renderSpent(
     status: SaleUnlockStatus | null,
     purchaseReturn: "pending" | "delayed" | "credited" | null = null,
+    shownSale: AuctionSale = sale,
   ) {
     mocks.authUser = { id: "free-account" };
     mocks.fetchValuePreview.mockResolvedValue({ access: "teaser", band: null, comparables: null });
@@ -3196,7 +3197,7 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
         <FreeSaleDetailView
-          sale={sale}
+          sale={shownSale}
           adjudicationStatisticsEnabled
           unlockStatus={status}
           purchaseReturn={purchaseReturn}
@@ -3377,6 +3378,48 @@ describe("vente fermée d'un compte gratuit : un seul bloc d'ouverture", () => {
     const view = renderSpent(spent({ unlockable: false }));
     expect(mocks.offerReads.some(Boolean)).toBe(false);
     view.unmount();
+  });
+
+  it.each([
+    ["annulée", { status: "cancelled" }],
+    ["passée, fiche restée ouverte", { sale_date: "2020-01-15T10:00:00Z", sale_procedure: null }],
+  ])("ne propose rien à ouvrir pour une vente %s", (_, values) => {
+    mocks.checkoutOpen = true;
+    mocks.unitPurchase = { label: "19 € TTC", amountCents: 1900 };
+    vi.stubGlobal("IntersectionObserver", PassedObserver);
+    const closed = { ...sale, source_blocks: null, ...values } as AuctionSale;
+    for (const status of [spent({ used: 0, remaining: 1 }), spent({ credits: 1 }), spent()]) {
+      const view = renderSpent(status, null, closed);
+      expect(view.container.textContent).toContain(
+        "Cette vente ne peut pas être débloquée pour le moment.",
+      );
+      expect(view.container.querySelector("#debloquer")).toBeNull();
+      expect(view.container.querySelector('a[href="#debloquer"]')).toBeNull();
+      expect(screen.queryByRole("button", { name: /Débloquer|Acheter/ })).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it("retour de paiement sur une vente devenue passée : le message du paiement reste", () => {
+    const past = { ...sale, sale_date: "2020-01-15T10:00:00Z", sale_procedure: null };
+    for (const phase of ["pending", "delayed", "credited"] as const) {
+      const view = renderSpent(spent(), phase, past as AuctionSale);
+      expect(screen.getByTestId("sale-over-notice").textContent).toContain("Date de vente passée");
+      expect(screen.getByTestId("sale-purchase-return")).toBeTruthy();
+      expect(view.container.textContent).not.toContain("ne peut pas être débloquée");
+      view.unmount();
+    }
+  });
+
+  it("garde l'ouverture d'une vente reportée", () => {
+    renderSpent(spent({ used: 0, remaining: 1 }), null, {
+      ...sale,
+      status: "postponed",
+      postponed_new_date: null,
+    } as AuctionSale);
+    expect(
+      screen.getByRole("button", { name: "Débloquer cette vente avec mon compte gratuit" }),
+    ).toBeTruthy();
   });
 
   it("links no closed block to a card that cannot open the sale", () => {

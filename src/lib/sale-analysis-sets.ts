@@ -875,5 +875,5 @@ function currentStatus(sale: {
   sale_venue_type: string | null;
   postponed_new_date: string | null;
 }): string | null {
-  return saleOverStatus(sale as AuctionSale);
+  return saleOverStatus({ ...sale, sale_procedure: asRecordOrNull(sale.sale_procedure) });
 }

@@ -6,27 +6,33 @@ import type { WatchedZoneInput } from "@/lib/watched-zones";
 // Servi avec ce module à `use-create-alert`, qui le charge à la demande : un import de plus y copierait ses dépendances.
 export { buildAlertName } from "@/lib/alert-name";
 
-export async function watchedZoneInputFromSearch(
-  search: SalesSearchParams & { postalCode?: string },
+/** Centre d'une recherche « autour de » ; `null` sans adresse, ou si elle est introuvable. */
+export async function alertCenterFromSearch(
+  { aroundAddress }: SalesSearchParams,
   center: GeoPoint | null,
-): Promise<WatchedZoneInput | null> {
+): Promise<GeoPoint | null> {
+  return aroundAddress ? (center ?? geocodeAddress(aroundAddress)) : null;
+}
+
+export function watchedZoneInputFromSearch(
+  search: SalesSearchParams & { postalCode?: string },
+  /** `alertCenterFromSearch`. */
+  center: GeoPoint | null,
+): WatchedZoneInput | null {
   const alertDefaults = alertDefaultsFromSearch(search);
 
-  if (search.aroundAddress) {
-    const point = center ?? (await geocodeAddress(search.aroundAddress));
-    if (point) {
-      return {
-        name: clampZoneName(`Rayon ${point.label ?? search.aroundAddress}`),
-        zoneKind: "radius",
-        department: search.department ?? null,
-        city: search.city ?? null,
-        centerLat: point.lat,
-        centerLng: point.lng,
-        radiusKm: search.aroundRadius ?? 10,
-        alertDefaults,
-        isActive: true,
-      };
-    }
+  if (center) {
+    return {
+      name: clampZoneName(`Rayon ${center.label ?? search.aroundAddress}`),
+      zoneKind: "radius",
+      department: search.department ?? null,
+      city: search.city ?? null,
+      centerLat: center.lat,
+      centerLng: center.lng,
+      radiusKm: search.aroundRadius ?? 10,
+      alertDefaults,
+      isActive: true,
+    };
   }
 
   if (search.city) {

@@ -32,7 +32,7 @@ export function parseSaleWindow(value: unknown): { opens_at: string; closes_at: 
   return Date.parse(closes_at) > Date.parse(opens_at) ? { opens_at, closes_at } : null;
 }
 
-type DatedSale = Pick<AuctionSale, "sale_date" | "sale_procedure"> & {
+export type DatedSale = Pick<AuctionSale, "sale_date" | "sale_procedure"> & {
   sale_venue_type?: string | null;
 } & Partial<Pick<AuctionSale, "status" | "postponed_new_date">>;
 
