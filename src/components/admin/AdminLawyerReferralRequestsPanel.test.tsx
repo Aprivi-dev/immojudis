@@ -3,7 +3,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AdminLawyerReferralSummary } from "@/lib/admin-lawyer-referrals";
+import type {
+  AdminLawyerReferralLawyerOption,
+  AdminLawyerReferralSummary,
+} from "@/lib/admin-lawyer-referrals";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -23,7 +26,8 @@ const LAWYER = {
   id: "22222222-2222-4222-8222-222222222222",
   displayName: "Me Référencé",
   firmName: null,
-  barAssociation: null,
+  barAssociation: "PARIS",
+  barKey: "paris",
   city: null,
   department: null,
 };
@@ -57,6 +61,8 @@ function referral(overrides: Partial<AdminLawyerReferralSummary> = {}): AdminLaw
       department: null,
       tribunal: null,
       tribunalCode: null,
+      barAssociation: "Paris",
+      barKey: "paris",
       saleDate: null,
       startingPriceEur: null,
     },
@@ -83,8 +89,11 @@ const sentReferral = (status: Delivery["status"], detail: string | null = null) 
     emailDelivery: delivery(status, detail),
   });
 
-async function open(request: AdminLawyerReferralSummary) {
-  mocks.list.mockResolvedValue({ requests: [request], lawyers: [LAWYER, OTHER_LAWYER] });
+async function open(
+  request: AdminLawyerReferralSummary,
+  lawyers: AdminLawyerReferralLawyerOption[] = [LAWYER, OTHER_LAWYER],
+) {
+  mocks.list.mockResolvedValue({ requests: [request], lawyers });
   render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -201,6 +210,60 @@ describe("AdminLawyerReferralRequestsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Envoyer à l'avocat" }));
     expect((await screen.findByRole("alert")).textContent).toContain("n'est pas confirmé");
     expect(mocks.error).toHaveBeenCalled();
+  });
+
+  describe("barreau de l'avocat choisi", () => {
+    const LYON = { ...OTHER_LAWYER, barAssociation: "LYON", barKey: "lyon" };
+    const UNKNOWN = { ...OTHER_LAWYER, barAssociation: null, barKey: null };
+    const warning = () => screen.queryByRole("status")?.textContent;
+
+    it.each([
+      ["différent", LYON, /inscrit au barreau de LYON.*celui du tribunal de la vente \(Paris\)/],
+      ["inconnu", UNKNOWN, /barreau de cet avocat n'est pas renseigné ou pas reconnu/],
+    ])("avertit d'un barreau %s sans bloquer le choix", async (_label, lawyer, text) => {
+      await open(referral({ requestedLawyerId: null, requestedLawyer: null }), [LAWYER, lawyer]);
+      expect(warning()).toBeUndefined();
+      choose("Avocat référencé", lawyer.id);
+      expect(warning()).toMatch(text);
+
+      choose("Statut", "sent_to_lawyer");
+      mocks.update.mockResolvedValue({
+        request: sentReferral("sent"),
+        emailDelivery: delivery("sent"),
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Envoyer à l'avocat" }));
+      await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
+      expect(mocks.update.mock.calls[0][0].data.requestedLawyerId).toBe(lawyer.id);
+    });
+
+    it("ne dit rien quand l'avocat est du barreau du tribunal", async () => {
+      await open(referral({ requestedLawyerId: null, requestedLawyer: null }));
+      choose("Avocat référencé", LAWYER.id);
+      expect(warning()).toBeUndefined();
+    });
+
+    it("le dit quand le barreau du tribunal de la vente n'est pas connu", async () => {
+      const { sale } = referral();
+      await open(referral({ sale: { ...sale, barAssociation: null, barKey: null } }));
+      expect(warning()).toMatch(/barreau du tribunal de cette vente n'est pas connu/);
+    });
+
+    it("vaut aussi pour l'avocat déjà assigné, sorti de la liste", async () => {
+      await open(referral({ requestedLawyerId: LYON.id, requestedLawyer: LYON }), [LAWYER]);
+      expect(warning()).toMatch(/barreau de LYON/);
+    });
+
+    it("se tait sur une demande close, sauf si l'avocat choisi change", async () => {
+      await open(
+        referral({ status: "closed", requestedLawyerId: LYON.id, requestedLawyer: LYON }),
+        [LAWYER, LYON, { ...LYON, id: "55555555-5555-4555-8555-555555555555" }],
+      );
+      expect(warning()).toBeUndefined();
+      choose("Avocat référencé", "55555555-5555-4555-8555-555555555555");
+      expect(warning()).toMatch(/barreau de LYON/);
+      choose("Avocat référencé", LYON.id);
+      expect(warning()).toBeUndefined();
+    });
   });
 
   describe("quand la demande change pendant la saisie", () => {

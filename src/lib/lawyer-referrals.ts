@@ -4,7 +4,11 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { isLawyerEligibleForSale } from "@/lib/lawyer-bar";
-import { lawyerEmailOutstanding, readLawyerEmailTrace } from "@/lib/lawyer-referral-delivery";
+import {
+  OPEN_LAWYER_REFERRAL_STATUSES,
+  lawyerEmailOutstanding,
+  readLawyerEmailTrace,
+} from "@/lib/lawyer-referral-delivery";
 import { featureIncluded } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { enforceDailyOperationLimits } from "@/lib/rate-limit";
@@ -161,8 +165,6 @@ export type LawyerReferralListResponse = {
 
 const SALE_SNAPSHOT_COLUMNS =
   "id,title,city,department,postal_code,address,tribunal,tribunal_code,sale_date,starting_price_eur,property_type,lawyer_name";
-
-const OPEN_REQUEST_STATUSES = ["new", "manual_review", "sent_to_lawyer"] as const;
 
 const USER_REFERRAL_COLUMNS =
   "id,status,matching_status,requested_lawyer_id,sale_id,sale_snapshot,preferred_contact_method,financing_ready,max_bid_eur,assigned_at,sent_at,responded_at,created_at,updated_at,metadata";
@@ -363,7 +365,7 @@ async function getExistingOpenRequest(
     .select("id,status,matching_status,requested_lawyer_id")
     .eq("requester_id", userId)
     .eq("sale_id", saleId)
-    .in("status", [...OPEN_REQUEST_STATUSES])
+    .in("status", OPEN_LAWYER_REFERRAL_STATUSES)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();

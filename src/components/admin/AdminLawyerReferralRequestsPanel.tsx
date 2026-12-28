@@ -18,6 +18,7 @@ import type {
 import { cleanSaleTitle } from "@/lib/sale-title";
 import { contactMethodLabel } from "@/lib/lawyer-contact-method";
 import {
+  OPEN_LAWYER_REFERRAL_STATUSES,
   lawyerEmailOutstanding,
   sendsLawyerReferralEmail,
   type LawyerEmailDeliveryStatus,
@@ -31,11 +32,10 @@ import {
 } from "@/lib/format";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { adminOfTotal } from "@/lib/admin-pagination";
+import { LAWYER_REFERRAL_REQUESTS_QUERY_KEY } from "@/lib/admin-query-keys";
 import { AdminPill } from "@/components/admin/admin-pill";
 
 type ReferralStatus = AdminLawyerReferralSummary["status"];
-
-export const LAWYER_REFERRAL_REQUESTS_QUERY_KEY = ["admin-lawyer-referral-requests"] as const;
 
 const STATUS_OPTIONS: Array<[ReferralStatus, string]> = [
   ["new", "Nouvelle"],
@@ -74,9 +74,7 @@ export function AdminLawyerReferralRequestsPanel() {
   const lawyers = requestsQuery.data?.lawyers ?? [];
   const openCount =
     requestsQuery.data?.openCount ??
-    requests.filter((request) =>
-      ["new", "manual_review", "sent_to_lawyer"].includes(request.status),
-    ).length;
+    requests.filter((request) => OPEN_LAWYER_REFERRAL_STATUSES.includes(request.status)).length;
 
   const updateMutation = useMutation({
     mutationFn: (data: AdminLawyerReferralUpdateInput) =>
@@ -248,6 +246,18 @@ function LawyerReferralRequestCard({
 }) {
   const { form, change, overtaken, dismissOvertaken } = useReferralForm(request);
   const { status, requestedLawyerId, adminNotes } = form;
+  // L'avocat déjà assigné reste au choix même sorti de la liste.
+  const lawyerChoices =
+    request.requestedLawyer && !lawyers.some((lawyer) => lawyer.id === request.requestedLawyerId)
+      ? [request.requestedLawyer, ...lawyers]
+      : lawyers;
+  const chosenLawyer = lawyerChoices.find((lawyer) => lawyer.id === requestedLawyerId);
+  // Une demande close garde son avocat sans rappel ; en choisir un autre en redonne un.
+  const barMatters =
+    OPEN_LAWYER_REFERRAL_STATUSES.includes(request.status) ||
+    requestedLawyerId !== request.requestedLawyerId;
+  const barWarning =
+    chosenLawyer && barMatters ? lawyerBarWarning(chosenLawyer, request.sale) : null;
   const outstanding = lawyerEmailOutstanding(deliveryState(request));
   const sendsEmail = sendsLawyerReferralEmail(deliveryState(request), {
     status,
@@ -390,19 +400,21 @@ function LawyerReferralRequestCard({
                 className="w-full min-w-0 rounded-lg border border-brand-navy/10 bg-white px-3 py-2.5 text-sm normal-case tracking-normal text-foreground outline-none transition focus:border-gold"
               >
                 <option value="">Aucun avocat assigné</option>
-                {request.requestedLawyer &&
-                !lawyers.some((lawyer) => lawyer.id === request.requestedLawyerId) ? (
-                  <option value={request.requestedLawyer.id}>
-                    {lawyerOptionLabel(request.requestedLawyer)}
-                  </option>
-                ) : null}
-                {lawyers.map((lawyer) => (
+                {lawyerChoices.map((lawyer) => (
                   <option key={lawyer.id} value={lawyer.id}>
                     {lawyerOptionLabel(lawyer)}
                   </option>
                 ))}
               </select>
             </label>
+            {barWarning ? (
+              <p
+                role="status"
+                className="rounded-lg border border-warning/25 bg-warning-tint p-3 text-sm text-warning"
+              >
+                {barWarning}
+              </p>
+            ) : null}
 
             <label className="grid min-w-0 gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
               Note interne (non transmise à l'avocat)
@@ -454,6 +466,21 @@ function lawyerOptionLabel(lawyer: AdminLawyerReferralLawyerOption): string {
   return [lawyer.displayName, lawyer.firmName, lawyer.barAssociation, lawyer.city]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** Avertissement quand l'avocat n'est pas, ou peut ne pas être, du barreau du tribunal de la vente. */
+function lawyerBarWarning(
+  lawyer: AdminLawyerReferralLawyerOption,
+  sale: AdminLawyerReferralSummary["sale"],
+): string | null {
+  if (!lawyer.barKey) {
+    return "Le barreau de cet avocat n'est pas renseigné ou pas reconnu. Vérifiez qu'il est inscrit à celui du tribunal de la vente.";
+  }
+  if (!sale.barKey) {
+    return "Le barreau du tribunal de cette vente n'est pas connu. Vérifiez que cet avocat y est inscrit.";
+  }
+  if (lawyer.barKey === sale.barKey) return null;
+  return `Cet avocat est inscrit au barreau de ${lawyer.barAssociation}, pas à celui du tribunal de la vente (${sale.barAssociation}). Vous pouvez tout de même l'assigner.`;
 }
 
 function emailDeliveryLabel(

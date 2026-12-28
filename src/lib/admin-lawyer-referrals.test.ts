@@ -14,6 +14,7 @@ import {
   adminLawyerReferralUpdatePayload,
   buildLawyerReferralEmailMessage,
   isReferencedLawyerPlacementActive,
+  listAdminLawyerReferralRequests,
   shouldDispatchReferencedLawyerEmail,
   updateAdminLawyerReferralRequest,
 } from "@/lib/admin-lawyer-referrals";
@@ -258,6 +259,88 @@ describe("admin lawyer referral requests", () => {
         now,
       ),
     ).toBe(true);
+  });
+});
+
+describe("barreau de la vente et des avocats dans la liste", () => {
+  /** Table simulée : `rows` pour une lecture en liste, la première ligne pour `maybeSingle`. */
+  function table(rows: Array<Record<string, unknown>>, error: Error | null = null) {
+    const result = { data: rows, count: rows.length, error: null };
+    const builder: Record<string, unknown> = {
+      single: async () => ({ data: rows[0], error: null }),
+      maybeSingle: async () => ({ data: rows[0] ?? null, error }),
+      then: (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve),
+    };
+    for (const method of ["select", "update", "eq", "in", "or", "order", "limit", "range"])
+      builder[method] = () => builder;
+    return builder;
+  }
+  const lawyer = (id: string, bar_association: string | null) => ({ id, bar_association });
+
+  it("rend comparables le barreau du tribunal et celui de chaque avocat", async () => {
+    mocks.requireAuth.mockResolvedValue({ isAdmin: true, userId: "admin" });
+    const tables: Record<string, Array<Record<string, unknown>>> = {
+      lawyer_referral_requests: [
+        { id: "libelle", sale_snapshot: { tribunal: "Tribunal judiciaire de Lyon" } },
+        { id: "code", sale_snapshot: { tribunal: "TJ", tribunal_code: "TJ-FICTIF" } },
+        { id: "inconnu", sale_snapshot: { city: "Lyon" } },
+      ],
+      referenced_lawyers: [
+        lawyer("a", "LYON"),
+        lawyer("b", "Paris"),
+        lawyer("c", null),
+        lawyer("d", "Aix"),
+      ],
+      tribunals: [{ canonical_name: "Tribunal judiciaire de Lyon", city: "Lyon" }],
+    };
+    mocks.from.mockImplementation((name: string) => table(tables[name]));
+
+    const { requests, lawyers } = await listAdminLawyerReferralRequests("token");
+
+    const [same, other, missing, unrecognized] = lawyers.map((option) => option.barKey);
+    expect(requests.map(({ sale }) => sale.barKey)).toEqual([same, same, null]);
+    expect(requests[0].sale.barAssociation).toBe("Lyon");
+    expect(same).toBeTruthy();
+    expect(other).not.toBe(same);
+    expect(missing).toBeNull();
+    expect(unrecognized).toBeNull();
+  });
+
+  it("lecture du tribunal en échec : la liste s'affiche et l'enregistrement aboutit, barreau inconnu", async () => {
+    mocks.requireAuth.mockResolvedValue({ isAdmin: true, userId: "admin" });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const request = {
+      id: "11111111-1111-4111-8111-111111111111",
+      status: "new",
+      updated_at: "2026-07-06T17:00:00.123456+00:00",
+      requested_lawyer_id: null,
+      requester_email: "acheteur@example.test",
+      sale_snapshot: { tribunal: "TJ", tribunal_code: "TJ-FICTIF" },
+    };
+    const failure = Object.assign(new Error("lecture impossible"), { code: "57014" });
+    mocks.from.mockImplementation((name: string) =>
+      name === "tribunals"
+        ? table([], failure)
+        : table(name === "lawyer_referral_requests" ? [request] : []),
+    );
+
+    const { requests } = await listAdminLawyerReferralRequests("token");
+    expect(requests.map(({ sale }) => sale.barKey)).toEqual([null]);
+
+    const saved = await updateAdminLawyerReferralRequest({
+      authToken: "token",
+      input: adminLawyerReferralUpdateInputSchema.parse({
+        id: request.id,
+        updatedAt: request.updated_at,
+        status: "closed",
+      }),
+    });
+    expect(saved.request.sale.barKey).toBeNull();
+
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(String(log.mock.calls[0])).toContain("57014");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("acheteur@example.test");
+    log.mockRestore();
   });
 });
 

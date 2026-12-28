@@ -21,8 +21,12 @@ import {
 } from "@/lib/email-layout";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { PublicApiError } from "@/lib/api-errors";
+import { recognizedBarKey } from "@/lib/lawyer-bar";
+import { errorCode } from "@/lib/log-error-code";
+import { resolveSaleBarAssociation } from "@/lib/sale-lawyer-bar";
 import { contactMethodLabel } from "@/lib/lawyer-contact-method";
 import {
+  OPEN_LAWYER_REFERRAL_STATUSES,
   readLawyerEmailTrace,
   sendsLawyerReferralEmail,
   type LawyerEmailTrace,
@@ -104,6 +108,8 @@ export type AdminLawyerReferralLawyerOption = {
   displayName: string;
   firmName: string | null;
   barAssociation: string | null;
+  /** Barreau reconnu, comparable au `barKey` de la vente ; `null` : absent ou pas reconnu. */
+  barKey: string | null;
   city: string | null;
   department: string | null;
 };
@@ -124,6 +130,9 @@ export type AdminLawyerReferralSummary = {
     department: string | null;
     tribunal: string | null;
     tribunalCode: string | null;
+    /** Barreau du tribunal de la vente, et sa forme comparable à celle des avocats. */
+    barAssociation: string | null;
+    barKey: string | null;
     saleDate: string | null;
     startingPriceEur: number | null;
   };
@@ -174,7 +183,7 @@ export async function listAdminLawyerReferralRequests(
     supabaseAdmin
       .from("lawyer_referral_requests")
       .select("id", { count: "exact", head: true })
-      .in("status", ["new", "manual_review", "sent_to_lawyer"]),
+      .in("status", OPEN_LAWYER_REFERRAL_STATUSES),
     listAssignableReferencedLawyers(),
   ]);
 
@@ -189,11 +198,15 @@ export async function listAdminLawyerReferralRequests(
     ...lawyerOptions.map((lawyer) => lawyer.id),
   ]);
 
-  const total = count ?? requestRows?.length ?? 0;
-  return {
-    requests: (requestRows ?? []).map((request) =>
+  const requests = await Promise.all(
+    (requestRows ?? []).map((request) =>
       referralRequestToSummary(request, lawyerById.get(request.requested_lawyer_id ?? "") ?? null),
     ),
+  );
+
+  const total = count ?? requestRows?.length ?? 0;
+  return {
+    requests,
     lawyers: lawyerOptions,
     openCount: openCount ?? 0,
     truncated: total > (requestRows?.length ?? 0),
@@ -241,7 +254,7 @@ export async function updateAdminLawyerReferralRequest({
     requestRow.requested_lawyer_id ? [requestRow.requested_lawyer_id] : [],
   );
   return {
-    request: referralRequestToSummary(
+    request: await referralRequestToSummary(
       requestRow,
       lawyerById.get(requestRow.requested_lawyer_id ?? "") ?? null,
     ),
@@ -649,11 +662,31 @@ export function buildLawyerReferralEmailMessage({
   };
 }
 
-function referralRequestToSummary(
+/**
+ * Barreau du tribunal de la vente, par la même règle que la proposition d'avocats aux acheteurs. Il ne sert
+ * qu'à un avertissement : une lecture en échec le rend inconnu, sans bloquer la liste ni l'enregistrement.
+ */
+async function referralSaleBar(request: LawyerReferralRow): Promise<string | null> {
+  const sale = asRecord(request.sale_snapshot);
+  try {
+    return await resolveSaleBarAssociation({
+      tribunal: trimmedStringValue(sale.tribunal),
+      tribunal_code: trimmedStringValue(sale.tribunal_code),
+    });
+  } catch (error) {
+    console.error(
+      JSON.stringify({ scope: "admin.lawyer-referrals.sale-bar", code: errorCode(error) }),
+    );
+    return null;
+  }
+}
+
+async function referralRequestToSummary(
   request: LawyerReferralRow,
   requestedLawyer: AdminLawyerReferralLawyerOption | null,
-): AdminLawyerReferralSummary {
+): Promise<AdminLawyerReferralSummary> {
   const sale = asRecord(request.sale_snapshot);
+  const saleBar = await referralSaleBar(request);
   return {
     id: request.id,
     // Colonnes text protégées par des contraintes CHECK : les types générés les exposent en string.
@@ -671,6 +704,8 @@ function referralRequestToSummary(
       department: trimmedStringValue(sale.department),
       tribunal: trimmedStringValue(sale.tribunal),
       tribunalCode: trimmedStringValue(sale.tribunal_code),
+      barAssociation: saleBar,
+      barKey: recognizedBarKey(saleBar),
       saleDate: trimmedStringValue(sale.sale_date),
       startingPriceEur: numberValue(sale.starting_price_eur),
     },
@@ -777,6 +812,7 @@ function referencedLawyerToOption(
     displayName: lawyer.display_name,
     firmName: lawyer.firm_name,
     barAssociation: lawyer.bar_association,
+    barKey: recognizedBarKey(lawyer.bar_association),
     city: lawyer.city,
     department: lawyer.department,
   };

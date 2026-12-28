@@ -18,5 +18,7 @@ export const READINESS_QUERY_KEY = ["admin-readiness"] as const;
 export const PRIVACY_REQUESTS_QUERY_KEY = ["admin-privacy-requests"] as const;
 /** Annonces des professionnels : vue Publications et compteur de l'accueil. */
 export const PUBLICATION_REQUESTS_QUERY_KEY = ["admin-publication-requests"] as const;
+/** Demandes de mise en relation : vue Avocats et compteur de l'accueil. */
+export const LAWYER_REFERRAL_REQUESTS_QUERY_KEY = ["admin-lawyer-referral-requests"] as const;
 /** Abonnements : vue Clients, rafraîchie aussi par la prolongation d'essais des inscriptions. */
 export const SUBSCRIPTIONS_QUERY_KEY = ["admin-subscriptions"] as const;

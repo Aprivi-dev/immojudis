@@ -29,6 +29,7 @@ import { useInformationAgentReplies } from "@/components/admin/use-information-a
 import {
   DASHBOARD_QUERY_KEY,
   DASHBOARD_RUNS_QUERY_KEY,
+  LAWYER_REFERRAL_REQUESTS_QUERY_KEY,
   PRIVACY_REQUESTS_QUERY_KEY,
   PUBLICATION_REQUESTS_QUERY_KEY,
   READINESS_QUERY_KEY,
@@ -40,6 +41,7 @@ import type {
 } from "@/lib/admin.server";
 import {
   fetchAdminDashboardRuns,
+  fetchAdminLawyerReferralRequests,
   fetchAdminPrivacyRequests,
   fetchAdminPublicationRequests,
 } from "@/lib/client-api";
@@ -75,6 +77,7 @@ export function AdminHomePage() {
     REVIEW_QUERY_KEY[0],
     UNROUTED_QUERY_KEY[0],
     PRIVACY_REQUESTS_QUERY_KEY[0],
+    LAWYER_REFERRAL_REQUESTS_QUERY_KEY[0],
     PUBLICATION_REQUESTS_QUERY_KEY[0],
   ]);
   const failedRuns = data?.stats.failedRuns ?? null;
@@ -104,7 +107,7 @@ export function AdminHomePage() {
   return (
     <AdminShell
       title="Vue d’ensemble"
-      description="À traiter : alertes, Agent IA, demandes RGPD et collectes."
+      description="À traiter : alertes, Agent IA, demandes RGPD, mises en relation et collectes."
       onRefresh={() => void refresh()}
       isRefreshing={isRefreshing}
       primaryAction={
@@ -190,6 +193,7 @@ export function AdminHomePage() {
           <PrivacySection />
         </div>
 
+        <LawyerReferralsSection />
         <PublicationsSection />
 
         <AdminPanel className="p-5">
@@ -487,6 +491,45 @@ function PrivacySection() {
                 ))}
               </ul>
             ) : null}
+          </TodoLine>
+        )}
+      </div>
+    </AdminPanel>
+  );
+}
+
+/**
+ * Demandes de mise en relation ouvertes (même compte que la vue Avocats) : la section disparaît
+ * seulement quand il n'y en a aucune ; en chargement ou en erreur, elle le dit. Sous la clé des mises
+ * en relation : une action là-bas rafraîchit l'accueil.
+ */
+function LawyerReferralsSection() {
+  const query = useQuery({
+    queryKey: [...LAWYER_REFERRAL_REQUESTS_QUERY_KEY, "accueil"],
+    queryFn: () => fetchAdminLawyerReferralRequests({ limit: 1 }),
+    staleTime: 30_000,
+  });
+  const open = query.data?.openCount ?? null;
+  if (open === 0 && !query.isError) return null;
+  return (
+    <AdminPanel className="p-5">
+      <AdminSectionHeading title="Mises en relation" />
+      <div className="mt-1">
+        {query.isError ? (
+          <TodoLine>
+            <Unavailable>Mises en relation indisponibles pour le moment.</Unavailable>
+          </TodoLine>
+        ) : open === null ? (
+          <TodoLine>
+            <span role="status">Chargement des mises en relation…</span>
+          </TodoLine>
+        ) : (
+          <TodoLine action={<PlaceLink href="/admin/lawyers">Avocats</PlaceLink>}>
+            {quantity(
+              open,
+              "demande de mise en relation ouverte",
+              "demandes de mise en relation ouvertes",
+            )}
           </TodoLine>
         )}
       </div>
