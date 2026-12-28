@@ -1,3 +1,4 @@
+import { counted } from "@/lib/format/counted";
 import { formatPrice, propertyTypeLabel } from "@/lib/format";
 import { matchesPropertyFamily, propertyFamily } from "@/lib/property-type-family";
 import { isActiveComparableSale } from "@/lib/sale-window";
@@ -232,11 +233,11 @@ function summary({
 }): string {
   if (!items.length) return "Aucun bien comparable en vente repéré dans le périmètre actuel.";
   if (!strongMatches.length) {
-    return `${items.length} candidat(s) dans "${scopeLabel}". Aucun bien retenu selon les critères de comparaison.`;
+    return `${counted(items.length, "candidat")} dans "${scopeLabel}". Aucun bien retenu selon les critères de comparaison.`;
   }
   const best = strongMatches[0];
   const price = best.startingPriceEur != null ? `, ${formatPrice(best.startingPriceEur)}` : "";
-  return `${items.length} bien(s) actif(s) dans "${scopeLabel}", dont ${strongMatches.length} retenu(s) selon les critères de comparaison. Meilleur candidat : ${best.matchLabel}${price}.`;
+  return `${counted(items.length, "bien actif")} dans "${scopeLabel}", dont ${counted(strongMatches.length, "retenu")} selon les critères de comparaison. Meilleur candidat : ${best.matchLabel}${price}.`;
 }
 
 function decisionImpact(status: ActiveComparablesAnalysis["status"]): string {

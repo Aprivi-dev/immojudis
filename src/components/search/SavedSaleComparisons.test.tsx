@@ -39,7 +39,8 @@ it("restaure une sauvegarde avec la date de ses faits, pas celle de sa dernière
       <SavedSaleComparisons items={[]} returnTo="/sales" userId="user-1" onRestore={onRestore} />
     </QueryClientProvider>,
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Restaurer" }));
+  expect(await screen.findByText(/^1 bien · mise à jour le/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Restaurer" }));
   expect(onRestore).toHaveBeenCalledWith([
     expect.objectContaining({ id, startingPriceEur: 90_000, savedAt: capturedAt }),
   ]);

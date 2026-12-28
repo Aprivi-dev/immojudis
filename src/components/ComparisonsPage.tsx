@@ -19,6 +19,7 @@ import {
   formatStartingPrice,
   summaryDueDate,
 } from "@/lib/format";
+import { counted } from "@/lib/format/counted";
 import { userMessage } from "@/lib/user-messages";
 import type {
   SaleAnalysisItem,
@@ -218,7 +219,7 @@ function ComparisonCard({
             {set.name}
           </h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Mise à jour le {formatDate(set.updated_at)} · {summary.itemCount} bien(s)
+            Mise à jour le {formatDate(set.updated_at)} · {counted(summary.itemCount, "bien")}
           </p>
         </div>
         {set.sharing.enabled ? (

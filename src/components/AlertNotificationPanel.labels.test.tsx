@@ -43,6 +43,15 @@ function renderPanel(notifications: unknown[]) {
 }
 
 describe("AlertNotificationPanel : libellés", () => {
+  it.each([
+    [0, "0 non lue"],
+    [1, "1 non lue"],
+    [2, "2 non lues"],
+  ])("accorde le nombre d'alertes non lues (%i)", (count, label) => {
+    renderPanel(Array.from({ length: count }, (_, index) => notification({ id: `n${index}` })));
+    expect(screen.getByText(label)).toBeTruthy();
+  });
+
   it("écrit « Pépite » (le libellé du repère) au lieu du motif interne « pépite »", () => {
     renderPanel([notification({ reasons: ["pépite", "DPE C"] })]);
     expect(screen.getByText("Pépite")).toBeTruthy();

@@ -166,6 +166,26 @@ describe("active comparables analysis", () => {
     expect(analysis.items[0].reasons).toContain("Même type : Appartement");
   });
 
+  it.each([
+    [["house"], '1 candidat dans "Même ville".'],
+    [["house", "house"], '2 candidats dans "Même ville".'],
+    [["apartment"], '1 bien actif dans "Même ville", dont 1 retenu selon'],
+    [["apartment", "house"], '2 biens actifs dans "Même ville", dont 1 retenu selon'],
+    [["apartment", "apartment"], '2 biens actifs dans "Même ville", dont 2 retenus selon'],
+  ])("accorde le résumé avec le nombre de biens (%j)", (types, start) => {
+    const { summary } = buildActiveComparablesAnalysis({
+      sale: { ...EXAMPLE_SALE, property_type: "apartment" },
+      candidates: types.map((property_type, index) => ({
+        ...EXAMPLE_SALE,
+        id: `candidate-${index}`,
+        property_type,
+      })),
+      scopeLabel: "Même ville",
+      now,
+    });
+    expect(summary).toContain(start);
+  });
+
   it("marks the feature missing without active candidates", () => {
     const analysis = buildActiveComparablesAnalysis({
       sale: EXAMPLE_SALE,

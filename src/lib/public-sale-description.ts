@@ -1,3 +1,4 @@
+import { counted } from "@/lib/format/counted";
 import { saleCityName } from "@/lib/search/city-name";
 import { seoPropertyLabel, seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
@@ -14,18 +15,14 @@ const AMENITIES: Array<[keyof AuctionSale, string]> = [
   ["has_double_glazing", "Double vitrage"],
 ];
 
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count > 1 ? "s" : ""}`;
-}
-
 /** « 3 pièces dont 2 chambres », « 2 chambres » ou `null` : seulement ce que l'annonce indique. */
 export function roomsPhrase(sale: AuctionSale): string | null {
   const rooms = sale.rooms_count != null && sale.rooms_count > 0 ? sale.rooms_count : null;
   const bedrooms =
     sale.bedrooms_count != null && sale.bedrooms_count > 0 ? sale.bedrooms_count : null;
   if (rooms)
-    return `${plural(rooms, "pièce")}${bedrooms ? ` dont ${plural(bedrooms, "chambre")}` : ""}`;
-  return bedrooms ? plural(bedrooms, "chambre") : null;
+    return `${counted(rooms, "pièce")}${bedrooms ? ` dont ${counted(bedrooms, "chambre")}` : ""}`;
+  return bedrooms ? counted(bedrooms, "chambre") : null;
 }
 
 /** Surface du terrain quand elle décrit le bien lui-même (maison, terrain, immeuble), sinon `null`. */
@@ -43,7 +40,7 @@ export function saleAmenities(sale: AuctionSale): string[] {
   const amenities = AMENITIES.filter(([key]) => sale[key] === true).map(([, text]) => text);
   const parking = sale.parking_count != null ? Number(sale.parking_count) : 0;
   if (parking > 0 && !amenities.includes("Garage")) {
-    amenities.push(plural(parking, "place") + " de stationnement");
+    amenities.push(counted(parking, "place") + " de stationnement");
   }
   return amenities;
 }
@@ -83,7 +80,7 @@ export function publicDossierContents(sale: AuctionSale): string[] {
     "L’adresse et la carte du quartier",
     "L’occupation du bien et le contact de l’avocat ou de l’étude",
     documents > 0
-      ? `${plural(documents, "pièce")} au dossier (cahier des conditions, diagnostics…), lisibles avec l’offre Analyse`
+      ? `${counted(documents, "pièce")} au dossier (cahier des conditions, diagnostics…), lisibles avec l’offre Analyse`
       : null,
   ].filter((item): item is string => item !== null);
 }

@@ -27,6 +27,7 @@ import type { PlanEntitlements } from "@/lib/plans";
 import {
   formatReportMarketGap,
   formatReportPercent,
+  formatReportQuantity,
   formatRenovationBudgetRange,
   normalizeActiveComparableItems,
   normalizeAudienceChecklistItems,
@@ -122,10 +123,10 @@ function formatAmount(value: unknown, unit = ""): string {
   return amount != null ? `${formatPrice(amount)}${unit}` : NOT_PROVIDED;
 }
 
-/** Nombre entier ou texte du rapport suivi d'un suffixe (« /100 »), ou `missing`. */
-function formatCount(value: unknown, suffix = "", missing = NOT_COMPUTED): string {
+/** Nombre entier ou texte du rapport suivi d'un suffixe (« /100 »), ou « non calculé ». */
+function formatCount(value: unknown, suffix = ""): string {
   const text = stringOrNumberValue(value, "");
-  return text ? `${text}${suffix}` : missing;
+  return text ? `${text}${suffix}` : NOT_COMPUTED;
 }
 
 /** Ligne « libellé: valeur », ou aucune ligne quand la valeur manque. */
@@ -322,7 +323,7 @@ export function reportToPdfLines(
                       numberValue(valueEstimate.p75PricePerM2),
                     )}`
                   : "Prix des comparables, intervalle P25-P75: à compléter",
-                `Échantillon: ${formatCount(valueEstimate.sampleSize, " vente(s) comparable(s)")}`,
+                `Échantillon: ${formatReportQuantity(valueEstimate.sampleSize, "vente comparable", NOT_COMPUTED)}`,
               ]),
           `Qualité: ${stringOrNumberValue(valueEstimate.qualityLabel, "fragile")}`,
           // Un repli agrégé n'a pas de rayon : son échelle, et aucune ligne pour une ancienne médiane
@@ -641,7 +642,7 @@ export function reportToPdfLines(
           `Comparables actifs: ${stringOrNumberValue(activeComparablesAnalysis.summary, "à rechercher")}`,
         ]
       : []),
-    `Documents: ${formatCount(analysis.documentsCount, " pièce(s)", NOT_PROVIDED)}`,
+    `Documents: ${formatReportQuantity(analysis.documentsCount, "pièce", NOT_PROVIDED)}`,
     ...(occupancyEvidence.length
       ? ["Indices occupation", ...occupancyEvidence.slice(0, 4).map((item) => `- ${item}`)]
       : []),

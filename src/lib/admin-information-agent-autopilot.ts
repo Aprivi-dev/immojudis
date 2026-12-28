@@ -32,6 +32,7 @@ import {
 import { loadRoundtripProbeOutlook } from "@/lib/information-agent/roundtrip-probe";
 import { assertAdminAuth } from "@/lib/admin-auth.server";
 import { adminInformationAgentRpcFailure } from "@/lib/admin-information-agent-rpc-failure";
+import { counted } from "@/lib/format/counted";
 import { ADMIN_ROUTE_TIMEOUT_MS } from "@/lib/admin-route-deadline";
 import {
   runInformationAgentAutopilotOnDemand,
@@ -115,11 +116,6 @@ const ON_DEMAND_REFUSALS: Record<string, string> = {
  * aucune étape qui risque de la dépasser.
  */
 const ON_DEMAND_FINISH_BY_MS = ADMIN_ROUTE_TIMEOUT_MS - 3_000;
-
-/** « 1 préparée », « 2 préparées » (0 au singulier, comme en français). */
-function counted(count: number, word: string): string {
-  return `${count} ${word}${count > 1 ? "s" : ""}`;
-}
 
 function onDemandRunResult(summary: AutopilotRunSummary): AutopilotOnDemandRun {
   if (summary.status === "skipped") {

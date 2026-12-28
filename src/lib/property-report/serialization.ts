@@ -1,3 +1,4 @@
+import { counted } from "@/lib/format/counted";
 import {
   formatDate,
   formatPercent,
@@ -18,7 +19,13 @@ import type { buildCeilingSnapshot } from "./ceiling-snapshot";
 import { AppSaleRow, SavedPropertyReport } from "../property-reports";
 import type { SavedReportRow } from "./saved-report";
 import type { PlanEntitlements } from "@/lib/plans";
-import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
+import {
+  asRecord,
+  numberValue,
+  parsedNumberValue,
+  stringOrNumberValue,
+  stringValue,
+} from "@/lib/guards";
 import { asJson } from "@/lib/supabase-json";
 import { redactPersonalText, redactSaleTexts } from "@/lib/personal-data-filter";
 import { rentabilityLabel } from "@/lib/profitability";
@@ -201,6 +208,12 @@ export function normalizeSourceTrace(value: unknown): SourceTraceEntry[] {
       };
     })
     .filter((entry): entry is SourceTraceEntry => Boolean(entry));
+}
+
+/** Une quantité du rapport et ses mots accordés (PDF et rapport partagé), ou `missing`. */
+export function formatReportQuantity(value: unknown, words: string, missing: string): string {
+  const count = parsedNumberValue(value);
+  return count == null ? missing : counted(count, words);
 }
 
 export function normalizeStringList(value: unknown): string[] {

@@ -527,6 +527,22 @@ describe("rapport au snapshot clairsemé", () => {
     expect(out).toContain("Progression: 0 %");
   });
 
+  it.each([
+    [0, "0 vente comparable", "0 pièce"],
+    [1, "1 vente comparable", "1 pièce"],
+    [2, "2 ventes comparables", "2 pièces"],
+    [null, "non calculé", "non renseigné"],
+  ])("accorde l'échantillon et les documents avec leur nombre (%s)", (count, sales, documents) => {
+    const report = sparse();
+    report.report_snapshot = {
+      sale: { title: "Maison test" },
+      analysis: { documentsCount: count, valueEstimate: { sampleSize: count } },
+    } as Json;
+    const lines = reportToPdfLines(report, buildPlanEntitlements("analyse"));
+    expect(lines).toContain(`Échantillon: ${sales}`);
+    expect(lines).toContain(`Documents: ${documents}`);
+  });
+
   it("dit pourquoi la décote manque au lieu d'un tiret", () => {
     const report = sparse();
     report.report_snapshot = {

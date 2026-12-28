@@ -125,7 +125,7 @@ describe("inCurrentWording : ancien résumé des comparables actifs", () => {
 
   it("donne le résumé que le code écrit encore aujourd'hui", () => {
     const source = readFileSync(join(__dirname, "..", "active-comparables-analysis.ts"), "utf8");
-    expect(source).toContain(`candidat(s) dans "\${scopeLabel}".${CURRENT_END}\``);
+    expect(source).toContain(`.${CURRENT_END}\``);
     expect(source).not.toContain(LEGACY_END.trim());
   });
 
