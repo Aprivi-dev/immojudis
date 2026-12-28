@@ -2,7 +2,7 @@
 -- app_private.catalogue_quarantine_from_payload(raw_payload), quels que soient les marqueurs de la vente.
 begin;
 
-select plan(17);
+select plan(24);
 
 insert into public.auction_source_state (source_name) values ('pgtap-988-a'), ('pgtap-988-b');
 
@@ -110,6 +110,49 @@ select is(
     where to_jsonb(sale) is distinct from before.line),
   null, 'les ventes d''une autre source, ou partagées avec elle, ne changent pas'
 );
+
+-- Deux sources retirées l'une après l'autre ------------------------------------------------------------------------------
+insert into public.auction_source_state (source_name) values ('pgtap-988-c'), ('pgtap-988-d');
+insert into public.auction_sales (source_name, source_url, title, status, sale_date, observations, raw_payload)
+select main, 'https://example.test/pgtap-988-paire/' || title, title, 'upcoming', '2099-01-01 12:00:00Z', observations::jsonb,
+       payload::jsonb
+  from (values
+    ('pgtap-988-c', 'c seule', '[{"source_name": "pgtap-988-c"}]', '{}'),
+    ('pgtap-988-c', 'c puis d', '[{"source_name": "pgtap-988-c"}, {"source_name": "pgtap-988-d"}]', '{}'),
+    ('pgtap-988-d', 'd puis c', '[{"source_name": "pgtap-988-d"}, {"source_name": "pgtap-988-c"}]', '{}'),
+    ('pgtap-988-d', 'd seule', '[{"source_name": "pgtap-988-d"}]', '{}'),
+    ('pgtap-988-c', 'paire en conflit', '[{"source_name": "pgtap-988-c"}, {"source_name": "pgtap-988-d"}]',
+     '{"publication_identity_conflict": {"reason": "same_address"}}')
+  ) as pair(main, title, observations, payload);
+
+create function pg_temp.visible_pairs() returns text
+language sql as $function$
+  select coalesce(string_agg(sale.title, ', ' order by sale.title), 'aucune')
+    from public.auction_sales sale
+   where sale.source_url like 'https://example.test/pgtap-988-paire/%'
+     and app_private.auction_sale_is_publicly_visible(sale.id);
+$function$;
+
+select public.set_catalogue_source_withdrawal('pgtap-988-c', true, 'pgTAP 988');
+select is(pg_temp.visible_pairs(), 'c puis d, d puis c, d seule', 'C retirée : une vente que D annonce aussi reste visible');
+select public.set_catalogue_source_withdrawal('pgtap-988-d', true, 'pgTAP 988');
+select is(pg_temp.visible_pairs(), 'aucune', 'C puis D retirées : les ventes des deux sources sont masquées');
+select public.set_catalogue_source_withdrawal('pgtap-988-c', false);
+select is(
+  pg_temp.visible_pairs(), 'c puis d, c seule, d puis c', 'C rétablie : ses ventes reviennent, sauf un autre marqueur'
+);
+
+select public.set_catalogue_source_withdrawal('pgtap-988-c', true, 'pgTAP 988');
+select is(pg_temp.visible_pairs(), 'aucune', 'D puis C retirées : les ventes des deux sources sont masquées');
+select public.set_catalogue_source_withdrawal('pgtap-988-d', false);
+select is(
+  pg_temp.visible_pairs(), 'c puis d, d puis c, d seule', 'D rétablie : ses ventes reviennent, sauf un autre marqueur'
+);
+select public.set_catalogue_source_withdrawal('pgtap-988-c', false);
+select is(
+  pg_temp.visible_pairs(), 'c puis d, c seule, d puis c, d seule', 'les deux rétablies : seule la vente marquée reste masquée'
+);
+select is(pg_temp.wrong_columns(), null, 'deux sources : la colonne suit la règle');
 
 -- Réglages ------------------------------------------------------------------------------------------------------------
 select ok(
