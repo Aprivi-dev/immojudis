@@ -12,7 +12,7 @@ avec les mêmes cas.
 - Un nom sans civilité n'est retiré qu'après une formule : « occupé(e)(s) par », « habité(e)(s)
   par », « locataire », « bail consenti à », « loué à », « à la requête de », « appartenant à »,
   « propriété de », « né(e) le … », « demeurant / domicilié / résidant », « époux / épouse »,
-  « divorcé(e) », « veuf / veuve », « née », « consorts », « héritiers de », « succession de »,
+  « divorcé(e) », « veuf / veuve », « née », « consorts », « hoirs », « héritiers de », « succession de »,
   « contre », « à l'encontre de », « en présence de », « représenté(e)(s) par ».
 - Une civilité de particulier suivie d'un nom est retirée partout, même sans formule (« Lors de la
   visite, Mme Martin nous a indiqué… » devient « Lors de la visite, un particulier nous a indiqué… » ;
@@ -40,7 +40,10 @@ avec les mêmes cas.
   après « occupé par », « habité par », « héritiers de », « propriété de », « appartenant à », « associé de »,
   « contre », « à l'encontre de », « en présence de » et « représenté par », il l'est aussi, mais seulement
   s'il contient un prénom de la liste (« Pierre Martin » ; pas « Orange Business »).
-- « la famille Martin » et « l'indivision DUPONT » perdent leur nom, le mot reste.
+- « la famille Martin » et « l'indivision DUPONT » perdent leur nom, le mot reste ; pas « rue de la Famille
+  Lambert » ni « la Sainte Famille ».
+- Après « héritiers de » et « succession de », un nom seul est reconnu s'il est en capitales dans une phrase qui
+  ne l'est pas (« la succession de MARTIN » ; pas « UNE SUCCESSION DE TERRASSES » ni « une succession de BUREAUX »).
 - « Civilité NOM Prénom » (« Monsieur DUPONT Jean-Claude »), « M. et Mme NOM », « M. J.-P. NOM » et un prénom
   absent de la liste après une civilité (« Mr. Kylian N'DIAYE ») sont reconnus.
 """
@@ -161,6 +164,11 @@ _PERSON_CIV = re.compile(rf"{_CIV}{_NAMESEQ}")
 _PERSON_BARE = re.compile(_BARE)
 _PERSON_SINGLE = re.compile(_NAME_SINGLE)
 _PERSON_MIXED = re.compile(_NAME_MIXED)
+# Nom en capitales, avec ou sans prénom de la liste : « MARTIN », « LE GALL », « DUPONT DE LA TOUR », « MARTIN Paul ».
+# Un autre mot à majuscule appartient à la suite du texte (« MARTIN Maison à Dax »).
+_PERSON_CAPITALS = re.compile(
+    rf"{_NOT_STOP}{_UPW}(?:{_SP}+(?:(?:{_PARTICLE}|DE{_SP}+LA|DE|DU|DES){_SP}+)?(?:{_NOT_STOP}{_UPW}|{_FIRST_NAME})){{0,3}}"
+)
 _CIV_PREFIX = re.compile(rf"^{_CIV}")
 _ALIAS = re.compile(
     rf"(?:{_SP}*,)?{_SP}*(?:née|épouse|époux|veuve|veuf|divorcée|divorcé)(?![{_L}]){_SP}+"
@@ -170,6 +178,7 @@ _SEPARATOR = re.compile(
     rf"(?:{_SP}*,{_SP}*|{_SP}+(?:et|ou|ainsi{_SP}+que){_SP}+(?:(?:de|d{_APOS}){_SP}*)?)(?:(?:son|sa|ses|leurs?)"
     rf"{_SP}+(?:épouse|époux|compagne|compagnon|conjoint|conjointe){_SP}+)?"
 )
+_AND_OF = re.compile(rf"{_SP}+et{_SP}+(?:(?:de|du|des){_SP}+|d{_APOS}{_SP}*)?")
 _LIST_SEPARATOR = re.compile(rf"(?:{_SP}*,{_SP}*|{_SP}+et{_SP}+)")
 
 # Premiers mots qui ne commencent jamais un nom de personne (début de phrase, voies, saints…).
@@ -203,7 +212,7 @@ _TITLE_RE = re.compile(
 
 _QUICK = re.compile(
     r"occup|locataire|bail|requête|requete|appartenant|appartien|propriété|propriete|\bné|demeur|domicili"
-    r"|résida|residan|époux|épouse|epou|divorc|veuf|veuve|\bnée|consort|héritier|heritier|succession|loué|loue"
+    r"|résida|residan|époux|épouse|epou|divorc|veuf|veuve|\bnée|consort|hoir|héritier|heritier|succession|loué|loue"
     r"|d[ée]biteur|saisi|propri[ée]taire|vendeur|bailleur|cr[ée]ancier|poursuivant|d[ée]fendeur|demandeur"
     r"|requ[ée]rant|int[ée]ress|indivis|associ[ée]|famille|habit|contre|pr[ée]sence|repr[ée]sent"
     r"|monsieur|madame|mademoiselle|messieurs|mesdames|mme|mlle|melle|mr|m\.",
@@ -287,13 +296,20 @@ _HEIRS = re.compile(
     rf"(?:(?:feu|d[ée]funt|regrett[ée]){_SP}+)?",
     re.IGNORECASE,
 )
-_CONSORTS = re.compile(rf"{_NO_BEFORE}(consorts?){_SP}+", re.IGNORECASE)
+_CONSORTS = re.compile(rf"{_NO_BEFORE}(consorts?|hoirs?){_SP}+", re.IGNORECASE)
 # « l'associé de Madame NOM » : le nom part, « de » devient « d'un particulier ».
 _ASSOCIATE = re.compile(rf"{_NO_BEFORE}(associ[ée](?:e|s|es)?)({_SP}+(?:de|d{_APOS}|du){_SP}*)", re.IGNORECASE)
 # « la famille Martin », « l'indivision DUPONT » : le nom part, le mot reste.
 _FAMILY = re.compile(
-    rf"{_NO_BEFORE}(famille|indivision)(?![{_L}])({_SP}+(?:(?:de|du|des|d{_APOS}){_SP}*)?)", re.IGNORECASE
+    rf"{_NO_BEFORE}(famille|indivision)(?![{_L}])({_SP}+(?:(?:de|du|des){_SP}+|d{_APOS}{_SP}*)?)", re.IGNORECASE
 )
+# « rue de la Famille Lambert », « la Sainte Famille Nantes » : un lieu, lu juste avant le mot. Seulement les voies dont
+# le nom n'a pas d'autre sens : « droit de passage de la Famille Martin », « à la place de la Famille Martin ».
+_NAMED_PLACE_BEFORE = re.compile(
+    rf"(?<![{_L}])(?:(?:rue|avenue|boulevard|impasse|quartier){_SP}de{_SP}la{_SP}|(?:sainte|ste)[ -])\Z",
+    re.IGNORECASE,
+)
+_NAMED_PLACE_WINDOW = 24
 _MARITAL = re.compile(
     rf"{_NO_BEFORE}([ée]pouses?|[ée]poux|veuf|veuve|divorc[ée]e?s?|n[ée]e)(?![{_L}])", re.IGNORECASE
 )
@@ -486,6 +502,19 @@ _ROLE_NOT_A_NAME = frozenset(
 )
 
 
+# Après « succession de », des pièces ou des biens qui se suivent, pas un nom.
+_SUCCESSIVE_PARTS = _ROLE_NOT_A_NAME | frozenset("pièce piece chambre terrasse salle jardin".split(" "))
+
+
+def _first_word(name: str) -> str:
+    return re.split(r"[\s'’-]", name, maxsplit=1)[0].lower()
+
+
+def _is_part(name: str) -> bool:
+    word = _first_word(name)
+    return word in _SUCCESSIVE_PARTS or word.removesuffix("s") in _SUCCESSIVE_PARTS
+
+
 def _role(text: str, match: re.Match[str]) -> _Edit | None:
     civil = _PERSON_CIV.match(text, match.end())
     if civil:
@@ -496,7 +525,7 @@ def _role(text: str, match: re.Match[str]) -> _Edit | None:
         bare = _PERSON_BARE.match(text, match.end())
         if not bare or not _acceptable(bare.group(0), "bare"):
             return None
-        if re.split(r"[\s'’-]", bare.group(0), maxsplit=1)[0].lower() in _ROLE_NOT_A_NAME:
+        if _first_word(bare.group(0)) in _ROLE_NOT_A_NAME:
             return None
     end = _person_end(text, match.end())
     if end is None:
@@ -535,8 +564,26 @@ def _property(text: str, match: re.Match[str]) -> _Edit | None:
     return match.start() + len(match.group(1)), end, " d'un particulier"
 
 
+def _capitals_end(text: str, pos: int) -> int | None:
+    """Fin d'un ou plusieurs noms en capitales (« MARTIN et DURAND ») commençant en `pos`."""
+    end: int | None = None
+    while name := _PERSON_CAPITALS.match(text, pos):
+        if not _acceptable(name.group(0), "single") or _is_part(name.group(0)):
+            break
+        end = name.end()
+        link = _AND_OF.match(text, end)
+        if not link:
+            break
+        pos = link.end()
+    return end
+
+
 def _heirs(text: str, match: re.Match[str]) -> _Edit | None:
     end = _person_end(text, match.end(), mixed=True, forename=True)
+    # « Une succession de BUREAUX » : des pièces qui se suivent.
+    in_a_row = _word_before(text, _skip_spaces_back(text, match.start())).lower() == "une"
+    if end is None and not in_a_row and not match.group(2).strip().isupper():
+        end = _capitals_end(text, match.end())
     if end is None:
         return None
     return match.start() + len(match.group(1)), end, " du défunt"
@@ -549,9 +596,27 @@ def _associate(text: str, match: re.Match[str]) -> _Edit | None:
     return match.start() + len(match.group(1)), end, " d'un particulier"
 
 
+# « Idéal famille Deux chambres » : la suite de l'annonce, sauf après un article (« la famille Dernier »).
+_AD_WORDS = frozenset(
+    "Deux Dernier Derniers Dernière Dernières Duplex Depuis Devant Dessous Dessus".split(" ")
+)
+_FAMILY_DETERMINERS = frozenset("la une cette ma ta sa notre votre leur".split(" "))
+
+
+def _is_ad_text(text: str, match: re.Match[str], name: str) -> bool:
+    if match.group(1).lower() != "famille" or match.group(2).strip() or name.split()[0] not in _AD_WORDS:
+        return False
+    return _word_before(text, _skip_spaces_back(text, match.start())).lower() not in _FAMILY_DETERMINERS
+
+
 def _family(text: str, match: re.Match[str]) -> _Edit | None:
     name = _PERSON_SINGLE.match(text, match.end())
     if not name or not _acceptable(name.group(0), "single"):
+        return None
+    if _is_ad_text(text, match, name.group(0)):
+        return None
+    before = text[max(0, match.start() - _NAMED_PLACE_WINDOW) : match.start()]
+    if match.group(1) == "Famille" and _NAMED_PLACE_BEFORE.search(before):
         return None
     return match.start() + len(match.group(1)), name.end(), ""
 

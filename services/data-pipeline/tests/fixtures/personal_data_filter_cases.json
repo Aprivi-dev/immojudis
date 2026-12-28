@@ -1127,6 +1127,349 @@
         "Kalınyar",
         "Ömer"
       ]
+    },
+    {
+      "name": "succession de NOM en capitales",
+      "input": "Maison dépendant de la succession de MARTIN.",
+      "expected": "Maison dépendant de la succession du défunt.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "succession de feu NOM",
+      "input": "Vente après la succession de feu LE GALL, à Dax.",
+      "expected": "Vente après la succession du défunt, à Dax.",
+      "absent": [
+        "GALL"
+      ]
+    },
+    {
+      "name": "héritiers de NOM en capitales",
+      "input": "Les héritiers de MARTIN ont donné leur accord.",
+      "expected": "Les héritiers du défunt ont donné leur accord.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "famille dont le nom commence par Du",
+      "input": "Vente au profit de la famille Durand.",
+      "expected": "Vente au profit de la famille.",
+      "absent": [
+        "Durand"
+      ]
+    },
+    {
+      "name": "famille dont le nom commence par De",
+      "input": "Bien occupé par la famille Denis depuis 2019.",
+      "expected": "Bien occupé par la famille depuis 2019.",
+      "absent": [
+        "Denis"
+      ]
+    },
+    {
+      "name": "famille avec particule",
+      "input": "Bien occupé par la famille de Beaumont depuis 2019.",
+      "expected": "Bien occupé par la famille depuis 2019.",
+      "absent": [
+        "Beaumont"
+      ]
+    },
+    {
+      "name": "Servitude de passage de la famille MARTIN",
+      "input": "Servitude de passage de la famille MARTIN.",
+      "expected": "Servitude de passage de la famille.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Droit de passage de la Famille MARTIN",
+      "input": "Droit de passage de la Famille MARTIN.",
+      "expected": "Droit de passage de la Famille.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Vente à la place de la Famille MARTIN",
+      "input": "Vente à la place de la Famille MARTIN.",
+      "expected": "Vente à la place de la Famille.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Bien laissé sur place famille MARTIN",
+      "input": "Bien laissé sur place famille MARTIN.",
+      "expected": "Bien laissé sur place famille.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Procédure en cours indivision DUPONT",
+      "input": "Procédure en cours indivision DUPONT.",
+      "expected": "Procédure en cours indivision.",
+      "absent": [
+        "DUPONT"
+      ]
+    },
+    {
+      "name": "Droit de passage indivision DUPONT",
+      "input": "Droit de passage indivision DUPONT.",
+      "expected": "Droit de passage indivision.",
+      "absent": [
+        "DUPONT"
+      ]
+    },
+    {
+      "name": "Droit de passage  famille MARTIN",
+      "input": "Droit de passage \nfamille MARTIN.",
+      "expected": "Droit de passage \nfamille.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Bien occupé par la famille Salles",
+      "input": "Bien occupé par la famille Salles.",
+      "expected": "Bien occupé par la famille.",
+      "absent": [
+        "Salles"
+      ]
+    },
+    {
+      "name": "Indivision SALLES",
+      "input": "Indivision SALLES.",
+      "expected": "Indivision.",
+      "absent": [
+        "SALLES"
+      ]
+    },
+    {
+      "name": "L'indivision Villa",
+      "input": "L'indivision Villa.",
+      "expected": "L'indivision.",
+      "absent": [
+        "Villa"
+      ]
+    },
+    {
+      "name": "Bien occupé par la famille Villa-Lobos",
+      "input": "Bien occupé par la famille Villa-Lobos.",
+      "expected": "Bien occupé par la famille.",
+      "absent": [
+        "Lobos",
+        "Villa"
+      ]
+    },
+    {
+      "name": "Bien occupé par la famille Maison",
+      "input": "Bien occupé par la famille Maison.",
+      "expected": "Bien occupé par la famille.",
+      "absent": []
+    },
+    {
+      "name": "Bien occupé par la famille Lot",
+      "input": "Bien occupé par la famille Lot.",
+      "expected": "Bien occupé par la famille.",
+      "absent": []
+    },
+    {
+      "name": "Bien occupé par la famille Bien",
+      "input": "Bien occupé par la famille Bien.",
+      "expected": "Bien occupé par la famille.",
+      "absent": []
+    },
+    {
+      "name": "Bien occupé par la famille Jardins",
+      "input": "Bien occupé par la famille Jardins.",
+      "expected": "Bien occupé par la famille.",
+      "absent": [
+        "Jardins"
+      ]
+    },
+    {
+      "name": "Bien occupé par la famille Double",
+      "input": "Bien occupé par la famille Double.",
+      "expected": "Bien occupé par la famille.",
+      "absent": [
+        "Double"
+      ]
+    },
+    {
+      "name": "Bien occupé par la famille Pavillon",
+      "input": "Bien occupé par la famille Pavillon.",
+      "expected": "Bien occupé par la famille.",
+      "absent": [
+        "Pavillon"
+      ]
+    },
+    {
+      "name": "Idéal famille Proche écoles",
+      "input": "Idéal famille Proche écoles.",
+      "expected": "Idéal famille écoles.",
+      "absent": []
+    },
+    {
+      "name": "Parcelle aux hoirs MARTIN",
+      "input": "Parcelle aux hoirs MARTIN.",
+      "expected": "Parcelle aux hoirs.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Parcelle aux hoirs Martin et Durand",
+      "input": "Parcelle aux hoirs Martin et Durand.",
+      "expected": "Parcelle aux hoirs.",
+      "absent": [
+        "Durand",
+        "Martin"
+      ]
+    },
+    {
+      "name": "Les héritiers de MARTIN et DURAND ont signé",
+      "input": "Les héritiers de MARTIN et DURAND ont signé.",
+      "expected": "Les héritiers du défunt ont signé.",
+      "absent": [
+        "DURAND",
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Les héritiers de MARTIN et de DURAND ont signé",
+      "input": "Les héritiers de MARTIN et de DURAND ont signé.",
+      "expected": "Les héritiers du défunt ont signé.",
+      "absent": [
+        "DURAND",
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Maison de la succession de MARTIN Kylian",
+      "input": "Maison de la succession de MARTIN Kylian.",
+      "expected": "Maison de la succession du défunt Kylian.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Maison de la succession de DUPONT DE LA TOUR",
+      "input": "Maison de la succession de DUPONT DE LA TOUR.",
+      "expected": "Maison de la succession du défunt.",
+      "absent": [
+        "DUPONT",
+        "TOUR"
+      ]
+    },
+    {
+      "name": "Maison de la succession de MARTIN et lot 3",
+      "input": "Maison de la succession de MARTIN et lot 3.",
+      "expected": "Maison de la succession du défunt et lot 3.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Maison de la succession de MARTIN et LOT 3",
+      "input": "Maison de la succession de MARTIN et LOT 3.",
+      "expected": "Maison de la succession du défunt et LOT 3.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Bien occupé par la famille Dernier",
+      "input": "Bien occupé par la famille Dernier.",
+      "expected": "Bien occupé par la famille.",
+      "absent": [
+        "Dernier"
+      ]
+    },
+    {
+      "name": "Bien occupé par la famille Deux",
+      "input": "Bien occupé par la famille Deux.",
+      "expected": "Bien occupé par la famille.",
+      "absent": [
+        "Deux"
+      ]
+    },
+    {
+      "name": "Bien occupé par sa famille Duplex",
+      "input": "Bien occupé par sa famille Duplex.",
+      "expected": "Bien occupé par sa famille.",
+      "absent": [
+        "Duplex"
+      ]
+    },
+    {
+      "name": "Bien occupé par famille DERNIER",
+      "input": "Bien occupé par famille DERNIER.",
+      "expected": "Bien occupé par famille.",
+      "absent": [
+        "DERNIER"
+      ]
+    },
+    {
+      "name": "Bien occupé par famille de Dernier",
+      "input": "Bien occupé par famille de Dernier.",
+      "expected": "Bien occupé par famille.",
+      "absent": [
+        "Dernier"
+      ]
+    },
+    {
+      "name": "Bien en indivision Dernier",
+      "input": "Bien en indivision Dernier.",
+      "expected": "Bien en indivision.",
+      "absent": [
+        "Dernier"
+      ]
+    },
+    {
+      "name": "Succession de MARTIN Maison à Dax",
+      "input": "Succession de MARTIN Maison à Dax.",
+      "expected": "Succession du défunt Maison à Dax.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Succession de MARTIN Vente le 12 mai 2026",
+      "input": "Succession de MARTIN Vente le 12 mai 2026.",
+      "expected": "Succession du défunt Vente le 12 mai 2026.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Les héritiers de MARTIN Me TESTEUR avocat",
+      "input": "Les héritiers de MARTIN Me TESTEUR avocat.",
+      "expected": "Les héritiers du défunt Me TESTEUR avocat.",
+      "absent": [
+        "MARTIN"
+      ]
+    },
+    {
+      "name": "Les héritiers de MARTIN et DURAND Maison à Dax",
+      "input": "Les héritiers de MARTIN et DURAND Maison à Dax.",
+      "expected": "Les héritiers du défunt Maison à Dax.",
+      "absent": [
+        "MARTIN",
+        "DURAND"
+      ]
+    },
+    {
+      "name": "Succession de DE LA TOUR Paul Maison à Dax",
+      "input": "Succession de DE LA TOUR Paul Maison à Dax.",
+      "expected": "Succession du défunt Maison à Dax.",
+      "absent": [
+        "TOUR",
+        "Paul"
+      ]
     }
   ],
   "unchanged": [
@@ -1601,6 +1944,94 @@
     {
       "name": "initiale M. après un prénom (avocat)",
       "input": "Ayant pour avocat Maître Jean M. VERNOLET, avocat au barreau de Lyon."
+    },
+    {
+      "name": "succession de Lots",
+      "input": "Vente en succession de Lots distincts."
+    },
+    {
+      "name": "succession de LOTS en capitales",
+      "input": "Vente en succession de LOTS distincts."
+    },
+    {
+      "name": "succession de pièces, texte en capitales",
+      "input": "UNE SUCCESSION DE TERRASSES ET DE PIECES LUMINEUSES."
+    },
+    {
+      "name": "succession de Pièces en début de titre",
+      "input": "Une succession de Pièces lumineuses."
+    },
+    {
+      "name": "rue de la Famille",
+      "input": "Maison située rue de la Famille à Dax."
+    },
+    {
+      "name": "rue de la Famille et un nom",
+      "input": "Maison située 3 rue de la Famille Lambert à Dax."
+    },
+    {
+      "name": "quartier de la Famille et un nom",
+      "input": "Maison au quartier de la Famille Lambert."
+    },
+    {
+      "name": "Sainte-Famille",
+      "input": "Appartement près de l'église Sainte-Famille."
+    },
+    {
+      "name": "Sainte Famille et une ville",
+      "input": "École de la Sainte Famille Nantes."
+    },
+    {
+      "name": "allocations familiales",
+      "input": "À la requête de la caisse d'allocations familiales."
+    },
+    {
+      "name": "Maison Familiale Rurale",
+      "input": "Ancienne Maison Familiale Rurale."
+    },
+    {
+      "name": "logement famille",
+      "input": "Logement famille T4, idéal famille."
+    },
+    {
+      "name": "Une succession de BUREAUX lumineux",
+      "input": "Une succession de BUREAUX lumineux."
+    },
+    {
+      "name": "Une succession de PETITES pièces",
+      "input": "Une succession de PETITES pièces."
+    },
+    {
+      "name": "Une succession d'ESPACES de vie",
+      "input": "Une succession d'ESPACES de vie."
+    },
+    {
+      "name": "Vente en succession de TERRASSE et de PIÈCES",
+      "input": "Vente en succession de TERRASSE et de PIÈCES."
+    },
+    {
+      "name": "Vente en succession de TERRASSES",
+      "input": "Vente en succession de TERRASSES."
+    },
+    {
+      "name": "Idéal famille Deux chambres",
+      "input": "Idéal famille Deux chambres."
+    },
+    {
+      "name": "Idéal famille Dernier étage",
+      "input": "Idéal famille Dernier étage."
+    },
+    {
+      "name": "Idéal famille Dernière disponibilité",
+      "input": "Idéal famille Dernière disponibilité."
+    },
+    {
+      "name": "Logement famille Duplex avec terrasse",
+      "input": "Logement famille Duplex avec terrasse."
+    },
+    {
+      "name": "Appartement famille Depuis 2019",
+      "input": "Appartement famille Depuis 2019."
     }
   ]
 }
