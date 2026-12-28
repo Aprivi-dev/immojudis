@@ -72,7 +72,7 @@ function AdjudicationHistory({ department, where }: { department: DepartmentRef;
         </strong>{" "}
         {where}, devant un tribunal ou un notaire.
       </p>
-      <Card className="mt-3">
+      <Card className="mt-3 [&>ul]:mt-0">
         <ProportionalBars
           unit={(value) => (value > 1 ? "adjudications" : "adjudication")}
           items={years.map(({ year, count }) => ({
@@ -83,8 +83,8 @@ function AdjudicationHistory({ department, where }: { department: DepartmentRef;
         />
       </Card>
       <p className="mt-3 text-sm text-ink-soft">
-        D’une année à l’autre, l’écart tient souvent à quelques dossiers : ce n’est pas une
-        tendance. Source :{" "}
+        Dans un département qui compte peu d’adjudications, quelques dossiers suffisent à faire
+        varier le nombre d’une année à l’autre. Source :{" "}
         <Link href={OBSERVATORY_PATH} className="font-semibold text-gold-text underline">
           {OBSERVATORY_TITLE}
         </Link>
@@ -106,8 +106,8 @@ function SidePanel({ id, title, children }: { id: string; title: string; childre
 }
 
 /**
- * Contenu d'une page de département. Tous les chiffres viennent du catalogue public à venir
- * (`department-pages.ts`) ; le texte d'introduction reste générique et factuel.
+ * Contenu d'une page de département. Les chiffres viennent du catalogue public à venir
+ * (`department-pages.ts`), sauf l'historique des adjudications (`observatory-departments.ts`) ; le texte d'introduction reste générique et factuel.
  */
 export function DepartmentView({
   department,
@@ -218,7 +218,7 @@ export function DepartmentView({
                 </dd>
               </Card>
             </dl>
-            {hasFewDepartmentSales(total) ? (
+            {total < 3 ? (
               <p className="mt-3 text-sm text-ink-soft">
                 Avec si peu de ventes, la mise à prix médiane n’est qu’un repère très approximatif.
               </p>
@@ -308,7 +308,7 @@ export function DepartmentView({
           {hasFewDepartmentSales(total) && nearbySales.length > 0 ? (
             <section aria-labelledby="a-proximite" className="mt-11">
               <h2 id="a-proximite" className="font-display text-xl font-semibold">
-                Dans les départements limitrophes
+                Les prochaines ventes dans les départements limitrophes
               </h2>
               <UpcomingSaleWeeks
                 sales={nearbySales}
@@ -387,9 +387,10 @@ export function DepartmentView({
           </section>
 
           <p className="mt-5 max-w-[45rem] text-xs leading-relaxed text-ink-soft">
-            Chiffres calculés sur le catalogue public{updated ? ` au ${updated}` : ""} ; ils peuvent
-            évoluer. La mise à prix médiane ne compte que les ventes au tribunal. Ces informations
-            ne constituent pas un conseil juridique.
+            Chiffres des ventes à venir calculés sur le catalogue public
+            {updated ? ` au ${updated}` : ""} ; ils peuvent évoluer. La mise à prix médiane ne
+            compte que les ventes au tribunal. Ces informations ne constituent pas un conseil
+            juridique.
           </p>
         </div>
 

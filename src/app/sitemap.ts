@@ -75,8 +75,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // `loadPublicTribunalActivity` reports an unavailable database as an error result, and
   // `/tribunaux` then stays listed (only a successful read that finds no court removes it).
-  // The departments follow the same rule as the courts: a read error leaves the index listed and
-  // adds no department page (a passing outage must not remove them for good, nor invent them).
+  // Without the catalogue, the department pages that do not depend on it stay listed: an outage must
+  // not remove them.
   // The readings are independent: they run together (the courts and hearings paths and the pages by
   // type of property or sale do not throw, see `loadTribunalAndHearingPaths` and
   // `loadIndexableSaleLandingPaths`).
@@ -86,7 +86,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     loadTribunalAndHearingPaths(),
     loadIndexableSaleLandingPaths(),
   ]);
-  const indexable = departments.status === "ok" ? indexableDepartments(departments.catalogue) : [];
+  const indexable = indexableDepartments(
+    departments.status === "ok" ? departments.catalogue : null,
+  );
 
   const pages = PUBLIC_ROUTES
     // The courts page has nothing to list (and is not indexed) while no court is listed.

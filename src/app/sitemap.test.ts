@@ -142,7 +142,6 @@ describe("sitemap.xml (static pages)", () => {
     expect(paths).toContain("/ventes-immobilieres-judiciaires");
     expect(paths.filter((path) => path.startsWith("/sales/"))).toEqual([]);
     expect(paths.filter((path) => path.startsWith("/ressources/"))).toEqual([]);
-    expect(entries.length).toBeLessThan(50);
     expect(entries.every((entry) => new URL(entry.url).origin === "https://immojudis.com")).toBe(
       true,
     );
@@ -305,12 +304,13 @@ describe("sitemap.xml (static pages)", () => {
       ).toHaveLength(98);
     });
 
-    it("keeps the index but adds no department when the catalogue cannot be read", async () => {
+    it("keeps the index and the departments with a history when the catalogue cannot be read", async () => {
       mocks.loadSitemapSales.mockResolvedValue([]);
       mocks.loadDepartments.mockResolvedValue({ status: "error" });
       const paths = (await sitemap()).map((entry) => new URL(entry.url).pathname);
       expect(paths).toContain("/ventes-encheres-immobilieres");
-      expect(paths.filter((path) => path.startsWith("/ventes-encheres-immobilieres/"))).toEqual([]);
+      expect(paths).toContain("/ventes-encheres-immobilieres/martinique");
+      expect(paths).not.toContain("/ventes-encheres-immobilieres/moselle");
     });
 
     it("gives the department pages no last-modified date (hourly figures are not a change)", async () => {

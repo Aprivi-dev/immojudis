@@ -159,6 +159,20 @@ describe("ventes des départements limitrophes", () => {
     expect(nearby[0].department).toBe("24");
   });
 
+  it("ne garde qu'une annonce par groupe de même description", () => {
+    const catalogue = aggregateDepartments(
+      [
+        ...Array.from({ length: 8 }, (_, lot) => at(`lot${lot}`, "40", "2026-11-10T09:00:00Z")),
+        at("other", "40", "2026-11-12T09:00:00Z"),
+      ],
+      now,
+    );
+    expect(nearbyDepartmentSales(catalogue, ["40"], now).map((item) => item.id)).toEqual([
+      "lot0",
+      "other",
+    ]);
+  });
+
   it("écarte les ventes reportées, sans date ou à la date passée", () => {
     const catalogue = aggregateDepartments(
       [

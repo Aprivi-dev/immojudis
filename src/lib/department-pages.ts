@@ -15,7 +15,7 @@ import { clockZone } from "@/lib/sale-timezone";
 /**
  * Pages « Ventes aux enchères immobilières par département » : une page par département, qui
  * s'appuie sur les ventes à venir du catalogue public. Ce module ne contient que du calcul pur
- * (adresses, comptes, médiane, seuil d'indexation, données structurées) ; la lecture de la base
+ * (adresses, comptes, médiane, règle d'indexation, données structurées) ; la lecture de la base
  * est dans `department-pages.server.ts`.
  */
 export const DEPARTMENT_PAGES_PATH = "/ventes-encheres-immobilieres";
@@ -502,18 +502,24 @@ export function hasFewDepartmentSales(upcomingCount: number): boolean {
 /** Ventes des départements limitrophes montrées sur une page qui a peu de ventes. */
 const DEPARTMENT_NEARBY_SALES = 6;
 
-/** Les prochaines ventes datées des départements `codes`, la plus proche d'abord. */
+/**
+ * Les prochaines ventes datées des départements `codes`, la plus proche d'abord. Une seule par groupe
+ * d'annonces identiques : les lots d'une même audience prendraient toute la place.
+ */
 export function nearbyDepartmentSales(
   catalogue: DepartmentCatalogue,
   codes: readonly string[],
   now: Date = new Date(),
 ): DepartmentSaleInput[] {
-  return codes
+  const sales = codes
     .flatMap((code) =>
       (catalogue.departments[code]?.sales ?? []).map((sale) => ({ ...sale, department: code })),
     )
     .filter((sale) => isDatedAhead(sale, now))
-    .sort(compareSalesByDate)
+    .sort(compareSalesByDate);
+  const ranks = identicalSaleRanks(sales);
+  return sales
+    .filter((sale) => (ranks.get(sale.id)?.rank ?? 1) === 1)
     .slice(0, DEPARTMENT_NEARBY_SALES);
 }
 
@@ -527,10 +533,13 @@ export function isDepartmentPageIndexable(code: string, upcomingCount: number): 
   return upcomingCount > 0 || departmentAdjudications(code) != null;
 }
 
-/** Les départements dont la page est indexable, dans l'ordre des codes. */
-export function indexableDepartments(catalogue: DepartmentCatalogue): DepartmentRef[] {
-  return DEPARTMENTS.filter((department) =>
-    isDepartmentPageIndexable(department.code, departmentSaleCount(catalogue, department.code)),
+/**
+ * Les départements dont la page est indexable, dans l'ordre des codes. Sans catalogue (base
+ * indisponible), ceux que leur historique suffit à indexer.
+ */
+export function indexableDepartments(catalogue: DepartmentCatalogue | null): DepartmentRef[] {
+  return DEPARTMENTS.filter(({ code }) =>
+    isDepartmentPageIndexable(code, catalogue ? departmentSaleCount(catalogue, code) : 0),
   );
 }
 

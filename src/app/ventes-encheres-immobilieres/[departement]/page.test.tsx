@@ -443,7 +443,9 @@ describe("page d'un département : contenu", () => {
     const catalogue = aggregateDepartments([...THREE, sale("d1", { department: "24" })], NOW);
     mocks.catalogue.mockResolvedValue(catalogue);
     render(await Page(params("dordogne")));
-    const nearby = screen.getByRole("region", { name: "Dans les départements limitrophes" });
+    const nearby = screen.getByRole("region", {
+      name: "Les prochaines ventes dans les départements limitrophes",
+    });
     expect(
       within(nearby)
         .getAllByRole("link")
@@ -453,7 +455,11 @@ describe("page d'un département : contenu", () => {
     cleanup();
 
     render(await Page(params("gironde")));
-    expect(screen.queryByRole("region", { name: "Dans les départements limitrophes" })).toBeNull();
+    expect(
+      screen.queryByRole("region", {
+        name: "Les prochaines ventes dans les départements limitrophes",
+      }),
+    ).toBeNull();
   });
 
   it("donne les adjudications enregistrées depuis 2014, avec leur source et leurs limites", async () => {
@@ -467,7 +473,7 @@ describe("page d'un département : contenu", () => {
     expect(years).toHaveLength(11);
     expect(years[0].textContent).toBe("201414 adjudications");
     expect(years[10].textContent).toBe("2024 (provisoire)4 adjudications");
-    expect(history.textContent).toContain("ce n’est pas une tendance");
+    expect(history.textContent).toContain("quelques dossiers suffisent à faire varier");
     expect(within(history).getByRole("link").getAttribute("href")).toBe(
       "/observatoire-encheres-immobilieres",
     );
