@@ -155,6 +155,17 @@ describe("PastFollowedSales (ventes passées)", () => {
     expect(screen.getByText(/Gardé jusqu’au 14 avril 2027/)).toBeTruthy();
   });
 
+  it("renvoie au barreau de La Réunion pour le tribunal de Saint-Denis", async () => {
+    mocks.fetchSnapshots.mockResolvedValue({
+      snapshots: [snapshot({ tribunalName: "Tribunal judiciaire de Saint-Denis" })],
+    });
+    renderSection();
+    const link = await screen.findByRole("link", { name: "l’annuaire d’Immojudis" });
+    expect(link.getAttribute("href")).toBe(
+      `/avocats?bar=${encodeURIComponent("Saint-Denis-de-La-Réunion")}`,
+    );
+  });
+
   it("affiche le prix publié et sa source, et la date limite d'une vente adjugée", async () => {
     mocks.fetchSnapshots.mockResolvedValue({
       snapshots: [
@@ -360,11 +371,11 @@ describe("PastFollowedSales : bilan après adjudication", () => {
     renderSection();
 
     fireEvent.change(await screen.findByLabelText("Prix final de l’adjudication (facultatif)"), {
-      target: { value: "185.000" },
+      target: { value: "18o 000" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
 
-    expect((await screen.findByRole("alert")).textContent).toContain("chiffres seulement");
+    expect((await screen.findByRole("alert")).textContent).toContain("Montant illisible");
     expect(mocks.updateSnapshot).not.toHaveBeenCalled();
   });
 

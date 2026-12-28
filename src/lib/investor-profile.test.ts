@@ -6,7 +6,6 @@ import {
   investorProfileFinancingDraft,
   investorProfileIsEmpty,
   investorProfileToChoices,
-  parseProfileNumber,
   toInvestorProfile,
   type InvestorProfile,
 } from "./investor-profile";
@@ -147,28 +146,6 @@ describe("investorProfileIsEmpty", () => {
       );
       expect(investorProfileInputSchema.safeParse(hypothesis).success).toBe(true);
     }
-  });
-});
-
-describe("parseProfileNumber", () => {
-  const money = { max: 1_000_000, label: "Apport", decimals: false };
-  const percent = { max: 50, label: "Marge cible", decimals: true };
-
-  it("lit les séparateurs français et traite un champ vide comme une valeur absente", () => {
-    expect(parseProfileNumber("40 000 €", money)).toEqual({ ok: true, value: 40_000 });
-    expect(parseProfileNumber("12,5 %", percent)).toEqual({ ok: true, value: 12.5 });
-    expect(parseProfileNumber("   ", money)).toEqual({ ok: true, value: null });
-  });
-
-  it("refuse le texte, les décimales d'un montant entier et le dépassement du maximum", () => {
-    for (const raw of ["abc", "-4", "12,5"]) {
-      expect(parseProfileNumber(raw, money).ok).toBe(false);
-    }
-    expect(parseProfileNumber("51", percent)).toEqual({
-      ok: false,
-      message: "Marge cible : le maximum est 50.",
-    });
-    expect(parseProfileNumber("185.000", percent).ok).toBe(false);
   });
 });
 

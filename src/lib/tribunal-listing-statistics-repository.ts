@@ -9,7 +9,12 @@ import {
   saleValuationFingerprint,
 } from "@/lib/sale-market-estimates";
 import { STREET_TYPE_END, streetTypePattern } from "@/lib/street-types";
-import { isPublicationQuarantinedMarker } from "@/lib/sale-publication-guard";
+import {
+  isPublicationQuarantinedGuardRow,
+  PUBLICATION_QUARANTINE_FIRST_PASS_SELECT,
+  PUBLICATION_QUARANTINE_SELECT,
+  publicationQuarantineShape,
+} from "@/lib/sale-publication-guard";
 import { extractTribunalListingEvidence } from "@/lib/tribunal-listing-evidence";
 import {
   courtCodeOfJudicialSale,
@@ -57,7 +62,6 @@ const SALE_COLUMNS = [
   "tribunal_code",
   "sale_venue_type",
   "sale_verification_status",
-  "status",
   "sale_date",
   "starting_price_eur",
   "property_type",
@@ -82,7 +86,7 @@ const SALE_COLUMNS = [
   "bedrooms_count",
   "updated_at",
   PARTIAL_RIGHTS_KINDS_SELECT,
-  "publication_quarantine:raw_payload->>publication_quarantine",
+  PUBLICATION_QUARANTINE_SELECT,
 ].join(",");
 const SALE_SCAN_COLUMNS = [
   "id",
@@ -90,9 +94,8 @@ const SALE_SCAN_COLUMNS = [
   "tribunal_code",
   "sale_venue_type",
   "sale_verification_status",
-  "status",
   "first_seen_at",
-  "publication_quarantine:raw_payload->>publication_quarantine",
+  PUBLICATION_QUARANTINE_FIRST_PASS_SELECT,
 ].join(",");
 const MARKET_ESTIMATE_CHUNK_SIZE = 500;
 
@@ -139,7 +142,6 @@ const storedSaleSchema = z
     tribunal_code: z.string().nullable().optional(),
     sale_venue_type: z.string().min(1).nullable().optional(),
     sale_verification_status: z.string().min(1).nullable().optional(),
-    status: z.string().nullable().optional(),
     sale_date: z.string().nullable().optional(),
     starting_price_eur: numericSchema.nullable().optional(),
     property_type: z.string().nullable().optional(),
@@ -164,7 +166,7 @@ const storedSaleSchema = z
     bedrooms_count: z.number().int().nullable().optional(),
     updated_at: z.string().nullable().optional(),
     property_rights_kinds: z.unknown().nullable().optional(),
-    publication_quarantine: z.string().nullable().optional(),
+    ...publicationQuarantineShape,
   })
   .passthrough();
 
@@ -175,9 +177,8 @@ const storedSaleScanSchema = z
     tribunal_code: z.string().nullable().optional(),
     sale_venue_type: z.string().min(1).nullable().optional(),
     sale_verification_status: z.string().min(1).nullable().optional(),
-    status: z.string().nullable().optional(),
     first_seen_at: z.string().nullable().optional(),
-    publication_quarantine: z.string().nullable().optional(),
+    ...publicationQuarantineShape,
   })
   .passthrough();
 
@@ -504,7 +505,7 @@ async function loadPagedRows(input: {
     }
     const page = parseStored(z.array(storedSaleSchema), result.data ?? [], "annonces judiciaires");
     for (const row of page) {
-      if (isPublicationQuarantinedMarker(row.publication_quarantine, row.status)) continue;
+      if (isPublicationQuarantinedGuardRow(row)) continue;
       const mapped = mapStoredSale(row);
       if (mapped) rows.push(mapped);
     }
@@ -547,7 +548,7 @@ async function loadNullCodeRows(input: {
       "annonces sans code tribunal",
     );
     for (const row of page) {
-      if (isPublicationQuarantinedMarker(row.publication_quarantine, row.status)) continue;
+      if (isPublicationQuarantinedGuardRow(row)) continue;
       if (matchesOfficialCourt(row.tribunal, input.officialAliases)) matchingIds.push(row.id);
     }
     if (page.length < PAGE_SIZE) break;
@@ -569,7 +570,7 @@ async function loadNullCodeRows(input: {
     }
     const page = parseStored(z.array(storedSaleSchema), result.data ?? [], "annonces judiciaires");
     for (const row of page) {
-      if (isPublicationQuarantinedMarker(row.publication_quarantine, row.status)) continue;
+      if (isPublicationQuarantinedGuardRow(row)) continue;
       const mapped = mapStoredSale(row);
       if (mapped) rows.push(mapped);
     }

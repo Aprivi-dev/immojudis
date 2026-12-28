@@ -6,6 +6,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { from: serverFrom, rpc: serverRpc },
 }));
 
+import { PUBLICATION_QUARANTINE_SELECT } from "@/lib/sale-publication-guard";
 import {
   courtAliasMatchesOfficialName,
   extractTribunalIdentityAddress,
@@ -241,6 +242,62 @@ describe("tribunal listing statistics repository", () => {
       "id",
       ["22222222-2222-4222-8222-222222222222"],
     ]);
+  });
+
+  it.each([
+    { catalogue_quarantined: true },
+    { publication_quarantine: "x" },
+    { publication_identity_conflict: "x" },
+    { source_identity_mismatch: "x" },
+  ])("ne compte pas une vente masquée : %o", async (marker) => {
+    const id = (digit: number) => `${String(digit).repeat(8)}-1111-4111-8111-111111111111`;
+    const court = { code: "justice_tj_1_112", name: "TJ Saint-Etienne", judicial_region: "Lyon" };
+    const direct = fakeQuery({
+      data: [saleRow(id(1), "licitor"), { ...saleRow(id(2), "licitor"), ...marker }],
+      error: null,
+    });
+    const uncoded = {
+      ...saleRow(id(3), "licitor"),
+      tribunal_code: null,
+      catalogue_quarantined: false,
+    };
+    // Le tri par nom ne lit que la colonne : une vente qu'elle dit visible malgré un marqueur est
+    // écartée à la lecture détaillée.
+    const scan = fakeQuery({
+      data: [
+        { ...uncoded, catalogue_quarantined: true },
+        { ...uncoded, id: id(4) },
+      ],
+      error: null,
+    });
+    const details = fakeQuery({ data: [{ ...uncoded, id: id(4), ...marker }], error: null });
+    const none = { data: null, error: null };
+    for (const query of [
+      fakeQuery({ data: court, error: null }),
+      fakeQuery(none),
+      fakeQuery(none),
+      direct,
+      scan,
+      details,
+      fakeQuery({ data: [], error: null }),
+    ]) {
+      serverFrom.mockReturnValueOnce(query.query);
+    }
+
+    const result = await getTribunalListingStatistics(
+      { courtCode: court.code, historyMonths: 3 },
+      { asOf: AS_OF },
+    );
+
+    expect(result.meta.rawAnnouncements).toBe(1);
+    expect(details.state.filters).toContainEqual(["in", "id", [id(4)]]);
+    for (const { state } of [direct, details]) {
+      expect(state.selected.split(",")).toEqual(
+        expect.arrayContaining(PUBLICATION_QUARANTINE_SELECT.split(",")),
+      );
+    }
+    expect(scan.state.selected).toContain("status,catalogue_quarantined");
+    expect(scan.state.selected).not.toContain("raw_payload");
   });
 
   it("ne traite jamais une ville nue comme une affectation officielle de tribunal", () => {

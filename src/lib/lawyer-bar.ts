@@ -51,6 +51,30 @@ export function tribunalBarAssociation(tribunal: string | null | undefined): str
   return city ? city : null;
 }
 
+/**
+ * Bar of the court seated in a city. The court of Seine-Saint-Denis is named Bobigny: a court of
+ * "Saint-Denis" is always the one of La Réunion.
+ */
+function courtSeatBar(seat: string | null): string | null {
+  // Read without `normalizeBarKey`: its module is far too heavy for the pages of the browser.
+  return seat && /^(?:saint|st)[^a-z0-9]+denis$/i.test(seat) ? "Saint-Denis-de-La-Réunion" : seat;
+}
+
+/**
+ * Bar of the tribunal that holds a sale, for whoever proposes or recognises lawyers.
+ * `tribunalBarAssociation` keeps the bare name of the seat, because stored keys are derived from it.
+ */
+export function saleTribunalBar(tribunal: string | null | undefined): string | null {
+  return courtSeatBar(tribunalBarAssociation(tribunal));
+}
+
+/** Bar of a tribunal of the reference table: the seat its name gives, else its city. */
+export function referenceTribunalBar(
+  tribunal: { canonical_name: string | null; city: string | null } | null,
+): string | null {
+  return saleTribunalBar(tribunal?.canonical_name) ?? courtSeatBar(tribunal?.city?.trim() || null);
+}
+
 export function isSameBar(
   left: string | null | undefined,
   right: string | null | undefined,

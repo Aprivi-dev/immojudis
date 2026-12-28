@@ -144,35 +144,3 @@ export function investorProfileFinancingDraft(
     ? { downPayment: profile.downPaymentEur }
     : null;
 }
-
-export type ProfileNumberResult =
-  | { ok: true; value: number | null }
-  | { ok: false; message: string };
-
-/**
- * Lit un montant ou un pourcentage saisi dans le formulaire du profil : espaces (dont insécables) et
- * symboles ignorés, virgule ou point décimal. Un champ vide est une valeur absente (`null`), pas une
- * erreur : chaque hypothèse est facultative. Un point suivi de trois chiffres (« 185.000 ») est refusé.
- */
-export function parseProfileNumber(
-  raw: string,
-  { max, label, decimals }: { max: number; label: string; decimals: boolean },
-): ProfileNumberResult {
-  const cleaned = raw.replace(/[\s\u00a0\u202f€%]/g, "").replace(",", ".");
-  if (cleaned === "") return { ok: true, value: null };
-  const pattern = decimals ? /^\d+(?:\.\d{1,2})?$/ : /^\d+$/;
-  if (!pattern.test(cleaned)) {
-    return {
-      ok: false,
-      message: `${label} : saisissez un nombre${decimals ? "" : " entier"}, en chiffres seulement.`,
-    };
-  }
-  const value = decimals ? Math.round(Number(cleaned) * 100) / 100 : Number(cleaned);
-  if (value > max) {
-    return {
-      ok: false,
-      message: `${label} : le maximum est ${new Intl.NumberFormat("fr-FR").format(max)}.`,
-    };
-  }
-  return { ok: true, value };
-}

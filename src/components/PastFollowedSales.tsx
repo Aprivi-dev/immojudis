@@ -25,7 +25,7 @@ import type {
   FollowedSaleSnapshotResult,
 } from "@/lib/followed-sale-snapshots-shared";
 import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
-import { tribunalBarAssociation } from "@/lib/lawyer-bar";
+import { saleTribunalBar } from "@/lib/lawyer-bar";
 import * as queryKeys from "@/lib/query-keys";
 import {
   DEADLINES_CONFIRM_NOTICE,
@@ -201,7 +201,7 @@ function SurenchereBlock({
   info: SurenchereWindow;
   tribunalName: string | null;
 }) {
-  const bar = tribunalBarAssociation(tribunalName);
+  const bar = saleTribunalBar(tribunalName);
   const directoryHref = bar ? `/avocats?bar=${encodeURIComponent(bar)}` : "/avocats";
   return (
     <div className="mt-3 text-sm" data-testid="snapshot-surenchere">

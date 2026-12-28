@@ -1,4 +1,5 @@
 import { formatBidCeilingInput } from "@/lib/favorite-dossier-shared";
+import { numericInputError, readNumericInput } from "@/lib/parse-numeric-input";
 import { MAX_SIMULATOR_AMOUNT_EUR } from "@/lib/simulator-limits";
 
 /**
@@ -21,22 +22,18 @@ export function statusAllowsFinalPrice(status: string | null | undefined): boole
 export type FinalPriceInputResult = { ok: true; value: number } | { ok: false; message: string };
 
 /**
- * Lit le montant saisi dans le champ « Prix final » : espaces (dont insécables) et « € » ignorés,
- * virgule ou point décimal. Un point suivi de trois chiffres (« 185.000 ») est refusé plutôt que lu
- * 185 € : mieux vaut une erreur qu'un prix divisé par mille. Mêmes bornes que le serveur.
+ * Lit le montant saisi dans le champ « Prix final », comme les autres montants du site
+ * (`readNumericInput`), arrondi à l'euro. Mêmes bornes que le serveur.
  */
 export function parseFinalPriceInput(raw: string): FinalPriceInputResult {
-  const cleaned = raw.replace(/[\s\u00a0\u202f€]/g, "").replace(",", ".");
-  if (cleaned === "") {
+  const amount = readNumericInput(raw, "amount");
+  if (amount === null) {
     return { ok: false, message: "Saisissez un montant en euros, par exemple 185 000." };
   }
-  if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) {
-    return {
-      ok: false,
-      message: "Saisissez un montant en euros, en chiffres seulement, par exemple 185 000.",
-    };
+  if (amount === undefined) {
+    return { ok: false, message: numericInputError(raw, "amount")! };
   }
-  const value = Math.round(Number(cleaned));
+  const value = Math.round(amount);
   if (value < 1) return { ok: false, message: "Le prix final doit être supérieur à 0 €." };
   if (value > MAX_SIMULATOR_AMOUNT_EUR) {
     return {

@@ -1,4 +1,5 @@
 import "server-only";
+import { z } from "zod";
 import { NotFoundError } from "@/lib/api-errors";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
@@ -25,6 +26,21 @@ export const PUBLICATION_QUARANTINE_PAYLOAD_KEYS = [
  */
 export const PUBLICATION_QUARANTINE_SELECT =
   "status,catalogue_quarantined,publication_quarantine:raw_payload->>publication_quarantine,publication_identity_conflict:raw_payload->>publication_identity_conflict,source_identity_mismatch:raw_payload->>source_identity_mismatch" as const;
+/**
+ * Columns for a first pass over many sales, without the heavy `raw_payload`. A sorting step, not the
+ * guard: every sale kept by such a pass must be read again with `PUBLICATION_QUARANTINE_SELECT`.
+ */
+export const PUBLICATION_QUARANTINE_FIRST_PASS_SELECT = "status,catalogue_quarantined" as const;
+
+/** The columns of `PUBLICATION_QUARANTINE_SELECT`, for a caller that validates its rows with a zod object. */
+export const publicationQuarantineShape = {
+  status: z.string().nullable().optional(),
+  catalogue_quarantined: z.boolean().nullable().optional(),
+  publication_quarantine: z.string().nullable().optional(),
+  publication_identity_conflict: z.string().nullable().optional(),
+  source_identity_mismatch: z.string().nullable().optional(),
+};
+
 export const SALE_PUBLICATION_UNAVAILABLE_MESSAGE = "Vente introuvable ou inaccessible.";
 const PUBLICATION_LOOKUP_BATCH_SIZE = 100;
 

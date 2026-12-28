@@ -569,15 +569,24 @@ describe("page d'un tribunal : contenu", () => {
     );
   });
 
-  it("encode le barreau dans le lien vers les avocats (accents, espaces)", async () => {
+  it.each([
+    ["TJ Évry", "justice_tj_1_91", "91", "tribunal-judiciaire-evry", "Évry"],
+    [
+      "TJ Saint-Denis",
+      "justice_tj_1_217",
+      "974",
+      "tribunal-judiciaire-saint-denis",
+      "Saint-Denis-de-La-Réunion",
+    ],
+  ])("mène au barreau de « %s », nom encodé", async (name, code, department, slug, bar) => {
     mocks.directory.mockResolvedValue({ status: "ok", items: [] });
     mocks.activity.mockResolvedValue({
       status: "ok",
-      items: [activity("TJ Évry", { code: "justice_tj_1_91", department: "91" })],
+      items: [activity(name, { code, department })],
     });
-    render(await Page(params("tribunal-judiciaire-evry")));
+    render(await Page(params(slug)));
     expect(screen.getByRole("link", { name: "Avocats" }).getAttribute("href")).toBe(
-      `/avocats?bar=${encodeURIComponent("Évry")}`,
+      `/avocats?bar=${encodeURIComponent(bar)}`,
     );
   });
 

@@ -1,6 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { tribunalBarAssociation } from "@/lib/lawyer-bar";
+import { referenceTribunalBar, saleTribunalBar } from "@/lib/lawyer-bar";
 
 /**
  * Bar association of the tribunal judiciaire that holds a sale. The tribunal label is read first;
@@ -11,7 +11,7 @@ export async function resolveSaleBarAssociation(sale: {
   tribunal?: string | null;
   tribunal_code?: string | null;
 }): Promise<string | null> {
-  const fromLabel = tribunalBarAssociation(sale.tribunal);
+  const fromLabel = saleTribunalBar(sale.tribunal);
   if (fromLabel) return fromLabel;
 
   const code = sale.tribunal_code?.trim();
@@ -22,5 +22,5 @@ export async function resolveSaleBarAssociation(sale: {
     .eq("code", code)
     .maybeSingle();
   if (error) throw error;
-  return tribunalBarAssociation(data?.canonical_name) ?? (data?.city?.trim() || null);
+  return referenceTribunalBar(data);
 }
