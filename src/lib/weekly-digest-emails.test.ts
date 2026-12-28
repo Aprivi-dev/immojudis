@@ -92,6 +92,27 @@ describe("email du récapitulatif hebdomadaire", () => {
     expect(message.html).toContain("Voir l’annonce");
   });
 
+  it("renvoie à l'organisateur quand aucune vente de l'email n'est au tribunal", () => {
+    const at = (venueType: string, items: WeeklyDigestContent["changes"]) =>
+      items.map((item) => ({ ...item, venueType }));
+    const send = (changesVenue: string) =>
+      build({
+        audiences: [],
+        changes: at(changesVenue, content.changes),
+        newSales: { ...content.newSales, items: at("notary", content.newSales.items) },
+      });
+    for (const [message, contact] of [
+      [send("state"), "l’organisateur de la vente"],
+      [send("tribunal"), "l’avocat poursuivant"],
+    ] as const) {
+      for (const body of [message.text, message.html]) {
+        expect(body).toContain(
+          `Vérifiez la date et le statut de la vente auprès de ${contact} avant tout déplacement.`,
+        );
+      }
+    }
+  });
+
   it("n'affiche ni prix, ni montant, ni adresse", () => {
     const message = build();
     expect(`${message.subject}\n${message.text}\n${message.html}`).not.toMatch(/€|euros?\b/i);

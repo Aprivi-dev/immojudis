@@ -28,7 +28,7 @@ import {
   type FollowedSale,
   runEmailPass,
 } from "@/lib/email-campaign-pass";
-import { postponedNewDay } from "@/lib/postponed-sale";
+import { postponedDue } from "@/lib/postponed-sale";
 import { saleTimeZone } from "@/lib/sale-timezone";
 
 /**
@@ -41,7 +41,8 @@ import { saleTimeZone } from "@/lib/sale-timezone";
  *   `on` à toutes les personnes ayant consenti ;
  * - une date n'est annoncée que si la base la juge sourcée (`get_public_sale_calendar_event` :
  *   audience au tribunal, à venir, ni reportée ni contradictoire) ou si c'est la nouvelle date connue
- *   d'une vente reportée, avec la mention « à vérifier auprès de l'avocat poursuivant » ;
+ *   d'une vente reportée (sa clôture si elle est ouverte plusieurs jours), avec la mention « à vérifier
+ *   auprès de l'avocat poursuivant » (ou de l'organisateur, hors du tribunal : `withSaleContact`) ;
  * - un rappel J-7 ou J-1 n'est envoyé que si la vente a été revérifiée à la source depuis moins de
  *   36 h (`isSourceCheckStale`) ; ceux qui sont écartés sont comptés (`skippedStale`) et le
  *   passage échoue quand ils dépassent 20 % des rappels dus ;
@@ -381,18 +382,19 @@ async function detectRemindersForUser({
     ? await store.postponedNewDates([...new Set(events.map(({ saleId }) => saleId))])
     : new Map<string, string>();
   for (const event of events) {
-    const timeZone = followedVisible.find(({ id }) => id === event.saleId)?.timeZone;
+    const { timeZone, venueType, closesAt } =
+      followedVisible.find(({ id }) => id === event.saleId) ?? {};
     const warning = graveWarningFor(event, now, timeZone);
     if (!warning) continue;
     // Le type de bien, la commune et la nouvelle date viennent de la base publique : une date que
     // la base ne juge pas sourcée est annoncée « à confirmer », jamais recopiée.
     const row = await calendarOf(event.saleId);
-    const postponedTo = newDates.get(event.saleId);
-    const newDate =
-      warning.kind === "date_changed" && row?.exportable && row.sale_date
-        ? row.sale_date
-        : postponedNewDay(postponedTo, timeZone, now) && postponedTo;
-    const newDay = formatWeekdayDate(newDate, null, timeZone);
+    const sourced = warning.kind === "date_changed" && row?.exportable && row.sale_date;
+    const postponedNewDate = newDates.get(event.saleId);
+    const due = sourced ? null : postponedDue({ postponedNewDate, closesAt, timeZone }, now);
+    const newDay = due?.closing
+      ? `clôture le ${due.day}`
+      : formatWeekdayDate(sourced || (due && postponedNewDate), null, timeZone);
     const dateDetail = newDay
       ? `Nouvelle date : ${newDay}. ${SALE_CALENDAR_DISCLAIMER}`
       : DATE_TO_CONFIRM;
@@ -413,6 +415,7 @@ async function detectRemindersForUser({
         location: publicLocation(row),
         headline: warning.headline,
         detail,
+        venueType,
       },
       payload: {
         headline: warning.headline,

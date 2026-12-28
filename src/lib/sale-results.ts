@@ -205,6 +205,7 @@ export async function detectSaleResultsForUser({
         location: tribunalDisplayName({ tribunal_name: snapshot.tribunalName }) ?? "",
         headline: SALE_RESULT_HEADLINES[kind],
         detail: SALE_RESULT_DETAILS[kind].favorites,
+        venueType: snapshot.venueType,
         surenchere: surenchereWindow({
           saleDate: snapshot.saleDate,
           venueType: snapshot.venueType,
@@ -248,13 +249,14 @@ export async function detectSaleResultsForUser({
           title: publicTitle(row),
           location: publicLocation(row),
           // Un « retrait » déduit de l'absence de l'annonce à sa source n'est pas annoncé comme un
-          // retrait : l'annonce a disparu de la source, ce que seul l'avocat poursuivant confirme.
+          // retrait : l'annonce a disparu de la source, ce que seul l'organisateur de la vente confirme.
           // Un retrait dont rien ne peut être dit garde le libellé neutre du catalogue.
           headline:
             sourceAbsence || neutral
               ? `La vente que vous suivez : ${describeSaleChange(event)?.label.toLowerCase()}`
               : SALE_RESULT_HEADLINES[classified.kind],
           detail: sourceAbsence ? SOURCE_ABSENCE_DETAIL : SALE_RESULT_DETAILS[classified.kind].sale,
+          venueType: followedVisible.find(({ id }) => id === event.saleId)?.venueType,
           surenchere: null,
           link: "sale",
         },

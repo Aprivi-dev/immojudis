@@ -5,7 +5,7 @@ import { createUnsubscribeToken } from "@/lib/email-unsubscribe-token";
 import { formatDate } from "@/lib/format";
 import { escapeHtml } from "@/lib/guards";
 import { SURENCHERE_WINDOW_TEXTS } from "@/lib/sale-deadlines";
-import { FOLLOWED_SALE_EMAIL_DISCLAIMER } from "@/lib/sale-reminder-emails";
+import { FOLLOWED_SALE_EMAIL_DISCLAIMER, withSaleContact } from "@/lib/sale-reminder-emails";
 import type { SurenchereWindow } from "@/lib/surenchere-window";
 import { emailLayout, emailNoReplyText, emailParagraph, emailSaleCard } from "@/lib/email-layout";
 
@@ -36,6 +36,8 @@ export type SaleResultItem = {
   location: string;
   headline: string;
   detail: string | null;
+  /** Lieu de la vente, pour le contact à donner (`withSaleContact`). */
+  venueType?: string | null;
   /**
    * Fenêtre de surenchère indicative (instantané après l'audience seulement). Rendue par
    * `surenchereLines` avec la formulation prudente de `PastFollowedSales`.
@@ -165,6 +167,7 @@ export function buildSaleResultMessage({
 
   const prepared = items.map((item) => ({
     ...item,
+    detail: item.detail && withSaleContact(item.detail, [item]),
     url: linkOf(item),
     linkLabel: item.link === "favorites" ? "Voir mes ventes" : "Voir l’annonce",
     surenchereText: item.surenchere ? surenchereLines(item.surenchere) : null,

@@ -4,7 +4,7 @@ import { emailClickUrl, isEmailClickSaleId } from "@/lib/email-click-token";
 import { createUnsubscribeToken } from "@/lib/email-unsubscribe-token";
 import { escapeHtml } from "@/lib/guards";
 import { SALE_CALENDAR_DISCLAIMER } from "@/lib/sale-calendar";
-import { SALE_REMINDER_DISCLAIMER } from "@/lib/sale-reminder-emails";
+import { SALE_REMINDER_DISCLAIMER, withSaleContact } from "@/lib/sale-reminder-emails";
 import {
   emailButton,
   emailHeading,
@@ -41,6 +41,8 @@ export type WeeklyDigestSaleItem = {
   detail: string | null;
   /** Ce qui a changé (rubrique 2) : « Mise à prix abaissée ». */
   label?: string;
+  /** Lieu de la vente, pour le contact à donner (`withSaleContact`) ; une audience est au tribunal. */
+  venueType?: string | null;
 };
 
 export type WeeklyDigestContent = {
@@ -137,6 +139,12 @@ export function buildWeeklyDigestMessage({
   const changes = withUrls(content.changes, false);
   const newSales = withUrls(content.newSales.items, false);
 
+  const disclaimer = withSaleContact(SALE_REMINDER_DISCLAIMER, [
+    ...audiences,
+    ...changes,
+    ...newSales,
+  ]);
+
   const subject = weeklyDigestSubject(content, internal);
   const textLines: string[] = ["Bonjour,", "", "Voici votre semaine sur Immojudis."];
   if (audiences.length) {
@@ -188,7 +196,7 @@ export function buildWeeklyDigestMessage({
   }
   textLines.push(
     "",
-    SALE_REMINDER_DISCLAIMER,
+    disclaimer,
     "",
     "Vous recevez ce message parce que vous avez activé le récapitulatif hebdomadaire « Ma semaine » dans votre compte.",
     `Se désinscrire du récapitulatif : ${unsubscribeUrl}`,
@@ -213,6 +221,7 @@ export function buildWeeklyDigestMessage({
       newSales,
       newSalesMeta: content.newSales,
       hasAlert: content.hasAlert,
+      disclaimer,
       favoritesUrl,
       alertsUrl,
       unsubscribeUrl,
@@ -260,6 +269,7 @@ function buildWeeklyDigestHtml({
   newSales,
   newSalesMeta,
   hasAlert,
+  disclaimer,
   favoritesUrl,
   alertsUrl,
   unsubscribeUrl,
@@ -274,6 +284,7 @@ function buildWeeklyDigestHtml({
   newSales: LinkedItem[];
   newSalesMeta: WeeklyDigestContent["newSales"];
   hasAlert: boolean;
+  disclaimer: string;
   favoritesUrl: string;
   alertsUrl: string;
   unsubscribeUrl: string;
@@ -341,7 +352,7 @@ function buildWeeklyDigestHtml({
       emailParagraph("Bonjour,", { marginBottom: 8 }),
       emailParagraph("Voici votre semaine sur Immojudis.", { marginBottom: 0 }),
       sections.join(""),
-      emailParagraph(escapeHtml(SALE_REMINDER_DISCLAIMER), {
+      emailParagraph(escapeHtml(disclaimer), {
         tone: "muted",
         size: "caption",
         marginBottom: 0,
