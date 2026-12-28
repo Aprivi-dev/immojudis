@@ -101,13 +101,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...(lastModified ? { lastModified } : {}),
     }));
 
-  // The departments index is noindex while no department page qualifies (same predicate as the
-  // page); a department page is listed from DEPARTMENT_PAGE_MIN_SALES upcoming sales. No
-  // `lastModified`: the figures are rebuilt every hour, which is not a content change.
-  const departmentPages =
-    departments.status === "ok" && indexable.length === 0
-      ? []
-      : [{ url: `${origin}${DEPARTMENT_PAGES_PATH}` }];
   // Pages des tribunaux (au moins 1 vente à venir) et page des audiences (au moins 3 audiences) :
   // mêmes seuils que leur balise robots. Aucune date de modification, comme les départements.
   const tribunalAndHearingPages = tribunalAndHearingPaths.map((path) => ({
@@ -115,7 +108,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
   return [
     ...pages,
-    ...departmentPages,
+    // Department pages follow the same rule as their robots tag (`isDepartmentPageIndexable`). No
+    // `lastModified`: the figures are rebuilt every hour, which is not a content change.
+    { url: `${origin}${DEPARTMENT_PAGES_PATH}` },
     ...indexable.map((department) => ({ url: `${origin}${department.path}` })),
     ...tribunalAndHearingPages,
     // Pages par type de bien ou de vente (maison, appartement, notaires, État) : au moins 3 ventes à

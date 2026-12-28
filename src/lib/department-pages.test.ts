@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   DEPARTMENT_PAGE_LISTED_SALES,
-  DEPARTMENT_PAGE_MIN_SALES,
   DEPARTMENT_PAGES_PATH,
   DEPARTMENTS,
   aggregateDepartments,
@@ -24,6 +23,7 @@ import {
   identicalSaleRanks,
   indexableDepartments,
   isDepartmentPageIndexable,
+  nearbyDepartmentSales,
   isSaleToday,
   normalizeDepartmentCity,
   saleDateBlock,
@@ -110,28 +110,66 @@ describe("adresses des départements", () => {
   });
 });
 
-describe("seuil d'indexation", () => {
-  it("exige au moins 3 ventes à venir distinctes", () => {
-    expect(DEPARTMENT_PAGE_MIN_SALES).toBe(3);
-    expect(isDepartmentPageIndexable(0)).toBe(false);
-    expect(isDepartmentPageIndexable(2)).toBe(false);
-    expect(isDepartmentPageIndexable(3)).toBe(true);
-    expect(isDepartmentPageIndexable(250)).toBe(true);
+describe("indexation", () => {
+  it("garde un département indexable sans vente quand il a un historique d'adjudications", () => {
+    expect(isDepartmentPageIndexable("972", 0)).toBe(true);
+    expect(isDepartmentPageIndexable("48", 0)).toBe(true);
   });
 
-  it("ne liste que les départements au-dessus du seuil", () => {
+  it("demande une vente à un département que l'historique ne couvre pas (Alsace, Moselle, Mayotte)", () => {
+    for (const code of ["57", "67", "68", "976"]) {
+      expect(isDepartmentPageIndexable(code, 0), code).toBe(false);
+      expect(isDepartmentPageIndexable(code, 1), code).toBe(true);
+    }
+  });
+
+  it("liste les 97 départements couverts, et les autres dès leur première vente", () => {
     const catalogue = aggregateDepartments([
-      sale("a", { department: "33" }),
-      sale("b", { department: "33" }),
-      sale("c", { department: "33" }),
       sale("d", { department: "75" }),
       sale("e", { department: "75" }),
+      sale("f", { department: "57" }),
     ]);
-    expect(indexableDepartments(catalogue).map((department) => department.slug)).toEqual([
-      "gironde",
-    ]);
+    const codes = indexableDepartments(catalogue).map((department) => department.code);
+    expect(codes).toHaveLength(98);
+    expect(codes).toContain("57");
+    expect(codes).not.toContain("67");
     expect(departmentSaleCount(catalogue, "75")).toBe(2);
     expect(departmentSaleCount(catalogue, "13")).toBe(0);
+  });
+});
+
+describe("ventes des départements limitrophes", () => {
+  const now = new Date("2026-10-15T08:00:00Z");
+  const at = (id: string, department: string, saleDate: string | null, status = "scheduled") =>
+    sale(id, { department, saleDate, status: status as DepartmentSaleInput["status"] });
+
+  it("prend les 6 plus proches parmi les voisins demandés, avec leur département", () => {
+    const catalogue = aggregateDepartments(
+      [
+        at("own", "33", "2026-10-16T09:00:00Z"),
+        at("far", "13", "2026-10-16T09:00:00Z"),
+        ...Array.from({ length: 5 }, (_, day) => at(`l${day}`, "40", `2026-11-1${day}T09:00:00Z`)),
+        at("d1", "24", "2026-11-01T09:00:00Z"),
+        at("d2", "24", "2026-12-01T09:00:00Z"),
+      ],
+      now,
+    );
+    const nearby = nearbyDepartmentSales(catalogue, ["24", "40", "47"], now);
+    expect(nearby.map((item) => item.id)).toEqual(["d1", "l0", "l1", "l2", "l3", "l4"]);
+    expect(nearby[0].department).toBe("24");
+  });
+
+  it("écarte les ventes reportées, sans date ou à la date passée", () => {
+    const catalogue = aggregateDepartments(
+      [
+        at("reported", "40", "2026-11-10T09:00:00Z", "postponed"),
+        at("undated", "40", null),
+        at("past", "40", "2026-10-14T09:00:00Z"),
+        at("ok", "40", "2026-11-12T09:00:00Z"),
+      ],
+      now,
+    );
+    expect(nearbyDepartmentSales(catalogue, ["40"], now).map((item) => item.id)).toEqual(["ok"]);
   });
 });
 

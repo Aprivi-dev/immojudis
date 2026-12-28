@@ -85,7 +85,7 @@ const LLMS_TXT_MAIN_PAGES: readonly LlmsTxtPage[] = [
  * ni la page d'un seul département ou d'un seul tribunal (un test le vérifie).
  *
  * Elles sont listées sans condition, alors que le sitemap en retire certaines sous un seuil
- * (`src/app/sitemap.ts` : départements, tribunaux, audiences, pages par type). Le choix est voulu :
+ * (`src/app/sitemap.ts` : tribunaux, audiences, pages par type). Le choix est voulu :
  * connaître ces seuils exige une lecture en base, et cette route doit rester légère, sans dépendre
  * de la base. Conséquence connue : pendant un catalogue presque vide, ce fichier peut mentionner une
  * page qui répond 200 mais porte alors `noindex` ; elle reste une page valide, avec ses explications.

@@ -10,8 +10,10 @@ import {
   departmentFromCode,
   departmentNextDateLabel,
   departmentSearchPath,
+  hasFewDepartmentSales,
   isSaleToday,
   type DepartmentRef,
+  type DepartmentSaleInput,
   type DepartmentStats,
 } from "@/lib/department-pages";
 import { departmentRegionName } from "@/lib/department-geography";
@@ -19,6 +21,8 @@ import { neighboringDepartmentCodes } from "@/lib/department-neighbors";
 import { departmentIn } from "@/lib/department-grammar";
 import { formatDate, formatStartingPrice, formatWeekday } from "@/lib/format";
 import { pathWithSearch } from "@/lib/navigation";
+import { OBSERVATORY_PATH, OBSERVATORY_TITLE } from "@/lib/observatory";
+import { departmentAdjudications } from "@/lib/observatory-departments";
 import type { PublicTribunalActivity } from "@/lib/public-tribunal-activity";
 import { EXISTING_GUIDE } from "@/lib/resource-articles";
 import { understandingAndRotatingResources } from "@/lib/resource-related";
@@ -51,6 +55,47 @@ function saleWord(total: number): string {
   return total > 1 ? "ventes" : "vente";
 }
 
+/** Les adjudications enregistrées dans le département depuis 2014 (absentes là où DVF ne couvre pas). */
+function AdjudicationHistory({ department, where }: { department: DepartmentRef; where: string }) {
+  const years = departmentAdjudications(department.code);
+  if (!years) return null;
+  const total = years.reduce((sum, year) => sum + year.count, 0);
+  const first = years[0].year;
+  const last = years[years.length - 1].year;
+  return (
+    <section aria-labelledby="historique" className="mt-11">
+      <h2 id="historique" className="font-display text-xl font-semibold">
+        Les adjudications {where} depuis {first}
+      </h2>
+      <p className="mt-2 max-w-[45rem] text-ink-soft">
+        De {first} à {last}, les fichiers fonciers enregistrent{" "}
+        <strong className="font-semibold text-foreground">
+          {count.format(total)} adjudications immobilières
+        </strong>{" "}
+        {where}, devant un tribunal ou un notaire.
+      </p>
+      <Card className="mt-3">
+        <ProportionalBars
+          unit={(value) => (value > 1 ? "adjudications" : "adjudication")}
+          items={years.map(({ year, count }) => ({
+            key: String(year),
+            label: year === last ? `${year} (provisoire)` : String(year),
+            count,
+          }))}
+        />
+      </Card>
+      <p className="mt-3 text-sm text-ink-soft">
+        D’une année à l’autre, l’écart tient souvent à quelques dossiers : ce n’est pas une
+        tendance. Source :{" "}
+        <Link href={OBSERVATORY_PATH} className="font-semibold text-gold-text underline">
+          {OBSERVATORY_TITLE}
+        </Link>
+        , d’après DVF+ open data (Cerema).
+      </p>
+    </section>
+  );
+}
+
 function SidePanel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <Card as="section" aria-labelledby={id}>
@@ -72,6 +117,7 @@ export function DepartmentView({
   tribunals,
   generatedAt,
   neighborCounts = {},
+  nearbySales = [],
 }: {
   department: DepartmentRef;
   stats: DepartmentStats | null;
@@ -79,6 +125,8 @@ export function DepartmentView({
   generatedAt: string;
   /** Ventes à venir des départements limitrophes, par code (absent : le catalogue n'a rien à dire). */
   neighborCounts?: Readonly<Record<string, number>>;
+  /** Prochaines ventes des départements limitrophes, montrées quand celui-ci en a peu. */
+  nearbySales?: readonly DepartmentSaleInput[];
 }) {
   const total = stats?.upcomingCount ?? 0;
   const now = new Date();
@@ -175,7 +223,7 @@ export function DepartmentView({
                 </dd>
               </Card>
             </dl>
-            {total < 3 ? (
+            {hasFewDepartmentSales(total) ? (
               <p className="mt-3 text-sm text-ink-soft">
                 Avec si peu de ventes, la mise à prix médiane n’est qu’un repère très approximatif.
               </p>
@@ -262,6 +310,20 @@ export function DepartmentView({
             )}
           </section>
 
+          {hasFewDepartmentSales(total) && nearbySales.length > 0 ? (
+            <section aria-labelledby="a-proximite" className="mt-11">
+              <h2 id="a-proximite" className="font-display text-xl font-semibold">
+                Dans les départements limitrophes
+              </h2>
+              <UpcomingSaleWeeks
+                sales={nearbySales}
+                now={now}
+                returnTo={department.path}
+                showDepartment
+              />
+            </section>
+          ) : null}
+
           <section aria-labelledby="tribunaux" className="mt-11">
             <h2 id="tribunaux" className="font-display text-xl font-semibold">
               Tribunaux et ventes
@@ -304,6 +366,8 @@ export function DepartmentView({
               .
             </p>
           </section>
+
+          <AdjudicationHistory department={department} where={where} />
 
           <section aria-labelledby="comprendre" className="mt-11">
             <h2 id="comprendre" className="font-display text-xl font-semibold">

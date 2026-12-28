@@ -286,45 +286,23 @@ describe("sitemap.xml (static pages)", () => {
   describe("department pages", () => {
     const catalogue = aggregateDepartments([
       ...departmentSales("33", 3),
-      ...departmentSales("75", 2),
-      ...departmentSales("13", 40),
-      ...departmentSales("01", 1),
+      ...departmentSales("57", 1),
     ]);
 
-    it("lists the index and only the departments with at least 3 upcoming sales", async () => {
+    it("lists the index and every department with a sale or a history, same rule as their robots tag", async () => {
       mocks.loadSitemapSales.mockResolvedValue([]);
       mocks.loadDepartments.mockResolvedValue({ status: "ok", catalogue });
       const paths = (await sitemap()).map((entry) => new URL(entry.url).pathname);
       expect(paths).toContain("/ventes-encheres-immobilieres");
       expect(paths).toContain("/ventes-encheres-immobilieres/gironde");
-      expect(paths).toContain("/ventes-encheres-immobilieres/bouches-du-rhone");
-      // 2 sales and 1 sale: below the threshold, not listed.
-      expect(paths).not.toContain("/ventes-encheres-immobilieres/paris");
-      expect(paths).not.toContain("/ventes-encheres-immobilieres/ain");
+      // No upcoming sale, but recorded adjudications since 2014.
+      expect(paths).toContain("/ventes-encheres-immobilieres/martinique");
+      // Moselle has no recorded history: its one sale lists it. Bas-Rhin has neither.
+      expect(paths).toContain("/ventes-encheres-immobilieres/moselle");
+      expect(paths).not.toContain("/ventes-encheres-immobilieres/bas-rhin");
       expect(
         paths.filter((path) => path.startsWith("/ventes-encheres-immobilieres/")),
-      ).toHaveLength(2);
-    });
-
-    it("lists a department exactly at the threshold and not one sale below", async () => {
-      mocks.loadSitemapSales.mockResolvedValue([]);
-      mocks.loadDepartments.mockResolvedValue({
-        status: "ok",
-        catalogue: aggregateDepartments([...departmentSales("33", 3), ...departmentSales("34", 2)]),
-      });
-      const paths = (await sitemap()).map((entry) => new URL(entry.url).pathname);
-      expect(paths).toContain("/ventes-encheres-immobilieres/gironde");
-      expect(paths).not.toContain("/ventes-encheres-immobilieres/herault");
-    });
-
-    it("does not list the index nor any department while no department qualifies", async () => {
-      mocks.loadSitemapSales.mockResolvedValue([]);
-      mocks.loadDepartments.mockResolvedValue({
-        status: "ok",
-        catalogue: aggregateDepartments([...departmentSales("33", 2), ...departmentSales("75", 1)]),
-      });
-      const paths = (await sitemap()).map((entry) => new URL(entry.url).pathname);
-      expect(paths.filter((path) => path.startsWith("/ventes-encheres-immobilieres"))).toEqual([]);
+      ).toHaveLength(98);
     });
 
     it("keeps the index but adds no department when the catalogue cannot be read", async () => {

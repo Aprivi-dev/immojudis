@@ -13,7 +13,6 @@ import {
   DEPARTMENT_PAGES_PATH,
   DEPARTMENTS,
   departmentSaleCount,
-  indexableDepartments,
 } from "@/lib/department-pages";
 import { DEPARTMENT_REGIONS, departmentRegionName } from "@/lib/department-geography";
 import { tryLoadDepartmentCatalogue } from "@/lib/department-pages.server";
@@ -36,22 +35,12 @@ const count = new Intl.NumberFormat("fr-FR");
 /** Départements présentés dans « Les départements les plus actifs ». */
 const TOP_DEPARTMENTS = 10;
 
-export async function generateMetadata(): Promise<Metadata> {
-  const result = await tryLoadDepartmentCatalogue();
-  return {
-    ...pageMetadata({
-      path: DEPARTMENT_PAGES_PATH,
-      title: DEPARTMENT_INDEX_TITLE,
-      description:
-        "Les ventes immobilières aux enchères à venir département par département : nombre de ventes, prochaine date de vente et mise à prix médiane des ventes au tribunal, chez le notaire ou par l’État.",
-    }),
-    // Sans aucune page de département indexable, l'index n'a rien à offrir de propre. Une erreur de
-    // lecture ne dit rien des départements : la page reste indexable.
-    ...(result.status === "ok" && indexableDepartments(result.catalogue).length === 0
-      ? { robots: { index: false, follow: true } }
-      : {}),
-  };
-}
+export const metadata: Metadata = pageMetadata({
+  path: DEPARTMENT_PAGES_PATH,
+  title: DEPARTMENT_INDEX_TITLE,
+  description:
+    "Les ventes immobilières aux enchères à venir département par département : nombre de ventes, prochaine date de vente et mise à prix médiane des ventes au tribunal, chez le notaire ou par l’État.",
+});
 
 /** « 833 ventes immobilières aux enchères à venir, dans 86 départements. » */
 function IndexTitle({ total, active }: { total: number | null; active: number }) {

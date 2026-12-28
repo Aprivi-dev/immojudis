@@ -10,6 +10,7 @@ import {
   departmentPageDescription,
   departmentPageTitle,
   isDepartmentPageIndexable,
+  nearbyDepartmentSales,
 } from "@/lib/department-pages";
 import { neighboringDepartmentCodes } from "@/lib/department-neighbors";
 import { loadDepartmentCatalogue } from "@/lib/department-pages.server";
@@ -55,9 +56,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title: departmentPageTitle(department),
       description: departmentPageDescription(department, stats),
     }),
-    // Moins de trois ventes à venir : page consultable, mais sans intérêt pour un moteur de
-    // recherche. Elle reste hors du sitemap (même seuil) et ses liens sont suivis.
-    ...(isDepartmentPageIndexable(stats?.upcomingCount ?? 0)
+    // Ni vente ni historique : page consultable, mais sans intérêt pour un moteur de recherche. Elle
+    // reste hors du sitemap (même règle) et ses liens sont suivis.
+    ...(isDepartmentPageIndexable(department.code, stats?.upcomingCount ?? 0)
       ? {}
       : { robots: { index: false, follow: true } }),
   };
@@ -85,11 +86,9 @@ export default async function Page({ params }: PageProps) {
           (item) => departmentFromCode(item.department)?.code === department.code,
         )
       : [];
+  const neighborCodes = neighboringDepartmentCodes(department.code);
   const neighborCounts = Object.fromEntries(
-    neighboringDepartmentCodes(department.code).map((code) => [
-      code,
-      catalogue.departments[code]?.upcomingCount ?? 0,
-    ]),
+    neighborCodes.map((code) => [code, catalogue.departments[code]?.upcomingCount ?? 0]),
   );
   const origin = siteOrigin();
   const itemList = departmentItemListStructuredData(origin, stats?.sales ?? []);
@@ -114,6 +113,7 @@ export default async function Page({ params }: PageProps) {
         tribunals={tribunals}
         generatedAt={catalogue.generatedAt}
         neighborCounts={neighborCounts}
+        nearbySales={nearbyDepartmentSales(catalogue, neighborCodes)}
       />
     </>
   );

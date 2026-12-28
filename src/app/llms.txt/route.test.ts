@@ -194,14 +194,9 @@ describe("contenu du fichier", () => {
   });
 
   it("ne pointe vers aucune page en noindex, sauf les pages du catalogue à seuil, dont c'est un repli connu", () => {
-    // `/tribunaux`, les départements et les audiences passent en noindex quand le catalogue ne leur
-    // donne rien à lister (voir llms-txt.ts) : ce sont les seules exceptions, et elles sont
-    // conditionnelles.
-    const conditionalNoindex = new Set([
-      "/ventes-encheres-immobilieres",
-      "/tribunaux",
-      "/audiences-a-venir",
-    ]);
+    // `/tribunaux` et les audiences passent en noindex quand le catalogue ne leur donne rien à lister
+    // (voir llms-txt.ts) : ce sont les seules exceptions, et elles sont conditionnelles.
+    const conditionalNoindex = new Set(["/tribunaux", "/audiences-a-venir"]);
     const noindex = /index:\s*false|NOT_INDEXED|THIN_PAGE/;
     const sourceOf = (pagePath: string) => {
       const segments = pagePath.startsWith("/ressources/")

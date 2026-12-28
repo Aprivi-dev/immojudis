@@ -5,6 +5,7 @@ import { formatDate, formatDayLongMonth } from "@/lib/format/dates";
 import { formatPrice } from "@/lib/format/numbers";
 import { propertyTypeLabel } from "@/lib/format/property-labels";
 import { normalizeFrenchSearchText } from "@/lib/search/french-geo-search";
+import { departmentAdjudications } from "@/lib/observatory-departments";
 import { median } from "@/lib/stats";
 import type { SaleVenueType } from "@/lib/types";
 import { parseTimestamp as timestamp } from "@/lib/timestamp";
@@ -26,14 +27,6 @@ export const DEPARTMENT_PAGES_PATH = "/ventes-encheres-immobilieres";
  * cette constante.
  */
 export const DEPARTMENT_PAGES_MAX_DURATION_SECONDS = 60;
-
-/**
- * Nombre minimal de ventes à venir distinctes pour qu'une page soit indexable et listée dans le
- * sitemap. En dessous, la page reste consultable mais en `noindex` : trois ventes font une page qui
- * a quelque chose à dire (comptes, prochaine audience, médiane, répartition) ; une ou deux, une
- * page mince.
- */
-export const DEPARTMENT_PAGE_MIN_SALES = 3;
 
 /** Ventes détaillées sur la page ; au-delà, le lien vers la recherche prend le relais. */
 export const DEPARTMENT_PAGE_LISTED_SALES = 30;
@@ -413,6 +406,12 @@ export function groupDepartmentSalesByWeek<T extends DepartmentSale>(
     : ordered;
 }
 
+/** Vrai pour une vente dont la date est à venir et valable (la date d'une vente reportée ne l'est plus). */
+function isDatedAhead(sale: Pick<DepartmentSale, "status" | "saleDate">, now: Date): boolean {
+  const time = timestamp(sale.saleDate);
+  return sale.status !== "postponed" && time != null && time > now.getTime();
+}
+
 function positivePrice(value: number | null): value is number {
   return value != null && Number.isFinite(value) && value > 0;
 }
@@ -465,10 +464,7 @@ export function aggregateDepartments(
       const label = propertyTypeLabel(sale.propertyType);
       typeCounts.set(label, (typeCounts.get(label) ?? 0) + 1);
     }
-    const nextSale = sorted.find((sale) => {
-      const time = timestamp(sale.saleDate);
-      return sale.status !== "postponed" && time != null && time > now.getTime();
-    });
+    const nextSale = sorted.find((sale) => isDatedAhead(sale, now));
     const tribunalPrices = sorted
       .filter(isTribunalSale)
       .map((sale) => sale.startingPriceEur)
@@ -496,15 +492,45 @@ export function departmentSaleCount(catalogue: DepartmentCatalogue, code: string
   return catalogue.departments[code]?.upcomingCount ?? 0;
 }
 
-/** Vrai quand la page du département peut être indexée et figurer au sitemap. */
-export function isDepartmentPageIndexable(upcomingCount: number): boolean {
-  return upcomingCount >= DEPARTMENT_PAGE_MIN_SALES;
+/** En dessous, la page complète ses propres ventes avec celles des départements limitrophes. */
+const DEPARTMENT_FEW_SALES = 3;
+
+export function hasFewDepartmentSales(upcomingCount: number): boolean {
+  return upcomingCount < DEPARTMENT_FEW_SALES;
+}
+
+/** Ventes des départements limitrophes montrées sur une page qui a peu de ventes. */
+const DEPARTMENT_NEARBY_SALES = 6;
+
+/** Les prochaines ventes datées des départements `codes`, la plus proche d'abord. */
+export function nearbyDepartmentSales(
+  catalogue: DepartmentCatalogue,
+  codes: readonly string[],
+  now: Date = new Date(),
+): DepartmentSaleInput[] {
+  return codes
+    .flatMap((code) =>
+      (catalogue.departments[code]?.sales ?? []).map((sale) => ({ ...sale, department: code })),
+    )
+    .filter((sale) => isDatedAhead(sale, now))
+    .sort(compareSalesByDate)
+    .slice(0, DEPARTMENT_NEARBY_SALES);
+}
+
+/**
+ * Vrai quand la page du département peut être indexée et figurer au sitemap : elle annonce au moins une
+ * vente, ou elle a un contenu qui ne dépend pas du stock du jour (les adjudications enregistrées
+ * depuis 2014). Un seuil sur les seules ventes à venir faisait entrer et sortir de l'index les pages des
+ * petits départements. Sans l'un ni l'autre, la page reste consultable, en `noindex, follow`.
+ */
+export function isDepartmentPageIndexable(code: string, upcomingCount: number): boolean {
+  return upcomingCount > 0 || departmentAdjudications(code) != null;
 }
 
 /** Les départements dont la page est indexable, dans l'ordre des codes. */
 export function indexableDepartments(catalogue: DepartmentCatalogue): DepartmentRef[] {
   return DEPARTMENTS.filter((department) =>
-    isDepartmentPageIndexable(departmentSaleCount(catalogue, department.code)),
+    isDepartmentPageIndexable(department.code, departmentSaleCount(catalogue, department.code)),
   );
 }
 
@@ -558,7 +584,7 @@ export function departmentPageDescription(
   const place = `${department.name}, ${department.code}`;
   const count = stats?.upcomingCount ?? 0;
   if (!stats || count === 0) {
-    return `Aucune vente aux enchères immobilière à venir référencée pour le moment (${place}). Consultez les ventes des autres départements.`;
+    return `Aucune vente aux enchères immobilière à venir référencée pour le moment (${place}). Créez une alerte pour être prévenu des prochaines.`;
   }
   const head = `${count} ${count > 1 ? "ventes aux enchères immobilières" : "vente aux enchères immobilière"} à venir (${place})`;
   const next = formatDate(stats.nextSaleDate, "", stats.nextSaleTimeZone);
