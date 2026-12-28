@@ -7,7 +7,7 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup, Tag
 
-from src.base_reads import mark_relayed
+from src.base_reads import PAGE_DESCRIBED_KEY, mark_relayed, record_page_description
 from src.catalogue_proof import CatalogueEvidence
 from src.config import FRANCE_DEPARTMENTS, TARGET_DEPARTMENTS, load_settings
 from src.extraction_profiles import attach_source_property_features as _attach_source_property_features
@@ -322,6 +322,7 @@ def parse_vench_detail_html(html: str, source_url: str) -> dict[str, Any]:
     return _attach_source_property_features({
         "source_name": "vench",
         "source_url": source_url,
+        PAGE_DESCRIBED_KEY: bool(description),
         "external_id": _extract_external_id(source_url),
         "tribunal": tribunal,
         "department": extract_department(postal_code),
@@ -430,6 +431,7 @@ def _enrich_sale_from_detail(client: PoliteHttpClient, sale: dict[str, Any], err
     # mention de la carte parcellaire et du PLU figure sur toutes les fiches.
     sale["source_detail_status"] = "restricted" if is_paywalled(parse_html(html, "html.parser")) else "complete"
     details = parse_vench_detail_html(html, source_url)
+    record_page_description(sale, details)
     for key, value in details.items():
         if value in (None, "", []):
             continue

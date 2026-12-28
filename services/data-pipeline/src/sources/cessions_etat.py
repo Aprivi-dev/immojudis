@@ -12,6 +12,7 @@ from urllib.parse import urljoin
 import certifi
 from bs4 import BeautifulSoup, Tag
 
+from src.base_reads import PAGE_DESCRIBED_KEY, record_page_description
 from src.catalogue_proof import CatalogueEvidence, canonical
 from src.config import FRENCH_POSTAL_CODE_PATTERN, TARGET_DEPARTMENTS, load_settings
 from src.hearing_timezone import hearing_timezone
@@ -228,6 +229,7 @@ def parse_cessions_etat_detail_html(html: str, source_url: str) -> dict[str, Any
     documents = _documents(soup, source_url)
     source_images = _extract_images(soup, source_url)
     detail = {
+        PAGE_DESCRIBED_KEY: any(node.get_text(strip=True) for node in soup.select(_DESCRIPTION_PANEL)),
         "source_name": "cessions_etat",
         "source_url": source_url,
         **({"title": title} if title else {}),
@@ -682,6 +684,7 @@ def _enrich_sale_from_detail(client: PoliteHttpClient, sale: dict[str, Any], err
         return
     sale["source_detail_status"] = "complete"
     detail = parse_cessions_etat_detail_html(html, source_url)
+    record_page_description(sale, detail)
     for key in DETAIL_FIELDS:
         value = detail.get(key)
         if not value:
@@ -740,8 +743,12 @@ def _first_image(card: Tag, page_url: str) -> str | None:
     return urljoin(page_url, images[0]) if images and images[0].strip() else None
 
 
+# Le seul bloc propre à une fiche : les autres sélecteurs lisent aussi les cartes d'une page de liste.
+_DESCRIPTION_PANEL = "#panel-bien .texte .fr-text"
+
+
 def _description(soup: BeautifulSoup) -> str | None:
-    for selector in ("#panel-bien .texte .fr-text", ".field--name-body", ".fr-card__desc", "article"):
+    for selector in (_DESCRIPTION_PANEL, ".field--name-body", ".fr-card__desc", "article"):
         node = soup.select_one(selector)
         if node:
             text = clean_text(node.get_text(" ", strip=True))

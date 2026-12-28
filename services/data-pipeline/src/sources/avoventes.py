@@ -7,6 +7,7 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup, Tag
 
+from src.base_reads import PAGE_DESCRIBED_KEY, record_page_description
 from src.catalogue_proof import CatalogueEvidence, canonical
 from src.config import TARGET_DEPARTMENTS, load_settings
 from src.french_dates import MONTH_PATTERN
@@ -312,6 +313,7 @@ def _enrich_sale_from_detail(client: AvoventesClient, sale: dict[str, Any], erro
         return
 
     sale["source_detail_status"] = "complete"
+    record_page_description(sale, details)
     structured = details.pop("structured", None)
     if details.get("source_blocks"):
         existing_blocks = sale.get("source_blocks") if isinstance(sale.get("source_blocks"), dict) else {}
@@ -376,7 +378,8 @@ def parse_avoventes_detail_html(html: str, page_url: str) -> dict[str, Any]:
     images = _extract_images(soup, page_url)
     title = _extract_detail_title(soup, raw_text)
     tribunal = _extract_after_label(raw_text, r"(?:Tribunal\s+Judiciaire|TJ)\s+de?\s*([^\n]+)")
-    description = _property_description(soup) or _extract_description(raw_text)
+    own_description = _property_description(soup)
+    description = own_description or _extract_description(raw_text)
     location = _extract_property_location(description, title)
     lawyer_contact = _extract_lawyer_contact(raw_text)
     adjudication_price = _extract_after_label(raw_text, r"Adjug[ée]\s*:?\s*([0-9][0-9\s,.]*\s*(?:€|euros?)?)")
@@ -413,6 +416,7 @@ def parse_avoventes_detail_html(html: str, page_url: str) -> dict[str, Any]:
         html_extras=extract_avoventes_html_extras(html),
     )
     return {
+        PAGE_DESCRIBED_KEY: own_description is not None,
         "structured": structured,
         **location,
         "documents": documents,

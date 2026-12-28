@@ -486,7 +486,7 @@ def _merge_into(target: AuctionSale, source: AuctionSale, confidence: str) -> Au
                 current["source_content_change_reason"] = incoming_reason
             current.setdefault("merged_sources", [])
             summary = observation_summary(source, slim_payload=True)
-            current["merged_sources"] = _with_merged_source(current["merged_sources"], summary)
+            current["merged_sources"] = with_merged_source(current["merged_sources"], summary)
 
     apply_result(target, results)
     section = section_name(source.source_url, source.source_name, target.observations, target.source_url)
@@ -546,7 +546,7 @@ def observation_summary(sale: AuctionSale, *, slim_payload: bool = False) -> dic
     }
 
 
-def _with_merged_source(entries: Any, summary: dict[str, Any]) -> list[Any]:
+def with_merged_source(entries: Any, summary: dict[str, Any]) -> list[Any]:
     """``merged_sources`` with ``summary`` as the only copy of its source URL, and one copy per other URL.
 
     The same pair of listings is merged again at every run: appending used to stack a full copy of the source

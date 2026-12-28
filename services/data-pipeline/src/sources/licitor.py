@@ -9,6 +9,7 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
+from src.base_reads import PAGE_DESCRIBED_KEY
 from src.catalogue_proof import CatalogueEvidence
 from src.config import FRENCH_POSTAL_CODE_PATTERN, TARGET_DEPARTMENTS, load_settings
 from src.french_dates import MONTH_PATTERN
@@ -529,6 +530,11 @@ def parse_licitor_detail_html(
         # Page à plusieurs lots : les valeurs ci-dessus sont celles du premier lot (premier bloc
         # .AddressBlock, première « Mise à prix ») ; la vente de cette URL prend celles de son lot.
         apply_licitor_lot(sale, extracted["page"], lot_coordinates=_lot_coordinates(soup))
+    # La désignation du lot, même réduite à son titre ; le titre de la page seul ne prouve rien. Un lot non reconnu laisse
+    # la vente sans description : sa page ne prouve rien non plus.
+    sale[PAGE_DESCRIBED_KEY] = bool(sale["description"]) and any(
+        node.get_text(strip=True) for node in soup.select(".AddressBlock .Lot .SousLot :is(h2, p)")
+    )
     if internal_contacts:
         # Hors de tout champ publié : extrait par ``normalize_sale``, écrit dans le registre interne.
         sale["internal_contacts"] = internal_contacts

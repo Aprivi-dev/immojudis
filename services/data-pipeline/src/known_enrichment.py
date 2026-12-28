@@ -197,6 +197,9 @@ def _carried_payload_fields(
         dropped.add("geocode")
     if detail_status == "complete" and base_reads.was_reread(sale):
         dropped.update(KNOWN_SOURCE_REFRESH_METADATA_FIELDS)
+    if base_reads.read_in_full(sale) or known.get("source_url") not in (None, sale.get("source_url")):
+        # Le texte d'une page relue est celui qu'elle donne maintenant, et celui de la vente peut venir d'une autre page.
+        dropped.add("source_description")
     if detail_status in {"complete", "restricted"}:
         dropped.update({"source_images", "raw_image_url"})
     # Des pièces ajoutées ou retirées périment l'analyse ; la preuve de géocodage ne vient pas d'elles.

@@ -146,12 +146,12 @@ def test_a_merged_copy_keeps_only_what_enrichment_reads() -> None:
 
 
 def test_the_latest_copy_of_a_source_url_wins() -> None:
-    from src.dedupe import _with_merged_source
+    from src.dedupe import with_merged_source
 
     old = {"source_url": "https://www.licitor.com/annonce/1.html", "starting_price_eur": 1.0}
     new = {"source_url": "https://www.licitor.com/annonce/1.html", "starting_price_eur": 2.0}
 
-    assert _with_merged_source([old], new) == [new]
+    assert with_merged_source([old], new) == [new]
 
 
 def test_stacked_copies_heal_at_the_next_merge() -> None:

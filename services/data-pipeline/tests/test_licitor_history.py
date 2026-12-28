@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 
 import src.sources.licitor_history as licitor_history
+from src.rejected_listings import TECHNICAL_KEYS
 from src.sources.licitor_history import (
     LicitorHistoricalAuthorizationError,
     build_licitor_price_statistics,
@@ -249,3 +251,9 @@ def test_history_rows_never_carry_the_decoded_lawyer_email() -> None:
         assert all("email" not in lawyer for lawyer in features["lawyers"])
         # Le reste est inchangé : le téléphone de l'avocat reste dans les features.
         assert features["lawyers"][0]["phone"] == "05 49 88 96 40"
+
+
+def test_history_rows_never_carry_the_technical_keys_of_the_collection() -> None:
+    html = (Path(__file__).parent / "fixtures/licitor_fiche_deux_lots_fictive.html").read_text(encoding="utf-8")
+    rows = parse_licitor_historical_detail_html(html, "https://www.licitor.com/annonce/1/2/vente/1002.html")
+    assert rows and not any(set(TECHNICAL_KEYS) & set(row) for row in rows)

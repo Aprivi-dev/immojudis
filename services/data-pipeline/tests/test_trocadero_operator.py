@@ -1,3 +1,6 @@
+import pytest
+
+from src.base_reads import PAGE_DESCRIBED_KEY
 from src.raw_models import validate_raw_sales
 from src.sources.agrasc import parse_agrasc_html
 from src.sources.agrasc_operators import enrich_agrasc_operator, parse_trocadero_operator_detail
@@ -161,3 +164,9 @@ def test_agrasc_cards_emit_both_new_public_operator_urls():
         "https://www.agorastore.fr/ventes-occasions/vendeur/agrascimmo",
     ]
     assert errors == []
+
+
+@pytest.mark.parametrize("heading", ["Description du bien", "Description du bien :", "Description du bien:"])
+def test_trocadero_property_section_is_recognised_with_or_without_a_colon(heading):
+    html = page().replace("Description du bien", heading)
+    assert parse_trocadero_operator_detail(html, URL)[PAGE_DESCRIBED_KEY] is True

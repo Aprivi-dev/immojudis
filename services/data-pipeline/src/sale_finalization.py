@@ -13,7 +13,7 @@ from collections.abc import Iterable
 
 from src.asset_normalization import normalize_asset_features
 from src.catalogue_readiness import apply_catalogue_readiness
-from src.enrichment.extract_structured import extract_source_description
+from src.enrichment.extract_structured import record_source_description
 from src.enrichment.surface_reasoning import extract_and_apply_deterministic_surface_reasoning
 from src.extraction_profiles import attach_source_property_features
 from src.generated_blocks import GENERATED_SOURCE_BLOCKS
@@ -28,11 +28,7 @@ from src.tribunal import fill_tribunal
 
 
 def finalize_sale_for_app(sale: AuctionSale, *, geocode: bool = True) -> None:
-    source_description = extract_source_description(sale)
-    if source_description:
-        sale.raw_payload["source_description"] = source_description
-    else:
-        sale.raw_payload.pop("source_description", None)
+    record_source_description(sale)
     (geocode_sale if geocode else locate_sale_by_cadastre)(sale)
     filter_raw_image_url(sale.raw_payload)
     apply_page_offer_deadline(sale)  # appel d'offres : date limite publiée sur la page (AGRASC, notaires, Cessions)

@@ -236,6 +236,7 @@ TECHNICAL = {
     "_known_unchanged": True,
     # Champs qu'un collecteur a repris de la ligne stockée (src.base_reads) : propre au passage, jamais en base.
     "_base_relayed_fields": ["surface_m2"],
+    "_page_described": True,
 }
 
 

@@ -7,6 +7,7 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
+from src.base_reads import PAGE_DESCRIBED_KEY, record_page_description
 from src.catalogue_proof import CatalogueEvidence, canonical
 from src.config import TARGET_DEPARTMENTS, load_settings
 from src.extraction_profiles import attach_source_property_features as _attach_source_property_features
@@ -262,6 +263,8 @@ def parse_info_encheres_detail_html(html: str, source_url: str) -> dict[str, Any
     source_blocks.update(structured["source_blocks"])
 
     return _attach_source_property_features({
+        # Le tableau du bien accompagne la rubrique sur une fiche ; une page générale n'a pas ce tableau.
+        PAGE_DESCRIBED_KEY: bool(description and details),
         "source_name": "info_encheres",
         "source_url": source_url,
         "external_id": details.get("reference") or _extract_after(page_text, r"\bref[ée]rence\s*:?\s*(\d+)"),
@@ -336,6 +339,7 @@ def _enrich_sale_from_detail(client: PoliteHttpClient, sale: dict[str, Any], err
         return
     sale["source_detail_status"] = "complete"
     details = parse_info_encheres_detail_html(html, source_url)
+    record_page_description(sale, details)
     for key, value in details.items():
         if value in (None, "", []):
             continue

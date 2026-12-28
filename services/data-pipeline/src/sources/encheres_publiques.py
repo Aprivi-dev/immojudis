@@ -9,6 +9,7 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
+from src.base_reads import PAGE_DESCRIBED_KEY, record_page_description
 from src.config import TARGET_DEPARTMENTS, load_settings, require_encheres_publiques_access
 from src.french_dates import PARIS
 from src.normalize import (
@@ -208,6 +209,7 @@ def parse_encheres_publiques_detail_html(html: str, source_url: str) -> dict[str
     adjudication_price = lot.get("prix_adjuge")
 
     detail = {
+        PAGE_DESCRIBED_KEY: bool(description),
         "source_name": "encheres_publiques",
         "source_url": source_url,
         "external_id": str(lot.get("id") or lot_id or ""),
@@ -293,6 +295,7 @@ def _enrich_sale_from_detail(client: PoliteHttpClient, sale: dict[str, Any], err
         sale["_detail_fetch_failed"] = True
         sale["source_detail_status"] = "failed"
         return
+    record_page_description(sale, details)
     for key, value in details.items():
         if key in {"source_sale_schedule", SALE_DATE_ROLE}:
             # The detail page supersedes the list, including an incomplete interval.

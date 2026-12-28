@@ -61,11 +61,33 @@ _PROVENANCE_KEY = "pdf_fact_provenance"
 SOURCE_SNAPSHOT_KEY = "source_factual_snapshot"
 # Marqueurs d'une vente brute dont la fiche n'a pas été relue à ce passage : annonce inchangée, fiche en échec.
 _NOT_REREAD_FLAGS = ("_known_unchanged", "_detail_fetch_failed")
+# Clé technique d'une vente brute, jamais écrite en base : la fiche a donné elle-même la description du bien. Seul
+# l'analyseur de chaque source la pose, quand il lit la rubrique du bien : ni un texte de repli, ni un titre, ni la carte
+# d'une liste ne la prouvent, car une page d'accueil ou de maintenance en donne aussi.
+PAGE_DESCRIBED_KEY = "_page_described"
 
 
 def was_reread(raw_sale: Any) -> bool:
     """Vrai si la fiche de cette vente brute (ou de ce ``raw_payload``) a été réellement relue à ce passage."""
     return isinstance(raw_sale, Mapping) and not any(raw_sale.get(flag) for flag in _NOT_REREAD_FLAGS)
+
+
+def record_page_description(raw_sale: dict[str, Any], page: Mapping[str, Any]) -> None:
+    """Reporte sur la vente la preuve que l'analyse de sa fiche a posée (``PAGE_DESCRIBED_KEY``)."""
+    raw_sale[PAGE_DESCRIBED_KEY] = page.get(PAGE_DESCRIBED_KEY) is True
+
+
+def read_in_full(raw_sale: Any) -> bool:
+    """Vrai si la fiche relue a donné la description du bien (``PAGE_DESCRIBED_KEY``).
+
+    Une page réservée aux abonnés n'en montre qu'un extrait, et un texte repris de la ligne stockée ne vient pas d'elle.
+    """
+    return (
+        was_reread(raw_sale)
+        and raw_sale.get(PAGE_DESCRIBED_KEY) is True
+        and raw_sale.get("source_detail_status") != "restricted"
+        and not relayed_fields(raw_sale) & {"description", "raw_text"}
+    )
 
 
 @dataclass(frozen=True)

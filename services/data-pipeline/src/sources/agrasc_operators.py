@@ -9,6 +9,7 @@ from html import unescape
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
+from src.base_reads import PAGE_DESCRIBED_KEY, record_page_description
 from src.normalize import clean_text
 from src.sources.agrasc_extraction import (
     AGORASTORE_LABEL,
@@ -107,6 +108,7 @@ def enrich_agrasc_operator(
             detail = parse_trocadero_operator_detail(payload, url)
         if api and not detail.get("description"):
             raise ValueError("missing operator description")
+        record_page_description(sale, detail)
         if detail.get("description"):
             for key, value in detail.items():
                 if value in (None, "", [], {}):
@@ -202,6 +204,7 @@ def parse_agora_operator_detail(html: str, source_url: str) -> dict[str, Any]:
         if not description:
             return {}
         detail: dict[str, Any] = {
+            PAGE_DESCRIBED_KEY: True,
             "external_id": marker.group(1),
             "description": description, "raw_text": description,
             "documents": type_operator_documents(
@@ -514,6 +517,10 @@ def parse_trocadero_operator_detail(html: str, source_url: str) -> dict[str, Any
     if not description:
         return {}
     detail: dict[str, Any] = {
+        PAGE_DESCRIBED_KEY: any(
+            (clean_text(node.get_text(" ", strip=True)) or "").casefold().rstrip(" :") == "description du bien"
+            for node in content.find_all(("h2", "h3"))
+        ),
         "title": title,
         "property_type": "domaine immobilier",
         "description": description,

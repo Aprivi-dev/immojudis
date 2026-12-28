@@ -17,6 +17,7 @@ from bs4 import BeautifulSoup, Tag
 from src.config import TARGET_DEPARTMENTS, load_settings
 from src.normalize import clean_text, normalize_property_type
 from src.raw_models import validate_raw_sales
+from src.rejected_listings import persistable_payload
 from src.sources.common import ScrapeResult, is_allowed_origin_url, parse_html
 from src.sources.licitor import (
     ALLOWED_ORIGINS,
@@ -130,7 +131,7 @@ def parse_licitor_historical_detail_html(
     """
 
     canonical_url = _without_fragment(source_url)
-    base = parse_licitor_detail_html(html, canonical_url)
+    base = persistable_payload(parse_licitor_detail_html(html, canonical_url))
     soup = parse_html(html, "html.parser")
     base["tribunal"] = _node_text(soup.select_one(".LegalAd .Court"))
     page_external_id = str(base.get("external_id") or _external_id(canonical_url) or "unknown")
