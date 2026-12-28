@@ -8,12 +8,14 @@ commune, la mise à prix et la désignation du lot 1.
 """
 
 import copy
+import re
 from pathlib import Path
 
 import pytest
 
 from src import known_enrichment
 from src.admission import LICITOR_MULTI_LOT_QUARANTINE, quarantine_reason
+from src.base_reads import PAGE_DESCRIBED_KEY
 from src.normalize import normalize_sale
 from src.publication_identity import conflicting_identity
 from src.recompute_scoring import _recomputed_sale_from_storage_row
@@ -294,3 +296,17 @@ def test_stored_page_text_of_a_four_lot_sale_is_read_lot_by_lot_or_not_at_all(na
 
     assert refresh_licitor_raw_sale(raw) is True
     assert (raw["city"], raw["starting_price_eur"]) == expected
+
+
+def test_only_a_recognised_lot_proves_that_the_page_described_the_property() -> None:
+    html = FIXTURE.read_text(encoding="utf-8")
+    for url in (FIRST, SECOND):
+        assert parse_licitor_detail_html(html, url)[PAGE_DESCRIBED_KEY] is True
+    unknown = parse_licitor_detail_html(html, BASE.format("ailleurs"))
+    assert not unknown["description"] and unknown[PAGE_DESCRIBED_KEY] is False
+
+
+def test_a_recognised_lot_reduced_to_its_title_is_described() -> None:
+    html = FIXTURE.read_text(encoding="utf-8")
+    html = re.sub(r"<p>de 66,15 m².*?</p>", "", html, flags=re.S)
+    assert parse_licitor_detail_html(html, SECOND)[PAGE_DESCRIBED_KEY] is True

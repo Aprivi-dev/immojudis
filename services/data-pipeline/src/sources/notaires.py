@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 import httpx
 
+from src.base_reads import PAGE_DESCRIBED_KEY, record_page_description
 from src.config import FRANCE_DEPARTMENTS, TARGET_DEPARTMENTS, load_settings
 from src.hearing_timezone import hearing_timezone
 from src.normalize import (
@@ -676,6 +677,7 @@ def parse_notaires_detail_json(
     local_timezone = hearing_timezone(None, normalize_department(property_block.get("inseeDepartement")))
     dated_transaction = with_text_end_time(transaction, description_text, local_timezone=local_timezone)
     return {
+        PAGE_DESCRIBED_KEY: bool(description_text),
         "source_conflicts": conflicts,
         "department": clean_text(property_block.get("inseeDepartement")),
         "city": city,
@@ -1033,6 +1035,7 @@ def _enrich_sale_from_detail(client: PoliteHttpClient, sale: dict[str, Any], err
     if not detail:
         errors.append(DetailReadError(f"detail {detail_url}: empty or invalid JSON"))
         return False
+    record_page_description(sale, detail)
     _merge_detail(sale, detail)
     return True
 

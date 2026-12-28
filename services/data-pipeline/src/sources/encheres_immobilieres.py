@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
+from src.base_reads import PAGE_DESCRIBED_KEY, record_page_description
 from src.catalogue_proof import public_page_proof
 from src.config import TARGET_DEPARTMENTS, load_settings
 from src.french_dates import MONTH_NUMBERS, PARIS
@@ -275,6 +276,7 @@ def parse_encheres_immobilieres_detail_html(html: str, source_url: str) -> dict[
         if part
     )
     return {
+        PAGE_DESCRIBED_KEY: bool(description) and _line_index(lines, "Descriptif du bien") is not None,
         "source_name": "encheres_immobilieres",
         "source_url": source_url,
         "external_id": external_id or read.get("external_id") or _external_id_from_url(source_url),
@@ -375,6 +377,7 @@ def _enrich_sale_from_detail(
             detail_external_id,
         )
         return
+    record_page_description(sale, detail)
     if (detail.get('title') or detail.get('description')) and any(
         detail.get(key) for key in ('address', 'city', 'starting_price_eur', 'surface_m2', 'documents')
     ):

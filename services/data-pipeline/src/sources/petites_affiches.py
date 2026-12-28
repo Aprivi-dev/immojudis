@@ -11,6 +11,7 @@ import httpx
 from bs4 import BeautifulSoup, Tag
 
 from src import source_checkpoint
+from src.base_reads import PAGE_DESCRIBED_KEY, record_page_description
 from src.catalogue_proof import CatalogueEvidence
 from src.config import FRANCE_DEPARTMENTS, FRENCH_POSTAL_CODE_PATTERN, TARGET_DEPARTMENTS, load_settings
 from src.extraction_profiles import attach_source_property_features as _attach_source_property_features
@@ -653,6 +654,7 @@ def parse_petites_affiches_detail_html(html: str, source_url: str) -> dict[str, 
         f"Documents: {'; '.join(document['label'] for document in documents)}" if documents else None,
     ]
     return _attach_source_property_features({
+        PAGE_DESCRIBED_KEY: bool(read.get("description")),
         "source_name": "petites_affiches",
         "source_url": source_url,
         "title": title,
@@ -774,6 +776,7 @@ def _enrich_sale_from_detail(client: PoliteHttpClient, sale: dict[str, Any], err
         r"(?:r[ée]serv[ée]e?\s+aux\s+abonn[ée]s|vous\s+devez\s+[êe]tre\s+abonn[ée])", access_text, re.I,
     )
     detail = parse_petites_affiches_detail_html(html, source_url)
+    record_page_description(sale, detail)
     access = (detail.get("source_blocks") or {}).get("acces_detail")
     if access in {"abonnes", "public"}:
         # Lecture structurée : une mention « abonnés » sur un seul encadré ne rend pas la fiche restreinte.

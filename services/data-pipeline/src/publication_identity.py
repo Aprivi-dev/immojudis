@@ -23,7 +23,6 @@ from src.dedupe import (
     PRIMARY_SOURCE_PRIORITY,
     _address_dedupe_keys,
     _merge_into,
-    _with_merged_source,
     different_lots,
     exact_surface_for,
     named_internal_contacts,
@@ -31,6 +30,7 @@ from src.dedupe import (
     same_property_among,
     same_shared_listing,
     shared_listing_id,
+    with_merged_source,
 )
 from src.freshness import invalidate_analysis, is_new_source_change
 from src.geocode import drop_precision_of_another_point
@@ -45,6 +45,7 @@ from src.page_conflicts import (
     judge_new_pages,
 )
 from src.page_identity import is_another_property
+from src.page_texts import keep_fuller_text, settle_source_description, withdraw_page_text
 from src.property_rights import record_property_rights
 from src.retention_tombstones import drop_retired
 from src.reviewed_aliases import (
@@ -380,11 +381,20 @@ def _merged_sources(existing: AuctionSale, incoming: AuctionSale, *, from_main: 
     """Copies allégées des autres sources : la source principale est déjà le premier niveau de ``raw_payload``."""
     kept = existing.raw_payload.get('merged_sources') or []
     if from_main:
-        return kept
-    known = any(isinstance(item, dict) and item.get('source_url') == incoming.source_url for item in kept)
-    if known and not base_reads.was_reread(incoming.raw_payload):
-        return kept
-    return _with_merged_source(kept, observation_summary(incoming, slim_payload=True))
+        # Les pages réunies à la principale avant la publication.
+        pages = {item.get('source_url'): item.get('raw_payload') for item in incoming.observations}
+        joined = incoming.raw_payload.get('merged_sources') or []
+        read = [(copy, pages.get(copy['source_url'])) for copy in joined if copy.get('source_url')]
+    else:
+        read = [(observation_summary(incoming, slim_payload=True), incoming.raw_payload)]
+    for copy, page in read:
+        known = any(isinstance(item, dict) and item.get('source_url') == copy['source_url'] for item in kept)
+        if known and not base_reads.was_reread(page):
+            continue
+        if not base_reads.read_in_full(page):
+            keep_fuller_text(copy, kept)
+        kept = with_merged_source(kept, copy)
+    return kept
 
 
 def _as_main_reading(merged: AuctionSale, incoming: AuctionSale, news: AuctionSale) -> AuctionSale:
@@ -494,6 +504,8 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
     if from_main and not exchange.is_shared:
         # Une seule source : sa nouvelle lecture remplace l'ancienne, champs retirés compris.
         result = incoming.model_copy(deep=True)
+        if result.raw_payload.get('merged_sources'):
+            result.raw_payload['merged_sources'] = _merged_sources(existing, result, from_main=True)
     else:
         baseline, news = separate(exchange)
         if exchange.same_content:
@@ -531,7 +543,11 @@ def merge_revision(existing: AuctionSale, incoming: AuctionSale) -> AuctionSale:
         _absorb_secondary_change(result, existing, incoming)
     drop_precision_of_another_point(result)
     ensure_room_bedroom_consistency(result, existing, incoming)
-    carry_page_conflicts(result, existing, incoming, exchange)
+    gone, outdated = carry_page_conflicts(result, existing, incoming, exchange)
+    for page in gone:
+        withdraw_page_text(result, page, incoming, exchange)
+    if outdated or result.raw_payload.get('merged_sources'):
+        settle_source_description(result, existing, incoming, outdated)
     result.id = existing.id
     result.first_seen_at = existing.first_seen_at
     result.created_at = existing.created_at

@@ -492,11 +492,7 @@ def enrich_sale_with_llm(
         stats.excluded = True
         return stats
 
-    source_description = extract_source_description(sale)
-    if source_description:
-        sale.raw_payload["source_description"] = source_description
-    else:
-        sale.raw_payload.pop("source_description", None)
+    record_source_description(sale)
 
     if sale.documents and not _has_pdf_fact_cache(sale):
         stats.errors += 1
@@ -997,15 +993,29 @@ def _unique_fact_sections(sections: list[str]) -> list[str]:
     return unique
 
 
+def record_source_description(sale: AuctionSale) -> None:
+    """Pose sur la vente le texte le plus complet de ses pages, ou retire celui qu'aucune ne donne plus."""
+    source_description = extract_source_description(sale)
+    if source_description:
+        sale.raw_payload["source_description"] = source_description
+    else:
+        sale.raw_payload.pop("source_description", None)
+
+
+def page_description(payload: dict[str, Any], source_url: str | None = None) -> str | None:
+    """Le texte le plus complet d'une seule page, dont ``source_url`` complète la copie sans adresse."""
+    url = payload.get("source_url") or source_url
+    return _best_source_description([
+        text for text in _source_description_candidates_from_payload(payload) if _description_reference_matches(text, url)
+    ])
+
+
 def extract_source_description(sale: AuctionSale) -> str | None:
-    source_block_candidates: list[str] = []
-    for payload in _source_payloads_for_sale(sale):
-        source_url = payload.get("source_url") or (sale.source_url if payload is sale.raw_payload else None)
-        source_block_candidates.extend(
-            text for text in _source_description_candidates_from_payload(payload)
-            if _description_reference_matches(text, source_url)
-        )
-    best_source_block = _best_source_description(source_block_candidates)
+    texts = (
+        page_description(payload, sale.source_url if payload is sale.raw_payload else None)
+        for payload in _source_payloads_for_sale(sale)
+    )
+    best_source_block = max(filter(None, texts), key=len, default=None)
     if best_source_block:
         return best_source_block
     return _best_source_description([

@@ -13,8 +13,8 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 from typing import Any
 
-from src.admission import FIXED_PRICE_CONFLICT, page_conflict
-from src.base_reads import was_reread
+from src.admission import FIXED_PRICE_CONFLICT, page_conflict, quarantine_reason
+from src.base_reads import read_in_full, was_reread
 from src.models import AuctionSale
 from src.normalize import normalize_sale
 from src.sale_procedure import classify_sale_procedure
@@ -48,15 +48,22 @@ UNREAD_PAGE_LIMIT = timedelta(days=7)
 # Les autres écrivains renoncent au verrou après 15 secondes. Une vente commencée se juge jusqu'au bout : chaque lot en
 # règle donc au moins une, même si le jugement fait d'avance échoue à chaque passage.
 JUDGING_SECONDS_UNDER_LOCK = 1.0
+_UNDESCRIBED_SINCE = "undescribed_since"
 
 
-def carry_page_conflicts(result: AuctionSale, existing: AuctionSale, incoming: AuctionSale, exchange: Exchange) -> None:
-    """Écrit sur ``result`` les pages en conflit de ``existing``, mises à jour des pages que cette lecture apporte."""
+def carry_page_conflicts(
+    result: AuctionSale, existing: AuctionSale, incoming: AuctionSale, exchange: Exchange
+) -> tuple[list[SourceKey], list[SourceKey]]:
+    """Écrit sur ``result`` les pages en conflit de ``existing``, mises à jour des pages que cette lecture apporte.
+
+    Rend les pages qui se contredisaient et que leur source ne montre plus, puis celles dont l'ancien texte ne compte
+    plus faute de description depuis ``UNREAD_PAGE_LIMIT``.
+    """
     known = conflicts = _known_conflicts(existing)
     if known is None:
         _hold_as_before(result, existing, exchange)
-        return
-    corrected = set()
+        return [], []
+    corrected, outdated = set(), []
     judged = _judged(_pages_to_judge(incoming, exchange.pages_read))
     for key, raw in exchange.pages_read.items():
         reason, sale_procedure = page_conflict(incoming), incoming.sale_procedure
@@ -67,12 +74,24 @@ def carry_page_conflicts(result: AuctionSale, existing: AuctionSale, incoming: A
         if reason:
             conflicts = [*_without(conflicts, key), _conflict(key, reason, raw, sale_procedure)]
         elif raw is not None and was_reread(raw):
-            conflicts = _without(conflicts, key)
             corrected.add(key)
-    main = (existing.source_url, existing.source_name)
+            others = _without(conflicts, key)
+            held = [] if read_in_full(raw) else (
+                [item for item in conflicts if item not in others] or _unrecorded_conflict(existing, key)
+            )
+            waiting = _still_undescribed(held, last_check(incoming.raw_payload, key))
+            if held and not waiting:
+                outdated.append(key)
+            conflicts = [*others, *waiting]
+    main, gone = (existing.source_url, existing.source_name), []
     if main in corrected:
         now = last_check(incoming.raw_payload, main)
-        conflicts = [item for item in conflicts if not _yields_to_main(item, result.raw_payload, now)]
+        # Son propre conflit, gardé faute de description, ne cède pas à elle-même.
+        yielding = [item for item in _without(conflicts, main) if _yields_to_main(item, result.raw_payload, now)]
+        conflicts = [item for item in conflicts if item not in yielding]
+        # Le texte d'une annonce remplacée par une autre ne se contredisait pas.
+        gone = [(item["source_url"], item["source_name"]) for item in yielding
+                if item["reason"] not in (FIXED_PRICE_CONFLICT, MASK_KEY)]
     listed = known or conflicts or EVIDENCE_KEY in existing.raw_payload
     for name in (MASK_KEY, EVIDENCE_KEY):
         result.raw_payload.pop(name, None)
@@ -81,6 +100,7 @@ def carry_page_conflicts(result: AuctionSale, existing: AuctionSale, incoming: A
     if listed:
         # Vide, la liste reste : une preuve ancienne gardée dans une observation ne masque pas la vente de nouveau.
         result.raw_payload[EVIDENCE_KEY] = {"pages": conflicts}
+    return gone, outdated
 
 
 def _hold_as_before(result: AuctionSale, existing: AuctionSale, exchange: Exchange) -> None:
@@ -121,6 +141,27 @@ def _judged(pages: Pages) -> dict[SourceKey, Verdict] | None:
         ahead.verdicts[contents[key]] = _verdict(key, pages[key])
     ahead.seconds_left -= time.monotonic() - started
     return {key: ahead.verdicts[content] for key, content in contents.items()}
+
+
+def _unrecorded_conflict(existing: AuctionSale, key: SourceKey) -> list[dict[str, Any]]:
+    """Le conflit de la dernière lecture gardée d'une page : la première écriture d'une vente masquée ne le note pas."""
+    if not quarantine_reason(existing) or (page := last_pages(existing).get(key)) is None:
+        return []
+    judged = _judged({key: page})
+    reason, sale_procedure = judged[key] if judged is not None else (_UNATTRIBUTED, None)
+    return [_conflict(key, reason, page, sale_procedure)] if reason else []
+
+
+def _still_undescribed(conflicts: list[dict[str, Any]], read_at: datetime | None) -> list[dict[str, Any]]:
+    """Les conflits d'une page relue sans sa description : elle ne prouve pas la correction, sauf si cela dure.
+
+    Une maintenance ne lève donc rien ; une source qui ne donne jamais de description ne masque pas pour toujours.
+    """
+    dated = [(item, aware_timestamp(item.get(_UNDESCRIBED_SINCE)) or read_at) for item in conflicts]
+    return [
+        {**item, _UNDESCRIBED_SINCE: since.isoformat() if since else None} for item, since in dated
+        if not (since and read_at and read_at - since > UNREAD_PAGE_LIMIT)
+    ]
 
 
 def _yields_to_main(item: Mapping[str, Any], payload: Mapping[str, Any], now: datetime | None) -> bool:

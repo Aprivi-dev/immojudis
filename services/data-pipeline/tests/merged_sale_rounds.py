@@ -11,6 +11,7 @@ from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from src.base_reads import PAGE_DESCRIBED_KEY
 from src.freshness import record_source_checks
 from src.known_enrichment import preserve_known_enrichment_payloads
 from src.models import AuctionSale
@@ -58,6 +59,8 @@ def page(url: str, **facts: Any) -> dict[str, Any]:
         "source_detail_status": "complete",
         **facts,
     }
+    if raw["source_detail_status"] == "complete" and raw.get("description"):
+        raw[PAGE_DESCRIBED_KEY] = True
     return {key: value for key, value in raw.items() if value is not None}
 
 

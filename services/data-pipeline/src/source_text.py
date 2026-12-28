@@ -49,6 +49,12 @@ def with_main_text(text: str | None, main_text: str | None) -> str | None:
     return _joined(own if own.strip() else head, {**sections, **carried})
 
 
+def without_section(text: str | None, section: str) -> str | None:
+    """``text`` sans ce que la page de ``section`` y a mis."""
+    head, sections = _sections(text)
+    return _joined(head, {name: body for name, body in sections.items() if name != section})
+
+
 def _joined(head: str, sections: dict[str, str]) -> str | None:
     # Un texte vide, ou déjà présent dans celui de la source principale, n'a pas de section.
     told = {name: body for name, body in sections.items() if body.strip() and body.strip() not in head}

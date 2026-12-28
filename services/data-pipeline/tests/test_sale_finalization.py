@@ -35,7 +35,7 @@ def _sale() -> AuctionSale:
 def test_collection_runs_its_own_steps_then_the_shared_ones(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
     _record_steps(monkeypatch, calls)
-    monkeypatch.setattr(sale_finalization, "extract_source_description", lambda sale: None)
+    monkeypatch.setattr(sale_finalization, "record_source_description", lambda sale: None)
     monkeypatch.setattr(sale_finalization, "locate_sale_by_cadastre", lambda sale: calls.append("position"))
     monkeypatch.setattr(sale_finalization, "filter_raw_image_url", lambda payload: calls.append("image"))
     monkeypatch.setattr(sale_finalization, "apply_page_offer_deadline", lambda sale: calls.append("deadline"))
