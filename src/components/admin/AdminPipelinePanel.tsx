@@ -1,5 +1,6 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { runSourceName } from "@/components/admin/admin-format";
 import { formatNumericDateTime } from "@/lib/format/dates";
 import { formatShareAsPercent } from "@/lib/format/numbers";
 import { toast } from "@/lib/toast";
@@ -36,7 +37,7 @@ export function AdminPipelinePanel() {
       setPipelineSourceEnabled(source, enabled),
     onSuccess: async (_, variables) => {
       toast.success(
-        `${variables.source} : planification ${variables.enabled ? "activée" : "suspendue"}.`,
+        `${runSourceName(variables.source)} : planification ${variables.enabled ? "activée" : "suspendue"}.`,
       );
       await client.invalidateQueries({ queryKey: PIPELINE_QUERY_KEY });
     },
@@ -139,7 +140,7 @@ export function AdminPipelinePanel() {
                   key={source.source_name}
                   className="border-t align-top max-md:block max-md:rounded-lg max-md:border max-md:p-3"
                 >
-                  <th className={`${CELL} font-medium`}>{source.source_name}</th>
+                  <th className={`${CELL} font-medium`}>{runSourceName(source.source_name)}</th>
                   <td className={CELL}>
                     <CellLabel column="État" />
                     {status.label}
@@ -217,7 +218,7 @@ export function AdminPipelinePanel() {
                         mutation.mutate({ source: source.source_name, enabled: !source.enabled })
                       }
                     >
-                      {source.enabled ? "Suspendre" : "Activer"} {source.source_name}
+                      {source.enabled ? "Suspendre" : "Activer"} {runSourceName(source.source_name)}
                     </button>
                     {source.suspended_until ? (
                       <p>Reprise au plus tôt : {date(source.suspended_until)}</p>

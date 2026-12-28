@@ -6,7 +6,13 @@ import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
 import XCircle from "lucide-react/dist/esm/icons/x-circle.js";
 import { useState } from "react";
 import { AdminPanel, AdminPrimaryButton, AdminSectionHeading } from "@/components/admin/AdminShell";
-import { errorCount, runDuration, shortId, summaryNumber } from "@/components/admin/admin-format";
+import {
+  errorCount,
+  runDuration,
+  runSourceName,
+  shortId,
+  summaryNumber,
+} from "@/components/admin/admin-format";
 import { formatShortDateTime } from "@/lib/format/dates";
 import { StatusPill } from "@/components/admin/admin-ui";
 import { adminRunRestartRequest, type AdminRunRequest } from "@/lib/admin-run-actions";
@@ -70,7 +76,9 @@ export function OperationsRunTable({
                 <span className="font-mono text-xs font-semibold text-brand-navy">
                   #{shortId(run.id).toUpperCase()}
                 </span>
-                <span className="truncate text-brand-navy/72">{run.source ?? "—"}</span>
+                <span className="truncate text-brand-navy/72 first-letter:uppercase">
+                  {runSourceName(run.source)}
+                </span>
                 <StatusPill status={run.status} />
                 <span className="text-ink-soft">
                   {run.startedAt ? formatShortDateTime(run.startedAt) : "—"}
@@ -128,7 +136,7 @@ export function RunDetails({
       </div>
       <dl className="mt-5 grid grid-cols-[6rem_1fr] gap-x-3 gap-y-3 text-sm">
         <dt className="text-ink-soft">Source</dt>
-        <dd className="text-brand-navy">{run.source ?? "—"}</dd>
+        <dd className="text-brand-navy first-letter:uppercase">{runSourceName(run.source)}</dd>
         <dt className="text-ink-soft">Début</dt>
         <dd className="text-brand-navy">
           {run.startedAt ? formatShortDateTime(run.startedAt) : "—"}

@@ -39,6 +39,7 @@ import {
   withdrawalDeclarantOf,
   withdrawalPurchaseIdOf,
 } from "@/lib/privacy-request-types";
+import { resolutionLabel } from "@/lib/privacy-resolution-options";
 import { PublicApiError } from "@/lib/api-errors";
 import { normalizeEmail } from "@/lib/account";
 import { formatDate } from "@/lib/format/dates";
@@ -325,7 +326,7 @@ function assertErasureClosure(
     (ERASURE_EXECUTED_CODES as readonly string[]).includes(current.resolution_code ?? "");
   if ((executed && code === current.resolution_code) || isClosedWithoutExecution(code)) return;
   throw new PublicApiError(
-    `Une demande d'effacement passe à « Traitée » par « Exécuter l'effacement », ou avec le code ${ERASURE_CLOSED_WITHOUT_EXECUTION_CODES.join(" ou ")} quand rien n'est à effacer.`,
+    `Une demande d'effacement passe à « Traitée » par « Exécuter l'effacement », ou avec l'issue ${ERASURE_CLOSED_WITHOUT_EXECUTION_CODES.map((code) => `« ${resolutionLabel(code)} »`).join(" ou ")}.`,
     409,
   );
 }

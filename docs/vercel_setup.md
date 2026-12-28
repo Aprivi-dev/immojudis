@@ -112,7 +112,11 @@ Il sert aussi de canal externe par défaut pour `operational-alert.yml`; un webh
 le remplacer avec `OPERATIONS_ALERT_WEBHOOK_URL`.
 Pour recevoir aussi chaque incident par email, poser `OPERATIONS_ALERT_EMAIL_TO` (adresse du propriétaire ;
 `RESEND_API_KEY` et `ALERT_EMAIL_FROM` doivent être présents) : sans cette variable, aucun email d'incident
-n'est envoyé.
+n'est envoyé. La même adresse reçoit, par email seulement, un avis à chaque nouvelle demande de mise en
+relation avec un avocat (la vente, si un avocat est proposé et le lien vers `/admin/lawyers` ; jamais les
+coordonnées de l'acheteur). Cet envoi n'est pas repris en cas d'échec : la demande reste visible sur
+l'accueil de l'administration. L'avis de dépôt d'une demande de droits y arrive aussi
+(`docs/runbooks/demandes-de-droits.md`).
 
 ### Offre payante Stripe
 

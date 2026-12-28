@@ -5,7 +5,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PRIVACY_REQUEST_TYPES } from "@/lib/privacy-request-types";
 import type { PrivacyRequestAdminSummary } from "@/lib/privacy-requests";
+import { resolutionLabel } from "@/lib/privacy-resolution-options";
 import { AdminPrivacyRequestsPanel } from "./AdminPrivacyRequestsPanel";
 
 const mocks = vi.hoisted(() => ({
@@ -199,6 +201,7 @@ describe("AdminPrivacyRequestsPanel : rétractation d'un achat à l'unité (M4)"
     expect(
       await screen.findByText(/Accès fourni \(vente ouverte avec cet achat\) : oui/),
     ).toBeTruthy();
+    expect(screen.getByText(/Payé le 12 nov\. 2026 : 19,00\s€ \(payé\)\./)).toBeTruthy();
     expect(
       screen.getByText(
         "Délai de rétractation : dernier jour le 26 novembre 2026 (calcul prudent, heure de Paris, indicatif). Rétractation envoyée le 20 novembre 2026 à 10 h 30 : dans le délai.",
@@ -411,7 +414,8 @@ describe("AdminPrivacyRequestsPanel : export d'un titulaire de compte (M3) et re
 
     const status = await screen.findByLabelText("Statut");
     fireEvent.change(status, { target: { value: "rejected" } });
-    fireEvent.change(screen.getByPlaceholderText("Ex. access_copy_delivered"), {
+    fireEvent.change(screen.getByLabelText(/^Issue de la demande/), { target: { value: "other" } });
+    fireEvent.change(screen.getByLabelText("Autre code de résolution"), {
       target: { value: "objection_refused" },
     });
     const save = screen.getByRole("button", { name: "Enregistrer le traitement" });
@@ -424,6 +428,98 @@ describe("AdminPrivacyRequestsPanel : export d'un titulaire de compte (M3) et re
     expect(mocks.update.mock.calls[0][0]).toMatchObject({
       status: "rejected",
       response: "Motif impérieux et légitime : obligation de publication.",
+    });
+  });
+});
+
+describe("AdminPrivacyRequestsPanel : issue de la demande", () => {
+  const outcome = async () =>
+    (await screen.findByLabelText(/^Issue de la demande/)) as HTMLSelectElement;
+  const shown = async () => (await outcome()).selectedOptions[0].text;
+  const setStatus = (value: string) =>
+    fireEvent.change(screen.getByLabelText("Statut"), { target: { value } });
+  const saveButton = () =>
+    screen.getByRole("button", { name: "Enregistrer le traitement" }) as HTMLButtonElement;
+  const freeCode = () => screen.getByLabelText("Autre code de résolution") as HTMLInputElement;
+  async function sent() {
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(mocks.update).toHaveBeenCalled());
+    return mocks.update.mock.calls.at(-1)![0];
+  }
+  const open = (overrides: Partial<PrivacyRequestAdminSummary>) => {
+    mocks.fetchRequests.mockResolvedValue(list([{ ...WITHDRAWAL, ...overrides }]));
+    renderPanel();
+    return outcome();
+  };
+
+  it.each(
+    PRIVACY_REQUEST_TYPES.flatMap((type) => [
+      [type, "completed"] as const,
+      [type, "rejected"] as const,
+    ]),
+  )("%s, %s : chaque issue affichée est celle envoyée", async (requestType, status) => {
+    await open({ requestType });
+    setStatus(status);
+    fireEvent.change(screen.getByLabelText(/Réponse au demandeur/), { target: { value: "Motif" } });
+    const options = [...(await outcome()).options].filter(
+      ({ value }) => value !== "" && value !== "other",
+    );
+    expect(options.length).toBeGreaterThan(0);
+    for (const { value, text } of options) {
+      fireEvent.change(await outcome(), { target: { value } });
+      expect(await shown()).toBe(text);
+      expect(text).toBe(resolutionLabel(value));
+      mocks.update.mockClear();
+      expect(await sent()).toMatchObject({ status, resolutionCode: value });
+      await waitFor(() => expect(saveButton().disabled).toBe(false));
+    }
+  });
+
+  it("revient à « À choisir » quand le statut ne permet plus l'issue choisie", async () => {
+    const select = await open({ requestType: "access" });
+    setStatus("completed");
+    fireEvent.change(select, { target: { value: "access_copy_delivered" } });
+    setStatus("rejected");
+    fireEvent.change(screen.getByLabelText(/Réponse au demandeur/), { target: { value: "Motif" } });
+    expect(await shown()).toBe("À choisir");
+    expect(saveButton().disabled).toBe(true);
+    setStatus("in_review");
+    expect((await sent()).resolutionCode).toBe("");
+  });
+
+  it("montre et renvoie l'issue enregistrée par le site", async () => {
+    await open({ status: "completed", resolutionCode: "withdrawal_executed" });
+    expect(await shown()).toBe("Rétractation exécutée par le site");
+    expect((await sent()).resolutionCode).toBe("withdrawal_executed");
+  });
+
+  it("garde le code libre quand on change de choix puis qu'on revient", async () => {
+    const select = await open({
+      requestType: "objection",
+      status: "in_review",
+      resolutionCode: "code_libre",
+    });
+    expect(await shown()).toBe("Autre (saisir un code)");
+    fireEvent.change(select, { target: { value: "" } });
+    fireEvent.change(select, { target: { value: "other" } });
+    expect(freeCode().value).toBe("code_libre");
+    expect((await sent()).resolutionCode).toBe("code_libre");
+  });
+
+  it("repart de la version rechargée après une rétractation exécutée par le site", async () => {
+    await open({});
+    fireEvent.click(await screen.findByRole("button", { name: "Résilier et rembourser" }));
+    mocks.fetchRequests.mockResolvedValue(
+      list([{ ...WITHDRAWAL, status: "completed", resolutionCode: "withdrawal_executed" }]),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Confirmer : résilier et rembourser" }),
+    );
+    await waitFor(async () => expect(await shown()).toBe("Rétractation exécutée par le site"));
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+    expect(await sent()).toMatchObject({
+      status: "completed",
+      resolutionCode: "withdrawal_executed",
     });
   });
 });

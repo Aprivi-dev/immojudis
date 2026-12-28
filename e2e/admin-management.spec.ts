@@ -103,7 +103,9 @@ test.describe("admin management", () => {
       page.getByRole("heading", { name: "Demandes RGPD et rétractations" }),
     ).toBeVisible();
     await page.getByRole("combobox", { name: "Statut", exact: true }).selectOption("completed");
-    await page.getByRole("textbox", { name: /^Code de résolution/ }).fill("access_copy_delivered");
+    await page
+      .getByRole("combobox", { name: /^Issue de la demande/ })
+      .selectOption({ label: "Copie des données transmise" });
     await page.getByRole("button", { name: "Enregistrer le traitement" }).click();
 
     await expect.poll(() => state.privacyPayloads.length).toBe(1);

@@ -111,6 +111,16 @@ beforeEach(() => vi.resetAllMocks());
 afterEach(cleanup);
 
 describe("AdminLawyerReferralRequestsPanel", () => {
+  it.each([
+    ["matched", "Avocat proposé"],
+    ["manual_review", "Avocat à choisir"],
+    ["unmatched", "Aucun avocat proposé"],
+  ] as const)("écrit l'état de l'attribution %s en français", async (matchingStatus, label) => {
+    await open(referral({ matchingStatus }));
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.queryByText(matchingStatus)).toBeNull();
+  });
+
   it("dit que la note reste interne", async () => {
     await open(referral({ adminNotes: "À rappeler" }));
     expect(

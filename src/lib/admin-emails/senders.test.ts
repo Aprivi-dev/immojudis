@@ -135,5 +135,11 @@ describe("expéditeurs effectifs", () => {
     // Demande, demande à un greffe, sonde automatique de la réception, remerciement.
     expect(result.INFORMATION_AGENT_EMAIL_FROM.usedBy).toHaveLength(4);
     expect(result.CONTACT_EMAIL_FROM.usedBy).toEqual(["Message du formulaire de contact"]);
+    expect([...result.OPERATIONS_ALERT_EMAIL_TO.usedBy].sort()).toEqual([
+      "Incident d’exploitation",
+      "Nouvelle demande de droits (exploitation)",
+      "Nouvelle demande de mise en relation (exploitation)",
+      "Résumé quotidien des réponses à relire",
+    ]);
   });
 });

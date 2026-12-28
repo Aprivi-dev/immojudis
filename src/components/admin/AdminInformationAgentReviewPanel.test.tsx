@@ -637,7 +637,7 @@ describe("AdminInformationAgentReviewPanel", () => {
 
     expect(await screen.findByText(/Surface extraite : 70 m²/)).toBeTruthy();
     expect(screen.getByText("Pièce jointe : pv.pdf")).toBeTruthy();
-    expect(screen.getByText(/Analyse : needs_password/)).toBeTruthy();
+    expect(screen.getByText(/Analyse : protégée par un mot de passe/)).toBeTruthy();
     expect(
       (
         screen.getByRole("button", {

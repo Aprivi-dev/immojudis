@@ -148,11 +148,17 @@ export function buildAddressRows(
     }),
     row(
       "OPERATIONS_ALERT_EMAIL_TO",
-      "Destinataire des incidents d’exploitation",
+      "Destinataire des emails d’exploitation",
       filled(env.OPERATIONS_ALERT_EMAIL_TO),
       {
-        consequence: "Aucun email d’incident : seul le canal GitHub prévient.",
-        usedBy: byKey("operations_incident"),
+        consequence:
+          "Aucun email d’exploitation ne part : seul le canal GitHub prévient, et pour les incidents seulement.",
+        usedBy: byKey(
+          "operations_incident",
+          "replies_review_digest",
+          "privacy_request_operator",
+          "lawyer_referral_operator",
+        ),
       },
     ),
     row("INFORMATION_AGENT_INBOUND_DOMAIN", "Domaine de réception de l’agent", inboundDomain, {
