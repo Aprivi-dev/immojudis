@@ -71,8 +71,9 @@ statistiques. Le message les compte. Les traiter (réattribuer ou supprimer) ava
 propriétaire, à faire dans l'éditeur SQL.
 
 Ordre : clients Stripe (celui de l'abonnement et tous ceux que la recherche Stripe `metadata['user_id']` retrouve),
-données applicatives (`ERASURE_TABLES`), journal des emails et invitations par adresse, fichiers, compte Auth,
-clôture, email de clôture. Le compte visé est gardé dans `metadata.erasure.account_id` avant toute suppression :
+données applicatives (`ERASURE_TABLES`), journal des emails et invitations par adresse, fichiers, compte Auth (avec
+lui, par cascade : déblocages, demandes de publication et profil, `CASCADED_ACCOUNT_TABLES`, absents du compte des
+lignes supprimées), clôture, email de clôture. Le compte visé est gardé dans `metadata.erasure.account_id` avant toute suppression :
 une relance après une clôture manquée (compte déjà supprimé) termine ce qui ne dépend pas du compte et clôt la
 demande au lieu d'échouer.
 
@@ -141,7 +142,7 @@ Dans les deux cas la demande reste ouverte et les alertes d'échéance continuen
 
 ## Export d'un compte (accès, portabilité)
 
-Bouton « Télécharger les données du compte (JSON) » : les tables de l'effacement (même liste), les achats
+Bouton « Télécharger les données du compte (JSON) » : les tables de l'effacement (mêmes listes), les achats
 et paiements gardés (`RETAINED_PROOF_TABLES`), le compte, ses demandes, le journal des emails et les invitations
 reçues à son adresse. Sans secret, jeton, empreinte ni identifiant Stripe ou Resend brut. Le fichier se remet à
 l'adresse du demandeur, et à elle seule.
