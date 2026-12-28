@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   evaluateAutopilotSilence: vi.fn(),
   evaluateAutopilotBlockage: vi.fn(),
   followUpPrivacyRequests: vi.fn(),
+  runApprovedErasure: vi.fn(),
   rpc: vi.fn(),
 }));
 
@@ -29,6 +30,11 @@ vi.mock("@/lib/privacy-request-notifications", () => ({
   followUpPrivacyRequests: mocks.followUpPrivacyRequests,
 }));
 
+// Effacement approuvé : testé dans `privacy-erasure-approval.test.ts`.
+vi.mock("@/lib/privacy-erasure-approval", () => ({
+  runApprovedErasure: mocks.runApprovedErasure,
+}));
+
 import { runMonitoredCron } from "@/lib/cron-jobs";
 import { runDataRetention } from "@/lib/data-retention-job";
 import { operationalErrorMessage, TransientJobError } from "@/lib/monitored-job.server";
@@ -39,6 +45,7 @@ describe("operational cron errors", () => {
     mocks.evaluateAutopilotSilence.mockResolvedValue({ state: "active", lastScheduledRunAt: null });
     mocks.evaluateAutopilotBlockage.mockResolvedValue({ blocked: false });
     mocks.followUpPrivacyRequests.mockResolvedValue({ evaluation: { overdue: 0 } });
+    mocks.runApprovedErasure.mockResolvedValue({ outcome: "none" });
   });
 
   afterEach(() => {
@@ -47,6 +54,7 @@ describe("operational cron errors", () => {
     mocks.evaluateAutopilotSilence.mockReset();
     mocks.evaluateAutopilotBlockage.mockReset();
     mocks.followUpPrivacyRequests.mockReset();
+    mocks.runApprovedErasure.mockReset();
     mocks.rpc.mockReset();
     delete process.env.CRON_SECRET;
   });
@@ -119,6 +127,7 @@ describe("operational cron errors", () => {
       dossierAi: { ok: true },
       stripeWebhook: { ok: true },
       withheldSales: { ok: true },
+      approvedErasure: { outcome: "none" },
       externalAlerts: {
         channel: "github_actions",
         configured: true,
@@ -152,6 +161,32 @@ describe("operational cron errors", () => {
     expect(mocks.followUpPrivacyRequests).toHaveBeenCalledWith(
       new Date("2026-10-09T10:00:00.000Z"),
     );
+  });
+
+  it("runs the approved erasure after the follow-up and the alerts, and keeps every result when it fails", async () => {
+    const order: string[] = [];
+    mocks.rpc.mockResolvedValue({ data: { ok: true }, error: null });
+    mocks.followUpPrivacyRequests.mockImplementation(async () => {
+      await Promise.resolve();
+      order.push("follow-up");
+      return {};
+    });
+    mocks.deliverOperationalAlertNotifications.mockImplementation(async () => {
+      order.push("alerts");
+      return { configured: true, failed: 0 };
+    });
+    mocks.runApprovedErasure.mockImplementation(async () => {
+      order.push("erasure");
+      return { outcome: "retry", code: "user_favorites" };
+    });
+
+    await expect(evaluateOperationalHealth()).resolves.toMatchObject({
+      health: { ok: true },
+      withheldSales: { ok: true },
+      approvedErasure: { outcome: "retry", code: "user_favorites" },
+      externalAlerts: { configured: true, failed: 0 },
+    });
+    expect(order).toEqual(["follow-up", "alerts", "erasure"]);
   });
 
   it("fails when the privacy-request follow-up fails, and still delivers the alerts", async () => {

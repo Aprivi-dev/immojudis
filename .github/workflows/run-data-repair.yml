@@ -9,6 +9,9 @@ name: Run a data repair
 #   * 20270104160100_count_undated_sales_no_longer_shown: hidden sales without a usable date. Read only, never writes.
 #   * 20270104235500_reread_city_alerts: city alerts that missed sales, read again in full by the next evaluation. Refused above
 #     200 alerts. Prints only "none" or "at least one", never a number.
+#   * 20270105100000_approve_account_erasure: marks the only account erasure request that is ready as approved by the
+#     owner. Refused when several are ready. Deletes nothing itself: the operational-health job then runs the erasure,
+#     which is final. Prints only "none", "one" or "several", and whether the request was approved.
 #
 # To add a file: check first that it prints only counts, then add its name to the options of `repair` and to the
 # `case` of the last step (tests/test_workflow_security.py compares the two lists).
@@ -35,6 +38,7 @@ on:
           - 20270104130100_mark_unknown_openings
           - 20270104160100_count_undated_sales_no_longer_shown
           - 20270104235500_reread_city_alerts
+          - 20270105100000_approve_account_erasure
       apply:
         description: "Write (default: count only, nothing is written)"
         type: boolean
@@ -93,6 +97,7 @@ jobs:
             20270104130100_mark_unknown_openings) ;;
             20270104160100_count_undated_sales_no_longer_shown) ;;
             20270104235500_reread_city_alerts) ;;
+            20270105100000_approve_account_erasure) ;;
             *) echo "::error title=Data repair::unknown repair; nothing was run."; exit 1 ;;
           esac
           psql --version

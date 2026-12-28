@@ -4,7 +4,7 @@ Ces fichiers corrigent des **données** déjà en base (chantier F, exactitude d
 Ils ne sont **pas** des migrations : `.github/workflows/apply-supabase-migrations.yml` applique tout ce
 qui est en attente dans `supabase/migrations/`, sans essai préalable. Une réparation qui y serait
 placée partirait en production avec la prochaine migration de schéma. Ils vivent donc ici, et rien
-ne les exécute automatiquement (ni `npm run db:migrate`, ni la CI, ni le workflow de migrations). Cinq
+ne les exécute automatiquement (ni `npm run db:migrate`, ni la CI, ni le workflow de migrations). Six
 se lancent aussi à la main depuis GitHub Actions (voir « Depuis GitHub Actions »).
 
 Compte-rendu d'origine : `docs/equipe/2026-10-13-premiere-session.md`. Procédure complète, dont le
@@ -37,10 +37,10 @@ en production seulement après avoir relu le comptage.
 
 `.github/workflows/run-data-repair.yml` (« Run a data repair », sur `main`) lance le fichier choisi dans une
 liste fermée : `20270103200200_fill_sale_partial_rights.sql`, `20270104125100_close_past_disputed_sales.sql`,
-`20270104130100_mark_unknown_openings.sql`, `20270104160100_count_undated_sales_no_longer_shown.sql` ou
-`20270104235500_reread_city_alerts.sql`.
+`20270104130100_mark_unknown_openings.sql`, `20270104160100_count_undated_sales_no_longer_shown.sql`,
+`20270104235500_reread_city_alerts.sql` ou `20270105100000_approve_account_erasure.sql`.
 Comptage par défaut, écriture avec `apply` coché et `confirm_target` égal à `production`. Le journal est
-public : il ne montre que des nombres et des noms de source (pour un déblocage payé ou une alerte, « aucun » ou
+public : il ne montre que des nombres et des noms de source (pour une demande d'effacement, « aucune », « une seule » ou « plusieurs » ; pour un déblocage payé ou une alerte, « aucun » ou
 « au moins un ») et, en cas d'échec, le numéro de ligne et le code SQLSTATE. Pour lire le message complet, lancer le fichier avec `psql`. Un autre fichier n'entre dans la liste
 (options de `repair` et `case` de la dernière étape) qu'après avoir vérifié ce qu'il affiche.
 
@@ -61,6 +61,7 @@ public : il ne montre que des nombres et des noms de source (pour un déblocage 
 | 11 | `20270104130100_mark_unknown_openings.sql` | Ouverture sans fin connue | Marque les ventes en ligne à venir sans créneau pour les garder 30 jours après leur date (masquées comme avant). Ne supprime rien. Refuse d'écrire au-delà de 60 ventes. À lancer aussitôt après la migration `20270104130000_keep_postponed_and_open_ended_sales.sql` et la mise en ligne du collecteur. Comptage par défaut. Se lance aussi depuis GitHub Actions. |
 | 12 | `20270104160100_count_undated_sales_no_longer_shown.sql` | Ventes sans date exploitable | Compte, en lecture seule, les ventes masquées sans date exploitable que plus aucune source n'affiche : par source et par statut, avec les traces des comptes, les ponts statistiques en conflit (à régler avant toute suppression) et ce qui retient les autres. Un premier tableau donne, parmi les ventes retenues, celles que la durée maximale de 180 jours après la dernière lecture fait supprimer en plus, la plus ancienne dernière lecture et, au total seulement, les traces des comptes et les ponts en conflit de ces ventes. N'écrit jamais, même avec `apply`. À lire avant d'appliquer la migration `20270104190000_purge_undated_sales_no_longer_shown.sql`, qui les fait supprimer. Demande la migration `20270104170000_tighten_undated_sales_no_longer_shown.sql`. Se lance aussi depuis GitHub Actions. |
 | 13 | `20270104235500_reread_city_alerts.sql` | Alertes par ville | Efface la date d'évaluation des alertes actives sur Paris, Lyon, Marseille et les communes en « Saint- », créées avant la règle de commune : l'évaluation suivante les relit en entier. Laisse de côté les comptes à qui une vente déjà annoncée repartirait, et les alertes que la règle de l'offre gratuite refuse. Refuse d'écrire au-delà de 200 alertes. N'affiche que « aucune » ou « au moins une ». Contrôle par défaut. À lancer hors des évaluations (06:15 et 08:15 UTC). Se lance aussi depuis GitHub Actions. |
+| 14 | `20270105100000_approve_account_erasure.sql` | Effacement approuvé | N'est pas une réparation : note l'accord du propriétaire sur la seule demande d'effacement de compte prête (identité vérifiée dans Conformité, aucune autre demande ouverte du compte), dans `metadata.erasure_approval`. Ne supprime rien : `operational-health` exécute ensuite l'effacement, **définitif**, avec les contrôles du bouton et d'autres, plus stricts. Refuse d'écrire si plusieurs demandes sont prêtes. N'affiche que « aucune », « une seule » ou « plusieurs », « oui » ou « non ». Contrôle par défaut. Mode d'emploi : `docs/runbooks/demandes-de-droits.md`. Se lance aussi depuis GitHub Actions. |
 
 Les quatre premières sont indépendantes les unes des autres, mais l'ordre 1, 2, 3, 4 est conseillé : le point 15
 retire le point fantôme avant que le recalcul ne géocode de nouveau les ventes concernées, et le

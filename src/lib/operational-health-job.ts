@@ -4,9 +4,10 @@ import { evaluateAutopilotBlockage } from "@/lib/information-agent/autopilot-blo
 import { evaluateAutopilotSilence } from "@/lib/information-agent/autopilot-settings";
 import { operationalErrorMessage } from "@/lib/monitored-job.server";
 import { deliverOperationalAlertNotifications } from "@/lib/operational-alerts";
+import { runApprovedErasure } from "@/lib/privacy-erasure-approval";
 import { followUpPrivacyRequests } from "@/lib/privacy-request-notifications";
 
-/** Tâche planifiée `operational-health` : évaluations de santé en base, puis remise des alertes. */
+/** Tâche planifiée `operational-health` : évaluations de santé, remise des alertes, puis effacement approuvé. */
 export async function evaluateOperationalHealth(
   now = new Date(),
 ): Promise<Record<string, unknown>> {
@@ -54,6 +55,9 @@ export async function evaluateOperationalHealth(
   const results = await Promise.allSettled(evaluations.map(([, evaluation]) => evaluation));
   // Deliver incidents even when an independent evaluator fails.
   const delivery = await deliverOperationalAlertNotifications();
+  // Après le suivi des demandes, qui écrit aussi dans leur `metadata`, et après la remise des alertes, qu'un
+  // effacement long ne doit pas retarder. Ne lève jamais.
+  const approvedErasure = await runApprovedErasure(now);
   const failures = results.flatMap((result) =>
     result.status === "rejected"
       ? [operationalErrorMessage(result.reason)]
@@ -75,6 +79,7 @@ export async function evaluateOperationalHealth(
         return [name, result.status === "fulfilled" ? (result.value.data ?? {}) : {}];
       }),
     ),
+    approvedErasure,
     externalAlerts: delivery,
   };
 }

@@ -27,6 +27,15 @@ export function isDeductedPurchase(purchase: {
   return Boolean(purchase.deducted_checkout_session_id);
 }
 
+/** Un checkout d'abonnement réservé à cette date peut-il encore être payé ? */
+export function isCheckoutReservationLive(
+  reservedAt: string | null | undefined,
+  now: Date = new Date(),
+): boolean {
+  if (!reservedAt) return false;
+  return Date.parse(reservedAt) > now.getTime() - ANALYSIS_CHECKOUT_EXPIRY_MINUTES * 60_000;
+}
+
 /**
  * Achat réservé par un checkout d'abonnement encore ouvert (`reserve_unit_purchase_deduction` : une
  * réservation vit `ANALYSIS_CHECKOUT_EXPIRY_MINUTES` minutes). Le rembourser maintenant laisserait la
@@ -36,9 +45,10 @@ export function hasLiveDeductionReservation(
   purchase: { deduction_reserved_token?: string | null; deduction_reserved_at?: string | null },
   now: Date = new Date(),
 ): boolean {
-  if (!purchase.deduction_reserved_token || !purchase.deduction_reserved_at) return false;
-  const reservedAt = new Date(purchase.deduction_reserved_at).getTime();
-  return reservedAt > now.getTime() - ANALYSIS_CHECKOUT_EXPIRY_MINUTES * 60_000;
+  return Boolean(
+    purchase.deduction_reserved_token &&
+    isCheckoutReservationLive(purchase.deduction_reserved_at, now),
+  );
 }
 
 /** Achat à l'unité payé, candidat à une rétractation (son délai se lit dans `withdrawal-period.ts`). */

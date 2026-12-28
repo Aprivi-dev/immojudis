@@ -2,7 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import { resolveTransactionalEmailConfig } from "@/lib/email-alerts";
-import { errorDetailForLog } from "@/lib/error-detail-for-log";
+import { errorCodeForLog } from "@/lib/error-detail-for-log";
 import { resolveOperationalAlertEmailConfig } from "@/lib/operational-alerts";
 import {
   buildPrivacyRequestAcknowledgementMessage,
@@ -29,7 +29,7 @@ import { resolveSiteOrigin } from "@/lib/site-url";
  * - `acknowledgement` : accusé de réception au demandeur ; `acknowledged_at` prend la date de son envoi ;
  * - `closure` : email de clôture (demande traitée ou refusée), posé « en attente » par la clôture même.
  *
- * Aucun envoi ne fait échouer le dépôt ni la clôture : un échec est journalisé (sans adresse) et repris par
+ * Aucun envoi ne fait échouer le dépôt ni la clôture : un échec est journalisé (sans identifiant) et repris par
  * `followUpPrivacyRequests`, appelé à chaque passage d'operational-health, jusqu'à `MAX_ATTEMPTS` essais.
  * L'exploitation est aussi prévenue sans email : le dépôt ouvre aussitôt l'alerte d'exploitation
  * `compliance.privacy_requests.awaiting_operator` (canal commun des alertes), refermée quand plus aucune
@@ -147,14 +147,14 @@ async function writeState(
   if (updateError) throw updateError;
 }
 
-function logFailure(requestId: string, kind: NotificationKind | "alert", error: unknown) {
+/** Sans la demande ni le message d'erreur, qui peuvent mener à une personne. */
+function logFailure(kind: NotificationKind | "alert", error: unknown) {
   console.warn(
     JSON.stringify({
       scope: "privacy-request-notifications",
       event: "send_failed",
-      requestId,
       kind,
-      error: errorDetailForLog(error),
+      code: errorCodeForLog(error),
     }),
   );
 }
@@ -217,7 +217,7 @@ async function deliver(
     );
     return "sent";
   } catch (error) {
-    logFailure(row.id, kind, error);
+    logFailure(kind, error);
     try {
       await writeState(row.id, kind, {
         ...previous,
@@ -225,7 +225,7 @@ async function deliver(
         attempts,
       } as DeliveryState);
     } catch (stateError) {
-      logFailure(row.id, kind, stateError);
+      logFailure(kind, stateError);
     }
     return "failed";
   }
@@ -344,7 +344,7 @@ export async function notifyPrivacyRequestReceived(
   try {
     await evaluatePrivacyRequestAlerts(new Date());
   } catch (error) {
-    logFailure(row.id, "alert", error);
+    logFailure("alert", error);
   }
   const operator = await sendOperatorNotification(row, env, fetchImpl);
   const acknowledgement = await sendAcknowledgement(row, env, fetchImpl);
