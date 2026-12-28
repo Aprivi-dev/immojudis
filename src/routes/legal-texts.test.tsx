@@ -14,6 +14,7 @@ import {
   PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE,
   PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE,
   PRIVACY_SALE_RETENTION_EFFECTIVE_DATE,
+  PRIVACY_CONVERSIONS_EFFECTIVE_DATE,
   PRIVACY_THANK_YOU_EFFECTIVE_DATE,
   PRIVACY_UNDATED_SALES_EFFECTIVE_DATE,
   PRIVACY_AUTOPILOT_EFFECTIVE_DATE,
@@ -246,12 +247,13 @@ describe("conditions générales : classement, référencement et mise en avant"
     for (const link of links) expect(link.getAttribute("href")).toBe("/methode-pepites");
   });
 
-  it("la politique de confidentialité est en version 2026-12-26.1 (message de remerciement) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
-    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-26.1");
-    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_THANK_YOU_EFFECTIVE_DATE);
+  it("la politique de confidentialité est en version 2026-12-28.1 (conversions Google Analytics) ; les versions précédentes sont archivées, chacune applicable jusqu’à l’entrée en vigueur de la suivante", () => {
+    expect(LEGAL_DOCUMENTS.privacy.version).toBe("2026-12-28.1");
+    expect(LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_CONVERSIONS_EFFECTIVE_DATE);
     const { earlier, ...previous } = PREVIOUS_LEGAL_DOCUMENTS.privacy;
     const archived = [previous, ...earlier];
     expect(archived.map((item) => item.version)).toEqual([
+      "2026-12-26.1",
       "2026-12-25.1",
       "2026-12-24.1",
       "2026-12-17.1",
@@ -276,15 +278,14 @@ describe("conditions générales : classement, référencement et mise en avant"
       "2026-10-26.1",
       "2026-10-25.1",
     ]);
-    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(
-      PRIVACY_UNDATED_SALES_EFFECTIVE_DATE,
-    );
-    expect(earlier[0].effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
-    expect(earlier[1].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
-    expect(earlier[2].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
-    expect(earlier[3].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
-    expect(earlier[4].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
-    expect(earlier[5].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
+    expect(PREVIOUS_LEGAL_DOCUMENTS.privacy.effectiveDate).toBe(PRIVACY_THANK_YOU_EFFECTIVE_DATE);
+    expect(earlier[0].effectiveDate).toBe(PRIVACY_UNDATED_SALES_EFFECTIVE_DATE);
+    expect(earlier[1].effectiveDate).toBe(PRIVACY_SALE_RETENTION_EFFECTIVE_DATE);
+    expect(earlier[2].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_SEARCH_EFFECTIVE_DATE);
+    expect(earlier[3].effectiveDate).toBe(PRIVACY_EXCLUDED_POINTS_EFFECTIVE_DATE);
+    expect(earlier[4].effectiveDate).toBe(PRIVACY_AI_REQUEST_COUNT_EFFECTIVE_DATE);
+    expect(earlier[5].effectiveDate).toBe(PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE);
+    expect(earlier[6].effectiveDate).toBe(PRIVACY_FOLLOWED_SALE_DOSSIER_EFFECTIVE_DATE);
     const newer = [LEGAL_DOCUMENTS.privacy, ...archived];
     archived.forEach((item, index) => {
       expect(item.applicableUntil, item.version).toBe(newer[index].effectiveDate);

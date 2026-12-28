@@ -8,8 +8,10 @@ import {
   GTM_SCRIPT_URL,
   revokeGoogleAnalytics,
   sanitizeAnalyticsUrl,
+  trackGoogleConversion,
   trackGooglePageView,
 } from "@/lib/google-analytics";
+import { deliverGoogleConversions } from "@/lib/google-conversions";
 import {
   getGoogleAnalyticsServerState,
   getGoogleAnalyticsState,
@@ -25,7 +27,8 @@ import { whenIdle } from "@/lib/when-idle";
  *
  * Rendu une fois le navigateur inactif, et seulement après l'accord (`DeferredGoogleAnalytics`
  * n'importe même pas ce module sans accord, ni sur les pages exclues). Une page vue est envoyée à
- * chaque changement de chemin, avec une adresse nettoyée (`sanitizeAnalyticsUrl`).
+ * chaque changement de chemin, avec une adresse nettoyée (`sanitizeAnalyticsUrl`) ; les conversions
+ * en attente (`google-conversions.ts`) partent juste après elle.
  */
 export function GoogleAnalytics() {
   const state = useSyncExternalStore(
@@ -47,7 +50,7 @@ export function GoogleAnalytics() {
     enableGoogleAnalytics();
     // Lors d'une navigation interne, Next.js pose le titre de la nouvelle page après le changement
     // de chemin : la page vue part une fois le navigateur inactif, avec le bon titre.
-    return whenIdle(() => {
+    const sendPageView = () => {
       const origin = window.location.origin;
       const location = sanitizeAnalyticsUrl(window.location.href, origin);
       if (!location || location === lastLocation.current) return;
@@ -56,7 +59,16 @@ export function GoogleAnalytics() {
         (document.referrer ? sanitizeAnalyticsUrl(document.referrer, origin) : null);
       trackGooglePageView(location, referrer);
       lastLocation.current = location;
+    };
+    let stopConversions: (() => void) | undefined;
+    const cancelIdle = whenIdle(() => {
+      sendPageView();
+      stopConversions = deliverGoogleConversions(trackGoogleConversion);
     }, 1_000);
+    return () => {
+      cancelIdle();
+      stopConversions?.();
+    };
   }, [state, pathname]);
 
   if (state !== "granted") return null;

@@ -11,9 +11,9 @@ import {
   subscribeGoogleAnalyticsState,
 } from "@/lib/google-analytics-state";
 
-/** Texte du bandeau sur téléphone (une phrase) ; le texte complet s'affiche dès `sm`. */
+/** Texte du bandeau sur téléphone ; le texte complet s'affiche dès `sm`. */
 const MOBILE_TEXT =
-  "Si vous acceptez, Google Analytics dépose des cookies de mesure d’audience, sans publicité ; refuser ne change rien à votre navigation.";
+  "Si vous acceptez, Google Analytics dépose des cookies pour savoir d’où viennent les visites, inscriptions, alertes et achats, sans publicité. Refuser ne change rien ; vous pouvez changer d’avis à tout moment.";
 
 /**
  * Demande d'accord aux cookies de Google Analytics, tant qu'aucun choix n'est en cours de validité.
@@ -93,7 +93,7 @@ export function CookieConsentBanner() {
           <h2 id={headingId} className="font-sans font-semibold text-foreground">
             Cookies de mesure d’audience
           </h2>
-          {/* Sur téléphone, une phrase et « En savoir plus » : un bandeau plus court ne devient pas
+          {/* Sur téléphone, un texte court et « En savoir plus » : un bandeau plus court ne devient pas
               le plus grand élément du premier écran (LCP). Le texte complet reste dès `sm`. */}
           <p className="mt-1 sm:hidden">
             {MOBILE_TEXT}{" "}
@@ -106,8 +106,9 @@ export function CookieConsentBanner() {
           </p>
           <p className="mt-1 hidden sm:block">
             Nous mesurons déjà la fréquentation sans cookie. Si vous acceptez, Google Analytics
-            dépose des cookies pour nous aider à comprendre l’usage du site, sans publicité. Refuser
-            ne change rien à votre navigation.{" "}
+            dépose des cookies pour nous aider à comprendre l’usage du site et à savoir d’où
+            viennent les inscriptions, les alertes et les achats, sans publicité. Refuser ne change
+            rien à votre navigation ; vous pouvez changer d’avis à tout moment.{" "}
             <Link
               href="/privacy#cookies"
               className="font-semibold text-gold-text underline underline-offset-4"
