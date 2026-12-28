@@ -233,6 +233,12 @@ _LONG_WHITESPACE_TEXTS = {
     "longue suite de NOM Prénom": lambda n: "occupé par " + "DUPONT Pierre " * (15 * n),
     "longue suite de mots en casse mixte": lambda n: "occupé par " + "Pierre Martin " * (15 * n),
     "famille et indivision répétées": lambda n: ("la famille" + " " * 300 + "indivision" + " " * 300) * (n // 2),
+    "succession et famille avec un nom répétées": lambda n: (
+        ("la succession de" + " " * 300 + "MARTIN" + " " * 300 + "la famille" + " " * 300 + "Durand" + " " * 300) * (n // 4)
+    ),
+    "longue suite de noms après succession de": lambda n: "la succession de " + "MARTIN " * (25 * n),
+    "longue suite de noms reliés par et": lambda n: "les héritiers de " + "MARTIN et " * (25 * n),
+    "espaces avant une succession": lambda n: "une" + " " * (100 * n) + "succession de MARTIN",
     "associé répété": lambda n: ("l'associé de" + " " * 300) * n,
     "civilité répétée": lambda n: ("Monsieur" + " " * 300) * n,
     "espaces avant une civilité": lambda n: "rue" + " " * (100 * n) + "Madame Rose GAUTIER",

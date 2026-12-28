@@ -13,7 +13,7 @@
  * - Un nom sans civilité n'est retiré qu'après une formule : « occupé(e)(s) par », « habité(e)(s)
  *   par », « locataire », « bail consenti à », « loué à », « à la requête de », « appartenant à »,
  *   « propriété de », « né(e) le … », « demeurant / domicilié / résidant », « époux / épouse »,
- *   « divorcé(e) », « veuf / veuve », « née », « consorts », « héritiers de », « succession de »,
+ *   « divorcé(e) », « veuf / veuve », « née », « consorts », « hoirs », « héritiers de », « succession de »,
  *   « contre », « à l'encontre de », « en présence de », « représenté(e)(s) par ».
  * - Une civilité de particulier suivie d'un nom est retirée partout, même sans formule (« Lors de
  *   la visite, Mme Martin nous a indiqué… » devient « Lors de la visite, un particulier nous a
@@ -41,7 +41,11 @@
  *   après « occupé par », « habité par », « héritiers de », « propriété de », « appartenant à », « associé
  *   de », « contre », « à l'encontre de », « en présence de » et « représenté par », il l'est aussi, mais
  *   seulement s'il contient un prénom de la liste (« Pierre Martin » ; pas « Orange Business »).
- * - « la famille Martin » et « l'indivision DUPONT » perdent leur nom, le mot reste.
+ * - « la famille Martin » et « l'indivision DUPONT » perdent leur nom, le mot reste ; pas « rue de la
+ *   Famille Lambert » ni « la Sainte Famille ».
+ * - Après « héritiers de » et « succession de », un nom seul est reconnu s'il est en capitales dans une phrase
+ *   qui ne l'est pas (« la succession de MARTIN » ; pas « UNE SUCCESSION DE TERRASSES » ni « une succession de
+ *   BUREAUX »).
  * - « Civilité NOM Prénom » (« Monsieur DUPONT Jean-Claude »), « M. et Mme NOM », « M. J.-P. NOM » et un
  *   prénom absent de la liste après une civilité (« Mr. Kylian N'DIAYE ») sont reconnus.
  * - Les contacts professionnels (« Me X, avocat, demeurant … ») ne sont pas touchés.
@@ -165,6 +169,11 @@ const PERSON_CIV = sticky(`${CIV}${NAMESEQ}`);
 const PERSON_BARE = sticky(BARE);
 const PERSON_SINGLE = sticky(NAME_SINGLE);
 const PERSON_MIXED = sticky(NAME_MIXED);
+// Nom en capitales, avec ou sans prénom de la liste : « MARTIN », « LE GALL », « DUPONT DE LA TOUR », « MARTIN Paul ».
+// Un autre mot à majuscule appartient à la suite du texte (« MARTIN Maison à Dax »).
+const PERSON_CAPITALS = sticky(
+  `${NOT_STOP}${UPW}(?:${SP}+(?:(?:${PARTICLE}|DE${SP}+LA|DE|DU|DES)${SP}+)?(?:${NOT_STOP}${UPW}|${FIRST_NAME})){0,3}`,
+);
 const CIV_PREFIX = new RegExp(`^${CIV}`);
 const ALIAS = sticky(
   `(?:${SP}*,)?${SP}*(?:née|épouse|époux|veuve|veuf|divorcée|divorcé)(?![${L}])${SP}+` +
@@ -174,6 +183,7 @@ const SEPARATOR = sticky(
   `(?:${SP}*,${SP}*|${SP}+(?:et|ou|ainsi${SP}+que)${SP}+(?:(?:de|d${APOS})${SP}*)?)(?:(?:son|sa|ses|leurs?)` +
     `${SP}+(?:épouse|époux|compagne|compagnon|conjoint|conjointe)${SP}+)?`,
 );
+const AND_OF = sticky(`${SP}+et${SP}+(?:(?:de|du|des)${SP}+|d${APOS}${SP}*)?`);
 const LIST_SEPARATOR = sticky(`(?:${SP}*,${SP}*|${SP}+et${SP}+)`);
 
 // Premiers mots qui ne commencent jamais un nom de personne (début de phrase, voies, saints…).
@@ -211,7 +221,7 @@ const TITLE_RE = new RegExp(
 
 const QUICK = new RegExp(
   "occup|locataire|bail|requête|requete|appartenant|appartien|propriété|propriete|\\bné|demeur|domicili" +
-    "|résida|residan|époux|épouse|epou|divorc|veuf|veuve|\\bnée|consort|héritier|heritier|succession|loué|loue" +
+    "|résida|residan|époux|épouse|epou|divorc|veuf|veuve|\\bnée|consort|hoir|héritier|heritier|succession|loué|loue" +
     "|d[ée]biteur|saisi|propri[ée]taire|vendeur|bailleur|cr[ée]ancier|poursuivant|d[ée]fendeur|demandeur" +
     "|requ[ée]rant|int[ée]ress|indivis|associ[ée]|famille|habit|contre|pr[ée]sence|repr[ée]sent" +
     "|monsieur|madame|mademoiselle|messieurs|mesdames|mme|mlle|melle|mr|m\\.",
@@ -301,7 +311,7 @@ const HEIRS = new RegExp(
     `(?:(?:feu|d[ée]funt|regrett[ée])${SP}+)?`,
   "gi",
 );
-const CONSORTS = new RegExp(`${NO_BEFORE}(consorts?)${SP}+`, "gi");
+const CONSORTS = new RegExp(`${NO_BEFORE}(consorts?|hoirs?)${SP}+`, "gi");
 // « l'associé de Madame NOM » : le nom part, « de » devient « d'un particulier ».
 const ASSOCIATE = new RegExp(
   `${NO_BEFORE}(associ[ée](?:e|s|es)?)(${SP}+(?:de|d${APOS}|du)${SP}*)`,
@@ -309,9 +319,16 @@ const ASSOCIATE = new RegExp(
 );
 // « la famille Martin », « l'indivision DUPONT » : le nom part, le mot reste.
 const FAMILY = new RegExp(
-  `${NO_BEFORE}(famille|indivision)(?![${L}])(${SP}+(?:(?:de|du|des|d${APOS})${SP}*)?)`,
+  `${NO_BEFORE}(famille|indivision)(?![${L}])(${SP}+(?:(?:de|du|des)${SP}+|d${APOS}${SP}*)?)`,
   "gi",
 );
+// « rue de la Famille Lambert », « la Sainte Famille Nantes » : un lieu, lu juste avant le mot. Seulement les voies
+// dont le nom n'a pas d'autre sens : « droit de passage de la Famille Martin », « à la place de la Famille Martin ».
+const NAMED_PLACE_BEFORE = new RegExp(
+  `(?<![${L}])(?:(?:rue|avenue|boulevard|impasse|quartier)${SP}de${SP}la${SP}|(?:sainte|ste)[ -])$`,
+  "i",
+);
+const NAMED_PLACE_WINDOW = 24;
 const MARITAL = new RegExp(
   `${NO_BEFORE}([ée]pouses?|[ée]poux|veuf|veuve|divorc[ée]e?s?|n[ée]e)(?![${L}])`,
   "gi",
@@ -521,6 +538,21 @@ const ROLE_NOT_A_NAME = new Set(
   ).split(" "),
 );
 
+// Après « succession de », des pièces ou des biens qui se suivent, pas un nom.
+const SUCCESSIVE_PARTS = new Set([
+  ...ROLE_NOT_A_NAME,
+  ..."pièce piece chambre terrasse salle jardin".split(" "),
+]);
+
+function firstWord(name: string): string {
+  return name.split(/[\s'’-]/, 1)[0].toLowerCase();
+}
+
+function isPart(name: string): boolean {
+  const word = firstWord(name);
+  return SUCCESSIVE_PARTS.has(word) || SUCCESSIVE_PARTS.has(word.replace(/s$/, ""));
+}
+
 const role: Handler = (text, match) => {
   const civil = matchAt(PERSON_CIV, text, matchEnd(match));
   if (civil) {
@@ -529,7 +561,7 @@ const role: Handler = (text, match) => {
     // Sans civilité : « Le saisi, Paul ROY », « propriétaire : DUPONT Pierre ».
     const bare = matchAt(PERSON_BARE, text, matchEnd(match));
     if (!bare || !acceptable(bare[0], "bare")) return null;
-    if (ROLE_NOT_A_NAME.has(bare[0].split(/[\s'’-]/)[0].toLowerCase())) return null;
+    if (ROLE_NOT_A_NAME.has(firstWord(bare[0]))) return null;
   }
   const end = personEnd(text, matchEnd(match));
   if (end === null) return null;
@@ -558,8 +590,26 @@ const property: Handler = (text, match) => {
   return [match.index + match[1].length, end, " d'un particulier"];
 };
 
+/** Fin d'un ou plusieurs noms en capitales (« MARTIN et DURAND ») commençant en `pos`. */
+function capitalsEnd(text: string, pos: number): number | null {
+  let end: number | null = null;
+  for (let name = matchAt(PERSON_CAPITALS, text, pos); name; ) {
+    if (!acceptable(name[0], "single") || isPart(name[0])) break;
+    end = matchEnd(name);
+    const link = matchAt(AND_OF, text, end);
+    name = link ? matchAt(PERSON_CAPITALS, text, matchEnd(link)) : null;
+  }
+  return end;
+}
+
 const heirs: Handler = (text, match) => {
-  const end = personEnd(text, matchEnd(match), true, true);
+  let end = personEnd(text, matchEnd(match), true, true);
+  // « Une succession de BUREAUX » : des pièces qui se suivent.
+  const inARow = wordBefore(text, skipSpacesBack(text, match.index)).toLowerCase() === "une";
+  const link = match[2].trim();
+  if (end === null && !inARow && link !== link.toUpperCase()) {
+    end = capitalsEnd(text, matchEnd(match));
+  }
   if (end === null) return null;
   return [match.index + match[1].length, end, " du défunt"];
 };
@@ -570,9 +620,25 @@ const associate: Handler = (text, match) => {
   return [match.index + match[1].length, end, " d'un particulier"];
 };
 
+// « Idéal famille Deux chambres » : la suite de l'annonce, sauf après un article (« la famille Dernier »).
+const AD_WORDS = new Set(
+  "Deux Dernier Derniers Dernière Dernières Duplex Depuis Devant Dessous Dessus".split(" "),
+);
+const FAMILY_DETERMINERS = new Set("la une cette ma ta sa notre votre leur".split(" "));
+
+function isAdText(text: string, match: RegExpExecArray, name: string): boolean {
+  if (match[1].toLowerCase() !== "famille" || match[2].trim()) return false;
+  if (!AD_WORDS.has(name.split(/\s/, 1)[0])) return false;
+  const before = wordBefore(text, skipSpacesBack(text, match.index)).toLowerCase();
+  return !FAMILY_DETERMINERS.has(before);
+}
+
 const family: Handler = (text, match) => {
   const name = matchAt(PERSON_SINGLE, text, matchEnd(match));
   if (!name || !acceptable(name[0], "single")) return null;
+  if (isAdText(text, match, name[0])) return null;
+  const before = text.slice(Math.max(0, match.index - NAMED_PLACE_WINDOW), match.index);
+  if (match[1] === "Famille" && NAMED_PLACE_BEFORE.test(before)) return null;
   return [match.index + match[1].length, matchEnd(name), ""];
 };
 

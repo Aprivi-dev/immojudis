@@ -75,6 +75,13 @@ describe("redactPersonalText : temps linéaire sur de longues suites d'espaces",
     "longue suite de NOM Prénom": `occupé par ${"DUPONT Pierre ".repeat(3000)}`,
     "civilité répétée": `Monsieur${spaces(300)}`.repeat(200),
     "civilité suivie d'espaces avant un nom": `rue${spaces(20000)}Madame Rose GAUTIER`,
+    "succession et famille avec un nom répétées":
+      `la succession de${spaces(300)}MARTIN${spaces(300)}la famille${spaces(300)}Durand${spaces(300)}`.repeat(
+        50,
+      ),
+    "longue suite de noms après succession de": `la succession de ${"MARTIN ".repeat(5000)}`,
+    "longue suite de noms reliés par et": `les héritiers de ${"MARTIN et ".repeat(5000)}`,
+    "espaces avant une succession": `une${spaces(20000)}succession de MARTIN`,
     "contre répété": `contre${spaces(300)}`.repeat(200),
   };
 
