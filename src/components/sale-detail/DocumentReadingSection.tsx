@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { fetchDocumentReading } from "@/lib/client-api";
+import { counted } from "@/lib/format/counted";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import {
@@ -15,10 +16,6 @@ import {
 } from "@/lib/document-reading";
 import styles from "./DocumentReadingSection.module.css";
 import { ClosedForSale } from "./UnlockCallToAction";
-
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count > 1 ? "s" : ""}`;
-}
 
 export type ReadingQueryArgs = {
   saleId: string;
@@ -200,7 +197,7 @@ export function DocumentReadingSection({
       <h3 id="document-reading-title">Lecture des pièces du dossier</h3>
       <p className={styles.lead}>
         {data.points.length
-          ? `${plural(data.points.length, "point")} relevé${data.points.length > 1 ? "s" : ""} dans les pièces. Chaque point cite le passage de la pièce (noms de personnes remplacés par leur rôle) : vérifiez-le dans la pièce et faites-le confirmer par votre avocat.`
+          ? `${counted(data.points.length, "point")} relevé${data.points.length > 1 ? "s" : ""} dans les pièces. Chaque point cite le passage de la pièce (noms de personnes remplacés par leur rôle) : vérifiez-le dans la pièce et faites-le confirmer par votre avocat.`
           : "Aucun point particulier relevé dans les pièces lues. Lisez-les quand même en entier avec votre avocat."}
       </p>
       {groups.map((group) => (
