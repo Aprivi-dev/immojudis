@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   isLawyerEligibleForSale,
   isProsecutingLawyer,
   isSameBar,
+  recognizedBarKey,
   tribunalBarAssociation,
 } from "@/lib/lawyer-bar";
 
@@ -85,6 +88,106 @@ describe("isSameBar", () => {
     }
     expect(isSameBar(tribunalBarAssociation("TJ Saint-Étienne"), "SAINT DIE")).toBe(false);
     expect(isSameBar(tribunalBarAssociation("TJ Aix-en-Provence"), "AIX")).toBe(false);
+  });
+});
+
+describe("recognizedBarKey", () => {
+  /** Sièges dont le barreau porte un autre nom ; pour tous les autres, c'est le nom du siège. */
+  const OTHER_BAR_NAMES: Record<string, string> = {
+    angouleme: "charente",
+    auch: "gers",
+    "bar le duc": "meuse",
+    "basse terre": "guadeloupe saint martin saint barthelemy",
+    bobigny: "seine saint denis",
+    "bourg en bresse": "ain",
+    "brive la gaillarde": "brive",
+    cahors: "lot",
+    cayenne: "guyane",
+    "charleville mezieres": "ardennes",
+    chaumont: "haute marne",
+    "cherbourg en cotentin": "cherbourg",
+    creteil: "val de marne",
+    cusset: "cusset vichy",
+    "digne les bains": "alpes de haute provence",
+    evreux: "eure",
+    "evry courcouronnes": "essonne",
+    foix: "ariege",
+    "fort de france": "martinique",
+    gap: "hautes alpes",
+    gueret: "creuse",
+    havre: "le havre",
+    "la rochelle": "la rochelle rochefort",
+    "lons le saunier": "jura",
+    macon: "macon charolles",
+    mamoudzou: "mayotte",
+    mans: "le mans",
+    mende: "lozere",
+    montauban: "tarn garonne",
+    nanterre: "hauts de seine",
+    niort: "deux sevres",
+    perpignan: "pyrenees orientales",
+    "pointe a pitre": "guadeloupe saint martin saint barthelemy",
+    pontoise: "val d oise",
+    privas: "ardeche",
+    "puy en velay": "haute loire",
+    rodez: "aveyron",
+    "sables d olonne": "les sables d olonne",
+    "saint malo": "saint malo dinan",
+    "saint pierre": "saint pierre de la reunion",
+    "st gaudens": "saint gaudens",
+    "thonon les bains": "thonon les bains leman et genevois",
+    troyes: "aube",
+    "val de briey": "briey",
+    verdun: "meuse",
+    vesoul: "haute saone",
+  };
+  const plain = (value: string) =>
+    value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ");
+
+  it("donne à chaque tribunal du référentiel son barreau, ou rien, jamais celui d'un autre", () => {
+    const csv = readFileSync(
+      join(process.cwd(), "docs/reference/tribunaux-judiciaires-emails-2026-11-01.csv"),
+      "utf8",
+    );
+    const courts = csv
+      .trim()
+      .split("\n")
+      .slice(1)
+      .map((line) => line.split(","));
+    expect(courts).toHaveLength(168);
+    const unrecognized: string[] = [];
+    for (const [town, name] of courts) {
+      const seat = tribunalBarAssociation(name)!;
+      const bar = OTHER_BAR_NAMES[plain(seat)] ?? plain(seat);
+      const key = recognizedBarKey(seat);
+      if (key === null) unrecognized.push(seat);
+      else expect(key, name).toBe(bar);
+      expect([bar, null], town).toContain(recognizedBarKey(town));
+    }
+    // Wallis-et-Futuna n'a pas de barreau ; « Saint-Denis » seul en nomme deux.
+    expect(unrecognized.sort()).toEqual(["Mata-Utu", "Saint-Denis"]);
+  });
+
+  it.each([
+    ["Barreau de Saint-Denis", null],
+    ["SAINT-DENIS-DE-LA-REUNION", "saint denis de la reunion"],
+    ["Seine-Saint-Denis", "seine saint denis"],
+    ["Bobigny", "seine saint denis"],
+    ["Thonon", "thonon les bains leman et genevois"],
+    ["THONON LES BAINS LEMAN ET GENEVOIS", "thonon les bains leman et genevois"],
+    ["St Étienne", null],
+    ["St Malo", null],
+    ["Barreau des Sables-d'Olonne", null],
+    ["Aix", null],
+    ["Marseile", null],
+    ["", null],
+    [null, null],
+  ])("lit « %s »", (label, expected) => {
+    expect(recognizedBarKey(label)).toBe(expected);
   });
 });
 

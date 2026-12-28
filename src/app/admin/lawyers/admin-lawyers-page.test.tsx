@@ -14,7 +14,6 @@ vi.mock("@/components/admin/AdminShell", () => ({
 }));
 // Chaque panneau a son propre test : ici, seul le choix des onglets compte.
 vi.mock("@/components/admin/AdminLawyerReferralRequestsPanel", () => ({
-  LAWYER_REFERRAL_REQUESTS_QUERY_KEY: ["admin-lawyer-referral-requests"],
   AdminLawyerReferralRequestsPanel: () => <p>Panneau des mises en relation</p>,
 }));
 // Ces deux panneaux sont chargés à la demande (next/dynamic) : leur module simulé est attendu.

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   fetchUnrouted: vi.fn(),
   fetchPrivacy: vi.fn(),
   fetchPublications: vi.fn(),
+  fetchReferrals: vi.fn(),
 }));
 
 vi.mock("@/components/admin/AdminShell", () => ({
@@ -56,6 +57,7 @@ vi.mock("@/lib/client-api", () => ({
   fetchAdminCatalogueReadiness: vi.fn(),
   fetchAdminPrivacyRequests: mocks.fetchPrivacy,
   fetchAdminPublicationRequests: mocks.fetchPublications,
+  fetchAdminLawyerReferralRequests: mocks.fetchReferrals,
 }));
 
 const RUNS: AdminDashboardRunsData = {
@@ -128,6 +130,7 @@ beforeEach(() => {
   mocks.fetchUnrouted.mockResolvedValue({ messages: [], total: 0 });
   mocks.fetchPrivacy.mockResolvedValue(PRIVACY_NONE);
   mocks.fetchPublications.mockResolvedValue({ requests: [], total: 0, pendingCount: 0 });
+  mocks.fetchReferrals.mockResolvedValue({ requests: [], lawyers: [], total: 0, openCount: 0 });
 });
 
 afterEach(() => {
@@ -266,7 +269,8 @@ describe("AdminHomePage", () => {
     expect(await screen.findByText("Aucune alerte ouverte")).toBeTruthy();
     expect(await screen.findByText("Aucune réponse à traiter")).toBeTruthy();
     expect(await screen.findByText("Aucune demande RGPD ouverte")).toBeTruthy();
-    // Aucune annonce en attente : la section n'apparaît pas.
+    // Aucune demande ouverte ni annonce en attente : ces sections n'apparaissent pas.
+    expect(screen.queryByRole("heading", { name: "Mises en relation" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Annonces de professionnels" })).toBeNull();
   });
 
@@ -387,6 +391,32 @@ describe("AdminHomePage", () => {
     expect(
       screen.getByText("Actualisation impossible : la liste date du dernier chargement réussi."),
     ).toBeTruthy();
+  });
+
+  it.each([
+    [1, "1 demande de mise en relation ouverte"],
+    [4, "4 demandes de mise en relation ouvertes"],
+  ])("signals the open lawyer referrals, with a link to them (%i)", async (openCount, text) => {
+    mocks.fetchReferrals.mockResolvedValue({ requests: [], lawyers: [], total: 9, openCount });
+
+    renderHome();
+
+    expect(await screen.findByText(text)).toBeTruthy();
+    const link = within(section("Mises en relation")).getByRole("link", { name: "Avocats" });
+    expect(link.getAttribute("href")).toBe("/admin/lawyers");
+    // Un nombre suffit : pas de page entière de demandes, avec leurs coordonnées.
+    expect(mocks.fetchReferrals).toHaveBeenCalledWith({ limit: 1 });
+  });
+
+  it("says when the lawyer referrals are loading or cannot be read", async () => {
+    let fail = (_: Error) => {};
+    mocks.fetchReferrals.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+
+    renderHome();
+
+    expect(await screen.findByText("Chargement des mises en relation…")).toBeTruthy();
+    fail(new Error("mises en relation"));
+    expect(await screen.findByText("Mises en relation indisponibles pour le moment.")).toBeTruthy();
   });
 
   it("says when replies, RGPD requests or listings cannot be read", async () => {

@@ -18,6 +18,19 @@ export function resolveCnbDatasetBarKey(value: string | null | undefined): strin
 }
 
 /**
+ * Same key, only when it is the key of a known bar: `null` means "cannot tell", where
+ * `resolveCnbDatasetBarKey` keeps the unknown text so that it still compares with itself.
+ * "Saint-Denis" alone names two bars (La Réunion and Seine-Saint-Denis): it cannot tell either.
+ */
+export function recognizedBarKey(value: string | null | undefined): string | null {
+  if (normalizeBarKey(value) === "saint denis") return null;
+  const key = resolveCnbDatasetBarKey(value);
+  // The CNB directory does not know the open data name of Thonon, whose key is nevertheless right.
+  const known = findCnbBarAssociation(value) ?? key === resolveCnbDatasetBarKey("Thonon-les-Bains");
+  return known ? key : null;
+}
+
+/**
  * Bar of a "Tribunal judiciaire de X" (or "TJ X", former TGI) label. Returns null when the label
  * does not name the seat: the sale's own city is deliberately NOT used as a fallback.
  *

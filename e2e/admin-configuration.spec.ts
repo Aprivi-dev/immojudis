@@ -314,18 +314,19 @@ test.describe("admin configuration", () => {
     await expect(page.getByText("Aucune réponse à traiter", { exact: true })).toBeVisible();
     await expect(page.getByText("Aucune demande RGPD ouverte", { exact: true })).toBeVisible();
     await expect(page.getByText("Pilote automatique : Éteint")).toBeVisible();
-    // Sans annonce en attente, pas de section Publications ; les cartes qui répétaient le menu sont parties.
+    // Rien d'ouvert : ni mises en relation, ni annonces de professionnels ; les cartes qui répétaient le menu sont parties.
     await expect(page.getByRole("heading", { name: "Annonces de professionnels" })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Vues de l’administration" })).toHaveCount(0);
     // Les liens de l'accueil sont préchargés par Next : attendre les requêtes d'API, pas le réseau
     // entier. Une liste et non un ensemble : une requête envoyée deux fois fait échouer le test.
-    await expect.poll(() => state.adminRequests.length).toBeGreaterThanOrEqual(7);
+    await expect.poll(() => state.adminRequests.length).toBeGreaterThanOrEqual(8);
     expect(state.dashboardSections).toEqual(["runs"]);
     expect([...state.adminRequests].sort()).toEqual([
       "/api/admin/dashboard",
       "/api/admin/information-agent",
       "/api/admin/information-agent/autopilot",
       "/api/admin/information-agent/unrouted",
+      "/api/admin/lawyer-referrals",
       "/api/admin/privacy-requests",
       "/api/admin/publications",
       "/api/admin/readiness",
@@ -690,7 +691,7 @@ async function prepareAdminPage(page: Page, options: MockOptions = {}): Promise<
       return;
     }
     if (path === "/api/admin/lawyer-referrals") {
-      await route.fulfill({ status: 200, json: { requests: [] } });
+      await route.fulfill({ status: 200, json: { requests: [], openCount: 0 } });
       return;
     }
     if (path === "/api/admin/privacy-requests") {

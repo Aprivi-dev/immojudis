@@ -3,10 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useState } from "react";
-import {
-  AdminLawyerReferralRequestsPanel,
-  LAWYER_REFERRAL_REQUESTS_QUERY_KEY,
-} from "@/components/admin/AdminLawyerReferralRequestsPanel";
+import { AdminLawyerReferralRequestsPanel } from "@/components/admin/AdminLawyerReferralRequestsPanel";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { AdminTabs } from "@/components/admin/AdminTabs";
 import {
@@ -14,6 +11,7 @@ import {
   REFERENCED_LAWYERS_QUERY_KEY,
 } from "@/components/admin/admin-lawyers-query-keys";
 import { AdminPanelLoading, useAdminRefresh } from "@/components/admin/admin-ui";
+import { LAWYER_REFERRAL_REQUESTS_QUERY_KEY } from "@/lib/admin-query-keys";
 import { fetchAdminReferencedLawyers } from "@/lib/client-api";
 
 // « Réseau référencé » et « Relevé mensuel » sont repliés tant qu'aucun avocat n'est référencé :

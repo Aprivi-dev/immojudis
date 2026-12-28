@@ -15,6 +15,7 @@ import { dateTimeLocalToUtcIso, formatDateTimeLocalInput } from "@/lib/admin-sub
 import { TextField } from "@/components/admin/AdminFormFields";
 import { SelectField } from "@/components/admin/AdminFormFields";
 import { AdminPill } from "@/components/admin/admin-pill";
+import { LAWYER_REFERRAL_REQUESTS_QUERY_KEY } from "@/lib/admin-query-keys";
 import { REFERENCED_LAWYERS_QUERY_KEY } from "@/components/admin/admin-lawyers-query-keys";
 
 type CoverageDraft = {
@@ -64,7 +65,11 @@ export function AdminReferencedLawyersPanel() {
     onSuccess: async (response) => {
       toast.success("Avocat référencé sauvegardé.");
       setForm(formFromLawyer(response.lawyer));
-      await queryClient.invalidateQueries({ queryKey: REFERENCED_LAWYERS_QUERY_KEY });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: REFERENCED_LAWYERS_QUERY_KEY }),
+        // Les mises en relation montrent les avocats et comparent leur barreau à celui de la vente.
+        queryClient.invalidateQueries({ queryKey: LAWYER_REFERRAL_REQUESTS_QUERY_KEY }),
+      ]);
     },
     onError: (error) => {
       toast.error(queryErrorMessage(error, "Sauvegarde impossible"));

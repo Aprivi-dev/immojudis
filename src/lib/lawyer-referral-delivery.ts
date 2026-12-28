@@ -2,6 +2,14 @@
  * Email d'une mise en relation à l'avocat référencé : la même règle pour le serveur, qui l'envoie, et
  * pour les écrans, qui disent s'il est parti. Module pur : le navigateur l'importe aussi.
  */
+
+/** Statuts d'une demande encore ouverte, pour le serveur comme pour les écrans. */
+export const OPEN_LAWYER_REFERRAL_STATUSES: readonly string[] = [
+  "new",
+  "manual_review",
+  "sent_to_lawyer",
+];
+
 const DELIVERY_STATUSES = ["pending", "sent", "skipped", "failed"] as const;
 
 /** `pending` : enregistré avec la demande, avant l'envoi ; l'issue n'est pas encore connue. */
