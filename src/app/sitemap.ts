@@ -43,6 +43,8 @@ const PUBLIC_ROUTES = [
   // every collection run, and `content_changed_at` is null for a new sale), and a missing date
   // is better than a false one.
   ["/sales", null],
+  // No `lastmod`: its figures are rebuilt every hour.
+  [DEPARTMENT_PAGES_PATH, null],
   ["/avocats", "2026-10-08"],
   ["/offres", "2026-10-28"],
   ["/comment-ca-marche", "2026-10-13"],
@@ -108,9 +110,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
   return [
     ...pages,
-    // Department pages follow the same rule as their robots tag (`isDepartmentPageIndexable`). No
-    // `lastModified`: the figures are rebuilt every hour, which is not a content change.
-    { url: `${origin}${DEPARTMENT_PAGES_PATH}` },
+    // Same rule as their robots tag (`isDepartmentPageIndexable`). No `lastModified`: the figures are
+    // rebuilt every hour, which is not a content change.
     ...indexable.map((department) => ({ url: `${origin}${department.path}` })),
     ...tribunalAndHearingPages,
     // Pages par type de bien ou de vente (maison, appartement, notaires, État) : au moins 3 ventes à

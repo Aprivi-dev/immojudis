@@ -9,6 +9,7 @@ import {
   departmentItemListStructuredData,
   departmentPageDescription,
   departmentPageTitle,
+  departmentSaleCount,
   isDepartmentPageIndexable,
   nearbyDepartmentSales,
 } from "@/lib/department-pages";
@@ -87,9 +88,10 @@ export default async function Page({ params }: PageProps) {
         )
       : [];
   const neighborCodes = neighboringDepartmentCodes(department.code);
-  const neighborCounts = Object.fromEntries(
-    neighborCodes.map((code) => [code, catalogue.departments[code]?.upcomingCount ?? 0]),
-  );
+  const neighbors = neighborCodes.flatMap((code) => {
+    const neighbor = departmentFromCode(code);
+    return neighbor ? [{ ...neighbor, upcomingCount: departmentSaleCount(catalogue, code) }] : [];
+  });
   const origin = siteOrigin();
   const itemList = departmentItemListStructuredData(origin, stats?.sales ?? []);
 
@@ -112,7 +114,7 @@ export default async function Page({ params }: PageProps) {
         stats={stats}
         tribunals={tribunals}
         generatedAt={catalogue.generatedAt}
-        neighborCounts={neighborCounts}
+        neighbors={neighbors}
         nearbySales={nearbyDepartmentSales(catalogue, neighborCodes)}
       />
     </>

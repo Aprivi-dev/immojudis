@@ -7,7 +7,6 @@ import { SectorAlertCta } from "@/components/SectorAlertCta";
 import { Card, Eyebrow, PageTitle, buttonClasses } from "@/components/ui/primitives";
 import {
   DEPARTMENT_PAGES_PATH,
-  departmentFromCode,
   departmentNextDateLabel,
   departmentSearchPath,
   hasFewDepartmentSales,
@@ -17,7 +16,6 @@ import {
   type DepartmentStats,
 } from "@/lib/department-pages";
 import { departmentRegionName } from "@/lib/department-geography";
-import { neighboringDepartmentCodes } from "@/lib/department-neighbors";
 import { departmentIn } from "@/lib/department-grammar";
 import { formatDate, formatStartingPrice, formatWeekday } from "@/lib/format";
 import { pathWithSearch } from "@/lib/navigation";
@@ -116,17 +114,17 @@ export function DepartmentView({
   stats,
   tribunals,
   generatedAt,
-  neighborCounts = {},
-  nearbySales = [],
+  neighbors,
+  nearbySales,
 }: {
   department: DepartmentRef;
   stats: DepartmentStats | null;
   tribunals: readonly PublicTribunalActivity[];
   generatedAt: string;
-  /** Ventes à venir des départements limitrophes, par code (absent : le catalogue n'a rien à dire). */
-  neighborCounts?: Readonly<Record<string, number>>;
+  /** Départements limitrophes et leur nombre de ventes à venir (aucun outre-mer). */
+  neighbors: ReadonlyArray<DepartmentRef & { upcomingCount: number }>;
   /** Prochaines ventes des départements limitrophes, montrées quand celui-ci en a peu. */
-  nearbySales?: readonly DepartmentSaleInput[];
+  nearbySales: readonly DepartmentSaleInput[];
 }) {
   const total = stats?.upcomingCount ?? 0;
   const now = new Date();
@@ -143,9 +141,6 @@ export function DepartmentView({
   const searchHref = departmentSearchPath(department);
   const where = departmentIn(department);
   const region = departmentRegionName(department.code);
-  const neighbors = neighboringDepartmentCodes(department.code)
-    .map((code) => departmentFromCode(code))
-    .filter((neighbor): neighbor is DepartmentRef => neighbor != null);
 
   return (
     <main id="contenu" className="mx-auto w-full max-w-7xl px-4 pb-12 sm:px-6">
@@ -459,23 +454,20 @@ export function DepartmentView({
           >
             {neighbors.length ? (
               <ul className="mt-3 flex flex-wrap gap-2">
-                {neighbors.map((neighbor) => {
-                  const sales = neighborCounts[neighbor.code] ?? 0;
-                  return (
-                    <li key={neighbor.code}>
-                      <Link
-                        href={neighbor.path}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-sm font-semibold hover:border-brand-navy"
-                      >
-                        {neighbor.name}
-                        <span className="font-medium text-ink-soft tabular-nums">
-                          {count.format(sales)}
-                          <span className="sr-only"> {saleWord(sales)} à venir</span>
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
+                {neighbors.map((neighbor) => (
+                  <li key={neighbor.code}>
+                    <Link
+                      href={neighbor.path}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-sm font-semibold hover:border-brand-navy"
+                    >
+                      {neighbor.name}
+                      <span className="font-medium text-ink-soft tabular-nums">
+                        {count.format(neighbor.upcomingCount)}
+                        <span className="sr-only"> {saleWord(neighbor.upcomingCount)} à venir</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
               </ul>
             ) : null}
             <p className="mt-3.5 text-sm">

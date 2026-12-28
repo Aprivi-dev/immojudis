@@ -8,6 +8,7 @@ import {
   groupDepartmentSalesByWeek,
   identicalSaleRanks,
   isSaleToday,
+  positivePrice,
   saleDateBlock,
   type DepartmentSale,
 } from "@/lib/department-pages";
@@ -21,10 +22,6 @@ import { cn } from "@/lib/utils";
  * porte pas (c'est le sien). Son affichage dépend de `showDepartment`, pas de sa présence.
  */
 export type ListedSale = DepartmentSale & { department?: string | null };
-
-function positivePrice(value: number | null): value is number {
-  return value != null && Number.isFinite(value) && value > 0;
-}
 
 /**
  * Une ligne de « Les prochaines ventes » : pavé de date, commune, détails, type de vente, prix. Le

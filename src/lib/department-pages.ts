@@ -412,7 +412,7 @@ function isDatedAhead(sale: Pick<DepartmentSale, "status" | "saleDate">, now: Da
   return sale.status !== "postponed" && time != null && time > now.getTime();
 }
 
-function positivePrice(value: number | null): value is number {
+export function positivePrice(value: number | null): value is number {
   return value != null && Number.isFinite(value) && value > 0;
 }
 
