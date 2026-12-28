@@ -5,13 +5,13 @@ La visibilité publique d'une annonce (vues `v_auction_sales_app` et `v_auction_
 activité des tribunaux, copies de photos, miroir de photos du pipeline) ne lit plus que des colonnes
 de `public.auction_sales` :
 
-| Colonne                        | Rôle                                                                | Maintenue par                                     |
-| ------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------- |
-| `catalogue_quarantined`        | `coalesce(raw_payload->>'publication_quarantine', '') <> ''`        | `zzzz_…_projection_*` puis `zzzzz_…_visibility_*` |
-| `catalogue_expiry_deadline`    | date limite matérialisée (existante)                                | `zzzz_auction_sales_retention_deadline_*`         |
-| `catalogue_expiry_fallback`    | `sale_catalogue_expiry(...)`, quand la date limite est nulle        | `zzzzz_auction_sales_catalogue_visibility_*`      |
-| `catalogue_state_observed_at`  | `state_listing.observed_at` d'une fiche de l'État active, sans date | `zzzzz_auction_sales_catalogue_visibility_*`      |
-| `catalogue_state_end_estimate` | `state_listing.listing_end_estimate` de cette fiche                 | `zzzzz_auction_sales_catalogue_visibility_*`      |
+| Colonne                        | Rôle                                                                         | Maintenue par                                     |
+| ------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------- |
+| `catalogue_quarantined`        | `catalogue_quarantine_from_payload(raw_payload)` (trois clés, voir plus bas) | `zzzz_…_projection_*` puis `zzzzz_…_visibility_*` |
+| `catalogue_expiry_deadline`    | date limite matérialisée (existante)                                         | `zzzz_auction_sales_retention_deadline_*`         |
+| `catalogue_expiry_fallback`    | `sale_catalogue_expiry(...)`, quand la date limite est nulle                 | `zzzzz_auction_sales_catalogue_visibility_*`      |
+| `catalogue_state_observed_at`  | `state_listing.observed_at` d'une fiche de l'État active, sans date          | `zzzzz_auction_sales_catalogue_visibility_*`      |
+| `catalogue_state_end_estimate` | `state_listing.listing_end_estimate` de cette fiche                          | `zzzzz_auction_sales_catalogue_visibility_*`      |
 
 `raw_payload` reste la source de vérité de la quarantaine. Le déclencheur `zzzzz_…` la recalcule à
 **chaque** insertion et à chaque écriture de `catalogue_quarantined`, `raw_payload`, `sale_date`,
@@ -142,10 +142,11 @@ rattrapage dédié.
 
 ## Contrôle d'équivalence (lecture seule)
 
-Compare, ligne à ligne, l'ancien prédicat (`sale_catalogue_entry_is_live_materialized` et
-`raw_payload->>'publication_quarantine'`) au nouveau (colonnes seules), en recalculant à la volée les
-valeurs de repli. Les trois compteurs doivent valoir `0`. Il lit `raw_payload` de toutes les lignes :
-hors pointe, avec un `statement_timeout` large. Une fiche de l'État dont la date est impossible
+Compare, ligne à ligne, le calcul fait sur `raw_payload` (l'ancien prédicat
+`sale_catalogue_entry_is_live_materialized` pour les dates, la règle
+`app_private.catalogue_quarantine_from_payload` pour la quarantaine) aux colonnes seules, en recalculant à
+la volée les valeurs de repli. Les quatre compteurs doivent valoir `0`. Il lit `raw_payload` de toutes les
+lignes : hors pointe, avec un `statement_timeout` large. Une fiche de l'État dont la date est impossible
 (`2026-02-30`, fuseau `+99:00`) ferait lever l'ancien prédicat, donc cette requête aussi : c'est la
 raison pour laquelle l'ancien prédicat ne doit plus rester en service.
 
@@ -158,7 +159,7 @@ with prep as (
     s.catalogue_expiry_deadline as deadline,
     s.sale_date,
     s.catalogue_quarantined as quarantined_column,
-    coalesce(s.raw_payload ->> 'publication_quarantine', '') <> '' as quarantined_payload,
+    app_private.catalogue_quarantine_from_payload(s.raw_payload) as quarantined_payload,
     coalesce(app_private.sale_catalogue_entry_is_live_materialized(
       s.catalogue_expiry_materialized, s.catalogue_expiry_deadline, s.sale_date,
       s.raw_payload, s.sale_procedure

@@ -398,7 +398,7 @@ with prep as (
     s.catalogue_expiry_deadline as deadline,
     s.sale_date,
     s.catalogue_quarantined as quarantined_column,
-    coalesce(s.raw_payload ->> 'publication_quarantine', '') <> '' as quarantined_payload,
+    app_private.catalogue_quarantine_from_payload(s.raw_payload) as quarantined_payload,
     coalesce(app_private.sale_catalogue_entry_is_live_materialized(
       s.catalogue_expiry_materialized, s.catalogue_expiry_deadline, s.sale_date,
       s.raw_payload, s.sale_procedure
