@@ -132,6 +132,49 @@ describe("investor welcome flow", () => {
       "/sales?query=Bordeaux&maxPrice=150000&homeTypes=apartment",
     );
   });
+  it("retient le montant comme on l'écrit, et garde l'étape s'il est illisible ou hors limites", () => {
+    render(<InvestorOnboarding />);
+    fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+    const price = screen.getByLabelText("Mise à prix maximale (€)");
+    const next = (text: string) => {
+      fireEvent.input(price, { target: { value: text } });
+      // Pendant la frappe, rien n'est encore refusé.
+      expect(screen.queryByRole("alert")).toBeNull();
+      fireEvent.blur(price);
+      fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+    };
+    for (const [text, message] of [
+      ["34o 000", "Montant illisible : écrivez-le en chiffres, par exemple 150 000."],
+      ["0", "1 € au minimum."],
+    ]) {
+      next(text);
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent?.replace(/\s/g, " ")).toBe(message);
+      expect(price.getAttribute("aria-invalid")).toBe("true");
+      expect(price.getAttribute("aria-describedby")).toBe(`starting-price-help ${alert.id}`);
+      fireEvent.focus(price);
+      fireEvent.input(price, { target: { value: "" } });
+    }
+    next("340 000 €");
+    expect(screen.getByRole("heading", { name: "Votre première recherche" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Voir les biens" }));
+    expect(navigate).toHaveBeenCalledWith("/sales?maxPrice=340000");
+  });
+  it("ne bloque un montant refusé qu'à l'étape de son champ, et y mène", () => {
+    render(<InvestorOnboarding />);
+    const next = () => fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
+    next();
+    fireEvent.change(screen.getByLabelText("Mise à prix maximale (€)"), {
+      target: { value: "34o 000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Retour" }));
+    next();
+    const price = screen.getByLabelText("Mise à prix maximale (€)");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Montant illisible/);
+    next();
+    expect(screen.getByLabelText("Mise à prix maximale (€)")).toBe(price);
+    expect(document.activeElement).toBe(price);
+  });
   it("prend les briques du site : carte, surtitre, titre de page, bouton principal marine", () => {
     const { container } = render(<InvestorOnboarding />);
     expect(screen.getByRole("button", { name: "Continuer" }).className).toContain("bg-brand-navy");

@@ -11,6 +11,7 @@ import Landmark from "lucide-react/dist/esm/icons/landmark.js";
 import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import TrendingUp from "lucide-react/dist/esm/icons/trending-up.js";
 import Users from "lucide-react/dist/esm/icons/users.js";
+import { useNumericDraft } from "@/hooks/use-numeric-draft";
 import type { OutcomeGraphForecastQuery } from "@/hooks/use-outcome-graph-forecast";
 import { formatDate, formatPrice, formatShareAsPercent } from "@/lib/format";
 import {
@@ -20,6 +21,7 @@ import {
   type OutcomeGraphForecast,
   type OutcomeGraphQuantiles,
 } from "@/lib/outcome-graph";
+import { parseNumericInput } from "@/lib/parse-numeric-input";
 
 export function OutcomeForecast({ forecastQuery }: { forecastQuery: OutcomeGraphForecastQuery }) {
   const forecast = forecastQuery.data?.forecast;
@@ -47,7 +49,16 @@ function OutcomeForecastReady({
 }) {
   const [ceilingDraft, setCeilingDraft] = useState("");
   const initialCeilingCents = finalPrice.p50Cents;
-  const ceilingCents = ceilingCentsFromDraft(ceilingDraft, initialCeilingCents);
+  const { input, error } = useNumericDraft({
+    kind: "amount",
+    limits: { unit: "€" },
+    value: ceilingDraft,
+    shown: ceilingDraft || String(Math.round(initialCeilingCents / 100)),
+    hintId: "outcome-ceiling-help",
+    onChange: setCeilingDraft,
+  });
+  const ceilingEuros = parseNumericInput(ceilingDraft);
+  const ceilingCents = ceilingEuros == null ? initialCeilingCents : Math.round(ceilingEuros * 100);
 
   const flowSteps = [
     {
@@ -134,19 +145,9 @@ function OutcomeForecastReady({
           </label>
           <div className="relative mt-4 max-w-[17rem]">
             <input
+              {...input}
               id="outcome-ceiling"
-              type="number"
-              min={0}
-              step={5_000}
-              value={ceilingDraft || String(Math.round(initialCeilingCents / 100))}
-              onChange={(event) => setCeilingDraft(event.target.value)}
               className="h-14 w-full rounded-md border border-brand-navy/20 bg-white px-4 pr-12 font-display text-2xl font-semibold text-brand-navy transition focus:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
-              aria-invalid={ceilingCents == null || undefined}
-              aria-describedby={
-                ceilingCents == null
-                  ? "outcome-ceiling-help outcome-ceiling-error"
-                  : "outcome-ceiling-help"
-              }
             />
             <span
               aria-hidden
@@ -155,23 +156,15 @@ function OutcomeForecastReady({
               €
             </span>
           </div>
+          {error}
           <p id="outcome-ceiling-help" className="mt-3 text-xs leading-relaxed text-brand-navy/70">
             Ce montant reste dans votre navigateur et n’alimente aucune cohorte.
           </p>
 
           <div className="mt-7 border-t border-brand-navy/12 pt-6">
-            {ceilingCents == null ? (
-              <p
-                id="outcome-ceiling-error"
-                className="max-w-2xl text-base font-medium leading-relaxed text-brand-navy sm:text-lg"
-              >
-                Saisissez un montant positif.
-              </p>
-            ) : (
-              <p className="max-w-2xl text-base font-medium leading-relaxed text-brand-navy sm:text-lg">
-                {ceilingPositionSentence(finalPrice, ceilingCents)}
-              </p>
-            )}
+            <p className="max-w-2xl text-base font-medium leading-relaxed text-brand-navy sm:text-lg">
+              {ceilingPositionSentence(finalPrice, ceilingCents)}
+            </p>
             <p className="mt-3 max-w-2xl text-xs leading-relaxed text-ink-soft">
               Aucune probabilité n’est affichée pour votre plafond&nbsp;: cette lecture n’a pas
               encore été comparée au résultat réel d’un nombre suffisant d’audiences.
@@ -368,12 +361,6 @@ function ForecastMeta({ forecast }: { forecast: OutcomeGraphForecast }) {
       ))}
     </div>
   );
-}
-
-function ceilingCentsFromDraft(draft: string, defaultCents: number): number | null {
-  if (draft === "") return defaultCents;
-  const ceilingEuros = Number(draft);
-  return Number.isFinite(ceilingEuros) && ceilingEuros >= 0 ? Math.round(ceilingEuros * 100) : null;
 }
 
 const FORECAST_RANGE_POSITION_TEXT: Record<ForecastRangePosition, string> = {

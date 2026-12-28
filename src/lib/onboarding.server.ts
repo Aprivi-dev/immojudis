@@ -1,6 +1,6 @@
 import "server-only";
 import { departmentCode } from "@/lib/department-code";
-import { firstSearchToUrl } from "@/lib/onboarding";
+import { firstSearchToUrl } from "@/lib/first-search";
 import { lookupPublicSale } from "@/lib/public-sale.server";
 
 const SALE_ID_IN_PATH = /^\/sales\/([^/?#]+)/;

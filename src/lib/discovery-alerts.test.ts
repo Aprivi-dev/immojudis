@@ -7,7 +7,7 @@ import {
   isDiscoveryAlertStoppedByQuery,
   publicAlertCriteria,
 } from "./discovery-alerts";
-import { firstSearchToUrl } from "./onboarding";
+import { firstSearchToUrl } from "./first-search";
 import type { UserAlert } from "./types";
 
 const baseAlert: UserAlert = {

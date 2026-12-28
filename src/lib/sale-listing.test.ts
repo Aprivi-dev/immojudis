@@ -7,7 +7,6 @@ import {
   listingSurface,
   listingVisitDays,
   listingVisits,
-  parseBudgetAmount,
   saleHasVisitSoon,
 } from "./sale-listing";
 import { sanitizeAuctionSaleForDisplay } from "./listing-data-cleanup";
@@ -285,21 +284,4 @@ describe("listing contacts", () => {
     expect(listingContactLinks("https://name:password@example.fr")).toEqual([]);
     expect(listingContactLinks("79 bd Montparnasse, 75006 Paris, 10h à 12h")).toEqual([]);
   });
-});
-
-describe("manual budget inputs", () => {
-  it.each([
-    ["92 000", 92000],
-    ["1 250,50", 1250.5],
-    ["0", 0],
-    ["1000.20", 1000.2],
-  ])("parses %s", (value, expected) => {
-    expect(parseBudgetAmount(String(value))).toBe(expected);
-  });
-  it.each(["", " ", "-1", "1e6", "Infinity", "1,2,3", "abc", "1000000001"])(
-    "keeps %s unknown instead of silently turning it into zero",
-    (value) => {
-      expect(parseBudgetAmount(value)).toBeNull();
-    },
-  );
 });

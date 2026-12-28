@@ -149,24 +149,22 @@ describe("OutcomeForecast", () => {
       expect(low).not.toMatch(/vous pouvez enchérir/i);
     });
 
-    it("demande un montant positif au lieu de situer une saisie négative", () => {
+    it("refuse un montant négatif sous le champ, et garde le plafond d'avant", () => {
       const { container } = renderReady();
       const input = screen.getByLabelText("Votre plafond");
 
       fireEvent.change(input, { target: { value: "-5000" } });
+      fireEvent.blur(input);
 
-      const text = plain(container.textContent);
-      expect(text).toContain("Saisissez un montant positif.");
-      expect(text).not.toContain("Votre plafond de");
-      expect(input.getAttribute("aria-describedby")?.split(" ")).toContain("outcome-ceiling-error");
-      expect(document.getElementById("outcome-ceiling-error")?.textContent).toBe(
-        "Saisissez un montant positif.",
-      );
+      const alert = screen.getByRole("alert");
+      expect(plain(alert.textContent)).toBe("0 € au minimum.");
+      expect(input.getAttribute("aria-describedby")).toBe(`outcome-ceiling-help ${alert.id}`);
       expect(input.getAttribute("aria-invalid")).toBe("true");
-      expect(screen.queryByRole("alert")).toBeNull();
+      expect(plain(container.textContent)).toContain(`Votre plafond de ${price(15_100_000)}`);
 
       fireEvent.change(input, { target: { value: "170000" } });
-      expect(plain(container.textContent)).not.toContain("Saisissez un montant positif.");
+      fireEvent.blur(input);
+      expect(screen.queryByRole("alert")).toBeNull();
       expect(input.getAttribute("aria-describedby")).toBe("outcome-ceiling-help");
       expect(input.hasAttribute("aria-invalid")).toBe(false);
     });

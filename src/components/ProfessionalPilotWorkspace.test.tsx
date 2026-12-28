@@ -127,7 +127,7 @@ describe("professional pilot workspace", () => {
     fireEvent.click(screen.getByText("1 information à confirmer"));
     expect(screen.getByText("Consignation")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "2. Budget" }));
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Offre envisagée" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Offre envisagée" }), {
       target: { value: "210000" },
     });
     fireEvent.click(screen.getByRole("button", { name: "3. Vérifications" }));
@@ -142,9 +142,9 @@ describe("professional pilot workspace", () => {
       expect(saved.checkStatuses["notary-financing"]).toBe("blocked");
     });
     fireEvent.click(screen.getByRole("button", { name: "2. Budget" }));
-    expect(
-      screen.getByRole<HTMLInputElement>("spinbutton", { name: "Offre envisagée" }).value,
-    ).toBe("210000");
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Offre envisagée" }).value).toBe(
+      "210000",
+    );
   });
 
   it("clears the previous user's dossier when the account changes", async () => {
@@ -179,9 +179,9 @@ describe("professional pilot workspace", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "2. Budget" }));
     await waitFor(() => {
-      expect(
-        screen.getByRole<HTMLInputElement>("spinbutton", { name: "Offre envisagée" }).value,
-      ).toBe("210000");
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Offre envisagée" }).value).toBe(
+        "210000",
+      );
     });
 
     mocks.userId = accountB;
@@ -195,9 +195,9 @@ describe("professional pilot workspace", () => {
       </QueryClientProvider>,
     );
     await waitFor(() => {
-      expect(
-        screen.getByRole<HTMLInputElement>("spinbutton", { name: "Offre envisagée" }).value,
-      ).toBe("");
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Offre envisagée" }).value).toBe(
+        "",
+      );
     });
     expect(
       window.localStorage.getItem(`immojudis:professional-pilot:v1:${accountB}:${sale.id}`),
@@ -232,7 +232,7 @@ describe("professional pilot workspace", () => {
         screen.getByRole("button", { name: "Enregistrer le dossier" }).hasAttribute("disabled"),
       ).toBe(false),
     );
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Offre envisagée" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Offre envisagée" }), {
       target: { value: "210000" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer le dossier" }));
@@ -252,9 +252,105 @@ describe("professional pilot workspace", () => {
       finishSave({ workspace: { updated_at: "2026-09-23T09:00:01.000Z" } });
     });
     await waitFor(() => {
-      expect(
-        screen.getByRole<HTMLInputElement>("spinbutton", { name: "Offre envisagée" }).value,
-      ).toBe("");
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Offre envisagée" }).value).toBe(
+        "",
+      );
+    });
+  });
+
+  describe("montant refusé par l'étape « 2. Budget »", () => {
+    const REFUSED = "Vérifiez les montants et les textes saisis avant d'enregistrer.";
+    const amount = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name });
+    const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    /** Dossier du compte à 900 000 €, avec un plafond de 185 000 € dans « Mon dossier ». */
+    async function openDossier() {
+      mocks.userId = ACCOUNT;
+      mocks.downloadBlob.mockClear();
+      mocks.fetchWorkspace.mockResolvedValue({
+        workspace: {
+          updated_at: "2026-09-23T09:00:00.000Z",
+          private_notes: {
+            professionalDossier: {
+              ...emptyPilotDraft("notary"),
+              priceEur: 900_000,
+              updatedAt: "2026-09-23T09:00:00.000Z",
+            },
+          },
+        },
+      });
+      mocks.fetchFavoriteDossier.mockResolvedValue(dossierResponse({ bidCeilingEur: 185_000 }));
+      renderWorkspace();
+      await waitFor(() => expect(amount("Offre envisagée").value).toBe("900000"));
+      await screen.findByRole("button", { name: "Mettre à jour" });
+    }
+    const type = (name: string, value: string) => {
+      amount(name).focus();
+      fireEvent.change(amount(name), { target: { value } });
+    };
+    const expectBackOn = (name: string) => {
+      expect(screen.getByRole("button", { name: "2. Budget" }).getAttribute("aria-current")).toBe(
+        "step",
+      );
+      expect(document.activeElement).toBe(amount(name));
+      const errorId = amount(name).getAttribute("aria-describedby") ?? "";
+      expect(document.getElementById(errorId)?.textContent).toMatch(/^Montant illisible/);
+    };
+
+    it.each([
+      ["après la sortie du champ", true],
+      ["encore en cours de frappe", false],
+    ])("n'enregistre ni n'exporte rien, et ramène au champ : %s", async (_, left) => {
+      await openDossier();
+      for (const action of ["Enregistrer le dossier", "Exporter fiche d'offre"]) {
+        type("Travaux", "34o 000");
+        if (left) fireEvent.blur(amount("Travaux"));
+        press("3. Vérifications");
+        press(action);
+        expectBackOn("Travaux");
+        expect(screen.queryByText(REFUSED) != null).toBe(action === "Enregistrer le dossier");
+      }
+      expect(mocks.saveDossier).not.toHaveBeenCalled();
+      expect(mocks.downloadBlob).not.toHaveBeenCalled();
+
+      type("Travaux", "34 000");
+      press("Exporter fiche d'offre");
+      expect(mocks.downloadBlob).toHaveBeenCalledOnce();
+      press("Enregistrer le dossier");
+      await waitFor(() => expect(mocks.saveDossier).toHaveBeenCalledOnce());
+      expect(mocks.saveDossier.mock.calls[0]?.[0].draft.worksEur).toBe(34_000);
+    });
+
+    it("n'écrit pas un prix refusé dans « Mon dossier », sans tenir compte des autres montants", async () => {
+      await openDossier();
+      mocks.saveFavoriteDossier.mockResolvedValue(dossierResponse({ bidCeilingEur: 900_000 }));
+      type("Travaux", "34o 000");
+      type("Offre envisagée", "34o 000");
+      press("Mettre à jour");
+      expectBackOn("Offre envisagée");
+      expect(mocks.saveFavoriteDossier).not.toHaveBeenCalled();
+
+      type("Offre envisagée", "900 000");
+      press("Mettre à jour");
+      await waitFor(() => expect(mocks.saveFavoriteDossier).toHaveBeenCalledOnce());
+    });
+
+    it("oublie la saisie refusée quand la version du compte est chargée", async () => {
+      window.localStorage.setItem(
+        `immojudis:professional-pilot:v1:${ACCOUNT}:${SALE_ID}`,
+        JSON.stringify({
+          ...emptyPilotDraft("notary"),
+          priceEur: 900_000,
+          worksEur: 5_000,
+          updatedAt: "2026-09-22T09:00:00.000Z",
+        }),
+      );
+      await openDossier();
+      type("Offre envisagée", "34o 000");
+      fireEvent.blur(amount("Offre envisagée"));
+      press("Charger la version du compte");
+      expect(screen.queryByText(/^Montant illisible/)).toBeNull();
+      press("Enregistrer le dossier");
+      await waitFor(() => expect(mocks.saveDossier).toHaveBeenCalledOnce());
     });
   });
 
@@ -267,7 +363,7 @@ describe("professional pilot workspace", () => {
 
       await waitFor(() =>
         expect(
-          screen.getByRole<HTMLInputElement>("spinbutton", { name: "Offre envisagée" }).value,
+          screen.getByRole<HTMLInputElement>("textbox", { name: "Offre envisagée" }).value,
         ).toBe("185000"),
       );
       const line = await screen.findByTestId("saved-ceiling-line");
@@ -296,7 +392,7 @@ describe("professional pilot workspace", () => {
 
       await waitFor(() =>
         expect(
-          screen.getByRole<HTMLInputElement>("spinbutton", { name: "Offre envisagée" }).value,
+          screen.getByRole<HTMLInputElement>("textbox", { name: "Offre envisagée" }).value,
         ).toBe("210000"),
       );
       expect(await screen.findByRole("button", { name: "Mettre à jour" })).toBeTruthy();
@@ -311,11 +407,11 @@ describe("professional pilot workspace", () => {
       renderWorkspace();
       await waitFor(() =>
         expect(
-          screen.getByRole<HTMLInputElement>("spinbutton", { name: "Offre envisagée" }).value,
+          screen.getByRole<HTMLInputElement>("textbox", { name: "Offre envisagée" }).value,
         ).toBe("185000"),
       );
 
-      fireEvent.change(screen.getByRole("spinbutton", { name: "Offre envisagée" }), {
+      fireEvent.change(screen.getByRole("textbox", { name: "Offre envisagée" }), {
         target: { value: "190000" },
       });
       // Saisir un prix ne modifie pas « Mon dossier ».
@@ -341,9 +437,9 @@ describe("professional pilot workspace", () => {
       const line = await screen.findByTestId("saved-ceiling-line");
       expect(line.textContent).toContain("suivez la vente");
       expect(screen.queryByRole("button", { name: "Mettre à jour" })).toBeNull();
-      expect(
-        screen.getByRole<HTMLInputElement>("spinbutton", { name: "Offre envisagée" }).value,
-      ).toBe("");
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Offre envisagée" }).value).toBe(
+        "",
+      );
     });
   });
 });
