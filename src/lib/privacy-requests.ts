@@ -5,11 +5,7 @@ import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middlewar
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import { parseStored } from "@/lib/api-error-detail";
-import {
-  findStripeCustomersOfAccount,
-  getStripe,
-  isStripeResourceMissing,
-} from "@/lib/billing-stripe";
+import { getStripe, isStripeResourceMissing } from "@/lib/billing-stripe";
 import {
   collectProfessionalData,
   eraseProfessionalData,
@@ -18,6 +14,17 @@ import {
 } from "@/lib/information-agent-professional-rights";
 import { escapeLikePattern } from "@/lib/like-pattern";
 import { privacyDeadlineStatus, type PrivacyDeadlineStatus } from "@/lib/privacy-deadline";
+import {
+  erasureStartOf,
+  erasureStartedSince,
+  pendingErasureApprovalOf,
+  withExecutedErasureApproval,
+  withoutPendingErasureApproval,
+} from "@/lib/privacy-erasure-mark";
+import {
+  stripeCustomerIdsOfAccount,
+  unattendedErasureObstacles,
+} from "@/lib/privacy-erasure-obstacles";
 import {
   notifyPrivacyRequestClosed,
   notifyPrivacyRequestReceived,
@@ -169,7 +176,7 @@ type PrivacyRequestRow = Tables<"data_subject_requests">;
 
 const USER_COLUMNS =
   "id,request_type,status,identity_status,message,submitted_at,acknowledged_at,due_at,completed_at,resolution_code";
-const ADMIN_COLUMNS = `${USER_COLUMNS},requester_email,user_id,operator_notes,metadata`;
+const ADMIN_COLUMNS = `${USER_COLUMNS},requester_email,user_id,operator_notes,metadata,updated_at`;
 
 function metadataRecord(value: Json | null | undefined): Record<string, Json | undefined> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -293,6 +300,19 @@ function isClosed(status: string): boolean {
   return status === "completed" || status === "rejected";
 }
 
+/**
+ * Métadonnées à écrire pour retirer l'accord du propriétaire, donné à la demande telle qu'il l'a vue ; `null` :
+ * rien à retirer. Un effacement commencé depuis l'accord le garde pour se terminer, sauf si la demande se clôt.
+ */
+function approvalWithdrawal(
+  { metadata }: Pick<PrivacyRequestRow, "metadata">,
+  closed: boolean,
+): Json | null {
+  const approval = pendingErasureApprovalOf(metadata);
+  if (approval && !closed && erasureStartedSince(approval, metadata)) return null;
+  return withoutPendingErasureApproval(metadata);
+}
+
 /** F4 : une demande d'effacement n'est « Traitée » que par l'exécution, ou par un code sans exécution. */
 function assertErasureClosure(
   current: Pick<PrivacyRequestRow, "request_type" | "status" | "resolution_code">,
@@ -331,7 +351,8 @@ export async function updatePrivacyRequestForAdmin({
     throw new PublicApiError("Indiquez au demandeur les motifs du refus.", 400);
   }
   const now = new Date().toISOString();
-  const { data, error } = await supabaseAdmin
+  const withdrawal = approvalWithdrawal(current, terminal);
+  const update = supabaseAdmin
     .from("data_subject_requests")
     .update({
       status: input.status,
@@ -341,18 +362,25 @@ export async function updatePrivacyRequestForAdmin({
       completed_at: terminal ? now : null,
       ...(closing
         ? {
-            metadata: withPendingClosure(current.metadata, {
+            metadata: withPendingClosure(withdrawal ?? current.metadata, {
               status: input.status as "completed" | "rejected",
               closedAt: now,
               erasureExecuted: false,
               response: input.response ?? null,
             }),
           }
-        : {}),
+        : withdrawal
+          ? { metadata: withdrawal }
+          : {}),
     })
-    .eq("id", input.requestId)
+    .eq("id", input.requestId);
+  // Un effacement approuvé a pu commencer depuis la lecture : son départ ne doit pas être effacé d'ici.
+  const { data, error } = await (withdrawal ? update.eq("updated_at", current.updated_at) : update)
     .select(ADMIN_COLUMNS)
     .single();
+  if (withdrawal && error?.code === "PGRST116") {
+    throw new PublicApiError("La demande vient de changer, rechargez la page.", 409);
+  }
   if (error) throw error;
   const typed = data as Pick<PrivacyRequestRow, AdminColumn>;
   if (closing) await notifyPrivacyRequestClosed(typed);
@@ -580,17 +608,35 @@ export async function getErasureGuardForRequest({
   return computeErasureGuard(request.user_id);
 }
 
-/** F2 : refuse l'effacement, avant toute suppression, si une ligne retient le compte. */
-async function assertNoBlockingReference(userId: string): Promise<void> {
+/** Table dont le contrôle ou la suppression a échoué : `table` se journalise, le message d'origine non. */
+export class ErasureTableError extends Error {
+  constructor(
+    readonly table: string,
+    detail: string | undefined,
+    step: "Erasure" | "Erasure check" = "Erasure",
+  ) {
+    super(`${step} failed in ${table}: ${detail ?? "unknown error"}`);
+    this.name = "ErasureTableError";
+  }
+}
+
+/** Lignes qui retiennent le compte, comptées par table (`ERASURE_BLOCKING_REFERENCES`). */
+async function listBlockingReferences(userId: string): Promise<string[]> {
   const blocking: string[] = [];
   for (const [table, column, label] of ERASURE_BLOCKING_REFERENCES) {
     const { count, error } = await (supabaseAdmin as unknown as CountBuilder)
       .from(table)
       .select("id", { count: "exact", head: true })
       .eq(column, userId);
-    if (error) throw new Error(`Erasure check failed in ${table}: ${error.message ?? "unknown"}`);
+    if (error) throw new ErasureTableError(table, error.message, "Erasure check");
     if ((count ?? 0) > 0) blocking.push(`${count} ${label} (${table}.${column})`);
   }
+  return blocking;
+}
+
+/** F2 : refuse l'effacement, avant toute suppression, si une ligne retient le compte. */
+async function assertNoBlockingReference(userId: string): Promise<void> {
+  const blocking = await listBlockingReferences(userId);
   if (blocking.length) {
     throw new PublicApiError(
       `Effacement impossible en l'état, rien n'a été supprimé : ${blocking.join(" ; ")}. Ces lignes empêchent la suppression du compte : à réattribuer ou supprimer avant de relancer.`,
@@ -599,31 +645,10 @@ async function assertNoBlockingReference(userId: string): Promise<void> {
   }
 }
 
-/** Compte visé par un effacement commencé : gardé dans la demande, qui perd `user_id` avec le compte. */
-function erasureAccountIdOf(metadata: Json | null | undefined): string | null {
-  const erasure = metadataRecord(metadataRecord(metadata).erasure);
-  return typeof erasure.account_id === "string" ? erasure.account_id : null;
-}
-
-/**
- * Executes an erasure request: Stripe customers first (so a failure leaves the account intact and
- * the operation can be retried), then application data, uploaded files and finally the auth user.
- *
- * Reprise (F1) : la suppression du compte détache la demande (`user_id` nul). Une nouvelle tentative
- * après une clôture manquée retrouve le compte dans `metadata.erasure.account_id` (écrit avant toute
- * suppression), refait ce qui ne dépend pas du compte (clients Stripe, journal des emails et invitations
- * par adresse, fichiers) et clôt la demande au lieu d'échouer.
- */
-export async function executePrivacyErasure({
-  auth,
-  input,
-}: {
-  auth: SupabaseAuthContext;
-  input: z.output<typeof privacyErasureExecuteSchema>;
-}): Promise<PrivacyErasureReport> {
-  assertAdmin(auth);
-  const request = await readAdminRequest(input.requestId);
-
+/** Une demande d'effacement ne s'exécute qu'ouverte et avec une identité vérifiée. */
+function assertErasureExecutable(
+  request: Pick<PrivacyRequestRow, "request_type" | "status" | "identity_status">,
+): void {
   if (request.request_type !== "erasure") {
     throw new PublicApiError("Cette demande n'est pas une demande d'effacement.", 409);
   }
@@ -636,6 +661,19 @@ export async function executePrivacyErasure({
       409,
     );
   }
+}
+
+/** Exécution par un administrateur, depuis Conformité : il retape l'adresse du demandeur. */
+export async function executePrivacyErasure({
+  auth,
+  input,
+}: {
+  auth: SupabaseAuthContext;
+  input: z.output<typeof privacyErasureExecuteSchema>;
+}): Promise<PrivacyErasureReport> {
+  assertAdmin(auth);
+  const request = await readAdminRequest(input.requestId);
+  assertErasureExecutable(request);
   if (normalizeEmail(input.confirmEmail) !== normalizeEmail(request.requester_email)) {
     throw new PublicApiError(
       "L'adresse de confirmation ne correspond pas à celle du demandeur.",
@@ -645,16 +683,98 @@ export async function executePrivacyErasure({
   if (privacyRequestSubjectKind(request) === "information_agent_professional") {
     return executeProfessionalErasure({ auth, request });
   }
+  if (request.user_id === auth.userId) {
+    throw new PublicApiError(
+      "Un administrateur ne peut pas effacer son propre compte depuis cet écran.",
+      409,
+    );
+  }
+  return eraseAccount({
+    request,
+    executedBy: auth.userId,
+    confirmFinancialImpact: input.confirmFinancialImpact === true,
+  });
+}
 
-  const liveUserId = request.user_id;
-  const accountId = liveUserId ?? erasureAccountIdOf(request.metadata);
-  if (liveUserId) {
-    if (liveUserId === auth.userId) {
-      throw new PublicApiError(
-        "Un administrateur ne peut pas effacer son propre compte depuis cet écran.",
-        409,
+/** `executed_by` et `started_by` d'un effacement approuvé par le propriétaire, sans administrateur connecté. */
+const OWNER_APPROVAL_EXECUTOR = "owner_approval";
+
+/** L'accord du propriétaire tient toujours, et la demande est encore exécutable. */
+function assertStillApproved(
+  request: Pick<PrivacyRequestRow, "request_type" | "status" | "identity_status" | "metadata">,
+): void {
+  if (!pendingErasureApprovalOf(request.metadata)) {
+    throw new PublicApiError("L'approbation a été retirée.", 409);
+  }
+  assertErasureExecutable(request);
+}
+
+/**
+ * Exécution d'un effacement approuvé par le propriétaire. Réservée à `privacy-erasure-approval.ts`, qui
+ * tient le délai et les essais de l'approbation. Personne n'a la demande sous les yeux : aux contrôles du
+ * bouton s'ajoutent ceux de `unattendedErasureObstacles`, la perte financière n'est jamais confirmée, et
+ * l'accord est relu juste avant la première suppression.
+ */
+export async function executeApprovedErasure(requestId: string): Promise<void> {
+  const request = await readAdminRequest(requestId);
+  assertStillApproved(request);
+  if (privacyRequestSubjectKind(request) === "information_agent_professional") {
+    throw new PublicApiError(
+      "Le demandeur n'est pas titulaire d'un compte : son effacement s'exécute dans Conformité.",
+      409,
+    );
+  }
+  const startedAccountId = erasureStartOf(request.metadata).accountId;
+  if (request.user_id) {
+    const obstacles = await unattendedErasureObstacles({
+      requestId,
+      userId: request.user_id,
+      erasureStarted: startedAccountId === request.user_id,
+    });
+    const blocking = await listBlockingReferences(request.user_id);
+    if (blocking.length) {
+      obstacles.push(
+        `Des lignes empêchent la suppression du compte, à réattribuer ou supprimer : ${blocking.join(" ; ")}.`,
       );
     }
+    if (obstacles.length) throw new PublicApiError(obstacles.join(" "), 409);
+  } else if (!startedAccountId) {
+    throw new PublicApiError(
+      "Le compte n'existe plus et aucun effacement commencé ne le désigne : à terminer dans Conformité.",
+      409,
+    );
+  }
+  await eraseAccount({
+    request,
+    executedBy: OWNER_APPROVAL_EXECUTOR,
+    confirmFinancialImpact: false,
+    recheckBeforeStart: assertStillApproved,
+  });
+}
+
+/**
+ * Erases the account of an executable request: Stripe customers first (so a failure leaves the account
+ * intact and the operation can be retried), then application data, uploaded files and finally the auth user.
+ *
+ * Reprise (F1) : la suppression du compte détache la demande (`user_id` nul). Une nouvelle tentative
+ * après une clôture manquée retrouve le compte dans `metadata.erasure.account_id` (écrit avant toute
+ * suppression), refait ce qui ne dépend pas du compte (clients Stripe, journal des emails et invitations
+ * par adresse, fichiers) et clôt la demande au lieu d'échouer.
+ */
+async function eraseAccount({
+  request,
+  executedBy,
+  confirmFinancialImpact,
+  recheckBeforeStart,
+}: {
+  request: Pick<PrivacyRequestRow, AdminColumn>;
+  executedBy: string;
+  confirmFinancialImpact: boolean;
+  recheckBeforeStart?: StartRecheck;
+}): Promise<PrivacyErasureReport> {
+  const liveUserId = request.user_id;
+  const accountId = liveUserId ?? erasureStartOf(request.metadata).accountId;
+  if (liveUserId) {
     const { data: profile, error: profileError } = await supabaseAdmin
       .from("user_profiles")
       .select("user_role")
@@ -668,14 +788,14 @@ export async function executePrivacyErasure({
       );
     }
     const guard = await computeErasureGuard(liveUserId);
-    if (guard.requiresConfirmation && input.confirmFinancialImpact !== true) {
+    if (guard.requiresConfirmation && !confirmFinancialImpact) {
       throw new PublicApiError(
         `Confirmation supplémentaire requise : ${guard.reasons.join(" ")}`,
         409,
       );
     }
     await assertNoBlockingReference(liveUserId);
-    await recordErasureStart(request, liveUserId, auth.userId);
+    await recordErasureStart(request.id, liveUserId, executedBy, recheckBeforeStart);
   }
 
   const stripeCustomersDeleted = accountId ? await deleteStripeCustomers(accountId) : 0;
@@ -688,7 +808,7 @@ export async function executePrivacyErasure({
         .from(table)
         .delete({ count: "exact" })
         .eq(column, liveUserId);
-      if (error) throw new Error(`Erasure failed in ${table}: ${error.message ?? "unknown error"}`);
+      if (error) throw new ErasureTableError(table, error.message);
       deletedRows[`${table}.${column}`] = count ?? 0;
     }
   }
@@ -701,9 +821,7 @@ export async function executePrivacyErasure({
     .from("email_send_log")
     .delete({ count: "exact" })
     .eq("to_address", address);
-  if (logError) {
-    throw new Error(`Erasure failed in email_send_log: ${logError.message ?? "unknown error"}`);
-  }
+  if (logError) throw new ErasureTableError("email_send_log", logError.message);
   deletedRows["email_send_log.to_address"] = logCount ?? 0;
   deletedRows["sale_workspace_collaborators.invited_email"] =
     await deleteInvitationsToAddress(address);
@@ -726,7 +844,7 @@ export async function executePrivacyErasure({
   const executedAt = new Date().toISOString();
   const report = {
     executed_at: executedAt,
-    executed_by: auth.userId,
+    executed_by: executedBy,
     account_already_deleted: !liveUserId,
     stripe_customers_deleted: stripeCustomersDeleted,
     storage_objects_removed: storageObjectsRemoved,
@@ -759,11 +877,7 @@ async function deleteInvitationsToAddress(address: string): Promise<number> {
       .ilike("invited_email", escapeLikePattern(address))
       .order("id")
       .range(from, from + INVITATION_PAGE_SIZE - 1);
-    if (error) {
-      throw new Error(
-        `Erasure failed in sale_workspace_collaborators: ${error.message ?? "unknown error"}`,
-      );
-    }
+    if (error) throw new ErasureTableError("sale_workspace_collaborators", error.message);
     for (const row of data ?? []) {
       if (normalizeEmail(row.invited_email) === address) ids.push(row.id);
     }
@@ -775,33 +889,53 @@ async function deleteInvitationsToAddress(address: string): Promise<number> {
       .from("sale_workspace_collaborators")
       .delete({ count: "exact" })
       .in("id", ids.slice(index, index + INVITATION_DELETE_CHUNK));
-    if (error) {
-      throw new Error(
-        `Erasure failed in sale_workspace_collaborators: ${error.message ?? "unknown error"}`,
-      );
-    }
+    if (error) throw new ErasureTableError("sale_workspace_collaborators", error.message);
     deleted += count ?? 0;
   }
   return deleted;
 }
 
-/** Garde le compte visé dans la demande, avant toute suppression (reprise F1). */
+/** Contrôle de la demande relue au départ ; il lève pour arrêter l'effacement avant toute suppression. */
+type StartRecheck = (request: Pick<PrivacyRequestRow, AdminColumn>) => void;
+
+/**
+ * Garde le compte visé dans la demande, avant toute suppression (reprise F1). Relit `metadata` : un email de
+ * suivi ou une approbation ont pu s'y écrire pendant les contrôles. Avec `recheck`, la demande relue est
+ * contrôlée, et le départ ne s'écrit que si elle n'a pas changé depuis.
+ */
 async function recordErasureStart(
-  request: Pick<PrivacyRequestRow, AdminColumn>,
+  requestId: string,
   userId: string,
-  adminId: string,
+  startedBy: string,
+  recheck?: StartRecheck,
 ): Promise<void> {
-  const metadata = metadataRecord(request.metadata);
-  const { error } = await supabaseAdmin
+  const request = await readAdminRequest(requestId);
+  recheck?.(request);
+  const update = supabaseAdmin
     .from("data_subject_requests")
     .update({
       metadata: {
-        ...metadata,
-        erasure: { account_id: userId, started_at: new Date().toISOString(), started_by: adminId },
+        ...metadataRecord(request.metadata),
+        erasure: {
+          account_id: userId,
+          started_at: new Date().toISOString(),
+          started_by: startedBy,
+        },
       },
     })
-    .eq("id", request.id);
+    .eq("id", requestId);
+  if (!recheck) {
+    const { error } = await update;
+    if (error) throw error;
+    return;
+  }
+  const { data, error } = await update.eq("updated_at", request.updated_at).select("id");
   if (error) throw error;
+  if (!data.length) {
+    throw Object.assign(new Error("Request changed before the erasure started"), {
+      code: "request_changed",
+    });
+  }
 }
 
 /** Clôt une demande d'effacement exécutée, puis envoie l'email de clôture à `requester_email`. */
@@ -822,7 +956,7 @@ async function closeErasure(
         .filter(Boolean)
         .join("\n")
         .slice(0, 8000),
-      metadata: withPendingClosure(current.metadata, {
+      metadata: withPendingClosure(withExecutedErasureApproval(current.metadata), {
         status: "completed",
         closedAt: executedAt,
         erasureExecuted: true,
@@ -902,23 +1036,12 @@ async function executeProfessionalErasure({
 }
 
 /**
- * M1 : tous les clients Stripe du compte, celui de l'abonnement (`user_subscriptions`) et ceux que la
- * recherche par métadonnée `user_id` retrouve (achats à l'unité : la base n'en garde pas l'identifiant).
- * Un client déjà supprimé chez Stripe compte comme supprimé. Rend le nombre de clients supprimés.
+ * M1 : tous les clients Stripe du compte (`stripeCustomerIdsOfAccount`). Un client déjà supprimé chez Stripe
+ * compte comme supprimé. Rend le nombre de clients supprimés.
  */
 async function deleteStripeCustomers(userId: string): Promise<number> {
-  const { data, error } = await supabaseAdmin
-    .from("user_subscriptions")
-    .select("stripe_customer_id")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) throw error;
   const stripe = getStripe();
-  const found = await findStripeCustomersOfAccount(stripe, userId);
-  const ids = new Set([
-    ...(data?.stripe_customer_id ? [data.stripe_customer_id] : []),
-    ...found.map((customer) => customer.id),
-  ]);
+  const ids = await stripeCustomerIdsOfAccount(stripe, userId);
   for (const customerId of ids) {
     try {
       await stripe.customers.del(customerId);
@@ -963,7 +1086,13 @@ type UserColumn =
   | "due_at"
   | "completed_at"
   | "resolution_code";
-type AdminColumn = UserColumn | "requester_email" | "user_id" | "operator_notes" | "metadata";
+type AdminColumn =
+  | UserColumn
+  | "requester_email"
+  | "user_id"
+  | "operator_notes"
+  | "metadata"
+  | "updated_at";
 
 function notificationStatus(value: Json | undefined): NotificationStatus {
   const status = metadataRecord(value).status;

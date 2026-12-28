@@ -139,7 +139,9 @@ describe("notifyPrivacyRequestReceived (E1, E2)", () => {
   });
 
   it("ne lève jamais : un échec d'envoi est compté et reste à reprendre", async () => {
-    state.send.mockRejectedValue(new Error("Resend down"));
+    state.send.mockRejectedValue(
+      Object.assign(new Error("Resend refused client@example.test"), { code: "resend_422" }),
+    );
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     await expect(notifyPrivacyRequestReceived(row(), { env: ENV })).resolves.toEqual({
@@ -150,8 +152,15 @@ describe("notifyPrivacyRequestReceived (E1, E2)", () => {
     expect(state.metadata).toMatchObject({
       notifications: { acknowledgement: { status: "pending", attempts: 1 } },
     });
-    // Le journal ne porte ni l'adresse ni le message du demandeur.
-    expect(JSON.stringify(warn.mock.calls)).not.toContain("client@example.test");
+    // Ni la demande, ni son auteur, ni le message d'erreur, qui peut les citer.
+    expect(warn.mock.calls.map(([line]) => JSON.parse(line as string))).toEqual(
+      ["operator", "acknowledgement"].map((kind) => ({
+        scope: "privacy-request-notifications",
+        event: "send_failed",
+        kind,
+        code: "resend_422",
+      })),
+    );
     warn.mockRestore();
   });
 

@@ -21,8 +21,8 @@ Pour recevoir aussi un email direct au dépôt, définir `OPERATIONS_ALERT_EMAIL
 elle (cas actuel), l'exploitation n'est prévenue que par l'alerte d'exploitation, ouverte au dépôt et notifiée à la
 remise suivante des alertes (passage d'`operational-health`, 30 minutes au plus).
 
-Un échec d'envoi ne fait jamais échouer le dépôt ni la clôture. Il est journalisé (`privacy-request-notifications`,
-sans adresse) et repris à chaque passage d'`operational-health` (30 min), cinq essais au plus. L'état de chaque
+Un échec d'envoi ne fait jamais échouer le dépôt ni la clôture. Il est journalisé (`privacy-request-notifications` :
+sorte d'email et code d'erreur, sans identifiant ; la demande concernée se retrouve dans le panneau) et repris à chaque passage d'`operational-health` (30 min), cinq essais au plus. L'état de chaque
 envoi est dans `data_subject_requests.metadata.notifications` (`operator`, `acknowledgement`, `closure` : statut,
 nombre d'essais, date, identifiant Resend, gabarit ; jamais le corps) et s'affiche dans le panneau.
 `acknowledged_at` est la date réelle d'envoi de l'accusé (nul tant qu'il n'est pas parti, après la migration).
@@ -89,6 +89,55 @@ l'unité payé après l'effacement n'ouvre rien : il est à rembourser
 
 « Traitée » à la main : refusé pour un effacement non exécuté, sauf code `erasure_not_applicable` (rien à
 effacer) ou `erasure_refused`. Un refus (« Rejetée ») exige la réponse au demandeur (motifs).
+
+### Effacement approuvé sans ouvrir l'administration
+
+Quand un administrateur a déjà vérifié l'identité du demandeur dans Conformité, le propriétaire peut approuver
+l'effacement par un lancement manuel, sans revenir dans l'écran. Code : `src/lib/privacy-erasure-approval.ts`.
+**L'effacement est définitif.**
+
+1. **Contrôle** : GitHub, Actions, « Run a data repair », sur `main`, `20270105100000_approve_account_erasure`, sans
+   cocher `apply`. Rien n'est écrit. `demandes_pretes` vaut « aucune », « une seule » ou « plusieurs ».
+   **« Plusieurs » : les traiter dans Conformité.** Le journal, public, ne peut pas dire laquelle serait approuvée ;
+   l'approbation est donc refusée (P0001), sans rien écrire.
+2. **Approbation** : le même lancement avec `apply` coché et `confirm_target` = `production`. `approuvee` vaut « oui ».
+3. **Exécution** : au passage suivant d'`operational-health` (toutes les 30 minutes), une demande par passage, avec le
+   même code que le bouton, ses contrôles et ceux des limites ci-dessous. La demande passe à
+   « Traitée » et l'email de clôture part. Son journal opérateur porte `"executed_by":"owner_approval"`.
+
+Avec `psql` : `psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/repairs/20270105100000_approve_account_erasure.sql`,
+puis la même commande avec `-v apply=1`.
+
+Limites :
+
+- Dans le doute, l'exécution refuse avant toute suppression. Ces demandes se traitent avec le bouton.
+- Jamais pour un compte administrateur ou sans profil (rôle inconnu), une identité non vérifiée ou un professionnel
+  sans compte.
+- Jamais si le compte a une autre demande ouverte (accès, portabilité, rétractation, second effacement…) : la traiter
+  d'abord.
+- Aucune perte financière n'est confirmée à la place de l'opérateur. Refus dès que la garde ci-dessus donne un motif,
+  qu'une ligne retient le compte, qu'un abonnement n'est pas terminé (chez Stripe ou en base, même impayé ou en pause),
+  qu'un achat à l'unité est en attente ou en litige, même perdu, qu'un paiement est contesté, qu'un remboursement est
+  en cours ou échoué, qu'une facture n'est pas réglée chez Stripe (sauf
+  facture abandonnée, « uncollectible »), qu'un accès payé d'avance est encore ouvert ou qu'un paiement d'abonnement
+  est en cours. Stripe en panne : nouvel essai, rien n'est supprimé.
+- L'approbation vaut 24 heures. Un effacement commencé depuis l'approbation se termine même après ce délai.
+- Pour annuler : enregistrer la demande dans Conformité, même sans changement, tant qu'aucune suppression n'a
+  commencé. L'approbation est retirée ; pour effacer ensuite, approuver de nouveau. Message « La demande vient de
+  changer, rechargez la page. » : l'effacement a pu commencer, recharger avant de décider.
+- Une fois l'effacement commencé, un enregistrement ne l'annule plus : il se termine au passage suivant. Retirer
+  l'identité vérifiée ou clore la demande empêche seulement les passages suivants ; ce qui est supprimé le reste.
+
+Lire l'issue dans le journal opérateur de la demande, dans Conformité :
+
+- « Effacement approuvé refusé le … » : un contrôle a refusé, avec sa raison ; il n'y a pas de nouvel essai. Régler la
+  cause, puis approuver de nouveau ou utiliser le bouton.
+- « Effacement approuvé abandonné le … » : cinq essais en panne (Stripe, base, compte), un par passage. La ligne dit si
+  des données ont pu être supprimées : dans ce cas, terminer avec le bouton, ou approuver de nouveau si le compte existe
+  encore.
+
+Dans les deux cas la demande reste ouverte et les alertes d'échéance continuent. Le résultat de chaque passage est dans
+`approvedErasure` (résumé de la tâche) : un code, jamais une donnée du demandeur.
 
 ## Export d'un compte (accès, portabilité)
 
