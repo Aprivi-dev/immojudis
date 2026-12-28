@@ -425,7 +425,6 @@ export const ERASURE_TABLES: ReadonlyArray<readonly [table: string, column: stri
   ["sale_workspace_collaborators", "collaborator_user_id"],
   ["sale_workspaces", "user_id"],
   ["lawyer_referral_requests", "requester_id"],
-  ["listing_publication_requests", "requester_id"],
   ["data_refresh_requests", "user_id"],
   ["feature_usage_events", "user_id"],
   ["user_notification_preferences", "user_id"],
@@ -435,16 +434,19 @@ export const ERASURE_TABLES: ReadonlyArray<readonly [table: string, column: stri
   ["information_agent_missions", "user_id"],
   ["information_agent_case_subscribers", "user_id"],
   ["user_subscriptions", "user_id"],
-  ["user_profiles", "user_id"],
 ];
 
 /**
  * Tables du compte que seule la cascade depuis `auth.users` supprime, dans la même transaction que le compte.
  * Un achat payé redevient un crédit dès que son déblocage n'existe plus : le déblocage part donc avec le
- * compte, jamais avant lui. Remises par l'export d'un compte.
+ * compte, jamais avant lui. Pour les demandes de publication et le profil, `service_role` n'a pas le droit de
+ * supprimer : une suppression directe arrêterait l'effacement en cours de route
+ * (`supabase/tests/989_account_erasure_privileges.sql`). Remises par l'export d'un compte.
  */
 export const CASCADED_ACCOUNT_TABLES: ReadonlyArray<readonly [table: string, column: string]> = [
   ["user_sale_unlocks", "user_id"],
+  ["listing_publication_requests", "requester_id"],
+  ["user_profiles", "user_id"],
 ];
 
 /**
@@ -624,9 +626,10 @@ export class ErasureTableError extends Error {
 async function listBlockingReferences(userId: string): Promise<string[]> {
   const blocking: string[] = [];
   for (const [table, column, label] of ERASURE_BLOCKING_REFERENCES) {
+    // Simple compte : une de ces tables n'a pas d'`id`, et un nom littéral reste lisible par check-security-invariants.
     const { count, error } = await (supabaseAdmin as unknown as CountBuilder)
       .from(table)
-      .select("id", { count: "exact", head: true })
+      .select("created_at", { count: "exact", head: true })
       .eq(column, userId);
     if (error) throw new ErasureTableError(table, error.message, "Erasure check");
     if ((count ?? 0) > 0) blocking.push(`${count} ${label} (${table}.${column})`);

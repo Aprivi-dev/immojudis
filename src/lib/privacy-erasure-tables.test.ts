@@ -2,13 +2,32 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/billing", () => ({ getStripe: () => ({}) }));
-vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
+const database = vi.hoisted(() => ({ client: {} as Record<string, unknown> }));
 
+vi.mock("@/lib/billing-stripe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/billing-stripe")>()),
+  getStripe: () => ({}),
+  findStripeCustomersOfAccount: async () => [],
+}));
+vi.mock("@/lib/send-tracked-email", () => ({ sendTrackedEmail: async () => ({ id: null }) }));
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: new Proxy({}, { get: (_, key) => Reflect.get(database.client, key) }),
+}));
+
+import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
+import {
+  collectProfessionalData,
+  eraseProfessionalData,
+} from "@/lib/information-agent-professional-rights";
+import { collectAccountData } from "@/lib/privacy-account-export";
+import { runApprovedErasure } from "@/lib/privacy-erasure-approval";
+import { followUpPrivacyRequests } from "@/lib/privacy-request-notifications";
 import {
   CASCADED_ACCOUNT_TABLES,
   ERASURE_BLOCKING_REFERENCES,
   ERASURE_TABLES,
+  executePrivacyErasure,
+  getErasureGuardForRequest,
   RETAINED_PROOF_TABLES,
 } from "./privacy-requests";
 
@@ -27,7 +46,7 @@ const CASCADE_ONLY: Readonly<Record<string, string>> = {
   ...Object.fromEntries(
     CASCADED_ACCOUNT_TABLES.map(([table]) => [
       table,
-      "déblocage : part avec le compte, jamais avant (commentaire de CASCADED_ACCOUNT_TABLES)",
+      "part avec le compte, jamais avant (commentaire de CASCADED_ACCOUNT_TABLES)",
     ]),
   ),
 };
@@ -101,9 +120,22 @@ function onDeleteOf(text: string): string {
   return match ? match[1].toLowerCase().replace(/\s+/g, " ") : "no action";
 }
 
-/** Clés étrangères vers `auth.users` des tables du schéma public, et tables créées puis supprimées. */
-function readSchema(): { foreignKeys: ForeignKey[]; tables: Set<string> } {
+const TABLE_CONSTRAINT = /^\s*(constraint|foreign|primary|unique|check|exclude|like)\b/i;
+
+/** Clés étrangères vers `auth.users` des tables du schéma public, leurs colonnes, et les fonctions du schéma. */
+function readSchema(): {
+  foreignKeys: ForeignKey[];
+  tables: Set<string>;
+  columns: Map<string, Set<string>>;
+  functions: Set<string>;
+} {
   const tables = new Set<string>();
+  const columns = new Map<string, Set<string>>();
+  const functions = new Set<string>();
+  const columnsOf = (table: string) => {
+    if (!columns.has(table)) columns.set(table, new Set());
+    return columns.get(table)!;
+  };
   const dropped = new Set<string>();
   const foreignKeys = new Map<string, ForeignKey>();
   const addKey = (table: string, column: string, text: string) =>
@@ -130,8 +162,9 @@ function readSchema(): { foreignKeys: ForeignKey[]; tables: Set<string> } {
       }
       for (const item of splitTopLevel(sql.slice(start, end - 1))) {
         const column = /^\s*"?(\w+)"?\s+[a-z]/i.exec(item);
+        if (column && !TABLE_CONSTRAINT.test(item)) columnsOf(table).add(column[1]);
         const inline = /references\s+auth\.users/i.test(item);
-        if (inline && column && !/^\s*(constraint|foreign|primary|unique|check)\b/i.test(item)) {
+        if (inline && column && !TABLE_CONSTRAINT.test(item)) {
           addKey(table, column[1], item);
         }
         const table_constraint =
@@ -143,9 +176,23 @@ function readSchema(): { foreignKeys: ForeignKey[]; tables: Set<string> } {
     const alterTable =
       /alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:(\w+)\.)?"?(\w+)"?\s+([\s\S]*?);/gi;
     for (let match = alterTable.exec(sql); match; match = alterTable.exec(sql)) {
-      if ((match[1] ?? "public") !== "public" || !/references\s+auth\.users/i.test(match[3])) {
-        continue;
+      if ((match[1] ?? "public") !== "public") continue;
+      for (const item of splitTopLevel(match[3])) {
+        const added = /^\s*add\s+(?:column\s+)?(?:if\s+not\s+exists\s+)?"?(\w+)"?\s+[a-z]/i.exec(
+          item,
+        );
+        if (added && !TABLE_CONSTRAINT.test(item.replace(/^\s*add\s+/i, ""))) {
+          columnsOf(match[2]).add(added[1]);
+        }
+        const removed = /^\s*drop\s+column\s+(?:if\s+exists\s+)?"?(\w+)"?/i.exec(item);
+        if (removed) columnsOf(match[2]).delete(removed[1]);
+        const renamed = /^\s*rename\s+column\s+"?(\w+)"?\s+to\s+"?(\w+)"?/i.exec(item);
+        if (renamed) {
+          columnsOf(match[2]).delete(renamed[1]);
+          columnsOf(match[2]).add(renamed[2]);
+        }
       }
+      if (!/references\s+auth\.users/i.test(match[3])) continue;
       for (const item of splitTopLevel(match[3])) {
         const column =
           /add\s+column\s+(?:if\s+not\s+exists\s+)?"?(\w+)"?[\s\S]*?references\s+auth\.users/i.exec(
@@ -159,6 +206,12 @@ function readSchema(): { foreignKeys: ForeignKey[]; tables: Set<string> } {
       }
     }
 
+    for (const [, name] of sql.matchAll(
+      /create\s+(?:or\s+replace\s+)?function\s+public\.(\w+)\s*\(/gi,
+    )) {
+      functions.add(name);
+    }
+
     const dropTable = /drop\s+table\s+(?:if\s+exists\s+)?(?:public\.)?"?(\w+)"?/gi;
     for (let match = dropTable.exec(sql); match; match = dropTable.exec(sql)) dropped.add(match[1]);
   }
@@ -167,6 +220,8 @@ function readSchema(): { foreignKeys: ForeignKey[]; tables: Set<string> } {
   return {
     foreignKeys: [...foreignKeys.values()].filter((key) => tables.has(key.table)),
     tables,
+    columns,
+    functions,
   };
 }
 
@@ -270,5 +325,194 @@ describe("ERASURE_TABLES face au schéma", () => {
       ERASURE_BLOCKING_REFERENCES.map(([table, column]) => `${table}.${column}`).sort(),
     ).toEqual(blocking);
     expect(blocking).toContain("information_agent_cases.created_by");
+  });
+
+  it("donne les mêmes couples au test pgTAP des droits de `service_role`", () => {
+    const sql = stripComments(
+      readFileSync(
+        join(process.cwd(), "supabase", "tests", "989_account_erasure_privileges.sql"),
+        "utf8",
+      ),
+    );
+    const cited = [...sql.matchAll(/\('(\w+)', '(\w+)', '(\w+)'\)/g)].map(([, ...row]) =>
+      row.join(" "),
+    );
+    const listed = [
+      ...ERASURE_TABLES.map(([table, column]) => `delete ${table} ${column}`),
+      ...CASCADED_ACCOUNT_TABLES.map(([table, column]) => `cascade ${table} ${column}`),
+      ...ERASURE_BLOCKING_REFERENCES.map(([table, column]) => `blocking ${table} ${column}`),
+    ];
+    expect(cited.sort()).toEqual(listed.sort());
+  });
+});
+
+/**
+ * Base qui refuse, comme PostgREST (400), une table, une colonne ou une fonction absente des migrations. Les
+ * listes `ERASURE_TABLES` et voisines passent par un client sans types : seul cet essai voit une colonne fausse.
+ */
+describe("chaque lecture et écriture du parcours vise des colonnes qui existent", () => {
+  const USER_ID = "11111111-1111-4111-8111-111111111111";
+  const REQUEST_ID = "22222222-2222-4222-8222-222222222222";
+  const EMAIL = "client@example.test";
+  const auth = { userId: "admin", isAdmin: true } as unknown as SupabaseAuthContext;
+
+  /** `table.colonne` demandées et absentes du schéma ; tables traversées, pour prouver que le parcours a lieu. */
+  let unknown: string[];
+  let visited: Set<string>;
+
+  function strictDatabase(rows: Record<string, Record<string, unknown>>) {
+    unknown = [];
+    visited = new Set();
+    const query = (table: string) => {
+      visited.add(table);
+      let failed = !schema.tables.has(table);
+      if (failed) unknown.push(table);
+      const check = (names: string[]) => {
+        for (const name of names) {
+          // `alias:colonne->clé` : la colonne seule.
+          const column = name.trim().split("->")[0]!.split(":").at(-1)!;
+          if (column === "*" || schema.columns.get(table)?.has(column)) continue;
+          unknown.push(`${table}.${column}`);
+          failed = true;
+        }
+      };
+      const result = (data: unknown) =>
+        failed
+          ? { data: null, count: null, error: { code: "42703", message: "column does not exist" } }
+          : { data, count: 0, error: null };
+      const row = rows[table] ?? null;
+      const builder: Record<string, unknown> = {
+        select: (columns = "*") => (check(columns.split(",")), builder),
+        update: (values: object) => (check(Object.keys(values)), builder),
+        upsert: (values: object, options?: { onConflict?: string }) => {
+          check([values].flat().flatMap((value) => Object.keys(value)));
+          check(options?.onConflict?.split(",") ?? []);
+          return builder;
+        },
+        delete: () => builder,
+        limit: () => builder,
+        range: () => builder,
+        single: async () => result(row),
+        maybeSingle: async () => result(row),
+        then: (resolve: (value: unknown) => unknown) => resolve(result(row ? [row] : [])),
+      };
+      for (const filter of ["eq", "neq", "gt", "gte", "lt", "in", "is", "not", "ilike", "order"]) {
+        builder[filter] = (column: string) => (check([column]), builder);
+      }
+      return builder;
+    };
+    database.client = {
+      from: query,
+      rpc: async (name: string) => {
+        if (!schema.functions.has(name)) unknown.push(`${name}()`);
+        return { data: 0, error: null };
+      },
+      storage: { from: () => ({ list: async () => ({ data: [], error: null }) }) },
+      auth: {
+        admin: {
+          deleteUser: async () => ({ error: null }),
+          getUserById: async () => ({ data: { user: { email: EMAIL } }, error: null }),
+        },
+      },
+    };
+  }
+
+  const request = {
+    id: REQUEST_ID,
+    user_id: USER_ID,
+    requester_email: EMAIL,
+    request_type: "erasure",
+    status: "in_review",
+    identity_status: "verified",
+    submitted_at: "2026-10-01T10:00:00.000Z",
+    due_at: "2026-11-01T10:00:00.000Z",
+    updated_at: "2026-10-02T10:00:00.000Z",
+    metadata: {},
+  };
+  const profile = { user_role: "user" };
+
+  it("lit les colonnes dans les migrations", () => {
+    expect(schema.columns.get("user_favorites")).toContain("user_id");
+    expect(schema.columns.get("adjudication_price_statistics_build_reviews")).not.toContain("id");
+  });
+
+  it("effacement par le bouton, et sa garde", async () => {
+    strictDatabase({ data_subject_requests: request, user_profiles: profile });
+    const input = {
+      requestId: REQUEST_ID,
+      confirmEmail: EMAIL,
+      confirmFinancialImpact: true,
+    } as const;
+    await getErasureGuardForRequest({ auth, requestId: REQUEST_ID });
+    const failure = await executePrivacyErasure({ auth, input }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(unknown).toEqual([]);
+    expect(failure).toBeNull();
+    expect([...visited]).toEqual(
+      expect.arrayContaining(
+        [...ERASURE_TABLES, ...ERASURE_BLOCKING_REFERENCES].map(([table]) => table),
+      ),
+    );
+  });
+
+  it("effacement approuvé, avec ses contrôles, et suivi des emails", async () => {
+    const now = new Date("2026-10-02T10:30:00.000Z");
+    strictDatabase({
+      data_subject_requests: {
+        ...request,
+        metadata: {
+          erasure_approval: {
+            status: "approved",
+            approved_at: "2026-10-02T10:00:00.000Z",
+            attempts: 0,
+          },
+        },
+      },
+      user_profiles: profile,
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await followUpPrivacyRequests(now);
+    await runApprovedErasure(now);
+    // La demande simulée est rendue aussi comme « autre demande » : refus, une fois tous les contrôles lus.
+    expect(unknown).toEqual([]);
+    expect([...visited]).toEqual(
+      expect.arrayContaining([
+        "stripe_payment_lifecycle",
+        "stripe_checkout_access_grants",
+        "sale_unlock_purchases",
+        "user_subscriptions",
+        ...ERASURE_BLOCKING_REFERENCES.map(([table]) => table),
+      ]),
+    );
+    warn.mockRestore();
+  });
+
+  it("export d'un compte", async () => {
+    const dispatch = { sale_id: REQUEST_ID, payload: { currentValue: "withdrawn" } };
+    strictDatabase({ sale_reminder_dispatches: dispatch, sale_result_dispatches: dispatch });
+    await collectAccountData(USER_ID);
+    expect(unknown).toEqual([]);
+    expect([...visited]).toEqual(
+      expect.arrayContaining(
+        [...ERASURE_TABLES, ...CASCADED_ACCOUNT_TABLES, ...RETAINED_PROOF_TABLES].map(
+          ([table]) => table,
+        ),
+      ),
+    );
+  });
+
+  it("export et effacement d'un professionnel sans compte", async () => {
+    strictDatabase({
+      information_agent_cases: { id: "case" },
+      information_agent_missions: { id: "mission", recipient_email: EMAIL },
+      information_agent_messages: { id: "message", created_at: "2026-10-01T10:00:00.000Z" },
+      information_agent_evidence_assets: { storage_bucket: "bucket", storage_path: "path" },
+    });
+    await collectProfessionalData(EMAIL);
+    await eraseProfessionalData(EMAIL);
+    expect(unknown).toEqual([]);
+    expect(visited).toContain("sale_retention_storage_queue");
   });
 });

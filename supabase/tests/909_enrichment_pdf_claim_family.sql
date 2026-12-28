@@ -70,14 +70,18 @@ create temporary table pgtap_909_request (request_id uuid primary key) on commit
 insert into pgtap_909_request values (gen_random_uuid());
 
 create temporary table pgtap_909_claims (ordinal serial, input_hash text, job_type text) on commit drop;
+-- One row per claim: the score decides which rows are taken, not the order of the rows returned by a single claim.
 insert into pgtap_909_claims (input_hash, job_type)
 select input_hash, job_type
-  from public.claim_auction_enrichment_jobs_request((select request_id from pgtap_909_request), 'enrichment_pdf', 10);
+  from public.claim_auction_enrichment_jobs_request((select request_id from pgtap_909_request), 'enrichment_pdf', 1);
+insert into pgtap_909_claims (input_hash, job_type)
+select input_hash, job_type
+  from public.claim_auction_enrichment_jobs_request(gen_random_uuid(), 'enrichment_pdf', 1);
 
 select is(
   (select array_agg(input_hash order by ordinal) from pgtap_909_claims),
   array['pgtap-909-near', 'pgtap-909-far'],
-  'enrichment_pdf returns the document readings only, in the enrichment score order'
+  'enrichment_pdf takes the document readings only, in the enrichment score order'
 );
 
 select ok(
