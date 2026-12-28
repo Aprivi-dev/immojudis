@@ -159,7 +159,7 @@ describe("page d'un département : génération", () => {
 });
 
 describe("page d'un département : indexation", () => {
-  it("est indexable à partir de 3 ventes à venir, avec canonical et Open Graph", async () => {
+  it("est indexable, avec canonical et Open Graph", async () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     const metadata = await generateMetadata(params("gironde"));
     expect(metadata.robots).toBeUndefined();
@@ -173,21 +173,26 @@ describe("page d'un département : indexation", () => {
     expect(String(metadata.description).length).toBeLessThanOrEqual(158);
   });
 
-  it("passe en noindex, follow sous le seuil de 3 ventes", async () => {
-    mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE.slice(0, 2), NOW));
-    const metadata = await generateMetadata(params("gironde"));
-    expect(metadata.robots).toEqual({ index: false, follow: true });
-    // La page reste adressable : titre et canonical sont posés.
-    expect(metadata.alternates?.canonical).toBe("/ventes-encheres-immobilieres/gironde");
+  it("reste indexable sans aucune vente quand le département a un historique", async () => {
+    mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
+    const metadata = await generateMetadata(params("martinique"));
+    expect(metadata.robots).toBeUndefined();
+    expect(String(metadata.description)).toContain("Aucune vente");
+    const { container } = render(await Page(params("martinique")));
+    expect(container.textContent).toContain("Aucune vente à venir n’est référencée");
+    expect(
+      screen.getByRole("region", { name: "Les adjudications en Martinique depuis 2014" }),
+    ).toBeTruthy();
   });
 
-  it("passe en noindex pour un département sans aucune vente, et reste servie", async () => {
+  it("passe en noindex, follow sans vente ni historique, et reste servie", async () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
-    const metadata = await generateMetadata(params("ain"));
+    const metadata = await generateMetadata(params("moselle"));
     expect(metadata.robots).toEqual({ index: false, follow: true });
-    expect(String(metadata.description)).toContain("Aucune vente");
-    const { container } = render(await Page(params("ain")));
+    expect(metadata.alternates?.canonical).toBe("/ventes-encheres-immobilieres/moselle");
+    const { container } = render(await Page(params("moselle")));
     expect(container.textContent).toContain("Aucune vente à venir n’est référencée");
+    expect(screen.queryByRole("region", { name: /Les adjudications/ })).toBeNull();
   });
 });
 
@@ -431,6 +436,46 @@ describe("page d'un département : contenu", () => {
     );
     expect(within(nearby).getByRole("link", { name: /^Dordogne/ }).textContent).toBe(
       "Dordogne0 vente à venir",
+    );
+  });
+
+  it("montre les ventes des départements limitrophes quand le département en a moins de 3", async () => {
+    const catalogue = aggregateDepartments([...THREE, sale("d1", { department: "24" })], NOW);
+    mocks.catalogue.mockResolvedValue(catalogue);
+    render(await Page(params("dordogne")));
+    const nearby = screen.getByRole("region", {
+      name: "Les prochaines ventes dans les départements limitrophes",
+    });
+    expect(
+      within(nearby)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual(["/sales/a", "/sales/b", "/sales/c"]);
+    expect(nearby.textContent).toContain("Bordeaux (33)");
+    cleanup();
+
+    render(await Page(params("gironde")));
+    expect(
+      screen.queryByRole("region", {
+        name: "Les prochaines ventes dans les départements limitrophes",
+      }),
+    ).toBeNull();
+  });
+
+  it("donne les adjudications enregistrées depuis 2014, avec leur source et leurs limites", async () => {
+    mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
+    render(await Page(params("martinique")));
+    const history = screen.getByRole("region", {
+      name: "Les adjudications en Martinique depuis 2014",
+    });
+    expect(history.textContent).toContain("168 adjudications immobilières");
+    const years = within(history).getAllByRole("listitem");
+    expect(years).toHaveLength(11);
+    expect(years[0].textContent).toBe("201414 adjudications");
+    expect(years[10].textContent).toBe("2024 (provisoire)4 adjudications");
+    expect(history.textContent).toContain("quelques dossiers suffisent à faire varier");
+    expect(within(history).getByRole("link").getAttribute("href")).toBe(
+      "/observatoire-encheres-immobilieres",
     );
   });
 

@@ -8,6 +8,7 @@ import {
   groupDepartmentSalesByWeek,
   identicalSaleRanks,
   isSaleToday,
+  positivePrice,
   saleDateBlock,
   type DepartmentSale,
 } from "@/lib/department-pages";
@@ -17,14 +18,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * Une vente à venir d'une liste publique. `department` n'est porté que par une liste qui couvre
- * plusieurs départements (pages par type de vente ou de bien) ; la page d'un département ne le
- * porte pas (c'est le sien). Son affichage dépend de `showDepartment`, pas de sa présence.
+ * plusieurs départements (pages par type de vente ou de bien, ventes limitrophes d'une page de
+ * département), pas par les ventes du département de la page (c'est le sien). Son affichage dépend de `showDepartment`, pas de sa présence.
  */
 export type ListedSale = DepartmentSale & { department?: string | null };
-
-function positivePrice(value: number | null): value is number {
-  return value != null && Number.isFinite(value) && value > 0;
-}
 
 /**
  * Une ligne de « Les prochaines ventes » : pavé de date, commune, détails, type de vente, prix. Le
@@ -132,7 +129,8 @@ export function UpcomingSaleWeeks({
   returnTo: string;
   /**
    * Écrit le numéro du département à côté de la commune : pour une liste qui couvre plusieurs
-   * départements (pages par type de vente ou de bien), pas pour la page d'un département.
+   * départements (pages par type de vente ou de bien, ventes limitrophes), pas pour les ventes
+   * du département de la page.
    */
   showDepartment?: boolean;
 }) {

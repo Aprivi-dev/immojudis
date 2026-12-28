@@ -43,6 +43,8 @@ const PUBLIC_ROUTES = [
   // every collection run, and `content_changed_at` is null for a new sale), and a missing date
   // is better than a false one.
   ["/sales", null],
+  // No `lastmod`: its figures are rebuilt every hour.
+  [DEPARTMENT_PAGES_PATH, null],
   ["/avocats", "2026-10-08"],
   ["/offres", "2026-10-28"],
   ["/comment-ca-marche", "2026-10-13"],
@@ -73,8 +75,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // `loadPublicTribunalActivity` reports an unavailable database as an error result, and
   // `/tribunaux` then stays listed (only a successful read that finds no court removes it).
-  // The departments follow the same rule as the courts: a read error leaves the index listed and
-  // adds no department page (a passing outage must not remove them for good, nor invent them).
+  // Without the catalogue, the department pages that do not depend on it stay listed: an outage must
+  // not remove them.
   // The readings are independent: they run together (the courts and hearings paths and the pages by
   // type of property or sale do not throw, see `loadTribunalAndHearingPaths` and
   // `loadIndexableSaleLandingPaths`).
@@ -84,7 +86,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     loadTribunalAndHearingPaths(),
     loadIndexableSaleLandingPaths(),
   ]);
-  const indexable = departments.status === "ok" ? indexableDepartments(departments.catalogue) : [];
+  const indexable = indexableDepartments(
+    departments.status === "ok" ? departments.catalogue : null,
+  );
 
   const pages = PUBLIC_ROUTES
     // The courts page has nothing to list (and is not indexed) while no court is listed.
@@ -101,13 +105,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...(lastModified ? { lastModified } : {}),
     }));
 
-  // The departments index is noindex while no department page qualifies (same predicate as the
-  // page); a department page is listed from DEPARTMENT_PAGE_MIN_SALES upcoming sales. No
-  // `lastModified`: the figures are rebuilt every hour, which is not a content change.
-  const departmentPages =
-    departments.status === "ok" && indexable.length === 0
-      ? []
-      : [{ url: `${origin}${DEPARTMENT_PAGES_PATH}` }];
   // Pages des tribunaux (au moins 1 vente à venir) et page des audiences (au moins 3 audiences) :
   // mêmes seuils que leur balise robots. Aucune date de modification, comme les départements.
   const tribunalAndHearingPages = tribunalAndHearingPaths.map((path) => ({
@@ -115,7 +112,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
   return [
     ...pages,
-    ...departmentPages,
+    // Same rule as their robots tag (`isDepartmentPageIndexable`). No `lastModified`: the figures are
+    // rebuilt every hour, which is not a content change.
     ...indexable.map((department) => ({ url: `${origin}${department.path}` })),
     ...tribunalAndHearingPages,
     // Pages par type de bien ou de vente (maison, appartement, notaires, État) : au moins 3 ventes à

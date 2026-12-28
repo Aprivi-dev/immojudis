@@ -55,8 +55,8 @@ const bodySchema = z.union([
  * (`/ventes-encheres-immobilieres` and its pages, data cache tagged `department-pages`), for the pages
  * by type of property or sale (`/maison-aux-encheres`…, data cache tagged `public-catalogue`) and for
  * the sitemaps: the sales list (`public-sitemap` tag, read by `/sales/sitemap/<n>.xml`) and `/sitemap.xml`,
- * whose courts and departments follow the same thresholds as their `robots` tag. Without them a
- * withdrawn sale stayed listed (a 404 in the sitemap) and a page that fell under its threshold
+ * whose courts and departments follow the same rule as their `robots` tag. Without them a
+ * withdrawn sale stayed listed (a 404 in the sitemap) and a page that no longer met it
  * stayed announced while already `noindex`, which the Search Console reports. And the catalogue pages: the
  * `public-catalogue` data-cache tag (first page, 5 minutes) and the static page that serves the
  * bare `/sales`. A sale that is withdrawn, cancelled or changed must leave `/sales` as soon as it

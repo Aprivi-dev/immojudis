@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEPARTMENT_PAGE_LISTED_SALES, DEPARTMENT_PAGE_MIN_SALES } from "@/lib/department-pages";
+import { DEPARTMENT_PAGE_LISTED_SALES } from "@/lib/department-pages";
 import {
   SALE_LANDING_KEYS,
   SALE_LANDING_LISTED_SALES,
@@ -34,11 +34,9 @@ describe("pages par type de bien ou de vente : définitions", () => {
     expect(saleLandingSearchPath(SALE_LANDING_PAGES.state)).toBe("/sales?saleType=state");
   });
 
-  it("suit le seuil et la longueur de liste des pages de département", () => {
+  it("demande 3 ventes à venir et liste autant de ventes que les pages de département", () => {
     expect(SALE_LANDING_LISTED_SALES).toBe(DEPARTMENT_PAGE_LISTED_SALES);
     const house = SALE_LANDING_PAGES.house;
-    expect(isSaleLandingIndexable(house, DEPARTMENT_PAGE_MIN_SALES)).toBe(true);
-    expect(isSaleLandingIndexable(house, DEPARTMENT_PAGE_MIN_SALES - 1)).toBe(false);
     expect(isSaleLandingIndexable(house, 3)).toBe(true);
     expect(isSaleLandingIndexable(house, 2)).toBe(false);
     expect(isSaleLandingIndexable(house, 0)).toBe(false);

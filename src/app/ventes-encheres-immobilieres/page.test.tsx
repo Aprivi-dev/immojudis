@@ -14,7 +14,7 @@ vi.mock("@/lib/department-pages.server", () => ({ tryLoadDepartmentCatalogue: mo
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { DepartmentFranceMap } from "@/components/departments/DepartmentFranceMap";
-import Page, { generateMetadata, maxDuration, revalidate } from "./page";
+import Page, { metadata, maxDuration, revalidate } from "./page";
 
 function sale(id: string, department: string): DepartmentSaleInput {
   return {
@@ -339,24 +339,9 @@ describe("index des ventes par département", () => {
     );
   });
 
-  it("est indexable avec canonical quand une page de département l'est", async () => {
-    mocks.load.mockResolvedValue({ status: "ok", catalogue: CATALOGUE });
-    const metadata = await generateMetadata();
+  it("est indexable avec canonical, quel que soit le nombre de ventes", () => {
     expect(metadata.robots).toBeUndefined();
     expect(metadata.alternates?.canonical).toBe("/ventes-encheres-immobilieres");
     expect(String(metadata.title).length + " - Immojudis".length).toBeLessThanOrEqual(60);
-  });
-
-  it("passe en noindex quand aucun département n'atteint le seuil", async () => {
-    mocks.load.mockResolvedValue({
-      status: "ok",
-      catalogue: aggregateDepartments([sale("a", "33"), sale("b", "75")]),
-    });
-    expect((await generateMetadata()).robots).toEqual({ index: false, follow: true });
-  });
-
-  it("reste indexable quand la lecture échoue : une panne ne dit rien des départements", async () => {
-    mocks.load.mockResolvedValue({ status: "error" });
-    expect((await generateMetadata()).robots).toBeUndefined();
   });
 });
