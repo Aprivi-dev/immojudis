@@ -12494,6 +12494,7 @@ export type Database = {
           metadata: Json;
           payment_intent_id: string;
           state: string;
+          stripe_subscription_id: string | null;
           updated_at: string;
           user_id: string | null;
         };
@@ -12506,6 +12507,7 @@ export type Database = {
           metadata?: Json;
           payment_intent_id: string;
           state: string;
+          stripe_subscription_id?: string | null;
           updated_at?: string;
           user_id?: string | null;
         };
@@ -12518,6 +12520,7 @@ export type Database = {
           metadata?: Json;
           payment_intent_id?: string;
           state?: string;
+          stripe_subscription_id?: string | null;
           updated_at?: string;
           user_id?: string | null;
         };
@@ -17591,6 +17594,7 @@ export type Database = {
           p_payment_intent_id: string;
           p_revoke_immediately?: boolean;
           p_state: string;
+          p_stripe_subscription_id?: string;
           p_user_id: string;
         };
         Returns: {

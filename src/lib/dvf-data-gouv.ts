@@ -1,3 +1,4 @@
+import { parseCsvRecords } from "@/lib/csv-records";
 import type { MarketEngineCandidate, MarketPropertySegment } from "@/lib/market-estimation-engine";
 
 const DATA_GOUV_DVF_BASE = "https://files.data.gouv.fr/geo-dvf/latest/csv";
@@ -98,10 +99,8 @@ export async function fetchDataGouvParkingCommune(input: {
   return value;
 }
 
-export function officialRowsToCandidates(
-  rows: OfficialDvfRow[],
-  segment: Exclude<MarketPropertySegment, "unsupported">,
-): MarketEngineCandidate[] {
+/** Les lignes de chaque vente : une mutation tient sur une ligne par local ou parcelle. */
+function salesByMutation(rows: OfficialDvfRow[]): Map<string, OfficialDvfRow[]> {
   const byMutation = new Map<string, OfficialDvfRow[]>();
   for (const row of rows) {
     if (row.nature_mutation !== "Vente") continue;
@@ -111,9 +110,15 @@ export function officialRowsToCandidates(
     current.push(row);
     byMutation.set(id, current);
   }
+  return byMutation;
+}
 
+export function officialRowsToCandidates(
+  rows: OfficialDvfRow[],
+  segment: Exclude<MarketPropertySegment, "unsupported">,
+): MarketEngineCandidate[] {
   const candidates: MarketEngineCandidate[] = [];
-  for (const [mutationId, mutationRows] of byMutation) {
+  for (const [mutationId, mutationRows] of salesByMutation(rows)) {
     const candidate = mutationToCandidate(mutationId, mutationRows, segment);
     if (candidate) candidates.push(candidate);
   }
@@ -121,18 +126,8 @@ export function officialRowsToCandidates(
 }
 
 export function officialRowsToParkingSales(rows: OfficialDvfRow[]): DataGouvParkingSale[] {
-  const byMutation = new Map<string, OfficialDvfRow[]>();
-  for (const row of rows) {
-    if (row.nature_mutation !== "Vente") continue;
-    const id = clean(row.id_mutation);
-    if (!id) continue;
-    const current = byMutation.get(id) ?? [];
-    current.push(row);
-    byMutation.set(id, current);
-  }
-
   const sales: DataGouvParkingSale[] = [];
-  for (const [mutationId, mutationRows] of byMutation) {
+  for (const [mutationId, mutationRows] of salesByMutation(rows)) {
     const typedRows = mutationRows.filter((row) =>
       ["1", "2", "3", "4"].includes(row.code_type_local),
     );
@@ -171,52 +166,6 @@ export function officialRowsToParkingSales(rows: OfficialDvfRow[]): DataGouvPark
     });
   }
   return sales;
-}
-
-export function parseCsvRecords(csv: string): OfficialDvfRow[] {
-  const records: string[][] = [];
-  let record: string[] = [];
-  let field = "";
-  let quoted = false;
-
-  for (let index = 0; index < csv.length; index += 1) {
-    const char = csv[index];
-    if (quoted) {
-      if (char === '"' && csv[index + 1] === '"') {
-        field += '"';
-        index += 1;
-      } else if (char === '"') {
-        quoted = false;
-      } else {
-        field += char;
-      }
-      continue;
-    }
-    if (char === '"') {
-      quoted = true;
-    } else if (char === ",") {
-      record.push(field);
-      field = "";
-    } else if (char === "\n") {
-      record.push(field.replace(/\r$/, ""));
-      if (record.some((value) => value !== "")) records.push(record);
-      record = [];
-      field = "";
-    } else {
-      field += char;
-    }
-  }
-  if (field || record.length) {
-    record.push(field.replace(/\r$/, ""));
-    records.push(record);
-  }
-  if (records.length < 2) return [];
-  const headers = records[0].map((header) => header.replace(/^\uFEFF/, "").trim());
-  return records
-    .slice(1)
-    .map((values) =>
-      Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""])),
-    );
 }
 
 function mutationToCandidate(

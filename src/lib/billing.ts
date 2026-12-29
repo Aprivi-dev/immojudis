@@ -60,7 +60,11 @@ import {
   handleChargeRefunded,
   isRevocationCancellation,
 } from "@/lib/billing-revocation";
-import { disputePauseIdOf, userHasOpenPaymentDispute } from "@/lib/billing-dispute-collection";
+import {
+  disputePauseIdOf,
+  subscriptionHasOpenPaymentDispute,
+  userHasOpenPaymentDispute,
+} from "@/lib/billing-dispute-collection";
 import {
   handleSaleUnlockCheckoutCompleted,
   handleSaleUnlockCheckoutExpired,
@@ -149,8 +153,8 @@ export async function createPlanCheckoutSession({
   // identité légale et canal de confirmation. L'essai prolongé d'un compte n'y entre pas : c'est
   // l'interface (`BillingActions`) qui ne propose pas de souscrire pendant cet essai.
   assertAnalysisCheckoutOpen(process.env);
-  // Un litige ouvert suspend tout abonnement du compte (`syncStripeSubscription`) : le nouvel
-  // abonnement serait payé sans accès. Refus avant toute réservation et tout appel à Stripe.
+  // Pas de nouvel abonnement tant qu'un paiement du compte est contesté, quel que soit l'abonnement
+  // qu'il a payé. Refus avant toute réservation et tout appel à Stripe.
   if (await userHasOpenPaymentDispute(auth.userId)) {
     throw new PublicApiError(PAYMENT_DISPUTE_OPEN_MESSAGE, 409);
   }
@@ -1005,15 +1009,15 @@ async function syncStripeSubscription(
   const customerId = stripeObjectId(current.customer);
   const price = current.items.data[0]?.price;
   const stripeStatus = stripeSubscriptionPlanStatus(current);
-  // Un litige ouvert l'emporte : un `subscription.updated` (même tardif) ne rouvre pas l'accès
-  // que `charge.dispute.created` a suspendu. Le litige gagné ou perdu règle ensuite l'accès.
+  // Un litige ouvert sur cet abonnement l'emporte : un `subscription.updated` (même tardif) ne rouvre
+  // pas l'accès que `charge.dispute.created` a suspendu. Le litige gagné ou perdu règle ensuite l'accès.
   // Lu une seule fois par événement, pour tout abonnement encore vivant : il fixe aussi la raison
   // de la suspension annoncée par la confirmation de résiliation. Une erreur de lecture fait
   // échouer (et rejouer) l'événement, plutôt que d'annoncer un accès ouvert à tort.
   const disputeOpen =
     stripeStatus !== "cancelled" &&
     stripeStatus !== "expired" &&
-    (await userHasOpenPaymentDispute(userId));
+    (await subscriptionHasOpenPaymentDispute(userId, current.id));
   if (disputeOpen && stripeStatus !== "paused") {
     console.warn("[billing] subscription kept paused: payment dispute still open", {
       subscription: current.id,

@@ -1,7 +1,7 @@
 import "server-only";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseCsvRecords } from "@/lib/dvf-data-gouv";
+import { parseCsvRecords } from "@/lib/csv-records";
 
 /**
  * Résultats de l'observatoire, tels que le programme de calcul les a écrits

@@ -89,6 +89,33 @@ describe("temporary catalogue comparison", () => {
     }
   });
 
+  it("garde le même `toggle` d'un compte à l'autre, qui agit sur la sélection du compte courant", () => {
+    const { result, rerender } = renderHook(
+      ({ scope }: { scope: string | null }) => useSaleComparison(scope),
+      { initialProps: { scope: null as string | null } },
+    );
+    // Celui que les cartes ont reçu au premier rendu, avant que le compte ne soit connu.
+    const { toggle } = result.current;
+    const ids = () => result.current.items.map((item) => item.id);
+
+    act(() => toggle(sale("too-early")));
+    rerender({ scope: "alice:analysis" });
+    expect(result.current.toggle).toBe(toggle);
+    expect(ids()).toEqual([]);
+
+    act(() => ["a", "b", "c", "d"].forEach((id) => toggle(sale(id))));
+    expect(ids()).toEqual(["a", "b", "c"]);
+    act(() => toggle(sale("b")));
+    expect(ids()).toEqual(["a", "c"]);
+
+    rerender({ scope: "bob:analysis" });
+    expect(ids()).toEqual([]);
+    act(() => toggle(sale("e")));
+    expect(ids()).toEqual(["e"]);
+    rerender({ scope: "alice:analysis" });
+    expect(ids()).toEqual([]);
+  });
+
   it("retains only public facts without inferring missing area or replacing bedrooms with rooms", () => {
     const { result } = renderHook(() => useSaleComparison("alice:analysis"));
     act(() =>

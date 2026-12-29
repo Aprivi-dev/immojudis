@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { communeSearchWord, isSaleInCommune } from "./same-commune";
+import {
+  communeSearchWord,
+  isSaleInCommune,
+  readCommuneLabel,
+  splitWrittenArrondissement,
+} from "./same-commune";
 
 describe("isSaleInCommune", () => {
   it("ne lit pas d'arrondissement au-delà de ceux de la ville", () => {
@@ -43,6 +48,24 @@ describe("isSaleInCommune", () => {
     );
   });
 
+  it.each([
+    ["75000 Paris (12)", "Paris 12e"],
+    ["Paris (12) 75000", "Paris 12e"],
+    ["Paris cedex (1)", "Paris 1er"],
+    ["Lyon  Cedex  03", "Lyon 3e"],
+    ["Marseille (13 arrdt)", "Marseille 13e"],
+  ])("lit l'arrondissement de « %s »", (city, same) => {
+    expect(readCommuneLabel(city)).toMatchObject({
+      name: readCommuneLabel(same).name,
+      arrondissements: readCommuneLabel(same).arrondissements,
+      unknownArrondissement: false,
+    });
+  });
+
+  it("garde le département après un code postal : « 13000 Marseille (13) » est la ville entière", () => {
+    expect(readCommuneLabel("13000 Marseille (13)").arrondissements).toEqual([]);
+  });
+
   it("lit un code postal écrit avec une espace", () => {
     expect(isSaleInCommune({ city: "Paris", postal_code: "75 012" }, "Paris 12e")).toBe(true);
     expect(isSaleInCommune({ city: "75 012 Paris", postal_code: null }, "Paris 12e")).toBe(true);
@@ -82,5 +105,49 @@ describe("communeSearchWord", () => {
     expect(isSaleInCommune({ city: stored, postal_code: null }, city)).toBe(
       city !== "Paris 12e arrondissement",
     );
+  });
+});
+
+describe("splitWrittenArrondissement", () => {
+  it.each([
+    "Paris (1)",
+    "Paris (12)",
+    "Lyon (3)",
+    "Marseille (8)",
+    "Paris (12e)",
+    "Paris (1er)",
+    "Lyon (3 ème)",
+    "Paris (2nd)",
+    "Paris (2nde)",
+    "Paris (12ᵉ)",
+    "Paris (1ᵉʳ)",
+    "Paris ( 12e )",
+    "Paris (8ème)",
+    "Paris (XIIe)",
+    "Paris (12e arrondissement)",
+    "Marseille (13 arrdt)",
+    "Marseille (13)",
+    "Marseille (13e)",
+    "Lyon (12e)",
+    "Lyon (12)",
+    "Paris (75)",
+    "Rodez (12)",
+  ])("« %s » : le même arrondissement que pour les alertes", (text) => {
+    const read = splitWrittenArrondissement(text);
+    const fromPostalCode = readCommuneLabel(read?.city ?? "", read?.postalCode).arrondissements;
+    expect(fromPostalCode).toEqual(readCommuneLabel(text).arrondissements);
+  });
+
+  it.each([
+    "Paris (16e et 17e)",
+    "Paris (16 et 17)",
+    "Lyon (1er ou 2e)",
+    "Paris (11e, 12e)",
+    "Paris (XVIe, XVIIe)",
+    "Paris (75011, 12e)",
+    "Paris (2e étage)",
+    "Paris (12e, Bercy)",
+  ])("« %s » : pas un seul arrondissement, le texte reste tel quel", (text) => {
+    expect(splitWrittenArrondissement(text)).toBeNull();
   });
 });

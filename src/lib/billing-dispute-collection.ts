@@ -60,18 +60,46 @@ export function disputePauseIdOf(
 }
 
 /**
- * Un paiement du compte est-il contesté auprès de la banque ? Lu en base (`stripe_payment_lifecycle`),
- * où le webhook écrit le litige avant tout appel à Stripe. Une erreur de lecture remonte.
+ * L'état d'un paiement concerne-t-il cet abonnement ? Il ne vaut que pour l'abonnement que la charge a
+ * payé ; sans abonnement connu en base, il vaut pour tout le compte. Même règle que
+ * `public.apply_stripe_subscription_state`.
  */
-export async function userHasOpenPaymentDispute(userId: string): Promise<boolean> {
+export function paymentConcernsSubscription(
+  payment: { stripe_subscription_id: string | null },
+  subscriptionId: string | null,
+): boolean {
+  return (
+    payment.stripe_subscription_id == null || payment.stripe_subscription_id === subscriptionId
+  );
+}
+
+/**
+ * Paiements du compte contestés auprès de la banque. Lus en base (`stripe_payment_lifecycle`), où le
+ * webhook écrit le litige avant toute écriture chez Stripe. Une erreur de lecture remonte.
+ */
+async function openPaymentDisputes(userId: string) {
   const { data, error } = await supabaseAdmin
     .from("stripe_payment_lifecycle")
-    .select("payment_intent_id")
+    .select("stripe_subscription_id")
     .eq("user_id", userId)
-    .eq("state", "disputed")
-    .limit(1);
+    .eq("state", "disputed");
   if (error) throw new Error(error.message || "Stripe dispute read failed.");
-  return (data?.length ?? 0) > 0;
+  return data ?? [];
+}
+
+/** Un paiement du compte est-il contesté, quel que soit l'abonnement qu'il a payé ? */
+export async function userHasOpenPaymentDispute(userId: string): Promise<boolean> {
+  return (await openPaymentDisputes(userId)).length > 0;
+}
+
+/** Un paiement de cet abonnement du compte est-il contesté ? */
+export async function subscriptionHasOpenPaymentDispute(
+  userId: string,
+  subscriptionId: string,
+): Promise<boolean> {
+  return (await openPaymentDisputes(userId)).some((payment) =>
+    paymentConcernsSubscription(payment, subscriptionId),
+  );
 }
 
 type CollectionSuspension =
@@ -145,7 +173,7 @@ type CollectionResumption =
  * Clôture d'un litige en faveur du compte (`current` vient d'être relu chez Stripe). Dans l'ordre :
  *
  * 1. Abonnement terminé : rien à reprendre (`not_collecting`).
- * 2. Un autre litige du compte est ouvert : la suspension et la retenue sont garanties, comme à
+ * 2. Un autre litige de l'abonnement est ouvert : la suspension et la retenue sont garanties, comme à
  *    l'ouverture (`other_dispute_open`). Une livraison précédente de cet événement a pu lever la
  *    suspension puis échouer avant le recontrôle (6), pendant que l'autre litige s'ouvrait.
  * 3. Suspension avec notre repère (d'un litige quelconque) : levée par une mise à jour, jamais par
@@ -162,8 +190,8 @@ type CollectionResumption =
  * Le repère d'une suspension reposée en 2 ou 6 porte le litige clos : la base ne dit pas lequel est
  * ouvert, et la reprise lève notre suspension quel que soit le litige de son repère.
  *
- * L'appelant synchronise ensuite l'abonnement renvoyé ; si un appel échoue, l'erreur remonte avant
- * la synchronisation et l'accès reste fermé jusqu'à la relivraison.
+ * L'appelant synchronise ensuite l'abonnement renvoyé si la ligne du compte le porte ; si un appel
+ * échoue, l'erreur remonte avant la synchronisation et l'accès reste fermé jusqu'à la relivraison.
  */
 export async function resumeCollectionAfterDispute(
   current: Stripe.Subscription,
@@ -173,7 +201,7 @@ export async function resumeCollectionAfterDispute(
   if (stripeSubscriptionTerminated(current.status)) {
     return { outcome: "not_collecting", subscription: current };
   }
-  if (await userHasOpenPaymentDispute(userId)) {
+  if (await subscriptionHasOpenPaymentDispute(userId, current.id)) {
     const kept = await suspendCollectionForDispute(current.id, disputeId);
     return { outcome: "other_dispute_open", subscription: kept.subscription ?? current };
   }
@@ -190,7 +218,7 @@ export async function resumeCollectionAfterDispute(
   if (disputeHoldsReleasable(subscription)) {
     await releaseDisputeHolds(subscription.id);
   }
-  if (await userHasOpenPaymentDispute(userId)) {
+  if (await subscriptionHasOpenPaymentDispute(userId, subscription.id)) {
     const again = await suspendCollectionForDispute(subscription.id, disputeId);
     return { outcome: "resuspended", subscription: again.subscription ?? subscription };
   }

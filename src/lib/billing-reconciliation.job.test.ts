@@ -528,7 +528,7 @@ describe("rapprochement Stripe quotidien", () => {
     expect(mocks.lifecycle).toHaveBeenCalledWith(["user-2"]);
     // Colonnes lues : ni montant ni charge, l'identifiant du paiement pour relire son litige.
     expect(mocks.lifecycleColumns).toHaveBeenCalledWith(
-      "user_id,payment_intent_id,state,last_event_created",
+      "user_id,payment_intent_id,state,last_event_created,stripe_subscription_id",
     );
 
     mocks.lifecycle.mockClear();

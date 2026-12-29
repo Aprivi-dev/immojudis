@@ -488,6 +488,56 @@ it("issue inconnue, paiement illisible juste avant 23 heures : plus rien ne part
   await expect(listOverdueConfirmations(new Date())).resolves.toHaveLength(1);
 });
 
+describe("relance de plusieurs confirmations, quand Resend refuse la première", () => {
+  beforeEach(async () => {
+    placeOrder(UNIT_PURCHASE);
+    resend = () => new Response("", { status: 422 });
+    await deliverOrder();
+    const others = ["2", "3"];
+    tables.commercial_acceptances!.push(
+      ...others.map((index) => ({ ...tables.commercial_acceptances![0], id: `acc_${index}` })),
+    );
+    tables.commercial_confirmation_deliveries!.push(
+      ...others.map((index) => ({
+        ...delivery(),
+        acceptance_id: `acc_${index}`,
+        checkout_session_id: `cs_${index}`,
+      })),
+    );
+    vi.mocked(fetch).mockClear();
+  });
+
+  it("quota atteint : plus rien n'est essayé, aucun essai compté, tout part au passage suivant", async () => {
+    resend = () => Response.json({ name: "daily_quota_exceeded" }, { status: 429 });
+    await expect(retryAfter(21)).resolves.toMatchObject({
+      candidateCount: 3,
+      sentCount: 0,
+      failedCount: 0,
+      deferredCount: 3,
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // Un essai chacune : celui du premier envoi, refusé avant la relance.
+    expect(
+      tables.commercial_confirmation_deliveries!.map(({ attempt_count }) => attempt_count),
+    ).toEqual([1, 1, 1]);
+
+    resend = () => null;
+    await expect(retryAfter(45)).resolves.toMatchObject({ sentCount: 3, deferredCount: 0 });
+    expect(accepted).toHaveLength(3);
+  });
+
+  it("autre refus : les confirmations suivantes sont essayées", async () => {
+    let calls = 0;
+    resend = () => ((calls += 1) === 1 ? new Response("", { status: 422 }) : null);
+    await expect(retryAfter(21)).resolves.toMatchObject({
+      sentCount: 2,
+      failedCount: 1,
+      deferredCount: 0,
+    });
+    expect(accepted).toHaveLength(2);
+  });
+});
+
 describe.each([SUBSCRIPTION, UNIT_PURCHASE])("confirmation de commande : $label", (tested) => {
   beforeEach(() => {
     placeOrder(tested);

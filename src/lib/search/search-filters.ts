@@ -1,11 +1,8 @@
 import type { AuctionSale, SaleFilters, SortKey } from "@/lib/types";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import { saleVenueMatchesType } from "@/lib/sale-types";
-import {
-  currentDepartments,
-  splitWrittenArrondissement,
-  splitWrittenDepartment,
-} from "@/lib/department-code";
+import { currentDepartments, splitWrittenDepartment } from "@/lib/department-code";
+import { splitWrittenArrondissement } from "@/lib/same-commune";
 import { dpeMatches, extractDpe } from "@/lib/dpe";
 import { listingVisits, saleHasVisitSoon } from "@/lib/sale-listing";
 import { isPastDueDate, saleDueDate } from "@/lib/sale-window";

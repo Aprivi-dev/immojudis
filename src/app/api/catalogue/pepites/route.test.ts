@@ -97,6 +97,17 @@ describe("GET /api/catalogue/pepites", () => {
     expect(logged).not.toContain("canceling statement");
   });
 
+  it("sans code, le journal garde le nom de l'erreur, jamais son message", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "list_public_pepite_flood_exposed_ids") throw new TypeError("fetch failed");
+      return { data: [], error: null };
+    });
+    expect((await call()).status).toBe(200);
+    const logged = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    expect(logged).toContain("TypeError");
+    expect(logged).not.toContain("fetch failed");
+  });
+
   it("une panne de la base répond 503, jamais gardée : le navigateur ne la prend pas pour « aucune pépite »", async () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: "57014", message: "timeout" } });
     const response = await call();

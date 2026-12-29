@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -31,11 +32,12 @@ vi.mock("next/navigation", () => ({
     throw new Error("AuthGate must read the query string only when it redirects");
   },
 }));
+// Vitest résout `next/dynamic` vers la version du Pages Router, qui garde un échec de chargement pour
+// elle ; celle de l'App Router, employée par le site, le fait remonter à la page d'erreur.
+vi.mock("next/dynamic", async () => await import("next/dist/api/app-dynamic"));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => mocks.auth }));
-vi.mock("@/components/admin/AdminMfaGate", () => ({
-  AdminMfaGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
 
+import { LoadBoundary } from "@/components/ui/load-boundary";
 import { AuthGate } from "./AuthGate";
 
 beforeEach(() => {
@@ -190,6 +192,92 @@ describe("AuthGate", () => {
     );
     expect(mocks.replace).not.toHaveBeenCalled();
     expect(screen.getByText("Catalogue")).toBeTruthy();
+  });
+
+  describe("double authentification de l'administration, chargée à la demande", () => {
+    const GATE = "@/components/admin/AdminMfaGate";
+    const gateModule = {
+      AdminMfaGate: ({ children }: { children: ReactNode }) => (
+        <>
+          <p>Contrôle passé</p>
+          {children}
+        </>
+      ),
+    };
+
+    /** Un `AuthGate` neuf par essai : le module chargé à la demande est gardé d'un rendu à l'autre. */
+    async function renderSignedIn(pathname: string, loadGate: () => unknown) {
+      mocks.pathname = pathname;
+      mocks.auth = {
+        user: { id: "admin-1" },
+        profile: { user_id: "admin-1", user_role: "admin" } as unknown as null,
+        loading: false,
+      };
+      vi.resetModules();
+      vi.doMock(GATE, loadGate as () => Record<string, unknown>);
+      const fresh = await import("./AuthGate");
+      render(
+        <LoadBoundary fallback={<p>Page d'erreur</p>}>
+          <fresh.AuthGate>
+            <p>Contenu protégé</p>
+          </fresh.AuthGate>
+        </LoadBoundary>,
+      );
+    }
+
+    afterEach(() => {
+      vi.doUnmock(GATE);
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it("n'affiche rien de l'administration tant que le contrôle n'est pas chargé", async () => {
+      let arrive!: () => void;
+      const arrived = new Promise<void>((resolve) => (arrive = resolve));
+      const loadGate = vi.fn(() => arrived.then(() => gateModule));
+      await renderSignedIn("/admin", loadGate);
+
+      await vi.waitFor(() => expect(loadGate).toHaveBeenCalledTimes(1));
+      expect(screen.queryByText("Contenu protégé")).toBeNull();
+
+      arrive();
+      expect(await screen.findByText("Contenu protégé")).toBeTruthy();
+      expect(screen.getByText("Contrôle passé")).toBeTruthy();
+    });
+
+    it("si le contrôle ne se charge pas : rien de l'administration, et un bouton qui recharge la page", async () => {
+      // `next/dynamic` garde l'échec pour toute la vie de la page : un nouveau rendu n'y change rien.
+      const reload = vi.fn();
+      vi.stubGlobal("location", { ...window.location, reload });
+      await renderSignedIn("/admin", () => {
+        throw new Error("module introuvable");
+      });
+
+      fireEvent.click(await screen.findByRole("button", { name: "Recharger la page" }));
+      expect(reload).toHaveBeenCalledOnce();
+      expect(screen.queryByText("Contenu protégé")).toBeNull();
+      expect(screen.queryByText("Page d'erreur")).toBeNull();
+    });
+
+    it("laisse l'erreur d'une vue de l'administration aller à la page d'erreur du site", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const failing = {
+        AdminMfaGate: () => {
+          throw new Error("vue en échec");
+        },
+      };
+      await renderSignedIn("/admin", () => failing);
+      expect(await screen.findByText("Page d'erreur")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Recharger la page" })).toBeNull();
+    });
+
+    it("ne le charge pas pour les autres pages protégées", async () => {
+      const loadGate = vi.fn(() => gateModule);
+      await renderSignedIn("/favoris", loadGate);
+
+      expect(screen.getByText("Contenu protégé")).toBeTruthy();
+      expect(loadGate).not.toHaveBeenCalled();
+    });
   });
 
   describe("publication réservée aux comptes pro (repasse n° 14 et 18)", () => {

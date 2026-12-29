@@ -176,10 +176,15 @@ factures ouvertes et des brouillons : collecte automatique désactivée, métado
 facture. Pendant la suspension, Stripe ne prélève rien (supposé, S1, S3, S4 ; à confirmer par la recette 9c et 9e
 de `ouverture-paiements.md`).
 
+Le litige ne touche que l'abonnement que le paiement contesté a réglé. Si la ligne du compte porte un autre
+abonnement, celui-ci garde son accès et ses prélèvements, que le litige soit ouvert, gagné ou perdu ; l'ancien, s'il
+vit encore chez Stripe, est suspendu, repris ou résilié à sa place. Abonnement du paiement introuvable chez Stripe :
+le litige vaut pour tout le compte, donc pour l'abonnement de la ligne.
+
 - **Litige gagné** (ou demande d'information close sans contestation) : la suspension est levée, les relances des
   factures **ouvertes** retenues reprennent (sauf si le client a résilié entre-temps), puis l'accès revient. Ce qui
-  n'a pas été prélevé pendant la suspension n'est pas rattrapé. Si un autre litige du compte est encore ouvert,
-  rien n'est levé.
+  n'a pas été prélevé pendant la suspension n'est pas rattrapé. Si un autre litige de cet abonnement est encore
+  ouvert, rien n'est levé.
 - **Litige perdu** : l'abonnement est résilié. Les factures retenues restent sans relance (supposé, S12 ; à
   confirmer par la recette 9g) : le mois impayé n'est plus réclamé. Les classer « irrécouvrables » dans Stripe se
   fait à la main, après avis du comptable.
@@ -188,18 +193,19 @@ de `ouverture-paiements.md`).
   ce n'est pas une anomalie, il n'y a rien à faire. Ne jamais le finaliser à la main.
 
 Le repère `immojudis_dispute_pause` peut porter un litige déjà clos : quand la suspension est reposée parce qu'un
-autre litige du compte est ouvert, elle garde l'ancien identifiant. Seuls comptent la présence du repère et
-l'existence d'un litige ouvert sur le compte.
+autre litige de l'abonnement est ouvert, elle garde l'ancien identifiant. Seuls comptent la présence du repère et
+l'existence d'un litige ouvert sur cet abonnement.
 
 Pour un compte, l'état de ses paiements en base (sans donnée personnelle) :
 
 ```sql
-select payment_intent_id, state, last_event_created
+select payment_intent_id, state, last_event_created, stripe_subscription_id
 from public.stripe_payment_lifecycle
 where user_id = '<identifiant du compte>';
 ```
 
-`disputed` = litige ouvert en base. Dans Stripe, le litige se retrouve par le paiement (`pi_…`) : Paiements → le
+`disputed` = litige ouvert en base. `stripe_subscription_id` = abonnement que le paiement a réglé ; vide, l'état vaut
+pour tout le compte. Dans Stripe, le litige se retrouve par le paiement (`pi_…`) : Paiements → le
 paiement → Litige.
 
 ### `stripe_collection_paused_dispute_open` : prélèvements suspendus pendant un litige ouvert (écart attendu)
@@ -221,8 +227,8 @@ Dans la journée : le client est privé d'accès alors que le litige est peut-ê
 - **« Aucun litige ouvert en base »** : la clôture a été enregistrée, mais la suspension n'a pas été levée
   (événement de clôture en échec), ou elle a été reposée à la main avec le repère.
 - **« Aucun litige ouvert en base, et un litige perdu sur le compte »** : le litige de cette suspension a peut-être
-  été perdu. Vérifier son issue dans Stripe (Paiements → le paiement → Litige). **Perdu** : résilier l'abonnement
-  (section `stripe_active_after_payment_reversal`, étape 2), ne pas lever la suspension. **Gagné** : renvoyer
+  été perdu. Vérifier son issue dans Stripe (Paiements → le paiement → Litige). **Perdu** : suivre l'étape 3
+  ci-dessous. **Gagné** : renvoyer
   l'événement `charge.dispute.closed` (étape 1).
 - **« Litige clos chez Stripe, clôture non reçue »** : l'événement `charge.dispute.closed` est en échec ou n'est
   jamais arrivé.
@@ -235,16 +241,23 @@ Que faire :
 
 1. Chercher l'événement `charge.dispute.closed` du paiement dans Stripe → Développeurs → Webhooks. S'il est en
    échec ou n'a jamais été livré, le renvoyer une fois : il applique l'issue du litige, levée de la suspension et
-   réouverture de l'accès si le litige est gagné, résiliation de l'abonnement s'il est perdu.
+   réouverture de l'accès si le litige est gagné, résiliation s'il est perdu. Il n'agit que sur l'abonnement que le
+   paiement contesté a réglé.
 2. Litige encore ouvert chez Stripe (le contrôle n'a pas pu le relire) : ne rien faire et regarder le contrôle du
    lendemain. **Même cause « non confirmé » deux contrôles de suite** : au développeur, avec l'heure du passage
    (`started_at`, requête de l'étape 4). Il lit dans les journaux Vercel la ligne
    `[billing] reconciliation: Stripe dispute read failed` de ce passage (type et code de l'erreur Stripe ; par
    exemple un droit de lecture des litiges manquant sur la clé, `ouverture-paiements.md`, § 0).
-3. Litige clos et **perdu** : l'abonnement doit être résilié. Renvoyer l'événement de clôture ; s'il est déjà
-   traité, au développeur.
-4. Litige clos et **gagné**, événement déjà traité, aucun autre litige ouvert sur le compte (requête ci-dessus) :
-   procédure « Lever la suspension à la main » ci-dessous.
+3. Litige clos et **perdu** : l'abonnement à résilier est celui que ce paiement a réglé, pas forcément celui qui est
+   suspendu. Renvoyer l'événement de clôture s'il est en échec, puis lire l'abonnement du paiement : dans Stripe,
+   Paiements → le paiement → sa facture → son abonnement, ou `stripe_subscription_id` dans la requête ci-dessus.
+   - **C'est l'abonnement suspendu**, ou le paiement n'a réglé aucun abonnement : l'abonnement suspendu doit être
+     résilié, ne pas lever la suspension. S'il ne l'est pas alors que l'événement est traité, au développeur.
+   - **C'est un autre abonnement** : **ne pas résilier** l'abonnement suspendu, que ce litige ne concerne pas. Aucun
+     litige ouvert sur lui : procédure « Lever la suspension à la main » ci-dessous. Vérifier que l'autre abonnement
+     est bien résilié ; sinon, au développeur.
+4. Litige clos et **gagné**, événement déjà traité, aucun autre litige ouvert sur l'abonnement suspendu (requête
+   ci-dessus) : procédure « Lever la suspension à la main » ci-dessous.
 
 ### `stripe_dispute_pause_misconfigured` : suspension d'un litige modifiée à la main
 
@@ -276,7 +289,8 @@ gagné, et ne relâche alors aucune facture retenue. Si elle a une date de repri
    factures », aucune date de reprise, factures ouvertes et brouillons à collecte automatique active retenus. L'écart
    devient alors attendu
    (`stripe_collection_paused_dispute_open`) ; le code lèvera la suspension à la clôture gagnée et résiliera
-   l'abonnement à la perte.
+   l'abonnement à la perte. Vérifier d'abord que le paiement contesté a réglé cet abonnement (étape 3 de la section
+   `stripe_dispute_pause_unconfirmed`) : le litige d'un autre abonnement ne le concerne pas, suivre alors le point 2.
 
 ### `stripe_invoice_held_without_suspension` : facture retenue pour un litige, abonnement non suspendu
 
@@ -346,13 +360,16 @@ vérifier lors de la recette.
    alors que personne ne la relançait. Une facture ouverte oubliée sort en `stripe_invoice_collecting_during_dispute`
    au contrôle suivant.
 
-**Lever la suspension à la main** (litige clos et gagné, aucun autre litige ouvert sur le compte) :
+**Lever la suspension à la main** (litige clos et gagné, ou clos sur un paiement qui a réglé un autre abonnement ;
+dans les deux cas, aucun autre litige ouvert sur l'abonnement suspendu. Un litige ouvert dont `stripe_subscription_id`
+est vide compte pour tous les abonnements du compte) :
 
 1. Lever la suspension de l'encaissement et supprimer la métadonnée `immojudis_dispute_pause`.
 2. Sur chaque facture **ouverte** qui porte `immojudis_dispute_hold`, réactiver la collecte automatique et
    supprimer la métadonnée, seulement si les trois conditions de la section
    `stripe_invoice_held_without_suspension` (étape 2) sont vraies : litige gagné, facture finalisée avant
-   l'ouverture du litige, aucune résiliation programmée. Sinon, laisser la facture retenue : au développeur. Ne pas
+   l'ouverture du litige, aucune résiliation programmée. Litige d'un autre abonnement : la première condition ne
+   s'applique pas, les deux autres suffisent. Sinon, laisser la facture retenue : au développeur. Ne pas
    toucher aux brouillons retenus.
 3. Le webhook `customer.subscription.updated` rouvre l'accès (supposé, S6 ; à confirmer par la recette 9h).
    Vérifier la ligne du compte le lendemain (contrôle).

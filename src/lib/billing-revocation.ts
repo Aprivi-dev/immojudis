@@ -156,38 +156,49 @@ async function subscriptionRevokedByRefund(
   return null;
 }
 
+/** Pages de factures lues au plus par abonnement (100 factures par page). */
+const MAX_INVOICE_PAGES = 10;
+
 /**
- * L'abonnement du même client Stripe que la charge a payé et que la ligne du compte ne porte pas, terminé
- * compris ; `null` s'il n'y en a pas. Un litige se perd des semaines après le paiement : toutes les factures
- * comptent, pas la dernière seulement. Une liste tronquée sans la charge fait rejouer l'événement. Rien
- * trouvé : la trace est le journal, sans donnée personnelle.
+ * La charge a-t-elle réglé une facture de l'abonnement ? Un litige s'ouvre et se perd des semaines après
+ * le paiement : toutes les factures comptent, pas la dernière seulement. Au-delà de `MAX_INVOICE_PAGES`
+ * pages sans la charge, la réponse est inconnue : l'erreur fait rejouer l'événement.
  */
-async function otherSubscriptionPaidBy(
+async function subscriptionPaidByCharge(
+  subscriptionId: string,
+  charge: Pick<Stripe.Charge, "id" | "payment_intent">,
+): Promise<boolean> {
+  let startingAfter: string | undefined;
+  for (let page = 0; page < MAX_INVOICE_PAGES; page += 1) {
+    const invoices = await getStripe().invoices.list({
+      subscription: subscriptionId,
+      limit: 100,
+      expand: ["data.payments"],
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    if (invoices.data.some((invoice) => chargePaysInvoice(invoice, charge))) return true;
+    if (!invoices.has_more) return false;
+    startingAfter = invoices.data.at(-1)?.id;
+    if (!startingAfter) break;
+  }
+  throw new Error(`Stripe subscription ${subscriptionId}: invoices list truncated.`);
+}
+
+/**
+ * L'abonnement du client Stripe que la charge contestée a payé, terminé compris ; `null` s'il n'est pas
+ * trouvé. Rien trouvé : la trace est le journal, sans donnée personnelle.
+ */
+async function subscriptionPaidBy(
   charge: Pick<Stripe.Charge, "id" | "payment_intent" | "customer">,
-  storedId: string | null,
 ): Promise<Stripe.Subscription | null> {
   const customerId = stripeObjectId(charge.customer);
   const subscriptions = customerId ? await listCustomerSubscriptions(getStripe(), customerId) : [];
   for (const subscription of subscriptions) {
-    if (subscription.id === storedId) continue;
-    const invoices = await getStripe().invoices.list({
-      subscription: subscription.id,
-      limit: 100,
-      expand: ["data.payments"],
-    });
-    if (invoices.data.some((invoice) => chargePaysInvoice(invoice, charge))) return subscription;
-    if (invoices.has_more) {
-      throw new Error(`Stripe subscription ${subscription.id}: invoices list truncated.`);
-    }
+    if (await subscriptionPaidByCharge(subscription.id, charge)) return subscription;
   }
-  console.info("[billing] lost dispute: no subscription outside the account row to cancel", {
+  console.info("[billing] payment dispute: no subscription paid by the charge", {
     charge: charge.id,
-    subscription: storedId,
-    reason: !customerId
-      ? "no_stripe_customer"
-      : storedId
-        ? "account_row_subscription_only"
-        : "charge_not_matched",
+    reason: customerId ? "charge_not_matched" : "no_stripe_customer",
   });
   return null;
 }
@@ -350,24 +361,38 @@ export async function handleChargeDispute(
   if (!paymentIntentId) return false;
   if (!userId) return recordDetachedPaymentState(paymentIntentId, state, event);
 
-  const data = await subscriptionRowOfUser(userId);
+  const row = await subscriptionRowOfUser(userId);
+  const storedId = row?.stripe_subscription_id ?? null;
+  // Un litige ne touche que l'abonnement payé par la charge : la ligne du compte peut en porter un autre,
+  // dont ni l'accès ni les prélèvements ne changent. Introuvable chez Stripe : celui que la base rattache
+  // déjà à ce paiement ; inconnu d'elle aussi : celui de la ligne.
+  // Cherché avant toute écriture et toute résiliation : une lecture en échec ne laisse rien à moitié fait.
+  const paid = await subscriptionPaidBy(charge);
+  const paidId = paid?.id ?? (await recordedSubscriptionOf(paymentIntentId));
+  const subscriptionId = paidId ?? storedId;
+  const carriedByRow = subscriptionId === storedId;
+  // Datée du plus récent de l'événement et du dernier état appliqué, pour qu'un événement
+  // d'abonnement livré dans le désordre ne fasse pas écarter la relecture comme périmée.
+  const syncRow = async (subscription: Stripe.Subscription) => {
+    if (!carriedByRow) return;
+    await syncStripeSubscription(
+      subscription,
+      userId,
+      Math.max(event.created, row?.stripe_event_created ?? 0),
+    );
+  };
   // Litige clos en faveur du compte et abonnement Stripe connu : l'état d'accès vient de
   // l'abonnement relu chez Stripe, pas d'une date en base. Entre l'enregistrement du litige et la
   // relecture, l'accès reste suspendu (échec fermé : si Stripe ne répond pas, le webhook est rejoué).
-  const subscriptionId = stripeDisputeIsCleared(dispute.status)
-    ? (data?.stripe_subscription_id ?? null)
-    : null;
-  const status: StripeReconciledPlanStatus = subscriptionId
+  const clearedId = stripeDisputeIsCleared(dispute.status) ? subscriptionId : null;
+  const status: StripeReconciledPlanStatus = clearedId
     ? "paused"
-    : stripeDisputeStatusToPlanStatus(dispute.status, data?.current_period_end ?? null);
-  // Litige perdu : la base refuse ensuite les renouvellements de l'abonnement payé par la charge
-  // (`payment_reversed`), il est donc résilié même si la ligne ne le porte pas. Cherché avant toute
-  // écriture et toute résiliation : une lecture en échec ne laisse rien à moitié fait.
-  const storedId = data?.stripe_subscription_id ?? null;
-  const other = status === "cancelled" ? await otherSubscriptionPaidBy(charge, storedId) : null;
+    : stripeDisputeStatusToPlanStatus(dispute.status, row?.current_period_end ?? null);
+  // La base n'écrit la ligne du compte que si elle porte l'abonnement payé, ou s'il n'est pas connu.
   const { recorded, effectiveState } = await recordStripePaymentState({
     userId,
     paymentIntentId,
+    subscriptionId: paidId ?? undefined,
     state,
     status,
     event,
@@ -382,36 +407,26 @@ export async function handleChargeDispute(
   // résiliation, la suspension et la relecture du litige clos suivent l'enregistrement quel que soit
   // son retour.
   if (status === "cancelled") {
-    await cancelSubscriptionForRevocation(storedId, "disputeLost");
-    if (other) {
-      if (!stripeSubscriptionTerminated(other.status)) {
-        await cancelSubscriptionForRevocation(other.id, "disputeLost");
-      }
-      await closeAccessOfRevokedSubscription(other, userId, event.created, syncStripeSubscription);
+    if (!paid || !stripeSubscriptionTerminated(paid.status)) {
+      await cancelSubscriptionForRevocation(subscriptionId, "disputeLost");
+    }
+    if (paid && !carriedByRow) {
+      await closeAccessOfRevokedSubscription(paid, userId, event.created, syncStripeSubscription);
     }
   }
   // Litige ouvert, tel que la base le retient : un `charge.dispute.created` relivré après la
   // clôture du même paiement n'est pas appliqué (`effectiveState` reste `cleared`) et ne suspend rien.
-  if (state === "disputed" && effectiveState === "disputed" && data?.stripe_subscription_id) {
-    const { outcome, subscription } = await suspendCollectionForDispute(
-      data.stripe_subscription_id,
-      dispute.id,
-    );
-    if (subscription) {
-      await syncStripeSubscription(
-        subscription,
-        userId,
-        Math.max(event.created, data.stripe_event_created ?? 0),
-      );
-    }
+  if (state === "disputed" && effectiveState === "disputed" && subscriptionId) {
+    const { outcome, subscription } = await suspendCollectionForDispute(subscriptionId, dispute.id);
+    if (subscription) await syncRow(subscription);
     console.info("[billing] payment dispute opened: collection", {
-      subscription: data.stripe_subscription_id,
+      subscription: subscriptionId,
       dispute: dispute.id,
       outcome,
     });
   }
-  if (subscriptionId) {
-    const current = await retrieveStripeSubscriptionIfExists(subscriptionId);
+  if (clearedId) {
+    const current = await retrieveStripeSubscriptionIfExists(clearedId);
     if (!current) {
       // Abonnement introuvable chez Stripe (404) : rien à relire. On ne laisse pas « paused » à vie ;
       // on applique la règle des lignes sans abonnement (date de fin en base). Même événement, donc
@@ -419,28 +434,22 @@ export async function handleChargeDispute(
       await recordStripePaymentState({
         userId,
         paymentIntentId,
+        subscriptionId: paidId ?? undefined,
         state,
-        status: stripeDisputeStatusToPlanStatus(dispute.status, data?.current_period_end ?? null),
+        status: stripeDisputeStatusToPlanStatus(dispute.status, row?.current_period_end ?? null),
         event,
         revokeImmediately: false,
       });
-    }
-    if (current) {
+    } else {
       // Le litige n'est plus « ouvert » (état « cleared » enregistré ci-dessus). L'encaissement
       // reprend d'abord chez Stripe ; la synchronisation, qui rouvre l'accès, vient en dernier et
-      // n'a pas lieu si un appel à Stripe échoue. La relecture est datée du plus récent de
-      // l'événement et du dernier état appliqué, pour qu'un événement d'abonnement livré dans le
-      // désordre ne la fasse pas écarter comme périmée.
+      // n'a pas lieu si un appel à Stripe échoue.
       const { outcome, subscription } = await resumeCollectionAfterDispute(
         current,
         userId,
         dispute.id,
       );
-      await syncStripeSubscription(
-        subscription,
-        userId,
-        Math.max(event.created, data?.stripe_event_created ?? 0),
-      );
+      await syncRow(subscription);
       console.info("[billing] payment dispute cleared: collection", {
         subscription: subscription.id,
         dispute: dispute.id,
@@ -462,6 +471,17 @@ async function subscriptionRowOfUser(userId: string) {
   return data;
 }
 
+/** L'abonnement que la base rattache à ce paiement ; `null` si elle ne connaît pas l'un ou l'autre. */
+async function recordedSubscriptionOf(paymentIntentId: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin
+    .from("stripe_payment_lifecycle")
+    .select("stripe_subscription_id")
+    .eq("payment_intent_id", paymentIntentId)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.stripe_subscription_id ?? null;
+}
+
 async function stripeUserIdFromPaymentObject(charge: Stripe.Charge): Promise<string | null> {
   if (charge.metadata?.user_id) return charge.metadata.user_id;
   const paymentIntentValue = charge.payment_intent;
@@ -480,6 +500,7 @@ async function stripeUserIdFromPaymentObject(charge: Stripe.Charge): Promise<str
 async function recordStripePaymentState({
   userId,
   paymentIntentId,
+  subscriptionId,
   state,
   status,
   event,
@@ -487,6 +508,8 @@ async function recordStripePaymentState({
 }: {
   userId: string;
   paymentIntentId: string;
+  /** Abonnement payé, quand il est connu ; sinon l'état vaut pour tout le compte. */
+  subscriptionId?: string;
   state: StripePaymentLifecycleState;
   status: StripeReconciledPlanStatus;
   event: Stripe.Event;
@@ -500,6 +523,7 @@ async function recordStripePaymentState({
     p_payment_intent_id: paymentIntentId,
     p_revoke_immediately: revokeImmediately,
     p_state: state,
+    p_stripe_subscription_id: subscriptionId,
     p_user_id: userId,
   });
   if (error) throw new Error(error.message || "Stripe payment reconciliation failed.");

@@ -20,7 +20,7 @@ import { LaunchOfferTrialEnd } from "./LaunchOfferTrialEnd";
 import { TrialEndedOfferNote } from "./TrialEndedOfferNote";
 import { SearchResultsSkeleton } from "./SearchResultsSkeleton";
 import type { FollowedSaleDossier } from "./use-followed-sales";
-import { CompactFavoriteButton, ListingCard } from "./SearchResults";
+import { CompactFavoriteButton, ComparisonPendingContext, ListingCard } from "./SearchResults";
 import { LIST_INSET_CLASSES } from "./list-classes";
 import { pepiteFlags } from "./listing-text";
 
@@ -128,6 +128,7 @@ export function SearchResultsList({
   onHover: (saleId: string | null) => void;
   onSelect: (saleId: string | null) => void;
   comparedSaleIds: string[];
+  /** Le compte n'est pas encore connu : aucune carte ne peut être comparée. */
   comparisonDisabled: boolean;
   onToggleComparison: (sale: AuctionSale) => void;
   aiReviewBySaleId?: Readonly<Record<string, readonly AiReviewProjectionReadModel[]>>;
@@ -239,54 +240,55 @@ export function SearchResultsList({
           />
         </div>
       ) : (
-        <div>
-          {isLoading
-            ? Array.from({ length: 8 }).map((_, index) => <SearchResultsSkeleton key={index} />)
-            : sales.map((sale, index) => (
-                <ListingCard
-                  key={sale.id}
-                  sale={sale}
-                  returnTo={returnTo}
-                  pointValue={pointValue}
-                  eagerImage={
-                    index >= firstEagerIndex && index < firstEagerIndex + EAGER_IMAGE_COUNT
-                  }
-                  locked={locked}
-                  verifying={verifying}
-                  analysisLocked={analysisLocked}
-                  active={selectedSaleId === sale.id || hoveredSaleId === sale.id}
-                  onHover={onHover}
-                  onSelect={onSelect}
-                  comparisonSelected={comparedSaleIds.includes(sale.id)}
-                  comparisonDisabled={
-                    comparisonDisabled ||
-                    (comparedSaleIds.length >= MAX_COMPARED_SALES &&
-                      !comparedSaleIds.includes(sale.id))
-                  }
-                  onToggleComparison={onToggleComparison}
-                  aiReviewProjections={aiReviewBySaleId?.[sale.id]}
-                  aiReviewStatus={aiReviewStatus}
-                  excludedNote={excludedNoteFor?.(
-                    sale,
-                    aiReviewBySaleId?.[sale.id],
-                    aiReviewStatus,
-                  )}
-                  favoriteScope={favoriteScope}
-                  initialFavorite={favoriteIds.has(sale.id)}
-                  unlocked={unlockedIds.has(sale.id)}
-                  freeUnlockAvailable={freeUnlockAvailable}
-                  {...pepiteFlags(sale.id, pepiteSaleIds, pepiteExposedSaleIds)}
-                  // Une vente suivie : le cœur de la carte le dit, la ligne « Mon dossier » aussi.
-                  // Retirée des favoris depuis la carte, elle n'a plus de dossier.
-                  dossier={
-                    favoriteIds.has(sale.id) || !favoriteQuery.isSuccess
-                      ? (dossierBySaleId?.get(sale.id) ?? null)
-                      : null
-                  }
-                  lastChange={lastChangeBySaleId?.get(sale.id) ?? null}
-                />
-              ))}
-        </div>
+        <ComparisonPendingContext value={comparisonDisabled}>
+          <div>
+            {isLoading
+              ? Array.from({ length: 8 }).map((_, index) => <SearchResultsSkeleton key={index} />)
+              : sales.map((sale, index) => (
+                  <ListingCard
+                    key={sale.id}
+                    sale={sale}
+                    returnTo={returnTo}
+                    pointValue={pointValue}
+                    eagerImage={
+                      index >= firstEagerIndex && index < firstEagerIndex + EAGER_IMAGE_COUNT
+                    }
+                    locked={locked}
+                    verifying={verifying}
+                    analysisLocked={analysisLocked}
+                    active={selectedSaleId === sale.id || hoveredSaleId === sale.id}
+                    onHover={onHover}
+                    onSelect={onSelect}
+                    comparisonSelected={comparedSaleIds.includes(sale.id)}
+                    comparisonDisabled={
+                      comparedSaleIds.length >= MAX_COMPARED_SALES &&
+                      !comparedSaleIds.includes(sale.id)
+                    }
+                    onToggleComparison={onToggleComparison}
+                    aiReviewProjections={aiReviewBySaleId?.[sale.id]}
+                    aiReviewStatus={aiReviewStatus}
+                    excludedNote={excludedNoteFor?.(
+                      sale,
+                      aiReviewBySaleId?.[sale.id],
+                      aiReviewStatus,
+                    )}
+                    favoriteScope={favoriteScope}
+                    initialFavorite={favoriteIds.has(sale.id)}
+                    unlocked={unlockedIds.has(sale.id)}
+                    freeUnlockAvailable={freeUnlockAvailable}
+                    {...pepiteFlags(sale.id, pepiteSaleIds, pepiteExposedSaleIds)}
+                    // Une vente suivie : le cœur de la carte le dit, la ligne « Mon dossier » aussi.
+                    // Retirée des favoris depuis la carte, elle n'a plus de dossier.
+                    dossier={
+                      favoriteIds.has(sale.id) || !favoriteQuery.isSuccess
+                        ? (dossierBySaleId?.get(sale.id) ?? null)
+                        : null
+                    }
+                    lastChange={lastChangeBySaleId?.get(sale.id) ?? null}
+                  />
+                ))}
+          </div>
+        </ComparisonPendingContext>
       )}
       {/* Encart sponsorisé en fin de liste, jamais entre deux annonces ; l'appelant ne le fournit
           que pour la première page. */}

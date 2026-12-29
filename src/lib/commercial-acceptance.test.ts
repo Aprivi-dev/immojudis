@@ -274,7 +274,7 @@ describe("sendCommercialConfirmation", () => {
     const { subject, text } = mocks.sendResendEmail.mock.calls[0]![0].message;
     expect(subject).toBe("Confirmation de votre abonnement Immojudis Analyse");
     expect(String(text).split("\n")).toContain(
-      "Période d’essai Stripe (avec carte), puis puis abonnement mensuel prélevé chaque mois jusqu’à résiliation.",
+      "Période d’essai Stripe (avec carte), puis abonnement mensuel prélevé chaque mois jusqu’à résiliation.",
     );
   });
 

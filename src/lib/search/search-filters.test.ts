@@ -184,6 +184,19 @@ describe("ville suivie de son département", () => {
     [{ city: "Paris (01)" }, "Paris", "75001"],
     [{ city: "Lyon (3)" }, "Lyon", "69003"],
     [{ city: "marseille (8)" }, "marseille", "13008"],
+    [{ city: "Paris (12e)" }, "Paris", "75012"],
+    [{ city: "Paris (1er)" }, "Paris", "75001"],
+    [{ city: "Paris (1ᵉʳ)" }, "Paris", "75001"],
+    [{ city: "Paris (2nd)" }, "Paris", "75002"],
+    [{ city: "Paris (2nde)" }, "Paris", "75002"],
+    [{ city: "Paris (12ᵉ)" }, "Paris", "75012"],
+    [{ city: "Paris ( 12e )" }, "Paris", "75012"],
+    [{ city: "Marseille (8ème)" }, "Marseille", "13008"],
+    [{ city: "Marseille (13 arrdt)" }, "Marseille", "13013"],
+    [{ city: "Lyon (3e)" }, "Lyon", "69003"],
+    [{ city: "Marseille (8ème)" }, "Marseille", "13008"],
+    // « 13 » serait le département, « 13e » est l'arrondissement.
+    [{ city: "Marseille (13e)" }, "Marseille", "13013"],
     [{ city: "Paris (12)", query: "75012" }, "Paris", "75012"],
     // Deux arrondissements à la fois : aucune ville ne s'écrit ainsi, donc aucune vente.
     [{ city: "Paris (12)", query: "75011" }, "Paris (12)", "75011"],
@@ -198,6 +211,7 @@ describe("ville suivie de son département", () => {
     [{ city: "Bordeaux (12)" }, "Bordeaux", undefined],
     // Un arrondissement qui n'existe pas : le texte reste tel quel.
     [{ city: "Lyon (12)" }, "Lyon (12)", undefined],
+    [{ city: "Lyon (12e)" }, "Lyon (12e)", undefined],
   ])("lit l'arrondissement entre parenthèses : %o", (search, city, postal_code) => {
     expect(dataFiltersFromSearch(search)).toMatchObject({ city, postal_code });
   });

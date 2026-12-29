@@ -12,6 +12,7 @@ vi.setConfig({ testTimeout: 15_000 });
  * fait apparaître la barre de comparaison, puis le paramètre quitte l'adresse.
  */
 const state = vi.hoisted(() => ({
+  authLoading: false,
   fetchSearchResults: vi.fn(),
   fetchSearchCount: vi.fn(),
   fetchComparedSale: vi.fn(),
@@ -19,7 +20,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: null, loading: false, session: null, authError: null }),
+  useAuth: () => ({ user: null, loading: state.authLoading, session: null, authError: null }),
 }));
 vi.mock("./MapPanel", () => ({ MapPanel: () => <div data-testid="map-panel" /> }));
 vi.mock("next/navigation", () => ({
@@ -67,16 +68,22 @@ const fromSaleSheet = {
   department: "13",
 } as unknown as AuctionSale;
 
-function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+function page(client: QueryClient) {
+  return (
     <QueryClientProvider client={client}>
       <SearchPage search={{ city: "Bordeaux" }} serverSeeded={false} />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
 
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(page(client));
+  return { rerender: () => view.rerender(page(client)) };
+}
+
 beforeEach(() => {
+  state.authLoading = false;
   state.fetchSearchResults.mockReset().mockResolvedValue([listed]);
   state.fetchSearchCount.mockReset().mockResolvedValue(1);
   state.fetchComparedSale.mockReset().mockResolvedValue(fromSaleSheet);
@@ -119,6 +126,19 @@ describe("/sales?comparer=<id>", () => {
     expect(state.toastMessage).toHaveBeenCalledWith(
       "Vente ajoutée à la comparaison. Choisissez jusqu’à 2 autres biens dans la liste.",
     );
+  });
+
+  it("attend que le compte soit connu, puis ajoute la vente", async () => {
+    state.authLoading = true;
+    window.history.replaceState(null, "", `/sales?comparer=${SALE_ID}`);
+    const { rerender } = renderPage();
+    await waitFor(() => expect(window.location.search).toBe(""));
+    expect(state.fetchComparedSale).not.toHaveBeenCalled();
+
+    state.authLoading = false;
+    rerender();
+    const bar = await screen.findByRole("region", { name: "Sélection à comparer" });
+    expect(within(bar).getByRole("status").textContent).toBe("1/3 biens sélectionnés.");
   });
 
   it("ignore un identifiant qui n'a pas la forme d'une vente, et le retire aussi de l'adresse", async () => {

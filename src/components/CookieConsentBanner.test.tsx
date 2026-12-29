@@ -142,6 +142,15 @@ describe("CookieConsentBanner : accessibilité et mise en page", () => {
     );
   });
 
+  it("sépare l'usage des cookies et l'effet d'un refus en deux paragraphes", () => {
+    // D'un seul tenant, le texte dépassait le titre de la page et devenait le plus grand élément (LCP).
+    render(<CookieConsentBanner />);
+    const paragraphs = screen.getByTestId("cookie-consent-banner").querySelectorAll("p");
+    expect(paragraphs).toHaveLength(2);
+    expect(paragraphs[0]!.textContent).toMatch(/^Avec votre accord.*sans publicité\.$/);
+    expect(paragraphs[1]!.textContent).toMatch(/^Refuser ne change rien au site.*En savoir plus$/);
+  });
+
   it("donne le même poids au refus et à l'accord", () => {
     render(<CookieConsentBanner />);
     const refuse = screen.getByRole("button", { name: "Refuser" });

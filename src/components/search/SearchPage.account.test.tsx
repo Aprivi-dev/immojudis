@@ -34,6 +34,14 @@ const state = vi.hoisted(() => ({
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ session: null, authError: null, ...state.auth }),
 }));
+/** Chaque rendu d'une carte lit les ventes déjà vues : ces lectures comptent les rendus. */
+const cardRenders = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/use-viewed-sales", () => ({
+  useViewedSales: () => {
+    cardRenders();
+    return { isViewed: () => false };
+  },
+}));
 vi.mock("./MapPanel", () => ({ MapPanel: () => <div data-testid="map-panel" /> }));
 // Les points à écarter ont leurs propres tests (`ExcludedPointsSearchLazy.test.tsx`) : ici, profil lu
 // sans point, pour que la seule alerte possible soit celle de la liste.
@@ -287,6 +295,30 @@ describe("/sales : session impossible à vérifier", () => {
     state.auth = { user: null, loading: false };
     render(page(seededClient()));
     expect(screen.queryByTestId("auth-connection-banner")).toBeNull();
+  });
+});
+
+describe("/sales : fin de la vérification de session d'un visiteur", () => {
+  it("active « Comparer » sans rendre les cartes à nouveau", async () => {
+    const client = seededClient();
+    const compareButtons = () =>
+      screen.getAllByRole<HTMLButtonElement>("button", { name: /^Comparer Appartement/ });
+    const view = render(page(client));
+    expect(compareButtons()).toHaveLength(24);
+    expect(compareButtons().every((button) => button.disabled)).toBe(true);
+
+    cardRenders.mockClear();
+    state.auth = { user: null, loading: false };
+    view.rerender(page(client));
+    await act(async () => undefined);
+
+    expect(compareButtons().every((button) => !button.disabled)).toBe(true);
+    expect(cardRenders).not.toHaveBeenCalled();
+
+    // Le bouton agit avec le compte maintenant connu ; seule la carte choisie est rendue.
+    fireEvent.click(compareButtons()[0]!);
+    expect(compareButtons()[0]!.getAttribute("aria-pressed")).toBe("true");
+    expect(cardRenders).toHaveBeenCalledTimes(1);
   });
 });
 

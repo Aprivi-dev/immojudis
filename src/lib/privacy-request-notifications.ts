@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import { resolveTransactionalEmailConfig } from "@/lib/email-alerts";
 import { syncDeferredEmailAlert } from "@/lib/deferred-email-alert";
-import { errorCodeForLog } from "@/lib/error-detail-for-log";
+import { errorCode } from "@/lib/log-error-code";
 import { resolveOperationalAlertEmailConfig } from "@/lib/operational-alerts";
 import {
   buildPrivacyRequestAcknowledgementMessage,
@@ -157,7 +157,7 @@ function logFailure(kind: NotificationKind | "alert", error: unknown) {
       scope: "privacy-request-notifications",
       event: "send_failed",
       kind,
-      code: errorCodeForLog(error),
+      code: errorCode(error),
     }),
   );
 }
