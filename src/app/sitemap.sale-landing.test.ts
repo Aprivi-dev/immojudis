@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({ rpc: vi.fn(), counts: {} as Record<string, num
 vi.mock("next/cache", () => ({
   unstable_cache: <T extends (...args: never[]) => unknown>(fn: T) => fn,
 }));
+vi.mock("@/lib/sale-closings.server", () => ({ readSaleClosings: async () => new Map() }));
 vi.mock("@/lib/supabase-public.server", () => ({
   createPublicSupabaseClient: () => ({ rpc: mocks.rpc }),
 }));
@@ -20,7 +21,7 @@ vi.mock("@/lib/public-tribunal-activity.server", () => ({
   loadPublicTribunalActivity: async () => ({ status: "ok", items: [{ code: "pau" }] }),
 }));
 vi.mock("@/lib/sitemap-tribunal-hearing-pages.server", () => ({
-  loadTribunalAndHearingPaths: async () => [],
+  loadTribunalAndHearingPages: async () => [],
 }));
 
 import sitemap from "./sitemap";

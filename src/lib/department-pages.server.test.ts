@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   client: vi.fn(),
   newDates: vi.fn(async () => new Map()),
+  closings: vi.fn(async () => new Map()),
 }));
 
 vi.mock("next/cache", () => ({
@@ -14,6 +15,7 @@ vi.mock("@/lib/supabase-public.server", () => ({
   createPublicSupabaseClient: mocks.client,
 }));
 vi.mock("@/lib/postponed-sale.server", () => ({ readPostponedNewDates: mocks.newDates }));
+vi.mock("@/lib/sale-closings.server", () => ({ readSaleClosings: mocks.closings }));
 
 function row(index: number, overrides: Record<string, unknown> = {}) {
   return {
@@ -222,6 +224,39 @@ describe("loadDepartmentCatalogue", () => {
     expect(postponedCalls).toHaveLength(1);
     // Le comptage du catalogue reste celui de la liste publique : le second appel ne filtre rien.
     expect(stats.upcomingCount).toBe(4);
+  });
+
+  it("prend la clôture d'une vente ouverte plusieurs jours, pas son ouverture", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-10T08:00:00Z"));
+    try {
+      serve(
+        3,
+        (index) => ({
+          sale_venue_type: "notary",
+          sale_date: index === 2 ? "2027-01-12T10:00:00Z" : "2027-01-08T08:00:00Z",
+        }),
+        (index) => index === 1,
+      );
+      const closing = "2027-01-14T13:00:00+00:00";
+      mocks.closings.mockClear().mockResolvedValueOnce(
+        new Map([
+          [String(row(0).id), closing],
+          [String(row(1).id), closing],
+        ]),
+      );
+      const { loadDepartmentCatalogue } = await import("./department-pages.server");
+      const stats = (await loadDepartmentCatalogue()).departments["33"];
+      // Une vente reportée suit sa nouvelle date ; les autres se classent à leur clôture ou à leur jour.
+      expect(stats.sales.map((sale) => [sale.id, sale.saleDate, sale.closing])).toEqual([
+        [row(1).id, "2027-01-08T08:00:00Z", undefined],
+        [row(2).id, "2027-01-12T10:00:00Z", undefined],
+        [row(0).id, closing, true],
+      ]);
+      expect(mocks.closings).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("n'annonce pas une vente reportée comme prochaine audience", async () => {

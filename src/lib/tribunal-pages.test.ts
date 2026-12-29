@@ -336,6 +336,18 @@ describe("noms et textes", () => {
     const past = court("TJ Bobigny", { nextSaleDate: "2026-09-01T10:00:00Z" });
     expect(tribunalPageDescription(past, now)).not.toContain("prochaine audience");
   });
+
+  it("suit la règle des listes le jour même : passée à son heure, ou le soir sans heure", () => {
+    const text = (nextSaleDate: string) =>
+      tribunalPageDescription(
+        court("TJ Bobigny", { nextSaleDate }),
+        new Date("2026-10-15T12:00:00Z"),
+      );
+    expect(text("2026-10-15T07:00:00Z")).not.toContain("prochaine audience");
+    expect(text("2026-10-15T13:00:00Z")).toContain("prochaine audience le 15 octobre 2026");
+    expect(text("2026-10-15T00:00:00Z")).toContain("prochaine audience le 15 octobre 2026");
+    expect(text("2026-10-14T00:00:00Z")).not.toContain("prochaine audience");
+  });
 });
 
 describe("nextAudienceDate", () => {

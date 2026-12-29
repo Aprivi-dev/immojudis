@@ -111,7 +111,10 @@ export function emptyTribunalAnswer(
       ? `Voici ${total} ventes immobilières à venir relevées ${area}`
       : `Voici la prochaine vente immobilière relevée ${area}`;
   const date = formatDate(next.saleDate, null, next.timeZone);
-  const when = total > 1 ? "La première date annoncée est le" : "Sa date est le";
+  const when =
+    total > 1
+      ? "La première date annoncée est le"
+      : `Sa ${next.closing ? "clôture" : "date"} est le`;
   return `${shown}. ${when} ${date}${dayInSentence(nextSales)}. ${none}`;
 }
 

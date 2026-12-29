@@ -9,6 +9,14 @@ const mocks = vi.hoisted(() => ({
   loadDepartments: vi.fn(),
   loadHearings: vi.fn(),
   loadSaleLandingPaths: vi.fn(),
+  loadListingPageDates: vi.fn(),
+}));
+
+vi.mock("@/lib/listing-page-dates.server", async () => ({
+  ...(await vi.importActual<typeof import("@/lib/listing-page-dates.server")>(
+    "@/lib/listing-page-dates.server",
+  )),
+  loadListingPageDates: mocks.loadListingPageDates,
 }));
 
 vi.mock("@/lib/sale-landing-pages.server", () => ({
@@ -47,6 +55,7 @@ import { contactReportPath, lawyerReportPath } from "@/lib/contact-message";
 import { salesCompareHref } from "@/lib/navigation";
 import salesSitemap, { generateSitemaps as generateSalesSitemaps } from "./sales/sitemap";
 import nextConfig from "../../next.config";
+import { listingPageDates } from "@/lib/listing-page-dates.server";
 import { SITEMAP_URL_LIMIT } from "@/lib/public-sitemap.server";
 import { GUIDE_LAST_UPDATED } from "@/lib/guide-dates";
 import {
@@ -89,6 +98,8 @@ describe("sitemap.xml (static pages)", () => {
     mocks.loadHearings.mockResolvedValue({ status: "error" });
     mocks.loadSaleLandingPaths.mockReset();
     mocks.loadSaleLandingPaths.mockResolvedValue([]);
+    mocks.loadListingPageDates.mockReset();
+    mocks.loadListingPageDates.mockResolvedValue(listingPageDates([]));
   });
   afterEach(() => {
     delete process.env.SITE_URL;
@@ -127,12 +138,19 @@ describe("sitemap.xml (static pages)", () => {
     mocks.loadDepartments.mockImplementation(() => slow("departments", { status: "error" }));
     mocks.loadHearings.mockImplementation(() => slow("hearings", { status: "error" }));
     mocks.loadSaleLandingPaths.mockImplementation(() => slow("pages by type", []));
+    mocks.loadListingPageDates.mockImplementation(() => slow("dates", listingPageDates([])));
     await sitemap();
     // The readings have all started before the first one ends.
     const firstEnd = order.findIndex((step) => step.startsWith("end"));
     // (The courts are asked twice: by the page list and by the courts-and-hearings paths.)
     expect(new Set(order.slice(0, firstEnd))).toEqual(
-      new Set(["start courts", "start departments", "start hearings", "start pages by type"]),
+      new Set([
+        "start courts",
+        "start departments",
+        "start hearings",
+        "start pages by type",
+        "start dates",
+      ]),
     );
   });
 
@@ -150,7 +168,7 @@ describe("sitemap.xml (static pages)", () => {
     );
   });
 
-  it("includes /tribunaux and gives every static page a real last-modified date, except /sales", async () => {
+  it("includes /tribunaux and gives every static page a real last-modified date", async () => {
     mocks.loadSitemapSales.mockResolvedValue(manySales);
     const entries = await sitemap();
     const byUrl = new Map(entries.map((entry) => [entry.url, entry]));
@@ -160,7 +178,6 @@ describe("sitemap.xml (static pages)", () => {
       "",
       "/avocats",
       "/offres",
-      "/tribunaux",
       "/ressources",
       "/annonce-exemple",
       "/legal",
@@ -168,12 +185,43 @@ describe("sitemap.xml (static pages)", () => {
     ]) {
       expect(byUrl.get(`https://immojudis.com${path}`)?.lastModified).toBeTruthy();
     }
-    // No reliable date exists for the catalogue page: the newest `updated_at` of a sale moves with
-    // every collection run. A missing date is better than a false one.
-    expect(byUrl.get("https://immojudis.com/sales")).not.toHaveProperty("lastModified");
   });
 
-  it("never reads the sales for a date any more, whatever their dates are", async () => {
+  it("dates the pages that list sales by the last change of their list", async () => {
+    mocks.loadDepartments.mockResolvedValue({
+      status: "ok",
+      catalogue: aggregateDepartments(departmentSales("33", 3)),
+    });
+    mocks.loadListingPageDates.mockResolvedValue(
+      listingPageDates([
+        { kind: "catalogue", key: "", changed_at: "2026-12-28T09:00:00Z" },
+        { kind: "department", key: "33", changed_at: "2026-12-20T09:00:00Z" },
+        { kind: "department", key: "57", changed_at: "2026-12-27T09:00:00Z" },
+        { kind: "tribunal", key: "pau", changed_at: "2026-12-25T09:00:00Z" },
+      ]),
+    );
+    const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));
+    const date = (path: string) => byUrl.get(`https://immojudis.com${path}`);
+    expect(date("/sales")).toBe("2026-12-28T09:00:00Z");
+    expect(date("/ventes-encheres-immobilieres/gironde")).toBe("2026-12-20T09:00:00Z");
+    // The index changes with any department, even one that has just lost its last sale.
+    expect(date("/ventes-encheres-immobilieres")).toBe("2026-12-27T09:00:00Z");
+    expect(date("/tribunaux")).toBe("2026-12-25T09:00:00Z");
+  });
+
+  it("gives no date, never a technical one, to a list whose last change is unknown", async () => {
+    mocks.loadDepartments.mockResolvedValue({
+      status: "ok",
+      catalogue: aggregateDepartments(departmentSales("33", 3)),
+    });
+    const entries = (await sitemap()).filter(({ url }) =>
+      /\/(sales|tribunaux|ventes-encheres-immobilieres(\/.*)?)$/.test(url),
+    );
+    expect(entries.length).toBeGreaterThan(3);
+    for (const entry of entries) expect(entry).not.toHaveProperty("lastModified");
+  });
+
+  it("never reads the sales themselves for a date", async () => {
     mocks.loadSitemapSales.mockResolvedValue(manySales);
     const entries = await sitemap();
     expect(mocks.loadSitemapSales).not.toHaveBeenCalled();
@@ -189,7 +237,6 @@ describe("sitemap.xml (static pages)", () => {
     const articleDates = resourcesSitemap().map((entry) => String(entry.lastModified));
     expect(articleDates).toContain(byUrl.get("https://immojudis.com/ressources"));
     expect(byUrl.get("https://immojudis.com/ressources")).toBe([...articleDates].sort().at(-1));
-    expect(byUrl.get("https://immojudis.com/tribunaux")).toBe("2026-12-23");
     expect(byUrl.get("https://immojudis.com/annonce-exemple")).toBe("2026-10-28");
   });
 
@@ -210,7 +257,7 @@ describe("sitemap.xml (static pages)", () => {
     expect(guide.GUIDE_LAST_UPDATED).toBe(GUIDE_LAST_UPDATED);
   });
 
-  it("stays available when the catalogue cannot be read: /sales has no date, with or without a read", async () => {
+  it("stays available when the catalogue cannot be read", async () => {
     mocks.loadSitemapSales.mockRejectedValue(new Error("down"));
     const entries = await sitemap();
     const sales = entries.find((entry) => entry.url === "https://immojudis.com/sales");
@@ -314,16 +361,6 @@ describe("sitemap.xml (static pages)", () => {
       expect(paths).toContain("/ventes-encheres-immobilieres");
       expect(paths).toContain("/ventes-encheres-immobilieres/martinique");
       expect(paths).not.toContain("/ventes-encheres-immobilieres/moselle");
-    });
-
-    it("gives the department pages no last-modified date (hourly figures are not a change)", async () => {
-      mocks.loadSitemapSales.mockResolvedValue([]);
-      mocks.loadDepartments.mockResolvedValue({ status: "ok", catalogue });
-      const entries = (await sitemap()).filter((entry) =>
-        entry.url.includes("/ventes-encheres-immobilieres"),
-      );
-      expect(entries.length).toBeGreaterThan(0);
-      for (const entry of entries) expect(entry).not.toHaveProperty("lastModified");
     });
 
     it("never lists a department page from /sales or from the articles sitemap", async () => {

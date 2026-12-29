@@ -5,6 +5,7 @@ import {
   isPublicAdjudicationPricesEnabled,
   PUBLIC_ADJUDICATION_PRICES_PATH,
 } from "@/lib/public-adjudication-prices";
+import { loadListingPageDates } from "@/lib/listing-page-dates.server";
 import { loadPublicTribunalActivity } from "@/lib/public-tribunal-activity.server";
 import { PREPARATION_PATH } from "@/lib/auction-preparation";
 import { GUIDE_LAST_UPDATED } from "@/lib/guide-dates";
@@ -13,7 +14,7 @@ import { CONTENT_PAGES } from "@/lib/page-content";
 import { newestResourceDate } from "@/lib/resource-articles";
 import { loadIndexableSaleLandingPaths } from "@/lib/sale-landing-pages.server";
 import { siteOrigin } from "@/lib/site-url";
-import { loadTribunalAndHearingPaths } from "@/lib/sitemap-tribunal-hearing-pages.server";
+import { loadTribunalAndHearingPages } from "@/lib/sitemap-tribunal-hearing-pages.server";
 
 // `/sitemap.xml` lists the static pages only. The articles have `/ressources/sitemap.xml`
 // (app/ressources/sitemap.ts) and the sales `/sales/sitemap/0.xml`, `1.xml`… (app/sales/sitemap.ts);
@@ -38,19 +39,15 @@ export const maxDuration = 60;
  */
 const PUBLIC_ROUTES = [
   ["", "2026-10-28"],
-  // No `lastmod`: the page lists a ranking of the whole catalogue, which changes with any new, changed
-  // or withdrawn sale. No reliable date exists for it (the newest `updated_at` of a sale moves with
-  // every collection run, and `content_changed_at` is null for a new sale), and a missing date
-  // is better than a false one.
+  // Dated below, by the last change of the sales they list.
   ["/sales", null],
-  // No `lastmod`: its figures are rebuilt every hour.
   [DEPARTMENT_PAGES_PATH, null],
   ["/avocats", "2026-10-08"],
   ["/offres", "2026-10-28"],
   ["/comment-ca-marche", "2026-10-13"],
   [PREPARATION_PATH, "2026-12-09"],
   ["/ressources", newestResourceDate()], // the index lists every article
-  ["/tribunaux", "2026-12-23"],
+  ["/tribunaux", null], // dated below, like /sales
   ["/annonce-exemple", "2026-10-28"],
   ["/ventes-immobilieres-judiciaires", GUIDE_LAST_UPDATED], // same date as the guide page
   ["/simulateur-frais-encheres", "2026-10-13"],
@@ -78,16 +75,29 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Without the catalogue, the department pages that do not depend on it stay listed: an outage must
   // not remove them.
   // The readings are independent: they run together (`loadIndexableSaleLandingPaths` does not throw;
-  // `loadTribunalAndHearingPaths` throws in production so that the last sitemap stays served).
-  const [tribunals, departments, tribunalAndHearingPaths, saleLandingPaths] = await Promise.all([
-    loadPublicTribunalActivity(),
-    tryLoadDepartmentCatalogue(),
-    loadTribunalAndHearingPaths(),
-    loadIndexableSaleLandingPaths(),
-  ]);
+  // `loadTribunalAndHearingPages` throws in production rather than list only some of the courts; an
+  // unreadable date leaves its page undated).
+  const [tribunals, departments, tribunalAndHearingPages, saleLandingPaths, dates] =
+    await Promise.all([
+      loadPublicTribunalActivity(),
+      tryLoadDepartmentCatalogue(),
+      loadTribunalAndHearingPages(),
+      loadIndexableSaleLandingPaths(),
+      loadListingPageDates(),
+    ]);
   const indexable = indexableDepartments(
     departments.status === "ok" ? departments.catalogue : null,
   );
+
+  const entry = (path: string, lastModified?: string | null) => ({
+    url: `${origin}${path}`,
+    ...(lastModified ? { lastModified } : {}),
+  });
+  const listingDates = new Map<string, string | undefined>([
+    ["/sales", dates.of({ kind: "catalogue" })],
+    [DEPARTMENT_PAGES_PATH, dates.newest("department")],
+    ["/tribunaux", dates.newest("tribunal")],
+  ]);
 
   const pages = PUBLIC_ROUTES
     // The courts page has nothing to list (and is not indexed) while no court is listed.
@@ -99,24 +109,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .filter(
       ([path]) => path !== PUBLIC_ADJUDICATION_PRICES_PATH || isPublicAdjudicationPricesEnabled(),
     )
-    .map(([path, lastModified]) => ({
-      url: `${origin}${path}`,
-      ...(lastModified ? { lastModified } : {}),
-    }));
+    .map(([path, lastModified]) => entry(path, lastModified ?? listingDates.get(path)));
 
-  // Pages des tribunaux et page des audiences : mêmes règles que leur balise robots.
-  // Aucune date de modification, comme les départements.
-  const tribunalAndHearingPages = tribunalAndHearingPaths.map((path) => ({
-    url: `${origin}${path}`,
-  }));
   return [
     ...pages,
-    // Same rule as their robots tag (`isDepartmentPageIndexable`). No `lastModified`: the figures are
-    // rebuilt every hour, which is not a content change.
-    ...indexable.map((department) => ({ url: `${origin}${department.path}` })),
-    ...tribunalAndHearingPages,
+    // Same rule as their robots tag (`isDepartmentPageIndexable`). `lastModified` is the day the list
+    // changed, never the day its figures were rebuilt.
+    ...indexable.map(({ path, code }) => entry(path, dates.of({ kind: "department", key: code }))),
+    // Pages des tribunaux et page des audiences : mêmes règles que leur balise robots, même règle de date.
+    ...tribunalAndHearingPages.map(({ path, listing }) => entry(path, dates.of(listing))),
     // Pages par type de bien ou de vente (maison, appartement, notaires, État) : au moins 3 ventes à
     // venir, même seuil que leur balise robots ; une lecture en échec n'ajoute pas la page.
-    ...saleLandingPaths.map((path) => ({ url: `${origin}${path}` })),
+    ...saleLandingPaths.map((path) => entry(path)),
   ];
 }

@@ -10,6 +10,14 @@ const mocks = vi.hoisted(() => ({
   loadDirectory: vi.fn(),
   loadTribunalSales: vi.fn(),
   production: vi.fn(),
+  loadListingPageDates: vi.fn(),
+}));
+
+vi.mock("@/lib/listing-page-dates.server", async () => ({
+  ...(await vi.importActual<typeof import("@/lib/listing-page-dates.server")>(
+    "@/lib/listing-page-dates.server",
+  )),
+  loadListingPageDates: mocks.loadListingPageDates,
 }));
 
 vi.mock("@/lib/runtime-phase", () => ({ isProductionRuntime: mocks.production }));
@@ -41,6 +49,7 @@ vi.mock("@/lib/public-sitemap.server", async () => {
   return { ...actual, loadSitemapSales: mocks.loadSitemapSales };
 });
 
+import { listingPageDates } from "@/lib/listing-page-dates.server";
 import sitemap from "./sitemap";
 
 function court(searchName: string, upcomingCount: number, code = searchName.toLowerCase()) {
@@ -107,6 +116,7 @@ describe("sitemap.xml : pages des tribunaux et des audiences", () => {
     });
     mocks.loadDirectory.mockResolvedValue({ status: "error" });
     mocks.loadHearings.mockResolvedValue(soon(3));
+    mocks.loadListingPageDates.mockResolvedValue(listingPageDates([]));
     // Par défaut, aucune vente en double : la page compte comme l'activité.
     mocks.loadTribunalSales.mockReset().mockImplementation(async () => tribunalSales(0));
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -161,8 +171,8 @@ describe("sitemap.xml : pages des tribunaux et des audiences", () => {
     expect(await urls()).not.toContain(foix);
   });
 
-  it.each(["loadTribunalActivity", "loadDirectory", "loadDepartments", "loadHearings"] as const)(
-    "lève en production quand %s échoue : le dernier sitemap reste servi",
+  it.each(["loadTribunalActivity", "loadDirectory", "loadDepartments"] as const)(
+    "lève en production quand %s échoue, au lieu de rendre une liste amputée",
     async (reading) => {
       mocks.production.mockReturnValue(true);
       mocks.loadDepartments.mockResolvedValue({
@@ -175,6 +185,18 @@ describe("sitemap.xml : pages des tribunaux et des audiences", () => {
       await expect(sitemap()).rejects.toThrow("Lecture incomplète");
     },
   );
+
+  it("en production, des audiences illisibles ne retirent que leur page", async () => {
+    mocks.production.mockReturnValue(true);
+    mocks.loadDepartments.mockResolvedValue({ status: "ok", catalogue: aggregateDepartments([]) });
+    mocks.loadDirectory.mockResolvedValue({ status: "ok", items: [] });
+    const audiences = "https://immojudis.com/audiences-a-venir";
+    expect(await urls()).toContain(audiences);
+    mocks.loadHearings.mockResolvedValue({ status: "error" });
+    const list = await urls();
+    expect(list).toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-bobigny");
+    expect(list).not.toContain(audiences);
+  });
 
   it("garde un tribunal dont une vente est publiée par deux sources, sans relire ses ventes", async () => {
     // Nantes : trois lignes, dont deux fois la même vente. Sa page en compte deux : elle reste
@@ -257,7 +279,21 @@ describe("sitemap.xml : pages des tribunaux et des audiences", () => {
     expect(await urls()).toContain("https://immojudis.com/audiences-a-venir");
   });
 
-  it("ne donne aucune date de modification à ces pages", async () => {
+  it("date ces pages du dernier changement de leur liste", async () => {
+    mocks.loadListingPageDates.mockResolvedValue(
+      listingPageDates([
+        { kind: "tribunal", key: "justice_tj_1_93", changed_at: "2026-12-20T09:00:00Z" },
+        { kind: "hearings", key: "", changed_at: "2026-12-26T09:00:00Z" },
+      ]),
+    );
+    const dates = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));
+    const date = (path: string) => dates.get(`https://immojudis.com${path}`);
+    expect(date("/tribunaux/tribunal-judiciaire-bobigny")).toBe("2026-12-20T09:00:00Z");
+    expect(date("/tribunaux/tribunal-judiciaire-nantes")).toBeUndefined();
+    expect(date("/audiences-a-venir")).toBe("2026-12-26T09:00:00Z");
+  });
+
+  it("ne donne aucune date à une page dont le dernier changement n'est pas connu", async () => {
     const entries = await sitemap();
     for (const path of ["/tribunaux/tribunal-judiciaire-bobigny", "/audiences-a-venir"]) {
       const entry = entries.find((item) => item.url === `https://immojudis.com${path}`);

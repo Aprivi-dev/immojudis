@@ -1,4 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const expirePages = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/sale-listing-expiry.server", () => ({ expireChangedListingPages: expirePages }));
+
+import type { ListingPage } from "@/lib/listing-page-dates.server";
 import { SaleRetentionError, runSaleRetention } from "./sale-retention";
 
 type QueueItem = { id: string; bucket: string; object_path: string };
@@ -6,19 +11,30 @@ const DEFAULT_QUEUE: QueueItem[] = [
   { id: "job", bucket: "information-agent-evidence", object_path: "sale/file.pdf" },
 ];
 
+const CHANGED_PAGES: ListingPage[] = [
+  { kind: "tribunal", key: "essai" },
+  { kind: "department", key: "33" },
+];
+
 function clientFor(removeError: string | null = null, queue: QueueItem[] = DEFAULT_QUEUE) {
   const rpc = vi.fn(
     async (
       name: string,
     ): Promise<{
-      data: number | { deleted: number; remaining: number | null; busy: boolean } | null;
+      data:
+        | number
+        | ListingPage[]
+        | { deleted: number; remaining: number | null; busy: boolean }
+        | null;
       error: { message: string } | null;
     }> =>
       name === "enqueue_orphan_information_agent_portal_uploads"
         ? { data: 1, error: null }
         : name === "retire_photos_of_past_sales"
           ? { data: 3, error: null }
-          : { data: { deleted: 1, remaining: 0, busy: false }, error: null },
+          : name === "refresh_listing_page_changes"
+            ? { data: CHANGED_PAGES, error: null }
+            : { data: { deleted: 1, remaining: 0, busy: false }, error: null },
   );
   const ack = vi.fn().mockResolvedValue({ error: null, data: null });
   const remove = vi
@@ -39,12 +55,20 @@ function clientFor(removeError: string | null = null, queue: QueueItem[] = DEFAU
   return { client, rpc, ack, remove };
 }
 describe("sale retention", () => {
+  beforeEach(() => expirePages.mockReset().mockResolvedValue(undefined));
+
+  it("expires the list pages that the database saw change", async () => {
+    const { client } = clientFor();
+    await runSaleRetention(new Date(), client);
+    expect(expirePages.mock.calls).toEqual([[CHANGED_PAGES]]);
+  });
   it("removes storage then acknowledges durable work", async () => {
     const { client, rpc, ack, remove } = clientFor();
     expect(await runSaleRetention(new Date("2026-09-11T12:00:00Z"), client)).toMatchObject({
       deleted: 1,
       busy: false,
       purgeStatus: "completed",
+      listingPagesChanged: 2,
       orphanUploadsQueued: 1,
       photosRetired: 3,
       filesDeleted: 1,
@@ -64,13 +88,29 @@ describe("sale retention", () => {
     const lastCall = rpc.mock.invocationCallOrder.at(-1)!;
     expect(lastCall).toBeLessThan(remove.mock.invocationCallOrder[0]);
   });
+  it("dates the list pages after the purge; a failure there stops nothing else", async () => {
+    const { client, rpc, remove } = clientFor();
+    await runSaleRetention(new Date(), client);
+    const steps = rpc.mock.calls.map(([name]) => name);
+    expect(steps.indexOf("refresh_listing_page_changes")).toBe(
+      steps.lastIndexOf("purge_expired_auction_sales") + 1,
+    );
+
+    rpc.mockResolvedValueOnce({ data: { deleted: 0, remaining: 0, busy: false }, error: null });
+    rpc.mockResolvedValueOnce({ data: null, error: { message: "function missing" } });
+    remove.mockClear();
+    const error = await runSaleRetention(new Date(), client).catch((caught) => caught);
+    expect(error.failures).toEqual([{ step: "listings", message: "function missing" }]);
+    expect(error.summary).toMatchObject({ listingPagesChanged: null, orphanUploadsQueued: 1 });
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
   it("a failing photo step still drains the Storage queue", async () => {
     const { client, rpc, remove } = clientFor();
     rpc.mockImplementation(async (name: string) =>
       name === "retire_photos_of_past_sales"
         ? { data: null, error: { message: "function missing" } }
-        : name === "enqueue_orphan_information_agent_portal_uploads"
-          ? { data: 0, error: null }
+        : name !== "purge_expired_auction_sales"
+          ? { data: name === "refresh_listing_page_changes" ? [] : 0, error: null }
           : { data: { deleted: 0, remaining: 0, busy: false }, error: null },
     );
     const error = await runSaleRetention(new Date(), client).catch((caught) => caught);
@@ -153,8 +193,8 @@ describe("sale retention", () => {
     rpc.mockImplementation(async (name: string) =>
       name === "enqueue_orphan_information_agent_portal_uploads"
         ? { data: null, error: { message: "orphans unavailable" } }
-        : name === "retire_photos_of_past_sales"
-          ? { data: 0, error: null }
+        : name !== "purge_expired_auction_sales"
+          ? { data: name === "refresh_listing_page_changes" ? [] : 0, error: null }
           : { data: { deleted: 2, remaining: 0, busy: false }, error: null },
     );
     const error = await runSaleRetention(new Date(), client).catch((caught) => caught);
@@ -174,6 +214,7 @@ describe("sale retention", () => {
     const error = await runSaleRetention(new Date(), client).catch((caught) => caught);
     expect(error.failures.map((failure: { step: string }) => failure.step)).toEqual([
       "purge",
+      "listings",
       "orphans",
       "photos",
       "storage",
@@ -199,7 +240,7 @@ describe("sale retention", () => {
       purgeStatus: "lock_busy",
       filesDeleted: 1,
     });
-    expect(rpc).toHaveBeenCalledTimes(3);
+    expect(rpc).toHaveBeenCalledTimes(4);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("purge_lock_busy"));
     warn.mockRestore();
   });

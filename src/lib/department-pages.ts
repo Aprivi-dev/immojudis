@@ -11,7 +11,7 @@ import type { SaleVenueType } from "@/lib/types";
 import { parseTimestamp as timestamp } from "@/lib/timestamp";
 import { departmentIn } from "@/lib/department-grammar";
 import { atPlace } from "@/lib/place-grammar";
-import { postponedSaleLabel } from "@/lib/postponed-sale";
+import { isPastClosing, postponedSaleLabel } from "@/lib/postponed-sale";
 import { clockZone, isDayOnly } from "@/lib/sale-timezone";
 
 /**
@@ -85,7 +85,10 @@ export type DepartmentSale = {
   id: string;
   city: string | null;
   propertyType: string | null;
+  /** Jour de la vente ; pour une vente ouverte aux offres plusieurs jours, sa clôture (`closing`). */
   saleDate: string | null;
+  /** `saleDate` est une clôture (`saleClosesAt`) : la page le dit. */
+  closing?: true;
   /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
   timeZone?: string;
   startingPriceEur: number | null;
@@ -118,6 +121,8 @@ export type DepartmentStats = {
   nextSaleDate: string | null;
   /** Fuseau du lieu de cette vente ; absent à l'heure de Paris. */
   nextSaleTimeZone?: string;
+  /** Cette date est la clôture d'une vente ouverte plusieurs jours. */
+  nextSaleClosing?: true;
   /** Type de la vente qui porte `nextSaleDate` : il décide du mot (audience, échéance…). */
   nextSaleVenueType: SaleVenueType | null;
   /**
@@ -177,9 +182,9 @@ function isTribunalSale(sale: Pick<DepartmentSale, "venueType">): boolean {
 }
 
 /** « Prochaine audience » seulement pour une vente au tribunal ; le mot suit `sale-key-facts.ts`. */
-export function departmentNextDateLabel(venueType: SaleVenueType | null): string {
+export function departmentNextDateLabel(venueType: SaleVenueType | null, closing = false): string {
   if (venueType === "tribunal") return "Prochaine audience";
-  if (venueType === "state") return "Prochaine échéance";
+  if (venueType === "state" || closing) return "Prochaine échéance";
   return "Prochaine date de vente";
 }
 
@@ -235,7 +240,7 @@ function saleDateWord(venueType: SaleVenueType | null): string {
  * Vrai pour une date passée. Un jour seul est enregistré à minuit UTC (`isDayOnly`) : il n'est passé que le
  * lendemain, à Paris, pas dès le matin même.
  */
-function isPastSaleDate(value: string | null, now: Date): boolean {
+export function isPastSaleDate(value: string | null, now: Date): boolean {
   const time = timestamp(value);
   if (value == null || time == null) return false;
   return isDayOnly(value)
@@ -243,14 +248,22 @@ function isPastSaleDate(value: string | null, now: Date): boolean {
     : time <= now.getTime();
 }
 
+/** Une clôture est passée à son heure (`isPastClosing`), une date de vente selon `isPastSaleDate`. */
+function isPastSale(
+  { saleDate, closing, timeZone }: Pick<DepartmentSale, "saleDate" | "closing" | "timeZone">,
+  now: Date,
+): boolean {
+  return closing ? isPastClosing(saleDate, timeZone, now) : isPastSaleDate(saleDate, now);
+}
+
 type DatedDepartmentSale = Pick<
   DepartmentSale,
-  "venueType" | "status" | "saleDate" | "postponedNewDate" | "timeZone"
+  "venueType" | "status" | "saleDate" | "closing" | "postponedNewDate" | "timeZone"
 >;
 
 /**
  * Date d'une vente pour une ligne de liste, ou `null` sans date. « audience le … » seulement au
- * tribunal ; une vente reportée ne dit que sa nouvelle date (`postponedSaleLabel`), une date passée
+ * tribunal, « clôture le … » pour une vente ouverte plusieurs jours ; une vente reportée ne dit que sa nouvelle date (`postponedSaleLabel`), une date passée
  * n'est pas annoncée comme à venir (mêmes mots que `listingSaleStatus`).
  */
 export function departmentSaleDateText(
@@ -262,8 +275,8 @@ export function departmentSaleDateText(
     return postponedSaleLabel(sale.postponedNewDate, sale.timeZone, now);
   }
   if (!formatted.date) return null;
-  if (isPastSaleDate(sale.saleDate, now)) return "Date de vente passée";
-  return `${saleDateWord(sale.venueType)} le ${formatted.date}${formatted.time ? ` à ${formatted.time}` : ""}`;
+  if (isPastSale(sale, now)) return "Date de vente passée";
+  return `${sale.closing ? "clôture" : saleDateWord(sale.venueType)} le ${formatted.date}${formatted.time ? ` à ${formatted.time}` : ""}`;
 }
 
 /**
@@ -281,7 +294,9 @@ export function departmentSaleTimeText(
     return postponedSaleLabel(sale.postponedNewDate, sale.timeZone, now);
   }
   if (timestamp(sale.saleDate) == null) return null;
-  if (isPastSaleDate(sale.saleDate, now)) return "Date de vente passée";
+  if (isPastSale(sale, now)) return "Date de vente passée";
+  // Sans heure, une clôture est à la fin du jour.
+  if (sale.closing) return time ? `clôture à ${time}` : "clôture";
   const word = saleDateWord(sale.venueType);
   return time ? `${word} à ${time}` : `${word}, heure à confirmer`;
 }
@@ -338,8 +353,12 @@ export function isSaleToday(
   timeZone: string | undefined,
   now: Date = new Date(),
 ): boolean {
-  const time = timestamp(value);
-  return time != null && localDateKey(new Date(time), timeZone) === localToday(now, timeZone);
+  // Le texte, pas un `Date` : son décalage distingue une clôture d'outre-mer d'un jour seul (`isDayOnly`).
+  return (
+    value != null &&
+    timestamp(value) != null &&
+    localDateKey(value, timeZone) === localToday(now, timeZone)
+  );
 }
 
 /** Pavé de date d'une ligne de liste : « 6 » et « nov. », sur le lieu de la vente. `null` sans date. */
@@ -348,12 +367,12 @@ export function saleDateBlock(
   timeZone: string | undefined,
 ): { day: string; month: string } | null {
   const time = timestamp(value);
-  if (time == null) return null;
+  if (value == null || time == null) return null;
   const date = new Date(time);
   const part = (options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat("fr-FR", {
       ...options,
-      timeZone: clockZone(date, timeZone),
+      timeZone: clockZone(value, timeZone),
     }).format(date);
   return { day: part({ day: "numeric" }), month: part({ month: "short" }) };
 }
@@ -391,11 +410,11 @@ export function groupDepartmentSalesByWeek<T extends DepartmentSale>(
   const later: T[] = [];
   for (const sale of sales) {
     const time = timestamp(sale.saleDate);
-    if (sale.status === "postponed" || time == null) {
+    if (sale.status === "postponed" || sale.saleDate == null || time == null) {
       later.push(sale);
       continue;
     }
-    const start = weekStart(localDateKey(new Date(time), sale.timeZone));
+    const start = weekStart(localDateKey(sale.saleDate, sale.timeZone));
     const key = start.toISOString().slice(0, 10);
     if (key < currentKey) {
       later.push(sale);
@@ -421,25 +440,23 @@ export function groupDepartmentSalesByWeek<T extends DepartmentSale>(
 }
 
 /** Vrai pour une vente dont la date est à venir et valable (la date d'une vente reportée ne l'est plus). */
-function isDatedAhead(sale: Pick<DepartmentSale, "status" | "saleDate">, now: Date): boolean {
-  return (
-    sale.status !== "postponed" &&
-    timestamp(sale.saleDate) != null &&
-    !isPastSaleDate(sale.saleDate, now)
-  );
+function isDatedAhead(
+  sale: Pick<DepartmentSale, "status" | "saleDate" | "closing" | "timeZone">,
+  now: Date,
+): boolean {
+  return sale.status !== "postponed" && timestamp(sale.saleDate) != null && !isPastSale(sale, now);
 }
 
 /**
  * Les ventes du prochain jour de vente (jour civil sur leur lieu), la plus proche d'abord : ni reportée, ni
  * passée, ni sans date. Vide quand aucune date valable n'est connue.
  */
-export function nextDaySales<T extends Pick<DepartmentSale, "status" | "saleDate" | "timeZone">>(
-  sales: readonly T[],
-  now: Date = new Date(),
-): T[] {
+export function nextDaySales<
+  T extends Pick<DepartmentSale, "status" | "saleDate" | "closing" | "timeZone">,
+>(sales: readonly T[], now: Date = new Date()): T[] {
   const time = (sale: T) => Date.parse(sale.saleDate!);
   const ahead = sales.filter((sale) => isDatedAhead(sale, now)).sort((a, b) => time(a) - time(b));
-  const day = (sale: T) => localDateKey(new Date(time(sale)), sale.timeZone);
+  const day = (sale: T) => localDateKey(sale.saleDate!, sale.timeZone);
   return ahead.filter((sale) => day(sale) === day(ahead[0]));
 }
 
@@ -505,6 +522,7 @@ export function aggregateDepartments(
       upcomingCount: sorted.length,
       nextSaleDate: nextSale?.saleDate ?? null,
       nextSaleTimeZone: nextSale?.timeZone,
+      nextSaleClosing: nextSale?.closing,
       nextSaleVenueType: nextSale?.venueType ?? null,
       medianStartingPriceEur: median(tribunalPrices),
       medianSampleSize: tribunalPrices.length,

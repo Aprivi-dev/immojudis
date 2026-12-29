@@ -205,7 +205,10 @@ export function DepartmentView({
               </Card>
               <Card className={FIGURE_CARD}>
                 <dt className="text-caption text-ink-soft">
-                  {departmentNextDateLabel(stats?.nextSaleVenueType ?? null)}
+                  {departmentNextDateLabel(
+                    stats?.nextSaleVenueType ?? null,
+                    stats?.nextSaleClosing,
+                  )}
                 </dt>
                 <dd className={FIGURE_VALUE}>{nextDate}</dd>
                 {nextDay ? (
