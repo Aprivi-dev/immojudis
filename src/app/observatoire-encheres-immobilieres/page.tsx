@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { DepartmentAlertProposal } from "@/components/DepartmentAlertProposalLazy";
@@ -15,6 +16,7 @@ import {
   OBSERVATORY_TITLE,
   observatoryDatasetStructuredData,
 } from "@/lib/observatory";
+import { departmentTrends } from "@/lib/observatory-department-trends";
 import { pageMetadata } from "@/lib/page-metadata";
 import { siteOrigin } from "@/lib/site-url";
 
@@ -22,7 +24,7 @@ export const metadata: Metadata = pageMetadata({
   path: OBSERVATORY_PATH,
   title: OBSERVATORY_TITLE,
   description:
-    "Ventes aux enchères immobilières en France : combien de biens, à quel prix et avec quel écart au marché ? Onze ans de données publiques (DVF), méthode et fichiers à télécharger.",
+    "Ventes aux enchères immobilières en France : combien d’adjudications, à quel prix et avec quel écart au marché ? Onze ans de données publiques (DVF), méthode et fichiers à télécharger.",
 });
 
 /**
@@ -36,9 +38,9 @@ const KEY_FIGURES = [
     label: "adjudications immobilières en 2024 (chiffre provisoire), contre 5 800 en 2016",
   },
   {
-    value: "−42 %",
+    value: "−35 %",
     label:
-      "d’adjudications en dix ans (2024 provisoire), alors que l’ensemble des ventes progressait de 14 %",
+      "d’adjudications entre 2014 et 2023, dernière année complète, alors que l’ensemble des ventes progressait de 26 %. L’essentiel du recul date d’après 2019.",
   },
   {
     value: "64 %",
@@ -76,6 +78,33 @@ const PRICE_GAP = OBSERVATORY_PRICE_GAP.map((row) => [
   formatPercent(row.q3),
 ]);
 
+/** « −50 % », « +5 % », et « 0 % » sans signe. */
+function formatChange(value: number): string {
+  const rounded = Math.round(value);
+  const sign = rounded === 0 ? "" : rounded < 0 ? "−" : "+";
+  return `${sign}${formatPercent(Math.abs(rounded))}`;
+}
+
+const average = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+
+const DEPARTMENT_TRENDS = departmentTrends().map((trend) => [
+  <Link
+    key={trend.department.code}
+    href={trend.department.path}
+    className="font-semibold text-gold-text underline"
+  >
+    {trend.department.name}
+  </Link>,
+  average.format(trend.firstAverage),
+  average.format(trend.lastAverage),
+  <Fragment key="evolution">
+    {formatChange(trend.change)}{" "}
+    <span className="whitespace-nowrap">
+      ({formatChange(trend.changeLow)} à {formatChange(trend.changeHigh)})
+    </span>
+  </Fragment>,
+]);
+
 const LIMITS = [
   "Les fichiers fonciers ne distinguent pas les adjudications judiciaires des adjudications volontaires devant notaire : les nombres donnés ici sont un maximum pour les ventes judiciaires.",
   "Ils ne couvrent ni l’Alsace, ni la Moselle, ni Mayotte. Les chiffres de 2024 sont provisoires, car une adjudication n’est publiée que plusieurs mois après l’audience.",
@@ -94,7 +123,7 @@ function DataTable({
 }: {
   caption: string;
   headers: readonly string[];
-  rows: readonly (readonly string[])[];
+  rows: readonly (readonly ReactNode[])[];
 }) {
   return (
     <div
@@ -115,10 +144,10 @@ function DataTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map(([year, ...cells]) => (
-            <tr key={year} className="border-b border-line">
+          {rows.map(([rowHeader, ...cells], rowIndex) => (
+            <tr key={rowIndex} className="border-b border-line">
               <th scope="row" className={TH}>
-                {year}
+                {rowHeader}
               </th>
               {cells.map((cell, index) => (
                 <td key={headers[index + 1]} className={TD}>
@@ -163,14 +192,17 @@ export default function Page() {
               </li>
               <li>
                 <a href={OBSERVATORY_DATA_PATH} className="font-semibold text-gold-text underline">
-                  Les données et les scripts de calcul (ZIP)
+                  Les données et une partie des scripts de calcul (ZIP)
                 </a>{" "}
                 : séries par année, par mois et par département, au format CSV.
               </li>
             </ul>
             <p className="mt-3 text-ink-soft">
-              Les chiffres et les tableaux peuvent être repris librement en citant la source : «
-              Immojudis, {OBSERVATORY_TITLE}, {OBSERVATORY_EDITION} ».
+              Les chiffres et les tableaux peuvent être repris librement en citant la source.
+            </p>
+            <p className="mt-2 text-ink-soft [overflow-wrap:anywhere]">
+              Pour citer ces chiffres : Immojudis, {OBSERVATORY_TITLE}, édition 2026,{" "}
+              {`${siteOrigin()}${OBSERVATORY_PATH}`}
             </p>
           </Card>
 
@@ -192,10 +224,7 @@ export default function Page() {
             </p>
           </Section>
 
-          <Section
-            id="volumes"
-            title="42 % d’adjudications en moins de 2014 à 2024 (2024 provisoire)"
-          >
+          <Section id="volumes" title="35 % d’adjudications en moins entre 2014 et 2023">
             <p>
               De 2014 à 2019, les fichiers fonciers enregistrent entre 5 000 et 5 800 adjudications
               immobilières par an. Les audiences s’arrêtent presque complètement au printemps 2020,
@@ -203,15 +232,59 @@ export default function Page() {
               pas. Les adjudications représentaient une vente immobilière sur 200 en 2014 ; elles en
               représentent une sur 400 depuis 2021.
             </p>
+            <p>
+              Le recul n’est donc pas régulier : 4 % de 2014 à 2019, puis 32 % de 2019 à 2023. En
+              comptant 2024, encore provisoire, il atteint 42 % depuis 2014 : c’est le chiffre du
+              PDF de l’étude.
+            </p>
             <DataTable
               caption="Adjudications immobilières par année, de 2014 à 2024"
-              headers={["Année", "Adjudications", "Part des ventes", "Prix médian adjugé"]}
+              headers={[
+                "Année",
+                "Adjudications",
+                "Part des ventes",
+                "Prix médian adjugé (euros courants, tous biens)",
+              ]}
               rows={VOLUMES}
             />
             <p className="text-sm">
               Source : calcul Immojudis d’après DVF+ open data (Cerema, d’après DGFiP), mise à jour
               du 6 octobre 2026. Toutes natures de biens ; adjudications judiciaires et notariales
               confondues.
+            </p>
+            <p className="text-sm">
+              Prix médians de 2017 et de 2019 : ce tableau et le PDF donnent 71 600 € et 80 000 €,
+              le fichier de données 71 000 € et 79 000 €. L’écart n’est pas encore expliqué. En
+              attendant un nouveau calcul, ne reprenez pas ces deux valeurs.
+            </p>
+          </Section>
+
+          <Section id="departements" title="Les départements qui comptent le plus d’adjudications">
+            <p>
+              Ces 22 départements ont enregistré au moins 100 adjudications sur 2014-2015 et au
+              moins 100 sur 2022-2023. Le tableau donne leur nombre moyen par an. Ils sont classés
+              par nombre récent, pas par ampleur du recul. Ailleurs, les nombres sont trop petits
+              pour publier une évolution assez précise.
+            </p>
+            <DataTable
+              caption="Adjudications par an dans 22 départements, 2014-2015 et 2022-2023"
+              headers={["Département", "2014-2015", "2022-2023", "Évolution (intervalle à 95 %)"]}
+              rows={DEPARTMENT_TRENDS}
+            />
+            <p>
+              L’intervalle donne les évolutions compatibles avec les données, compte tenu des
+              variations habituelles d’une année à l’autre : s’il atteint zéro ou le dépasse, ni
+              baisse ni hausse n’est établie.
+            </p>
+            <p>
+              Sur la même période, le recul est de 32 % pour l’ensemble des départements étudiés. Un
+              écart à cette moyenne ne suffit pas à dire qu’un département évolue autrement que les
+              autres. Le chiffre du Val-d’Oise tient surtout à 2022, une année atypique (148
+              adjudications, puis 82 en 2023).
+            </p>
+            <p className="text-sm">
+              Source : calcul Immojudis d’après DVF+ open data (Cerema). Moyennes annuelles ;
+              adjudications judiciaires et notariales confondues.
             </p>
           </Section>
 
@@ -261,8 +334,9 @@ export default function Page() {
               L’étude repose sur deux bases publiques, sous Licence Ouverte : les « demandes de
               valeurs foncières » (DVF) de la DGFiP, dans leur version géolocalisée diffusée par
               Etalab, et DVF+ open data du Cerema, qui les cumule depuis 2014. Les calculs ont été
-              refaits séparément à partir des mêmes fichiers, et les scripts sont fournis avec les
-              données pour que chacun puisse les vérifier.
+              refaits séparément à partir des mêmes fichiers. Les scripts de l’écart de prix sont
+              fournis avec les données. Ceux qui extraient les ventes de DVF+ et qui comptent les
+              adjudications par année, par mois et par département ne sont pas dans l’archive.
             </p>
             <p>
               Immojudis édite une plateforme d’information sur les ventes aux enchères immobilières
