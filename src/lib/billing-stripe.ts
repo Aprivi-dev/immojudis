@@ -246,7 +246,7 @@ export type StripePaymentState = "refunded" | "disputed" | "dispute_lost" | "pai
  * seul nouvel essai. Ce n'est pas une borne stricte : environ 10,5 s si Stripe ne répond pas, et l'attente
  * demandée par `Retry-After` (60 s au plus) sur un 503. Ensuite l'erreur remonte.
  */
-const PAYMENT_READ_OPTIONS: Stripe.RequestOptions = { timeout: 5_000, maxNetworkRetries: 1 };
+export const PAYMENT_READ_OPTIONS: Stripe.RequestOptions = { timeout: 5_000, maxNetworkRetries: 1 };
 
 /** État d'un paiement d'après son litige : ouvert (demande d'information comprise), perdu ou clos. */
 export function paymentStateOfDispute(
