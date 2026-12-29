@@ -76,7 +76,7 @@ export function visitChecksSavedMessage(saved: VisitChecksSaved): string {
   return `Réponse « ${VISIT_CHECK_LABELS[saved]} » enregistrée.`;
 }
 
-/** Le guide de la ressource « Lire le cahier des conditions de vente et préparer la visite ». */
+/** Le guide de la ressource « Préparer la visite d’un bien vendu aux enchères ». */
 export const VISIT_GUIDE = {
   href: "/ressources/lire-cahier-conditions-vente-preparer-visite",
   label: "Lire le guide : préparer la visite",

@@ -66,6 +66,10 @@
         {
           "label": "Après l’adjudication",
           "href": "/ressources/apres-adjudication-surenchere-paiement-titre-vente"
+        },
+        {
+          "label": "Le jour de l’audience",
+          "href": "/ressources/jour-audience-encheres-role-avocat"
         }
       ]
     },
@@ -98,6 +102,10 @@
         {
           "label": "Frais d’une vente aux enchères judiciaire",
           "href": "/ressources/frais-vente-encheres-judiciaire"
+        },
+        {
+          "label": "Garantie de 10 % : chèque de banque ou caution ?",
+          "href": "/ressources/garantie-10-pourcent-cheque-banque-caution-encheres"
         }
       ]
     },

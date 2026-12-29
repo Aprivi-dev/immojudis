@@ -71,7 +71,7 @@ const FAQ: Array<{ q: string; a: string }> = [
   },
   {
     q: "Où consulter le cahier des conditions de vente ?",
-    a: `Il peut être consulté ${SEIZURE_CAHIER_CONSULTATION_PLACE} (art. R. 322-11). Immojudis aide à identifier les informations clés à extraire de ce document : voir l’article « Lire le cahier des conditions de vente et préparer la visite ».`,
+    a: `Il peut être consulté ${SEIZURE_CAHIER_CONSULTATION_PLACE} (art. R. 322-11). Immojudis aide à identifier les informations clés à extraire de ce document : voir l’article « Lire un cahier des conditions de vente ».`,
   },
   {
     q: "Une mise à prix basse annonce-t-elle un prix final bas ?",
@@ -805,8 +805,8 @@ export function ResourcesPage() {
             </P>
             <P>
               Notre article{" "}
-              <ArticleLink slug="lire-cahier-conditions-vente-preparer-visite">
-                Lire le cahier des conditions de vente et préparer la visite
+              <ArticleLink slug="cahier-des-conditions-de-vente">
+                Lire un cahier des conditions de vente
               </ArticleLink>{" "}
               détaille la lecture rubrique par rubrique.
             </P>

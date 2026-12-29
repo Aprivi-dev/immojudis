@@ -67,6 +67,26 @@ describe("ordres de grandeur des frais écrits dans les contenus", () => {
     }
   });
 
+  it.each([
+    ["acheter-maison-aux-encheres-etapes-frais-risques", 110_000],
+    ["licitation-vente-bien-indivis-encheres-acheteur", 92_000],
+  ])("%s : l'exemple chiffré est celui du simulateur", (slug, price) => {
+    const example = fees(price);
+    const rows = JSON.parse(resource(slug)).sections.find(
+      (section: { id: string }) => section.id === "frais",
+    ).table.rows as string[][];
+    const amount = (label: string) => euros(rows.find(([name]) => name!.startsWith(label))![2]!);
+    expect(amount("Émoluments")).toBe(Math.round(example.emolumentsTTC));
+    expect(amount("Droits de mutation")).toBe(Math.round(example.registrationDuties));
+    expect(amount("Contribution")).toBe(Math.round(example.csi));
+    expect(amount("Frais de poursuite")).toBe(example.fpt);
+    expect(amount("Honoraires")).toBe(example.lawyerFees);
+    expect(amount("Total des frais")).toBe(Math.round(example.acquisitionFeesTotal));
+    expect(rows.find(([name]) => name === "Total des frais")![1]).toContain(
+      `environ ${Math.round(example.acquisitionFeesPct)} % du prix`,
+    );
+  });
+
   it("l'article sur le prix plafond garde les frais à l'enchère plafond de son exemple", () => {
     const text = resource("prix-plafond-encheres-immobilieres");
     const match =

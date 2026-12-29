@@ -101,7 +101,7 @@
       },
       "callout": {
         "title": "Tribunal, notaire ou État : ne mélangez pas les annonces",
-        "text": "Une vente aux enchères chez un notaire ou une cession de l’État n’est pas une vente judiciaire : la publicité, les garanties et les délais ne sont pas les mêmes. Avant d’aller plus loin sur une annonce, identifiez l’organisateur. L’article « Ventes notariales et ventes domaniales : en quoi elles diffèrent d’une vente au tribunal » fait le point."
+        "text": "Une vente aux enchères chez un notaire ou une cession de l’État n’est pas une vente judiciaire : la publicité, les garanties et les délais ne sont pas les mêmes. Avant d’aller plus loin sur une annonce, identifiez l’organisateur. L’article « Tribunal, notaire, État : comparer les enchères » fait le point."
       },
       "links": [
         {
@@ -119,7 +119,7 @@
       "title": "Ce que contient un avis de vente, et ce qu’il ne dit pas",
       "paragraphs": [
         "L’avis de vente est court, et ses mentions sont fixées par le Code (art. R. 322-31) ; l’avis publié dans le journal d’annonces légales ne peut en comporter aucune autre. Vous devez y trouver les éléments suivants.",
-        "L’avis ne dit ni si le bien vaut sa mise à prix, ni ce que coûtera l’opération. La mise à prix est le montant de départ des enchères, pas une estimation. Les servitudes, le bail en cours, les charges de copropriété ou l’état du bien se lisent dans le cahier des conditions de vente et ses annexes, dont le procès-verbal de description : l’article « Lire le cahier des conditions de vente et préparer la visite » détaille cette lecture."
+        "L’avis ne dit ni si le bien vaut sa mise à prix, ni ce que coûtera l’opération. La mise à prix est le montant de départ des enchères, pas une estimation. Les servitudes, le bail en cours, les charges de copropriété ou l’état du bien se lisent dans le cahier des conditions de vente et ses annexes, dont le procès-verbal de description : l’article « Lire un cahier des conditions de vente » détaille cette lecture."
       ],
       "bullets": [
         "Le créancier poursuivant et son avocat : c’est à ce cabinet que vous pouvez demander le cahier des conditions de vente.",
@@ -132,8 +132,8 @@
       ],
       "links": [
         {
-          "label": "Lire le cahier des conditions de vente",
-          "href": "/ressources/lire-cahier-conditions-vente-preparer-visite"
+          "label": "Lire un cahier des conditions de vente",
+          "href": "/ressources/cahier-des-conditions-de-vente"
         },
         {
           "label": "Mise à prix et valeur de marché : lire l’écart",

@@ -31,7 +31,6 @@ import onlineArticle from "@/content/resources/encheres-immobilieres-en-ligne-di
 import findingSalesArticle from "@/content/resources/ou-trouver-ventes-encheres-judiciaires-immobilieres.json";
 import saleConditionsGuideArticle from "@/content/resources/cahier-des-conditions-de-vente.json";
 import findingConditionsArticle from "@/content/resources/ou-trouver-cahier-des-conditions-de-vente.json";
-import conditionsClausesArticle from "@/content/resources/clauses-cahier-conditions-vente-a-lire-en-premier.json";
 import { GUIDE_READING_MINUTES } from "@/lib/guide-dates";
 
 /** Un terme défini dans un glossaire : une phrase, un renvoi vers l'article détaillé et la source. */
@@ -175,7 +174,6 @@ export const RESOURCE_ARTICLES: ResourceArticle[] = [
   defineArticle(findingSalesArticle, "/media/landing/auction-nantes.webp"),
   defineArticle(saleConditionsGuideArticle, "/media/landing/dossier-apartment.webp"),
   defineArticle(findingConditionsArticle, "/media/landing/judicial-candle.webp"),
-  defineArticle(conditionsClausesArticle, "/media/landing/home-bordeaux-twilight.webp"),
 ];
 
 export const EXISTING_GUIDE: ResourceSummary = {

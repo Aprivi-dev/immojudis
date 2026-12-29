@@ -168,7 +168,7 @@
       ],
       "bullets": [
         "L’ordonnance du juge-commissaire : mise à prix, conditions essentielles, publicité et visites (art. R. 642-22). Vérifiez qu’elle a été publiée au fichier immobilier (art. R. 642-23) et demandez si un recours est en cours devant la cour d’appel (art. R. 642-37-1).",
-        "Le cahier des conditions de vente : désignation du bien, origine de propriété, servitudes, baux consentis, procès-verbal de description, mise à prix et modalités de paiement (art. R. 642-25). L’article « Lire le cahier des conditions de vente et préparer la visite » donne la méthode.",
+        "Le cahier des conditions de vente : désignation du bien, origine de propriété, servitudes, baux consentis, procès-verbal de description, mise à prix et modalités de paiement (art. R. 642-25). L’article « Lire un cahier des conditions de vente » donne la méthode.",
         "L’occupation : un immeuble d’entreprise peut être occupé par l’entreprise elle-même, par des locataires ou par un dirigeant. Les baux figurent au cahier. Voir « Acheter un bien occupé aux enchères : sécuriser son analyse avant de miser ».",
         "Le mode de vente et la personne qui reçoit les enchères : avocat au tribunal ou notaire sans avocat obligatoire. La garantie à remettre avant les enchères en dépend (art. R. 322-41 et R. 642-32).",
         "Le calendrier de paiement : trois mois, intérêts au taux légal, puis mise en demeure par lettre recommandée à peine de réitération des enchères (art. R. 643-3). Voir « Financer un achat aux enchères : prêt, délais, pas de condition suspensive ».",
@@ -178,6 +178,10 @@
         "La date : les causes de report décrites dans « Vente reportée, retirée ou annulée : pourquoi, et que faire ? » concernent la saisie immobilière. En liquidation, faites confirmer la date auprès de l’avocat poursuivant ou du notaire."
       ],
       "links": [
+        {
+          "label": "Lire un cahier des conditions de vente",
+          "href": "/ressources/cahier-des-conditions-de-vente"
+        },
         {
           "label": "Acheter un bien occupé aux enchères",
           "href": "/ressources/acheter-bien-occupe-encheres"

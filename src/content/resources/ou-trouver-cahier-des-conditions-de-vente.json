@@ -90,7 +90,7 @@
       ],
       "links": [
         {
-          "label": "Ventes notariales et ventes domaniales",
+          "label": "Tribunal, notaire, État : comparer les enchères",
           "href": "/ressources/ventes-notariales-domaniales-differences-tribunal"
         },
         {
@@ -110,10 +110,6 @@
         {
           "label": "Lire un cahier des conditions de vente",
           "href": "/ressources/cahier-des-conditions-de-vente"
-        },
-        {
-          "label": "Les clauses à lire en premier",
-          "href": "/ressources/clauses-cahier-conditions-vente-a-lire-en-premier"
         },
         {
           "label": "Vente reportée, retirée ou annulée",

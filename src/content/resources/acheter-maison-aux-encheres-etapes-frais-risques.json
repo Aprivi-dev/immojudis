@@ -1,12 +1,12 @@
 {
   "slug": "acheter-maison-aux-encheres-etapes-frais-risques",
   "publishedAt": "2026-11-14",
-  "title": "Acheter une maison aux enchères : étapes, frais, risques",
-  "seoTitle": "Maison aux enchères : étapes, frais, risques",
+  "updatedAt": "2026-12-29",
+  "title": "Acheter une maison aux enchères : le guide",
   "category": "Les fondamentaux",
-  "description": "Où trouver une maison vendue aux enchères, comment se déroule l’achat au tribunal ou chez le notaire, quels frais s’ajoutent au prix et quels risques vérifier, avec une section sur l’appartement.",
-  "seoDescription": "Acheter une maison aux enchères : où trouver les ventes, étapes au tribunal ou chez le notaire, frais en plus du prix, risques à vérifier. Et l’appartement.",
-  "directAnswer": "Une maison peut être vendue aux enchères au tribunal (après une saisie immobilière, une licitation ou une liquidation judiciaire) ou chez un notaire (vente « à la bougie »). Elle peut aussi être vendue sur offres, en vente notariale interactive, ou par l’État, par adjudication ou appel d’offres. Au tribunal, vous enchérissez par un avocat après lui avoir remis une garantie de 10 % de la mise à prix (au moins 3 000 €), puis vous payez le prix et les frais dans les deux mois de l’adjudication définitive, sans condition suspensive de prêt ; les frais s’ajoutent au prix et la garantie des vices cachés ne joue pas dans une vente faite par autorité de justice : lisez le cahier des conditions de vente et visitez avant de fixer votre enchère plafond.",
+  "description": "Les neuf étapes d’un achat au tribunal, un budget chiffré sur un exemple, les prix et les surfaces observés, les risques propres à une maison et ce qui change chez le notaire, avec l’État ou pour un appartement.",
+  "seoDescription": "Acheter une maison aux enchères au tribunal ou chez le notaire : les étapes, l’avocat, les frais chiffrés sur un exemple et les risques à vérifier.",
+  "directAnswer": "Une maison aux enchères s’achète au tribunal, chez un notaire ou auprès de l’État. Au tribunal, un avocat enchérit pour vous, sans condition suspensive de prêt. En saisie immobilière, le prix et les frais se paient dans les deux mois de l’adjudication définitive. Avant l’audience, lisez le cahier des conditions de vente, visitez et fixez votre enchère plafond.",
   "intro": [
     "Acheter une maison aux enchères, c’est l’acheter selon une procédure particulière, pas forcément moins cher. Un prix de départ, appelé mise à prix, est fixé avant la vente ; la maison est ensuite attribuée au dernier enchérisseur. Cette attribution s’appelle l’adjudication, et celui qui remporte le bien est l’adjudicataire.",
     "Cet article suit l’achat étape par étape, surtout pour une vente au tribunal, la plus encadrée par les textes. Il présente les frais, les risques propres à une maison (terrain, assainissement, diagnostics, occupation) et, dans une section dédiée, ce qui change pour un appartement en copropriété. Il donne des repères généraux, pas un conseil juridique : le cahier de chaque vente et votre avocat font foi."
@@ -15,68 +15,16 @@
     "Trois organisateurs possibles : le tribunal, un notaire ou l’État. Les règles changent avec l’organisateur : identifiez-le en premier.",
     "Au tribunal, seul un avocat du barreau du tribunal peut enchérir, après avoir reçu une garantie de 10 % de la mise à prix, avec un minimum de 3 000 € (art. R. 322-40 et R. 322-41 du Code des procédures civiles d’exécution).",
     "La mise à prix n’est pas une estimation : en saisie immobilière, elle est fixée par le créancier poursuivant (art. L. 322-6).",
-    "Les frais s’ajoutent au prix : environ 13 % pour un bien adjugé 150 000 € dans les hypothèses du simulateur Immojudis, davantage en proportion sur un petit prix.",
+    "Les frais s’ajoutent au prix : environ 16 400 € pour une maison adjugée 110 000 € avec les hypothèses du simulateur Immojudis, soit 15 % du prix, et davantage en proportion sur un petit prix.",
     "Une maison demande des vérifications propres : limites du terrain, assainissement, diagnostics, urbanisme, occupation.",
     "Pas de condition suspensive de prêt, pas de garantie des vices cachés dans une vente par autorité de justice : le financement et la visite se préparent avant l’audience."
   ],
   "sections": [
     {
-      "id": "ou-trouver",
-      "title": "Où trouver une maison vendue aux enchères",
-      "paragraphs": [
-        "Au tribunal, chaque vente est annoncée par un avis déposé au greffe pour affichage et publié dans un journal d’annonces légales, entre un et deux mois avant l’audience. Cet avis indique la mise à prix, le jour, l’heure et le lieu de la vente, l’occupation éventuelle du bien, le cas échéant les dates de visite, et où consulter le cahier des conditions de vente (art. R. 322-31 du Code des procédures civiles d’exécution).",
-        "Les ventes aux enchères et les ventes interactives des notaires sont publiées sur le site immobilier des notaires. Les ventes immobilières de l’État sont annoncées sur le site des cessions immobilières de l’État et, pour les biens confisqués par la justice pénale, par l’AGRASC : l’article « Ventes domaniales : comment l’État vend ses biens immobiliers (et mobiliers) » les présente.",
-        "Immojudis rassemble dans un même catalogue des annonces de ventes au tribunal, chez le notaire et de l’État, publiées par des tiers, avec un filtre par type de bien. Le catalogue n’est pas exhaustif : chaque fiche renvoie vers l’annonce d’origine, qui fait foi."
-      ],
-      "links": [
-        { "label": "Les maisons aux enchères à venir", "href": "/maison-aux-encheres" },
-        {
-          "label": "Les ventes de l’État",
-          "href": "/ressources/ventes-domaniales-etat-biens-immobiliers-mobiliers"
-        }
-      ]
-    },
-    {
-      "id": "trois-cadres",
-      "title": "Tribunal, notaire ou État : trois cadres différents",
-      "paragraphs": [
-        "Le tableau résume ce qui change selon l’organisateur. L’article « Ventes notariales et ventes domaniales : en quoi elles diffèrent d’une vente au tribunal » détaille chaque cadre. La suite de cet article décrit surtout la vente au tribunal."
-      ],
-      "table": {
-        "headers": ["Point", "Au tribunal", "Chez le notaire", "Vente de l’État"],
-        "rows": [
-          [
-            "Comment on achète",
-            "Par des enchères portées par un avocat, à l’audience du juge (art. L. 322-5 et R. 322-40).",
-            "À la bougie : enchères en salle, adjudication prononcée par le notaire. En vente interactive : offres en ligne, puis avant-contrat.",
-            "Par adjudication publique ou par cession amiable avec mise en concurrence, par exemple sur appel d’offres (art. R. 3211-2 du Code général de la propriété des personnes publiques)."
-          ],
-          [
-            "Garantie",
-            "10 % de la mise à prix, minimum 3 000 € (art. R. 322-41).",
-            "Fixée par le cahier des charges ; pour la bougie, Notaires de France cite un chèque de consignation de 20 % de la mise à prix.",
-            "Fixée par le cahier des charges ou l’avis de vente."
-          ],
-          [
-            "Après la vente",
-            "Surenchère possible pendant dix jours, puis paiement dans les deux mois de l’adjudication définitive (art. R. 322-51 et R. 322-56).",
-            "Selon le cahier des charges ; pour la bougie, Notaires de France décrit une surenchère de 10 % possible pendant dix jours et un paiement sous 45 jours.",
-            "Selon le cahier des charges ; l’acquéreur qui ne paie pas peut être déchu de la vente (art. R. 3211-8)."
-          ]
-        ]
-      },
-      "links": [
-        {
-          "label": "Tribunal, notaire, État : le comparatif détaillé",
-          "href": "/ressources/ventes-notariales-domaniales-differences-tribunal"
-        }
-      ]
-    },
-    {
       "id": "etapes",
       "title": "Les étapes d’un achat au tribunal",
       "paragraphs": [
-        "Au tribunal, la maison est vendue à l’audience du juge de l’exécution. Voici la chronologie, du repérage à l’entrée dans les lieux. Les délais sont ceux du Code des procédures civiles d’exécution ; votre avocat vérifie ceux de votre dossier."
+        "Au tribunal, la maison est vendue à l’audience du juge de l’exécution. Voici la chronologie, du repérage à l’entrée dans les lieux. Les délais sont ceux d’une saisie immobilière ; pour un partage ou une liquidation, lisez le cahier de la vente. Votre avocat vérifie ceux de votre dossier."
       ],
       "table": {
         "headers": ["Étape", "Ce que vous faites", "Repère"],
@@ -140,15 +88,24 @@
         {
           "label": "Choisir son avocat",
           "href": "/ressources/avocat-obligatoire-encherir-tribunal-choisir-mandat-cout"
+        },
+        {
+          "label": "Garantie de 10 % : chèque de banque ou caution ?",
+          "href": "/ressources/garantie-10-pourcent-cheque-banque-caution-encheres"
+        },
+        {
+          "label": "Où trouver le cahier des conditions de vente",
+          "href": "/ressources/ou-trouver-cahier-des-conditions-de-vente"
         }
       ]
     },
     {
       "id": "frais",
-      "title": "Les frais : ce qui s’ajoute au prix",
+      "title": "Le budget : un exemple à 110 000 €",
       "paragraphs": [
+        "Prenons une maison adjugée 110 000 €. C’est le prix médian d’une maison vendue aux enchères en 2024 selon l’observatoire Immojudis : la moitié des ventes se sont faites en dessous, l’autre moitié au-dessus. Le calcul est celui du simulateur Immojudis, au barème du 1er juin 2026 pour les droits de mutation. Les frais de poursuite et les honoraires sont des hypothèses, pas des tarifs, et les taux départementaux peuvent changer : le décompte de votre avocat fait foi.",
         "En saisie immobilière, l’adjudicataire paie en plus du prix les frais de poursuite, taxés par le juge et annoncés avant les enchères, ainsi que les droits de mutation (art. R. 322-42 et R. 322-58). S’y ajoutent les émoluments des avocats, fixés par un barème, les honoraires de votre avocat, convenus avec lui, et des débours (les sommes qu’il avance pour votre compte).",
-        "Les droits de mutation sont le poste le plus lourd : environ 6,32 % du prix dans la plupart des départements pour les actes passés entre le 1er avril 2025 et le 31 mars 2028, moins pour une première acquisition de résidence principale. Dans les hypothèses par défaut du simulateur Immojudis, l’ensemble des frais représente environ 13 % du prix pour un bien adjugé 150 000 €, et davantage en proportion sur un petit prix. Le décompte de votre avocat fait foi.",
+        "Les droits de mutation sont le poste le plus lourd : environ 6,32 % du prix dans la plupart des départements pour les actes passés entre le 1er avril 2025 et le 31 mars 2028, moins pour une première acquisition de résidence principale. Le décompte de votre avocat fait foi.",
         "Chez le notaire, lisez le cahier des charges : la Chambre des notaires de Paris (page de 2019) présente les frais comme payés en plus du prix d’adjudication, alors que Notaires de France écrit que « le prix comprend les frais de vente ». Demandez, vente par vente, s’ils s’ajoutent au prix.",
         "Pour une maison, prévoyez aussi ce qui ne figure dans aucun décompte : travaux, mise en conformité éventuelle de l’assainissement, assurance, taxe foncière, et le portage tant que la maison n’est ni habitée ni louée."
       ],
@@ -157,7 +114,139 @@
           "label": "Le détail des frais d’une vente judiciaire",
           "href": "/ressources/frais-vente-encheres-judiciaire"
         },
-        { "label": "Simuler les frais", "href": "/simulateur-frais-encheres" }
+        {
+          "label": "Simuler les frais",
+          "href": "/simulateur-frais-encheres"
+        }
+      ],
+      "table": {
+        "headers": ["Poste", "Calcul", "Montant"],
+        "rows": [
+          ["Prix d’adjudication", "Prix médian d’une maison adjugée en 2024", "110 000 €"],
+          [
+            "Émoluments des avocats, TVA comprise",
+            "Barème du Code de commerce, partagé entre les deux avocats",
+            "2 871 €"
+          ],
+          ["Droits de mutation", "6,32 % du prix", "6 952 €"],
+          ["Contribution de sécurité immobilière", "0,10 % du prix", "110 €"],
+          ["Frais de poursuite (frais préalables)", "Hypothèse du simulateur", "5 000 €"],
+          ["Honoraires de l’avocat qui porte les enchères", "Hypothèse du simulateur", "1 500 €"],
+          ["Total des frais", "Soit environ 15 % du prix", "environ 16 433 €"],
+          ["Coût total, hors travaux et financement", "Prix et frais", "environ 126 433 €"]
+        ]
+      }
+    },
+    {
+      "id": "prix-observes",
+      "title": "Prix, surface, occupation : ce que montrent les ventes",
+      "paragraphs": [
+        "Ces repères viennent de l’observatoire Immojudis. Les prix adjugés sont calculés à partir des demandes de valeurs foncières (DVF) de la DGFiP, un fichier public des ventes, qui ne sépare pas les adjudications au tribunal de celles des notaires. Les surfaces, les mises à prix et l’occupation viennent de 540 ventes au tribunal présentes dans le catalogue Immojudis le 4 décembre 2026 : c’est une photographie, pas une statistique nationale.",
+        "Entre 2021 et 2024, le prix au mètre carré d’une maison adjugée valait en médiane 58 % du prix médian des maisons vendues la même année dans la même commune, hors frais. Ce rapport compare des biens différents : une maison vendue aux enchères est souvent occupée, parfois dégradée, et l’écart n’est pas une économie pour l’acheteur.",
+        "Le catalogue contenait aussi 35 immeubles entiers proposés en une fois : leur analyse suit une autre logique, lot par lot."
+      ],
+      "table": {
+        "headers": ["Repère", "Valeur", "D’où vient le chiffre"],
+        "rows": [
+          [
+            "Prix adjugé d’une maison en 2024",
+            "110 000 € en médiane ; la moitié des ventes entre 60 000 € et 191 000 €",
+            "DVF, 1 139 maisons, année provisoire"
+          ],
+          [
+            "Mise à prix d’une maison",
+            "60 000 € en médiane",
+            "224 maisons au catalogue, décembre 2026"
+          ],
+          [
+            "Surface d’une maison",
+            "126 m² en médiane ; la moitié entre 94 et 157 m²",
+            "149 maisons dont la surface est connue, décembre 2026"
+          ],
+          [
+            "Biens occupés, tous types confondus",
+            "64 %",
+            "372 ventes dont l’occupation est connue, sur 540"
+          ]
+        ]
+      },
+      "links": [
+        {
+          "label": "L’observatoire des adjudications immobilières",
+          "href": "/observatoire-encheres-immobilieres"
+        },
+        {
+          "label": "Immeuble de rapport aux enchères",
+          "href": "/ressources/immeuble-rapport-encheres"
+        }
+      ]
+    },
+    {
+      "id": "ou-trouver",
+      "title": "Où trouver une maison vendue aux enchères",
+      "paragraphs": [
+        "En saisie immobilière, chaque vente est annoncée par un avis déposé au greffe pour affichage et publié dans un journal d’annonces légales, entre un et deux mois avant l’audience. Cet avis indique la mise à prix, le jour, l’heure et le lieu de la vente, l’occupation éventuelle du bien, le cas échéant les dates de visite, et où consulter le cahier des conditions de vente (art. R. 322-31 du Code des procédures civiles d’exécution).",
+        "Les ventes aux enchères et les ventes interactives des notaires sont publiées sur le site immobilier des notaires. Les ventes immobilières de l’État sont annoncées sur le site des cessions immobilières de l’État et, pour les biens confisqués par la justice pénale, par l’AGRASC : l’article « Vente domaniale : acheter un bien de l’État » les présente.",
+        "Immojudis rassemble dans un même catalogue des annonces de ventes au tribunal, chez le notaire et de l’État, publiées par des tiers, avec un filtre par type de bien. Le catalogue n’est pas exhaustif : chaque fiche renvoie vers l’annonce d’origine, qui fait foi."
+      ],
+      "links": [
+        {
+          "label": "Les maisons aux enchères à venir",
+          "href": "/maison-aux-encheres"
+        },
+        {
+          "label": "Où trouver les annonces de ventes judiciaires",
+          "href": "/ressources/ou-trouver-ventes-encheres-judiciaires-immobilieres"
+        },
+        {
+          "label": "Les ventes de l’État",
+          "href": "/ressources/ventes-domaniales-etat-biens-immobiliers-mobiliers"
+        }
+      ]
+    },
+    {
+      "id": "trois-cadres",
+      "title": "Tribunal, notaire ou État : trois cadres différents",
+      "paragraphs": [
+        "Le tableau résume ce qui change selon l’organisateur. L’article « Tribunal, notaire, État : comparer les enchères » détaille chaque cadre. Le reste de cet article décrit surtout la vente au tribunal.",
+        "Au tribunal, la vente peut venir d’une saisie immobilière, d’un partage entre indivisaires ou de la liquidation judiciaire d’une entreprise. Enchérir depuis chez soi n’est pas possible dans tous les cas : cela dépend de l’organisateur."
+      ],
+      "table": {
+        "headers": ["Point", "Au tribunal", "Chez le notaire", "Vente de l’État"],
+        "rows": [
+          [
+            "Comment on achète",
+            "Par des enchères portées par un avocat, à l’audience du juge (art. L. 322-5 et R. 322-40).",
+            "À la bougie : enchères en salle, adjudication prononcée par le notaire. En vente interactive : offres en ligne, puis avant-contrat.",
+            "Par adjudication publique ou par cession amiable avec mise en concurrence, par exemple sur appel d’offres (art. R. 3211-2 du Code général de la propriété des personnes publiques)."
+          ],
+          [
+            "Garantie",
+            "10 % de la mise à prix, minimum 3 000 € (art. R. 322-41).",
+            "Fixée par le cahier des charges ; pour la bougie, Notaires de France cite un chèque de 20 % de la mise à prix, remis avant d’enchérir.",
+            "Fixée par le cahier des charges ou l’avis de vente."
+          ],
+          [
+            "Après la vente",
+            "Surenchère possible pendant dix jours, puis, en saisie immobilière, paiement dans les deux mois de l’adjudication définitive (art. R. 322-51 et R. 322-56).",
+            "Selon le cahier des charges ; pour la bougie, Notaires de France décrit une surenchère de 10 % possible pendant dix jours et un paiement sous 45 jours.",
+            "Selon le cahier des charges ; l’acquéreur qui ne paie pas peut être déchu de la vente (art. R. 3211-8)."
+          ]
+        ]
+      },
+      "links": [
+        {
+          "label": "Tribunal, notaire, État : le comparatif détaillé",
+          "href": "/ressources/ventes-notariales-domaniales-differences-tribunal"
+        },
+        {
+          "label": "Quand l’immeuble d’une entreprise en liquidation est vendu",
+          "href": "/ressources/liquidation-judiciaire-vente-immeuble-entreprise-encheres"
+        },
+        {
+          "label": "Enchères immobilières en ligne : ce qui se fait à distance",
+          "href": "/ressources/encheres-immobilieres-en-ligne-distance"
+        }
       ]
     },
     {
@@ -171,7 +260,7 @@
         "Diagnostics : en cas de vente publique, le dossier de diagnostic technique est annexé au cahier des charges (art. L. 271-4 du Code de la construction et de l’habitation). Selon la situation du bien, il comprend notamment le contrôle de l’assainissement non collectif, l’état relatif aux termites, l’information sur le risque de mérule et l’état des risques.",
         "Terrain : le plan cadastral ne fixe pas les limites de propriété ; seul un bornage établi par un géomètre-expert les détermine. Comparez la désignation du cahier, le plan et ce que vous voyez sur place.",
         "Urbanisme : agrandir, diviser ou construire dépend du plan local d’urbanisme (PLU). Le certificat d’urbanisme, gratuit, indique les règles applicables au terrain.",
-        "Occupation : le jugement d’adjudication vaut titre d’expulsion contre le saisi (art. L. 322-13), une fois le prix versé ou consigné et les frais taxés payés (art. R. 322-64), mais pas contre un locataire dont le bail s’impose à l’acheteur. Une libération des lieux peut prendre des mois.",
+        "Occupation : en saisie immobilière, le jugement d’adjudication vaut titre d’expulsion contre le saisi (art. L. 322-13), une fois le prix versé ou consigné et les frais taxés payés (art. R. 322-64), mais pas contre un locataire dont le bail s’impose à l’acheteur. Une libération des lieux peut prendre des mois.",
         "Énergie : si vous comptez louer, le DPE compte. En métropole, les logements classés G sont exclus des baux signés, renouvelés ou reconduits depuis 2025, puis ce sera le cas des F en 2028 et des E en 2034 ; le calendrier est différent outre-mer."
       ],
       "callout": {
@@ -179,8 +268,14 @@
         "text": "Une visite de vente judiciaire est souvent courte et collective. Si la maison est à rénover, faites-vous accompagner par un professionnel du bâtiment, et chiffrez les travaux par des devis plutôt qu’en pourcentage de la valeur."
       },
       "links": [
-        { "label": "Lire le PLU", "href": "/ressources/lire-plu-bien-vendu-encheres" },
-        { "label": "Situer la parcelle", "href": "/ressources/adresse-parcelle-cadastre-encheres" },
+        {
+          "label": "Lire le PLU",
+          "href": "/ressources/lire-plu-bien-vendu-encheres"
+        },
+        {
+          "label": "Situer la parcelle",
+          "href": "/ressources/adresse-parcelle-cadastre-encheres"
+        },
         {
           "label": "Acheter un bien occupé",
           "href": "/ressources/acheter-bien-occupe-encheres"
@@ -237,7 +332,7 @@
   "faq": [
     {
       "question": "Où trouver les maisons vendues aux enchères ?",
-      "answer": "Au tribunal, chaque vente fait l’objet d’un avis publié dans un journal d’annonces légales et affiché au greffe un à deux mois avant l’audience (art. R. 322-31 du Code des procédures civiles d’exécution). Les ventes notariales sont publiées sur le site immobilier des notaires, celles de l’État sur le site des cessions immobilières de l’État et par l’AGRASC. Immojudis rassemble des annonces de ces trois origines, sans prétendre à l’exhaustivité."
+      "answer": "En saisie immobilière, chaque vente fait l’objet d’un avis publié dans un journal d’annonces légales et affiché au greffe un à deux mois avant l’audience (art. R. 322-31 du Code des procédures civiles d’exécution). Les ventes notariales sont publiées sur le site immobilier des notaires, celles de l’État sur le site des cessions immobilières de l’État et par l’AGRASC. Immojudis rassemble des annonces de ces trois origines, sans prétendre à l’exhaustivité."
     },
     {
       "question": "Peut-on acheter une maison aux enchères sans avocat ?",
@@ -245,7 +340,7 @@
     },
     {
       "question": "Quels frais prévoir en plus du prix ?",
-      "answer": "Les frais de poursuite taxés, les émoluments des avocats, les droits de mutation, les honoraires de votre avocat et les débours. Dans les hypothèses du simulateur Immojudis, ils représentent environ 13 % du prix pour un bien adjugé 150 000 €, davantage en proportion sur un petit prix ; le décompte de l’avocat fait foi."
+      "answer": "Les frais de poursuite taxés, les émoluments des avocats, les droits de mutation, les honoraires de votre avocat et les débours. Avec les hypothèses du simulateur Immojudis, ils représentent environ 15 % du prix pour une maison adjugée 110 000 €, davantage en proportion sur un petit prix ; le décompte de l’avocat fait foi."
     },
     {
       "question": "Peut-on visiter la maison avant la vente ?",
@@ -253,7 +348,7 @@
     },
     {
       "question": "Une maison aux enchères est-elle moins chère ?",
-      "answer": "Rien ne le garantit. La mise à prix n’est qu’un point de départ, fixé par le créancier en saisie immobilière (art. L. 322-6), et le prix final dépend des enchérisseurs présents. Comparez votre enchère plafond, frais et travaux compris, aux ventes réalisées dans le secteur."
+      "answer": "Pas forcément. La mise à prix n’est qu’un point de départ, fixé par le créancier en saisie immobilière (art. L. 322-6), et le prix final dépend des enchérisseurs présents. Comparez votre enchère plafond, frais et travaux compris, aux ventes réalisées dans le secteur."
     }
   ],
   "sources": [
@@ -336,6 +431,10 @@
     {
       "label": "Immojudis — Simulateur de frais d’enchères",
       "url": "/simulateur-frais-encheres"
+    },
+    {
+      "label": "Immojudis — Observatoire des adjudications immobilières (étude de décembre 2026, d’après DVF, DGFiP, et le catalogue Immojudis au 4 décembre 2026)",
+      "url": "/observatoire-encheres-immobilieres"
     }
   ]
 }

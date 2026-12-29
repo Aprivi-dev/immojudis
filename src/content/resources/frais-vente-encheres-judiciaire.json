@@ -154,6 +154,12 @@
         "Demander le décompte écrit de tous les frais avant l’audience.",
         "Comparer avec les hypothèses du simulateur et corriger celles qui diffèrent.",
         "Signaler à l’avocat tout poste inhabituel : frais de copropriété, publicité complémentaire, frais de libération du bien."
+      ],
+      "links": [
+        {
+          "label": "Garantie de 10 % : chèque de banque ou caution ?",
+          "href": "/ressources/garantie-10-pourcent-cheque-banque-caution-encheres"
+        }
       ]
     }
   ],

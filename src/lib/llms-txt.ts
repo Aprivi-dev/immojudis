@@ -190,7 +190,7 @@ export const LLMS_TXT_PIVOT_ARTICLES: readonly string[] = [
   "/ressources/apres-adjudication-surenchere-paiement-titre-vente",
   "/ressources/frais-vente-encheres-judiciaire",
   "/ressources/prix-plafond-encheres-immobilieres",
-  "/ressources/lire-cahier-conditions-vente-preparer-visite",
+  "/ressources/cahier-des-conditions-de-vente",
   "/ressources/financer-achat-encheres-pret-delais",
   "/ressources/avocat-obligatoire-encherir-tribunal-choisir-mandat-cout",
   "/ressources/ventes-notariales-domaniales-differences-tribunal",

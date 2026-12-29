@@ -1,11 +1,12 @@
 {
   "slug": "licitation-vente-bien-indivis-encheres-acheteur",
   "publishedAt": "2026-10-15",
-  "updatedAt": "2026-12-23",
-  "title": "La licitation : un bien en indivision vendu aux enchères, ce que cela change pour l’acheteur",
-  "seoTitle": "Licitation : ce que cela change pour l’acheteur",
+  "updatedAt": "2026-12-29",
+  "title": "Vente en licitation : étapes, frais, surenchère",
   "category": "Les fondamentaux",
-  "description": "Succession, divorce, indivision : la licitation est la vente aux enchères d’un bien détenu à plusieurs. Différences avec la saisie immobilière, occupation, frais, surenchère.",
+  "description": "La vente aux enchères d’un bien en indivision, vue par l’acheteur : licitation judiciaire ou amiable, étapes, frais, surenchère, occupation et règles applicables aux procédures engagées à partir de 2027.",
+  "seoDescription": "Licitation : la vente aux enchères d’un bien en indivision. Étapes, frais pour l’acheteur, surenchère, occupation et règles applicables en 2027.",
+  "directAnswer": "Une vente en licitation est la vente aux enchères, ordonnée par la justice, d’un bien en indivision difficile à partager. Des frais s’ajoutent au prix. Une surenchère d’un dixième est possible dans les dix jours de l’adjudication définitive. Le jugement d’adjudication ne vaut pas titre d’expulsion : si le bien est occupé, une procédure distincte peut être nécessaire.",
   "intro": [
     "La licitation est la vente aux enchères d’un bien qui appartient à plusieurs personnes, afin de partager le prix entre elles. On parle d’indivision lorsque plusieurs personnes possèdent ensemble un même bien, chacune pour une part, sans que le bien soit divisé. C’est le cas, par exemple, d’héritiers qui reçoivent une maison ensemble, ou d’anciens époux qui détiennent un logement en commun.",
     "Pour un acheteur, la salle d’audience ressemble à celle d’une saisie immobilière. L’origine de la vente est pourtant différente : en principe, il n’y a ni créancier impayé ni débiteur saisi. Cet article décrit la licitation ordonnée par la justice. Les règles qui changent pour vous sont signalées, mais le cahier des charges de la vente et votre avocat restent la référence pour votre dossier."
@@ -20,19 +21,133 @@
   "sections": [
     {
       "id": "definition",
-      "title": "Ce qu’est une licitation, et d’où elle vient",
+      "title": "Vente en licitation : la définition",
       "paragraphs": [
         "Le point de départ est un principe du Code civil : nul ne peut être contraint de rester dans l’indivision, et le partage peut toujours être demandé (art. 815). Si le bien ne peut pas être partagé commodément et sans perte, ou si aucun des indivisaires ne veut ou ne peut le prendre, il est vendu aux enchères et le prix est partagé entre eux (art. 1686). Cette vente s’appelle la licitation.",
-        "Les situations les plus fréquentes sont une succession entre héritiers et un divorce : le Code civil renvoie aux règles des successions pour la licitation des biens de la communauté (art. 1476) ou des biens indivis entre époux séparés de biens (art. 1542). La justice ordonne alors la vente par adjudication, c’est-à-dire aux enchères, des biens qui ne peuvent pas être facilement partagés ou attribués (art. 1377 du Code de procédure civile). Les indivisaires qui détiennent au moins deux tiers des droits peuvent, sous conditions et après une procédure devant notaire, demander au tribunal d’autoriser la vente du bien (art. 815-5-1 du Code civil).",
-        "La loi n° 2026-248 du 7 avril 2026, visant à simplifier la sortie de l’indivision et la gestion des successions vacantes, est entrée en vigueur le 9 avril 2026. Elle concerne surtout les indivisaires (par exemple l’autorisation judiciaire de vendre seul un bien indivis en cas d’urgence, ou l’extension du partage judiciaire). Elle prévoit aussi que le juge commis, c’est-à-dire le juge désigné pour suivre le partage, peut ordonner une licitation, dans des conditions fixées par décret (art. 841 du Code civil). Elle ne modifie pas, à notre connaissance, les règles d’enchères décrites ci-dessous, mais votre avocat doit vous confirmer les textes applicables à la vente que vous visez.",
-        "Le décret n° 2026-964 du 18 octobre 2026 réforme la procédure de partage judiciaire à partir du 1er janvier 2027. Pour un acheteur, le changement à retenir, à notre lecture, est qu’un autre juge que le tribunal, le juge commis, peut aussi ordonner la vente. Ce n’est pas la date des enchères qui compte, mais celle à laquelle la procédure de partage a été engagée devant le tribunal et, pour les procédures déjà en cours, leur avancement ou un accord écrit des avocats (art. 4 du décret). Une vente organisée en 2027 peut donc encore suivre les règles antérieures. Voici comment s’y retrouver."
+        "Les situations les plus fréquentes sont une succession entre héritiers et un divorce : le Code civil renvoie aux règles des successions pour la licitation des biens de la communauté (art. 1476) ou des biens indivis entre époux séparés de biens (art. 1542). La justice ordonne alors la vente par adjudication, c’est-à-dire aux enchères, des biens qui ne peuvent pas être facilement partagés ou attribués (art. 1377 du Code de procédure civile). Les indivisaires qui détiennent au moins deux tiers des droits peuvent, sous conditions et après une procédure devant notaire, demander au tribunal d’autoriser la vente du bien (art. 815-5-1 du Code civil)."
+      ]
+    },
+    {
+      "id": "licitation-amiable",
+      "title": "Licitation judiciaire ou licitation amiable",
+      "paragraphs": [
+        "Le mot « licitation » recouvre aussi, chez les notaires, une opération conclue entre les indivisaires eux-mêmes, par exemple l’un d’eux rachète la part des autres. Notaires de France donne les deux sens dans son lexique. Cet article ne traite que de la vente aux enchères publiques ordonnée par la justice.",
+        "Les ventes notariales volontaires obéissent à d’autres règles, comme l’explique l’article « Tribunal, notaire, État : comparer les enchères »."
+      ],
+      "links": [
+        {
+          "label": "Tribunal, notaire, État : comparer les enchères",
+          "href": "/ressources/ventes-notariales-domaniales-differences-tribunal"
+        }
+      ]
+    },
+    {
+      "id": "etapes",
+      "title": "Les étapes, vues par l’acheteur",
+      "paragraphs": [
+        "Les règles viennent en partie de la saisie immobilière, en partie du Code de procédure civile (CPC). Le cahier des charges de la vente complète les deux : c’est lui qu’il faut lire en premier."
+      ],
+      "table": {
+        "headers": ["Étape", "Ce qui se passe", "À vérifier"],
+        "rows": [
+          [
+            "1. La décision",
+            "La justice ordonne la vente du bien qui ne peut pas être facilement partagé (art. 1377 du CPC).",
+            "La décision est-elle définitive ? Un recours est-il en cours ?"
+          ],
+          [
+            "2. Le cahier des charges",
+            "Il est établi par le notaire commis ou par un avocat (art. 1275 du CPC).",
+            "La mise à prix, l’occupation, le délai de paiement, les frais."
+          ],
+          [
+            "3. Les enchères",
+            "Elles sont reçues par un juge à l’audience ou par un notaire commis (art. 1272 du CPC).",
+            "Faut-il un avocat ? À qui remettre la garantie de 10 % de la mise à prix ?"
+          ],
+          [
+            "4. La surenchère",
+            "Une offre supérieure d’au moins un dixième peut relancer la vente dans les dix jours (art. 1279 du CPC).",
+            "La date de fin de ce délai."
+          ],
+          [
+            "5. Le paiement",
+            "Le délai et la façon de payer se lisent dans le cahier des charges.",
+            "À qui payer, et jusqu’à quelle date ?"
+          ],
+          [
+            "6. L’entrée dans les lieux",
+            "Le jugement d’adjudication ne vaut pas titre d’expulsion (Cass. 2e civ., 17 novembre 2022).",
+            "Le bien est-il libre, loué ou occupé par un indivisaire ?"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "frais",
+      "title": "Frais de licitation : ce que paie l’acheteur",
+      "paragraphs": [
+        "Les émoluments des avocats en matière de licitation par adjudication judiciaire sont tarifés comme en saisie immobilière, trois quarts pour l’avocat qui poursuit et un quart pour l’avocat de l’adjudicataire (art. A. 444-191 du Code de commerce).",
+        "L’article 1278 rend aussi applicable à la licitation l’article R. 322-42 : les frais de poursuite dûment justifiés sont taxés par le juge et publiquement annoncés avant l’ouverture des enchères, et il ne peut rien être exigé au-delà du montant de la taxe. Ce texte est écrit pour la saisie (il parle du créancier poursuivant et du surenchérisseur) : demandez à l’avocat ou au notaire quels frais ont été taxés et annoncés pour votre vente.",
+        "Les autres frais et taxes dépendent du cahier des charges et de la qualité de l’acquéreur : faites établir un décompte écrit avant d’enchérir. L’article « Frais d’une vente aux enchères judiciaire » détaille les postes de la saisie.",
+        "Pour un ordre de grandeur, prenons un acheteur extérieur à l’indivision, à une vente tenue à l’audience, avec un prix de 92 000 € : c’est le prix médian de l’ensemble des adjudications de 2024, tous biens confondus, selon l’observatoire Immojudis (donnée provisoire, hors frais). Le tableau applique le simulateur Immojudis, conçu pour une vente au tribunal, avec le barème des droits de mutation du 1er juin 2026. Les frais de poursuite et les honoraires y sont des hypothèses. Un indivisaire qui achète, ou une vente reçue par un notaire, peut relever d’un autre calcul."
+      ],
+      "table": {
+        "headers": ["Poste", "Calcul ou hypothèse", "Montant"],
+        "rows": [
+          ["Émoluments des avocats, TVA comprise", "Barème du Code de commerce", "2 547 €"],
+          ["Droits de mutation", "6,32 % du prix", "5 814 €"],
+          ["Contribution de sécurité immobilière", "0,10 % du prix", "92 €"],
+          ["Frais de poursuite", "Hypothèse du simulateur", "5 000 €"],
+          ["Honoraires de l’avocat qui porte les enchères", "Hypothèse du simulateur", "1 500 €"],
+          ["Total des frais", "Soit environ 16 % du prix", "environ 14 954 €"]
+        ]
+      },
+      "links": [
+        {
+          "label": "Le détail des frais d’une vente judiciaire",
+          "href": "/ressources/frais-vente-encheres-judiciaire"
+        },
+        {
+          "label": "Simuler les frais",
+          "href": "/simulateur-frais-encheres"
+        },
+        {
+          "label": "L’observatoire des adjudications immobilières",
+          "href": "/observatoire-encheres-immobilieres"
+        }
+      ]
+    },
+    {
+      "id": "surenchere",
+      "title": "La surenchère : dix jours d’attente",
+      "paragraphs": [
+        "L’adjudication peut être remise en jeu pendant dix jours. Comme en saisie, celui qui surenchérit doit disposer d’une caution bancaire irrévocable ou d’un chèque de banque du dixième du prix principal (art. R. 322-51, rendu applicable par l’art. 1279 ; devant notaire, forme à confirmer). Ne planifiez ni travaux ni location avant la fin de ce délai ; l’article « Après l’adjudication » décrit le mécanisme.",
+        "Le détail des textes figure dans le tableau de comparaison avec la saisie immobilière, plus bas."
+      ],
+      "links": [
+        {
+          "label": "Après l’adjudication",
+          "href": "/ressources/apres-adjudication-surenchere-paiement-titre-vente"
+        }
+      ]
+    },
+    {
+      "id": "ce-que-ca-change",
+      "title": "Occupation, participants : les règles propres à la licitation",
+      "paragraphs": [
+        "Pour la vente des immeubles, l’article 1377 du Code de procédure civile (CPC) renvoie aux articles 1271 à 1281, écrits à l’origine pour la vente des biens d’une personne en tutelle ; ils s’appliquent à la licitation avec les adaptations nécessaires. Les enchères sont reçues à l’audience par un juge, ou par un notaire commis par le tribunal (art. 1272). L’article 1278 du CPC rend communes à la licitation une partie des règles d’enchères de la saisie : personnes qui ne peuvent pas enchérir, avocat porteur d’un seul mandat, garantie de 10 % de la mise à prix (minimum 3 000 €), arrêt des enchères après quatre-vingt-dix secondes, jugement d’adjudication, titre de vente, remise en vente si l’acquéreur ne paie pas (art. R. 322-39 à R. 322-49, R. 322-59, R. 322-61, R. 322-62 et R. 322-66 à R. 322-72).",
+        "Cette liste ne reprend pas tout. Elle ne cite pas, par exemple, l’article R. 322-56 sur le délai de deux mois pour payer, ni l’article R. 322-64 sur la mise en œuvre du titre d’expulsion. Ne supposez donc pas que le calendrier de paiement ou la libération du bien suivent les règles de la saisie : lisez le cahier des charges."
       ],
       "bullets": [
-        "Procédure engagée avant le 1er janvier 2027 : en principe, les règles antérieures s’appliquent et c’est le tribunal qui ordonne la vente, sauf dans les deux cas indiqués plus bas.",
-        "Procédure engagée à partir du 1er janvier 2027 : les nouvelles règles s’appliquent. La vente est ordonnée par le tribunal ou par le juge commis, « dans les conditions qu’il détermine » (art. 1377 dans sa nouvelle version).",
-        "Procédures déjà en cours, deux exceptions : à partir du 1er janvier 2027, les nouvelles règles s’appliquent aussi dans deux cas. Premier cas : le juge commis et le notaire chargé du partage n’ont pas été désignés, et l’ordonnance de clôture (la décision qui termine la préparation du dossier avant le jugement) n’a pas été rendue. Second cas : ils ont déjà été désignés, mais les avocats des parties demandent ensemble l’application des nouvelles règles, en présentant un accord écrit.",
-        "Mise à prix : l’article 1273 indique qu’elle est déterminée par le tribunal. Le nouvel article 1377 renvoie toujours à ce texte, qui ne mentionne pas le juge commis. Pour connaître la mise à prix et les conditions de la vente, lisez la décision qui ordonne la vente et le cahier des charges.",
-        "Avocat : dans les procédures soumises aux nouvelles règles, les parties au partage doivent être représentées par un avocat, y compris devant le notaire chargé du partage (art. 1361 dans sa nouvelle version). À notre lecture, cette obligation ne vise pas l’acheteur extérieur à l’indivision : pour enchérir, reportez-vous au tableau ci-dessous (art. 1278)."
+        "Occupation : le bien peut être libre, loué ou occupé par l’un des indivisaires. En saisie immobilière, le jugement d’adjudication vaut titre d’expulsion contre le saisi (art. L. 322-13 du CPCE). Ce texte n’est pas rendu applicable à la licitation par l’article 1278, et la Cour de cassation a jugé que le jugement d’adjudication sur licitation ne vaut pas titre d’expulsion (Cass. 2e civ., 17 novembre 2022, n° 20-18.047). Si un occupant reste dans les lieux, la libération peut donc supposer une procédure distincte, avec ses délais et son coût. Vérifiez ce que prévoit le cahier des charges et demandez à l’avocat ou au notaire comment une libération serait obtenue. L’article « Acheter un bien occupé aux enchères : sécuriser son analyse avant de miser » donne une méthode pour qualifier l’occupation.",
+        "Participants : les tiers sont admis aux enchères, sauf si tous les indivisaires, capables et présents ou représentés, décident à l’unanimité qu’elles se dérouleront entre eux (art. 1378 du CPC). Un indivisaire peut demander que des tiers soient appelés, et ils le sont nécessairement si l’un des indivisaires est mineur (art. 1687 du Code civil)."
+      ],
+      "links": [
+        {
+          "label": "Acheter un bien occupé",
+          "href": "/ressources/acheter-bien-occupe-encheres"
+        }
       ]
     },
     {
@@ -77,28 +192,6 @@
       }
     },
     {
-      "id": "ce-que-ca-change",
-      "title": "Ce que cela change pour l’acheteur",
-      "paragraphs": [
-        "Pour la vente des immeubles, l’article 1377 du Code de procédure civile (CPC) renvoie aux articles 1271 à 1281, écrits à l’origine pour la vente des biens d’une personne en tutelle ; ils s’appliquent à la licitation avec les adaptations nécessaires. Les enchères sont reçues à l’audience par un juge, ou par un notaire commis par le tribunal (art. 1272). L’article 1278 du CPC rend communes à la licitation une partie des règles d’enchères de la saisie : personnes qui ne peuvent pas enchérir, avocat porteur d’un seul mandat, garantie de 10 % de la mise à prix (minimum 3 000 €), arrêt des enchères après quatre-vingt-dix secondes, jugement d’adjudication, titre de vente, remise en vente si l’acquéreur ne paie pas (art. R. 322-39 à R. 322-49, R. 322-59, R. 322-61, R. 322-62 et R. 322-66 à R. 322-72).",
-        "Cette liste ne reprend pas tout. Elle ne cite pas, par exemple, l’article R. 322-56 sur le délai de deux mois pour payer, ni l’article R. 322-64 sur la mise en œuvre du titre d’expulsion. Ne supposez donc pas que le calendrier de paiement ou la libération du bien suivent les règles de la saisie : lisez le cahier des charges."
-      ],
-      "bullets": [
-        "Occupation : le bien peut être libre, loué ou occupé par l’un des indivisaires. En saisie immobilière, le jugement d’adjudication vaut titre d’expulsion contre le saisi (art. L. 322-13 du CPCE). Ce texte n’est pas rendu applicable à la licitation par l’article 1278, et la Cour de cassation a jugé que le jugement d’adjudication sur licitation ne vaut pas titre d’expulsion (Cass. 2e civ., 17 novembre 2022, n° 20-18.047). Si un occupant reste dans les lieux, la libération peut donc supposer une procédure distincte, avec ses délais et son coût. Vérifiez ce que prévoit le cahier des charges et demandez à l’avocat ou au notaire comment une libération serait obtenue. L’article « Acheter un bien occupé aux enchères : sécuriser son analyse avant de miser » donne une méthode pour qualifier l’occupation.",
-        "Frais : les émoluments des avocats en matière de licitation par adjudication judiciaire sont tarifés comme en saisie immobilière, trois quarts pour l’avocat qui poursuit et un quart pour l’avocat de l’adjudicataire (art. A. 444-191 du Code de commerce). L’article 1278 rend aussi applicable à la licitation l’article R. 322-42 : les frais de poursuite dûment justifiés sont taxés par le juge et publiquement annoncés avant l’ouverture des enchères, et il ne peut rien être exigé au-delà du montant de la taxe. Ce texte est écrit pour la saisie (il parle du créancier poursuivant et du surenchérisseur) : demandez à l’avocat ou au notaire quels frais ont été taxés et annoncés pour votre vente. Les autres frais et taxes dépendent du cahier des charges et de la qualité de l’acquéreur : faites établir un décompte écrit avant d’enchérir. L’article « Frais d’une vente aux enchères judiciaire » détaille les postes de la saisie.",
-        "Surenchère : l’adjudication peut être remise en jeu pendant dix jours. Comme en saisie, celui qui surenchérit doit disposer d’une caution bancaire irrévocable ou d’un chèque de banque du dixième du prix principal (art. R. 322-51, rendu applicable par l’art. 1279 ; devant notaire, forme à confirmer). Ne planifiez ni travaux ni location avant la fin de ce délai ; l’article « Après l’adjudication » décrit le mécanisme.",
-        "Participants : les tiers sont admis aux enchères, sauf si tous les indivisaires, capables et présents ou représentés, décident à l’unanimité qu’elles se dérouleront entre eux (art. 1378 du CPC). Un indivisaire peut demander que des tiers soient appelés, et ils le sont nécessairement si l’un des indivisaires est mineur (art. 1687 du Code civil)."
-      ]
-    },
-    {
-      "id": "licitation-amiable",
-      "title": "Ne pas confondre avec la licitation amiable",
-      "paragraphs": [
-        "Le mot « licitation » recouvre aussi, chez les notaires, une opération conclue entre les indivisaires eux-mêmes, par exemple l’un d’eux rachète la part des autres. Notaires de France donne les deux sens dans son lexique. Cet article ne traite que de la vente aux enchères publiques ordonnée par la justice.",
-        "Les ventes notariales volontaires obéissent à d’autres règles, comme l’explique l’article « Ventes notariales et ventes domaniales : en quoi elles diffèrent d’une vente au tribunal »."
-      ]
-    },
-    {
       "id": "questions",
       "title": "Questions à poser avant de s’y intéresser",
       "paragraphs": [
@@ -118,11 +211,49 @@
     },
     {
       "id": "reperer-dans-immojudis",
-      "title": "Aborder ces ventes avec prudence",
+      "title": "Repérer une licitation et la préparer",
       "paragraphs": [
+        "L’annonce ne dit pas toujours qu’il s’agit d’une licitation. Le 4 décembre 2026, elle ne précisait la nature de la procédure (saisie, licitation ou liquidation) que pour 68 des 540 ventes au tribunal étudiées dans le catalogue Immojudis. En cas de doute, posez la question à l’avocat ou au notaire chargé de la vente.",
         "Une licitation n’est pas, par nature, plus ou moins risquée ou avantageuse qu’une saisie : tout dépend du bien, du cahier des charges (notamment l’occupation et le paiement) et de la concurrence dans la salle. Aucun résultat n’est garanti.",
         "Appliquez la même méthode que pour toute vente : lire les pièces, visiter si c’est possible, chiffrer le coût complet et fixer une enchère plafond avant l’audience, comme dans l’article « Analyser une opportunité aux enchères : la méthode Immojudis en sept contrôles »."
       ]
+    },
+    {
+      "id": "reforme-2027",
+      "title": "Réforme du 1er janvier 2027 : procédures nouvelles et en cours",
+      "paragraphs": [
+        "La loi n° 2026-248 du 7 avril 2026, visant à simplifier la sortie de l’indivision et la gestion des successions vacantes, est entrée en vigueur le 9 avril 2026. Elle concerne surtout les indivisaires (par exemple l’autorisation judiciaire de vendre seul un bien indivis en cas d’urgence, ou l’extension du partage judiciaire). Elle prévoit aussi que le juge commis, c’est-à-dire le juge désigné pour suivre le partage, peut ordonner une licitation, dans des conditions fixées par décret (art. 841 du Code civil). Elle ne modifie pas, à notre connaissance, les règles d’enchères décrites dans cet article, mais votre avocat doit vous confirmer les textes applicables à la vente que vous visez.",
+        "Le décret n° 2026-964 du 18 octobre 2026 réforme la procédure de partage judiciaire à partir du 1er janvier 2027. Pour un acheteur, le changement à retenir, à notre lecture, est qu’un autre juge que le tribunal, le juge commis, peut aussi ordonner la vente. Ce n’est pas la date des enchères qui compte, mais celle à laquelle la procédure de partage a été engagée devant le tribunal et, pour les procédures déjà en cours, leur avancement ou un accord écrit des avocats (art. 4 du décret). Une vente organisée en 2027 peut donc encore suivre les règles antérieures. Voici comment s’y retrouver."
+      ],
+      "bullets": [
+        "Procédure engagée avant le 1er janvier 2027 : en principe, les règles antérieures s’appliquent et c’est le tribunal qui ordonne la vente, sauf dans les deux cas indiqués plus bas.",
+        "Procédure engagée à partir du 1er janvier 2027 : les nouvelles règles s’appliquent. La vente est ordonnée par le tribunal ou par le juge commis, « dans les conditions qu’il détermine » (art. 1377 dans sa nouvelle version).",
+        "Procédures déjà en cours, deux exceptions : à partir du 1er janvier 2027, les nouvelles règles s’appliquent aussi dans deux cas. Premier cas : le juge commis et le notaire chargé du partage n’ont pas été désignés, et l’ordonnance de clôture (la décision qui termine la préparation du dossier avant le jugement) n’a pas été rendue. Second cas : ils ont déjà été désignés, mais les avocats des parties demandent ensemble l’application des nouvelles règles, en présentant un accord écrit.",
+        "Mise à prix : l’article 1273 indique qu’elle est déterminée par le tribunal. Le nouvel article 1377 renvoie toujours à ce texte, qui ne mentionne pas le juge commis. Pour connaître la mise à prix et les conditions de la vente, lisez la décision qui ordonne la vente et le cahier des charges.",
+        "Avocat : dans les procédures soumises aux nouvelles règles, les parties au partage doivent être représentées par un avocat, y compris devant le notaire chargé du partage (art. 1361 dans sa nouvelle version). À notre lecture, cette obligation ne vise pas l’acheteur extérieur à l’indivision : pour enchérir, reportez-vous au tableau de comparaison (art. 1278)."
+      ]
+    }
+  ],
+  "faq": [
+    {
+      "question": "Quelle différence entre une licitation et une saisie immobilière ?",
+      "answer": "En saisie immobilière, un créancier fait vendre le bien de son débiteur pour être payé et fixe la mise à prix (art. L. 311-2 et L. 322-6 du Code des procédures civiles d’exécution). En licitation, la vente organise un partage entre indivisaires : il n’y a en principe ni créancier impayé ni débiteur saisi, et la mise à prix est fixée par la justice (art. 1273 et 1377 du Code de procédure civile). La vente est ordonnée par le tribunal ; dans les procédures soumises à la réforme applicable à partir du 1er janvier 2027, elle peut aussi l’être par le juge commis, le juge désigné pour suivre le partage."
+    },
+    {
+      "question": "La surenchère existe-t-elle en licitation ?",
+      "answer": "Oui : une surenchère d’un dixième reste possible dans les dix jours qui suivent l’adjudication définitive (art. 1279 du Code de procédure civile, qui renvoie aux art. R. 322-50 à R. 322-55 du Code des procédures civiles d’exécution). Le surenchérisseur doit disposer d’une caution bancaire irrévocable ou d’un chèque de banque du dixième du prix principal ; devant notaire, la forme exacte est à confirmer avec l’avocat ou le notaire."
+    },
+    {
+      "question": "Le jugement d’adjudication permet-il de faire partir un occupant ?",
+      "answer": "Non : la Cour de cassation a jugé que le jugement d’adjudication sur licitation ne vaut pas titre d’expulsion (Cass. 2e civ., 17 novembre 2022, n° 20-18.047). Si un occupant reste dans les lieux, sa libération peut supposer une procédure distincte, avec ses délais et son coût : lisez le cahier des charges et interrogez l’avocat ou le notaire."
+    },
+    {
+      "question": "Que se passe-t-il si aucune enchère n’atteint la mise à prix ?",
+      "answer": "Le juge ou le notaire peut constater l’offre la plus élevée et adjuger à titre provisoire. Sauf renonciation du vendeur, le tribunal décide ensuite d’une adjudication définitive ou d’une nouvelle vente (art. 1277 du Code de procédure civile) ; il peut aussi avoir prévu une mise à prix inférieure à défaut d’enchères (art. 1273)."
+    },
+    {
+      "question": "Une personne extérieure à l’indivision peut-elle enchérir ?",
+      "answer": "En principe, oui : les tiers sont admis aux enchères, sauf si tous les indivisaires, capables et présents ou représentés, décident à l’unanimité qu’elles se dérouleront entre eux (art. 1378 du Code de procédure civile). Les tiers sont nécessairement appelés si l’un des indivisaires est mineur (art. 1687 du Code civil)."
     }
   ],
   "sources": [
@@ -261,29 +392,14 @@
     {
       "label": "Immojudis — Guide des ventes immobilières judiciaires : lexique (surenchère)",
       "url": "/ventes-immobilieres-judiciaires#lexique-surenchere"
-    }
-  ],
-  "directAnswer": "La licitation est la vente aux enchères d’un bien détenu à plusieurs (en indivision) lorsqu’il ne peut pas être partagé commodément ; le prix est ensuite réparti entre les indivisaires (art. 1686 du Code civil). Pour l’acheteur, les enchères suivent en grande partie les règles de la saisie immobilière, mais la mise à prix est fixée par la justice et non par un créancier, et des enchères reçues par un notaire commis peuvent être faites sans avocat (art. 1273, 1377 et 1278 du Code de procédure civile). La vente est ordonnée par le tribunal ; dans les procédures soumises à la réforme applicable à partir du 1er janvier 2027, elle peut aussi l’être par le juge commis, le juge désigné pour suivre le partage. L’occupation, les frais autres que les frais taxés annoncés avant les enchères et le délai de paiement se lisent dans le cahier des charges ; la Cour de cassation a jugé que le jugement d’adjudication sur licitation ne vaut pas titre d’expulsion (Cass. 2e civ., 17 novembre 2022).",
-  "faq": [
-    {
-      "question": "Quelle différence entre une licitation et une saisie immobilière ?",
-      "answer": "En saisie immobilière, un créancier fait vendre le bien de son débiteur pour être payé et fixe la mise à prix (art. L. 311-2 et L. 322-6 du Code des procédures civiles d’exécution). En licitation, la vente organise un partage entre indivisaires : il n’y a en principe ni créancier impayé ni débiteur saisi, et la mise à prix est fixée par la justice (art. 1273 et 1377 du Code de procédure civile). La vente est ordonnée par le tribunal ; dans les procédures soumises à la réforme applicable à partir du 1er janvier 2027, elle peut aussi l’être par le juge commis, le juge désigné pour suivre le partage."
     },
     {
-      "question": "La surenchère existe-t-elle en licitation ?",
-      "answer": "Oui : une surenchère d’un dixième reste possible dans les dix jours qui suivent l’adjudication définitive (art. 1279 du Code de procédure civile, qui renvoie aux art. R. 322-50 à R. 322-55 du Code des procédures civiles d’exécution). Le surenchérisseur doit disposer d’une caution bancaire irrévocable ou d’un chèque de banque du dixième du prix principal ; devant notaire, la forme exacte est à confirmer avec l’avocat ou le notaire."
+      "label": "Immojudis — Observatoire des adjudications immobilières (étude de décembre 2026, d’après DVF, DGFiP, et le catalogue Immojudis au 4 décembre 2026)",
+      "url": "/observatoire-encheres-immobilieres"
     },
     {
-      "question": "Le jugement d’adjudication permet-il de faire partir un occupant ?",
-      "answer": "Non : la Cour de cassation a jugé que le jugement d’adjudication sur licitation ne vaut pas titre d’expulsion (Cass. 2e civ., 17 novembre 2022, n° 20-18.047). Si un occupant reste dans les lieux, sa libération peut supposer une procédure distincte, avec ses délais et son coût : lisez le cahier des charges et interrogez l’avocat ou le notaire."
-    },
-    {
-      "question": "Que se passe-t-il si aucune enchère n’atteint la mise à prix ?",
-      "answer": "Le juge ou le notaire peut constater l’offre la plus élevée et adjuger à titre provisoire. Sauf renonciation du vendeur, le tribunal décide ensuite d’une adjudication définitive ou d’une nouvelle vente (art. 1277 du Code de procédure civile) ; il peut aussi avoir prévu une mise à prix inférieure à défaut d’enchères (art. 1273)."
-    },
-    {
-      "question": "Une personne extérieure à l’indivision peut-elle enchérir ?",
-      "answer": "En principe, oui : les tiers sont admis aux enchères, sauf si tous les indivisaires, capables et présents ou représentés, décident à l’unanimité qu’elles se dérouleront entre eux (art. 1378 du Code de procédure civile). Les tiers sont nécessairement appelés si l’un des indivisaires est mineur (art. 1687 du Code civil)."
+      "label": "Immojudis — Simulateur de frais d’enchères",
+      "url": "/simulateur-frais-encheres"
     }
   ]
 }
