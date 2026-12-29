@@ -8,6 +8,7 @@ import { withdrawalInformationLines } from "@/lib/withdrawal-form";
 import { WITHDRAWAL_PAGE_LINK } from "@/lib/navigation";
 import { resolveTransactionalEmailConfig } from "@/lib/email-alerts";
 import {
+  areAllConfirmationsSent,
   type ConfirmationOrder,
   type ConfirmationOutcome,
   ConfirmationAbandonedError,
@@ -670,6 +671,7 @@ function saleUnlockConfirmationContent({
 /**
  * Relance des confirmations pas encore parties. Quota de Resend atteint : le passage s'arrête, et celle qui vient
  * d'être refusée comme les suivantes (`deferredCount`) gardent leurs essais pour le passage suivant.
+ * `allSent` : il ne reste aucune confirmation à envoyer.
  */
 export async function retryFailedCommercialConfirmations({
   limit = 25,
@@ -686,6 +688,7 @@ export async function retryFailedCommercialConfirmations({
       sentCount: 0,
       failedCount: 0,
       deferredCount: 0,
+      allSent: false,
     };
   }
 
@@ -710,6 +713,7 @@ export async function retryFailedCommercialConfirmations({
     sentCount,
     failedCount: candidates.length - sentCount - deferredCount,
     deferredCount,
+    allSent: deferredCount === 0 && (await areAllConfirmationsSent()),
   };
 }
 

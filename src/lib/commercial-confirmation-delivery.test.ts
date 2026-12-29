@@ -418,7 +418,11 @@ describe("relance d'un envoi échoué, quand le paiement de l'abonnement a chang
   ])("%s : aucun email, une seule reprise, aucune alerte", async (_label, revoke) => {
     revoke();
 
-    await expect(retryAfter(26)).resolves.toMatchObject({ candidateCount: 1, sentCount: 0 });
+    await expect(retryAfter(26)).resolves.toMatchObject({
+      candidateCount: 1,
+      sentCount: 0,
+      allSent: true,
+    });
     await expect(retryAfter(50)).resolves.toMatchObject({ candidateCount: 0 });
 
     expect(accepted).toHaveLength(0);
@@ -483,9 +487,43 @@ it("issue inconnue, paiement illisible juste avant 23 heures : plus rien ne part
   expect(delivery()).toMatchObject({ status: "pending", attempt_count: 1 });
 
   stripe.session.mockResolvedValue({ invoice: null });
-  await expect(retryAfter(46.9)).resolves.toMatchObject({ candidateCount: 0 });
+  await expect(retryAfter(46.9)).resolves.toMatchObject({ candidateCount: 0, allSent: false });
   expect(fetch).toHaveBeenCalledTimes(sends);
   await expect(listOverdueConfirmations(new Date())).resolves.toHaveLength(1);
+});
+
+it("passage repris aussitôt : trop tôt pour une relance, mais la confirmation n'est pas partie", async () => {
+  placeOrder(UNIT_PURCHASE);
+  resend = () => Response.json({ name: "daily_quota_exceeded" }, { status: 429 });
+  await deliverOrder();
+  await expect(retryAfter(21)).resolves.toMatchObject({ deferredCount: 1, allSent: false });
+  await expect(retryAfter(21.01)).resolves.toMatchObject({
+    candidateCount: 0,
+    deferredCount: 0,
+    allSent: false,
+  });
+
+  resend = () => null;
+  await expect(retryAfter(45)).resolves.toMatchObject({ sentCount: 1, allSent: true });
+});
+
+describe("achat remboursé quand la relance ne reprend plus sa confirmation", () => {
+  it.each([
+    ["issue inconnue depuis plus de 23 heures", 502, 1],
+    ["8 essais refusés", 422, 8],
+  ])("%s : elle n'est plus attendue", async (_label, status, attempts) => {
+    placeOrder(UNIT_PURCHASE);
+    resend = () => new Response("", { status });
+    await deliverOrder().catch(() => undefined);
+    delivery()!.attempt_count = attempts;
+    await expect(retryAfter(45)).resolves.toMatchObject({ candidateCount: 0, allSent: false });
+
+    purchase.state = "refunded";
+    failures = [{ table: "sale_unlock_purchases", operation: "read" }];
+    await expect(retryAfter(69)).resolves.toMatchObject({ candidateCount: 0, allSent: false });
+    failures = [];
+    await expect(retryAfter(93)).resolves.toMatchObject({ candidateCount: 0, allSent: true });
+  });
 });
 
 describe("relance de plusieurs confirmations, quand Resend refuse la première", () => {
@@ -514,6 +552,7 @@ describe("relance de plusieurs confirmations, quand Resend refuse la première",
       sentCount: 0,
       failedCount: 0,
       deferredCount: 3,
+      allSent: false,
     });
     expect(fetch).toHaveBeenCalledTimes(1);
     // Un essai chacune : celui du premier envoi, refusé avant la relance.
@@ -522,8 +561,26 @@ describe("relance de plusieurs confirmations, quand Resend refuse la première",
     ).toEqual([1, 1, 1]);
 
     resend = () => null;
-    await expect(retryAfter(45)).resolves.toMatchObject({ sentCount: 3, deferredCount: 0 });
+    await expect(retryAfter(45)).resolves.toMatchObject({
+      sentCount: 3,
+      deferredCount: 0,
+      allSent: true,
+    });
     expect(accepted).toHaveLength(3);
+  });
+
+  it("ce qui reste à envoyer ne se lit pas : le passage réussit, sans dire que tout est parti", async () => {
+    const from = db.from.getMockImplementation()!;
+    let reads = 0;
+    db.from.mockImplementation((table: string) => {
+      // La première lecture est celle des confirmations à relancer : ici, aucune.
+      const failing = table === "commercial_confirmation_deliveries" && (reads += 1) > 1;
+      failures = failing ? [{ table, operation: "read" }] : [];
+      return from(table);
+    });
+    await expect(retryAfter(0)).resolves.toMatchObject({ candidateCount: 0, allSent: false });
+    expect(reads).toBe(2);
+    expect(logged.join()).not.toContain(EMAIL);
   });
 
   it("autre refus : les confirmations suivantes sont essayées", async () => {

@@ -236,33 +236,52 @@ export async function listRetryableConfirmations(
 }
 
 /**
- * Confirmations toujours pas envoyées, ou d'issue inconnue, un jour après la commande. Une commande dont l'accès
- * a été retiré n'attend plus la sienne : la relance l'a constaté, ou, pour un achat à l'unité, la base le dit ; si
- * cet état ne se lit pas, aucune n'est écartée pour lui : mieux vaut en signaler une de trop que perdre tout le
+ * Confirmations encore attendues : pas envoyées, ou d'issue inconnue. Compte supprimé : plus de destinataire. Une
+ * commande dont l'accès a été retiré n'attend plus la sienne : la relance l'a constaté, ou, pour un achat à l'unité,
+ * la base le dit ; si cet état ne se lit pas, aucune n'est écartée pour lui.
+ */
+async function awaitedConfirmations(createdBefore?: Date) {
+  let query = supabaseAdmin
+    .from("commercial_confirmation_deliveries")
+    .select("checkout_session_id,error_message,commercial_acceptances!inner(user_id)")
+    .not("commercial_acceptances.user_id", "is", null)
+    .neq("status", "sent");
+  if (createdBefore) query = query.lt("created_at", createdBefore.toISOString());
+  const { data, error } = await query;
+  if (error) throw error;
+  const unsent = data.filter((row) => row.error_message !== ORDER_REVOKED_MESSAGE);
+  const revoked = await revokedSaleUnlockSessions(
+    unsent.map((row) => row.checkout_session_id),
+  ).catch((revokedError: unknown): ReadonlySet<string | null> => {
+    logNotSent("read", revokedError);
+    return new Set();
+  });
+  return unsent.filter((row) => !revoked.has(row.checkout_session_id));
+}
+
+/**
+ * Plus aucune confirmation n'est attendue, y compris parmi celles que la relance ne reprend pas (trop récentes,
+ * d'issue inconnue, essais épuisés). `false` si la lecture échoue.
+ */
+export async function areAllConfirmationsSent(): Promise<boolean> {
+  try {
+    return (await awaitedConfirmations()).length === 0;
+  } catch (error) {
+    logNotSent("read", error);
+    return false;
+  }
+}
+
+/**
+ * Confirmations toujours attendues un jour après la commande : mieux vaut en signaler une de trop que perdre tout le
  * rapprochement.
  */
 export async function listOverdueConfirmations(
   now: Date,
 ): Promise<Array<{ checkoutSessionId: string; userId: string | null }>> {
-  const { data, error } = await supabaseAdmin
-    .from("commercial_confirmation_deliveries")
-    .select("checkout_session_id,error_message,commercial_acceptances!inner(user_id)")
-    .not("commercial_acceptances.user_id", "is", null)
-    .neq("status", "sent")
-    .lt("created_at", new Date(now.getTime() - OVERDUE_AFTER_MS).toISOString());
-  if (error) throw error;
-  const revoked = await revokedSaleUnlockSessions(data.map((row) => row.checkout_session_id)).catch(
-    (revokedError: unknown): ReadonlySet<string | null> => {
-      logNotSent("read", revokedError);
-      return new Set();
-    },
-  );
-  return data
-    .filter(
-      (row) => row.error_message !== ORDER_REVOKED_MESSAGE && !revoked.has(row.checkout_session_id),
-    )
-    .map((row) => ({
-      checkoutSessionId: row.checkout_session_id,
-      userId: row.commercial_acceptances.user_id,
-    }));
+  const overdue = await awaitedConfirmations(new Date(now.getTime() - OVERDUE_AFTER_MS));
+  return overdue.map((row) => ({
+    checkoutSessionId: row.checkout_session_id,
+    userId: row.commercial_acceptances.user_id,
+  }));
 }

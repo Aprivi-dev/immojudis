@@ -154,6 +154,7 @@ const DEFERRED_EMAIL_LABELS: Record<string, string> = {
   "trial-end-email": "fin d’essai",
   "onboarding-email": "accueil des nouveaux comptes",
   "privacy-requests": "suivi des demandes de droits",
+  "commercial-confirmations": "confirmations de commande",
 };
 
 /** `fact_registry.<contrôle>` : les treize contrôles quotidiens du registre (migration 20261118100300). */
