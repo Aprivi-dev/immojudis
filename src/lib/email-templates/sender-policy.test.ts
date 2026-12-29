@@ -234,9 +234,10 @@ describe("chaque émetteur lit l'expéditeur de sa catégorie", () => {
     ]) {
       expect(read(file), file).not.toMatch(/NoReply|NOREPLY/);
     }
-    // Facturation : paiement échoué et résiliation gardent l'expéditeur transactionnel.
+    // Facturation : l'expéditeur transactionnel par défaut, sauf pour l'avis de fin d'essai.
     const billing = read("src/lib/billing-notices.ts");
-    expect(billing.match(/resolveTransactionalEmailConfig\(\)/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(billing).toContain("config = resolveTransactionalEmailConfig(),");
+    expect(billing.match(/resolveNoReplyEmailConfig\(/g)).toHaveLength(1);
   });
 });
 

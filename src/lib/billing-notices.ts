@@ -8,6 +8,7 @@ import {
 import { formatDate } from "@/lib/format/dates";
 import { escapeHtml } from "@/lib/guards";
 import { errorCode } from "@/lib/log-error-code";
+import type { SentTemplateKey } from "@/lib/email-templates/keys";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import {
@@ -51,6 +52,51 @@ function billingEmail({
     content: content.join(""),
     footer: noReply ? { noReply: true } : {},
   });
+}
+
+type BillingNoticeOutcome = "sent" | "skipped" | "failed";
+
+/**
+ * Envoi commun des avis de facturation, à l'adresse du compte. La clé d'idempotence de Resend rend sans effet
+ * un événement Stripe rejoué ; un envoi en échec est journalisé par son code et ne fait jamais échouer le webhook.
+ */
+async function sendBillingNotice({
+  userId,
+  label,
+  config = resolveTransactionalEmailConfig(),
+  idempotencyKey,
+  templateKey,
+  build,
+}: {
+  userId: string;
+  /** Nom de l'avis dans le journal. */
+  label: string;
+  config?: ReturnType<typeof resolveTransactionalEmailConfig>;
+  idempotencyKey: string;
+  templateKey: SentTemplateKey;
+  build: (addresses: { from: string; to: string; appUrl: string }) => ResendEmailMessage;
+}): Promise<BillingNoticeOutcome> {
+  const { apiKey, from, appUrl } = config;
+  if (!config.configured || !apiKey || !from || !appUrl) return "skipped";
+  try {
+    const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
+    if (error) throw error;
+    const to = data.user?.email?.trim();
+    if (!to) return "skipped";
+    await sendTrackedEmail({
+      apiKey,
+      idempotencyKey,
+      templateKey,
+      userId,
+      fetchImpl: fetch,
+      message: build({ from, to, appUrl }),
+      category: "billing",
+    });
+    return "sent";
+  } catch (error) {
+    console.error(`[billing] ${label} failed`, errorCode(error));
+    return "failed";
+  }
 }
 
 export function buildPaymentFailedMessage({
@@ -128,33 +174,14 @@ export async function sendPaymentFailedNotice({
   userId: string;
   invoiceId: string;
   nextAttemptAt?: number | null;
-}): Promise<"sent" | "skipped" | "failed"> {
-  const config = resolveTransactionalEmailConfig();
-  if (!config.configured || !config.apiKey || !config.from || !config.appUrl) return "skipped";
-  try {
-    const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
-    if (error) throw error;
-    const recipient = data.user?.email?.trim();
-    if (!recipient) return "skipped";
-    await sendTrackedEmail({
-      apiKey: config.apiKey,
-      idempotencyKey: `immojudis-payment-failed-${invoiceId}`,
-      templateKey: "payment_failed",
-      userId,
-      fetchImpl: fetch,
-      message: buildPaymentFailedMessage({
-        from: config.from,
-        to: recipient,
-        appUrl: config.appUrl,
-        nextAttemptAt,
-      }),
-      category: "billing",
-    });
-    return "sent";
-  } catch (error) {
-    console.error("[billing] payment failure notice failed", errorCode(error));
-    return "failed";
-  }
+}): Promise<BillingNoticeOutcome> {
+  return sendBillingNotice({
+    userId,
+    label: "payment failure notice",
+    idempotencyKey: `immojudis-payment-failed-${invoiceId}`,
+    templateKey: "payment_failed",
+    build: (addresses) => buildPaymentFailedMessage({ ...addresses, nextAttemptAt }),
+  });
 }
 
 /** Lien de paiement Stripe accepté dans l'email 3-D Secure ; tout autre lien renvoie vers « Mon compte ». */
@@ -248,33 +275,14 @@ export async function sendPaymentActionRequiredNotice({
   userId: string;
   invoiceId: string;
   hostedInvoiceUrl?: string | null;
-}): Promise<"sent" | "skipped" | "failed"> {
-  const config = resolveTransactionalEmailConfig();
-  if (!config.configured || !config.apiKey || !config.from || !config.appUrl) return "skipped";
-  try {
-    const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
-    if (error) throw error;
-    const recipient = data.user?.email?.trim();
-    if (!recipient) return "skipped";
-    await sendTrackedEmail({
-      apiKey: config.apiKey,
-      idempotencyKey: `immojudis-payment-action-required-${invoiceId}`,
-      templateKey: "payment_action_required",
-      userId,
-      fetchImpl: fetch,
-      message: buildPaymentActionRequiredMessage({
-        from: config.from,
-        to: recipient,
-        appUrl: config.appUrl,
-        hostedInvoiceUrl,
-      }),
-      category: "billing",
-    });
-    return "sent";
-  } catch (error) {
-    console.error("[billing] payment action required notice failed", errorCode(error));
-    return "failed";
-  }
+}): Promise<BillingNoticeOutcome> {
+  return sendBillingNotice({
+    userId,
+    label: "payment action required notice",
+    idempotencyKey: `immojudis-payment-action-required-${invoiceId}`,
+    templateKey: "payment_action_required",
+    build: (addresses) => buildPaymentActionRequiredMessage({ ...addresses, hostedInvoiceUrl }),
+  });
 }
 
 export function buildTrialEndingMessage({
@@ -354,34 +362,16 @@ export async function sendTrialEndingNotice({
   userId: string;
   subscriptionId: string;
   trialEnd: number;
-}): Promise<"sent" | "skipped" | "failed"> {
-  // Message automatique « ne pas répondre » ; sans NOREPLY_EMAIL_FROM, l'expéditeur de la facturation, comme avant.
-  const config = resolveNoReplyEmailConfig(process.env, resolveTransactionalEmailConfig());
-  if (!config.configured || !config.apiKey || !config.from || !config.appUrl) return "skipped";
-  try {
-    const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
-    if (error) throw error;
-    const recipient = data.user?.email?.trim();
-    if (!recipient) return "skipped";
-    await sendTrackedEmail({
-      apiKey: config.apiKey,
-      idempotencyKey: `immojudis-trial-ending-${subscriptionId}`,
-      templateKey: "trial_ending",
-      userId,
-      fetchImpl: fetch,
-      message: buildTrialEndingMessage({
-        from: config.from,
-        to: recipient,
-        appUrl: config.appUrl,
-        trialEnd,
-      }),
-      category: "billing",
-    });
-    return "sent";
-  } catch (error) {
-    console.error("[billing] trial ending notice failed", errorCode(error));
-    return "failed";
-  }
+}): Promise<BillingNoticeOutcome> {
+  return sendBillingNotice({
+    userId,
+    label: "trial ending notice",
+    // Message automatique « ne pas répondre » ; sans NOREPLY_EMAIL_FROM, l'expéditeur de la facturation, comme avant.
+    config: resolveNoReplyEmailConfig(process.env, resolveTransactionalEmailConfig()),
+    idempotencyKey: `immojudis-trial-ending-${subscriptionId}`,
+    templateKey: "trial_ending",
+    build: (addresses) => buildTrialEndingMessage({ ...addresses, trialEnd }),
+  });
 }
 
 export type CancellationNoticeKind = "scheduled" | "immediate";
@@ -501,34 +491,19 @@ export async function sendCancellationConfirmationNotice({
   trialing?: boolean;
   /** Required: forgetting it would announce an open access during a suspension. */
   accessSuspension: CancellationAccessSuspension;
-}): Promise<"sent" | "skipped" | "failed"> {
-  const config = resolveTransactionalEmailConfig();
-  if (!config.configured || !config.apiKey || !config.from || !config.appUrl) return "skipped";
-  try {
-    const { data, error } = await supabaseAdmin.auth.admin.getUserById(userId);
-    if (error) throw error;
-    const recipient = data.user?.email?.trim();
-    if (!recipient) return "skipped";
-    await sendTrackedEmail({
-      apiKey: config.apiKey,
-      idempotencyKey: `immojudis-cancellation-confirmation-${subscriptionId}-${requestedAt}`,
-      templateKey: "cancellation",
-      userId,
-      fetchImpl: fetch,
-      message: buildCancellationConfirmationMessage({
-        from: config.from,
-        to: recipient,
-        appUrl: config.appUrl,
+}): Promise<BillingNoticeOutcome> {
+  return sendBillingNotice({
+    userId,
+    label: "cancellation confirmation",
+    idempotencyKey: `immojudis-cancellation-confirmation-${subscriptionId}-${requestedAt}`,
+    templateKey: "cancellation",
+    build: (addresses) =>
+      buildCancellationConfirmationMessage({
+        ...addresses,
         kind,
         accessEndsAt,
         trialing,
         accessSuspension,
       }),
-      category: "billing",
-    });
-    return "sent";
-  } catch (error) {
-    console.error("[billing] cancellation confirmation failed", errorCode(error));
-    return "failed";
-  }
+  });
 }
