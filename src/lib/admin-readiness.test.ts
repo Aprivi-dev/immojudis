@@ -9,6 +9,7 @@ import {
 const db = vi.hoisted(() => ({
   queries: [] as string[],
   latestSuccessAt: null as string | null,
+  digestFailures: [] as Array<{ failed_at: string }>,
 }));
 
 /** Base simulée : rend des lignes selon la requête et garde le texte de chaque requête. */
@@ -24,6 +25,7 @@ vi.mock("postgres", () => ({
         if (text.includes("from public.operational_job_runs") && text.includes("max(")) {
           return Promise.resolve([{ latest_at: db.latestSuccessAt }]);
         }
+        if (text.includes("alertDigest")) return Promise.resolve(db.digestFailures);
         return Promise.resolve([]);
       },
       { end: () => Promise.resolve() },
@@ -55,6 +57,13 @@ describe("operational health from the database", () => {
     expect((await readOperations()).lastHealthRunFresh).toBe(false);
     db.latestSuccessAt = null;
     expect((await readOperations()).lastHealthRunFresh).toBe(false);
+  });
+
+  it("rend la dernière tentative du résumé du matin en échec, ou rien", async () => {
+    expect((await readOperations()).alertDigestFailedAt).toBeNull();
+    db.digestFailures = [{ failed_at: "2026-11-14T07:30:00.000Z" }];
+    expect((await readOperations()).alertDigestFailedAt).toBe("2026-11-14T07:30:00.000Z");
+    db.digestFailures = [];
   });
 
   it("lists the open alerts first, so the 20-row limit never hides them", async () => {
@@ -245,6 +254,7 @@ describe("admin readiness", () => {
         failedDeliveryCount: 1,
         lastHealthRunAt: "2026-07-27T10:00:00.000Z",
         lastHealthRunFresh: true,
+        alertDigestFailedAt: null,
         alerts: [],
         detail: "1 notification externe est en échec.",
       }),
@@ -273,6 +283,7 @@ describe("admin readiness", () => {
         failedDeliveryCount: 0,
         lastHealthRunAt: "2026-07-29T14:15:00.000Z",
         lastHealthRunFresh: true,
+        alertDigestFailedAt: null,
         alerts: [],
         detail: "Le contrôle de santé atteint 98,000 % sur 30 jours, sous le SLO de 99,5 %.",
       }),

@@ -25,13 +25,13 @@ import { resolveSiteOrigin } from "@/lib/site-url";
  * pas tout de suite par email (avertissements, fermetures, rappels).
  *
  * Il ne dépend d'aucune file : il lit l'état des alertes (`operational_alerts`) et ce qui a changé depuis le
- * dernier résumé réussi, journalisé sous `DIGEST_JOB` dans `operational_job_runs`. Un résumé en échec est donc
- * refait au passage suivant d'`operational-health`, et reprend au même point.
+ * dernier résumé réussi, journalisé sous `OPERATIONAL_ALERT_DIGEST_JOB` dans `operational_job_runs`. Un résumé en
+ * échec est donc refait au passage suivant d'`operational-health`, et reprend au même point.
  *
  * Une alerte ouverte n'est jamais oubliée : elle est listée chaque matin. Une fermeture peut manquer à une adresse
  * déjà servie, si elle survient avant le nouvel essai du même jour pour une autre adresse en échec.
  */
-const DIGEST_JOB = "operational-alert-digest";
+export const OPERATIONAL_ALERT_DIGEST_JOB = "operational-alert-digest";
 /** Premier passage à partir de 7 h, à Paris. */
 const DIGEST_HOUR = 7;
 const PARIS_HOUR = new Intl.DateTimeFormat("en-CA", {
@@ -168,7 +168,7 @@ async function lastDigestStart(now: Date): Promise<string> {
   const { data, error } = await supabaseAdmin
     .from("operational_job_runs")
     .select("started_at")
-    .eq("job_name", DIGEST_JOB)
+    .eq("job_name", OPERATIONAL_ALERT_DIGEST_JOB)
     .eq("status", "success")
     .order("started_at", { ascending: false })
     .limit(1);
@@ -196,7 +196,7 @@ export async function sendDueOperationalAlertDigest({
 
   let sent = 0;
   const outcome = await runMonitoredJob(
-    DIGEST_JOB,
+    OPERATIONAL_ALERT_DIGEST_JOB,
     async () => {
       const digest = await loadOperationalAlertDigest(since);
       const count = {
@@ -211,7 +211,7 @@ export async function sendDueOperationalAlertDigest({
         try {
           await sendTrackedEmail({
             apiKey: config.apiKey,
-            idempotencyKey: `${DIGEST_JOB}-${today}-${to}`.slice(0, 256),
+            idempotencyKey: `${OPERATIONAL_ALERT_DIGEST_JOB}-${today}-${to}`.slice(0, 256),
             fetchImpl: fetch,
             message: buildOperationalAlertDigestMessage(digest, { from: config.from, to, appUrl }),
             category: "operations",

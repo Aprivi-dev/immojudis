@@ -18,6 +18,7 @@ export function AdminOperationalAlerts() {
   // Null tant que le nombre est inconnu : chargement, erreur, ou base injoignable côté serveur.
   const count = query.data?.operations.openAlertCount ?? null;
   const alerts = query.data?.operations.alerts.filter((alert) => alert.status === "open") ?? [];
+  const digestFailedAt = query.data?.operations.alertDigestFailedAt;
   const hidden = count === null ? 0 : Math.max(0, count - alerts.length);
 
   return (
@@ -26,6 +27,12 @@ export function AdminOperationalAlerts() {
       {query.isError && query.data ? (
         <p className="mt-3 text-sm text-amber-800" role="status">
           Actualisation impossible : la liste date du dernier chargement réussi.
+        </p>
+      ) : null}
+      {digestFailedAt ? (
+        <p className="mt-3 text-sm text-amber-800" role="status">
+          Le résumé du matin n’est pas parti à toutes les adresses. Dernière tentative le{" "}
+          {formatCompactDateTime(digestFailedAt)}.
         </p>
       ) : null}
       {query.isPending ? (
