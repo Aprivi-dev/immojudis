@@ -11,6 +11,7 @@ import {
   OBSERVATORY_YEARS,
   observatoryResults,
   PROVISIONAL_YEAR,
+  yearLabel,
 } from "@/lib/observatory-results.server";
 
 /**
@@ -95,9 +96,6 @@ function YearAxis({ x, y, narrow }: { x: (year: number) => number; y: number; na
     </Label>
   ));
 }
-
-const yearLabel = (year: number) =>
-  year === PROVISIONAL_YEAR ? `${year} (provisoire)` : String(year);
 
 const share = (value: number) => formatPercent(value * 100);
 
