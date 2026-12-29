@@ -16,8 +16,6 @@ const state = vi.hoisted(() => ({
   credits: { data: 0, error: null } as { data: number | null; error: { code?: string } | null },
   blockingCounts: {} as Record<string, number>,
   recentPurchases: [] as Array<Record<string, unknown>>,
-  /** Rétractations ouvertes du compte (garde avant effacement). */
-  openWithdrawals: [] as Array<{ id: string }>,
   invitations: [] as Array<{ id: string; invited_email: string }>,
   invitationPatterns: [] as string[],
   deletes: [] as Array<{ table: string; column: string; value: string }>,
@@ -37,8 +35,13 @@ const state = vi.hoisted(() => ({
 vi.mock("@/lib/billing-stripe", async (importOriginal) => ({
   isStripeResourceMissing: (await importOriginal<typeof import("@/lib/billing-stripe")>())
     .isStripeResourceMissing,
-  getStripe: () => ({ customers: { del: state.stripeDel } }),
+  getStripe: () => ({
+    customers: { del: state.stripeDel, retrieve: async () => ({ balance: 0 }) },
+    invoices: { list: async () => ({ data: [] }) },
+    charges: { list: async function* () {} },
+  }),
   findStripeCustomersOfAccount: state.stripeSearch,
+  listCustomerSubscriptions: async () => [],
 }));
 vi.mock("@/lib/privacy-request-notifications", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/privacy-request-notifications")>()),
@@ -61,6 +64,9 @@ vi.mock("@/integrations/supabase/client.server", () => ({
         return Promise.resolve({ count: 1, error: null });
       };
       const builder: Record<string, unknown> = {
+        // Une lecture de liste sans autre réponse : aucune ligne.
+        data: [],
+        error: null,
         select: (_columns: string, options?: { head?: boolean }) => {
           state.selectedTables.push(table);
           if (options?.head) mode = "count";
@@ -83,10 +89,12 @@ vi.mock("@/integrations/supabase/client.server", () => ({
           if (mode === "update" && !("status" in payload)) {
             state.metadataUpdates.push(payload);
             state.order.push("record-start");
-            return Promise.resolve({ error: null });
+            return { eq: () => ({ select: async () => ({ data: [{ id: value }], error: null }) }) };
           }
           return builder;
         },
+        neq: () => builder,
+        limit: () => builder,
         ilike: (_column: string, pattern: string) => {
           state.invitationPatterns.push(pattern);
           return builder;
@@ -96,10 +104,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
             data: table === "sale_workspace_collaborators" ? state.invitations : [],
             error: null,
           }),
-        // Lecture des rétractations ouvertes (garde avant effacement) ; sinon, une suppression.
+        // Lecture des autres demandes ouvertes du compte ; sinon, une suppression.
         in: (column: string, values: string[]) =>
           mode === "select" && table === "data_subject_requests"
-            ? Promise.resolve({ data: state.openWithdrawals, error: null })
+            ? Promise.resolve({ data: [], error: null })
             : recordDelete(column, values.join(",")),
         gt: () => builder,
         // Achats payés récents (garde avant effacement) : la lecture se termine par le tri.
@@ -169,7 +177,6 @@ describe("erasure execution (P4-10)", () => {
     state.credits = { data: 0, error: null };
     state.blockingCounts = {};
     state.recentPurchases = [];
-    state.openWithdrawals = [];
     state.invitations = [{ id: "inv-1", invited_email: "Client@Example.test" }];
     state.invitationPatterns = [];
     state.deletes = [];
@@ -415,7 +422,6 @@ describe("erasure: Stripe customers, guard, blocking references, retry and closu
     state.credits = { data: 0, error: null };
     state.blockingCounts = {};
     state.recentPurchases = [];
-    state.openWithdrawals = [];
     state.invitations = [{ id: "inv-1", invited_email: "Client@Example.test" }];
     state.invitationPatterns = [];
     state.deletes = [];
@@ -447,65 +453,6 @@ describe("erasure: Stripe customers, guard, blocking references, retry and closu
     expect(report.stripeCustomerDeleted).toBe(true);
   });
 
-  it("M2 : refuse sans confirmation quand un abonnement est actif, et l'exécute avec", async () => {
-    state.subscription = {
-      stripe_customer_id: "cus_sub",
-      status: "active",
-      current_period_end: "2099-01-01T00:00:00.000Z",
-    };
-    await expect(executePrivacyErasure({ auth: admin, input })).rejects.toMatchObject({
-      status: 409,
-      message: expect.stringContaining("Abonnement Analyse actif"),
-    });
-    expect(state.stripeDel).not.toHaveBeenCalled();
-    expect(state.deletes).toEqual([]);
-
-    await executePrivacyErasure({ auth: admin, input: { ...input, confirmFinancialImpact: true } });
-    expect(state.deleteUser).toHaveBeenCalledWith(USER_ID);
-  });
-
-  it("M2 : un achat rétractable ou un crédit non utilisé exigent aussi la confirmation", async () => {
-    // Payé il y a deux jours : encore dans le délai de rétractation.
-    const paidAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
-    state.recentPurchases = [{ id: "p1", paid_at: paidAt, amount_cents: 1900, currency: "eur" }];
-    await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
-      "achat(s) à l'unité",
-    );
-    // Achat déduit du premier mois d'un abonnement : pas remboursable seul, mais la confirmation
-    // reste exigée (rétractation de l'abonnement encore possible, plus depuis le compte), avec son
-    // propre motif.
-    state.recentPurchases = [
-      {
-        id: "p2",
-        paid_at: paidAt,
-        amount_cents: 1900,
-        currency: "eur",
-        deducted_checkout_session_id: "cs_analyse",
-      },
-    ];
-    const deducted = executePrivacyErasure({ auth: admin, input });
-    await expect(deducted).rejects.toThrow(
-      "1 achat(s) à l'unité récent(s) déduit(s) du premier mois d'un abonnement : non remboursable(s) seul(s), mais la rétractation de cet abonnement reste possible : après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email.",
-    );
-    await expect(deducted).rejects.not.toThrow("sera perdue");
-    state.recentPurchases = [];
-    state.credits = { data: 2, error: null };
-    await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
-      "2 crédit(s) d'achat à l'unité",
-    );
-    expect(state.deleteUser).not.toHaveBeenCalled();
-  });
-
-  it("un achat rétractable rappelle que la rétractation reste possible par email, sans la dire perdue", async () => {
-    const paidAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
-    state.recentPurchases = [{ id: "p1", paid_at: paidAt, amount_cents: 1900, currency: "eur" }];
-    const refused = executePrivacyErasure({ auth: admin, input });
-    await expect(refused).rejects.toThrow(
-      "1 achat(s) à l'unité encore dans le délai de rétractation (calcul prudent) : après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email. Vérifiez avec lui avant d'effacer.",
-    );
-    await expect(refused).rejects.not.toThrow("sera perdue");
-  });
-
   it("un achat payé il y a 25 jours, hors délai, ne donne aucun motif", async () => {
     const paidAt = new Date(Date.now() - 25 * 86_400_000).toISOString();
     state.recentPurchases = [{ id: "p1", paid_at: paidAt, amount_cents: 1900, currency: "eur" }];
@@ -513,62 +460,18 @@ describe("erasure: Stripe customers, guard, blocking references, retry and closu
     expect(state.deleteUser).toHaveBeenCalledWith(USER_ID);
   });
 
-  it("un abonnement Analyse souscrit depuis moins de 14 jours exige la confirmation, pas au-delà", async () => {
-    const subscribedAt = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  it("un abonnement Analyse terminé, souscrit il y a 25 jours, ne donne aucun motif", async () => {
     state.subscription = {
       stripe_customer_id: "cus_sub",
       stripe_subscription_id: "sub_1",
-      status: "canceled",
+      status: "cancelled",
       current_period_end: "2020-01-01T00:00:00.000Z",
-      metadata: { stripe_subscription_created_at: subscribedAt(3) },
+      metadata: {
+        stripe_subscription_created_at: new Date(Date.now() - 25 * 86_400_000).toISOString(),
+      },
     };
-    await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
-      "Abonnement Analyse souscrit depuis moins de 14 jours (calcul prudent) : sa rétractation reste possible. Après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email.",
-    );
-    state.subscription.metadata = { stripe_subscription_created_at: subscribedAt(25) };
     await executePrivacyErasure({ auth: admin, input });
     expect(state.deleteUser).toHaveBeenCalledWith(USER_ID);
-  });
-
-  it.each([
-    ["absente", {}],
-    ["illisible", { stripe_subscription_created_at: "pas une date" }],
-  ])(
-    "un abonnement Analyse à date de souscription %s : la confirmation est exigée, sans affirmer de délai",
-    async (_, metadata) => {
-      state.subscription = {
-        stripe_customer_id: "cus_sub",
-        stripe_subscription_id: "sub_1",
-        status: "canceled",
-        current_period_end: "2020-01-01T00:00:00.000Z",
-        metadata,
-      };
-      const refused = executePrivacyErasure({ auth: admin, input });
-      await expect(refused).rejects.toThrow(
-        "Abonnement Analyse à date de souscription inconnue : sa rétractation peut rester possible. Après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email.",
-      );
-      await expect(refused).rejects.not.toThrow("souscrit depuis moins de 14 jours");
-      expect(state.deleteUser).not.toHaveBeenCalled();
-    },
-  );
-
-  it("une rétractation en cours exige la confirmation, au singulier comme au pluriel", async () => {
-    state.openWithdrawals = [{ id: "w1" }];
-    await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
-      "1 rétractation(s) en cours : traitez-la avant d'effacer.",
-    );
-    state.openWithdrawals = [{ id: "w1" }, { id: "w2" }];
-    await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow(
-      "2 rétractation(s) en cours : traitez-les avant d'effacer.",
-    );
-    expect(state.deleteUser).not.toHaveBeenCalled();
-  });
-
-  it("M2 : sans la fonction des crédits (migration en attente), la confirmation est exigée", async () => {
-    state.credits = { data: null, error: { code: "PGRST202" } };
-    await expect(executePrivacyErasure({ auth: admin, input })).rejects.toThrow("non vérifiables");
-    await executePrivacyErasure({ auth: admin, input: { ...input, confirmFinancialImpact: true } });
-    expect(state.deleteUser).toHaveBeenCalled();
   });
 
   it("F2 : un dossier de l'agent créé par le compte bloque l'effacement avant toute suppression", async () => {

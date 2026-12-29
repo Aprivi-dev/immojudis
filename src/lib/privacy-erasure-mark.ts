@@ -31,15 +31,21 @@ export function withErasureApproval(metadata: Json, approval: ErasureApproval): 
   return { ...asRecord(metadata), erasure_approval: approval } as Json;
 }
 
-/** Effacement commencé : le compte visé (la demande perd `user_id` avec le compte) et l'heure du dernier départ. */
+/**
+ * Effacement commencé : le compte visé (la demande perd `user_id` avec le compte), l'heure du dernier départ et,
+ * dès que des données de ce compte sont supprimées dans la base, celle des contrôles qui l'ont précédé.
+ */
 export function erasureStartOf(metadata: Json | null | undefined): {
   accountId: string | null;
   startedAt: string | null;
+  deletionCheckedAt: string | null;
 } {
   const erasure = asRecord(asRecord(metadata).erasure);
   return {
     accountId: typeof erasure.account_id === "string" ? erasure.account_id : null,
     startedAt: typeof erasure.started_at === "string" ? erasure.started_at : null,
+    deletionCheckedAt:
+      typeof erasure.deletion_checked_at === "string" ? erasure.deletion_checked_at : null,
   };
 }
 

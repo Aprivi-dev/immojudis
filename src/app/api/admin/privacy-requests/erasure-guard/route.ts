@@ -8,8 +8,7 @@ export const maxDuration = 30;
 const querySchema = z.object({ requestId: z.string().guid() });
 
 /**
- * Garde avant effacement, affichée par le panneau : abonnement actif, achat à l'unité encore
- * rétractable, crédit non utilisé. L'exécution les revérifie et exige alors une confirmation.
+ * Motifs qui refusent un effacement ou restent à confirmer, affichés par le panneau. L'exécution les revérifie.
  */
 export const GET = adminRoute(
   {

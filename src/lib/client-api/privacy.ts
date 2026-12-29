@@ -87,7 +87,7 @@ export function fetchAdminContractWithdrawalContext(
   return apiRequest<ContractWithdrawalContext>("/api/admin/privacy-requests/withdrawal?" + search);
 }
 
-/** Garde avant effacement : ce qui serait perdu avec le compte (administrateur). */
+/** Garde avant effacement : motifs de refus et motifs à confirmer (administrateur). */
 export function fetchAdminErasureGuard(requestId: string): Promise<ErasureGuard> {
   const search = new URLSearchParams({ requestId });
   return apiRequest<ErasureGuard>("/api/admin/privacy-requests/erasure-guard?" + search);

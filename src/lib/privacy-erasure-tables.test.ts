@@ -380,7 +380,7 @@ describe("chaque lecture et écriture du parcours vise des colonnes qui existent
         failed
           ? { data: null, count: null, error: { code: "42703", message: "column does not exist" } }
           : { data, count: 0, error: null };
-      const row = rows[table] ?? null;
+      let row: Record<string, unknown> | null = rows[table] ?? null;
       const builder: Record<string, unknown> = {
         select: (columns = "*") => (check(columns.split(",")), builder),
         update: (values: object) => (check(Object.keys(values)), builder),
@@ -396,7 +396,13 @@ describe("chaque lecture et écriture du parcours vise des colonnes qui existent
         maybeSingle: async () => result(row),
         then: (resolve: (value: unknown) => unknown) => resolve(result(row ? [row] : [])),
       };
-      for (const filter of ["eq", "neq", "gt", "gte", "lt", "in", "is", "not", "ilike", "order"]) {
+      // « Les autres demandes du compte » : la demande simulée n'en fait pas partie.
+      builder.neq = (column: string, value: unknown) => {
+        check([column]);
+        if (row?.[column] === value) row = null;
+        return builder;
+      };
+      for (const filter of ["eq", "gt", "gte", "lt", "in", "is", "not", "ilike", "order"]) {
         builder[filter] = (column: string) => (check([column]), builder);
       }
       return builder;
@@ -438,11 +444,7 @@ describe("chaque lecture et écriture du parcours vise des colonnes qui existent
 
   it("effacement par le bouton, et sa garde", async () => {
     strictDatabase({ data_subject_requests: request, user_profiles: profile });
-    const input = {
-      requestId: REQUEST_ID,
-      confirmEmail: EMAIL,
-      confirmFinancialImpact: true,
-    } as const;
+    const input = { requestId: REQUEST_ID, confirmEmail: EMAIL };
     await getErasureGuardForRequest({ auth, requestId: REQUEST_ID });
     const failure = await executePrivacyErasure({ auth, input }).then(
       () => null,
@@ -475,7 +477,6 @@ describe("chaque lecture et écriture du parcours vise des colonnes qui existent
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await followUpPrivacyRequests(now);
     await runApprovedErasure(now);
-    // La demande simulée est rendue aussi comme « autre demande » : refus, une fois tous les contrôles lus.
     expect(unknown).toEqual([]);
     expect([...visited]).toEqual(
       expect.arrayContaining([

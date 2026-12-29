@@ -10,6 +10,7 @@ import { getStripe } from "@/lib/billing";
 import { invoicePaymentDesignatesCharge, invoicePaymentSettled } from "@/lib/billing-stripe";
 import { withdrawalWaiverAcknowledged } from "@/lib/commercial-acceptance";
 import { formatPriceWithCents } from "@/lib/format/numbers";
+import { withOperatorNote } from "@/lib/privacy-operator-notes";
 import {
   withdrawalConclusionOf,
   withdrawalPurchaseIdOf,
@@ -380,10 +381,7 @@ async function closeWithdrawal({
       requestId: request.id,
       status: "completed",
       resolutionCode: "withdrawal_executed",
-      operatorNotes: [request.operator_notes, note.join(" ")]
-        .filter(Boolean)
-        .join("\n")
-        .slice(0, 8000),
+      operatorNotes: withOperatorNote(request.operator_notes, note.join(" ")),
       response: [requesterNote, refund].filter(Boolean).join(" ") || undefined,
     },
   });

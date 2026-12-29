@@ -148,7 +148,7 @@ def test_another_open_request_of_the_account_must_be_closed_first(db, request_ty
     assert _run(db, apply=1) == APPROVED
 
 
-def test_an_account_without_a_profile_is_ready_only_once_its_erasure_has_started(db):
+def test_an_account_without_a_profile_is_never_ready_even_once_its_erasure_has_started(db):
     account = _request(db, role=None)
     assert _run(db, apply=1) == NONE
     db.execute(
@@ -156,7 +156,7 @@ def test_an_account_without_a_profile_is_ready_only_once_its_erasure_has_started
         " jsonb_build_object('account_id', %s::text, 'started_at', now() - interval '3 days'))",
         (account,),
     )
-    assert _run(db, apply=1) == APPROVED
+    assert _run(db, apply=1) == NONE
 
 
 @pytest.mark.parametrize(

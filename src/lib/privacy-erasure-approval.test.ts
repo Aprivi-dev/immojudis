@@ -19,7 +19,14 @@ const state = vi.hoisted(() => ({
   /** Abonnements chez Stripe, par client. */
   stripeSubscriptions: {} as Record<string, Array<{ status: string }>>,
   /** Paiements chez Stripe, avec leurs remboursements. */
-  charges: [] as Array<{ refunds: { data: Array<{ status: string; created: number }> } }>,
+  charges: [] as Array<Record<string, unknown>>,
+  /** Statuts des litiges chez Stripe, par paiement. */
+  disputes: {} as Record<string, string[]>,
+  /** Solde du client Stripe, en centimes : négatif pour un avoir. */
+  balance: 0,
+  /** Le client n'existe pas chez Stripe, quand son solde se lit. */
+  missingBalance: false,
+  stripeReads: [] as string[],
   /** Statuts des factures chez Stripe. */
   invoices: [] as string[],
   /** Fins des accès payés d'avance (`stripe_checkout_access_grants`). */
@@ -34,6 +41,8 @@ const state = vi.hoisted(() => ({
   /** Appelée avant chaque opération sur une demande ; rend une erreur pour simuler une panne. */
   onRequest: null as null | ((mode: string, payload: Record<string, unknown>) => unknown),
   failingTable: null as string | null,
+  /** Appelée à chaque suppression dans une table. */
+  onDelete: null as null | (() => void),
   deleteUser: vi.fn(),
   stripeDel: vi.fn(),
   stripeSearch: vi.fn(),
@@ -45,15 +54,30 @@ vi.mock("@/lib/billing-stripe", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/billing-stripe")>()),
   listCustomerSubscriptions: state.stripeList,
   getStripe: () => ({
-    customers: { del: state.stripeDel },
+    customers: {
+      del: state.stripeDel,
+      retrieve: async () => {
+        state.stripeReads.push("customer");
+        if (state.missingBalance) throw Object.assign(new Error(), { code: "resource_missing" });
+        return state.stripeDel.mock.calls.length ? { deleted: true } : { balance: state.balance };
+      },
+    },
     invoices: {
-      list: async ({ status }: { status: string }) => ({
-        data: state.invoices.filter((invoice) => invoice === status),
-      }),
+      list: async ({ status }: { status: string }) => {
+        state.stripeReads.push("invoices");
+        return { data: state.invoices.filter((invoice) => invoice === status) };
+      },
     },
     charges: {
       list: async function* () {
+        state.stripeReads.push("charges");
         yield* state.charges;
+      },
+    },
+    disputes: {
+      list: async ({ charge }: { charge: string }) => {
+        state.stripeReads.push("disputes");
+        return { data: (state.disputes[charge] ?? []).map((status) => ({ status })) };
       },
     },
   }),
@@ -145,10 +169,11 @@ vi.mock("@/integrations/supabase/client.server", () => {
         return query;
       },
       eq: (column: string, value: unknown) => {
-        if (column === "state" && Array.isArray(result.data)) {
-          result = { data: result.data.filter((row) => row.state === value), error: null };
+        if (["state", "payment_intent_id"].includes(column) && Array.isArray(result.data)) {
+          result = { data: result.data.filter((row) => row[column] === value), error: null };
         }
         if (deleting) {
+          state.onDelete?.();
           const failed = state.failingTable === table;
           if (!failed) state.deletes.push(`${table}.${column}`);
           result = failed
@@ -163,6 +188,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
             {
               user_profiles: state.role && { user_role: state.role },
               user_subscriptions: state.subscription,
+              stripe_payment_lifecycle: (result.data as Row[] | null)?.[0],
             }[table]) ||
           null,
         error: null,
@@ -170,6 +196,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
       then: (resolve: (value: Result) => unknown) => resolve(result),
     };
     query.gt = (column: string, value: string) => {
+      if (column === "paid_at") {
+        const rows = result.data as Row[];
+        result = { data: rows.filter((row) => String(row.paid_at ?? "") > value), error: null };
+      }
       if (column === "access_end") {
         result = { data: state.grantEnds.filter((end) => end > value), error: null };
       }
@@ -186,7 +216,10 @@ vi.mock("@/integrations/supabase/client.server", () => {
       auth: { admin: { deleteUser: state.deleteUser } },
       storage: {
         from: () => ({
-          list: async () => ({ data: [], error: null }),
+          list: async () => ({
+            data: [],
+            error: state.failingTable === "storage" ? new Error("storage down") : null,
+          }),
           remove: async () => ({ error: null }),
         }),
       },
@@ -204,7 +237,14 @@ import {
   runApprovedErasure,
 } from "./privacy-erasure-approval";
 import { followUpPrivacyRequests } from "./privacy-request-notifications";
-import { executePrivacyErasure, updatePrivacyRequestForAdmin } from "./privacy-requests";
+import {
+  ERASURE_TABLES,
+  executeApprovedErasure,
+  executePrivacyErasure,
+  getErasureGuardForRequest,
+  privacyErasureExecuteSchema,
+  updatePrivacyRequestForAdmin,
+} from "./privacy-requests";
 
 const minutesAfter = (minutes: number) => new Date(NOW.getTime() + minutes * MINUTE);
 
@@ -272,6 +312,10 @@ beforeEach(() => {
     subscription: { stripe_customer_id: "cus_1" },
     stripeSubscriptions: {},
     charges: [],
+    disputes: {},
+    balance: 0,
+    missingBalance: false,
+    stripeReads: [],
     invoices: [],
     grantEnds: [],
     payments: [],
@@ -281,6 +325,7 @@ beforeEach(() => {
     deletes: [],
     onRequest: null,
     failingTable: null,
+    onDelete: null,
   });
   state.deleteUser.mockReset().mockImplementation(async () => {
     // `on delete set null` : la demande perd son compte.
@@ -300,6 +345,276 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
+
+const twoDaysAgo = new Date(NOW.getTime() - 2 * 86_400_000).toISOString();
+const past = { status: "cancelled", current_period_end: "2026-01-01T00:00:00.000Z" };
+
+/** Paiement chez Stripe : 59 €, sans remboursement ni litige. */
+const charge = (overrides: Record<string, unknown> = {}) => ({
+  id: "ch_1",
+  status: "succeeded",
+  amount: 5900,
+  amount_refunded: 0,
+  disputed: false,
+  payment_intent: { id: "pi_1", metadata: {} },
+  refunds: { data: [] },
+  ...overrides,
+});
+const refund = (status: string, amount = 5900, created = 1) => ({ status, amount, created });
+const withRefunds = (...data: unknown[]) => charge({ refunds: { data } });
+const purchase = (overrides: Record<string, unknown> = {}) => ({
+  id: "p",
+  state: "pending",
+  payment_intent_id: null,
+  created_at: "2026-06-01T00:00:00.000Z",
+  updated_at: "2026-06-01T00:00:00.000Z",
+  paid_at: null,
+  ...overrides,
+});
+/** Paiement d'un achat à l'unité, d'après les métadonnées de sa session. */
+const purchaseCharge = (overrides: Record<string, unknown> = {}) =>
+  charge({
+    payment_intent: { id: "pi_1", metadata: { purpose: "sale_unlock", purchase_id: "p" } },
+    ...overrides,
+  });
+
+type Obstacle = [label: string, arrange: () => void, reason: string];
+
+/** Se règle ou se termine : même refus par le bouton de Conformité et après l'accord du propriétaire. */
+const REFUSALS: Obstacle[] = [
+  ["compte administrateur", () => (state.role = "admin"), "compte administrateur"],
+  [
+    "ligne qui retient le compte",
+    () => (state.blockingCounts = { information_agent_cases: 1 }),
+    "Des lignes empêchent la suppression du compte",
+  ],
+  [
+    "abonnement actif",
+    () => (state.subscription = { status: "active", current_period_end: "2099-01-01T00:00:00Z" }),
+    "Abonnement Analyse actif",
+  ],
+  [
+    "abonnement encore rétractable",
+    () =>
+      (state.subscription = {
+        ...past,
+        stripe_subscription_id: "sub_1",
+        metadata: { stripe_subscription_created_at: twoDaysAgo },
+      }),
+    "souscrit depuis moins de 14 jours",
+  ],
+  [
+    "achat rétractable",
+    () =>
+      (state.purchases = [
+        { id: "p", state: "paid", paid_at: twoDaysAgo, amount_cents: 1900, currency: "eur" },
+      ]),
+    "encore dans le délai de rétractation",
+  ],
+  [
+    "achat déduit d'un abonnement",
+    () =>
+      (state.purchases = [
+        {
+          id: "p",
+          state: "paid",
+          paid_at: twoDaysAgo,
+          amount_cents: 1900,
+          currency: "eur",
+          deducted_checkout_session_id: "cs_1",
+        },
+      ]),
+    "déduit(s) du premier mois",
+  ],
+  [
+    "rétractation en cours",
+    () =>
+      state.requests.push(
+        request({ id: OTHER_REQUEST_ID, request_type: "contract_withdrawal", metadata: {} }),
+      ),
+    "Rétractation d’un contrat",
+  ],
+  ...["access", "portability", "restriction", "erasure"].map(
+    (type): [string, () => void, string] => [
+      `autre demande ouverte du compte (${type})`,
+      () =>
+        state.requests.push(
+          request({ id: OTHER_REQUEST_ID, request_type: type, status: "received", metadata: {} }),
+        ),
+      "Une autre demande de ce compte est ouverte",
+    ],
+  ),
+  ["profil absent", () => (state.role = null), "rôle de ce compte est inconnu"],
+  ...["active", "trialing", "past_due", "unpaid", "incomplete", "paused"].map(
+    (status): [string, () => void, string] => [
+      `abonnement Stripe ${status}, absent de la base`,
+      () => {
+        state.stripeSearch.mockResolvedValue([{ id: "cus_2" }]);
+        state.stripeSubscriptions = { cus_2: [{ status: "canceled" }, { status }] };
+      },
+      "Un abonnement n'est pas terminé chez Stripe",
+    ],
+  ),
+  ...["trialing", "active", "past_due", "paused"].map((status): [string, () => void, string] => [
+    `abonnement ${status} en base, sans période payée`,
+    () =>
+      (state.subscription = {
+        status,
+        current_period_end: null,
+        stripe_customer_id: "cus_1",
+        stripe_subscription_id: "sub_1",
+        metadata: { stripe_subscription_created_at: "2026-06-01T00:00:00Z" },
+      }),
+    "L'abonnement enregistré n'est pas terminé",
+  ]),
+  ...["pending", "disputed"].map((status): [string, () => void, string] => [
+    `achat ${status}`,
+    () =>
+      (state.purchases = [
+        purchase({ state: status, updated_at: minutesAfter(-20).toISOString() }),
+      ]),
+    "Un achat à l'unité n'est pas terminé",
+  ]),
+  [
+    "ancien achat en attente, relancé par une nouvelle page de paiement",
+    () => (state.purchases = [purchase({ updated_at: minutesAfter(-47 * 60).toISOString() })]),
+    "Un achat à l'unité n'est pas terminé",
+  ],
+  ...["pending", "expired", null].map((status): [string, () => void, string] => [
+    `paiement reçu, achat ${status ?? "absent"} en base`,
+    () => {
+      state.purchases = status ? [purchase({ state: status })] : [];
+      state.charges = [purchaseCharge({ amount_refunded: 1000 })];
+    },
+    "Un paiement reçu par Stripe n'est pas enregistré : le régler d'abord.",
+  ]),
+  [
+    "paiement non enregistré, litige gagné",
+    () => {
+      state.charges = [purchaseCharge({ disputed: true })];
+      state.disputes = { ch_1: ["won"] };
+    },
+    "Un paiement reçu par Stripe n'est pas enregistré",
+  ],
+  [
+    "avoir au solde du client Stripe",
+    () => (state.balance = -4000),
+    "Un avoir de 40\u00a0€ reste au solde du client Stripe",
+  ],
+  [
+    "litige ouvert chez Stripe, inconnu de la base",
+    () => {
+      state.charges = [charge({ disputed: true })];
+      state.disputes = { ch_1: ["won", "needs_response"] };
+    },
+    "Un paiement est contesté",
+  ],
+  [
+    "litige sur un abonnement déjà terminé",
+    () => {
+      state.subscription = {
+        ...past,
+        stripe_customer_id: "cus_1",
+        stripe_subscription_id: "sub_1",
+        metadata: { stripe_subscription_created_at: "2026-06-01T00:00:00Z" },
+      };
+      state.stripeSubscriptions = { cus_1: [{ status: "canceled" }] };
+      state.payments = [{ state: "paid" }, { state: "disputed" }];
+    },
+    "Un paiement est contesté",
+  ],
+  [
+    "facture non réglée",
+    () => (state.invoices = ["paid", "open"]),
+    "Une facture n'est pas réglée chez Stripe",
+  ],
+  [
+    "accès payé d'avance encore ouvert",
+    () => (state.grantEnds = [minutesAfter(60).toISOString()]),
+    "Un accès payé d'avance est encore ouvert",
+  ],
+  ...["pending", "requires_action"].map((status): [string, () => void, string] => [
+    `remboursement ${status}`,
+    () => (state.charges = [withRefunds(refund(status))]),
+    "Un remboursement est en cours",
+  ]),
+  [
+    "paiement d'abonnement ouvert",
+    () =>
+      (state.subscription = {
+        status: "active",
+        current_period_end: null,
+        metadata: { analyse_checkout_reserved_at: minutesAfter(-5).toISOString() },
+      }),
+    "Un paiement d'abonnement est ouvert",
+  ],
+  [
+    "achat retenu par un paiement d'abonnement ouvert",
+    () =>
+      (state.purchases = [
+        {
+          id: "p",
+          state: "paid",
+          paid_at: "2026-10-01T00:00:00Z",
+          deduction_reserved_token: "t",
+          deduction_reserved_at: minutesAfter(-5).toISOString(),
+        },
+      ]),
+    "Un achat à l'unité n'est pas terminé",
+  ],
+  ["crédit non utilisé", () => (state.credits = { data: 1, error: null }), "crédit(s) d'achat"],
+  [
+    "crédits non vérifiables",
+    () => (state.credits = { data: null, error: { code: "PGRST202" } }),
+    "non vérifiables",
+  ],
+];
+
+/** N'évoluera plus : refus après l'accord du propriétaire, confirmation motif par motif par le bouton. */
+const DEFINITIVE: Obstacle[] = [
+  [
+    "abonnement à date inconnue",
+    () => (state.subscription = { ...past, stripe_subscription_id: "sub_1", metadata: {} }),
+    "date de souscription inconnue",
+  ],
+  [
+    "abonnement à date illisible",
+    () =>
+      (state.subscription = {
+        ...past,
+        stripe_subscription_id: "sub_1",
+        metadata: { stripe_subscription_created_at: "pas une date" },
+      }),
+    "date de souscription inconnue",
+  ],
+  [
+    "achat perdu en litige",
+    () => (state.purchases = [{ id: "p", state: "dispute_lost" }]),
+    "1 achat(s) à l'unité perdu(s) en litige",
+  ],
+  [
+    "achat resté sans paiement après l'expiration de sa page",
+    () => (state.purchases = [purchase({ updated_at: "2027-01-08T09:00:00.000Z" })]),
+    "resté(s) sans paiement connu",
+  ],
+  [
+    "remboursement échoué",
+    () => (state.charges = [withRefunds(refund("failed"))]),
+    "Le titulaire peut ne pas avoir reçu jusqu'à 59\u00a0€ (paiement ch_1). Confirmer seulement s'il a été remboursé autrement.",
+  ],
+];
+
+const auth = { userId: "admin", isAdmin: true } as unknown as SupabaseAuthContext;
+const pressButton = (confirmedReasons?: string[]) =>
+  executePrivacyErasure({
+    auth,
+    input: { requestId: REQUEST_ID, confirmEmail: EMAIL, confirmedReasons },
+  });
+const readGuard = () => getErasureGuardForRequest({ auth, requestId: REQUEST_ID });
+const CHANGED = {
+  status: 409,
+  message: "La demande vient de changer, rechargez la page.",
+};
 
 describe("effacement approuvé : exécution", () => {
   it("fait les mêmes suppressions que le bouton, clôt la demande et envoie un seul email de clôture", async () => {
@@ -326,10 +641,7 @@ describe("effacement approuvé : exécution", () => {
 
     state.requests = [request()];
     state.deletes = [];
-    await executePrivacyErasure({
-      auth: { userId: "admin", isAdmin: true } as unknown as SupabaseAuthContext,
-      input: { requestId: REQUEST_ID, confirmEmail: EMAIL },
-    });
+    await pressButton();
     expect(deletes.length).toBeGreaterThan(30);
     expect(deletes).toEqual(state.deletes);
   });
@@ -356,11 +668,9 @@ describe("effacement approuvé : exécution", () => {
 });
 
 describe("effacement approuvé : rien n'est supprimé", () => {
-  const twoDaysAgo = new Date(NOW.getTime() - 2 * 86_400_000).toISOString();
-  const past = { status: "cancelled", current_period_end: "2026-01-01T00:00:00.000Z" };
-
   it.each<[string, () => void, string]>([
-    ["compte administrateur", () => (state.role = "admin"), "compte administrateur"],
+    ...REFUSALS,
+    ...DEFINITIVE,
     [
       "identité non vérifiée",
       () => (state.requests = [request({ identity_status: "authenticated" })]),
@@ -384,159 +694,6 @@ describe("effacement approuvé : rien n'est supprimé", () => {
       "compte disparu sans effacement commencé",
       () => (state.requests = [request({ user_id: null })]),
       "Le compte n'existe plus",
-    ],
-    [
-      "ligne qui retient le compte",
-      () => (state.blockingCounts = { information_agent_cases: 1 }),
-      "Des lignes empêchent la suppression du compte",
-    ],
-    [
-      "abonnement actif",
-      () => (state.subscription = { status: "active", current_period_end: "2099-01-01T00:00:00Z" }),
-      "Abonnement Analyse actif",
-    ],
-    [
-      "abonnement encore rétractable",
-      () =>
-        (state.subscription = {
-          ...past,
-          stripe_subscription_id: "sub_1",
-          metadata: { stripe_subscription_created_at: twoDaysAgo },
-        }),
-      "souscrit depuis moins de 14 jours",
-    ],
-    [
-      "abonnement à date inconnue",
-      () => (state.subscription = { ...past, stripe_subscription_id: "sub_1", metadata: {} }),
-      "date de souscription inconnue",
-    ],
-    [
-      "achat rétractable",
-      () =>
-        (state.purchases = [
-          { id: "p", state: "paid", paid_at: twoDaysAgo, amount_cents: 1900, currency: "eur" },
-        ]),
-      "encore dans le délai de rétractation",
-    ],
-    [
-      "achat déduit d'un abonnement",
-      () =>
-        (state.purchases = [
-          {
-            id: "p",
-            state: "paid",
-            paid_at: twoDaysAgo,
-            amount_cents: 1900,
-            currency: "eur",
-            deducted_checkout_session_id: "cs_1",
-          },
-        ]),
-      "déduit(s) du premier mois",
-    ],
-    [
-      "rétractation en cours",
-      () =>
-        state.requests.push(
-          request({ id: OTHER_REQUEST_ID, request_type: "contract_withdrawal", metadata: {} }),
-        ),
-      "Rétractation d’un contrat",
-    ],
-    ...["access", "portability", "restriction", "erasure"].map(
-      (type): [string, () => void, string] => [
-        `autre demande ouverte du compte (${type})`,
-        () =>
-          state.requests.push(
-            request({ id: OTHER_REQUEST_ID, request_type: type, status: "received", metadata: {} }),
-          ),
-        "Une autre demande de ce compte est ouverte",
-      ],
-    ),
-    ["profil absent", () => (state.role = null), "rôle de ce compte est inconnu"],
-    ...["active", "trialing", "past_due", "unpaid", "incomplete", "paused"].map(
-      (status): [string, () => void, string] => [
-        `abonnement Stripe ${status}, absent de la base`,
-        () => {
-          state.stripeSearch.mockResolvedValue([{ id: "cus_2" }]);
-          state.stripeSubscriptions = { cus_2: [{ status: "canceled" }, { status }] };
-        },
-        "Un abonnement n'est pas terminé chez Stripe",
-      ],
-    ),
-    ...["trialing", "active", "past_due", "paused"].map((status): [string, () => void, string] => [
-      `abonnement ${status} en base, sans période payée`,
-      () =>
-        (state.subscription = {
-          status,
-          current_period_end: null,
-          stripe_customer_id: "cus_1",
-          stripe_subscription_id: "sub_1",
-          metadata: { stripe_subscription_created_at: "2026-06-01T00:00:00Z" },
-        }),
-      "L'abonnement enregistré n'est pas terminé",
-    ]),
-    ...["pending", "disputed", "dispute_lost"].map((purchase): [string, () => void, string] => [
-      `achat ${purchase}`,
-      () => (state.purchases = [{ id: "p", state: purchase }]),
-      "Un achat à l'unité n'est pas terminé",
-    ]),
-    [
-      "litige sur un abonnement déjà terminé",
-      () => {
-        state.subscription = {
-          ...past,
-          stripe_customer_id: "cus_1",
-          stripe_subscription_id: "sub_1",
-          metadata: { stripe_subscription_created_at: "2026-06-01T00:00:00Z" },
-        };
-        state.stripeSubscriptions = { cus_1: [{ status: "canceled" }] };
-        state.payments = [{ state: "paid" }, { state: "disputed" }];
-      },
-      "Un paiement est contesté",
-    ],
-    [
-      "facture non réglée",
-      () => (state.invoices = ["paid", "open"]),
-      "Une facture n'est pas réglée chez Stripe",
-    ],
-    [
-      "accès payé d'avance encore ouvert",
-      () => (state.grantEnds = [minutesAfter(60).toISOString()]),
-      "Un accès payé d'avance est encore ouvert",
-    ],
-    ...["pending", "requires_action", "failed"].map((status): [string, () => void, string] => [
-      `remboursement ${status}`,
-      () => (state.charges = [{ refunds: { data: [{ status, created: 1 }] } }]),
-      "Un remboursement n'a pas abouti",
-    ]),
-    [
-      "paiement d'abonnement ouvert",
-      () =>
-        (state.subscription = {
-          status: "active",
-          current_period_end: null,
-          metadata: { analyse_checkout_reserved_at: minutesAfter(-5).toISOString() },
-        }),
-      "Un paiement d'abonnement est ouvert",
-    ],
-    [
-      "achat retenu par un paiement d'abonnement ouvert",
-      () =>
-        (state.purchases = [
-          {
-            id: "p",
-            state: "paid",
-            paid_at: "2026-10-01T00:00:00Z",
-            deduction_reserved_token: "t",
-            deduction_reserved_at: minutesAfter(-5).toISOString(),
-          },
-        ]),
-      "Un achat à l'unité n'est pas terminé",
-    ],
-    ["crédit non utilisé", () => (state.credits = { data: 1, error: null }), "crédit(s) d'achat"],
-    [
-      "crédits non vérifiables",
-      () => (state.credits = { data: null, error: { code: "PGRST202" } }),
-      "non vérifiables",
     ],
     [
       "approbation expirée",
@@ -614,6 +771,497 @@ describe("effacement approuvé : rien n'est supprimé", () => {
   });
 });
 
+describe("effacement par le bouton de Conformité", () => {
+  it.each(REFUSALS)("%s : refus, même confirmé", async (_label, arrange, reason) => {
+    arrange();
+    const { refusals, confirmations } = await readGuard();
+    expect(refusals.join(" ")).toContain(reason);
+    // Une page ouverte avant l'envoi : ses champs en trop n'ouvrent rien.
+    const input = privacyErasureExecuteSchema.parse({
+      requestId: REQUEST_ID,
+      confirmEmail: EMAIL,
+      confirmFinancialImpact: true,
+      confirmedReasons: [...refusals, ...confirmations],
+    });
+    const refusal = await executePrivacyErasure({ auth, input }).catch((error: unknown) => error);
+    expect(refusal).toMatchObject({ status: 409, message: expect.stringContaining(reason) });
+    expect((refusal as Error).message).not.toContain(EMAIL);
+    expect(stored().metadata).not.toHaveProperty("erasure");
+    expectNothingErased();
+  });
+
+  it.each(DEFINITIVE)(
+    "%s : à confirmer, puis gardé au journal",
+    async (_label, arrange, reason) => {
+      arrange();
+      const { refusals, confirmations } = await readGuard();
+      expect(refusals).toEqual([]);
+      expect(confirmations).toEqual([expect.stringContaining(reason)]);
+      await expect(pressButton()).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringContaining(reason),
+      });
+      expectNothingErased();
+
+      await pressButton(confirmations);
+      expect(stored().status).toBe("completed");
+      const [note, start, report] = (stored().operator_notes as string).split("\n");
+      expect(note).toBe("Note de l'opérateur");
+      expect(start).toMatch(/^Effacement lancé le .* motifs confirmés : /);
+      expect(start).toContain(confirmations[0]);
+      expect(JSON.parse(report!.split("Effacement exécuté: ")[1]!)).toMatchObject({
+        confirmed_reasons: confirmations,
+      });
+      expect(stored().operator_notes).not.toContain(EMAIL);
+    },
+  );
+
+  it("chaque motif définitif se confirme, et la liste doit être celle du moment", async () => {
+    state.purchases = [{ id: "p", state: "dispute_lost" }];
+    const seen = (await readGuard()).confirmations;
+    state.charges = [withRefunds(refund("failed"))];
+    await expect(pressButton(seen)).rejects.toMatchObject({ status: 409 });
+
+    // Un motif disparu depuis la lecture : la page n'est plus à jour non plus.
+    const both = (await readGuard()).confirmations;
+    expect(both).toHaveLength(2);
+    state.charges = [];
+    await expect(pressButton(both)).rejects.toMatchObject({ status: 409 });
+    state.purchases = [];
+    await expect(pressButton(seen)).rejects.toMatchObject({
+      message: "Les motifs confirmés ne sont plus d'actualité, rechargez la page.",
+    });
+    expectNothingErased();
+  });
+
+  it("compte déjà supprimé : un texte envoyé sans avoir été vérifié n'entre pas au journal", async () => {
+    const row = request();
+    row.user_id = null;
+    row.metadata.erasure = { account_id: USER_ID, started_at: "2027-01-09T10:00:00.000Z" };
+    state.requests = [row];
+    await pressButton([`Texte libre ${EMAIL}`]);
+    expect(stored().status).toBe("completed");
+    expect(stored().operator_notes).not.toContain("Texte libre");
+  });
+
+  it.each<[string, unknown[], string | null]>([
+    ["59 € échoués, puis 5 € rendus", [refund("failed"), refund("succeeded", 500, 2)], "54"],
+    ["5 € rendus, puis 54 € échoués", [refund("succeeded", 500), refund("failed", 5400, 2)], "54"],
+    ["10 € échoués, puis refaits", [refund("failed", 1000), refund("succeeded", 1000, 2)], "10"],
+    [
+      "deux moitiés, la première échoue après coup",
+      [refund("failed", 2950), refund("succeeded", 2950, 2)],
+      "29,50",
+    ],
+    [
+      "30 € échoués, puis 29 € rendus",
+      [refund("failed", 3000), refund("succeeded", 2900, 2)],
+      "30",
+    ],
+    ["tout échoué, puis tout rendu", [refund("failed"), refund("succeeded", 5900, 2)], null],
+    [
+      "10 € rendus, puis 10 € échoués",
+      [refund("succeeded", 1000), refund("failed", 1000, 2)],
+      "10",
+    ],
+    [
+      "deux essais échoués du même remboursement",
+      [refund("failed"), refund("failed", 5900, 2)],
+      "59",
+    ],
+  ])("%s : la somme qui peut manquer", async (_label, refunds, euros) => {
+    state.charges = [withRefunds(...refunds)];
+    expect((await readGuard()).confirmations).toEqual(
+      euros ? [expect.stringContaining(`pas avoir reçu jusqu'à ${euros}\u00a0€`)] : [],
+    );
+  });
+
+  it("deux paiements au remboursement échoué : un motif chacun", async () => {
+    const failed = { data: [refund("failed", 1900)] };
+    state.charges = ["ch_1", "ch_2"].map((id) => charge({ id, amount: 1900, refunds: failed }));
+    expect((await readGuard()).confirmations).toEqual([
+      expect.stringContaining("(paiement ch_1)"),
+      expect.stringContaining("(paiement ch_2)"),
+    ]);
+  });
+
+  it("litige connu de la base et de Stripe : un seul motif", async () => {
+    state.payments = [{ payment_intent_id: "pi_1", state: "disputed" }];
+    state.charges = [charge({ disputed: true })];
+    state.disputes = { ch_1: ["under_review"] };
+    expect((await readGuard()).refusals).toEqual(["Un paiement est contesté auprès de la banque."]);
+  });
+
+  it("un client Stripe trouvé par la recherche : trois lectures, plus la recherche", async () => {
+    state.stripeSearch.mockResolvedValue([{ id: "cus_1", balance: 0 }]);
+    state.charges = [charge()];
+    await readGuard();
+    expect(state.stripeSearch).toHaveBeenCalledTimes(1);
+    expect(state.stripeList).toHaveBeenCalledTimes(1);
+    expect(state.stripeReads.sort()).toEqual(["charges", "invoices"]);
+  });
+
+  it("un motif qui peut se régler l'emporte sur les motifs confirmés", async () => {
+    state.purchases = [{ id: "p", state: "dispute_lost" }];
+    state.credits = { data: 1, error: null };
+    await expect(pressButton((await readGuard()).confirmations)).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("crédit(s) d'achat"),
+    });
+    expectNothingErased();
+  });
+
+  it("profil absent : refus, même effacement commencé (le compte peut être administrateur)", async () => {
+    state.role = null;
+    const row = request();
+    row.metadata.erasure = {
+      account_id: USER_ID,
+      started_at: "2027-01-09T10:00:00.000Z",
+      deletion_checked_at: "2027-01-09T10:00:00.000Z",
+    };
+    state.requests = [row];
+    await expect(pressButton()).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("Le rôle de ce compte est inconnu"),
+    });
+    expectNothingErased();
+  });
+
+  it("Stripe ne répond pas : rien de supprimé", async () => {
+    state.stripeList.mockRejectedValue(new Error("api_down"));
+    await expect(pressButton()).rejects.toThrow("api_down");
+    await expect(readGuard()).rejects.toThrow("api_down");
+    expectNothingErased();
+  });
+
+  it("client introuvable à une lecture de Stripe : ce que les autres lisent compte", async () => {
+    state.stripeList.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return [{ status: "active" }];
+    });
+    state.missingBalance = true;
+    expect((await readGuard()).refusals).toEqual(["Un abonnement n'est pas terminé chez Stripe."]);
+  });
+
+  it("litiges ou solde illisibles chez Stripe : vérification impossible, jamais un motif", async () => {
+    state.charges = [charge({ disputed: true })];
+    state.disputes = null as never;
+    await expect(readGuard()).rejects.toThrow();
+    await expect(pressButton()).rejects.toThrow();
+    expectNothingErased();
+  });
+
+  it("une table en échec : l'erreur nomme la table, jamais la personne", async () => {
+    state.failingTable = "user_favorites";
+    const failure = (await pressButton().catch((error: unknown) => error)) as Error;
+    expect(failure.message).toBe("Erasure failed in user_favorites: unknown");
+  });
+
+  it("identité retirée pendant les contrôles : refus", async () => {
+    state.stripeList.mockImplementationOnce(async () => {
+      stored().identity_status = "additional_verification_required";
+      return [];
+    });
+    await expect(pressButton()).rejects.toMatchObject({ status: 409 });
+    expectNothingErased();
+  });
+
+  it("demande changée juste avant le départ : à recharger, rien de supprimé", async () => {
+    state.onRequest = (mode, payload) => {
+      if (mode === "update" && (payload.metadata as Row["metadata"])?.erasure) {
+        stored().updated_at = "changed";
+      }
+      return null;
+    };
+    await expect(pressButton()).rejects.toMatchObject(CHANGED);
+    expectNothingErased();
+  });
+
+  it("un journal plein garde le compte-rendu entier de l'effacement", async () => {
+    state.requests = [request({ operator_notes: "x".repeat(8000) })];
+    await pressButton();
+    const notes = stored().operator_notes as string;
+    expect(notes).toHaveLength(8000);
+    const report = JSON.parse(notes.split("Effacement exécuté: ")[1]!) as Record<string, unknown>;
+    expect(report).toMatchObject({ executed_by: "admin", deleted_rows: expect.any(Object) });
+  });
+});
+
+describe("reprise d'un effacement interrompu", () => {
+  /** Interrompu pendant les suppressions : le compte est à moitié effacé. */
+  async function interrupt(confirmedReasons?: string[]) {
+    state.failingTable = "user_favorites";
+    await expect(pressButton(confirmedReasons)).rejects.toThrow("user_favorites");
+    expect(state.deletes.length).toBeGreaterThan(0);
+    state.failingTable = null;
+    vi.setSystemTime(minutesAfter(60));
+  }
+
+  const runApprovedResume = () => {
+    stored().metadata.erasure_approval = approved({ approved_at: NOW.toISOString() });
+    return runApprovedErasure(minutesAfter(60));
+  };
+
+  it("le bouton termine, malgré les motifs confirmés au départ", async () => {
+    state.purchases = [purchase({ state: "dispute_lost" })];
+    await interrupt((await readGuard()).confirmations);
+    await pressButton();
+    expect(stored()).toMatchObject({ status: "completed", user_id: null });
+    expect(stored().operator_notes).toContain("motifs confirmés : 1 achat(s)");
+  });
+
+  it.each<[string, () => void, string]>([
+    ["crédit apparu", () => (state.credits = { data: 1, error: null }), "crédit(s) d'achat"],
+    [
+      "litige connu de la base ouvert",
+      () => (state.payments = [{ payment_intent_id: "pi_1", state: "disputed" }]),
+      "Un paiement est contesté",
+    ],
+    [
+      "ancien achat contesté",
+      () => (state.purchases = [purchase({ state: "disputed" })]),
+      "Un achat à l'unité n'est pas terminé",
+    ],
+    [
+      "ancien achat perdu en litige",
+      () => (state.purchases = [purchase({ state: "dispute_lost" })]),
+      "perdu(s) en litige",
+    ],
+  ])("%s depuis : l'exécution approuvée refuse, le bouton termine", async (_l, arrange, reason) => {
+    await interrupt();
+    arrange();
+    await expect(executeApprovedErasure(REQUEST_ID)).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining(reason),
+    });
+    await expect(runApprovedResume()).resolves.toEqual({ outcome: "refused" });
+    expect(approvalOf(stored()).reason).toContain(reason);
+    expect(state.deleteUser).not.toHaveBeenCalled();
+
+    await pressButton();
+    expect(stored()).toMatchObject({ status: "completed", user_id: null });
+  });
+
+  it.each([
+    "clients Stripe",
+    "suivi avant la première table",
+    ...ERASURE_TABLES.map(([table]) => table).filter((t, i, all) => all.indexOf(t) === i),
+    "storage",
+    "compte Auth",
+    "clôture",
+  ])("coupure (%s), rien de nouveau : la reprise approuvée aboutit", async (step) => {
+    state.subscription = {
+      ...past,
+      stripe_customer_id: "cus_1",
+      stripe_subscription_id: "sub_1",
+      metadata: { stripe_subscription_created_at: "2026-06-01T00:00:00Z" },
+    };
+    state.stripeSubscriptions = { cus_1: [{ status: "canceled" }] };
+    state.purchases = ["paid", "refunded", "expired"].map((status) =>
+      purchase({ id: status, state: status, paid_at: "2026-10-01T00:00:00Z" }),
+    );
+    state.failingTable = step;
+    if (step === "clients Stripe") state.stripeDel.mockRejectedValueOnce(new Error("down"));
+    if (step === "compte Auth") {
+      state.deleteUser.mockResolvedValueOnce({ error: { status: 500, message: "down" } });
+    }
+    let failed = false;
+    state.onRequest = (mode, payload) => {
+      const erasure = (payload.metadata as Row["metadata"] | undefined)?.erasure;
+      const cut =
+        (step === "clôture" && payload.status === "completed") ||
+        (step === "suivi avant la première table" &&
+          Boolean(erasure && "deletion_checked_at" in (erasure as object)));
+      if (mode !== "update" || !cut || failed) return null;
+      failed = true;
+      return new Error("down");
+    };
+    await expect(runApprovedErasure(NOW)).resolves.toMatchObject({ outcome: "retry" });
+    expect(stored().status).toBe("in_review");
+
+    state.failingTable = null;
+    await expect(runApprovedErasure(minutesAfter(30))).resolves.toEqual({ outcome: "executed" });
+    expect(stored()).toMatchObject({ status: "completed", user_id: null });
+  });
+
+  /** Né après les contrôles du départ : la reprise s'arrête, jusqu'à ce que `settle` le règle. */
+  const later = minutesAfter(30).toISOString();
+  const cancelledSince = {
+    ...past,
+    stripe_customer_id: "cus_1",
+    stripe_subscription_id: "sub_2",
+    metadata: { stripe_subscription_created_at: later },
+  };
+  const BORN_SINCE: Array<[label: string, arrange: () => void, reason: string]> = [
+    [
+      "achat payé",
+      () => (state.purchases = [purchase({ state: "paid", created_at: later, paid_at: later })]),
+      "Un achat a été fait depuis",
+    ],
+    [
+      "ancien achat en attente, payé depuis",
+      () => (state.purchases = [purchase({ state: "paid", paid_at: later })]),
+      "Un achat a été fait depuis",
+    ],
+    [
+      "ancien achat rattaché à une nouvelle page de paiement",
+      () => (state.purchases = [purchase({ updated_at: later })]),
+      "Un achat à l'unité n'est pas terminé",
+    ],
+    [
+      "abonnement actif chez Stripe",
+      () => {
+        state.stripeSearch.mockResolvedValue([{ id: "cus_new", balance: 0 }]);
+        state.stripeSubscriptions = { cus_new: [{ status: "active" }] };
+      },
+      "Un abonnement n'est pas terminé",
+    ],
+    [
+      "abonnement déjà terminé, encore rétractable",
+      () => (state.subscription = cancelledSince),
+      "souscrit depuis moins de 14 jours",
+    ],
+    [
+      "page de paiement d'abonnement ouverte",
+      () =>
+        (state.subscription = {
+          ...past,
+          metadata: { analyse_checkout_reserved_at: minutesAfter(50).toISOString() },
+        }),
+      "Un paiement d'abonnement est ouvert",
+    ],
+    [
+      "accès payé d'avance",
+      () => (state.grantEnds = [minutesAfter(30 * 24 * 60).toISOString()]),
+      "Un accès payé d'avance est encore ouvert",
+    ],
+  ];
+
+  it.each(BORN_SINCE)("%s depuis : le bouton refuse", async (_label, arrange, reason) => {
+    await interrupt();
+    arrange();
+    await expect(pressButton()).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining(reason),
+    });
+    expect(state.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it.each(BORN_SINCE)("%s depuis : le passage approuvé refuse", async (_label, arrange, reason) => {
+    await interrupt();
+    arrange();
+    await expect(runApprovedResume()).resolves.toEqual({ outcome: "refused" });
+    // Tous les contrôles du départ sont refaits : un achat récent y est un achat rétractable.
+    expect(approvalOf(stored()).reason).toContain(
+      reason.startsWith("Un achat a été fait") ? "encore dans le délai de rétractation" : reason,
+    );
+    expect(state.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("un achat fait depuis puis remboursé n'arrête plus la reprise", async () => {
+    await interrupt();
+    state.purchases = [purchase({ state: "refunded", created_at: later, paid_at: later })];
+    await pressButton();
+    expect(stored().status).toBe("completed");
+  });
+
+  it("ce qui était confirmé au départ n'est pas redemandé", async () => {
+    state.subscription = { ...past, stripe_subscription_id: "sub_1", metadata: {} };
+    state.purchases = [purchase(), purchase({ id: "q", state: "dispute_lost" })];
+    const { confirmations } = await readGuard();
+    expect(confirmations).toHaveLength(3);
+    await interrupt(confirmations);
+    await expect(readGuard()).resolves.toEqual({ refusals: [], confirmations: [] });
+  });
+
+  it("né entre les contrôles et la première suppression : arrête la reprise", async () => {
+    const between = minutesAfter(1).toISOString();
+    state.stripeDel.mockImplementationOnce(async () => {
+      state.purchases = [purchase({ state: "paid", created_at: between, paid_at: between })];
+      vi.setSystemTime(minutesAfter(2));
+      return { deleted: true };
+    });
+    await interrupt();
+    // Passé, le délai de rétractation n'explique plus le refus.
+    vi.setSystemTime(minutesAfter(40 * 24 * 60));
+    await expect(pressButton()).rejects.toMatchObject({
+      message:
+        "Un achat a été fait depuis le début de l'effacement : le rembourser avant de reprendre.",
+    });
+  });
+
+  it("la trace d'un autre compte ne dispense d'aucun contrôle, et ne passe pas à celui-ci", async () => {
+    stored().metadata.erasure = {
+      account_id: "other",
+      deletion_checked_at: "2026-01-01T00:00:00.000Z",
+    };
+    state.stripeDel.mockRejectedValueOnce(new Error("stripe down"));
+    await expect(pressButton()).rejects.toThrow("stripe down");
+    expect(stored().metadata.erasure).toMatchObject({ account_id: USER_ID });
+    expect(stored().metadata.erasure).not.toHaveProperty("deletion_checked_at");
+  });
+
+  it("demande rejetée pendant la suppression des clients Stripe : rien n'est supprimé dans la base", async () => {
+    state.stripeDel.mockImplementationOnce(async () => {
+      Object.assign(stored(), { status: "rejected", updated_at: "changed" });
+      return { deleted: true };
+    });
+    await expect(pressButton()).rejects.toMatchObject({
+      status: 409,
+      message: "Cette demande est déjà clôturée.",
+    });
+    expect(state.deletes).toEqual([]);
+    expect(state.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it("arrêté avant toute suppression dans la base : tous les contrôles sont refaits", async () => {
+    state.stripeDel.mockRejectedValueOnce(new Error("stripe down"));
+    await expect(pressButton()).rejects.toThrow("stripe down");
+    state.credits = { data: 1, error: null };
+    await expect(pressButton()).rejects.toMatchObject({ status: 409 });
+    expect(state.deletes).toEqual([]);
+  });
+});
+
+describe("enregistrement dans Conformité depuis une page ouverte avant un changement", () => {
+  it("un refus écrit entre-temps garde sa trace dans le journal", async () => {
+    state.credits = { data: 1, error: null };
+    const opened = stored().updated_at as string;
+    await runApprovedErasure(NOW);
+    const input = {
+      requestId: REQUEST_ID,
+      status: "in_review",
+      operatorNotes: "Note de l'opérateur",
+    } as const;
+    await expect(
+      updatePrivacyRequestForAdmin({ auth, input: { ...input, updatedAt: opened } }),
+    ).rejects.toMatchObject(CHANGED);
+    expect(stored().operator_notes).toContain("Effacement approuvé refusé");
+
+    // Page rechargée : l'enregistrement passe.
+    const updatedAt = stored().updated_at as string;
+    await expect(
+      updatePrivacyRequestForAdmin({ auth, input: { ...input, updatedAt } }),
+    ).resolves.toMatchObject({ operatorNotes: "Note de l'opérateur" });
+  });
+
+  it("un changement entre la lecture et l'écriture est refusé aussi", async () => {
+    const updatedAt = stored().updated_at as string;
+    state.requests = [request({ metadata: {} })];
+    state.onRequest = (mode) => {
+      if (mode === "update") stored().updated_at = "changed";
+      return null;
+    };
+    await expect(
+      updatePrivacyRequestForAdmin({
+        auth,
+        input: { requestId: REQUEST_ID, status: "in_review", updatedAt },
+      }),
+    ).rejects.toMatchObject(CHANGED);
+    expect(stored().operator_notes).toBe("Note de l'opérateur");
+  });
+});
+
 describe("effacement approuvé : paiements terminés", () => {
   it("un compte sans client Stripe passe", async () => {
     state.subscription = null;
@@ -647,18 +1295,34 @@ describe("effacement approuvé : paiements terminés", () => {
     state.payments = ["paid", "cleared", "refunded"].map((payment) => ({ state: payment }));
     state.invoices = ["paid", "void", "uncollectible"];
     state.grantEnds = [minutesAfter(-60).toISOString()];
-    state.charges = [
-      { refunds: { data: [] } },
-      {
-        refunds: {
-          data: [
-            { status: "succeeded", created: 2 },
-            { status: "failed", created: 1 },
-          ],
-        },
-      },
-      { refunds: { data: [{ status: "canceled", created: 1 }] } },
+    // Dont un paiement d'abonnement et un achat enregistré : aucun n'est « non enregistré ».
+    state.purchases = [
+      purchase({ state: "paid", payment_intent_id: "pi_1", paid_at: "2026-10-01T00:00:00Z" }),
     ];
+    state.charges = [
+      charge(),
+      purchaseCharge(),
+      purchaseCharge({
+        payment_intent: { id: "pi_2", metadata: { purchase_id: "p" } },
+        status: "failed",
+      }),
+      purchaseCharge({
+        payment_intent: { id: "pi_3", metadata: { purchase_id: "p" } },
+        amount_refunded: 5900,
+      }),
+      withRefunds(refund("succeeded", 5900, 2), refund("failed")),
+      withRefunds(refund("canceled")),
+      charge({ id: "ch_won", disputed: true }),
+      // Non enregistré, mais la banque a déjà rendu la somme au titulaire.
+      purchaseCharge({
+        id: "ch_lost",
+        payment_intent: { id: "pi_4", metadata: { purchase_id: "p" } },
+        disputed: true,
+      }),
+    ];
+    state.disputes = { ch_won: ["won"], ch_lost: ["lost"] };
+    state.balance = 500;
+
     state.subscription = {
       status: "active",
       current_period_end: null,
@@ -687,7 +1351,6 @@ describe("effacement approuvé : paiements terminés", () => {
 });
 
 describe("effacement approuvé : une approbation ne survit pas", () => {
-  const auth = { userId: "admin", isAdmin: true } as unknown as SupabaseAuthContext;
   const save = (input: Partial<Parameters<typeof updatePrivacyRequestForAdmin>[0]["input"]>) =>
     updatePrivacyRequestForAdmin({
       auth,
@@ -765,10 +1428,7 @@ describe("effacement approuvé : une approbation ne survit pas", () => {
   });
 
   it.each<[string, () => Promise<unknown>]>([
-    [
-      "par le bouton",
-      () => executePrivacyErasure({ auth, input: { requestId: REQUEST_ID, confirmEmail: EMAIL } }),
-    ],
+    ["par le bouton", () => pressButton()],
     ["par le passage", () => runApprovedErasure(NOW)],
   ])("à une clôture %s, dans la même écriture", async (_label, execute) => {
     const closures: unknown[] = [];
@@ -789,7 +1449,6 @@ describe("effacement approuvé : une approbation ne survit pas", () => {
 });
 
 describe("effacement approuvé : enregistrement dans Conformité après le départ", () => {
-  const auth = { userId: "admin", isAdmin: true } as unknown as SupabaseAuthContext;
   const save = (input: Partial<Parameters<typeof updatePrivacyRequestForAdmin>[0]["input"]> = {}) =>
     updatePrivacyRequestForAdmin({
       auth,
@@ -830,10 +1489,10 @@ describe("effacement approuvé : enregistrement dans Conformité après le dépa
 
   it("rejet pendant les suppressions, puis panne : la note dit que l'effacement avait commencé", async () => {
     state.failingTable = "user_favorites";
-    state.stripeDel.mockImplementationOnce(async () => {
-      await save(rejection);
-      return {};
-    });
+    state.onDelete = () => {
+      delete stored().metadata.erasure_approval;
+      stored().status = "rejected";
+    };
     await expect(runApprovedErasure(NOW)).resolves.toEqual({
       outcome: "failed",
       code: "user_favorites",
@@ -853,10 +1512,7 @@ describe("effacement approuvé : enregistrement dans Conformité après le dépa
       }
       return null;
     };
-    await expect(save()).rejects.toMatchObject({
-      status: 409,
-      message: "La demande vient de changer, rechargez la page.",
-    });
+    await expect(save()).rejects.toMatchObject(CHANGED);
     expect(stored().metadata).toMatchObject({
       erasure: { account_id: USER_ID },
       erasure_approval: { status: "approved" },
