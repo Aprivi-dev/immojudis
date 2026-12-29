@@ -93,6 +93,31 @@ describe("AdminOperationalAlerts", () => {
     expect(screen.queryByRole("list")).toBeNull();
   });
 
+  it("dit que le résumé du matin n'est pas parti à toutes les adresses, avec sa dernière tentative", async () => {
+    const data = readiness([]);
+    data.operations.alertDigestFailedAt = "2026-11-14T07:30:00.000Z";
+    mocks.fetchReadiness.mockResolvedValue(data);
+
+    renderAlerts();
+
+    expect(
+      (await screen.findByText(/Le résumé du matin n’est pas parti à toutes les adresses/))
+        .textContent,
+    ).toBe(
+      "Le résumé du matin n’est pas parti à toutes les adresses. Dernière tentative le 14/11 08:30.",
+    );
+    expect(screen.getByText("Aucune alerte ouverte")).toBeTruthy();
+  });
+
+  it("ne dit rien du résumé du matin quand aucun échec n'est connu", async () => {
+    mocks.fetchReadiness.mockResolvedValue(readiness([]));
+
+    renderAlerts();
+
+    await screen.findByText("Aucune alerte ouverte");
+    expect(screen.queryByText(/résumé du matin/)).toBeNull();
+  });
+
   it("counts the open alerts the diagnostic did not detail", async () => {
     mocks.fetchReadiness.mockResolvedValue(readiness([alert("cron.stale")], 3));
 

@@ -51,6 +51,7 @@ const READINESS: AdminOperationalReadinessResponse = {
     failedDeliveryCount: 0,
     lastHealthRunAt: "2026-11-14T07:45:00.000Z",
     lastHealthRunFresh: true,
+    alertDigestFailedAt: null,
     alerts: [
       withLabels({
         key: EXHAUSTED,

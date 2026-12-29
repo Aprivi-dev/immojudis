@@ -789,8 +789,14 @@ export function SearchPage({
   const publicTotalMissing = publicListShown && publicTotalCount === undefined;
   const displayCount = totalCount ?? (publicListShown ? 0 : filteredSales.length);
   const filteredCount = displayedSales.length;
+  const totalPages = searchTotalPages(totalCount, pageSize);
+  // Le total décide, pas la longueur de la page : une vente retirée entre deux lectures la raccourcit.
+  // Sans aucune ligne (chargement, erreur, page vide), rien n'est proposé. Tant que le total affiché est
+  // celui de la recherche précédente, il ne dit rien de celle-ci : il faut une page pleine.
   const hasMore =
-    totalCount != null && pageOffset + rawSales.length < totalCount && rawSales.length >= pageSize;
+    rawSales.length > 0 &&
+    page < totalPages &&
+    (!isCountPlaceholder || rawSales.length >= pageSize);
   const hasPrevious = page > 1;
   // La pagination s'affiche dès qu'il y a une page à parcourir ou des résultats (voir SearchPagination).
   const paginationVisible = hasMore || hasPrevious || filteredCount > 0;
@@ -835,7 +841,6 @@ export function SearchPage({
     isInitialLoading || publicTotalMissing || (isCountLoading && !publicListShown);
   const listHasError = Boolean(error) && !pageOutOfRange && rawSales.length === 0;
   const titleTotal = listCountLoading || listHasError ? null : (totalCount ?? null);
-  const totalPages = searchTotalPages(totalCount, pageSize);
   // La vue rendue ; en agenda, les ventes de la page regroupées par jour, calculées une fois pour
   // l'affichage et la fiche.
   const resultsLayout = useMemo(

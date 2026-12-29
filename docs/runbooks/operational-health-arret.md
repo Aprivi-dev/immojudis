@@ -25,7 +25,8 @@ where job_name = 'operational-health' order by started_at desc limit 10;`
 3. 401 de la route : le secret de Vault n'est plus celui de `CRON_SECRET`.
 4. Site tombé : état de Vercel et du dernier déploiement.
 
-Un résumé du matin en échec ne met pas `operational-health` en échec : lire la même requête avec
+Un résumé du matin en échec ne met pas `operational-health` en échec. L'administration le dit (« Opérations », onglet des
+alertes) ; pour le détail, lire la même requête avec
 `job_name = 'operational-alert-digest'`. Il est refait à chaque passage jusqu'à minuit, puis le lendemain à partir de 7 h.
 
 ## Actions

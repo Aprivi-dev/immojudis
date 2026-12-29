@@ -69,6 +69,7 @@ import {
   salesSearchCountQueryKey,
   salesSearchQueryKey,
 } from "@/lib/search/catalog-placeholder";
+import { PLAN_FEATURES } from "@/lib/plans";
 import { retryUnlessRefused } from "@/lib/query-retry";
 import { SearchRejectedError } from "@/lib/search/search-errors";
 import { parseSearchTrail, readSearchTrail, searchTrailStep } from "@/lib/search/search-trail";
@@ -390,6 +391,73 @@ describe("/sales : adresse nettoyée", () => {
     renderSales("/sales?city=Pau&sort=price_asc");
     // Seul l'appel qui pose l'adresse du test : la page ne la réécrit pas.
     expect(replaceStateCalls()).toEqual(["/sales?city=Pau&sort=price_asc"]);
+  });
+});
+
+describe("/sales : « Page suivante » suit le total, pas la longueur de la page", () => {
+  /** La page demandée, une fois lue : `rows` ventes sur `total`. */
+  const openPage = async (page: number, rows: number, total: number) => {
+    state.fetchSearchResults.mockResolvedValue(sales.slice(0, rows));
+    state.fetchSearchCount.mockResolvedValue(total);
+    renderSales(`/sales?city=Pau&page=${page}`);
+    await waitFor(() => expect(screen.queryByTestId("results-refreshing")).toBeNull());
+    await screen.findByText(rows ? / \/ [\d\s]+ ventes$/ : "Aucun résultat sur cette page");
+  };
+  const next = () => screen.queryByRole("link", { name: "Page suivante" });
+
+  it("reste proposée quand une vente retirée raccourcit la page", async () => {
+    await openPage(2, 23, 100);
+    fireEvent.click(next()!);
+    expect(pushStateCalls()).toEqual(["/sales?city=Pau&page=3"]);
+  });
+
+  it.each([
+    ["dernière page incomplète", 3, 2, 50],
+    ["dernière page pleine", 2, 24, 48],
+    ["dernière page pleine, raccourcie d'une vente", 2, 23, 48],
+    ["page vide au-delà de la dernière", 4, 0, 50],
+    ["dernière page que la recherche sait lire", 417, 24, 20_000],
+  ])("n'est pas proposée : %s", async (_case, page, rows, total) => {
+    await openPage(page, rows, total);
+    expect(next()).toBeNull();
+  });
+
+  it("suit aussi le total d'un compte Analyse, avec un filtre avancé", async () => {
+    state.auth = { user: { id: "compte" }, loading: false };
+    state.fetchAccessPlan.mockResolvedValue({
+      plan: { plan: "analyse", hasAnalysisAccess: true, features: PLAN_FEATURES.analyse },
+    });
+    state.fetchSearchResults.mockResolvedValue(sales.slice(0, 23));
+    state.fetchSearchCount.mockResolvedValue(60);
+    renderSales("/sales?maxPricePerM2=3000&page=2");
+    await waitFor(() => expect(next()).not.toBeNull());
+    expect(state.fetchSearchCount).toHaveBeenLastCalledWith(
+      expect.objectContaining({ preview: false, discovery: false }),
+    );
+  });
+});
+
+describe("/sales : « Page suivante » pendant la lecture du nouveau total", () => {
+  it.each([
+    ["n'est pas proposée après une page incomplète", 3, false],
+    ["reste proposée après une page pleine", 24, true],
+  ])("%s", async (_case, rows, offered) => {
+    state.auth = { user: { id: "compte" }, loading: false };
+    state.fetchAccessPlan.mockResolvedValue({
+      plan: { plan: "analyse", hasAnalysisAccess: true, features: PLAN_FEATURES.analyse },
+    });
+    state.fetchSearchCount.mockResolvedValue(500);
+    renderSales("/sales?city=Pau");
+    await waitFor(() => expect(screen.queryByText(/ \/ 500 ventes$/)).not.toBeNull());
+
+    // Autre recherche : ses ventes arrivent, son total pas encore (celui de Pau reste affiché).
+    state.fetchSearchResults.mockResolvedValue(
+      sales.slice(0, rows).map((sale, index) => ({ ...sale, id: saleId(index + 101) })),
+    );
+    state.fetchSearchCount.mockReturnValue(new Promise<number>(() => undefined));
+    act(() => window.history.pushState(null, "", "/sales?city=Dax"));
+    await waitFor(() => expect(document.getElementById(`sale-card-${saleId(101)}`)).not.toBeNull());
+    expect(screen.queryByRole("link", { name: "Page suivante" }) !== null).toBe(offered);
   });
 });
 

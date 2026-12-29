@@ -9,6 +9,7 @@ import { formatPercent } from "@/lib/format/numbers";
 import { resolveSiteOrigin } from "@/lib/site-url";
 import { legalConfigurationStatus } from "@/lib/legal-documents";
 import { resolveExpectedLatestMigrationVersion } from "@/lib/migration-manifest";
+import { OPERATIONAL_ALERT_DIGEST_JOB } from "@/lib/operational-alert-digest";
 import { operationalAlertLabels } from "@/lib/operational-alert-labels";
 
 export type ReadinessStatus = "ready" | "warning" | "blocked";
@@ -71,6 +72,8 @@ export type OperationalHealthReadiness = {
   lastHealthRunAt: string | null;
   /** Dernière mesure de santé réussie de moins de 30 minutes (la surveillance tourne). */
   lastHealthRunFresh: boolean;
+  /** Dernière tentative du résumé du matin, quand elle a échoué et qu'aucun résumé n'est parti depuis. */
+  alertDigestFailedAt: string | null;
   alerts: OperationalAlertSummary[];
   detail: string;
 };
@@ -354,6 +357,32 @@ async function readOperationalHealthReadiness(
       where job_name = 'operational-health'
         and started_at >= now() - interval '30 days'
     `;
+    // Le résumé du matin en échec : sa propre exécution le dit ou, quand elle n'a pas pu s'ouvrir, le compte rendu
+    // d'`operational-health`. Celui-ci n'est écrit que par un passage réussi : si `operational-health` échoue au même
+    // passage, ce second cas n'est pas vu ici. Un échec le jour (à Paris) d'un résumé réussi ne compte pas :
+    // celui-ci est parti.
+    const [failedDigest] = await sql<{ failed_at: string }[]>`
+      select run.started_at::text as failed_at
+      from public.operational_job_runs run
+      where run.started_at >= now() - interval '2 days'
+        and (
+          (run.job_name = ${OPERATIONAL_ALERT_DIGEST_JOB} and run.status = 'failed')
+          or (
+            run.job_name = 'operational-health'
+            and run.summary -> 'alertDigest' ->> 'ok' = 'false'
+          )
+        )
+        and not exists (
+          select 1
+          from public.operational_job_runs sent
+          where sent.job_name = ${OPERATIONAL_ALERT_DIGEST_JOB}
+            and sent.status = 'success'
+            and (sent.started_at at time zone 'Europe/Paris')::date
+              >= (run.started_at at time zone 'Europe/Paris')::date
+        )
+      order by run.started_at desc
+      limit 1
+    `;
     const alertRows = await sql<
       Array<{
         alert_key: string;
@@ -419,6 +448,7 @@ async function readOperationalHealthReadiness(
       failedDeliveryCount,
       lastHealthRunAt,
       lastHealthRunFresh: lastRunFresh,
+      alertDigestFailedAt: failedDigest?.failed_at ?? null,
       alerts: alertRows.map((alert) =>
         operationalAlertSummary({
           key: alert.alert_key,
@@ -505,6 +535,7 @@ function unavailableOperationalHealth(detail: string): OperationalHealthReadines
     failedDeliveryCount: null,
     lastHealthRunAt: null,
     lastHealthRunFresh: false,
+    alertDigestFailedAt: null,
     alerts: [],
     detail,
   };
