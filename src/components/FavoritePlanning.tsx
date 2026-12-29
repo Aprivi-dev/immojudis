@@ -219,7 +219,7 @@ function PlannedSaleNote({
   return (
     <div ref={note} tabIndex={-1}>
       {favorite ? (
-        <FavoriteDossierLine favorite={favorite} ceiling={ceiling} />
+        <FavoriteDossierLine favorite={favorite} ceiling={ceiling} className="mt-1.5" />
       ) : (
         <div className="mt-2 max-w-[34rem] text-sm text-ink-soft">
           <p className="font-semibold text-brand-navy">Débloquée, pas dans vos favoris</p>
