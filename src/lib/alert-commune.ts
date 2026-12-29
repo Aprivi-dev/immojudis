@@ -2,9 +2,9 @@ import "server-only";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { NotFoundError, ServiceUnavailableError } from "@/lib/api-errors";
-import { departmentFromPostalCode, normalizeCommuneName } from "@/lib/commune-names";
+import { normalizeCommuneName } from "@/lib/commune-names";
 import { currentDepartments, departmentCode, splitWrittenDepartment } from "@/lib/department-code";
-import { readCommuneLabel } from "@/lib/same-commune";
+import { postalCodeFits, readCommuneLabel } from "@/lib/same-commune";
 
 export const alertCommuneInputSchema = z.object({
   city: z.string().trim().min(1).max(120),
@@ -37,17 +37,6 @@ function readWrittenDepartment(text: string): { place: string; department: strin
   return { place: text, department: /\d/.test(suffix) ? null : departmentCode(suffix) };
 }
 
-function hasPostalCode(
-  commune: { postal_codes: string[]; department_code: string },
-  postalCode: string,
-): boolean {
-  return (
-    commune.postal_codes.includes(postalCode) ||
-    // « 75000 Paris » : un code général, que la liste officielle ne porte pas.
-    (postalCode.endsWith("000") && departmentFromPostalCode(postalCode) === commune.department_code)
-  );
-}
-
 /**
  * La commune que désigne un texte tapé pour une alerte : « Lyon », « 69003 Lyon », « Lyon (69) ».
  * Lève `NotFoundError` si aucune commune connue n'y répond (une alerte sur ce texte ne préviendrait
@@ -73,13 +62,15 @@ export async function findAlertCommune(
 
   const homonyms = data ?? [];
   const wanted = department ?? chosen;
-  const postalCodes = [label.postalCode, input.postalCode].filter((code) => code != null);
+  const postalCodes = [...label.postalCodes, ...(input.postalCode ? [input.postalCode] : [])];
   const communes = homonyms.filter(
     (commune) =>
       (!wanted || currentDepartments(wanted).includes(commune.department_code)) &&
-      postalCodes.every((code) => hasPostalCode(commune, code)),
+      postalCodes.every((code) =>
+        postalCodeFits(code, commune.department_code, commune.postal_codes.includes(code)),
+      ),
   );
-  if (!communes.length || label.unknownArrondissement) {
+  if (!communes.length || label.unknownArrondissement || label.arrondissements.length > 1) {
     // Sans le texte tapé : ce message passe par les journaux. L'écran le rappelle lui-même.
     throw new NotFoundError(
       "nous ne reconnaissons pas cette commune. Indiquez une seule ville, un code postal ou un département, par exemple « Lyon », « 69003 » ou « Rhône ». Aucune alerte n’a été créée.",
@@ -107,8 +98,6 @@ function homonymsNote(name: string, departments: string[]): string {
   return `Plusieurs communes s’appellent ${name} : l’alerte les suit toutes (départements ${list}). Pour n’en suivre qu’une, supprimez cette alerte et recréez-la avec le département, par exemple « ${name} (${departments[0]}) ».`;
 }
 
-/** « 1er », « 3e » : numéro porté par la fin du code INSEE d'un arrondissement (75112, 69383, 13208). */
-function ordinal(arrondissement: string): string {
-  const number = Number(arrondissement.slice(arrondissement.startsWith("69") ? -1 : -2));
+function ordinal(number: number): string {
   return number === 1 ? "1er" : `${number}e`;
 }

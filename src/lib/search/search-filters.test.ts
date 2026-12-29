@@ -209,6 +209,16 @@ describe("ville suivie de son département", () => {
     [{ city: "Paris" }, "Paris", undefined],
     [{ query: "75012" }, undefined, "75012"],
     [{ city: "Bordeaux (12)" }, "Bordeaux", undefined],
+    // Un code postal général ou un Cedex avant la parenthèse ne change pas l'arrondissement.
+    [{ city: "75000 Paris (12)" }, "Paris", "75012"],
+    [{ city: "Paris cedex (12)" }, "Paris", "75012"],
+    [{ city: "69000 Paris (12)" }, "69000 Paris (12)", undefined],
+    [{ city: "75380 Paris Cedex (08)" }, "75380 Paris Cedex (08)", undefined],
+    [{ city: "69100 Lyon (3)" }, "69100 Lyon (3)", undefined],
+    [{ city: "75000 - Paris (12)" }, "Paris", "75012"],
+    [{ city: "Paris, 75000 (12)" }, "Paris", "75012"],
+    [{ city: "Marseille (13, 14e)" }, "Marseille (13, 14e)", undefined],
+    [{ city: "75011 Paris (12)" }, "75011 Paris (12)", undefined],
     // Un arrondissement qui n'existe pas : le texte reste tel quel.
     [{ city: "Lyon (12)" }, "Lyon (12)", undefined],
     [{ city: "Lyon (12e)" }, "Lyon (12e)", undefined],

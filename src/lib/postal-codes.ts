@@ -19,3 +19,15 @@ export function storedPostalCodes(postalCode: string): string[] {
 export function samePostalCode(value: string | null | undefined, wanted: string): boolean {
   return equivalentPostalCodes(wanted).includes(normalizePostalCode(value));
 }
+
+const WRITTEN_POSTAL_CODE = String.raw`\b\d{2} ?\d{3}\b`;
+
+/** Les codes postaux écrits dans un libellé (« 69003 Lyon », « Paris (75 011, 75 012) »), sans leur espace. */
+export function writtenPostalCodes(label: string): string[] {
+  return (label.match(new RegExp(WRITTEN_POSTAL_CODE, "g")) ?? []).map(normalizePostalCode);
+}
+
+/** « 75000 Paris » et « Paris (75012) » sans leur code postal. */
+export function withoutPostalCodes(label: string): string {
+  return label.replace(new RegExp(`\\(?${WRITTEN_POSTAL_CODE}\\)?`, "g"), " ");
+}
