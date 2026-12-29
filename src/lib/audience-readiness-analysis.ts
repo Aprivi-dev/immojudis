@@ -1,5 +1,6 @@
 import { guaranteeGapEur, saleGuarantee, type SaleGuarantee } from "@/lib/auction-cost-analysis";
 import { calendarDaysBetween } from "@/lib/calendar-day";
+import { counted } from "@/lib/format/counted";
 import type { LegalAttentionAnalysis } from "@/lib/legal-attention-analysis";
 import type { OccupancyAnalysis } from "@/lib/occupation-analysis";
 import type { RenovationAnalysis } from "@/lib/renovation-analysis";
@@ -193,7 +194,7 @@ function buildChecklist({
       priority: "medium",
       source: "Annonce et sources",
       detail: currentVisits.length
-        ? `${currentVisits.length} créneau(x) daté(s) encore à venir ou aujourd’hui. La présence à la visite n’est pas confirmée.`
+        ? `${currentVisits.length} ${currentVisits.length > 1 ? "créneaux datés" : "créneau daté"} encore à venir ou aujourd’hui. La présence à la visite n’est pas confirmée.`
         : pastVisits.length
           ? "Les créneaux datés repérés sont passés. Aucun nouveau rendez-vous confirmé."
           : "Aucun créneau de visite daté exploitable.",
@@ -369,10 +370,8 @@ function statusLabel(status: AudienceReadinessStatus): string {
 function urgencyLabel(urgency: AudienceReadinessAnalysis["urgency"], days: number | null): string {
   if (urgency === "past") return "Audience passée";
   if (urgency === "today") return "Audience aujourd'hui";
-  if (urgency === "week") return `${days} jour(s) avant audience`;
-  if (urgency === "month") return `${days} jour(s) avant audience`;
-  if (urgency === "later") return `${days} jour(s) avant audience`;
-  return "Date d'audience à confirmer";
+  if (days == null) return "Date d'audience à confirmer";
+  return `${counted(days, "jour")} avant audience`;
 }
 
 function summary({
@@ -389,9 +388,9 @@ function summary({
   highPriorityOpenCount: number;
 }): string {
   const open = highPriorityOpenCount
-    ? ` · ${highPriorityOpenCount} point(s) prioritaire(s) ouvert(s)`
+    ? ` · ${counted(highPriorityOpenCount, "point prioritaire ouvert")}`
     : "";
-  return `${statusLabel(status)} · ${doneCount}/${totalCount} élément(s) renseigné(s) (${progressPct} %)${open}.`;
+  return `${statusLabel(status)} · ${doneCount}/${counted(totalCount, "élément renseigné")} (${progressPct} %)${open}.`;
 }
 
 function decisionImpact(status: AudienceReadinessStatus): string {

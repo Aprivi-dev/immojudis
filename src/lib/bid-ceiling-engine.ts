@@ -22,6 +22,7 @@ import {
   type FeeRegime,
 } from "@/lib/fee-regime-definitions";
 import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
+import { counted } from "@/lib/format/counted";
 import { formatPercent, formatPrice, formatSurface } from "@/lib/format/numbers";
 
 /**
@@ -464,7 +465,7 @@ function buildSteps(h: CeilingHypotheses, plan: CeilingPlan, value: number): Cei
     kind: "minus",
     detail:
       plan.dataMarginPct > 0
-        ? `${marginDetail} Nous ajoutons ${plan.dataMarginPct} point(s) de prudence : ${dataMarginReason(h.value)}.`
+        ? `${marginDetail} Nous ajoutons ${counted(plan.dataMarginPct, "point")} de prudence : ${dataMarginReason(h.value)}.`
         : marginDetail,
   });
   if (plan.sellingCosts > 0) {

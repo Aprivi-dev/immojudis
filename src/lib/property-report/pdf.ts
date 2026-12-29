@@ -569,7 +569,9 @@ export function reportToPdfLines(
     )}`,
     `Confiance cadastre: ${stringOrNumberValue(cadastral.confidenceLabel, "à confirmer")}`,
     ...(cadastralReferences.length
-      ? [`Référence(s) cadastrale(s): ${cadastralReferences.join(", ")}`]
+      ? [
+          `${cadastralReferences.length > 1 ? "Références cadastrales" : "Référence cadastrale"} : ${cadastralReferences.join(", ")}`,
+        ]
       : []),
     cadastral.landSurfaceM2
       ? `Surface terrain: ${stringOrNumberValue(cadastral.landSurfaceM2, "")} m²`

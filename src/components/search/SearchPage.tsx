@@ -379,6 +379,7 @@ export function SearchPage({
   useEffect(() => {
     if (!search.aroundAddress) {
       setCenter(null);
+      setGeocoding(false);
       return;
     }
 

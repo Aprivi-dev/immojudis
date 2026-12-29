@@ -36,6 +36,7 @@ import { isPersistedSale } from "@/lib/example-sale-identity";
 import type { AuctionSale } from "@/lib/types";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
+import { counted } from "@/lib/format/counted";
 
 type AmountField =
   | "priceEur"
@@ -459,7 +460,7 @@ export function ProfessionalPilotWorkspace({
             {missingFacts.length > 0 ? (
               <details className="mt-4 rounded-lg border border-slate-200 px-4 py-3 text-sm">
                 <summary className="cursor-pointer font-semibold text-brand-navy">
-                  {missingFacts.length} information{missingFacts.length > 1 ? "s" : ""} à confirmer
+                  {counted(missingFacts.length, "information")} à confirmer
                 </summary>
                 <ul className="mt-3 grid list-disc gap-1 pl-5 text-slate-700 sm:grid-cols-2">
                   {missingFacts.map((fact) => (
@@ -486,8 +487,7 @@ export function ProfessionalPilotWorkspace({
             {undatedMilestones.length > 0 ? (
               <details className="mt-3 rounded-lg border border-slate-200 px-4 py-3 text-sm">
                 <summary className="cursor-pointer font-semibold text-brand-navy">
-                  {undatedMilestones.length} échéance{undatedMilestones.length > 1 ? "s" : ""} à
-                  confirmer
+                  {counted(undatedMilestones.length, "échéance")} à confirmer
                 </summary>
                 <ul className="mt-3 list-disc space-y-1 pl-5 text-slate-700">
                   {undatedMilestones.map((milestone, index) => (
@@ -500,8 +500,8 @@ export function ProfessionalPilotWorkspace({
               {definition.counterpartyLabel} : {definition.counterparty ?? "À confirmer"}
             </p>
             <p className="mt-1 text-xs text-slate-600">
-              {documents.length} pièce(s) liée(s) à l'annonce. La présence d'une pièce ne valide pas
-              son contenu.
+              {counted(documents.length, "pièce liée")} à l'annonce. La présence d'une pièce ne
+              valide pas son contenu.
             </p>
             {documents.length > 0 ? (
               <ul className="mt-3 space-y-2 text-xs">

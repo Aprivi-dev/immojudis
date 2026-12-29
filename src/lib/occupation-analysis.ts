@@ -1,4 +1,5 @@
 import { occupancyLabel } from "@/lib/format";
+import { counted } from "@/lib/format/counted";
 import { listingOccupation } from "@/lib/listing-evidence";
 import { occupancyClass, type OccupancyClass } from "@/lib/occupancy-status";
 import type { AuctionSale } from "@/lib/types";
@@ -319,7 +320,7 @@ function summary({
   const parts = [statusLabel(status)];
   if (hasLeaseSignal) parts.push("signal de bail ou loyer");
   if (hasEvictionSignal) parts.push("signal de délai de libération");
-  if (evidence.length) parts.push(`${evidence.length} indice(s)`);
+  if (evidence.length) parts.push(counted(evidence.length, "indice"));
   return `${parts.join(" · ")}.`;
 }
 

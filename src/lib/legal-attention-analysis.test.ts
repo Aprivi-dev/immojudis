@@ -40,6 +40,9 @@ describe("legal attention analysis", () => {
         "Plan ou référence cadastrale",
       ]),
     );
+    expect(analysis.summary).toMatch(
+      /^\d+ points de revue · \d+ prioritaires? · .*\d+ pièces manquantes\.$/,
+    );
   });
 
   // Relecture juridique du 13/11/2026 : un occupant sans droit ni titre peut demander une

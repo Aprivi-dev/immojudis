@@ -235,3 +235,16 @@ describe("demographic analysis", () => {
     );
   });
 });
+
+describe("profondeur de marché", () => {
+  it("accorde le nombre de comparables", () => {
+    const { signals } = buildDemographicAnalysis({
+      sale: EXAMPLE_SALE,
+      marketEstimate: marketEstimate(),
+      nearbyServices: EMPTY_NEARBY,
+    });
+    expect(signals.find((signal) => signal.key === "proxy_market_depth")?.detail).toBe(
+      "14 comparables retenus, qualité correcte.",
+    );
+  });
+});

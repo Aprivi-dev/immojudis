@@ -190,8 +190,8 @@ async function sharedPageText(report: SavedReportRow): Promise<string> {
   return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 }
 
-/** « Échantillon: 40 vente(s) comparable(s) » (PDF), « Échantillon DVF 40 vente(s) comparable(s) » (page). */
-const SAMPLE_OF_COMPARABLES = /Échantillon[^.\n]*vente\(s\) comparable\(s\)/;
+/** « Échantillon: 40 ventes comparables » (PDF), « Échantillon DVF 40 ventes comparables » (page). */
+const SAMPLE_OF_COMPARABLES = /Échantillon[^.\n]*ventes? comparables?/;
 
 /** Ligne du contrôle d'écart de l'audit, distincte de la ligne « Écart avec le marché » de l'opportunité. */
 const deviationLine = (lines: string[]) =>

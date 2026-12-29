@@ -6,6 +6,7 @@ import type { TextCandidate } from "@/lib/clean-text";
 import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
 import { dedupeNormalizedStrings as dedupeStrings } from "@/lib/analysis-text";
 import { matchesAnyPattern as matches } from "@/lib/analysis-text";
+import { counted } from "@/lib/format/counted";
 
 type DemographicSignalKind =
   | "population"
@@ -252,7 +253,7 @@ function buildProxySignals({
       label: "Profondeur de marché",
       status: "proxy",
       source: "DVF / estimation marché",
-      detail: `${marketEstimate.sampleSize} comparable(s) retenu(s), qualité ${marketEstimate.qualityLabel}.`,
+      detail: `${counted(marketEstimate.sampleSize, "comparable retenu")}, qualité ${marketEstimate.qualityLabel}.`,
       impact:
         "Utiliser la densité de transactions comme indice de liquidité locale ; elle ne renseigne pas à elle seule la population.",
     });

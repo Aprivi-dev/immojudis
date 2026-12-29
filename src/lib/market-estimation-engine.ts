@@ -1,4 +1,5 @@
 import { gridDistance, latLngToCell } from "h3-js";
+import { counted } from "@/lib/format/counted";
 import { MARKET_JACKKNIFE_MIN_COMPARABLES } from "@/lib/market-comparable-minimums";
 import { round } from "@/lib/rounding";
 import { parseDateOrNull as parseDate } from "@/lib/parse-date";
@@ -300,7 +301,7 @@ export function analyzeMarketCandidates(input: {
   }
   if (dispersion > 0.5) warnings.push("forte dispersion des prix pondérés");
   if (outlierFiltered.removed > 0) {
-    warnings.push(`${outlierFiltered.removed} valeur(s) extrême(s) écartée(s)`);
+    warnings.push(counted(outlierFiltered.removed, "valeur extrême écartée"));
   }
 
   const prices = scored.map((candidate) => candidate.adjustedPricePerM2).sort((a, b) => a - b);

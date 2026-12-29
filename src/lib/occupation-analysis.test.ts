@@ -221,7 +221,7 @@ describe("occupation analysis", () => {
       available: true,
       status: "to_confirm",
       confidence: "low",
-      summary: "À confirmer · 1 indice(s).",
+      summary: "À confirmer · 1 indice.",
     });
     expect(analysis.limitations[0]).toContain("ne permet pas encore");
   });

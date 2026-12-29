@@ -7,6 +7,7 @@ import {
   type MarketEngineCandidate,
 } from "@/lib/market-estimation-engine";
 import { haversineKm } from "@/lib/geo";
+import { counted } from "@/lib/format/counted";
 import { parseDateOrNull as parseDate } from "@/lib/parse-date";
 import { matchesPropertyFamily } from "@/lib/property-type-family";
 import { round } from "@/lib/rounding";
@@ -562,13 +563,13 @@ function backtestInterpretation({
   medianError: number | null;
 }) {
   if (status === "strong") {
-    return `Le moteur retrouve les ventes proches avec une erreur médiane de ${medianError} % sur ${usableTests} test(s).`;
+    return `Le moteur retrouve les ventes proches avec une erreur médiane de ${medianError} % sur ${counted(usableTests, "test")}.`;
   }
   if (status === "usable") {
     return `Le backtest est exploitable, mais l'erreur médiane de ${medianError} % impose une marge de sécurité.`;
   }
   if (status === "fragile") {
-    return `Le backtest reste fragile : ${usableTests} test(s), erreur médiane ${medianError ?? "n/a"} %.`;
+    return `Le backtest reste fragile : ${counted(usableTests, "test")}, erreur médiane ${medianError ?? "n/a"} %.`;
   }
   return "Pas assez de transactions passées comparables pour valider statistiquement la fourchette.";
 }

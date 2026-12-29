@@ -208,3 +208,26 @@ describe("DPE analysis", () => {
     });
   });
 });
+
+describe("nombre d'indices", () => {
+  it.each([
+    [["DPE classe D."], /· 1 indice diagnostic\.$/],
+    [["DPE classe D.", "Diagnostic amiante annexé."], /· [2-9] indices diagnostic\.$/],
+  ])("%j", (texts, summary) => {
+    const analysis = buildDpeAnalysis({
+      ...EXAMPLE_SALE,
+      description: null,
+      source_description: null,
+      llm_display_description: null,
+      about_description: null,
+      investment_summary: null,
+      risk_notes: null,
+      source_blocks: Object.fromEntries(texts.map((text, index) => [`bloc_${index}`, text])),
+      source_blocks_by_source: {},
+      documents_rich: [],
+      score_factors: [],
+      risks: [],
+    });
+    expect(analysis.summary).toMatch(summary);
+  });
+});

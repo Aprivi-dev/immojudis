@@ -745,25 +745,26 @@ describe("property report PDF: cadastre and valuation audit", () => {
     };
   }
 
-  it("prints the cadastral references written by the analysis", () => {
+  it.each([
+    [["123"], "Référence cadastrale : Section AB n° 123"],
+    [["123", "124"], "Références cadastrales : Section AB n° 123, Section AB n° 124"],
+  ])("prints the cadastral references written by the analysis: %j", (numbers, line) => {
     const lines = reportToPdfLines(
       reportWithAnalysis({
         cadastralAnalysis: {
-          references: [
-            {
-              section: "AB",
-              number: "123",
-              raw: "AB 123",
-              source: "listing",
-              confidence: "direct",
-            },
-          ],
+          references: numbers.map((number) => ({
+            section: "AB",
+            number,
+            raw: `AB ${number}`,
+            source: "listing",
+            confidence: "direct",
+          })),
         },
       }),
       buildPlanEntitlements("analyse"),
     );
 
-    expect(lines).toContain("Référence(s) cadastrale(s): Section AB n° 123");
+    expect(lines).toContain(line);
   });
 
   it("prints a passed or risky valuation checkpoint as such, not « À vérifier »", () => {

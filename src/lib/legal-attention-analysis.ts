@@ -3,6 +3,7 @@ import type { CadastralAnalysis } from "@/lib/cadastre-analysis";
 import type { OccupancyAnalysis } from "@/lib/occupation-analysis";
 import type { AuctionSale, SaleDocumentRich, SaleRisk } from "@/lib/types";
 import { dedupeNormalizedStrings as dedupeStrings } from "@/lib/analysis-text";
+import { counted } from "@/lib/format/counted";
 import { occupancyDetail } from "@/lib/occupancy-status";
 import { redactDocumentLabel } from "@/lib/personal-data-filter";
 
@@ -335,10 +336,10 @@ function summary({
 }): string {
   const highCount = items.filter((item) => item.priority === "high").length;
   const mediumCount = items.filter((item) => item.priority === "medium").length;
-  const parts = [`${items.length} point(s) de revue`];
-  if (highCount) parts.push(`${highCount} prioritaire(s)`);
+  const parts = [`${counted(items.length, "point")} de revue`];
+  if (highCount) parts.push(counted(highCount, "prioritaire"));
   if (mediumCount) parts.push(`${mediumCount} à vérifier`);
-  if (missingDocuments.length) parts.push(`${missingDocuments.length} pièce(s) manquante(s)`);
+  if (missingDocuments.length) parts.push(counted(missingDocuments.length, "pièce manquante"));
   return `${parts.join(" · ")}.`;
 }
 

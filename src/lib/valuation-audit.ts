@@ -1,6 +1,7 @@
 import type { MarketEstimate } from "@/lib/market.server";
 import type { AuctionSale } from "@/lib/types";
 import { dedupeStrings } from "@/lib/dedupe-strings";
+import { counted } from "@/lib/format/counted";
 import { describeMarketGap, isSignificantMarketGap } from "@/lib/market-gap";
 import {
   aggregateScopeLabel,
@@ -125,7 +126,7 @@ function sampleCheckpoint(estimate: MarketEstimate): ValuationCheckpoint {
       key: "sample_size",
       label: "Taille d'échantillon",
       status: "ok",
-      detail: `${estimate.sampleSize} vente(s) retenue(s).`,
+      detail: `${counted(estimate.sampleSize, "vente retenue")}.`,
       action: "Utiliser la médiane comme repère, après relecture des comparables.",
     };
   }
@@ -134,7 +135,7 @@ function sampleCheckpoint(estimate: MarketEstimate): ValuationCheckpoint {
       key: "sample_size",
       label: "Taille d'échantillon",
       status: "watch",
-      detail: `${estimate.sampleSize} vente(s) retenue(s), échantillon court.`,
+      detail: `${counted(estimate.sampleSize, "vente retenue")}, échantillon court.`,
       action: "Élargir le périmètre ou compléter par une hypothèse manuelle.",
     };
   }
@@ -142,7 +143,7 @@ function sampleCheckpoint(estimate: MarketEstimate): ValuationCheckpoint {
     key: "sample_size",
     label: "Taille d'échantillon",
     status: "risk",
-    detail: `${estimate.sampleSize} vente(s) retenue(s), référence fragile.`,
+    detail: `${counted(estimate.sampleSize, "vente retenue")}, référence fragile.`,
     action: "Ne pas figer le plafond sans comparables complémentaires.",
   };
 }
@@ -291,7 +292,7 @@ function outlierCheckpoint(estimate: MarketEstimate): ValuationCheckpoint {
       key: "outliers",
       label: "Valeurs écartées",
       status: "ok",
-      detail: `${estimate.outliersRemoved} valeur(s) écartée(s).`,
+      detail: `${counted(estimate.outliersRemoved, "valeur écartée")}.`,
       action: "Contrôler les extrêmes seulement si la stratégie dépend du haut de fourchette.",
     };
   }
@@ -471,7 +472,7 @@ function summary({
       checkpoint.status === "risk" ||
       checkpoint.status === "missing",
   ).length;
-  return `${confidenceLabel(status)} · score ${score}/100 · ${flagged} point(s) à surveiller.`;
+  return `${confidenceLabel(status)} · score ${score}/100 · ${counted(flagged, "point")} à surveiller.`;
 }
 
 function decisionImpact(status: ValuationAuditStatus): string {

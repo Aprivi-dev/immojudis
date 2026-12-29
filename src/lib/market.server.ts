@@ -30,6 +30,7 @@ import {
   MIN_BUILT_SURFACE,
   URBAN_POPULATION_THRESHOLD,
 } from "@/lib/market-server/constants";
+import { missingYearsWarning } from "@/lib/market-server/missing-years";
 import { positiveInteger, positiveNumber } from "@/lib/market-server/numbers";
 import {
   fetchCommune,
@@ -202,9 +203,7 @@ async function buildEstimate(input: BuildEstimateInput): Promise<MarketEstimate>
   });
   if (radiusWidened) quality.qualityWarnings.unshift(`rayon élargi à ${radiusM} m`);
   if (analysis.missingYears.length) {
-    quality.qualityWarnings.unshift(
-      `collecte incomplète : millésime(s) ${analysis.missingYears.join(", ")}`,
-    );
+    quality.qualityWarnings.unshift(missingYearsWarning(analysis.missingYears));
   }
   if (input.surfaceEstimated) {
     quality.qualityWarnings.unshift(

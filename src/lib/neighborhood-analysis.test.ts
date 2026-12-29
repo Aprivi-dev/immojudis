@@ -53,13 +53,15 @@ describe("neighborhood analysis", () => {
       available: true,
       status: "profiled",
       confidence: "medium",
-      marketPositionLabel: "forte · 12 vente(s) · 150 m",
+      marketPositionLabel: "forte · 12 ventes · 150 m",
       locationQualityLabel: "Coordonnées exploitables",
     });
     expect(analysis.dimensions).toEqual(
       expect.arrayContaining(["Marché DVF", "Services mentionnés", "Signaux source"]),
     );
-    expect(analysis.signals.some((signal) => signal.kind === "market")).toBe(true);
+    expect(analysis.signals.find((signal) => signal.kind === "market")?.detail).toContain(
+      "12 ventes comparables · ",
+    );
   });
 
   it("keeps a market-only neighborhood profile explicit", () => {

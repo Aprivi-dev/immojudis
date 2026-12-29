@@ -237,3 +237,16 @@ describe("source traceability", () => {
     );
   });
 });
+
+describe("source de l'estimation", () => {
+  it.each([
+    [1, "1 comparable, rayon 900 m"],
+    [12, "12 comparables, rayon 900 m"],
+  ])("%i vente : %s", (sampleSize, detail) => {
+    const { entries } = buildReportTraceability({
+      sale: EXAMPLE_SALE,
+      marketEstimate: { ...MARKET_ESTIMATE, sampleSize },
+    });
+    expect(entries.find((entry) => entry.kind === "market_estimate")?.detail).toContain(detail);
+  });
+});

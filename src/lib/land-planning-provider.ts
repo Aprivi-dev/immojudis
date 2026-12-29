@@ -13,6 +13,7 @@ import type {
   LandZone,
 } from "./land-report-types";
 import { asRecord, decimalCommaNumberValue } from "@/lib/guards";
+import { counted } from "@/lib/format/counted";
 import {
   boundedInteger,
   codeInseeValue,
@@ -719,7 +720,7 @@ async function fetchCollection(
       ? {
           issue: {
             kind: "invalid_payload" as const,
-            message: `Limite de ${maxPages} page(s) atteinte.`,
+            message: `Limite de ${counted(maxPages, "page")} atteinte.`,
             retriable: false,
           },
         }

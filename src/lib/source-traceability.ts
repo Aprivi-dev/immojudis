@@ -1,4 +1,5 @@
 import { collectSaleDocuments } from "@/lib/sale-documents";
+import { counted } from "@/lib/format/counted";
 import type { EnvironmentalContext } from "@/lib/environmental-context";
 import type { MarketEstimate } from "@/lib/market.server";
 import type { AuctionSale, SaleDocumentRich, SaleRisk } from "@/lib/types";
@@ -347,7 +348,7 @@ function marketEntries(marketEstimate: MarketEstimate | null): SourceTraceEntry[
       url: null,
       capturedAt: null,
       confidenceLabel: cleanText(marketEstimate.qualityLabel) ?? "Qualité à confirmer",
-      detail: `${marketEstimate.sampleSize} comparable(s), rayon ${marketEstimate.radiusM} m, mode ${marketEstimate.comparableMode}.`,
+      detail: `${counted(marketEstimate.sampleSize, "comparable")}, rayon ${marketEstimate.radiusM} m, mode ${marketEstimate.comparableMode}.`,
       limitation:
         "Les references de marche ne captent pas toutes les qualites, defauts, travaux ou contraintes propres au bien.",
     },

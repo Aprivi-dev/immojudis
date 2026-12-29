@@ -2,6 +2,7 @@ import { flattenKeyValues } from "@/lib/analysis-text";
 import type { AuctionSale, SaleDocumentRich } from "@/lib/types";
 import { cleanText } from "@/lib/clean-text";
 import { shownDocumentLabel } from "@/lib/document-file-name";
+import { counted } from "@/lib/format/counted";
 import { riskTexts } from "@/lib/sale-risk-texts";
 
 export type CadastralReference = {
@@ -379,7 +380,7 @@ function cadastralSummary({
     return `Indice cadastral détecté : ${formattedReferences.join(", ")}${surface}.`;
   }
   if (status === "document_referenced") {
-    return `Pièce cadastrale ou plan repéré dans le dossier (${documents.length} document(s)).`;
+    return `Pièce cadastrale ou plan repéré dans le dossier (${counted(documents.length, "document")}).`;
   }
   if (status === "surface_only") {
     return `Surface terrain connue (${Math.round(landSurfaceM2 ?? 0)} m²), parcelle à rattacher.`;

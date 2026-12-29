@@ -181,3 +181,36 @@ describe("valuation audit", () => {
     expect(audit.summary).toContain("Audit impossible");
   });
 });
+
+describe("nombres accordés", () => {
+  const auditOf = (sampleSize: number, outliersRemoved: number) =>
+    buildValuationAudit({
+      sale: EXAMPLE_SALE,
+      surfaceM2: EXAMPLE_SALE.app_surface_m2,
+      marketEstimate: { ...EXAMPLE_MARKET_ESTIMATE, sampleSize, outliersRemoved },
+    });
+  const detail = (audit: ReturnType<typeof auditOf>, key: string) =>
+    audit.checkpoints.find((checkpoint) => checkpoint.key === key)?.detail;
+
+  it.each([
+    [1, "1 vente retenue, référence fragile."],
+    [2, "2 ventes retenues, référence fragile."],
+    [3, "3 ventes retenues, échantillon court."],
+    [8, "8 ventes retenues."],
+  ])("échantillon de %i", (sampleSize, text) => {
+    expect(detail(auditOf(sampleSize, 0), "sample_size")).toBe(text);
+  });
+
+  it.each([
+    [0, "0 valeur écartée."],
+    [1, "1 valeur écartée."],
+    [2, "2 valeurs écartées."],
+  ])("%i valeur écartée", (outliers, text) => {
+    expect(detail(auditOf(12, outliers), "outliers")).toBe(text);
+  });
+
+  it("accorde les points du résumé", () => {
+    expect(auditOf(12, 0).summary).toMatch(/· [01] point à surveiller\.$/);
+    expect(auditOf(1, 5).summary).toMatch(/· [2-9] points à surveiller\.$/);
+  });
+});

@@ -87,6 +87,35 @@ afterEach(() => {
 });
 
 describe("professional pilot workspace", () => {
+  it.each([
+    [1, "1 pièce liée à l'annonce."],
+    [2, "2 pièces liées à l'annonce."],
+  ])("accorde le nombre de pièces : %i", (count, text) => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProfessionalPilotWorkspace
+          saleTitle="Appartement"
+          sale={{
+            ...EXAMPLE_SALE,
+            documents: [],
+            sale_procedure: null,
+            source_blocks: null,
+            source_blocks_by_source: null,
+            documents_rich: Array.from({ length: count }, (_, index) => ({
+              url: `https://example.test/piece-${index}.pdf`,
+              label: `Pièce ${index}`,
+              type: "pdf",
+              extraction_status: null,
+            })),
+          }}
+          definition={definition}
+          publicDemo
+        />
+      </QueryClientProvider>,
+    );
+    expect(document.body.textContent).toContain(text);
+  });
+
   it("exporte le dossier sous le titre de la fiche, jamais sous le titre stocké de la vente", async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>

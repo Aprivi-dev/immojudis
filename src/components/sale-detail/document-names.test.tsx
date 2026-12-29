@@ -233,7 +233,7 @@ it.each([
         LOADED,
       ),
     );
-    await screen.findByText(/pièce\(s\) liée\(s\)/, {}, LOADED);
+    await screen.findByText(/pièces? liées? à/, {}, LOADED);
     expect(
       document.querySelectorAll('[role="dialog"] a[href*="MARTINEAU"]').length,
     ).toBeGreaterThan(FILES.length);

@@ -30,7 +30,21 @@ describe("market comparables analysis", () => {
       priceRangeLabel: "3 050 €/m² à 3 700 €/m²",
     });
     expect(analysis.retainedComparables).toHaveLength(4);
-    expect(analysis.summary).toContain("12 vente(s) retenue(s)");
+    expect(analysis.summary).toContain("12 ventes retenues");
+  });
+
+  it("accorde les nombres du résumé", () => {
+    const summaryOf = (count: number) =>
+      buildMarketComparablesAnalysis({
+        ...EXAMPLE_MARKET_ESTIMATE,
+        sampleSize: count,
+        totalNearbySampleSize: count,
+        outliersRemoved: count,
+      }).summary;
+    expect(summaryOf(1)).toContain("1 vente retenue · 1 transaction proche · ");
+    expect(summaryOf(1)).toContain("· 1 valeur écartée");
+    expect(summaryOf(2)).toContain("2 ventes retenues · 2 transactions proches · ");
+    expect(summaryOf(2)).toContain("· 2 valeurs écartées");
   });
 
   it("marks address-history fallback as a cautious market reference", () => {

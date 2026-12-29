@@ -166,6 +166,22 @@ describe("ProfessionalWorkspacePage", () => {
     );
   });
 
+  it.each([
+    [0, "0 pièce", "0 fichier"],
+    [1, "1 pièce", "1 fichier"],
+    [2, "2 pièces", "2 fichiers"],
+  ])("accorde le nombre de pièces : %i", async (documentCount, card, detail) => {
+    const summary = publicationSummary({ documentCount });
+    mocks.list.mockResolvedValue({ requests: [summary] });
+    mocks.detail.mockResolvedValue({ request: { ...publicationDetail(), documentCount } });
+
+    renderPage();
+
+    expect(await screen.findByText(card)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Maison judiciaire à Bordeaux/ }));
+    expect(await screen.findByText(detail)).toBeTruthy();
+  });
+
   it("explains the login path to signed-out visitors without calling the private API", () => {
     mocks.auth.user = null;
     mocks.auth.profile = null;
