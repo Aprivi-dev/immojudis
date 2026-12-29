@@ -51,6 +51,18 @@ content_path = "./supabase/templates/magic_link.html"
 subject = "Votre code de confirmation Immojudis"
 content_path = "./supabase/templates/reauthentication.html"
 
+# Avis de sécurité, sans lien, envoyés après un changement de mot de passe ou d'adresse. En production,
+# chacun s'active dans Supabase > Authentication > Emails.
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Votre mot de passe Immojudis a été modifié"
+content_path = "./supabase/templates/password_changed_notification.html"
+
+[auth.email.notification.email_changed]
+enabled = true
+subject = "L’adresse de votre compte Immojudis a été modifiée"
+content_path = "./supabase/templates/email_changed_notification.html"
+
 # TOTP second factor for the administrator account (P0-02, enrolment at /admin/securite).
 [auth.mfa.totp]
 enroll_enabled = true
