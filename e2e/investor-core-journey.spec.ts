@@ -96,9 +96,6 @@ test("inscription → recherche → paiement", async ({ page }) => {
       status: 200,
       json: {
         configured: true,
-        trialDays: 7,
-        // Le checkout n'ajoute pas d'essai (`STRIPE_CHECKOUT_TRIAL_OFFERED`).
-        trialAvailable: false,
         label: "59 € / mois",
       },
     });

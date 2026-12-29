@@ -17,12 +17,7 @@ import { loginPathWithRedirect } from "@/lib/navigation";
 import { openBillingPortal, openSubscriptionCancellation } from "@/lib/client-billing";
 import { billingPortalActions, pastDueGraceEnd, type PlanBilling } from "@/lib/plans";
 import type { OfferOpeningConsentSource } from "@/lib/offer-opening-consent";
-import {
-  ANALYSIS_SUBSCRIPTION_ONLY_LABEL,
-  ANALYSIS_TRIAL_LABEL,
-  resolveAnalysisOfferLabel,
-  STRIPE_CHECKOUT_TRIAL_OFFERED,
-} from "@/lib/analysis-offer";
+import { ANALYSIS_SUBSCRIPTION_ONLY_LABEL, resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import { CheckoutReviewDialog } from "@/components/CheckoutReviewDialogLazy";
 import { OfferOpeningRequest } from "@/components/OfferOpeningRequestLazy";
 import { ANALYSIS_MONTHLY_PRICE_TEXT } from "@/lib/subscription-schedule";
@@ -79,8 +74,6 @@ export function BillingActions({
   const [activationRetries, setActivationRetries] = useState(0);
 
   const offerOpen = offer.status === "ready" && offer.open;
-  const trialAvailable =
-    offer.status === "ready" ? offer.trialAvailable : STRIPE_CHECKOUT_TRIAL_OFFERED;
   const offerLabel = (offer.status === "ready" ? offer.label : null) ?? resolveAnalysisOfferLabel();
 
   // Abonné (ou premium, administrateur) : le portail de paiement s'applique. Le surclassement de
@@ -185,9 +178,6 @@ export function BillingActions({
       : hasAnalysis
         ? "Gérer mon abonnement Analyse"
         : "Gérer mon abonnement";
-  const purchaseLabel = trialAvailable
-    ? "Démarrer l’essai Analyse"
-    : `Souscrire à Analyse, ${ANALYSIS_MONTHLY_PRICE_TEXT} par mois`;
   const expiryLabel = formatAccessEnd(currentPeriodEnd, billing);
   const checkoutBanner = checkoutReturnBanner({
     checkoutReturn,
@@ -315,13 +305,11 @@ export function BillingActions({
                 className="ij-signup-button inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <CreditCard className="h-4 w-4" />
-                {purchaseLabel}
+                Souscrire à Analyse, {ANALYSIS_MONTHLY_PRICE_TEXT} par mois
               </button>
               {!hideHelper ? (
                 <span className="inline-flex items-center justify-center px-3 py-2 text-xs font-semibold text-muted-foreground">
-                  {trialAvailable
-                    ? `${ANALYSIS_TRIAL_LABEL} · abonnement résiliable depuis Mon compte`
-                    : ANALYSIS_SUBSCRIPTION_ONLY_LABEL}
+                  {ANALYSIS_SUBSCRIPTION_ONLY_LABEL}
                 </span>
               ) : null}
             </div>
@@ -365,7 +353,6 @@ export function BillingActions({
             offer={offer}
             offerOpen={offerOpen}
             offerLabel={offerLabel}
-            trialAvailable={trialAvailable}
             reloadOffer={reloadOffer}
             saleReturnPath={saleReturnPath}
           />

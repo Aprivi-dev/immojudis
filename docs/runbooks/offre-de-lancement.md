@@ -45,8 +45,7 @@ Découverte, sauf abonnement. CGV 2026-10-25.1 (article « Essai gratuit à l'in
   l'essai aux nouveaux comptes ; `closed_at` décide des essais en cours (voir « Vérifier que l'essai est
   fermé »).
 - Le paiement ne dépend pas de l'interrupteur : il s'ouvre quand Stripe, l'identité légale et le canal de
-  confirmation sont prêts (`analysisCheckoutReadiness`). Le checkout n'ajoute plus d'essai avec carte
-  (`STRIPE_CHECKOUT_TRIAL_OFFERED = false`).
+  confirmation sont prêts (`analysisCheckoutReadiness`). Le checkout n'ajoute aucun essai avec carte.
 - Les comptes qui avaient l'ancienne offre suivent la même règle, sans email préalable (décision du propriétaire
   du 25/10/2026, malgré l'avis de la relecture de conformité qui recommandait un email d'information et un
   délai d'au moins 7 jours). Un compte confirmé depuis plus de 7 jours n'a donc plus d'essai.

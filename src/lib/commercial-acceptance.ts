@@ -33,13 +33,12 @@ import { subscriptionRenewal } from "@/lib/subscription-renewal";
 import { paidPurchasesDeductionText } from "@/lib/subscription-schedule";
 import { formatDate, formatDateTime } from "@/lib/format/dates";
 import {
-  ANALYSIS_BILLING_MODEL,
   ANALYSIS_OFFER_CODE,
   ANALYSIS_RECURRING_CURRENCY,
   ANALYSIS_RECURRING_LABEL,
+  ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
   ANALYSIS_SUBSCRIPTION_OFFER_CODE,
   ANALYSIS_SUBSCRIPTION_ONLY_LABEL,
-  ANALYSIS_TRIAL_DAYS,
   ANALYSIS_TRIAL_LABEL,
   resolveAnalysisOfferLabel,
   SALE_UNLOCK_CURRENCY,
@@ -89,9 +88,6 @@ export type SaleUnlockConfirmationOutcome = "unlocked" | "credit";
 
 export type CommercialAcceptanceOffer = {
   priceId: string;
-  offerCode?: string;
-  billingModel?: string;
-  trialDays?: number;
   amountCents?: number | null;
   currency?: string;
   recurringInterval?: string | null;
@@ -131,9 +127,6 @@ export async function recordCommercialAcceptance({
   const email =
     normalizeEmail(typeof auth.claims.email === "string" ? auth.claims.email : null) || null;
   const currency = offer.currency ?? ANALYSIS_RECURRING_CURRENCY;
-  const offerCode = offer.offerCode ?? ANALYSIS_OFFER_CODE;
-  const billingModel = offer.billingModel ?? ANALYSIS_BILLING_MODEL;
-  const trialDays = offer.trialDays ?? ANALYSIS_TRIAL_DAYS;
   const offerLabel = resolveAnalysisOfferLabel();
   const { error } = await supabaseAdmin.from("commercial_acceptances").insert({
     id: acceptanceId,
@@ -143,7 +136,7 @@ export async function recordCommercialAcceptance({
     terms_sha256: LEGAL_DOCUMENTS.terms.sha256,
     privacy_version: consent.privacyVersion,
     privacy_sha256: LEGAL_DOCUMENTS.privacy.sha256,
-    offer_code: offerCode,
+    offer_code: ANALYSIS_SUBSCRIPTION_OFFER_CODE,
     amount_cents: offer.amountCents ?? null,
     currency,
     terms_accepted: consent.termsAccepted,
@@ -161,10 +154,11 @@ export async function recordCommercialAcceptance({
       amount_cents: offer.amountCents ?? null,
       currency,
       price_id: offer.priceId,
-      billing_model: billingModel,
-      trial_days: trialDays,
-      trial_label: trialDays > 0 ? ANALYSIS_TRIAL_LABEL : null,
-      recurring_label: trialDays > 0 ? ANALYSIS_RECURRING_LABEL : ANALYSIS_SUBSCRIPTION_ONLY_LABEL,
+      billing_model: ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
+      // Forme commune à toutes les preuves : les anciennes peuvent porter un essai.
+      trial_days: 0,
+      trial_label: null,
+      recurring_label: ANALYSIS_SUBSCRIPTION_ONLY_LABEL,
       payment_method_required: true,
       recurring_interval: offer.recurringInterval ?? null,
       recurring_interval_count: offer.recurringIntervalCount ?? null,

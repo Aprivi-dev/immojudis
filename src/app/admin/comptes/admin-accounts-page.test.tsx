@@ -48,7 +48,6 @@ const ready = (open: boolean): BillingOfferState => ({
   status: "ready",
   configured: open,
   open,
-  trialAvailable: false,
   label: null,
   saleUnlock: null,
   firstMonthDeductionCents: 0,

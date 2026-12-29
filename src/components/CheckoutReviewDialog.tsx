@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { BillingOfferState } from "@/hooks/use-billing-offer";
-import { ANALYSIS_RECURRING_LABEL, ANALYSIS_TRIAL_LABEL } from "@/lib/analysis-offer";
 import { startAnalyseCheckout } from "@/lib/client-billing";
 import { formatDate } from "@/lib/format/dates";
 import { LEGAL_DOCUMENTS, publicLegalPublisher } from "@/lib/legal-documents";
@@ -35,7 +34,6 @@ export function CheckoutReviewDialog({
   offer,
   offerOpen,
   offerLabel,
-  trialAvailable,
   reloadOffer,
   saleReturnPath,
 }: {
@@ -46,7 +44,6 @@ export function CheckoutReviewDialog({
   offer: BillingOfferState;
   offerOpen: boolean;
   offerLabel: string;
-  trialAvailable: boolean;
   reloadOffer: () => void;
   /** Fiche de vente à retrouver au retour du paiement. */
   saleReturnPath: string | undefined;
@@ -98,7 +95,7 @@ export function CheckoutReviewDialog({
           immediatePerformanceRequested: true,
           withdrawalInformationAcknowledged: true,
         },
-        announcedDeductionCents: trialAvailable ? null : firstMonthDeductionCents,
+        announcedDeductionCents: firstMonthDeductionCents,
         returnTo: saleReturnPath,
       });
       trackProductEvent("checkout_started", { product: "subscription" });
@@ -138,30 +135,16 @@ export function CheckoutReviewDialog({
             <div>
               <strong className="text-foreground">Immojudis Analyse</strong>
               <p className="mt-1 text-xs text-muted-foreground">
-                {trialAvailable
-                  ? ANALYSIS_TRIAL_LABEL
-                  : "Abonnement mensuel, sans engagement de durée"}
+                Abonnement mensuel, sans engagement de durée
               </p>
             </div>
             <strong className="text-lg text-foreground">{offerLabel}</strong>
           </div>
-          {trialAvailable ? (
-            <p className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">
-              Carte bancaire requise pendant l’essai. {ANALYSIS_RECURRING_LABEL}. Premier
-              prélèvement à la fin de l’essai, puis chaque mois à la même date. Résiliable à tout
-              moment depuis Mon compte : la résiliation empêche le prélèvement suivant et prend
-              effet à la fin de la période mensuelle en cours. Stripe affiche le montant et la
-              périodicité avant confirmation.
-            </p>
-          ) : (
-            <>
-              <CheckoutSchedule schedule={schedule} />
-              <p className="mt-3 text-xs text-muted-foreground">
-                Carte bancaire requise. Résiliable à tout moment : la résiliation empêche le
-                prélèvement suivant. Stripe affiche le montant et la périodicité avant confirmation.
-              </p>
-            </>
-          )}
+          <CheckoutSchedule schedule={schedule} />
+          <p className="mt-3 text-xs text-muted-foreground">
+            Carte bancaire requise. Résiliable à tout moment : la résiliation empêche le prélèvement
+            suivant. Stripe affiche le montant et la périodicité avant confirmation.
+          </p>
           <p data-testid="checkout-withdrawal" className="mt-2 text-xs text-muted-foreground">
             Droit de rétractation : 14 jours à compter de la souscription. Pour l’exercer, utilisez
             le lien « {WITHDRAWAL_PAGE_LINK.label} », en bas de chaque page du site et dans Mon
@@ -189,8 +172,8 @@ export function CheckoutReviewDialog({
               conditions générales
             </Link>{" "}
             (version {LEGAL_DOCUMENTS.terms.version}) et je reconnais que la commande m’oblige à
-            payer {trialAvailable ? "après l’essai " : ""}
-            {offerLabel}, abonnement prélevé automatiquement chaque mois jusqu’à sa résiliation.
+            payer {offerLabel}, abonnement prélevé automatiquement chaque mois jusqu’à sa
+            résiliation.
           </span>
         </label>
 

@@ -22,7 +22,7 @@ vi.mock("@/lib/legal-documents", () => ({
 vi.mock("@/components/BillingActions", () => ({
   BillingActions: (props: unknown) => {
     mocks.billingActionsProps(props);
-    return <button>Démarrer l’essai Analyse</button>;
+    return <button>Souscrire à Analyse</button>;
   },
 }));
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
@@ -58,7 +58,6 @@ beforeEach(() => {
   mocks.legalReady.mockReturnValue({ ready: true, missing: [] });
   mocks.offer.mockResolvedValue({
     configured: true,
-    trialAvailable: true,
     label: "59 € TTC / mois",
   });
 });
@@ -161,7 +160,6 @@ describe("page Offres", () => {
 
     mocks.offer.mockResolvedValue({
       configured: false,
-      trialAvailable: false,
       label: "59 € TTC / mois",
     });
     render(<OffersPage />);
@@ -198,13 +196,13 @@ describe("page Offres", () => {
     expect(await screen.findByText("Recommandée")).toBeTruthy();
     cleanup();
 
-    mocks.offer.mockResolvedValue({ configured: false, trialAvailable: true, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
     render(<OffersPage />);
     await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./);
     expect(screen.queryByText("Recommandée")).toBeNull();
     cleanup();
 
-    mocks.offer.mockResolvedValue({ configured: true, trialAvailable: true, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: true, label: "59 €" });
     mocks.legalReady.mockReturnValue({ ready: false, missing: ["NEXT_PUBLIC_LEGAL_ENTITY_NAME"] });
     render(<OffersPage />);
     await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./);
@@ -344,7 +342,7 @@ describe("page Offres", () => {
   });
 
   it("offre fermée : le tarif prévu est annoncé sans promettre un prix à payer", async () => {
-    mocks.offer.mockResolvedValue({ configured: false, trialAvailable: true, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
     const { container } = render(<OffersPage />);
     await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./);
     expect(container.textContent).toContain("Analyse : tarif prévu 59 € TTC / mois, pas encore");
@@ -361,7 +359,7 @@ describe("page Offres", () => {
   });
 
   it("souscription fermée : « Tarif prévu » sous le prix, résilier et rembourser au futur", async () => {
-    mocks.offer.mockResolvedValue({ configured: false, trialAvailable: true, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
     const { container } = render(<OffersPage />);
     expect((await screen.findByTestId("price-note")).textContent).toBe(
       "Tarif prévu, pas encore souscriptible",
@@ -405,7 +403,6 @@ describe("page Offres", () => {
   it("achat à l'unité ouvert : la réponse renvoie aussi à l'article 6 pour l'achat", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });
@@ -516,7 +513,7 @@ describe("page Offres", () => {
   });
 
   it("dit le prix dans l'en-tête, avec le tarif prévu tant que rien ne se souscrit", async () => {
-    mocks.offer.mockResolvedValue({ configured: false, trialAvailable: true, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
     render(<OffersPage initialSubscriptionOpen={false} />);
     const line = screen.getByTestId("offers-price-line");
     expect(line.textContent).toBe(
@@ -591,7 +588,6 @@ describe("page Offres : achat d'une vente à l'unité", () => {
   it("achat fermé : la page actuelle, sans ligne ni phrase ni ligne du comparatif", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: false, label: "19 € TTC", amountCents: 1900 },
     });
@@ -616,7 +612,6 @@ describe("page Offres : achat d'une vente à l'unité", () => {
   it("achat ouvert : la ligne sous Découverte, la phrase sous les cartes et la ligne du comparatif", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });
@@ -637,7 +632,6 @@ describe("page Offres : achat d'une vente à l'unité", () => {
   it("achat ouvert : la FAQ du déblocage propose la vente à l'unité ou l'offre Analyse", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });
@@ -653,7 +647,6 @@ describe("page Offres : achat d'une vente à l'unité", () => {
   it("le prix suit l'offre lue, et le seuil de la comparaison suit l'arithmétique des prix", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: true, label: "12 € TTC", amountCents: 1200 },
     });
@@ -671,7 +664,6 @@ describe("page Offres : achat d'une vente à l'unité", () => {
     mocks.legalReady.mockReturnValue({ ready: false, missing: ["NEXT_PUBLIC_LEGAL_ENTITY_NAME"] });
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });

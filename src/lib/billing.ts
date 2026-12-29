@@ -31,18 +31,14 @@ import {
   type CancellationNoticeKind,
 } from "@/lib/billing-notices";
 import {
-  ANALYSIS_BILLING_MODEL,
   ANALYSIS_CHECKOUT_EXPIRY_MINUTES,
-  ANALYSIS_OFFER_CODE,
   ANALYSIS_RECURRING_CURRENCY,
   ANALYSIS_RECURRING_INTERVAL,
   ANALYSIS_RECURRING_INTERVAL_COUNT,
   ANALYSIS_RECURRING_PRICE_CENTS,
   ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
   ANALYSIS_SUBSCRIPTION_OFFER_CODE,
-  ANALYSIS_TRIAL_DAYS,
   resolveAnalysisOfferLabel,
-  STRIPE_CHECKOUT_TRIAL_OFFERED,
   VAT_EXEMPTION_INVOICE_MENTION,
 } from "@/lib/analysis-offer";
 import { asJson } from "@/lib/supabase-json";
@@ -200,16 +196,6 @@ export async function createPlanCheckoutSession({
     ) {
       throw new PublicApiError(ANALYSIS_ALREADY_ATTACHED_MESSAGE, 409);
     }
-    const trialAvailable =
-      STRIPE_CHECKOUT_TRIAL_OFFERED &&
-      !subscriptionHistory.some(
-        (subscription) => subscription.trial_start != null || subscription.trial_end != null,
-      );
-    const trialDays = trialAvailable ? ANALYSIS_TRIAL_DAYS : 0;
-    const offerCode = trialAvailable ? ANALYSIS_OFFER_CODE : ANALYSIS_SUBSCRIPTION_OFFER_CODE;
-    const billingModel = trialAvailable
-      ? ANALYSIS_BILLING_MODEL
-      : ANALYSIS_SUBSCRIPTION_BILLING_MODEL;
     // Premier abonnement ou réabonnement : les achats récents jamais déduits le sont du premier mois.
     deductionReserved = true;
     deduction = await prepareUnitPurchaseDeduction(stripe, auth.userId, reservationToken);
@@ -230,9 +216,6 @@ export async function createPlanCheckoutSession({
         acceptanceId,
         priceId,
         reservationToken,
-        trialDays,
-        offerCode,
-        billingModel,
         expiresAt: checkoutExpiresAt,
         deduction,
         returnTo,
@@ -250,9 +233,6 @@ export async function createPlanCheckoutSession({
       userAgent: userAgent ?? null,
       offer: {
         priceId,
-        offerCode,
-        billingModel,
-        trialDays,
         amountCents: price.unit_amount,
         currency: price.currency,
         recurringInterval: price.recurring?.interval ?? null,
@@ -330,18 +310,6 @@ export function canReleaseCheckoutReservationAfterFailure(
   return status === "open" && expirationSucceeded;
 }
 
-export async function resolveAnalysisCheckoutAvailability(
-  auth: SupabaseAuthContext,
-): Promise<{ trialAvailable: boolean }> {
-  if (!STRIPE_CHECKOUT_TRIAL_OFFERED) return { trialAvailable: false };
-  const subscription = await getUserSubscription(auth);
-  if (!subscription?.stripe_customer_id) return { trialAvailable: true };
-  const history = await listCustomerSubscriptions(getStripe(), subscription.stripe_customer_id);
-  return {
-    trialAvailable: !history.some((item) => item.trial_start != null || item.trial_end != null),
-  };
-}
-
 export function buildAnalysisCheckoutSessionParams({
   appOrigin,
   customerId,
@@ -349,9 +317,6 @@ export function buildAnalysisCheckoutSessionParams({
   acceptanceId,
   priceId,
   reservationToken,
-  trialDays = ANALYSIS_TRIAL_DAYS,
-  offerCode = ANALYSIS_OFFER_CODE,
-  billingModel = ANALYSIS_BILLING_MODEL,
   expiresAt,
   deduction = null,
   returnTo,
@@ -362,9 +327,6 @@ export function buildAnalysisCheckoutSessionParams({
   acceptanceId?: string;
   priceId?: string;
   reservationToken?: string;
-  trialDays?: number;
-  offerCode?: string;
-  billingModel?: string;
   expiresAt?: number;
   /** Achats à l'unité déduits du premier mois : seule remise de la session (ni code promo ni autre bon). */
   deduction?: UnitPurchaseDeduction | null;
@@ -396,13 +358,12 @@ export function buildAnalysisCheckoutSessionParams({
     tax_id_collection: { enabled: true },
     customer_update: { name: "auto", address: "auto" },
     subscription_data: {
-      ...(trialDays > 0 ? { trial_period_days: trialDays } : {}),
       metadata: {
         user_id: userId,
         plan_code: "analyse",
-        billing_model: billingModel,
-        trial_days: String(trialDays),
-        offer_code: offerCode,
+        billing_model: ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
+        trial_days: "0",
+        offer_code: ANALYSIS_SUBSCRIPTION_OFFER_CODE,
         offer_label: offerLabel,
         ...(reservationToken ? { checkout_reservation_token: reservationToken } : {}),
         ...(acceptanceId ? { commercial_acceptance_id: acceptanceId } : {}),
@@ -416,9 +377,9 @@ export function buildAnalysisCheckoutSessionParams({
     metadata: {
       user_id: userId,
       plan_code: "analyse",
-      billing_model: billingModel,
-      trial_days: String(trialDays),
-      offer_code: offerCode,
+      billing_model: ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
+      trial_days: "0",
+      offer_code: ANALYSIS_SUBSCRIPTION_OFFER_CODE,
       offer_label: offerLabel,
       ...(reservationToken ? { checkout_reservation_token: reservationToken } : {}),
       ...(acceptanceId ? { commercial_acceptance_id: acceptanceId } : {}),

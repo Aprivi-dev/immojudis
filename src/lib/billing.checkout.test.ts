@@ -223,7 +223,7 @@ describe("createPlanCheckoutSession customer reservation", () => {
     expect(mocks.checkoutCreate).not.toHaveBeenCalled();
   });
 
-  it("n'ajoute pas d'essai Stripe : l'essai gratuit est accordé à l'inscription", async () => {
+  it("ne porte aucun réglage d'essai Stripe, et garde les métadonnées de l'abonnement", async () => {
     mocks.customersCreate.mockResolvedValue({ id: CUSTOMER_ID });
 
     await createPlanCheckoutSession({
@@ -233,11 +233,20 @@ describe("createPlanCheckoutSession customer reservation", () => {
       consent,
     });
 
-    const params = mocks.checkoutCreate.mock.calls[0]?.[0] as {
-      subscription_data?: { trial_period_days?: number; metadata?: Record<string, string> };
+    const params = mocks.checkoutCreate.mock.calls[0]![0];
+    const metadata = {
+      user_id: USER_ID,
+      plan_code: "analyse",
+      billing_model: "subscription_recurring",
+      trial_days: "0",
+      offer_code: "analyse_subscription_recurring",
+      offer_label: "59 € TTC / mois",
+      checkout_reservation_token: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      commercial_acceptance_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
     };
-    expect(params.subscription_data?.trial_period_days).toBeUndefined();
-    expect(params.subscription_data?.metadata?.trial_days).toBe("0");
+    expect(params.metadata).toEqual(metadata);
+    // Rien d'autre que les métadonnées : ni `trial_period_days`, ni `trial_end`, ni `trial_settings`.
+    expect(params.subscription_data).toEqual({ metadata });
   });
 
   it("ne dépend pas de l'essai gratuit à l'inscription : seule la règle d'ouverture décide", async () => {

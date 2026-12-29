@@ -17,8 +17,11 @@ import { apiRequest, authHeaders, readJson } from "@/lib/client-api-core";
 
 export type BillingOfferResponse = {
   configured: boolean;
-  trialDays: 7;
-  trialAvailable?: boolean;
+  /**
+   * Pour les onglets chargés avant un déploiement : sans ce champ, leur code annoncerait un essai avant
+   * paiement. Le code actuel ne le lit pas.
+   */
+  trialAvailable: false;
   label: string;
   /** Achat du déblocage d'une vente à l'unité : ouvert ou non, libellé (« 19 € TTC ») et montant. */
   saleUnlock: { open: boolean; label: string; amountCents: number };

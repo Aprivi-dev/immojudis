@@ -17,7 +17,6 @@ const mocks = vi.hoisted(() => ({
   environment: vi.fn(),
   featured: vi.fn(),
   boundary: vi.fn(),
-  checkout: vi.fn(),
   pepiteRpc: vi.fn(),
   pepitePublished: vi.fn(),
   pepiteRead: vi.fn(),
@@ -87,9 +86,6 @@ vi.mock("@/lib/supabase-public.server", () => ({
 vi.mock("@/lib/sale-pepite.server", () => ({
   isPublishedPepite: mocks.pepitePublished,
   readStoredPepite: mocks.pepiteRead,
-}));
-vi.mock("@/lib/billing", () => ({
-  resolveAnalysisCheckoutAvailability: mocks.checkout,
 }));
 vi.mock("@/lib/analysis-checkout-readiness", () => ({
   analysisCheckoutReadiness: () => ({ open: true, missing: [], launchOfferActive: false }),
@@ -365,8 +361,6 @@ describe("P4-02 rate limits on costly and public routes", () => {
     expect(anonymous.status).toBe(200);
     expect(anonymous.headers.get("cache-control")).toContain("s-maxage=300");
 
-    // Le checkout n'ajoute plus d'essai : la réponse n'est plus personnalisée, et l'échec vient
-    // ici d'une autre dépendance de la route.
     mocks.enforceIp.mockRejectedValueOnce(new Error("Stripe secret sk_live_123 rejected"));
     const failed = await offerGet(
       new Request("https://example.test/api/billing/offer", {
