@@ -23,7 +23,7 @@ export const ANALYSIS_RECURRING_INTERVAL_COUNT = 1 as const;
 // absorbs request latency while keeping the reservation and Session windows aligned.
 export const ANALYSIS_CHECKOUT_EXPIRY_MINUTES = 31 as const;
 /** Code d'offre des anciennes preuves d'acceptation avec essai : lu, jamais écrit. */
-export const ANALYSIS_OFFER_CODE = "analyse_subscription_trial_7_days" as const;
+export const ANALYSIS_TRIAL_OFFER_CODE = "analyse_subscription_trial_7_days" as const;
 export const ANALYSIS_SUBSCRIPTION_OFFER_CODE = "analyse_subscription_recurring" as const;
 export const ANALYSIS_SUBSCRIPTION_BILLING_MODEL = "subscription_recurring" as const;
 

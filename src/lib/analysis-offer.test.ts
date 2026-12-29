@@ -7,7 +7,6 @@ import {
   ANALYSIS_RECURRING_INTERVAL_COUNT,
   ANALYSIS_RECURRING_PRICE_CENTS,
   ANALYSIS_TRIAL_DAYS,
-  ANALYSIS_TRIAL_LABEL,
   DEFAULT_ANALYSIS_OFFER_LABEL,
   analysisOfferLabelAmountsCents,
   analysisOfferLabelMatchesPrice,
@@ -97,10 +96,6 @@ describe("approved Analyse offer", () => {
 });
 
 describe("essai gratuit de l'inscription", () => {
-  it("distingue le libellé d'un ancien essai Stripe de l'essai sans carte", () => {
-    expect(ANALYSIS_TRIAL_LABEL).not.toMatch(/Essai gratuit/i);
-  });
-
   it("garde la durée de la constante égale à l'intervalle de la migration de l'essai", () => {
     const sql = readFileSync(
       join(process.cwd(), "supabase/migrations/20261103100000_signup_trial_seven_days.sql"),

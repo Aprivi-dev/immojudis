@@ -33,7 +33,7 @@ import { subscriptionRenewal } from "@/lib/subscription-renewal";
 import { paidPurchasesDeductionText } from "@/lib/subscription-schedule";
 import { formatDate, formatDateTime } from "@/lib/format/dates";
 import {
-  ANALYSIS_OFFER_CODE,
+  ANALYSIS_TRIAL_OFFER_CODE,
   ANALYSIS_RECURRING_CURRENCY,
   ANALYSIS_RECURRING_LABEL,
   ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
@@ -355,7 +355,7 @@ async function confirmationContent(
   // l'offre actuelle, l'abonnement mensuel : jamais comme un « accès 30 jours ».
   const isRecurringOffer =
     !acceptance?.offer_code ||
-    acceptance.offer_code === ANALYSIS_OFFER_CODE ||
+    acceptance.offer_code === ANALYSIS_TRIAL_OFFER_CODE ||
     acceptance.offer_code === ANALYSIS_SUBSCRIPTION_OFFER_CODE;
   const evidence = jsonRecord(acceptance?.evidence);
   const trialDays = numberValue(evidence.trial_days) ?? 0;
