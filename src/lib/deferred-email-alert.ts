@@ -11,6 +11,7 @@ export const DEFERRED_EMAIL_JOBS = [
   "trial-end-email",
   "onboarding-email",
   "privacy-requests",
+  "commercial-confirmations",
 ] as const;
 type DeferredEmailJob = (typeof DEFERRED_EMAIL_JOBS)[number];
 
