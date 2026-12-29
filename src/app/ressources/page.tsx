@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
+import { Breadcrumb } from "@/components/Breadcrumb";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
+import { PointStrip } from "@/components/PointStrip";
 import { ResourceLibrary } from "@/components/resources/ResourceLibrary";
 import { ResourcesNextStep } from "@/components/resources/ResourcesNextStep";
+import { buttonClasses } from "@/components/ui/primitives";
+import { keepPunctuation } from "@/lib/format/typography";
 import { EXISTING_GUIDE, RESOURCE_SUMMARIES } from "@/lib/resource-articles";
 import { pageMetadata } from "@/lib/page-metadata";
 import { siteOrigin } from "@/lib/site-url";
-import styles from "@/components/resources/Resources.module.css";
 import { jsonLdString } from "@/lib/json-ld";
 
 const title = "Ressources : le blog des enchères immobilières";
@@ -37,7 +39,7 @@ export default function Page() {
   };
 
   return (
-    <main id="contenu" className={styles.root}>
+    <main id="contenu" data-flush-footer>
       <BreadcrumbJsonLd trail={[{ name: "Ressources", path: "/ressources" }]} />
       <script
         type="application/ld+json"
@@ -45,57 +47,67 @@ export default function Page() {
           __html: jsonLdString(structuredData),
         }}
       />
-      <div className={styles.container}>
-        <header className={styles.hero}>
-          <p className={styles.eyebrow}>Ressources · Le blog Immojudis</p>
-          <h1>
-            Comprendre les enchères.
+      <header className="relative overflow-hidden px-(--page-gutter) pt-4 lg:min-h-[46rem] lg:pt-8 lg:pb-20">
+        <Breadcrumb
+          trail={[{ label: "Ressources", href: "/ressources" }]}
+          current="Le blog Immojudis"
+        />
+        <h1 className="title-page mt-5 max-w-[7.6em] lg:mt-9">
+          Comprendre les enchères.
+          <br />
+          Éclairer vos&nbsp;décisions.
+        </h1>
+        <p className="mt-7 max-w-[50ch] text-lg leading-relaxed text-pretty">
+          Procédures, budget, occupation, potentiel : des guides concrets pour avancer dans votre
+          projet immobilier, un sujet à la fois.
+        </p>
+        <a href="#articles" className="text-action mt-4">
+          Parcourir les articles
+        </a>
+        <Image
+          src={EXISTING_GUIDE.image}
+          alt=""
+          width={1188}
+          height={1324}
+          sizes="(min-width: 1024px) 38vw, 280px"
+          loading="eager"
+          fetchPriority="high"
+          className="mx-auto mt-2 w-70 lg:absolute lg:right-[5.5%] lg:bottom-0 lg:mt-0 lg:w-[min(38vw,42rem)]"
+        />
+      </header>
+
+      <section
+        aria-labelledby="featured-title"
+        className="on-dark grid items-end gap-x-22 gap-y-10 bg-brand-navy-soft px-(--page-gutter) py-14 lg:grid-cols-[minmax(0,1fr)_26rem] lg:py-22"
+      >
+        <div>
+          <h2 id="featured-title" className="title-section text-[clamp(36px,4.6vw,74px)]">
+            {keepPunctuation(EXISTING_GUIDE.title)}
+          </h2>
+          <Link
+            href={EXISTING_GUIDE.href}
+            className={buttonClasses({ variant: "light", size: "lg", className: "mt-9" })}
+          >
+            Lire le guide
+          </Link>
+        </div>
+        <div>
+          <PointStrip
+            segments={[{ points: EXISTING_GUIDE.readingMinutes }]}
+            grid={{ rows: 2, size: 20, gap: 8 }}
+            className="max-w-full text-(--gold)"
+          />
+          <p className="mt-4 font-semibold">
+            Le guide pour commencer
             <br />
-            <em>Éclairer vos décisions.</em>
-          </h1>
-          <p className={styles.heroDescription}>
-            Procédures, budget, occupation, potentiel : des guides concrets pour avancer dans votre
-            projet immobilier, un sujet à la fois.
+            Guide complet · {EXISTING_GUIDE.readingMinutes} min de lecture
           </p>
-          <a href="#articles" className={styles.textLink}>
-            Parcourir les articles <ArrowRight size={18} aria-hidden="true" />
-          </a>
-        </header>
+          <p className="mt-3 leading-relaxed text-ink-soft">{EXISTING_GUIDE.description}</p>
+        </div>
+      </section>
 
-        <section className={styles.featured} aria-labelledby="featured-title">
-          <div className={styles.featuredArt}>
-            <span className={styles.artLabel}>Les fondamentaux</span>
-            <Image
-              src={EXISTING_GUIDE.image}
-              alt=""
-              fill
-              sizes="(max-width: 700px) 100vw, 42vw"
-              loading="eager"
-              fetchPriority="high"
-            />
-            <span className={styles.artCaption}>Comprendre avant d’enchérir</span>
-          </div>
-          <div className={styles.featuredBody}>
-            <p className={styles.eyebrow}>Le guide pour commencer</p>
-            <h2 id="featured-title">{EXISTING_GUIDE.title}</h2>
-            <p>{EXISTING_GUIDE.description}</p>
-            <p className={styles.meta}>
-              Guide complet · {EXISTING_GUIDE.readingMinutes} min de lecture
-            </p>
-            <Link href={EXISTING_GUIDE.href} className={styles.primaryLink}>
-              Lire le guide <ArrowRight size={18} aria-hidden="true" />
-            </Link>
-          </div>
-        </section>
-
-        <ResourceLibrary articles={RESOURCE_SUMMARIES} />
-        <ResourcesNextStep />
-        <footer className={styles.footer}>
-          <Link href="/">Immojudis</Link>
-          <span>Les enchères immobilières, en toute clarté.</span>
-          <Link href="/contact">Nous contacter</Link>
-        </footer>
-      </div>
+      <ResourceLibrary articles={RESOURCE_SUMMARIES} />
+      <ResourcesNextStep />
     </main>
   );
 }

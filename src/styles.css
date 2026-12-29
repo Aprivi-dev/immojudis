@@ -148,6 +148,8 @@
   --gold-text: #8f4526;
   /* Or clair pour les fonds sombres (accueil, bandeaux marine) */
   --gold-light: #e9c9a8;
+  /* L'or des cadres : grands chiffres et points sur un aplat sombre, jamais du texte sur fond clair. */
+  --gilt: #d8b76a;
   --brand-navy-soft: #56251e;
   /* Neutres de l'interface : encres, filets et fonds */
   --ink-strong: #5a3a30;
@@ -1402,8 +1404,8 @@ body {
   border-top: 6rem solid transparent;
 }
 
-/* Fiche d'une vente : le visuel monte sous la pilule. */
-[data-site-pill-spacer] ~ main:has([data-sale-hero]) {
+/* Un premier champ à fond perdu (fiche d'une vente, simulateur) monte sous la pilule. */
+[data-site-pill-spacer] ~ main:has([data-under-header]) {
   border-top: 0;
 }
 

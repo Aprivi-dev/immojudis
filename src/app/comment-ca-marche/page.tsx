@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
-import BadgeEuro from "lucide-react/dist/esm/icons/badge-euro.js";
-import Search from "lucide-react/dist/esm/icons/search.js";
-import UserPlus from "lucide-react/dist/esm/icons/user-plus.js";
-import { Card, PageShell, buttonClasses } from "@/components/ui/primitives";
+import { Breadcrumb } from "@/components/Breadcrumb";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
+import { HomePainting } from "@/components/home/HomePainting";
+import { buttonClasses } from "@/components/ui/primitives";
 import { ceilingAccessTextFromEnv } from "@/lib/fee-regime.server";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/page-metadata";
 import { FIRST_OPENED_SALE_TEXT } from "@/lib/sale-unlocks";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = pageMetadata({
   path: "/comment-ca-marche",
@@ -20,7 +20,10 @@ export const metadata: Metadata = pageMetadata({
 
 const STEPS = [
   {
-    icon: UserPlus,
+    painting: {
+      name: "cle-tendue",
+      className: "lg:aspect-800/530 lg:w-[50vw] lg:max-w-[52rem]",
+    },
     title: "Créez votre compte gratuit",
     text: `Le compte Découverte est gratuit et ne demande pas de carte bancaire. Il ouvre la fiche de chaque vente (adresse, photos, description, occupation, visites, risques de la commune et niveau d’écart avec le marché) et les alertes par email : un récapitulatif hebdomadaire avec le compte gratuit, quotidien avec l’offre Analyse. L’analyse complète d’une vente (pièces du dossier, estimation détaillée et ventes comparables, historique, urbanisme, rapport PDF) s’ouvre pour une vente avec le compte gratuit (${FIRST_OPENED_SALE_TEXT}) et pour toutes les ventes avec l’offre Analyse.`,
     links: [
@@ -29,7 +32,10 @@ const STEPS = [
     ],
   },
   {
-    icon: Search,
+    painting: {
+      name: "retable-quartier",
+      className: "lg:aspect-1168/1168 lg:w-[50vw] lg:max-w-[50rem] [&>img]:object-right",
+    },
     title: "Repérez vos ventes",
     text: "Cherchez par ville, département ou région, puis filtrez par type de vente (tribunal, notaire, domaine), budget et surface. Enregistrez une alerte sur votre secteur : elle vous signale les nouvelles ventes qui vous correspondent, avec la date d’audience et la mise à prix. Lisez ensuite le cahier des conditions de vente (le document qui fixe les règles de la vente), visitez le bien et comparez jusqu’à trois biens côte à côte.",
     links: [
@@ -42,7 +48,10 @@ const STEPS = [
     ],
   },
   {
-    icon: BadgeEuro,
+    painting: {
+      name: "balance-pesee",
+      className: "lg:bottom-0 lg:aspect-592/674 lg:w-[42vw] lg:max-w-[38rem] lg:self-end",
+    },
     title: "Fixez votre plafond",
     text: `Le simulateur chiffre votre enchère plafond : valeur estimée, marge, travaux, libération du bien, portage (les coûts supportés tant que le bien ne rapporte rien) et tous les frais de la vente, que vous ajustez selon votre projet. ${ceilingAccessTextFromEnv()} Fixez la limite avant l’audience, puis tenez-vous-y. Pour une vente au tribunal, un avocat du barreau compétent porte vos enchères ; pour une vente notariale ou domaniale, l’organisateur précise les conditions. Si vous gagnez, le prix et les frais se règlent dans des délais fixés par le Code ou le cahier de vente.`,
     links: [
@@ -93,112 +102,142 @@ export default function Page() {
 
 function PageContent() {
   return (
-    <PageShell
-      eyebrow="Comment ça marche"
-      title="De l’annonce à l’audience, en trois étapes"
-      description="Immojudis rassemble les ventes immobilières aux enchères, les explique et vous aide à préparer votre limite."
-      width="narrow"
-    >
-      <ol className="grid gap-5" aria-label="Les trois étapes">
-        {STEPS.map((step, index) => (
-          <li key={step.title}>
-            <Card className="flex gap-4 sm:gap-6">
-              <div className="flex flex-col items-center gap-2">
+    <main id="contenu">
+      {/* La Justice tient sur les deux champs : l'en-tête et le premier aplat. */}
+      <header className="relative z-1 px-(--page-gutter) pt-4 lg:min-h-[clamp(34rem,44vw,44rem)] lg:pt-8">
+        <Breadcrumb current="Comment ça marche" />
+        <h1 className="title-page mt-5 max-w-[6.8em] lg:mt-9">
+          De l’annonce à l’audience, en&nbsp;trois étapes
+        </h1>
+        <p className="mt-7 max-w-[46ch] text-lg leading-relaxed text-pretty">
+          Immojudis rassemble les ventes immobilières aux enchères, les explique et vous aide à
+          préparer votre limite.
+        </p>
+        <Image
+          src="/media/landing/justice-goddess.webp"
+          alt=""
+          width={1600}
+          height={2400}
+          sizes="(min-width: 1024px) 38vw, 290px"
+          loading="eager"
+          fetchPriority="high"
+          className="pointer-events-none mx-auto mt-6 -mb-20 w-72 lg:absolute lg:top-0 lg:right-[7%] lg:m-0 lg:w-[clamp(26rem,39vw,38rem)]"
+        />
+      </header>
+
+      <div className="on-dark bg-brand-navy-soft pt-24 lg:pt-[clamp(9rem,17vw,16rem)]">
+        <ol aria-label="Les trois étapes">
+          {STEPS.map((step, index) => (
+            <li
+              key={step.title}
+              className="relative overflow-hidden lg:grid lg:min-h-[44rem] lg:items-center"
+            >
+              <div
+                className={cn(
+                  "relative h-72 [&>img]:object-cover lg:absolute lg:right-0 lg:h-auto lg:[mask-image:linear-gradient(90deg,transparent,#000_16%)]",
+                  step.painting.className,
+                )}
+              >
+                <HomePainting
+                  name={step.painting.name}
+                  alt=""
+                  sizes="(min-width: 1024px) 50vw, 100vw"
+                />
+              </div>
+              <div className="relative grid gap-x-7 gap-y-6 px-(--page-gutter) py-10 lg:w-[54%] lg:grid-cols-[clamp(6rem,12vw,10.5rem)_minmax(0,34rem)] lg:py-16">
                 <span
                   aria-hidden
-                  className="grid size-14 place-items-center rounded-full bg-gold/10 text-gold-text sm:size-16"
+                  className="figure text-[clamp(96px,17vw,260px)] leading-[0.72] text-(--gilt)"
                 >
-                  <step.icon className="size-7 sm:size-8" />
-                </span>
-                <span className="font-display text-lg font-semibold text-gold-text" aria-hidden>
                   {index + 1}
                 </span>
-              </div>
-              <div className="min-w-0">
-                <h2 className="font-display text-2xl font-semibold">
-                  <span className="sr-only">Étape {index + 1} : </span>
-                  {step.title}
-                </h2>
-                <p className="mt-2 leading-relaxed text-ink-soft">{step.text}</p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {step.links.map((link, linkIndex) => (
-                    <Link
-                      key={link.href + link.label}
-                      href={link.href}
-                      className={buttonClasses({
-                        variant: linkIndex === 0 ? "primary" : "secondary",
-                      })}
-                    >
-                      {link.label}
-                      {linkIndex === 0 ? <ArrowRight className="size-4" aria-hidden /> : null}
-                    </Link>
-                  ))}
+                <div>
+                  <h2 className="title-section">
+                    <span className="sr-only">Étape {index + 1} : </span>
+                    {step.title}
+                  </h2>
+                  <p className="mt-5 leading-relaxed text-pretty">{step.text}</p>
+                  <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">
+                    {step.links.map((link, linkIndex) => (
+                      <Link
+                        key={link.href + link.label}
+                        href={link.href}
+                        className={
+                          linkIndex === 0
+                            ? buttonClasses({ variant: "light", size: "lg" })
+                            : "text-action"
+                        }
+                      >
+                        {link.label}
+                      </Link>
+                    ))}
+                  </div>
                 </div>
               </div>
-            </Card>
-          </li>
-        ))}
-      </ol>
-
-      <Card as="section" className="mt-8" aria-labelledby="surprises">
-        <h2 id="surprises" className="font-display text-2xl font-semibold">
-          Ce qui surprend les débutants
-        </h2>
-        <p className="mt-2 text-ink-soft">
-          Quatre règles de la vente au tribunal que l’on découvre souvent trop tard. Elles valent
-          pour la saisie immobilière ; pour une vente notariale ou domaniale, le cahier des charges
-          fait foi.
-        </p>
-        <ul className="mt-4 grid gap-4" aria-label="Ce qui surprend les débutants">
-          {SURPRISES.map((item) => (
-            <li key={item.title}>
-              <h3 className="font-semibold">{item.title}</h3>
-              <p className="mt-1 leading-relaxed text-ink-soft">{item.text}</p>
-              <Link
-                href={item.href}
-                className="mt-1 inline-flex min-h-11 items-center font-semibold text-gold-text underline"
-              >
-                {item.label}
-              </Link>
             </li>
           ))}
-        </ul>
-      </Card>
+        </ol>
+      </div>
 
-      <Card
-        as="aside"
-        className="mt-8 bg-surface-muted"
-        aria-labelledby="note-annuaire"
-        data-testid="note-annuaire-avocats"
+      <section
+        aria-labelledby="surprises"
+        className="on-dark grid bg-ink-black lg:grid-cols-[42%_minmax(0,1fr)]"
       >
-        <h2 id="note-annuaire" className="font-display text-xl font-semibold">
-          Note sur l’annuaire d’avocats
-        </h2>
-        <p className="mt-2 text-ink-soft">
-          La consultation de l’annuaire est gratuite. Certains avocats rémunèrent Immojudis pour une
-          mise en avant payante, signalée comme telle. La demande de mise en relation depuis une
-          annonce fait partie de l’offre Analyse. Le choix de votre avocat vous appartient.
-        </p>
-      </Card>
+        <div className="relative min-h-80 [&>img]:object-cover [&>img]:object-[50%_30%]">
+          <HomePainting name="audience-regards" alt="" sizes="(min-width: 1024px) 42vw, 100vw" />
+        </div>
+        <div className="px-(--page-gutter) py-14 lg:py-24 lg:pl-18">
+          <h2 id="surprises" className="title-section">
+            Ce qui surprend les débutants
+          </h2>
+          <p className="mt-6 max-w-[62ch] leading-relaxed text-ink-soft">
+            Quatre règles de la vente au tribunal que l’on découvre souvent trop tard. Elles valent
+            pour la saisie immobilière&nbsp;; pour une vente notariale ou domaniale, le cahier des
+            charges fait foi.
+          </p>
+          <ul className="mt-9" aria-label="Ce qui surprend les débutants">
+            {SURPRISES.map((item) => (
+              <li key={item.title} className="border-t border-rule pt-6 pb-4">
+                <h3 className="title-row">{item.title}</h3>
+                <p className="mt-3 max-w-[68ch] text-note leading-relaxed text-ink-soft">
+                  {item.text}
+                </p>
+                <Link href={item.href} className="text-action mt-1 text-note">
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
 
-      <Card as="section" className="mt-8 bg-surface-muted" aria-labelledby="couverture">
-        <h2 id="couverture" className="font-display text-2xl font-semibold">
-          Couverture et limites
-        </h2>
-        <p className="mt-2 text-ink-soft">
-          Le catalogue couvre la France entière, mais la couverture varie selon les sources : un
-          secteur sans résultat ne prouve pas qu’aucune vente n’y est prévue. Les données et les
-          estimations sont des aides à la décision à vérifier dans les pièces officielles ;
-          Immojudis ne fournit pas de conseil juridique et aucune estimation ne garantit le résultat
-          d’une vente ni un gain.
-        </p>
-        <Link
-          href="/contact"
-          className="mt-3 inline-flex min-h-11 items-center font-semibold text-gold-text underline"
-        >
-          Signaler une information manquante
-        </Link>
-      </Card>
-    </PageShell>
+      <div className="grid gap-x-20 gap-y-12 px-(--page-gutter) py-14 lg:grid-cols-2 lg:py-22">
+        <section aria-labelledby="couverture">
+          <h2 id="couverture" className="title-row text-[clamp(28px,2.8vw,44px)]">
+            Couverture et limites
+          </h2>
+          <p className="mt-5 max-w-[60ch] leading-relaxed text-ink-soft">
+            Le catalogue couvre la France entière, mais la couverture varie selon les sources : un
+            secteur sans résultat ne prouve pas qu’aucune vente n’y est prévue. Les données et les
+            estimations sont des aides à la décision à vérifier dans les pièces officielles&nbsp;;
+            Immojudis ne fournit pas de conseil juridique et aucune estimation ne garantit le
+            résultat d’une vente ni un gain.
+          </p>
+          <Link href="/contact" className="text-action mt-2">
+            Signaler une information manquante
+          </Link>
+        </section>
+        <aside aria-labelledby="note-annuaire" data-testid="note-annuaire-avocats">
+          <h2 id="note-annuaire" className="title-row text-[clamp(28px,2.8vw,44px)]">
+            Note sur l’annuaire d’avocats
+          </h2>
+          <p className="mt-5 max-w-[60ch] leading-relaxed text-ink-soft">
+            La consultation de l’annuaire est gratuite. Certains avocats rémunèrent Immojudis pour
+            une mise en avant payante, signalée comme telle. La demande de mise en relation depuis
+            une annonce fait partie de l’offre Analyse. Le choix de votre avocat vous appartient.
+          </p>
+        </aside>
+      </div>
+    </main>
   );
 }

@@ -4,20 +4,10 @@ import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import ArrowLeft from "lucide-react/dist/esm/icons/arrow-left.js";
-import Building2 from "lucide-react/dist/esm/icons/building-2.js";
-import CalendarDays from "lucide-react/dist/esm/icons/calendar-days.js";
-import ExternalLink from "lucide-react/dist/esm/icons/external-link.js";
-import Info from "lucide-react/dist/esm/icons/info.js";
-import Mail from "lucide-react/dist/esm/icons/mail.js";
-import Languages from "lucide-react/dist/esm/icons/languages.js";
-import MapPin from "lucide-react/dist/esm/icons/map-pin.js";
-import Megaphone from "lucide-react/dist/esm/icons/megaphone.js";
-import Phone from "lucide-react/dist/esm/icons/phone.js";
-import Scale from "lucide-react/dist/esm/icons/scale.js";
-import Search from "lucide-react/dist/esm/icons/search.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
+import { HomePainting } from "@/components/home/HomePainting";
 import { LawyerReferralButton } from "@/components/LawyerReferralButton";
-import { buttonClasses, Card, Notice, PageTitle } from "@/components/ui/primitives";
+import { SplitSection } from "@/components/SplitSection";
+import { buttonClasses, Notice } from "@/components/ui/primitives";
 import { useAccessPlan } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchLawyerDirectory, fetchLawyerProsecutedSales } from "@/lib/client-api";
@@ -47,6 +37,7 @@ import { saleDetailPath, searchParamsToRecord } from "@/lib/navigation";
 import Link from "next/link";
 import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
+import { cn } from "@/lib/utils";
 
 /** At most three areas of practice are shown per lawyer (RIN, art. 10.2). */
 const MAX_PRACTICE_TAGS = 3;
@@ -190,9 +181,9 @@ function LoadMoreLawyers({
   onLoad: () => void;
 }) {
   return (
-    <div className="mt-6 flex flex-col items-center gap-3">
+    <div className="mt-8 grid justify-items-start gap-4">
       {error ? (
-        <Notice tone="danger" role="alert" className="w-full max-w-xl text-center">
+        <Notice tone="danger" role="alert" className="w-full max-w-xl">
           {error}
         </Notice>
       ) : null}
@@ -200,7 +191,7 @@ function LoadMoreLawyers({
         type="button"
         onClick={onLoad}
         disabled={loading}
-        className={buttonClasses({ variant: "secondary", className: "w-full sm:w-auto" })}
+        className={buttonClasses({ size: "lg", className: "max-sm:w-full" })}
       >
         {loading ? "Chargement…" : "Voir les avocats suivants"}
       </button>
@@ -219,116 +210,94 @@ function DirectoryLayout({
   results: React.ReactNode;
 }) {
   return (
-    <main id="contenu" className="min-h-screen bg-background text-brand-navy">
-      <section className="border-b border-line bg-white">
-        <div className="mx-auto max-w-[1260px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+    <main id="contenu" data-flush-footer>
+      <section
+        data-under-header
+        className="on-dark grid bg-ink-black lg:min-h-[48rem] lg:grid-cols-[minmax(0,1fr)_48%]"
+      >
+        <div className="flex min-w-0 flex-col px-(--page-gutter) pt-6 pb-12 lg:pt-32 lg:pr-[4.4vw] lg:pb-18">
           <Link
             href={search.saleId ? `/sales/${search.saleId}` : "/sales"}
-            className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-ink-soft transition-colors hover:text-gold-text"
+            className="inline-flex min-h-11 items-center gap-2 self-start text-sm text-ink-soft underline-offset-4 hover:underline"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden />
+            <ArrowLeft className="size-4" aria-hidden />
             {search.saleId ? "Retour à l'annonce" : "Retour aux ventes"}
           </Link>
-
-          {/* Titre et formulaire alignés en haut (plus de vide au-dessus du titre) ; sur mobile, le
-              formulaire précède directement les résultats. */}
-          <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-start lg:gap-10">
-            <div className="min-w-0">
-              <PageTitle className="max-w-4xl text-brand-navy">
-                Avocats inscrits au barreau
-              </PageTitle>
-              <p className="mt-4 max-w-3xl text-base leading-relaxed text-ink-soft sm:text-lg">
-                Consultez les avocats du barreau compétent. Les profils bénéficiant d'une mise en
-                avant payante (ou en période d'essai de cette offre) sont signalés séparément.
-              </p>
-              <section aria-labelledby="lawyer-ranking-title" className="mt-5 max-w-3xl">
-                <h2
-                  id="lawyer-ranking-title"
-                  className="text-sm font-semibold text-brand-navy sm:text-base"
-                >
-                  Comment sont classés les avocats ?
-                </h2>
-                <p className="mt-1 text-sm leading-relaxed text-ink-soft">
-                  La liste est d'abord limitée au barreau recherché (pour une annonce : celui du
-                  tribunal qui juge la vente, hors avocat poursuivant). Les avocats bénéficiant
-                  d'une mise en avant sont affichés en premier, dans une section à part, selon un
-                  niveau de priorité attribué par Immojudis puis par ordre alphabétique. Les autres
-                  suivent par ordre alphabétique : d'abord les avocats référencés par Immojudis,
-                  puis ceux de l'annuaire officiel du CNB. Aucune note, aucun avis ni critère de
-                  qualité n'entre dans ce classement.
-                </p>
-              </section>
+          <h1 className="title-page mt-4 max-w-[8em] text-[clamp(41px,5.4vw,86px)] lg:mt-8">
+            Avocats inscrits au barreau
+          </h1>
+          <p className="mt-6 max-w-[54ch] leading-relaxed text-ink-soft">
+            Consultez les avocats du barreau compétent. Les profils bénéficiant d'une mise en avant
+            payante (ou en période d'essai de cette offre) sont signalés séparément.
+          </p>
+          {/* Le formulaire précède directement les résultats, sur mobile aussi. */}
+          <form action="/avocats" method="get" className="mt-auto pt-10 lg:pt-14">
+            {search.saleId ? <input type="hidden" name="saleId" value={search.saleId} /> : null}
+            <label htmlFor="lawyer-bar" className="font-semibold">
+              Rechercher un barreau
+            </label>
+            <div className="mt-2 flex flex-wrap items-end gap-x-5 gap-y-4 sm:flex-nowrap sm:border-b-2 sm:border-current sm:pb-3">
+              <input
+                // Remonté quand le barreau cherché est connu : la valeur par défaut le reprend.
+                key={barValue}
+                id="lawyer-bar"
+                name="bar"
+                defaultValue={barValue}
+                placeholder="Bordeaux, Paris, Lyon…"
+                autoComplete="address-level2"
+                className="figure min-h-12 w-full min-w-0 bg-transparent text-[clamp(30px,3.2vw,46px)]! leading-[1.1] placeholder:text-ink-soft focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold-light max-sm:border-b-2 max-sm:border-current"
+              />
+              <button
+                type="submit"
+                className={buttonClasses({
+                  variant: "light",
+                  size: "lg",
+                  className: "shrink-0 max-sm:w-full",
+                })}
+              >
+                Rechercher
+              </button>
             </div>
-
-            <Card as="form" action="/avocats" method="get" className="min-w-0">
-              {search.saleId ? <input type="hidden" name="saleId" value={search.saleId} /> : null}
-              <label htmlFor="lawyer-bar" className="text-sm font-semibold text-brand-navy">
-                Rechercher un barreau
-              </label>
-              <div className="mt-2 flex gap-2">
-                <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md border border-brand-navy/55 px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft">
-                  <Search className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden />
-                  <input
-                    // Remonté quand le barreau cherché est connu : la valeur par défaut le reprend.
-                    key={barValue}
-                    id="lawyer-bar"
-                    name="bar"
-                    defaultValue={barValue}
-                    placeholder="Bordeaux, Paris, Lyon…"
-                    autoComplete="address-level2"
-                    className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink-soft sm:text-sm"
-                  />
-                </div>
-                <button type="submit" className={buttonClasses({ variant: "primary" })}>
-                  Rechercher
-                </button>
-              </div>
-            </Card>
-          </div>
+          </form>
+        </div>
+        <div className="relative min-h-76 max-lg:order-first [&>img]:object-cover [&>img]:object-[50%_30%]">
+          <HomePainting
+            name="audience-salle"
+            alt=""
+            sizes="(min-width: 1024px) 48vw, 100vw"
+            eager
+          />
         </div>
       </section>
 
       <section
-        aria-label="Résultats de l'annuaire"
-        className="mx-auto max-w-[1260px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12"
+        aria-labelledby="lawyer-ranking-title"
+        className="grid gap-x-20 gap-y-4 px-(--page-gutter) py-12 lg:grid-cols-2 lg:py-18"
       >
-        {results}
+        <h2 id="lawyer-ranking-title" className="title-row">
+          Comment sont classés les avocats ?
+        </h2>
+        <p className="max-w-[72ch] text-note leading-relaxed text-ink-soft">
+          La liste est d'abord limitée au barreau recherché (pour une annonce : celui du tribunal
+          qui juge la vente, hors avocat poursuivant). Les avocats bénéficiant d'une mise en avant
+          sont affichés en premier, dans une section à part, selon un niveau de priorité attribué
+          par Immojudis puis par ordre alphabétique. Les autres suivent par ordre alphabétique :
+          d'abord les avocats référencés par Immojudis, puis ceux de l'annuaire officiel du CNB.
+          Aucune note, aucun avis ni critère de qualité n'entre dans ce classement.
+        </p>
       </section>
 
-      <div className="mx-auto grid max-w-[1260px] grid-cols-1 gap-4 px-4 pb-12 sm:px-6 lg:grid-cols-2 lg:px-8">
-        <Card
-          as="aside"
-          aria-labelledby="lawyer-entry-title"
-          className="min-w-0 border-gold/45 bg-surface"
-        >
-          <h2 id="lawyer-entry-title" className="text-base font-semibold text-brand-navy">
-            Vous êtes avocat ?
-          </h2>
-          <p className="mt-1 text-sm leading-relaxed text-ink-soft">
-            Présentez votre cabinet aux acquéreurs de votre barreau. Les mises en avant sont
-            signalées « {SPONSORED_LABEL} ». Vous pouvez aussi déposer une vente à publier : elle
-            est vérifiée par l'équipe Immojudis avant sa mise en ligne.
-          </p>
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <Link
-              href={LAWYER_CONTACT_HREF}
-              className={buttonClasses({ variant: "secondary", className: "w-full sm:w-auto" })}
-            >
-              Présenter mon cabinet
-            </Link>
-            <Link
-              href={LAWYER_PUBLISH_HREF}
-              className={buttonClasses({ variant: "secondary", className: "w-full sm:w-auto" })}
-            >
-              Publier une vente
-            </Link>
-          </div>
-        </Card>
-        <Card as="aside" aria-labelledby="lawyer-prosecuting-title" className="min-w-0">
-          <h2 id="lawyer-prosecuting-title" className="text-base font-semibold text-brand-navy">
-            Vous poursuivez une vente ?
-          </h2>
-          <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+      <section aria-label="Résultats de l'annuaire">{results}</section>
+
+      <aside
+        aria-labelledby="lawyer-prosecuting-title"
+        className="grid gap-x-20 gap-y-4 border-t border-rule px-(--page-gutter) py-14 lg:grid-cols-2 lg:py-22"
+      >
+        <h2 id="lawyer-prosecuting-title" className="title-row">
+          Vous poursuivez une vente ?
+        </h2>
+        <div className="max-w-[72ch]">
+          <p className="text-note leading-relaxed text-ink-soft">
             {isUuid(search.saleId)
               ? "Pour nous signaler une erreur sur la fiche de cette vente, si vous la poursuivez, écrivez-nous"
               : "Pour nous signaler une erreur sur la fiche d’une vente que vous poursuivez, écrivez-nous"}{" "}
@@ -337,14 +306,45 @@ function DirectoryLayout({
             qualité indiquée n’est pas vérifiée automatiquement. Immojudis n’est pas partie à la
             procédure et ne donne pas de conseil juridique.
           </p>
-          <Link
-            href={lawyerReportPath(search.saleId)}
-            className={buttonClasses({ variant: "secondary", className: "mt-3 w-full sm:w-auto" })}
-          >
+          <Link href={lawyerReportPath(search.saleId)} className="text-action mt-3">
             Signaler une erreur sur une fiche
           </Link>
-        </Card>
-      </div>
+        </div>
+      </aside>
+
+      <aside
+        aria-labelledby="lawyer-entry-title"
+        className="grid items-end gap-x-20 gap-y-8 bg-surface px-(--page-gutter) py-14 lg:grid-cols-[minmax(0,1fr)_auto] lg:py-24"
+      >
+        <div>
+          <h2 id="lawyer-entry-title" className="title-section">
+            Vous êtes avocat ?
+          </h2>
+          <p className="mt-5 max-w-[60ch] text-lg leading-relaxed text-pretty">
+            Présentez votre cabinet aux acquéreurs de votre barreau. Les mises en avant sont
+            signalées « {SPONSORED_LABEL} ». Vous pouvez aussi déposer une vente à publier : elle
+            est vérifiée par l'équipe Immojudis avant sa mise en ligne.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            href={LAWYER_CONTACT_HREF}
+            className={buttonClasses({
+              variant: "primary",
+              size: "lg",
+              className: "max-sm:w-full",
+            })}
+          >
+            Présenter mon cabinet
+          </Link>
+          <Link
+            href={LAWYER_PUBLISH_HREF}
+            className={buttonClasses({ size: "lg", className: "max-sm:w-full" })}
+          >
+            Publier une vente
+          </Link>
+        </div>
+      </aside>
     </main>
   );
 }
@@ -352,20 +352,18 @@ function DirectoryLayout({
 /** Sans filtre dans l'adresse : une invitation à choisir un barreau, pas tout l'annuaire. */
 function DirectoryInvitation() {
   return (
-    <Card className="p-6 text-center sm:p-10">
-      <Scale className="mx-auto h-9 w-9 text-gold-text" aria-hidden />
-      <h2 className="mt-4 font-display text-2xl font-semibold text-brand-navy sm:text-3xl">
-        Choisissez un barreau
-      </h2>
-      <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-ink-soft">
+    <SplitSection
+      id="directory-invitation-title"
+      title="Choisissez un barreau"
+      className="mx-(--page-gutter)"
+    >
+      <p className="max-w-[68ch] leading-relaxed">
         Saisissez un barreau ou la ville d'un tribunal judiciaire (Bordeaux, Paris, Lyon…) pour
         afficher les avocats qui y sont inscrits. Depuis la fiche d'une vente, l'annuaire s'ouvre
         directement sur le barreau du tribunal qui juge la vente.
       </p>
-      <div className="mt-6 flex justify-center">
-        <CnbDirectoryLink barAssociation={null} />
-      </div>
-    </Card>
+      <CnbDirectoryLink barAssociation={null} className="mt-7" />
+    </SplitSection>
   );
 }
 
@@ -394,23 +392,25 @@ function DirectoryResults({
 
   if (!lawyers.length) {
     return (
-      <Card className="p-6 text-center sm:p-10">
-        <Scale className="mx-auto h-9 w-9 text-gold-text" aria-hidden />
-        <h2 className="mt-4 font-display text-2xl font-semibold text-brand-navy sm:text-3xl">
-          {barAssociation
+      <SplitSection
+        id="directory-empty-title"
+        title={
+          barAssociation
             ? `Aucun avocat trouvé pour le barreau de ${barAssociation}`
-            : "Aucun avocat trouvé pour ce barreau"}
-        </h2>
-        <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-ink-soft">
+            : "Aucun avocat trouvé pour ce barreau"
+        }
+        className="mx-(--page-gutter)"
+      >
+        <p className="max-w-[68ch] leading-relaxed">
           Vérifiez le nom du barreau dans le champ de recherche ou revenez au dossier. Si une
           annonce est sélectionnée, Immojudis peut aussi rechercher manuellement un avocat
           disponible sur ce secteur.
         </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <div className="mt-7 flex flex-wrap items-center gap-x-8 gap-y-4">
           {saleId ? <LawyerReferralButton saleId={saleId} className="min-h-11" /> : null}
           <CnbDirectoryLink barAssociation={barAssociation} />
         </div>
-      </Card>
+      </SplitSection>
     );
   }
 
@@ -423,48 +423,44 @@ function DirectoryResults({
   return (
     <>
       {isDemo ? (
-        <Notice tone="info" className="mb-6 flex gap-3">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden />
-          <p>
-            Aperçu de développement : ces fiches sont fictives et servent uniquement à tester la
-            présentation de l'annuaire.
-          </p>
+        <Notice tone="info" className="mx-(--page-gutter) mb-8">
+          Aperçu de développement : ces fiches sont fictives et servent uniquement à tester la
+          présentation de l'annuaire.
         </Notice>
       ) : null}
-      <div className="mb-7 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="font-display text-3xl font-semibold text-brand-navy sm:text-4xl">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-10 gap-y-2 border-t border-rule px-(--page-gutter) pt-12 pb-10 lg:pt-18">
+        <h2 className="title-section">
           {sectorLabel ? `Avocats — ${sectorLabel}` : "Annuaire des avocats"}
         </h2>
-        <p role="status" className="text-sm font-medium text-ink-soft">
+        <p role="status" className="font-semibold">
           {profileCount} profil{profileCount > 1 ? "s" : ""}
           {lawyers.length < profileCount ? ` · ${lawyers.length} affichés` : ""}
         </p>
       </div>
 
       {sponsoredLawyers.length ? (
-        <section aria-labelledby="partner-lawyers-title">
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
-                <Megaphone className="h-4 w-4" aria-hidden />
+        <section
+          aria-labelledby="partner-lawyers-title"
+          className="bg-sand px-(--page-gutter) py-12 lg:py-18"
+        >
+          <div className="mb-9 grid items-end gap-x-20 gap-y-4 lg:grid-cols-2">
+            <h3 id="partner-lawyers-title" className="title-section text-[clamp(32px,3.2vw,50px)]">
+              Avocats mis en avant
+            </h3>
+            <div className="leading-relaxed">
+              <p className="font-semibold">
                 {hasTrialPlacement ? "Mise en avant (essai ou payante)" : "Mise en avant payante"}
-              </div>
-              <h3
-                id="partner-lawyers-title"
-                className="mt-2 font-display text-3xl font-semibold text-brand-navy"
-              >
-                Avocats mis en avant
-              </h3>
+              </p>
+              <p className="max-w-[62ch]">
+                {hasTrialPlacement
+                  ? "Ces avocats bénéficient d'une visibilité renforcée sur ce barreau : mise en avant payante ou période d'essai de cette offre."
+                  : "Ces avocats rémunèrent Immojudis pour une visibilité renforcée sur ce barreau."}
+              </p>
             </div>
-            <p className="max-w-xl text-sm leading-relaxed text-ink-soft sm:text-right">
-              {hasTrialPlacement
-                ? "Ces avocats bénéficient d'une visibilité renforcée sur ce barreau : mise en avant payante ou période d'essai de cette offre."
-                : "Ces avocats rémunèrent Immojudis pour une visibilité renforcée sur ce barreau."}
-            </p>
           </div>
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div className="border-b border-rule">
             {sponsoredLawyers.map((lawyer) => (
-              <LawyerCard
+              <LawyerRow
                 key={lawyer.id}
                 lawyer={lawyer}
                 saleId={saleId}
@@ -478,55 +474,51 @@ function DirectoryResults({
 
       <section
         aria-labelledby="directory-lawyers-title"
-        className={sponsoredLawyers.length ? "mt-12" : undefined}
+        className={cn(
+          "px-(--page-gutter) pb-14 lg:pb-22",
+          sponsoredLawyers.length && "pt-14 lg:pt-20",
+        )}
       >
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-brand-navy/12 pb-4">
-          <div>
-            <p className="text-xs font-semibold text-ink-soft">Résultats naturels</p>
-            <h3
-              id="directory-lawyers-title"
-              className="mt-2 font-display text-3xl font-semibold text-brand-navy"
-            >
-              Avocats de l'annuaire
-            </h3>
+        <div className="mb-9 grid items-end gap-x-20 gap-y-4 lg:grid-cols-2">
+          <h3 id="directory-lawyers-title" className="title-section text-[clamp(32px,3.2vw,50px)]">
+            Avocats de l'annuaire
+          </h3>
+          <div className="text-note leading-relaxed text-ink-soft">
+            <p>
+              Résultats naturels · {directoryLawyers.length} fiche
+              {directoryLawyers.length > 1 ? "s" : ""} standard
+            </p>
+            {officialSource ? (
+              <p>
+                Source :{" "}
+                <a
+                  href={officialSource.datasetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline underline-offset-4"
+                >
+                  {officialSource.label}
+                </a>
+                {" · "}
+                <a
+                  href={officialSource.licenseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline underline-offset-4"
+                >
+                  {officialSource.licenseLabel}
+                </a>
+                <br />
+                Mise à jour le {formatDate(officialSource.updatedAt, officialSource.updatedAt)}
+              </p>
+            ) : null}
           </div>
-          <p className="text-sm text-ink-soft">
-            {directoryLawyers.length} fiche{directoryLawyers.length > 1 ? "s" : ""} standard
-          </p>
         </div>
 
-        {officialSource ? (
-          <div className="mb-5 flex flex-col gap-2 rounded-lg border border-info/25 bg-info-tint p-4 text-xs leading-relaxed text-foreground sm:flex-row sm:items-center sm:justify-between">
-            <p>
-              Source :{" "}
-              <a
-                href={officialSource.datasetUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-info underline decoration-info/40 underline-offset-2"
-              >
-                {officialSource.label}
-              </a>
-              {" · "}
-              <a
-                href={officialSource.licenseUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-info underline decoration-info/40 underline-offset-2"
-              >
-                {officialSource.licenseLabel}
-              </a>
-            </p>
-            <p className="shrink-0 font-medium">
-              Mise à jour le {formatDate(officialSource.updatedAt, officialSource.updatedAt)}
-            </p>
-          </div>
-        ) : null}
-
         {directoryLawyers.length ? (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <div className="border-b border-rule">
             {directoryLawyers.map((lawyer) => (
-              <LawyerCard
+              <LawyerRow
                 key={lawyer.id}
                 lawyer={lawyer}
                 saleId={saleId}
@@ -535,25 +527,22 @@ function DirectoryResults({
             ))}
           </div>
         ) : (
-          <div className="rounded-lg border border-dashed border-line bg-white p-6 text-sm leading-relaxed text-ink-soft">
+          <p className="max-w-[68ch] border-t border-rule pt-6 leading-relaxed">
             Aucune fiche standard n'est encore publiée pour ce barreau. Les profils mis en avant
             affichés ci-dessus restent identifiés comme tels.
-          </div>
+          </p>
         )}
         {more}
-      </section>
 
-      <div className="mt-10 flex flex-col gap-4 rounded-lg border border-brand-navy/12 bg-white p-5 text-sm leading-relaxed text-ink-soft sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-3">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold-text" aria-hidden />
-          <p>
+        <div className="mt-12 flex flex-wrap items-center justify-between gap-x-20 gap-y-6">
+          <p className="max-w-[72ch] text-note leading-relaxed text-ink-soft">
             Une mise en avant, payante ou en période d'essai, ne constitue ni une notation, ni une
             recommandation juridique, ni une garantie de résultat. Vérifiez directement auprès de
             l'avocat sa disponibilité et les conditions de son intervention.
           </p>
+          <CnbDirectoryLink barAssociation={barAssociation} />
         </div>
-        <CnbDirectoryLink barAssociation={barAssociation} />
-      </div>
+      </section>
     </>
   );
 }
@@ -582,7 +571,8 @@ function useProsecutedSalesForPaidAccount(
   return paidAccount ? (salesQuery.data?.lawyers ?? {}) : {};
 }
 
-function LawyerCard({
+/** Un avocat sur une ligne : son nom, ses informations, puis les façons de le joindre. */
+function LawyerRow({
   lawyer,
   saleId,
   upcomingSales,
@@ -595,98 +585,74 @@ function LawyerCard({
   sponsored?: boolean;
 }) {
   return (
-    <article
-      className={`relative flex flex-col overflow-hidden rounded-lg bg-white [contain-intrinsic-size:auto_22rem] [content-visibility:auto] ${
-        sponsored
-          ? "border border-gold/45 p-5 shadow-[var(--shadow-float)] sm:p-6"
-          : "border border-brand-navy/12 p-5 shadow-sm"
-      }`}
-    >
-      {sponsored ? <div className="absolute inset-x-0 top-0 h-1 bg-gold-soft" /> : null}
-      <div className="flex items-start gap-4">
-        <span
-          className={`grid shrink-0 place-items-center rounded-md font-display font-semibold ${
-            sponsored
-              ? "h-14 w-14 bg-brand-navy text-lg text-white"
-              : "h-11 w-11 bg-brand-navy/[0.07] text-sm text-brand-navy"
-          }`}
-          aria-hidden
-        >
-          {lawyerInitials(lawyer.displayName)}
-        </span>
-        <div className="min-w-0">
-          {sponsored ? (
-            <p className="mb-1 text-xs font-semibold text-gold-text">
-              {sponsoredPlacementLabel(lawyer.placement)}
-            </p>
-          ) : lawyer.source === "cnb" ? (
-            <p className="mb-1 text-xs font-semibold text-info">Annuaire officiel CNB</p>
-          ) : null}
-          <h3 className="font-display text-2xl font-semibold leading-tight text-brand-navy">
-            {lawyer.displayName}
-          </h3>
-          <p className="mt-1 text-sm text-ink-soft">
-            {[lawyer.firmName, lawyer.barAssociation].filter(Boolean).join(" · ") ||
-              "Avocat inscrit à l'annuaire"}
+    <article className="grid gap-x-12 gap-y-5 border-t border-rule py-7 [contain-intrinsic-size:auto_12rem] [content-visibility:auto] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.25fr)_12rem]">
+      <div className="min-w-0">
+        <h4 className="title-row">{lawyer.displayName}</h4>
+        {sponsored ? (
+          <p className="mt-2 text-note font-semibold">
+            {sponsoredPlacementLabel(lawyer.placement)}
           </p>
-        </div>
+        ) : null}
+        <p className="mt-2 text-note text-ink-soft">
+          {[lawyer.firmName, lawyer.barAssociation].filter(Boolean).join(" · ") ||
+            "Avocat inscrit à l'annuaire"}
+        </p>
+        {!sponsored && lawyer.source === "cnb" ? (
+          <p className="text-note text-ink-soft">Annuaire officiel CNB</p>
+        ) : null}
+        {sponsored && lawyer.profileSummary ? (
+          <p className="mt-4 line-clamp-4 max-w-[52ch] text-note leading-relaxed">
+            {lawyer.profileSummary}
+          </p>
+        ) : null}
       </div>
 
-      {sponsored && lawyer.profileSummary ? (
-        <p className="mt-5 line-clamp-4 text-sm leading-relaxed text-brand-navy/70">
-          {lawyer.profileSummary}
-        </p>
-      ) : null}
-
-      {lawyer.practiceTags.length ? (
-        <ul className="mt-4 flex flex-wrap gap-2" aria-label="Domaines d'intervention">
-          {lawyer.practiceTags.slice(0, MAX_PRACTICE_TAGS).map((tag) => (
-            <li
-              key={tag}
-              className={`rounded-full px-2.5 py-1 text-xs font-semibold text-ink-soft ${
-                sponsored
-                  ? "border border-gold/25 bg-gold/[0.07]"
-                  : "border border-brand-navy/10 bg-brand-navy/[0.04]"
-              }`}
-            >
-              {practiceTagLabel(tag)}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      <dl
-        className={`${sponsored ? "mt-5" : "mt-4"} grid grid-cols-1 gap-3 border-y border-brand-navy/10 py-4 text-sm`}
-      >
-        <DirectoryFact icon={<MapPin className="h-4 w-4" />} label="Cabinet">
-          {[lawyer.address, lawyer.city].filter(Boolean).join(", ") || "Adresse à confirmer"}
-        </DirectoryFact>
-        <DirectoryFact icon={<Building2 className="h-4 w-4" />} label="Intervention">
-          {lawyer.coverageLabels.slice(0, 3).join(" · ") || lawyer.matchingLabel || "À distance"}
-        </DirectoryFact>
-        {lawyer.oathDate ? (
-          <DirectoryFact icon={<CalendarDays className="h-4 w-4" />} label="Serment">
-            {formatDate(lawyer.oathDate, lawyer.oathDate)}
+      <div className="min-w-0">
+        <dl className="grid gap-y-1.5 text-note">
+          <DirectoryFact label="Cabinet">
+            {[lawyer.address, lawyer.city].filter(Boolean).join(", ") || "Adresse à confirmer"}
           </DirectoryFact>
-        ) : null}
-        {lawyer.languages.length ? (
-          <DirectoryFact icon={<Languages className="h-4 w-4" />} label="Langues">
-            {lawyer.languages.slice(0, 4).join(" · ")}
+          <DirectoryFact label="Intervention">
+            {lawyer.coverageLabels.slice(0, 3).join(" · ") || lawyer.matchingLabel || "À distance"}
           </DirectoryFact>
+          {lawyer.oathDate ? (
+            <DirectoryFact label="Serment">
+              {formatDate(lawyer.oathDate, lawyer.oathDate)}
+            </DirectoryFact>
+          ) : null}
+          {lawyer.languages.length ? (
+            <DirectoryFact label="Langues">
+              {lawyer.languages.slice(0, 4).join(" · ")}
+            </DirectoryFact>
+          ) : null}
+          {sponsored ? (
+            <DirectoryFact label="Enchères">
+              Accepte les ventes judiciaires
+              {lawyer.acceptsRemoteContact ? " et le contact à distance" : ""}
+            </DirectoryFact>
+          ) : null}
+        </dl>
+        {lawyer.practiceTags.length ? (
+          <ul
+            className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-note font-semibold"
+            aria-label="Domaines d'intervention"
+          >
+            {lawyer.practiceTags.slice(0, MAX_PRACTICE_TAGS).map((tag) => (
+              <li
+                key={tag}
+                className="flex items-center gap-2 before:size-1.5 before:shrink-0 before:bg-gold"
+              >
+                {practiceTagLabel(tag)}
+              </li>
+            ))}
+          </ul>
         ) : null}
-        {sponsored ? (
-          <DirectoryFact icon={<ShieldCheck className="h-4 w-4" />} label="Enchères">
-            Accepte les ventes judiciaires
-            {lawyer.acceptsRemoteContact ? " et le contact à distance" : ""}
-          </DirectoryFact>
+        {upcomingSales?.sales.length ? (
+          <ProsecutedSales lawyerId={lawyer.id} upcoming={upcomingSales} />
         ) : null}
-      </dl>
+      </div>
 
-      {upcomingSales?.sales.length ? (
-        <ProsecutedSales lawyerId={lawyer.id} upcoming={upcomingSales} />
-      ) : null}
-
-      <div className="mt-auto flex flex-wrap gap-2 pt-5">
+      <div className="flex flex-wrap content-start items-start gap-x-6 lg:flex-col lg:items-start">
         {sponsored && saleId ? (
           <LawyerReferralButton
             saleId={saleId}
@@ -696,20 +662,12 @@ function LawyerCard({
           />
         ) : null}
         {lawyer.phone ? (
-          <a
-            href={`tel:${lawyer.phone}`}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-brand-navy/16 px-3 text-sm font-semibold text-brand-navy transition-colors hover:border-gold"
-          >
-            <Phone className="h-4 w-4" aria-hidden />
+          <a href={`tel:${lawyer.phone}`} className={CONTACT_LINK}>
             Appeler
           </a>
         ) : null}
         {lawyer.email ? (
-          <a
-            href={`mailto:${lawyer.email}`}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-brand-navy/16 px-3 text-sm font-semibold text-brand-navy transition-colors hover:border-gold"
-          >
-            <Mail className="h-4 w-4" aria-hidden />
+          <a href={`mailto:${lawyer.email}`} className={CONTACT_LINK}>
             Écrire
           </a>
         ) : null}
@@ -718,10 +676,9 @@ function LawyerCard({
             href={lawyer.websiteUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-brand-navy/16 px-3 text-sm font-semibold text-brand-navy transition-colors hover:border-gold"
+            className={CONTACT_LINK}
           >
-            Site
-            <ExternalLink className="h-4 w-4" aria-hidden />
+            Site <span aria-hidden>↗</span>
           </a>
         ) : null}
         {lawyer.source === "cnb" ? (
@@ -729,16 +686,17 @@ function LawyerCard({
             href={cnbDirectoryHref(lawyer.barAssociation)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-brand-navy/16 px-3 text-sm font-semibold text-brand-navy transition-colors hover:border-gold"
+            className={CONTACT_LINK}
           >
-            Vérifier sur le CNB
-            <ExternalLink className="h-4 w-4" aria-hidden />
+            Vérifier sur le CNB <span aria-hidden>↗</span>
           </a>
         ) : null}
       </div>
     </article>
   );
 }
+
+const CONTACT_LINK = "text-action min-h-11 text-note";
 
 /**
  * Ventes à venir où le nom de l'avocat figure comme avocat poursuivant, pour un compte payant
@@ -757,11 +715,11 @@ function ProsecutedSales({
   const hidden = upcoming.total - upcoming.sales.length;
 
   return (
-    <section aria-labelledby={headingId} className="mt-4">
-      <h4 id={headingId} className="text-xs font-semibold text-brand-navy/70">
+    <section aria-labelledby={headingId} className="mt-6 text-note">
+      <h5 id={headingId} className="font-semibold">
         Ventes à venir en tant qu'avocat poursuivant
-      </h4>
-      <ul className="mt-2 grid gap-2">
+      </h5>
+      <ul className="mt-2 border-b border-rule">
         {upcoming.sales.map((sale) => {
           const details = [
             sale.saleDate ? formatDate(sale.saleDate, sale.saleDate) : null,
@@ -772,31 +730,30 @@ function ProsecutedSales({
           ].filter(Boolean);
           return (
             <li key={sale.id}>
-              <Link
-                href={saleDetailPath(sale.id)}
-                className="block min-h-11 rounded-md border border-brand-navy/12 px-3 py-2 text-sm transition-colors hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
-              >
-                <span className="block font-semibold text-brand-navy">
-                  {propertyTypeLabel(sale.propertyType)}
-                  {sale.city ? ` à ${sale.city}` : ""}
-                </span>
-                {details.length ? (
-                  <span className="block break-words text-xs text-ink-soft">
-                    {details.join(" · ")}
+              <Link href={saleDetailPath(sale.id)} className="ruled-link">
+                <span className="min-w-0">
+                  <span className="block">
+                    {propertyTypeLabel(sale.propertyType)}
+                    {sale.city ? ` à ${sale.city}` : ""}
                   </span>
-                ) : null}
+                  {details.length ? (
+                    <span className="block text-sm font-normal break-words text-ink-soft">
+                      {details.join(" · ")}
+                    </span>
+                  ) : null}
+                </span>
               </Link>
             </li>
           );
         })}
       </ul>
       {hidden > 0 ? (
-        <p className="mt-2 text-xs text-ink-soft">
+        <p className="mt-3 text-sm text-ink-soft">
           {hidden} autre{hidden > 1 ? "s" : ""} vente{hidden > 1 ? "s" : ""} à venir non affichée
           {hidden > 1 ? "s" : ""}.
         </p>
       ) : null}
-      <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+      <p className="mt-3 text-sm leading-relaxed text-ink-soft">
         Rapprochement automatique d'après le nom indiqué dans les annonces et le barreau du tribunal
         : vérifiez-le sur l'annonce. Cette liste n'est pas une recommandation.
       </p>
@@ -804,37 +761,29 @@ function ProsecutedSales({
   );
 }
 
-function CnbDirectoryLink({ barAssociation }: { barAssociation: string | null }) {
-  const href = cnbDirectoryHref(barAssociation);
-
+function CnbDirectoryLink({
+  barAssociation,
+  className,
+}: {
+  barAssociation: string | null;
+  className?: string;
+}) {
   return (
     <a
-      href={href}
+      href={cnbDirectoryHref(barAssociation)}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-brand-navy/16 px-4 text-sm font-semibold text-brand-navy transition-colors hover:border-gold hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+      className={buttonClasses({ className: cn("shrink-0", className) })}
     >
-      Résultats officiels du CNB
-      <ExternalLink className="h-4 w-4" aria-hidden />
+      Résultats officiels du CNB <span aria-hidden>↗</span>
     </a>
   );
 }
 
-function DirectoryFact({
-  icon,
-  label,
-  children,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  children: React.ReactNode;
-}) {
+function DirectoryFact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[1.25rem_5.5rem_minmax(0,1fr)] gap-2">
-      <span className="text-gold-text" aria-hidden>
-        {icon}
-      </span>
-      <dt className="font-semibold text-brand-navy">{label}</dt>
+    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3">
+      <dt className="font-semibold">{label}</dt>
       <dd className="text-ink-soft">{children}</dd>
     </div>
   );
@@ -842,7 +791,7 @@ function DirectoryFact({
 
 function DirectoryError({ message }: { message: string }) {
   return (
-    <Notice tone="danger" role="alert" className="p-6">
+    <Notice tone="danger" role="alert" className="mx-(--page-gutter) mb-14 p-6">
       <strong>Impossible de charger l'annuaire.</strong>
       <p className="mt-2">{message}</p>
     </Notice>
@@ -851,27 +800,21 @@ function DirectoryError({ message }: { message: string }) {
 
 function DirectorySkeleton() {
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2" aria-label="Chargement de l'annuaire">
-      {[0, 1].map((item) => (
+    <div
+      className="mx-(--page-gutter) mb-14 border-b border-rule"
+      aria-label="Chargement de l'annuaire"
+    >
+      {[0, 1, 2].map((item) => (
         <div
           key={item}
-          className="h-80 animate-pulse rounded-lg border border-brand-navy/10 bg-white/70"
-        />
+          className="grid animate-pulse gap-x-12 gap-y-4 border-t border-rule py-9 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.25fr)_12rem]"
+        >
+          <div className="h-8 max-w-64 bg-sand" />
+          <div className="h-16 max-w-md bg-sand" />
+        </div>
       ))}
     </div>
   );
-}
-
-function lawyerInitials(displayName: string) {
-  const parts = displayName
-    .replace(/^(?:me|ma[iî]tre)\s+/i, "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  return parts
-    .slice(0, 2)
-    .map((part) => part[0]?.toLocaleUpperCase("fr") ?? "")
-    .join("");
 }
 
 function practiceTagLabel(tag: string) {

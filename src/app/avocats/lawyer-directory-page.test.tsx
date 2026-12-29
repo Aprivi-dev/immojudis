@@ -96,8 +96,8 @@ describe("annuaire des avocats", () => {
     renderDirectory([profile({ id: "a" })]);
     const title = await screen.findByRole("heading", { level: 1 });
     const grid = title.parentElement?.parentElement;
-    expect(grid?.className).toContain("grid-cols-1");
-    expect(grid?.className).toContain("lg:grid-cols-[minmax(0,1fr)_25rem]");
+    expect(grid?.className).toMatch(/\blg:grid-cols-/);
+    expect(grid?.className).not.toMatch(/(^|\s)(sm:|md:)?grid-cols-/);
     expect(title.parentElement?.className).toContain("min-w-0");
   });
 
@@ -113,18 +113,17 @@ describe("annuaire des avocats", () => {
     const entry = screen.getByRole("complementary", { name: "Vous êtes avocat ?" });
     const link = within(entry).getByRole("link", { name: "Présenter mon cabinet" });
     expect(link.getAttribute("href")).toBe("/contact?sujet=avocat");
-    // Cible tactile de 44 px et pleine largeur sous 640 px (320 et 390 px) : rien ne déborde.
-    expect(link.className).toContain("min-h-11");
-    expect(link.className).toContain("w-full");
-    expect(entry.className).toContain("min-w-0");
+    // Cible tactile de 48 px et pleine largeur sous 640 px (320 et 390 px) : rien ne déborde.
+    expect(link.className).toContain("min-h-12");
+    expect(link.className).toContain("max-sm:w-full");
     expect(entry.textContent).toContain("Publicité · Sponsorisé");
     // Repasse n° 18 : l'avocat trouve aussi le dépôt d'une vente.
     const publish = within(entry).getByRole("link", { name: "Publier une vente" });
     expect(publish.getAttribute("href")).toBe("/publish");
-    expect(publish.className).toContain("min-h-11");
+    expect(publish.className).toContain("min-h-12");
   });
 
-  it("place les encadrés « avocat » après les résultats, qui suivent directement le formulaire (repasse n° 16)", () => {
+  it("place les encadrés « avocat » après les résultats, qui suivent le formulaire (repasse n° 16)", () => {
     mocks.fetchLawyerDirectory.mockReturnValue(new Promise(() => {}));
     mocks.query = "bar=Bordeaux";
     render(
@@ -138,10 +137,6 @@ describe("annuaire des avocats", () => {
     const following = Node.DOCUMENT_POSITION_FOLLOWING;
     expect(form?.compareDocumentPosition(results)).toBe(following);
     expect(results.compareDocumentPosition(entry) & following).toBe(following);
-    // Plus de vide au-dessus du titre : titre et formulaire sont alignés en haut.
-    const grid = screen.getByRole("heading", { level: 1 }).parentElement?.parentElement;
-    expect(grid?.className).toContain("lg:items-start");
-    expect(grid?.className).not.toContain("lg:items-end");
   });
 
   it("indique à l'avocat poursuivant comment faire corriger une fiche, vers le contact prérempli", () => {
@@ -160,7 +155,7 @@ describe("annuaire des avocats", () => {
     expect(entry.textContent).toContain("la fiche de cette vente");
     expect(entry.textContent).toContain("Je suis l’avocat poursuivant d’une vente");
     expect(entry.textContent).toContain("n’est pas vérifiée automatiquement");
-    expect(link.className).toContain("min-h-11");
+    expect(link.className).toContain("text-action");
   });
 
   it("garde le lien de l'avocat poursuivant sans vente quand aucune annonce n'est sélectionnée", () => {

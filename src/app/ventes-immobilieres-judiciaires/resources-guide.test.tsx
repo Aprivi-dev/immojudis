@@ -430,10 +430,10 @@ describe("guide des ventes immobilières judiciaires", () => {
 
   it("commence par un « En bref » de trois phrases, juste après le titre", () => {
     const { container } = render(<ResourcesPage />);
-    const brief = container.querySelector("[data-guide-in-brief]")!;
-    expect(container.querySelector("h1")!.nextElementSibling).toBe(brief);
+    const brief = screen.getByRole("heading", { name: "En bref" }).closest("section")!;
+    expect(container.querySelector("h1")!.closest("header")!.nextElementSibling).toBe(brief);
     const text = plain(brief.textContent ?? "");
-    expect(text).toMatch(/^En bref Dans une vente judiciaire/);
+    expect(text).toMatch(/^En bref ?Dans une vente judiciaire/);
     expect(text.split(/(?<=[.!?]) (?=[A-Z])/)).toHaveLength(3);
   });
 

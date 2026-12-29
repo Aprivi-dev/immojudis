@@ -10,7 +10,7 @@ import {
 } from "@/lib/profitability";
 import { FEES_SIMULATOR_DEPARTMENTS } from "./departments";
 import { formatPriceWithCents, formatShareAsPercent } from "@/lib/format/numbers";
-import { AmountField, Field, FIELD_CLASSES } from "./fields";
+import { AmountField, Field } from "./fields";
 
 /** « 11 départements (05, 06… et 976) à 5,81 % », un groupe par taux de la table, du plus haut au plus bas. */
 function departmentsBelowDefault(): string {
@@ -77,7 +77,7 @@ export function HypothesesFields({
           aria-describedby={`${departmentId}-hint`}
           value={values.department}
           onChange={(event) => onChange("department", event.target.value)}
-          className={FIELD_CLASSES}
+          className="min-h-11 w-full min-w-0 border-b-2 border-brand-navy bg-transparent text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft sm:col-span-1!"
         >
           <option value="">Non précisé (taux par défaut)</option>
           {FEES_SIMULATOR_DEPARTMENTS.map((item) => (

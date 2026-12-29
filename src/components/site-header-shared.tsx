@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 export const SITE_HEADER_PILL_SHELL_CLASSES =
   "pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-center px-4 pt-[calc(1.5rem+env(safe-area-inset-top,0px))]";
 export const SITE_HEADER_PILL_CLASSES =
-  "pointer-events-auto flex w-max max-w-full min-w-0 items-center gap-4 rounded-full border border-border bg-white/75 py-1.5 pl-4 pr-1.5 text-foreground shadow-[0_8px_32px_-16px_rgb(19_34_56/0.25)] backdrop-blur-lg backdrop-saturate-150 lg:gap-6";
+  "pointer-events-auto flex w-max max-w-full min-w-0 items-center gap-4 rounded-full border border-border bg-white/92 py-1.5 pl-4 pr-1.5 text-foreground shadow-[0_8px_32px_-16px_rgb(19_34_56/0.25)] backdrop-blur-lg backdrop-saturate-150 lg:gap-6";
 /**
  * Espace laissé dans la page sous la pilule : 24 px au-dessus, 58 px de pilule, 14 px de marge.
  * Quand la page suit avec son élément main, l'espace passe dans cet élément (règle

@@ -1,55 +1,34 @@
-import Landmark from "lucide-react/dist/esm/icons/landmark.js";
-import ScrollText from "lucide-react/dist/esm/icons/scroll-text.js";
-import Building2 from "lucide-react/dist/esm/icons/building-2.js";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
 import Link from "next/link";
 import { pathWithSearch } from "@/lib/navigation";
 import { visibleSaleFamilies } from "@/lib/sale-types";
 
-const FAMILY_ICONS = { tribunal: Landmark, notary: ScrollText, state: Building2 };
-
-export function SaleTypesOverview({ detailed = false }: { detailed?: boolean }) {
+/** Les trois familles de ventes, en colonnes sous un filet. */
+export function SaleTypesOverview() {
   return (
-    <div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        {visibleSaleFamilies().map((family) => {
-          const Icon = FAMILY_ICONS[family.type];
-          return (
-            <article
-              key={family.type}
-              className="flex flex-col rounded-lg border border-brand-navy/15 bg-white p-5 sm:p-6"
+    <>
+      <div className="mt-9 grid gap-x-10 gap-y-10 lg:grid-cols-3">
+        {visibleSaleFamilies().map((family) => (
+          <article key={family.type} className="flex flex-col border-t border-rule pt-5">
+            <h3 className="title-row mt-0">{family.title}</h3>
+            <p className="mt-2 text-sm font-semibold text-ink-soft">{family.subtitle}</p>
+            <p className="mt-4 text-note leading-relaxed">{family.description}</p>
+            <p className="mt-3 text-note leading-relaxed font-semibold">{family.participation}</p>
+            <p className="mt-3 mb-4 text-note leading-relaxed text-ink-soft">{family.nextStep}</p>
+            <Link
+              href={pathWithSearch("/sales", { saleType: family.type })}
+              className="text-action mt-auto text-note"
             >
-              <Icon className="mb-4 h-6 w-6 text-gold-text" aria-hidden />
-              <h3 className="font-display text-2xl font-semibold text-brand-navy">
-                {family.title}
-              </h3>
-              <p className="mt-1 text-xs font-semibold text-ink-soft">{family.subtitle}</p>
-              <p className="mt-4 text-sm leading-relaxed text-brand-navy/80">
-                {family.description}
-              </p>
-              <p className="mt-3 text-sm font-medium leading-relaxed text-brand-navy">
-                {family.participation}
-              </p>
-              {detailed ? (
-                <p className="mt-3 text-sm leading-relaxed text-brand-navy/75">{family.nextStep}</p>
-              ) : null}
-              <Link
-                href={pathWithSearch("/sales", { saleType: family.type })}
-                className="mt-auto flex items-center gap-2 pt-5 text-sm font-semibold text-brand-navy underline underline-offset-4"
-              >
-                {family.linkLabel}
-                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
-              </Link>
-            </article>
-          );
-        })}
+              {family.linkLabel}
+            </Link>
+          </article>
+        ))}
       </div>
-      <p className="mt-4 text-xs leading-relaxed text-brand-navy/70">
+      <p className="text-note leading-relaxed text-ink-soft">
         Immojudis rassemble les annonces de ses sources référencées, sans garantir une couverture
         exhaustive. La présence d’une catégorie ne signifie pas qu’une vente y est disponible
         aujourd’hui. Sur place ou en ligne : les modalités de participation sont précisées pour
         chaque dossier.
       </p>
-    </div>
+    </>
   );
 }

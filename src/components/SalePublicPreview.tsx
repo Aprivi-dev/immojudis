@@ -693,7 +693,7 @@ export function SalePublicPreview({
 
   return (
     <main id="contenu" className={styles.page} data-flush-footer>
-      <div className={frame.hero} data-sale-hero>
+      <div className={frame.hero} data-under-header>
         <div className={frame.heroText}>
           <div className={frame.crumbs}>
             <Link href={salesReturn} className={frame.back}>

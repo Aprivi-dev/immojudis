@@ -55,12 +55,23 @@ export interface ResourceLink {
   href: string;
 }
 
+/** Un tableau d'article. */
+export interface ResourceTable {
+  headers: string[];
+  rows: string[][];
+  /**
+   * Dessine en points les nombres de la dernière colonne, au pas de `value` (« 1 000 € » le point) :
+   * une bande par ligne, ou une seule avec `sum` (un prix, ce qui s'y ajoute, puis deux totaux).
+   */
+  points?: { value: number; unit: string; sum?: boolean };
+}
+
 interface ResourceSection {
   id: string;
   title: string;
   paragraphs: string[];
   bullets?: string[];
-  table?: { headers: string[]; rows: string[][] };
+  table?: ResourceTable;
   callout?: { title: string; text: string };
   /** Liens vers d'autres pages du site (simulateur, guide…), affichés sous le texte de la section. */
   links?: ResourceLink[];

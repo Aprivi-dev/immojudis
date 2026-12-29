@@ -120,6 +120,7 @@
         }
       ],
       "table": {
+        "points": { "value": 1000, "unit": "€", "sum": true },
         "headers": ["Poste", "Calcul", "Montant"],
         "rows": [
           ["Prix d’adjudication", "Prix médian d’une maison adjugée en 2024", "110 000 €"],

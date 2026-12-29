@@ -38,6 +38,9 @@ function field(name: string) {
   return screen.getByLabelText(name) as HTMLInputElement;
 }
 
+/** Le montant d'un champ, sans ses espaces. */
+const digits = (input: HTMLInputElement) => input.value.replace(/\s/g, "");
+
 describe("FeesSimulator", () => {
   it("dit la date et les départements du barème, et que la hausse à 5 % est temporaire", () => {
     render(<FeesSimulator />);
@@ -66,7 +69,7 @@ describe("FeesSimulator", () => {
       lawyerFees: DEFAULTS.lawyerFees,
       works: 0,
     });
-    expect(field("Prix d’adjudication").value).toBe("100000");
+    expect(digits(field("Prix d’adjudication"))).toBe("100000");
     expect(field("Travaux").value).toBe("0");
     expect(total()).toBe(euroWhole.format(expected.totalCost));
     expect(screen.getAllByText(/Valeur d’exemple/)).toHaveLength(2);
@@ -184,11 +187,35 @@ describe("FeesSimulator", () => {
     expect(live.getAttribute("aria-live")).toBe("polite");
   });
 
-  it("met les champs à 16 px (text-base) pour éviter le zoom mobile", () => {
+  it("met les champs à 16 px au moins, pour éviter le zoom mobile", () => {
     render(<FeesSimulator />);
     for (const name of ["Prix d’adjudication", "Travaux", "Département du bien"]) {
-      expect(screen.getByLabelText(name).className).toContain("text-base");
+      expect(screen.getByLabelText(name).className).toMatch(/text-(base|\[2\.375rem\])/);
     }
+  });
+
+  it("règle le prix au curseur, qui efface une saisie refusée", () => {
+    render(<FeesSimulator />);
+    const before = total();
+    const slider = field("Prix d’adjudication, curseur");
+    expect(slider.value).toBe("100000");
+    fireEvent.change(field("Prix d’adjudication"), { target: { value: "beaucoup" } });
+    fireEvent.change(slider, { target: { value: "150000" } });
+    expect(digits(field("Prix d’adjudication"))).toBe("150000");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(total()).not.toBe(before);
+    // Le champ accepte plus que la course du curseur.
+    fireEvent.change(field("Prix d’adjudication"), { target: { value: "900000" } });
+    expect(slider.value).toBe(slider.getAttribute("max"));
+    expect(slider.getAttribute("aria-valuetext")).toBe(euroWhole.format(900_000));
+  });
+
+  it("garde les centimes d'un montant à l'affichage", () => {
+    render(<FeesSimulator />);
+    const fees = field("Frais préalables de la procédure");
+    fireEvent.change(fees, { target: { value: "4200,55" } });
+    fireEvent.blur(fees);
+    expect(fees.value).toMatch(/^4\s200,55$/);
   });
 });
 
@@ -238,7 +265,7 @@ describe("lecture d'un montant saisi", () => {
     expect(alert.textContent).toMatch(/^Montant illisible/);
     expect(price().getAttribute("aria-describedby")).toContain(alert.id);
     expect(total()).toBe(before);
-    expect(price().value).toBe("100000");
+    expect(digits(price())).toBe("100000");
     fireEvent.change(price(), { target: { value: "120000" } });
     expect(screen.queryByRole("alert")).toBeNull();
   });
