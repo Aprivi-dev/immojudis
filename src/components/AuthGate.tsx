@@ -14,7 +14,7 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
-import { buttonClasses, Card, Eyebrow, PageTitle } from "@/components/ui/primitives";
+import { Button, buttonClasses, Card, Eyebrow, PageTitle } from "@/components/ui/primitives";
 import {
   PROFESSIONAL_ACCESS_REQUEST_HREF,
   PROFESSIONAL_WORKSPACE_HREF,
@@ -22,11 +22,16 @@ import {
 
 /**
  * Chargé pour la seule administration : il entraîne `supabase-js`, inutile aux autres pages protégées.
- * Échec fermé : les vues sont ses enfants, donc rien ne s'affiche tant qu'il n'est pas arrivé, et un
- * chargement en échec mène à la page d'erreur du site.
+ * Échec fermé : les vues sont ses enfants, donc rien ne s'affiche tant qu'il n'est pas arrivé, et
+ * `AdminMfaGateUnavailable` les ignore. L'échec est traité ici et non par une limite d'erreur
+ * (`LoadBoundary`), qui prendrait aussi les erreurs des vues pour un échec du contrôle.
  */
-const AdminMfaGate = dynamic(
-  () => import("@/components/admin/AdminMfaGate").then((module) => module.AdminMfaGate),
+const AdminMfaGate = dynamic<{ children: ReactNode }>(
+  () =>
+    import("@/components/admin/AdminMfaGate").then(
+      (module) => module.AdminMfaGate,
+      () => AdminMfaGateUnavailable,
+    ),
   { loading: () => null },
 );
 
@@ -200,7 +205,22 @@ export function AuthGate({ children }: { children: ReactNode }) {
   );
 }
 
-/** Accès refusé (administration, publication) : un message et des actions, sans impasse. */
+/** Pas de « Réessayer » sur place : `next/dynamic` garde l'échec pour toute la vie de la page. */
+function AdminMfaGateUnavailable() {
+  return (
+    <GateMessage
+      badge="Admin"
+      title="Vérification indisponible"
+      description="Le contrôle d’accès à l’administration n’a pas pu être chargé."
+    >
+      <Button variant="primary" onClick={() => window.location.reload()}>
+        Recharger la page
+      </Button>
+    </GateMessage>
+  );
+}
+
+/** Accès refusé ou contrôle non chargé (administration, publication) : un message et des actions, sans impasse. */
 function GateMessage({
   badge,
   title,

@@ -227,6 +227,7 @@ describe("AuthGate", () => {
 
     afterEach(() => {
       vi.doUnmock(GATE);
+      vi.unstubAllGlobals();
       vi.restoreAllMocks();
     });
 
@@ -244,14 +245,30 @@ describe("AuthGate", () => {
       expect(screen.getByText("Contrôle passé")).toBeTruthy();
     });
 
-    it("n'affiche rien de l'administration si le contrôle ne se charge pas", async () => {
-      vi.spyOn(console, "error").mockImplementation(() => undefined);
+    it("si le contrôle ne se charge pas : rien de l'administration, et un bouton qui recharge la page", async () => {
+      // `next/dynamic` garde l'échec pour toute la vie de la page : un nouveau rendu n'y change rien.
+      const reload = vi.fn();
+      vi.stubGlobal("location", { ...window.location, reload });
       await renderSignedIn("/admin", () => {
         throw new Error("module introuvable");
       });
 
-      expect(await screen.findByText("Page d'erreur")).toBeTruthy();
+      fireEvent.click(await screen.findByRole("button", { name: "Recharger la page" }));
+      expect(reload).toHaveBeenCalledOnce();
       expect(screen.queryByText("Contenu protégé")).toBeNull();
+      expect(screen.queryByText("Page d'erreur")).toBeNull();
+    });
+
+    it("laisse l'erreur d'une vue de l'administration aller à la page d'erreur du site", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const failing = {
+        AdminMfaGate: () => {
+          throw new Error("vue en échec");
+        },
+      };
+      await renderSignedIn("/admin", () => failing);
+      expect(await screen.findByText("Page d'erreur")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Recharger la page" })).toBeNull();
     });
 
     it("ne le charge pas pour les autres pages protégées", async () => {
