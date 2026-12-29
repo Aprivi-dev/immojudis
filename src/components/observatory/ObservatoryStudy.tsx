@@ -160,7 +160,7 @@ function StudyTableFigure({ id }: { id: string }) {
         table
       )}
       <p className={styles.figureReading}>
-        {typeset(`Source : ${source} Calculs ${OBSERVATORY_EDITION.signature}.`)}
+        {typeset(`Source : ${source} Calculs ${OBSERVATORY_EDITION.publisher}.`)}
       </p>
     </figure>
   );

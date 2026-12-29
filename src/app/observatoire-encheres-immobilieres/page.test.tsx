@@ -37,6 +37,16 @@ describe("page de l'observatoire", () => {
     expect(summary).toMatch(/Étude réalisée et financée par Immojudis/);
   });
 
+  it("nomme son auteur près du titre et dans la citation, sans changer d'éditeur", () => {
+    const { container } = render(<Page />);
+    expect(container.querySelector("header")!.textContent).toContain(
+      "Par Antoine Privileggio, fondateur d’Immojudis",
+    );
+    expect(container.textContent).toContain(
+      "Antoine Privileggio, Immojudis, Observatoire des adjudications immobilières, édition de janvier 2027",
+    );
+  });
+
   it("montre cinq graphiques, chacun avec un nom, sa source, ses valeurs et ses fichiers", () => {
     const { container } = render(<Page />);
     const figures = [...container.querySelectorAll<HTMLElement>("figure[id^=graphique-]")];
@@ -117,6 +127,13 @@ describe("page de l'observatoire", () => {
       license: OBSERVATORY_EDITION.licence.url,
       temporalCoverage: "2014/2024",
       dateModified: OBSERVATORY_EDITION.date,
+      creator: {
+        "@type": "Person",
+        name: "Antoine Privileggio",
+        jobTitle: "fondateur",
+        affiliation: { "@type": "Organization", name: "Immojudis" },
+      },
+      publisher: { "@type": "Organization", name: "Immojudis" },
       distribution: [
         { contentUrl: expect.stringMatching(`^https?://.+${OBSERVATORY_DATA_PATH}$`) },
         { contentUrl: expect.stringMatching(`^https?://.+${OBSERVATORY_PDF_PATH}$`) },

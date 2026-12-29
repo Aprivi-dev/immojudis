@@ -12,7 +12,8 @@ import { OBSERVATORY_EDITION } from "@/lib/observatory";
  * - `{{valeur affichée|chemin.dans.resultats}}` : un chiffre des résultats ; `{{valeur|externe:source}}`,
  *   un chiffre d'une autre source. Seule la valeur s'affiche ; `observatory-study.server.test.ts` compare
  *   les premières au fichier de résultats.
- * - `{{@edition}}`, `{{@signature}}`, `{{@contact}}`, `{{@licence}}` : les choix de `OBSERVATORY_EDITION`.
+ * - `{{@edition}}`, `{{@auteur}}`, `{{@editeur}}`, `{{@contact}}`, `{{@licence}}` : les choix de
+ *   `OBSERVATORY_EDITION`.
  * - `[[graphique:…]]`, `[[tableau:…]]`, `[[bloc:…]]`, seuls sur leur ligne : ce que la page y place.
  * - `> [!citer]` : la citation qui suit porte un bouton de copie.
  */
@@ -43,7 +44,8 @@ export type Study = {
 
 const CONSTANTS: Record<string, string> = {
   edition: OBSERVATORY_EDITION.label,
-  signature: OBSERVATORY_EDITION.signature,
+  auteur: OBSERVATORY_EDITION.author.name,
+  editeur: OBSERVATORY_EDITION.publisher,
   contact: OBSERVATORY_EDITION.pressEmail,
   licence: OBSERVATORY_EDITION.licence.name,
 };

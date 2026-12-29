@@ -23,11 +23,11 @@ Ces adjudications réunissent les ventes des tribunaux, des notaires et de perso
 ### La phrase à citer
 
 > [!citer]
-> En France, hors Alsace, Moselle et Mayotte, la base publique des ventes a enregistré {{3 419|volumes_annee.2023.adjudications}} adjudications immobilières en 2023, contre {{5 247|volumes_annee.2014.adjudications}} en 2014, soit {{35 %|evolutions.2014-2023.pct}} de moins. Leur part est passée d'environ une vente immobilière sur {{200|une_vente_sur.2014}} à une sur {{400|une_vente_sur.2023}}. ({{@signature}}, {{@edition}})
+> En France, hors Alsace, Moselle et Mayotte, la base publique des ventes a enregistré {{3 419|volumes_annee.2023.adjudications}} adjudications immobilières en 2023, contre {{5 247|volumes_annee.2014.adjudications}} en 2014, soit {{35 %|evolutions.2014-2023.pct}} de moins. Leur part est passée d'environ une vente immobilière sur {{200|une_vente_sur.2014}} à une sur {{400|une_vente_sur.2023}}. ({{@editeur}}, {{@edition}})
 
 ### Qui publie cette étude
 
-Étude réalisée et financée par {{@signature}}, qui vend un service d'analyse de ces ventes, notamment à des investisseurs. Elle ne dit pas s'il faut acheter. Les calculs principaux ont été faits deux fois. Les données et le programme du premier calcul sont publiés : chacun peut le refaire. Pour le second, qui sert de contrôle, seuls les résultats sont joints.
+Étude réalisée et financée par {{@editeur}}, qui vend un service d'analyse de ces ventes, notamment à des investisseurs. Elle ne dit pas s'il faut acheter. Les calculs principaux ont été faits deux fois. Les données et le programme du premier calcul sont publiés : chacun peut le refaire. Pour le second, qui sert de contrôle, seuls les résultats sont joints.
 
 ## Combien de ventes ? Plus d'un tiers de moins entre 2014 et 2023
 
@@ -253,7 +253,7 @@ Nos fichiers ne contiennent ni adresse, ni parcelle, ni prix d'une vente particu
 
 Données, programme et graphiques sont sous {{@licence}} : chacun peut les réutiliser, même à des fins commerciales, en citant la source et sa date.
 
-**Pour citer l'étude :** {{@signature}}, *Observatoire des adjudications immobilières*, édition de {{@edition}}, immojudis.com/observatoire-encheres-immobilieres.
+**Pour citer l'étude :** {{@auteur}}, {{@editeur}}, *Observatoire des adjudications immobilières*, édition de {{@edition}}, immojudis.com/observatoire-encheres-immobilieres.
 
 ## Versions et corrections
 

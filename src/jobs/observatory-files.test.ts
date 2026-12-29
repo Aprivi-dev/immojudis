@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   OBSERVATORY_DATA_PATH,
+  OBSERVATORY_EDITION,
   OBSERVATORY_PDF_PATH,
   OBSERVATORY_PREVIOUS_EDITION,
   observatoryChartPath,
@@ -68,6 +69,7 @@ describe("fichiers à télécharger de l'observatoire", () => {
       ]),
     );
     const readme = files.get("LISEZ-MOI.txt");
+    expect(readme).toContain(OBSERVATORY_EDITION.author.name);
     for (const name of ["second_calcul", "second_calcul_departements"]) {
       expect(readme).toMatch(new RegExp(`^${name} {2,}\\S`, "m"));
     }
