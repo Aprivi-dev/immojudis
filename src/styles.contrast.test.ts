@@ -234,14 +234,9 @@ describe("anneau de focus (ring-ring, --ring)", () => {
     }
   });
 
-  it("les composants qui l'utilisent (ring-ring) le tirent de ce jeton", () => {
-    const users = [
-      "src/components/ui/dialog.tsx",
-      "src/components/bid-ceiling/BidCeilingWorks.tsx",
-    ];
-    for (const file of users) {
-      expect(readFileSync(join(process.cwd(), file), "utf8"), file).toContain("ring-ring");
-    }
+  it("la fenêtre partagée le tire de ce jeton (ring-ring)", () => {
+    const dialog = readFileSync(join(process.cwd(), "src/components/ui/dialog.tsx"), "utf8");
+    expect(dialog).toContain("ring-ring");
   });
 });
 
@@ -273,18 +268,22 @@ describe("bordure des champs hors .form-input (border-field-border)", () => {
     expect(simulator).not.toMatch(/FIELD_CLASSES =\s*"[^"]*border-line/);
   });
 
-  it("encadre les champs de saisie de la barre de filtres en border-field-border (P14)", () => {
-    const header = readFileSync(
-      join(process.cwd(), "src/components/search/SearchHeader.tsx"),
-      "utf8",
+  it("souligne les champs sans cadre (.field-line), avec le focus en or foncé et l'erreur en rouge", () => {
+    expect(css).toMatch(
+      /\.field-line \{[^}]*border-bottom: 1px solid var\(--color-field-border\);/,
     );
-    // Cadre d'un champ (prix, type de bien, tri, lieu du panneau) : celui qui marque le focus de son
-    // contenu. Les boutons à texte (bordure border-line) ne sont pas concernés.
-    const fields = header.match(
-      /"[^"]*rounded-md border border-[\w-]+[^"]*focus-within:outline[^"]*"/g,
+    expect(css).toMatch(
+      /\.field-line:focus-visible,[^{}]*\{\s*outline: 2px solid var\(--gold-soft\);/,
     );
-    expect(fields?.length).toBeGreaterThanOrEqual(5);
-    for (const field of fields ?? []) expect(field).toContain("border border-field-border");
+    expect(css).toMatch(/\.field-line\[aria-invalid="true"\] \{\s*border-color: var\(--danger\);/);
+  });
+
+  it("ne garde aucun champ au trait par défaut dans les filtres du catalogue (P14)", () => {
+    for (const file of ["AdvancedFiltersPanel", "DateRangeFields", "SearchHeader"]) {
+      const source = readFileSync(join(process.cwd(), `src/components/search/${file}.tsx`), "utf8");
+      expect(source, file).toContain("field-line");
+      expect(source, file).not.toMatch(/"[^"]*\bborder px-\d[^"]*"/);
+    }
   });
 });
 

@@ -506,8 +506,8 @@ describe("vue « tableau » des résultats", () => {
       onHover,
     });
     const [rowA, rowB] = screen.getAllByRole("row").slice(1);
-    expect(rowB.className).toContain("bg-surface-tint");
-    expect(rowA.className).not.toContain("bg-surface-tint");
+    expect(rowB.classList.contains("bg-surface")).toBe(true);
+    expect(rowA.classList.contains("bg-surface")).toBe(false);
     fireEvent.mouseEnter(rowA);
     expect(onHover).toHaveBeenLastCalledWith("sale-a");
     fireEvent.mouseLeave(rowA);

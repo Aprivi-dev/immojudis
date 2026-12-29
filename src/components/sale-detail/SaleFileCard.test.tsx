@@ -511,7 +511,7 @@ describe("SaleFileCard (Mon dossier)", () => {
       )) as HTMLInputElement;
       expect(input.getAttribute("inputmode")).toBe("decimal");
       // Sur mobile comme ailleurs : la zone de saisie garde 44 px de haut.
-      expect(input.className).toContain("min-h-11");
+      expect(input.className).toContain("field-line");
       fireEvent.change(input, { target: { value: "54,5 m²" } });
       fireEvent.submit(input.closest("form")!);
 

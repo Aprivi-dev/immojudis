@@ -1,467 +1,180 @@
 /*
- * Fiche publique (visiteur non connecté), maquette « dossier numéroté » validée le 06/11/2026, selon
- * les fondations (docs/design/fondations.md) : fond papier, cartes blanches posées par un filet sans
- * ombre, mise à prix en marine à chiffres alignés, or seulement en `gold-text` pour le texte.
- * Ordinateur : en-tête, galerie et sections numérotées à gauche, « Fiche de vente » collante à droite.
- * Mobile : photo pleine largeur, titre, fiche de vente, sommaire en pilules collant, sections
- * empilées et barre d'action collante en bas.
+ * Fiche publique (visiteur non connecté), maquette « plus de boîtes » validée le 29/12/2026, selon les
+ * fondations (docs/design/fondations.md) : aplats à fond perdu, filets, montants en points à compter.
+ * Titre et inscription à gauche, visuel à fond perdu à droite ; puis la bande des faits, l'analyse sur
+ * fond bordeaux, et les sections. Mobile : le visuel d'abord, puis tout à la suite.
  */
 .page {
-  min-height: 100vh;
   background: var(--background);
   color: var(--brand-navy);
-  /* Place de la barre d'action du bas (mobile). */
-  padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
-.container {
-  width: min(1280px, 100%);
-  margin: 0 auto;
-  padding: 12px 16px 56px;
-}
-
-.num {
-  font-variant-numeric: tabular-nums;
+.wrap {
+  padding-inline: var(--page-gutter);
 }
 
 .nowrap {
   white-space: nowrap;
 }
 
-/* Mobile : retour, photo, titre, fiche de vente, puis le détail. */
-.grid {
-  display: grid;
-  grid-template-areas:
-    "crumbs"
-    "gallery"
-    "head"
-    "side"
-    "body";
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
-
-/* ── Retour et fil d'Ariane ───────────────────────────────────────────── */
-
-.crumbs {
-  grid-area: crumbs;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 16px;
-  min-width: 0;
-}
-
-.back {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 6px;
-  color: var(--brand-navy);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.back:hover {
-  color: var(--gold-text);
-}
-
-/* Mêmes libellés que le BreadcrumbList JSON-LD de la fiche. */
-.breadcrumb {
-  min-width: 0;
-}
-
-/* Le titre de la vente se coupe pour rester sur la ligne ; s'il n'y reste presque plus de place (nom de
-   département long, petit écran), il passe à la suivante : deux lignes au plus. */
-.breadcrumb ol {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 8px;
-  font-size: 13px;
-  color: var(--ink-soft);
-}
-
-.breadcrumb li {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-}
-
-.breadcrumb li + li::before {
-  content: "›";
-  content: "›" / "";
-  margin-right: 8px;
-}
-
-.breadcrumb a {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  color: var(--gold-text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  white-space: nowrap;
-}
-
-.breadcrumb a:hover {
-  color: var(--brand-navy);
-}
-
-.breadcrumb li:last-child {
-  flex: 1 1 6rem;
-}
-
-.breadcrumb [aria-current="page"] {
-  overflow: hidden;
-  max-width: min(40ch, 60vw);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ── En-tête ──────────────────────────────────────────────────────────── */
+/* ── Haut de la fiche ─────────────────────────────────────────────────── */
 
 .head {
-  grid-area: head;
-  min-width: 0;
-}
-
-/* Hauteur réservée : la pastille d'échéance arrive après l'hydratation sans rien décaler. */
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-}
-
-.title {
   margin-top: 14px;
-  max-width: 880px;
-  font-family: var(--font-display), Georgia, serif;
-  font-size-adjust: var(--font-display-adjust);
-  font-size: clamp(32px, 6vw, 46px);
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1.08;
-  text-wrap: balance;
 }
 
 /* Courte référence du titre : deux lots n'ont jamais le même. Lue comme la ligne qui suit. */
 .reference {
   display: block;
-  margin-top: 12px;
+  margin-top: 16px;
   color: var(--ink-soft);
   font-family: var(--font-sans);
-  font-size-adjust: none;
   font-size: 15px;
+  font-size-adjust: none;
   font-weight: 400;
   letter-spacing: 0;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
 
-.subtitle {
-  margin-top: 2px;
+.over strong {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.signup {
+  margin-top: auto;
+  padding-top: 28px;
+}
+
+.signupText {
+  max-width: 46ch;
+  font-size: clamp(17px, 1.4vw, 20px);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.signupRow {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.signupLine {
+  max-width: 40ch;
   color: var(--ink-soft);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
-/* ── Galerie ──────────────────────────────────────────────────────────── */
-
-.gallery {
-  grid-area: gallery;
-  min-width: 0;
-  /* Pleine largeur sur mobile. */
-  margin-inline: -16px;
+.signupStatus {
+  font-size: 17px;
+  font-weight: 600;
 }
 
-.galleryGrid {
-  display: grid;
-}
-
-.galleryMain {
-  position: relative;
-  margin: 0;
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  background: var(--line-soft);
-}
-
-/* Sans photo : illustration du type de bien, cadre réduit (fondations, « Annonce sans photo »). */
-.illustration {
+.actionRow {
   display: flex;
-  aspect-ratio: 5 / 2;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 12px 16px;
-  background: var(--surface-tint);
-}
-
-.illustration > svg {
-  min-height: 0;
-  flex: 1;
-}
-
-.illustrationTag,
-.mediaTag,
-.photoCounter {
-  position: absolute;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.illustrationTag {
-  top: 10px;
-  left: 10px;
-  border-radius: var(--radius-md);
-  background: rgb(255 255 255 / 95%);
-  padding: 4px 8px;
-  color: var(--brand-navy);
-}
-
-.illustrationPlace {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.mediaTag {
-  bottom: 12px;
-  left: 12px;
-  height: 24px;
-  padding: 0 10px;
-  background: rgb(19 34 56 / 82%);
-  color: #ffffff;
-}
-
-.photoCounter {
-  right: 12px;
-  bottom: 12px;
-  height: 24px;
-  padding: 0 10px;
-  background: rgb(19 34 56 / 82%);
-  color: #ffffff;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Les autres photos : visuel réservé, fond beige et cadenas (fondations). Sur ordinateur seulement. */
-.gallerySide {
-  display: none;
-}
-
-.galleryLock {
-  width: 24px;
-  height: 24px;
-  color: var(--gold-text);
-}
-
-.gallerySideCount {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--brand-navy);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.gallerySideNote {
-  color: var(--ink-soft);
-  font-size: 13px;
-}
-
-.galleryCaption {
-  display: block;
-  margin-top: 8px;
-  padding-inline: 16px;
-  color: var(--ink-soft);
-  font-size: 13px;
-}
-
-/* ── Fiche de vente (panneau) ─────────────────────────────────────────── */
-
-.side {
-  grid-area: side;
-  display: grid;
-  align-content: start;
-  gap: 12px;
-  min-width: 0;
-}
-
-.panel {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-
-.eyebrow {
-  padding: 20px 20px 0;
-  color: var(--gold-text);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.priceBlock {
-  padding: 12px 20px 18px;
-}
-
-.priceLabel {
-  color: var(--ink-soft);
-  font-size: 14px;
-}
-
-.price {
-  margin-top: 2px;
-  color: var(--brand-navy);
-  font-size: clamp(30px, 8vw, 36px);
-  font-weight: 600;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.priceNote {
-  margin-top: 6px;
-  color: var(--ink-soft);
-  font-size: 14px;
-}
-
-.priceUnavailable {
-  margin: 14px 20px 18px;
-  border-radius: var(--radius-md);
-  background: var(--surface-tint);
-  padding: 12px 14px;
-  color: var(--ink-strong);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-/* Fourchette des ventes comparables, sous la mise à prix : neutre, sans couleur de verdict. */
-.marketBand {
-  margin-top: 16px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-md);
-  background: var(--surface-muted);
-  padding: 14px;
-}
-
-.marketBandLabel {
-  color: var(--ink-strong);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-
-.bandRuler {
+  flex-wrap: wrap;
+  gap: 0 24px;
   margin-top: 14px;
 }
 
-.bandTrack {
-  position: relative;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--line-soft);
+/* ── Visuel ───────────────────────────────────────────────────────────── */
+
+.illustration {
+  display: grid;
+  place-items: end center;
+  background: var(--olive);
+  color: var(--ink-black);
 }
 
-.bandTrack i {
+.illustration > svg {
+  width: 78%;
+  height: auto;
+  max-height: calc(100% - 96px);
+}
+
+.visualTag,
+.illustrationPlace {
   position: absolute;
-  inset: 0 25%;
-  border-radius: 999px;
-  background: var(--line);
+  top: 96px;
+  right: var(--page-gutter);
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.bandTrack b {
+.photo {
+  background: var(--ink-black);
+}
+
+.photo .visualTag {
+  background: var(--ink-black);
+  padding: 2px 8px;
+  color: var(--surface);
+}
+
+.illustrationPlace {
+  right: auto;
+  left: var(--page-gutter);
+}
+
+/* Les photos réservées au compte : la trame noire des surfaces fermées. */
+.morePhotos {
   position: absolute;
-  top: -6px;
-  width: 20px;
-  height: 20px;
-  margin-left: -10px;
-  border: 3px solid #ffffff;
-  border-radius: 999px;
-  background: var(--brand-navy);
-  box-shadow: 0 0 0 1px var(--brand-navy);
-}
-
-.bandLabels {
+  bottom: 0;
+  left: 0;
   display: flex;
-  justify-content: space-between;
-  margin-top: 8px;
-  color: var(--ink-soft);
+  min-height: 52px;
+  align-items: center;
+  gap: 8px;
+  background: var(--ink-black);
+  padding: 0 20px;
+  color: var(--surface);
+  font-size: 14px;
+}
+
+.morePhotosCount {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.credit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  background: var(--ink-black);
+  padding: 4px 10px;
+  color: var(--surface);
   font-size: 12px;
 }
 
-.marketBandNote {
-  margin-top: 8px;
-  color: var(--ink-strong);
-  font-size: 13px;
-  line-height: 1.5;
+.morePhotos ~ .credit {
+  bottom: 52px;
 }
 
-.marketBandLink {
-  color: var(--gold-text);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
+/* ── Bande des faits ──────────────────────────────────────────────────── */
 
 .saleFacts {
-  margin: 0;
-  border-top: 1px solid var(--line-soft);
+  display: contents;
 }
 
-/* Ligne fixe sous les données clés : d'où viennent les données, ce qui seul fait foi. */
-.dataReliability {
-  margin: 12px 0 0;
-  color: var(--ink-soft);
-  font-size: 12.5px;
-  line-height: 1.55;
+/* « Pour enchérir », avec ses liens : toute la largeur sur mobile. */
+.saleFacts:last-child > :last-child {
+  grid-column: 1 / -1;
 }
 
-.saleFact {
-  display: grid;
-  /* Libellé au-dessus de la valeur : la colonne de 108 px coupait « Date de l'audience » et le
-     bouton d'agenda en deux lignes. */
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.saleFact:last-child {
-  border-bottom: 0;
-}
-
-.saleFact dt {
-  color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.saleFact dd {
-  margin: 0;
-  min-width: 0;
-  font-size: 14px;
+.priceUnavailable {
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
 }
 
-/* Liens sous « Pour enchérir » : trouver un avocat, estimer les frais. */
 .factLinks {
   display: flex;
   flex-wrap: wrap;
   gap: 0 16px;
-  font-size: 13px;
-  font-weight: 500;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 /* Cibles tactiles de 44 px (repasse design n° 20), comme les autres actions de la fiche. */
@@ -471,22 +184,20 @@
   align-items: center;
   min-height: 44px;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
-.factLinks a {
-  color: var(--gold-text);
+.factLink {
+  margin-block: 0 -8px;
 }
 
 .pastDate {
-  display: inline-block;
-  margin-left: 8px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-tint);
-  color: var(--ink-strong);
-  font-size: 12px;
+  display: block;
+  margin-top: 6px;
+  color: var(--warning);
+  font-size: 14px;
   font-weight: 600;
-  padding: 2px 8px;
 }
 
 /* Vente reportée, annulée ou passée : le statut, puis ce qu'il reste à faire. */
@@ -497,632 +208,173 @@
   line-height: 1.5;
 }
 
-.over strong,
-.subtitle strong {
-  color: var(--warning);
-  font-weight: 600;
-}
-
 .over strong {
   display: block;
 }
 
-/* Inscription, actions secondaires et ligne d'accès commune. */
-.signup {
+/* Fourchette des ventes comparables, sous les faits : neutre, sans couleur de verdict. */
+.marketBand {
   display: grid;
-  gap: 10px;
-  padding: 18px 20px 20px;
-  border-top: 1px solid var(--line-soft);
+  gap: 14px 48px;
+  border-top: 1px solid var(--rule);
+  background: var(--surface);
+  padding: 26px var(--page-gutter);
 }
 
-.actionRow {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+.marketBandLabel {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 1.8vw, 28px);
+  font-size-adjust: 0.386;
+  font-weight: 500;
+  line-height: 1.12;
+  text-wrap: balance;
 }
 
-.signupText,
-.signupLine {
-  color: var(--ink-soft);
-  font-size: 13px;
+.marketBandNote {
+  color: var(--ink-strong);
+  font-size: 14px;
   line-height: 1.5;
 }
 
-.signupLine a {
-  color: var(--gold-text);
-}
-
-.signupStatus {
-  color: var(--ink-strong);
-  font-size: 15px;
+.marketBandLink {
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
-.sideLink {
+/* Une réglette de points : une rangée continue, un repère carré posé dessus. */
+.ruler {
+  position: relative;
+  height: 27px;
+}
+
+.ruler::before,
+.bandZone::after {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0.24;
+  mask: var(--point-rows);
+  content: "";
+}
+
+/* La fourchette, au milieu de la rangée. */
+.bandZone::after {
+  inset-inline: 25%;
+  background: var(--gold);
+  opacity: 1;
+}
+
+.ruler b {
+  position: absolute;
+  z-index: 1;
+  top: -4px;
+  width: 17px;
+  height: 35px;
+  margin-left: -8px;
+  border: 2px solid var(--background);
+  background: var(--brand-navy);
+}
+
+.rulerLabels {
   display: flex;
-  min-height: 44px;
-  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  padding: 16px 18px;
-  color: var(--brand-navy);
-}
-
-.sideLink:hover {
-  border-color: var(--brand-navy);
-}
-
-.sideLink b {
-  display: block;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.sideLink span span {
-  display: block;
-  margin-top: 2px;
+  gap: 8px;
+  margin-top: 10px;
   color: var(--ink-soft);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
-.sideLink svg {
-  flex: none;
-  color: var(--gold-text);
-}
-
-/* ── Sommaire collant ─────────────────────────────────────────────────── */
-
-.body {
-  grid-area: body;
-  min-width: 0;
-}
-
-/* Mobile : pilules sur une bande papier, sous la pilule de navigation du site. */
-.toc {
-  position: sticky;
-  top: 82px;
-  z-index: 10;
-  margin-inline: -16px;
-  border-block: 1px solid var(--line-soft);
-  background: var(--background);
-}
-
-.toc ol {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 10px 16px;
-  scrollbar-width: none;
-}
-
-.toc ol::-webkit-scrollbar {
-  display: none;
-}
-
-.toc li {
-  flex: none;
-}
-
-.toc a {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: 0 14px;
+.rulerLabels b {
   color: var(--brand-navy);
-  font-size: 14px;
   font-weight: 600;
-  white-space: nowrap;
 }
 
-.toc a span {
-  color: var(--gold-text);
-  font-variant-numeric: tabular-nums;
+.simulator small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 400;
 }
 
-.toc a[aria-current="true"] {
-  border-color: var(--brand-navy);
-  background: var(--ink-black);
-  color: #ffffff;
-}
+/* ── Sections ─────────────────────────────────────────────────────────── */
 
-.toc a[aria-current="true"] span {
-  color: var(--gold-light);
-}
-
-/* ── Sections numérotées ──────────────────────────────────────────────── */
-
-/* Mobile : le numéro devant le titre, le contenu sur toute la largeur. */
 .sec {
+  padding-block: 56px;
+}
+
+.sec > * + *,
+.alert > * + * {
+  margin-top: 22px;
+}
+
+.sec + .sec {
+  border-top: 1px solid var(--rule);
+}
+
+/* L'analyse : le calcul en points sur fond bordeaux, face à la loupe. */
+.analysis {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  column-gap: 12px;
-  padding-block: 32px;
-  border-top: 1px solid var(--line);
-  /* S'ajoute au `scroll-padding-top` de `html` (9rem, sommaire `data-sale-tabs`) : 150 px en tout,
-     sous la pilule du site et le sommaire. */
-  scroll-margin-top: 6px;
+  background: var(--brand-navy-soft);
 }
 
-.toc + .sec {
-  border-top: 0;
+.analysisText {
+  min-width: 0;
+  padding: 52px var(--page-gutter);
 }
 
-.secNumber {
-  color: var(--gold-text);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
+.painting {
+  position: relative;
+  min-height: 420px;
+  overflow: hidden;
+  order: -1;
+  mask-image: linear-gradient(#000 82%, transparent);
 }
 
-.secBody {
+.painting img {
+  object-fit: cover;
+  object-position: 100% 88%;
+}
+
+.cascade {
+  margin-top: 26px;
+}
+
+.cascadeRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 20px;
+  border-top: 1px solid var(--rule);
+  padding: 16px 0;
+}
+
+.cascadeRow dt {
+  line-height: 1.4;
+}
+
+.cascadeRow dd {
   display: contents;
 }
 
-.secBody > * {
+/* Les points passent sous le nom et le montant sur mobile. */
+.cascadeRow svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.cascadeRow svg,
+.hollow {
   grid-column: 1 / -1;
-  min-width: 0;
+  grid-row: 2;
 }
 
-.secBody > .secTitle {
-  grid-column: 2;
+.cascadeRow:last-child[data-cascade-line="reserved"] {
+  border-bottom: 1px solid var(--rule);
 }
 
-.secBody > * + * {
-  margin-top: 18px;
-}
-
-.secTitle {
-  font-family: var(--font-display), Georgia, serif;
-  font-size-adjust: var(--font-display-adjust);
-  font-size: 24px;
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-/* 01 · Le bien */
-.facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  /* Seule la marge du bas est remise à zéro : l'écart du haut vient de `.secBody > * + *`. */
-  margin-bottom: 0;
-  overflow: hidden;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-
-.fact {
-  min-width: 0;
-  padding: 14px 16px;
-  border-top: 1px solid var(--line-soft);
-  border-left: 1px solid var(--line-soft);
-}
-
-/* Deux colonnes : ni filet à gauche de la première, ni filet au-dessus de la première ligne. */
-.fact:nth-child(odd) {
-  border-left: 0;
-}
-
-.fact:nth-child(-n + 2) {
-  border-top: 0;
-}
-
-.fact dt {
-  color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.fact dd {
-  margin-top: 4px;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.amenities {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.amenities li {
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  border-radius: 999px;
-  background: var(--surface-tint);
-  padding: 0 12px;
-  color: var(--ink-strong);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.description {
-  max-width: 680px;
-  color: var(--ink-strong);
-  font-size: 16px;
-  line-height: 1.65;
-}
-
-.secBody > .sourceNote {
-  margin-top: 12px;
-}
-
-.sourceNote {
-  color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.sourceNote a {
-  color: var(--gold-text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-/* 02 · La vente : frise en trois étapes. */
-.steps {
-  display: grid;
-  gap: 18px;
-  /* Seule la marge du bas est remise à zéro : l'écart du haut vient de `.secBody > * + *`. */
-  margin-bottom: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.rail {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.rail i {
-  display: none;
-  height: 2px;
-  flex: 1;
-  background: var(--line);
-}
-
-.knot {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--brand-navy);
-  border-radius: 999px;
-}
-
-.stepNow .knot {
-  border-color: var(--gold);
-  background: var(--gold);
-}
-
-.stepNext .knot {
-  border-color: var(--line);
-}
-
-.steps small {
-  display: block;
-  margin: 10px 0 4px;
-  color: var(--ink-soft);
-  font-size: 13px;
-}
-
-.stepNow small {
-  color: var(--brand-navy);
-  font-weight: 600;
-}
-
-.steps p {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-
-/* Repliée par défaut : « Cette vente en clair ». */
-.fold {
-  min-width: 0;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  padding: 4px 18px;
-}
-
-.foldSummary {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-  cursor: pointer;
-  list-style: none;
-}
-
-.foldSummary::-webkit-details-marker {
-  display: none;
-}
-
-.foldSummary:focus-visible {
-  outline: 3px solid var(--gold-text);
-  outline-offset: 4px;
-}
-
-.foldTitle {
-  display: block;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.foldHint {
-  display: block;
-  margin-top: 2px;
-  color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.foldIcon {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  color: var(--gold-text);
-  transition: transform 160ms ease;
-}
-
-.fold[open] .foldIcon {
-  transform: rotate(180deg);
-}
-
-.foldBody {
-  display: grid;
-  gap: 14px;
-  padding: 6px 0 14px;
-}
-
-.procedureText {
-  color: var(--ink-strong);
-  font-size: 15px;
-  line-height: 1.7;
-}
-
-.tiers {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--line-soft);
-}
-
-.tier {
-  min-width: 0;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.tierTitle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-sans);
-  font-size-adjust: none;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.tierTitle svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--gold-text);
-}
-
-.tierFree .tierTitle svg {
-  color: var(--success);
-}
-
-.tierAnalysis .tierTitle svg {
-  color: var(--gold-text);
-}
-
-.tier p {
-  margin-top: 4px;
-  color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.catalogueNote {
-  border-radius: var(--radius-md);
-  background: var(--surface-muted);
-  padding: 14px 16px;
-  color: var(--ink-strong);
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.catalogueNote strong {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--brand-navy);
-}
-
-/* 03 · Marché local : les chiffres mis en phrase, surlignés en bloc marine. */
-.say {
-  max-width: 720px;
-  font-size: clamp(18px, 1.8vw, 22px);
-  font-weight: 500;
-  line-height: 1.65;
-}
-
-.mark {
-  border-radius: 4px;
-  background: var(--brand-navy);
-  padding: 0 0.3em;
-  color: #ffffff;
-  font-variant-numeric: tabular-nums;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-.range {
-  max-width: 560px;
-  margin-top: 24px;
-}
-
-.rangeTrack {
-  position: relative;
-  height: 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--sand);
-}
-
-.rangeTick {
-  position: absolute;
-  top: -6px;
-  width: 4px;
-  height: 20px;
-  margin-left: -2px;
-  border-radius: 2px;
-  background: var(--brand-navy);
-}
-
-.rangeLabels {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 8px;
-  color: var(--ink-soft);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.rangeLabels b {
-  color: var(--brand-navy);
-  font-weight: 600;
-}
-
-.yield {
-  margin-top: 16px;
-  max-width: 720px;
-  font-size: 15px;
-  line-height: 1.6;
-}
-
-.yield .fine {
-  display: block;
-  margin-top: 4px;
-}
-
-.zone {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 18px;
-  color: var(--ink-soft);
-  font-size: 14px;
-}
-
-.sources {
-  display: grid;
-  gap: 4px;
-  margin-top: 16px;
-}
-
-.fine {
-  max-width: 720px;
-  margin-top: 12px;
-  color: var(--ink-soft);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.sources .fine {
-  margin-top: 0;
-}
-
-.fine a {
-  color: var(--gold-text);
-  text-decoration: underline;
-}
-
-/* 04 · Analyse : bandeau marine des valeurs réservées. */
-.lock {
-  border-radius: var(--radius-lg);
-  background: var(--brand-navy);
-  padding: 22px 18px 20px;
-  color: #ffffff;
-}
-
-.lockTitle {
-  margin: 0 0 14px;
-  font-family: var(--font-display), Georgia, serif;
-  font-size-adjust: var(--font-display-adjust);
-  font-size: 26px;
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-.teaser {
-  margin: 0;
-}
-
-.teaserRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  padding: 14px 0;
-  border-top: 1px solid rgb(255 255 255 / 14%);
-}
-
-.teaserRow dt {
-  display: flex;
-  flex: 0 1 250px;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.teaserRow dt svg {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  color: var(--gold-light);
-}
-
-.teaserRow dd {
-  display: flex;
-  flex: 1 1 200px;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  margin: 0;
-}
-
-/* La mention d'accès se cale à droite de la ligne. */
-.teaserRow dd > :last-child {
-  margin-left: auto;
-}
-
-/* Valeur publique du calcul (mise à prix, frais à la mise à prix) : un vrai montant, jamais inventé. Calée
-   à droite comme la mention d'accès, même suivie de ses hypothèses. */
 .cascadeValue {
-  margin-left: auto;
-  font-size: 15px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1130,252 +382,440 @@
 
 /* Hypothèses des frais à la mise à prix, sous le montant, avec le lien du simulateur. */
 .cascadeHypotheses {
-  flex-basis: 100%;
-  color: var(--line-soft);
-  font-size: 13px;
+  grid-column: 1 / -1;
+  color: var(--ink-soft);
+  font-size: 14px;
   line-height: 1.45;
 }
 
-.cascadeHypotheses a {
-  color: var(--gold-light);
+.cascadeHypotheses a,
+.nextSale a {
+  color: var(--brand-navy);
   font-weight: 600;
   text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
-.teaserTier {
-  color: var(--gold-light);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.lockAction {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 16px;
-  margin-top: 18px;
-}
-
-.lockAction :is(p, span) {
-  color: var(--line-soft);
+.cascadeLegend {
+  color: var(--ink-soft);
   font-size: 14px;
 }
 
-.lock :is(a, button):focus-visible {
-  outline-color: var(--gold-light);
+/* Ce qui ouvre les lignes réservées, dit une fois au-dessus d'elles. */
+.reservedTier {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 28px;
+  font-weight: 600;
+}
+
+.reservedTier + .cascade {
+  margin-top: 12px;
+}
+
+/* Une ligne réservée : la même rangée de points vides pour toutes, qui ne dit rien de la valeur. */
+.hollow {
+  height: 27px;
+  background: currentColor;
+  opacity: 0.5;
+  mask: var(--point-hollow) 0 0 / 10px 10px round;
+}
+
+.ceiling dt {
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-size-adjust: 0.386;
+  font-weight: 500;
+  line-height: 1.05;
+}
+
+.ceiling .hollow {
+  background: var(--gold-light);
+  opacity: 1;
+}
+
+.nextSale {
+  margin-top: 22px;
+  max-width: 64ch;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 .dossierNote {
+  border-bottom: 1px solid var(--rule);
+  padding-block: 22px;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Le bien */
+.half {
+  min-width: 0;
+}
+
+.facts {
+  border-bottom: 1px solid var(--rule);
+}
+
+.fact {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  border-top: 1px solid var(--rule);
+  padding: 15px 0;
+}
+
+.fact dt {
+  color: var(--ink-soft);
+}
+
+.fact dd {
+  min-width: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.amenities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+
+.amenities li {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.amenities li::before {
+  width: 8px;
+  height: 8px;
+  background: var(--gold);
+  content: "";
+}
+
+.description {
+  max-width: 62ch;
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.sourceNote,
+.officialSources {
   color: var(--ink-soft);
   font-size: 14px;
   line-height: 1.5;
 }
 
-.dossierNote svg {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin-top: 3px;
-  color: var(--gold-text);
+.sourceNote a,
+.docs a,
+.fine a {
+  color: var(--brand-navy);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
-/* 05 · Pièces et vérifications */
+/* Pièces et vérifications */
 .checks {
   display: grid;
-  gap: 12px;
+  gap: 24px;
 }
 
-.box {
-  min-width: 0;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  padding: 18px;
-}
-
-.box p {
+.verification p {
   margin-top: 10px;
-  color: var(--ink-strong);
-  font-size: 14px;
+  max-width: 62ch;
+  font-size: 15px;
   line-height: 1.55;
 }
 
-.points {
-  min-width: 0;
-}
-
 .docs {
-  /* Seule la marge du bas est remise à zéro : l'écart du haut vient de `.secBody > * + *`. */
-  margin-bottom: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
 }
 
 .docs li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 14px 18px;
-}
-
-.docs li + li {
-  border-top: 1px solid var(--line-soft);
-}
-
-.docs svg {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  color: var(--ink-soft);
+  border-top: 1px solid var(--rule);
+  padding: 15px 0;
 }
 
 .docs b {
-  flex: 1 1 200px;
-  font-size: 15px;
+  display: block;
   font-weight: 600;
 }
 
 .docs span {
   color: var(--ink-soft);
-  font-size: 13px;
+  font-size: 15px;
+  line-height: 1.55;
 }
 
 .docs a {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
-  color: var(--gold-text);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-size: 15px;
 }
 
-.secBody > .officialSources {
-  margin-top: 10px;
+/* La vente : trois points sur un trait. */
+.steps {
+  display: grid;
 }
 
-.officialSources {
+.steps li {
+  position: relative;
+  border-left: 2px solid var(--brand-navy);
+  padding: 0 0 28px 26px;
+}
+
+.steps li:last-child {
+  padding-bottom: 6px;
+}
+
+.steps li::before {
+  position: absolute;
+  top: 4px;
+  left: -8px;
+  width: 14px;
+  height: 14px;
+  background: var(--brand-navy);
+  content: "";
+}
+
+.steps .stepNow::before {
+  top: 0;
+  left: -12px;
+  width: 22px;
+  height: 22px;
+  background: var(--gold);
+}
+
+.steps small {
+  display: block;
+  font-family: var(--font-display);
+  font-size: clamp(23px, 1.8vw, 28px);
+  font-size-adjust: 0.386;
+  font-variant-numeric: lining-nums;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.steps p {
+  margin-top: 8px;
+  max-width: 44ch;
   color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 1.55;
 }
 
-/* 06 · Être prévenu : le bloc d'alerte du secteur, posé sur la teinte chaude. */
-.alert :global(section) {
-  border: 0;
-  background: var(--surface-tint);
+/* Repliée par défaut : « Cette vente en clair ». */
+.fold {
+  border-bottom: 1px solid var(--rule);
 }
 
-/* ── Pour aller plus loin ─────────────────────────────────────────────── */
-
-.further {
-  display: grid;
-  gap: 12px;
-  padding-top: 8px;
-}
-
-.furtherTitle {
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.furtherList {
-  display: grid;
-  margin: 0;
-  padding: 0;
+.fold summary {
+  padding-block: 14px;
   list-style: none;
 }
 
-.furtherList li {
-  padding: 12px 0;
-  border-top: 1px solid var(--line-soft);
+.fold summary::-webkit-details-marker {
+  display: none;
 }
 
-.furtherList a {
-  color: var(--gold-text);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.furtherList a:hover {
-  color: var(--brand-navy);
-}
-
-.furtherList span {
+.foldTitle,
+.foldHint {
   display: block;
-  color: var(--ink-soft);
-  font-size: 14px;
 }
 
-.continue {
+.foldHint {
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.foldBody {
+  display: grid;
+  gap: 22px;
+  padding: 8px 0 28px;
+}
+
+.procedureText,
+.catalogueNote {
+  max-width: 78ch;
+  line-height: 1.6;
+}
+
+.tiers {
+  display: grid;
+  gap: 22px 48px;
+}
+
+.tierTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-size-adjust: none;
+  font-weight: 600;
+}
+
+.tierTitle svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.tier p,
+.catalogueNote {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.catalogueNote strong {
+  display: block;
+  color: var(--brand-navy);
+  font-weight: 600;
+}
+
+/* Marché local : les chiffres mis en phrase. */
+.say {
+  max-width: 24em;
+  font-family: var(--font-display);
+  font-size: clamp(25px, 2.35vw, 36px);
+  font-size-adjust: 0.386;
+  font-variant-numeric: lining-nums;
+  font-weight: 500;
+  line-height: 1.2;
+  text-wrap: pretty;
+}
+
+.mark {
+  color: var(--gold-text);
+  white-space: nowrap;
+}
+
+.range {
+  max-width: 640px;
+  margin-top: 32px;
+}
+
+.yield {
+  margin-top: 20px;
+  max-width: 72ch;
+  line-height: 1.6;
+}
+
+.zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.sources {
+  display: grid;
+  gap: 4px;
   margin-top: 20px;
 }
 
-@media (min-width: 640px) {
-  .continue {
-    margin-left: 80px;
-  }
+.fine {
+  display: block;
+  max-width: 78ch;
+  margin-top: 12px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.55;
 }
 
-/* ── Boutons ──────────────────────────────────────────────────────────── */
+.sources .fine {
+  margin-top: 0;
+}
 
-.primary,
-.secondary,
+/* ── Fin de la fiche : alerte du secteur, guides, suite de la recherche ─── */
+
+.closing {
+  display: grid;
+  gap: 56px;
+  background: var(--surface);
+  padding: 56px var(--page-gutter);
+}
+
+/* L'alerte du secteur (`SectorAlertCta`) sans son encadré, au rang d'une section. */
+.alert > section {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+.alert h2 {
+  font-size: clamp(36px, 3.9vw, 62px);
+}
+
+.furtherTitle {
+  margin-bottom: 18px;
+}
+
+.furtherList {
+  border-bottom: 1px solid var(--rule);
+}
+
+.furtherList span span {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+/* ── Actions ──────────────────────────────────────────────────────────── */
+
+.primary {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--ink-black);
+  padding: 0 26px;
+  color: var(--surface);
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) ease;
+}
+
+.primary:hover {
+  background: var(--brand-navy);
+}
+
 .ghost {
   display: inline-flex;
   min-height: 44px;
   align-items: center;
-  justify-content: center;
   gap: 8px;
-  border: 1px solid transparent;
-  border-radius: 9999px;
-  padding: 0 16px;
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease;
-}
-
-.primary {
-  min-height: 48px;
-  border-color: var(--brand-navy);
-  background: var(--ink-black);
-  color: #ffffff;
   font-size: 15px;
   font-weight: 600;
-}
-
-.primary:hover {
-  background: var(--brand-navy-soft);
-}
-
-.block {
-  width: 100%;
-}
-
-.ghost {
-  border-color: var(--line);
-  background: var(--surface);
-  padding: 0 8px;
-  color: var(--brand-navy);
+  cursor: pointer;
 }
 
 .ghost:hover {
-  border-color: var(--brand-navy);
+  color: var(--gold-text);
 }
 
 .ghost:disabled {
@@ -1383,25 +823,14 @@
   opacity: 0.6;
 }
 
-.secondary {
-  justify-self: start;
-  border-color: var(--line);
-  background: var(--surface);
-  color: var(--brand-navy);
+.page :is(a, button, summary):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
 }
 
-.secondary:hover {
-  border-color: var(--brand-navy);
-}
+/* ── Barre du bas ─────────────────────────────────────────────────────── */
 
-.page :is(a, button):focus-visible {
-  outline: 3px solid var(--gold-soft);
-  outline-offset: 2px;
-}
-
-/* ── Barre d'action du bas (mobile) ───────────────────────────────────── */
-
-.mobileBar {
+.signupBar {
   position: fixed;
   inset: auto 0 0;
   /* Au-dessus du bandeau des cookies tant qu'il est affiché (hauteur publiée par le bandeau), par
@@ -1414,271 +843,174 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   background: var(--surface);
-  padding: 0 16px env(safe-area-inset-bottom, 0px);
-  /* La seule ombre de la page : ce qui flotte au-dessus d'elle. */
-  box-shadow: var(--shadow-float);
+  padding: 0 var(--page-gutter) env(safe-area-inset-bottom, 0px);
 }
 
 /* Affichée, la barre publie sa hauteur : `src/styles.css` la réserve au défilement. */
-:root:has(.mobileBar) {
+:root:has(.signupBar) {
   --sale-mobile-bar-height: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
-.mobileBarPrice {
-  color: var(--brand-navy);
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
+/* Sa place au bout de la page, qu'elle soit affichée ou non : elle ne couvre pas le pied de page. */
+.page ~ :global(.site-footer) {
+  padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
 }
 
-.mobileBarNote {
+.signupBar > div {
+  min-width: 0;
+}
+
+.signupBar .primary {
+  flex: none;
+  padding-inline: clamp(16px, 5vw, 26px);
+}
+
+.signupBarPrice {
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.signupBarNote {
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* ── Tablette et ordinateur ───────────────────────────────────────────── */
 
 @media (min-width: 640px) {
-  .container {
-    padding: 16px 24px 64px;
-  }
-
-  .gallery {
-    margin-inline: 0;
-  }
-
-  .galleryMain {
-    aspect-ratio: 16 / 10;
-    border-radius: var(--radius-lg);
-  }
-
-  .illustration {
-    aspect-ratio: 5 / 2;
-  }
-
-  .galleryWithSide {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    gap: 8px;
-    height: clamp(280px, 34vw, 460px);
-  }
-
-  .galleryWithSide .galleryMain {
-    aspect-ratio: auto;
-    height: 100%;
-  }
-
-  .galleryWithSide .photoCounter {
-    display: none;
-  }
-
-  .gallerySide {
-    display: flex;
-    flex-direction: column;
+  .signupRow {
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    justify-content: center;
-    gap: 10px;
-    border-radius: var(--radius-lg);
-    background-color: var(--sand);
-    background-image: repeating-linear-gradient(
-      135deg,
-      rgb(19 34 56 / 5%) 0 1px,
-      transparent 1px 12px
-    );
-    padding: 16px;
-    text-align: center;
+    gap: 24px;
   }
 
-  .galleryCaption {
-    padding-inline: 0;
+  .saleFacts:last-child > :last-child {
+    grid-column: auto;
   }
 
-  .toc {
-    top: 88px;
-    margin: 0;
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
+  .cascadeRow {
+    grid-template-columns: 200px minmax(0, 1fr) 92px;
   }
 
-  .toc ol {
-    gap: 4px;
-    padding: 6px;
+  .cascadeRow svg,
+  .hollow {
+    grid-column: 2 / -1;
+    grid-row: 1;
   }
 
-  .toc a {
-    align-items: baseline;
-    gap: 8px;
-    border: 0;
-    border-radius: var(--radius);
-    padding: 12px 14px;
-    color: var(--ink-strong);
+  .cascadeRow[data-cascade-line="public"] svg {
+    grid-column: 2;
   }
 
-  .toc a:hover {
-    background: var(--surface-muted);
-    color: var(--brand-navy);
-  }
-
-  .toc a[aria-current="true"] {
-    background: var(--ink-black);
-    color: #ffffff;
-  }
-
-  .toc + .sec {
-    margin-top: 28px;
-    border-top: 1px solid var(--line);
-  }
-
-  /* Le grand numéro dans la marge, le titre et le contenu à côté. */
-  .sec {
-    display: flex;
-    align-items: flex-start;
-    gap: 28px;
-    padding-block: 48px;
-    /* 9rem de `scroll-padding-top` + 26 px : 170 px en tout. */
-    scroll-margin-top: 26px;
-  }
-
-  .secNumber {
-    flex: 0 0 52px;
-    font-size: 28px;
-  }
-
-  .secBody {
-    /* Conteneur de requêtes : les grilles d'une section suivent sa largeur réelle (~520 px à
-       1024 px, à côté du panneau collant), pas celle de l'écran (repasse design n° 1). */
-    container-type: inline-size;
-    display: block;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .secTitle {
-    font-size: 30px;
+  .cascadeValue {
+    grid-column: 3;
+    text-align: right;
   }
 
   .steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0;
+    margin-top: 44px !important;
   }
 
-  .steps li {
-    padding-right: 20px;
-  }
-
-  .rail i {
-    display: block;
-  }
-
-  .steps small {
-    margin-top: 14px;
-  }
-
-  .lock {
-    padding: 28px 28px 24px;
-  }
-
-  .lockTitle {
-    font-size: 30px;
-  }
-
-  .checks {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .further {
-    padding-left: 80px;
-  }
-
-  .furtherList {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 24px;
-  }
-}
-
-/* « Le bien » sur quatre colonnes seulement si chacune garde ~150 px : à 1024 px, la ville
-   « Aix-en-Provence (13) » s'écrivait sur trois lignes. */
-@container (min-width: 600px) {
-  .facts {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .fact {
-    border-top: 0;
-  }
-
-  .fact:nth-child(odd) {
-    border-left: 1px solid var(--line-soft);
-  }
-
-  .fact:first-child {
+  .steps li,
+  .steps li:last-child {
+    border-top: 2px solid var(--brand-navy);
     border-left: 0;
+    padding: 22px 32px 6px 0;
+  }
+
+  .steps li::before {
+    top: -8px;
+    left: 0;
+  }
+
+  .steps .stepNow::before {
+    top: -12px;
+    left: 0;
+  }
+
+  .tiers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .furtherList :global(.ruled-link) > span {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: baseline;
+    gap: 24px;
   }
 }
 
 @media (min-width: 1024px) {
-  .page {
-    padding-bottom: 0;
+  .illustration > svg {
+    max-height: calc(100% - 150px);
   }
 
-  .grid {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    grid-template-rows: auto auto auto 1fr;
-    grid-template-areas:
-      "crumbs crumbs"
-      "head head"
-      "gallery side"
-      "body side";
-    column-gap: 40px;
-    row-gap: 0;
+  .visualTag,
+  .illustrationPlace {
+    top: 112px;
   }
 
-  .head {
-    padding-bottom: 28px;
+  .marketBand {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
   }
 
-  /* La fiche de vente suit le défilement, sous la pilule de navigation du site. Plus haute que
-     l'écran (bande d'écart et ses mises en garde), elle défile d'elle-même. Le bouton d'inscription
-     suit la date de la vente (P12) : il est en vue sans faire défiler le panneau ; le lieu, les
-     conditions et les liens d'avocat et de frais viennent après. */
-  .side {
-    position: sticky;
-    top: 96px;
-    align-self: start;
-    max-height: calc(100dvh - 112px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
+  .sec {
+    padding-block: 104px;
   }
 
-  .mobileBar {
-    display: none;
+  .analysis {
+    grid-template-columns: minmax(0, 1fr) min(640px, 44vw);
   }
 
-  :root:has(.mobileBar) {
-    --sale-mobile-bar-height: 0px;
+  .analysisText {
+    padding: 96px 0 96px var(--page-gutter);
+  }
+
+  .painting {
+    min-height: 0;
+    order: 0;
+    mask-image: linear-gradient(90deg, transparent, #000 9%);
+  }
+
+  .painting img {
+    object-position: 100% 100%;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 72px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .pair .sec + .sec {
+    border-top: 0;
+  }
+
+  .closing {
+    gap: 88px;
+    padding-block: 104px;
   }
 }
 
-/* La barre fixe n'a rien à faire sur papier, quelle que soit la largeur de la page imprimée. */
+/* La barre fixe n'a rien à faire sur papier. */
 @media print {
-  .mobileBar {
+  .signupBar {
     display: none;
   }
 
-  :root:has(.mobileBar) {
+  :root:has(.signupBar) {
     --sale-mobile-bar-height: 0px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .foldIcon,
-  .primary,
-  .secondary,
-  .ghost {
+  .primary {
     transition: none;
   }
 }

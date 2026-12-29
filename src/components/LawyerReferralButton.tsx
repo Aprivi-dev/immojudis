@@ -122,7 +122,7 @@ export function LawyerReferralButton({
         type="button"
         onClick={openRecap}
         disabled={busy || loading || entitlementsLoading || confirming}
-        className={`inline-flex items-center justify-center gap-2 rounded-full bg-gold-soft px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-gold-text disabled:opacity-50 ${className}`}
+        className={`inline-flex items-center justify-center gap-2 text-left font-semibold underline underline-offset-[7px] transition-colors hover:text-gold-text disabled:opacity-50 ${className}`}
       >
         {referralLocked ? <LockKeyhole className="h-4 w-4" /> : <Handshake className="h-4 w-4" />}
         {busy
@@ -180,12 +180,12 @@ function LawyerReferralRecap({
     <div
       role="group"
       aria-label="Récapitulatif avant mise en relation"
-      className="rounded-md border border-gold/30 bg-gold/5 p-3 text-left text-xs leading-relaxed text-muted-foreground"
+      className="border-t border-rule pt-4 text-left text-note leading-relaxed text-ink-soft"
     >
-      <div className="font-semibold text-foreground">
+      <div className="font-semibold text-brand-navy">
         Avant l'envoi, vérifiez ce qui est transmis
       </div>
-      <ul className="mt-2 list-disc space-y-1 pl-4">
+      <ul className="mt-2 space-y-1">
         <li>L'adresse email de votre compte, pour que l'avocat puisse vous répondre.</li>
         <li>La vente concernée : son titre, sa localisation et le lien vers l'annonce.</li>
         <li>Votre mode de contact préféré : email.</li>
@@ -199,22 +199,22 @@ function LawyerReferralRecap({
         Vous restez libre de choisir un autre avocat dans l'annuaire ou d'en contacter un
         directement. Ses honoraires sont fixés librement avec lui.
       </p>
-      <label className="mt-3 flex items-start gap-2 text-foreground">
+      <label className="mt-3 flex items-start gap-3 text-brand-navy">
         <input
           type="checkbox"
           checked={consent}
           disabled={recipient === undefined}
           onChange={(event) => onConsentChange(event.target.checked)}
-          className="mt-0.5 h-3.5 w-3.5"
+          className="mt-1 size-4 accent-gold"
         />
         <span>J'accepte que ces informations soient transmises à l'avocat référencé.</span>
       </label>
-      <div className="mt-3 flex gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-2">
         <button
           type="button"
           onClick={onConfirm}
           disabled={!consent || busy}
-          className="inline-flex items-center justify-center rounded-full bg-gold-soft px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-gold disabled:opacity-50"
+          className="inline-flex min-h-12 items-center justify-center rounded-full bg-ink-black px-6 font-semibold text-surface transition-colors hover:bg-brand-navy-soft disabled:opacity-50"
         >
           {busy ? "Demande en cours..." : "Envoyer la demande"}
         </button>
@@ -222,7 +222,7 @@ function LawyerReferralRecap({
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="inline-flex items-center justify-center rounded-full border border-border px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+          className="text-action disabled:opacity-50"
         >
           Annuler
         </button>
@@ -240,7 +240,7 @@ function RecipientDisclosure({
 }) {
   if (error) {
     return (
-      <p role="alert" className="mt-2 font-medium text-red-700">
+      <p role="alert" className="mt-2 font-medium text-danger">
         {error} Réessayez plus tard : la demande ne peut pas être envoyée sans savoir qui la
         recevra.
       </p>
@@ -256,7 +256,7 @@ function RecipientDisclosure({
   if (recipient === null) {
     return (
       <p className="mt-2">
-        <span className="font-semibold text-foreground">Avocat destinataire : aucun.</span> Aucun
+        <span className="font-semibold text-brand-navy">Avocat destinataire : aucun.</span> Aucun
         avocat n'est désigné automatiquement pour cette vente. L'équipe Immojudis examine votre
         demande et ne peut la transmettre qu'à un avocat référencé du barreau compétent bénéficiant
         d'une mise en avant payante (ou en période d'essai) ; elle reste sans suite si aucun n'est
@@ -268,7 +268,7 @@ function RecipientDisclosure({
     <div className="mt-2">
       <p>
         Avocat destinataire :{" "}
-        <span className="font-semibold text-foreground">
+        <span className="font-semibold text-brand-navy">
           {recipient.displayName}
           {recipient.firmName ? ` · ${recipient.firmName}` : ""}
         </span>
@@ -290,13 +290,13 @@ function placementDisclosure(placement: "active" | "trial" | "none"): string {
 
 function LawyerReferralStatus({ request }: { request: LawyerReferralSummary }) {
   return (
-    <div className="rounded-md border border-gold/20 bg-gold/5 p-3 text-left text-xs leading-relaxed text-muted-foreground">
-      <div className="font-semibold text-foreground">{request.statusLabel}</div>
+    <div className="border-t border-rule pt-4 text-left text-note leading-relaxed text-ink-soft">
+      <div className="font-semibold text-brand-navy">{request.statusLabel}</div>
       <p className="mt-1">{request.nextStep}</p>
       {request.matchedLawyer ? (
         <p className="mt-2">
           Avocat référencé :{" "}
-          <span className="font-medium text-foreground">
+          <span className="font-medium text-brand-navy">
             {request.matchedLawyer.displayName}
             {request.matchedLawyer.firmName ? ` · ${request.matchedLawyer.firmName}` : ""}
           </span>
@@ -304,9 +304,7 @@ function LawyerReferralStatus({ request }: { request: LawyerReferralSummary }) {
       ) : (
         <p className="mt-2">Avocat référencé : attribution Immojudis en cours.</p>
       )}
-      <p className="mt-2 text-xs ">
-        Créée le {formatNumericDate(request.createdAt, "date à confirmer")}
-      </p>
+      <p className="mt-2">Créée le {formatNumericDate(request.createdAt, "date à confirmer")}</p>
     </div>
   );
 }

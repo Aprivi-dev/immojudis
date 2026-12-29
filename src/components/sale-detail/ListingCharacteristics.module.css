@@ -1,112 +1,95 @@
-.section {
-  margin-top: 24px;
-  padding: clamp(1.1rem, 3vw, 1.6rem);
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--brand-navy);
-}
-
 .header {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
+  gap: 8px 32px;
 }
 
-.heading {
-  margin: 0;
-  font-family: var(--font-display), Georgia, serif;
-  font-size-adjust: var(--font-display-adjust);
-  font-size: 25px;
-  font-weight: 600;
-}
-
+/* La nature du bien et la procédure, à la suite, chacune derrière un point. */
 .badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0.75rem 0 0;
-  padding: 0;
-  list-style: none;
+  gap: 6px 24px;
+  margin-top: 18px;
 }
 
 .badge {
-  padding: 0.2rem 0.6rem;
-  border-radius: 999px;
-  background: var(--surface-tint);
-  color: var(--brand-navy);
-  font-size: 0.8125rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   font-weight: 600;
 }
 
+.badge::before {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  background: var(--gold);
+  content: "";
+}
+
 .pending {
-  background: #fff4dc;
-  color: #6b4500;
+  color: var(--warning);
 }
 
 .note {
-  margin: 0.5rem 0 0;
+  margin-top: 8px;
   color: var(--ink-soft);
-  font-size: 0.875rem;
+  font-size: 15px;
   line-height: 1.6;
 }
 
 .subheading {
-  margin: 1.25rem 0 0.5rem;
-  font-size: 0.95rem;
-  font-weight: 650;
+  margin: 36px 0 12px;
+  font-size: 17px;
+  font-weight: 600;
 }
 
 .facts {
-  margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 0 48px;
 }
 
 .facts > div {
   min-width: 0;
-  padding: 0.7rem 0.8rem;
-  border-radius: 0.7rem;
-  background: var(--surface-tint);
+  border-top: 1px solid var(--rule);
+  padding: 13px 0 16px;
 }
 
 .facts dt {
   color: var(--ink-soft);
-  font-size: 0.75rem;
+  font-size: 14px;
 }
 
 .facts dd {
-  margin: 0.2rem 0 0;
+  margin-top: 2px;
+  font-size: 17px;
   font-weight: 600;
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
 
 .list {
-  margin: 0;
-  padding-left: 1.1rem;
-  font-size: 0.875rem;
+  display: grid;
+  gap: 4px;
+  font-size: 15px;
   line-height: 1.6;
 }
 
 .link {
   color: var(--gold-text);
-  font-size: 0.875rem;
   font-weight: 600;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: 4px;
 }
 
 .disclosure {
-  margin-top: 1rem;
-  border-top: 1px solid var(--line-soft);
+  margin-top: 28px;
+  border-bottom: 1px solid var(--rule);
 }
 
-.disclosure summary {
-  padding: 0.9rem 0 0.4rem;
-  cursor: pointer;
-  font-weight: 600;
+.disclosure > :last-child {
+  padding-bottom: 28px;
 }

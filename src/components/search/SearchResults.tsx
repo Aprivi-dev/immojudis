@@ -15,12 +15,11 @@ import {
 import { Badge } from "@/components/ui/primitives";
 import { getDisplaySurface } from "@/lib/surface";
 import { SaleVisual } from "@/components/SaleVisual";
-import { mayShowBuildingView } from "@/components/building-view";
 import { ListingPhoto } from "@/components/ListingPhoto";
+import { PointStrip } from "@/components/PointStrip";
 import { isPhotoMirrorUrl, photoMirrorForCard } from "@/lib/photo-mirror";
 import { propertyImages, shouldRejectRenderedPropertyImage } from "@/lib/sale-media";
 import { useQueryClient } from "@tanstack/react-query";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
 import Bell from "lucide-react/dist/esm/icons/bell.js";
 import ChevronLeft from "lucide-react/dist/esm/icons/chevron-left.js";
 import ChevronRight from "lucide-react/dist/esm/icons/chevron-right.js";
@@ -73,27 +72,13 @@ import { toggleFavoriteSale, useFavoriteRemovalConfirmation } from "@/components
 import type { RemovedFavoriteDossier } from "@/lib/favorites";
 
 /**
- * Vignette cartographique d'une carte de résultats (ratio 4:3, comme le cadre `aspect-[4/3]`).
+ * Vignette cartographique d'une annonce (ratio 4:3).
  * `framingWidth` est la largeur de l'ancien visuel (512 px @2x) : le zoom est reculé en
  * conséquence pour que la zone visible reste identique avec moins de pixels. 320 × 240 (400 × 300
  * avant) : la vignette de la première carte est l'élément principal (LCP) de /sales sur mobile ; en
  * 1x elle compte 36 % de pixels en moins, en @2x (640 × 480 au lieu de 800 × 600) autant.
  */
 const LIST_MAP_THUMBNAIL = { width: 320, height: 240, framingWidth: 512 } as const;
-
-/**
- * Cadre du visuel d'une carte : 4/3, ou 5/2 quand la vente n'a ni photo ni vue aérienne possible et
- * ne montrera que l'illustration de son type de bien (un dessin n'a pas besoin de 273 px de haut :
- * 14 cartes sur 24 n'ont pas de photo). Décidé sur les seules données de la vente, avant tout
- * chargement : la hauteur ne change donc pas quand l'image arrive ou échoue.
- */
-export function listingMediaFrameClass(
-  sale: Pick<AuctionSale, "media"> &
-    Partial<Pick<AuctionSale, "latitude" | "longitude" | "location_precision">>,
-): string {
-  const illustrationOnly = propertyImages(sale.media).length === 0 && !mayShowBuildingView(sale);
-  return illustrationOnly ? "aspect-[5/2]" : "aspect-[4/3]";
-}
 
 /** Assemble les éléments présents, séparés par « · » : aucun séparateur ne reste seul. */
 function withSeparators(parts: React.ReactNode[]): React.ReactNode {
@@ -135,7 +120,7 @@ function CompareButton({
         event.stopPropagation();
         onToggle();
       }}
-      className={`relative z-20 min-h-11 cursor-pointer rounded-md border px-4 text-sm font-semibold hover:bg-surface-tint focus-visible:outline-2 focus-visible:outline-gold-soft disabled:opacity-50 ${selected ? "border-gold-soft bg-gold/10 text-brand-navy" : "border-brand-navy/55 text-brand-navy"}`}
+      className="point-tab relative z-20 disabled:cursor-not-allowed disabled:opacity-50"
     >
       {selected ? "Sélectionné ✓" : "Comparer"}
     </button>
@@ -166,6 +151,7 @@ export const ListingCard = memo(function ListingCard({
   dossier = null,
   lastChange = null,
   excludedNote,
+  pointValue,
   onFavoriteChange,
 }: {
   sale: AuctionSale;
@@ -177,6 +163,8 @@ export const ListingCard = memo(function ListingCard({
   lastChange?: DescribedSaleChange | null;
   /** Ligne sous le titre (/sales : « Contraire à vos choix : … » des points à écarter du compte). */
   excludedNote?: React.ReactNode;
+  /** Valeur d'un point de la mise à prix dessinée (en euros), la même pour toute la liste ; absente, pas de dessin. */
+  pointValue?: number;
   locked: boolean;
   /** Compte reconnu, liste publique gardée le temps de la vérification : ligne d'accès neutre. */
   verifying?: boolean;
@@ -328,8 +316,9 @@ export const ListingCard = memo(function ListingCard({
       onMouseLeave={() => onHover(null)}
       onFocusCapture={() => onHover(sale.id)}
       onBlurCapture={() => onHover(null)}
-      // Carte blanche au filet, sans ombre ; survolée (ou survolée sur la carte), le filet passe au marine.
-      className={`group relative flex flex-col overflow-hidden rounded-lg border bg-white transition-colors [contain-intrinsic-size:none_auto_30rem] [content-visibility:auto] ${active ? "border-brand-navy ring-1 ring-brand-navy" : "border-line-soft hover:border-brand-navy"}`}
+      // Une ligne entre deux filets ; survolée (ou survolée sur la carte), son fond passe à l'ivoire.
+      data-active={active || undefined}
+      className={`${styles.lot} group [contain-intrinsic-size:none_auto_26rem] lg:[contain-intrinsic-size:none_auto_14rem] [content-visibility:auto]`}
     >
       <Link
         id={`sale-card-${sale.id}`}
@@ -338,210 +327,169 @@ export const ListingCard = memo(function ListingCard({
         prefetch={false}
         onClick={() => onSelect(sale.id)}
         aria-label={listingLinkLabel(sale, { ...listingReview, pepite, pepiteFloodExposed })}
-        className="absolute inset-0 z-10 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+        className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft"
       />
-      <div
-        className={`relative ${listingMediaFrameClass(sale)} overflow-hidden bg-surface-tint`}
-        data-testid={`sale-media-frame-${sale.id}`}
-      >
-        <ListingMediaCarousel
-          sale={sale}
-          eager={eagerImage}
-          title={title}
-          returnTo={returnTo}
-          onSelect={onSelect}
-          placeLabel={cardHeading.city}
-        />
-        <div className="absolute right-2 top-2 z-30">
-          <CompactFavoriteButton
-            key={`${sale.id}:${favoriteScope ?? "anonymous"}`}
-            saleId={sale.id}
-            // Discovery can save a limited number of favourites (PLAN_LIMITS.decouverte.favoriteSales).
-            // Keep the favourite control available while the rest of the card stays analysis-gated.
-            locked={locked}
-            favoriteScope={favoriteScope}
-            initialFavorite={initialFavorite}
-            onChange={onFavoriteChange}
-            onImage
+      <div className={styles.row}>
+        <div className={styles.visual} data-testid={`sale-media-frame-${sale.id}`}>
+          <ListingMediaCarousel
+            sale={sale}
+            eager={eagerImage}
+            title={title}
+            returnTo={returnTo}
+            onSelect={onSelect}
           />
+          {(pepite || unlocked || viewed) && (
+            <div className="absolute bottom-2 left-2 z-20 flex flex-wrap items-start gap-1">
+              {pepite && <PepiteInfoBadge floodExposed={pepiteFloodExposed} />}
+              {unlocked && (
+                <Badge tone="gold" className="border-gold bg-gold font-semibold text-brand-navy">
+                  Débloquée
+                </Badge>
+              )}
+              {/* Deux pastilles au plus sur la photo (docs/design/fondations.md) : « Vu », la moins utile, cède la
+                  place quand « Pépite » et « Débloquée » s'appliquent ensemble. */}
+              {viewed && !(pepite && unlocked) && (
+                <Badge tone="neutral" className="bg-white/95 font-semibold">
+                  Vu
+                </Badge>
+              )}
+            </div>
+          )}
         </div>
-        {(pepite || unlocked || viewed) && (
-          <div className="absolute left-3 top-3 z-20 flex flex-wrap items-start gap-1">
-            {pepite && <PepiteInfoBadge floodExposed={pepiteFloodExposed} />}
-            {unlocked && (
-              <Badge tone="gold" className="border-gold bg-gold font-semibold text-brand-navy">
-                Débloquée
-              </Badge>
-            )}
-            {/* Deux pastilles au plus sur la photo (docs/design/fondations.md) : « Vu », la moins utile, cède la
-                place quand « Pépite » et « Débloquée » s'appliquent ensemble. */}
-            {viewed && !(pepite && unlocked) && (
-              <Badge tone="neutral" className="bg-white/95 font-semibold">
-                Vu
-              </Badge>
-            )}
-          </div>
-        )}
-      </div>
-      {/* « Fiche technique » (maquette /sales validée) : type de vente et échéance, titre, lieu, mise à
-          prix, puis trois cases (surface, pièces ou occupation, date de vente). Sur mobile, les faits
-          tiennent sur une ligne et le lieu s'efface : la carte reste compacte. */}
-      <div className="relative flex min-w-0 flex-1 flex-col gap-2.5 p-4 pb-3">
-        {/* Deux pastilles au plus (docs/design/fondations.md) : le type de vente et l'échéance. Hauteur
-            d'une pastille réservée : le compte à rebours ne s'écrit qu'après l'hydratation (il lit
-            l'heure du navigateur) et ne doit rien faire descendre (CLS). */}
-        <div
-          className="flex min-h-[1.625rem] flex-wrap items-center gap-1.5 text-xs"
-          data-testid="card-badges"
-        >
-          <Badge tone="neutral">{saleTypeBadgeLabel(sale)}</Badge>
-          <SaleCountdown
-            sale={reviewed}
-            precisionUnknown={locked}
-            variant="chip"
-            omitPast={!stateListing && date.past}
-          />
-        </div>
-        <h3 className="font-sans text-lg font-semibold leading-snug text-brand-navy">{heading}</h3>
-        {pepite && pepiteFloodExposed ? <FloodExposedNote className="-mt-1" /> : null}
-        {excludedNote ? (
-          <p className="-mt-1 text-sm leading-5 text-ink-strong" data-testid="card-excluded-note">
-            {excludedNote}
+        <div className={styles.facts}>
+          <h3 className="title-row">{heading}</h3>
+          {pepite && pepiteFloodExposed ? <FloodExposedNote className="mt-1" /> : null}
+          {excludedNote ? (
+            <p className="mt-1 text-sm leading-5 text-ink-strong" data-testid="card-excluded-note">
+              {excludedNote}
+            </p>
+          ) : null}
+          <p className="mt-1.5 text-sm text-ink-soft">
+            {withSeparators([
+              blocked.city || (!cardHeading.city && !departmentLine) ? (
+                <span>Localisation à préciser</span>
+              ) : null,
+              departmentLine,
+              headingHasSurface || displaySurface.value != null || surfaceReviewField
+                ? null
+                : "surface non communiquée",
+              premiumLocked ? bedroomSummary : roomSummary,
+            ])}
           </p>
-        ) : null}
-        <p className="-mt-1 hidden text-sm leading-5 text-ink-soft sm:block">
-          {withSeparators([
-            blocked.city || (!cardHeading.city && !departmentLine) ? (
-              <span>Localisation à préciser</span>
-            ) : null,
-            departmentLine,
-            headingHasSurface || displaySurface.value != null || surfaceReviewField
-              ? null
-              : "surface non communiquée",
-            premiumLocked ? bedroomSummary : roomSummary,
-          ])}
-        </p>
-        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span className="text-2xl font-semibold leading-none tracking-[-0.01em] text-brand-navy tabular-nums">
+          <dl className={styles.terms} data-testid="card-facts">
+            <div>
+              <dt>{dateLead}</dt>
+              <dd>
+                {!stateListing && date.narrowDay ? (
+                  <AiReviewField fieldKey="sale.sale_date" {...review}>
+                    <span aria-hidden>{date.narrowDay}</span>
+                    <span className="sr-only">{date.text}</span>
+                  </AiReviewField>
+                ) : (
+                  dateFact
+                )}
+              </dd>
+            </div>
+            {/* Le compte à rebours ne s'écrit qu'après l'hydratation (il lit l'heure du navigateur) : la
+                feuille de style réserve sa ligne, rien ne descend à son arrivée (CLS). */}
+            <div>
+              <dt>{saleTypeBadgeLabel(sale)}</dt>
+              <dd data-testid="card-countdown">
+                <SaleCountdown
+                  sale={reviewed}
+                  precisionUnknown={locked}
+                  omitPast={!stateListing && date.past}
+                />
+              </dd>
+            </div>
+            {/* La surface est dans le titre ; elle n'a sa case que lorsqu'il ne la dit pas. */}
+            {headingHasSurface ? null : (
+              <div>
+                <dt>Surface</dt>
+                <dd>{surfaceFact}</dd>
+              </div>
+            )}
+            {premiumLocked ? (
+              <div>
+                <dt>Pièces</dt>
+                <dd>{roomsFact}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>Occupation</dt>
+                <dd className={occupancyTone}>{occupancyFact}</dd>
+              </div>
+            )}
+          </dl>
+        </div>
+        <div className={styles.price}>
+          <p className={`figure ${styles.amount}`}>
             <AiReviewField fieldKey="sale.starting_price_eur" {...review}>
               {listingPriceText(sale)}
             </AiReviewField>
-          </span>
-          {stateSaleWithoutPrice(sale) ? null : (
-            <span className="text-caption text-ink-soft">
-              <Terme terme="mise-a-prix" placement="top">
-                mise à prix
-              </Terme>
-            </span>
-          )}
-          {startingPricePerM2 != null ? (
-            <span className="hidden text-caption text-ink-soft tabular-nums sm:inline">
-              · {keepUnitsTogether(formatPricePerM2(startingPricePerM2))}
-            </span>
+          </p>
+          <p className="mt-1 text-caption text-ink-soft tabular-nums">
+            {withSeparators([
+              stateSaleWithoutPrice(sale) ? null : (
+                <Terme terme="mise-a-prix" placement="top">
+                  mise à prix
+                </Terme>
+              ),
+              startingPricePerM2 != null
+                ? keepUnitsTogether(formatPricePerM2(startingPricePerM2))
+                : null,
+            ])}
+          </p>
+          {pointValue != null && reviewed.starting_price_eur ? (
+            <PointStrip
+              segments={[{ points: reviewed.starting_price_eur / pointValue }]}
+              className="mt-3 max-w-full"
+            />
           ) : null}
-        </p>
-        <dl className="mt-0.5 hidden grid-cols-3 border-y border-line-soft sm:grid">
-          <div className="min-w-0 py-2.5 pr-2">
-            <dt className="text-xs text-ink-soft">Surface</dt>
-            <dd className="mt-0.5 truncate text-sm font-semibold text-brand-navy tabular-nums">
-              {surfaceFact}
-            </dd>
-          </div>
-          {premiumLocked ? (
-            <div className="min-w-0 border-l border-line-soft py-2.5 pl-3 pr-2">
-              <dt className="text-xs text-ink-soft">Pièces</dt>
-              <dd className="mt-0.5 truncate text-sm font-semibold text-brand-navy tabular-nums">
-                {roomsFact}
-              </dd>
-            </div>
-          ) : (
-            <div className="min-w-0 border-l border-line-soft py-2.5 pl-3 pr-2">
-              <dt className="text-xs text-ink-soft">Occupation</dt>
-              <dd
-                className={`mt-0.5 truncate text-sm font-semibold ${occupancyTone || "text-brand-navy"}`}
-              >
-                {occupancyFact}
-              </dd>
-            </div>
-          )}
-          <div className="min-w-0 border-l border-line-soft py-2.5 pl-3">
-            <dt className="text-xs text-ink-soft">{dateLead}</dt>
-            <dd className="mt-0.5 truncate text-sm font-semibold text-brand-navy tabular-nums">
-              {!stateListing && date.narrowDay ? (
-                <AiReviewField fieldKey="sale.sale_date" {...review}>
-                  <span aria-hidden>{date.narrowDay}</span>
-                  <span className="sr-only">{date.text}</span>
-                </AiReviewField>
-              ) : (
-                dateFact
-              )}
-            </dd>
-          </div>
-        </dl>
-        <p className="text-sm text-ink-strong tabular-nums sm:hidden" data-testid="card-facts-line">
-          {withSeparators([
-            displaySurface.value != null || surfaceReviewField ? surfaceFact : "Surface n.c.",
-            premiumLocked ? (
-              roomSummary
-            ) : occupancyText ? (
-              <span className={occupancyTone}>{occupancyFact}</span>
-            ) : null,
-            <Fragment key="date">
-              {stateListing ? null : `${dateLead.toLowerCase()} `}
-              {dateFact}
-            </Fragment>,
-          ])}
-        </p>
-        {/* Repère « Annonce bien renseignée » (palier haut du classement par complétude) : sa réserve
-            et le lien vers /classement-des-annonces s'ouvrent avec le bouton « i ». */}
-        <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
-          <WellInformedBadge sale={sale} />
         </div>
-        {showAccessLine ? <p className="text-caption text-ink-soft">{accessLine}</p> : null}
-        {lastChange ? (
-          <p
-            className="flex items-start gap-1.5 text-caption font-semibold text-warning"
-            data-testid="card-last-change"
-          >
-            <Bell className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              {lastChange.label}
-              {lastChange.detail ? (
-                <span className="font-medium tabular-nums"> · {lastChange.detail}</span>
-              ) : null}
-            </span>
-          </p>
-        ) : null}
-        {dossier ? (
-          <p
-            className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md border border-line-soft bg-surface-muted px-3 py-2 text-caption text-ink-strong"
-            data-testid="card-dossier"
-          >
-            <span className="inline-flex items-center gap-1.5 font-semibold text-brand-navy">
-              <span aria-hidden="true" className="size-2 rounded-full bg-gold" />
-              {dossier.statusLabel ?? "Vente suivie"}
-            </span>
-            <span>
-              Mon plafond :{" "}
-              <b className="font-semibold text-brand-navy tabular-nums">
-                {dossier.bidCeilingEur != null ? formatPrice(dossier.bidCeilingEur) : "à calculer"}
-              </b>
-            </span>
-          </p>
-        ) : null}
-        <div className="mt-auto flex items-center justify-between gap-2">
-          {/* Toute la carte mène à la fiche (lien qui la couvre, seul arrêt du clavier) : ce
-              libellé n'en est que le repère visible. */}
-          <span
-            aria-hidden="true"
-            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-gold-text underline underline-offset-4 group-hover:text-brand-navy"
-          >
-            Voir la fiche
-            <ArrowRight className="size-4" />
-          </span>
-          <div className="flex items-center gap-1.5">
-            <span className="hidden sm:contents">
-              <ShareButton sale={sale} title={title} />
+        <div className={styles.more}>
+          {/* Repère « Annonce bien renseignée » (palier haut du classement par complétude) : sa réserve
+              et le lien vers /classement-des-annonces s'ouvrent avec le bouton « i ». */}
+          <WellInformedBadge sale={sale} />
+          {showAccessLine ? <p className="text-caption text-ink-soft">{accessLine}</p> : null}
+          {lastChange ? (
+            <p
+              className="flex items-start gap-1.5 text-caption font-semibold text-warning"
+              data-testid="card-last-change"
+            >
+              <Bell className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>
+                {lastChange.label}
+                {lastChange.detail ? (
+                  <span className="font-medium tabular-nums"> · {lastChange.detail}</span>
+                ) : null}
+              </span>
+            </p>
+          ) : null}
+          {dossier ? (
+            <p
+              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-ink-strong"
+              data-testid="card-dossier"
+            >
+              <span className="inline-flex items-center gap-1.5 font-semibold text-brand-navy">
+                <span aria-hidden="true" className="size-2 bg-gold" />
+                {dossier.statusLabel ?? "Vente suivie"}
+              </span>
+              <span>
+                Mon plafond :{" "}
+                <b className="font-semibold text-brand-navy tabular-nums">
+                  {dossier.bidCeilingEur != null
+                    ? formatPrice(dossier.bidCeilingEur)
+                    : "à calculer"}
+                </b>
+              </span>
+            </p>
+          ) : null}
+          <div className={styles.actions}>
+            {/* Toute la ligne mène à la fiche (lien qui la couvre, seul arrêt du clavier) : ce
+                libellé n'en est que le repère visible. */}
+            <span aria-hidden="true" className="text-action">
+              Voir la fiche
             </span>
             {onToggleComparison && (
               <CompareButton
@@ -551,6 +499,21 @@ export const ListingCard = memo(function ListingCard({
                 onToggle={() => onToggleComparison(reviewed)}
               />
             )}
+            <span className="-mx-1 flex">
+              <span className="hidden sm:contents">
+                <ShareButton sale={sale} title={title} />
+              </span>
+              <CompactFavoriteButton
+                key={`${sale.id}:${favoriteScope ?? "anonymous"}`}
+                saleId={sale.id}
+                // Discovery can save a limited number of favourites (PLAN_LIMITS.decouverte.favoriteSales).
+                // Keep the favourite control available while the rest of the card stays analysis-gated.
+                locked={locked}
+                favoriteScope={favoriteScope}
+                initialFavorite={initialFavorite}
+                onChange={onFavoriteChange}
+              />
+            </span>
           </div>
         </div>
       </div>
@@ -575,15 +538,12 @@ export function ListingMediaCarousel({
   title,
   returnTo,
   onSelect,
-  placeLabel = null,
 }: {
   sale: AuctionSale;
   eager?: boolean;
   title: string;
   returnTo?: string;
   onSelect?: (saleId: string) => void;
-  /** Ville écrite dans la case neutre ; `null` quand elle est en cours de vérification. */
-  placeLabel?: string | null;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [failedPhotoUrls, setFailedPhotoUrls] = useState<Set<string>>(() => new Set());
@@ -684,9 +644,8 @@ export function ListingMediaCarousel({
           mapWidth={LIST_MAP_THUMBNAIL.width}
           mapHeight={LIST_MAP_THUMBNAIL.height}
           mapFramingWidth={LIST_MAP_THUMBNAIL.framingWidth}
-          // Sans photo : la vue satellite de l'adresse, sinon une case neutre avec la ville.
+          // Sans photo : la vue satellite de l'adresse, sinon l'illustration du type de bien.
           sectorMap={false}
-          placeLabel={placeLabel}
         />
       </div>
     );
@@ -729,7 +688,7 @@ export function ListingMediaCarousel({
           className={styles.photo}
           loading={eager ? "eager" : "lazy"}
           fetchPriority={eager ? "high" : "auto"}
-          sizes="(max-width: 599px) calc(100vw - 24px), (max-width: 1023px) calc(50vw - 28px), 28vw"
+          sizes="(max-width: 599px) 120px, 200px"
           decoding="async"
           referrerPolicy="strict-origin-when-cross-origin"
           onOriginalError={() => markPhotoFailed(photo.url)}
@@ -818,7 +777,7 @@ function ShareButton({ sale, title }: { sale: AuctionSale; title: string }) {
     <button
       type="button"
       onClick={share}
-      className="relative z-20 grid h-11 w-11 cursor-pointer place-items-center rounded-md border border-line bg-white text-brand-navy transition-colors hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+      className="relative z-20 grid h-11 w-11 cursor-pointer place-items-center rounded-full text-brand-navy transition-colors hover:bg-surface-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
       aria-label="Partager cette vente"
     >
       <Share2 className="h-[18px] w-[18px]" aria-hidden />
@@ -832,15 +791,12 @@ export function CompactFavoriteButton({
   favoriteScope,
   initialFavorite = false,
   onChange,
-  onImage = false,
 }: {
   saleId: string;
   locked: boolean;
   favoriteScope?: string | null;
   initialFavorite?: boolean;
   onChange?: (saleId: string, isFavorite: boolean, removed?: RemovedFavoriteDossier | null) => void;
-  /** Posé sur la photo de la carte : pastille blanche lisible sur n'importe quelle image. */
-  onImage?: boolean;
 }) {
   const { user, loading } = useAuth();
   const router = useRouter();
@@ -901,7 +857,7 @@ export function CompactFavoriteButton({
         // annoncé) plutôt qu'un clic sans effet.
         aria-disabled={verifying ? true : undefined}
         title={verifying ? FAVORITE_VERIFYING_TITLE : locked ? FAVORITE_ANONYMOUS_TITLE : undefined}
-        className={`relative z-20 grid h-11 w-11 cursor-pointer place-items-center rounded-full text-brand-navy transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait aria-disabled:opacity-60 ${onImage ? "bg-white/95 ring-1 ring-line-soft hover:bg-white" : "hover:bg-surface-tint"}`}
+        className="relative z-20 grid h-11 w-11 cursor-pointer place-items-center rounded-full text-brand-navy transition-colors hover:bg-surface-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait aria-disabled:opacity-60"
       >
         <Heart className={`h-5 w-5 ${isFavorite && !locked ? "fill-danger text-danger" : ""}`} />
       </button>

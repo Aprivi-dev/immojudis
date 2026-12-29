@@ -54,11 +54,9 @@ export function ProfessionalPilotLauncher({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[94dvh] w-[calc(100vw-1rem)] max-w-[980px] gap-0 overflow-y-auto border-0 bg-white p-0 sm:w-[calc(100vw-3rem)] [&>button]:z-20 [&>button]:grid [&>button]:h-10 [&>button]:w-10 [&>button]:place-items-center [&>button]:text-brand-navy [&>button]:opacity-100 [&>button]:hover:bg-slate-100">
-        <DialogHeader className="sticky top-0 z-10 border-b border-slate-200 bg-white px-5 py-4 pr-12 text-left sm:px-7">
-          <DialogTitle className="font-display text-xl text-brand-navy">
-            {definition.title}
-          </DialogTitle>
+      <DialogContent className="max-h-[94dvh] w-[calc(100vw-1rem)] max-w-[980px] gap-0 overflow-y-auto border-0 bg-background p-0 sm:w-[calc(100vw-3rem)] [&>button]:z-20 [&>button]:grid [&>button]:h-10 [&>button]:w-10 [&>button]:place-items-center [&>button]:text-brand-navy [&>button]:opacity-100 [&>button]:hover:text-gold-text">
+        <DialogHeader className="sticky top-0 z-10 border-b border-rule bg-background px-5 py-4 pr-12 text-left sm:px-7">
+          <DialogTitle className="title-row">{definition.title}</DialogTitle>
           <DialogDescription>{pilotDescription[definition.kind]}</DialogDescription>
         </DialogHeader>
         {open ? (

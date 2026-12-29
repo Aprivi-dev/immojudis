@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import ArrowUpRight from "lucide-react/dist/esm/icons/arrow-up-right.js";
 import Download from "lucide-react/dist/esm/icons/download.js";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
-import ShieldAlert from "lucide-react/dist/esm/icons/shield-alert.js";
 import { fetchSaleLandReport, downloadSaleLandReport } from "@/lib/land-report-client";
 import { LAND_SCOPE_LABELS, LAND_SOURCE_STATUS_LABELS } from "@/lib/land-report-export";
 import { safeExternalHttpUrl } from "@/lib/external-url";
@@ -166,21 +165,16 @@ export function LandPotentialPanel({
       className={styles.root}
       aria-label="Potentiel de construction et risques du bien"
     >
-      <div className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>PLU et risques · sources officielles</p>
-          {enabled ? null : (
-            <>
-              <h4>Quel projet envisager sur ce bien ?</h4>
-              <p className={styles.intro}>
-                Parcelles, règles d’urbanisme, servitudes et risques liés au terrain, avec les
-                documents pour comprendre leurs conséquences.
-              </p>
-            </>
-          )}
-        </div>
-        <ShieldAlert aria-hidden="true" size={23} />
-      </div>
+      <p className={styles.eyebrow}>PLU et risques · sources officielles</p>
+      {enabled ? null : (
+        <>
+          <h4 className="title-row">Quel projet envisager sur ce bien ?</h4>
+          <p className={`${styles.intro} mt-2`}>
+            Parcelles, règles d’urbanisme, servitudes et risques liés au terrain, avec les documents
+            pour comprendre leurs conséquences.
+          </p>
+        </>
+      )}
 
       {!enabled && closedForSale ? (
         <p className={styles.intro}>
@@ -229,8 +223,8 @@ export function LandPotentialPanel({
             </p>
           ) : null}
           {report ? (
-            <div className={styles.report}>
-              <div className={styles.summary}>
+            <div>
+              <div>
                 {verdict ? <p className={styles.verdict}>{verdict}</p> : null}
                 {reliability ? (
                   <p className={styles.reliability} data-tone={reliability.tone}>
@@ -292,7 +286,7 @@ export function LandPotentialPanel({
               </div>
 
               <details className={styles.block}>
-                <summary>Parcelles et zonage</summary>
+                <summary className="ruled-link">Parcelles et zonage</summary>
                 <div className={styles.blockBody}>
                   {report.planning.parcels.length ? (
                     <>
@@ -381,7 +375,7 @@ export function LandPotentialPanel({
               </details>
 
               <details className={styles.block}>
-                <summary>
+                <summary className="ruled-link">
                   Règles utiles à votre projet
                   {report.rules.rules.length ? ` (${report.rules.rules.length})` : ""}
                 </summary>
@@ -439,7 +433,7 @@ export function LandPotentialPanel({
               </details>
 
               <details className={styles.block}>
-                <summary>
+                <summary className="ruled-link">
                   Servitudes et prescriptions
                   {report.planning.constraints.length
                     ? ` (${report.planning.constraints.length})`
@@ -490,7 +484,7 @@ export function LandPotentialPanel({
               </details>
 
               <details className={styles.block}>
-                <summary>
+                <summary className="ruled-link">
                   Risques liés à l’emplacement
                   {report.risks.findings.length ? ` (${report.risks.findings.length})` : ""}
                 </summary>
@@ -500,7 +494,7 @@ export function LandPotentialPanel({
                       {groupRisks(report.risks.findings).map(([category, findings]) => (
                         <div key={category}>
                           <h4>{RISK_CATEGORY_LABELS[category]}</h4>
-                          <ul className={styles.riskList}>
+                          <ul>
                             {findings.slice(0, 2).map((risk) => (
                               <RiskCard key={risk.id} risk={risk} />
                             ))}
@@ -512,7 +506,7 @@ export function LandPotentialPanel({
                                 constat{findings.length > 3 ? "s" : ""} et événement
                                 {findings.length > 3 ? "s" : ""}
                               </summary>
-                              <ul className={styles.riskList}>
+                              <ul>
                                 {findings.slice(2).map((risk) => (
                                   <RiskCard key={risk.id} risk={risk} />
                                 ))}
@@ -532,7 +526,7 @@ export function LandPotentialPanel({
               </details>
 
               <details className={styles.block}>
-                <summary>Sources, dates et limites</summary>
+                <summary className="ruled-link">Sources, dates et limites</summary>
                 <div className={styles.blockBody}>
                   <p className={styles.caption}>
                     Le Géoportail de l’urbanisme (GPU) est le site officiel qui publie les PLU. Les
@@ -655,7 +649,7 @@ function RuleGroups({ rules }: { rules: LandRuleEvidence[] }) {
   const groups = new Map<string, LandRuleEvidence[]>();
   for (const rule of rules) groups.set(rule.topic, [...(groups.get(rule.topic) ?? []), rule]);
   return (
-    <div className={styles.ruleGroups}>
+    <div>
       {[...groups].map(([topic, entries]) => (
         <details className={styles.document} key={topic}>
           <summary>
@@ -734,7 +728,7 @@ function RiskCard({ risk }: { risk: LandRiskFinding }) {
     <li className={styles.risk}>
       <div className={styles.cardTop}>
         <strong>{risk.label}</strong>
-        <span className={styles.scope}>{LAND_SCOPE_LABELS[risk.scope]}</span>
+        <span>{LAND_SCOPE_LABELS[risk.scope]}</span>
       </div>
       {risk.level ? <p className={styles.level}>{risk.level}</p> : null}
       <p>{risk.description}</p>

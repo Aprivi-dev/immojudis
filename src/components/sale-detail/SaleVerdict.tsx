@@ -40,7 +40,7 @@ export function SaleVerdict({
   });
   if (!verdict) return null;
   return (
-    <p className={styles.verdict} data-testid="sale-verdict">
+    <p className={`title-row ${styles.verdict}`} data-testid="sale-verdict">
       <span>En une phrase</span>
       {verdict}
     </p>

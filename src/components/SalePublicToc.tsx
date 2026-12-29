@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import styles from "./SalePublicPreview.module.css";
+import frame from "./SalePageFrame.module.css";
 
-export type SalePublicTocItem = { id: string; number: string; label: string };
+export type SalePublicTocItem = { id: string; label: string };
 
 /**
- * Sommaire numéroté de la fiche publique, collant sous l'en-tête du site : la section lue est mise
+ * Sommaire de la fiche publique, collant en haut de l'écran : la section lue est mise
  * en avant (`aria-current`). Le serveur rend la première comme courante ; une fois monté, le
  * navigateur suit le défilement (IntersectionObserver, bande du tiers supérieur de l'écran). Sans
  * IntersectionObserver, le sommaire reste une simple liste de liens.
@@ -37,16 +37,16 @@ export function SalePublicToc({ items }: { items: readonly SalePublicTocItem[] }
   }, [ids]);
 
   return (
-    <nav className={styles.toc} aria-label="Sommaire de la fiche" data-sale-tabs="">
+    <nav className={frame.bar} aria-label="Sommaire de la fiche" data-sale-tabs="">
       <ol>
         {items.map((item) => (
           <li key={item.id}>
             <a
               href={`#${item.id}`}
+              className="point-tab"
               aria-current={current === item.id ? "true" : undefined}
               onClick={() => setCurrent(item.id)}
             >
-              <span aria-hidden>{item.number}</span>
               {item.label}
             </a>
           </li>

@@ -70,20 +70,22 @@ export function ExcludedPointsReview({
   return (
     <section className={styles.card} aria-labelledby={titleId}>
       <div className={styles.cardHead}>
-        <h3 id={titleId}>Mes points à écarter</h3>
+        <h3 id={titleId} className="title-row">
+          Mes points à écarter
+        </h3>
       </div>
-      <ul className="grid border-t border-line-soft">
+      <ul className="grid border-t border-rule">
         {judgements.map((judgement) => {
           const Icon = STATE_ICONS[judgement.state];
           return (
             <li
               key={judgement.key}
-              className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 border-b border-line-soft py-3"
+              className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 border-b border-rule py-4"
             >
               <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-brand-navy" />
               <div className="grid min-w-0 gap-0.5">
                 <strong className="font-semibold">{EXCLUDED_POINT_LABELS[judgement.key]}</strong>
-                <span className="text-sm leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
+                <span className="leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
                   {excludedPointVerdictLabel(judgement)}
                 </span>
               </div>
@@ -91,12 +93,9 @@ export function ExcludedPointsReview({
           );
         })}
       </ul>
-      <p className="text-[13px] leading-normal text-ink-soft">{NOTE}</p>
+      <p className="text-sm leading-normal text-ink-soft">{NOTE}</p>
       <p className="text-sm">
-        <Link
-          href={`${ACCOUNT_PAGE_LINK.href}#${EXCLUDED_POINTS_ANCHOR}`}
-          className="inline-flex min-h-11 items-center text-gold-text underline underline-offset-4"
-        >
+        <Link href={`${ACCOUNT_PAGE_LINK.href}#${EXCLUDED_POINTS_ANCHOR}`} className="text-action">
           Modifier mes points à écarter
         </Link>
       </p>

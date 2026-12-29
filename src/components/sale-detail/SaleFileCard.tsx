@@ -1,13 +1,12 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent } from "react";
-import FolderHeart from "lucide-react/dist/esm/icons/folder-heart.js";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { SaleRemindersToggle } from "@/components/SaleRemindersToggle";
 import { StaleCeilingNotice } from "@/components/sale-detail/StaleCeilingNotice";
 import { keepAnchorAfterLateContent } from "@/components/sale-detail/sale-detail-anchors";
 import { useSaleDossier } from "@/components/sale-detail/use-sale-dossier";
-import { Button, Card, Eyebrow } from "@/components/ui/primitives";
+import { Button } from "@/components/ui/primitives";
 import {
   BID_CEILING_SAVED_TEXT,
   FAVORITE_DOSSIER_STATUSES,
@@ -166,28 +165,27 @@ export function SaleFileCard({
   }
 
   return (
-    <Card
+    <section
       // `/sales/<id>#mon-dossier` (« Mon démarrage ») : la carte se charge à la demande, après la
       // navigation ; le navigateur n'a donc pas trouvé l'ancre. On y revient une fois la carte
       // affichée.
       ref={keepAnchorAfterLateContent}
-      as="section"
       aria-labelledby="sale-file-title"
       id="mon-dossier"
     >
-      <Eyebrow className="flex items-center gap-2">
-        <FolderHeart className="size-4" aria-hidden /> Gratuit, sur votre compte
-      </Eyebrow>
-      <h3 id="sale-file-title" className="mt-2 font-display text-2xl text-brand-navy">
-        Mon dossier
-      </h3>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1">
+        <h3 id="sale-file-title" className="title-row">
+          Mon dossier
+        </h3>
+        <p className="font-semibold text-gold-text">Gratuit, sur votre compte</p>
+      </div>
 
       {query.isPending ? (
-        <p role="status" className="mt-2 text-sm text-ink-soft">
+        <p role="status" className="mt-2 text-ink-soft">
           Chargement de votre dossier…
         </p>
       ) : query.isError ? (
-        <div role="alert" className="mt-2 text-sm">
+        <div role="alert" className="mt-2">
           <p>{userMessage(query.error, "Votre dossier est momentanément indisponible.")}</p>
           <Button
             variant="secondary"
@@ -200,7 +198,7 @@ export function SaleFileCard({
         </div>
       ) : dossier && !dossier.followed ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-          <p className="max-w-xl text-sm leading-relaxed text-ink-soft">
+          <p className="max-w-xl leading-relaxed text-ink-soft">
             Le suivi conditionne l’enregistrement : suivez cette vente (le cœur) pour y noter votre
             statut et votre enchère plafond. Sans suivi, rien n’est conservé. Vous les retrouverez
             ensuite dans vos favoris, sur tous vos appareils.
@@ -208,14 +206,14 @@ export function SaleFileCard({
           <FavoriteButton saleId={saleId} />
         </div>
       ) : dossier ? (
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        <div className="mt-6 grid gap-x-16 gap-y-8 sm:grid-cols-2">
           <div>
-            <label htmlFor={statusId} className="text-sm font-semibold text-brand-navy">
+            <label htmlFor={statusId} className="font-semibold">
               Mon statut
             </label>
             <select
               id={statusId}
-              className="form-input mt-1 min-h-11 w-full"
+              className="field-line mt-1"
               value={dossier.personalStatus ?? ""}
               // `aria-busy` plutôt que `disabled` : un champ désactivé fait perdre le focus au clavier.
               aria-busy={save.isPending}
@@ -231,16 +229,16 @@ export function SaleFileCard({
                 </option>
               ))}
             </select>
-            <p role="status" className="mt-1 min-h-4 text-xs font-semibold text-ink-soft">
+            <p role="status" className="mt-1 min-h-4 text-note font-semibold text-ink-soft">
               {statusMessage}
             </p>
           </div>
 
           <div>
-            <label htmlFor={ceilingId} className="text-sm font-semibold text-brand-navy">
+            <label htmlFor={ceilingId} className="font-semibold">
               Mon enchère plafond
             </label>
-            <p className="mt-1 text-sm" data-testid="saved-ceiling">
+            <p className="mt-1" data-testid="saved-ceiling">
               {savedCeiling != null ? (
                 <>
                   <strong className="tabular-nums">{formatPrice(savedCeiling)}</strong>
@@ -285,9 +283,9 @@ export function SaleFileCard({
                     }}
                     aria-invalid={ceilingError ? true : undefined}
                     aria-describedby={`${ceilingHelpId}${ceilingError ? ` ${ceilingErrorId}` : ""}`}
-                    className="form-input min-h-11 w-full min-w-0 tabular-nums"
+                    className="field-line tabular-nums"
                   />
-                  <span aria-hidden className="shrink-0 text-sm text-ink-soft">
+                  <span aria-hidden className="shrink-0 text-ink-soft">
                     €
                   </span>
                 </div>
@@ -300,41 +298,41 @@ export function SaleFileCard({
                   Enregistrer
                 </Button>
               </div>
-              <p id={ceilingHelpId} className="mt-1 text-xs leading-relaxed text-ink-soft">
+              <p id={ceilingHelpId} className="mt-1 text-note leading-relaxed text-ink-soft">
                 Montant en euros, par exemple 185 000.
               </p>
               {ceilingError ? (
                 <p
                   id={ceilingErrorId}
                   role="alert"
-                  className="mt-1 text-xs font-semibold text-red-700"
+                  className="mt-1 text-note font-semibold text-danger"
                 >
                   {ceilingError}
                 </p>
               ) : null}
             </form>
             {ceiling == null && calculationPending ? (
-              <p role="status" className="mt-2 text-xs leading-relaxed text-ink-soft">
+              <p role="status" className="mt-2 text-note leading-relaxed text-ink-soft">
                 Calcul de l’enchère plafond en cours…
               </p>
             ) : ceiling == null && calculated == null ? (
-              <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+              <p className="mt-2 text-note leading-relaxed text-ink-soft">
                 Aucun calcul d’enchère plafond n’est disponible pour cette vente avec votre accès
                 actuel : saisissez votre propre montant si vous en avez un.
               </p>
             ) : ceiling == null ? (
-              <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+              <p className="mt-2 text-note leading-relaxed text-ink-soft">
                 Le calcul actuel ne laisse aucune marge d’enchère : saisissez votre propre montant
                 si vous en avez un.
               </p>
             ) : ceiling === savedCeiling ? (
-              <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+              <p className="mt-2 text-note leading-relaxed text-ink-soft">
                 C’est le résultat du calcul actuel.
               </p>
             ) : (
               <div className="mt-2">
                 {savedCeiling != null ? (
-                  <p className="mb-2 text-xs leading-relaxed text-ink-soft">
+                  <p className="mb-2 text-note leading-relaxed text-ink-soft">
                     Le calcul actuel donne {formatPrice(ceiling)} : votre plafond enregistré ne
                     change que si vous l’enregistrez.
                   </p>
@@ -359,17 +357,17 @@ export function SaleFileCard({
                 Retirer mon plafond
               </Button>
             ) : null}
-            <p role="status" className="mt-1 min-h-4 text-xs font-semibold text-ink-soft">
+            <p role="status" className="mt-1 min-h-4 text-note font-semibold text-ink-soft">
               {ceilingMessage}
             </p>
           </div>
 
           {showSurface ? (
             <div className="sm:col-span-2">
-              <label htmlFor={surfaceId} className="text-sm font-semibold text-brand-navy">
+              <label htmlFor={surfaceId} className="font-semibold">
                 Surface lue dans les pièces
               </label>
-              <p className="mt-1 text-sm" data-testid="saved-surface">
+              <p className="mt-1" data-testid="saved-surface">
                 {savedSurface != null ? (
                   <>
                     <strong className="tabular-nums">{formatSurfaceInput(savedSurface)} m²</strong>{" "}
@@ -396,9 +394,9 @@ export function SaleFileCard({
                       }}
                       aria-invalid={surfaceError ? true : undefined}
                       aria-describedby={`${surfaceHelpId}${surfaceError ? ` ${surfaceErrorId}` : ""}`}
-                      className="form-input min-h-11 w-full min-w-0 tabular-nums"
+                      className="field-line tabular-nums"
                     />
-                    <span aria-hidden className="shrink-0 text-sm text-ink-soft">
+                    <span aria-hidden className="shrink-0 text-ink-soft">
                       m²
                     </span>
                   </div>
@@ -411,7 +409,7 @@ export function SaleFileCard({
                     Enregistrer
                   </Button>
                 </div>
-                <p id={surfaceHelpId} className="mt-1 text-xs leading-relaxed text-ink-soft">
+                <p id={surfaceHelpId} className="mt-1 text-note leading-relaxed text-ink-soft">
                   Surface habitable ou Carrez lue dans le procès-verbal descriptif ou les
                   diagnostics, en m² (plus de 0, 10 000 au plus). Elle sert à votre seul calcul du
                   plafond, marquée « saisie par vous » : l’annonce n’est pas modifiée.
@@ -420,7 +418,7 @@ export function SaleFileCard({
                   <p
                     id={surfaceErrorId}
                     role="alert"
-                    className="mt-1 text-xs font-semibold text-danger"
+                    className="mt-1 text-note font-semibold text-danger"
                   >
                     {surfaceError}
                   </p>
@@ -441,7 +439,7 @@ export function SaleFileCard({
                   Retirer ma surface
                 </Button>
               ) : null}
-              <p role="status" className="mt-1 min-h-4 text-xs font-semibold text-ink-soft">
+              <p role="status" className="mt-1 min-h-4 text-note font-semibold text-ink-soft">
                 {surfaceMessage}
               </p>
             </div>
@@ -450,8 +448,8 @@ export function SaleFileCard({
       ) : null}
 
       {onOpenWorkspace ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <p className="max-w-xl text-sm leading-relaxed text-ink-soft">
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-6">
+          <p className="max-w-xl leading-relaxed text-ink-soft">
             Offre Analyse : pièces, budget, vérifications et prochaine action de cette vente. Votre
             statut et votre enchère plafond restent ceux de « Mon dossier » : le dossier de travail
             les reprend sans les modifier.
@@ -466,9 +464,9 @@ export function SaleFileCard({
         <>
           <SaleRemindersToggle
             userId={userId}
-            className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 text-sm"
+            className="mt-6 flex items-center justify-between gap-6 border-t border-rule py-4"
           />
-          <p className="mt-4 text-xs leading-relaxed text-ink-soft">
+          <p className="mt-4 text-note leading-relaxed text-ink-soft">
             Ce dossier est attaché au suivi de la vente : retirer la vente de vos favoris l’efface.
             Une confirmation vous est demandée avant.
             {saleDate ? " Votre dossier est effacé au plus tard 6 mois après l’audience." : null}
@@ -476,10 +474,10 @@ export function SaleFileCard({
         </>
       ) : null}
 
-      <p className="mt-4 text-xs leading-relaxed text-ink-soft">
+      <p className="mt-4 text-note leading-relaxed text-ink-soft">
         L’enchère plafond est une simulation fondée sur vos hypothèses : elle ne garantit aucun prix
         d’adjudication et ne remplace pas le conseil de votre avocat.
       </p>
-    </Card>
+    </section>
   );
 }

@@ -3,17 +3,16 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 /**
- * Barre du bas de la fiche visiteur, sous 1024 px (téléphone et tablette ;
- * `SalePublicPreview.module.css` la masque au-delà). Elle apparaît dès que le bouton d'inscription
- * de la fiche (`signup`) n'est pas à l'écran, au-dessous comme au-dessus : au premier écran, il est
- * sous la photo, le titre et la mise à prix (audit n° 74).
+ * Barre du bas de la fiche visiteur : la mise à prix, la date et l'inscription. Elle apparaît dès que
+ * le bouton d'inscription de la fiche (`signup`) n'est pas à l'écran, au-dessous comme au-dessus
+ * (audit n° 74).
  * Elle s'efface tant qu'il est à l'écran : jamais deux boutons d'inscription en vue (repasse n° 43).
  * Caché par le bandeau des cookies, il n'est pas à l'écran : la bande que couvre le bandeau (hauteur
  * publiée dans `--cookie-banner-height`) est retirée de la zone observée.
  * Sa feuille de style publie sa hauteur, que `src/styles.css` réserve au défilement : un élément
  * pris au clavier ne passe pas dessous (WCAG 2.4.11, repasse n° 8).
  */
-export function SalePublicMobileBar({
+export function SalePublicSignupBar({
   signup,
   className,
   children,
@@ -59,7 +58,7 @@ export function SalePublicMobileBar({
 
   if (!signupOffScreen) return null;
   return (
-    <div className={className} data-testid="public-mobile-bar">
+    <div className={className} data-testid="public-signup-bar">
       {children}
     </div>
   );

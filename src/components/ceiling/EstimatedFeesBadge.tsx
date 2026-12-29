@@ -1,5 +1,3 @@
-import TriangleAlert from "lucide-react/dist/esm/icons/triangle-alert.js";
-import { Badge } from "@/components/ui/primitives";
 import type { EstimatedFee } from "@/lib/bid-ceiling-engine";
 
 /** Le texte de la pastille : une icône et ces mots, jamais la couleur seule. */
@@ -23,13 +21,10 @@ export function EstimatedFeesBadge({
     <span
       className={`inline-flex flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2 ${className ?? ""}`}
     >
-      <Badge tone="warning">
-        <TriangleAlert aria-hidden className="size-4 shrink-0" />
+      <span className="inline-flex items-center gap-2 font-semibold text-warning before:size-2 before:bg-current">
         {ESTIMATED_FEES_TEXT}
-      </Badge>
-      <span className="text-caption">
-        {items.map((item) => item.label.toLowerCase()).join(", ")}
       </span>
+      <span>{items.map((item) => item.label.toLowerCase()).join(", ")}</span>
     </span>
   );
 }

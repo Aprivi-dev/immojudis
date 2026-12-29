@@ -175,7 +175,8 @@ describe("OutcomeForecast", () => {
         .map((node) => node.style.left)
         .filter((left) => left.endsWith("%"))
         .map((left) => Number.parseFloat(left));
-      expect(markers.length).toBeGreaterThanOrEqual(6);
+      // Pour chacun des deux prix : le bas de la fourchette et la médiane.
+      expect(markers).toHaveLength(4);
       const medianPositions = markers.filter((left) => Math.abs(left - 50) < 0.05);
       expect(medianPositions).toHaveLength(0);
       // Ni 5 % / 50 % / 95 % ni 28 % / 72 % codés en dur.

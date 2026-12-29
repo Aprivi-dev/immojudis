@@ -68,7 +68,7 @@ export function CeilingHypothesesPanel({
     : "Selon le département du bien. Les émoluments de l’avocat poursuivant suivent le barème réglementé.";
 
   return (
-    <div id={id} className="mt-4 grid gap-5 rounded-lg border border-line bg-muted/30 p-4 sm:p-5">
+    <div id={id} className="mt-4 grid gap-10 border-y border-rule py-8">
       <Group title="Valeur et marge">
         <NumberField
           label="Prix au m² du bien"
@@ -101,8 +101,8 @@ export function CeilingHypothesesPanel({
       </Group>
 
       <Group title="Occupation">
-        <label className="grid content-start gap-1 text-sm">
-          <span className="font-medium text-foreground">Situation du bien</span>
+        <label className="grid content-start gap-1.5">
+          <span className="font-medium">Situation du bien</span>
           <select
             value={h.occupation.case}
             onChange={(event) =>
@@ -111,7 +111,7 @@ export function CeilingHypothesesPanel({
                 occupation: event.target.value as OccupationCase,
               }))
             }
-            className="min-h-11 rounded-lg border border-brand-navy/55 bg-white px-3"
+            className="field-line"
           >
             {OCCUPATION_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -315,8 +315,8 @@ export function CeilingHypothesesPanel({
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <fieldset className="grid gap-3 sm:grid-cols-2">
-      <legend className="mb-2 text-xs font-semibold text-gold-text">{title}</legend>
+    <fieldset className="grid gap-x-12 gap-y-6 sm:grid-cols-2">
+      <legend className="mb-4 text-lg font-semibold">{title}</legend>
       {children}
     </fieldset>
   );
@@ -362,30 +362,30 @@ function NumberField({
     },
   });
   return (
-    <div className="grid content-start gap-1 text-sm">
-      <label htmlFor={id} className="font-medium text-foreground">
+    <div className="grid content-start gap-1.5">
+      <label htmlFor={id} className="font-medium">
         {label}
         {/* L'unité fait partie du nom du champ : « Marge de sécurité (%) ». */}
         <span className="sr-only"> ({suffix})</span>
       </label>
       <div
-        className={`flex items-center gap-2 rounded-lg border bg-white px-3 focus-within:border-gold-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft ${
-          error ? "border-danger" : "border-brand-navy/55"
+        className={`flex items-center gap-2 border-b focus-within:border-gold-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft ${
+          error ? "border-danger" : "border-field-border"
         }`}
       >
         <input
           {...input}
           id={id}
           placeholder={formatNumericInput(value) || undefined}
-          className="min-h-11 w-full bg-transparent tabular-nums outline-none"
+          className="min-h-11 w-full bg-transparent text-lg tabular-nums outline-none"
         />
-        <span aria-hidden className="shrink-0 text-xs text-ink-soft">
+        <span aria-hidden className="shrink-0 text-note text-ink-soft">
           {suffix}
         </span>
       </div>
       {error}
       {hint ? (
-        <div id={hintId} className="text-xs leading-relaxed text-ink-soft">
+        <div id={hintId} className="text-note leading-relaxed text-ink-soft">
           {hint}
         </div>
       ) : null}

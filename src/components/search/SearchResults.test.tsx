@@ -5,7 +5,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuctionSale } from "@/lib/types";
 import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
-import { ListingCard, ListingMediaCarousel, listingMediaFrameClass } from "./SearchResults";
+import { ListingCard, ListingMediaCarousel } from "./SearchResults";
 import { SearchResultsList } from "./SearchResultsList";
 import { SearchStatisticsPanel } from "./SearchStatisticsPanel";
 import { buildSearchStatistics } from "./search-page-state";
@@ -242,12 +242,12 @@ describe("useful public discovery", () => {
     render(<HoverableResults />);
     const cards = screen.getAllByRole("article");
     fireEvent.mouseEnter(cards[0]!);
-    expect(cards[0]!.className).toContain("ring-1");
-    expect(cards[1]!.className).not.toContain("ring-1");
+    expect(cards[0]!.hasAttribute("data-active")).toBe(true);
+    expect(cards[1]!.hasAttribute("data-active")).toBe(false);
 
     fireEvent.mouseEnter(cards[1]!);
-    expect(cards[0]!.className).not.toContain("ring-1");
-    expect(cards[1]!.className).toContain("ring-1");
+    expect(cards[0]!.hasAttribute("data-active")).toBe(false);
+    expect(cards[1]!.hasAttribute("data-active")).toBe(true);
   });
 
   it("shows listing facts and honest upgrade labels without fake scores", () => {
@@ -279,20 +279,19 @@ describe("useful public discovery", () => {
       </QueryClientProvider>,
     );
     // Titre court de la fiche ; la surface y figure, la ligne dessous dit le département et les
-    // chambres, et la fiche technique la surface, les pièces et la date.
+    // chambres, et la fiche technique la date, le type de vente (avec l'échéance) et les pièces.
     expect(screen.getByRole("heading", { name: "Appartement de 60 m² à Bordeaux" })).toBeTruthy();
     expect(screen.getByText(/Gironde \(33\) · 2 chambres/)).toBeTruthy();
     const facts = container.querySelector("dl")!;
     expect([...facts.querySelectorAll("dt")].map((term) => term.textContent)).toEqual([
-      "Surface",
-      "Pièces",
       "Vente le",
+      "Au tribunal",
+      "Pièces",
     ]);
-    expect([...facts.querySelectorAll("dd")].map((value) => value.textContent)).toEqual([
-      "60\u00a0m²",
-      "3",
-      "1 oct. 991er octobre 2099",
-    ]);
+    const values = [...facts.querySelectorAll("dd")].map((value) => value.textContent);
+    expect(values[0]).toBe("1 oct. 991er octobre 2099");
+    expect(values[1]).toMatch(/jours · heure à confirmer$/);
+    expect(values[2]).toBe("3");
     expect(screen.getByRole("button", { name: "Définition : mise à prix" })).toBeTruthy();
     expect(screen.getByText("mise à prix").className).not.toContain("text-xs");
     expect(screen.getAllByText(/oct/i).length).toBeGreaterThan(0);
@@ -448,7 +447,7 @@ describe("useful public discovery", () => {
         ]),
       );
 
-    it("n'a que deux pastilles, le type de vente et l'échéance : les points à vérifier restent sur la fiche", () => {
+    it("dit le type de vente et son échéance ; les points à vérifier restent sur la fiche", () => {
       const { container } = renderCard({
         app_surface_m2: null,
         occupancy_status: null,
@@ -457,30 +456,26 @@ describe("useful public discovery", () => {
       });
       expect(screen.getByText(/surface non communiquée/)).toBeTruthy();
       expect(screen.queryByRole("button", { name: /à vérifier/ })).toBeNull();
-      const badges = container.querySelector("[data-testid='card-badges']")!;
-      expect(badges.firstElementChild?.textContent).toBe("Chez le notaire");
-      expect(badges.children.length).toBeLessThanOrEqual(2);
+      expect(facts(container)["Chez le notaire"]).toMatch(/^J-\d+$/);
       expect(facts(container).Surface).toBe("n.c.");
     });
 
-    it("dit les pièces au visiteur et l'occupation à l'abonné, dans la case du milieu", () => {
+    it("dit les pièces au visiteur et l'occupation à l'abonné ; la surface seulement si le titre ne la dit pas", () => {
       let view = renderCard({ rooms_count: 4 }, { locked: true, analysisLocked: false });
-      expect(facts(view.container)).toEqual({
-        Surface: "50\u00a0m²",
-        Pièces: "4",
+      expect(facts(view.container)).toMatchObject({
         "Vente le": "20 janv. 9920 janvier 2099",
+        Pièces: "4",
       });
+      expect(facts(view.container)).not.toHaveProperty("Surface");
       cleanup();
       view = renderCard({ rooms_count: 4 }, { locked: false, analysisLocked: true });
-      expect(Object.keys(facts(view.container))).toEqual(["Surface", "Pièces", "Vente le"]);
+      expect(Object.keys(facts(view.container))).toEqual(
+        expect.arrayContaining(["Vente le", "Pièces"]),
+      );
       cleanup();
       view = renderCard({ rooms_count: 4, occupancy_status: "libre" });
-      expect(facts(view.container)).toEqual({
-        Surface: "50\u00a0m²",
-        Occupation: "Libre",
-        "Vente le": "20 janv. 9920 janvier 2099",
-      });
-      const occupancy = [...view.container.querySelectorAll("dd")][1];
+      expect(facts(view.container)).toMatchObject({ Occupation: "Libre" });
+      const occupancy = [...view.container.querySelectorAll("dd")].at(-1)!;
       expect(occupancy.className).toContain("text-success");
     });
 
@@ -493,7 +488,7 @@ describe("useful public discovery", () => {
         vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-09-01T09:00:00Z") });
         try {
           const { container } = renderCard({ sale_date });
-          const cell = [...container.querySelectorAll("dl dd")].at(-1)!;
+          const cell = container.querySelector("dl dd")!;
           const visible = cell.querySelector("[aria-hidden]")!;
           const spoken = cell.querySelector(".sr-only")!;
           expect(visible.textContent).toBe(shown);
@@ -504,18 +499,42 @@ describe("useful public discovery", () => {
       },
     );
 
-    it("ramène les faits sur une ligne pour le mobile", () => {
-      const { container } = renderCard(
-        { rooms_count: 2, occupancy_status: "occupied" },
-        { locked: true, analysisLocked: false },
-      );
-      expect(screen.getByTestId("card-facts-line").textContent).toBe(
-        "50\u00a0m² · 2 pièces · vente le 20 janv. 2099",
-      );
-      expect(screen.getByTestId("card-facts-line").className).toContain("sm:hidden");
-      const grid = container.querySelector("dl")!.className.split(/\s+/);
-      expect(grid).toContain("hidden");
-      expect(grid).toContain("sm:grid");
+    it("dessine la mise à prix en points, à l'échelle de la liste, sauf si elle est en vérification", () => {
+      const strip = (projections?: AiReviewProjectionReadModel[]) => {
+        const { container } = render(
+          <QueryClientProvider client={new QueryClient()}>
+            <ListingCard
+              sale={cardSale({ starting_price_eur: 60_000 })}
+              returnTo="/sales"
+              locked={false}
+              analysisLocked={false}
+              active={false}
+              pointValue={1_000}
+              onHover={vi.fn()}
+              onSelect={vi.fn()}
+              aiReviewProjections={projections}
+            />
+          </QueryClientProvider>,
+        );
+        const width = container.querySelector("svg[shape-rendering]")?.getAttribute("width");
+        cleanup();
+        return width;
+      };
+      // 60 points en colonnes de 10 : 6 colonnes de 4 px, séparées de 2 px.
+      expect(strip()).toBe("34");
+      expect(
+        strip([
+          {
+            auction_sale_id: "card",
+            field_key: "sale.starting_price_eur",
+            review_state: "unresolved",
+            citation_status: "not_required",
+            is_publishable: false,
+            source_name: "Source",
+            source_url: "https://a.fr/1",
+          } as unknown as AiReviewProjectionReadModel,
+        ]),
+      ).toBeUndefined();
     });
 
     it("montre le prix au m² de la mise à prix quand la surface est publiée, et seulement alors", () => {
@@ -556,12 +575,12 @@ describe("useful public discovery", () => {
           />
         </QueryClientProvider>,
       );
-      expect(screen.getByText("50 m²", { selector: "dd span" })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: /50\sm²/ })).toBeTruthy();
       expect(screen.queryByText(/60\s000/)).toBeNull();
       expect(screen.queryByText(/€\/m²/)).toBeNull();
     });
 
-    it("donne à « Comparer » une bordure visible, qui change à la sélection", () => {
+    it("dit si « Comparer » est choisi : un point devant le mot, plein à la sélection", () => {
       const onToggle = vi.fn();
       render(
         <QueryClientProvider client={new QueryClient()}>
@@ -579,8 +598,8 @@ describe("useful public discovery", () => {
         </QueryClientProvider>,
       );
       const button = screen.getByRole("button", { name: /^Comparer / });
-      expect(button.className).toContain("border");
-      expect(button.className).toContain("border-brand-navy/55");
+      expect(button.className).toContain("point-tab");
+      expect(button.getAttribute("aria-pressed")).toBe("false");
     });
 
     it("ne montre jamais l'occupation à qui n'y a pas droit (liste publique, compte gratuit)", () => {
@@ -1032,50 +1051,6 @@ describe("listing media gallery", () => {
   });
 });
 
-describe("cadre du visuel : hauteur réduite quand il n'y aura qu'une illustration", () => {
-  const photo = [{ type: "photo", url: "https://images.example.test/p.jpg" }];
-
-  it("4/3 pour une vente avec photo, 5/2 sans photo ni vue aérienne possible", () => {
-    expect(listingMediaFrameClass({ media: photo as never })).toBe("aspect-[4/3]");
-    expect(listingMediaFrameClass({ media: [] })).toBe("aspect-[5/2]");
-    expect(listingMediaFrameClass({ media: null })).toBe("aspect-[5/2]");
-    expect(
-      listingMediaFrameClass({
-        media: [],
-        latitude: 44.8,
-        longitude: -0.6,
-        location_precision: "municipality",
-      }),
-    ).toBe("aspect-[5/2]");
-  });
-
-  it("garde le 4/3 quand une vue aérienne du bâtiment reste possible (adresse ou parcelle)", () => {
-    for (const location_precision of ["address", "parcel"]) {
-      expect(
-        listingMediaFrameClass({ media: [], latitude: 44.8, longitude: -0.6, location_precision }),
-      ).toBe("aspect-[4/3]");
-    }
-  });
-
-  it("applique le cadre à la carte, repérable par son identifiant", () => {
-    renderResults([
-      sale("sans-photo"),
-      { ...sale("avec-photo"), media: photo } as unknown as AuctionSale,
-    ]);
-    expect(screen.getByTestId("sale-media-frame-sans-photo").className).toContain("aspect-[5/2]");
-    expect(screen.getByTestId("sale-media-frame-sans-photo").className).not.toContain(
-      "aspect-[4/3]",
-    );
-    expect(screen.getByTestId("sale-media-frame-avec-photo").className).toContain("aspect-[4/3]");
-  });
-
-  it("réserve la hauteur de la pastille de compte à rebours (écrite après l'hydratation)", () => {
-    const { container } = renderResults([sale("sale-chip")]);
-    const row = container.querySelector("article [data-testid='card-badges']")!;
-    expect(row.className).toContain("min-h-[1.625rem]");
-  });
-});
-
 describe("structure et noms de la liste des résultats", () => {
   it("place un h2 masqué « Résultats » avant les cartes (h1, h2, puis h3)", () => {
     const { container } = renderResults([sale("sale-a")]);
@@ -1127,7 +1102,7 @@ describe("result cards off screen", () => {
     expect(cards).toHaveLength(2);
     for (const card of cards) {
       expect(card.className).toContain("[content-visibility:auto]");
-      expect(card.className).toContain("[contain-intrinsic-size:none_auto_30rem]");
+      expect(card.className).toContain("[contain-intrinsic-size:none_auto_26rem]");
     }
     expect(document.getElementById("sale-card-sale-a")).toBeTruthy();
     expect(cards[0].contains(document.getElementById("sale-card-sale-a"))).toBe(true);
@@ -1498,7 +1473,7 @@ describe("favourite heart for a visitor", () => {
 describe("repère « Pépite » des cartes", () => {
   const pepiteSale = { ...sale("pepite-1"), starting_price_eur: 90_000 } as AuctionSale;
 
-  it("pose la pastille sur la photo, en haut à gauche, et ajoute « , pépite » au nom du lien", () => {
+  it("pose la pastille sur la photo, en bas à gauche, et ajoute « , pépite » au nom du lien", () => {
     const { container } = render(
       <QueryClientProvider client={new QueryClient()}>
         <SearchResultsList
@@ -1524,10 +1499,10 @@ describe("repère « Pépite » des cartes", () => {
     const badges = screen.getAllByTestId("pepite-badge");
     expect(badges).toHaveLength(1);
     const overlay = badges[0].closest("div.absolute");
-    expect(overlay?.className).toMatch(/left-3/);
-    expect(overlay?.className).toMatch(/top-3/);
+    expect(overlay?.className).toMatch(/left-2/);
+    expect(overlay?.className).toMatch(/bottom-2/);
     // Sur la photo (zone d'image), pas dans le corps de la carte.
-    expect(overlay?.parentElement?.className).toMatch(/aspect-\[(4\/3|5\/2)\]/);
+    expect(overlay?.parentElement?.dataset.testid).toBe("sale-media-frame-pepite-1");
     const links = container.querySelectorAll("a[id^='sale-card-']");
     expect(links[0].getAttribute("aria-label")).toMatch(/, pépite$/);
     expect(links[1].getAttribute("aria-label")).not.toMatch(/pépite/);
@@ -1585,25 +1560,6 @@ describe("repère « Pépite » des cartes", () => {
     );
     expect(screen.queryByTestId("pepite-badge")).toBeNull();
     expect(container.textContent).not.toMatch(/pépite/i);
-  });
-
-  it("garde deux pastilles au plus dans le corps de la carte (la pépite est sur la photo)", () => {
-    const { container } = render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ListingCard
-          sale={pepiteSale}
-          returnTo="/sales"
-          locked={false}
-          analysisLocked={false}
-          active={false}
-          onHover={vi.fn()}
-          onSelect={vi.fn()}
-          pepite
-        />
-      </QueryClientProvider>,
-    );
-    const body = container.querySelector("div.relative.min-w-0.p-4");
-    expect(body?.querySelector("[data-testid='pepite-badge']")).toBeNull();
   });
 
   it("n'y place aucun encart sponsorisé : l'encart reste en fin de liste, séparé", () => {
@@ -1702,7 +1658,7 @@ describe("pastilles sur la photo : deux au plus", () => {
     );
   }
   const photoBadges = (container: HTMLElement) =>
-    container.querySelector("div.absolute.left-3.top-3")?.children.length ?? 0;
+    container.querySelector("div.absolute.bottom-2.left-2")?.children.length ?? 0;
 
   it("« Vu » disparaît quand « Pépite » et « Débloquée » s'appliquent ensemble", () => {
     viewedState.viewed = true;

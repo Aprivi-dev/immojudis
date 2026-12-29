@@ -1,205 +1,122 @@
-/* Cartes de l'onglet Aperçu (docs/design/fondations.md) : fond blanc, bordure beige, coins 10 px. */
-.section {
-  margin: 0 0 22px;
-  padding: 22px 24px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--brand-navy);
-  scroll-margin-top: 8px;
-}
+/* « L'essentiel à savoir » et « Ce que nous savons de ce bien » : des lignes entre filets, un point par
+   ligne ; la fenêtre des informations à compléter. */
 
 .header {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 24px;
-}
-
-.header h3 {
-  margin: 0;
-  font-family: var(--font-display), Georgia, serif;
-  font-size-adjust: var(--font-display-adjust);
-  font-size: var(--block-title-size, clamp(26px, 2.6vw, 30px));
-  font-weight: 500;
-  line-height: 1.15;
+  gap: 4px 40px;
 }
 
 .summaryIntro {
-  max-width: 660px;
-  margin: 10px 0 0;
+  max-width: 60ch;
+  margin-top: 8px;
   color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 16px;
+  line-height: 1.55;
 }
 
-.documentLink,
-.textLink,
-.textButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  color: var(--gold-text);
-  font-size: 13px;
-  font-weight: 650;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  cursor: pointer;
-}
-
-.documentLink {
-  flex-shrink: 0;
-}
-.documentLink svg {
-  width: 17px;
-  height: 17px;
-  flex-shrink: 0;
-}
-
-.textButton {
-  background: none;
-  border: 0;
-  padding: 0;
-}
-
-.documentLink:focus-visible,
-.textLink:focus-visible,
-.textButton:focus-visible,
-.secondaryButton:focus-visible {
-  outline: 3px solid var(--gold-soft);
-  outline-offset: 4px;
-  border-radius: 4px;
-}
-
-.coverageSummary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 24px;
-  margin-top: 22px;
-  padding: 14px 0;
-  border-block: 1px solid var(--line-warm);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.coverageSummary p {
-  margin: 0;
-  color: var(--ink-soft);
-}
-.coverageSummary ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.coverageSummary strong {
-  margin-right: 3px;
-  font-variant-numeric: tabular-nums;
-}
-
-.remainingActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 24px;
-  margin-top: 12px;
-}
-
-/* « À vérifier avant d'enchérir » : une ligne par point, sa raison et son statut. */
 .checkList {
-  display: grid;
-  margin: 18px 0 0;
-  padding: 0;
-  border-top: 1px solid var(--line-soft);
-  list-style: none;
+  margin-top: 28px;
+  border-bottom: 1px solid var(--rule);
 }
-.checkList li {
+
+.checkList > li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 4px 16px;
-  padding: 13px 0;
-  border-bottom: 1px solid var(--line-soft);
+  grid-template-columns: 9px minmax(0, 1fr);
+  gap: 6px 20px;
+  border-top: 1px solid var(--rule);
+  padding: 22px 0;
 }
-.checkList li > div {
+
+.checkList > li::before {
+  width: 9px;
+  height: 9px;
+  margin-top: 8px;
+  background: var(--warning);
+  content: "";
+}
+
+.checkList > .infoRow::before {
+  background: var(--gold);
+}
+
+.checkList > li > div {
   display: grid;
-  gap: 2px;
+  gap: 6px;
   min-width: 0;
 }
+
 .checkList strong {
+  font-size: 18px;
   font-weight: 600;
 }
-.checkList li > div > span {
+
+.checkList > li > div > span,
+.proof {
+  display: block;
+  max-width: 78ch;
   color: var(--ink-soft);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
-/* La pastille de statut (Badge) garde ses couleurs. */
-.checkList li > span {
-  justify-self: end;
-  white-space: nowrap;
-}
-/* Rappel sur le prix de départ, en tête de « L'essentiel à savoir ». */
-.infoRow strong {
-  color: var(--info);
-}
-.todo {
-  color: var(--brand-navy) !important;
+
+.todo.todo > span {
+  color: var(--brand-navy);
   font-weight: 600;
 }
-.todo > span {
-  color: var(--ink-soft);
-  font-weight: 400;
+
+/* L'état d'un point, en toutes lettres au bout de sa ligne. */
+.state {
+  grid-column: 2;
+  color: var(--warning);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
 }
+
+.state[data-tone="neutral"] {
+  color: var(--ink-soft);
+}
+
+.state[data-tone="info"] {
+  color: var(--gold-text);
+}
+
 .missingLine {
-  margin: 14px 0 0;
-  color: var(--ink-strong);
-  font-size: 14px;
+  margin-top: 24px;
+  font-size: 16px;
   line-height: 1.6;
 }
-.checksNote {
-  margin: 12px 0 0;
-  color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.checksEmpty {
-  margin: 16px 0 0;
+
+.checksNote,
+.checksEmpty,
+.checksDocuments {
+  max-width: 78ch;
+  margin-top: 12px;
   color: var(--ink-soft);
   font-size: 15px;
+  line-height: 1.55;
 }
-.checksDocuments {
-  margin: 14px 0 0;
-  color: var(--ink-soft);
-  font-size: 14px;
-}
+
 .checksDocuments a {
   color: var(--gold-text);
   font-weight: 600;
-  text-underline-offset: 3px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
-/* Une preuve d'un point à vérifier : même texte qu'une ligne de la liste, y compris repliée. */
-.proof {
-  display: block;
-  color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
+
 .moreProofs summary {
   min-height: 44px;
   padding: 10px 0;
   color: var(--gold-text);
   cursor: pointer;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
 }
+
 .moreProofs .proof + .proof {
   margin-top: 10px;
 }
@@ -207,25 +124,61 @@
 /* L'extrait de la pièce qui fonde un point à vérifier. */
 .proofQuote {
   display: block;
-  margin-top: 2px;
-  padding-left: 10px;
-  border-left: 2px solid var(--line);
+  margin-top: 4px;
+  color: var(--brand-navy);
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-size-adjust: 0.386;
+  line-height: 1.3;
 }
+
+/* ── Bilan des informations, un point par information ─────────────────── */
+
+.coverageSummary {
+  display: grid;
+  gap: 16px 40px;
+  margin: 28px 0 36px;
+  font-size: 16px;
+}
+
+.coverageSummary ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+}
+
+.coverageSummary li {
+  color: var(--ink-soft);
+}
+
+.coverageSummary strong {
+  color: var(--brand-navy);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 761px) {
+  .checkList > li {
+    grid-template-columns: 9px minmax(0, 1fr) auto;
+  }
+
+  .state {
+    grid-column: 3;
+    padding-left: 24px;
+  }
+}
+
+/* ── Fenêtre des informations à compléter ─────────────────────────────── */
 
 .dialogContent {
   max-height: min(88vh, 740px);
   width: calc(100vw - 32px);
   max-width: 600px;
   overflow-y: auto;
-  border-color: var(--line-warm);
-  background: var(--surface);
-  color: var(--brand-navy);
 }
 
 .dialogContent [data-slot="dialog-title"] {
-  font-family: var(--font-display), Georgia, serif;
-  font-size-adjust: var(--font-display-adjust);
-  font-size: 25px;
+  font-size: 26px;
 }
 
 .dialogContent [data-slot="dialog-description"] {
@@ -235,21 +188,16 @@
 
 .checklist {
   display: grid;
-  gap: 7px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .checklist li {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  padding: 9px 11px;
-  border: 1px solid var(--surface-tint);
-  border-radius: var(--radius);
+  padding: 11px 0;
+  border-top: 1px solid var(--rule);
   color: var(--ink-strong);
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.35;
 }
 
@@ -259,45 +207,33 @@
   width: 10px;
   height: 10px;
   margin-top: 3px;
-  border: 2px solid var(--gold);
-  border-radius: 50%;
+  border: 1.5px solid var(--gold);
 }
 
 .noteLabel {
   display: grid;
   gap: 3px;
   color: var(--brand-navy);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .noteLabel span {
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
 }
 
 .noteInput {
   width: 100%;
   resize: vertical;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--brand-navy);
+  border: 1px solid var(--color-field-border);
+  background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.5;
-  outline: none;
-}
-
-.noteInput {
   min-height: 76px;
   padding: 10px 12px;
-}
-
-.noteInput:focus {
-  border-color: var(--gold-soft);
-  box-shadow: 0 0 0 3px rgb(156 100 43 / 14%);
 }
 
 .dialogFooter {
@@ -310,7 +246,7 @@
 .status {
   min-height: 18px;
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.4;
 }
 
@@ -319,59 +255,23 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  min-height: 44px;
-  padding: 9px 13px;
-  border-radius: var(--radius);
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 9999px;
+  background: var(--ink-black);
+  color: var(--surface);
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 750;
-}
-
-.secondaryButton {
-  border: 1px solid var(--gold-light);
-  background: var(--cream);
-  color: var(--gold-text);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .secondaryButton:hover {
-  background: var(--secondary);
+  background: var(--brand-navy-soft);
 }
 
 @media (max-width: 760px) {
-  .section {
-    padding: 18px 16px;
-  }
-  .checkList li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .checkList li > span {
-    justify-self: start;
-  }
-  .header {
-    flex-direction: column;
-    gap: 8px;
-  }
-  .coverageSummary {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 7px;
-    margin-top: 16px;
-  }
-  .coverageSummary ul {
-    gap: 5px 15px;
-  }
-  .remainingActions {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 8px;
-  }
   .dialogFooter {
     align-items: stretch;
     flex-direction: column;
-  }
-  .secondaryButton {
-    width: 100%;
-    white-space: normal;
   }
 }

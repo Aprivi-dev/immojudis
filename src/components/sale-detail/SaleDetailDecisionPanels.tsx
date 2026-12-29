@@ -39,11 +39,11 @@ export function NonJudicialDecisionPanel({
   const value =
     marketEstimate?.actionable === true ? roundedValue(marketEstimate.estimatedValueEur) : null;
   return (
-    <aside className={panelStyles.estimationCard} aria-label="Repères de prix">
+    <aside aria-label="Repères de prix">
       <dl className={panelStyles.priceGrid}>
         <div>
           <dt>{venue === "state" ? "Prix publié" : markerLabel("Mise à prix")}</dt>
-          <dd>
+          <dd className="figure text-[2.25rem]">
             {/* Cession domaniale sans prix : la source n'en publie pas. */}
             {venue === "state" && !priceBlocked && !((sale.starting_price_eur ?? 0) > 0)
               ? "Prix non publié"
@@ -52,7 +52,7 @@ export function NonJudicialDecisionPanel({
         </div>
         <div>
           <dt>Valeur estimée</dt>
-          <dd>
+          <dd className="figure text-[2.25rem]">
             {value != null
               ? formatPrice(value)
               : marketLoading
@@ -102,11 +102,13 @@ export function DiscoveryDecisionPanel({
   const band = teaser?.band ?? null;
   const salePath = saleDetailPath(sale.id);
   return (
-    <aside className={panelStyles.estimationCard} aria-label="Aperçu des repères de prix">
+    <aside aria-label="Aperçu des repères de prix">
       <dl className={panelStyles.priceGrid}>
         <div>
           <dt>{markerLabel("Mise à prix")}</dt>
-          <dd>{startingPriceOrConfirm(sale.starting_price_eur)}</dd>
+          <dd className="figure text-[2.25rem]">
+            {startingPriceOrConfirm(sale.starting_price_eur)}
+          </dd>
         </div>
         <div>
           <dt>Repère marché</dt>

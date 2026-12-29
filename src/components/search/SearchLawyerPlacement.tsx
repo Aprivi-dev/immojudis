@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { buttonClasses } from "@/components/ui/primitives";
 import Megaphone from "lucide-react/dist/esm/icons/megaphone.js";
 import { fetchLawyerDirectory } from "@/lib/client-api";
 import type { LawyerDirectoryProfile } from "@/lib/lawyer-directory";
@@ -107,7 +108,7 @@ function SponsoredLawyerCard({
   return (
     <section
       aria-labelledby="search-lawyer-placement-label search-lawyer-placement-title"
-      className={`flex min-h-[320px] flex-col rounded-lg border border-gold-light bg-surface p-4 shadow-sm ${className}`.trim()}
+      className={`flex min-h-[240px] flex-col items-start ${className}`.trim()}
     >
       <p
         id="search-lawyer-placement-label"
@@ -116,10 +117,7 @@ function SponsoredLawyerCard({
         <Megaphone className="h-4 w-4 shrink-0" aria-hidden />
         {sponsoredPlacementLabel(lawyer.placement)}
       </p>
-      <h2
-        id="search-lawyer-placement-title"
-        className="mt-2 font-display text-lg font-semibold leading-tight text-brand-navy"
-      >
+      <h2 id="search-lawyer-placement-title" className="title-row mt-3 text-brand-navy">
         {title}
       </h2>
       <p className="mt-1 text-sm font-medium text-ink-soft">{lawyer.displayName}</p>
@@ -132,10 +130,7 @@ function SponsoredLawyerCard({
           {[lawyer.barAssociation, lawyer.city, lawyer.department].filter(Boolean).join(" · ")}
         </p>
       ) : null}
-      <a
-        href={directoryHref(lawyer)}
-        className="mt-auto inline-flex min-h-10 items-center justify-center rounded-full border border-gold/45 bg-white px-3 py-2 text-xs font-semibold text-gold-text transition-colors hover:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
-      >
+      <a href={directoryHref(lawyer)} className={buttonClasses({ className: "mt-5" })}>
         Voir l’annuaire du secteur
       </a>
       <p className="mt-3 text-xs leading-relaxed text-ink-soft">
@@ -156,7 +151,7 @@ function OpenLawyerPlacement({ loading, className }: { loading: boolean; classNa
     <section
       aria-labelledby="search-lawyer-placement-label search-lawyer-placement-title"
       aria-busy={loading}
-      className={`flex min-h-[320px] flex-col rounded-lg border border-gold-light bg-surface p-4 shadow-sm ${className}`.trim()}
+      className={`flex min-h-[240px] flex-col items-start ${className}`.trim()}
     >
       <p
         id="search-lawyer-placement-label"
@@ -165,19 +160,13 @@ function OpenLawyerPlacement({ loading, className }: { loading: boolean; classNa
         <Megaphone className="h-4 w-4 shrink-0" aria-hidden />
         {LAWYER_INVITATION_LABEL}
       </p>
-      <h2
-        id="search-lawyer-placement-title"
-        className="mt-2 font-display text-lg font-semibold leading-tight text-brand-navy"
-      >
+      <h2 id="search-lawyer-placement-title" className="title-row mt-3 text-brand-navy">
         Vous êtes avocat ? Présentez votre cabinet ici
       </h2>
       <p className="mt-2 text-sm leading-relaxed text-ink-soft">
         Présentez votre cabinet aux acquéreurs qui recherchent un bien dans ce secteur.
       </p>
-      <a
-        href={LAWYER_CONTACT_HREF}
-        className="mt-auto inline-flex min-h-10 items-center justify-center rounded-full bg-ink-black px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
-      >
+      <a href={LAWYER_CONTACT_HREF} className={buttonClasses({ className: "mt-5" })}>
         Présenter mon cabinet
       </a>
     </section>

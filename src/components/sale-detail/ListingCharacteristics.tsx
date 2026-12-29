@@ -48,13 +48,9 @@ export function ListingCharacteristics({ sale }: { sale: AuctionSale }) {
         : "Informations publiées sur l’annonce de la source";
 
   return (
-    <section
-      id="caracteristiques"
-      className={`${styles.section} scroll-mt-2`}
-      aria-labelledby="caracteristiques-title"
-    >
+    <section id="caracteristiques" className="scroll-mt-2" aria-labelledby="caracteristiques-title">
       <div className={styles.header}>
-        <h3 id="caracteristiques-title" className={styles.heading}>
+        <h3 id="caracteristiques-title" className="title-row">
           Caractéristiques du bien
         </h3>
         {sourceLabel ? <p className={styles.note}>{sourceLabel}</p> : null}
@@ -115,7 +111,7 @@ export function ListingCharacteristics({ sale }: { sale: AuctionSale }) {
       model.dates.length ||
       model.manager ? (
         <details className={styles.disclosure}>
-          <summary>Toutes les caractéristiques publiées</summary>
+          <summary className="ruled-link">Toutes les caractéristiques publiées</summary>
           {otherGroups.map((group) => (
             <div key={group.key}>
               <h4 className={styles.subheading}>{group.title}</h4>

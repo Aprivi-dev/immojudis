@@ -7,7 +7,7 @@ import { formatPrice } from "@/lib/format/numbers";
 import { parseNumericInput } from "@/lib/parse-numeric-input";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { buildReleaseCalendar, formatReleaseDate, monthsBetween } from "@/lib/release-calendar";
-import styles from "./DossierInsights.module.css";
+import styles from "./DossierBlocks.module.css";
 import { ClosedForSale } from "./UnlockCallToAction";
 
 /**
@@ -45,7 +45,7 @@ export function ReleaseCalendarSection({
     return (
       <section
         id="calendrier-liberation"
-        className={styles.card}
+        className={styles.block}
         aria-labelledby="release-calendar-title"
       >
         <h3 id="release-calendar-title">Le calendrier de libération</h3>
@@ -79,7 +79,7 @@ export function ReleaseCalendarSection({
   return (
     <section
       id="calendrier-liberation"
-      className={styles.card}
+      className={styles.block}
       aria-labelledby="release-calendar-title"
     >
       <h3 id="release-calendar-title">Le calendrier de libération</h3>
@@ -89,7 +89,7 @@ export function ReleaseCalendarSection({
         <>
           <div className={styles.figures}>
             {figures.map((figure) => (
-              <div key={figure.label} className={styles.figure}>
+              <div key={figure.label}>
                 <p className={styles.figureLabel}>{figure.label}</p>
                 <p className={styles.figureValue}>{formatReleaseDate(figure.date)}</p>
                 <p className={styles.figureLabel}>

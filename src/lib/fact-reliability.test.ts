@@ -30,6 +30,23 @@ describe("fact reliability", () => {
     expect(reported.detail).not.toMatch(/candidate|canonique/i);
   });
 
+  it("garde manquante une valeur masquée dont le fait a pourtant été contrôlé", () => {
+    const masked = sale({ starting_price_eur: null });
+    const facts = getKeyFactReliabilities(sale({ starting_price_eur: 92_000 }));
+    facts.starting_price_eur = getFactReliability(
+      sale({
+        starting_price_eur: 92_000,
+        source_checks: { starting_price_eur: { checked_at: "2026-09-12T10:00:00Z" } },
+      }),
+      "starting_price_eur",
+    );
+    expect(facts.starting_price_eur.status).toBe("observed");
+    expect(getFactPresentation(masked, "starting_price_eur", undefined, facts)).toMatchObject({
+      kind: "missing",
+      label: "Non renseigné",
+    });
+  });
+
   it("presents a linked check as documented while keeping the internal status", () => {
     const fact = getFactReliability(
       sale({ source_checks: { starting_price_eur: { checked_at: "2026-09-12T10:00:00Z" } } }),

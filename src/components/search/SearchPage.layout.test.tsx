@@ -290,7 +290,7 @@ describe("/sales : encart des avocats en fin de liste", () => {
     const slot = await screen.findByRole("heading", {
       name: "Vous êtes avocat ? Présentez votre cabinet ici",
     });
-    expect(slot.closest("section")?.className).toContain("min-h-[320px]");
+    expect(slot.closest("section")?.className).toContain("min-h-[240px]");
     expect(before(cards[cards.length - 1], slot)).toBe(true);
   });
 });

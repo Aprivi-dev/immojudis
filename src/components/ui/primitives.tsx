@@ -44,13 +44,15 @@ export function Card<T extends ElementType = "div">({
 
 // ── Button ────────────────────────────────────────────────────────────────
 
-export type ButtonVariant = "primary" | "secondary" | "dark" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "light" | "secondary" | "dark" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   // Bouton principal : pilule presque noire, comme sur l'accueil (refonte du 24/11/2026) ; la
   // terracotta reste au décor et aux accents. `dark` (bordeaux) est conservé pour les appels existants.
   primary: "bg-ink-black text-white hover:bg-brand-navy",
+  // Le bouton principal posé sur un aplat bordeaux ou noir (`.on-dark`).
+  light: "bg-surface text-ink-black hover:bg-gold-light",
   secondary: "border border-line bg-white text-brand-navy hover:border-brand-navy",
   dark: "bg-ink-black text-white hover:bg-brand-navy",
   ghost: "text-brand-navy hover:bg-surface-tint",
@@ -70,7 +72,7 @@ export function buttonClasses({
   className,
 }: { variant?: ButtonVariant; size?: ButtonSize; className?: string } = {}) {
   return cn(
-    "inline-flex cursor-pointer items-center justify-center gap-2 rounded-full font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-tint disabled:text-ink-soft",
+    "inline-flex cursor-pointer items-center justify-center gap-2 rounded-full py-2 font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-tint disabled:text-ink-soft",
     BUTTON_VARIANTS[variant],
     BUTTON_SIZES[size],
     className,

@@ -1,12 +1,4 @@
 import ArrowUpRight from "lucide-react/dist/esm/icons/arrow-up-right.js";
-import CalendarClock from "lucide-react/dist/esm/icons/calendar-clock.js";
-import CircleAlert from "lucide-react/dist/esm/icons/circle-alert.js";
-import FileCheck2 from "lucide-react/dist/esm/icons/file-check-2.js";
-import Landmark from "lucide-react/dist/esm/icons/landmark.js";
-import MapPin from "lucide-react/dist/esm/icons/map-pin.js";
-import Scale from "lucide-react/dist/esm/icons/scale.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
-import WalletCards from "lucide-react/dist/esm/icons/wallet-cards.js";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import {
   guaranteeCheck,
@@ -34,239 +26,155 @@ import {
 import type { AuctionSale, SaleVerificationStatus } from "@/lib/types";
 import type { ReactNode } from "react";
 import { Terme } from "@/components/ceiling/Terme";
-import listingStyles from "@/components/sale-detail/SaleListing.module.css";
-import { SaleProcedureBadge } from "@/components/SaleProcedureBadge";
 
-export function SaleProcedureSummary({
-  sale,
-  showBadge = true,
-}: {
-  sale: AuctionSale;
-  showBadge?: boolean;
-}) {
-  const procedure = getSaleProcedure(sale);
-  return (
-    <section aria-label="Cette vente en clair" className={listingStyles.section}>
-      <h3 className={listingStyles.heading}>Cette vente en clair</h3>
-      <div className={listingStyles.card}>
-        {showBadge ? (
-          <div className="mb-4">
-            <SaleProcedureBadge procedure={procedure} />
-          </div>
-        ) : null}
-        <dl className={listingStyles.rows}>
-          <div className={listingStyles.row}>
-            <dt>{procedure.venueType === "state" ? "Mode de cession" : "Cadre juridique"}</dt>
-            <dd>
-              {procedure.venueType === "state"
-                ? stateSaleMethodLabel(procedure)
-                : saleLegalFrameworkLabel(procedure.legalFramework)}
-            </dd>
-          </div>
-          <div className={listingStyles.row}>
-            <dt>Participation</dt>
-            <dd>{participationModeLabel(procedure.participationMode)}</dd>
-          </div>
-          {procedure.venueType !== "state" ? (
-            <div className={listingStyles.row}>
-              <dt>Représentation</dt>
-              <dd>{lawyerRequirementLabel(procedure)}</dd>
-            </div>
-          ) : null}
-        </dl>
-        <a href="#participation" className={`${listingStyles.textLink} mt-3`}>
-          Voir les démarches et conditions de cette vente
-        </a>
-      </div>
-    </section>
-  );
-}
+const VERIFICATION_TONES: Record<SaleVerificationStatus, string> = {
+  cross_checked: "text-success",
+  verified: "text-success",
+  conflict: "text-danger",
+  pending: "text-warning",
+};
 
 export function SaleProcedurePanel({ sale }: { sale: AuctionSale }) {
   const procedure = getSaleProcedure(sale);
   const guarantee = saleGuarantee(sale);
   const steps = participationSteps(procedure, guarantee);
-  const verificationTone = verificationClasses(procedure.verificationStatus);
 
   return (
     <section
       id="participation"
-      className="@container mt-8 scroll-mt-2 overflow-hidden wrap-break-word rounded-[20px] border border-slate-200 bg-white"
+      className="@container grid scroll-mt-2 gap-14 wrap-break-word pb-10 pt-4"
       aria-labelledby="sale-procedure-title"
     >
-      <div className="border-b border-slate-200 bg-slate-50/60 px-5 py-6 sm:px-7 lg:px-8">
-        <div className="flex flex-col gap-4 @3xl:flex-row @3xl:items-start @3xl:justify-between">
-          <div className="flex min-w-0 items-start gap-4">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-md bg-brand-navy text-white">
-              {procedure.venueType === "tribunal" || procedure.venueType === "state" ? (
-                <Landmark className="h-6 w-6" aria-hidden />
-              ) : (
-                <Scale className="h-6 w-6" aria-hidden />
-              )}
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-gold-text">Organisation de la vente</p>
-              <h3
-                id="sale-procedure-title"
-                className="mt-1 text-2xl font-semibold leading-tight text-brand-navy"
-              >
-                {saleVenueLabel(procedure.venueType)}
-              </h3>
-              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-brand-navy/75 sm:text-base">
-                {procedure.venueType === "state"
-                  ? `Mode de cession : ${stateSaleMethodLabel(procedure)}. Vérifiez les conditions publiées par le service vendeur avant toute démarche.`
-                  : `${lawyerRequirementLabel(procedure)}. Immojudis réunit ici les démarches, délais et justificatifs utiles pour participer.`}
-              </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 flex-col gap-2 @3xl:max-w-xs">
-            <span
-              className={`inline-flex w-fit shrink-0 items-center gap-2 rounded-md border px-3 py-2 text-xs font-semibold ${verificationTone}`}
-            >
-              {procedure.verificationStatus === "conflict" ? (
-                <CircleAlert className="h-4 w-4" aria-hidden />
-              ) : (
-                <ShieldCheck className="h-4 w-4" aria-hidden />
-              )}
-              {saleVerificationLabel(procedure.verificationStatus)}
-            </span>
-            <p className="max-w-sm text-xs leading-relaxed text-ink-soft">
-              {saleVerificationExplanation(procedure.verificationStatus)}
-            </p>
-          </div>
+      <div className="grid gap-x-16 gap-y-6 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+        <div className="min-w-0">
+          <h3 id="sale-procedure-title" className="title-row">
+            {saleVenueLabel(procedure.venueType)}
+          </h3>
+          <p className="mt-1 text-ink-soft">Organisation de la vente</p>
+          <p className="mt-4 max-w-[70ch] leading-relaxed">
+            {procedure.venueType === "state"
+              ? `Mode de cession : ${stateSaleMethodLabel(procedure)}. Vérifiez les conditions publiées par le service vendeur avant toute démarche.`
+              : `${lawyerRequirementLabel(procedure)}. Immojudis réunit ici les démarches, délais et justificatifs utiles pour participer.`}
+          </p>
+        </div>
+        <div>
+          <p
+            className={`flex items-baseline gap-2.5 font-semibold ${VERIFICATION_TONES[procedure.verificationStatus]}`}
+          >
+            <i aria-hidden className="size-2 shrink-0 bg-current" />
+            {saleVerificationLabel(procedure.verificationStatus)}
+          </p>
+          <p className="mt-2 text-note leading-relaxed text-ink-soft">
+            {saleVerificationExplanation(procedure.verificationStatus)}
+          </p>
         </div>
       </div>
 
-      <div className="grid gap-0 @4xl:grid-cols-[minmax(0,1.15fr)_minmax(340px,0.85fr)]">
-        <div className="@container p-5 sm:p-7 @4xl:border-r @4xl:border-brand-navy/10 lg:p-8">
-          <h4 className="font-display text-2xl font-semibold text-brand-navy">
-            Ce que cela change pour vous
-          </h4>
-          <div className="mt-5 grid gap-3 @md:grid-cols-2">
-            {procedure.venueType === "state" ? (
-              <ProcedureFact
-                icon={Landmark}
-                label="Mode de cession"
-                value={stateSaleMethodLabel(procedure)}
-                detail="La procédure exacte et les critères de recevabilité figurent dans l'annonce officielle."
-              />
-            ) : (
-              <ProcedureFact
-                icon={Scale}
-                label="Représentation"
-                value={lawyerRequirementLabel(procedure)}
-                detail={procedure.eligibleBar ?? procedure.lawyerNote}
-              />
-            )}
+      <div>
+        <h4 className="title-row">Ce que cela change pour vous</h4>
+        <dl className="mt-6 grid gap-x-12 border-b border-rule @md:grid-cols-2">
+          {procedure.venueType === "state" ? (
             <ProcedureFact
-              icon={WalletCards}
-              label={guaranteeFactLabel(procedure.venueType)}
-              value={guaranteeLabel(procedure, guarantee)}
-              detail={guaranteeDetail(procedure, guarantee)}
+              label="Mode de cession"
+              value={stateSaleMethodLabel(procedure)}
+              detail="La procédure exacte et les critères de recevabilité figurent dans l'annonce officielle."
             />
+          ) : (
             <ProcedureFact
-              icon={CalendarClock}
-              label={procedure.venueType === "state" ? "Règlement" : "Paiement du prix"}
+              label="Représentation"
+              value={lawyerRequirementLabel(procedure)}
+              detail={procedure.eligibleBar ?? procedure.lawyerNote}
+            />
+          )}
+          <ProcedureFact
+            label={guaranteeFactLabel(procedure.venueType)}
+            value={guaranteeLabel(procedure, guarantee)}
+            detail={guaranteeDetail(procedure, guarantee)}
+          />
+          <ProcedureFact
+            label={procedure.venueType === "state" ? "Règlement" : "Paiement du prix"}
+            value={
+              procedure.venueType === "tribunal"
+                ? paymentDeadlineLabel(procedure.paymentDeadlineDays)
+                : procedure.paymentDeadlineDays != null
+                  ? `${procedure.paymentDeadlineDays} jours selon les conditions de vente`
+                  : "À confirmer dans les conditions de vente"
+            }
+            detail={
+              procedure.financingCondition === false
+                ? "Financement à sécuriser avant la vente : pas de condition suspensive usuelle."
+                : "Conditions de financement à confirmer dans le dossier."
+            }
+          />
+          {procedure.venueType !== "state" ? (
+            <ProcedureFact
+              label={<Terme terme="surenchere">Surenchère</Terme>}
+              value={overbidLabel(procedure)}
+              detail={procedure.overbidNote}
+            />
+          ) : (
+            <ProcedureFact
+              label="Dossier officiel"
+              value="Conditions à consulter"
+              detail="Vérifiez le calendrier, les pièces à remettre et les frais propres à cette cession."
+            />
+          )}
+          <ProcedureFact
+            label={procedure.venueType === "state" ? "Service vendeur" : "Lieu / organisme"}
+            value={
+              procedure.venueType === "state"
+                ? (procedure.organizerName ?? procedure.venueName ?? "À confirmer")
+                : (procedure.venueName ?? "À confirmer")
+            }
+            detail={procedure.venueAddress}
+          />
+          <ProcedureFact
+            label="Mode de participation"
+            value={participationModeLabel(procedure.participationMode)}
+          />
+          <ProcedureFact
+            label="Cadre juridique"
+            value={saleLegalFrameworkLabel(procedure.legalFramework)}
+          />
+          {procedure.venueType !== "state" ? (
+            <ProcedureFact
+              label="Rétractation"
               value={
-                procedure.venueType === "tribunal"
-                  ? paymentDeadlineLabel(procedure.paymentDeadlineDays)
-                  : procedure.paymentDeadlineDays != null
-                    ? `${procedure.paymentDeadlineDays} jours selon les conditions de vente`
-                    : "À confirmer dans les conditions de vente"
-              }
-              detail={
-                procedure.financingCondition === false
-                  ? "Financement à sécuriser avant la vente : pas de condition suspensive usuelle."
-                  : "Conditions de financement à confirmer dans le dossier."
+                procedure.coolingOffPeriod === false ? "Aucun délai de rétractation" : "À confirmer"
               }
             />
-            {procedure.venueType !== "state" ? (
-              <ProcedureFact
-                icon={FileCheck2}
-                label={<Terme terme="surenchere">Surenchère</Terme>}
-                value={overbidLabel(procedure)}
-                detail={procedure.overbidNote}
-              />
-            ) : (
-              <ProcedureFact
-                icon={FileCheck2}
-                label="Dossier officiel"
-                value="Conditions à consulter"
-                detail="Vérifiez le calendrier, les pièces à remettre et les frais propres à cette cession."
-              />
-            )}
-          </div>
+          ) : null}
+        </dl>
+      </div>
 
-          <div className="mt-5 rounded-md border border-brand-navy/10 bg-background p-4">
-            <div className="grid gap-3 @md:grid-cols-2">
-              <CompactFact
-                label={procedure.venueType === "state" ? "Service vendeur" : "Lieu / organisme"}
-                value={
-                  procedure.venueType === "state"
-                    ? (procedure.organizerName ?? procedure.venueName ?? "À confirmer")
-                    : (procedure.venueName ?? "À confirmer")
-                }
-              />
-              <CompactFact
-                label="Mode de participation"
-                value={participationModeLabel(procedure.participationMode)}
-              />
-              <CompactFact
-                label="Cadre juridique"
-                value={saleLegalFrameworkLabel(procedure.legalFramework)}
-              />
-              {procedure.venueType !== "state" ? (
-                <CompactFact
-                  label="Rétractation"
-                  value={
-                    procedure.coolingOffPeriod === false
-                      ? "Aucun délai de rétractation"
-                      : "À confirmer"
-                  }
-                />
-              ) : null}
-            </div>
-            {procedure.venueAddress ? (
-              <p className="mt-3 flex items-start gap-2 border-t border-brand-navy/10 pt-3 text-sm text-brand-navy/75">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gold-text" aria-hidden />
-                {procedure.venueAddress}
-              </p>
+      <div>
+        <h4 className="title-row">Votre parcours de participation</h4>
+        <ol className="mt-6 grid gap-x-12 border-b border-rule @md:grid-cols-2">
+          {steps.map((step, index) => (
+            <li
+              key={step.title}
+              className="grid grid-cols-[1.75rem_minmax(0,1fr)] items-baseline gap-3 border-t border-rule py-4"
+            >
+              <span className="figure text-[1.75rem] text-gold-text">{index + 1}</span>
+              <div>
+                <p className="text-lg font-semibold">{step.title}</p>
+                <p className="mt-1 leading-relaxed text-ink-soft">{step.detail}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+
+        {procedure.organizerName || procedure.organizerContact ? (
+          <div className="mt-8">
+            <p className="text-ink-soft">Contact de la vente</p>
+            <p className="mt-1 text-lg font-semibold">
+              {procedure.organizerName ?? "Coordonnées disponibles"}
+            </p>
+            {procedure.organizerContact ? (
+              <p className="break-words text-ink-soft">{procedure.organizerContact}</p>
             ) : null}
           </div>
-        </div>
-
-        <div className="border-t border-brand-navy/10 p-5 sm:p-7 @4xl:border-t-0 lg:p-8">
-          <h4 className="font-display text-2xl font-semibold text-brand-navy">
-            Votre parcours de participation
-          </h4>
-          <ol className="mt-5 space-y-4">
-            {steps.map((step, index) => (
-              <li key={step.title} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-3">
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-gold-soft text-xs font-semibold text-white">
-                  {index + 1}
-                </span>
-                <div>
-                  <p className="text-sm font-semibold text-brand-navy">{step.title}</p>
-                  <p className="mt-1 text-xs leading-relaxed text-brand-navy/75">{step.detail}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
-
-          {procedure.organizerName || procedure.organizerContact ? (
-            <div className="mt-6 rounded-md border border-gold/25 bg-surface p-4">
-              <p className="text-xs font-semibold text-brand-navy/75">Contact de la vente</p>
-              <p className="mt-2 font-semibold text-brand-navy">
-                {procedure.organizerName ?? "Coordonnées disponibles"}
-              </p>
-              {procedure.organizerContact ? (
-                <p className="mt-1 break-words text-sm text-brand-navy/75">
-                  {procedure.organizerContact}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+        ) : null}
       </div>
 
       <VerificationDetails procedure={procedure} />
@@ -275,34 +183,20 @@ export function SaleProcedurePanel({ sale }: { sale: AuctionSale }) {
 }
 
 function ProcedureFact({
-  icon: Icon,
   label,
   value,
   detail,
 }: {
-  icon: typeof Scale;
   label: ReactNode;
   value: string;
-  detail: string;
+  detail?: string | null;
 }) {
   return (
-    <dl className="rounded-md border border-brand-navy/10 p-4">
-      <dt className="flex items-center gap-2 text-xs font-semibold text-brand-navy/75">
-        <Icon className="h-4 w-4 text-gold-text" aria-hidden />
-        {label}
-      </dt>
-      <dd className="mt-3 text-base font-semibold leading-snug text-brand-navy">{value}</dd>
-      <dd className="mt-2 text-xs leading-relaxed text-brand-navy/75">{detail}</dd>
-    </dl>
-  );
-}
-
-function CompactFact({ label, value }: { label: string; value: string }) {
-  return (
-    <dl>
-      <dt className="text-xs font-semibold text-brand-navy/75">{label}</dt>
-      <dd className="mt-1 text-sm font-semibold text-brand-navy">{value}</dd>
-    </dl>
+    <div className="border-t border-rule py-4">
+      <dt className="text-note text-ink-soft">{label}</dt>
+      <dd className="mt-1 text-lg font-semibold leading-snug">{value}</dd>
+      {detail ? <dd className="mt-1 text-note leading-relaxed text-ink-soft">{detail}</dd> : null}
+    </div>
   );
 }
 
@@ -328,28 +222,27 @@ function VerificationDetails({ procedure }: { procedure: SaleProcedurePresentati
   });
 
   return (
-    <details className="group border-t border-brand-navy/10 bg-surface-muted px-5 py-4 sm:px-7 lg:px-8">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-brand-navy">
-        <span className="flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-gold-text" aria-hidden />
+    <details className="border-b border-rule">
+      <summary className="ruled-link">
+        <span>
           Vérification Immojudis
           {listedSources.length
             ? ` · ${listedSources.length} source${listedSources.length > 1 ? "s" : ""}`
             : null}
-        </span>
-        <span className="text-xs font-normal text-brand-navy/75">
-          {procedure.verifiedAt
-            ? `contrôlé ${formatDateTime(procedure.verifiedAt)}`
-            : "date à confirmer"}
+          <span className="block text-sm font-normal text-ink-soft">
+            {procedure.verifiedAt
+              ? `contrôlé ${formatDateTime(procedure.verifiedAt)}`
+              : "date à confirmer"}
+          </span>
         </span>
       </summary>
-      <div className="mt-4 grid gap-5 border-t border-brand-navy/10 pt-4 @2xl:grid-cols-2">
+      <div className="grid gap-x-12 gap-y-6 pb-7 @2xl:grid-cols-2">
         {/* Without the Analyse offer the listing source is not served: without any other source,
             the column is left out rather than shown empty. */}
         {listedSources.length ? (
           <div>
-            <p className="text-xs font-semibold text-brand-navy/75">Sources contrôlées</p>
-            <ul className="mt-3 space-y-2">
+            <p className="text-ink-soft">Sources contrôlées</p>
+            <ul className="mt-2 space-y-2">
               {listedSources.map((source) => (
                 <li key={source.key}>
                   {source.href ? (
@@ -357,16 +250,16 @@ function VerificationDetails({ procedure }: { procedure: SaleProcedurePresentati
                       href={source.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-start gap-2 text-sm font-semibold text-brand-navy underline decoration-gold/45 underline-offset-4 hover:text-gold-text"
+                      className="text-action"
                     >
-                      <span>{source.label}</span>
-                      <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                      {source.label}
+                      <ArrowUpRight className="size-4 shrink-0" aria-hidden />
                     </a>
                   ) : (
-                    <span className="text-sm font-semibold text-brand-navy">{source.label}</span>
+                    <span className="font-semibold">{source.label}</span>
                   )}
                   {source.sourceName && source.sourceName !== source.label ? (
-                    <p className="mt-0.5 text-xs text-brand-navy/75">{source.sourceName}</p>
+                    <p className="text-note text-ink-soft">{source.sourceName}</p>
                   ) : null}
                 </li>
               ))}
@@ -374,21 +267,18 @@ function VerificationDetails({ procedure }: { procedure: SaleProcedurePresentati
           </div>
         ) : null}
         <div>
-          <p className="text-xs font-semibold text-brand-navy/75">Points encore ouverts</p>
+          <p className="text-ink-soft">Points encore ouverts</p>
           {procedure.issues.length ? (
-            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-brand-navy/75">
+            <ul className="mt-2 space-y-2 leading-relaxed">
               {procedure.issues.map((issue) => (
-                <li key={issue} className="flex gap-2">
-                  <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+                <li key={issue} className="flex items-baseline gap-2.5">
+                  <i aria-hidden className="size-2 shrink-0 bg-warning" />
                   {issue}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-emerald-800">
-              <ShieldCheck className="h-4 w-4" aria-hidden />
-              Aucun conflit détecté sur le mode de vente publié.
-            </p>
+            <p className="mt-2 font-semibold">Aucun conflit détecté sur le mode de vente publié.</p>
           )}
         </div>
       </div>
@@ -509,12 +399,4 @@ function participationSteps(procedure: SaleProcedurePresentation, guarantee: Sal
       detail: "Contrôler les éventuels reports ou changements publiés avant la vente.",
     },
   ];
-}
-
-function verificationClasses(status: SaleVerificationStatus): string {
-  if (status === "cross_checked" || status === "verified") {
-    return "border-emerald-200 bg-emerald-50 text-emerald-900";
-  }
-  if (status === "conflict") return "border-red-200 bg-red-50 text-red-900";
-  return "border-amber-200 bg-amber-50 text-amber-950";
 }

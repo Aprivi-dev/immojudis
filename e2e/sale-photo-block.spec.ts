@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * Visuel de tête de la fiche (photos, vue aérienne 360°) : sur ordinateur il garde une hauteur
- * bornée (490 à 560 px) au lieu de suivre la colonne de droite, et la carte Mapbox suit son
+ * fixe (640 px) au lieu de suivre la colonne du texte, et la carte Mapbox suit son
  * conteneur après un changement d'onglet ou un redimensionnement de la fenêtre.
  *
  * Page d'exemple : elle ne dépend d'aucun compte ni d'aucun appel Supabase. Elle est en
@@ -10,8 +10,7 @@ import { expect, test, type Page } from "@playwright/test";
  * contrôles du canevas valent donc quand il existe (fiche d'une vente, build avec un jeton Mapbox).
  */
 
-const MIN_HEIGHT = 490;
-const MAX_HEIGHT = 560;
+const DESKTOP_HEIGHT = 640;
 
 type Box = { w: number; h: number };
 type Sizes = {
@@ -35,8 +34,13 @@ function mainVisual(page: Page, view: "photos" | "vue") {
  */
 async function heightOf(page: Page, view: "photos" | "vue") {
   const visual = mainVisual(page, view);
-  await expect.poll(async () => (await visual.boundingBox())?.height ?? 0).toBeGreaterThan(0);
-  return Math.round((await visual.boundingBox())?.height ?? 0);
+  let height = 0;
+  // La mesure rendue est celle qui a été attendue : relue ensuite, elle peut tomber pendant
+  // l'hydratation, quand le visuel est remplacé, et valoir zéro.
+  await expect
+    .poll(async () => (height = (await visual.boundingBox())?.height ?? 0))
+    .toBeGreaterThan(0);
+  return Math.round(height);
 }
 
 /** Tailles du cadre de la vue aérienne, de son conteneur Mapbox et de son canevas (s'il existe). */
@@ -96,7 +100,7 @@ test.describe("visuel de tête de la fiche", () => {
     test.skip(isMobile, "Les largeurs ordinateur sont fixées par le test.");
   });
 
-  test("la photo garde une hauteur bornée à 1280 px, même si la colonne de droite s'allonge", async ({
+  test("la photo garde sa hauteur à 1280 px, même si la colonne du texte s'allonge", async ({
     page,
   }) => {
     await openExample(page, 1280);
@@ -104,14 +108,12 @@ test.describe("visuel de tête de la fiche", () => {
     await expect(photo).toBeVisible();
 
     const before = await heightOf(page, "photos");
-    expect(before).toBeGreaterThanOrEqual(MIN_HEIGHT);
-    expect(before).toBeLessThanOrEqual(MAX_HEIGHT);
+    expect(before).toBe(DESKTOP_HEIGHT);
 
-    // La colonne de droite (synthèse, mise à prix, audience…) devient beaucoup plus haute qu'aucun
-    // visuel : le bloc de gauche ne la suit pas.
+    // La colonne du texte (titre, verdict, actions) devient beaucoup plus haute qu'aucun visuel :
+    // l'image ne la suit pas.
     const columnHeight = await photo.evaluate((element) => {
-      const upper = element.closest('[class*="heroGallery"]')?.parentElement;
-      const side = upper?.lastElementChild as HTMLElement | null;
+      const side = element.closest("[data-sale-hero]")?.firstElementChild as HTMLElement | null;
       if (!side) return 0;
       side.style.minHeight = "2000px";
       return side.getBoundingClientRect().height;
@@ -120,20 +122,16 @@ test.describe("visuel de tête de la fiche", () => {
     expect(await heightOf(page, "photos")).toBe(before);
   });
 
-  for (const [width, min, max] of [
-    [1024, MIN_HEIGHT, MAX_HEIGHT],
-    [1440, MIN_HEIGHT, MAX_HEIGHT],
-    [1920, MIN_HEIGHT, MAX_HEIGHT],
-    [820, 500, 500],
+  for (const [width, height] of [
+    [1024, DESKTOP_HEIGHT],
+    [1440, DESKTOP_HEIGHT],
+    [1920, DESKTOP_HEIGHT],
+    [820, 480],
   ] as const) {
-    test(`la photo mesure ${min === max ? min : `${min} à ${max}`} px à ${width} px de large`, async ({
-      page,
-    }) => {
+    test(`la photo mesure ${height} px à ${width} px de large`, async ({ page }) => {
       await openExample(page, width);
       await expect(mainVisual(page, "photos")).toBeVisible();
-      const height = await heightOf(page, "photos");
-      expect(height).toBeGreaterThanOrEqual(min);
-      expect(height).toBeLessThanOrEqual(max);
+      expect(await heightOf(page, "photos")).toBe(height);
     });
   }
 
@@ -155,8 +153,7 @@ test.describe("visuel de tête de la fiche", () => {
     await orbitTab.click();
     await expect(orbit).toBeVisible();
     const height = await heightOf(page, "vue");
-    expect(height).toBeGreaterThanOrEqual(MIN_HEIGHT);
-    expect(height).toBeLessThanOrEqual(MAX_HEIGHT);
+    expect(height).toBe(DESKTOP_HEIGHT);
     await expect.poll(() => orbitFollowsFrame(page)).toBe(true);
 
     // Même hauteur que la photo : passer d'un onglet à l'autre ne fait pas sauter la page.
@@ -169,7 +166,7 @@ test.describe("visuel de tête de la fiche", () => {
     await orbitTab.click();
     await expect(orbit).toBeVisible();
     await expect.poll(() => orbitFollowsFrame(page)).toBe(true);
-    expect(await heightOf(page, "vue")).toBeLessThanOrEqual(MAX_HEIGHT);
+    expect(await heightOf(page, "vue")).toBe(DESKTOP_HEIGHT);
 
     // Redimensionnement de la fenêtre pendant que la vue est affichée.
     for (const width of [1100, 820, 1280]) {

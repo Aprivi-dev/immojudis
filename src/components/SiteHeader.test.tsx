@@ -309,7 +309,7 @@ describe("SiteHeader", () => {
 
   it("donne accès, depuis le menu mobile, à Connexion, Ressources et aux pages légales", async () => {
     state.pathname = "/sales";
-    render(<SiteHeader placement="sticky" center={<input aria-label="Ville" />} />);
+    render(<SiteHeader />);
     fireEvent.click(screen.getByRole("button", { name: "Ouvrir le menu" }));
 
     const menu = within(await screen.findByRole("navigation", { name: "Navigation mobile" }));

@@ -636,13 +636,13 @@ describe("/sales : la carte du bureau ne démarre qu'au premier geste", () => {
     expect(screen.getByTestId("map-preview")).toBeTruthy();
   });
 
-  it("n'ajoute ni carte, ni aperçu, ni cadre de carte sur mobile", async () => {
+  it("ne démarre aucune carte sur mobile : la figure de la France n'a que son bouton", async () => {
     renderSales("/sales", false);
     await new Promise((resolve) => setTimeout(resolve, 400));
     fireEvent.pointerDown(window);
     expect(screen.queryByTestId("map-panel")).toBeNull();
     expect(screen.queryByTestId("map-preview")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Afficher la carte" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Afficher la carte" })).toBeTruthy();
     expect(screen.queryByText("Chargement de la carte")).toBeNull();
   });
 });

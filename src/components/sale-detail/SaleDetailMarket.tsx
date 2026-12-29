@@ -1,11 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
 import dynamic from "next/dynamic";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
-import BadgeEuro from "lucide-react/dist/esm/icons/badge-euro.js";
-import ChartNoAxesCombined from "lucide-react/dist/esm/icons/chart-no-axes-combined.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { useOutcomeGraphForecast } from "@/hooks/use-outcome-graph-forecast";
 import { MarketPriceDistribution } from "@/components/bid-ceiling/BidCeilingMarket";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
@@ -45,8 +40,9 @@ export function TribunalEstimationEvidence({
   const forecastQuery = useOutcomeGraphForecast(sale.id, open && !valuationConflict);
   const forecastReady = !valuationConflict && forecastQuery.data?.forecast.status === "ready";
   return (
-    <details id="tribunal-perspective" className={panelStyles.disclosure} open={open}>
+    <details id="tribunal-perspective" className="border-b border-rule" open={open}>
       <summary
+        className="ruled-link"
         onClick={(event) => {
           event.preventDefault();
           onOpenChange(!open);
@@ -56,7 +52,7 @@ export function TribunalEstimationEvidence({
       </summary>
       {forecastReady ? <OutcomeForecast forecastQuery={forecastQuery} /> : null}
       {statisticsAvailable ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="pb-7 text-ink-soft">
           Les observations du tribunal sont disponibles dans l’onglet{" "}
           <a href="#statistiques" className="font-semibold underline underline-offset-4">
             Statistiques
@@ -100,7 +96,7 @@ export function MarketSnapshot({
   return (
     <>
       {value != null && estimate ? (
-        <p className={panelStyles.marketSentence} data-testid="market-sentence">
+        <p className={`title-row ${panelStyles.marketSentence}`} data-testid="market-sentence">
           Valeur estimée à <span className={panelStyles.mark}>{formatPrice(value)}</span>
           {estimate.medianPricePerM2 ? (
             <>
@@ -120,7 +116,7 @@ export function MarketSnapshot({
       <section className={panelStyles.marketSnapshot} aria-label="Repères de marché">
         <div>
           <span className={panelStyles.metricEyebrow}>Fourchette indicative de marché</span>
-          <strong>
+          <strong className="title-row mt-2 block">
             {hasRange
               ? `${formatPrice(estimate.estimatedValueLowEur!)} – ${formatPrice(estimate.estimatedValueHighEur!)}`
               : aggregate
@@ -138,7 +134,7 @@ export function MarketSnapshot({
         </div>
         <div>
           <span className={panelStyles.metricEyebrow}>Solidité des données</span>
-          <strong className={panelStyles.confidenceText}>{confidence.confidenceLabel}</strong>
+          <strong className="mt-2 block text-xl font-semibold">{confidence.confidenceLabel}</strong>
           <p>
             {count}{" "}
             {history
@@ -151,8 +147,8 @@ export function MarketSnapshot({
               : ""}
           </p>
         </div>
-        <a href="#market">
-          Examiner les références <ArrowRight className="h-4 w-4" aria-hidden />
+        <a href="#market" className="text-action">
+          Examiner les références
         </a>
       </section>
     </>
@@ -195,10 +191,9 @@ export function MarketEvidence({
 
   return (
     <div id="market" className="min-w-0 scroll-mt-2">
-      <h3 className="mt-10 font-display text-2xl font-semibold text-brand-navy">Marché local</h3>
-      <dl className="mt-7 grid gap-4">
+      <h3 className="title-row">Marché local</h3>
+      <dl className="mt-6 border-b border-rule">
         <MarketFact
-          icon={<BadgeEuro className="h-4 w-4" />}
           label="Valeur estimée"
           value={
             marketEstimate?.estimatedValueEur && passesPublicEstimateGate(marketEstimate)
@@ -215,7 +210,6 @@ export function MarketEvidence({
           }
         />
         <MarketFact
-          icon={<ChartNoAxesCombined className="h-4 w-4" />}
           label={sampleLabel}
           value={
             marketEstimate?.medianUnitPriceEur
@@ -228,14 +222,13 @@ export function MarketEvidence({
           }
         />
         <MarketFact
-          icon={<ShieldCheck className="h-4 w-4" />}
           label="Solidité des références"
           value={marketReferenceConfidence(marketEstimate).confidenceLabel}
         />
       </dl>
 
       {marketEstimate && (
-        <div className="mt-5 space-y-2 text-sm leading-relaxed text-brand-navy/75">
+        <div className="mt-6 max-w-[78ch] space-y-2 text-note leading-relaxed text-ink-soft">
           <p>
             Source : {marketEstimate.source}
             {/* Un repli agrégé n'a pas de période de recherche connue : la période de ses
@@ -262,7 +255,7 @@ export function MarketEvidence({
             </p>
           )}
           {marketEstimate.qualityWarnings.length > 0 && (
-            <ul className="list-disc space-y-1 pl-5" aria-label="Limites des données de marché">
+            <ul className="space-y-1" aria-label="Limites des données de marché">
               {marketEstimate.qualityWarnings.map((warning, index) => (
                 <li key={`${index}-${warning}`}>{warning}</li>
               ))}
@@ -272,22 +265,22 @@ export function MarketEvidence({
       )}
 
       {comparables.length ? (
-        <div className="mt-7 rounded-lg border border-slate-200 bg-white p-5 sm:p-6">
-          <h3 className="font-display text-2xl font-semibold text-brand-navy">
+        <div className="mt-14">
+          <h3 className="title-row">
             {usesAddressHistory
               ? "Historique des ventes à cette adresse"
               : "Ventes de référence à proximité"}
           </h3>
-          <p className="mt-1 text-sm leading-relaxed text-slate-600">
+          <p className="mt-2 leading-relaxed text-ink-soft">
             {sampleCount} référence{sampleCount > 1 ? "s" : ""} retenue
             {sampleCount > 1 ? "s" : ""} · {comparables.length} détaillée
             {comparables.length > 1 ? "s" : ""} ci-dessous.
           </p>
-          <p className="mt-1 text-sm leading-relaxed text-slate-600">
+          <p className="mt-2 leading-relaxed text-ink-soft">
             Transactions DVF · ces prix ne constituent pas des résultats d’adjudication.
           </p>
           <ul
-            className="mt-4 divide-y divide-slate-200 border-t border-slate-200"
+            className="mt-6 divide-y divide-rule border-y border-rule"
             aria-label={usesAddressHistory ? "Historique d’adresse" : "Comparables de marché"}
           >
             {comparables.map((item, index) => (
@@ -296,25 +289,23 @@ export function MarketEvidence({
                 className="grid gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_8rem] sm:items-center sm:gap-4"
               >
                 <div>
-                  <p className="text-sm font-semibold">
+                  <p className="text-lg font-semibold">
                     {usesParkingSales
                       ? `${item.unitCount ?? 1} place${(item.unitCount ?? 1) > 1 ? "s" : ""}`
                       : item.surface != null && item.surface > 0
                         ? `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(item.surface)} m²`
                         : "Surface non renseignée"}
                     {item.distanceM != null ? (
-                      <span className="font-normal text-slate-500"> · à {item.distanceM} m</span>
+                      <span className="font-normal text-ink-soft"> · à {item.distanceM} m</span>
                     ) : null}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">{item.type}</p>
+                  <p className="text-note text-ink-soft">{item.type}</p>
                 </div>
-                <p className="text-sm text-slate-600">{formatDate(item.date)}</p>
+                <p className="text-ink-soft">{formatDate(item.date)}</p>
                 <div className="sm:text-right">
-                  <p className="text-lg font-semibold text-brand-navy">
-                    {formatPrice(item.totalPrice)}
-                  </p>
+                  <p className="figure text-[1.75rem]">{formatPrice(item.totalPrice)}</p>
                   {item.pricePerM2 != null && item.pricePerM2 > 0 ? (
-                    <p className="text-xs text-slate-500">{formatPricePerM2(item.pricePerM2)}</p>
+                    <p className="text-note text-ink-soft">{formatPricePerM2(item.pricePerM2)}</p>
                   ) : null}
                 </div>
               </li>
@@ -322,7 +313,7 @@ export function MarketEvidence({
           </ul>
         </div>
       ) : (
-        <p className="mt-7 border-y border-brand-navy/12 py-5 text-sm leading-relaxed text-ink-soft">
+        <p className="mt-8 border-y border-rule py-5 leading-relaxed text-ink-soft">
           {usesAggregateStatistics && marketEstimate
             ? `${aggregateMedianSentence(marketEstimate) ?? ""} Les ventes détaillées apparaîtront dès qu’un échantillon local homogène sera disponible.`.trim()
             : partialRights
@@ -335,14 +326,11 @@ export function MarketEvidence({
   );
 }
 
-function MarketFact({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+function MarketFact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-3">
-      <span className="text-gold-text" aria-hidden>
-        {icon}
-      </span>
-      <dt className="text-sm font-medium text-brand-navy sm:text-base">{label}</dt>
-      <dd className="text-right text-sm font-semibold text-brand-navy sm:text-base">{value}</dd>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-rule py-4">
+      <dt className="text-ink-soft">{label}</dt>
+      <dd className="text-lg font-semibold">{value}</dd>
     </div>
   );
 }

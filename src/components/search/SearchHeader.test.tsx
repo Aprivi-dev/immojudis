@@ -9,7 +9,6 @@ import {
   PriceFilter,
   ResultsSummary,
   ResultsViewToggle,
-  SalesSiteHeader,
   SaveSearchButton,
   SearchHeader,
   SortDropdown,
@@ -43,14 +42,6 @@ describe("SaveSearchButton", () => {
     expect(container.querySelector(".lucide-lock-keyhole")).toBeNull();
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
-  });
-
-  it("garde un nom accessible en version compacte, avec le mot « Alerte » à côté de l'icône", () => {
-    render(<SaveSearchButton compact saving={false} onClick={() => undefined} />);
-    const button = screen.getByRole("button", { name: "Créer une alerte" });
-    expect(button.textContent).toBe("Alerte");
-    expect(button.querySelector("svg")).toBeTruthy();
-    expect(button.className).toContain("h-11");
   });
 });
 
@@ -214,26 +205,6 @@ describe("SortDropdown", () => {
   });
 });
 
-describe("SortDropdown dans la barre de liste", () => {
-  it("n'a de cadre qu'à partir de sm : sur mobile, le tri est un mot dans la barre", () => {
-    render(<SortDropdown bare sort="relevance" onChange={vi.fn()} />);
-    const label = screen.getByRole("combobox", { name: "Tri" }).closest("label")!;
-    const classes = label.className.split(/\s+/);
-    expect(classes).toContain("sm:border");
-    expect(classes).not.toContain("border");
-    expect(classes).toContain("min-h-11");
-    expect(label.querySelector("svg.lucide-arrow-up-down")?.getAttribute("class")).toContain(
-      "hidden sm:block",
-    );
-  });
-
-  it("garde le tri autonome (cadre et icône) partout ailleurs", () => {
-    render(<SortDropdown sort="relevance" onChange={vi.fn()} />);
-    const label = screen.getByRole("combobox", { name: "Tri" }).closest("label")!;
-    expect(label.className.split(/\s+/)).toContain("border");
-  });
-});
-
 describe("SortDropdown : options selon l'offre", () => {
   const labels = () => screen.getAllByRole("option").map((option) => option.textContent);
 
@@ -274,13 +245,11 @@ describe("Tri et hauteur tactile", () => {
   it("donne aux listes Type de bien et Tri une hauteur tactile d'au moins 44 px", () => {
     const { container } = render(<SortDropdown sort="relevance" onChange={vi.fn()} />);
     expect(container.querySelector("label")?.className).toContain("min-h-11");
-    expect(container.querySelector("label")?.className).not.toContain("h-10");
   });
 
   it("donne aussi au filtre Type de bien une hauteur tactile d'au moins 44 px", () => {
     const { container } = render(<HomeTypeFilter draft={emptySearchDraft()} setDraft={vi.fn()} />);
-    expect(container.querySelector("label")?.className).toContain("min-h-11");
-    expect(container.querySelector("label")?.className).not.toContain("h-10");
+    expect(container.querySelector("label")?.className).toContain("min-h-13");
   });
 });
 
@@ -361,13 +330,11 @@ describe("SearchHeader : effacer les filtres", () => {
       isLoading: false,
       isFetching: false,
       filtersOpen: false,
-      savingAlert: false,
       exportingCsv: false,
       csvExportLocked: false,
       wideMap: false,
       onFiltersOpenChange: vi.fn(),
       onReset: vi.fn(),
-      onSaveSearch: vi.fn(),
       onExportCsv: vi.fn(),
       onToggleLayout: vi.fn(),
     };
@@ -387,67 +354,33 @@ describe("SearchHeader : mobile", () => {
     isLoading: false,
     isFetching: false,
     filtersOpen: false,
-    savingAlert: false,
     exportingCsv: false,
     csvExportLocked: false,
     wideMap: false,
     onFiltersOpenChange: vi.fn(),
     onReset: vi.fn(),
-    onSaveSearch: vi.fn(),
     onExportCsv: vi.fn(),
     onToggleLayout: vi.fn(),
   };
 
-  it("laisse défiler l'en-tête du site : seule la barre de filtres reste à l'écran, à partir de lg", () => {
-    render(
-      <>
-        <SalesSiteHeader refreshing={false} />
-        <SearchHeader {...base} />
-      </>,
-    );
-    const header = document.querySelector("header[data-site-header]") as HTMLElement;
-    const headerClasses = header.className.split(/\s+/);
-    expect(headerClasses).toContain("static");
-    expect(headerClasses).not.toContain("sticky");
-    expect(headerClasses).not.toContain("lg:sticky");
+  it("ne garde que la barre de recherche à l'écran, à partir de lg", () => {
+    render(<SearchHeader {...base} />);
     const bar = document.querySelector("[data-sales-filters]") as HTMLElement;
     const barClasses = bar.className.split(/\s+/);
     expect(barClasses).toContain("lg:sticky");
     expect(barClasses).toContain("lg:top-0");
     expect(barClasses).not.toContain("sticky");
+    // L'en-tête du site n'en fait pas partie : la page le pose avant le `<main>`.
+    expect(document.querySelector("header[data-site-header]")).toBeNull();
   });
 
-  it("place l'en-tête du catalogue entre l'en-tête du site et la barre de filtres", () => {
-    render(
-      <>
-        <SalesSiteHeader refreshing={false} />
-        <SearchHeader {...base} intro={<h1>Titre du catalogue</h1>} />
-      </>,
-    );
-    const header = document.querySelector("header[data-site-header]")!;
+  it("place l'en-tête du catalogue avant la barre, qui porte le champ du lieu", () => {
+    render(<SearchHeader {...base} intro={<h1>Titre du catalogue</h1>} />);
     const title = screen.getByRole("heading", { name: "Titre du catalogue" });
     const bar = document.querySelector("[data-sales-filters]")!;
-    expect(header.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(title.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Le champ du lieu est dans la barre, plus dans l'en-tête du site.
     const place = screen.getByRole("textbox", { name: "Ville, département ou région" });
     expect(bar.contains(place)).toBe(true);
-    expect(header.contains(place)).toBe(false);
-  });
-
-  it("annonce la mise à jour des résultats dans une région présente dès le départ", () => {
-    const { rerender } = render(<SalesSiteHeader refreshing={false} />);
-    const header = document.querySelector("header[data-site-header]")!;
-    const status = within(header as HTMLElement).getByRole("status");
-    expect(status.textContent).toBe("");
-    rerender(<SalesSiteHeader refreshing />);
-    expect(within(header as HTMLElement).getByRole("status").textContent).toBe(
-      "Mise à jour des résultats",
-    );
-    // L'en-tête du catalogue ne rend plus l'en-tête du site : il est posé avant le `<main>`.
-    cleanup();
-    render(<SearchHeader {...base} />);
-    expect(document.querySelector("header[data-site-header]")).toBeNull();
   });
 
   it("met les types de vente en pastilles sous les filtres, et le choix va dans le brouillon", () => {
@@ -618,8 +551,8 @@ describe("ResultsViewToggle", () => {
     const group = screen.getByRole("group", { name: "Affichage des résultats" });
     expect(group.className).not.toMatch(/(^|\s)hidden(\s|$)/);
     for (const button of within(group).getAllByRole("button")) {
-      expect(button.className).toContain("min-h-11");
-      expect(button.className).toContain("min-w-11");
+      // `point-tab` : 44 px de haut (`src/styles.css`).
+      expect(button.className).toContain("point-tab");
     }
   });
 });

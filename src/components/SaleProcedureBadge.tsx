@@ -15,23 +15,19 @@ export function SaleProcedureBadge({
 }) {
   const verified = saleProcedureIsConfirmed(procedure);
 
-  // Fondations (docs/design/fondations.md) : le type de vente est une information, en ton neutre ;
-  // la couleur ne marque que ce qui demande l'attention (sources en conflit, vente non vérifiée).
+  // Le type de vente est une information, en ton neutre ; la couleur ne marque que ce qui demande
+  // l'attention (sources en conflit, vente non vérifiée).
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-caption font-medium backdrop-blur ${
-        verified
-          ? "border-line bg-white/95 text-brand-navy"
-          : procedure.verificationStatus === "conflict"
-            ? "border-danger/25 bg-danger-tint/95 text-danger"
-            : "border-warning/25 bg-warning-tint/95 text-warning"
+      className={`inline-flex items-center gap-1.5 font-semibold ${
+        verified ? "" : procedure.verificationStatus === "conflict" ? "text-danger" : "text-warning"
       }`}
       title={`${saleVenueLabel(procedure.venueType)} · ${saleVerificationExplanation(procedure.verificationStatus)}`}
     >
       {verified ? (
-        <ShieldCheck className="h-4 w-4 text-success" aria-hidden />
+        <ShieldCheck className="size-4 text-success" aria-hidden />
       ) : (
-        <CircleAlert className="h-4 w-4" aria-hidden />
+        <CircleAlert className="size-4" aria-hidden />
       )}
       {saleVenueLabel(procedure.venueType)}
     </span>

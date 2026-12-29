@@ -3,14 +3,10 @@
 import { useState } from "react";
 import Ban from "lucide-react/dist/esm/icons/ban.js";
 import CalendarClock from "lucide-react/dist/esm/icons/calendar-clock.js";
-import CalendarDays from "lucide-react/dist/esm/icons/calendar-days.js";
-import ChartNoAxesCombined from "lucide-react/dist/esm/icons/chart-no-axes-combined.js";
 import CircleDashed from "lucide-react/dist/esm/icons/circle-dashed.js";
 import Gavel from "lucide-react/dist/esm/icons/gavel.js";
-import Landmark from "lucide-react/dist/esm/icons/landmark.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
-import TrendingUp from "lucide-react/dist/esm/icons/trending-up.js";
 import Users from "lucide-react/dist/esm/icons/users.js";
+import { PointRange } from "@/components/PointRange";
 import { useNumericDraft } from "@/hooks/use-numeric-draft";
 import type { OutcomeGraphForecastQuery } from "@/hooks/use-outcome-graph-forecast";
 import { formatDate, formatPrice, formatShareAsPercent } from "@/lib/format";
@@ -93,106 +89,80 @@ function OutcomeForecastReady({
   ];
 
   return (
-    <section
-      id="outcome-forecast"
-      aria-labelledby="outcome-forecast-title"
-      className="scroll-mt-2 border-b border-brand-navy/10 bg-background"
-    >
-      <div className="mx-auto max-w-[1410px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
-        <h2
-          id="outcome-forecast-title"
-          className="font-display text-4xl font-medium text-brand-navy sm:text-5xl"
-        >
-          Prévision de l’audience
-        </h2>
+    <section id="outcome-forecast" aria-labelledby="outcome-forecast-title" className="scroll-mt-2">
+      <h2 id="outcome-forecast-title" className="title-row">
+        Prévision de l’audience
+      </h2>
 
-        <div className="relative mt-9 md:grid md:grid-cols-5 md:gap-5">
-          <div
-            aria-hidden
-            className="absolute left-[1.35rem] top-6 hidden h-px w-[calc(100%-2.7rem)] bg-brand-navy/15 md:block"
-          />
-          <div
-            aria-hidden
-            className="absolute bottom-5 left-[1.35rem] top-6 w-px bg-brand-navy/15 md:hidden"
-          />
-          {flowSteps.map((step) => (
-            <FlowStep key={step.label} {...step} />
-          ))}
-        </div>
-
-        <div className="mt-10 grid gap-8 border-y border-brand-navy/14 py-8 lg:grid-cols-2 lg:gap-0">
-          <PriceDistribution
-            label="Prix initial médian estimé"
-            quantiles={initialPrice}
-            className="lg:pr-10"
-          />
-          <div className="border-t border-brand-navy/14 pt-8 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0">
-            <PriceDistribution label="Prix définitif médian estimé" quantiles={finalPrice} />
-            <p className="mt-6 text-sm text-brand-navy/72 sm:text-base">
-              Probabilité de surenchère&nbsp;: non chiffrée (pas encore vérifiée sur des audiences
-              passées).
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-8 rounded-lg border border-brand-navy/18 bg-white p-5 shadow-[var(--shadow-float)] sm:p-7">
-          <label
-            htmlFor="outcome-ceiling"
-            className="block font-display text-2xl font-semibold text-brand-navy"
-          >
-            Votre plafond
-          </label>
-          <div className="relative mt-4 max-w-[17rem]">
-            <input
-              {...input}
-              id="outcome-ceiling"
-              className="h-14 w-full rounded-md border border-brand-navy/20 bg-white px-4 pr-12 font-display text-2xl font-semibold text-brand-navy transition focus:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
-            />
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 right-4 flex items-center font-display text-xl text-ink-soft"
-            >
-              €
-            </span>
-          </div>
-          {error}
-          <p id="outcome-ceiling-help" className="mt-3 text-xs leading-relaxed text-brand-navy/70">
-            Ce montant reste dans votre navigateur et n’alimente aucune cohorte.
-          </p>
-
-          <div className="mt-7 border-t border-brand-navy/12 pt-6">
-            <p className="max-w-2xl text-base font-medium leading-relaxed text-brand-navy sm:text-lg">
-              {ceilingPositionSentence(finalPrice, ceilingCents)}
-            </p>
-            <p className="mt-3 max-w-2xl text-xs leading-relaxed text-ink-soft">
-              Aucune probabilité n’est affichée pour votre plafond&nbsp;: cette lecture n’a pas
-              encore été comparée au résultat réel d’un nombre suffisant d’audiences.
-            </p>
-          </div>
-        </div>
-
-        <ForecastMeta forecast={forecast} />
-
-        <details className="mt-7 border-t border-brand-navy/12 pt-5 text-sm text-ink-soft">
-          <summary className="cursor-pointer font-semibold text-brand-navy">
-            Méthode, facteurs et limites
-          </summary>
-          <div className="mt-4 grid gap-6 lg:grid-cols-2">
-            <ul className="space-y-2">
-              {forecast.explanationFactors.map((factor) => (
-                <li key={factor.label}>
-                  <strong className="text-brand-navy">{factor.label} :</strong> {factor.detail}
-                </li>
-              ))}
-            </ul>
-            <ul className="list-disc space-y-2 pl-5">
-              {forecast.limitations.map((limitation) => (
-                <li key={limitation}>{limitation}</li>
-              ))}
-            </ul>
-          </div>
-        </details>
+      <div className="mt-8 grid border-b border-rule md:grid-cols-5 md:gap-x-8">
+        {flowSteps.map((step) => (
+          <FlowStep key={step.label} {...step} />
+        ))}
       </div>
+
+      <div className="mt-14 grid gap-x-18 gap-y-12 lg:grid-cols-2">
+        <PriceDistribution label="Prix initial médian estimé" quantiles={initialPrice} />
+        <div>
+          <PriceDistribution label="Prix définitif médian estimé" quantiles={finalPrice} />
+          <p className="mt-6 text-ink-soft">
+            Probabilité de surenchère&nbsp;: non chiffrée (pas encore vérifiée sur des audiences
+            passées).
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-14 border-t border-rule pt-6">
+        <label htmlFor="outcome-ceiling" className="title-row block">
+          Votre plafond
+        </label>
+        <div className="relative mt-4 max-w-[17rem]">
+          <input
+            {...input}
+            id="outcome-ceiling"
+            className="figure h-14 w-full border-b border-field-border bg-transparent pr-10 text-[2.25rem]"
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 right-0 flex items-center text-lg text-ink-soft"
+          >
+            €
+          </span>
+        </div>
+        {error}
+        <p id="outcome-ceiling-help" className="mt-3 text-note leading-relaxed text-ink-soft">
+          Ce montant reste dans votre navigateur et n’alimente aucune cohorte.
+        </p>
+
+        <div className="mt-6">
+          <p className="max-w-[62ch] text-lg font-semibold leading-relaxed">
+            {ceilingPositionSentence(finalPrice, ceilingCents)}
+          </p>
+          <p className="mt-3 max-w-[78ch] leading-relaxed text-ink-soft">
+            Aucune probabilité n’est affichée pour votre plafond&nbsp;: cette lecture n’a pas encore
+            été comparée au résultat réel d’un nombre suffisant d’audiences.
+          </p>
+        </div>
+      </div>
+
+      <ForecastMeta forecast={forecast} />
+
+      <details className="mt-10 border-b border-rule text-ink-soft">
+        <summary className="ruled-link text-brand-navy">Méthode, facteurs et limites</summary>
+        <div className="grid gap-x-18 gap-y-6 pb-8 leading-relaxed lg:grid-cols-2">
+          <ul className="space-y-2">
+            {forecast.explanationFactors.map((factor) => (
+              <li key={factor.label}>
+                <strong className="text-brand-navy">{factor.label} :</strong> {factor.detail}
+              </li>
+            ))}
+          </ul>
+          <ul className="list-disc space-y-2 pl-5">
+            {forecast.limitations.map((limitation) => (
+              <li key={limitation}>{limitation}</li>
+            ))}
+          </ul>
+        </div>
+      </details>
     </section>
   );
 }
@@ -215,21 +185,15 @@ function FlowStep({
         ? "border-gold bg-white text-gold-text"
         : "border-brand-navy/18 bg-white text-ink-soft";
   return (
-    <div className="relative grid grid-cols-[2.75rem_minmax(0,1fr)] gap-4 pb-7 last:pb-0 md:block md:pb-0 md:text-center">
+    <div className="border-t border-rule py-4">
       <span
         className={`relative z-10 grid h-11 w-11 place-items-center rounded-full border ${toneClass} md:mx-auto`}
       >
         <Icon className="h-4 w-4" aria-hidden />
       </span>
       <div className="pt-0.5 md:mt-3 md:pt-0">
-        <p
-          className={`text-sm font-medium ${tone === "gold" ? "text-gold-text" : "text-brand-navy/72"}`}
-        >
-          {label}
-        </p>
-        <p
-          className={`mt-1 font-display text-4xl font-medium leading-none ${tone === "gold" ? "text-gold-text" : "text-brand-navy"}`}
-        >
+        <p className={`${tone === "gold" ? "text-gold-text" : "text-ink-soft"}`}>{label}</p>
+        <p className={`figure mt-1 text-[2.5rem] ${tone === "gold" ? "text-gold-text" : ""}`}>
           <ApproximateProbability probability={value} />
         </p>
       </div>
@@ -250,61 +214,45 @@ function PriceDistribution({
   const span = Math.max(1, quantiles.p90Cents - quantiles.p10Cents);
   const lowCents = Math.max(0, quantiles.p10Cents - span * 0.25);
   const highCents = quantiles.p90Cents + span * 0.25;
-  const position = (cents: number) =>
-    `${(Math.min(1, Math.max(0, (cents - lowCents) / (highCents - lowCents))) * 100).toFixed(1)}%`;
+  const position = (cents: number) => ((cents - lowCents) / (highCents - lowCents)) * 100;
   return (
     <div className={className}>
-      <p className="text-base font-medium text-brand-navy sm:text-lg">{label}</p>
-      <p className="mt-2 font-display text-5xl font-medium leading-none text-brand-navy sm:text-6xl">
+      <p className="text-lg font-semibold">{label}</p>
+      <p className="figure mt-3 text-[clamp(3rem,5vw,5rem)]">
         {formatPrice(euros(quantiles.p50Cents))}
       </p>
-      <p className="mt-4 text-sm text-brand-navy/72 sm:text-base">
+      <p className="mt-4 text-ink-soft">
         Fourchette probable à 80 % :{" "}
-        <strong className="font-display text-xl font-semibold text-gold-text">
+        <strong className="whitespace-nowrap font-semibold text-gold-text">
           {formatPrice(euros(quantiles.p10Cents))} – {formatPrice(euros(quantiles.p90Cents))}
         </strong>
       </p>
       <div className="mt-7">
-        <p className="text-xs text-ink-soft">
+        <p className="text-note text-ink-soft">
           Repères sur une échelle en euros : 10 %, médiane et 90 %.
         </p>
-        <div className="relative mt-3 h-1 rounded-full bg-brand-navy/12" aria-hidden>
-          <span
-            className="absolute inset-y-0 bg-gold"
-            style={{
-              left: position(quantiles.p10Cents),
-              right: `calc(100% - ${position(quantiles.p90Cents)})`,
-            }}
-          />
-          <span
-            className="absolute -top-1 h-3 w-px bg-brand-navy/65"
-            style={{ left: position(quantiles.p10Cents) }}
-          />
-          <span
-            className="absolute -top-1 h-3 w-px bg-brand-navy"
-            style={{ left: position(quantiles.p50Cents) }}
-          />
-          <span
-            className="absolute -top-1 h-3 w-px bg-brand-navy/65"
-            style={{ left: position(quantiles.p90Cents) }}
-          />
-        </div>
-        <div className="mt-1 flex justify-between text-xs tabular-nums text-ink-soft">
+        <PointRange
+          className="mt-4"
+          from={position(quantiles.p10Cents)}
+          to={position(quantiles.p90Cents)}
+          mark={position(quantiles.p50Cents)}
+        />
+        <div className="mt-2 flex justify-between text-note tabular-nums text-ink-soft">
           <span>{formatPrice(euros(lowCents))}</span>
           <span>Prix, en euros</span>
           <span>{formatPrice(euros(highCents))}</span>
         </div>
-        <dl className="mt-3 grid grid-cols-3 font-display text-base font-semibold text-brand-navy/72 sm:text-lg">
+        <dl className="mt-4 grid grid-cols-3 text-lg font-semibold tabular-nums">
           <div>
-            <dt className="font-sans text-xs font-normal text-ink-soft">10 %</dt>
+            <dt className="text-note font-normal text-ink-soft">10 %</dt>
             <dd>{formatPrice(euros(quantiles.p10Cents))}</dd>
           </div>
           <div className="text-center">
-            <dt className="font-sans text-xs font-normal text-ink-soft">Médiane</dt>
+            <dt className="text-note font-normal text-ink-soft">Médiane</dt>
             <dd className="text-gold-text">{formatPrice(euros(quantiles.p50Cents))}</dd>
           </div>
           <div className="text-right">
-            <dt className="font-sans text-xs font-normal text-ink-soft">90 %</dt>
+            <dt className="text-note font-normal text-ink-soft">90 %</dt>
             <dd>{formatPrice(euros(quantiles.p90Cents))}</dd>
           </div>
         </dl>
@@ -318,45 +266,34 @@ function ForecastMeta({ forecast }: { forecast: OutcomeGraphForecast }) {
   const confidence = forecast.confidence;
   const items = [
     {
-      icon: TrendingUp,
       label: "Pression concurrentielle",
       value: pressure ? `${pressure.score}/100 — ${pressure.label}` : "À confirmer",
     },
     {
-      icon: ShieldCheck,
       label: "Niveau de confiance",
       value: confidence ? capitalize(confidence.label) : "À confirmer",
     },
     {
-      icon: ChartNoAxesCombined,
       label: "Échantillon",
       value: confidence ? `${confidence.sampleSize} résultats A/B` : "À confirmer",
     },
     {
-      icon: Landmark,
       label: "Résultats dans ce tribunal",
       value: confidence ? String(confidence.tribunalSampleSize) : "À confirmer",
     },
     {
-      icon: CalendarDays,
       label: "Date de calcul",
       value: formatCalculationDate(forecast.generatedAt),
     },
   ];
 
   return (
-    <div className="mt-8 grid border-y border-brand-navy/14 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="mt-14 grid gap-x-8 border-b border-rule sm:grid-cols-2 lg:grid-cols-5">
       {items.map((item) => (
-        <div
-          key={item.label}
-          className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-3 border-b border-brand-navy/10 px-3 py-5 last:border-b-0 sm:[&:nth-last-child(-n+2)]:border-b-0 lg:border-b-0 lg:border-r lg:last:border-r-0"
-        >
-          <item.icon className="mt-0.5 h-5 w-5 text-gold-text" aria-hidden />
-          <dl>
-            <dt className="text-xs text-brand-navy/70">{item.label}</dt>
-            <dd className="mt-1 text-sm font-semibold text-brand-navy">{item.value}</dd>
-          </dl>
-        </div>
+        <dl key={item.label} className="border-t border-rule py-4">
+          <dt className="text-ink-soft">{item.label}</dt>
+          <dd className="mt-1 text-lg font-semibold">{item.value}</dd>
+        </dl>
       ))}
     </div>
   );
@@ -400,7 +337,7 @@ function ApproximateProbability({ probability }: { probability: number | null })
   if (!prefix) return <>{value}</>;
   return (
     <>
-      <span className="block font-sans text-sm font-medium leading-tight text-brand-navy/70 sm:text-base">
+      <span className="block font-sans text-note font-normal leading-tight tracking-normal text-ink-soft">
         {prefix}
       </span>{" "}
       {value}

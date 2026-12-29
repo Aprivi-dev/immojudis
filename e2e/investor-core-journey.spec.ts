@@ -130,7 +130,12 @@ test("inscription → recherche → paiement", async ({ page }) => {
   await expect(page).toHaveURL(/query=Bordeaux/);
   await expect(page).toHaveURL(/maxPrice=150000/);
 
-  await expect(page.getByText(/120[\s\u202f]000/).first()).toBeVisible();
+  await expect(
+    page
+      .getByText(/120[\s\u202f]000/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
 
   await page.goto("/offres");
   // Le déblocage d'une vente est annoncé avec l'offre gratuite, et le comparatif ne dit pas

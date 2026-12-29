@@ -84,11 +84,8 @@ function renderPage(search: SalesSearchParams) {
   return { ...view, show: (next: SalesSearchParams) => view.rerender(page(next)) };
 }
 
-/** Le bouton compact de la rangée mobile (la version large, masquée par CSS, est aussi dans le DOM). */
-async function findMobileAlertButton() {
-  const buttons = await screen.findAllByRole("button", { name: "Créer une alerte" });
-  return buttons.find((button) => button.textContent === "Alerte")!;
-}
+const findAlertButton = () =>
+  screen.findByRole("button", { name: "Créer une alerte sur cette recherche" });
 
 beforeEach(() => {
   state.auth = { user: null, loading: false };
@@ -155,15 +152,13 @@ describe("/sales compte gratuit : alerte", () => {
     state.auth = { user: { id: "user-1" }, loading: false };
   });
 
-  it("affiche « Alerte » sur mobile et la limite gratuite dans la fenêtre de création", async () => {
+  it("affiche la limite gratuite dans la fenêtre de création", async () => {
     renderPage({ city: "Pau" });
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(rows.length));
     // Rien n'est lu avant l'ouverture de la fenêtre.
     expect(state.getAlerts).not.toHaveBeenCalled();
 
-    const button = await findMobileAlertButton();
-    expect(button.textContent).toBe("Alerte");
-    fireEvent.click(button);
+    fireEvent.click(await findAlertButton());
 
     expect((await screen.findByTestId("free-alert-usage")).textContent).toBe(
       "1 alerte gratuite (0/1 utilisée)",
@@ -173,7 +168,7 @@ describe("/sales compte gratuit : alerte", () => {
 
   it("dit dans la fenêtre de création les critères que l'alerte ne suivra pas", async () => {
     renderPage({ city: "Pau", minBeds: 2, homeTypes: ["house", "apartment"] });
-    fireEvent.click(await findMobileAlertButton());
+    fireEvent.click(await findAlertButton());
     expect(
       await screen.findByText(
         "Non suivi par l’alerte : plusieurs types de bien à la fois, chambres.",
@@ -184,7 +179,7 @@ describe("/sales compte gratuit : alerte", () => {
   it("dit dans la fenêtre de création que l'adresse cherchée n'est pas située", async () => {
     state.geocode.mockResolvedValue(null);
     renderPage({ aroundAddress: "zzz", minBeds: 2 });
-    fireEvent.click(await findMobileAlertButton());
+    fireEvent.click(await findAlertButton());
     expect(
       await screen.findByText(
         "Nous n’avons pas pu situer cette adresse : aucune alerte n’a été créée. Précisez-la ou réessayez.",
@@ -195,7 +190,7 @@ describe("/sales compte gratuit : alerte", () => {
   it("ne le dit pas pour une adresse trouvée", async () => {
     state.geocode.mockResolvedValue({ lat: 45.76, lng: 4.83 });
     renderPage({ aroundAddress: "Bellecour", minBeds: 2 });
-    fireEvent.click(await findMobileAlertButton());
+    fireEvent.click(await findAlertButton());
     expect(await screen.findByText("Non suivi par l’alerte : chambres.")).toBeTruthy();
     expect(screen.queryByText(/pas pu situer/)).toBeNull();
   });
@@ -206,7 +201,7 @@ describe("/sales compte gratuit : alerte", () => {
     state.createZone.mockResolvedValue({ zone: { id: "zone-1" } });
     state.geocode.mockResolvedValue(lyon);
     const { show } = renderPage({ aroundAddress: "Bellecour", minBeds: 2 });
-    fireEvent.click(await findMobileAlertButton());
+    fireEvent.click(await findAlertButton());
     await screen.findByText("Non suivi par l’alerte : chambres.");
 
     // La recherche lancée par la page n'aboutit pas encore.
@@ -225,7 +220,7 @@ describe("/sales compte gratuit : alerte", () => {
       { id: "a2", is_active: false },
     ]);
     renderPage({ city: "Pau" });
-    fireEvent.click(await findMobileAlertButton());
+    fireEvent.click(await findAlertButton());
     await waitFor(() =>
       expect(screen.getByTestId("free-alert-usage").textContent).toContain(
         "1 alerte gratuite (1/1 utilisée)",

@@ -169,7 +169,7 @@ export function Terme({
           role="note"
           tabIndex={-1}
           ref={keepInViewport}
-          className={`absolute left-0 z-20 w-64 max-w-[80vw] rounded-lg border border-border bg-white p-3 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-foreground shadow-lg ${
+          className={`absolute left-0 z-20 w-64 max-w-[80vw] border border-border bg-popover p-3 text-left text-xs font-normal normal-case leading-relaxed tracking-normal text-foreground shadow-lg ${
             placement === "top" ? "bottom-full mb-1" : "top-full mt-1"
           }`}
         >

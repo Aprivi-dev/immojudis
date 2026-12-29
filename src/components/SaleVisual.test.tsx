@@ -5,7 +5,6 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import type { AuctionSale } from "@/lib/types";
-import { mayShowBuildingView } from "./building-view";
 import { SaleVisual } from "./SaleVisual";
 
 describe("SaleVisual", () => {
@@ -36,7 +35,7 @@ describe("SaleVisual", () => {
     const label = await screen.findByText("Vue aérienne Mapbox");
     expect(label).toBeTruthy();
     // En haut à gauche : le logo Mapbox, incrusté dans l'image, est en bas à gauche.
-    expect(label.className).toContain("top-2");
+    expect(label.className).toMatch(/\btop-/);
     expect(label.className).toContain("left-2");
     expect(label.className).not.toContain("bottom-2");
   });
@@ -65,7 +64,6 @@ describe("SaleVisual", () => {
         }
         title="Maison"
         sectorMap={false}
-        placeLabel="Nice"
       />,
     );
 
@@ -174,7 +172,7 @@ describe("SaleVisual", () => {
     expect(map.getAttribute("src")).toContain("/api.mapbox.com/");
   });
 
-  it("liste des ventes : sans adresse, une case neutre avec la ville plutôt que la carte du secteur", () => {
+  it("liste des ventes : sans adresse, une illustration plutôt que la carte du secteur", () => {
     vi.stubEnv("NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN", "pk.test-token");
 
     render(
@@ -183,14 +181,12 @@ describe("SaleVisual", () => {
         title="Garage à Lyon"
         thumbnail
         sectorMap={false}
-        placeLabel="Lyon"
       />,
     );
 
     // L'illustration est un dessin (svg), jamais une image du bien.
     expect(document.querySelector("img")).toBeNull();
     expect(screen.getByText("Illustration")).toBeTruthy();
-    expect(screen.getByText("Lyon")).toBeTruthy();
   });
 
   it("liste des ventes : avec une adresse, la vue satellite reste le visuel sans photo", () => {
@@ -204,7 +200,6 @@ describe("SaleVisual", () => {
         title="Appartement à Bordeaux"
         thumbnail
         sectorMap={false}
-        placeLabel="Bordeaux"
       />,
     );
 
@@ -633,7 +628,7 @@ describe("SaleVisual : illustration d'une annonce sans photo", () => {
     [null, "generic", "d'un bien immobilier"],
   ])("type %s : dessin « %s », signalé comme illustration", (propertyType, kind, words) => {
     const { container } = render(
-      <SaleVisual sale={bare(propertyType)} title="Bien" sectorMap={false} placeLabel="Pau" />,
+      <SaleVisual sale={bare(propertyType)} title="Bien" sectorMap={false} />,
     );
     const drawing = screen.getByRole("img", {
       name: `Illustration générique ${words} : aucune photo du bien n’est disponible`,
@@ -643,7 +638,6 @@ describe("SaleVisual : illustration d'une annonce sans photo", () => {
     expect(screen.getByText("Illustration")).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
     expect(screen.queryByText("Aucun visuel fiable")).toBeNull();
-    expect(screen.getByText("Pau")).toBeTruthy();
   });
 
   it("garde le dessin de la maison pour un type sans dessin, avec un nom neutre", () => {
@@ -658,7 +652,7 @@ describe("SaleVisual : illustration d'une annonce sans photo", () => {
     expect(draw("garage")).toBe(draw("house"));
   });
 
-  it("sans ville, n'écrit rien sous le dessin", () => {
+  it("n'écrit rien d'autre que « Illustration »", () => {
     render(<SaleVisual sale={bare("house")} title="Bien" sectorMap={false} />);
     expect(screen.getByText("Illustration")).toBeTruthy();
     expect(screen.getByTestId("sale-visual-illustration").textContent).toBe("Illustration");
@@ -678,21 +672,8 @@ describe("SaleVisual : illustration d'une annonce sans photo", () => {
     const classes = [...container.querySelectorAll("svg, svg *")]
       .map((node) => node.getAttribute("class") ?? "")
       .join(" ");
-    expect(classes).toContain("stroke-brand-navy");
+    expect(container.querySelector("svg")!.getAttribute("stroke")).toBe("currentColor");
     expect(classes).toContain("stroke-gold");
     expect(container.innerHTML).not.toMatch(/#[0-9a-f]{3,6}/i);
-  });
-});
-
-describe("mayShowBuildingView", () => {
-  it("n'espère une vue du bâtiment que pour une position d'adresse ou de parcelle", () => {
-    const at = { latitude: 44.8, longitude: -0.6 };
-    expect(mayShowBuildingView({ ...at, location_precision: "address" })).toBe(true);
-    expect(mayShowBuildingView({ ...at, location_precision: "parcel" })).toBe(true);
-    expect(mayShowBuildingView({ ...at, location_precision: "municipality" })).toBe(false);
-    expect(mayShowBuildingView({ ...at, location_precision: null })).toBe(false);
-    expect(
-      mayShowBuildingView({ latitude: null, longitude: null, location_precision: "address" }),
-    ).toBe(false);
   });
 });

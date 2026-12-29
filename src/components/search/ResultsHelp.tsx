@@ -1,9 +1,12 @@
 import Link from "next/link";
-import { HearingsWeekBanner } from "./HearingsWeekBanner";
+import { LIST_INSET_CLASSES } from "./list-classes";
 import { RankingExplanation } from "./RankingExplanation";
 
 /** Page qui explique les types de vente (tribunal, notaire, domaniales). */
 export const SALE_TYPES_HELP_PATH = "/ventes-immobilieres-judiciaires#differences";
+
+/** Page des audiences des prochains jours, jour par jour et tribunal par tribunal. */
+const HEARINGS_PAGE_PATH = "/audiences-a-venir";
 
 /**
  * Aide à la lecture des résultats, au pied de la liste : les trois liens qui occupaient une ligne
@@ -19,20 +22,19 @@ export function ResultsHelp({
   pepites?: boolean;
 }) {
   return (
-    <section
-      aria-label="Aide à la lecture des résultats"
-      className="mx-3 mt-4 flex flex-wrap items-start gap-x-5 gap-y-1 border-t border-line-soft pt-3 text-xs text-ink-soft sm:mx-5"
-    >
+    <section aria-label="Aide à la lecture des résultats" className={LIST_INSET_CLASSES}>
       <Link
         href={SALE_TYPES_HELP_PATH}
         // Affiché sur chaque visite de /sales : pas de préchargement de la page d'explication.
         prefetch={false}
-        className="inline-flex min-h-8 items-center font-semibold text-brand-navy underline underline-offset-2 hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+        className="ruled-link"
       >
         Quelle différence entre les types de vente ?
       </Link>
-      <HearingsWeekBanner inline />
-      <RankingExplanation investmentScore={investmentScore} pepites={pepites} inline />
+      <Link href={HEARINGS_PAGE_PATH} className="ruled-link">
+        Audiences de la semaine
+      </Link>
+      <RankingExplanation investmentScore={investmentScore} pepites={pepites} />
     </section>
   );
 }

@@ -58,7 +58,7 @@ it("nomme les pièces sans leur fichier, numérote les noms répétés et n'écr
     />,
   );
   const links = screen.getAllByRole("link");
-  expect(links.map((link) => link.querySelector(".font-medium")?.textContent)).toEqual([
+  expect(links.map((link) => link.querySelector(".font-semibold")?.textContent)).toEqual([
     "PV descriptif",
     "PV descriptif (2)",
     "PV descriptif complémentaire",

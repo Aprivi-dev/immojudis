@@ -21,7 +21,7 @@ import type { WorksBreakdownItem } from "@/lib/works-breakdown";
 const ListingWorks = dynamic(
   () => import("@/components/sale-detail/ListingWorks").then((module) => module.ListingWorks),
   {
-    loading: () => <p className="p-6 text-sm text-muted-foreground">Chargement des travaux…</p>,
+    loading: () => <p className="text-ink-soft">Chargement des travaux…</p>,
   },
 );
 const FinancingSimulator = dynamic(
@@ -30,7 +30,7 @@ const FinancingSimulator = dynamic(
       (module) => module.FinancingSimulator,
     ),
   {
-    loading: () => <p className="p-6 text-sm text-muted-foreground">Chargement du financement…</p>,
+    loading: () => <p className="text-ink-soft">Chargement du financement…</p>,
   },
 );
 const ListingRental = dynamic(() =>
@@ -139,7 +139,7 @@ export function SaleDetailWorksFinancingSection({
           {/* Le simulateur ne lit `initialDraft` qu'au montage : on attend le compte et son
               profil pour que l'apport du profil le préremplisse. */}
           {financingLoading ? (
-            <p className="p-6 text-sm text-muted-foreground">Chargement du financement…</p>
+            <p className="text-ink-soft">Chargement du financement…</p>
           ) : (
             <WhenNear force={force} placeholder="Chargement du financement…">
               <FinancingSimulator

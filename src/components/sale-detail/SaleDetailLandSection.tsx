@@ -13,9 +13,7 @@ const UrbanismeSection = dynamic(
   () =>
     import("@/components/sale-detail/UrbanismeSection").then((module) => module.UrbanismeSection),
   {
-    loading: () => (
-      <p className="p-6 text-sm text-muted-foreground">Chargement de l’urbanisme et du cadastre…</p>
-    ),
+    loading: () => <p className="text-ink-soft">Chargement de l’urbanisme et du cadastre…</p>,
   },
 );
 const ListingEnvironmentalRisks = dynamic(() =>

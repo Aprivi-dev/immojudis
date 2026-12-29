@@ -8,7 +8,6 @@ import CircleCheck from "lucide-react/dist/esm/icons/circle-check.js";
 import X from "lucide-react/dist/esm/icons/x.js";
 import { useFeeRegimes } from "@/components/FeeRegimesProvider";
 import { SaleRemindersToggle } from "@/components/SaleRemindersToggle";
-import { Card } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
 import { readRecentFavorites } from "@/lib/favorite-lookups";
@@ -36,9 +35,9 @@ function StepMark({ done }: { done: boolean }) {
   return (
     <>
       {done ? (
-        <CircleCheck className="mt-0.5 size-4 shrink-0 text-emerald-700" aria-hidden />
+        <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden />
       ) : (
-        <Circle className="mt-0.5 size-4 shrink-0 text-ink-soft" aria-hidden />
+        <Circle className="mt-1 size-4 shrink-0 text-ink-soft" aria-hidden />
       )}
       <span className="sr-only">{done ? "Fait : " : "À faire : "}</span>
     </>
@@ -93,18 +92,17 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
     steps.find((step) => step.id === id)?.done ?? false;
 
   return (
-    <Card
-      as="section"
+    <section
       aria-labelledby="mon-demarrage-title"
       data-testid="mon-demarrage"
-      className={className}
+      className={`border-y border-rule py-8 ${className}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 id="mon-demarrage-title" className="font-display text-xl text-brand-navy">
+          <h2 id="mon-demarrage-title" className="title-row">
             Mon démarrage
           </h2>
-          <p className="mt-1 text-sm text-ink-soft">
+          <p className="mt-1 text-ink-soft">
             Trois gestes pour tirer parti de votre compte ; la carte disparaît quand ils sont faits.
           </p>
         </div>
@@ -115,17 +113,17 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
             writeStartCardClosed(userId);
             setStored({ userId, closed: true });
           }}
-          className="-m-2 grid size-11 shrink-0 place-items-center rounded-md text-ink-soft hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+          className="-m-2 grid size-11 shrink-0 place-items-center text-ink-soft hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
         >
           <X className="size-4" aria-hidden />
         </button>
       </div>
 
-      <ul className="mt-3 grid gap-3">
+      <ul className="mt-6 grid gap-x-16 gap-y-6 md:auto-cols-fr md:grid-flow-col">
         <li className="flex items-start gap-3">
           <StepMark done={status("follow")} />
-          <div className="text-sm">
-            <p className="font-semibold text-brand-navy">Suivre une vente</p>
+          <div>
+            <p className="font-semibold">Suivre une vente</p>
             {status("follow") ? null : (
               <p className="text-ink-soft">
                 Touchez le cœur sur une annonce du catalogue : elle rejoint vos favoris, sur tous
@@ -137,8 +135,8 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
 
         <li className="flex items-start gap-3">
           <StepMark done={status("dossier")} />
-          <div className="text-sm">
-            <p className="font-semibold text-brand-navy">Noter mon statut ou mon plafond</p>
+          <div>
+            <p className="font-semibold">Noter mon statut ou mon plafond</p>
             {status("dossier") ? null : (
               <>
                 <p className="text-ink-soft">
@@ -149,7 +147,7 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
                 {progress.followed && progress.dossierSaleId ? (
                   <Link
                     href={`${saleDetailPath(progress.dossierSaleId)}#mon-dossier`}
-                    className="mt-1 inline-flex min-h-11 items-center font-semibold text-gold-text underline underline-offset-4"
+                    className="text-action"
                   >
                     Ouvrir « Mon dossier »
                   </Link>
@@ -162,16 +160,16 @@ export function MonDemarrage({ className = "" }: { className?: string }) {
         {steps.some((step) => step.id === "reminder") ? (
           <li className="flex items-start gap-3">
             <StepMark done={status("reminder")} />
-            <div className="min-w-0 flex-1 text-sm">
-              <p className="font-semibold text-brand-navy">Recevoir un rappel d’audience</p>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">Recevoir un rappel d’audience</p>
               <SaleRemindersToggle
                 userId={userId}
-                className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 text-sm"
+                className="mt-1 flex items-center justify-between gap-6 text-ink-soft"
               />
             </div>
           </li>
         ) : null}
       </ul>
-    </Card>
+    </section>
   );
 }

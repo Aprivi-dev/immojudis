@@ -46,20 +46,16 @@ export function SiteFooter({ saleTypes, frieze }: { saleTypes: ReactNode; frieze
   const pathname = usePublicPathname();
   if (!showsSiteFooter(pathname)) return null;
   const entityName = publicLegalPublisher().entityName ?? "Immojudis";
-  // Sur l'accueil, le pied de page ferme la page sur la frise peinte, liens par-dessus : fond et
-  // couleurs claires dans `.site-footer-frieze` (`src/styles.css`). Rien ne suit la frise.
+  // Fond bordeaux et couleurs claires : `.site-footer` (`src/styles.css`). Sur l'accueil, la frise
+  // peinte passe derrière les liens ; ailleurs, la moulure dorée ferme la page.
   const onFrieze = pathname === "/";
 
   return (
     <footer
-      className={
-        onFrieze
-          ? "site-footer-frieze text-sm text-muted-foreground"
-          : "mt-16 border-t border-border bg-card text-sm text-muted-foreground"
-      }
+      className={`site-footer text-sm text-muted-foreground ${onFrieze ? "site-footer-frieze" : "mt-16"}`}
     >
-      {onFrieze ? frieze : null}
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
+      {onFrieze ? frieze : <div className="site-footer-moulding" aria-hidden />}
+      <div className="mx-auto flex max-w-[90rem] flex-col gap-6 px-(--page-gutter) py-14">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div>
             <Link

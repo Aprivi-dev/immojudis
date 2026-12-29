@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   CEILING_PROFILES,
   CEILING_PROJECTS,
@@ -9,7 +9,7 @@ import {
 } from "@/lib/bid-ceiling-engine";
 import { formatPrice } from "@/lib/format";
 import type { PriceSummaryCeiling } from "./PriceSummaryCard";
-import styles from "./SaleAnalysisPanel.module.css";
+import styles from "./SalePriceBand.module.css";
 
 /** « Habiter · Équilibré · sans travaux » : les hypothèses du plafond en une ligne. */
 export function hypothesesSummary(h: CeilingHypotheses): string {
@@ -30,16 +30,15 @@ export function hypothesesSummary(h: CeilingHypotheses): string {
 }
 
 /**
- * Tête du panneau « Votre analyse » (offre Analyse) : l'enchère plafond en grand, son écart avec la
- * mise à prix (pastille verte ou rouge, dite en toutes lettres, sans conseil), les deux autres
- * montants et le résumé des hypothèses, avec un lien pour les modifier.
+ * Tête du bandeau du prix (offre Analyse) : l'enchère plafond en grand, son écart avec la mise à prix
+ * (dit en toutes lettres, sans conseil), le niveau de prudence et le résumé des hypothèses, avec un
+ * lien pour les modifier. Les montants comparés sont dans la légende de `SalePriceFigure`.
  */
 export function AnalysisLead({
   label,
   ceiling,
   startLabel,
-  startingPrice,
-  value,
+  profilePicker,
   hypotheses,
   modifyHref,
 }: {
@@ -47,8 +46,8 @@ export function AnalysisLead({
   ceiling: PriceSummaryCeiling | null;
   /** « Mise à prix », « Première offre possible », « Prix publié ». */
   startLabel: string;
-  startingPrice: number | null;
-  value: number | null;
+  /** Le choix du niveau de prudence, qui recalcule le plafond ; absent sans plafond chiffré. */
+  profilePicker: ReactNode;
   /** Le résumé des hypothèses ; absent sans plafond chiffré. */
   hypotheses: string | null;
   modifyHref: string;
@@ -56,20 +55,19 @@ export function AnalysisLead({
   const startTerm = startLabel.toLowerCase();
   const gap = ceiling?.kind === "amount" ? (ceiling.startGap ?? null) : null;
   return (
-    <div className={styles.lead}>
-      <p className={styles.eyebrow}>Votre analyse</p>
-      <p className={styles.label}>{label}</p>
+    <>
+      <div className={`title-row ${styles.label}`}>{label}</div>
       {ceiling?.kind === "amount" ? (
-        <p className={styles.ceiling}>{formatPrice(ceiling.amount)}</p>
-      ) : ceiling?.kind === "note" ? (
-        <p className={styles.ceilingNote}>{ceiling.note}</p>
-      ) : ceiling?.kind === "locked" ? (
-        <p className={styles.note}>{ceiling.action}</p>
+        <BandAmount amount={ceiling.amount} />
       ) : (
-        <p className={styles.ceilingNote}>Non disponible pour cette vente</p>
+        <p className={`title-section ${styles.amountText}`}>
+          {ceiling?.kind === "note"
+            ? ceiling.note
+            : (ceiling?.action ?? "Non disponible pour cette vente")}
+        </p>
       )}
       {gap != null ? (
-        <p className={`${styles.gap} ${gap >= 0 ? styles.gapUp : styles.gapDown}`}>
+        <p className={styles.gap}>
           {gap > 0
             ? `+${formatPrice(gap)} par rapport à la ${startTerm}`
             : gap === 0
@@ -77,26 +75,29 @@ export function AnalysisLead({
               : `${formatPrice(-gap)} sous la ${startTerm}, à ces hypothèses`}
         </p>
       ) : null}
+      {profilePicker ? <div className="mt-4">{profilePicker}</div> : null}
       <p className={styles.note}>
-        {startLabel}{" "}
-        <span className="tabular-nums">
-          {startingPrice != null ? formatPrice(startingPrice) : "à confirmer"}
-        </span>
-        {value != null ? (
+        Votre analyse
+        {hypotheses ? (
           <>
-            {" · valeur estimée "}
-            <span className="tabular-nums">{formatPrice(value)}</span>
+            {" : "}
+            {hypotheses} ·{" "}
+            <a href={modifyHref} className={styles.link} aria-label="Modifier les hypothèses">
+              Modifier
+            </a>
           </>
         ) : null}
       </p>
-      {hypotheses ? (
-        <p className={styles.note}>
-          {hypotheses} ·{" "}
-          <a href={modifyHref} className={styles.link} aria-label="Modifier les hypothèses">
-            Modifier
-          </a>
-        </p>
-      ) : null}
-    </div>
+    </>
+  );
+}
+
+/** Le montant principal du bandeau, sur toute la largeur de sa colonne. */
+export function BandAmount({ amount }: { amount: number }) {
+  const text = formatPrice(amount);
+  return (
+    <p className={styles.amount} style={{ "--length": text.length } as CSSProperties}>
+      {text}
+    </p>
   );
 }

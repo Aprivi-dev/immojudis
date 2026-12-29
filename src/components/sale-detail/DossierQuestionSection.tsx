@@ -12,7 +12,7 @@ import {
 } from "@/lib/dossier-question";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
-import styles from "./DossierInsights.module.css";
+import styles from "./DossierBlocks.module.css";
 import { ClosedForSale } from "./UnlockCallToAction";
 
 /** Questions qu'un acheteur pose le plus souvent : un clic remplit la zone, rien n'est envoyé. */
@@ -75,7 +75,7 @@ export function DossierQuestionSection({
     return (
       <section
         id="questions-dossier"
-        className={styles.card}
+        className={styles.block}
         aria-labelledby="dossier-question-title"
       >
         <h3 id="dossier-question-title">Interroger le dossier</h3>
@@ -96,7 +96,7 @@ export function DossierQuestionSection({
   return (
     <section
       id="questions-dossier"
-      className={styles.card}
+      className={styles.block}
       aria-labelledby="dossier-question-title"
     >
       <h3 id="dossier-question-title">Interroger le dossier</h3>

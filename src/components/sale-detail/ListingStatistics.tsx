@@ -329,7 +329,7 @@ function PriceScopeCard({
 }) {
   const distribution = scope.distribution?.bidDistribution ?? [];
   return (
-    <article className={`${styles.priceCard} ${local ? styles.localPriceCard : ""}`}>
+    <article className={styles.priceCard}>
       <div className={styles.cardTopline}>
         <div>
           <p className={styles.cardEyebrow}>{local ? "Périmètre local" : "Repère distinct"}</p>
@@ -413,7 +413,7 @@ function PriceSection({
       aria-labelledby="stats-adjudications-title"
     >
       <SectionHeading
-        eyebrow="04 / Prix d’adjudication"
+        eyebrow="Prix d’adjudication"
         title="Prix d’adjudication publiés"
         titleId="stats-adjudications-title"
         description="Résultats publiés par une source tierce, sur leur période propre. Le filtre des annonces ne modifie pas cette période."
@@ -459,7 +459,7 @@ function PriceSection({
           )}
           {nationalScope ? (
             <details className={styles.nationalDetails}>
-              <summary>Voir le repère France entière, séparément</summary>
+              <summary className="ruled-link">Voir le repère France entière, séparément</summary>
               <p className={styles.nationalNote}>
                 Référence nationale distincte : elle donne un contexte général et ne constitue pas
                 la statistique du tribunal.
@@ -599,7 +599,7 @@ export function ListingStatistics({
       className={styles.root}
       aria-labelledby="listing-statistics-title"
     >
-      <header className={styles.hero}>
+      <header>
         <div className={styles.heroTopline}>
           <div>
             <p className={styles.eyebrow}>Statistiques tribunal</p>
@@ -687,11 +687,11 @@ export function ListingStatistics({
           </button>
         </div>
       ) : (
-        <div className={styles.content}>
+        <div>
           <section className={styles.section} aria-labelledby="stats-overview-title">
             <div className={styles.sectionHeadingRow}>
               <SectionHeading
-                eyebrow="01 / Vue d’ensemble"
+                eyebrow="Vue d’ensemble"
                 title="Le tribunal en quelques chiffres"
                 titleId="stats-overview-title"
                 description={`Période des annonces : ${periodLabel}. Les ventes passées et les audiences à venir sont toujours distinguées.`}
@@ -756,7 +756,7 @@ export function ListingStatistics({
               aria-labelledby="stats-ventes-title"
             >
               <SectionHeading
-                eyebrow="02 / Ventes à venir"
+                eyebrow="Ventes à venir"
                 title="Les prochaines annonces du tribunal"
                 titleId="stats-ventes-title"
                 description="Les audiences à venir sont affichées séparément, avec leur date, leur mise à prix et les sources visibles."
@@ -840,7 +840,7 @@ export function ListingStatistics({
             aria-labelledby="stats-chiffres-title"
           >
             <SectionHeading
-              eyebrow="03 / Chiffres du tribunal"
+              eyebrow="Chiffres du tribunal"
               title="Quel type d’activité se dégage ?"
               titleId="stats-chiffres-title"
               description="Répartition des annonces recensées sur la période sélectionnée, avec les effectifs et les dénominateurs utiles."
@@ -1027,7 +1027,7 @@ export function ListingStatistics({
             aria-labelledby="stats-calendrier-title"
           >
             <SectionHeading
-              eyebrow="05 / Calendrier"
+              eyebrow="Calendrier"
               title="Les prochaines audiences"
               titleId="stats-calendrier-title"
               description="Calendrier des ventes à venir sur les 90 prochains jours, rattaché au tribunal local."
@@ -1068,7 +1068,7 @@ export function ListingStatistics({
             aria-labelledby="stats-communes-title"
           >
             <SectionHeading
-              eyebrow="06 / Communes"
+              eyebrow="Communes"
               title="Les communes représentées"
               titleId="stats-communes-title"
               description="Communes présentes dans les annonces recensées. Ce relevé ne décrit pas l’ensemble du ressort du tribunal."
@@ -1120,7 +1120,7 @@ export function ListingStatistics({
             aria-labelledby="stats-avocats-title"
           >
             <SectionHeading
-              eyebrow="07 / Avocats"
+              eyebrow="Avocats"
               title="Les cabinets présents sur les annonces"
               titleId="stats-avocats-title"
               description="Répartition des cabinets apparaissant sur les annonces recensées pendant la période sélectionnée."
@@ -1170,7 +1170,9 @@ export function ListingStatistics({
             aria-labelledby="stats-methode-title"
           >
             <details ref={methodDetailsRef} className={styles.methodDetails}>
-              <summary id="stats-methode-title">Sources et méthode</summary>
+              <summary className="ruled-link" id="stats-methode-title">
+                Sources et méthode
+              </summary>
               <div className={styles.methodBody}>
                 <p>
                   Les chiffres d’activité proviennent des ventes vérifiées ou recoupées par

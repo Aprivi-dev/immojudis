@@ -6,7 +6,7 @@ import { DepartmentAlertProposal } from "@/components/DepartmentAlertProposalLaz
 import { MapboxPreconnect } from "@/components/MapboxPreconnect";
 import Link from "next/link";
 import { SaleDetailSkeleton } from "@/components/SaleDetailFallbacks";
-import { Card, Notice, buttonClasses } from "@/components/ui/primitives";
+import { buttonClasses } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { FIRST_OPENED_SALE_TEXT, FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
@@ -29,33 +29,31 @@ function ExampleSummarySignup() {
   const { user } = useAuth();
   if (user) return null;
   return (
-    <div
-      className="mt-5 grid gap-2 border-t border-line-soft pt-5"
-      data-testid="example-summary-cta"
-    >
+    <div className="flex flex-wrap items-center gap-x-8 gap-y-3" data-testid="example-summary-cta">
       <Link
         href={loginPathWithRedirect("/sales", { reason: "exemple" })}
-        className={buttonClasses({ variant: "primary" })}
+        className={buttonClasses({ variant: "light", size: "lg" })}
       >
         Créer mon compte gratuit
       </Link>
-      <p className="text-sm text-ink-soft">{FREE_ACCESS_LINE}</p>
+      <p className="text-note text-ink-soft">{FREE_ACCESS_LINE}</p>
     </div>
   );
 }
 
 /**
  * Mention « Exemple fictif », en tête du contenu de la fiche : sous la pilule de navigation (avant la
- * page, l'en-tête fixe la barrait), aux couleurs `warning` de la charte. Un repère `complementary`
+ * page, l'en-tête fixe la barrait), dans la couleur `warning` de la charte. Un repère `complementary`
  * nommé : un `role="note"` seul reste hors de tout repère (RGAA 9.2).
  */
 function ExampleFictionNotice() {
   return (
-    <aside aria-label="Exemple fictif" className="mb-4">
-      <Notice tone="warning" className="font-semibold">
-        Exemple fictif : ce bien, son adresse et ses chiffres sont inventés pour illustrer
-        l’analyse. Aucune vente réelle ne correspond à cette page.
-      </Notice>
+    <aside
+      aria-label="Exemple fictif"
+      className="mb-5 max-w-[62ch] text-note font-semibold leading-normal text-warning"
+    >
+      Exemple fictif : ce bien, son adresse et ses chiffres sont inventés pour illustrer l’analyse.
+      Aucune vente réelle ne correspond à cette page.
     </aside>
   );
 }
@@ -104,38 +102,36 @@ export function ExampleSalePage({
           Analyse n'est pas encore souscriptible). */}
       <section
         aria-labelledby="example-next-title"
-        className="mx-auto max-w-5xl px-4 pb-6 sm:px-6"
+        className="on-dark bg-brand-navy-soft px-(--page-gutter) py-16 lg:py-24"
         data-testid="example-next-steps"
       >
-        <Card className="grid gap-3">
-          <h2 id="example-next-title" className="font-display text-2xl font-semibold">
-            Essayez sur une vraie vente
-          </h2>
-          <p className="text-sm text-ink-soft">
-            {user
-              ? "Cette analyse est un exemple fictif. Parcourez le catalogue pour ouvrir la fiche d’une vente réelle."
-              : EXAMPLE_NEXT_STEPS_TEXT}
-          </p>
-          <div className="flex flex-wrap gap-3">
-            {user ? null : (
-              <Link
-                href={loginPathWithRedirect("/sales", { reason: "exemple" })}
-                className={buttonClasses({ variant: "primary" })}
-              >
-                Créer mon compte gratuit
-              </Link>
-            )}
+        <h2 id="example-next-title" className="title-section">
+          Essayez sur une vraie vente
+        </h2>
+        <p className="mt-5 max-w-[62ch] text-lg leading-relaxed text-ink-soft">
+          {user
+            ? "Cette analyse est un exemple fictif. Parcourez le catalogue pour ouvrir la fiche d’une vente réelle."
+            : EXAMPLE_NEXT_STEPS_TEXT}
+        </p>
+        <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3">
+          {user ? null : (
             <Link
-              href="/sales"
-              className={buttonClasses({ variant: user ? "primary" : "secondary" })}
+              href={loginPathWithRedirect("/sales", { reason: "exemple" })}
+              className={buttonClasses({ variant: "light", size: "lg" })}
             >
-              Explorer les ventes
+              Créer mon compte gratuit
             </Link>
-          </div>
-        </Card>
+          )}
+          <Link
+            href="/sales"
+            className={user ? buttonClasses({ variant: "light", size: "lg" }) : "text-action"}
+          >
+            Explorer les ventes
+          </Link>
+        </div>
       </section>
       {/* Pour un vrai département : l'exemple est fictif, l'alerte porte sur le catalogue réel. */}
-      <DepartmentAlertProposal className="mx-auto max-w-5xl px-4 pb-14 sm:px-6" />
+      <DepartmentAlertProposal className="px-(--page-gutter) py-16 lg:py-24" />
     </>
   );
 }

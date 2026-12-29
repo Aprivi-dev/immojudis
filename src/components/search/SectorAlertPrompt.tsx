@@ -1,7 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/primitives";
 import { SALES_RESULTS_ID } from "@/lib/navigation";
-import { cn } from "@/lib/utils";
 import { SaveSearchButton } from "./SearchHeader";
 
 /** En dessous de ce nombre de ventes, la recherche propose d'être prévenu des nouvelles. */
@@ -11,19 +10,17 @@ function AlertPromptCard({
   label,
   title,
   text,
-  className,
   children,
 }: {
   label: string;
   title: string;
   text: string;
-  className: string;
   children: ReactNode;
 }) {
   return (
     <section
       aria-label={label}
-      className={cn("rounded-md border border-line-soft bg-white p-4 shadow-sm", className)}
+      className="border-y border-rule bg-surface py-6 pl-[var(--lot-start,var(--page-gutter))] pr-[var(--lot-end,var(--page-gutter))]"
     >
       <p className="text-sm font-semibold text-brand-navy">{title}</p>
       <p className="mt-1 text-sm text-ink-soft">{text}</p>
@@ -49,7 +46,6 @@ export function SectorAlertPrompt({
   return (
     <AlertPromptCard
       label="Être prévenu des nouvelles ventes"
-      className="mx-3 mb-6 sm:mx-5"
       title={
         resultCount === 0
           ? "Rien pour ces critères aujourd’hui."
@@ -100,7 +96,6 @@ export function RequestedAlertPrompt({
       {open ? (
         <AlertPromptCard
           label="Votre alerte"
-          className="mx-4 my-3 max-w-[1260px] xl:mx-auto"
           title={title}
           text={[
             "Elle reprendra les critères de cette recherche.",

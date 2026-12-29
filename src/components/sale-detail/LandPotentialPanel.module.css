@@ -1,512 +1,368 @@
+/* Urbanisme : règles du PLU, servitudes et risques lus dans les sources officielles. */
+
 .root {
-  /* Fond des cartes : le blanc n'existe pas comme jeton global. */
-  --paper: var(--surface);
-  /* Une seule forme de carte sur la fiche (docs/design/fondations.md) : le vert qui servait de
-     couleur d'accent à ce panneau devient la marine, et ses fonds teintés le neutre chaud. */
-  --success: var(--brand-navy);
-  --success-tint: var(--surface-muted);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 22px;
-  margin: 20px 0;
-  background: var(--surface);
-  color: var(--brand-navy);
+  /* Les grilles suivent la largeur du bloc, pas celle de l'écran. */
+  container-type: inline-size;
+  overflow-wrap: anywhere;
 }
-.header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-.header h4 {
-  font-size: 1.2rem;
+
+.root h5,
+.root h6 {
+  margin: 24px 0 8px;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-size-adjust: none;
   font-weight: 600;
-  margin: 4px 0 8px;
-  line-height: 1.35;
 }
+
 .eyebrow {
-  font-size: 0.7rem;
-  font-weight: 600;
+  margin-bottom: 6px;
   color: var(--gold-text);
-  margin: 0;
+  font-weight: 600;
 }
-.intro {
-  margin: 0;
-  max-width: 700px;
-  font-size: 0.88rem;
+
+.intro,
+.caption,
+.notice,
+.error,
+.warnings,
+.disclaimer {
+  max-width: 78ch;
   color: var(--ink-soft);
   line-height: 1.6;
 }
+
+.caption {
+  margin-bottom: 12px;
+}
+
+.notice,
+.error {
+  margin-top: 14px;
+}
+
+.notice a {
+  color: var(--gold-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.disclaimer {
+  margin-top: 20px;
+  font-size: 15px;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 18px;
+  align-items: center;
+  gap: 8px 28px;
+  margin-top: 20px;
 }
+
 .primaryButton,
 .secondaryButton {
   display: inline-flex;
+  min-height: 48px;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  border-radius: var(--radius);
-  min-height: 42px;
-  padding: 10px 15px;
-  font-size: 0.8rem;
-  font-weight: 650;
+  gap: 8px;
+  font-weight: 600;
   cursor: pointer;
 }
+
 .primaryButton {
-  background: var(--success);
-  color: var(--paper);
-  border: 1px solid var(--success);
+  border-radius: 999px;
+  background: var(--ink-black);
+  padding: 0 26px;
+  color: var(--surface);
 }
-.secondaryButton {
-  background: var(--paper);
-  color: var(--success);
-  border: 1px solid var(--line);
+
+.primaryButton:hover:not(:disabled) {
+  background: var(--brand-navy-soft);
 }
+
+.secondaryButton,
+.sourceLink {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
 .primaryButton:disabled,
 .secondaryButton:disabled {
   opacity: 0.6;
   cursor: wait;
 }
-.primaryButton:focus-visible,
-.secondaryButton:focus-visible,
-.select:focus-visible,
-.sourceLink:focus-visible {
-  outline: 3px solid var(--gold-soft);
-  outline-offset: 3px;
-}
-.notice,
-.loading,
-.error {
-  padding: 13px;
-  margin: 14px 0 0;
-  border-radius: var(--radius);
-  font-size: 0.82rem;
-  line-height: 1.6;
-  background: var(--success-tint);
-}
-.notice a {
-  display: inline-flex;
-  align-items: center;
-  font-weight: 650;
-  margin-top: 6px;
-  text-decoration: underline;
-}
-.error {
-  background: var(--cream);
-  color: var(--danger);
-  border: 1px solid var(--line);
-}
-.timestamp {
-  margin: 18px 0 0;
-  font-size: 0.75rem;
-  color: var(--success);
-}
-.section {
-  border-top: 1px solid var(--line);
-  margin-top: 22px;
-  padding-top: 22px;
-}
-.section h5 {
-  font-size: 0.99rem;
-  font-weight: 600;
-  margin: 0 0 9px;
-}
-.caption {
-  font-size: 0.8rem;
-  color: var(--success);
-  line-height: 1.65;
-  margin: 0 0 12px;
-}
-.cardGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  list-style: none;
-  padding: 0;
-  margin: 12px 0;
-}
-.card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--paper);
-  min-width: 0;
-  font-size: 0.83rem;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.card strong {
-  font-weight: 650;
-}
-.card small {
-  color: var(--success);
-  font-size: 0.72rem;
-}
-.sourceLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--success);
-  font-size: 0.77rem;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  margin: 5px 0;
-  overflow-wrap: anywhere;
-  max-width: 100%;
-}
-.sourceLink svg {
-  flex-shrink: 0;
-}
-.document {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 12px 14px;
-  margin-top: 10px;
-  font-size: 0.78rem;
-  overflow-wrap: anywhere;
-}
-.document summary {
-  cursor: pointer;
-  font-weight: 650;
-}
-.document p {
-  margin-top: 8px;
-}
-.document ul {
-  padding-left: 18px;
-}
-.projectLabel {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 650;
-  margin: 15px 0 6px;
-}
-.select {
-  min-height: 42px;
-  min-width: 235px;
-  max-width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--paper);
-  padding: 8px 12px;
-  font-size: 0.85rem;
-  color: var(--success);
-}
-.projectSummary {
-  margin: 13px 0;
-  font-size: 0.85rem;
-  line-height: 1.65;
-}
-.ruleList,
-.riskList {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 12px;
-}
-.rule,
-.risk {
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--paper);
-  font-size: 0.82rem;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-.cardTop {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-  justify-content: space-between;
-}
-.cardTop strong {
-  font-weight: 650;
-}
-.cardTop span {
-  font-size: 0.72rem;
-  color: var(--success);
-  flex-shrink: 0;
-}
-.ruleMeta {
-  font-size: 0.72rem;
-  color: var(--success);
-  margin: 5px 0;
-}
-.rule blockquote {
-  border-left: 3px solid var(--line);
-  padding-left: 12px;
-  margin: 10px 0;
-  white-space: pre-line;
-}
-.rule ul,
-.checkGrid ul,
-.consequences ul,
-.warnings {
-  list-style: disc;
-  padding-left: 18px;
-}
-.rule li,
-.checkGrid li,
-.consequences li {
-  margin-top: 5px;
-}
-.checkGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin: 16px 0;
-  font-size: 0.79rem;
-  line-height: 1.65;
-}
-.checkGrid h6,
-.consequences h5 {
-  font-size: 0.77rem;
-  font-weight: 600;
-  margin: 0 0 5px;
-}
-.attention {
-  background: var(--warning-tint);
-  color: var(--gold-text);
-  border-radius: var(--radius);
-  padding: 8px;
-  margin: 5px 0;
-  font-size: 0.77rem;
-}
-.scope {
-  background: var(--success-tint);
-  border-radius: 20px;
-  padding: 3px 8px;
-}
-.level {
-  margin-top: 7px;
-  font-weight: 650;
-}
-.consequences {
-  background: var(--surface-muted);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  margin-top: 10px;
-}
-.coverage {
-  margin-top: 22px;
-  border-top: 1px solid var(--line);
-  padding-top: 18px;
-  font-size: 0.8rem;
-}
-.coverage summary {
-  font-weight: 650;
-  cursor: pointer;
-}
-.sourceChecks {
-  list-style: none;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 0;
-  margin: 16px 0;
-}
-.sourceChecks li {
-  padding: 12px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  overflow-wrap: anywhere;
-}
-.sourceChecks span,
-.sourceChecks small {
-  color: var(--success);
-  font-size: 0.72rem;
-}
-.sourceChecks p {
-  margin: 0;
-  font-size: 0.76rem;
-  line-height: 1.6;
-}
-.warnings {
-  font-size: 0.77rem;
-  color: var(--success);
-  line-height: 1.65;
-}
-@media (max-width: 640px) {
-  .root {
-    padding: 16px;
-    margin: 16px 0;
-  }
-  .cardGrid,
-  .checkGrid,
-  .sourceChecks {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .actions {
-    flex-direction: column;
-  }
-  .actions button {
-    width: 100%;
-  }
-  .cardTop {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .select {
-    width: 100%;
-    min-width: 0;
-  }
+
+/* ── Synthèse ─────────────────────────────────────────────────────────── */
+
+.verdict {
+  max-width: 34ch;
+  margin-bottom: 20px;
+  font-family: var(--font-display);
+  font-size: clamp(25px, 1.95vw, 32px);
+  font-size-adjust: 0.386;
+  line-height: 1.1;
 }
 
-.riskGroups {
-  display: grid;
-  gap: 22px;
-}
-.riskGroups h4 {
-  margin: 0 0 10px;
-  font-size: 0.9rem;
-  color: var(--success);
-}
+/* La solidité de la lecture, dans la couleur de son niveau. */
 .reliability {
   display: grid;
-  gap: 3px;
-  margin: 18px 0 0;
-  padding: 12px 14px;
-  border-radius: var(--radius);
-  border-left: 4px solid var(--success);
-  background: var(--success-tint);
-  font-size: 0.82rem;
-  line-height: 1.5;
-}
-.reliability[data-tone="watch"] {
-  border-left-color: var(--gold-text);
-  background: var(--warning-tint);
-}
-.reliability[data-tone="weak"] {
-  border-left-color: var(--danger);
-  background: var(--danger-tint);
-}
-.reliability span {
-  font-size: 0.75rem;
-  color: var(--success);
+  gap: 4px;
+  margin-bottom: 20px;
 }
 
-.summary {
-  margin-top: 16px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--paper);
+.reliability[data-tone="watch"] {
+  color: var(--warning);
 }
-.summary .reliability {
-  margin: 0 0 12px;
+
+.reliability[data-tone="weak"] {
+  color: var(--danger);
 }
+
+.reliability span {
+  color: var(--ink-soft);
+}
+
 .summaryList {
-  display: grid;
-  gap: 0;
-  margin: 0;
+  border-bottom: 1px solid var(--rule);
 }
+
 .summaryRow {
   display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
-  gap: 12px;
-  padding: 9px 0;
-  border-top: 1px solid var(--line);
-  font-size: 0.85rem;
-  line-height: 1.5;
+  gap: 2px 32px;
+  border-top: 1px solid var(--rule);
+  padding: 13px 0;
 }
-.summaryRow:first-child {
-  border-top: 0;
-}
+
 .summaryRow dt {
-  font-weight: 650;
+  color: var(--ink-soft);
 }
+
 .summaryRow dd {
-  margin: 0;
-  overflow-wrap: anywhere;
+  font-weight: 600;
 }
+
+@container (min-width: 560px) {
+  .summaryRow {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+}
+
+.summaryAlert,
+.attention {
+  color: var(--warning);
+  font-weight: 600;
+}
+
 .summaryAlert {
   display: block;
   margin-top: 4px;
-  color: var(--gold-text);
-  font-weight: 650;
 }
+
+.attention {
+  max-width: 78ch;
+  margin: 10px 0;
+}
+
+.summaryMeta,
+.ruleMeta,
+.card small {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
 .summaryMeta {
-  margin: 10px 0 0;
-  font-size: 0.72rem;
-  color: var(--success);
+  margin: 14px 0 32px;
 }
+
+.loading {
+  min-height: 15rem;
+}
+
+.loading .summaryList {
+  margin-top: 16px;
+}
+
 .skeleton {
-  height: 0.85rem;
+  height: 1rem;
   align-self: center;
-  border-radius: 4px;
   background: var(--line);
   opacity: 0.6;
   animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
-.loading {
-  min-height: 15rem;
-}
-.loading .summaryList {
-  margin-top: 12px;
-}
-.verdict {
-  margin: 0 0 12px;
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.45;
-  color: var(--brand-navy);
-}
+
 @keyframes skeleton-pulse {
   50% {
     opacity: 0.25;
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .skeleton {
     animation: none;
   }
 }
-.block {
-  margin-top: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--paper);
+
+/* ── Blocs à déplier ──────────────────────────────────────────────────── */
+
+.block:last-of-type {
+  border-bottom: 1px solid var(--rule);
 }
-.block > summary {
-  cursor: pointer;
-  padding: 13px 16px;
-  font-size: 0.9rem;
-  font-weight: 650;
-}
-.block > summary:focus-visible {
-  outline: 3px solid var(--gold-soft);
-  outline-offset: 2px;
-}
+
 .blockBody {
-  padding: 0 16px 16px;
+  padding-bottom: 32px;
 }
-.disclaimer {
-  margin: 16px 0 0;
-  font-size: 0.75rem;
+
+.document,
+.coverage {
+  margin-top: 20px;
+}
+
+.document summary,
+.coverage summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.document > :not(summary),
+.coverage > :not(summary) {
+  margin-top: 12px;
+}
+
+.projectLabel {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.select {
+  width: min(100%, 320px);
+  min-height: 46px;
+  border-bottom: 1px solid var(--color-field-border);
+  background: transparent;
+  font-size: 17px;
+}
+
+/* ── Listes entre filets ──────────────────────────────────────────────── */
+
+.cardGrid,
+.sourceChecks {
+  display: grid;
+  gap: 0 48px;
+  margin-top: 12px;
+}
+
+@container (min-width: 640px) {
+  .cardGrid,
+  .sourceChecks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.card,
+.sourceChecks li,
+.rule,
+.risk {
+  border-top: 1px solid var(--rule);
+  padding: 14px 0 18px;
   line-height: 1.6;
-  color: var(--success);
 }
-@media (max-width: 640px) {
-  .summary {
-    padding: 13px;
-  }
-  .summaryRow {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
+
+.card,
+.sourceChecks li {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.sourceChecks span,
+.sourceChecks small,
+.sourceChecks p {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.sourceLink {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sourceLink svg {
+  flex-shrink: 0;
+}
+
+.cardTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 24px;
+}
+
+.cardTop span {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.rule blockquote {
+  max-width: 62ch;
+  margin: 10px 0;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-size-adjust: 0.386;
+  line-height: 1.25;
+  white-space: pre-line;
+}
+
+.document ul:not(.ruleList),
+.rule ul,
+.consequences ul,
+.warnings {
+  padding-left: 18px;
+  list-style: square;
+}
+
+.warnings {
+  margin-top: 16px;
+}
+
+.riskGroups {
+  display: grid;
+  gap: 32px;
+}
+
+.riskGroups h4 {
+  margin-bottom: 10px;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-size-adjust: none;
+  font-weight: 600;
+}
+
+.level {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.consequences {
+  margin-top: 12px;
+}
+
+.root .consequences :is(h5, h6) {
+  margin-top: 0;
+  font-size: 16px;
 }

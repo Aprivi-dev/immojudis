@@ -137,7 +137,7 @@ export function SaleUnlockPurchaseChoices({
 
   return (
     <div className="mt-2">
-      <p data-testid="sale-purchase-offer" className="text-sm leading-relaxed text-brand-navy">
+      <p data-testid="sale-purchase-offer" className="leading-relaxed">
         {nonBreakingUnits(texts.offer)}
       </p>
       {step === "idle" ? (
@@ -149,7 +149,7 @@ export function SaleUnlockPurchaseChoices({
             <Link
               href={offersPathFromSale(saleId, "#tarifs")}
               onClick={() => trackProductEvent("buy_clicked", { product: "subscription" })}
-              className="inline-flex min-h-11 items-center text-sm font-semibold text-gold-text underline underline-offset-4"
+              className="inline-flex min-h-11 items-center font-semibold text-gold-text underline underline-offset-4"
             >
               Voir l’offre Analyse
             </Link>
@@ -159,23 +159,23 @@ export function SaleUnlockPurchaseChoices({
         <div
           role="group"
           aria-labelledby={consentTitleId}
-          className="mt-4 rounded-lg border border-gold/40 bg-surface-tint p-4"
+          className="mt-6 border-t border-rule pt-5"
         >
-          <h3 id={consentTitleId} className="text-sm font-semibold text-brand-navy">
+          <h3 id={consentTitleId} className="text-lg font-semibold">
             Avant le paiement
           </h3>
-          <p className="mt-1 text-sm leading-relaxed text-brand-navy">
+          <p className="mt-1 leading-relaxed">
             Déblocage de cette vente : {purchase.label}, paiement unique par carte sur la page
             sécurisée de Stripe, qui affiche le montant avant confirmation.
           </p>
-          <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3 text-sm leading-relaxed">
+          <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 leading-relaxed">
             <input
               ref={firstBoxRef}
               type="checkbox"
               checked={termsAccepted}
               onChange={(event) => setTermsAccepted(event.target.checked)}
               disabled={step === "pending"}
-              className="mt-1 size-4 shrink-0"
+              className="mt-1 size-4 shrink-0 accent-gold"
             />
             <span>
               J’accepte les{" "}
@@ -190,23 +190,19 @@ export function SaleUnlockPurchaseChoices({
               payer {purchase.label}.
             </span>
           </label>
-          <label className="mt-2 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-white p-3 text-sm leading-relaxed">
+          <label className="mt-2 flex min-h-11 cursor-pointer items-start gap-3 leading-relaxed">
             <input
               type="checkbox"
               checked={accessAccepted}
               onChange={(event) => setAccessAccepted(event.target.checked)}
               disabled={step === "pending"}
-              className="mt-1 size-4 shrink-0"
+              className="mt-1 size-4 shrink-0 accent-gold"
             />
             <span>{SALE_PURCHASE_IMMEDIATE_ACCESS_TEXT}</span>
           </label>
-          <p className="mt-3 text-sm font-medium leading-relaxed text-brand-navy">
-            {SALE_PURCHASE_CREDIT_REMINDER}
-          </p>
-          <p className="mt-2 text-sm leading-relaxed text-brand-navy">
-            {SALE_PURCHASE_WITHDRAWAL_TEXT}
-          </p>
-          <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+          <p className="mt-3 font-medium leading-relaxed">{SALE_PURCHASE_CREDIT_REMINDER}</p>
+          <p className="mt-2 leading-relaxed">{SALE_PURCHASE_WITHDRAWAL_TEXT}</p>
+          <p className="mt-2 text-note leading-relaxed text-ink-soft">
             L’achat est enregistré sur votre compte (vente, date, versions acceptées).{" "}
             <Link
               href="/privacy"
@@ -232,29 +228,27 @@ export function SaleUnlockPurchaseChoices({
             </Button>
           </div>
           {consentGiven ? null : (
-            <p id={missingId} className="mt-2 text-xs leading-relaxed text-ink-soft">
+            <p id={missingId} className="mt-2 text-note leading-relaxed text-ink-soft">
               {SALE_PURCHASE_CONSENT_MISSING_TEXT}
             </p>
           )}
           {error ? (
-            <p role="alert" className="mt-3 text-sm text-danger">
+            <p role="alert" className="mt-3 text-danger">
               {error}
             </p>
           ) : null}
         </div>
       )}
       {texts.saleDeduction ? (
-        <p className="mt-3 text-sm leading-relaxed text-ink-soft">{texts.saleDeduction}</p>
+        <p className="mt-3 leading-relaxed text-ink-soft">{texts.saleDeduction}</p>
       ) : null}
       {texts.subscriptionDeduction ? (
-        <p className="mt-3 text-sm font-medium leading-relaxed text-brand-navy">
-          {texts.subscriptionDeduction}
-        </p>
+        <p className="mt-3 font-medium leading-relaxed">{texts.subscriptionDeduction}</p>
       ) : null}
       {analysisOpen ? null : (
         // L'abonnement ne se souscrit pas : il n'est pas proposé, la demande d'ouverture reste.
         <>
-          <p className="mt-4 text-sm leading-relaxed text-ink-soft">
+          <p className="mt-4 leading-relaxed text-ink-soft">
             L’offre Analyse n’est pas encore ouverte à la souscription.
           </p>
           <div className="mt-3 max-w-sm">

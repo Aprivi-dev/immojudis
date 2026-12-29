@@ -88,11 +88,11 @@ export function ClosedForSale({ describedBy }: { describedBy?: string } = {}) {
 export function ClosedForSaleBlock({ title }: { title: string }) {
   const titleId = useId();
   return (
-    <section aria-label={title} className="rounded-xl border border-gold/25 bg-white p-5 sm:p-6">
-      <h3 id={titleId} className="font-display text-2xl text-foreground">
+    <section aria-label={title} className="border-y border-rule py-6">
+      <h3 id={titleId} className="title-row">
         {title}
       </h3>
-      <p className="mt-2 text-sm text-muted-foreground">
+      <p className="mt-2 text-ink-soft">
         <ClosedForSale describedBy={titleId} />
       </p>
     </section>

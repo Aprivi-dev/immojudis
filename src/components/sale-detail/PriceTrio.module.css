@@ -1,85 +1,46 @@
-/* « Le prix » : trois montants côte à côte (docs/design/fondations.md : cartes blanches au filet,
-   sans ombre ; le plafond encadré d'or, jamais écrit en or). */
-.card {
-  min-width: 0;
-}
-
+/* « Le prix » : trois montants entre filets, puis la réglette à l'échelle. */
 .head {
   display: flex;
   justify-content: flex-end;
 }
 
-.title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .link {
   display: inline-flex;
-  align-items: center;
   min-height: 44px;
+  align-items: center;
   color: var(--gold-text);
-  font-size: 14px;
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
-.trio {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-}
-
-@media (min-width: 760px) {
-  .trio {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 .tile {
   min-width: 0;
-  padding: 16px 18px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.ceiling {
-  border: 2px solid var(--gold);
-  padding: 15px 17px;
+  border-top: 1px solid var(--rule);
+  padding: 18px 0 22px;
 }
 
 .tile dt {
   color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.tile dd {
-  margin: 0;
+  font-size: 15px;
 }
 
 .value {
   display: block;
-  margin-top: 4px;
-  color: var(--brand-navy);
-  font-size: 26px;
-  font-weight: 600;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
+  margin-top: 6px;
+  font-size: clamp(34px, 3.4vw, 54px);
+}
+
+.ceiling .value {
+  color: var(--gold-text);
 }
 
 .note {
   display: block;
-  margin-top: 2px;
+  margin-top: 6px;
   color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 .note a {
@@ -89,6 +50,19 @@
   text-underline-offset: 3px;
 }
 
+@media (min-width: 760px) {
+  .trio {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .tile + .tile {
+    border-left: 1px solid var(--rule);
+    padding-left: 24px;
+  }
+}
+
 /* ---------- Réglette à l'échelle ---------- */
 .scale {
   margin-top: 4px;
@@ -96,23 +70,29 @@
 
 .track {
   position: relative;
-  margin: 0 8px;
-  padding: 34px 0 30px;
+  margin: 0 5px;
+  padding: 30px 0;
 }
 
+/* Trois rangées de points, du plus petit au plus grand montant. */
 .axis {
   position: relative;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--line-soft);
+  height: 27px;
+}
+
+.axis::after {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  opacity: 0.3;
+  mask: var(--point-rows);
+  content: "";
 }
 
 .band {
   position: absolute;
   top: 0;
   bottom: 0;
-  border: 1px solid var(--line);
-  border-radius: 999px;
   background: var(--sand);
 }
 
@@ -122,7 +102,6 @@
   top: -3px;
   bottom: -3px;
   border: 1px solid var(--gold);
-  border-radius: 4px;
   background: repeating-linear-gradient(
     135deg,
     color-mix(in srgb, var(--gold) 55%, transparent) 0 2px,
@@ -142,7 +121,8 @@
 .usualNote {
   margin: 10px 0 0;
   color: var(--ink-soft);
-  font-size: 13px;
+  max-width: 78ch;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -166,25 +146,23 @@
   gap: 4px;
   transform: translateX(-50%);
   color: var(--brand-navy);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .marker i {
-  width: 3px;
-  height: 22px;
-  border-radius: 2px;
+  width: 9px;
+  height: 35px;
   background: var(--brand-navy);
 }
 
 .markerCeiling {
-  top: 30px;
+  top: 26px;
   flex-direction: column-reverse;
 }
 
 .markerCeiling i {
-  width: 5px;
   background: var(--gold);
 }
 
@@ -197,23 +175,6 @@
   justify-content: space-between;
   gap: 12px;
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
-}
-
-.status {
-  margin: 8px 0 0;
-  color: var(--ink-strong);
-  font-size: 14px;
-  line-height: 1.55;
-}
-
-.caution {
-  margin: 8px 0 0;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  background: var(--warning-tint);
-  color: var(--ink-strong);
-  font-size: 14px;
-  line-height: 1.5;
 }

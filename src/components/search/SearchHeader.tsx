@@ -2,17 +2,13 @@ import * as PopoverPrimitive from "@radix-ui/react-popover";
 import dynamic from "next/dynamic";
 import type * as React from "react";
 import { useEffect, useId, useRef, useState } from "react";
-import ArrowUpDown from "lucide-react/dist/esm/icons/arrow-up-down.js";
 import Bell from "lucide-react/dist/esm/icons/bell.js";
-import Building2 from "lucide-react/dist/esm/icons/building-2.js";
-import CalendarDays from "lucide-react/dist/esm/icons/calendar-days.js";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import Download from "lucide-react/dist/esm/icons/download.js";
 import LayoutPanelLeft from "lucide-react/dist/esm/icons/layout-panel-left.js";
 import LoaderCircle from "lucide-react/dist/esm/icons/loader-circle.js";
 import SearchIcon from "lucide-react/dist/esm/icons/search.js";
 import SlidersHorizontal from "lucide-react/dist/esm/icons/sliders-horizontal.js";
-import { SiteHeader } from "@/components/SiteHeader";
 import { HOME_TYPE_OPTIONS, SORT_OPTIONS, searchSortApplies } from "@/lib/search/search-filters";
 import { SAVE_SEARCH_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-texts/save-search";
 import type { AlertEmailConsentTextVersion } from "@/lib/alert-email-consent-texts";
@@ -32,45 +28,26 @@ const LazyDateFilter = dynamic(() => import("./DateFilter").then((module) => mod
   // Same box as the real trigger (label, icons, padding): the toolbar must not
   // change width, and wrap, when the filter finishes loading.
   loading: () => (
-    <span
-      aria-hidden
-      className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line bg-white px-4 text-sm font-semibold text-brand-navy"
-    >
-      <CalendarDays className="h-4 w-4" />
+    <span aria-hidden className={SEARCH_CELL_CLASSES}>
       Date de vente
       <ChevronDown className="h-4 w-4" />
     </span>
   ),
 });
-/**
- * En-tête du site de /sales : la barre pleine largeur, qui défile avec la page (`static` l'emporte
- * sur le `sticky` de `SiteHeader`) ; c'est la barre de filtres qui reste à l'écran. Rendue AVANT
- * l'élément `main` de la page (repère « bannière »), avec la région qui annonce la mise à jour des résultats.
- */
-export function SalesSiteHeader({ refreshing }: { refreshing: boolean }) {
-  return (
-    <SiteHeader
-      placement="sticky"
-      className="sales-header static"
-      // Région présente dès le départ (vide) : l'annonce suivante sera bien lue.
-      belowBar={
-        <p role="status" className="sr-only">
-          {refreshing ? "Mise à jour des résultats" : null}
-        </p>
-      }
-    />
-  );
-}
+/** Une case de la rangée de recherche, séparée de la précédente par un filet. */
+const SEARCH_CELL_CLASSES =
+  "relative flex min-h-13 items-center gap-2 border-l border-rule px-4 font-medium text-brand-navy lg:min-h-17 xl:px-5";
+const SEARCH_CELL_FOCUS_CLASSES =
+  "focus-within:outline-2 focus-within:-outline-offset-4 focus-within:outline-gold-soft";
 
 /**
- * Haut du contenu de /sales (maquette validée), sous l'en-tête du site (`SalesSiteHeader`) :
- * l'en-tête du catalogue (`intro` : titre, actions, suivi), puis UNE barre de filtres blanche qui
- * reste à l'écran au défilement (à partir de `lg`) : lieu, type de bien, mise à prix, date de
- * vente, tous les filtres, et dessous les types de vente en pastilles.
+ * Haut du contenu de /sales, sous l'en-tête du site : l'en-tête du catalogue (`intro` : titre,
+ * actions, suivi), puis UNE rangée de recherche posée sur un trait, qui reste à l'écran au
+ * défilement (à partir de `lg`) : lieu, type de bien, mise à prix, date de vente, tous les filtres,
+ * et dessous les types de vente.
  *
- * Sur mobile, la barre défile avec la page : le champ du lieu (avec l'alerte), une rangée de
- * filtres qui défile (« Filtres », type de bien, mise à prix, date…), puis la rangée des types de
- * vente.
+ * Sur mobile, elle défile avec la page : le champ du lieu, une rangée de filtres qui défile
+ * (« Filtres », type de bien, mise à prix, date…), puis la rangée des types de vente.
  *
  * La hauteur de la barre est écrite dans `--sales-header-height` (sur l'élément `main` de la page) : la carte et la
  * barre du comparateur se collent juste dessous.
@@ -80,47 +57,29 @@ export function SearchHeader({
   setDraft,
   activeFiltersCount,
   filtersOpen,
-  savingAlert,
   signedIn = false,
-  dailyAlertsAllowed = false,
-  emailRecapEnabled = false,
   pepitesActive = false,
   signupLinks,
-  freeAlertUsage = null,
-  unfollowedNote = null,
-  onAlertDialogOpen,
   isDesktop = false,
   intro,
   onFiltersOpenChange,
   onReset,
-  onSaveSearch,
 }: {
   draft: SearchDraft;
   setDraft: React.Dispatch<React.SetStateAction<SearchDraft>>;
   activeFiltersCount: number;
   filtersOpen: boolean;
-  savingAlert: boolean;
   signedIn?: boolean;
-  dailyAlertsAllowed?: boolean;
-  /** Le consentement à l'email récapitulatif est déjà donné : on ne le redemande pas. */
-  emailRecapEnabled?: boolean;
   /** Les pépites sont ouvertes au public : la pastille « Pépites seulement » est proposée. */
   pepitesActive?: boolean;
   /** Adresses d'inscription des pastilles réservées aux comptes (visiteur sans compte). */
   signupLinks?: { belowRange: string; noPointsToVerify: string };
-  /** Alerte gratuite : alertes actives du compte (`used`) sur `limit`, quand c'est connu. */
-  freeAlertUsage?: FreeAlertUsage | null;
-  /** Critères de la recherche que l'alerte ne suivra pas (`unfollowedAlertNote`). */
-  unfollowedNote?: string | null;
-  /** La fenêtre de création d'alerte s'ouvre (compte connecté) : de quoi lire l'usage de l'alerte gratuite. */
-  onAlertDialogOpen?: () => void;
   isDesktop?: boolean;
   /** En-tête du catalogue, entre l'en-tête du site et la barre de filtres. */
   intro?: React.ReactNode;
   /** `trigger` : le bouton qui ouvre la fenêtre des filtres, où le focus reviendra à sa fermeture. */
   onFiltersOpenChange: (open: boolean, trigger?: HTMLElement) => void;
   onReset: () => void;
-  onSaveSearch: (options?: SaveSearchOptions) => void;
 }) {
   const barRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -151,31 +110,14 @@ export function SearchHeader({
       <div
         ref={barRef}
         data-sales-filters=""
-        className="z-30 bg-background py-2.5 lg:sticky lg:top-0"
+        className="z-30 border-b border-rule bg-background px-(--page-gutter) pb-1 lg:sticky lg:top-0 lg:pb-2"
       >
         {/* Une seule colonne bornée à la largeur de l'écran : les rangées qui défilent (filtres,
             types de vente) ne doivent pas élargir la grille. */}
-        <div className="mx-auto grid max-w-[90rem] grid-cols-[minmax(0,1fr)] gap-2 px-4 lg:gap-3 lg:px-6">
-          <div className="flex flex-wrap items-center gap-2 lg:rounded-lg lg:border lg:border-line-soft lg:bg-white lg:p-2">
-            <div className="flex min-w-0 flex-[2_1_16rem]">
-              <GeographicSearch draft={draft} setDraft={setDraft} />
-            </div>
-            {!isDesktop ? (
-              <span className="lg:hidden">
-                <SaveSearchButton
-                  compact
-                  saving={savingAlert}
-                  signedIn={signedIn}
-                  dailyAllowed={dailyAlertsAllowed}
-                  emailRecapEnabled={emailRecapEnabled}
-                  freeAlertUsage={dailyAlertsAllowed ? null : freeAlertUsage}
-                  unfollowedNote={unfollowedNote}
-                  onOpen={onAlertDialogOpen}
-                  onClick={onSaveSearch}
-                />
-              </span>
-            ) : null}
-            <div className="hidden min-w-0 flex-[3_1_34rem] flex-wrap items-center gap-2 lg:flex">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-y-1.5">
+          <div className="flex items-stretch border-b-2 border-ink-black">
+            <GeographicSearch draft={draft} setDraft={setDraft} />
+            <div className="hidden shrink-0 lg:flex">
               <HomeTypeFilter draft={draft} setDraft={setDraft} />
               <PriceFilter draft={draft} setDraft={setDraft} />
               <LazyDateFilter draft={draft} setDraft={setDraft} />
@@ -183,14 +125,14 @@ export function SearchHeader({
                 type="button"
                 aria-expanded={filtersOpen}
                 onClick={(event) => onFiltersOpenChange(!filtersOpen, event.currentTarget)}
-                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line bg-white px-4 text-sm font-semibold text-brand-navy hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+                className={`${SEARCH_CELL_CLASSES} cursor-pointer !pr-0 hover:text-gold-text focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold-soft`}
               >
                 <SlidersHorizontal className="h-4 w-4" aria-hidden />
                 {filtersButtonLabel}
               </button>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 lg:hidden">
+          <div className="flex flex-wrap items-center gap-2 pt-1 lg:hidden">
             <MobileFilterChips
               draft={draft}
               setDraft={setDraft}
@@ -202,11 +144,7 @@ export function SearchHeader({
               onOpenFilters={(trigger) => onFiltersOpenChange(true, trigger)}
             />
             {!isDesktop && activeFiltersCount > 0 && (
-              <button
-                type="button"
-                onClick={onReset}
-                className="inline-flex min-h-11 cursor-pointer items-center px-1 text-sm font-semibold text-ink-soft underline underline-offset-4"
-              >
+              <button type="button" onClick={onReset} className="text-action text-ink-soft">
                 Effacer les filtres
               </button>
             )}
@@ -231,7 +169,7 @@ export function SearchHeader({
               <button
                 type="button"
                 onClick={onReset}
-                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center px-2 text-sm font-semibold text-ink-soft underline underline-offset-4 hover:text-brand-navy"
+                className="text-action shrink-0 text-ink-soft"
               >
                 Effacer les filtres
               </button>
@@ -282,9 +220,8 @@ function GeographicSearch({
         event.preventDefault();
         apply();
       }}
-      className="relative flex min-w-0 basis-0 flex-1 items-center gap-1 rounded-md border border-field-border bg-white focus-within:outline-2 focus-within:outline-gold-soft sm:basis-auto sm:flex-1"
+      className={`relative flex min-w-0 flex-1 items-center ${SEARCH_CELL_FOCUS_CLASSES}`}
     >
-      <SearchIcon className="ml-3 h-4 w-4 shrink-0" />
       <input
         aria-label="Ville, département ou région"
         value={value}
@@ -299,17 +236,17 @@ function GeographicSearch({
         }}
         placeholder="Ville, département ou région"
         autoComplete="off"
-        className="h-11 w-full min-w-0 bg-transparent px-2 text-sm outline-none"
+        className="h-14 w-full min-w-0 text-ellipsis bg-transparent font-display text-[1.625rem] font-medium leading-none outline-none placeholder:text-ink-soft lg:h-17 lg:text-[1.375rem] xl:text-[2.125rem]"
       />
       <button
         type="submit"
         aria-label="Rechercher la localisation"
-        className="mr-0.5 grid h-11 w-11 shrink-0 place-items-center rounded hover:bg-surface-tint"
+        className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-surface-tint lg:mr-2"
       >
-        <SearchIcon className="h-4 w-4" />
+        <SearchIcon className="size-5" />
       </button>
       {open && value.trim() && value !== selected && (
-        <div className="absolute inset-x-0 top-full z-50 mt-2 rounded-md border bg-white p-2 shadow-lg">
+        <div className="absolute inset-x-0 top-full z-50 border border-rule bg-surface p-2 shadow-lg">
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
@@ -350,14 +287,14 @@ export function PriceFilter({
             <input
               {...field("minPrice", errorId, rangeError != null)}
               placeholder="Aucun"
-              className="form-input h-11"
+              className="field-line"
             />
           </StackedField>
           <StackedField label="Maximum (€)">
             <input
               {...field("maxPrice", errorId, rangeError != null)}
               placeholder="Aucun"
-              className="form-input h-11"
+              className="field-line"
             />
           </StackedField>
         </div>
@@ -367,15 +304,13 @@ export function PriceFilter({
   }
   return (
     <>
-      <div className="inline-flex h-11 min-w-0 shrink-0 items-center overflow-hidden rounded-md border border-field-border bg-white focus-within:outline-2 focus-within:outline-gold-soft">
-        <span className="flex h-full items-center border-r border-line-soft px-3 text-sm font-semibold text-brand-navy">
-          Mise à prix
-        </span>
+      <div className={`${SEARCH_CELL_CLASSES} ${SEARCH_CELL_FOCUS_CLASSES}`}>
+        <span className="whitespace-nowrap">Mise à prix</span>
         <input
           aria-label="Prix minimum"
           {...field("minPrice", errorId, rangeError != null)}
           placeholder="min €"
-          className="h-full w-24 min-w-0 bg-transparent px-3 text-sm font-semibold tabular-nums outline-none"
+          className="h-11 w-16 bg-transparent font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-ink-soft"
         />
         <span aria-hidden="true" className="text-ink-soft">
           –
@@ -384,7 +319,7 @@ export function PriceFilter({
           aria-label="Prix maximum"
           {...field("maxPrice", errorId, rangeError != null)}
           placeholder="max €"
-          className="h-full w-24 min-w-0 bg-transparent px-3 text-sm font-semibold tabular-nums outline-none"
+          className="h-11 w-16 bg-transparent font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-ink-soft"
         />
       </div>
       {errorMessage}
@@ -394,8 +329,8 @@ export function PriceFilter({
 
 function StackedField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="grid gap-1.5 text-sm">
-      <span className="font-semibold text-brand-navy">{label}</span>
+    <label className="grid content-end">
+      <span className="font-medium">{label}</span>
       {children}
     </label>
   );
@@ -404,55 +339,24 @@ function StackedField({ label, children }: { label: string; children: React.Reac
 export function BedsBathsFilter({
   draft,
   setDraft,
-  stacked = false,
 }: {
   draft: SearchDraft;
   setDraft: React.Dispatch<React.SetStateAction<SearchDraft>>;
-  stacked?: boolean;
 }) {
   const errorId = useId();
   const { errorOf, field } = useDraftNumbers(draft, setDraft);
-  const errorMessage = (
-    <FieldError id={errorId} message={errorOf("minBeds") ?? errorOf("minBaths")} />
-  );
-  if (stacked) {
-    return (
-      <div className="grid gap-2">
-        <div className="grid grid-cols-2 gap-3">
-          <StackedField label="Chambres minimum">
-            <input {...field("minBeds", errorId)} placeholder="Aucun" className="form-input h-11" />
-          </StackedField>
-          <StackedField label="Salles de bain minimum">
-            <input
-              {...field("minBaths", errorId)}
-              placeholder="Aucun"
-              className="form-input h-11"
-            />
-          </StackedField>
-        </div>
-        {errorMessage}
-      </div>
-    );
-  }
   return (
-    <>
-      <div className="inline-flex h-10 shrink-0 items-center overflow-hidden rounded-md border border-line bg-white shadow-sm">
-        <span className="px-3 text-sm font-semibold text-brand-navy">Chambres / bains</span>
-        <input
-          aria-label="Nombre minimum de chambres"
-          {...field("minBeds", errorId)}
-          placeholder="ch."
-          className="h-full w-16 border-l border-line-soft bg-transparent px-2 text-sm font-semibold outline-none"
-        />
-        <input
-          aria-label="Nombre minimum de salles de bain"
-          {...field("minBaths", errorId)}
-          placeholder="sdb"
-          className="h-full w-16 border-l border-line-soft bg-transparent px-2 text-sm font-semibold outline-none"
-        />
+    <div className="grid gap-2">
+      <div className="grid grid-cols-2 gap-3">
+        <StackedField label="Chambres minimum">
+          <input {...field("minBeds", errorId)} placeholder="Aucun" className="field-line" />
+        </StackedField>
+        <StackedField label="Salles de bain minimum">
+          <input {...field("minBaths", errorId)} placeholder="Aucun" className="field-line" />
+        </StackedField>
       </div>
-      {errorMessage}
-    </>
+      <FieldError id={errorId} message={errorOf("minBeds") ?? errorOf("minBaths")} />
+    </div>
   );
 }
 
@@ -464,8 +368,7 @@ export function HomeTypeFilter({
   setDraft: React.Dispatch<React.SetStateAction<SearchDraft>>;
 }) {
   return (
-    <label className="relative inline-flex min-h-11 shrink-0 items-center rounded-md border border-field-border bg-white focus-within:outline-2 focus-within:outline-gold-soft">
-      <Building2 className="ml-3 h-4 w-4 text-ink-soft" />
+    <label className={`${SEARCH_CELL_CLASSES} ${SEARCH_CELL_FOCUS_CLASSES} !px-0`}>
       <span className="sr-only">Type de bien</span>
       <select
         value={draft.homeTypes[0] ?? "all"}
@@ -475,7 +378,7 @@ export function HomeTypeFilter({
             homeTypes: event.target.value === "all" ? [] : [event.target.value],
           }))
         }
-        className="h-full cursor-pointer appearance-none bg-transparent py-0 pl-2 pr-9 text-sm font-semibold text-brand-navy outline-none"
+        className="h-full cursor-pointer appearance-none bg-transparent pl-4 pr-10 outline-none xl:pl-5"
       >
         <option value="all">Tous biens</option>
         {HOME_TYPE_OPTIONS.map((option) => (
@@ -495,7 +398,6 @@ export function SortDropdown({
   investmentScore = false,
   sort,
   onChange,
-  bare = false,
 }: {
   preview?: boolean;
   hasCenter?: boolean;
@@ -503,29 +405,15 @@ export function SortDropdown({
   investmentScore?: boolean;
   sort: SearchSortKey;
   onChange: (sort: SearchSortKey) => void;
-  /** Sans cadre ni icône (mobile : le tri est un mot dans la barre de liste). */
-  bare?: boolean;
 }) {
   const context = { allowInvestmentScore: investmentScore, preview, hasCenter };
   return (
-    <label
-      className={`relative inline-flex min-h-11 min-w-0 items-center ${
-        bare
-          ? "max-w-full focus-within:outline-2 focus-within:outline-gold-soft sm:rounded-md sm:border sm:border-line sm:bg-white"
-          : "max-w-full rounded-md border border-field-border bg-white focus-within:outline-2 focus-within:outline-gold-soft"
-      }`}
-    >
-      <ArrowUpDown
-        className={`ml-3 h-4 w-4 shrink-0 text-ink-soft ${bare ? "hidden sm:block" : ""}`}
-        aria-hidden
-      />
+    <label className="relative inline-flex min-h-11 min-w-0 max-w-full items-center focus-within:outline-2 focus-within:outline-gold-soft">
       <span className="sr-only">Tri</span>
       <select
         value={sort}
         onChange={(event) => onChange(event.target.value as SearchSortKey)}
-        className={`h-full w-full min-w-0 cursor-pointer appearance-none text-ellipsis bg-transparent py-0 pr-9 text-sm font-semibold text-brand-navy outline-none ${
-          bare ? "pl-1 sm:pl-2" : "pl-2"
-        }`}
+        className="h-11 w-full min-w-0 cursor-pointer appearance-none text-ellipsis bg-transparent pr-6 font-semibold text-brand-navy outline-none"
       >
         {SORT_OPTIONS.filter(
           // Sans adresse, il n'y a rien à mesurer : « Distance » reste visible mais grisée.
@@ -539,7 +427,7 @@ export function SortDropdown({
           );
         })}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 h-4 w-4 text-ink-soft" />
+      <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-ink-soft" />
     </label>
   );
 }
@@ -574,7 +462,7 @@ export function ResultsViewToggle({
   return (
     <fieldset className="min-w-0 border-0 p-0">
       <legend className="sr-only">Affichage des résultats</legend>
-      <div className="inline-flex overflow-hidden rounded-md border border-line bg-white">
+      <div className="flex gap-x-5">
         {RESULTS_VIEW_OPTIONS.map(({ value, label }) => {
           const active = view === value;
           return (
@@ -583,11 +471,7 @@ export function ResultsViewToggle({
               type="button"
               aria-pressed={active}
               onClick={() => onChange(value)}
-              className={`inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft ${
-                active
-                  ? `bg-brand-navy text-white ${FORCED_COLORS_SELECTED}`
-                  : "bg-white text-brand-navy hover:bg-surface-tint"
-              }`}
+              className={`point-tab ${active ? FORCED_COLORS_SELECTED : ""}`}
             >
               {label}
             </button>
@@ -625,7 +509,6 @@ export type SaveSearchOptions = {
 
 export function SaveSearchButton({
   saving,
-  compact = false,
   signedIn = false,
   dailyAllowed = false,
   emailRecapEnabled = false,
@@ -637,11 +520,9 @@ export function SaveSearchButton({
   onClick,
 }: {
   saving: boolean;
-  /** Bouton secondaire (bordure, fond blanc) : à côté d'une action principale, comme dans l'état vide. */
+  /** Bouton secondaire (cadre, sans fond) : à côté d'une action principale, comme dans l'état vide. */
   secondary?: boolean;
-  /** Version mobile : l'icône et le mot « Alerte » (le nom accessible reste « Créer une alerte »). */
-  compact?: boolean;
-  /** Texte du bouton (hors version compacte). */
+  /** Texte du bouton. */
   label?: string;
   /** Connecté : on propose le choix de la fréquence ; sinon on envoie vers la connexion. */
   signedIn?: boolean;
@@ -667,17 +548,16 @@ export function SaveSearchButton({
     <button
       type="button"
       disabled={saving}
-      aria-label={compact ? "Créer une alerte" : undefined}
       title="Créer une alerte à partir de cette recherche"
       onClick={signedIn ? undefined : () => onClick()}
-      className={`inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft disabled:cursor-not-allowed disabled:bg-surface-tint disabled:text-ink-soft ${
+      className={`inline-flex min-h-13 shrink-0 cursor-pointer items-center justify-center gap-2.5 rounded-full px-6 font-semibold max-sm:w-full max-sm:px-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft disabled:cursor-not-allowed disabled:bg-surface-tint disabled:text-ink-soft ${
         secondary
-          ? "border border-line bg-white text-brand-navy hover:border-brand-navy"
-          : "bg-ink-black text-white shadow-sm hover:bg-brand-navy"
-      } ${compact ? "h-11 px-3" : "min-h-11 px-4"}`}
+          ? "border border-line text-brand-navy hover:border-brand-navy"
+          : "bg-ink-black text-surface hover:bg-brand-navy"
+      }`}
     >
-      {saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Bell className="h-4 w-4" />}
-      {compact ? "Alerte" : label}
+      {saving ? <LoaderCircle className="size-4.5 animate-spin" /> : <Bell className="size-4.5" />}
+      {label}
     </button>
   );
   if (!signedIn) return button;
@@ -694,7 +574,9 @@ export function SaveSearchButton({
         <PopoverPrimitive.Content
           align="end"
           sideOffset={8}
-          className="z-[70] w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-white p-4 text-sm text-foreground shadow-xl outline-none"
+          collisionPadding={8}
+          // Plus haut que la place restante sur un petit écran : le panneau défile, sans en sortir.
+          className="z-[70] max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-white p-4 text-sm text-foreground shadow-xl outline-none"
         >
           <p className="font-display text-xl font-semibold">Créer une alerte</p>
           <p className="mt-1 text-ink-soft">{emailConsentText.intro}</p>
@@ -783,15 +665,14 @@ export function CsvExportButton({
   locked: boolean;
   onClick: () => void;
 }) {
-  // Bouton à droite du titre du catalogue (maquette /sales validée), à côté de l'alerte. Mêmes droits
-  // qu'avant : le clic d'un visiteur ou de l'offre Découverte explique, il ne télécharge rien.
+  // À droite du titre du catalogue, sous l'alerte, sur grand écran seulement. Mêmes droits qu'avant : le clic d'un visiteur ou de l'offre Découverte explique, il ne télécharge rien.
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={exporting}
       title={locked ? "Export CSV réservé à l'offre Analyse" : "Exporter les résultats en CSV"}
-      className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border border-line bg-white px-4 text-sm font-semibold text-brand-navy transition-colors hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft disabled:cursor-not-allowed disabled:text-ink-soft"
+      className="text-action max-lg:hidden disabled:cursor-not-allowed disabled:text-ink-soft"
     >
       {exporting ? (
         <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -806,11 +687,7 @@ export function CsvExportButton({
 export function LayoutToggle({ wideMap, onToggle }: { wideMap: boolean; onToggle: () => void }) {
   const label = wideMap ? "Plus de résultats" : "Agrandir la carte";
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className="hidden min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border border-line bg-white px-3 text-sm font-semibold text-brand-navy transition-colors hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft 2xl:inline-flex"
-    >
+    <button type="button" onClick={onToggle} className="text-action max-2xl:hidden">
       <LayoutPanelLeft className="h-4 w-4" />
       {label}
     </button>
@@ -842,7 +719,7 @@ export function ResultsSummary({
   refreshing?: boolean;
 }) {
   return (
-    <p className="min-w-0 shrink-0 text-sm text-ink-soft sm:shrink">
+    <p className="mr-auto min-w-0 text-ink-soft">
       <strong className="font-semibold text-brand-navy tabular-nums" aria-live="polite">
         {isLoading
           ? "Recherche en cours…"
@@ -883,15 +760,15 @@ export function InlineTextFilter({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid min-w-0 gap-1.5 text-sm">
-      <span className="font-semibold text-brand-navy">{label}</span>
-      <span className="flex min-h-11 min-w-0 items-center gap-2 rounded-md border border-field-border px-3 focus-within:outline-2 focus-within:outline-gold-soft">
+    <label className="block min-w-0">
+      <span className="font-semibold">{label}</span>
+      <span className="flex items-center gap-2 border-b border-field-border focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft">
         <Icon className="h-4 w-4 shrink-0" />
         <input
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
-          className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
+          className="h-11 min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-ink-soft"
         />
       </span>
     </label>

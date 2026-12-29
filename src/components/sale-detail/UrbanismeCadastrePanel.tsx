@@ -3,7 +3,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import ArrowUpRight from "lucide-react/dist/esm/icons/arrow-up-right.js";
 import CheckCircle2 from "lucide-react/dist/esm/icons/check-circle-2.js";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import CircleAlert from "lucide-react/dist/esm/icons/circle-alert.js";
 import ExternalLink from "lucide-react/dist/esm/icons/external-link.js";
 import FileText from "lucide-react/dist/esm/icons/file-text.js";
@@ -117,14 +116,9 @@ export function UrbanismeCadastrePanel({
       {/* Once the official report is read, its summary says where the parcel comes from. */}
       {landReport ? null : (
         <div className={styles.compactSummary}>
-          <div className={styles.compactSummaryLead}>
-            <div className={styles.compactSummaryIcon} aria-hidden="true">
-              <SearchCheck size={17} />
-            </div>
-            <div>
-              <p className={styles.compactSummaryLabel}>{compactStatusLabel(sale, cadastral)}</p>
-              <p className={styles.compactSummaryText}>{primaryAction}</p>
-            </div>
+          <div>
+            <p className={styles.compactSummaryLabel}>{compactStatusLabel(sale, cadastral)}</p>
+            <p className={styles.compactSummaryText}>{primaryAction}</p>
           </div>
           {officialLandEnabled ? null : (
             <p className={styles.compactSummaryCaveat}>
@@ -155,32 +149,25 @@ export function UrbanismeCadastrePanel({
       />
 
       <details className={styles.details}>
-        <summary className={styles.detailsSummary}>
+        <summary className="ruled-link">
           <span className={styles.detailsSummaryText}>
-            <Info size={16} aria-hidden="true" />
-            <span>
-              <strong>Voir les références et contrôles</strong>
-              <small>
-                {landReport
-                  ? "Adresse · parcelle · mentions du dossier · sources"
-                  : "Adresse · parcelle · PLU · risques · sources"}
-              </small>
-            </span>
+            Voir les références et contrôles
+            <small>
+              {landReport
+                ? "Adresse · parcelle · mentions du dossier · sources"
+                : "Adresse · parcelle · PLU · risques · sources"}
+            </small>
           </span>
-          <ChevronDown className={styles.detailsChevron} size={18} aria-hidden="true" />
         </summary>
 
         <div className={styles.detailsContent}>
-          <div className={styles.locationSummary}>
-            <MapPin size={18} aria-hidden="true" />
-            <div>
-              <span className={styles.locationLabel}>Adresse fournie</span>
-              <p className={styles.locationValue}>{addressSummary ?? "Adresse non fournie"}</p>
-              <p className={styles.locationMeta}>{locationMeta(sale)}</p>
-              <p className={styles.locationCaveat}>
-                Une adresse ou un point géocodé ne délimite pas à lui seul une parcelle.
-              </p>
-            </div>
+          <div>
+            <span className={styles.locationLabel}>Adresse fournie</span>
+            <p className={styles.locationValue}>{addressSummary ?? "Adresse non fournie"}</p>
+            <p className={styles.locationMeta}>{locationMeta(sale)}</p>
+            <p className={styles.locationCaveat}>
+              Une adresse ou un point géocodé ne délimite pas à lui seul une parcelle.
+            </p>
           </div>
 
           <section className={styles.section} aria-labelledby="urbanisme-cadastre-cadastre">
@@ -198,7 +185,7 @@ export function UrbanismeCadastrePanel({
             <div className={styles.detailGrid}>
               <div>
                 {cadastral.references.length > 0 ? (
-                  <ul className={styles.referenceList} aria-label="Références cadastrales">
+                  <ul aria-label="Références cadastrales">
                     {cadastral.references.map((reference) => (
                       <li key={`${reference.raw}-${reference.source}`} className={styles.reference}>
                         <div className={styles.referenceTop}>
@@ -224,7 +211,7 @@ export function UrbanismeCadastrePanel({
                 {cadastral.structuredParcels.length > 0 ? (
                   <div className={styles.subsection}>
                     <h5 className={styles.subheading}>Résultats API Carto</h5>
-                    <ul className={styles.referenceList} aria-label="Parcelles API Carto">
+                    <ul aria-label="Parcelles API Carto">
                       {cadastral.structuredParcels.map((parcel, index) => (
                         <li
                           key={`${parcel.parcelKey ?? parcel.parcelId ?? "parcel"}-${index}`}
@@ -276,7 +263,7 @@ export function UrbanismeCadastrePanel({
               }
             />
             {urbanPlanning.items.length > 0 ? (
-              <ul className={styles.itemList} aria-label="Signaux urbanisme">
+              <ul aria-label="Signaux urbanisme">
                 {urbanPlanning.items.map((item) => (
                   <UrbanItemCard key={item.key} item={item} />
                 ))}
@@ -303,7 +290,7 @@ export function UrbanismeCadastrePanel({
                 intro="Les points ci-dessous viennent des risques déjà rattachés au dossier et restent à qualifier dans les pièces officielles."
               />
               {relevantRisks.length > 0 ? (
-                <ul className={styles.riskList} aria-label="Risques fonciers">
+                <ul aria-label="Risques fonciers">
                   {relevantRisks.map((risk, index) => (
                     <RiskCard key={`${risk.risk_type}-${risk.risk_label}-${index}`} risk={risk} />
                   ))}
@@ -488,7 +475,7 @@ function RiskCard({ risk }: { risk: SaleRisk }) {
 
 function LocationNote({ coordinates }: { coordinates: Coordinates | null }) {
   return (
-    <div className={styles.locationCard}>
+    <div>
       <h5 className={styles.locationTitle}>
         <MapPin size={17} aria-hidden="true" />
         Point de localisation
@@ -521,7 +508,7 @@ function DocumentsBlock({ documents }: { documents: CadastralAnalysis["documents
         Pièces cadastrales
       </h5>
       {documents.length > 0 ? (
-        <ul className={styles.documentList}>
+        <ul>
           {documents.map((document, index) => {
             const href = safeExternalHttpUrl(document.url);
             return (
@@ -557,12 +544,12 @@ function ActionList({ heading, actions }: { heading: string; actions: string[] }
   const uniqueActions = uniqueStrings(actions);
   if (uniqueActions.length === 0) return null;
   return (
-    <div className={styles.actionBlock}>
+    <div>
       <h5 className={styles.subheading}>
         <SearchCheck size={17} aria-hidden="true" />
         {heading}
       </h5>
-      <ul className={styles.actionList}>
+      <ul>
         {uniqueActions.map((action) => (
           <li key={action} className={styles.actionItem}>
             <ArrowUpRight size={14} aria-hidden="true" />
@@ -598,7 +585,7 @@ function StatusBadge({
         ? styles.statusDanger
         : tone === "watch"
           ? styles.statusWatch
-          : styles.statusMissing;
+          : "";
   return (
     <span className={[styles.status, toneClass].filter(Boolean).join(" ")}>
       <Icon size={13} aria-hidden="true" />
@@ -722,7 +709,7 @@ function referenceConfidenceLabel(
 function priorityClass(priority: UrbanPlanningItem["priority"]): string {
   if (priority === "high") return styles.priorityHigh;
   if (priority === "medium") return styles.priorityMedium;
-  return styles.priorityLow;
+  return "";
 }
 
 function priorityLabel(priority: UrbanPlanningItem["priority"]): string {

@@ -22,16 +22,13 @@ afterEach(() => {
 });
 
 describe("sale countdown, vente passée", () => {
-  it("dit « Vente passée » par défaut, et se tait avec omitPast (pastille seule)", () => {
+  it("dit « Vente passée » par défaut, et se tait avec omitPast", () => {
     const past = sale({ sale_date: "2020-03-12T09:00:00Z" });
-    const { container, rerender } = render(<SaleCountdown sale={past} variant="chip" />);
+    const { container, rerender } = render(<SaleCountdown sale={past} />);
     expect(screen.getAllByText("Vente passée")).toHaveLength(1);
-    rerender(<SaleCountdown sale={past} variant="chip" omitPast />);
+    rerender(<SaleCountdown sale={past} omitPast />);
     expect(screen.queryByText("Vente passée")).toBeNull();
     expect(container.textContent).toBe("");
-    // Le bloc de la fiche garde son message : omitPast ne concerne que la pastille.
-    rerender(<SaleCountdown sale={past} variant="block" omitPast />);
-    expect(screen.getByText("Vente passée")).toBeTruthy();
   });
 });
 
@@ -118,18 +115,6 @@ describe("sale countdown deadline", () => {
     expect(screen.queryByText("Vente passée")).toBeNull();
   });
 
-  it("keeps the chip text at 12 px or more, never 10 px", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-10-03T12:00:00Z"));
-    const { container, rerender } = render(
-      <SaleCountdown sale={sale({ sale_date: "2026-10-02T00:00:00Z" })} precisionUnknown />,
-    );
-    expect(screen.getByText("Échéance à confirmer").className).toContain("text-xs");
-    rerender(<SaleCountdown sale={sale({ sale_date: "2026-11-20T09:00:00Z" })} />);
-    expect(container.innerHTML).not.toContain("text-[10px]");
-    expect(container.querySelector("span.text-xs")).toBeTruthy();
-  });
-
   it("suit la règle de la fiche : rouge le jour même, orange à 7 jours ou moins, neutre au-delà", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-03T08:00:00Z"));
@@ -155,33 +140,11 @@ describe("sale countdown deadline", () => {
     }
     const later = chip("2026-10-20T09:00:00Z");
     expect(later.text).toBe("J-17");
-    expect(later.className).toContain("text-brand-navy");
     expect(later.className).not.toMatch(/text-(warning|danger|success)/);
     // Date seule : libellé court gardé, même ton.
     const dayOnly = chip("2026-10-08T00:00:00Z", { raw_payload: { date_precision: "day" } });
     expect(dayOnly.text).toBe("5 jours · heure à confirmer");
     expect(dayOnly.className).toContain("text-warning");
-  });
-
-  it("labels the countdown to the closing time of a bidding window", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-10-03T12:00:00Z"));
-    render(
-      <SaleCountdown
-        variant="block"
-        sale={sale({
-          sale_date: "2026-10-03T08:00:00Z",
-          raw_payload: {
-            source_sale_schedule: {
-              opens_at: "2026-10-03T08:00:00Z",
-              closes_at: "2026-10-03T14:00:00Z",
-            },
-          },
-        })}
-      />,
-    );
-    expect(screen.getByText("Temps avant la clôture")).toBeTruthy();
-    expect(screen.queryByText("Vente passée")).toBeNull();
   });
 });
 
@@ -234,15 +197,6 @@ describe("pastille « J-x » d'une vente à heure connue", () => {
   ])("garde les heures et minutes, sans « J-x » : %s", (_, now, saleDate, expected) => {
     expect(chipAt(now, saleDate)).toBe(expected);
   });
-
-  it("laisse le format bloc en durée exacte", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-12-21T22:00:00Z"));
-    const { container } = render(
-      <SaleCountdown variant="block" sale={sale({ sale_date: "2026-12-24T09:00:00Z" })} />,
-    );
-    expect(container.textContent).toContain("2jours11h0min");
-  });
 });
 
 describe("clôture à minuit UTC pile", () => {
@@ -270,7 +224,7 @@ describe("clôture à minuit UTC pile", () => {
     vi.setSystemTime(new Date(now));
     const item = closing(timeZone);
     expect(saleDeadlineCalendarDays(resolveSaleCountdownTarget(item)!, new Date(now))).toBe(days);
-    const { container } = render(<SaleCountdown sale={item} variant="chip" />);
+    const { container } = render(<SaleCountdown sale={item} />);
     if (text) expect(container.textContent).toContain(text);
     const chip = container.querySelector("[class*='text-danger'], [class*='text-warning']");
     expect(chip?.className).toMatch(days === 0 ? /text-danger/ : /text-warning/);

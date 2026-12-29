@@ -1,121 +1,60 @@
-.card {
-  margin-top: 24px;
-  padding: 24px 27px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink-strong);
-}
-
-.card h3 {
-  color: var(--brand-navy);
-  font-family: var(--font-display), Georgia, serif;
-  font-size-adjust: var(--font-display-adjust);
-  font-size: 25px;
-  font-weight: 600;
-}
-
-.card h4 {
-  color: var(--brand-navy);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.lead {
-  margin-top: 7px;
-  font-size: 14px;
-  line-height: 1.55;
-}
-
-.asOf {
-  margin-top: 4px;
-  color: var(--ink-soft);
-  font-size: 12px;
-}
-
-.warning {
-  margin-top: 12px;
-  border-left: 3px solid var(--brand-navy);
-  border-radius: 0 10px 10px 0;
-  background: var(--surface-tint);
-  padding: 10px 14px;
-  font-size: 13px;
-  line-height: 1.55;
-}
+/* Scénarios d'adjudication : la répartition observée des issues, en points, et les repères du tribunal. */
 
 .reliability {
   margin-top: 8px;
-  font-size: 13px;
-  line-height: 1.5;
+  font-weight: 600;
 }
 
 .headline {
   display: grid;
-  gap: 4px;
-  margin-top: 16px;
-  border-radius: var(--radius);
-  border: 1px solid var(--line-soft);
-  background: var(--surface-tint);
-  padding: 14px 16px;
+  gap: 8px;
+  margin-top: 28px;
+  border-top: 1px solid var(--rule);
+  padding-top: 18px;
 }
 
 .headline span {
-  font-size: 13px;
   font-weight: 600;
 }
 
 .headline strong {
-  color: var(--brand-navy);
-  font-size: 22px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 3.4vw, 54px);
+  font-size-adjust: 0.386;
+  font-variant-numeric: lining-nums;
+  font-weight: 500;
+  line-height: 1;
 }
 
 .headline small {
-  font-size: 13px;
-  line-height: 1.5;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.55;
 }
 
-.scenarios {
-  display: grid;
-  gap: 12px;
-  margin-top: 14px;
-}
-
-.scenarioTop {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 14px;
-}
-
+/* La bande des issues : une part par scénario, dans la trame de points de la fiche. */
 .stack {
   display: flex;
-  margin-top: 18px;
-  height: 14px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--line-soft);
-}
-
-.stack span + span {
-  border-left: 2px solid var(--surface);
+  height: 27px;
+  margin-top: 32px;
+  mask: var(--point-rows);
 }
 
 /* Du plus clair (adjugé près de la mise à prix) au plus foncé (plus de 3 fois). */
 .segment0 {
-  background: color-mix(in srgb, var(--brand-navy) 20%, white);
+  background: color-mix(in srgb, var(--brand-navy) 24%, var(--background));
 }
 
 .segment1 {
-  background: color-mix(in srgb, var(--brand-navy) 40%, white);
+  background: color-mix(in srgb, var(--brand-navy) 43%, var(--background));
 }
 
 .segment2 {
-  background: color-mix(in srgb, var(--brand-navy) 60%, white);
+  background: color-mix(in srgb, var(--brand-navy) 62%, var(--background));
 }
 
 .segment3 {
-  background: color-mix(in srgb, var(--brand-navy) 80%, white);
+  background: color-mix(in srgb, var(--brand-navy) 81%, var(--background));
 }
 
 .segment4 {
@@ -126,66 +65,28 @@
   display: inline-block;
   width: 10px;
   height: 10px;
-  margin-right: 8px;
-  border-radius: 2px;
-  vertical-align: baseline;
+  margin-right: 12px;
+}
+
+.scenarios {
+  margin-top: 16px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.scenarios > li {
+  border-top: 1px solid var(--rule);
+  padding: 13px 0;
+}
+
+.scenarioTop {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
 }
 
 .scenarios small {
   display: block;
   margin-top: 3px;
   color: var(--ink-soft);
-  font-size: 12px;
-}
-
-.chance {
-  margin-top: 16px;
-  font-size: 14px;
-}
-
-.court {
-  margin-top: 22px;
-  border-top: 1px solid var(--line-soft);
-  padding-top: 18px;
-}
-
-.court dl {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 10px;
-}
-
-.court dt {
-  color: var(--ink-soft);
-  font-size: 12px;
-}
-
-.court dd {
-  margin-top: 3px;
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.note {
-  margin-top: 12px;
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.caveat {
-  margin-top: 16px;
-  color: var(--ink-soft);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-@media (max-width: 640px) {
-  .card {
-    padding: 20px 16px;
-  }
-
-  .court dl {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  font-size: 15px;
 }

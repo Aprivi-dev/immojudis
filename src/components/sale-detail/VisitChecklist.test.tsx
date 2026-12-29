@@ -190,7 +190,7 @@ describe("VisitChecklist", () => {
 
     const button = screen.getByRole("button", { name: "Imprimer la liste" });
     expect(button.className).toContain("print:hidden");
-    expect(button.className).toContain("min-h-11");
+    expect(button.className).toContain("text-action");
     fireEvent.click(button);
 
     expect(print).toHaveBeenCalledOnce();
@@ -399,7 +399,7 @@ describe("Ajouter au détail des travaux", () => {
     expect(rule(".checklistAction {")).toContain("min-height: 44px;");
     expect(rule(".checklistAction {")).toContain("color: var(--gold-text);");
     expect(rule(".checklistAction {")).toContain("text-decoration: underline;");
-    expect(rule(".checklistAction:focus-visible {")).toContain("outline: 3px solid");
+    expect(rule(".checklistAction:focus-visible {")).toContain("outline: 2px solid");
     expect(css).toMatch(/@media print \{[^@]*\.checklistAction \{\s*display: none;/);
     for (const button of buttons) {
       expect(button.textContent).toBe(ADD);

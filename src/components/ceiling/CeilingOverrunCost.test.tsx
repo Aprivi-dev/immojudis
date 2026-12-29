@@ -90,8 +90,6 @@ describe("CeilingOverrunCost", () => {
     expect(summary.textContent).toBe(
       `${formatPrice(10_000)} d’enchère au-dessus de votre enchère plafond = ${formatPrice(cost!.total)} de coût total en plus, frais et portage compris`,
     );
-    // L'icône ne porte aucun sens : le texte suffit, sans couleur.
-    expect(summary.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("détaille les X € (prix, frais, coût de l'argent) et rappelle les hypothèses saisies", () => {

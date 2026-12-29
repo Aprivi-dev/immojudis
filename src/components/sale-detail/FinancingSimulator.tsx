@@ -9,7 +9,7 @@ import {
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
-import styles from "./FinancingSimulator.module.css";
+import styles from "./SimulatorPanels.module.css";
 import { clamp } from "@/lib/guards";
 import { useTypingField } from "@/hooks/use-typing-field";
 import {
@@ -471,305 +471,309 @@ export function FinancingSimulator({
     <section className={styles.section} aria-labelledby={`${componentId}-title`}>
       <div className={styles.header}>
         <div>
-          <h3 id={`${componentId}-title`} className={styles.title}>
+          <h3 id={`${componentId}-title`} className="title-row">
             Simulateur de financement
           </h3>
           <p className={styles.subtitle}>
             Ajustez le prix, l’apport et les frais pour obtenir une première mensualité.
           </p>
         </div>
-        <div className={styles.illustrativeBadge}>Hypothèses illustratives</div>
+        <div className={styles.badge}>Hypothèses illustratives</div>
       </div>
 
       <div className={styles.layout}>
-        <form className={styles.inputPanel} onSubmit={(event) => event.preventDefault()} noValidate>
-          <fieldset className={styles.fieldset}>
+        <form className={styles.panel} onSubmit={(event) => event.preventDefault()} noValidate>
+          <fieldset>
             <legend className={styles.panelTitle}>Vos paramètres</legend>
-            <p className={styles.panelIntro}>Modifiez les valeurs pour ajuster votre scénario.</p>
+            <p className={styles.intro}>Modifiez les valeurs pour ajuster votre scénario.</p>
 
-            <div className={styles.fieldGroup}>
-              <label className={styles.label} htmlFor={ids.projectPrice}>
-                Prix du projet <span className={styles.unit}>(€)</span>
-              </label>
-              <input
-                id={ids.projectPrice}
-                className={styles.input}
-                type="text"
-                autoComplete="off"
-                inputMode="decimal"
-                value={projectPriceInput}
-                disabled={projectPriceIsLinked}
-                onChange={(event) => setProjectPriceInput(event.currentTarget.value)}
-                {...track("projectPrice")}
-                aria-invalid={shown.projectPrice ? true : undefined}
-                aria-describedby={ids.projectPriceHelp}
-              />
-              <p id={ids.projectPriceHelp} className={styles.help}>
-                {projectPriceIsLinked ? (
-                  <>
-                    <strong className={styles.modeBadge}>Scénario de l’annonce</strong> · coût
-                    partagé avec l’analyse : {formatPrice(normalizedInitialPrice)}.
-                  </>
-                ) : (
-                  <>
-                    <strong className={styles.modeBadge}>Montant libre</strong> ·{" "}
-                    {normalizedInitialPrice == null
-                      ? "renseignez un montant pour activer la simulation."
-                      : projectPriceOverride === undefined
-                        ? `mise à prix de l’annonce : ${formatPrice(listingPrice ?? normalizedInitialPrice)}.`
-                        : "le coût du scénario n’est pas disponible, vous pouvez saisir un montant."}
-                  </>
-                )}
-              </p>
-              {shown.projectPrice ? (
-                <p className={styles.error} role="alert">
-                  {shown.projectPrice}
-                </p>
-              ) : null}
-            </div>
-
-            <div className={styles.twoColumns}>
-              <div className={styles.fieldGroup}>
-                <label className={styles.label} htmlFor={ids.bankFees}>
-                  Frais de dossier bancaires <span className={styles.unit}>(€)</span>
+            <div className={styles.fields}>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor={ids.projectPrice}>
+                  Prix du projet <span className={styles.unit}>(€)</span>
                 </label>
                 <input
-                  id={ids.bankFees}
+                  id={ids.projectPrice}
                   className={styles.input}
                   type="text"
                   autoComplete="off"
                   inputMode="decimal"
-                  value={bankFeesInput}
-                  onChange={(event) => setBankFeesInput(event.currentTarget.value)}
-                  {...track("bankFees")}
-                  aria-invalid={shown.bankFees ? true : undefined}
-                  aria-describedby={ids.bankFeesHelp}
+                  value={projectPriceInput}
+                  disabled={projectPriceIsLinked}
+                  onChange={(event) => setProjectPriceInput(event.currentTarget.value)}
+                  {...track("projectPrice")}
+                  aria-invalid={shown.projectPrice ? true : undefined}
+                  aria-describedby={ids.projectPriceHelp}
                 />
-                <p id={ids.bankFeesHelp} className={styles.help}>
-                  0 € si le montant n’est pas communiqué.
+                <p id={ids.projectPriceHelp} className={styles.help}>
+                  {projectPriceIsLinked ? (
+                    <>
+                      <strong className="font-semibold text-gold-text">
+                        Scénario de l’annonce
+                      </strong>{" "}
+                      · coût partagé avec l’analyse : {formatPrice(normalizedInitialPrice)}.
+                    </>
+                  ) : (
+                    <>
+                      <strong className="font-semibold text-gold-text">Montant libre</strong> ·{" "}
+                      {normalizedInitialPrice == null
+                        ? "renseignez un montant pour activer la simulation."
+                        : projectPriceOverride === undefined
+                          ? `mise à prix de l’annonce : ${formatPrice(listingPrice ?? normalizedInitialPrice)}.`
+                          : "le coût du scénario n’est pas disponible, vous pouvez saisir un montant."}
+                    </>
+                  )}
                 </p>
-                {shown.bankFees ? (
+                {shown.projectPrice ? (
                   <p className={styles.error} role="alert">
-                    {shown.bankFees}
+                    {shown.projectPrice}
                   </p>
                 ) : null}
               </div>
 
-              <div className={styles.fieldGroup}>
-                <label className={styles.label} htmlFor={ids.guaranteeFees}>
-                  Garantie / caution <span className={styles.unit}>(€)</span>
-                </label>
-                <input
-                  id={ids.guaranteeFees}
-                  className={styles.input}
-                  type="text"
-                  autoComplete="off"
-                  inputMode="decimal"
-                  value={guaranteeFeesInput}
-                  onChange={(event) => setGuaranteeFeesInput(event.currentTarget.value)}
-                  {...track("guaranteeFees")}
-                  aria-invalid={shown.guaranteeFees ? true : undefined}
-                  aria-describedby={ids.guaranteeFeesHelp}
-                />
-                <p id={ids.guaranteeFeesHelp} className={styles.help}>
-                  Saisie séparément puis ajoutée au coût total.
-                </p>
-                {shown.guaranteeFees ? (
-                  <p className={styles.error} role="alert">
-                    {shown.guaranteeFees}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            <div className={styles.fieldGroup}>
-              <label className={styles.label} htmlFor={ids.downPayment}>
-                Apport personnel <span className={styles.unit}>(€)</span>
-              </label>
-              <input
-                id={ids.downPayment}
-                className={styles.input}
-                type="text"
-                autoComplete="off"
-                inputMode="decimal"
-                value={downPaymentInput}
-                onChange={(event) => setDownPaymentInput(event.currentTarget.value)}
-                {...track("downPayment")}
-                aria-invalid={shown.downPayment || undefined}
-                aria-describedby={ids.downPaymentHelp}
-              />
-              <input
-                id={ids.downPaymentRange}
-                className={styles.range}
-                type="range"
-                min="0"
-                max="100"
-                step="1"
-                value={downPaymentPercent}
-                disabled={totalProjectCost == null || totalProjectCost <= 0}
-                onChange={(event) => {
-                  if (totalProjectCost == null || totalProjectCost <= 0) return;
-                  const percentage = Number(event.currentTarget.value);
-                  setDownPaymentInput(inputValue((totalProjectCost * percentage) / 100));
-                }}
-                aria-label="Pourcentage d’apport"
-                aria-valuetext={`${formatPercent(downPaymentPercent)} du coût total du projet`}
-              />
-              <div className={styles.rangeMeta} aria-hidden="true">
-                <span>0 %</span>
-                <span>{formatPercent(downPaymentPercent)}</span>
-                <span>100 %</span>
-              </div>
-              <p id={ids.downPaymentHelp} className={styles.help}>
-                Ajustez l’apport avec le curseur.
-              </p>
-              {shown.downPayment ? (
-                <p className={styles.error} role="alert">
-                  L’apport doit être compris entre 0 € et le coût total du projet.
-                </p>
-              ) : null}
-            </div>
-
-            <div className={styles.twoColumns}>
-              <div className={styles.fieldGroup}>
-                <label className={styles.label} htmlFor={ids.annualRate}>
-                  Taux annuel <span className={styles.unit}>(%)</span>
-                </label>
-                <div className={styles.inputSuffix}>
+              <div className={styles.pair}>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor={ids.bankFees}>
+                    Frais de dossier bancaires <span className={styles.unit}>(€)</span>
+                  </label>
                   <input
-                    id={ids.annualRate}
+                    id={ids.bankFees}
                     className={styles.input}
                     type="text"
                     autoComplete="off"
                     inputMode="decimal"
-                    value={annualRateInput}
-                    onChange={(event) => setAnnualRateInput(event.currentTarget.value)}
-                    {...track("annualRate")}
-                    aria-invalid={shown.annualRate || undefined}
-                    aria-describedby={ids.annualRateHelp}
+                    value={bankFeesInput}
+                    onChange={(event) => setBankFeesInput(event.currentTarget.value)}
+                    {...track("bankFees")}
+                    aria-invalid={shown.bankFees ? true : undefined}
+                    aria-describedby={ids.bankFeesHelp}
                   />
-                  <span aria-hidden="true">%</span>
+                  <p id={ids.bankFeesHelp} className={styles.help}>
+                    0 € si le montant n’est pas communiqué.
+                  </p>
+                  {shown.bankFees ? (
+                    <p className={styles.error} role="alert">
+                      {shown.bankFees}
+                    </p>
+                  ) : null}
                 </div>
-                <p id={ids.annualRateHelp} className={styles.help}>
-                  Hypothèse de départ : 3,5 %.
+
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor={ids.guaranteeFees}>
+                    Garantie / caution <span className={styles.unit}>(€)</span>
+                  </label>
+                  <input
+                    id={ids.guaranteeFees}
+                    className={styles.input}
+                    type="text"
+                    autoComplete="off"
+                    inputMode="decimal"
+                    value={guaranteeFeesInput}
+                    onChange={(event) => setGuaranteeFeesInput(event.currentTarget.value)}
+                    {...track("guaranteeFees")}
+                    aria-invalid={shown.guaranteeFees ? true : undefined}
+                    aria-describedby={ids.guaranteeFeesHelp}
+                  />
+                  <p id={ids.guaranteeFeesHelp} className={styles.help}>
+                    Saisie séparément puis ajoutée au coût total.
+                  </p>
+                  {shown.guaranteeFees ? (
+                    <p className={styles.error} role="alert">
+                      {shown.guaranteeFees}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor={ids.downPayment}>
+                  Apport personnel <span className={styles.unit}>(€)</span>
+                </label>
+                <input
+                  id={ids.downPayment}
+                  className={styles.input}
+                  type="text"
+                  autoComplete="off"
+                  inputMode="decimal"
+                  value={downPaymentInput}
+                  onChange={(event) => setDownPaymentInput(event.currentTarget.value)}
+                  {...track("downPayment")}
+                  aria-invalid={shown.downPayment || undefined}
+                  aria-describedby={ids.downPaymentHelp}
+                />
+                <input
+                  id={ids.downPaymentRange}
+                  className={styles.range}
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={downPaymentPercent}
+                  disabled={totalProjectCost == null || totalProjectCost <= 0}
+                  onChange={(event) => {
+                    if (totalProjectCost == null || totalProjectCost <= 0) return;
+                    const percentage = Number(event.currentTarget.value);
+                    setDownPaymentInput(inputValue((totalProjectCost * percentage) / 100));
+                  }}
+                  aria-label="Pourcentage d’apport"
+                  aria-valuetext={`${formatPercent(downPaymentPercent)} du coût total du projet`}
+                />
+                <div className={styles.rangeMeta} aria-hidden="true">
+                  <span>0 %</span>
+                  <span>{formatPercent(downPaymentPercent)}</span>
+                  <span>100 %</span>
+                </div>
+                <p id={ids.downPaymentHelp} className={styles.help}>
+                  Ajustez l’apport avec le curseur.
                 </p>
-                {shown.annualRate ? (
+                {shown.downPayment ? (
                   <p className={styles.error} role="alert">
-                    Choisissez un taux entre 0 % et 15 %.
+                    L’apport doit être compris entre 0 € et le coût total du projet.
                   </p>
                 ) : null}
               </div>
 
-              <div className={styles.fieldGroup}>
-                <label className={styles.label} htmlFor={ids.termYears}>
-                  Durée du prêt
-                </label>
-                <select
-                  id={ids.termYears}
-                  className={styles.input}
-                  value={termYears}
-                  onChange={(event) => setTermYears(Number(event.currentTarget.value))}
-                >
-                  {TERM_OPTIONS.map((term) => (
-                    <option key={term} value={term}>
-                      {term} ans
-                    </option>
-                  ))}
-                </select>
-                <p className={styles.help}>Choisissez une durée.</p>
-              </div>
-            </div>
-
-            <div className={styles.insuranceBlock}>
-              <label className={styles.checkboxLabel} htmlFor={ids.insuranceEnabled}>
-                <input
-                  id={ids.insuranceEnabled}
-                  type="checkbox"
-                  checked={insuranceEnabled}
-                  onChange={(event) => setInsuranceEnabled(event.currentTarget.checked)}
-                />
-                <span>Ajouter une assurance indicative</span>
-              </label>
-              {insuranceEnabled ? (
-                <div className={styles.insuranceField}>
-                  <label className={styles.label} htmlFor={ids.insuranceRate}>
-                    Taux d’assurance annuel <span className={styles.unit}>(%)</span>
+              <div className={styles.pair}>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor={ids.annualRate}>
+                    Taux annuel <span className={styles.unit}>(%)</span>
                   </label>
-                  <div className={styles.inputSuffix}>
+                  <div className={styles.suffixed}>
                     <input
-                      id={ids.insuranceRate}
+                      id={ids.annualRate}
                       className={styles.input}
                       type="text"
                       autoComplete="off"
                       inputMode="decimal"
-                      value={insuranceRateInput}
-                      onChange={(event) => setInsuranceRateInput(event.currentTarget.value)}
-                      {...track("insurance")}
-                      aria-invalid={shown.insurance || undefined}
-                      aria-describedby={ids.insuranceHelp}
+                      value={annualRateInput}
+                      onChange={(event) => setAnnualRateInput(event.currentTarget.value)}
+                      {...track("annualRate")}
+                      aria-invalid={shown.annualRate || undefined}
+                      aria-describedby={ids.annualRateHelp}
                     />
                     <span aria-hidden="true">%</span>
                   </div>
-                  <p id={ids.insuranceHelp} className={styles.help}>
-                    Hypothèse constante sur le capital emprunté : 0,30 % / an.
+                  <p id={ids.annualRateHelp} className={styles.help}>
+                    Hypothèse de départ : 3,5 %.
                   </p>
-                  {shown.insurance ? (
+                  {shown.annualRate ? (
                     <p className={styles.error} role="alert">
-                      Choisissez un taux d’assurance entre 0 % et 5 %.
+                      Choisissez un taux entre 0 % et 15 %.
                     </p>
                   ) : null}
                 </div>
-              ) : null}
-            </div>
 
-            <p className={styles.privateNote}>Les valeurs restent dans votre navigateur.</p>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor={ids.termYears}>
+                    Durée du prêt
+                  </label>
+                  <select
+                    id={ids.termYears}
+                    className={styles.input}
+                    value={termYears}
+                    onChange={(event) => setTermYears(Number(event.currentTarget.value))}
+                  >
+                    {TERM_OPTIONS.map((term) => (
+                      <option key={term} value={term}>
+                        {term} ans
+                      </option>
+                    ))}
+                  </select>
+                  <p className={styles.help}>Choisissez une durée.</p>
+                </div>
+              </div>
+
+              <div>
+                <label className={styles.checkbox} htmlFor={ids.insuranceEnabled}>
+                  <input
+                    id={ids.insuranceEnabled}
+                    type="checkbox"
+                    checked={insuranceEnabled}
+                    onChange={(event) => setInsuranceEnabled(event.currentTarget.checked)}
+                  />
+                  <span>Ajouter une assurance indicative</span>
+                </label>
+                {insuranceEnabled ? (
+                  <div className={`${styles.field} mt-3`}>
+                    <label className={styles.label} htmlFor={ids.insuranceRate}>
+                      Taux d’assurance annuel <span className={styles.unit}>(%)</span>
+                    </label>
+                    <div className={styles.suffixed}>
+                      <input
+                        id={ids.insuranceRate}
+                        className={styles.input}
+                        type="text"
+                        autoComplete="off"
+                        inputMode="decimal"
+                        value={insuranceRateInput}
+                        onChange={(event) => setInsuranceRateInput(event.currentTarget.value)}
+                        {...track("insurance")}
+                        aria-invalid={shown.insurance || undefined}
+                        aria-describedby={ids.insuranceHelp}
+                      />
+                      <span aria-hidden="true">%</span>
+                    </div>
+                    <p id={ids.insuranceHelp} className={styles.help}>
+                      Hypothèse constante sur le capital emprunté : 0,30 % / an.
+                    </p>
+                    {shown.insurance ? (
+                      <p className={styles.error} role="alert">
+                        Choisissez un taux d’assurance entre 0 % et 5 %.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              <p className={styles.help}>Les valeurs restent dans votre navigateur.</p>
+            </div>
           </fieldset>
         </form>
 
-        <aside className={styles.resultPanel} aria-labelledby={`${componentId}-results-title`}>
-          <h4 id={`${componentId}-results-title`} className={styles.resultTitle}>
+        <aside className={styles.panel} aria-labelledby={`${componentId}-results-title`}>
+          <h4 id={`${componentId}-results-title`} className={styles.panelTitle}>
             Votre mensualité
           </h4>
-          <p className={styles.panelIntro}>
+          <p className={styles.intro}>
             Prêt amortissable à mensualités constantes, mis à jour dès que vous modifiez un
             paramètre.
           </p>
 
-          <div className={styles.resultStatus} role="status" aria-live="polite" aria-atomic="true">
+          <div
+            className={`${styles.result} ${styles.main}`}
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <span>Mensualité totale estimée</span>
             {result ? (
               <>
-                <span className={styles.resultLabel}>Mensualité totale estimée</span>
-                <strong>{formatPrice(Math.round(result.monthlyPayment))}</strong>
-                <span className={styles.annualResult}>
-                  {formatPrice(Math.round(result.monthlyPayment * 12))} / an
-                </span>
+                <strong className="figure">{formatPrice(Math.round(result.monthlyPayment))}</strong>
+                <small>{formatPrice(Math.round(result.monthlyPayment * 12))} / an</small>
               </>
             ) : (
               <>
-                <span className={styles.resultLabel}>Mensualité totale estimée</span>
-                <strong>À compléter</strong>
-                <span className={styles.annualResult}>Renseignez des hypothèses valides</span>
+                <strong className="title-section">À compléter</strong>
+                <small>Renseignez des hypothèses valides</small>
               </>
             )}
           </div>
 
           {result ? (
-            <p className={styles.resultSummary}>
+            <p className="font-semibold">
               {formatPrice(Math.round(result.loanAmount))} empruntés sur {termYears} ans · coût
               total {formatPrice(Math.round(result.totalProjectCost))}
             </p>
           ) : (
-            <p className={styles.emptyResult}>
-              Le résultat s’affichera avec des hypothèses valides.
-            </p>
+            <p className={styles.note}>Le résultat s’affichera avec des hypothèses valides.</p>
           )}
 
-          <div className={styles.detailContent}>
-            <p className={styles.detailIntro}>
+          <div className="mt-4">
+            <p className={styles.note}>
               Ces chiffres servent de repère et ne constituent pas une offre de prêt.
             </p>
             {result ? (
-              <dl className={styles.resultRows}>
+              <dl className={styles.rows}>
                 <div>
                   <dt>Prix du projet</dt>
                   <dd>{formatPrice(Math.round(result.projectPrice))}</dd>
@@ -782,7 +786,7 @@ export function FinancingSimulator({
                   <dt>Garantie / caution</dt>
                   <dd>{formatPrice(Math.round(result.guaranteeFees))}</dd>
                 </div>
-                <div className={styles.costTotalRow}>
+                <div className={styles.totalRow}>
                   <dt>Coût total du projet</dt>
                   <dd>{formatPrice(Math.round(result.totalProjectCost))}</dd>
                 </div>
@@ -790,7 +794,7 @@ export function FinancingSimulator({
                   <dt>Apport personnel</dt>
                   <dd>{formatPrice(Math.round(result.downPayment))}</dd>
                 </div>
-                <div className={styles.financedRow}>
+                <div className={styles.totalRow}>
                   <dt>Montant emprunté</dt>
                   <dd>{formatPrice(Math.round(result.loanAmount))}</dd>
                 </div>
@@ -821,7 +825,7 @@ export function FinancingSimulator({
               </dl>
             ) : null}
 
-            <p className={styles.resultNote}>
+            <p className={`${styles.note} mt-5`}>
               Les frais bancaires et la garantie saisis sont ajoutés au coût total puis au montant
               emprunté selon cette hypothèse. Votre banque peut demander un paiement comptant ou un
               autre montant. L’assurance utilise une hypothèse constante sur le capital initial.

@@ -52,10 +52,10 @@ export function SaleHearingNav({
     <nav
       aria-label="Ventes de la même audience"
       data-testid="sale-hearing-nav"
-      className="rounded-lg border border-line bg-white p-4"
+      className="border-t border-rule px-(--page-gutter) py-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 text-sm leading-relaxed">
+        <p className="min-w-0 leading-relaxed">
           <span className="font-semibold text-foreground">Audience du {day}</span>
           <span className="block text-ink-soft">
             {hearing.tribunalCode ? (
@@ -80,11 +80,11 @@ export function SaleHearingNav({
         </div>
       </div>
       {/* Repliée : la liste ne repousse pas le titre de la fiche ; ses liens restent dans la page. */}
-      <details className="mt-2">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-gold-text">
+      <details>
+        <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-gold-text">
           Les {sales.length} ventes de cette audience
         </summary>
-        <ol className="mt-1 divide-y divide-line-soft">
+        <ol className="divide-y divide-rule border-y border-rule">
           {sales.map((entry, position) => {
             const row = (
               <>
@@ -103,13 +103,13 @@ export function SaleHearingNav({
               </>
             );
             const rowClass =
-              "grid min-h-11 gap-1 py-2 text-sm sm:grid-cols-[1fr_auto] sm:items-baseline sm:gap-4";
+              "grid min-h-11 gap-1 py-3 sm:grid-cols-[1fr_auto] sm:items-baseline sm:gap-4";
             return (
               <li key={entry.id}>
                 {position === index ? (
                   <span className={rowClass} aria-current="page">
                     {row}
-                    <span className="text-xs font-semibold text-gold-text sm:col-span-2">
+                    <span className="text-sm font-semibold text-gold-text sm:col-span-2">
                       Vous êtes ici
                     </span>
                   </span>

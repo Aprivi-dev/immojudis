@@ -343,8 +343,10 @@ export function SalePreparationSteps({
   return (
     <section id="sale-timeline" className={styles.card} aria-labelledby="sale-timeline-title">
       <div className={styles.cardHead}>
-        <h3 id="sale-timeline-title">{preparationStepsTitle(procedure.venueType)}</h3>
-        <a href="#rendez-vous" className={styles.cardLink}>
+        <h3 id="sale-timeline-title" className="title-row">
+          {preparationStepsTitle(procedure.venueType)}
+        </h3>
+        <a href="#rendez-vous" className="text-action">
           Toutes les démarches
         </a>
       </div>
@@ -355,7 +357,6 @@ export function SalePreparationSteps({
           return (
             <li key={step.id} className={step.keyStep ? styles.keyStep : undefined}>
               <span className={styles.when}>{step.when}</span>
-              <span className={styles.rail} aria-hidden />
               <span className={check ? `${styles.what} ${styles.checkable}` : styles.what}>
                 <strong>
                   {step.href != null ? (

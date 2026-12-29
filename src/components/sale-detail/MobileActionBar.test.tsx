@@ -221,18 +221,20 @@ describe("barres du bas et bandeau des cookies (P3)", () => {
     const { readFileSync } = await import("node:fs");
     // La barre visiteur est là dès le premier écran (n° 74), avant le bandeau : elle s'élève par une
     // transformation, qui ne décale pas la page (CLS) quand le bandeau publie sa hauteur.
-    for (const [file, placement] of [
+    for (const [file, selector, placement] of [
       [
         "src/components/sale-detail/SaleOverview.module.css",
+        ".mobileBar {",
         "bottom: var(--cookie-banner-height, 0px);",
       ],
       [
         "src/components/SalePublicPreview.module.css",
+        ".signupBar {",
         "transform: translateY(calc(var(--cookie-banner-height, 0px) * -1));",
       ],
     ]) {
       const css = readFileSync(file, "utf8");
-      const rule = css.slice(css.indexOf(".mobileBar {"));
+      const rule = css.slice(css.indexOf(selector));
       expect(rule.slice(0, rule.indexOf("}")), file).toContain(placement);
     }
   });
@@ -244,22 +246,19 @@ describe("barres du bas et bandeau des cookies (P3)", () => {
     expect(readFileSync("src/styles.css", "utf8")).toMatch(
       /:root \{\s*scroll-padding-bottom: calc\(\s*var\(--cookie-banner-height, 0px\) \+ var\(--site-tab-bar-height\) \+\s*var\(--sale-mobile-bar-height, 0px\)\s*\);/,
     );
-    // Chaque barre publie sa hauteur tant qu'elle est là, et plus rien là où elle est masquée.
-    for (const file of [
-      "src/components/sale-detail/SaleOverview.module.css",
-      "src/components/SalePublicPreview.module.css",
-    ]) {
-      const css = readFileSync(file, "utf8");
-      // 72 px de barre, sa marge, et la zone sûre du bas, comme la hauteur minimale de la barre.
-      expect(css, file).toMatch(
-        /\n:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\);/,
-      );
-      const desktop = css.slice(css.lastIndexOf("@media (min-width: 1024px) {"));
-      // Dans la règle qui la masque à partir de 1024 px, juste après.
-      expect(desktop, file).toMatch(
-        /\.mobileBar \{\s*display: none;\s*\}\s*:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: 0px;\s*\}\s*\}/,
-      );
-    }
+    // Chaque barre publie sa hauteur tant qu'elle est là : 72 px de barre, sa marge, et la zone sûre.
+    const overview = readFileSync("src/components/sale-detail/SaleOverview.module.css", "utf8");
+    const preview = readFileSync("src/components/SalePublicPreview.module.css", "utf8");
+    expect(overview).toMatch(
+      /\n:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\);/,
+    );
+    expect(preview).toMatch(
+      /\n:root:has\(\.signupBar\) \{\s*--sale-mobile-bar-height: calc\(88px \+ env\(safe-area-inset-bottom, 0px\)\);/,
+    );
+    // Plus rien là où la barre est masquée, dans la règle qui la masque à partir de 1024 px.
+    expect(overview.slice(overview.lastIndexOf("@media (min-width: 1024px) {"))).toMatch(
+      /\.mobileBar \{\s*display: none;\s*\}\s*:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: 0px;\s*\}\s*\}/,
+    );
 
     render(<MobileActionBar priceLabel="Mise à prix" price={90_000} action={null} ceiling={1} />);
     hideHeroActions();

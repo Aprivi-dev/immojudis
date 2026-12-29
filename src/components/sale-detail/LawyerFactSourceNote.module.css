@@ -10,6 +10,18 @@
   overflow-wrap: anywhere;
 }
 
+/* Un terme du glossaire se coupe comme le reste de la phrase : dans une case étroite, il ne devient pas un
+   bloc à part, et la virgule qui le suit reste sur sa ligne. */
+.mention > span {
+  display: inline;
+}
+
+.mention > span > button {
+  margin-block: -4px;
+  margin-inline-start: 2px;
+  vertical-align: middle;
+}
+
 /* « Où consulter le cahier » : lien de texte vers la section des pièces de la page. */
 .cahierLink {
   color: var(--gold-text);

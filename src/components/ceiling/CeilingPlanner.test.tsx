@@ -74,6 +74,9 @@ function renderPlanner({
 const RENT_WARNING =
   "Loyer non renseigné : le plafond ne tient pas compte du rendement. Saisissez un loyer.";
 
+/** 44 px de haut : la classe Tailwind, ou `text-action` (hauteur gardée par `design-system.test.ts`). */
+const TOUCH_TARGET = /\b(?:min-h-11|text-action)\b/;
+
 describe("CeilingPlanner titre", () => {
   it("dit que le montant est une simulation, avec le profil choisi", () => {
     renderPlanner();
@@ -501,11 +504,11 @@ describe("CeilingPlanner : vocabulaire du plafond", () => {
     renderPlanner();
     expect(
       screen.getByRole("button", { name: "Revenir aux hypothèses Immojudis" }).className,
-    ).toContain("min-h-11");
-    expect(screen.getByRole("button", { name: "Modifier les hypothèses" }).className).toContain(
-      "min-h-11",
+    ).toMatch(TOUCH_TARGET);
+    expect(screen.getByRole("button", { name: "Modifier les hypothèses" }).className).toMatch(
+      TOUCH_TARGET,
     );
-    expect(screen.getByRole("button", { name: /^Plafond · / }).className).toContain("min-h-11");
+    expect(screen.getByRole("button", { name: /^Plafond · / }).className).toMatch(TOUCH_TARGET);
   });
 });
 
@@ -545,8 +548,8 @@ describe("CeilingPlanner : simulateur d'enchère", () => {
 
   it("donne une cible de 44 px à « Choisir les travaux »", () => {
     renderPlanner({ onEditWorks: () => undefined });
-    expect(screen.getByRole("button", { name: "Choisir les travaux" }).className).toContain(
-      "min-h-11",
+    expect(screen.getByRole("button", { name: "Choisir les travaux" }).className).toMatch(
+      TOUCH_TARGET,
     );
   });
 });
@@ -630,7 +633,7 @@ describe("CeilingPlanner : ventes notariales", () => {
     expect(text).toContain("Frais d’organisation et de publicité");
   });
 
-  it("signale « Frais estimés, à confirmer » avec l'icône et le texte, jamais la couleur seule", () => {
+  it("signale « Frais estimés, à confirmer » en toutes lettres, jamais par la couleur seule", () => {
     renderNotarial(
       {
         ...onlineSale,
@@ -639,7 +642,6 @@ describe("CeilingPlanner : ventes notariales", () => {
       NOTARY_ONLINE_FEE_REGIME,
     );
     const badge = screen.getByText("Frais estimés, à confirmer");
-    expect(badge.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(badge.parentElement?.textContent).toContain("honoraires de négociation");
     cleanup();
     // Les honoraires lus dans l'annonce : plus de pastille.

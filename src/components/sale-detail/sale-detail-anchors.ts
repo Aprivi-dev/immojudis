@@ -67,21 +67,19 @@ export type SaleDetailStepId = "bien" | "prix" | "pieces" | "demarches";
 
 export const SALE_DETAIL_STEPS: ReadonlyArray<{
   id: SaleDetailStepId;
-  number: string;
   /** Libellé de la barre d'étapes ; celui des démarches dépend du lieu de la vente (`stepLabel`). */
   label: string;
   /** Les sections de l'étape, dans l'ordre de la page ; la première ouvre l'étape. */
   sections: readonly [SaleDetailStepId, ...SaleDetailSection[]];
 }> = [
-  { id: "bien", number: "01", label: "Le bien", sections: ["bien", "urbanisme-risques"] },
+  { id: "bien", label: "Le bien", sections: ["bien", "urbanisme-risques"] },
   {
     id: "prix",
-    number: "02",
     label: "Le prix",
     sections: ["prix", "marche", "travaux-financement"],
   },
-  { id: "pieces", number: "03", label: "Les pièces", sections: ["pieces"] },
-  { id: "demarches", number: "04", label: "Démarches", sections: ["demarches"] },
+  { id: "pieces", label: "Les pièces", sections: ["pieces"] },
+  { id: "demarches", label: "Démarches", sections: ["demarches"] },
 ];
 
 const SALE_EVENT_STEP_LABELS = {

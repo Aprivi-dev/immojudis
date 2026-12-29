@@ -14,7 +14,7 @@ import {
   type DocumentReadingResponse,
   unreadablePiecesSentence,
 } from "@/lib/document-reading";
-import styles from "./DocumentReadingSection.module.css";
+import styles from "./DossierBlocks.module.css";
 import { ClosedForSale } from "./UnlockCallToAction";
 
 export type ReadingQueryArgs = {
@@ -23,6 +23,9 @@ export type ReadingQueryArgs = {
   access: SaleAccessMode;
   userKey: string | null;
 };
+
+/** L'importance d'un point relevé, en couleur (son nom est écrit) ; « info » reste neutre. */
+const IMPORTANCE_TONES = { alerte: styles.strong, attention: styles.medium, info: "" };
 
 /**
  * Une seule lecture par vente et par compte, partagée par l'encart de tête, le bloc des travaux et la
@@ -60,7 +63,7 @@ export function DocumentReadingHighlights({
   if (data.access === "teaser") {
     if (!data.pointCount) return null;
     return (
-      <aside className={styles.highlights} aria-labelledby="reading-highlights-title">
+      <aside className={styles.block} aria-labelledby="reading-highlights-title">
         <h4 id="reading-highlights-title">Ce que disent les pièces</h4>
         <p className={styles.lead}>
           <ClosedForSale describedBy="reading-highlights-title" />
@@ -70,22 +73,22 @@ export function DocumentReadingHighlights({
   }
   if (data.status !== "completed" || !data.points.length) return null;
   return (
-    <aside className={styles.highlights} aria-labelledby="reading-highlights-title">
+    <aside className={styles.block} aria-labelledby="reading-highlights-title">
       <h4 id="reading-highlights-title">Ce que disent les pièces</h4>
-      <ul className={styles.highlightList}>
+      <ul>
         {readingHighlights(data.points).map((point, index) => (
-          <li key={index} className={styles.pointHeader}>
-            <span className={`${styles.badge} ${styles[point.importance]}`}>
+          <li key={index} className={`${styles.item} ${styles.itemHeader}`}>
+            <span className={`${styles.badge} ${IMPORTANCE_TONES[point.importance]}`}>
               {DOCUMENT_READING_IMPORTANCE[point.importance]}
             </span>
-            <span className={styles.pointTitle}>{point.title}</span>
+            <span className={styles.itemTitle}>{point.title}</span>
             <span className={styles.source}>
               {point.document?.label ?? "Pièce du dossier"}, page {point.page}
             </span>
           </li>
         ))}
       </ul>
-      <a href="#pieces" className={styles.cta}>
+      <a href="#pieces" className={styles.stateAction}>
         {data.points.length > 3
           ? `Voir les ${data.points.length} points et leurs citations`
           : "Voir les citations dans les pièces"}
@@ -122,7 +125,7 @@ export function DocumentReadingSection({
     return (
       <section
         id="lecture-pieces"
-        className={`${styles.card} ${styles.placeholder}`}
+        className={`${styles.block} ${styles.placeholder}`}
         aria-labelledby="document-reading-title"
         aria-busy={!query.isError}
       >
@@ -154,7 +157,11 @@ export function DocumentReadingSection({
   if (data.access === "teaser") {
     if (!data.pointCount) return null;
     return (
-      <section id="lecture-pieces" className={styles.card} aria-labelledby="document-reading-title">
+      <section
+        id="lecture-pieces"
+        className={styles.block}
+        aria-labelledby="document-reading-title"
+      >
         <h3 id="document-reading-title">Lecture des pièces du dossier</h3>
         <p className={styles.lead}>
           <ClosedForSale describedBy="document-reading-title" />
@@ -168,7 +175,7 @@ export function DocumentReadingSection({
     return (
       <section
         id="lecture-pieces"
-        className={`${styles.card} ${styles.placeholder}`}
+        className={`${styles.block} ${styles.placeholder}`}
         aria-labelledby="document-reading-title"
       >
         <h3 id="document-reading-title">Lecture des pièces du dossier</h3>
@@ -181,7 +188,11 @@ export function DocumentReadingSection({
   }
   if (data.status !== "completed") {
     return (
-      <section id="lecture-pieces" className={styles.card} aria-labelledby="document-reading-title">
+      <section
+        id="lecture-pieces"
+        className={styles.block}
+        aria-labelledby="document-reading-title"
+      >
         <h3 id="document-reading-title">Lecture des pièces du dossier</h3>
         <p className={styles.lead}>
           La lecture des pièces de cette vente est en préparation. Elle apparaîtra ici dès que les
@@ -193,7 +204,7 @@ export function DocumentReadingSection({
 
   const groups = groupReadingPoints(data.points);
   return (
-    <section id="lecture-pieces" className={styles.card} aria-labelledby="document-reading-title">
+    <section id="lecture-pieces" className={styles.block} aria-labelledby="document-reading-title">
       <h3 id="document-reading-title">Lecture des pièces du dossier</h3>
       <p className={styles.lead}>
         {data.points.length
@@ -201,21 +212,21 @@ export function DocumentReadingSection({
           : "Aucun point particulier relevé dans les pièces lues. Lisez-les quand même en entier avec votre avocat."}
       </p>
       {groups.map((group) => (
-        <div key={group.theme} className={styles.theme}>
+        <div key={group.theme}>
           <h4>{DOCUMENT_READING_THEMES[group.theme]}</h4>
           {group.points.map((point, index) => {
             const href = documentPageHref(point.document?.url ?? null, point.page);
             const source = `${point.document?.label ?? "Pièce du dossier"}, page ${point.page}`;
             return (
-              <article key={`${group.theme}-${index}`} className={styles.point}>
-                <div className={styles.pointHeader}>
-                  <p className={styles.pointTitle}>{point.title}</p>
-                  <span className={`${styles.badge} ${styles[point.importance]}`}>
+              <article key={`${group.theme}-${index}`} className={styles.item}>
+                <div className={styles.itemHeader}>
+                  <p className={styles.itemTitle}>{point.title}</p>
+                  <span className={`${styles.badge} ${IMPORTANCE_TONES[point.importance]}`}>
                     {DOCUMENT_READING_IMPORTANCE[point.importance]}
                   </span>
                 </div>
                 {point.explanation ? (
-                  <p className={styles.explanation}>{point.explanation}</p>
+                  <p className={styles.itemDetail}>{point.explanation}</p>
                 ) : null}
                 <blockquote className={styles.quote}>« {point.quote} »</blockquote>
                 <p className={styles.source}>

@@ -19,7 +19,7 @@ describe("catalogueZone", () => {
     expect(catalogueZone({ city: "Marseille", department: "13" }).label).toBe("Marseille");
   });
 
-  it("dit que la carte borne la recherche dans le surtitre", () => {
+  it("dit que la carte borne la recherche dans le fil", () => {
     expect(
       catalogueZone({ city: "Pau", viewport: { north: 1, south: 0, east: 1, west: 0 } }).label,
     ).toBe("Zone choisie sur la carte");
@@ -27,15 +27,12 @@ describe("catalogueZone", () => {
 });
 
 describe("SalesCatalogueHead", () => {
-  it("écrit le titre en phrase, avec le total et les ventes de la semaine surlignés", () => {
+  it("écrit le titre en phrase, avec le total et les ventes de la semaine", () => {
     render(<SalesCatalogueHead search={{}} total={833} week={41} />);
     expect(heading().textContent).toBe(
       "833 ventes immobilières aux enchères à venir, dont 41 cette semaine.",
     );
-    const figures = heading().querySelectorAll("span.bg-brand-navy");
-    expect([...figures].map((figure) => figure.textContent)).toEqual(["833", "41"]);
-    for (const figure of figures) expect(figure.className).toContain("tabular-nums");
-    expect(screen.getByText("Catalogue · France entière")).toBeTruthy();
+    expect(heading().previousElementSibling?.textContent).toBe("Catalogue / France entière");
   });
 
   it("garde la zone choisie dans le titre", () => {
@@ -43,7 +40,7 @@ describe("SalesCatalogueHead", () => {
     expect(heading().textContent).toBe(
       "28 ventes immobilières aux enchères à venir dans le département Bouches-du-Rhône (13), dont 3 cette semaine.",
     );
-    expect(screen.getByText("Catalogue · Bouches-du-Rhône (13)")).toBeTruthy();
+    expect(heading().previousElementSibling?.textContent).toBe("Catalogue / Bouches-du-Rhône (13)");
     cleanup();
     render(<SalesCatalogueHead search={{ city: "Pau" }} total={1} week={null} />);
     expect(heading().textContent).toBe("1 vente immobilière aux enchères à venir à Pau.");

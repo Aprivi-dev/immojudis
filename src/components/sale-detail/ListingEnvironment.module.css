@@ -1,144 +1,131 @@
+/* Risques de la commune et relevés météo : des faits entre filets, puis leur détail. */
+
 .section {
-  margin-top: 1.5rem;
-  padding: clamp(1.1rem, 3vw, 1.8rem);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--brand-navy);
+  display: grid;
+  gap: 20px;
 }
+
 .heading {
-  margin: 0 0 0.65rem;
-  font-size: 1.25rem;
-  font-weight: 650;
+  font-size: clamp(25px, 1.95vw, 32px);
+  line-height: 1.04;
 }
+
 .note {
+  max-width: 78ch;
   color: var(--ink-soft);
-  font-size: 0.875rem;
-  line-height: 1.65;
+  line-height: 1.6;
 }
-.disclosure {
-  margin-top: 1rem;
-  border-top: 1px solid var(--line-soft);
-}
-.disclosure summary {
-  padding: 1rem 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  font-weight: 600;
-  list-style: revert;
-}
-.disclosure summary span {
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--ink-soft);
-}
+
 .content {
   display: grid;
-  gap: 0.8rem;
-  padding-bottom: 0.5rem;
+  gap: 24px;
 }
+
 .content a,
 .section > a {
   width: fit-content;
+  font-weight: 600;
   text-decoration: underline;
-  text-underline-offset: 3px;
-  font-size: 0.875rem;
+  text-underline-offset: 4px;
 }
 
 .subheading {
-  margin: 0.4rem 0 0.5rem;
-  font-size: 0.95rem;
-  font-weight: 650;
-}
-.facts {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: 0.6rem;
-}
-.facts > div {
-  padding: 0.7rem 0.8rem;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-}
-.facts dt {
-  color: var(--ink-soft);
-  font-size: var(--text-caption);
-}
-.facts dd {
-  margin: 0.2rem 0 0;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.facts dd span,
-.normal {
-  color: var(--ink-soft);
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-.chips {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-.chips li {
-  padding: 0.35rem 0.7rem;
-  border: 1px solid var(--line-soft);
-  border-radius: 999px;
-  font-size: 0.8125rem;
+  margin-bottom: 10px;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-size-adjust: none;
   font-weight: 600;
 }
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0 32px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.facts > div {
+  border-top: 1px solid var(--rule);
+  padding: 14px 0 18px;
+}
+
+.facts dt {
+  color: var(--ink-soft);
+}
+
+.facts dd {
+  margin-top: 4px;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.facts dd span,
+.normal,
 .chips li span {
   color: var(--ink-soft);
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 400;
 }
+
+/* Les risques d'une famille, un point devant chacun. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+
+.chips li {
+  font-weight: 600;
+}
+
+.chips li::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 10px;
+  background: var(--gold);
+  content: "";
+  vertical-align: 2px;
+}
+
 .list {
-  margin: 0;
-  padding-left: 1.1rem;
   display: grid;
-  gap: 0.35rem;
-  font-size: 0.875rem;
-  line-height: 1.5;
+  gap: 8px;
+  padding-left: 18px;
+  line-height: 1.55;
+  list-style: square;
 }
+
 .tableWrap {
   width: 100%;
   overflow-x: auto;
 }
+
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
+
 .table th,
 .table td {
-  padding: 0.65rem 0.6rem;
-  border-bottom: 1px solid var(--surface-tint);
+  border-bottom: 1px solid var(--rule);
+  padding: 11px 10px;
   text-align: right;
   white-space: nowrap;
 }
-.table th:first-child,
-.table td:first-child {
+
+.table :is(th, td):first-child {
+  padding-left: 0;
   text-align: left;
 }
+
+.table :is(th, td):last-child {
+  padding-right: 0;
+}
+
 .table thead {
   color: var(--ink-soft);
-  font-size: 0.75rem;
-}
-.button {
-  width: fit-content;
-  min-height: 44px;
-  padding: 0.6rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.6rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
+  font-size: 15px;
 }

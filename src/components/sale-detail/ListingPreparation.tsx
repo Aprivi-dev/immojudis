@@ -25,7 +25,7 @@ import {
   type PointToVerify,
 } from "@/lib/search/points-to-verify";
 import { SaleSignalFeedback } from "@/components/SaleSignalFeedback";
-import { Badge, type BadgeTone } from "@/components/ui/primitives";
+import type { BadgeTone } from "@/components/ui/primitives";
 import type { AuctionSale } from "@/lib/types";
 import type { FactReliabilityMap } from "@/lib/fact-reliability";
 import {
@@ -34,6 +34,7 @@ import {
   type AiReviewProjectionReadModel,
   type AiReviewRequestStatus,
 } from "@/lib/ai-review-guard";
+import { PointStrip } from "@/components/PointStrip";
 import styles from "./ListingPreparation.module.css";
 
 type ListingInformationProps = {
@@ -145,26 +146,27 @@ export function ListingPreparation({
 
   return (
     <section
-      className={styles.section}
       aria-labelledby="listing-preparation-title"
       data-public-demo={publicDemo ? "true" : "false"}
     >
       <div className={styles.header}>
         <div>
-          <h3 id="listing-preparation-title">Ce que nous savons de ce bien</h3>
+          <h3 id="listing-preparation-title" className="title-row">
+            Ce que nous savons de ce bien
+          </h3>
           <p className={styles.summaryIntro}>
             Les informations de l’annonce et des documents disponibles, avec leur origine.
           </p>
         </div>
         <a
-          className={styles.documentLink}
+          className="text-action"
           href="#documents"
           onClick={(event) => {
             event.preventDefault();
             navigateTo("#documents");
           }}
         >
-          <FileText aria-hidden="true" /> Documents et sources
+          <FileText className="size-4" aria-hidden="true" /> Documents et sources
         </a>
       </div>
 
@@ -174,6 +176,19 @@ export function ListingPreparation({
         aria-label="Bilan des informations du bien"
       >
         <p>{information.total} informations pertinentes pour ce bien</p>
+        {/* Un point par information : plein quand une source la donne. */}
+        <PointStrip
+          grid={{ rows: 3, size: 16, gap: 8 }}
+          className="h-auto max-w-full"
+          segments={[
+            { points: information.sourcedCount, className: "text-brand-navy" },
+            {
+              points: information.total - information.sourcedCount,
+              className: "text-ink-soft",
+              hollow: true,
+            },
+          ]}
+        />
         <ul>
           <li>
             <strong>{information.sourcedCount}</strong> avec une source
@@ -309,10 +324,10 @@ export function ListingChecks({
   };
 
   return (
-    <section id={POINTS_TO_VERIFY_ANCHOR} className={styles.section} aria-labelledby={titleId}>
+    <section id={POINTS_TO_VERIFY_ANCHOR} aria-labelledby={titleId}>
       <div className={styles.header}>
         <div>
-          <h3 id={titleId} tabIndex={-1}>
+          <h3 id={titleId} className="title-row" tabIndex={-1}>
             L’essentiel à savoir
           </h3>
           <p className={styles.summaryIntro}>
@@ -324,7 +339,7 @@ export function ListingChecks({
         <button
           ref={checklistTriggerRef}
           type="button"
-          className={styles.textButton}
+          className="text-action text-left"
           onClick={() => setChecklistOpen(true)}
         >
           {unresolvedCount > 1
@@ -352,7 +367,9 @@ export function ListingChecks({
                   {startingPriceSignal.todo}
                 </span>
               </div>
-              <Badge tone="info">Repère</Badge>
+              <span className={styles.state} data-tone="info">
+                Repère
+              </span>
             </li>
           ) : null}
           {risks.map((risk) => {
@@ -380,9 +397,9 @@ export function ListingChecks({
                     {evidence.action}
                   </span>
                 </div>
-                <Badge tone="warning">
+                <span className={styles.state}>
                   {risk.severity != null && risk.severity >= 4 ? "Prioritaire" : "À vérifier"}
-                </Badge>
+                </span>
               </li>
             );
           })}
@@ -391,7 +408,7 @@ export function ListingChecks({
               <div>
                 <strong>{point.label}</strong>
               </div>
-              <Badge tone="warning">À vérifier</Badge>
+              <span className={styles.state}>À vérifier</span>
             </li>
           ))}
           {openPriorities.map((item) => {
@@ -402,7 +419,9 @@ export function ListingChecks({
                   <strong>{item.label}</strong>
                   <span>{item.explanation || statusLabel(item)}</span>
                 </div>
-                <Badge tone={status.tone}>{status.label}</Badge>
+                <span className={styles.state} data-tone={status.tone}>
+                  {status.label}
+                </span>
               </li>
             );
           })}
@@ -411,7 +430,7 @@ export function ListingChecks({
 
       {missingPriorities.length ? (
         <p className={styles.missingLine}>
-          <Badge tone="neutral">Absent du dossier</Badge>{" "}
+          <b className="font-semibold">Absent du dossier</b>{" "}
           {missingPriorities.map((item) => item.label).join(" · ")}
           {information.missingCount > missingPriorities.length ? ", entre autres" : ""}. À demander
           à l’interlocuteur du dossier.
@@ -446,11 +465,9 @@ export function ListingChecks({
       </p>
 
       {preparation ? (
-        <div className={styles.remainingActions}>
-          <a className={styles.textLink} href={preparation.href}>
-            {preparation.label}
-          </a>
-        </div>
+        <a className="text-action mt-3" href={preparation.href}>
+          {preparation.label}
+        </a>
       ) : null}
       {saleId ? <SaleSignalFeedback saleId={saleId} signal="points_to_verify" /> : null}
 

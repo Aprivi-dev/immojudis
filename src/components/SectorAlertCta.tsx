@@ -48,7 +48,7 @@ export function SectorAlertCta({
   }
   return (
     <Card as="section" aria-label={title ?? DEFAULT_TITLE} className={cn("grid gap-3", className)}>
-      <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
+      <h2 className="title-row flex items-center gap-2">
         <Bell className="size-4 text-gold-text" aria-hidden />
         {title ?? DEFAULT_TITLE}
       </h2>

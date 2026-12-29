@@ -7,7 +7,7 @@ import {
   REPORT_RENTAL_EXPENSE_FIELDS,
   REPORT_RENTAL_EXPENSE_FIELD_LABELS,
 } from "@/lib/report-simulation";
-import styles from "./ListingRental.module.css";
+import styles from "./SimulatorPanels.module.css";
 import { useTypingField } from "@/hooks/use-typing-field";
 import { numericInputError, parseNumericInput as parseInput } from "@/lib/parse-numeric-input";
 
@@ -218,7 +218,7 @@ export function ListingRental({
     <section className={styles.section} aria-labelledby={`${componentId}-title`}>
       <div className={styles.header}>
         <div>
-          <h3 id={`${componentId}-title`} className={styles.title}>
+          <h3 id={`${componentId}-title`} className="title-row">
             Tester le scénario de location
           </h3>
           <p className={styles.subtitle}>
@@ -228,35 +228,36 @@ export function ListingRental({
         <span className={styles.badge}>Simulation personnelle</span>
       </div>
 
-      <div className={styles.content}>
-        <form className={styles.inputPanel} onSubmit={(event) => event.preventDefault()} noValidate>
-          <fieldset className={styles.fieldset}>
+      <div className={styles.layout}>
+        <form className={styles.panel} onSubmit={(event) => event.preventDefault()} noValidate>
+          <fieldset>
             <legend className={styles.panelTitle}>Vos hypothèses</legend>
-            <p className={styles.panelIntro}>
+            <p className={styles.intro}>
               Aucun loyer n&apos;est prérempli. Les montants sont vos données de scénario.
             </p>
 
-            <div className={styles.costReference} aria-describedby={ids.acquisitionHelp}>
+            <div className={`${styles.result} mb-2`} aria-describedby={ids.acquisitionHelp}>
               <span>Coût complet retenu</span>
-              <strong>{formatPrice(acquisitionCost)}</strong>
-              <p id={ids.acquisitionHelp}>
+              <strong className="figure">{formatPrice(acquisitionCost)}</strong>
+              <p id={ids.acquisitionHelp} className={styles.help}>
                 Le rendement est rapporté au coût complet fourni par l&apos;annonce ou votre
                 scénario.
               </p>
             </div>
 
-            <div className={styles.fields}>
+            <div className={styles.pair}>
               {fields.map(({ key, id, helpId, suffix, inputMode, placeholder }) => {
                 const error = typing === key ? null : getFieldError(key, draft[key]);
                 const isRent = key === "monthlyRent";
                 return (
-                  <div className={styles.field} key={key}>
-                    <label htmlFor={id}>
+                  <div className={`${styles.field} ${isRent ? "col-span-full" : ""}`} key={key}>
+                    <label htmlFor={id} className={styles.label}>
                       {FIELD_LABELS[key]} {isRent ? <span aria-hidden="true">*</span> : null}
                     </label>
-                    <div className={styles.inputWithSuffix}>
+                    <div className={styles.suffixed}>
                       <input
                         id={id}
+                        className={styles.input}
                         type="text"
                         autoComplete="off"
                         inputMode={inputMode}
@@ -284,23 +285,23 @@ export function ListingRental({
                 Le coût complet doit être renseigné avant de calculer un rendement.
               </p>
             ) : null}
-            <p className={styles.note}>
+            <p className={`${styles.note} mt-5`}>
               Les postes de charges laissés vides sont comptés à 0 € dans cette simulation. Vérifiez
               le dossier avant de retenir ce scénario.
             </p>
           </fieldset>
         </form>
 
-        <aside className={styles.resultPanel} aria-labelledby={`${componentId}-results-title`}>
-          <h4 id={`${componentId}-results-title`} className={styles.resultTitle}>
+        <aside className={styles.panel} aria-labelledby={`${componentId}-results-title`}>
+          <h4 id={`${componentId}-results-title`} className={styles.panelTitle}>
             Vos repères locatifs
           </h4>
-          <p className={styles.panelIntro}>
+          <p className={styles.intro}>
             Les résultats s&apos;activent quand le loyer, la vacance et le coût complet sont connus.
           </p>
 
           {rentalResult ? (
-            <div className={styles.resultStack} role="status" aria-live="polite" aria-atomic="true">
+            <div className={styles.results} role="status" aria-live="polite" aria-atomic="true">
               {missingExpenseFields.length ? (
                 <p className={styles.warning}>
                   <strong>Scénario incomplet</strong>:{" "}
@@ -310,54 +311,64 @@ export function ListingRental({
                   laissés vides et comptés à 0 € pour ce calcul.
                 </p>
               ) : null}
-              <div className={`${styles.resultCard} ${styles.primaryResult}`}>
+              <div className={`${styles.result} ${styles.main}`}>
                 <span>Rendement brut</span>
-                <strong>{formatPercent(rentalResult.grossYieldPct, 2, 1)}</strong>
+                <strong className="figure">
+                  {formatPercent(rentalResult.grossYieldPct, 2, 1)}
+                </strong>
                 <small>
                   {formatPrice(Math.round(rentalResult.annualPotentialRent))} de loyers / an
                 </small>
               </div>
-              <div className={styles.resultGrid}>
-                <div className={styles.resultCard}>
+              <div className={`${styles.pair} ${styles.resultPair}`}>
+                <div className={styles.result}>
                   <span>Revenu net d&apos;exploitation</span>
-                  <strong>{formatPrice(Math.round(rentalResult.annualOperatingIncome))}</strong>
+                  <strong className="figure">
+                    {formatPrice(Math.round(rentalResult.annualOperatingIncome))}
+                  </strong>
                   <small>avant impôts · par an</small>
                 </div>
-                <div className={styles.resultCard}>
+                <div className={styles.result}>
                   <span>Rendement net d&apos;exploitation</span>
-                  <strong>{formatPercent(rentalResult.netOperatingYieldPct, 2, 1)}</strong>
+                  <strong className="figure">
+                    {formatPercent(rentalResult.netOperatingYieldPct, 2, 1)}
+                  </strong>
                   <small>après vacance et charges saisies</small>
                 </div>
               </div>
               {rentalResult.monthlyCashFlow != null ? (
-                <div className={`${styles.resultCard} ${styles.cashFlowResult}`}>
+                <div className={styles.result}>
                   <span>Cash-flow mensuel avant impôts</span>
-                  <strong>{formatPrice(Math.round(rentalResult.monthlyCashFlow))}</strong>
+                  <strong className="figure">
+                    {formatPrice(Math.round(rentalResult.monthlyCashFlow))}
+                  </strong>
                   <small>
                     après mensualité de crédit · {formatPrice(Math.round(monthlyDebtService ?? 0))}{" "}
                     / mois
                   </small>
                 </div>
               ) : (
-                <p className={styles.missingResult}>
+                <p className={styles.note}>
                   Ajoutez une mensualité de crédit pour afficher le cash-flow mensuel.
                 </p>
               )}
             </div>
           ) : (
-            <div className={styles.emptyResult} role="status" aria-live="polite">
-              <strong>Scénario à compléter</strong>
-              <p>
+            <div className="grid gap-2 border-y border-rule py-5" role="status" aria-live="polite">
+              <strong className="title-row">Scénario à compléter</strong>
+              <p className={styles.note}>
                 Le rendement brut apparaîtra après la saisie d&apos;un loyer mensuel et d&apos;une
                 vacance.
               </p>
-              <span>Le calcul ne remplace ni un devis, ni une validation fiscale ou bancaire.</span>
+              <span className={styles.note}>
+                Le calcul ne remplace ni un devis, ni une validation fiscale ou bancaire.
+              </span>
             </div>
           )}
 
-          <details className={styles.method}>
-            <summary>Voir les formules</summary>
-            <ul>
+          <details className="border-b border-rule">
+            <summary className="ruled-link">Voir les formules</summary>
+            <ul className="grid gap-2 pb-6 leading-relaxed text-ink-soft">
               <li>Brut = loyer mensuel × 12 ÷ coût complet.</li>
               <li>
                 Net avant impôts = loyers après vacance − charges − taxe foncière − assurance.

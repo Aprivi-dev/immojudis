@@ -52,18 +52,18 @@ describe("AnalysisLead", () => {
         label="Enchère plafond (simulation)"
         ceiling={{ kind: "amount", amount: 462_500, note: "", reliability: null, startGap }}
         startLabel="Mise à prix"
-        startingPrice={450_000}
-        value={555_000}
+        profilePicker={<div role="radiogroup" aria-label="Niveau de prudence" />}
         hypotheses="Habiter · Équilibré · sans travaux"
         modifyHref="#calculation"
       />,
     );
 
-  it("met le plafond en grand et son écart en pastille verte au-dessus de la mise à prix", () => {
+  it("met le plafond en grand, son écart avec la mise à prix, le choix de prudence et les hypothèses", () => {
     const { container } = lead(12_500);
     expect(screen.getByText(/^462.500\s€$/)).toBeTruthy();
     expect(screen.getByText(/^\+12.500\s€ par rapport à la mise à prix$/)).toBeTruthy();
-    expect(container.textContent).toMatch(/Mise à prix 450.000\s€ · valeur estimée 555.000\s€/);
+    expect(screen.getByRole("radiogroup", { name: "Niveau de prudence" })).toBeTruthy();
+    expect(container.textContent).toContain("Habiter · Équilibré · sans travaux");
     expect(screen.getByRole("link", { name: "Modifier les hypothèses" }).getAttribute("href")).toBe(
       "#calculation",
     );

@@ -1,0 +1,253 @@
+/* Les deux simulateurs de la fiche (financement, location) : les hypothèses à gauche, le résultat à
+   droite, entre filets et sans cadre. */
+
+.section {
+  /* Les grilles suivent la largeur réelle du bloc, pas celle de l'écran. */
+  container-type: inline-size;
+  /* La fiche coupe les mots n'importe où (`overflow-wrap: anywhere`) : ici, un titre ne se coupe
+     qu'en dernier recours. */
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 40px;
+}
+
+.subtitle,
+.intro,
+.note {
+  max-width: 60ch;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.subtitle {
+  margin-top: 8px;
+  font-size: 16px;
+}
+
+/* Ce que vaut le calcul, à côté du titre. */
+.badge {
+  color: var(--gold-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 48px 72px;
+  margin-top: 32px;
+}
+
+/* Hypothèses et résultat côte à côte seulement quand chacun garde ~330 px. */
+@container (min-width: 720px) {
+  .layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Les paires de champs et de résultats suivent la largeur de leur panneau. */
+.panel {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.panelTitle {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-size-adjust: none;
+  font-weight: 600;
+}
+
+.intro {
+  margin-bottom: 24px;
+}
+
+/* ── Champs ───────────────────────────────────────────────────────────── */
+
+.fields,
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px 32px;
+}
+
+@container (min-width: 320px) {
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.unit {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border-bottom: 1px solid var(--color-field-border);
+  background: transparent;
+  font-size: 18px;
+}
+
+.input:hover {
+  border-color: currentColor;
+}
+
+.input:disabled {
+  border-style: dotted;
+  opacity: 0.75;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.suffixed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.suffixed > span {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+}
+
+.help,
+.error {
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.range {
+  width: 100%;
+  margin-top: 14px;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+.rangeMeta {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.rangeMeta span:nth-child(2) {
+  color: var(--gold-text);
+  font-weight: 600;
+}
+
+.checkbox {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.checkbox input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--gold);
+}
+
+/* ── Résultats ────────────────────────────────────────────────────────── */
+
+.results {
+  display: grid;
+}
+
+.pair.resultPair {
+  gap: 0 32px;
+}
+
+/* Un résultat : ce qu'il mesure, son montant, sa précision. */
+.result {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  border-top: 1px solid var(--rule);
+  padding: 16px 0 20px;
+}
+
+.result strong {
+  font-size: clamp(28px, 7cqi, 40px);
+  overflow-wrap: anywhere;
+}
+
+.result small {
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.result.main strong {
+  color: var(--gold-text);
+  font-size: clamp(52px, 15cqi, 88px);
+}
+
+.rows {
+  margin-top: 20px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--rule);
+  padding: 11px 0;
+}
+
+.rows dt {
+  color: var(--ink-soft);
+}
+
+.rows dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rows .totalRow :is(dt, dd) {
+  color: var(--brand-navy);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.warning {
+  color: var(--warning);
+  font-size: 15px;
+  line-height: 1.55;
+}

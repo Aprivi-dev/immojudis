@@ -24,7 +24,7 @@ import { draftNumber, priceRangeError, type SearchDraft } from "./search-page-st
 
 const CHIP_BASE =
   "inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft";
-const CHIP_IDLE = "border-line bg-white text-brand-navy hover:border-brand-navy";
+const CHIP_IDLE = "border-line text-brand-navy hover:border-brand-navy";
 const CHIP_ACTIVE = `border-brand-navy bg-brand-navy text-white ${FORCED_COLORS_SELECTED}`;
 
 const chipClass = (active: boolean) => `${CHIP_BASE} ${active ? CHIP_ACTIVE : CHIP_IDLE}`;
@@ -85,7 +85,7 @@ export function MobileFilterChips({
       <div
         role="group"
         aria-label="Filtres rapides"
-        className="-mx-4 flex w-full gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] lg:hidden"
+        className="-mx-(--page-gutter) flex w-screen gap-2 overflow-x-auto px-(--page-gutter) pb-0.5 [scrollbar-width:none] lg:hidden"
       >
         {onOpenFilters ? (
           <button
@@ -173,7 +173,7 @@ function GuestChip({ label, href }: { label: string; href: string }) {
     <Link
       href={href}
       prefetch={false}
-      className={`${CHIP_BASE} border-line-soft bg-surface-muted text-ink-soft hover:border-brand-navy hover:text-brand-navy`}
+      className={`${CHIP_BASE} border-line-soft text-ink-soft hover:border-brand-navy hover:text-brand-navy`}
     >
       {label}
       <span className="text-xs font-medium">· avec un compte gratuit</span>

@@ -1,0 +1,278 @@
+/* Blocs « dossier » de la fiche (lecture des pièces, questions, écarts, historique, tenue de l'audience,
+   calendrier de libération, scénarios) : un titre, des lignes entre filets, sans cadre. */
+
+.block h3 {
+  font-size: clamp(25px, 1.95vw, 32px);
+  line-height: 1.04;
+}
+
+.block h4 {
+  margin-top: 32px;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-size-adjust: none;
+  font-weight: 600;
+}
+
+/* Chargement et erreur : la hauteur est réservée, la page ne saute pas. */
+.placeholder {
+  min-height: 132px;
+}
+
+.lead,
+.highlight,
+.itemDetail,
+.answerText {
+  max-width: 78ch;
+  line-height: 1.6;
+}
+
+.lead {
+  margin-top: 10px;
+  color: var(--ink-soft);
+}
+
+/* Ce que le bloc conclut : `calm` quand rien ne demande l'attention. */
+.highlight {
+  margin-top: 16px;
+  color: var(--warning);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.highlight.calm {
+  color: inherit;
+}
+
+/* ── Points relevés ───────────────────────────────────────────────────── */
+
+.item {
+  margin-top: 16px;
+  border-top: 1px solid var(--rule);
+  padding-top: 16px;
+}
+
+.itemHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 20px;
+}
+
+.itemTitle {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.itemDetail {
+  margin-top: 4px;
+  color: var(--ink-soft);
+}
+
+/* L'importance d'un point, écrite et colorée. */
+.badge {
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.badge.medium {
+  color: var(--warning);
+}
+
+.badge.strong {
+  color: var(--danger);
+}
+
+.quote {
+  max-width: 62ch;
+  margin-top: 10px;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-size-adjust: 0.386;
+  line-height: 1.25;
+}
+
+.source,
+.note,
+.asked {
+  max-width: 78ch;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.source {
+  margin-top: 6px;
+}
+
+.note {
+  margin-top: 16px;
+}
+
+.source a,
+.stateAction {
+  color: var(--gold-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.stateAction {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.stateAction:is(:disabled, [aria-disabled="true"]) {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+/* ── Question aux pièces ──────────────────────────────────────────────── */
+
+.form {
+  display: grid;
+  max-width: 78ch;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.form label {
+  font-weight: 600;
+}
+
+.form textarea {
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  border: 1px solid var(--color-field-border);
+  background: transparent;
+  padding: 12px 14px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.formRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+
+.submit {
+  min-height: 48px;
+  border-radius: 999px;
+  background: var(--ink-black);
+  padding: 0 26px;
+  color: var(--surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.submit:hover:not(:disabled) {
+  background: var(--brand-navy-soft);
+}
+
+.submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+  margin-top: 10px;
+}
+
+.suggestion {
+  min-height: 44px;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  cursor: pointer;
+}
+
+.suggestion:hover {
+  color: var(--gold-text);
+}
+
+.answer {
+  max-width: 78ch;
+  margin-top: 24px;
+  border-top: 1px solid var(--rule);
+  padding-top: 18px;
+}
+
+.answerText {
+  margin-top: 8px;
+  font-size: 18px;
+}
+
+/* ── Dates qui se suivent : un point par étape, sur un filet ──────────── */
+
+.steps {
+  margin: 24px 0 0 4px;
+  border-left: 1px solid var(--rule);
+}
+
+.step {
+  position: relative;
+  padding: 0 0 20px 24px;
+}
+
+.step:last-child {
+  padding-bottom: 0;
+}
+
+.step::before {
+  position: absolute;
+  top: 8px;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  background: var(--gold);
+  content: "";
+}
+
+/* Une audience, au milieu des autres étapes de la vente. */
+.step.hearing::before {
+  background: var(--brand-navy);
+}
+
+.stepWhen {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+/* ── Chiffres du bloc ─────────────────────────────────────────────────── */
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 0 32px;
+  margin-top: 24px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.figures > * {
+  border-top: 1px solid var(--rule);
+  padding: 14px 0 18px;
+}
+
+.figureLabel {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.figureValue {
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-size-adjust: 0.386;
+  font-variant-numeric: lining-nums;
+  line-height: 1;
+}

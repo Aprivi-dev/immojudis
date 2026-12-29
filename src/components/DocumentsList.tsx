@@ -1,5 +1,4 @@
 import ExternalLink from "lucide-react/dist/esm/icons/external-link.js";
-import FileText from "lucide-react/dist/esm/icons/file-text.js";
 import { shownDocuments } from "@/lib/document-file-name";
 import { parseDocs } from "@/lib/documents";
 import { documentTypeLabel } from "@/lib/format";
@@ -9,31 +8,30 @@ import type { SaleDocument, SaleDocumentRich } from "@/lib/types";
 export function DocumentsList({ documents }: { documents: unknown }) {
   const docs = shownDocuments(parseDocs(documents));
   if (docs.length === 0) {
-    return <p className="text-sm text-muted-foreground">Aucune pièce attachée pour le moment.</p>;
+    return <p className="text-ink-soft">Aucune pièce attachée pour le moment.</p>;
   }
   return (
-    <ul className="divide-y divide-border/60 border-y border-border/60">
+    <ul className="divide-y divide-rule border-t border-rule">
       {docs.map((d, i) => (
         <li key={i}>
           <a
             href={d.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="group flex w-full items-center gap-4 py-4 text-sm transition-colors hover:bg-surface/40"
+            className="group flex w-full items-center gap-6 py-4 transition-colors hover:text-gold-text"
           >
-            <FileText className="h-4 w-4 shrink-0 text-gold-text" />
             <span className="min-w-0 flex-1">
-              <span className="block break-words font-medium text-foreground">{d.title}</span>
+              <span className="block break-words text-lg font-semibold">{d.title}</span>
               {d.label === documentTypeLabel(d.type) ? null : (
-                <span className="mt-1 block text-xs text-muted-foreground">
+                <span className="mt-1 block text-note text-ink-soft">
                   {documentTypeLabel(d.type)}
                 </span>
               )}
-              <span className="mt-1 block text-xs text-muted-foreground">
+              <span className="mt-1 block text-note text-ink-soft">
                 {documentExtractionSummary(d as SaleDocument & Partial<SaleDocumentRich>)}
               </span>
             </span>
-            <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-gold-text" />
+            <ExternalLink className="size-5 shrink-0" />
           </a>
         </li>
       ))}

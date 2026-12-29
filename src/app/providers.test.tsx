@@ -18,7 +18,6 @@ vi.mock("@/lib/withdrawn-sources", async (importOriginal) => ({
 import { QueryClient } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { showsNavbar } from "@/components/Navbar";
-import { siteHeaderReservesHeight } from "@/components/SiteHeader";
 import {
   SITE_HEADER_PILL_CLASSES,
   SITE_HEADER_PILL_SHELL_CLASSES,
@@ -70,8 +69,6 @@ describe("en-tête de secours : même place que le vrai en-tête (pas de décala
     expect(showsNavbar("/tribunaux/justice-tj-1-93")).toBe(true);
     expect(showsNavbar("/sales")).toBe(false);
     expect(showsNavbar("/admin")).toBe(false);
-    expect(siteHeaderReservesHeight("fixed")).toBe(true);
-    expect(siteHeaderReservesHeight("sticky")).toBe(false);
   });
 });
 

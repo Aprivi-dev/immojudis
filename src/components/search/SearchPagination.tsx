@@ -2,21 +2,22 @@ import type { MouseEvent, ReactNode } from "react";
 import Link from "next/link";
 import LoaderCircle from "lucide-react/dist/esm/icons/loader-circle.js";
 import { SALES_PAGINATION_ID } from "@/lib/navigation";
+import { LIST_INSET_CLASSES } from "./list-classes";
 
 /** Gabarit commun des contrôles de pagination, sans couleur : chaque liste garde la sienne. */
 const PAGE_CONTROL_BASE_CLASSES =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-full border px-4 text-sm font-semibold transition-colors";
+  "inline-flex h-11 items-center justify-center gap-2 px-3 font-semibold transition-colors";
 
-const PAGE_CONTROL_CLASSES = `${PAGE_CONTROL_BASE_CLASSES} cursor-pointer border-line bg-white text-brand-navy hover:border-brand-navy hover:text-brand-navy aria-disabled:cursor-not-allowed aria-disabled:opacity-60`;
+const PAGE_CONTROL_CLASSES = `${PAGE_CONTROL_BASE_CLASSES} cursor-pointer text-brand-navy hover:bg-surface-tint aria-disabled:cursor-not-allowed aria-disabled:opacity-60`;
 
-/** Pastille d'un numéro de page : même hauteur de 44 px, largeur minimale d'un doigt. */
+/** Case d'un numéro de page : même hauteur de 44 px, largeur minimale d'un doigt. */
 const PAGE_NUMBER_CLASSES = `${PAGE_CONTROL_CLASSES} min-w-11 px-2`;
 
 /**
- * Page courante : fond marine, texte blanc. Liste distincte de `PAGE_CONTROL_CLASSES` : mêlées,
- * `bg-white` l'emportait sur `bg-brand-navy` et le numéro blanc restait invisible.
+ * Page courante : carré noir, texte clair. Liste distincte de `PAGE_CONTROL_CLASSES` : mêlées, la
+ * couleur du texte d'un contrôle l'emportait et le numéro restait invisible.
  */
-const CURRENT_PAGE_CLASSES = `${PAGE_CONTROL_BASE_CLASSES} min-w-11 border-brand-navy bg-brand-navy px-2 text-white`;
+const CURRENT_PAGE_CLASSES = `${PAGE_CONTROL_BASE_CLASSES} min-w-11 bg-ink-black px-2 text-surface`;
 
 /**
  * Plus grand décalage lu par la recherche publique (`RPC_LIMITS.maxOffset`) : au-delà, la route
@@ -173,7 +174,7 @@ export function SearchPagination({
       <nav
         id={SALES_PAGINATION_ID}
         tabIndex={-1}
-        className="flex flex-wrap items-center justify-center gap-3 px-4 pb-10 pt-2 text-center outline-none sm:px-5"
+        className={`flex flex-wrap items-center gap-3 py-7 outline-none ${LIST_INSET_CLASSES}`}
         aria-label="Pagination des ventes"
       >
         <span className="text-sm font-semibold text-ink-soft" role="status">
@@ -186,7 +187,7 @@ export function SearchPagination({
             href={firstHref}
             disabled={false}
             onActivate={onFirstPage}
-            className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-line bg-white px-4 text-sm font-semibold text-brand-navy transition-colors hover:border-brand-navy"
+            className="text-action"
           >
             Revenir à la page 1
           </PageControl>
@@ -204,7 +205,7 @@ export function SearchPagination({
     <nav
       id={SALES_PAGINATION_ID}
       tabIndex={-1}
-      className="flex flex-wrap items-center justify-center gap-3 px-4 pb-10 pt-2 text-center outline-none sm:px-5"
+      className={`flex flex-wrap items-center gap-x-3 gap-y-2 py-7 outline-none ${LIST_INSET_CLASSES}`}
       aria-label="Pagination des ventes"
       aria-busy={isFetching}
     >
@@ -213,7 +214,7 @@ export function SearchPagination({
           Page précédente
         </PageControl>
       ) : null}
-      <span className="text-xs font-semibold text-ink-soft" role="status" aria-live="polite">
+      <span className="text-caption text-ink-soft" role="status" aria-live="polite">
         {totalCount != null
           ? `${firstResult.toLocaleString("fr-FR")}–${lastResult.toLocaleString(
               "fr-FR",
@@ -227,7 +228,7 @@ export function SearchPagination({
         </PageControl>
       ) : null}
       {numbered.length > 0 ? (
-        <ol className="order-last flex w-full flex-wrap items-center justify-center gap-1.5">
+        <ol className="order-last flex w-full flex-wrap items-center gap-1 sm:order-first sm:mr-auto sm:w-auto">
           {numbered.map((item, index) =>
             item === "gap" ? (
               <li key={`gap-${index}`} aria-hidden="true" className="px-1 text-ink-soft">

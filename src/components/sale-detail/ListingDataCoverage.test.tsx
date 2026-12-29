@@ -4,14 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 import { axe } from "vitest-axe";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
-import {
-  getFactReliability,
-  getFactReliabilityForDisplay,
-  getKeyFactReliabilities,
-} from "@/lib/fact-reliability";
 import type { PublicListingInformation } from "@/lib/listing-public-information";
 import type { AuctionSale } from "@/lib/types";
-import { getListingDataCoverage, ListingDataCoverage } from "./ListingDataCoverage";
+import { ListingDataCoverage } from "./ListingDataCoverage";
 
 afterEach(cleanup);
 
@@ -128,117 +123,7 @@ function publicInformation(): PublicListingInformation {
   };
 }
 
-describe("getListingDataCoverage", () => {
-  it("reports the visible checklist without treating an inferred surface as published", () => {
-    const coverage = getListingDataCoverage(
-      sale({
-        app_surface_m2: null,
-        habitable_surface_m2: null,
-        carrez_surface_m2: null,
-        land_surface_m2: null,
-        rooms_count: 1,
-        property_type: "apartment",
-      }),
-    );
-
-    expect(coverage.percentage).toBe(92);
-    expect(coverage.presentCount).toBe(11);
-    expect(coverage.missing).toEqual([
-      expect.objectContaining({ key: "surface", label: "Surface publiée" }),
-    ]);
-  });
-
-  it("counts the property type as published only when the common label names it", () => {
-    const missingKeys = (propertyType: string | null) =>
-      getListingDataCoverage(sale({ property_type: propertyType })).missing.map((item) => item.key);
-    for (const propertyType of [
-      "apartment",
-      "parking",
-      "commercial",
-      "mixed",
-      "Maison de ville",
-      "chalet",
-    ]) {
-      expect(missingKeys(propertyType)).not.toContain("propertyType");
-    }
-    // `propertyTypeLabel` les affiche « Bien » ou « Bien à qualifier » : le type reste à publier,
-    // y compris un code interne sans libellé (« agricultural_estate » ; « chalet » est une maison
-    // depuis la famille commune des types de bien).
-    for (const propertyType of [
-      null,
-      "unknown",
-      "other",
-      "agricultural_estate",
-      "bien",
-      "Bien",
-      "Bien à qualifier",
-    ]) {
-      expect(missingKeys(propertyType)).toContain("propertyType");
-    }
-  });
-
-  it("keeps unknown occupation and unverified critical values actionable", () => {
-    const coverage = getListingDataCoverage(sale({ occupancy_status: "unknown" }));
-    expect(coverage.missing.map((item) => item.key)).toContain("occupation");
-    expect(coverage.toConfirm.map((item) => item.key)).toContain("price");
-    expect(coverage.toConfirm.map((item) => item.key)).not.toContain("occupation");
-    expect(coverage.percentage).toBeLessThan(100);
-  });
-
-  it("keeps missing fields explicit when the source has no usable values", () => {
-    const coverage = getListingDataCoverage(
-      sale({
-        title: null,
-        occupancy_status: "unknown",
-        description: null,
-        source_description: null,
-        llm_display_description: null,
-        about_description: null,
-        city: null,
-        department: null,
-        postal_code: null,
-        address: null,
-        property_type: "unknown",
-        starting_price_eur: null,
-        sale_date: null,
-        visit_dates: [],
-        sale_venue_type: "unknown",
-        sale_verification_status: "pending",
-        sale_procedure: null,
-        source_blocks: null,
-        lawyer_name: null,
-        lawyer_contact: null,
-        app_surface_m2: null,
-        habitable_surface_m2: null,
-        carrez_surface_m2: null,
-        land_surface_m2: null,
-        documents: [],
-        documents_rich: [],
-        source_name: null,
-        primary_source: null,
-        source_url: null,
-        source_urls: [],
-      }),
-    );
-
-    expect(coverage.presentCount).toBe(0);
-    expect(coverage.missingCount).toBe(coverage.total);
-    expect(coverage.missing.map((item) => item.key)).toEqual([
-      "propertyType",
-      "description",
-      "location",
-      "surface",
-      "occupation",
-      "price",
-      "schedule",
-      "visits",
-      "organizer",
-      "participation",
-      "documents",
-      "source",
-    ]);
-  });
-
+describe("ListingDataCoverage", () => {
   it("renders public information by theme without exposing collection metadata", async () => {
     const { container } = render(
       <ListingDataCoverage sale={sale()} publicInformation={publicInformation()} />,
@@ -375,27 +260,5 @@ describe("getListingDataCoverage", () => {
       screen.getByText("Cette information reste à confirmer avant de pouvoir être affichée."),
     ).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Ouvrir la source/ })).toBeNull();
-  });
-
-  it("keeps a masked key fact missing even when the API fact was observed", () => {
-    const sourceSale = sale({ starting_price_eur: 92_000 });
-    const facts = getKeyFactReliabilities(sourceSale);
-    facts.starting_price_eur = getFactReliability(
-      sale({
-        starting_price_eur: 92_000,
-        source_checks: { starting_price_eur: { checked_at: "2026-09-12T10:00:00Z" } },
-      }),
-      "starting_price_eur",
-    );
-    const maskedSale = sale({ starting_price_eur: null });
-    const coverage = getListingDataCoverage(maskedSale, facts);
-
-    expect(coverage.keyFacts.find((fact) => fact.key === "price")?.presentation).toMatchObject({
-      kind: "missing",
-      label: "Non renseigné",
-    });
-    expect(getFactReliabilityForDisplay(maskedSale, "starting_price_eur", null, facts).status).toBe(
-      "observed",
-    );
   });
 });
