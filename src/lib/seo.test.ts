@@ -263,7 +263,7 @@ describe("hearing time", () => {
 describe("sale structured data", () => {
   const origin = "https://immojudis.com";
 
-  it("ends with a breadcrumb: Accueil, Ventes, the sale itself", () => {
+  it("ends with a breadcrumb: Accueil, Ventes, the department, the sale itself", () => {
     const data = saleStructuredData(sale(), { origin, now: NOW }) as {
       "@graph": Array<Record<string, unknown>>;
     };
@@ -275,6 +275,12 @@ describe("sale structured data", () => {
       {
         "@type": "ListItem",
         position: 3,
+        name: "Seine-Saint-Denis",
+        item: `${origin}/ventes-encheres-immobilieres/seine-saint-denis`,
+      },
+      {
+        "@type": "ListItem",
+        position: 4,
         // Le même libellé que le fil d'Ariane visible et le titre de la page.
         name: "Appartement de 50 m² à Romainville",
         item: `${origin}/sales/005a914d-563c-427b-88a4-740cbf851afb`,

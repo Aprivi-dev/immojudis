@@ -593,10 +593,12 @@ export function saleStructuredData(
     });
   }
 
+  const department = departmentFromCode(sale.department);
   // Last, so the listing stays first and the hearing event second (consumers index the graph).
   graph.push(
     breadcrumbStructuredData(origin, [
       { name: "Ventes", path: "/sales" },
+      ...(department ? [{ name: department.name, path: department.path }] : []),
       { name: saleShortHeading(sale), path: `/sales/${encodeURIComponent(sale.id)}` },
     ]),
   );

@@ -38,7 +38,14 @@ function StepLink({
  * serveur avec la page de la fiche (aucun état, aucun JavaScript propre dans le navigateur) et posé
  * dans les vues par `SaleHearingSlot`.
  */
-export function SaleHearingNav({ hearing }: { hearing: SaleHearing }) {
+export function SaleHearingNav({
+  hearing,
+  tribunalPath,
+}: {
+  hearing: SaleHearing;
+  /** Adresse publiée de la page du tribunal ; absente, l'adresse par code, que la page redirige. */
+  tribunalPath?: string;
+}) {
   const { sales, index } = hearing;
   const day = formatWeekdayDate(hearing.dayKey);
   return (
@@ -53,7 +60,7 @@ export function SaleHearingNav({ hearing }: { hearing: SaleHearing }) {
           <span className="block text-ink-soft">
             {hearing.tribunalCode ? (
               <Link
-                href={tribunalCodePagePath(hearing.tribunalCode)}
+                href={tribunalPath ?? tribunalCodePagePath(hearing.tribunalCode)}
                 className="underline underline-offset-4"
               >
                 {hearing.tribunalLabel}

@@ -17,7 +17,7 @@ import { SaleNotFoundComponent } from "@/components/SaleNotFound";
 
 import { SalePublicPreview } from "@/components/SalePublicPreview";
 import { SaleHearingSlotProvider } from "@/components/sale-detail/SaleHearingSlot";
-import type { SaleGuideLink } from "@/components/SalePublicFurther";
+import type { SaleFurtherLink } from "@/lib/sale-further-links";
 import { Button, Notice } from "@/components/ui/primitives";
 import { hasSupabaseAuthHint } from "@/integrations/supabase/lazy";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
@@ -132,8 +132,10 @@ type SaleDetailPageProps = {
   partialRights?: boolean | null;
   /** Frais de la vente à la mise à prix, pour le calcul de la fiche publique, calculés par le serveur (`publicStartingPriceFees`). */
   startingPriceFees?: PublicStartingPriceFees | null;
-  /** Articles du blog proposés en bas de la fiche publique, choisis par le serveur. */
-  guides?: readonly SaleGuideLink[];
+  /** Adresse de la page du tribunal de la vente, lue par le serveur ; absente : l'adresse par code. */
+  tribunalPath?: string;
+  /** Liens propres à la vente en bas de la fiche publique, choisis par le serveur. */
+  furtherLinks?: readonly SaleFurtherLink[];
   /** Bandeau des ventes de la même audience (`SaleHearingNav`), rendu par le serveur ; absent : pas de bandeau. */
   hearingNav?: ReactNode;
 };
@@ -162,7 +164,8 @@ function SaleDetailContent({
   rentalYield = null,
   partialRights,
   startingPriceFees = null,
-  guides,
+  tribunalPath,
+  furtherLinks,
   nextSalePrices,
 }: SaleDetailPageProps) {
   // The page is statically generated and cached (ISR): it must not read the URL
@@ -497,7 +500,8 @@ function SaleDetailContent({
         rentalYield={rentalYield}
         partialRights={partialRights}
         startingPriceFees={startingPriceFees}
-        guides={guides}
+        tribunalPath={tribunalPath}
+        furtherLinks={furtherLinks}
         nextSalePrices={nextSalePrices}
         verifyingAccount={sessionHinted}
       />
@@ -572,7 +576,8 @@ function SaleDetailContent({
         rentalYield={rentalYield}
         partialRights={partialRights}
         startingPriceFees={startingPriceFees}
-        guides={guides}
+        tribunalPath={tribunalPath}
+        furtherLinks={furtherLinks}
         nextSalePrices={nextSalePrices}
         verifyingAccount
       />
@@ -597,7 +602,8 @@ function SaleDetailContent({
         rentalYield={rentalYield}
         partialRights={partialRights}
         startingPriceFees={startingPriceFees}
-        guides={guides}
+        tribunalPath={tribunalPath}
+        furtherLinks={furtherLinks}
         nextSalePrices={nextSalePrices}
       />
     );

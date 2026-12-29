@@ -96,7 +96,7 @@ import type { RentReference } from "@/lib/rent-reference";
 import type { PublicRentalYield } from "@/lib/public-rental-yield";
 import type { PublicStartingPriceFees } from "@/lib/public-starting-price-fees";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
-import type { SaleGuideLink } from "@/components/SalePublicFurther";
+import type { SaleFurtherLink } from "@/lib/sale-further-links";
 import styles from "./SalePublicPreview.module.css";
 import { localTimeNote, saleTimeZone } from "@/lib/sale-timezone";
 
@@ -327,7 +327,8 @@ export function SalePublicPreview({
   rentalYield = null,
   partialRights = null,
   startingPriceFees = null,
-  guides,
+  tribunalPath,
+  furtherLinks,
   nextSalePrices,
   verifyingAccount = false,
 }: {
@@ -353,8 +354,10 @@ export function SalePublicPreview({
   partialRights?: boolean | null;
   /** Frais de la vente à la mise à prix, calculés par le serveur (`publicStartingPriceFees`) ; absents : non chiffrés. */
   startingPriceFees?: PublicStartingPriceFees | null;
-  /** Articles du blog proposés en bas de fiche, choisis par le serveur ; absents : liens communs seuls. */
-  guides?: readonly SaleGuideLink[];
+  /** Adresse publiée de la page du tribunal, lue par le serveur ; absente : l'adresse par code, que la page redirige. */
+  tribunalPath?: string;
+  /** Liens propres à la vente en bas de fiche, choisis par le serveur ; absents : liens communs seuls. */
+  furtherLinks?: readonly SaleFurtherLink[];
   /** Les prix de la suite, composés par le serveur (`publicNextSalePricesText`) ; absents : achat à l'unité fermé. */
   nextSalePrices?: string | null;
   /**
@@ -568,7 +571,10 @@ export function SalePublicPreview({
           <dt>Lieu</dt>
           <dd>
             {preview.tribunal_code ? (
-              <Link href={tribunalCodePagePath(preview.tribunal_code)} className={styles.factLink}>
+              <Link
+                href={tribunalPath ?? tribunalCodePagePath(preview.tribunal_code)}
+                className={styles.factLink}
+              >
                 {tribunal}
               </Link>
             ) : (
@@ -681,12 +687,22 @@ export function SalePublicPreview({
         </p>
       ) : (
         <>
-          <Link href={accountLink} className={`${styles.primary} ${styles.block}`} ref={setSignup}>
+          <Link
+            href={accountLink}
+            rel="nofollow"
+            className={`${styles.primary} ${styles.block}`}
+            ref={setSignup}
+          >
             Créer mon compte gratuit
             <ArrowRight className="h-4 w-4" aria-hidden />
           </Link>
           <div className={styles.actionRow}>
-            <Link href={followLink} className={styles.ghost} aria-label="Suivre cette vente">
+            <Link
+              href={followLink}
+              rel="nofollow"
+              className={styles.ghost}
+              aria-label="Suivre cette vente"
+            >
               <Heart className="h-4 w-4" aria-hidden />
               Suivre
             </Link>
@@ -780,7 +796,7 @@ export function SalePublicPreview({
               <ArrowLeft className="h-4 w-4" aria-hidden />
               {salesReturnLabel(returnTo)}
             </Link>
-            {/* Même chemin que le BreadcrumbList JSON-LD de la fiche (Accueil, Ventes, la vente). */}
+            {/* Même chemin que le BreadcrumbList JSON-LD de la fiche (Accueil, Ventes, son département, la vente). */}
             <nav className={styles.breadcrumb} aria-label="Fil d’Ariane">
               <ol>
                 <li>
@@ -789,6 +805,11 @@ export function SalePublicPreview({
                 <li>
                   <Link href="/sales">Ventes</Link>
                 </li>
+                {department ? (
+                  <li>
+                    <Link href={department.path}>{department.name}</Link>
+                  </li>
+                ) : null}
                 <li>
                   <span aria-current="page" title={shortHeading}>
                     {shortHeading}
@@ -999,7 +1020,7 @@ export function SalePublicPreview({
               </NumberedSection>
             ) : null}
 
-            <SalePublicFurtherLazy returnTo={returnTo} guides={guides} />
+            <SalePublicFurtherLazy returnTo={returnTo} links={furtherLinks} />
           </div>
         </div>
       </div>
@@ -1026,7 +1047,7 @@ export function SalePublicPreview({
                 .join(" · ")}
             </p>
           </div>
-          <Link href={accountLink} className={styles.primary}>
+          <Link href={accountLink} rel="nofollow" className={styles.primary}>
             Créer mon compte
           </Link>
         </SalePublicMobileBar>

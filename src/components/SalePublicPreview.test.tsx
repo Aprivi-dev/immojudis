@@ -233,7 +233,6 @@ describe("SalePublicPreview", () => {
     expect(hrefs).toEqual([
       "/ventes-immobilieres-judiciaires",
       "/ressources/frais-vente-encheres-judiciaire",
-      "/tribunaux",
       "/simulateur-frais-encheres",
     ]);
   });
@@ -854,7 +853,7 @@ describe("SalePublicPreview", () => {
     });
   });
 
-  it("garde le h1 et expose un fil d'Ariane cohérent avec le JSON-LD (Accueil, Ventes, la vente)", () => {
+  it("garde le h1 et expose un fil d'Ariane cohérent avec le JSON-LD (Accueil, Ventes, le département, la vente)", () => {
     renderPreview({
       sale_venue_type: "tribunal",
       property_type: "apartment",
@@ -868,11 +867,12 @@ describe("SalePublicPreview", () => {
     expect(items.map((item) => item.textContent)).toEqual([
       "Accueil",
       "Ventes",
+      "Seine-Saint-Denis",
       screen.getByRole("heading", { level: 1 }).firstChild?.textContent,
     ]);
     expect(nav.querySelector('a[href="/"]')?.textContent).toBe("Accueil");
     expect(nav.querySelector('a[href="/sales"]')?.textContent).toBe("Ventes");
-    expect(nav.querySelector('[aria-current="page"]')).toBe(items[2].firstElementChild);
+    expect(nav.querySelector('[aria-current="page"]')).toBe(items[3].firstElementChild);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
