@@ -1,5 +1,10 @@
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  OBSERVATORY_PATH,
+  OBSERVATORY_PDF_PATH,
+  OBSERVATORY_PREVIOUS_EDITION,
+} from "@/lib/observatory";
 import { config, proxy } from "./proxy";
 
 function run(headers: Record<string, string> = {}) {
@@ -185,6 +190,18 @@ describe("proxy /sales ISR variant", () => {
     const response = request("https://immojudis.com/sales/defaut/2");
     expect(rewrittenTo(response)).toBeNull();
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+  });
+
+  it("retire des moteurs les fichiers de l'édition remplacée de l'observatoire, pas ceux de l'édition en cours", () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("SEO_INDEXING_ENABLED", "true");
+    const robotsTag = (path: string) =>
+      request(`https://immojudis.com${path}`).headers.get("x-robots-tag");
+    const { pdfPath, dataPath } = OBSERVATORY_PREVIOUS_EDITION;
+    expect(robotsTag(pdfPath)).toBe("noindex, nofollow");
+    expect(robotsTag(dataPath)).toBe("noindex, nofollow");
+    expect(robotsTag(OBSERVATORY_PDF_PATH)).toBeNull();
+    expect(robotsTag(OBSERVATORY_PATH)).toBeNull();
   });
 
   it("does not touch the other pages or the sale pages", () => {

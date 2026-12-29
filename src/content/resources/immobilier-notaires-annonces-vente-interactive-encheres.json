@@ -160,7 +160,7 @@
       "title": "Où trouver chaque type d’annonce",
       "paragraphs": [
         "Chaque formule a sa source. Le catalogue Immojudis n’est pas exhaustif : chaque fiche renvoie vers l’annonce d’origine, qui fait foi.",
-        "Le 4 décembre 2026, le catalogue Immojudis comptait 180 ventes venues du site des notaires, sur 1 232 ventes au total. C’est une photographie de ce jour-là, pas le nombre de ventes organisées par les notaires."
+        "Selon un relevé du catalogue Immojudis au 4 décembre 2026, 180 ventes venaient du site des notaires, sur 1 232 ventes au total. C’est une photographie de ce jour-là, pas le nombre de ventes organisées par les notaires."
       ],
       "bullets": [
         "Annonces classiques de notaires (gré à gré) : immobilier.notaires.fr, ou directement l’office notarial. Immojudis ne les reprend pas.",
@@ -271,10 +271,6 @@
     {
       "label": "Immojudis — Tribunal, notaire, État : comparer les enchères",
       "url": "/ressources/ventes-notariales-domaniales-differences-tribunal"
-    },
-    {
-      "label": "Immojudis — Observatoire des adjudications immobilières (étude de décembre 2026, d’après DVF, DGFiP, et le catalogue Immojudis au 4 décembre 2026)",
-      "url": "/observatoire-encheres-immobilieres"
     }
   ]
 }

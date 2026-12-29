@@ -540,7 +540,7 @@ describe("page d'un département : contenu", () => {
     const history = screen.getByRole("region", {
       name: "Les adjudications en Martinique depuis 2014",
     });
-    expect(history.textContent).toContain("168 adjudications immobilières");
+    expect(history.textContent).toContain("171 adjudications immobilières");
     const years = within(history).getAllByRole("listitem");
     expect(years).toHaveLength(11);
     expect(years[0].textContent).toBe("201414 adjudications");
@@ -549,6 +549,25 @@ describe("page d'un département : contenu", () => {
     expect(within(history).getByRole("link").getAttribute("href")).toBe(
       "/observatoire-encheres-immobilieres",
     );
+  });
+
+  it("ne donne l'évolution que là où le programme la publie, et dit quand elle n'est pas confirmée", async () => {
+    mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
+    const history = async (slug: string) => {
+      cleanup();
+      render(await Page(params(slug)));
+      return screen.getByRole("region", { name: /depuis 2014$/ }).textContent!;
+    };
+    expect(await history("martinique")).not.toContain("intervalle à 95");
+    const nord = await history("nord");
+    expect(nord).toMatch(/2024 provisoire\), soit −59.%/);
+    expect(nord).not.toContain("pas confirmée");
+    expect(await history("paris")).toContain("Cette évolution n’est pas confirmée");
+    for (const slug of ["hauts-de-seine", "val-d-oise"]) {
+      const text = await history(slug);
+      expect(text, slug).toContain("ne se confirme pas avec d’autres années de comparaison");
+      expect(text, slug).not.toContain("variations habituelles");
+    }
   });
 
   it("garde « Pour comprendre » et la liste des départements sans voisin pour l'outre-mer", async () => {

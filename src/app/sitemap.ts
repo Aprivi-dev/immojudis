@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
-import { DEPARTMENT_PAGES_PATH, indexableDepartments } from "@/lib/department-pages";
+import { indexableDepartments } from "@/lib/department-indexing.server";
+import { DEPARTMENT_PAGES_PATH } from "@/lib/department-pages";
 import { tryLoadDepartmentCatalogue } from "@/lib/department-pages.server";
 import {
   isPublicAdjudicationPricesEnabled,
@@ -9,7 +10,7 @@ import { loadListingPageDates } from "@/lib/listing-page-dates.server";
 import { loadPublicTribunalActivity } from "@/lib/public-tribunal-activity.server";
 import { PREPARATION_PATH } from "@/lib/auction-preparation";
 import { GUIDE_LAST_UPDATED } from "@/lib/guide-dates";
-import { OBSERVATORY_LAST_UPDATED, OBSERVATORY_PATH } from "@/lib/observatory";
+import { OBSERVATORY_EDITION, OBSERVATORY_PATH } from "@/lib/observatory";
 import { CONTENT_PAGES } from "@/lib/page-content";
 import { newestResourceDate } from "@/lib/resource-articles";
 import { loadIndexableSaleLandingPaths } from "@/lib/sale-landing-pages.server";
@@ -51,7 +52,7 @@ const PUBLIC_ROUTES = [
   ["/annonce-exemple", "2026-10-28"],
   ["/ventes-immobilieres-judiciaires", GUIDE_LAST_UPDATED], // same date as the guide page
   ["/simulateur-frais-encheres", "2026-10-13"],
-  [OBSERVATORY_PATH, OBSERVATORY_LAST_UPDATED],
+  [OBSERVATORY_PATH, OBSERVATORY_EDITION.date],
   [PUBLIC_ADJUDICATION_PRICES_PATH, null], // listed only while PUBLIC_ADJUDICATION_PRICES_ENABLED is "true"
   ["/a-propos", "2026-10-26"],
   ["/contact", "2026-10-08"],

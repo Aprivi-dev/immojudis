@@ -90,7 +90,7 @@
         "Les émoluments des avocats en matière de licitation par adjudication judiciaire sont tarifés comme en saisie immobilière, trois quarts pour l’avocat qui poursuit et un quart pour l’avocat de l’adjudicataire (art. A. 444-191 du Code de commerce).",
         "L’article 1278 rend aussi applicable à la licitation l’article R. 322-42 : les frais de poursuite dûment justifiés sont taxés par le juge et publiquement annoncés avant l’ouverture des enchères, et il ne peut rien être exigé au-delà du montant de la taxe. Ce texte est écrit pour la saisie (il parle du créancier poursuivant et du surenchérisseur) : demandez à l’avocat ou au notaire quels frais ont été taxés et annoncés pour votre vente.",
         "Les autres frais et taxes dépendent du cahier des charges et de la qualité de l’acquéreur : faites établir un décompte écrit avant d’enchérir. L’article « Frais d’une vente aux enchères judiciaire » détaille les postes de la saisie.",
-        "Pour un ordre de grandeur, prenons un acheteur extérieur à l’indivision, à une vente tenue à l’audience, avec un prix de 92 000 € : c’est le prix médian de l’ensemble des adjudications de 2024, tous biens confondus, selon l’observatoire Immojudis (donnée provisoire, hors frais). Le tableau applique le simulateur Immojudis, conçu pour une vente au tribunal, avec le barème des droits de mutation du 1er juin 2026. Les frais de poursuite et les honoraires y sont des hypothèses. Un indivisaire qui achète, ou une vente reçue par un notaire, peut relever d’un autre calcul."
+        "Pour un ordre de grandeur, prenons un acheteur extérieur à l’indivision, à une vente tenue à l’audience, avec un prix de 92 000 €, proche du prix médian de l’ensemble des adjudications de 2024, tous biens confondus : 90 500 € selon l’observatoire Immojudis (donnée provisoire, hors frais). Le tableau applique le simulateur Immojudis, conçu pour une vente au tribunal, avec le barème des droits de mutation du 1er juin 2026. Les frais de poursuite et les honoraires y sont des hypothèses. Un indivisaire qui achète, ou une vente reçue par un notaire, peut relever d’un autre calcul."
       ],
       "table": {
         "headers": ["Poste", "Calcul ou hypothèse", "Montant"],
@@ -213,7 +213,7 @@
       "id": "reperer-dans-immojudis",
       "title": "Repérer une licitation et la préparer",
       "paragraphs": [
-        "L’annonce ne dit pas toujours qu’il s’agit d’une licitation. Le 4 décembre 2026, elle ne précisait la nature de la procédure (saisie, licitation ou liquidation) que pour 68 des 540 ventes au tribunal étudiées dans le catalogue Immojudis. En cas de doute, posez la question à l’avocat ou au notaire chargé de la vente.",
+        "L’annonce ne dit pas toujours qu’il s’agit d’une licitation. Selon un relevé du catalogue Immojudis au 4 décembre 2026, elle ne précisait la nature de la procédure (saisie, licitation ou liquidation) que pour 68 des 540 ventes au tribunal étudiées. En cas de doute, posez la question à l’avocat ou au notaire chargé de la vente.",
         "Une licitation n’est pas, par nature, plus ou moins risquée ou avantageuse qu’une saisie : tout dépend du bien, du cahier des charges (notamment l’occupation et le paiement) et de la concurrence dans la salle. Aucun résultat n’est garanti.",
         "Appliquez la même méthode que pour toute vente : lire les pièces, visiter si c’est possible, chiffrer le coût complet et fixer une enchère plafond avant l’audience, comme dans l’article « Analyser une opportunité aux enchères : la méthode Immojudis en sept contrôles »."
       ]
@@ -394,7 +394,7 @@
       "url": "/ventes-immobilieres-judiciaires#lexique-surenchere"
     },
     {
-      "label": "Immojudis — Observatoire des adjudications immobilières (étude de décembre 2026, d’après DVF, DGFiP, et le catalogue Immojudis au 4 décembre 2026)",
+      "label": "Immojudis — Observatoire des adjudications immobilières (édition de janvier 2027, d’après DVF et DVF+)",
       "url": "/observatoire-encheres-immobilieres"
     },
     {

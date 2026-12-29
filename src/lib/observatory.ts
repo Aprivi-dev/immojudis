@@ -1,71 +1,103 @@
 /**
- * Observatoire des adjudications immobilières (édition de décembre 2026) : adresse de la page et des
- * fichiers à télécharger, lus par la page, le sitemap, le pied de page et `/llms.txt`.
- *
- * Les chiffres de la page viennent de l'étude publiée (le PDF ci-dessous), calculée hors du site à partir de
- * DVF (DGFiP, Etalab) et de DVF+ open data (Cerema) : ils ne sont pas recalculés ici. Une nouvelle édition
- * change ensemble le PDF, le lot de données, `OBSERVATORY_EDITION`, `OBSERVATORY_PRICE_GAP`, les
- * tableaux de la page et les séries par département (`observatory-departments.ts`).
+ * Observatoire des adjudications immobilières : adresses et choix d'édition, lus par la page, le plan
+ * du site, la navigation et `/llms.txt`. Ce module va au navigateur (la navigation l'importe) : aucun
+ * chiffre ici. Les résultats sont lus par `observatory-results.server.ts`, le texte de l'étude par
+ * `observatory-study.server.ts`, dans `src/content/observatoire/`. Après un changement : `npm run observatoire:fichiers`.
  */
 export const OBSERVATORY_PATH = "/observatoire-encheres-immobilieres";
 export const OBSERVATORY_TITLE = "Observatoire des adjudications immobilières";
-export const OBSERVATORY_EDITION = "décembre 2026";
-/** Mise en ligne de l'étude ; ne bouge plus, à la différence de `OBSERVATORY_LAST_UPDATED`. */
-const OBSERVATORY_PUBLISHED = "2026-12-04";
-export const OBSERVATORY_LAST_UPDATED = "2026-12-29";
-export const OBSERVATORY_PDF_PATH = "/observatoire/observatoire-encheres-immobilieres-2026.pdf";
-export const OBSERVATORY_DATA_PATH = "/observatoire/observatoire-donnees-et-scripts-2026.zip";
+
+/** Choix de l'édition : chacun ne s'écrit qu'ici. Le PDF les imprime : le refaire après un changement. */
+export const OBSERVATORY_EDITION = {
+  label: "janvier 2027",
+  /** Date de cette édition (données structurées, plan du site) : le jour de sa mise en ligne. */
+  date: "2026-12-29",
+  signature: "Immojudis",
+  pressEmail: "contact@immojudis.com",
+  /** Licence des données, du programme et des graphiques. */
+  licence: {
+    name: "Licence Ouverte 2.0",
+    url: "https://www.etalab.gouv.fr/licence-ouverte-open-licence/",
+  },
+} as const;
+
+/** Première mise en ligne de l'étude : ne bouge plus d'une édition à l'autre. */
+const OBSERVATORY_FIRST_PUBLISHED = "2026-12-04";
+
+const FILES = "/observatoire";
+export const OBSERVATORY_PDF_PATH = `${FILES}/observatoire-adjudications-immobilieres-2027-01.pdf`;
+export const OBSERVATORY_DATA_PATH = `${FILES}/observatoire-donnees-et-programme-2027-01.zip`;
+
+export type ObservatoryChartFormat = "png" | "svg";
+
+export function observatoryChartPath(id: string, format: ObservatoryChartFormat): string {
+  return `${FILES}/graphiques/${id}.${format}`;
+}
 
 /**
- * Prix au m² d'un logement adjugé rapporté au prix médian au m² des ventes ordinaires de logements de la
- * commune, par année (étude, section 9.4) : adjudications comparées, puis 1er quartile, médiane et 3e
- * quartile du rapport, en %. Recopiés de l'étude une seule fois, ici : la page de l'observatoire les met
- * en forme dans son tableau, l'accueil en tire sa bande par année. 2024 est provisoire.
+ * Édition précédente, gardée à son adresse pour les liens existants : proposée seulement sous « Versions
+ * et corrections », et hors des moteurs de recherche (en-tête posé par `src/proxy.ts`).
  */
-export const OBSERVATORY_PRICE_GAP: ReadonlyArray<{
-  year: number;
-  compared: number;
-  q1: number;
-  median: number;
-  q3: number;
-}> = [
-  { year: 2014, compared: 2781, q1: 44, median: 60, q3: 79 },
-  { year: 2015, compared: 2949, q1: 44, median: 60, q3: 77 },
-  { year: 2016, compared: 3300, q1: 43, median: 60, q3: 77 },
-  { year: 2017, compared: 3313, q1: 42, median: 59, q3: 77 },
-  { year: 2018, compared: 3171, q1: 44, median: 61, q3: 79 },
-  { year: 2019, compared: 3130, q1: 45, median: 62, q3: 80 },
-  { year: 2020, compared: 2080, q1: 44, median: 62, q3: 81 },
-  { year: 2021, compared: 2725, q1: 47, median: 64, q3: 83 },
-  { year: 2022, compared: 2346, q1: 44, median: 62, q3: 81 },
-  { year: 2023, compared: 2082, q1: 44, median: 60, q3: 78 },
-  { year: 2024, compared: 1817, q1: 45, median: 62, q3: 78 },
-];
+export const OBSERVATORY_PREVIOUS_EDITION = {
+  label: "décembre 2026",
+  status: "remplacée",
+  pdfPath: `${FILES}/observatoire-encheres-immobilieres-2026.pdf`,
+  dataPath: `${FILES}/observatoire-donnees-et-scripts-2026.zip`,
+} as const;
 
-/**
- * Données structurées `Dataset` du lot à télécharger. Aucun chiffre : certains prix médians diffèrent
- * entre la page et le fichier CSV. Pas de champ `license` : aucune licence n'est choisie pour ce lot.
- */
+export function isReplacedObservatoryFile(pathname: string): boolean {
+  const { pdfPath, dataPath } = OBSERVATORY_PREVIOUS_EDITION;
+  return pathname === pdfPath || pathname === dataPath;
+}
+
+/** Données structurées `Dataset` du lot à télécharger. */
 export function observatoryDatasetStructuredData(origin: string): Record<string, unknown> {
+  const page = `${origin}${OBSERVATORY_PATH}`;
+  const organisation = {
+    "@type": "Organization",
+    "@id": `${origin}/#organisation`,
+    name: "Immojudis",
+  };
   return {
     "@context": "https://schema.org",
     "@type": "Dataset",
-    "@id": `${origin}${OBSERVATORY_PATH}#donnees`,
+    "@id": `${page}#donnees`,
     name: OBSERVATORY_TITLE,
     description:
-      "Séries par année, par mois et par département des adjudications immobilières enregistrées en France, et rapport entre le prix au m² adjugé et celui des ventes de la même commune, calculés à partir de DVF et de DVF+ open data. Hors Alsace, Moselle et Mayotte ; 2024 provisoire.",
-    url: `${origin}${OBSERVATORY_PATH}`,
+      "Nombre d’adjudications immobilières enregistrées en France par année, par mois, par région et par département, et rapport entre leur prix au m² et celui des ventes ordinaires de la même commune, calculés à partir des bases publiques DVF et DVF+ open data. Hors Alsace, Moselle et Mayotte ; 2024 provisoire.",
+    url: page,
     inLanguage: "fr-FR",
     isAccessibleForFree: true,
-    datePublished: OBSERVATORY_PUBLISHED,
-    dateModified: OBSERVATORY_LAST_UPDATED,
+    version: OBSERVATORY_EDITION.label,
+    license: OBSERVATORY_EDITION.licence.url,
+    datePublished: OBSERVATORY_FIRST_PUBLISHED,
+    dateModified: OBSERVATORY_EDITION.date,
     temporalCoverage: "2014/2024",
     spatialCoverage: { "@type": "Place", name: "France" },
-    creator: { "@type": "Organization", "@id": `${origin}/#organisation`, name: "Immojudis" },
-    distribution: {
-      "@type": "DataDownload",
-      contentUrl: `${origin}${OBSERVATORY_DATA_PATH}`,
-      encodingFormat: "application/zip",
-    },
+    variableMeasured: [
+      "Nombre d’adjudications immobilières",
+      "Prix médian adjugé",
+      "Prix au m² adjugé rapporté au prix médian au m² de la commune",
+    ],
+    keywords: ["adjudication", "ventes aux enchères immobilières", "DVF", "prix immobiliers"],
+    isBasedOn: [
+      "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres/",
+      "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees/",
+      "https://public.opendatasoft.com/explore/dataset/buildingref-france-demande-de-valeurs-foncieres-par-mutation-millesime/",
+    ],
+    creator: organisation,
+    publisher: organisation,
+    distribution: [
+      {
+        "@type": "DataDownload",
+        contentUrl: `${origin}${OBSERVATORY_DATA_PATH}`,
+        encodingFormat: "application/zip",
+      },
+      {
+        "@type": "DataDownload",
+        contentUrl: `${origin}${OBSERVATORY_PDF_PATH}`,
+        encodingFormat: "application/pdf",
+      },
+    ],
   };
 }

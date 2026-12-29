@@ -141,7 +141,7 @@ const LLMS_TXT_METHOD_PAGES: readonly LlmsTxtPage[] = [
     title: OBSERVATORY_TITLE,
     path: OBSERVATORY_PATH,
     description:
-      "Étude chiffrée d’après les fichiers fonciers publics (DVF) : adjudications immobilières de 2014 à 2024, prix, écart au marché, méthode et données.",
+      "Étude d’après les bases publiques des ventes (DVF, DVF+) : adjudications immobilières de 2014 à 2024, prix rapporté au prix local, méthode et données.",
   },
   {
     title: "Comment est calculé l’écart avec le marché",

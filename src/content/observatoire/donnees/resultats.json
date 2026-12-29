@@ -1,0 +1,7264 @@
+{
+ "sources": {
+  "dgfip/fiche.json": "3fb65be14e04c699f24437646a1e86c30374c8cb817cbe90d4b228e4ff90da66",
+  "dgfip/valeursfoncieres-2021-s2.txt.zip": "1ea3f6dde2502ce91597c9fa545e6d801b956faa081a59230ee4b5e8e1a6098d",
+  "dgfip/valeursfoncieres-2022.txt.zip": "ee51701abce709e89cfec764aa01cd3937b2c232c18a54d598937253dcc86c7a",
+  "dgfip/valeursfoncieres-2023.txt.zip": "cc2e1de3ba44a7b8b39501be4f772ba5ed5628f96d90c8e28521e29c6e2595bd",
+  "dgfip/valeursfoncieres-2024.txt.zip": "eb01387607144851e53723740499a22425748543754a1b6f4a82f4de7726e26b",
+  "dgfip/valeursfoncieres-2025.txt.zip": "86ee8bfb32372daf8c668b414628dbbf6f3c750ca330f2ca27ef2896d6fa49f0",
+  "dgfip/valeursfoncieres-2026-s1.txt.zip": "79387dcae02dd0e1f98525482fe8f36cc3e137f679da38ac4b83f631af5845ea",
+  "dvfplus/adjudications.csv": "708952dac5d77ee49b1e796fb68f329c74dee76798abea75e14f33807ba4381b",
+  "dvfplus/mono_2014.csv.gz": "db2568f96be32dd1c7e19bbc43eb379fd710de3bedcad5338d1faab2a8085575",
+  "dvfplus/mono_2015.csv.gz": "1d255ac67ef857b71e13e700c57938d856adec488dbcf28fca467eb5a5c1b979",
+  "dvfplus/mono_2016.csv.gz": "4715ef842866f5b664f42e9f1ccf95fb471e92c7df72b754f03a1dbc9d4b0d20",
+  "dvfplus/mono_2017.csv.gz": "949f8034160f65c145d92cf2a7d8bf21e6d11ceee467966c5334e7b5d3cbe982",
+  "dvfplus/mono_2018.csv.gz": "34f08fb9155f7926731b6222f4dfc7b2c2df3c2398da747b5c0c5ea75d7f4ae5",
+  "dvfplus/mono_2019.csv.gz": "4fde592cf25dc0118f2874dee8afbd38297cf4b35cf739d094d32deebd9ca037",
+  "dvfplus/mono_2020.csv.gz": "be286600a9ba8c8ad0aed203db542fd4ae54a767a0651767f4b85b972e3554e1",
+  "dvfplus/mono_2021.csv.gz": "a841c9d3647a38e247def44458632eb228f6b50d5de65844dc7ac38f7a8639be",
+  "dvfplus/mono_2022.csv.gz": "804901066625a33764e792c3e743a85fd22750dfdb1fec409f6e92a66dcdc29e",
+  "dvfplus/mono_2023.csv.gz": "80c603cf8cdadc8eb3d65dcd428653539d86f1087d09b67137963ffb26f1bed5",
+  "dvfplus/mono_2024.csv.gz": "ad5a986256161c4d184a36c3cce517adad5fd9121faaa28999a3820fdb850ad7",
+  "dvfplus/mono_2025.csv.gz": "a7ce8fef10a1ee23c07ed90a9e29ea798815285c3ce51a89908dd77ab7be662f",
+  "dvfplus/mutations_mois_nature.json": "07fbb0cf364aaf55d9e5783c6a6df1b7c70da2764b481153c9c57eba15250e31",
+  "tribunaux/resultats-vente-2006-2024.csv": "547f4f797ca4e54a5d55fc078c3af21545f66870707e37b015bc489846e4a500"
+ },
+ "raccord": {
+  "dvfplus_depuis_bascule": 13515,
+  "retrouvees": 13515,
+  "dgfip_appariees": 13504,
+  "dgfip_nouvelles_avant_2026": 1120,
+  "prix_identiques": 13479
+ },
+ "ensemble_mutations": {
+  "2014": {
+   "dvfplus": 1067279,
+   "dgfip_octobre": null
+  },
+  "2015": {
+   "dvfplus": 1164443,
+   "dgfip_octobre": null
+  },
+  "2016": {
+   "dvfplus": 1252925,
+   "dgfip_octobre": null
+  },
+  "2017": {
+   "dvfplus": 1428032,
+   "dgfip_octobre": null
+  },
+  "2018": {
+   "dvfplus": 1417763,
+   "dgfip_octobre": null
+  },
+  "2019": {
+   "dvfplus": 1532319,
+   "dgfip_octobre": null
+  },
+  "2020": {
+   "dvfplus": 1451169,
+   "dgfip_octobre": null
+  },
+  "2021": {
+   "dvfplus": 1710857,
+   "dgfip_octobre": 905324
+  },
+  "2022": {
+   "dvfplus": 1673400,
+   "dgfip_octobre": 1671898
+  },
+  "2023": {
+   "dvfplus": 1348130,
+   "dgfip_octobre": 1346574
+  },
+  "2024": {
+   "dvfplus": 1216615,
+   "dgfip_octobre": 1216198
+  },
+  "2025": {
+   "dvfplus": 1302090,
+   "dgfip_octobre": 1323866
+  }
+ },
+ "volumes_annee": {
+  "2014": {
+   "adjudications": 5247,
+   "dont_ajout_octobre": 0,
+   "dvfplus": 5247,
+   "prix_absent_ou_nul": 8,
+   "montant": 648338598.28,
+   "quartiles": [
+    40000.0,
+    71000.0,
+    130000.0
+   ],
+   "montant_1pct_plus_chers": 0.17346661188823645,
+   "ensemble": 1067279,
+   "part_pct": 0.49162402708195324,
+   "moins_1000": 24,
+   "plusieurs_dispositions": 32,
+   "dispositions": 5389
+  },
+  "2015": {
+   "adjudications": 5316,
+   "dont_ajout_octobre": 0,
+   "dvfplus": 5316,
+   "prix_absent_ou_nul": 14,
+   "montant": 595194330.54,
+   "quartiles": [
+    40000.0,
+    71000.0,
+    127000.0
+   ],
+   "montant_1pct_plus_chers": 0.11172754273325677,
+   "ensemble": 1164443,
+   "part_pct": 0.4565272838601804,
+   "moins_1000": 18,
+   "plusieurs_dispositions": 39,
+   "dispositions": 5485
+  },
+  "2016": {
+   "adjudications": 5805,
+   "dont_ajout_octobre": 0,
+   "dvfplus": 5805,
+   "prix_absent_ou_nul": 15,
+   "montant": 716726604.94,
+   "quartiles": [
+    40000.0,
+    72000.0,
+    129000.0
+   ],
+   "montant_1pct_plus_chers": 0.18105805701305516,
+   "ensemble": 1252925,
+   "part_pct": 0.4633158409322186,
+   "moins_1000": 16,
+   "plusieurs_dispositions": 19,
+   "dispositions": 5846
+  },
+  "2017": {
+   "adjudications": 5781,
+   "dont_ajout_octobre": 0,
+   "dvfplus": 5781,
+   "prix_absent_ou_nul": 20,
+   "montant": 716378941.41,
+   "quartiles": [
+    40000.0,
+    71000.0,
+    130000.0
+   ],
+   "montant_1pct_plus_chers": 0.17878261433525183,
+   "ensemble": 1428032,
+   "part_pct": 0.40482286111235605,
+   "moins_1000": 14,
+   "plusieurs_dispositions": 33,
+   "dispositions": 5858
+  },
+  "2018": {
+   "adjudications": 5365,
+   "dont_ajout_octobre": 0,
+   "dvfplus": 5365,
+   "prix_absent_ou_nul": 11,
+   "montant": 749473006.47,
+   "quartiles": [
+    40200.0,
+    75000.0,
+    131000.0
+   ],
+   "montant_1pct_plus_chers": 0.26440845672796387,
+   "ensemble": 1417763,
+   "part_pct": 0.3784130351828902,
+   "moins_1000": 24,
+   "plusieurs_dispositions": 26,
+   "dispositions": 5452
+  },
+  "2019": {
+   "adjudications": 5039,
+   "dont_ajout_octobre": 0,
+   "dvfplus": 5039,
+   "prix_absent_ou_nul": 18,
+   "montant": 752244323.32,
+   "quartiles": [
+    43000.0,
+    79000.0,
+    141000.0
+   ],
+   "montant_1pct_plus_chers": 0.24683203879893387,
+   "ensemble": 1532319,
+   "part_pct": 0.32884797486685213,
+   "moins_1000": 9,
+   "plusieurs_dispositions": 28,
+   "dispositions": 5090
+  },
+  "2020": {
+   "adjudications": 3530,
+   "dont_ajout_octobre": 0,
+   "dvfplus": 3530,
+   "prix_absent_ou_nul": 7,
+   "montant": 569491973.59,
+   "quartiles": [
+    44000.0,
+    82000.0,
+    150500.0
+   ],
+   "montant_1pct_plus_chers": 0.24875872983240863,
+   "ensemble": 1451169,
+   "part_pct": 0.24325216428961755,
+   "moins_1000": 10,
+   "plusieurs_dispositions": 16,
+   "dispositions": 3595
+  },
+  "2021": {
+   "adjudications": 4320,
+   "dont_ajout_octobre": 3,
+   "dvfplus": 4317,
+   "prix_absent_ou_nul": 11,
+   "montant": 697711613.11,
+   "quartiles": [
+    46000.0,
+    86000.0,
+    157000.0
+   ],
+   "montant_1pct_plus_chers": 0.22388646980335195,
+   "ensemble": 1710857,
+   "part_pct": 0.2523296803882499,
+   "moins_1000": 14,
+   "plusieurs_dispositions": 21,
+   "dispositions": 4371
+  },
+  "2022": {
+   "adjudications": 3778,
+   "dont_ajout_octobre": 8,
+   "dvfplus": 3770,
+   "prix_absent_ou_nul": 8,
+   "montant": 574242242.59,
+   "quartiles": [
+    46000.0,
+    90000.0,
+    166000.0
+   ],
+   "montant_1pct_plus_chers": 0.15129172595898627,
+   "ensemble": 1673400,
+   "part_pct": 0.22528982909047449,
+   "moins_1000": 29,
+   "plusieurs_dispositions": 21,
+   "dispositions": 3815
+  },
+  "2023": {
+   "adjudications": 3419,
+   "dont_ajout_octobre": 16,
+   "dvfplus": 3403,
+   "prix_absent_ou_nul": 8,
+   "montant": 535080810.77,
+   "quartiles": [
+    49000.0,
+    90000.0,
+    163000.0
+   ],
+   "montant_1pct_plus_chers": 0.18115020768641346,
+   "ensemble": 1348130,
+   "part_pct": 0.25242372768204846,
+   "moins_1000": 6,
+   "plusieurs_dispositions": 13,
+   "dispositions": 3479
+  },
+  "2024": {
+   "adjudications": 3153,
+   "dont_ajout_octobre": 114,
+   "dvfplus": 3039,
+   "prix_absent_ou_nul": 10,
+   "montant": 502390425.37,
+   "quartiles": [
+    50000.0,
+    90500.0,
+    167500.0
+   ],
+   "montant_1pct_plus_chers": 0.18625255433776738,
+   "ensemble": 1216615,
+   "part_pct": 0.2497914294990609,
+   "moins_1000": 8,
+   "plusieurs_dispositions": 13,
+   "dispositions": 3201
+  },
+  "2025": {
+   "adjudications": 2618,
+   "dont_ajout_octobre": 979,
+   "dvfplus": 1639
+  }
+ },
+ "retard": [
+  {
+   "annee": 2021,
+   "trimestre": 3,
+   "avant": 751,
+   "ajoutees": 0,
+   "facteur": 1.0,
+   "ventes_ordinaires_facteur": 0.9978668079499745,
+   "anciennete_trimestres": 17
+  },
+  {
+   "annee": 2021,
+   "trimestre": 4,
+   "avant": 913,
+   "ajoutees": 3,
+   "facteur": 1.0032858707557504,
+   "ventes_ordinaires_facteur": 0.997958575583185,
+   "anciennete_trimestres": 16
+  },
+  {
+   "annee": 2022,
+   "trimestre": 1,
+   "avant": 1053,
+   "ajoutees": 1,
+   "facteur": 1.0009496676163343,
+   "ventes_ordinaires_facteur": 0.9981652339464878,
+   "anciennete_trimestres": 15
+  },
+  {
+   "annee": 2022,
+   "trimestre": 2,
+   "avant": 1081,
+   "ajoutees": 3,
+   "facteur": 1.0027752081406105,
+   "ventes_ordinaires_facteur": 0.9987349873498735,
+   "anciennete_trimestres": 14
+  },
+  {
+   "annee": 2022,
+   "trimestre": 3,
+   "avant": 709,
+   "ajoutees": 0,
+   "facteur": 1.0,
+   "ventes_ordinaires_facteur": 0.9984273903666427,
+   "anciennete_trimestres": 13
+  },
+  {
+   "annee": 2022,
+   "trimestre": 4,
+   "avant": 927,
+   "ajoutees": 4,
+   "facteur": 1.0043149946062568,
+   "ventes_ordinaires_facteur": 0.9981916138102751,
+   "anciennete_trimestres": 12
+  },
+  {
+   "annee": 2023,
+   "trimestre": 1,
+   "avant": 950,
+   "ajoutees": 4,
+   "facteur": 1.0042105263157894,
+   "ventes_ordinaires_facteur": 0.9982821185306577,
+   "anciennete_trimestres": 11
+  },
+  {
+   "annee": 2023,
+   "trimestre": 2,
+   "avant": 963,
+   "ajoutees": 1,
+   "facteur": 1.0010384215991692,
+   "ventes_ordinaires_facteur": 0.9983307728212721,
+   "anciennete_trimestres": 10
+  },
+  {
+   "annee": 2023,
+   "trimestre": 3,
+   "avant": 609,
+   "ajoutees": 2,
+   "facteur": 1.0032840722495895,
+   "ventes_ordinaires_facteur": 0.9985729506964065,
+   "anciennete_trimestres": 9
+  },
+  {
+   "annee": 2023,
+   "trimestre": 4,
+   "avant": 881,
+   "ajoutees": 9,
+   "facteur": 1.0102156640181612,
+   "ventes_ordinaires_facteur": 0.9984536250284859,
+   "anciennete_trimestres": 8
+  },
+  {
+   "annee": 2024,
+   "trimestre": 1,
+   "avant": 888,
+   "ajoutees": 7,
+   "facteur": 1.007882882882883,
+   "ventes_ordinaires_facteur": 0.9986532121091019,
+   "anciennete_trimestres": 7
+  },
+  {
+   "annee": 2024,
+   "trimestre": 2,
+   "avant": 846,
+   "ajoutees": 37,
+   "facteur": 1.0437352245862883,
+   "ventes_ordinaires_facteur": 0.9990679258097847,
+   "anciennete_trimestres": 6
+  },
+  {
+   "annee": 2024,
+   "trimestre": 3,
+   "avant": 556,
+   "ajoutees": 21,
+   "facteur": 1.0377697841726619,
+   "ventes_ordinaires_facteur": 0.9989974637825493,
+   "anciennete_trimestres": 5
+  },
+  {
+   "annee": 2024,
+   "trimestre": 4,
+   "avant": 749,
+   "ajoutees": 49,
+   "facteur": 1.0654205607476634,
+   "ventes_ordinaires_facteur": 0.9994017869203605,
+   "anciennete_trimestres": 4
+  },
+  {
+   "annee": 2025,
+   "trimestre": 1,
+   "avant": 726,
+   "ajoutees": 88,
+   "facteur": 1.121212121212121,
+   "ventes_ordinaires_facteur": 1.0001130937865568,
+   "anciennete_trimestres": 3
+  },
+  {
+   "annee": 2025,
+   "trimestre": 2,
+   "avant": 583,
+   "ajoutees": 205,
+   "facteur": 1.3516295025728988,
+   "ventes_ordinaires_facteur": 1.0011660098144712,
+   "anciennete_trimestres": 2
+  },
+  {
+   "annee": 2025,
+   "trimestre": 3,
+   "avant": 234,
+   "ajoutees": 248,
+   "facteur": 2.0598290598290596,
+   "ventes_ordinaires_facteur": 1.0020859675163243,
+   "anciennete_trimestres": 1
+  },
+  {
+   "annee": 2025,
+   "trimestre": 4,
+   "avant": 96,
+   "ajoutees": 438,
+   "facteur": 5.5625,
+   "ventes_ordinaires_facteur": 1.0564079242117426,
+   "anciennete_trimestres": 0
+  }
+ ],
+ "projection": {
+  "2022": {
+   "observe": 3778,
+   "projete": 3787.088556900228,
+   "ic95": [
+    3783.9144157264363,
+    3794.0573652912144
+   ]
+  },
+  "2023": {
+   "observe": 3419,
+   "projete": 3445.0000301733885,
+   "ic95": [
+    3439.3903824956355,
+    3453.772609851316
+   ]
+  },
+  "2024": {
+   "observe": 3153,
+   "projete": 3237.296065344157,
+   "ic95": [
+    3221.5097102401546,
+    3257.6704115335724
+   ]
+  },
+  "2025": {
+   "observe": 2618,
+   "projete": 3153.4621858246933,
+   "ic95": [
+    3045.8123709439596,
+    3285.141718886882
+   ]
+  }
+ },
+ "dispersion": 1.4597344098873515,
+ "dispersion_nationale": 17.225896230762142,
+ "evolutions": {
+  "2014-2023": {
+   "pct": -34.83895559367257,
+   "ic": [
+    -45.507203960410905,
+    -22.08214632556793
+   ]
+  },
+  "2014-2024": {
+   "pct": -39.90851915380217,
+   "ic": [
+    -49.972879064316444,
+    -27.819430685780254
+   ]
+  },
+  "2014_15-2022_23": {
+   "pct": -31.865947174098263,
+   "ic": [
+    -39.832008706857316,
+    -22.845202993973924
+   ]
+  },
+  "2014_15-2023_24": {
+   "pct": -37.78282684843322,
+   "ic": [
+    -45.24731452927833,
+    -29.300698190557238
+   ]
+  },
+  "2016-2024": {
+   "pct": -45.684754521963825,
+   "ic": [
+    -54.6305311960839,
+    -34.97508414547086
+   ]
+  },
+  "2014-2019": {
+   "pct": -3.9641700019058534,
+   "ic": [
+    -18.200566996119694,
+    12.749933645448808
+   ]
+  },
+  "2019-2023": {
+   "pct": -32.14923595951578,
+   "ic": [
+    -43.340064201699455,
+    -18.748122178148485
+   ]
+  },
+  "2019-2024": {
+   "pct": -37.42806112323874,
+   "ic": [
+    -47.98149486508269,
+    -24.733563091780496
+   ]
+  },
+  "2022-2024": {
+   "pct": -16.543144520910534,
+   "ic": [
+    -31.41280425278178,
+    1.5502478352909632
+   ]
+  },
+  "2023-2024": {
+   "pct": -7.780052646972802,
+   "ic": [
+    -24.561275881815348,
+    12.734126792384037
+   ]
+  },
+  "2014_19-2022_24": {
+   "pct": -36.41139065523915
+  },
+  "ensemble_2014-2023": 26.314674981893216,
+  "ensemble_2014-2024": 13.992217592588263
+ },
+ "sensibilite_comptage": {
+  "actes": 7173,
+  "dispositions": 7264,
+  "communes": 7236,
+  "parcelles": 12069,
+  "jour_departement_prix_uniques": 7124,
+  "logements": 7569
+ },
+ "types": {
+  "2014": {
+   "une maison": {
+    "n": 1999,
+    "n_prix": 1997,
+    "quartiles": [
+     45000.0,
+     80200.0,
+     141000.0
+    ]
+   },
+   "un appartement": {
+    "n": 1706,
+    "n_prix": 1703,
+    "quartiles": [
+     43750.0,
+     70000.0,
+     111000.0
+    ]
+   },
+   "plusieurs logements": {
+    "n": 419,
+    "n_prix": 418,
+    "quartiles": [
+     51000.0,
+     101000.0,
+     189800.0
+    ]
+   },
+   "local d'activité, seul ou avec logement": {
+    "n": 603,
+    "n_prix": 602,
+    "quartiles": [
+     41000.0,
+     76000.0,
+     150000.0
+    ]
+   },
+   "dépendance seule": {
+    "n": 147,
+    "n_prix": 147,
+    "quartiles": [
+     5950.0,
+     17000.0,
+     29000.0
+    ]
+   },
+   "terrain ou bâti non décrit": {
+    "n": 373,
+    "n_prix": 372,
+    "quartiles": [
+     8764.837500000001,
+     30000.0,
+     93750.0
+    ]
+   }
+  },
+  "2015": {
+   "une maison": {
+    "n": 2000,
+    "n_prix": 1994,
+    "quartiles": [
+     45000.0,
+     81000.0,
+     139000.0
+    ]
+   },
+   "un appartement": {
+    "n": 1739,
+    "n_prix": 1739,
+    "quartiles": [
+     43000.0,
+     66000.0,
+     105500.0
+    ]
+   },
+   "plusieurs logements": {
+    "n": 452,
+    "n_prix": 451,
+    "quartiles": [
+     46000.0,
+     95000.0,
+     163000.0
+    ]
+   },
+   "local d'activité, seul ou avec logement": {
+    "n": 637,
+    "n_prix": 632,
+    "quartiles": [
+     41700.0,
+     80550.0,
+     160250.0
+    ]
+   },
+   "dépendance seule": {
+    "n": 128,
+    "n_prix": 127,
+    "quartiles": [
+     6050.0,
+     15000.0,
+     27750.0
+    ]
+   },
+   "terrain ou bâti non décrit": {
+    "n": 360,
+    "n_prix": 359,
+    "quartiles": [
+     11959.83,
+     37000.0,
+     90500.0
+    ]
+   }
+  },
+  "2016": {
+   "une maison": {
+    "n": 2279,
+    "n_prix": 2275,
+    "quartiles": [
+     45000.0,
+     80400.0,
+     139500.0
+    ]
+   },
+   "un appartement": {
+    "n": 1878,
+    "n_prix": 1873,
+    "quartiles": [
+     42000.0,
+     69000.0,
+     109000.0
+    ]
+   },
+   "plusieurs logements": {
+    "n": 432,
+    "n_prix": 430,
+    "quartiles": [
+     50000.0,
+     91500.0,
+     181875.0
+    ]
+   },
+   "local d'activité, seul ou avec logement": {
+    "n": 730,
+    "n_prix": 729,
+    "quartiles": [
+     38000.0,
+     75000.0,
+     171000.0
+    ]
+   },
+   "dépendance seule": {
+    "n": 133,
+    "n_prix": 133,
+    "quartiles": [
+     6000.0,
+     15001.0,
+     36000.0
+    ]
+   },
+   "terrain ou bâti non décrit": {
+    "n": 353,
+    "n_prix": 350,
+    "quartiles": [
+     10000.0,
+     35250.0,
+     90000.0
+    ]
+   }
+  },
+  "2017": {
+   "une maison": {
+    "n": 2268,
+    "n_prix": 2263,
+    "quartiles": [
+     41000.0,
+     78100.0,
+     136750.0
+    ]
+   },
+   "un appartement": {
+    "n": 1835,
+    "n_prix": 1831,
+    "quartiles": [
+     43000.0,
+     69000.0,
+     112000.0
+    ]
+   },
+   "plusieurs logements": {
+    "n": 440,
+    "n_prix": 438,
+    "quartiles": [
+     46625.0,
+     88000.0,
+     180750.0
+    ]
+   },
+   "local d'activité, seul ou avec logement": {
+    "n": 770,
+    "n_prix": 767,
+    "quartiles": [
+     41000.0,
+     74000.0,
+     156500.0
+    ]
+   },
+   "dépendance seule": {
+    "n": 127,
+    "n_prix": 127,
+    "quartiles": [
+     8550.0,
+     18000.0,
+     40500.0
+    ]
+   },
+   "terrain ou bâti non décrit": {
+    "n": 341,
+    "n_prix": 335,
+    "quartiles": [
+     11147.5,
+     41000.0,
+     93000.0
+    ]
+   }
+  },
+  "2018": {
+   "une maison": {
+    "n": 2050,
+    "n_prix": 2047,
+    "quartiles": [
+     43000.0,
+     82500.0,
+     146000.0
+    ]
+   },
+   "un appartement": {
+    "n": 1813,
+    "n_prix": 1811,
+    "quartiles": [
+     43000.0,
+     71000.0,
+     110000.0
+    ]
+   },
+   "plusieurs logements": {
+    "n": 413,
+    "n_prix": 413,
+    "quartiles": [
+     52000.0,
+     93000.0,
+     191000.0
+    ]
+   },
+   "local d'activité, seul ou avec logement": {
+    "n": 707,
+    "n_prix": 706,
+    "quartiles": [
+     41000.0,
+     79750.0,
+     156000.0
+    ]
+   },
+   "dépendance seule": {
+    "n": 113,
+    "n_prix": 112,
+    "quartiles": [
+     7500.0,
+     18250.0,
+     39375.0
+    ]
+   },
+   "terrain ou bâti non décrit": {
+    "n": 269,
+    "n_prix": 265,
+    "quartiles": [
+     7000.0,
+     29000.0,
+     83100.0
+    ]
+   }
+  },
+  "2019": {
+   "une maison": {
+    "n": 1946,
+    "n_prix": 1944,
+    "quartiles": [
+     46000.0,
+     85000.0,
+     155000.0
+    ]
+   },
+   "un appartement": {
+    "n": 1760,
+    "n_prix": 1752,
+    "quartiles": [
+     48000.0,
+     78000.0,
+     122000.0
+    ]
+   },
+   "plusieurs logements": {
+    "n": 384,
+    "n_prix": 382,
+    "quartiles": [
+     53109.8825,
+     104000.0,
+     221750.0
+    ]
+   },
+   "local d'activité, seul ou avec logement": {
+    "n": 591,
+    "n_prix": 590,
+    "quartiles": [
+     40550.0,
+     78000.0,
+     152750.0
+    ]
+   },
+   "dépendance seule": {
+    "n": 119,
+    "n_prix": 118,
+    "quartiles": [
+     7150.0,
+     19000.0,
+     47000.0
+    ]
+   },
+   "terrain ou bâti non décrit": {
+    "n": 239,
+    "n_prix": 235,
+    "quartiles": [
+     11761.869999999999,
+     36000.0,
+     91500.0
+    ]
+   }
+  },
+  "2020": {
+   "une maison": {
+    "n": 1351,
+    "n_prix": 1347,
+    "quartiles": [
+     46000.0,
+     86000.0,
+     153000.0
+    ]
+   },
+   "un appartement": {
+    "n": 1135,
+    "n_prix": 1134,
+    "quartiles": [
+     50125.0,
+     84000.0,
+     136000.0
+    ]
+   },
+   "plusieurs logements": {
+    "n": 285,
+    "n_prix": 285,
+    "quartiles": [
+     52000.0,
+     93000.0,
+     227000.0
+    ]
+   },
+   "local d'activité, seul ou avec logement": {
+    "n": 489,
+    "n_prix": 489,
+    "quartiles": [
+     46000.0,
+     91000.0,
+     180000.0
+    ]
+   },
+   "dépendance seule": {
+    "n": 76,
+    "n_prix": 76,
+    "quartiles": [
+     8000.75,
+     26025.0,
+     75750.0
+    ]
+   },
+   "terrain ou bâti non décrit": {
+    "n": 194,
+    "n_prix": 192,
+    "quartiles": [
+     10200.0,
+     36000.0,
+     80500.0
+    ]
+   }
+  },
+  "2021": {
+   "une maison": {
+    "n": 1643,
+    "n_prix": 1642,
+    "quartiles": [
+     50350.0,
+     96000.0,
+     177000.0
+    ]
+   },
+   "un appartement": {
+    "n": 1501,
+    "n_prix": 1498,
+    "quartiles": [
+     51000.0,
+     84000.0,
+     136000.0
+    ]
+   },
+   "plusieurs logements": {
+    "n": 318,
+    "n_prix": 317,
+    "quartiles": [
+     57000.0,
+     111000.0,
+     202000.0
+    ]
+   },
+   "local d'activité, seul ou avec logement": {
+    "n": 504,
+    "n_prix": 500,
+    "quartiles": [
+     49625.0,
+     94000.0,
+     191000.0
+    ]
+   },
+   "dépendance seule": {
+    "n": 101,
+    "n_prix": 101,
+    "quartiles": [
+     7201.0,
+     19000.0,
+     48000.0
+    ]
+   },
+   "terrain ou bâti non décrit": {
+    "n": 250,
+    "n_prix": 248,
+    "quartiles": [
+     10075.0,
+     31500.0,
+     88375.0
+    ]
+   }
+  },
+  "2022": {
+   "une maison": {
+    "n": 1465,
+    "n_prix": 1464,
+    "quartiles": [
+     52000.0,
+     97000.0,
+     181000.0
+    ]
+   },
+   "un appartement": {
+    "n": 1271,
+    "n_prix": 1269,
+    "quartiles": [
+     56100.0,
+     91829.0,
+     149000.0
+    ]
+   },
+   "plusieurs logements": {
+    "n": 256,
+    "n_prix": 255,
+    "quartiles": [
+     52000.0,
+     110500.0,
+     227712.5
+    ]
+   },
+   "local d'activité, seul ou avec logement": {
+    "n": 371,
+    "n_prix": 369,
+    "quartiles": [
+     56000.0,
+     111000.0,
+     250000.0
+    ]
+   },
+   "dépendance seule": {
+    "n": 156,
+    "n_prix": 155,
+    "quartiles": [
+     1875.0,
+     6400.0,
+     25500.0
+    ]
+   },
+   "terrain ou bâti non décrit": {
+    "n": 251,
+    "n_prix": 250,
+    "quartiles": [
+     11000.0,
+     36500.0,
+     93625.0
+    ]
+   }
+  },
+  "2023": {
+   "une maison": {
+    "n": 1299,
+    "n_prix": 1294,
+    "quartiles": [
+     53000.0,
+     98000.0,
+     173000.0
+    ]
+   },
+   "un appartement": {
+    "n": 1180,
+    "n_prix": 1180,
+    "quartiles": [
+     55000.0,
+     86650.0,
+     144000.0
+    ]
+   },
+   "plusieurs logements": {
+    "n": 242,
+    "n_prix": 241,
+    "quartiles": [
+     64000.0,
+     130000.0,
+     265000.0
+    ]
+   },
+   "local d'activité, seul ou avec logement": {
+    "n": 392,
+    "n_prix": 391,
+    "quartiles": [
+     42600.0,
+     88000.0,
+     188000.0
+    ]
+   },
+   "dépendance seule": {
+    "n": 112,
+    "n_prix": 111,
+    "quartiles": [
+     8250.5,
+     16000.0,
+     50750.0
+    ]
+   },
+   "terrain ou bâti non décrit": {
+    "n": 178,
+    "n_prix": 178,
+    "quartiles": [
+     16700.0,
+     51000.0,
+     160250.0
+    ]
+   }
+  },
+  "2024": {
+   "une maison": {
+    "n": 1137,
+    "n_prix": 1134,
+    "quartiles": [
+     60000.0,
+     110050.0,
+     190000.0
+    ]
+   },
+   "un appartement": {
+    "n": 1072,
+    "n_prix": 1069,
+    "quartiles": [
+     54000.0,
+     87000.0,
+     142000.0
+    ]
+   },
+   "plusieurs logements": {
+    "n": 227,
+    "n_prix": 227,
+    "quartiles": [
+     59000.0,
+     111000.0,
+     225000.0
+    ]
+   },
+   "local d'activité, seul ou avec logement": {
+    "n": 363,
+    "n_prix": 360,
+    "quartiles": [
+     43875.0,
+     95000.0,
+     215500.0
+    ]
+   },
+   "dépendance seule": {
+    "n": 58,
+    "n_prix": 58,
+    "quartiles": [
+     6000.0,
+     12000.0,
+     40000.0
+    ]
+   },
+   "terrain ou bâti non décrit": {
+    "n": 182,
+    "n_prix": 182,
+    "quartiles": [
+     10000.25,
+     34500.0,
+     83750.0
+    ]
+   }
+  }
+ },
+ "concentration": {
+  "n": 10350,
+  "part_10_premiers_departements": 0.32521739130434785,
+  "departements_pour_moitie": 20,
+  "dix_premiers": [
+   [
+    "93",
+    464
+   ],
+   [
+    "13",
+    456
+   ],
+   [
+    "06",
+    420
+   ],
+   [
+    "59",
+    337
+   ],
+   [
+    "75",
+    320
+   ],
+   [
+    "95",
+    305
+   ],
+   [
+    "34",
+    294
+   ],
+   [
+    "83",
+    291
+   ],
+   [
+    "91",
+    248
+   ],
+   [
+    "77",
+    231
+   ]
+  ],
+  "communes_avec_une_vente": 4585
+ },
+ "calendrier": {
+  "par_mois": {
+   "1": 0.09421859734080965,
+   "2": 0.08880251476147998,
+   "3": 0.10209846650524616,
+   "4": 0.0735950044603033,
+   "5": 0.08323775540546281,
+   "6": 0.12516460643133256,
+   "7": 0.06329382778981352,
+   "8": 0.005819633830338559,
+   "9": 0.11133766619939679,
+   "10": 0.1134616201520751,
+   "11": 0.06779661016949153,
+   "12": 0.07117369695425003
+  },
+  "par_jour_semaine": {
+   "lundi": 0.08459168245583816,
+   "mardi": 0.22814874356471646,
+   "mercredi": 0.13578687489234656,
+   "jeudi": 0.3811984459627567,
+   "vendredi": 0.16615949933972557,
+   "samedi": 0.0027942048956000843,
+   "dimanche": 0.0013205488890164782
+  }
+ },
+ "etat_annees": {
+  "2014": "complète",
+  "2015": "complète",
+  "2016": "complète",
+  "2017": "complète",
+  "2018": "complète",
+  "2019": "complète",
+  "2020": "complète",
+  "2021": "complète",
+  "2022": "complète",
+  "2023": "complète",
+  "2024": "provisoire, quasi complète",
+  "2025": "incomplète, ne pas comparer"
+ },
+ "une_vente_sur": {
+  "2014": 203.40747093577284,
+  "2015": 219.04495861550038,
+  "2016": 215.83548664944013,
+  "2017": 247.0216225566511,
+  "2018": 264.2615097856477,
+  "2019": 304.0918833101806,
+  "2020": 411.0960339943343,
+  "2021": 396.3069261060922,
+  "2022": 443.87267904509287,
+  "2023": 396.15927123126653,
+  "2024": 400.3339914445541
+ },
+ "controle_tribunaux": {
+  "derniere_date": "2024-09-30",
+  "relevees": 12078,
+  "commune_non_reconnue": 714,
+  "retrouvees": {
+   "n": 12078,
+   "part": 0.7786885245901639,
+   "ic": [
+    0.7711969673263991,
+    0.7860028555880149
+   ]
+  },
+  "hasard_un_jour_apres": 0.0018214936247723133,
+  "hasard_sept_jours_apres": 0.08428547772810067
+ },
+ "couverture": {
+  "par_annee": {
+   "2014": {
+    "n": 1365,
+    "part": 0.7311355311355311,
+    "ic": [
+     0.7048982926431406,
+     0.7559400549498817
+    ],
+    "remises_en_vente": 0.17362637362637368,
+    "n_hors_remises": 1128,
+    "hors_remises": 0.7473404255319149,
+    "hors_remises_ic": [
+     0.7175395565872377,
+     0.7752916626983372
+    ]
+   },
+   "2015": {
+    "n": 1213,
+    "part": 0.7815333882934872,
+    "ic": [
+     0.7547058507453521,
+     0.8083408554120872
+    ],
+    "remises_en_vente": 0.15581203627370155,
+    "n_hors_remises": 1024,
+    "hors_remises": 0.794921875,
+    "hors_remises_ic": [
+     0.7679098493585124,
+     0.821338880023711
+    ]
+   },
+   "2016": {
+    "n": 1108,
+    "part": 0.7779783393501805,
+    "ic": [
+     0.7481714174938959,
+     0.8086065260599037
+    ],
+    "remises_en_vente": 0.09566787003610111,
+    "n_hors_remises": 1002,
+    "hors_remises": 0.7874251497005988,
+    "hors_remises_ic": [
+     0.7583657802150695,
+     0.8164995450318477
+    ]
+   },
+   "2017": {
+    "n": 1334,
+    "part": 0.7706146926536732,
+    "ic": [
+     0.7395365230193623,
+     0.7985198695920346
+    ],
+    "remises_en_vente": 0.032983508245877036,
+    "n_hors_remises": 1290,
+    "hors_remises": 0.7829457364341085,
+    "hors_remises_ic": [
+     0.7543697556733553,
+     0.8101288921740737
+    ]
+   },
+   "2018": {
+    "n": 1247,
+    "part": 0.7987169206094628,
+    "ic": [
+     0.7724350713719271,
+     0.8256984804838193
+    ],
+    "remises_en_vente": 0.056936647955092234,
+    "n_hors_remises": 1176,
+    "hors_remises": 0.8214285714285714,
+    "hors_remises_ic": [
+     0.7951035471094289,
+     0.8472503592883921
+    ]
+   },
+   "2019": {
+    "n": 1573,
+    "part": 0.8143674507310871,
+    "ic": [
+     0.7902469927699776,
+     0.8392407719149145
+    ],
+    "remises_en_vente": 0.05276541640178001,
+    "n_hors_remises": 1490,
+    "hors_remises": 0.8335570469798658,
+    "hors_remises_ic": [
+     0.8111712783481934,
+     0.8565732113981785
+    ]
+   },
+   "2020": {
+    "n": 860,
+    "part": 0.791860465116279,
+    "ic": [
+     0.7606190027178436,
+     0.8235329639102017
+    ],
+    "remises_en_vente": 0.04418604651162794,
+    "n_hors_remises": 822,
+    "hors_remises": 0.8017031630170316,
+    "hors_remises_ic": [
+     0.7680037522401434,
+     0.8333382180539274
+    ]
+   },
+   "2021": {
+    "n": 807,
+    "part": 0.79182156133829,
+    "ic": [
+     0.755806056138873,
+     0.8238943280251104
+    ],
+    "remises_en_vente": 0.0384138785625775,
+    "n_hors_remises": 776,
+    "hors_remises": 0.8067010309278351,
+    "hors_remises_ic": [
+     0.7700508092501991,
+     0.8399434787970678
+    ]
+   },
+   "2022": {
+    "n": 873,
+    "part": 0.7869415807560137,
+    "ic": [
+     0.7574310565552479,
+     0.813376274263371
+    ],
+    "remises_en_vente": 0.06758304696449025,
+    "n_hors_remises": 814,
+    "hors_remises": 0.8132678132678133,
+    "hors_remises_ic": [
+     0.784905297997246,
+     0.8399039408866995
+    ]
+   },
+   "2023": {
+    "n": 987,
+    "part": 0.7649442755825735,
+    "ic": [
+     0.739782784892203,
+     0.7920747810356036
+    ],
+    "remises_en_vente": 0.07700101317122598,
+    "n_hors_remises": 911,
+    "hors_remises": 0.8013172338090011,
+    "hors_remises_ic": [
+     0.7738660656166907,
+     0.8269726082042417
+    ]
+   },
+   "2024": {
+    "n": 711,
+    "part": 0.7454289732770746,
+    "ic": [
+     0.7093422822717436,
+     0.7781028412807024
+    ],
+    "remises_en_vente": 0.03656821378340369,
+    "n_hors_remises": 685,
+    "hors_remises": 0.7649635036496351,
+    "hors_remises_ic": [
+     0.731334555293707,
+     0.7987896080883886
+    ]
+   }
+  },
+  "p_variation_due_au_hasard": {
+   "toutes": 0.0007873883369166791,
+   "hors_remises": 0.0005435142104627824
+  },
+  "recul": {
+   "2014 a 2019": {
+    "brut_pct": -3.9641700019058534,
+    "toutes": {
+     "tribunaux": null,
+     "taux": [
+      0.7311355311355311,
+      0.8143674507310871
+     ],
+     "ecart_ic": [
+      0.04821864381946893,
+      0.11986399836627921
+     ],
+     "recul_corrige_pct": -13.77945237047059,
+     "ic": [
+      -17.99689094624602,
+      -9.852644661636536
+     ]
+    },
+    "tribunaux_constants": {
+     "tribunaux": 19,
+     "taux": [
+      0.7215532658327042,
+      0.8137481743072588
+     ],
+     "ecart_ic": [
+      0.05812252675864943,
+      0.12833380022226792
+     ],
+     "recul_corrige_pct": -14.844703853167108,
+     "ic": [
+      -18.86102955397592,
+      -10.976054675544592
+     ]
+    },
+    "hors_remises": {
+     "tribunaux": null,
+     "taux": [
+      0.7473404255319149,
+      0.8335570469798658
+     ],
+     "ecart_ic": [
+      0.05055110467177549,
+      0.12148877055184526
+     ],
+     "recul_corrige_pct": -13.897365132803042,
+     "ic": [
+      -17.785507910943174,
+      -9.872348142379325
+     ]
+    },
+    "hors_remises_tribunaux_constants": {
+     "tribunaux": 19,
+     "taux": [
+      0.7390905988492855,
+      0.8304407521811394
+     ],
+     "ecart_ic": [
+      0.05524035159629335,
+      0.13187634011212226
+     ],
+     "recul_corrige_pct": -14.528304496312483,
+     "ic": [
+      -18.891592637653837,
+      -10.486149321596846
+     ]
+    }
+   },
+   "2019 a 2023": {
+    "brut_pct": -32.14923595951578,
+    "toutes": {
+     "tribunaux": null,
+     "taux": [
+      0.8143674507310871,
+      0.7649442755825735
+     ],
+     "ecart_ic": [
+      -0.086779017624643,
+      -0.012324667672042247
+     ],
+     "recul_corrige_pct": -27.76538696269911,
+     "ic": [
+      -31.09198447050296,
+      -24.27996064172962
+     ]
+    },
+    "tribunaux_constants": {
+     "tribunaux": 14,
+     "taux": [
+      0.8041256632087073,
+      0.763666692269417
+     ],
+     "ecart_ic": [
+      -0.07858968249331437,
+      -0.0026897160845768897
+     ],
+     "recul_corrige_pct": -28.554510514093167,
+     "ic": [
+      -31.916277911356467,
+      -24.993601933971323
+     ]
+    },
+    "hors_remises": {
+     "tribunaux": null,
+     "taux": [
+      0.8335570469798658,
+      0.8013172338090011
+     ],
+     "ecart_ic": [
+      -0.06697198510346572,
+      0.005308304821748919
+     ],
+     "recul_corrige_pct": -29.41936086901319,
+     "ic": [
+      -32.58041910220736,
+      -26.329253112504432
+     ]
+    },
+    "hors_remises_tribunaux_constants": {
+     "tribunaux": 14,
+     "taux": [
+      0.826616790760508,
+      0.7994232779020354
+     ],
+     "ecart_ic": [
+      -0.06260331032151954,
+      0.010327439109377013
+     ],
+     "recul_corrige_pct": -29.841196307187566,
+     "ic": [
+      -33.02647229445757,
+      -26.768396868472543
+     ]
+    }
+   },
+   "2014 a 2023": {
+    "brut_pct": -34.83895559367257,
+    "toutes": {
+     "tribunaux": null,
+     "taux": [
+      0.7311355311355311,
+      0.7649442755825735
+     ],
+     "ecart_ic": [
+      -5.426580224469293e-05,
+      0.0736783847945376
+     ],
+     "recul_corrige_pct": -37.71892106116772,
+     "ic": [
+      -40.921240711863646,
+      -34.8342384055806
+     ]
+    },
+    "tribunaux_constants": {
+     "tribunaux": 13,
+     "taux": [
+      0.7109118168264555,
+      0.7587866976625555
+     ],
+     "ecart_ic": [
+      0.0033347650062211937,
+      0.09357098031133583
+     ],
+     "recul_corrige_pct": -38.95022592263143,
+     "ic": [
+      -42.6846417364832,
+      -35.129086039735704
+     ]
+    },
+    "hors_remises": {
+     "tribunaux": null,
+     "taux": [
+      0.7473404255319149,
+      0.8013172338090011
+     ],
+     "ecart_ic": [
+      0.016781954357874232,
+      0.09146914876415468
+     ],
+     "recul_corrige_pct": -39.22821000211248,
+     "ic": [
+      -42.15382906957324,
+      -36.23562505910392
+     ]
+    },
+    "hors_remises_tribunaux_constants": {
+     "tribunaux": 13,
+     "taux": [
+      0.7224950895215756,
+      0.7939304613588359
+     ],
+     "ecart_ic": [
+      0.030818495321376156,
+      0.12045580118078698
+     ],
+     "recul_corrige_pct": -40.7019419168115,
+     "ic": [
+      -44.45795612873224,
+      -37.406587803442186
+     ]
+    }
+   },
+   "2014-2015 a 2018-2019": {
+    "brut_pct": -1.5052541891508064,
+    "toutes": {
+     "tribunaux": null,
+     "taux": [
+      0.7548487199379363,
+      0.8074468085106383
+     ],
+     "ecart_ic": [
+      0.024966691856411198,
+      0.07788024754302467
+     ],
+     "recul_corrige_pct": -7.921324337053992,
+     "ic": [
+      -10.86464840559319,
+      -4.596620198468977
+     ]
+    },
+    "tribunaux_constants": {
+     "tribunaux": 22,
+     "taux": [
+      0.7508959322631736,
+      0.8106635922900105
+     ],
+     "ecart_ic": [
+      0.03152715490853472,
+      0.08627908498906384
+     ],
+     "recul_corrige_pct": -8.766959954699216,
+     "ic": [
+      -11.89935627379285,
+      -5.394582918327169
+     ]
+    },
+    "hors_remises": {
+     "tribunaux": null,
+     "taux": [
+      0.7699814126394052,
+      0.8282070517629407
+     ],
+     "ecart_ic": [
+      0.03348167809587108,
+      0.08366102786173359
+     ],
+     "recul_corrige_pct": -8.42975394188702,
+     "ic": [
+      -11.28384472839569,
+      -5.566421274061224
+     ]
+    },
+    "hors_remises_tribunaux_constants": {
+     "tribunaux": 22,
+     "taux": [
+      0.7681865841609553,
+      0.8314727979309352
+     ],
+     "ecart_ic": [
+      0.03866878897488172,
+      0.09142434666816822
+     ],
+     "recul_corrige_pct": -9.002023240545542,
+     "ic": [
+      -12.222213879346969,
+      -6.1151976358401035
+     ]
+    }
+   },
+   "2018-2019 a 2022-2023": {
+    "brut_pct": -30.824682814302196,
+    "toutes": {
+     "tribunaux": null,
+     "taux": [
+      0.8074468085106383,
+      0.7752688172043011
+     ],
+     "ecart_ic": [
+      -0.05908655627573775,
+      -0.00595358656517116
+     ],
+     "recul_corrige_pct": -27.95352031476893,
+     "ic": [
+      -30.307168454081854,
+      -25.477584617819975
+     ]
+    },
+    "tribunaux_constants": {
+     "tribunaux": 22,
+     "taux": [
+      0.7999744428454746,
+      0.7759098020709131
+     ],
+     "ecart_ic": [
+      -0.05071153150317353,
+      0.002999167439174969
+     ],
+     "recul_corrige_pct": -28.67922833738088,
+     "ic": [
+      -31.088735832226625,
+      -26.17594047160465
+     ]
+    },
+    "hors_remises": {
+     "tribunaux": null,
+     "taux": [
+      0.8282070517629407,
+      0.8069565217391305
+     ],
+     "ecart_ic": [
+      -0.045117393114997725,
+      0.0018390395780354893
+     ],
+     "recul_corrige_pct": -29.00300826907002,
+     "ic": [
+      -30.981401009762795,
+      -26.88980102268429
+     ]
+    },
+    "hors_remises_tribunaux_constants": {
+     "tribunaux": 22,
+     "taux": [
+      0.8222740686184242,
+      0.8047637577394875
+     ],
+     "ecart_ic": [
+      -0.0451555156996558,
+      0.009973983520086055
+     ],
+     "recul_corrige_pct": -29.319543824851422,
+     "ic": [
+      -31.661837776197988,
+      -26.85903752932016
+     ]
+    }
+   },
+   "2014-2015 a 2022-2023": {
+    "brut_pct": -31.865947174098263,
+    "toutes": {
+     "tribunaux": null,
+     "taux": [
+      0.7548487199379363,
+      0.7752688172043011
+     ],
+     "ecart_ic": [
+      -0.0039660244494755465,
+      0.04787232625726553
+     ],
+     "recul_corrige_pct": -33.660555644065795,
+     "ic": [
+      -35.991779856639845,
+      -31.507724474908944
+     ]
+    },
+    "tribunaux_constants": {
+     "tribunaux": 19,
+     "taux": [
+      0.7466458274629649,
+      0.7717173773732183
+     ],
+     "ecart_ic": [
+      -0.007006837592056641,
+      0.05473795050244411
+     ],
+     "recul_corrige_pct": -34.079485907445076,
+     "ic": [
+      -36.604829390081434,
+      -31.222133985788208
+     ]
+    },
+    "hors_remises": {
+     "tribunaux": null,
+     "taux": [
+      0.7699814126394052,
+      0.8069565217391305
+     ],
+     "ecart_ic": [
+      0.008639234691823403,
+      0.06465750383171602
+     ],
+     "recul_corrige_pct": -34.987879978129286,
+     "ic": [
+      -37.23828043171682,
+      -32.611254344006525
+     ]
+    },
+    "hors_remises_tribunaux_constants": {
+     "tribunaux": 19,
+     "taux": [
+      0.7617486304336537,
+      0.8012853231963182
+     ],
+     "ecart_ic": [
+      0.009505488730371417,
+      0.07122534271972734
+     ],
+     "recul_corrige_pct": -35.22778974786126,
+     "ic": [
+      -37.79283824673852,
+      -32.69086389933279
+     ]
+    }
+   }
+  }
+ },
+ "jour_audience": {
+  "departements": {
+   "78": {
+    "jour": "mercredi",
+    "releves": 575,
+    "part_releves_ce_jour": 1.0,
+    "dvf": {
+     "n": 818,
+     "part": 0.9034229828850856,
+     "ic": [
+      0.8812543500295914,
+      0.9218201110344385
+     ]
+    }
+   },
+   "93": {
+    "jour": "mardi",
+    "releves": 1675,
+    "part_releves_ce_jour": 1.0,
+    "dvf": {
+     "n": 2032,
+     "part": 0.968011811023622,
+     "ic": [
+      0.959433859548885,
+      0.9748235011416521
+     ]
+    }
+   },
+   "75": {
+    "jour": "jeudi",
+    "releves": 1038,
+    "part_releves_ce_jour": 0.9720616570327553,
+    "dvf": {
+     "n": 1236,
+     "part": 0.7928802588996764,
+     "ic": [
+      0.7693972136002872,
+      0.8145483484779653
+     ]
+    }
+   },
+   "92": {
+    "jour": "jeudi",
+    "releves": 441,
+    "part_releves_ce_jour": 1.0,
+    "dvf": {
+     "n": 712,
+     "part": 0.7865168539325843,
+     "ic": [
+      0.7549217773451465,
+      0.8150367162657305
+     ]
+    }
+   },
+   "91": {
+    "jour": "mercredi",
+    "releves": 651,
+    "part_releves_ce_jour": 1.0,
+    "dvf": {
+     "n": 1020,
+     "part": 0.946078431372549,
+     "ic": [
+      0.9304686352243257,
+      0.9583407274739666
+     ]
+    }
+   },
+   "94": {
+    "jour": "jeudi",
+    "releves": 738,
+    "part_releves_ce_jour": 0.9986449864498645,
+    "dvf": {
+     "n": 984,
+     "part": 0.9136178861788617,
+     "ic": [
+      0.8944167947352073,
+      0.9296019548295003
+     ]
+    }
+   },
+   "66": {
+    "jour": "vendredi",
+    "releves": 217,
+    "part_releves_ce_jour": 1.0,
+    "dvf": {
+     "n": 699,
+     "part": 0.9384835479256081,
+     "ic": [
+      0.9181621129732775,
+      0.954011645665938
+     ]
+    }
+   }
+  },
+  "ensemble": {
+   "n": 7501,
+   "part": 0.9020130649246767,
+   "ic": [
+    0.8950778407930552,
+    0.9085367218380868
+   ]
+  },
+  "plafond_hors_tribunal_si_uniforme": 0.12248366884415411,
+  "par_annee": {
+   "2014": {
+    "n": 772,
+    "part": 0.8950777202072538,
+    "ic": [
+     0.8714687115551033,
+     0.9147742535037436
+    ]
+   },
+   "2015": {
+    "n": 737,
+    "part": 0.8900949796472184,
+    "ic": [
+     0.8654588115166221,
+     0.9106855086727409
+    ]
+   },
+   "2016": {
+    "n": 812,
+    "part": 0.9236453201970444,
+    "ic": [
+     0.9033184610848097,
+     0.9399824934142009
+    ]
+   },
+   "2017": {
+    "n": 826,
+    "part": 0.9297820823244553,
+    "ic": [
+     0.9102940732148921,
+     0.9452908962539801
+    ]
+   },
+   "2018": {
+    "n": 802,
+    "part": 0.9177057356608479,
+    "ic": [
+     0.8966358645693718,
+     0.9347930415580855
+    ]
+   },
+   "2019": {
+    "n": 824,
+    "part": 0.8822815533980582,
+    "ic": [
+     0.858482289041604,
+     0.9025328616828825
+    ]
+   },
+   "2020": {
+    "n": 491,
+    "part": 0.8737270875763747,
+    "ic": [
+     0.8414160960340024,
+     0.9002353738505021
+    ]
+   },
+   "2021": {
+    "n": 655,
+    "part": 0.9145038167938931,
+    "ic": [
+     0.890598893513952,
+     0.9335749291469121
+    ]
+   },
+   "2022": {
+    "n": 596,
+    "part": 0.8842281879194631,
+    "ic": [
+     0.8560446821250123,
+     0.90749022442365
+    ]
+   },
+   "2023": {
+    "n": 561,
+    "part": 0.9180035650623886,
+    "ic": [
+     0.8923564955108734,
+     0.9379647839416314
+    ]
+   },
+   "2024": {
+    "n": 425,
+    "part": 0.8658823529411764,
+    "ic": [
+     0.8301849050136111,
+     0.8950245895876588
+    ]
+   }
+  }
+ },
+ "periodes": {
+  "annee_2019": 5039,
+  "juillet_2020_juin_2021": 4998,
+  "S2_2019": 2231,
+  "S2_2021": 1667
+ },
+ "evolution_departement": {
+  "01": [
+   61.5,
+   36.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "02": [
+   41.5,
+   34.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "03": [
+   31.5,
+   26.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "04": [
+   8.5,
+   17.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "05": [
+   31.0,
+   9.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "06": [
+   255.5,
+   139.0,
+   -45.59686888454012,
+   -54.398508315915194,
+   -35.09640658972407,
+   ""
+  ],
+  "07": [
+   29.0,
+   14.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "08": [
+   24.0,
+   10.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "09": [
+   10.0,
+   2.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "10": [
+   28.5,
+   20.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "11": [
+   71.5,
+   26.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "12": [
+   16.5,
+   12.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "13": [
+   205.0,
+   148.5,
+   -27.5609756097561,
+   -39.52045084321423,
+   -13.23658446912226,
+   ""
+  ],
+  "14": [
+   41.0,
+   30.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "15": [
+   6.0,
+   1.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "16": [
+   33.0,
+   20.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "17": [
+   85.0,
+   37.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "18": [
+   22.5,
+   24.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "19": [
+   18.0,
+   5.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "21": [
+   39.0,
+   19.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "22": [
+   48.5,
+   22.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "23": [
+   16.0,
+   8.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "24": [
+   43.5,
+   22.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "25": [
+   52.5,
+   34.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "26": [
+   40.0,
+   32.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "27": [
+   51.5,
+   33.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "28": [
+   31.5,
+   24.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "29": [
+   49.5,
+   31.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "2A": [
+   8.0,
+   8.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "2B": [
+   3.5,
+   6.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "30": [
+   119.0,
+   52.0,
+   -56.30252100840336,
+   -66.91982330851263,
+   -42.27752505589246,
+   ""
+  ],
+  "31": [
+   115.0,
+   67.0,
+   -41.73913043478261,
+   -54.95874790704738,
+   -24.639552304400357,
+   ""
+  ],
+  "32": [
+   27.0,
+   12.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "33": [
+   125.0,
+   66.5,
+   -46.8,
+   -58.73954124283334,
+   -31.405513044413112,
+   ""
+  ],
+  "34": [
+   167.5,
+   100.0,
+   -40.29850746268657,
+   -51.68467369328068,
+   -26.229035719309625,
+   ""
+  ],
+  "35": [
+   26.5,
+   23.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "36": [
+   17.0,
+   12.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "37": [
+   38.5,
+   27.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "38": [
+   98.0,
+   66.5,
+   -32.14285714285714,
+   -47.99339705912057,
+   -11.461399584796062,
+   ""
+  ],
+  "39": [
+   20.5,
+   12.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "40": [
+   58.0,
+   22.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "41": [
+   21.0,
+   21.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "42": [
+   56.0,
+   44.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "43": [
+   14.5,
+   5.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "44": [
+   44.5,
+   32.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "45": [
+   55.0,
+   38.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "46": [
+   19.0,
+   5.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "47": [
+   26.5,
+   19.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "48": [
+   9.5,
+   1.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "49": [
+   32.5,
+   22.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "50": [
+   26.5,
+   20.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "51": [
+   29.0,
+   17.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "52": [
+   11.5,
+   8.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "53": [
+   19.0,
+   8.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "54": [
+   53.5,
+   32.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "55": [
+   22.5,
+   6.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "56": [
+   43.5,
+   28.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "58": [
+   27.0,
+   22.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "59": [
+   228.0,
+   94.5,
+   -58.55263157894737,
+   -66.23032270297402,
+   -49.12938214006085,
+   ""
+  ],
+  "60": [
+   65.5,
+   49.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "61": [
+   22.5,
+   8.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "62": [
+   87.5,
+   50.5,
+   -42.285714285714285,
+   -57.069215586540125,
+   -22.411415933367586,
+   ""
+  ],
+  "63": [
+   34.0,
+   27.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "64": [
+   47.5,
+   34.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "65": [
+   32.5,
+   14.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "66": [
+   74.5,
+   40.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "69": [
+   84.0,
+   67.0,
+   -20.238095238095234,
+   -39.371263253820196,
+   4.9331025629200775,
+   ""
+  ],
+  "70": [
+   39.0,
+   18.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "71": [
+   49.0,
+   18.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "72": [
+   40.0,
+   18.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "73": [
+   48.0,
+   11.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "74": [
+   73.0,
+   63.0,
+   -13.698630136986301,
+   -35.29125479800255,
+   15.099225259011572,
+   ""
+  ],
+  "75": [
+   129.0,
+   106.5,
+   -17.441860465116278,
+   -33.69463301540804,
+   2.794791936604435,
+   ""
+  ],
+  "76": [
+   57.0,
+   36.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "77": [
+   125.0,
+   73.5,
+   -41.2,
+   -54.02882016205586,
+   -24.791140619230678,
+   ""
+  ],
+  "78": [
+   76.0,
+   69.0,
+   -9.210526315789469,
+   -31.275622811221094,
+   19.938933883882505,
+   ""
+  ],
+  "79": [
+   25.0,
+   16.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "80": [
+   30.5,
+   29.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "81": [
+   33.5,
+   15.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "82": [
+   29.0,
+   11.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "83": [
+   169.0,
+   97.0,
+   -42.603550295857985,
+   -53.62859171636964,
+   -28.9572484301054,
+   ""
+  ],
+  "84": [
+   64.0,
+   42.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "85": [
+   42.5,
+   19.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "86": [
+   24.5,
+   20.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "87": [
+   50.5,
+   21.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "88": [
+   30.5,
+   17.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "89": [
+   60.0,
+   35.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "90": [
+   15.0,
+   8.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "91": [
+   89.5,
+   90.5,
+   1.1173184357541999,
+   -21.2197800021142,
+   29.78780825836884,
+   ""
+  ],
+  "92": [
+   81.5,
+   57.0,
+   -30.061349693251536,
+   -47.621680040996,
+   -6.6137514422358485,
+   ""
+  ],
+  "93": [
+   208.5,
+   140.0,
+   -32.853717026378895,
+   -44.080622815006535,
+   -19.372790897543567,
+   ""
+  ],
+  "94": [
+   95.5,
+   66.5,
+   -30.36649214659686,
+   -46.70684172111886,
+   -9.015986806482124,
+   ""
+  ],
+  "95": [
+   109.5,
+   78.5,
+   -28.31050228310502,
+   -44.03606042007643,
+   -8.16614910462119,
+   ""
+  ],
+  "971": [
+   29.5,
+   18.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "972": [
+   15.5,
+   6.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "973": [
+   2.0,
+   3.0,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ],
+  "974": [
+   38.0,
+   44.5,
+   null,
+   null,
+   null,
+   "moins de 100 ventes sur 2014-2015 ou sur 2023-2024"
+  ]
+ },
+ "tests": [
+  {
+   "test": "toutes les adjudications DVF+ depuis juillet 2021 sont dans l'édition d'octobre (99,5 % au moins)",
+   "ok": true,
+   "detail": "{'dvfplus_depuis_bascule': 13515, 'retrouvees': 13515, 'dgfip_appariees': 13504, 'dgfip_nouvelles_avant_2026': 1120, 'prix_identiques': 13479}"
+  },
+  {
+   "test": "la règle reconstituée compte comme DVF+ (écart de 0,5 % au plus)",
+   "ok": true,
+   "detail": "13504 contre 13515"
+  },
+  {
+   "test": "97 départements, sans Alsace, Moselle ni Mayotte",
+   "ok": true,
+   "detail": "97"
+  },
+  {
+   "test": "somme des mois = somme des départements = total",
+   "ok": true,
+   "detail": "53371"
+  },
+  {
+   "test": "DVF+ 2014-2025 : total de l'API retrouvé",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "aucune part hors de 0,1-0,6 %",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "dvfplus/mono_2014.csv.gz : complet",
+   "ok": true,
+   "detail": "665298 lignes, 665298 attendues"
+  },
+  {
+   "test": "dvfplus/mono_2015.csv.gz : complet",
+   "ok": true,
+   "detail": "750954 lignes, 750954 attendues"
+  },
+  {
+   "test": "dvfplus/mono_2016.csv.gz : complet",
+   "ok": true,
+   "detail": "792820 lignes, 792820 attendues"
+  },
+  {
+   "test": "dvfplus/mono_2017.csv.gz : complet",
+   "ok": true,
+   "detail": "909856 lignes, 909856 attendues"
+  },
+  {
+   "test": "dvfplus/mono_2018.csv.gz : complet",
+   "ok": true,
+   "detail": "905349 lignes, 905349 attendues"
+  },
+  {
+   "test": "dvfplus/mono_2019.csv.gz : complet",
+   "ok": true,
+   "detail": "984134 lignes, 984134 attendues"
+  },
+  {
+   "test": "dvfplus/mono_2020.csv.gz : complet",
+   "ok": true,
+   "detail": "949048 lignes, 949048 attendues"
+  },
+  {
+   "test": "dvfplus/mono_2021.csv.gz : complet",
+   "ok": true,
+   "detail": "1097662 lignes, 1097662 attendues"
+  },
+  {
+   "test": "dvfplus/mono_2022.csv.gz : complet",
+   "ok": true,
+   "detail": "1050843 lignes, 1050843 attendues"
+  },
+  {
+   "test": "dvfplus/mono_2023.csv.gz : complet",
+   "ok": true,
+   "detail": "824944 lignes, 824944 attendues"
+  },
+  {
+   "test": "dvfplus/mono_2024.csv.gz : complet",
+   "ok": true,
+   "detail": "743530 lignes, 743530 attendues"
+  },
+  {
+   "test": "dvfplus/mono_2025.csv.gz : complet",
+   "ok": true,
+   "detail": "829875 lignes, 829875 attendues"
+  },
+  {
+   "test": "geo/ods_2021-s1.csv.gz : complet",
+   "ok": true,
+   "detail": "2135943 lignes, 2135943 attendues"
+  },
+  {
+   "test": "département et code commune concordent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "somme des types = total DVF+",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "somme des régions = total",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "évolution départementale : pourcentage si et seulement si 100 ventes par période",
+   "ok": true,
+   "detail": "20"
+  },
+  {
+   "test": "les ventes relevées au tribunal se retrouvent dans DVF bien au-delà du hasard",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "rapports médians entre 0,5 et 0,8 chaque année",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "quartiles ordonnés et médiane dans son intervalle",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "effectifs croissants avec le rayon",
+   "ok": true,
+   "detail": "[6307, 7712, 8802]"
+  },
+  {
+   "test": "rapports des départements entre 0,3 et 1",
+   "ok": true,
+   "detail": "60"
+  },
+  {
+   "test": "reventes : effectif suffisant",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "resultats.json : aucun prix ni rapport sous 30 ventes",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "CSV : aucun prix ni rapport sous 30 ventes",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "2025 absente des ventilations",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "2025 signalée incomplète dans les séries nationales",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "resultats.json : 2025 sans prix, montant, part ni rapport",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "trimestres = années",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "test": "aucun rapport prix de revente / prix d'achat",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "regression_2014_2024": {
+  "n": 8950399,
+  "effet_pct": -40.984348494492565,
+  "ic": [
+   -41.515890357187104,
+   -40.44797563148831
+  ]
+ },
+ "rapport_commune": {
+  "2014": {
+   "adjudications_un_logement": 3689,
+   "hors_bornes": 113,
+   "comparees": 2781,
+   "ventes_reference": 593664,
+   "quartiles": [
+    0.4348717948717949,
+    0.6013253012048193,
+    0.7896559685984761
+   ],
+   "ic": [
+    0.5858579487517643,
+    0.6138752254467946
+   ],
+   "sous_50": 0.34735706580366776,
+   "egal_ou_plus": 0.08917655519597267,
+   "sans_bornes": 0.59387849546146,
+   "maison": {
+    "n": 1263,
+    "mediane": 0.5898876404494382,
+    "ic": [
+     0.5714285714285714,
+     0.6073722076724547
+    ]
+   },
+   "appartement": {
+    "n": 1518,
+    "mediane": 0.6091463203840815,
+    "ic": [
+     0.5876338851022396,
+     0.6293706293706294
+    ]
+   },
+   "regression": {
+    "n": 597240,
+    "effet_pct": -41.37894567029852,
+    "ic": [
+     -42.39227746693053,
+     -40.347789157032786
+    ]
+   }
+  },
+  "2015": {
+   "adjudications_un_logement": 3722,
+   "hors_bornes": 118,
+   "comparees": 2949,
+   "ventes_reference": 674878,
+   "quartiles": [
+    0.43877820636451303,
+    0.6040326040326041,
+    0.7696763367683425
+   ],
+   "ic": [
+    0.5900204672171642,
+    0.6172839506172839
+   ],
+   "sous_50": 0.3377416073245168,
+   "egal_ou_plus": 0.07765344184469311,
+   "sans_bornes": 0.5956087709058129,
+   "maison": {
+    "n": 1356,
+    "mediane": 0.5741008045961606,
+    "ic": [
+     0.5518617021276596,
+     0.5899804796234047
+    ]
+   },
+   "appartement": {
+    "n": 1593,
+    "mediane": 0.6302568981921979,
+    "ic": [
+     0.6146565543009413,
+     0.6462674756001056
+    ]
+   },
+   "regression": {
+    "n": 678482,
+    "effet_pct": -41.6101425618904,
+    "ic": [
+     -42.59979224669128,
+     -40.60343010785989
+    ]
+   }
+  },
+  "2016": {
+   "adjudications_un_logement": 4130,
+   "hors_bornes": 132,
+   "comparees": 3300,
+   "ventes_reference": 720610,
+   "quartiles": [
+    0.4337844148329101,
+    0.5978665474132169,
+    0.7742580153877481
+   ],
+   "ic": [
+    0.5853393665158371,
+    0.6130769635620428
+   ],
+   "sous_50": 0.3475757575757576,
+   "egal_ou_plus": 0.0803030303030303,
+   "sans_bornes": 0.5921913625127235,
+   "maison": {
+    "n": 1591,
+    "mediane": 0.5772325941902002,
+    "ic": [
+     0.5617632179994253,
+     0.5923480807355677
+    ]
+   },
+   "appartement": {
+    "n": 1709,
+    "mediane": 0.6198065658629616,
+    "ic": [
+     0.5994449679451151,
+     0.6353638725234295
+    ]
+   },
+   "regression": {
+    "n": 724608,
+    "effet_pct": -41.67102847761522,
+    "ic": [
+     -42.6283550816427,
+     -40.69772753246361
+    ]
+   }
+  },
+  "2017": {
+   "adjudications_un_logement": 4083,
+   "hors_bornes": 183,
+   "comparees": 3313,
+   "ventes_reference": 822013,
+   "quartiles": [
+    0.42296517748115714,
+    0.5913512516712001,
+    0.7735507246376812
+   ],
+   "ic": [
+    0.5778377004527946,
+    0.60375
+   ],
+   "sous_50": 0.36915182613945063,
+   "egal_ou_plus": 0.08451554482342288,
+   "sans_bornes": 0.5795226027715062,
+   "maison": {
+    "n": 1600,
+    "mediane": 0.5665431896955391,
+    "ic": [
+     0.5505756578947368,
+     0.5823125
+    ]
+   },
+   "appartement": {
+    "n": 1713,
+    "mediane": 0.6123168540884809,
+    "ic": [
+     0.5948706896551724,
+     0.6300016739087497
+    ]
+   },
+   "regression": {
+    "n": 825913,
+    "effet_pct": -42.525733200618674,
+    "ic": [
+     -43.51121597400963,
+     -41.52305805331853
+    ]
+   }
+  },
+  "2018": {
+   "adjudications_un_logement": 3840,
+   "hors_bornes": 148,
+   "comparees": 3171,
+   "ventes_reference": 820266,
+   "quartiles": [
+    0.43873255648373083,
+    0.6075427983009397,
+    0.7860418390733661
+   ],
+   "ic": [
+    0.5946882217090069,
+    0.6171285252402121
+   ],
+   "sous_50": 0.33743298643960895,
+   "egal_ou_plus": 0.08546199936928414,
+   "sans_bornes": 0.5988266125785371,
+   "maison": {
+    "n": 1481,
+    "mediane": 0.5825776393071288,
+    "ic": [
+     0.5673507849285253,
+     0.6000181816795799
+    ]
+   },
+   "appartement": {
+    "n": 1690,
+    "mediane": 0.626950364751474,
+    "ic": [
+     0.6102380952380952,
+     0.6445676274944568
+    ]
+   },
+   "regression": {
+    "n": 823958,
+    "effet_pct": -41.5914164996708,
+    "ic": [
+     -42.5780046863933,
+     -40.58787738247533
+    ]
+   }
+  },
+  "2019": {
+   "adjudications_un_logement": 3683,
+   "hors_bornes": 127,
+   "comparees": 3130,
+   "ventes_reference": 907331,
+   "quartiles": [
+    0.4501470070561256,
+    0.6221898283122773,
+    0.8040590966469966
+   ],
+   "ic": [
+    0.6110111867840462,
+    0.6350902389214498
+   ],
+   "sous_50": 0.32236421725239617,
+   "egal_ou_plus": 0.09201277955271565,
+   "sans_bornes": 0.6155996348137759,
+   "maison": {
+    "n": 1484,
+    "mediane": 0.5941354875283447,
+    "ic": [
+     0.5761884252956478,
+     0.6127853881278539
+    ]
+   },
+   "appartement": {
+    "n": 1646,
+    "mediane": 0.6525297840204931,
+    "ic": [
+     0.6328086750504544,
+     0.6699346405228758
+    ]
+   },
+   "regression": {
+    "n": 910887,
+    "effet_pct": -40.21502941644395,
+    "ic": [
+     -41.29911815732631,
+     -39.11091970890458
+    ]
+   }
+  },
+  "2020": {
+   "adjudications_un_logement": 2472,
+   "hors_bornes": 76,
+   "comparees": 2080,
+   "ventes_reference": 883972,
+   "quartiles": [
+    0.44442334578077103,
+    0.6244064832003593,
+    0.81403000745106
+   ],
+   "ic": [
+    0.6105254589116367,
+    0.6405825656472585
+   ],
+   "sous_50": 0.3245192307692308,
+   "egal_ou_plus": 0.10048076923076923,
+   "sans_bornes": 0.6153439288481212,
+   "maison": {
+    "n": 1010,
+    "mediane": 0.587956060391176,
+    "ic": [
+     0.5604450074351489,
+     0.6088992974238876
+    ]
+   },
+   "appartement": {
+    "n": 1070,
+    "mediane": 0.6624498226808792,
+    "ic": [
+     0.6388888888888888,
+     0.680450585458755
+    ]
+   },
+   "regression": {
+    "n": 886368,
+    "effet_pct": -39.7462677932017,
+    "ic": [
+     -41.001733757046566,
+     -38.464085878418864
+    ]
+   }
+  },
+  "2021": {
+   "adjudications_un_logement": 3129,
+   "hors_bornes": 97,
+   "comparees": 2725,
+   "ventes_reference": 1026097,
+   "quartiles": [
+    0.4700549450549451,
+    0.6364579730197163,
+    0.8268660462474323
+   ],
+   "ic": [
+    0.6232804232804233,
+    0.6495169073465106
+   ],
+   "sous_50": 0.2840366972477064,
+   "egal_ou_plus": 0.10678899082568807,
+   "sans_bornes": 0.6287451150673036,
+   "maison": {
+    "n": 1299,
+    "mediane": 0.6138525534615759,
+    "ic": [
+     0.5971092571014999,
+     0.630869511023884
+    ]
+   },
+   "appartement": {
+    "n": 1426,
+    "mediane": 0.6592633925389366,
+    "ic": [
+     0.6338066089830838,
+     0.6757199651953989
+    ]
+   },
+   "regression": {
+    "n": 1029129,
+    "effet_pct": -38.44477305180825,
+    "ic": [
+     -39.734295563233545,
+     -37.12765825845389
+    ]
+   }
+  },
+  "2022": {
+   "adjudications_un_logement": 2717,
+   "hors_bornes": 69,
+   "comparees": 2346,
+   "ventes_reference": 982917,
+   "quartiles": [
+    0.4410773611770289,
+    0.6203448275862069,
+    0.81180545316464
+   ],
+   "ic": [
+    0.6098230209905338,
+    0.6401050665740122
+   ],
+   "sous_50": 0.3167092924126172,
+   "egal_ou_plus": 0.09633418584825235,
+   "sans_bornes": 0.6147228252438917,
+   "maison": {
+    "n": 1126,
+    "mediane": 0.5817717408766792,
+    "ic": [
+     0.5570916538658474,
+     0.5993736698831421
+    ]
+   },
+   "appartement": {
+    "n": 1220,
+    "mediane": 0.6683253297018348,
+    "ic": [
+     0.6475755116439121,
+     0.6960287245552572
+    ]
+   },
+   "regression": {
+    "n": 985565,
+    "effet_pct": -40.291694937356596,
+    "ic": [
+     -41.50434415801458,
+     -39.05390678781242
+    ]
+   }
+  },
+  "2023": {
+   "adjudications_un_logement": 2460,
+   "hors_bornes": 74,
+   "comparees": 2082,
+   "ventes_reference": 777477,
+   "quartiles": [
+    0.4358899565175327,
+    0.5967104324564456,
+    0.7835839695083375
+   ],
+   "ic": [
+    0.5796493294560804,
+    0.6136476141522687
+   ],
+   "sous_50": 0.33957732949087416,
+   "egal_ou_plus": 0.08597502401536984,
+   "sans_bornes": 0.5877525173787657,
+   "maison": {
+    "n": 966,
+    "mediane": 0.5728414698976221,
+    "ic": [
+     0.5505056095015674,
+     0.5904222101860105
+    ]
+   },
+   "appartement": {
+    "n": 1116,
+    "mediane": 0.6158343949986633,
+    "ic": [
+     0.5919666262297274,
+     0.6444324341787169
+    ]
+   },
+   "regression": {
+    "n": 779863,
+    "effet_pct": -41.43034239974005,
+    "ic": [
+     -42.72911466208694,
+     -40.10211696272179
+    ]
+   }
+  },
+  "2024": {
+   "adjudications_un_logement": 2194,
+   "hors_bornes": 51,
+   "comparees": 1817,
+   "ventes_reference": 706243,
+   "quartiles": [
+    0.44623745049276964,
+    0.6178451178451179,
+    0.7841231267719725
+   ],
+   "ic": [
+    0.6028701899428301,
+    0.632751782480112
+   ],
+   "sous_50": 0.3285635663181068,
+   "egal_ou_plus": 0.08200330214639516,
+   "sans_bornes": 0.6126650852924368,
+   "maison": {
+    "n": 800,
+    "mediane": 0.5959144924535273,
+    "ic": [
+     0.5767901234567901,
+     0.6224991654612217
+    ]
+   },
+   "appartement": {
+    "n": 1017,
+    "mediane": 0.6301336891400465,
+    "ic": [
+     0.6121608600910281,
+     0.6538805387194558
+    ]
+   },
+   "regression": {
+    "n": 708386,
+    "effet_pct": -40.767491610899064,
+    "ic": [
+     -42.14353566305766,
+     -39.35872006225098
+    ]
+   }
+  }
+ },
+ "profil": {
+  "2014": {
+   "maison_adjuge": {
+    "n": 1986,
+    "surface": [
+     73.0,
+     95.0,
+     125.0
+    ],
+    "prix": [
+     45000.0,
+     80200.0,
+     141000.0
+    ],
+    "prix_m2": [
+     500.0,
+     860.9599646095996,
+     1368.1525241675618
+    ],
+    "avec_dependance": 0.048841893252769386
+   },
+   "maison_ordinaire": {
+    "n": 344276,
+    "surface": [
+     73.0,
+     91.0,
+     117.0
+    ],
+    "prix": [
+     102000.0,
+     160000.0,
+     240000.0
+    ],
+    "prix_m2": [
+     1178.4440500338067,
+     1735.8490566037735,
+     2500.0
+    ],
+    "avec_dependance": 0.04760134310843626
+   },
+   "appartement_adjuge": {
+    "n": 1703,
+    "surface": [
+     34.0,
+     54.0,
+     71.0
+    ],
+    "prix": [
+     43750.0,
+     70000.0,
+     111000.0
+    ],
+    "prix_m2": [
+     909.3841642228739,
+     1451.219512195122,
+     2258.342602892102
+    ],
+    "avec_dependance": 0.42630651790957136
+   },
+   "appartement_ordinaire": {
+    "n": 253838,
+    "surface": [
+     38.0,
+     56.0,
+     73.0
+    ],
+    "prix": [
+     88500.0,
+     140000.0,
+     216000.0
+    ],
+    "prix_m2": [
+     1800.0,
+     2687.5,
+     4054.794520547945
+    ],
+    "avec_dependance": 0.48722807459875983
+   },
+   "part_maisons_adjuge": 0.5383572783952291,
+   "part_maisons_ordinaire": 0.575602644311954
+  },
+  "2015": {
+   "maison_adjuge": {
+    "n": 1985,
+    "surface": [
+     75.0,
+     97.0,
+     126.0
+    ],
+    "prix": [
+     45000.0,
+     81000.0,
+     139000.0
+    ],
+    "prix_m2": [
+     496.45390070921985,
+     834.6456692913385,
+     1348.8372093023256
+    ],
+    "avec_dependance": 0.0473551637279597
+   },
+   "maison_ordinaire": {
+    "n": 392486,
+    "surface": [
+     74.0,
+     92.0,
+     118.0
+    ],
+    "prix": [
+     105000.0,
+     161000.0,
+     240000.0
+    ],
+    "prix_m2": [
+     1173.9130434782608,
+     1724.1379310344828,
+     2476.190476190476
+    ],
+    "avec_dependance": 0.047020785454767816
+   },
+   "appartement_adjuge": {
+    "n": 1737,
+    "surface": [
+     36.0,
+     53.0,
+     68.0
+    ],
+    "prix": [
+     43000.0,
+     66000.0,
+     106000.0
+    ],
+    "prix_m2": [
+     878.0487804878048,
+     1382.1138211382113,
+     2261.1111111111113
+    ],
+    "avec_dependance": 0.45135290731145655
+   },
+   "appartement_ordinaire": {
+    "n": 287017,
+    "surface": [
+     38.0,
+     56.0,
+     73.0
+    ],
+    "prix": [
+     89000.0,
+     140000.0,
+     219000.0
+    ],
+    "prix_m2": [
+     1781.25,
+     2674.4186046511627,
+     4076.530612244898
+    ],
+    "avec_dependance": 0.49412752554726724
+   },
+   "part_maisons_adjuge": 0.5333154218162278,
+   "part_maisons_ordinaire": 0.5776074572150528
+  },
+  "2016": {
+   "maison_adjuge": {
+    "n": 2262,
+    "surface": [
+     75.0,
+     96.0,
+     125.0
+    ],
+    "prix": [
+     45000.0,
+     80300.0,
+     139750.0
+    ],
+    "prix_m2": [
+     493.82716049382714,
+     851.063829787234,
+     1360.2958037147444
+    ],
+    "avec_dependance": 0.04862953138815208
+   },
+   "maison_ordinaire": {
+    "n": 417848,
+    "surface": [
+     75.0,
+     93.0,
+     120.0
+    ],
+    "prix": [
+     105000.0,
+     165000.0,
+     247000.0
+    ],
+    "prix_m2": [
+     1174.3810810810812,
+     1741.573033707865,
+     2521.3675213675215
+    ],
+    "avec_dependance": 0.04832379238383336
+   },
+   "appartement_adjuge": {
+    "n": 1868,
+    "surface": [
+     38.0,
+     54.0,
+     71.0
+    ],
+    "prix": [
+     42000.0,
+     69000.0,
+     109000.0
+    ],
+    "prix_m2": [
+     860.9972677595629,
+     1395.0428396572827,
+     2217.391304347826
+    ],
+    "avec_dependance": 0.43736616702355463
+   },
+   "appartement_ordinaire": {
+    "n": 307618,
+    "surface": [
+     38.0,
+     56.0,
+     73.0
+    ],
+    "prix": [
+     87400.0,
+     140000.0,
+     218000.0
+    ],
+    "prix_m2": [
+     1765.9574468085107,
+     2661.5384615384614,
+     4029.4117647058824
+    ],
+    "avec_dependance": 0.5014921103446482
+   },
+   "part_maisons_adjuge": 0.5476997578692494,
+   "part_maisons_ordinaire": 0.5759718580884563
+  },
+  "2017": {
+   "maison_adjuge": {
+    "n": 2253,
+    "surface": [
+     75.0,
+     95.0,
+     121.0
+    ],
+    "prix": [
+     41000.0,
+     79000.0,
+     137000.0
+    ],
+    "prix_m2": [
+     462.5,
+     826.6666666666666,
+     1397.5903614457832
+    ],
+    "avec_dependance": 0.040834442964935644
+   },
+   "maison_ordinaire": {
+    "n": 474677,
+    "surface": [
+     75.0,
+     94.0,
+     120.0
+    ],
+    "prix": [
+     109000.0,
+     170000.0,
+     256000.0
+    ],
+    "prix_m2": [
+     1200.0,
+     1786.2280701754387,
+     2600.0
+    ],
+    "avec_dependance": 0.049218731895583734
+   },
+   "appartement_adjuge": {
+    "n": 1830,
+    "surface": [
+     37.0,
+     54.0,
+     71.0
+    ],
+    "prix": [
+     43000.0,
+     69000.0,
+     112000.0
+    ],
+    "prix_m2": [
+     861.1111111111111,
+     1363.6363636363637,
+     2222.222222222222
+    ],
+    "avec_dependance": 0.43333333333333335
+   },
+   "appartement_ordinaire": {
+    "n": 352486,
+    "surface": [
+     39.0,
+     56.0,
+     73.0
+    ],
+    "prix": [
+     90000.0,
+     142500.0,
+     224400.0
+    ],
+    "prix_m2": [
+     1810.344827586207,
+     2727.2727272727275,
+     4166.666666666667
+    ],
+    "avec_dependance": 0.5049618991959964
+   },
+   "part_maisons_adjuge": 0.5518001469507715,
+   "part_maisons_ordinaire": 0.5738615000912758
+  },
+  "2018": {
+   "maison_adjuge": {
+    "n": 2033,
+    "surface": [
+     76.0,
+     95.0,
+     123.0
+    ],
+    "prix": [
+     43000.0,
+     83000.0,
+     146000.0
+    ],
+    "prix_m2": [
+     475.0,
+     865.8536585365854,
+     1437.5
+    ],
+    "avec_dependance": 0.05115592720118052
+   },
+   "maison_ordinaire": {
+    "n": 474000,
+    "surface": [
+     75.0,
+     94.0,
+     120.0
+    ],
+    "prix": [
+     110000.0,
+     171500.0,
+     261505.0
+    ],
+    "prix_m2": [
+     1203.0075187969924,
+     1807.3230581039757,
+     2652.993028894726
+    ],
+    "avec_dependance": 0.04880590717299578
+   },
+   "appartement_adjuge": {
+    "n": 1807,
+    "surface": [
+     39.0,
+     56.0,
+     71.0
+    ],
+    "prix": [
+     43000.0,
+     71000.0,
+     110000.0
+    ],
+    "prix_m2": [
+     826.5986394557823,
+     1400.0,
+     2317.2102450709417
+    ],
+    "avec_dependance": 0.4394023242944106
+   },
+   "appartement_ordinaire": {
+    "n": 351826,
+    "surface": [
+     38.0,
+     56.0,
+     73.0
+    ],
+    "prix": [
+     89572.5,
+     143000.0,
+     227500.0
+    ],
+    "prix_m2": [
+     1795.9183673469388,
+     2748.851461038961,
+     4224.137931034483
+    ],
+    "avec_dependance": 0.5045448602434158
+   },
+   "part_maisons_adjuge": 0.5294270833333333,
+   "part_maisons_ordinaire": 0.573970788035252
+  },
+  "2019": {
+   "maison_adjuge": {
+    "n": 1937,
+    "surface": [
+     75.0,
+     95.0,
+     122.0
+    ],
+    "prix": [
+     46000.0,
+     85000.0,
+     155000.0
+    ],
+    "prix_m2": [
+     495.23809523809524,
+     887.3239436619718,
+     1558.4415584415585
+    ],
+    "avec_dependance": 0.06246773360867321
+   },
+   "maison_ordinaire": {
+    "n": 520108,
+    "surface": [
+     76.0,
+     94.0,
+     120.0
+    ],
+    "prix": [
+     110000.0,
+     175000.0,
+     268350.0
+    ],
+    "prix_m2": [
+     1219.5121951219512,
+     1837.837837837838,
+     2711.1111111111113
+    ],
+    "avec_dependance": 0.05137971344413084
+   },
+   "appartement_adjuge": {
+    "n": 1746,
+    "surface": [
+     37.0,
+     54.0,
+     70.0
+    ],
+    "prix": [
+     48000.0,
+     78000.0,
+     122000.0
+    ],
+    "prix_m2": [
+     932.7715355805243,
+     1538.4979862591804,
+     2571.4285714285716
+    ],
+    "avec_dependance": 0.436426116838488
+   },
+   "appartement_ordinaire": {
+    "n": 393337,
+    "surface": [
+     38.0,
+     56.0,
+     72.0
+    ],
+    "prix": [
+     90000.0,
+     145000.0,
+     230000.0
+    ],
+    "prix_m2": [
+     1826.923076923077,
+     2801.5151515151515,
+     4300.0
+    ],
+    "avec_dependance": 0.5104630380564249
+   },
+   "part_maisons_adjuge": 0.525929948411621,
+   "part_maisons_ordinaire": 0.5693916984602247
+  },
+  "2020": {
+   "maison_adjuge": {
+    "n": 1338,
+    "surface": [
+     77.0,
+     98.0,
+     126.0
+    ],
+    "prix": [
+     46000.0,
+     86000.0,
+     153000.0
+    ],
+    "prix_m2": [
+     488.78910068426194,
+     889.4444444444445,
+     1602.5717703349283
+    ],
+    "avec_dependance": 0.187593423019432
+   },
+   "maison_ordinaire": {
+    "n": 517916,
+    "surface": [
+     76.0,
+     95.0,
+     120.0
+    ],
+    "prix": [
+     115000.0,
+     181000.0,
+     280000.0
+    ],
+    "prix_m2": [
+     1250.0,
+     1893.909982398793,
+     2800.0
+    ],
+    "avec_dependance": 0.08990454050463782
+   },
+   "appartement_adjuge": {
+    "n": 1134,
+    "surface": [
+     40.0,
+     56.0,
+     71.0
+    ],
+    "prix": [
+     50125.0,
+     84000.0,
+     136000.0
+    ],
+    "prix_m2": [
+     966.8478260869565,
+     1675.735294117647,
+     2726.3056092843326
+    ],
+    "avec_dependance": 0.5978835978835979
+   },
+   "appartement_ordinaire": {
+    "n": 371706,
+    "surface": [
+     39.0,
+     56.0,
+     72.0
+    ],
+    "prix": [
+     93400.0,
+     150000.0,
+     237000.0
+    ],
+    "prix_m2": [
+     1888.888888888889,
+     2894.7368421052633,
+     4400.0
+    ],
+    "avec_dependance": 0.555546587894734
+   },
+   "part_maisons_adjuge": 0.5412621359223301,
+   "part_maisons_ordinaire": 0.5821753508793622
+  },
+  "2021": {
+   "maison_adjuge": {
+    "n": 1632,
+    "surface": [
+     72.0,
+     94.0,
+     122.25
+    ],
+    "prix": [
+     50175.0,
+     96000.0,
+     178000.0
+    ],
+    "prix_m2": [
+     582.3355748728883,
+     1010.4714912280701,
+     1804.3546365914785
+    ],
+    "avec_dependance": 0.35110294117647056
+   },
+   "maison_ordinaire": {
+    "n": 602450,
+    "surface": [
+     76.0,
+     95.0,
+     121.0
+    ],
+    "prix": [
+     120000.0,
+     195000.0,
+     303000.0
+    ],
+    "prix_m2": [
+     1321.4285714285713,
+     2025.889894419306,
+     3028.1786171574904
+    ],
+    "avec_dependance": 0.3040816665283426
+   },
+   "appartement_adjuge": {
+    "n": 1497,
+    "surface": [
+     35.0,
+     54.0,
+     70.0
+    ],
+    "prix": [
+     51000.0,
+     84000.0,
+     136000.0
+    ],
+    "prix_m2": [
+     1013.1578947368421,
+     1781.25,
+     2818.181818181818
+    ],
+    "avec_dependance": 0.7361389445557782
+   },
+   "appartement_ordinaire": {
+    "n": 430287,
+    "surface": [
+     39.0,
+     56.0,
+     72.0
+    ],
+    "prix": [
+     100000.0,
+     159000.0,
+     250000.0
+    ],
+    "prix_m2": [
+     2016.1290322580646,
+     3100.0,
+     4672.176684881603
+    ],
+    "avec_dependance": 0.7474174213954872
+   },
+   "part_maisons_adjuge": 0.5215723873441994,
+   "part_maisons_ordinaire": 0.5833527800398359
+  },
+  "2022": {
+   "maison_adjuge": {
+    "n": 1449,
+    "surface": [
+     76.0,
+     97.0,
+     128.0
+    ],
+    "prix": [
+     52000.0,
+     97000.0,
+     181000.0
+    ],
+    "prix_m2": [
+     550.0,
+     1019.047619047619,
+     1775.0
+    ],
+    "avec_dependance": 0.3692201518288475
+   },
+   "maison_ordinaire": {
+    "n": 555864,
+    "surface": [
+     75.0,
+     94.0,
+     120.0
+    ],
+    "prix": [
+     128700.0,
+     210000.0,
+     324100.0
+    ],
+    "prix_m2": [
+     1428.5714285714287,
+     2192.3076923076924,
+     3277.777777777778
+    ],
+    "avec_dependance": 0.3673524459220241
+   },
+   "appartement_adjuge": {
+    "n": 1268,
+    "surface": [
+     36.75,
+     56.0,
+     71.0
+    ],
+    "prix": [
+     56100.0,
+     91914.5,
+     149000.0
+    ],
+    "prix_m2": [
+     1152.626811594203,
+     1945.436507936508,
+     3051.3888888888887
+    ],
+    "avec_dependance": 0.7610410094637224
+   },
+   "appartement_ordinaire": {
+    "n": 432748,
+    "surface": [
+     38.0,
+     56.0,
+     72.0
+    ],
+    "prix": [
+     109000.0,
+     168000.0,
+     264000.0
+    ],
+    "prix_m2": [
+     2183.3333333333335,
+     3320.0,
+     5000.0
+    ],
+    "avec_dependance": 0.8055427177017571
+   },
+   "part_maisons_adjuge": 0.5333087964666912,
+   "part_maisons_ordinaire": 0.5622670977087068
+  },
+  "2023": {
+   "maison_adjuge": {
+    "n": 1287,
+    "surface": [
+     73.0,
+     93.0,
+     122.0
+    ],
+    "prix": [
+     53000.0,
+     98000.0,
+     172500.0
+    ],
+    "prix_m2": [
+     590.9090909090909,
+     1110.0,
+     1800.9900990099009
+    ],
+    "avec_dependance": 0.36985236985236986
+   },
+   "maison_ordinaire": {
+    "n": 435833,
+    "surface": [
+     74.0,
+     92.0,
+     119.0
+    ],
+    "prix": [
+     125000.0,
+     202860.0,
+     315000.0
+    ],
+    "prix_m2": [
+     1410.2564102564102,
+     2172.0238095238096,
+     3222.222222222222
+    ],
+    "avec_dependance": 0.36597733535551463
+   },
+   "appartement_adjuge": {
+    "n": 1173,
+    "surface": [
+     37.0,
+     56.0,
+     70.0
+    ],
+    "prix": [
+     55000.0,
+     87000.0,
+     144000.0
+    ],
+    "prix_m2": [
+     1043.4782608695652,
+     1791.044776119403,
+     3000.0
+    ],
+    "avec_dependance": 0.7672634271099744
+   },
+   "appartement_ordinaire": {
+    "n": 346939,
+    "surface": [
+     37.0,
+     55.0,
+     71.0
+    ],
+    "prix": [
+     106000.0,
+     165000.0,
+     257250.0
+    ],
+    "prix_m2": [
+     2173.913043478261,
+     3320.754716981132,
+     5000.0
+    ],
+    "avec_dependance": 0.7969297196337108
+   },
+   "part_maisons_adjuge": 0.5231707317073171,
+   "part_maisons_ordinaire": 0.55678154047411
+  },
+  "2024": {
+   "maison_adjuge": {
+    "n": 1130,
+    "surface": [
+     76.25,
+     98.0,
+     125.0
+    ],
+    "prix": [
+     60000.0,
+     110000.0,
+     190750.0
+    ],
+    "prix_m2": [
+     642.2932330827067,
+     1147.9166666666665,
+     1885.326867816092
+    ],
+    "avec_dependance": 0.3752212389380531
+   },
+   "maison_ordinaire": {
+    "n": 403718,
+    "surface": [
+     74.0,
+     93.0,
+     119.0
+    ],
+    "prix": [
+     121000.0,
+     198000.0,
+     300000.0
+    ],
+    "prix_m2": [
+     1380.952380952381,
+     2108.3333333333335,
+     3083.3333333333335
+    ],
+    "avec_dependance": 0.37002808891354855
+   },
+   "appartement_adjuge": {
+    "n": 1064,
+    "surface": [
+     37.0,
+     55.0,
+     70.0
+    ],
+    "prix": [
+     54375.0,
+     87000.0,
+     142250.0
+    ],
+    "prix_m2": [
+     1041.25,
+     1776.0416666666665,
+     2979.4254658385094
+    ],
+    "avec_dependance": 0.7593984962406015
+   },
+   "appartement_ordinaire": {
+    "n": 307499,
+    "surface": [
+     37.0,
+     55.0,
+     71.0
+    ],
+    "prix": [
+     104000.0,
+     160000.0,
+     250000.0
+    ],
+    "prix_m2": [
+     2121.212121212121,
+     3225.8064516129034,
+     4888.888888888889
+    ],
+    "avec_dependance": 0.7942334771820396
+   },
+   "part_maisons_adjuge": 0.5150410209662717,
+   "part_maisons_ordinaire": 0.5676439117737624
+  }
+ },
+ "rapport_commune_2014_2024": {
+  "n": 29694,
+  "quartiles": [
+   0.4402313033029566,
+   0.6104133269465293,
+   0.791078300450671
+  ],
+  "ic": [
+   0.6040291777493312,
+   0.6160030646235842
+  ],
+  "sous_50": {
+   "n": 29694,
+   "part": 0.3336364248669765,
+   "ic": [
+    0.32829517122567325,
+    0.3390207188287743
+   ]
+  },
+  "egal_ou_plus": {
+   "n": 29694,
+   "part": 0.08873846568330303,
+   "ic": [
+    0.08555699589364774,
+    0.09202633393325793
+   ]
+  }
+ },
+ "ecarts_annees": {
+  "2014-2024": {
+   "ecart": 0.016519816640298557,
+   "ic": [
+    -0.0008995741287623254,
+    0.03828702088528955
+   ]
+  },
+  "2017-2021": {
+   "ecart": 0.04510672134851623,
+   "ic": [
+    0.02923873824272817,
+    0.06406666082072533
+   ]
+  },
+  "2021-2023": {
+   "ecart": -0.03974754056327068,
+   "ic": [
+    -0.05914546173794161,
+    -0.020576728297615
+   ]
+  },
+  "2023-2024": {
+   "ecart": 0.021134685388672247,
+   "ic": [
+    0.0005253160564527879,
+    0.044290259513733776
+   ]
+  },
+  "2019-2021": {
+   "ecart": 0.014268144707438979,
+   "ic": [
+    -0.003246031020606749,
+    0.029552188069074434
+   ]
+  }
+ },
+ "niveau_prix_commune": {
+  "2014-2024": [
+   {
+    "de": 0,
+    "a": 1000,
+    "n": 1342,
+    "quartiles": [
+     0.3799138143224442,
+     0.5300386331951276,
+     0.7500474393708251
+    ],
+    "ic": [
+     0.5142857142857142,
+     0.5499640546369519
+    ],
+    "sous_50": 0.45976154992548435
+   },
+   {
+    "de": 1000,
+    "a": 1500,
+    "n": 5459,
+    "quartiles": [
+     0.3678168710824734,
+     0.5280106938874711,
+     0.7242235765616529
+    ],
+    "ic": [
+     0.5183035714285714,
+     0.539382896875803
+    ],
+    "sous_50": 0.45759296574464187
+   },
+   {
+    "de": 1500,
+    "a": 2000,
+    "n": 5178,
+    "quartiles": [
+     0.3927449966124139,
+     0.5557029242094671,
+     0.7270945199177943
+    ],
+    "ic": [
+     0.5454420535338561,
+     0.5663103617660656
+    ],
+    "sous_50": 0.40324449594438005
+   },
+   {
+    "de": 2000,
+    "a": 3000,
+    "n": 8772,
+    "quartiles": [
+     0.4537662614955238,
+     0.6098943010605933,
+     0.7780395910469307
+    ],
+    "ic": [
+     0.6025675723421544,
+     0.6179126602422972
+    ],
+    "sous_50": 0.32102143182854537
+   },
+   {
+    "de": 3000,
+    "a": 4000,
+    "n": 4890,
+    "quartiles": [
+     0.5035394501818112,
+     0.6636241852240248,
+     0.8332129352607175
+    ],
+    "ic": [
+     0.6529413739769704,
+     0.6759418501852541
+    ],
+    "sous_50": 0.24621676891615543
+   },
+   {
+    "de": 4000,
+    "a": 6000,
+    "n": 2643,
+    "quartiles": [
+     0.5377753762607964,
+     0.6956759715380405,
+     0.875399363991974
+    ],
+    "ic": [
+     0.6793853073463268,
+     0.7144682378599536
+    ],
+    "sous_50": 0.19977298524404086
+   },
+   {
+    "de": 6000,
+    "a": null,
+    "n": 1410,
+    "quartiles": [
+     0.6269497746197673,
+     0.7696079524340393,
+     0.9276716768462537
+    ],
+    "ic": [
+     0.745909499905285,
+     0.8005469055192811
+    ],
+    "sous_50": 0.11063829787234042
+   }
+  ],
+  "2014-2019": [
+   {
+    "de": 0,
+    "a": 1000,
+    "n": 966,
+    "quartiles": [
+     0.3754793018120995,
+     0.5288359788359789,
+     0.7546149143244134
+    ],
+    "ic": [
+     0.5014044943820224,
+     0.5561659192825111
+    ],
+    "sous_50": 0.4648033126293996
+   },
+   {
+    "de": 1000,
+    "a": 1500,
+    "n": 3769,
+    "quartiles": [
+     0.37511194333631853,
+     0.5358024691358025,
+     0.7301587301587301
+    ],
+    "ic": [
+     0.5205962059620596,
+     0.5486672000242097
+    ],
+    "sous_50": 0.44972141151499073
+   },
+   {
+    "de": 1500,
+    "a": 2000,
+    "n": 3422,
+    "quartiles": [
+     0.39807948149411565,
+     0.558890273204961,
+     0.7219830326099879
+    ],
+    "ic": [
+     0.5472368462558299,
+     0.5703477375236432
+    ],
+    "sous_50": 0.3985973115137347
+   },
+   {
+    "de": 2000,
+    "a": 3000,
+    "n": 5671,
+    "quartiles": [
+     0.45112269780258885,
+     0.606513791957461,
+     0.7728953277266534
+    ],
+    "ic": [
+     0.5967965781173413,
+     0.616874618270657
+    ],
+    "sous_50": 0.32639746076529713
+   },
+   {
+    "de": 3000,
+    "a": 4000,
+    "n": 2879,
+    "quartiles": [
+     0.4975348877743577,
+     0.656970118769388,
+     0.8296425085230583
+    ],
+    "ic": [
+     0.6440194500230524,
+     0.6722689075630252
+    ],
+    "sous_50": 0.25668634942688434
+   },
+   {
+    "de": 4000,
+    "a": 6000,
+    "n": 1206,
+    "quartiles": [
+     0.5442457074362926,
+     0.6958848079448426,
+     0.8664228650353931
+    ],
+    "ic": [
+     0.6776517442378941,
+     0.7245043115837886
+    ],
+    "sous_50": 0.18739635157545606
+   },
+   {
+    "de": 6000,
+    "a": null,
+    "n": 731,
+    "quartiles": [
+     0.6307866749579585,
+     0.7757607418048843,
+     0.9425807843190122
+    ],
+    "ic": [
+     0.744641425850434,
+     0.8224297903037238
+    ],
+    "sous_50": 0.11901504787961696
+   }
+  ],
+  "2021-2024": [
+   {
+    "de": 0,
+    "a": 1000,
+    "n": 286,
+    "quartiles": [
+     0.38930495180495184,
+     0.5514254608603706,
+     0.7583594566353188
+    ],
+    "ic": [
+     0.5142857142857142,
+     0.5927090056969663
+    ],
+    "sous_50": 0.43006993006993005
+   },
+   {
+    "de": 1000,
+    "a": 1500,
+    "n": 1302,
+    "quartiles": [
+     0.3469483159117306,
+     0.5169065342164969,
+     0.712994536211488
+    ],
+    "ic": [
+     0.4944905124757209,
+     0.539552732565833
+    ],
+    "sous_50": 0.4685099846390169
+   },
+   {
+    "de": 1500,
+    "a": 2000,
+    "n": 1382,
+    "quartiles": [
+     0.3806348212473571,
+     0.5468078827980472,
+     0.748505295873717
+    ],
+    "ic": [
+     0.5312903200513658,
+     0.5695132557435041
+    ],
+    "sous_50": 0.41389290882778584
+   },
+   {
+    "de": 2000,
+    "a": 3000,
+    "n": 2539,
+    "quartiles": [
+     0.4569107552463771,
+     0.611077572083448,
+     0.7824376611043277
+    ],
+    "ic": [
+     0.6000031876808396,
+     0.6217142857142857
+    ],
+    "sous_50": 0.31350925561244586
+   },
+   {
+    "de": 3000,
+    "a": 4000,
+    "n": 1661,
+    "quartiles": [
+     0.5094202898550725,
+     0.6682912844036697,
+     0.8362659830155423
+    ],
+    "ic": [
+     0.6543926849737023,
+     0.6846236753917218
+    ],
+    "sous_50": 0.23841059602649006
+   },
+   {
+    "de": 4000,
+    "a": 6000,
+    "n": 1229,
+    "quartiles": [
+     0.5306357353515093,
+     0.6925446641081769,
+     0.8860393350542769
+    ],
+    "ic": [
+     0.6689976689976689,
+     0.7195250635534018
+    ],
+    "sous_50": 0.21643612693246542
+   },
+   {
+    "de": 6000,
+    "a": null,
+    "n": 571,
+    "quartiles": [
+     0.6187108657715324,
+     0.7503607503607503,
+     0.8930527663925963
+    ],
+    "ic": [
+     0.7283950617283951,
+     0.782051282051282
+    ],
+    "sous_50": 0.10157618213660245
+   }
+  ]
+ },
+ "sources_geo": {
+  "ods_2021-s1.csv.gz": {
+   "sha256": "a97c7658b3f691219af64657f96c2af8475a874c49c9f92489870671345c8951",
+   "lignes": 2135943
+  },
+  "full-2021-s2.csv.gz": {
+   "sha256": "e9d5b80087e3c58718d5d32ff4e6d7d193117f1d13da50dc61180c94d87b262a",
+   "lignes": 2573111
+  },
+  "full-2022.csv.gz": {
+   "sha256": "70f90b5c1d5f1e26c60b49c653214d9afdfec9cde8d695a51e7e074e2a71e008",
+   "lignes": 4676488
+  },
+  "full-2023.csv.gz": {
+   "sha256": "272480643904c8c908e16181ab3161944c3bd9ee09f1a9bff46c001c893758cb",
+   "lignes": 3819188
+  },
+  "full-2024.csv.gz": {
+   "sha256": "061a8adf779b29a799e7a753d30fe7bbc3ca393727a0ee128edc5015b5f1d52f",
+   "lignes": 3505340
+  },
+  "full-2025.csv.gz": {
+   "sha256": "85854e21f21151e94748e6bf11657f801951854179f381b7f6abfeb9d80040a9",
+   "lignes": 3793113
+  }
+ },
+ "voisins_effectifs": {
+  "2021": {
+   "un_logement": 3177,
+   "localisees_dans_bornes": 3009
+  },
+  "2022": {
+   "un_logement": 2762,
+   "localisees_dans_bornes": 2689
+  },
+  "2023": {
+   "un_logement": 2511,
+   "localisees_dans_bornes": 2431
+  },
+  "2024": {
+   "un_logement": 2303,
+   "localisees_dans_bornes": 2249
+  }
+ },
+ "rapport_voisins": {
+  "1km": {
+   "n": 7712,
+   "quartiles": [
+    0.4867812556608418,
+    0.6396460314917376,
+    0.7944351655025812
+   ],
+   "ic": [
+    0.6307657657657657,
+    0.64951910676776
+   ],
+   "sous_50": {
+    "n": 7712,
+    "part": 0.2682831950207469,
+    "ic": [
+     0.2585116155627952,
+     0.2782855110137794
+    ]
+   },
+   "egal_ou_plus": {
+    "n": 7712,
+    "part": 0.07520746887966805,
+    "ic": [
+     0.06953056556657036,
+     0.08130736765383165
+    ]
+   },
+   "sous_tiers": 0.09465767634854771
+  },
+  "500m": {
+   "n": 6307,
+   "quartiles": [
+    0.5135419427511264,
+    0.6586174242424243,
+    0.8024941814053099
+   ],
+   "ic": [
+    0.6486486486486487,
+    0.6672219283556654
+   ],
+   "sous_50": {
+    "n": 6307,
+    "part": 0.23101315998097352,
+    "ic": [
+     0.22077664327055674,
+     0.2415771575283731
+    ]
+   },
+   "egal_ou_plus": {
+    "n": 6307,
+    "part": 0.07261772633581734,
+    "ic": [
+     0.06646990352465654,
+     0.07928587015852381
+    ]
+   },
+   "sous_tiers": 0.07166640241002062
+  },
+  "2km": {
+   "n": 8802,
+   "quartiles": [
+    0.4541833491525599,
+    0.6150224511832094,
+    0.7854645862139569
+   ],
+   "ic": [
+    0.6050037339935953,
+    0.6251601047776619
+   ],
+   "sous_50": {
+    "n": 8802,
+    "part": 0.31072483526471256,
+    "ic": [
+     0.30114087371342363,
+     0.32047394161552806
+    ]
+   },
+   "egal_ou_plus": {
+    "n": 8802,
+    "part": 0.07407407407407407,
+    "ic": [
+     0.06878667443519008,
+     0.07973309907515787
+    ]
+   },
+   "sous_tiers": 0.12167689161554192
+  },
+  "1km_meme_dependance": {
+   "n": 6794,
+   "quartiles": [
+    0.49774145559805005,
+    0.6487787642810785,
+    0.7950655456256792
+   ],
+   "ic": [
+    0.6376769381144676,
+    0.6571695131561321
+   ],
+   "sous_50": {
+    "n": 6794,
+    "part": 0.25316455696202533,
+    "ic": [
+     0.24296634685894225,
+     0.2636417506289428
+    ]
+   },
+   "egal_ou_plus": {
+    "n": 6794,
+    "part": 0.07418310273770974,
+    "ic": [
+     0.06818913003048721,
+     0.0806583512053215
+    ]
+   },
+   "sous_tiers": 0.083014424492199
+  },
+  "maison": {
+   "n": 3039,
+   "quartiles": [
+    0.44919052940336013,
+    0.6076688983566646,
+    0.777468443129911
+   ],
+   "ic": [
+    0.598450184523176,
+    0.6219512195121951
+   ],
+   "sous_50": {
+    "n": 3039,
+    "part": 0.31556433037183285,
+    "ic": [
+     0.2992825133295534,
+     0.3323118489928231
+    ]
+   },
+   "egal_ou_plus": {
+    "n": 3039,
+    "part": 0.07634090161237249,
+    "ic": [
+     0.06742542909967403,
+     0.08632611682371547
+    ]
+   },
+   "sous_tiers": 0.1286607436656795
+  },
+  "appartement": {
+   "n": 4673,
+   "quartiles": [
+    0.5102857142857143,
+    0.6563940990170499,
+    0.8063965884861407
+   ],
+   "ic": [
+    0.6453488372093024,
+    0.6673507152929344
+   ],
+   "sous_50": {
+    "n": 4673,
+    "part": 0.23753477423496683,
+    "ic": [
+     0.2255514508730273,
+     0.24994928021865648
+    ]
+   },
+   "egal_ou_plus": {
+    "n": 4673,
+    "part": 0.07447036165204365,
+    "ic": [
+     0.06728747204117932,
+     0.08235231905202342
+    ]
+   },
+   "sous_tiers": 0.07254440402311149
+  },
+  "par_annee": {
+   "2021": {
+    "n": 2188,
+    "quartiles": [
+     0.5056151450120706,
+     0.6527511351300376,
+     0.8114311357345564
+    ],
+    "ic": [
+     0.641353273442522,
+     0.6652806652806653
+    ],
+    "sous_50": {
+     "n": 2188,
+     "part": 0.24223034734917734,
+     "ic": [
+      0.22474008407056442,
+      0.260624186778205
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 2188,
+     "part": 0.07678244972577697,
+     "ic": [
+      0.06635316444757208,
+      0.08869526605944997
+     ]
+    },
+    "sous_tiers": 0.07221206581352833
+   },
+   "2022": {
+    "n": 2029,
+    "quartiles": [
+     0.49890695652173916,
+     0.6595078299776286,
+     0.8142857142857143
+    ],
+    "ic": [
+     0.6430583228488957,
+     0.6731296872141943
+    ],
+    "sous_50": {
+     "n": 2029,
+     "part": 0.2523410547067521,
+     "ic": [
+      0.23392118508549886,
+      0.27169696046996406
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 2029,
+     "part": 0.09019221291276491,
+     "ic": [
+      0.07848989296701639,
+      0.10344341654416245
+     ]
+    },
+    "sous_tiers": 0.10004928536224741
+   },
+   "2023": {
+    "n": 1813,
+    "quartiles": [
+     0.4723969252271139,
+     0.6175438596491228,
+     0.7722855390178542
+    ],
+    "ic": [
+     0.6030679489782733,
+     0.6328125
+    ],
+    "sous_50": {
+     "n": 1813,
+     "part": 0.28957528957528955,
+     "ic": [
+      0.2691591718400253,
+      0.31088126756867157
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 1813,
+     "part": 0.07060121345835632,
+     "ic": [
+      0.05969531167772168,
+      0.08332298997279093
+     ]
+    },
+    "sous_tiers": 0.11141753998896856
+   },
+   "2024": {
+    "n": 1682,
+    "quartiles": [
+     0.46649680851845676,
+     0.6246344518707968,
+     0.7711590912769235
+    ],
+    "ic": [
+     0.6101777332723443,
+     0.6451942028985507
+    ],
+    "sous_50": {
+     "n": 1682,
+     "part": 0.2984542211652794,
+     "ic": [
+      0.27706555013806133,
+      0.3207614343188414
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 1682,
+     "part": 0.06004756242568371,
+     "ic": [
+      0.049664954176388915,
+      0.07243524788292675
+     ]
+    },
+    "sous_tiers": 0.09928656361474435
+   }
+  },
+  "memes_biens_trois_rayons": {
+   "n": 6307,
+   "r500": 0.6586174242424243,
+   "r1000": 0.6430769230769231,
+   "r2000": 0.6214163267718863
+  },
+  "2021_22-2023_24": {
+   "ecart": -0.03316572418221053,
+   "ic": [
+    -0.048391232782553376,
+    -0.020467034977230503
+   ],
+   "medianes": [
+    0.6555061497141255,
+    0.6223404255319149
+   ],
+   "n": [
+    4217,
+    3495
+   ]
+  },
+  "paris-france": {
+   "ecart": 0.14754373415631017,
+   "ic": [
+    0.10113997923333204,
+    0.19819476330979155
+   ]
+  },
+  "niveau_prix": [
+   {
+    "de": 0,
+    "a": 1500,
+    "n": 1309,
+    "quartiles": [
+     0.39100165758939137,
+     0.5433962264150944,
+     0.7226785714285715
+    ],
+    "ic": [
+     0.5268656526016261,
+     0.5644919439017474
+    ],
+    "sous_50": {
+     "n": 1309,
+     "part": 0.4186401833460657,
+     "ic": [
+      0.3921906174944063,
+      0.4455658947916151
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 1309,
+     "part": 0.06646294881588999,
+     "ic": [
+      0.054197687330000965,
+      0.08126541804386897
+     ]
+    },
+    "sous_tiers": 0.17494270435446907
+   },
+   {
+    "de": 1500,
+    "a": 3000,
+    "n": 3258,
+    "quartiles": [
+     0.45869216234384774,
+     0.607636484145563,
+     0.7585377467636389
+    ],
+    "ic": [
+     0.5971100398519372,
+     0.6200577327657909
+    ],
+    "sous_50": {
+     "n": 3258,
+     "part": 0.3139963167587477,
+     "ic": [
+      0.2982862816697508,
+      0.3301444796523195
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 3258,
+     "part": 0.0570902394106814,
+     "ic": [
+      0.04963246487718021,
+      0.06559127866695755
+     ]
+    },
+    "sous_tiers": 0.11602209944751381
+   },
+   {
+    "de": 3000,
+    "a": 5000,
+    "n": 2209,
+    "quartiles": [
+     0.5528248587570621,
+     0.687008493236867,
+     0.821311475409836
+    ],
+    "ic": [
+     0.6725757575757575,
+     0.7000478524874243
+    ],
+    "sous_50": {
+     "n": 2209,
+     "part": 0.17881394296061567,
+     "ic": [
+      0.16339557391716542,
+      0.19534750105033344
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 2209,
+     "part": 0.08374830239927569,
+     "ic": [
+      0.07290646218096924,
+      0.09603540875999647
+     ]
+    },
+    "sous_tiers": 0.04164780443639656
+   },
+   {
+    "de": 5000,
+    "a": null,
+    "n": 936,
+    "quartiles": [
+     0.6009279705383996,
+     0.7441637279668286,
+     0.8908001197279929
+    ],
+    "ic": [
+     0.7253333333333334,
+     0.7658099302840554
+    ],
+    "sous_50": {
+     "n": 936,
+     "part": 0.11004273504273504,
+     "ic": [
+      0.09156573759210662,
+      0.1317076310266053
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 936,
+     "part": 0.13034188034188035,
+     "ic": [
+      0.11027479817492261,
+      0.15343091563897968
+     ]
+    },
+    "sous_tiers": 0.03311965811965812
+   }
+  ],
+  "niveau_prix_type": {
+   "maison": [
+    {
+     "de": 0,
+     "n": 682,
+     "mediane": 0.5327886751235359
+    },
+    {
+     "de": 1500,
+     "n": 1460,
+     "mediane": 0.5930764417358749
+    },
+    {
+     "de": 3000,
+     "n": 722,
+     "mediane": 0.6847183394411692
+    },
+    {
+     "de": 5000,
+     "n": 175,
+     "mediane": 0.7336226587482869
+    }
+   ],
+   "appartement": [
+    {
+     "de": 0,
+     "n": 627,
+     "mediane": 0.5557104358331009
+    },
+    {
+     "de": 1500,
+     "n": 1798,
+     "mediane": 0.6201717908776867
+    },
+    {
+     "de": 3000,
+     "n": 1487,
+     "mediane": 0.6876326451861856
+    },
+    {
+     "de": 5000,
+     "n": 761,
+     "mediane": 0.7454021996363097
+    }
+   ]
+  },
+  "pente_intra_departement": {
+   "elasticite": 0.22313350804061244,
+   "ic": [
+    0.1764225761511237,
+    0.2698444399301012
+   ],
+   "n": 7712
+  },
+  "departements": {
+   "01": {
+    "n": 74,
+    "quartiles": [
+     0.4910521266287408,
+     0.6373770547471864,
+     0.7872203641243929
+    ],
+    "ic": [
+     0.5767716137892037,
+     0.711383096853794
+    ],
+    "sous_50": {
+     "n": 74,
+     "part": 0.28378378378378377,
+     "ic": [
+      0.19373406470259974,
+      0.3951746935963046
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 74,
+     "part": 0.04054054054054054,
+     "ic": [
+      0.013882179579595547,
+      0.11254893180557639
+     ]
+    },
+    "sous_tiers": 0.08108108108108109
+   },
+   "02": {
+    "n": 63,
+    "quartiles": [
+     0.4256356070083084,
+     0.533203125,
+     0.669163482191222
+    ],
+    "ic": [
+     0.48443339040881883,
+     0.6021505376344086
+    ],
+    "sous_50": {
+     "n": 63,
+     "part": 0.42857142857142855,
+     "ic": [
+      0.3139672637328724,
+      0.5513860491740598
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 63,
+     "part": 0.031746031746031744,
+     "ic": [
+      0.00874934404029698,
+      0.10856681834959193
+     ]
+    },
+    "sous_tiers": 0.15873015873015872
+   },
+   "03": {
+    "n": 37,
+    "quartiles": [
+     0.4054054054054054,
+     0.5598409542743539,
+     0.7495495495495496
+    ],
+    "ic": [
+     0.4350898607519715,
+     0.645915497767894
+    ],
+    "sous_50": {
+     "n": 37,
+     "part": 0.40540540540540543,
+     "ic": [
+      0.26346295839940137,
+      0.565143168686707
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 37,
+     "part": 0.05405405405405406,
+     "ic": [
+      0.01495066277053994,
+      0.1770496506353991
+     ]
+    },
+    "sous_tiers": 0.1891891891891892
+   },
+   "06": {
+    "n": 410,
+    "quartiles": [
+     0.5473374706779082,
+     0.661918766440566,
+     0.8680708898944194
+    ],
+    "ic": [
+     0.645,
+     0.718768635304972
+    ],
+    "sous_50": {
+     "n": 410,
+     "part": 0.18536585365853658,
+     "ic": [
+      0.15073284253606245,
+      0.22584022310064494
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 410,
+     "part": 0.14634146341463414,
+     "ic": [
+      0.1154127805577582,
+      0.18383601415016868
+     ]
+    },
+    "sous_tiers": 0.03902439024390244
+   },
+   "10": {
+    "n": 33,
+    "quartiles": [
+     0.3988856854094075,
+     0.5070828331332533,
+     0.6780737321439709
+    ],
+    "ic": [
+     0.4068423485899214,
+     0.6000657246138679
+    ],
+    "sous_50": {
+     "n": 33,
+     "part": 0.45454545454545453,
+     "ic": [
+      0.298426891258915,
+      0.6201434205625044
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 33,
+     "part": 0.06060606060606061,
+     "ic": [
+      0.016780530429070947,
+      0.19606581717798194
+     ]
+    },
+    "sous_tiers": 0.15151515151515152
+   },
+   "11": {
+    "n": 61,
+    "quartiles": [
+     0.45422535211267606,
+     0.6861390791666073,
+     0.8534090212094186
+    ],
+    "ic": [
+     0.5247557469138542,
+     0.7621928166351607
+    ],
+    "sous_50": {
+     "n": 61,
+     "part": 0.29508196721311475,
+     "ic": [
+      0.19554865403985322,
+      0.4188963935838945
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 61,
+     "part": 0.11475409836065574,
+     "ic": [
+      0.0567113064337431,
+      0.2184453830989026
+     ]
+    },
+    "sous_tiers": 0.16393442622950818
+   },
+   "13": {
+    "n": 447,
+    "quartiles": [
+     0.4501549743388613,
+     0.6250985455421715,
+     0.791448624476659
+    ],
+    "ic": [
+     0.5877976190476191,
+     0.6583098591549296
+    ],
+    "sous_50": {
+     "n": 447,
+     "part": 0.31096196868008946,
+     "ic": [
+      0.269813737806662,
+      0.3553317678432159
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 447,
+     "part": 0.10067114093959731,
+     "ic": [
+      0.07609104013665985,
+      0.13205656647284558
+     ]
+    },
+    "sous_tiers": 0.10961968680089486
+   },
+   "14": {
+    "n": 52,
+    "quartiles": [
+     0.540750375314644,
+     0.6761195610177986,
+     0.8115054119498927
+    ],
+    "ic": [
+     0.5695740887291312,
+     0.7661146039159332
+    ],
+    "sous_50": {
+     "n": 52,
+     "part": 0.19230769230769232,
+     "ic": [
+      0.10795930648521072,
+      0.31899121069194747
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 52,
+     "part": 0.09615384615384616,
+     "ic": [
+      0.041773735183410265,
+      0.20609881861160995
+     ]
+    },
+    "sous_tiers": 0.038461538461538464
+   },
+   "17": {
+    "n": 57,
+    "quartiles": [
+     0.43459821428571427,
+     0.6114378025186419,
+     0.7815181922635005
+    ],
+    "ic": [
+     0.5464878209348254,
+     0.728
+    ],
+    "sous_50": {
+     "n": 57,
+     "part": 0.2982456140350877,
+     "ic": [
+      0.1953239240924326,
+      0.42664525489036853
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 57,
+     "part": 0.05263157894736842,
+     "ic": [
+      0.01805996809628102,
+      0.14369777660471303
+     ]
+    },
+    "sous_tiers": 0.17543859649122806
+   },
+   "18": {
+    "n": 48,
+    "quartiles": [
+     0.36664625858072747,
+     0.5113850291349171,
+     0.7973724872894388
+    ],
+    "ic": [
+     0.45302617801047124,
+     0.6398650088581916
+    ],
+    "sous_50": {
+     "n": 48,
+     "part": 0.4791666666666667,
+     "ic": [
+      0.34471090015787464,
+      0.6167100436401562
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 48,
+     "part": 0.0625,
+     "ic": [
+      0.021482843131227225,
+      0.1683569766274222
+     ]
+    },
+    "sous_tiers": 0.20833333333333334
+   },
+   "21": {
+    "n": 47,
+    "quartiles": [
+     0.4484029610774166,
+     0.6349206349206349,
+     0.7583146767154216
+    ],
+    "ic": [
+     0.43265912155508074,
+     0.6846666666666666
+    ],
+    "sous_50": {
+     "n": 47,
+     "part": 0.3191489361702128,
+     "ic": [
+      0.2039520381739899,
+      0.4616761088552146
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 47,
+     "part": 0.02127659574468085,
+     "ic": [
+      0.003765671010464995,
+      0.11113236524331144
+     ]
+    },
+    "sous_tiers": 0.0851063829787234
+   },
+   "22": {
+    "n": 48,
+    "quartiles": [
+     0.4569398288465435,
+     0.6597993128671102,
+     0.7808333428731131
+    ],
+    "ic": [
+     0.5174337517433751,
+     0.7176277076334994
+    ],
+    "sous_50": {
+     "n": 48,
+     "part": 0.3333333333333333,
+     "ic": [
+      0.2167660137089678,
+      0.47460153667527943
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 48,
+     "part": 0.14583333333333334,
+     "ic": [
+      0.07248157413793963,
+      0.27167447042858606
+     ]
+    },
+    "sous_tiers": 0.041666666666666664
+   },
+   "24": {
+    "n": 36,
+    "quartiles": [
+     0.37966038542035585,
+     0.5228500622494652,
+     0.7849671564438016
+    ],
+    "ic": [
+     0.4456410256410257,
+     0.7519230769230769
+    ],
+    "sous_50": {
+     "n": 36,
+     "part": 0.4722222222222222,
+     "ic": [
+      0.31985792907209337,
+      0.6299432837306054
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 36,
+     "part": 0.027777777777777776,
+     "ic": [
+      0.004920280295569679,
+      0.141700337350308
+     ]
+    },
+    "sous_tiers": 0.19444444444444445
+   },
+   "25": {
+    "n": 54,
+    "quartiles": [
+     0.4420896123732666,
+     0.5868891678579164,
+     0.7556965093729799
+    ],
+    "ic": [
+     0.5494488509825136,
+     0.7127970760848727
+    ],
+    "sous_50": {
+     "n": 54,
+     "part": 0.2962962962962963,
+     "ic": [
+      0.19137265695067046,
+      0.42827825173788586
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 54,
+     "part": 0.037037037037037035,
+     "ic": [
+      0.010216153585413057,
+      0.12535409343403314
+     ]
+    },
+    "sous_tiers": 0.14814814814814814
+   },
+   "26": {
+    "n": 58,
+    "quartiles": [
+     0.3884377337826391,
+     0.5681210351441907,
+     0.6576067750143881
+    ],
+    "ic": [
+     0.5108188265635074,
+     0.6216298552932216
+    ],
+    "sous_50": {
+     "n": 58,
+     "part": 0.3620689655172414,
+     "ic": [
+      0.25054734348500335,
+      0.4907271384171466
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 58,
+     "part": 0.08620689655172414,
+     "ic": [
+      0.03738483193379338,
+      0.18643861377265664
+     ]
+    },
+    "sous_tiers": 0.20689655172413793
+   },
+   "27": {
+    "n": 54,
+    "quartiles": [
+     0.5050441361758078,
+     0.618365168712568,
+     0.7214920077234421
+    ],
+    "ic": [
+     0.5716912972085385,
+     0.6893188575547347
+    ],
+    "sous_50": {
+     "n": 54,
+     "part": 0.24074074074074073,
+     "ic": [
+      0.14644154703850742,
+      0.36947779129238245
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 54,
+     "part": 0.05555555555555555,
+     "ic": [
+      0.019072922503838907,
+      0.15107451463482943
+     ]
+    },
+    "sous_tiers": 0.09259259259259259
+   },
+   "28": {
+    "n": 45,
+    "quartiles": [
+     0.5181104531056328,
+     0.6206188939612485,
+     0.7090909090909091
+    ],
+    "ic": [
+     0.5828540423223006,
+     0.6690133333333332
+    ],
+    "sous_50": {
+     "n": 45,
+     "part": 0.2,
+     "ic": [
+      0.10896004402509006,
+      0.3382325131392944
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 45,
+     "part": 0.044444444444444446,
+     "ic": [
+      0.012273869040444335,
+      0.14827779183880616
+     ]
+    },
+    "sous_tiers": 0.06666666666666667
+   },
+   "29": {
+    "n": 96,
+    "quartiles": [
+     0.44512161854967036,
+     0.6219533136267774,
+     0.8293936248774958
+    ],
+    "ic": [
+     0.5400530933998013,
+     0.7229141229141229
+    ],
+    "sous_50": {
+     "n": 96,
+     "part": 0.34375,
+     "ic": [
+      0.2564024884934557,
+      0.4431215575955494
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 96,
+     "part": 0.08333333333333333,
+     "ic": [
+      0.04283011146065737,
+      0.1559006781100226
+     ]
+    },
+    "sous_tiers": 0.13541666666666666
+   },
+   "30": {
+    "n": 124,
+    "quartiles": [
+     0.46241524027539316,
+     0.6484581045282427,
+     0.7957085466566565
+    ],
+    "ic": [
+     0.5892440597601512,
+     0.7534798534798535
+    ],
+    "sous_50": {
+     "n": 124,
+     "part": 0.29838709677419356,
+     "ic": [
+      0.22489882720831866,
+      0.38399217540741826
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 124,
+     "part": 0.0967741935483871,
+     "ic": [
+      0.056227651260841546,
+      0.1615543539706324
+     ]
+    },
+    "sous_tiers": 0.056451612903225805
+   },
+   "31": {
+    "n": 168,
+    "quartiles": [
+     0.5539669126305998,
+     0.7306818825410208,
+     0.8549045940031398
+    ],
+    "ic": [
+     0.6284047089547671,
+     0.7482183908045977
+    ],
+    "sous_50": {
+     "n": 168,
+     "part": 0.18452380952380953,
+     "ic": [
+      0.13314977410179082,
+      0.2500030829479573
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 168,
+     "part": 0.06547619047619048,
+     "ic": [
+      0.036950512943835216,
+      0.113429837332233
+     ]
+    },
+    "sous_tiers": 0.08333333333333333
+   },
+   "33": {
+    "n": 141,
+    "quartiles": [
+     0.5456000000000001,
+     0.6831757093081134,
+     0.812486865884924
+    ],
+    "ic": [
+     0.627002270793224,
+     0.7306829765545362
+    ],
+    "sous_50": {
+     "n": 141,
+     "part": 0.1773049645390071,
+     "ic": [
+      0.12307779859865453,
+      0.24864966091573915
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 141,
+     "part": 0.0851063829787234,
+     "ic": [
+      0.04935325776791658,
+      0.14286776160773243
+     ]
+    },
+    "sous_tiers": 0.07092198581560284
+   },
+   "34": {
+    "n": 243,
+    "quartiles": [
+     0.4229535953177258,
+     0.655198973042362,
+     0.7979361211909657
+    ],
+    "ic": [
+     0.5802901353965183,
+     0.7109105014458001
+    ],
+    "sous_50": {
+     "n": 243,
+     "part": 0.3292181069958848,
+     "ic": [
+      0.2731912329372644,
+      0.39056074403906366
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 243,
+     "part": 0.07818930041152264,
+     "ic": [
+      0.050624627889574024,
+      0.11888326705195931
+     ]
+    },
+    "sous_tiers": 0.14814814814814814
+   },
+   "35": {
+    "n": 37,
+    "quartiles": [
+     0.4865168730729264,
+     0.6308452340440511,
+     0.8151176470588235
+    ],
+    "ic": [
+     0.5257119015333264,
+     0.7086070080819846
+    ],
+    "sous_50": {
+     "n": 37,
+     "part": 0.32432432432432434,
+     "ic": [
+      0.19633077820815478,
+      0.48536631495176064
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 37,
+     "part": 0.05405405405405406,
+     "ic": [
+      0.01495066277053994,
+      0.1770496506353991
+     ]
+    },
+    "sous_tiers": 0.10810810810810811
+   },
+   "37": {
+    "n": 44,
+    "quartiles": [
+     0.4450195272274169,
+     0.6202951527762396,
+     0.8444484734840194
+    ],
+    "ic": [
+     0.5010563987581925,
+     0.779113706630024
+    ],
+    "sous_50": {
+     "n": 44,
+     "part": 0.29545454545454547,
+     "ic": [
+      0.18155360887243294,
+      0.4422047938565727
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 44,
+     "part": 0.045454545454545456,
+     "ic": [
+      0.012554846366981079,
+      0.15135271525303162
+     ]
+    },
+    "sous_tiers": 0.18181818181818182
+   },
+   "38": {
+    "n": 123,
+    "quartiles": [
+     0.4561130922051325,
+     0.5649655374688372,
+     0.7421195220704986
+    ],
+    "ic": [
+     0.5334651816383887,
+     0.6433823529411765
+    ],
+    "sous_50": {
+     "n": 123,
+     "part": 0.35772357723577236,
+     "ic": [
+      0.278503383040199,
+      0.4455619078422875
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 123,
+     "part": 0.056910569105691054,
+     "ic": [
+      0.027837625142034084,
+      0.1128228521777096
+     ]
+    },
+    "sous_tiers": 0.13008130081300814
+   },
+   "42": {
+    "n": 96,
+    "quartiles": [
+     0.36969843067270886,
+     0.5182032986298983,
+     0.6611169382330059
+    ],
+    "ic": [
+     0.36522833807545085,
+     0.5455486542443064
+    ],
+    "sous_50": {
+     "n": 96,
+     "part": 0.4479166666666667,
+     "ic": [
+      0.35235593933641585,
+      0.5474854093599193
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 96,
+     "part": 0.0625,
+     "ic": [
+      0.028956279687604516,
+      0.12971104936160943
+     ]
+    },
+    "sous_tiers": 0.1875
+   },
+   "44": {
+    "n": 64,
+    "quartiles": [
+     0.5878528805641307,
+     0.7234667907985785,
+     0.877601217868857
+    ],
+    "ic": [
+     0.6753420980152214,
+     0.7744690674053555
+    ],
+    "sous_50": {
+     "n": 64,
+     "part": 0.046875,
+     "ic": [
+      0.016068725432185196,
+      0.12899860788542522
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 64,
+     "part": 0.140625,
+     "ic": [
+      0.07578487006414436,
+      0.24616508394637426
+     ]
+    },
+    "sous_tiers": 0.0
+   },
+   "45": {
+    "n": 101,
+    "quartiles": [
+     0.41155421078336324,
+     0.5670596904937363,
+     0.6754989976466487
+    ],
+    "ic": [
+     0.4649465733621677,
+     0.6042837000067143
+    ],
+    "sous_50": {
+     "n": 101,
+     "part": 0.38613861386138615,
+     "ic": [
+      0.2970216442209859,
+      0.48359978849274593
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 101,
+     "part": 0.039603960396039604,
+     "ic": [
+      0.015506895291526046,
+      0.09744063698573793
+     ]
+    },
+    "sous_tiers": 0.1485148514851485
+   },
+   "47": {
+    "n": 39,
+    "quartiles": [
+     0.3854393839828497,
+     0.5371900826446282,
+     0.7905876782508909
+    ],
+    "ic": [
+     0.4097560975609756,
+     0.681469298245614
+    ],
+    "sous_50": {
+     "n": 39,
+     "part": 0.4358974358974359,
+     "ic": [
+      0.2930452416170466,
+      0.5902457652547789
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 39,
+     "part": 0.02564102564102564,
+     "ic": [
+      0.00454058606523737,
+      0.13181286478627147
+     ]
+    },
+    "sous_tiers": 0.15384615384615385
+   },
+   "49": {
+    "n": 51,
+    "quartiles": [
+     0.4858280437295637,
+     0.6251648554908233,
+     0.7444642138640463
+    ],
+    "ic": [
+     0.5595505617977528,
+     0.654543792061222
+    ],
+    "sous_50": {
+     "n": 51,
+     "part": 0.29411764705882354,
+     "ic": [
+      0.1870856524031203,
+      0.42999335331516647
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 51,
+     "part": 0.0784313725490196,
+     "ic": [
+      0.030921696126931505,
+      0.1850019822486082
+     ]
+    },
+    "sous_tiers": 0.1568627450980392
+   },
+   "54": {
+    "n": 64,
+    "quartiles": [
+     0.44198117631433315,
+     0.5206568598555026,
+     0.7637746029005524
+    ],
+    "ic": [
+     0.47194544955619855,
+     0.6346170062285724
+    ],
+    "sous_50": {
+     "n": 64,
+     "part": 0.4375,
+     "ic": [
+      0.32293817065427327,
+      0.5591400822171212
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 64,
+     "part": 0.109375,
+     "ic": [
+      0.054000447526830544,
+      0.20898863291938535
+     ]
+    },
+    "sous_tiers": 0.109375
+   },
+   "56": {
+    "n": 38,
+    "quartiles": [
+     0.5687742655893682,
+     0.734528621359728,
+     0.8234421259959804
+    ],
+    "ic": [
+     0.6287139941029712,
+     0.7901234567901235
+    ],
+    "sous_50": {
+     "n": 38,
+     "part": 0.13157894736842105,
+     "ic": [
+      0.05753782875731436,
+      0.2732717005149887
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 38,
+     "part": 0.13157894736842105,
+     "ic": [
+      0.05753782875731436,
+      0.2732717005149887
+     ]
+    },
+    "sous_tiers": 0.05263157894736842
+   },
+   "59": {
+    "n": 292,
+    "quartiles": [
+     0.4551142676312563,
+     0.5809787754975198,
+     0.735561898581351
+    ],
+    "ic": [
+     0.5495942712470694,
+     0.6229992594999136
+    ],
+    "sous_50": {
+     "n": 292,
+     "part": 0.3287671232876712,
+     "ic": [
+      0.27741324580947685,
+      0.38456803065738915
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 292,
+     "part": 0.05136986301369863,
+     "ic": [
+      0.0313744398851562,
+      0.08301650445803285
+     ]
+    },
+    "sous_tiers": 0.08561643835616438
+   },
+   "60": {
+    "n": 128,
+    "quartiles": [
+     0.49921851136885165,
+     0.5970595691709053,
+     0.7375872404695657
+    ],
+    "ic": [
+     0.5714285714285714,
+     0.6449904624866372
+    ],
+    "sous_50": {
+     "n": 128,
+     "part": 0.2578125,
+     "ic": [
+      0.18986792282559609,
+      0.33987079393755004
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 128,
+     "part": 0.046875,
+     "ic": [
+      0.021657548893279907,
+      0.09849875988938049
+     ]
+    },
+    "sous_tiers": 0.078125
+   },
+   "62": {
+    "n": 122,
+    "quartiles": [
+     0.405173140818636,
+     0.545984730449378,
+     0.7698582633831595
+    ],
+    "ic": [
+     0.5255319148936171,
+     0.6304885226603885
+    ],
+    "sous_50": {
+     "n": 122,
+     "part": 0.38524590163934425,
+     "ic": [
+      0.30364856037074855,
+      0.47384950068378345
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 122,
+     "part": 0.08196721311475409,
+     "ic": [
+      0.04513035540797247,
+      0.1443268670049657
+     ]
+    },
+    "sous_tiers": 0.13934426229508196
+   },
+   "63": {
+    "n": 42,
+    "quartiles": [
+     0.3540171723863579,
+     0.5755594866055502,
+     0.7519478218790476
+    ],
+    "ic": [
+     0.4077243768532927,
+     0.6736842105263157
+    ],
+    "sous_50": {
+     "n": 42,
+     "part": 0.38095238095238093,
+     "ic": [
+      0.24999520898785943,
+      0.5318623178000363
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 42,
+     "part": 0.047619047619047616,
+     "ic": [
+      0.013157248639206365,
+      0.1579013531547973
+     ]
+    },
+    "sous_tiers": 0.23809523809523808
+   },
+   "64": {
+    "n": 72,
+    "quartiles": [
+     0.48274830387825146,
+     0.6978836385693941,
+     0.8312882005154133
+    ],
+    "ic": [
+     0.608573717948718,
+     0.7664793050587635
+    ],
+    "sous_50": {
+     "n": 72,
+     "part": 0.2916666666666667,
+     "ic": [
+      0.19937911717246715,
+      0.4050596077489481
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 72,
+     "part": 0.08333333333333333,
+     "ic": [
+      0.03875189713049035,
+      0.17012555271233995
+     ]
+    },
+    "sous_tiers": 0.05555555555555555
+   },
+   "65": {
+    "n": 31,
+    "quartiles": [
+     0.5025004421924109,
+     0.6050340204156834,
+     0.7406628989581269
+    ],
+    "ic": [
+     0.5049078525641025,
+     0.6727913882702301
+    ],
+    "sous_50": {
+     "n": 31,
+     "part": 0.22580645161290322,
+     "ic": [
+      0.11394991594498799,
+      0.3981276005869738
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 31,
+     "part": 0.12903225806451613,
+     "ic": [
+      0.05134201164644764,
+      0.28852756954385356
+     ]
+    },
+    "sous_tiers": 0.06451612903225806
+   },
+   "66": {
+    "n": 117,
+    "quartiles": [
+     0.47617908034492346,
+     0.6563940990170499,
+     0.7693312434691745
+    ],
+    "ic": [
+     0.5805177938487822,
+     0.676378772112383
+    ],
+    "sous_50": {
+     "n": 117,
+     "part": 0.2905982905982906,
+     "ic": [
+      0.21602760266916315,
+      0.37848289702630594
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 117,
+     "part": 0.10256410256410256,
+     "ic": [
+      0.059649032176476595,
+      0.17074844683737292
+     ]
+    },
+    "sous_tiers": 0.1452991452991453
+   },
+   "69": {
+    "n": 162,
+    "quartiles": [
+     0.4814332652875486,
+     0.6060202071775963,
+     0.7952969126980258
+    ],
+    "ic": [
+     0.5749724011108432,
+     0.6878084571524974
+    ],
+    "sous_50": {
+     "n": 162,
+     "part": 0.2839506172839506,
+     "ic": [
+      0.22014486785220827,
+      0.3577656202279839
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 162,
+     "part": 0.06790123456790123,
+     "ic": [
+      0.03833439461639444,
+      0.11748658154398993
+     ]
+    },
+    "sous_tiers": 0.04938271604938271
+   },
+   "74": {
+    "n": 166,
+    "quartiles": [
+     0.5763071807864023,
+     0.702697319577821,
+     0.834264352248542
+    ],
+    "ic": [
+     0.6716379924666599,
+     0.7520844358430303
+    ],
+    "sous_50": {
+     "n": 166,
+     "part": 0.1746987951807229,
+     "ic": [
+      0.12447817004176812,
+      0.23963521560697756
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 166,
+     "part": 0.0783132530120482,
+     "ic": [
+      0.0463350111571394,
+      0.1293675257949383
+     ]
+    },
+    "sous_tiers": 0.04819277108433735
+   },
+   "75": {
+    "n": 273,
+    "quartiles": [
+     0.6348512477206305,
+     0.782837851803369,
+     0.8980080548601284
+    ],
+    "ic": [
+     0.7333333333333334,
+     0.8333476986603292
+    ],
+    "sous_50": {
+     "n": 273,
+     "part": 0.06227106227106227,
+     "ic": [
+      0.03923864533917143,
+      0.09745179424794267
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 273,
+     "part": 0.12454212454212454,
+     "ic": [
+      0.09050779292032902,
+      0.16899655902677724
+     ]
+    },
+    "sous_tiers": 0.029304029304029304
+   },
+   "76": {
+    "n": 88,
+    "quartiles": [
+     0.46349306258842826,
+     0.6260667115533669,
+     0.7431974148825191
+    ],
+    "ic": [
+     0.5760053739364085,
+     0.6603081438004401
+    ],
+    "sous_50": {
+     "n": 88,
+     "part": 0.3068181818181818,
+     "ic": [
+      0.22023391113033136,
+      0.4095634791590365
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 88,
+     "part": 0.045454545454545456,
+     "ic": [
+      0.017815960935119883,
+      0.11111907503986312
+     ]
+    },
+    "sous_tiers": 0.10227272727272728
+   },
+   "77": {
+    "n": 189,
+    "quartiles": [
+     0.5120246913580248,
+     0.6510970442137767,
+     0.7676316083603443
+    ],
+    "ic": [
+     0.6134817563388992,
+     0.6900082825088473
+    ],
+    "sous_50": {
+     "n": 189,
+     "part": 0.2275132275132275,
+     "ic": [
+      0.17352256585046583,
+      0.29236031419201464
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 189,
+     "part": 0.015873015873015872,
+     "ic": [
+      0.005412591877216395,
+      0.04562203965456928
+     ]
+    },
+    "sous_tiers": 0.0582010582010582
+   },
+   "78": {
+    "n": 189,
+    "quartiles": [
+     0.5332180547149786,
+     0.6721461187214611,
+     0.8573798220239804
+    ],
+    "ic": [
+     0.6251993620414673,
+     0.7042314619063773
+    ],
+    "sous_50": {
+     "n": 189,
+     "part": 0.19047619047619047,
+     "ic": [
+      0.14087716911664258,
+      0.25240726743646624
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 189,
+     "part": 0.08465608465608465,
+     "ic": [
+      0.05277883944836154,
+      0.13308147284939995
+     ]
+    },
+    "sous_tiers": 0.021164021164021163
+   },
+   "79": {
+    "n": 33,
+    "quartiles": [
+     0.3495955206464954,
+     0.5470519975686577,
+     0.6727478621447663
+    ],
+    "ic": [
+     0.3495955206464954,
+     0.631496645358973
+    ],
+    "sous_50": {
+     "n": 33,
+     "part": 0.42424242424242425,
+     "ic": [
+      0.272353589950299,
+      0.5919302630853998
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 33,
+     "part": 0.09090909090909091,
+     "ic": [
+      0.03140337104926305,
+      0.23572943534351032
+     ]
+    },
+    "sous_tiers": 0.24242424242424243
+   },
+   "80": {
+    "n": 39,
+    "quartiles": [
+     0.3447973476638862,
+     0.5042016806722689,
+     0.6458737541528239
+    ],
+    "ic": [
+     0.3776144477110458,
+     0.5444745885331886
+    ],
+    "sous_50": {
+     "n": 39,
+     "part": 0.48717948717948717,
+     "ic": [
+      0.3386492878313309,
+      0.6380089135430342
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 39,
+     "part": 0.02564102564102564,
+     "ic": [
+      0.00454058606523737,
+      0.13181286478627147
+     ]
+    },
+    "sous_tiers": 0.23076923076923078
+   },
+   "81": {
+    "n": 32,
+    "quartiles": [
+     0.3747255570176087,
+     0.6032848154110966,
+     0.7941168579264318
+    ],
+    "ic": [
+     0.40375176525552403,
+     0.7341295748684665
+    ],
+    "sous_50": {
+     "n": 32,
+     "part": 0.34375,
+     "ic": [
+      0.20410233354328552,
+      0.5168922649121406
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 32,
+     "part": 0.03125,
+     "ic": [
+      0.005537717362550945,
+      0.15744607800372734
+     ]
+    },
+    "sous_tiers": 0.1875
+   },
+   "83": {
+    "n": 272,
+    "quartiles": [
+     0.5286760269917005,
+     0.6619471350036715,
+     0.8290940625463198
+    ],
+    "ic": [
+     0.6238631784001912,
+     0.6878463888282783
+    ],
+    "sous_50": {
+     "n": 272,
+     "part": 0.19852941176470587,
+     "ic": [
+      0.15546693842480913,
+      0.24998894640184494
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 272,
+     "part": 0.12867647058823528,
+     "ic": [
+      0.09399556272128547,
+      0.17370010029691046
+     ]
+    },
+    "sous_tiers": 0.058823529411764705
+   },
+   "84": {
+    "n": 93,
+    "quartiles": [
+     0.454997409134651,
+     0.6246264196054991,
+     0.7875908984283368
+    ],
+    "ic": [
+     0.571066466391288,
+     0.6544782025678774
+    ],
+    "sous_50": {
+     "n": 93,
+     "part": 0.3118279569892473,
+     "ic": [
+      0.2267273118974027,
+      0.411857758981228
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 93,
+     "part": 0.043010752688172046,
+     "ic": [
+      0.016850881320861148,
+      0.10542714795581334
+     ]
+    },
+    "sous_tiers": 0.0967741935483871
+   },
+   "85": {
+    "n": 32,
+    "quartiles": [
+     0.5580973611349427,
+     0.7365961393583516,
+     0.852189437017872
+    ],
+    "ic": [
+     0.6194343891402715,
+     0.8077993853750696
+    ],
+    "sous_50": {
+     "n": 32,
+     "part": 0.1875,
+     "ic": [
+      0.08889423936162782,
+      0.3530949575492244
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 32,
+     "part": 0.0625,
+     "ic": [
+      0.017310203195157234,
+      0.2014746724800358
+     ]
+    },
+    "sous_tiers": 0.125
+   },
+   "86": {
+    "n": 44,
+    "quartiles": [
+     0.40919951129010357,
+     0.5921443478537725,
+     0.6992700444187435
+    ],
+    "ic": [
+     0.46942800788954636,
+     0.6989874016357018
+    ],
+    "sous_50": {
+     "n": 44,
+     "part": 0.36363636363636365,
+     "ic": [
+      0.23783334127491423,
+      0.5113389272110895
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 44,
+     "part": 0.022727272727272728,
+     "ic": [
+      0.004023148385637013,
+      0.11807979131537633
+     ]
+    },
+    "sous_tiers": 0.13636363636363635
+   },
+   "87": {
+    "n": 35,
+    "quartiles": [
+     0.4797950162511075,
+     0.658110119047619,
+     0.8654046688685243
+    ],
+    "ic": [
+     0.24611066559743386,
+     0.7096415761444389
+    ],
+    "sous_50": {
+     "n": 35,
+     "part": 0.2571428571428571,
+     "ic": [
+      0.1416286872655014,
+      0.4206962427064873
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 35,
+     "part": 0.11428571428571428,
+     "ic": [
+      0.0453510585448975,
+      0.2595179478812023
+     ]
+    },
+    "sous_tiers": 0.17142857142857143
+   },
+   "89": {
+    "n": 46,
+    "quartiles": [
+     0.3274851121109115,
+     0.4807692307692307,
+     0.6255873340143002
+    ],
+    "ic": [
+     0.40731719462405935,
+     0.5329878542510121
+    ],
+    "sous_50": {
+     "n": 46,
+     "part": 0.5434782608695652,
+     "ic": [
+      0.4017993496608042,
+      0.67845489578878
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 46,
+     "part": 0.06521739130434782,
+     "ic": [
+      0.02242745446634356,
+      0.17503009103781358
+     ]
+    },
+    "sous_tiers": 0.2608695652173913
+   },
+   "91": {
+    "n": 268,
+    "quartiles": [
+     0.45577677224736046,
+     0.5904404343240954,
+     0.7073545185079747
+    ],
+    "ic": [
+     0.4884399085488015,
+     0.6371124659488909
+    ],
+    "sous_50": {
+     "n": 268,
+     "part": 0.31716417910447764,
+     "ic": [
+      0.26436560851375573,
+      0.37513033324056005
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 268,
+     "part": 0.018656716417910446,
+     "ic": [
+      0.007994590515313791,
+      0.0429232969603338
+     ]
+    },
+    "sous_tiers": 0.14925373134328357
+   },
+   "92": {
+    "n": 157,
+    "quartiles": [
+     0.596155822797821,
+     0.7220077220077219,
+     0.8404327248140635
+    ],
+    "ic": [
+     0.6681481803089698,
+     0.7542848649619441
+    ],
+    "sous_50": {
+     "n": 157,
+     "part": 0.1337579617834395,
+     "ic": [
+      0.08917698031510163,
+      0.19583386265089725
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 157,
+     "part": 0.044585987261146494,
+     "ic": [
+      0.021762472602048395,
+      0.08916405386871537
+     ]
+    },
+    "sous_tiers": 0.01910828025477707
+   },
+   "93": {
+    "n": 553,
+    "quartiles": [
+     0.5155555555555555,
+     0.6552,
+     0.7726150113693372
+    ],
+    "ic": [
+     0.6152225459897801,
+     0.6844444444444445
+    ],
+    "sous_50": {
+     "n": 553,
+     "part": 0.2332730560578662,
+     "ic": [
+      0.19993786928816193,
+      0.2702884931100497
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 553,
+     "part": 0.06148282097649186,
+     "ic": [
+      0.04432797282179646,
+      0.08468825010407688
+     ]
+    },
+    "sous_tiers": 0.0922242314647378
+   },
+   "94": {
+    "n": 242,
+    "quartiles": [
+     0.5630527880055796,
+     0.6688983735141022,
+     0.8130235859506036
+    ],
+    "ic": [
+     0.6361875106152306,
+     0.7395451210564931
+    ],
+    "sous_50": {
+     "n": 242,
+     "part": 0.16115702479338842,
+     "ic": [
+      0.12018649865843281,
+      0.21271728979722318
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 242,
+     "part": 0.06198347107438017,
+     "ic": [
+      0.03791873141642402,
+      0.09973738536771667
+     ]
+    },
+    "sous_tiers": 0.024793388429752067
+   },
+   "95": {
+    "n": 293,
+    "quartiles": [
+     0.551470588235294,
+     0.6777272727272726,
+     0.7886904761904762
+    ],
+    "ic": [
+     0.6594577817986114,
+     0.7006861399725544
+    ],
+    "sous_50": {
+     "n": 293,
+     "part": 0.14334470989761092,
+     "ic": [
+      0.10782945709198458,
+      0.188091330290916
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 293,
+     "part": 0.05802047781569966,
+     "ic": [
+      0.036536936892771155,
+      0.09094384747168452
+     ]
+    },
+    "sous_tiers": 0.013651877133105802
+   },
+   "974": {
+    "n": 109,
+    "quartiles": [
+     0.49783578415161994,
+     0.6370694036627638,
+     0.788149028933809
+    ],
+    "ic": [
+     0.5596269153897402,
+     0.7079176133557247
+    ],
+    "sous_50": {
+     "n": 109,
+     "part": 0.26605504587155965,
+     "ic": [
+      0.1920974014994754,
+      0.3559416195707682
+     ]
+    },
+    "egal_ou_plus": {
+     "n": 109,
+     "part": 0.05504587155963303,
+     "ic": [
+      0.02546924522642792,
+      0.11491869680913343
+     ]
+    },
+    "sous_tiers": 0.05504587155963303
+   }
+  }
+ },
+ "pieces": {
+  "maison_adjuge": {
+   "n": 5620,
+   "1": 0.021886120996441282,
+   "2": 0.07580071174377224,
+   "3": 0.19323843416370107,
+   "4": 0.31370106761565836,
+   "5_ou_plus": 0.3953736654804271
+  },
+  "maison_ordinaire": {
+   "n": 2018770,
+   "1": 0.021440282944565254,
+   "2": 0.06675401358252797,
+   "3": 0.19701996760403612,
+   "4": 0.3321042020636328,
+   "5_ou_plus": 0.38268153380523784
+  },
+  "appartement_adjuge": {
+   "n": 5121,
+   "1": 0.18375317320835774,
+   "2": 0.2735793790275337,
+   "3": 0.3001366920523335,
+   "4": 0.18316735012692834,
+   "5_ou_plus": 0.05936340558484671
+  },
+  "appartement_ordinaire": {
+   "n": 1530886,
+   "1": 0.1713569788998005,
+   "2": 0.30466083039494773,
+   "3": 0.30814704687350986,
+   "4": 0.1654897882664026,
+   "5_ou_plus": 0.05034535556533929
+  }
+ },
+ "reventes": {
+  "adjuge": {
+   "nombre_revendus": 1767,
+   "revendus_24_mois": {
+    "n": 6684,
+    "part": 0.2643626570915619,
+    "ic": [
+     0.2539278735128548,
+     0.2750681481632567
+    ]
+   },
+   "revendus_12_mois": 0.12103530819868343,
+   "par_annee_achat": {
+    "2021": {
+     "n": 2514,
+     "part": 0.27088305489260145,
+     "ic": [
+      0.25386984385456407,
+      0.2885954168671589
+     ]
+    },
+    "2022": {
+     "n": 2163,
+     "part": 0.2510402219140083,
+     "ic": [
+      0.23321868144357605,
+      0.269744525465503
+     ]
+    },
+    "2023": {
+     "n": 2007,
+     "part": 0.2705530642750374,
+     "ic": [
+      0.2515691008515585,
+      0.29041371868032306
+     ]
+    }
+   },
+   "jours": [
+    262.0,
+    387.0,
+    530.5
+   ],
+   "niveau_commune": {
+    "n": 1544,
+    "achat": 0.6123991172532739,
+    "achat_ic": [
+     0.5990794016110472,
+     0.6285647770923058
+    ],
+    "revente": 0.9208073394632814,
+    "revente_ic": [
+     0.9032313977962115,
+     0.937070938215103
+    ]
+   }
+  },
+  "ordinaire": {
+   "nombre_revendus": 86386,
+   "revendus_24_mois": {
+    "n": 2232446,
+    "part": 0.03869567281806592,
+    "ic": [
+     0.038443461688995456,
+     0.03894947157223799
+    ]
+   },
+   "revendus_12_mois": 0.017722713113777443,
+   "par_annee_achat": {
+    "2021": {
+     "n": 816592,
+     "part": 0.043474587064286696,
+     "ic": [
+      0.04303442796428251,
+      0.043919041527889356
+     ]
+    },
+    "2022": {
+     "n": 789734,
+     "part": 0.03561705586944465,
+     "ic": [
+      0.03521054859430268,
+      0.03602808103248358
+     ]
+    },
+    "2023": {
+     "n": 626120,
+     "part": 0.036346067846419215,
+     "ic": [
+      0.03588533399307862,
+      0.036812491222590345
+     ]
+    }
+   },
+   "jours": [
+    206.0,
+    396.0,
+    568.0
+   ]
+  },
+  "ordinaire_sous_65pct": {
+   "nombre_revendus": 13967,
+   "revendus_24_mois": {
+    "n": 236464,
+    "part": 0.05906607348264429,
+    "ic": [
+     0.05812300187720599,
+     0.06002347170231181
+    ]
+   },
+   "revendus_12_mois": 0.02965356248731308,
+   "par_annee_achat": {
+    "2021": {
+     "n": 86978,
+     "part": 0.06263652877739198,
+     "ic": [
+      0.061045418817776836,
+      0.06426627152472794
+     ]
+    },
+    "2022": {
+     "n": 82225,
+     "part": 0.05663727576771055,
+     "ic": [
+      0.05507793529502122,
+      0.05823804263552524
+     ]
+    },
+    "2023": {
+     "n": 67261,
+     "part": 0.05741811748264224,
+     "ic": [
+      0.05568510239651425,
+      0.059201685651760885
+     ]
+    }
+   },
+   "jours": [
+    192.5,
+    364.0,
+    542.0
+   ],
+   "niveau_commune": {
+    "n": 13748,
+    "achat": 0.50826137721299,
+    "achat_ic": [
+     0.5030798301798818,
+     0.5129253212396069
+    ],
+    "revente": 0.781499801785491,
+    "revente_ic": [
+     0.7734354860365198,
+     0.7890748386216068
+    ]
+   }
+  }
+ }
+}

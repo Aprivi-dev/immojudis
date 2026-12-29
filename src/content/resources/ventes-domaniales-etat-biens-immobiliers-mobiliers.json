@@ -53,7 +53,7 @@
       "title": "Où voir les maisons, terrains et bureaux à vendre",
       "paragraphs": [
         "Les immeubles du Domaine sont annoncés sur le site officiel des cessions immobilières de l’État, cessions.immobilier-etat.gouv.fr. Les immeubles confisqués par la justice pénale le sont sur agrasc.gouv.fr, rubrique « Les ventes ».",
-        "Immojudis reprend une partie de ces annonces. Le 4 décembre 2026, son catalogue comptait 234 biens venus du site des cessions de l’État et 8 de l’AGRASC, sur 1 232 ventes. C’est le nombre d’annonces relevées ce jour-là, pas le nombre total de biens vendus par l’État.",
+        "Immojudis reprend une partie de ces annonces. Selon un relevé du catalogue Immojudis au 4 décembre 2026, 234 biens venaient du site des cessions de l’État et 8 de l’AGRASC, sur 1 232 ventes. C’est le nombre d’annonces relevées ce jour-là, pas le nombre total de biens vendus par l’État.",
         "Immojudis référence des cessions immobilières de l’État et des ventes immobilières de l’AGRASC, publiées par ces organismes. Les cessions de l’État figurent sur la page « Ventes immobilières de l’État » ; une vente de l’AGRASC y figure lorsque son annonce la présente comme une vente de l’État, sinon elle est classée selon l’organisateur indiqué. Chaque fiche renvoie vers l’annonce d’origine, qui fait foi. Le catalogue n’est pas exhaustif.",
         "L’enchère plafond d’Immojudis n’est pas proposée pour les ventes classées comme ventes de l’État : pour ces biens, le cahier des charges et l’organisme vendeur restent vos premières sources."
       ],
@@ -65,10 +65,6 @@
         {
           "label": "Enchères immobilières en ligne",
           "href": "/ressources/encheres-immobilieres-en-ligne-distance"
-        },
-        {
-          "label": "L’observatoire des adjudications immobilières",
-          "href": "/observatoire-encheres-immobilieres"
         }
       ]
     },
@@ -255,10 +251,6 @@
     {
       "label": "Enchères du Domaine — site officiel des ventes mobilières de l’État",
       "url": "https://encheres-domaine.gouv.fr/"
-    },
-    {
-      "label": "Immojudis — Observatoire des adjudications immobilières (étude de décembre 2026, d’après DVF, DGFiP, et le catalogue Immojudis au 4 décembre 2026)",
-      "url": "/observatoire-encheres-immobilieres"
     }
   ]
 }

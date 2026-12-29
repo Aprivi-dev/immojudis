@@ -8,3 +8,4 @@ bun.lock
 routeTree.gen.ts
 supabase/templates
 docs/runbooks/emails-authentification/retour-arriere
+src/content/observatoire

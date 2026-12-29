@@ -14,7 +14,6 @@ import {
   departmentPageDescription,
   departmentPageTitle,
   departmentPriceLabel,
-  departmentSaleCount,
   departmentSaleDateText,
   departmentSaleTimeText,
   departmentSearchPath,
@@ -22,8 +21,6 @@ import {
   departmentVenueLabel,
   groupDepartmentSalesByWeek,
   identicalSaleRanks,
-  indexableDepartments,
-  isDepartmentPageIndexable,
   nearbyDepartmentSales,
   nextDaySales,
   isSaleToday,
@@ -109,34 +106,6 @@ describe("adresses des départements", () => {
   it("renvoie vers la recherche filtrée avec le code (zéro initial conservé)", () => {
     expect(departmentSearchPath({ code: "01" })).toBe("/sales?department=01");
     expect(departmentSearchPath({ code: "2A" })).toBe("/sales?department=2A");
-  });
-});
-
-describe("indexation", () => {
-  it("garde un département indexable sans vente quand il a un historique d'adjudications", () => {
-    expect(isDepartmentPageIndexable("972", 0)).toBe(true);
-    expect(isDepartmentPageIndexable("48", 0)).toBe(true);
-  });
-
-  it("demande une vente à un département que l'historique ne couvre pas (Alsace, Moselle, Mayotte)", () => {
-    for (const code of ["57", "67", "68", "976"]) {
-      expect(isDepartmentPageIndexable(code, 0), code).toBe(false);
-      expect(isDepartmentPageIndexable(code, 1), code).toBe(true);
-    }
-  });
-
-  it("liste les 97 départements couverts, et les autres dès leur première vente", () => {
-    const catalogue = aggregateDepartments([
-      sale("d", { department: "75" }),
-      sale("e", { department: "75" }),
-      sale("f", { department: "57" }),
-    ]);
-    const codes = indexableDepartments(catalogue).map((department) => department.code);
-    expect(codes).toHaveLength(98);
-    expect(codes).toContain("57");
-    expect(codes).not.toContain("67");
-    expect(departmentSaleCount(catalogue, "75")).toBe(2);
-    expect(departmentSaleCount(catalogue, "13")).toBe(0);
   });
 });
 
