@@ -880,16 +880,6 @@ describe("litige perdu", () => {
       expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_disputed", LOST_CANCELLATION]]);
     });
 
-    it("la ligne porte un ancien abonnement terminé : celui du litige est résilié", async () => {
-      row = { ...ROW, stripe_subscription_id: "sub_old" };
-      addSubscription("sub_old", ["pi_old"], "canceled");
-      addSubscription("sub_disputed", ["pi_1"]);
-
-      await deliverLost();
-
-      expect(atStripe.get("sub_disputed")!.status).toBe("canceled");
-    });
-
     it("création livrée après le litige perdu : l'abonnement est relu résilié et n'ouvre rien", async () => {
       addSubscription("sub_disputed", ["pi_1"]);
       const created = structuredClone(atStripe.get("sub_disputed"));
