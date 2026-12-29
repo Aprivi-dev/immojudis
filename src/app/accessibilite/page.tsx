@@ -3,11 +3,10 @@ import Link from "next/link";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { Card, PageShell } from "@/components/ui/primitives";
 import { legalValue, publicLegalPublisher } from "@/lib/legal-documents";
-import { OBSERVATORY_TITLE } from "@/lib/observatory";
 import { pageMetadata } from "@/lib/page-metadata";
 
 const ACCESSIBILITY_STATEMENT_DATE = "9 décembre 2026";
-const ACCESSIBILITY_LAST_UPDATED = "23 décembre 2026";
+const ACCESSIBILITY_LAST_UPDATED = "29 décembre 2026";
 
 export const metadata: Metadata = pageMetadata({
   path: "/accessibilite",
@@ -36,10 +35,6 @@ const KNOWN_ISSUES = [
   {
     title: "Lien caché par la barre du bas sur mobile",
     text: "Sur la fiche d’une vente, sur mobile, la barre fixée en bas de l’écran peut cacher entièrement le lien du pied de page qui a le focus clavier.",
-  },
-  {
-    title: OBSERVATORY_TITLE,
-    text: "Le rapport en PDF est déclaré en anglais : un lecteur d’écran risque de le lire avec une voix anglaise.",
   },
   {
     title: "Contrastes insuffisants",
