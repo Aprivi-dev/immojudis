@@ -82,7 +82,7 @@ type InvoiceState = {
 let stripeSubscription: SubscriptionState | null;
 let invoices: InvoiceState[];
 let row: Record<string, unknown> | null;
-/** Lignes `disputed` du compte, relues à chaque appel de `userHasOpenPaymentDispute`. */
+/** Lignes `disputed` du compte, relues à chaque contrôle d'un litige ouvert. */
 let openDisputeRows: () => unknown[];
 /** État que la base retient après `record_stripe_payment_state` (par défaut celui de l'événement). */
 let effectiveState: string | null;
@@ -320,7 +320,7 @@ beforeEach(() => {
 describe("ouverture d'un litige : prélèvements suspendus chez Stripe", () => {
   beforeEach(() => {
     // La base retient le litige du paiement contesté.
-    openDisputeRows = () => [{ payment_intent_id: "pi_1" }];
+    openDisputeRows = () => [{ stripe_subscription_id: null }];
   });
 
   it("pose la suspension après l'écriture en base, puis synchronise : la suspension seule garde la ligne en pause", async () => {
@@ -572,7 +572,7 @@ describe("clôture en faveur du compte : prélèvements repris", () => {
   it("un autre litige du compte est ouvert : suspension et retenue déjà en place, rien n'est réécrit, l'accès reste suspendu", async () => {
     stripeSubscription = pausedForDispute();
     invoices = [heldInvoice()];
-    openDisputeRows = () => [{ payment_intent_id: "pi_2" }];
+    openDisputeRows = () => [{ stripe_subscription_id: null }];
 
     await deliver("charge.dispute.closed", "won");
 
@@ -592,7 +592,7 @@ describe("clôture en faveur du compte : prélèvements repris", () => {
     // Premier contrôle sans litige ouvert ; l'autre litige est en base pour toutes les lectures
     // suivantes.
     let reads = 0;
-    openDisputeRows = () => (++reads === 1 ? [] : [{ payment_intent_id: "pi_2" }]);
+    openDisputeRows = () => (++reads === 1 ? [] : [{ stripe_subscription_id: null }]);
     const updateInvoice = mocks.invoicesUpdate.getMockImplementation()!;
     mocks.invoicesUpdate
       .mockImplementationOnce(updateInvoice)
@@ -653,7 +653,7 @@ describe("clôture en faveur du compte : prélèvements repris", () => {
 
   it("clôture livrée après un nouveau litige du même paiement (état retenu : disputed) : pas de second traitement d'ouverture", async () => {
     effectiveState = "disputed";
-    openDisputeRows = () => [{ payment_intent_id: "pi_1" }];
+    openDisputeRows = () => [{ stripe_subscription_id: null }];
     stripeSubscription = pausedForDispute({
       metadata: { user_id: USER_ID, immojudis_dispute_pause: "dp_2" },
     });
@@ -771,7 +771,7 @@ describe("clôture en faveur du compte : prélèvements repris", () => {
     stripeSubscription = pausedForDispute();
     invoices = [heldInvoice()];
     let reads = 0;
-    openDisputeRows = () => (++reads === 1 ? [] : [{ payment_intent_id: "pi_2" }]);
+    openDisputeRows = () => (++reads === 1 ? [] : [{ stripe_subscription_id: null }]);
 
     await deliver("charge.dispute.closed", "won");
 
@@ -926,19 +926,137 @@ describe("litige perdu", () => {
       });
     });
 
-    it("la ligne porte l'abonnement payé par la charge : résilié une fois, ses factures ne sont pas lues", async () => {
+    it("la ligne porte l'abonnement payé par la charge : résilié une fois, accès fermé", async () => {
       row = ROW;
       addSubscription("sub_live", ["pi_1"]);
 
       await deliverLost();
 
       expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_live", LOST_CANCELLATION]]);
-      expect(mocks.invoicesList).not.toHaveBeenCalled();
-      expect(console.info).toHaveBeenCalledWith(expect.stringContaining("lost dispute"), {
-        charge: "ch_1",
-        subscription: "sub_live",
-        reason: "account_row_subscription_only",
+      expect(rpcCalls("record_stripe_payment_state")[0]![1]).toMatchObject({
+        p_stripe_subscription_id: "sub_live",
+        p_entitlement_status: "cancelled",
+        p_revoke_immediately: true,
       });
+    });
+
+    it("ancien abonnement terminé, la ligne en porte un autre : celui en cours n'est ni résilié ni réécrit", async () => {
+      row = ROW;
+      addSubscription("sub_live", ["pi_current"]);
+      addSubscription("sub_old", ["pi_1"], "canceled");
+
+      await expect(deliverLost()).resolves.toMatchObject({ handled: true });
+
+      expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+      expect(atStripe.get("sub_live")!.status).toBe("active");
+      // L'état du paiement est rattaché à l'abonnement qu'il a payé.
+      expect(rpcCalls("record_stripe_payment_state")[0]![1]).toMatchObject({
+        p_state: "dispute_lost",
+        p_stripe_subscription_id: "sub_old",
+      });
+      expect(rpcCalls("apply_stripe_subscription_state")).toHaveLength(0);
+    });
+
+    it("abonnement payé introuvable : l'état vaut pour le compte, l'abonnement de la ligne est résilié", async () => {
+      row = ROW;
+      addSubscription("sub_live", ["pi_current"]);
+
+      await deliverLost();
+
+      expect(
+        rpcCalls("record_stripe_payment_state")[0]![1].p_stripe_subscription_id,
+      ).toBeUndefined();
+      expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_live", LOST_CANCELLATION]]);
+    });
+
+    describe("litige ouvert ou gagné sur l'autre abonnement", () => {
+      beforeEach(() => {
+        row = ROW;
+        addSubscription("sub_live", ["pi_current"]);
+        mocks.subscriptionsUpdate.mockImplementation(async (id: string) => atStripe.get(id));
+      });
+
+      it("ouvert, abonnement terminé : aucun abonnement n'est suspendu ni synchronisé", async () => {
+        addSubscription("sub_old", ["pi_1"], "canceled");
+
+        await expect(deliver("charge.dispute.created", "needs_response")).resolves.toMatchObject({
+          handled: true,
+        });
+
+        expect(rpcCalls("record_stripe_payment_state")[0]![1]).toMatchObject({
+          p_state: "disputed",
+          p_stripe_subscription_id: "sub_old",
+        });
+        expect(mocks.subscriptionsUpdate).not.toHaveBeenCalled();
+        expect(rpcCalls("apply_stripe_subscription_state")).toHaveLength(0);
+      });
+
+      it("ouvert, abonnement vivant : lui seul est suspendu", async () => {
+        addSubscription("sub_old", ["pi_1"]);
+
+        // Aucune facture à retenir : les suivantes sont lues par statut, sans leurs paiements.
+        const byPayment = mocks.invoicesList.getMockImplementation()!;
+        mocks.invoicesList.mockImplementation(async (params: { status?: string }) =>
+          params.status ? { data: [], has_more: false } : byPayment(params),
+        );
+        await deliver("charge.dispute.created", "needs_response");
+
+        expect(mocks.subscriptionsUpdate.mock.calls.map(([id]) => id)).toEqual(["sub_old"]);
+        expect(rpcCalls("apply_stripe_subscription_state")).toHaveLength(0);
+      });
+
+      it("gagné, abonnement terminé : l'abonnement en cours n'est pas réécrit", async () => {
+        addSubscription("sub_old", ["pi_1"], "canceled");
+
+        await expect(deliver("charge.dispute.closed", "won")).resolves.toMatchObject({
+          handled: true,
+        });
+
+        expect(rpcCalls("record_stripe_payment_state")[0]![1]).toMatchObject({
+          p_state: "cleared",
+          p_stripe_subscription_id: "sub_old",
+        });
+        expect(mocks.subscriptionsUpdate).not.toHaveBeenCalled();
+        expect(rpcCalls("apply_stripe_subscription_state")).toHaveLength(0);
+      });
+
+      it.each([
+        ["autre abonnement", "sub_old", "active"],
+        ["abonnement synchronisé", "sub_live", "paused"],
+        ["abonnement inconnu", null, "paused"],
+      ])(
+        "litige encore ouvert sur un paiement (%s) : état appliqué à la synchronisation",
+        async (_label, disputedId, status) => {
+          openDisputeRows = () => [{ stripe_subscription_id: disputedId }];
+          mocks.constructEvent.mockReturnValue({
+            id: "evt_renewed",
+            type: "customer.subscription.updated",
+            created: 1_800_001_000,
+            livemode: false,
+            data: { object: structuredClone(atStripe.get("sub_live")) },
+          });
+          await handleStripeWebhook({
+            payload: "{}",
+            signature: "sig",
+            reportFailedRefund: vi.fn(),
+          });
+
+          expect(appliedState()).toMatchObject({
+            p_stripe_subscription_id: "sub_live",
+            p_status: status,
+          });
+        },
+      );
+    });
+
+    it("autre abonnement encore actif : lui seul est résilié", async () => {
+      row = ROW;
+      addSubscription("sub_live", ["pi_current"]);
+      addSubscription("sub_old", ["pi_1"]);
+
+      await deliverLost();
+
+      expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_old", LOST_CANCELLATION]]);
     });
 
     it("aucun abonnement payé par la charge : une trace au journal, rien n'est résilié", async () => {
@@ -947,9 +1065,8 @@ describe("litige perdu", () => {
       await expect(deliverLost()).resolves.toMatchObject({ handled: true });
 
       expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
-      expect(console.info).toHaveBeenCalledWith(expect.stringContaining("lost dispute"), {
+      expect(console.info).toHaveBeenCalledWith(expect.stringContaining("payment dispute"), {
         charge: "ch_1",
-        subscription: null,
         reason: "charge_not_matched",
       });
     });

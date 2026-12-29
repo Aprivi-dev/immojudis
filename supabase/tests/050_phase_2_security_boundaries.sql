@@ -41,7 +41,7 @@ select ok(
 select ok(
   not has_function_privilege(
     'authenticated',
-    'public.record_stripe_payment_state(text,uuid,text,text,text,bigint,text,boolean)',
+    'public.record_stripe_payment_state(text,uuid,text,text,text,bigint,text,boolean,text)',
     'EXECUTE'
   ),
   'authenticated callers cannot reconcile payment state'
