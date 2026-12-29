@@ -325,8 +325,6 @@ async function prepareAdminManagementPage(
       : route.fulfill({
           json: {
             configured: state.offer === "open",
-            trialDays: 7,
-            trialAvailable: false,
             label: "59 € / mois",
           },
         }),

@@ -4,11 +4,7 @@ import { isPlanPeriodActive } from "@/lib/plans";
 import { analysisPriceId } from "@/lib/analysis-checkout-readiness";
 import {
   ANALYSIS_CHECKOUT_EXPIRY_MINUTES,
-  ANALYSIS_OFFER_CODE,
   ANALYSIS_RECURRING_PRICE_CENTS,
-  ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
-  ANALYSIS_SUBSCRIPTION_OFFER_CODE,
-  ANALYSIS_TRIAL_DAYS,
 } from "@/lib/analysis-offer";
 import {
   ANALYSIS_ACCESS_DAYS,
@@ -141,13 +137,14 @@ describe("billing helpers", () => {
     expect(ANALYSIS_ACCESS_DAYS).toBe(30);
   });
 
-  it("builds a recurring checkout with a card-backed seven-day trial", () => {
+  it("builds a monthly card checkout without any trial", () => {
     const params = buildAnalysisCheckoutSessionParams({
       appOrigin: "https://immojudis.test",
       acceptanceId: "22222222-2222-4222-8222-222222222222",
       customerId: "cus_test",
       userId: "11111111-1111-4111-8111-111111111111",
       priceId: "price_test_analysis",
+      expiresAt: 1_800_000_000,
     });
 
     expect(params).toMatchObject({
@@ -162,52 +159,19 @@ describe("billing helpers", () => {
       ],
       metadata: {
         commercial_acceptance_id: "22222222-2222-4222-8222-222222222222",
-        trial_days: String(ANALYSIS_TRIAL_DAYS),
-        billing_model: "subscription_trial_7_days",
+        trial_days: "0",
+        offer_code: "analyse_subscription_recurring",
+        billing_model: "subscription_recurring",
         plan_code: "analyse",
       },
       payment_method_collection: "always",
-      subscription_data: {
-        trial_period_days: ANALYSIS_TRIAL_DAYS,
-      },
+      expires_at: 1_800_000_000,
     });
+    expect(Object.keys(params.subscription_data ?? {})).toEqual(["metadata"]);
+    expect(ANALYSIS_CHECKOUT_EXPIRY_MINUTES).toBeGreaterThanOrEqual(30);
     // Carte seule : un prélèvement SEPA ouvrirait l'accès avant d'être encaissé.
     expect(params.payment_method_types).toEqual(["card"]);
     expect(params).not.toHaveProperty("payment_intent_data");
-  });
-
-  it("builds a paid recurring checkout without replaying a consumed trial", () => {
-    const params = buildAnalysisCheckoutSessionParams({
-      appOrigin: "https://immojudis.test",
-      customerId: "cus_returning",
-      userId: "11111111-1111-4111-8111-111111111111",
-      priceId: "price_test_analysis",
-      trialDays: 0,
-      offerCode: ANALYSIS_SUBSCRIPTION_OFFER_CODE,
-      billingModel: ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
-      expiresAt: 1_800_000_000,
-    });
-
-    expect(params).toMatchObject({
-      mode: "subscription",
-      payment_method_collection: "always",
-      expires_at: 1_800_000_000,
-      metadata: {
-        offer_code: ANALYSIS_SUBSCRIPTION_OFFER_CODE,
-        billing_model: ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
-        trial_days: "0",
-      },
-      subscription_data: {
-        metadata: {
-          offer_code: ANALYSIS_SUBSCRIPTION_OFFER_CODE,
-          billing_model: ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
-          trial_days: "0",
-        },
-      },
-    });
-    expect(params.subscription_data).not.toHaveProperty("trial_period_days");
-    expect(ANALYSIS_CHECKOUT_EXPIRY_MINUTES).toBeGreaterThanOrEqual(30);
-    expect(ANALYSIS_OFFER_CODE).toBe("analyse_subscription_trial_7_days");
   });
 
   it("keeps a reservation when Stripe could not expire the open checkout", () => {

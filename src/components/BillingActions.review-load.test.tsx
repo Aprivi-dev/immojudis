@@ -32,7 +32,6 @@ it("récapitulatif non téléchargé : le dit sous le bouton, sans perdre la pag
             status: "ready",
             configured: true,
             open: true,
-            trialAvailable: false,
             label: "59 € TTC / mois",
             saleUnlock: null,
             firstMonthDeductionCents: 0,

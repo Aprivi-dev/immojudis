@@ -76,7 +76,6 @@ beforeEach(() => {
   });
   mocks.fetchBillingOffer.mockResolvedValue({
     configured: true,
-    trialDays: 7,
     label: "Tarif récurrent indiqué au paiement",
   });
   mocks.fetchOfferOpeningNotification.mockResolvedValue({
@@ -288,7 +287,7 @@ describe("BillingActions", () => {
 
     const manage = await screen.findByRole("button", { name: "Gérer mon abonnement" });
     expect((manage as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.queryByRole("button", { name: /Démarrer l’essai|Souscrire/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Souscrire/ })).toBeNull();
 
     fireEvent.click(manage);
     await waitFor(() => expect(mocks.openBillingPortal).toHaveBeenCalledTimes(1));
@@ -312,7 +311,7 @@ describe("BillingActions", () => {
     });
     renderActions();
 
-    const subscribe = await screen.findByRole("button", { name: "Démarrer l’essai Analyse" });
+    const subscribe = await screen.findByRole("button", { name: SUBSCRIBE });
     expect((subscribe as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole("button", { name: "Voir mes factures" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Gérer mon abonnement/ })).toBeNull();
@@ -334,7 +333,7 @@ describe("BillingActions", () => {
     });
     renderActions();
 
-    expect(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: SUBSCRIBE })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Gérer mon abonnement/ })).toBeNull();
 
     // Ses factures restent accessibles par le portail existant ; il n'y a plus rien à résilier.
@@ -352,7 +351,7 @@ describe("BillingActions", () => {
     );
     renderActions();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" }));
+    fireEvent.click(await screen.findByRole("button", { name: SUBSCRIBE }));
     await screen.findByRole("dialog");
     for (const consent of screen.getAllByRole("checkbox")) fireEvent.click(consent);
     fireEvent.click(screen.getByRole("button", { name: "Commander avec obligation de paiement" }));
@@ -367,7 +366,7 @@ describe("BillingActions", () => {
     mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
     renderActions();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" }));
+    fireEvent.click(await screen.findByRole("button", { name: SUBSCRIBE }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(screen.getByText("Récapitulatif avant paiement")).toBeTruthy();
 
@@ -409,10 +408,10 @@ describe("BillingActions", () => {
     mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
     renderActions();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" }));
+    fireEvent.click(await screen.findByRole("button", { name: SUBSCRIBE }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain(
-      "Résiliable à tout moment depuis Mon compte : la résiliation empêche le prélèvement suivant et prend effet à la fin de la période mensuelle en cours.",
+      "Vous gardez l’accès jusqu’à la fin de la période mensuelle en cours.",
     );
     expect(dialog.textContent).not.toContain("période payée");
     expect(screen.getByTestId("checkout-withdrawal").textContent).toBe(
@@ -425,7 +424,7 @@ describe("BillingActions", () => {
     mocks.publisher = { entityName: null, contactEmail: null };
     renderActions();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" }));
+    fireEvent.click(await screen.findByRole("button", { name: SUBSCRIBE }));
     await screen.findByRole("dialog");
     expect(screen.getByTestId("checkout-withdrawal").textContent).toBe(
       "Droit de rétractation : 14 jours à compter de la souscription. Pour l’exercer, utilisez le lien « Renoncer au contrat ici », en bas de chaque page du site et dans Mon compte, après connexion. Vous pouvez aussi nous écrire depuis la page Contact.",
@@ -438,7 +437,7 @@ describe("BillingActions", () => {
     mocks.startAnalyseCheckout.mockResolvedValue({ url: "#paiement" });
     renderActions();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" }));
+    fireEvent.click(await screen.findByRole("button", { name: SUBSCRIBE }));
     await screen.findByRole("dialog");
     for (const consent of screen.getAllByRole("checkbox")) fireEvent.click(consent);
     fireEvent.click(screen.getByRole("button", { name: "Commander avec obligation de paiement" }));
@@ -449,12 +448,10 @@ describe("BillingActions", () => {
     expect(mocks.track).toHaveBeenCalledTimes(1);
   });
 
-  it("offers a recurring subscription without a second trial after trial history", async () => {
+  it("offers a monthly subscription, never a trial", async () => {
     mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
     mocks.fetchBillingOffer.mockResolvedValue({
       configured: true,
-      trialDays: 7,
-      trialAvailable: false,
       label: "Tarif récurrent indiqué au paiement",
     });
     renderActions();
@@ -470,7 +467,7 @@ describe("BillingActions", () => {
     mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
     renderActions();
 
-    const purchase = await screen.findByRole("button", { name: "Démarrer l’essai Analyse" });
+    const purchase = await screen.findByRole("button", { name: SUBSCRIBE });
     expect((purchase as HTMLButtonElement).disabled).toBe(false);
     expect(mocks.fetchBillingOffer).toHaveBeenCalledTimes(1);
     expect(mocks.fetchAccessPlan).not.toHaveBeenCalled();
@@ -493,7 +490,6 @@ describe("BillingActions", () => {
           status: "ready",
           configured: true,
           open: true,
-          trialAvailable: true,
           label: null,
           saleUnlock: null,
           firstMonthDeductionCents: 0,
@@ -502,7 +498,7 @@ describe("BillingActions", () => {
       },
     });
 
-    expect(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: SUBSCRIBE })).toBeTruthy();
     expect(mocks.fetchBillingOffer).not.toHaveBeenCalled();
   });
 });
@@ -539,8 +535,6 @@ describe("BillingActions : échéance de l'abonnement", () => {
 describe("BillingActions : récapitulatif avant paiement", () => {
   const subscription = (firstMonthDeductionCents?: number | null) => ({
     configured: true,
-    trialDays: 7,
-    trialAvailable: false,
     label: "59 € TTC / mois",
     firstMonthDeductionCents,
   });
@@ -706,7 +700,7 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
     expect(screen.queryByText(/Ouverture prochaine/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
-    expect(await screen.findByRole("button", { name: "Démarrer l’essai Analyse" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: SUBSCRIBE })).toBeTruthy();
     expect(mocks.fetchBillingOffer).toHaveBeenCalledTimes(2);
   });
 
@@ -714,7 +708,6 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
     mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
     mocks.fetchBillingOffer.mockResolvedValue({
       configured: false,
-      trialDays: 7,
       label: "59 € TTC / mois",
     });
     renderActions();
@@ -725,7 +718,7 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
     ).toBeTruthy();
     // Plus de bouton grisé « Ouverture prochaine » : aucun achat n'est proposé.
     expect(screen.queryByRole("button", { name: "Ouverture prochaine" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Démarrer l’essai|Souscrire/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Souscrire/ })).toBeNull();
     expect(screen.queryByText(/temporairement indisponible/)).toBeNull();
     expect(screen.getByRole("link", { name: "Voir les mentions légales" })).toBeTruthy();
   });
@@ -734,7 +727,7 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
     renderActions();
     expect(await screen.findByRole("button", { name: "Me prévenir de l’ouverture" })).toBeTruthy();
     expect(screen.getByText(/Pas encore souscriptible\./)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Démarrer l’essai/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Souscrire/ })).toBeNull();
   });
 
   it("records an explicit opening request for a signed-in account and lets them withdraw it", async () => {
@@ -996,7 +989,7 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
   it("does not offer the opening request once the subscription is open", async () => {
     mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
     renderActions();
-    await screen.findByRole("button", { name: "Démarrer l’essai Analyse" });
+    await screen.findByRole("button", { name: SUBSCRIBE });
     expect(screen.queryByRole("button", { name: "Me prévenir de l’ouverture" })).toBeNull();
   });
 });
@@ -1020,7 +1013,6 @@ describe("BillingActions : compte en essai gratuit", () => {
   it("propose « Me prévenir de l'ouverture » pendant l'essai tant que la souscription est fermée, sans achat", async () => {
     mocks.fetchBillingOffer.mockResolvedValue({
       configured: false,
-      trialDays: 7,
       label: "59 € TTC / mois",
     });
     mocks.fetchAccessPlan.mockResolvedValue({
@@ -1030,7 +1022,7 @@ describe("BillingActions : compte en essai gratuit", () => {
 
     expect(await screen.findByRole("button", { name: "Me prévenir de l’ouverture" })).toBeTruthy();
     expect(screen.getByTestId("launch-offer-notice")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Démarrer l’essai|Souscrire/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Souscrire/ })).toBeNull();
     expect(screen.queryByText(/Gérer mon abonnement|Résilier/)).toBeNull();
   });
 
@@ -1211,7 +1203,7 @@ describe("BillingActions : retour de Stripe", () => {
     window.history.replaceState(null, "", "/offres?checkout=success&session_id=cs_test_1");
     renderActions({ handleCheckoutReturn: true });
     await flush();
-    const purchase = () => screen.queryByRole("button", { name: /Souscrire|Démarrer l’essai/ });
+    const purchase = () => screen.queryByRole("button", { name: /Souscrire/ });
     expect(screen.getByText(/activation en cours/)).toBeTruthy();
     expect(purchase()).toBeNull();
     expect(screen.queryByRole("button", { name: "Actualiser" })).toBeNull();
@@ -1275,7 +1267,7 @@ describe("BillingActions : retour de Stripe", () => {
     expect(await screen.findByText(/Paiement annulé/)).toBeTruthy();
     expect(screen.queryByText(/Abonnement confirmé/)).toBeNull();
     expect(window.location.search).toBe("");
-    await screen.findByRole("button", { name: "Démarrer l’essai Analyse" });
+    await screen.findByRole("button", { name: SUBSCRIBE });
     expect(mocks.fetchAccessPlan).toHaveBeenCalledTimes(1);
     expect(mocks.track).toHaveBeenCalledWith("checkout_returned", {
       status: "cancelled",
@@ -1287,7 +1279,7 @@ describe("BillingActions : retour de Stripe", () => {
     window.history.replaceState(null, "", "/offres?checkout=success");
     renderActions();
 
-    await screen.findByRole("button", { name: "Démarrer l’essai Analyse" });
+    await screen.findByRole("button", { name: SUBSCRIBE });
     expect(screen.queryByText(/Abonnement confirmé/)).toBeNull();
     expect(window.location.search).toBe("?checkout=success");
   });

@@ -172,8 +172,6 @@ async function setup(
     route.fulfill({
       json: {
         configured: options.offerConfigured ?? true,
-        trialDays: 7,
-        trialAvailable: true,
         label: "59 € / mois",
         ...(options.saleUnlock
           ? { saleUnlock: options.saleUnlock, firstMonthDeductionCents: 0 }

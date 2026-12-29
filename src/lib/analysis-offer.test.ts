@@ -15,7 +15,6 @@ import {
   offersPageDescription,
   OFFERS_DESCRIPTION_MAX_LENGTH,
   resolveAnalysisOfferLabel,
-  STRIPE_CHECKOUT_TRIAL_OFFERED,
 } from "./analysis-offer";
 
 describe("offersPageDescription", () => {
@@ -98,14 +97,7 @@ describe("approved Analyse offer", () => {
 });
 
 describe("essai gratuit de l'inscription", () => {
-  it("ne rouvre pas un second essai, avec carte, au checkout Stripe", () => {
-    // Le remettre à `true` ajouterait 7 jours avec carte aux 7 jours de l'inscription. Le changer
-    // est une décision du propriétaire : ce test doit alors être modifié volontairement.
-    expect(STRIPE_CHECKOUT_TRIAL_OFFERED).toBe(false);
-  });
-
-  it("distingue le libellé de la période d'essai Stripe de l'essai sans carte", () => {
-    expect(ANALYSIS_TRIAL_LABEL).toBe("Période d’essai Stripe (avec carte)");
+  it("distingue le libellé d'un ancien essai Stripe de l'essai sans carte", () => {
     expect(ANALYSIS_TRIAL_LABEL).not.toMatch(/Essai gratuit/i);
   });
 

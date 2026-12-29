@@ -5,7 +5,6 @@ const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   enforceIp: vi.fn(),
   readiness: vi.fn(),
-  availability: vi.fn(),
   deduction: vi.fn(),
   saleUnlockReadiness: vi.fn(),
 }));
@@ -17,9 +16,6 @@ vi.mock("@/integrations/supabase/auth-middleware", () => ({
 vi.mock("@/lib/rate-limit", () => ({ enforceIpRateLimit: mocks.enforceIp }));
 vi.mock("@/lib/analysis-checkout-readiness", () => ({
   analysisCheckoutReadiness: mocks.readiness,
-}));
-vi.mock("@/lib/billing", () => ({
-  resolveAnalysisCheckoutAvailability: mocks.availability,
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { rpc: mocks.deduction },
@@ -44,13 +40,12 @@ describe("GET /api/billing/offer", () => {
     mocks.saleUnlockReadiness.mockReturnValue({ open: false });
   });
 
-  it("répond à un visiteur : offre non ouverte, 7 jours d'essai non proposés par la carte, cache partagé de 5 minutes", async () => {
+  it("répond à un visiteur : offre non ouverte, sans essai pour les onglets d'avant un déploiement, cache partagé de 5 minutes", async () => {
     const response = await request();
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       configured: false,
-      trialDays: 7,
       trialAvailable: false,
     });
     expect(response.headers.get("cache-control")).toBe(
@@ -66,17 +61,17 @@ describe("GET /api/billing/offer", () => {
 
     expect(response.status).toBe(200);
     expect(mocks.requireAuth).not.toHaveBeenCalled();
-    expect(mocks.availability).not.toHaveBeenCalled();
     // Une réponse identique pour tout le monde : le cache partagé reste permis.
     expect(response.headers.get("cache-control")).toContain("s-maxage=300");
   });
 
-  it("annonce l'offre ouverte quand le paiement est configuré, sans changer l'essai (donné à l'inscription)", async () => {
+  it("annonce l'offre ouverte quand le paiement est configuré", async () => {
     mocks.readiness.mockReturnValue({ open: true, missing: [] });
 
     const body = await (await request()).json();
 
     expect(body.configured).toBe(true);
+    // Un onglet ouvert avant un déploiement lirait un champ absent comme un essai disponible.
     expect(body.trialAvailable).toBe(false);
   });
 
