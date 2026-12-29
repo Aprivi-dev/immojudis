@@ -10,7 +10,7 @@ describe("page À propos : ce que le site ne fait pas", () => {
     render(<Page />);
     const block = screen
       .getByRole("heading", { name: "Ce que le site ne fait pas" })
-      .closest("article")!;
+      .closest("section")!;
     const text = (block.textContent ?? "").replace(/\s+/g, " ");
     expect(within(block).getAllByRole("listitem")).toHaveLength(4);
     expect(text).toContain(
@@ -27,11 +27,10 @@ describe("page À propos : ce que le site ne fait pas", () => {
 });
 
 describe("page À propos : briques du site (repasse design n° 13, 14, 17)", () => {
-  it("prend le titre de page, le surtitre de 12 px, les cartes et les boutons de la charte", () => {
+  it("prend le titre de page, le fil d'Ariane et les boutons de la charte", () => {
     const { container } = render(<Page />);
-    const title = screen.getByRole("heading", { level: 1 });
-    expect(title.className).toContain("text-[2rem]");
-    expect(screen.getByText("À propos d’Immojudis").className).toContain("text-xs");
+    expect(screen.getByRole("heading", { level: 1 }).className).toContain("title-page");
+    expect(screen.getByText("À propos d’Immojudis")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Lire les ressources" }).className).toContain(
       "bg-brand-navy",
     );

@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
-import { Badge, buttonClasses, Card, Notice, PageShell } from "@/components/ui/primitives";
+import { PageShell } from "@/components/PageShell";
+import { SplitSection } from "@/components/SplitSection";
+import { buttonClasses, Notice, StatusPoint } from "@/components/ui/primitives";
 import { ByEmail, ByEmailOrContactPage, withdrawalLinkClass } from "@/components/WithdrawalByEmail";
 import { useAuth } from "@/hooks/use-auth";
 import type {
@@ -60,18 +62,9 @@ const LOGIN_HREF = loginPathWithRedirect(WITHDRAWAL_PAGE_LINK.href, {
   reason: "renoncer",
 });
 
-/** Lien secondaire à côté d'un bouton (cible de 44 px). */
-const secondaryLinkClass =
-  "inline-flex min-h-11 items-center text-sm font-semibold text-brand-navy underline underline-offset-4";
-
 function Shell({ description, children }: { description?: ReactNode; children: ReactNode }) {
   return (
-    <PageShell
-      eyebrow="Droit de rétractation"
-      title="Renoncer au contrat"
-      width="narrow"
-      description={description}
-    >
+    <PageShell title="Renoncer au contrat" description={description}>
       {children}
     </PageShell>
   );
@@ -117,11 +110,7 @@ function ExpiredNotice() {
   return (
     <FocusedNotice tone="warning" className="mb-6">
       <p>{SESSION_EXPIRED}</p>
-      <Link
-        href={LOGIN_HREF}
-        prefetch={false}
-        className={buttonClasses({ variant: "secondary", className: "mt-3" })}
-      >
+      <Link href={LOGIN_HREF} prefetch={false} className={buttonClasses({ className: "mt-3" })}>
         Me connecter
       </Link>
     </FocusedNotice>
@@ -196,7 +185,7 @@ export function WithdrawalPage() {
   if (loading || (user && contracts.isPending && !contractsError)) {
     return (
       <Shell description={<p>{INTRO}</p>}>
-        <p role="status" className="text-sm text-ink-soft">
+        <p role="status" className="text-ink-soft">
           Chargement…
         </p>
       </Shell>
@@ -293,39 +282,33 @@ function MissingContract({ contactEmail }: { contactEmail: string | null }) {
 
 function SignedOut({ contactEmail }: { contactEmail: string | null }) {
   return (
-    <div className="grid gap-4">
-      <Card as="section" aria-labelledby="withdrawal-login-title" className="sm:p-6">
-        <h2 id="withdrawal-login-title" className="text-lg font-semibold text-brand-navy">
-          Connectez-vous pour renoncer au contrat
-        </h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+    <div className="border-b border-rule">
+      <SplitSection id="withdrawal-login-title" title="Connectez-vous pour renoncer au contrat">
+        <p className="text-lg leading-relaxed">
           Vos contrats s’affichent après connexion, avec vos informations déjà remplies.
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
           <Link
             href={LOGIN_HREF}
             prefetch={false}
-            className={buttonClasses({ variant: "primary" })}
+            className={buttonClasses({ variant: "primary", size: "lg" })}
           >
             Me connecter
           </Link>
-          <Link href="/mot-de-passe-oublie" prefetch={false} className={secondaryLinkClass}>
+          <Link href="/mot-de-passe-oublie" prefetch={false} className="text-action">
             Mot de passe oublié ?
           </Link>
         </div>
-      </Card>
-      <Card as="section" aria-labelledby="withdrawal-email-title" className="sm:p-6">
-        <h2 id="withdrawal-email-title" className="text-lg font-semibold text-brand-navy">
-          Vous ne pouvez pas vous connecter ?
-        </h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+      </SplitSection>
+      <SplitSection id="withdrawal-email-title" title="Vous ne pouvez pas vous connecter ?">
+        <p className="text-lg leading-relaxed">
           Envoyez votre rétractation <ByEmail email={contactEmail} />
           {contactEmail ? ", de préférence depuis l’adresse de votre compte" : ""}. Indiquez vos
           prénom et nom, l’adresse de votre compte et le contrat concerné (abonnement Analyse ou
           achat d’une vente à l’unité), avec sa date. Vous pouvez utiliser le formulaire type de
           rétractation (article 6 des conditions générales). {BEFORE_DEADLINE}
         </p>
-      </Card>
+      </SplitSection>
     </div>
   );
 }
@@ -338,16 +321,13 @@ function NoContract({
   contactEmail: string | null;
 }) {
   return (
-    <Card as="section" aria-labelledby="withdrawal-none-title" className="sm:p-6">
-      <h2 id="withdrawal-none-title" className="text-lg font-semibold text-brand-navy">
-        Aucun contrat récent sur votre compte
-      </h2>
-      <p className="mt-3 text-sm leading-relaxed text-foreground">
+    <SplitSection id="withdrawal-none-title" title="Aucun contrat récent sur votre compte">
+      <p className="text-lg leading-relaxed">
         Aucun abonnement Analyse ni achat à l’unité récent n’apparaît sur le compte {accountEmail}.
         Un paiement fait il y a quelques minutes peut mettre un peu de temps à apparaître :
         rechargez la page.
       </p>
-      <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+      <p className="mt-3 leading-relaxed text-ink-soft">
         Le compte gratuit Découverte n’est pas un contrat payant : cette page ne le concerne pas.
         Pour fermer votre compte, utilisez{" "}
         <Link href="/mes-droits" className={withdrawalLinkClass}>
@@ -355,7 +335,7 @@ function NoContract({
         </Link>
         .
       </p>
-      <p className="mt-3 text-sm leading-relaxed text-foreground">
+      <p className="mt-3 leading-relaxed">
         <strong>Un contrat manque ?</strong> Envoyez votre rétractation{" "}
         <ByEmailOrContactPage email={contactEmail} />. {DETAILS_TO_GIVE} Vous pouvez utiliser le
         formulaire type de rétractation (article 6 des conditions générales).
@@ -364,16 +344,16 @@ function NoContract({
         {contactEmail ? (
           <a
             href={`mailto:${contactEmail}?subject=${encodeURIComponent("Rétractation")}`}
-            className={buttonClasses({ variant: "primary" })}
+            className={buttonClasses({ variant: "primary", size: "lg" })}
           >
             Écrire à Immojudis
           </a>
         ) : null}
-        <Link href="/contact" className={secondaryLinkClass}>
+        <Link href="/contact" className="text-action">
           Page Contact
         </Link>
       </div>
-    </Card>
+    </SplitSection>
   );
 }
 
@@ -386,33 +366,33 @@ function AllFiled({
   contactEmail: string | null;
 }) {
   return (
-    <Card as="section" aria-labelledby="withdrawal-all-filed-title" className="sm:p-6">
-      <h2 id="withdrawal-all-filed-title" className="text-lg font-semibold text-brand-navy">
-        Contrat concerné
-      </h2>
-      <ul className="mt-4 grid gap-3">
+    <SplitSection id="withdrawal-all-filed-title" title="Contrat concerné">
+      <ul className="divide-y divide-rule border-y border-rule">
         {contracts.map((contract) => (
-          <li
-            key={contract.id}
-            className="rounded-lg border border-line bg-surface-tint p-4 text-sm text-ink-soft"
-          >
+          <li key={contract.id} className="py-5">
             <ContractText contract={contract} idPrefix={`withdrawal-filed-${contract.id}`} />
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-sm leading-relaxed text-foreground">
+      <p className="mt-4 leading-relaxed">
         {ALL_FILED}{" "}
         <Link href="/mes-droits" className={withdrawalLinkClass}>
           Mes droits
         </Link>
         .
       </p>
-      <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+      <p className="mt-3 leading-relaxed text-ink-soft">
         <MissingContract contactEmail={contactEmail} />
       </p>
-    </Card>
+    </SplitSection>
   );
 }
+
+/** Une partie du formulaire, titre à gauche et champs à droite, comme `SplitSection`. */
+const PART =
+  "grid min-w-0 gap-x-20 gap-y-6 border-t border-rule py-10 lg:grid-cols-[1fr_1.25fr] lg:py-14";
+/** Flottante, une légende se place dans la grille au lieu de rester sur la bordure du cadre. */
+const PART_TITLE = "title-section float-left";
 
 type Field = "firstName" | "lastName" | "contract";
 type FieldErrors = Partial<Record<Field, string>>;
@@ -517,10 +497,10 @@ function WithdrawalForm({
     contract: `withdrawal-contract-${selectable[0].id}`,
   };
   const alertClass =
-    "rounded-lg border border-danger/30 bg-danger-tint px-4 py-3 text-sm text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger";
+    "mb-6 bg-danger-tint px-5 py-4 text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger";
 
   return (
-    <form noValidate onSubmit={submit} className="grid gap-4">
+    <form noValidate onSubmit={submit} className="border-b border-rule pb-14">
       {/* Résumé et échec prennent le focus à leur apparition : ils sont lus à ce moment-là. */}
       {errorList.length ? (
         <div
@@ -553,104 +533,98 @@ function WithdrawalForm({
         </div>
       ) : null}
 
-      <p className="text-sm text-ink-soft">{REQUIRED_FIELDS}</p>
+      <p className="mb-6 text-ink-soft">{REQUIRED_FIELDS}</p>
 
-      <Card as="fieldset" className="sm:p-6">
-        {/* Légende flottante : elle se place comme un titre, pas sur la bordure du cadre. */}
-        <legend className="float-left w-full text-lg font-semibold text-brand-navy">
-          Vos informations
-        </legend>
-        <div className="clear-both grid gap-4 pt-4 sm:grid-cols-2">
-          <TextField
-            id="withdrawal-first-name"
-            label="Prénom"
-            value={firstName}
-            onChange={setFirstName}
-            autoComplete="given-name"
-            error={errors.firstName}
-          />
-          <TextField
-            id="withdrawal-last-name"
-            label="Nom"
-            value={lastName}
-            onChange={setLastName}
-            autoComplete="family-name"
-            error={errors.lastName}
-          />
+      <fieldset className={PART}>
+        <legend className={PART_TITLE}>Vos informations</legend>
+        <div className="min-w-0">
+          <div className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+            <TextField
+              id="withdrawal-first-name"
+              label="Prénom"
+              value={firstName}
+              onChange={setFirstName}
+              autoComplete="given-name"
+              error={errors.firstName}
+            />
+            <TextField
+              id="withdrawal-last-name"
+              label="Nom"
+              value={lastName}
+              onChange={setLastName}
+              autoComplete="family-name"
+              error={errors.lastName}
+            />
+          </div>
+          {/* Texte, pas un champ : une adresse longue reste lisible en entier sur un petit écran. */}
+          <dl className="mt-8">
+            <dt className="font-semibold">Adresse email pour l’accusé de réception</dt>
+            <dd className="mt-1 text-lg wrap-anywhere">{data.account.email}</dd>
+          </dl>
+          <p className="mt-2 leading-relaxed text-ink-soft">
+            C’est l’adresse de votre compte. Si vous n’y avez plus accès, écrivez-nous depuis la{" "}
+            <Link href="/contact" className={withdrawalLinkClass}>
+              page Contact
+            </Link>
+            .
+          </p>
         </div>
-        {/* Texte, pas un champ : une adresse longue reste lisible en entier sur un petit écran. */}
-        <dl className="mt-4">
-          <dt className="text-sm font-semibold text-brand-navy">
-            Adresse email pour l’accusé de réception
-          </dt>
-          <dd className="mt-2 break-words rounded-lg border border-line bg-surface-tint px-3 py-2 text-ink-soft">
-            {data.account.email}
-          </dd>
-        </dl>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-          C’est l’adresse de votre compte. Si vous n’y avez plus accès, écrivez-nous depuis la{" "}
-          <Link href="/contact" className={withdrawalLinkClass}>
-            page Contact
-          </Link>
-          .
-        </p>
-      </Card>
+      </fieldset>
 
-      <Card
-        as="fieldset"
-        className="sm:p-6"
+      <fieldset
+        className={PART}
         aria-describedby={`withdrawal-contract-help${errors.contract ? ` ${CONTRACT_ERROR_ID}` : ""}`}
       >
-        <legend className="float-left w-full text-lg font-semibold text-brand-navy">
-          Contrat concerné
-        </legend>
-        <p
-          id="withdrawal-contract-help"
-          className="clear-both pt-2 text-sm leading-relaxed text-ink-soft"
-        >
-          Vos abonnements et achats récents, du plus récent au plus ancien.
-        </p>
-        {errors.contract ? (
-          <p id={CONTRACT_ERROR_ID} className="mt-3 text-sm font-semibold text-danger">
-            {errors.contract}
+        <legend className={PART_TITLE}>Contrat concerné</legend>
+        <div className="min-w-0">
+          <p id="withdrawal-contract-help" className="leading-relaxed text-ink-soft">
+            Vos abonnements et achats récents, du plus récent au plus ancien.
           </p>
-        ) : null}
-        <div className="mt-4 grid gap-3">
-          {data.contracts.map((contract) => (
-            <ContractChoice
-              key={contract.id}
-              contract={contract}
-              checked={contractId === contract.id}
-              invalid={Boolean(errors.contract)}
-              onChoose={() => setContractId(contract.id)}
-            />
-          ))}
+          {errors.contract ? (
+            <p id={CONTRACT_ERROR_ID} className="mt-3 font-semibold text-danger">
+              {errors.contract}
+            </p>
+          ) : null}
+          <div className="mt-6 divide-y divide-rule border-y border-rule">
+            {data.contracts.map((contract) => (
+              <ContractChoice
+                key={contract.id}
+                contract={contract}
+                checked={contractId === contract.id}
+                invalid={Boolean(errors.contract)}
+                onChoose={() => setContractId(contract.id)}
+              />
+            ))}
+          </div>
+          <p className="mt-4 leading-relaxed text-ink-soft">
+            <MissingContract contactEmail={contactEmail} />
+          </p>
         </div>
-        <p className="mt-4 text-sm leading-relaxed text-ink-soft">
-          <MissingContract contactEmail={contactEmail} />
-        </p>
-      </Card>
+      </fieldset>
 
-      <Card className="sm:p-6">
-        <label htmlFor="withdrawal-message" className="block text-lg font-semibold text-brand-navy">
-          Précisions <span className="text-sm font-normal text-ink-soft">(facultatif)</span>
+      <div className={PART}>
+        <label htmlFor="withdrawal-message" className={PART_TITLE}>
+          Précisions{" "}
+          <span className="block font-sans text-base font-normal text-ink-soft">(facultatif)</span>
         </label>
-        <p id="withdrawal-message-help" className="mt-2 text-sm leading-relaxed text-ink-soft">
-          Inutile de justifier votre décision ou de donner vos coordonnées bancaires. Ce texte est
-          repris dans l’accusé de réception.
-        </p>
-        <textarea
-          id="withdrawal-message"
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          maxLength={WITHDRAWAL_MESSAGE_MAX_LENGTH}
-          rows={5}
-          aria-describedby="withdrawal-message-help"
-          className="form-textarea mt-2 w-full font-normal"
-        />
-      </Card>
+        <div className="min-w-0">
+          <p id="withdrawal-message-help" className="leading-relaxed text-ink-soft">
+            Inutile de justifier votre décision ou de donner vos coordonnées bancaires. Ce texte est
+            repris dans l’accusé de réception.
+          </p>
+          <textarea
+            id="withdrawal-message"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            maxLength={WITHDRAWAL_MESSAGE_MAX_LENGTH}
+            rows={5}
+            aria-describedby="withdrawal-message-help"
+            className="field-line mt-4 py-2"
+          />
+        </div>
+      </div>
 
-      <div className="mt-2">
+      <div className="border-t border-rule pt-10 lg:ml-auto lg:w-[calc((100%-5rem)*1.25/2.25)] lg:pt-14">
         {/* Focalisable pendant l'envoi : `submit` ignore un second clic. */}
         <button
           type="submit"
@@ -667,19 +641,19 @@ function WithdrawalForm({
         <p role="status" className="sr-only">
           {mutation.isPending ? SENDING : ""}
         </p>
-        <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+        <p className="mt-6 leading-relaxed text-ink-soft">
           En cliquant sur « Confirmer la rétractation », vous nous notifiez votre décision de vous
           rétracter du contrat choisi. Un accusé de réception est envoyé à l’adresse de votre
           compte. Il reprend votre déclaration, avec sa date et son heure d’envoi.
         </p>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+        <p className="mt-3 leading-relaxed text-ink-soft">
           Vous voulez seulement arrêter les prochains prélèvements ? Résiliez l’abonnement depuis{" "}
           <Link href="/compte" className={withdrawalLinkClass}>
             Mon compte
           </Link>{" "}
           : la résiliation prend effet à la fin de la période mensuelle en cours.
         </p>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+        <p className="mt-3 leading-relaxed text-ink-soft">
           Règles applicables :{" "}
           <Link href="/conditions-generales" className={withdrawalLinkClass}>
             article 6 des conditions générales
@@ -712,11 +686,11 @@ function TextField({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-semibold text-brand-navy">
+      <label htmlFor={id} className="block font-semibold">
         {label}
       </label>
       {error ? (
-        <p id={`${id}-error`} className="mt-1 text-sm font-semibold text-danger">
+        <p id={`${id}-error`} className="mt-1 font-semibold text-danger">
           {error}
         </p>
       ) : null}
@@ -730,7 +704,7 @@ function TextField({
         maxLength={SIGNUP_NAME_MAX_LENGTH}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        className="form-input mt-2 w-full font-normal"
+        className="field-line"
       />
     </div>
   );
@@ -753,7 +727,7 @@ function ContractText({
   const detail = withdrawalTargetDetail(contract.target);
   return (
     <span className="min-w-0">
-      <span id={`${idPrefix}-label`} className="block font-semibold text-foreground">
+      <span id={`${idPrefix}-label`} className="block font-semibold">
         {withdrawalTargetLabel(contract.target)}
       </span>
       {detail ? (
@@ -762,14 +736,14 @@ function ContractText({
         </span>
       ) : null}
       {contract.waiverReminder ? (
-        <span id={`${idPrefix}-reminder`} className="mt-2 block leading-relaxed text-foreground">
+        <span id={`${idPrefix}-reminder`} className="mt-2 block leading-relaxed">
           {WAIVER_REMINDER}
         </span>
       ) : null}
       {contract.openWithdrawal ? (
-        <Badge id={`${idPrefix}-badge`} tone="success" className="mt-2">
+        <StatusPoint id={`${idPrefix}-badge`} tone="success" className="mt-2 shrink">
           Rétractation déjà envoyée le {withdrawalSentAt(contract.openWithdrawal.submittedAt)}
-        </Badge>
+        </StatusPoint>
       ) : null}
     </span>
   );
@@ -800,11 +774,8 @@ function ContractChoice({
     <label
       htmlFor={id}
       className={[
-        "flex min-h-11 gap-3 rounded-lg border bg-white p-4 text-sm",
-        disabled
-          ? "cursor-not-allowed border-line bg-surface-tint text-ink-soft"
-          : "cursor-pointer has-[:checked]:border-brand-navy has-[:checked]:ring-1 has-[:checked]:ring-brand-navy",
-        flagged ? "border-danger" : "border-line",
+        "flex gap-4 py-5",
+        disabled ? "cursor-not-allowed text-ink-soft" : "cursor-pointer",
       ].join(" ")}
     >
       <input
@@ -819,7 +790,7 @@ function ContractChoice({
         aria-labelledby={`${id}-label`}
         aria-describedby={describedBy.length ? describedBy.join(" ") : undefined}
         aria-invalid={flagged ? true : undefined}
-        className="mt-0.5 size-5 shrink-0 accent-brand-navy"
+        className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
       />
       <ContractText contract={contract} idPrefix={id} />
     </label>
@@ -843,38 +814,34 @@ function FiledScreen({
   const created = result.outcome === "created";
   useTitlePrefix(created ? "Rétractation enregistrée" : "Rétractation déjà enregistrée");
   return (
-    <Card as="section" aria-labelledby="withdrawal-filed-title" className="sm:p-6">
-      <h2
-        id="withdrawal-filed-title"
-        ref={titleRef}
-        tabIndex={-1}
-        className="font-display text-2xl font-semibold text-brand-navy focus:outline-none"
-      >
-        {created ? "Votre rétractation est enregistrée" : "Cette rétractation est déjà enregistrée"}
-      </h2>
+    <SplitSection
+      id="withdrawal-filed-title"
+      headingRef={titleRef}
+      title={
+        created ? "Votre rétractation est enregistrée" : "Cette rétractation est déjà enregistrée"
+      }
+    >
       {created ? (
         <>
-          <p className="mt-2 text-sm text-ink-soft">
-            Envoyée le {withdrawalSentAt(receipt.submittedAt)}.
-          </p>
+          <p className="text-lg">Envoyée le {withdrawalSentAt(receipt.submittedAt)}.</p>
           <ReceiptSummary receipt={receipt} />
-          <p className="mt-4 text-sm leading-relaxed text-foreground">
+          <p className="mt-4 leading-relaxed">
             Un accusé de réception qui reprend ces informations est envoyé à{" "}
             {receipt.acknowledgementEmail}. Nous vous répondrons par email au plus tard le{" "}
             {formatDate(receipt.dueAt)}.
           </p>
-          <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+          <p className="mt-2 leading-relaxed text-ink-soft">
             Vous ne le trouvez pas ? Regardez dans vos courriers indésirables. Votre rétractation
             reste visible dans Mes droits.
           </p>
         </>
       ) : (
         <>
-          <p className="mt-3 text-sm leading-relaxed text-foreground">
+          <p className="mt-3 leading-relaxed">
             Votre rétractation pour le contrat « {withdrawalTargetLabel(receipt.target)} » a été
             envoyée le {withdrawalSentAt(receipt.submittedAt)}. Inutile de l’envoyer de nouveau.
           </p>
-          <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+          <p className="mt-3 leading-relaxed text-ink-soft">
             L’accusé de réception est envoyé à {receipt.acknowledgementEmail}. Nous vous répondrons
             par email au plus tard le {formatDate(receipt.dueAt)}. Vous pouvez suivre cette
             rétractation dans Mes droits.
@@ -882,16 +849,16 @@ function FiledScreen({
         </>
       )}
       <div className="mt-5 flex flex-wrap gap-3">
-        <Link href="/mes-droits" className={buttonClasses({ variant: "primary" })}>
+        <Link href="/mes-droits" className={buttonClasses({ variant: "primary", size: "lg" })}>
           Suivre ma rétractation dans Mes droits
         </Link>
         {another ? (
-          <button type="button" onClick={onAnother} className={buttonClasses()}>
+          <button type="button" onClick={onAnother} className={buttonClasses({ size: "lg" })}>
             Renoncer à un autre contrat
           </button>
         ) : null}
       </div>
-    </Card>
+    </SplitSection>
   );
 }
 
@@ -920,11 +887,11 @@ function ReceiptSummary({ receipt }: { receipt: WithdrawalReceipt }) {
     ],
   ];
   return (
-    <dl className="mt-4 divide-y divide-line rounded-lg border border-line text-sm">
+    <dl className="mt-7 divide-y divide-rule border-y border-rule">
       {rows.map(([label, value]) => (
-        <div key={label} className="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr] sm:gap-4">
+        <div key={label} className="grid gap-1 py-4 sm:grid-cols-[14rem_1fr] sm:gap-6">
           <dt className="text-ink-soft">{label}</dt>
-          <dd className="min-w-0 break-words font-semibold text-foreground">{value}</dd>
+          <dd className="min-w-0 break-words font-semibold">{value}</dd>
         </div>
       ))}
     </dl>

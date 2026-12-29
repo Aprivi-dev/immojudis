@@ -12,7 +12,7 @@ describe("page Déclaration d'accessibilité", () => {
       "Déclaration d’accessibilité",
     );
     expect(
-      screen.getByRole("heading", { level: 2, name: "État de conformité : non évalué" }),
+      screen.getByRole("heading", { level: 2, name: /^État de conformité\s: non évalué$/ }),
     ).toBeDefined();
     const text = container.textContent ?? "";
     expect(text).toContain("Aucun audit complet n’a été réalisé à ce jour");
