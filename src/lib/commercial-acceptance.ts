@@ -18,6 +18,7 @@ import {
   OrderRevokedError,
 } from "@/lib/commercial-confirmation-delivery";
 import { errorCode } from "@/lib/log-error-code";
+import { openSendGate, type SendGate } from "@/lib/resend-limits";
 import { REVOKED_PAYMENT_STATES, revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { ConfigurationError } from "@/lib/api-errors";
@@ -263,8 +264,10 @@ type ConfirmedOrder = ConfirmationOrder & {
   retried?: boolean;
 };
 
+/** `gate` : arrêt de la relance en cours, que ferme un refus de Resend pour quota. */
 export async function sendCommercialConfirmation(
   order: ConfirmedOrder,
+  gate?: SendGate,
 ): Promise<ConfirmationOutcome> {
   const { acceptanceId, userId } = order;
   return deliverConfirmationOnce(order, async () => {
@@ -297,6 +300,9 @@ export async function sendCommercialConfirmation(
           fetchImpl: fetch,
           message: { from, to: recipient, ...content },
           category: "acceptance",
+        }).catch((error: unknown) => {
+          gate?.refused(error);
+          throw error;
         }),
     };
   });
@@ -392,7 +398,7 @@ async function confirmationContent(
   const offerDescription = isRecurringOffer
     ? [
         trialDays > 0
-          ? `${ANALYSIS_TRIAL_LABEL}, puis ${ANALYSIS_RECURRING_LABEL.toLocaleLowerCase("fr-FR")}.`
+          ? `${ANALYSIS_TRIAL_LABEL}, ${ANALYSIS_RECURRING_LABEL.toLocaleLowerCase("fr-FR")}.`
           : `${ANALYSIS_SUBSCRIPTION_ONLY_LABEL}.`,
         recurringPrice,
         "L’abonnement est conclu sans durée limitée et prélevé automatiquement chaque mois, à la même date, jusqu’à sa résiliation. Vous pouvez le résilier à tout moment depuis la page « Mon compte » : la résiliation prend effet à la fin de la période mensuelle en cours.",
@@ -662,6 +668,10 @@ function saleUnlockConfirmationContent({
   return { subject, text: lines.join("\n"), html };
 }
 
+/**
+ * Relance des confirmations pas encore parties. Quota de Resend atteint : le passage s'arrête, et celle qui vient
+ * d'être refusée comme les suivantes (`deferredCount`) gardent leurs essais pour le passage suivant.
+ */
 export async function retryFailedCommercialConfirmations({
   limit = 25,
   now = new Date(),
@@ -676,6 +686,7 @@ export async function retryFailedCommercialConfirmations({
       candidateCount: 0,
       sentCount: 0,
       failedCount: 0,
+      deferredCount: 0,
     };
   }
 
@@ -683,16 +694,23 @@ export async function retryFailedCommercialConfirmations({
     Math.min(Math.max(Math.trunc(limit), 1), 100),
     now,
   );
+  const gate = openSendGate({ reserve: false });
   let sentCount = 0;
-  for (const candidate of candidates) {
-    const outcome = await sendCommercialConfirmation({ ...candidate, retried: true });
+  let deferredCount = 0;
+  for (const [index, candidate] of candidates.entries()) {
+    const outcome = await sendCommercialConfirmation({ ...candidate, retried: true }, gate);
     if (outcome === "sent") sentCount += 1;
+    if (gate.closed) {
+      deferredCount = candidates.length - index;
+      break;
+    }
   }
   return {
     configured: true,
     candidateCount: candidates.length,
     sentCount,
-    failedCount: candidates.length - sentCount,
+    failedCount: candidates.length - sentCount - deferredCount,
+    deferredCount,
   };
 }
 

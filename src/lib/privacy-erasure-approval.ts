@@ -2,7 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import { PublicApiError } from "@/lib/api-errors";
-import { errorCodeForLog } from "@/lib/error-detail-for-log";
+import { errorCode } from "@/lib/log-error-code";
 import { formatDateTime } from "@/lib/format/dates";
 import {
   erasureStartOf,
@@ -66,7 +66,7 @@ function isExpired(approval: ErasureApproval, metadata: Json, now: Date): boolea
 }
 
 function failureCode(error: unknown): string {
-  return error instanceof ErasureTableError ? error.table : errorCodeForLog(error);
+  return error instanceof ErasureTableError ? error.table : errorCode(error);
 }
 
 function isOpen(row: ApprovedRow): boolean {

@@ -74,6 +74,8 @@ describe("POST /api/alerts/commune", () => {
   it.each([
     [{ city: "Lyon" }, { city: "Lyon", department: null }],
     [{ city: "Paris (12)" }, { city: "Paris 12e", department: null }],
+    [{ city: "Paris (12e)" }, { city: "Paris 12e", department: null }],
+    [{ city: "Lyon (3e)" }, { city: "Lyon 3e", department: null }],
     [{ city: "Paris (75)" }, { city: "Paris", department: null }],
     [{ city: "st etienne" }, { city: "Saint-Étienne", department: null }],
     [{ city: "33000 Bordeaux" }, { city: "Bordeaux", department: null }],

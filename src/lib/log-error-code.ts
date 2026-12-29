@@ -1,9 +1,10 @@
 /**
- * Le code d'une erreur (SQLSTATE, PostgREST), borné à 40 caractères sûrs, ou, à défaut, son nom : jamais son
- * message. De quoi journaliser une panne sans donnée venue d'un compte ou d'un fournisseur.
+ * Le code d'une erreur (SQLSTATE, PostgREST, Resend), ou, à défaut, son nom, pour les journaux : jamais son message,
+ * qui peut citer une personne ou le texte d'un prestataire. Un mot seulement : ni adresse, ni UUID, ni phrase.
  */
 export function errorCode(error: unknown): string {
-  const code = error !== null && typeof error === "object" && "code" in error ? error.code : null;
-  if (typeof code === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(code)) return code;
-  return error instanceof Error ? error.name : "unknown";
+  if (error === null || typeof error !== "object") return "unknown";
+  const { code, name } = error as { code?: unknown; name?: unknown };
+  const word = [code, name].find((value) => typeof value === "string" && /^\w{1,40}$/.test(value));
+  return typeof word === "string" ? word : "unknown";
 }

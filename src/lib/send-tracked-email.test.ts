@@ -212,7 +212,7 @@ describe("garde statique : un seul chemin d'envoi", () => {
     /\berrorDetailForLog\b/.test(source) ||
     [...source.matchAll(/\bconsole\.\w+\([^;]*;/g)].some(([call]) =>
       /\.message\b|(?:[({,:]|\bString\()\s*(?:error|failure|reason|\w+Error)\s*[),}]/.test(
-        call.replace(/\berrorCode(?:ForLog)?\(\w+\)/g, '""'),
+        call.replace(/\berrorCode\(\w+\)/g, '""'),
       ),
     );
 
