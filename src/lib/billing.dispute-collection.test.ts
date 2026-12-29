@@ -179,7 +179,12 @@ function deliver(
       object: {
         id: disputeId,
         status,
-        charge: { id: "ch_1", payment_intent: "pi_1", metadata: { user_id: USER_ID } },
+        charge: {
+          id: "ch_1",
+          payment_intent: "pi_1",
+          customer: "cus_1",
+          metadata: { user_id: USER_ID },
+        },
       },
     },
   });
@@ -265,6 +270,7 @@ beforeEach(() => {
     if (!stripeSubscription) throw missing();
     return structuredClone(stripeSubscription);
   });
+  mocks.subscriptionsList.mockResolvedValue({ data: [], has_more: false });
   mocks.subscriptionsUpdate.mockImplementation(
     async (
       _id: string,
@@ -826,27 +832,7 @@ describe("litige perdu", () => {
       atStripe.set(id, liveSubscription({ id, status }));
       paidBy[id] = payments;
     };
-    const deliverLost = (id = "evt_lost") => {
-      mocks.constructEvent.mockReturnValue({
-        id,
-        type: "charge.dispute.closed",
-        created: 1_800_000_500,
-        livemode: false,
-        data: {
-          object: {
-            id: "dp_1",
-            status: "lost",
-            charge: {
-              id: "ch_1",
-              payment_intent: "pi_1",
-              customer: "cus_1",
-              metadata: { user_id: USER_ID },
-            },
-          },
-        },
-      });
-      return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
-    };
+    const deliverLost = (id = "evt_lost") => deliver("charge.dispute.closed", "lost", { id });
 
     beforeEach(() => {
       atStripe = new Map();

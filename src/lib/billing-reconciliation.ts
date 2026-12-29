@@ -22,6 +22,7 @@ import {
 import { SALE_UNLOCK_PAYMENT_PURPOSE } from "@/lib/billing-sale-unlock";
 import {
   KNOWN_OPEN_DISPUTE_STATUSES,
+  PAYMENT_READ_OPTIONS,
   stripeDisputeStatusToPaymentState,
   stripeObjectId,
   stripeSubscriptionTerminated,
@@ -966,9 +967,6 @@ function failedRefundDiscrepancy(refundId: string): BillingDiscrepancy {
     detail: `Remboursement ${refundId} échoué : le client n'a pas reçu son argent, rembourser autrement.`,
   };
 }
-
-/** 5 secondes par tentative, un seul nouvel essai (plus l'attente que Stripe demande avant lui). */
-const PAYMENT_READ_OPTIONS: Stripe.RequestOptions = { timeout: 5_000, maxNetworkRetries: 1 };
 
 /** Droits de lecture que la lecture témoin vérifie, dans l'ordre où l'écart les nomme. */
 const WITNESS_RIGHTS = ["PaymentIntents", "charges", "litiges"] as const;
