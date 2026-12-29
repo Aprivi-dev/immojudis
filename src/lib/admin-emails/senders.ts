@@ -155,6 +155,7 @@ export function buildAddressRows(
           "Aucun email d’exploitation ne part : seul le canal GitHub prévient, et pour les incidents seulement.",
         usedBy: byKey(
           "operations_incident",
+          "operations_digest",
           "replies_review_digest",
           "privacy_request_operator",
           "lawyer_referral_operator",

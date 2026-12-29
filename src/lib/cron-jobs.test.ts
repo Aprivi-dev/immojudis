@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   evaluateAutopilotBlockage: vi.fn(),
   followUpPrivacyRequests: vi.fn(),
   runApprovedErasure: vi.fn(),
+  sendDueOperationalAlertDigest: vi.fn(),
   rpc: vi.fn(),
 }));
 
@@ -14,6 +15,10 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 }));
 vi.mock("@/lib/operational-alerts", () => ({
   deliverOperationalAlertNotifications: mocks.deliverOperationalAlertNotifications,
+}));
+// Résumé du matin : testé dans `operational-alert-digest.test.ts`.
+vi.mock("@/lib/operational-alert-digest", () => ({
+  sendDueOperationalAlertDigest: mocks.sendDueOperationalAlertDigest,
 }));
 // Pilote muet : règle et écriture testées dans `autopilot-settings.test.ts`.
 vi.mock("@/lib/information-agent/autopilot-settings", () => ({
@@ -46,6 +51,7 @@ describe("operational cron errors", () => {
     mocks.evaluateAutopilotBlockage.mockResolvedValue({ blocked: false });
     mocks.followUpPrivacyRequests.mockResolvedValue({ evaluation: { overdue: 0 } });
     mocks.runApprovedErasure.mockResolvedValue({ outcome: "none" });
+    mocks.sendDueOperationalAlertDigest.mockResolvedValue({ ok: true, sent: 0 });
   });
 
   afterEach(() => {
@@ -55,6 +61,7 @@ describe("operational cron errors", () => {
     mocks.evaluateAutopilotBlockage.mockReset();
     mocks.followUpPrivacyRequests.mockReset();
     mocks.runApprovedErasure.mockReset();
+    mocks.sendDueOperationalAlertDigest.mockReset();
     mocks.rpc.mockReset();
     delete process.env.CRON_SECRET;
   });
@@ -105,6 +112,26 @@ describe("operational cron errors", () => {
     );
   });
 
+  it.each([
+    ["renvoyé en échec", () => Promise.resolve({ ok: false, sent: 0 })],
+    ["interrompu", () => Promise.reject(new Error("base injoignable"))],
+  ])(
+    "un résumé du matin %s ne met pas la tâche en échec, et se lit dans son compte rendu",
+    async (_, digest) => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      mocks.rpc.mockResolvedValue({ data: {}, error: null });
+      mocks.deliverOperationalAlertNotifications.mockResolvedValue({ configured: true, failed: 0 });
+      mocks.sendDueOperationalAlertDigest.mockImplementation(digest);
+
+      await expect(
+        evaluateOperationalHealth(new Date("2026-10-09T10:00:00.000Z")),
+      ).resolves.toMatchObject({
+        alertDigest: { ok: false, sent: 0 },
+      });
+      expect(mocks.runApprovedErasure).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("returns health data when the existing alert channel is configured", async () => {
     mocks.rpc.mockResolvedValue({ data: { ok: true }, error: null });
     mocks.deliverOperationalAlertNotifications.mockResolvedValue({
@@ -128,6 +155,7 @@ describe("operational cron errors", () => {
       stripeWebhook: { ok: true },
       withheldSales: { ok: true },
       approvedErasure: { outcome: "none" },
+      alertDigest: { ok: true, sent: 0 },
       externalAlerts: {
         channel: "github_actions",
         configured: true,
@@ -175,6 +203,10 @@ describe("operational cron errors", () => {
       order.push("alerts");
       return { configured: true, failed: 0 };
     });
+    mocks.sendDueOperationalAlertDigest.mockImplementation(async () => {
+      order.push("digest");
+      return { ok: true, sent: 1 };
+    });
     mocks.runApprovedErasure.mockImplementation(async () => {
       order.push("erasure");
       return { outcome: "retry", code: "user_favorites" };
@@ -186,7 +218,7 @@ describe("operational cron errors", () => {
       approvedErasure: { outcome: "retry", code: "user_favorites" },
       externalAlerts: { configured: true, failed: 0 },
     });
-    expect(order).toEqual(["follow-up", "alerts", "erasure"]);
+    expect(order).toEqual(["follow-up", "alerts", "digest", "erasure"]);
   });
 
   it("fails when the privacy-request follow-up fails, and still delivers the alerts", async () => {

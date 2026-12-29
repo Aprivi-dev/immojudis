@@ -171,6 +171,24 @@ La même tâche évalue trois autres alertes de l'agent (migration `202701011000
 `information_agent.roundtrip.missing` (sonde d'aller-retour non revenue) et `information_agent.review.waiting`
 (réponses en attente de relecture). Conduite à tenir : même runbook.
 
+### Emails d'alerte
+
+Ils partent aux adresses d'`OPERATIONS_ALERT_EMAIL_TO`, en plus du webhook ou du workflow GitHub, qui reçoit tout.
+
+- **Tout de suite** (`src/lib/operational-alerts.ts`) : une alerte critique qui s'ouvre ou s'aggrave, un avertissement
+  qui devient critique.
+- **Résumé du matin** (`src/lib/operational-alert-digest.ts`) : avertissements, fermetures et alertes toujours ouvertes,
+  en un email par jour. Rien à dire : pas d'email. Il part au premier passage d'`operational-health` à partir de 7 h à
+  Paris, et se journalise sous `operational-alert-digest` dans `operational_job_runs`. Un envoi en échec met en
+  échec cette exécution, pas `operational-health` ; il est refait au passage suivant et reprend depuis le dernier résumé
+  réussi.
+
+Une alerte critique dont l'email immédiat échoue n'est pas renvoyée si le webhook ou GitHub l'a reçue : elle est dans le
+résumé suivant, où les critiques sont en tête de chaque liste.
+
+La colonne `operational_alerts.notified_severity` (migration `20270105000800`) distingue un avertissement devenu critique du
+rappel de 24 heures d'une critique. Avant la migration, ce rappel part tout de suite.
+
 Les demandes de droits ne sont pas une tâche à part : `operational-health` évalue aussi, à chacun de ses passages,
 les alertes `compliance.privacy_requests.*` (`public.evaluate_privacy_request_health`, migration `20261202100000` :
 échéance proche, dépassée, demande reçue à prendre en charge, ouverte aussi dès le dépôt) et reprend les emails de
@@ -179,10 +197,10 @@ suivi restés en attente (accusé de réception, prévenance de l'exploitation, 
 
 Les signaux du webhook Stripe non plus : `operational-health` évalue à chacun de ses passages les alertes
 `stripe.webhook.rejected` (appels refusés par `/api/stripe/webhook`, comptés par heure et par motif, la signature
-absente au plus une fois par minute et par instance ; critique dès un refus de mode, avertissement à partir de
+absente au plus une fois par minute et par instance ; toujours critique : dès un refus de mode, ou à partir de
 2 signatures invalides sur l'heure en cours et la précédente) et `stripe.webhook.unrecovered` (toujours critique :
 événement resté en échec plus d'une heure après sa dernière tentative, reçu depuis moins de 7 jours), par
-`public.evaluate_stripe_webhook_signals` (migration `20261230100000`), séparée
+`public.evaluate_stripe_webhook_signals` (migrations `20261230100000` et `20270105000900`), séparée
 d'`app_private.evaluate_operational_health`. Conduite à tenir : `docs/runbooks/stripe-webhook-unhealthy.md`.
 
 La complétude des annonces est recalculée par lots de 300 ventes (variable
@@ -548,8 +566,8 @@ retirer une entrée existante. Procédure :
    (`occurrence_count`, `first_seen_at`) et la notification de fermeture en dépendent. Une tâche qui passe en
    retard alors que l'alerte est déjà ouverte, et qui n'a pas encore été notifiée (`notification_members` :
    toutes les tâches notifiées depuis la réouverture, le dernier rappel de 24 h ou le dernier changement de
-   gravité), envoie « Incident aggravé » (`escalated`, `20261216100000`). Une tâche déjà notifiée qui revient en
-   retard, ou deux tâches qui alternent, ne renotifient pas : au plus 17 « Incident aggravé » entre deux
+   gravité), envoie une aggravation (`escalated`, `20261216100000`). Une tâche déjà notifiée qui revient en
+   retard, ou deux tâches qui alternent, ne renotifient pas : au plus 17 aggravations entre deux
    remplacements de cet ensemble (réouverture, rappel de 24 h, changement de gravité).
 4. Le test pgTAP 599 vérifie cette fermeture spontanée pour `sale-reminders`.
 

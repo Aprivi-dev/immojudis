@@ -136,9 +136,10 @@ describe("expéditeurs effectifs", () => {
     expect(result.INFORMATION_AGENT_EMAIL_FROM.usedBy).toHaveLength(4);
     expect(result.CONTACT_EMAIL_FROM.usedBy).toEqual(["Message du formulaire de contact"]);
     expect([...result.OPERATIONS_ALERT_EMAIL_TO.usedBy].sort()).toEqual([
-      "Incident d’exploitation",
+      "Alerte critique d’exploitation",
       "Nouvelle demande de droits (exploitation)",
       "Nouvelle demande de mise en relation (exploitation)",
+      "Résumé du matin des alertes d’exploitation",
       "Résumé quotidien des réponses à relire",
     ]);
   });

@@ -1280,7 +1280,7 @@ const ALERT_SAMPLE_SIZE = 10;
 
 /**
  * Membres de l'alerte, un par écart : un membre nouveau sur une alerte ouverte et déjà notifiée envoie
- * « Incident aggravé ». Une empreinte remplace l'identifiant de l'écart : les membres sont hors de la clé
+ * une aggravation (`escalated`). Une empreinte remplace l'identifiant de l'écart : les membres sont hors de la clé
  * réservée aux identifiants, gardés jusqu'à la résolution. Le nombre de membres d'un appel est borné par la
  * base (`sync_billing_reconciliation_alert`).
  */

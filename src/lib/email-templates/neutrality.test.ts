@@ -190,6 +190,8 @@ import { EMAIL_TEMPLATES } from "./registry";
  * date de chacune (« Audience : 10 décembre 2026 à 11 h 00 ») ; l'aperçu de plusieurs ventes dit « avec leur date et
  * leur mise à prix » au lieu de « avec leur audience et leur mise à prix ». Sans le tri ni l'heure, et avec l'ancien
  * aperçu, le rendu redonne l'empreinte d'avant (e5edf969…, vérifié).
+ *
+ * Empreinte de operations_incident mise à jour : alerte critique seulement, en français, sans clé technique en tête.
  */
 const BASELINE: Record<string, string> = {
   alert: "ab7f859408bda3f51ccf502f0a7f7b0b63fd51fd15fdb6a33ba227199ab80776",
@@ -203,7 +205,7 @@ const BASELINE: Record<string, string> = {
   trial_ending: "8a7f16127b10fe754f6b2c7a0bdeb708fd44f31864b3c7fd3f2084ab0d144da7",
   cancellation: "8c3437ee211d29b48cea7b7f11fea0d25f8626e597d25b2f911e4fc14ba69b0d",
   lawyer_referral: "bdcbf5588acdedcc0a7970de1d48291997d5d4932e60690e5b1d43d79ef489d4",
-  operations_incident: "1e060cf4fa5ff9c44ea4d501b95f3962eea981cd5aadb410f39d6e446f3dd5cc",
+  operations_incident: "717ca37de9082db030e83e279ef38cd4c0c50dc8ec6dc524837c9f60e9d70c53",
   replies_review_digest: "f7297b7ee825ceccae19102bbff8a98ffd01ae4c55e07ae4a1f8b0eb268a0852",
   agent_request: "461a62bdb4386e71aa319bca9998c0f71c484180c90ea03b23ed183bae2bfe4b",
   agent_court_registry: "74fa58be01fddba23ba1c2a9d0423790ff51453dd10789512156b00073763d0e",

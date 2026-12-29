@@ -203,7 +203,7 @@ une heure après sa dernière tentative, et l'alerte se ferme deux heures plus t
 dernier échec). Elle peut se rouvrir à la tentative suivante de Stripe. Entre-temps, l'événement est suivi par
 `stripe.webhook.unrecovered` (ci-dessous).
 
-## Alerte `stripe.webhook.rejected` (avertissement ou critique)
+## Alerte `stripe.webhook.rejected` (critique)
 
 **En une phrase** : le site a refusé (réponse 400) des notifications qui se présentaient comme venant de Stripe.
 Quand c'est Stripe lui-même qui est refusé, aucun paiement, remboursement ou litige n'est plus répercuté sur les
@@ -218,12 +218,12 @@ Dans l'administration : « Notifications de paiement Stripe refusées par le sit
   plus une fois par minute et par instance du site), `signature_invalid` (signature refusée par la vérification de
   Stripe), `mode_mismatch` (événement bien signé, mais d'un autre mode, test ou réel, que la clé secrète). Les
   lignes de plus de 30 jours sont supprimées.
-- La santé opérationnelle (toutes les 30 minutes) lit les tranches de l'heure en cours et de l'heure précédente :
-  - **critique** dès un refus `mode_mismatch` : erreur de configuration certaine ;
-  - **avertissement** à partir de 2 refus `signature_invalid` : un secret tourné ou mal posé fait refuser chaque
+- La santé opérationnelle (toutes les 30 minutes) lit les tranches de l'heure en cours et de l'heure précédente. L'alerte est toujours **critique** (migration `20270105000900`) et s'ouvre :
+  - dès un refus `mode_mismatch` : erreur de configuration certaine ;
+  - à partir de 2 refus `signature_invalid` : un secret tourné ou mal posé fait refuser chaque
     livraison, et un seul événement relivré à intervalles croissants ne donne pas toujours plus de refus dans la
-    fenêtre. Deux requêtes mal signées venues de n'importe qui suffisent aussi : un avertissement seul ne prouve
-    pas que Stripe est refusé ;
+    fenêtre. Deux requêtes mal signées venues de n'importe qui suffisent aussi : l'alerte seule ne prouve
+    pas que Stripe est refusé, les livraisons lues dans Stripe le disent ;
   - `signature_missing` est compté dans le détail mais n'ouvre jamais l'alerte : n'importe quel robot en produit.
 - Détail : un nombre par motif (`mode_mismatch`, `signature_invalid`, `signature_missing`) et l'instant du dernier
   refus (`last_rejected_at`, tous motifs confondus).
@@ -233,8 +233,7 @@ Dans l'administration : « Notifications de paiement Stripe refusées par le sit
 
 ### Délai de réaction
 
-- **Critique** : dans les 2 heures une fois les paiements ouverts ; dans la journée avant.
-- **Avertissement** : dans la journée.
+Dans les 2 heures une fois les paiements ouverts ; dans la journée avant.
 
 ### Que faire (propriétaire)
 
@@ -250,7 +249,7 @@ Dans l'administration : « Notifications de paiement Stripe refusées par le sit
 2. Dans Stripe, regarder la liste de **tous** les points de terminaison des webhooks, en mode réel **et** en mode
    test, et lire les livraisons récentes de chacun de ceux qui visent l'adresse de production
    (`https://immojudis.com/api/stripe/webhook`).
-3. **Critique (`mode_mismatch`)** : un événement bien signé, mais d'un autre mode que la clé secrète. En
+3. **Refus de mode (`mode_mismatch`)** : un événement bien signé, mais d'un autre mode que la clé secrète. En
    production, le build refuse toute clé secrète qui n'est pas du mode réel (`scripts/lib/launch-config.mjs`,
    `stripeKeyModeProblems`), et la valeur de `STRIPE_SECRET_KEY` (type « sensitive ») ne se relit pas dans
    Vercel : inutile de la chercher. La cause est le **secret de signature** posé dans `STRIPE_WEBHOOK_SECRET` :
@@ -262,7 +261,7 @@ Dans l'administration : « Notifications de paiement Stripe refusées par le sit
    3. Vercel, cible Production : remplacer la valeur de `STRIPE_WEBHOOK_SECRET` par ce secret, puis redéployer.
    4. Stripe renvoie de lui-même les événements refusés pendant 3 jours (`ouverture-paiements.md`, § 0) ;
       au-delà, les renvoyer à la main, un par un.
-4. **Avertissement (`signature_invalid`)**, selon les livraisons lues à l'étape 2 :
+4. **Signature invalide (`signature_invalid`)**, selon les livraisons lues à l'étape 2 :
    - livraisons du point de terminaison du mode réel en 400 « Signature Stripe invalide » : le secret a été tourné
      dans Stripe ou mal recopié, ou un **second point de terminaison réel** vise la même adresse avec un secret qui
      n'est pas dans Vercel. Garder un seul point de terminaison réel, recopier son secret de signature dans
@@ -277,9 +276,9 @@ Dans l'administration : « Notifications de paiement Stripe refusées par le sit
      jours, prévenir le développeur.
 
 Critère d'arrêt (le même que `ouverture-paiements.md`, § 4, étape 6) : fermer la vente comme ci-dessus
-(« Critères d'arrêt ») si l'alerte est **critique**, ou en avertissement **et** que des livraisons de Stripe sont en
-400 sur le point de terminaison du mode réel. Un avertissement seul, avec des livraisons de Stripe en 200, ne ferme
-pas la vente : n'importe qui peut envoyer deux requêtes mal signées.
+(« Critères d'arrêt ») si le détail compte au moins un `mode_mismatch`, ou si des livraisons de Stripe sont en
+400 sur le point de terminaison du mode réel. Des `signature_invalid` seuls, avec des livraisons de Stripe en 200, ne
+ferment pas la vente : n'importe qui peut envoyer deux requêtes mal signées.
 
 ## Alerte `stripe.webhook.unrecovered` (critique)
 

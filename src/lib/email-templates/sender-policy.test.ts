@@ -57,6 +57,7 @@ const UNCHANGED: Record<string, string> = {
   agent_roundtrip_probe: "INFORMATION_AGENT_EMAIL_FROM",
   agent_thank_you: "INFORMATION_AGENT_EMAIL_FROM",
   operations_incident: "ALERT_EMAIL_FROM",
+  operations_digest: "ALERT_EMAIL_FROM",
   replies_review_digest: "ALERT_EMAIL_FROM",
   lawyer_referral_operator: "ALERT_EMAIL_FROM",
   privacy_request_operator: "ALERT_EMAIL_FROM",
@@ -228,6 +229,7 @@ describe("chaque émetteur lit l'expéditeur de sa catégorie", () => {
       "src/lib/information-agent.ts",
       "src/lib/information-agent/send.ts",
       "src/lib/operational-alerts.ts",
+      "src/lib/operational-alert-digest.ts",
       "src/lib/replies-review-digest.ts",
     ]) {
       expect(read(file), file).not.toMatch(/NoReply|NOREPLY/);

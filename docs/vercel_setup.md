@@ -110,7 +110,8 @@ plafonds journaliers `dossierQuestion` et `listingGaps` (`src/lib/rate-limit-pol
 Le token `GITHUB_SCROLL_TOKEN` côté Vercel doit être un fine-grained PAT GitHub limité au repo `Aprivi-dev/immojudis` avec accès Actions en écriture.
 Il sert aussi de canal externe par défaut pour `operational-alert.yml`; un webhook HTTPS dédié peut
 le remplacer avec `OPERATIONS_ALERT_WEBHOOK_URL`.
-Pour recevoir aussi chaque incident par email, poser `OPERATIONS_ALERT_EMAIL_TO` (adresse du propriétaire ;
+Pour recevoir aussi les alertes par email (critiques tout de suite, le reste dans un résumé chaque matin :
+`docs/operations/planification.md`, « Emails d'alerte »), poser `OPERATIONS_ALERT_EMAIL_TO` (adresse du propriétaire ;
 `RESEND_API_KEY` et `ALERT_EMAIL_FROM` doivent être présents) : sans cette variable, aucun email d'incident
 n'est envoyé. La même adresse reçoit, par email seulement, un avis à chaque nouvelle demande de mise en
 relation avec un avocat (la vente, si un avocat est proposé et le lien vers `/admin/lawyers` ; jamais les

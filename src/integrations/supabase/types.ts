@@ -10026,6 +10026,7 @@ export type Database = {
           notification_status: string;
           notification_version: number;
           notified_at: string | null;
+          notified_severity: string | null;
           occurrence_count: number;
           reopened_at: string | null;
           resolved_at: string | null;
@@ -10048,6 +10049,7 @@ export type Database = {
           notification_status?: string;
           notification_version?: number;
           notified_at?: string | null;
+          notified_severity?: string | null;
           occurrence_count?: number;
           reopened_at?: string | null;
           resolved_at?: string | null;
@@ -10070,6 +10072,7 @@ export type Database = {
           notification_status?: string;
           notification_version?: number;
           notified_at?: string | null;
+          notified_severity?: string | null;
           occurrence_count?: number;
           reopened_at?: string | null;
           resolved_at?: string | null;
