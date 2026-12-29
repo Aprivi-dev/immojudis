@@ -16,10 +16,12 @@ import {
   getStripe,
   getUserSubscription,
   isStripeResourceMissing,
+  paymentStateOfDispute,
+  readDisputedPaymentState,
+  readStripePaymentState,
   resolveBillingOrigin,
-  stripeChargeFullyRefunded,
-  stripeDisputeStatusToPaymentState,
   stripeObjectId,
+  type StripePaymentState,
 } from "@/lib/billing-stripe";
 import { recordSaleUnlockAcceptance, type SaleUnlockConsent } from "@/lib/commercial-acceptance";
 import { saleDetailPath } from "@/lib/navigation";
@@ -37,7 +39,6 @@ import {
   recordSaleUnlockPaymentState,
   reserveSaleUnlockPurchase,
   SaleUnlockGrantRefusedError,
-  type SaleUnlockPaymentState,
   SaleUnlockPurchaseRefusedError,
 } from "@/lib/sale-unlock-purchase";
 
@@ -270,64 +271,6 @@ async function resolveConfiguredSaleUnlockPrice(
 }
 
 /**
- * Relecture du paiement avant d'ouvrir l'accès : 5 secondes par tentative, un seul nouvel essai. Ce n'est
- * pas une borne stricte : environ 10,5 s si Stripe ne répond pas, et l'attente demandée par `Retry-After`
- * (60 s au plus) sur un 503. Ensuite l'erreur remonte et Stripe renvoie l'événement.
- */
-const PAYMENT_READ_OPTIONS: Stripe.RequestOptions = { timeout: 5_000, maxNetworkRetries: 1 };
-
-/** État d'un achat d'après le litige de son paiement : ouvert (demande d'information comprise), perdu ou clos. */
-function saleUnlockStateOfDispute(
-  status: Stripe.Dispute.Status,
-): Exclude<SaleUnlockPaymentState, "refunded"> {
-  const state = stripeDisputeStatusToPaymentState(status);
-  return state === "cleared" ? "paid" : state;
-}
-
-/**
- * État du paiement d'après Stripe maintenant : la session d'un événement traité plus tard date du paiement
- * et ne le dit pas. Les litiges ne sont lus que si la charge en a eu un.
- */
-async function readSaleUnlockPaymentState(
-  paymentIntentId: string,
-): Promise<SaleUnlockPaymentState> {
-  const { latest_charge: charge } = await getStripe().paymentIntents.retrieve(
-    paymentIntentId,
-    { expand: ["latest_charge"] },
-    PAYMENT_READ_OPTIONS,
-  );
-  if (!charge || typeof charge === "string") {
-    throw new Error(`Stripe payment ${paymentIntentId}: charge not expanded.`);
-  }
-  if (stripeChargeFullyRefunded(charge.amount, charge.amount_refunded)) return "refunded";
-  return charge.disputed ? readSaleUnlockDisputeState(paymentIntentId) : "paid";
-}
-
-/**
- * État d'un paiement contesté, d'après tous ses litiges : un seul perdu l'emporte, puis un seul ouvert.
- * `announced`, le litige d'un événement, ne compte que si la liste de Stripe ne le porte pas encore.
- */
-async function readSaleUnlockDisputeState(
-  paymentIntentId: string,
-  announced?: Pick<Stripe.Dispute, "id" | "status">,
-): Promise<Exclude<SaleUnlockPaymentState, "refunded">> {
-  const { data: disputes } = await getStripe().disputes.list(
-    { payment_intent: paymentIntentId, limit: 100 },
-    PAYMENT_READ_OPTIONS,
-  );
-  if (disputes.length === 0) {
-    throw new Error(`Stripe payment ${paymentIntentId}: disputed charge without dispute.`);
-  }
-  const known =
-    announced && !disputes.some(({ id }) => id === announced.id)
-      ? [...disputes, announced]
-      : disputes;
-  const states = new Set(known.map((dispute) => saleUnlockStateOfDispute(dispute.status)));
-  if (states.has("dispute_lost")) return "dispute_lost";
-  return states.has("disputed") ? "disputed" : "paid";
-}
-
-/**
  * Session d'achat d'une vente à l'unité payée. Le déblocage n'est accordé qu'ici, jamais au retour
  * du navigateur : paiement encaissé, 19 € en EUR, ni remboursé en totalité ni contesté chez Stripe, puis
  * la base accorde la vente (ou un crédit si elle n'est plus débloquable) une seule fois par achat, quel
@@ -361,7 +304,7 @@ export async function handleSaleUnlockCheckoutCompleted(
     eventId: event.id,
     paidAt: new Date(event.created * 1000).toISOString(),
   };
-  const state = await readSaleUnlockPaymentState(paymentIntentId);
+  const state = await readStripePaymentState(paymentIntentId);
   let grant: Awaited<ReturnType<typeof grantPurchasedSaleUnlock>>;
   try {
     if (state !== "paid") return await recordReversedSaleUnlockPurchase(payment, state);
@@ -407,7 +350,7 @@ async function stripePaymentPurpose(charge: Stripe.Charge): Promise<string | nul
  */
 export async function recordSaleUnlockChargeState(
   charge: Stripe.Charge,
-  state: SaleUnlockPaymentState,
+  state: StripePaymentState,
   event: Stripe.Event,
 ): Promise<boolean> {
   const paymentIntentId = stripeObjectId(charge.payment_intent);
@@ -445,13 +388,13 @@ export async function recordSaleUnlockDispute(
   dispute: Pick<Stripe.Dispute, "id" | "status">,
   event: Stripe.Event,
 ): Promise<boolean> {
-  const announced = saleUnlockStateOfDispute(dispute.status);
+  const announced = paymentStateOfDispute(dispute.status);
   const paymentIntentId = stripeObjectId(charge.payment_intent);
   if (!paymentIntentId) return false;
   let state = announced;
   if (announced !== "dispute_lost") {
     try {
-      state = await readSaleUnlockDisputeState(paymentIntentId, dispute);
+      state = await readDisputedPaymentState(paymentIntentId, dispute);
     } catch (error) {
       if (announced === "paid") throw error;
       console.warn("[billing] sale unlock dispute read failed: access suspended", {

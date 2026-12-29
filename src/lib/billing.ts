@@ -625,7 +625,11 @@ export async function handleStripeWebhook({
         handled = await handleInvoicePaymentActionRequired(event.data.object as Stripe.Invoice);
         break;
       case "charge.refunded":
-        handled = await handleChargeRefunded(event.data.object as Stripe.Charge, event);
+        handled = await handleChargeRefunded(
+          event.data.object as Stripe.Charge,
+          event,
+          syncStripeSubscription,
+        );
         break;
       case "refund.failed":
         await reportFailedRefund((event.data.object as Stripe.Refund).id);

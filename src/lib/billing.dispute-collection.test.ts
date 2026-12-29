@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   subscriptionsUpdate: vi.fn(),
   subscriptionsCancel: vi.fn(),
   subscriptionsResume: vi.fn(),
+  subscriptionsList: vi.fn(),
   invoicesList: vi.fn(),
   invoicesUpdate: vi.fn(),
   invoicesVoid: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock("stripe", () => ({
       update: mocks.subscriptionsUpdate,
       cancel: mocks.subscriptionsCancel,
       resume: mocks.subscriptionsResume,
+      list: mocks.subscriptionsList,
     };
     invoices = {
       list: mocks.invoicesList,
@@ -46,6 +48,7 @@ vi.mock("@/lib/commercial-acceptance", () => ({
 
 import { handleStripeWebhook } from "@/lib/billing";
 import { REVOCATION_CANCELLATION_COMMENTS } from "@/lib/billing-revocation";
+import { expandedInvoice, invoicePayment } from "@/test/stripe-subscription-fixtures";
 
 /**
  * Suspension des prélèvements pendant la contestation d'un paiement de l'abonnement, et reprise à sa
@@ -809,5 +812,223 @@ describe("litige perdu", () => {
     expect(mocks.subscriptionsUpdate).not.toHaveBeenCalled();
     expect(mocks.invoicesList).not.toHaveBeenCalled();
     expect(mocks.invoicesUpdate).not.toHaveBeenCalled();
+  });
+
+  describe("abonnement que la ligne du compte ne porte pas", () => {
+    const LOST_CANCELLATION = {
+      cancellation_details: { comment: REVOCATION_CANCELLATION_COMMENTS.disputeLost },
+    };
+    let atStripe: Map<string, SubscriptionState>;
+    /** PaymentIntents des factures de chaque abonnement, la plus récente d'abord. */
+    let paidBy: Record<string, string[]>;
+
+    const addSubscription = (id: string, payments: string[], status = "active") => {
+      atStripe.set(id, liveSubscription({ id, status }));
+      paidBy[id] = payments;
+    };
+    const deliverLost = (id = "evt_lost") => {
+      mocks.constructEvent.mockReturnValue({
+        id,
+        type: "charge.dispute.closed",
+        created: 1_800_000_500,
+        livemode: false,
+        data: {
+          object: {
+            id: "dp_1",
+            status: "lost",
+            charge: {
+              id: "ch_1",
+              payment_intent: "pi_1",
+              customer: "cus_1",
+              metadata: { user_id: USER_ID },
+            },
+          },
+        },
+      });
+      return handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
+    };
+
+    beforeEach(() => {
+      atStripe = new Map();
+      paidBy = {};
+      row = { ...ROW, stripe_subscription_id: null };
+      mocks.subscriptionsRetrieve.mockImplementation(async (id: string) => {
+        if (!atStripe.has(id)) throw missing();
+        return structuredClone(atStripe.get(id));
+      });
+      mocks.subscriptionsList.mockImplementation(async () => ({
+        data: structuredClone([...atStripe.values()]),
+        has_more: false,
+      }));
+      mocks.subscriptionsCancel.mockImplementation(async (id: string) => {
+        if (!atStripe.has(id)) throw missing();
+        atStripe.get(id)!.status = "canceled";
+      });
+      mocks.invoicesList.mockImplementation(async ({ subscription }: { subscription: string }) => ({
+        data: paidBy[subscription]!.map((paymentIntent) =>
+          expandedInvoice([invoicePayment({ payment_intent: paymentIntent })]),
+        ),
+        has_more: false,
+      }));
+    });
+
+    it("l'abonnement payé par la charge est résilié, et lui seul", async () => {
+      addSubscription("sub_other", ["pi_other"]);
+      addSubscription("sub_disputed", ["pi_1"]);
+
+      await expect(deliverLost()).resolves.toMatchObject({ handled: true });
+
+      expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_disputed", LOST_CANCELLATION]]);
+      expect(rpcCalls("record_stripe_payment_state")[0]![1]).toMatchObject({
+        p_state: "dispute_lost",
+      });
+      // La ligne ne porte pas l'abonnement : son accès n'en dépend pas.
+      expect(rpcCalls("apply_stripe_subscription_state")).toHaveLength(0);
+    });
+
+    it("renouvelé depuis : la charge d'une facture antérieure suffit à le résilier", async () => {
+      addSubscription("sub_disputed", ["pi_month2", "pi_1"]);
+
+      await deliverLost();
+
+      expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_disputed", LOST_CANCELLATION]]);
+    });
+
+    it("la ligne porte un ancien abonnement terminé : celui du litige est résilié", async () => {
+      row = { ...ROW, stripe_subscription_id: "sub_old" };
+      addSubscription("sub_old", ["pi_old"], "canceled");
+      addSubscription("sub_disputed", ["pi_1"]);
+
+      await deliverLost();
+
+      expect(atStripe.get("sub_disputed")!.status).toBe("canceled");
+    });
+
+    it("création livrée après le litige perdu : l'abonnement est relu résilié et n'ouvre rien", async () => {
+      addSubscription("sub_disputed", ["pi_1"]);
+      const created = structuredClone(atStripe.get("sub_disputed"));
+      await deliverLost();
+
+      mocks.constructEvent.mockReturnValue({
+        id: "evt_created",
+        type: "customer.subscription.created",
+        created: 1_800_000_100,
+        livemode: false,
+        data: { object: created },
+      });
+      await handleStripeWebhook({ payload: "{}", signature: "sig", reportFailedRefund: vi.fn() });
+
+      expect(appliedState()).toMatchObject({
+        p_stripe_subscription_id: "sub_disputed",
+        p_status: "cancelled",
+      });
+    });
+
+    it("la ligne se met à le porter pendant la résiliation : l'accès se ferme", async () => {
+      addSubscription("sub_disputed", ["pi_1"]);
+      const cancel = mocks.subscriptionsCancel.getMockImplementation()!;
+      mocks.subscriptionsCancel.mockImplementation(async (id: string) => {
+        row = { ...ROW, stripe_subscription_id: id };
+        return cancel(id);
+      });
+
+      await deliverLost();
+
+      expect(appliedState()).toMatchObject({
+        p_stripe_subscription_id: "sub_disputed",
+        p_status: "cancelled",
+      });
+    });
+
+    it("la ligne porte l'abonnement payé par la charge : résilié une fois, ses factures ne sont pas lues", async () => {
+      row = ROW;
+      addSubscription("sub_live", ["pi_1"]);
+
+      await deliverLost();
+
+      expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_live", LOST_CANCELLATION]]);
+      expect(mocks.invoicesList).not.toHaveBeenCalled();
+      expect(console.info).toHaveBeenCalledWith(expect.stringContaining("lost dispute"), {
+        charge: "ch_1",
+        subscription: "sub_live",
+        reason: "account_row_subscription_only",
+      });
+    });
+
+    it("aucun abonnement payé par la charge : une trace au journal, rien n'est résilié", async () => {
+      addSubscription("sub_other", ["pi_other"]);
+
+      await expect(deliverLost()).resolves.toMatchObject({ handled: true });
+
+      expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+      expect(console.info).toHaveBeenCalledWith(expect.stringContaining("lost dispute"), {
+        charge: "ch_1",
+        subscription: null,
+        reason: "charge_not_matched",
+      });
+    });
+
+    it.each<[string, () => unknown]>([
+      [
+        "liste des abonnements en échec",
+        () => mocks.subscriptionsList.mockRejectedValueOnce(new Error("stripe down")),
+      ],
+      [
+        "factures illisibles",
+        () => mocks.invoicesList.mockRejectedValueOnce(new Error("stripe down")),
+      ],
+      [
+        "liste de factures tronquée sans la charge",
+        () => mocks.invoicesList.mockResolvedValueOnce({ data: [], has_more: true }),
+      ],
+    ])("%s : ni écriture ni résiliation, puis le rejeu fait tout", async (_label, fail) => {
+      row = ROW;
+      addSubscription("sub_live", ["pi_current"]);
+      addSubscription("sub_disputed", ["pi_1"]);
+      fail();
+
+      await expect(deliverLost()).rejects.toThrow(/stripe down|truncated/);
+      expect(completionStatus()).toBe("failed");
+      expect(rpcCalls("record_stripe_payment_state")).toHaveLength(0);
+      expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+
+      await expect(deliverLost()).resolves.toMatchObject({ handled: true });
+      expect(rpcCalls("record_stripe_payment_state")).toHaveLength(1);
+      expect(atStripe.get("sub_disputed")!.status).toBe("canceled");
+    });
+
+    it("rejeu après un réabonnement que la ligne ne porte pas encore : le nouvel abonnement reste actif", async () => {
+      row = ROW;
+      addSubscription("sub_live", ["pi_1"]);
+      mocks.subscriptionsList.mockRejectedValueOnce(new Error("stripe down"));
+      await expect(deliverLost()).rejects.toThrow("stripe down");
+      atStripe.get("sub_live")!.status = "canceled";
+      addSubscription("sub_next", ["pi_next"]);
+
+      await expect(deliverLost()).resolves.toMatchObject({ handled: true });
+
+      expect(atStripe.get("sub_next")!.status).toBe("active");
+    });
+
+    it("résiliation en échec : l'événement rejoué résilie", async () => {
+      addSubscription("sub_disputed", ["pi_1"]);
+      mocks.subscriptionsCancel.mockRejectedValueOnce(new Error("stripe down"));
+
+      await expect(deliverLost()).rejects.toThrow("stripe down");
+      expect(completionStatus()).toBe("failed");
+      await expect(deliverLost()).resolves.toMatchObject({ handled: true });
+
+      expect(atStripe.get("sub_disputed")!.status).toBe("canceled");
+    });
+
+    it("événement livré deux fois, ou relivré sous un autre identifiant : une seule résiliation", async () => {
+      addSubscription("sub_disputed", ["pi_1"]);
+
+      await deliverLost();
+      await expect(deliverLost()).resolves.toMatchObject({ duplicate: true });
+      await deliverLost("evt_lost_again");
+
+      expect(mocks.subscriptionsCancel).toHaveBeenCalledTimes(1);
+    });
   });
 });
