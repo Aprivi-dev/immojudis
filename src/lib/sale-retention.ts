@@ -1,5 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { ListingPage } from "@/lib/listing-page-dates.server";
+import { expireChangedListingPages } from "@/lib/sale-listing-expiry.server";
 
 type Result<T> = { data: T | null; error: { message?: string } | null };
 type StorageItem = { id: string; bucket: string; object_path: string };
@@ -11,9 +13,10 @@ type RetentionClient = {
     name:
       | "purge_expired_auction_sales"
       | "retire_photos_of_past_sales"
+      | "refresh_listing_page_changes"
       | "enqueue_orphan_information_agent_portal_uploads",
-    args: Record<string, unknown>,
-  ): Promise<Result<SalePurgeResult | number>>;
+    args?: Record<string, unknown>,
+  ): Promise<Result<SalePurgeResult | number | ListingPage[]>>;
   from(name: string): {
     select(columns: string): {
       order(column: string): { limit(count: number): Promise<Result<StorageItem[]>> };
@@ -32,7 +35,7 @@ const RETENTION_BUCKETS = [
 /** Fichiers supprimés par passage, au plus. */
 const STORAGE_BATCH = 100;
 
-type RetentionStep = "purge" | "photos" | "orphans" | "storage";
+type RetentionStep = "purge" | "listings" | "photos" | "orphans" | "storage";
 type StepFailure = { step: RetentionStep; message: string };
 
 /** Échec d'au moins une étape : les autres se sont exécutées, `summary` dit ce qui a été fait. */
@@ -57,9 +60,10 @@ function failureMessage(error: unknown): string {
 
 /**
  * Bounded transactions; the durable outbox survives Storage API failures. Independent steps — purge
- * of the expired sales, queueing of orphan portal uploads, photos of the sales kept past their date,
- * draining of the Storage queue — each run and report their own error: a failing purge no longer
- * leaves the orphans queued and the files already committed for removal waiting for the next run.
+ * of the expired sales, dating and cache expiry of the list pages whose sales changed, queueing of
+ * orphan portal uploads, photos of the sales kept past their date, draining of the Storage queue —
+ * each run and report their own error: a failing purge no longer leaves the orphans queued and the
+ * files already committed for removal waiting for the next run.
  * The job fails (the error is thrown, after all of them ran) as soon as one step failed.
  */
 export async function runSaleRetention(
@@ -68,6 +72,7 @@ export async function runSaleRetention(
 ): Promise<Record<string, unknown>> {
   const failures: StepFailure[] = [];
   const purge = { deleted: 0, remaining: null as number | null, busy: false };
+  let listingPagesChanged: number | null = null;
   let photosRetired: number | null = null;
   let orphanUploadsQueued: number | null = null;
 
@@ -75,6 +80,14 @@ export async function runSaleRetention(
     await purgeExpiredSales(now, client, purge);
   } catch (error) {
     failures.push({ step: "purge", message: failureMessage(error) });
+  }
+  // Après la purge : les ventes qu'elle vient de retirer comptent dès ce passage.
+  try {
+    const changed = await dateChangedListingPages(client);
+    listingPagesChanged = changed.length;
+    await expireChangedListingPages(changed);
+  } catch (error) {
+    failures.push({ step: "listings", message: failureMessage(error) });
   }
   try {
     orphanUploadsQueued = await queueOrphanUploads(now, client);
@@ -105,6 +118,7 @@ export async function runSaleRetention(
     remaining,
     busy,
     purgeStatus,
+    listingPagesChanged,
     orphanUploadsQueued,
     photosRetired,
     filesDeleted,
@@ -131,7 +145,12 @@ async function purgeExpiredSales(
       p_now: now.toISOString(),
       p_limit: 25,
     });
-    if (result.error || !result.data || typeof result.data === "number")
+    if (
+      result.error ||
+      !result.data ||
+      typeof result.data === "number" ||
+      Array.isArray(result.data)
+    )
       throw new Error(result.error?.message || "Missing retention result");
     progress.deleted += result.data.deleted;
     progress.remaining = result.data.remaining;
@@ -149,6 +168,15 @@ async function queueOrphanUploads(now: Date, client: RetentionClient): Promise<n
     throw new Error(orphanQueue.error?.message || "Portal upload cleanup unavailable");
   }
   return orphanQueue.data;
+}
+
+/** Pages de liste dont les ventes ont changé depuis le dernier passage ; leur date avance dans le sitemap. */
+async function dateChangedListingPages(client: RetentionClient): Promise<ListingPage[]> {
+  const changed = await client.rpc("refresh_listing_page_changes");
+  if (changed.error || !Array.isArray(changed.data)) {
+    throw new Error(changed.error?.message || "Listing page dates unavailable");
+  }
+  return changed.data;
 }
 
 /** Photos copiées des ventes que le catalogue ne montre plus, leur date passée. */

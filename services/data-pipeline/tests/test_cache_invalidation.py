@@ -142,6 +142,31 @@ def test_rows_are_kept_and_the_pass_stops_on_a_non_2xx_answer(status):
     assert summary.last_status == status
 
 
+def test_a_site_that_refuses_the_listings_is_called_once_more_without_them():
+    listing = {"tribunal": "essai", "department": "33"}
+    db = FakeDb([(1, _uuid(1), listing)])
+    poster = Poster(400, 200)
+
+    summary = _run(db, poster)
+
+    assert [call[2] for call in poster.calls] == [[listing], None]
+    assert poster.calls[0][1] == poster.calls[1][1]
+    assert db.rows == []
+    assert (summary.requests_ok, summary.requests_failed) == (1, 0)
+
+
+@pytest.mark.parametrize(("status", "calls"), [(400, 2), (401, 1), (500, 1)])
+def test_the_listings_are_dropped_once_and_only_on_a_400(status, calls):
+    db = FakeDb([(1, _uuid(1), {"tribunal": None, "department": "33"})])
+    poster = Poster(status)
+
+    summary = _run(db, poster)
+
+    assert len(poster.calls) == calls
+    assert len(db.rows) == 1
+    assert summary.requests_failed == 1
+
+
 def test_a_2xx_range_is_accepted():
     for status in (200, 202, 204):
         db = FakeDb([(1, _uuid(1))])

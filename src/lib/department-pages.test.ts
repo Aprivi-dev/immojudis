@@ -873,3 +873,52 @@ describe("ventes regroupées par semaine", () => {
     expect(groupDepartmentSalesByWeek([], NOW)).toEqual([]);
   });
 });
+
+describe("vente ouverte aux offres plusieurs jours", () => {
+  const open = (overrides: Partial<DepartmentSaleInput> = {}) =>
+    sale("ouverte", {
+      venueType: "notary",
+      saleDate: "2027-01-14T13:00:00Z",
+      closing: true,
+      ...overrides,
+    });
+  const before = new Date("2027-01-14T12:59:00Z");
+  const after = new Date("2027-01-14T13:00:00Z");
+  const formatted = { date: "14 janvier 2027", time: "14 h 00" };
+
+  it("montre sa clôture tant qu'elle est ouverte, puis une date passée", () => {
+    expect(departmentSaleDateText(open(), formatted, before)).toBe(
+      "clôture le 14 janvier 2027 à 14 h 00",
+    );
+    expect(departmentSaleTimeText(open(), "14 h 00", before)).toBe("clôture à 14 h 00");
+    expect(departmentSaleDateText(open(), formatted, after)).toBe("Date de vente passée");
+    expect(departmentSaleTimeText(open(), "14 h 00", after)).toBe("Date de vente passée");
+  });
+
+  it("clôt à la fin du jour quand la clôture est à 0 h 00", () => {
+    const midnight = open({ saleDate: "2027-01-14" });
+    const evening = new Date("2027-01-14T22:59:00Z");
+    expect(departmentSaleTimeText(midnight, null, evening)).toBe("clôture");
+    expect(departmentSaleTimeText(midnight, null, new Date("2027-01-14T23:00:00Z"))).toBe(
+      "Date de vente passée",
+    );
+  });
+
+  it("compte parmi les prochaines dates jusqu'à sa clôture", () => {
+    expect(nextDaySales([open()], before)).toHaveLength(1);
+    expect(nextDaySales([open()], after)).toEqual([]);
+    const stats = aggregateDepartments([open()], before).departments["33"];
+    expect(stats).toMatchObject({ nextSaleDate: "2027-01-14T13:00:00Z", nextSaleClosing: true });
+    const catalogue = aggregateDepartments([open()], before);
+    expect(nearbyDepartmentSales(catalogue, ["33"], before)).toHaveLength(1);
+    expect(nearbyDepartmentSales(catalogue, ["33"], after)).toEqual([]);
+    expect(departmentNextDateLabel("notary", true)).toBe("Prochaine échéance");
+  });
+
+  it("garde le jour du lieu pour une clôture d'outre-mer à minuit UTC", () => {
+    const value = "2027-01-14T20:00:00-04:00";
+    const timeZone = "America/Martinique";
+    expect(saleDateBlock(value, timeZone)?.day).toBe("14");
+    expect(isSaleToday(value, timeZone, new Date("2027-01-14T15:00:00Z"))).toBe(true);
+  });
+});

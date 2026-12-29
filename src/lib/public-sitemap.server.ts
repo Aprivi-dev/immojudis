@@ -20,8 +20,8 @@ const DATABASE_PAGE_SIZE = 1_000;
 
 /**
  * `lastModified` : date du dernier changement VISIBLE de la fiche (`content_changed_at`), jamais la
- * date technique de la ligne (`updated_at` bouge à chaque passage de la collecte). `null` tant que la
- * fiche n'a pas changé depuis la pose de la colonne : le sitemap n'émet alors aucun `lastmod`.
+ * date technique de la ligne (`updated_at` bouge à chaque passage de la collecte), et à défaut celle de
+ * sa première collecte. `null` si la base ne donne aucune des deux : le sitemap n'émet pas de `lastmod`.
  */
 export type SitemapSale = { id: string; lastModified: string | null };
 export type SitemapSalePage = { sales: SitemapSale[]; total: number };

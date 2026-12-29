@@ -7,6 +7,7 @@ import {
 } from "@/lib/department-pages";
 import { excludeHomepageExampleSales } from "@/lib/example-sale-identity";
 import { readPostponedNewDates } from "@/lib/postponed-sale.server";
+import { readSaleClosings } from "@/lib/sale-closings.server";
 import { getSaleProcedure } from "@/lib/sale-procedure";
 import {
   buildPreviewSearchArgs,
@@ -42,26 +43,37 @@ type Reader = (
   page: number,
 ) => Promise<{ items: DepartmentSaleInput[]; count: number; fetched?: number }>;
 
-type PostponedSales = { ids: ReadonlySet<string>; newDates: ReadonlyMap<string, string> };
+/** Ce que la ligne publique ne dit pas : les ventes reportées, leurs nouvelles dates, et les clôtures. */
+type SaleDates = {
+  postponed: ReadonlySet<string>;
+  newDates: ReadonlyMap<string, string>;
+  closings: ReadonlyMap<string, string>;
+};
 type PublicSaleItems = Awaited<ReturnType<typeof runPreviewSearch>>["items"];
 
 /**
  * Lignes de la liste publique réduites à ce qu'une page de liste affiche, sans l'annonce de
- * démonstration. `postponed` : les ventes reportées, que la ligne ne dit pas, et leurs nouvelles dates.
+ * démonstration.
  */
-function saleRows(items: PublicSaleItems, postponed: PostponedSales): DepartmentSaleInput[] {
+function saleRows(
+  items: PublicSaleItems,
+  { postponed, newDates, closings }: SaleDates,
+): DepartmentSaleInput[] {
   return excludeHomepageExampleSales(items).map((sale) => ({
     id: sale.id,
     department: sale.department ?? null,
     city: sale.city ?? null,
     propertyType: sale.property_type ?? null,
     saleDate: sale.sale_date ?? null,
+    // Une vente reportée suit sa nouvelle date.
+    ...(!postponed.has(sale.id) &&
+      closings.has(sale.id) && { saleDate: closings.get(sale.id), closing: true as const }),
     timeZone: saleTimeZone(sale),
     startingPriceEur: sale.starting_price_eur ?? null,
     surfaceM2: sale.app_surface_m2 ?? null,
     venueType: getSaleProcedure(sale).venueType,
-    status: postponed.ids.has(sale.id) ? "postponed" : "scheduled",
-    postponedNewDate: postponed.newDates.get(sale.id),
+    status: postponed.has(sale.id) ? "postponed" : "scheduled",
+    postponedNewDate: newDates.get(sale.id),
   }));
 }
 
@@ -145,8 +157,11 @@ export async function readPublicSaleRows(
   filter: PublicSaleFilter,
   scope: string,
 ): Promise<DepartmentSaleInput[]> {
-  const ids = await readPostponedSaleIds(client, filter, scope);
-  const postponed = { ids, newDates: await readPostponedNewDates([...ids]) };
+  const [postponed, closings] = await Promise.all([
+    readPostponedSaleIds(client, filter, scope),
+    readSaleClosings(),
+  ]);
+  const dates = { postponed, closings, newDates: await readPostponedNewDates([...postponed]) };
   return readAllPublicSales(async (page) => {
     const response = await runPreviewSearch(client, {
       ...filter,
@@ -155,7 +170,7 @@ export async function readPublicSaleRows(
       page,
     });
     return {
-      items: saleRows(response.items, postponed),
+      items: saleRows(response.items, dates),
       count: response.count,
       fetched: response.items.length,
     };
@@ -175,9 +190,10 @@ async function readDepartmentCatalogue(): Promise<DepartmentCatalogue> {
 // « v2 » : les noms d'arrondissements y sont normalisés (`normalizeDepartmentCity`) ; un catalogue
 // mis en cache avant ne l'est pas. « v3 » : le fuseau des ventes d'outre-mer.
 // « v4 » : la nouvelle date des ventes reportées. « v5 » : les types de vente présents.
+// « v6 » : la clôture des ventes ouvertes plusieurs jours.
 const cachedDepartmentCatalogue = unstable_cache(
   readDepartmentCatalogue,
-  ["department-pages", "catalogue", "v5"],
+  ["department-pages", "catalogue", "v6"],
   {
     revalidate: DEPARTMENT_CATALOGUE_REVALIDATE_SECONDS,
     tags: [DEPARTMENT_CATALOGUE_CACHE_TAG],

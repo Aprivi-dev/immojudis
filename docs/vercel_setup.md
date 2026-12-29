@@ -556,14 +556,10 @@ d'index de sitemaps : ce sont des fichiers séparés, soumis chacun à Search Co
   La même fonction décide du `noindex, follow` de la page via `get_public_sale_indexability`.
   **Appliquer cette migration avant l'ouverture** : sans elle, le sitemap liste toutes les ventes
   visibles et la page retombe sur la copie TypeScript du prédicat (`isIndexablePublicSale`).
-- **`lastmod` des fiches.** C'est `auction_sales.updated_at`, que le pipeline réécrit à **chaque
-  passage** (`src/storage/supabase_client.py`, `row["updated_at"] = now`), même quand la vente n'a
-  pas changé : la date reflète le dernier passage, pas un changement de contenu. Google ignore un
-  `lastmod` qu'il juge inexact. Piste : une colonne `content_changed_at`, mise à jour par le
-  pipeline seulement quand la mise à prix, la date, le statut, les photos ou les pièces changent,
-  puis lue par `list_public_sale_sitemap_entries`. Non faite (elle touche l'écriture du pipeline
-  et la table `auction_sales` et ses triggers). À défaut, retirer `lastModified` de
-  `src/app/sales/sitemap.ts` est préférable à une date trompeuse.
+- **`lastmod` des fiches.** C'est `content_changed_at` : la date du dernier changement d'un champ que la
+  fiche publique affiche, posée par un déclencheur, jamais `updated_at`, que la collecte réécrit à chaque
+  passage. Sans changement connu, la date de première collecte. Détail, et dates des pages de liste
+  (tribunaux, départements, audiences, `/sales`) : `docs/runbooks/catalogue-visibility-projection.md`.
 
 #### Jour d'ouverture
 

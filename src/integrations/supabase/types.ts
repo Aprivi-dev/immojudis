@@ -17218,6 +17218,14 @@ export type Database = {
         Args: never;
         Returns: string[];
       };
+      list_listing_page_changes: {
+        Args: never;
+        Returns: {
+          changed_at: string;
+          key: string;
+          kind: string;
+        }[];
+      };
       list_public_sale_sitemap_entries: {
         Args: { p_limit?: number; p_offset?: number };
         Returns: {
@@ -17705,6 +17713,13 @@ export type Database = {
       reserve_unit_purchase_deduction: {
         Args: { p_now: string; p_token: string; p_user_id: string };
         Returns: number;
+      };
+      refresh_listing_page_changes: {
+        Args: never;
+        Returns: {
+          key: string;
+          kind: string;
+        }[];
       };
       retire_photos_of_past_sales: { Args: { p_max_files: number }; Returns: number };
       review_auction_fact_claim: {

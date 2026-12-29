@@ -163,7 +163,11 @@ def flush(
                 # Une vente peut avoir plusieurs lignes (plusieurs bascules) : un identifiant par appel.
                 sale_ids = list(dict.fromkeys(str(row[1]).lower() for row in rows))
                 summary.sales_notified += len(sale_ids)
-                status = post(url, sale_ids, distinct_listings([row[2] for row in rows]), cron_secret)
+                listed_on = distinct_listings([row[2] for row in rows])
+                status = post(url, sale_ids, listed_on, cron_secret)
+                if status == 400 and listed_on is not None:
+                    # Un site d'une autre version peut refuser les lieux : sans eux, il expire toutes les pages.
+                    status = post(url, sale_ids, None, cron_secret)
                 summary.last_status = status
                 if 200 <= status < 300:
                     summary.requests_ok += 1

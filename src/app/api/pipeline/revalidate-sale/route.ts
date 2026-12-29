@@ -5,13 +5,12 @@ import { z } from "zod";
 import { pipelineCallbackAuthorized } from "@/lib/cron-auth";
 import { DEPARTMENT_PAGES_PATH } from "@/lib/department-pages";
 import { submitToIndexNow } from "@/lib/indexnow";
-import { DEPARTMENT_CATALOGUE_CACHE_TAG } from "@/lib/department-pages.server";
 import { PUBLIC_CATALOGUE_CACHE_TAG } from "@/lib/public-catalogue.server";
 import { publicSaleCacheTag } from "@/lib/public-sale.server";
 import { SITEMAP_CACHE_TAG } from "@/lib/public-sitemap.server";
 import { UUID_PATTERN } from "@/lib/uuid";
-import { PUBLIC_TRIBUNAL_ACTIVITY_CACHE_TAG } from "@/lib/public-tribunal-activity.server";
 import { resolveRequestId } from "@/lib/request-id";
+import { expirePagesOfWithdrawnSales } from "@/lib/sale-listing-expiry.server";
 import { SALE_LANDING_KEYS, SALE_LANDING_PAGES } from "@/lib/sale-landing-pages";
 import { warmSalePages } from "@/lib/sale-page-warmup";
 import {
@@ -21,14 +20,7 @@ import {
   SALES_PATH,
 } from "@/lib/sales-isr";
 import { TRIBUNAL_PAGES_PATH } from "@/lib/tribunal-pages";
-import { TRIBUNAL_SALES_CACHE_TAG } from "@/lib/tribunal-pages.server";
 import { HEARINGS_PATH } from "@/lib/upcoming-hearings";
-import { HEARINGS_CACHE_TAG } from "@/lib/upcoming-hearings.server";
-import {
-  pagesListingSales,
-  salePagesOfSameCourts,
-  type SaleListing,
-} from "@/lib/withdrawn-sale-pages.server";
 
 const MAX_SALES_PER_CALL = 100;
 
@@ -151,9 +143,6 @@ export async function POST(request: Request) {
   revalidatePath(TRIBUNAL_PAGES_PATH);
   revalidatePath(DEPARTMENT_PAGES_PATH);
   revalidatePath("/");
-  const listedOn = "listedOn" in payload.data ? payload.data.listedOn : undefined;
-  await expireTribunalAndDepartmentPages(listedOn);
-  await expireSalePagesOfSameHearing(listedOn);
   // Pages par type de bien ou de vente (`/maison-aux-encheres`…) : leurs lectures sont sous
   // l'étiquette du catalogue public, expirée plus haut ; les pages elles-mêmes (une heure) ici.
   for (const key of SALE_LANDING_KEYS) revalidatePath(SALE_LANDING_PAGES[key].path);
@@ -162,6 +151,7 @@ export async function POST(request: Request) {
   // Reconstruits à la prochaine visite d'un robot, pas maintenant.
   revalidateTag(SITEMAP_CACHE_TAG, { expire: 0 });
   revalidatePath("/sitemap.xml");
+  await expirePagesOfWithdrawnSales("listedOn" in payload.data ? payload.data.listedOn : undefined);
   // One GET on the public `/sales` and its static pages 2 and 3 (the proxy rewrites them to the
   // variants just expired) and on the hearings, after the response: it cannot call this route back.
   after(async () => {
@@ -184,33 +174,6 @@ export async function POST(request: Request) {
     { ok: true, revalidated: ids.map(publicSaleCacheTag), requestId },
     { headers },
   );
-}
-
-/**
- * Une étiquette de données expire toutes les pages qui ont lu ces données. Les lectures partagées par
- * ces pages (activité des tribunaux, catalogue des départements) ne sont donc expirées par étiquette
- * que pour les expirer toutes. Sinon le chemin suffit : une page expirée par son chemin relit ses
- * données au lieu de reprendre celles du cache, et les remet en cache pour les autres.
- */
-async function expireTribunalAndDepartmentPages(listedOn: SaleListing[] | undefined) {
-  const pages = listedOn ? await pagesListingSales(listedOn) : null;
-  if (pages) {
-    for (const page of pages) revalidatePath(page);
-    return;
-  }
-  revalidateTag(TRIBUNAL_SALES_CACHE_TAG, { expire: 0 });
-  revalidateTag(PUBLIC_TRIBUNAL_ACTIVITY_CACHE_TAG, { expire: 0 });
-  revalidateTag(DEPARTMENT_CATALOGUE_CACHE_TAG, { expire: 0 });
-  // Routes dynamiques : le motif avec le type « page » les couvre toutes.
-  revalidatePath(`${TRIBUNAL_PAGES_PATH}/[slug]`, "page");
-  revalidatePath(`${DEPARTMENT_PAGES_PATH}/[departement]`, "page");
-}
-
-/** Chaque fiche lit les audiences à venir : leur étiquette, elle aussi, les expire toutes. */
-async function expireSalePagesOfSameHearing(listedOn: SaleListing[] | undefined) {
-  const pages = listedOn ? await salePagesOfSameCourts(listedOn) : null;
-  if (pages) for (const page of pages) revalidatePath(page);
-  else revalidateTag(HEARINGS_CACHE_TAG, { expire: 0 });
 }
 
 async function readJson(request: Request): Promise<unknown> {

@@ -1,5 +1,6 @@
 import "server-only";
 import { tryLoadDepartmentCatalogue } from "@/lib/department-pages.server";
+import type { ListingPage } from "@/lib/listing-page-dates.server";
 import { loadPublicTribunalActivity } from "@/lib/public-tribunal-activity.server";
 import { tryLoadPublicTribunalDirectory } from "@/lib/public-tribunal-directory.server";
 import { isProductionRuntime } from "@/lib/runtime-phase";
@@ -12,18 +13,20 @@ import {
 } from "@/lib/upcoming-hearings";
 import { tryLoadUpcomingHearings } from "@/lib/upcoming-hearings.server";
 
+type ListedPage = { path: string; listing: ListingPage };
+
 /**
  * Adresses des pages `/tribunaux/[slug]` et `/audiences-a-venir` pour le sitemap : seulement celles
  * qui sont indexables, par les mêmes fonctions que leur balise `robots` (`isTribunalPageIndexable`,
  * `isHearingsPageIndexable`). Les doublons que la page d'un tribunal écarte de son compteur ne changent
  * rien ici : il lui reste toujours au moins une vente.
  *
- * Une lecture en échec ne retire ni n'ajoute de page : en production elle lève, et le dernier sitemap
- * produit reste servi (voir `isProductionRuntime`). Pendant le build, sans version précédente, seules
- * manquent les pages qu'elle empêche de connaître. Sans `lastModified` : les chiffres sont refaits toutes
- * les heures, ce qui n'est pas une modification du contenu.
+ * En production, une lecture de tribunaux en échec lève : mieux vaut un sitemap en erreur, relu plus tard,
+ * qu'une liste amputée. Celle des audiences, qui ne porte qu'une adresse, ne fait que la retirer. Pendant
+ * le build, seules manquent les pages que l'échec empêche de connaître. `listing` dit au sitemap quelle
+ * liste date la page.
  */
-export async function loadTribunalAndHearingPaths(): Promise<string[]> {
+export async function loadTribunalAndHearingPages(): Promise<ListedPage[]> {
   try {
     const [tribunals, directory, catalogue, hearings] = await Promise.all([
       loadPublicTribunalActivity(),
@@ -33,27 +36,30 @@ export async function loadTribunalAndHearingPaths(): Promise<string[]> {
     ]);
     if (
       isProductionRuntime() &&
-      [tribunals, directory, catalogue, hearings].some(({ status }) => status === "error")
+      [tribunals, directory, catalogue].some(({ status }) => status === "error")
     ) {
-      throw new Error("Lecture incomplète des tribunaux ou des audiences.");
+      throw new Error("Lecture incomplète des tribunaux.");
     }
-    const paths: string[] = [];
+    const pages: ListedPage[] = [];
     if (tribunals.status === "ok") {
-      paths.push(
+      pages.push(
         ...indexableTribunalPages(
           tribunals.items,
           directory.status === "ok" ? directory.items : [],
           catalogue.status === "ok" ? catalogue.catalogue : null,
-        ).map((page) => page.path),
+        ).map((page) => ({
+          path: page.path,
+          listing: { kind: "tribunal" as const, key: page.activity.code },
+        })),
       );
     }
     if (hearings.status === "ok") {
       const windows = windowHearings(dedupeHearings(hearings.hearings));
       if (isHearingsPageIndexable(windows.weekCount + windows.laterCount)) {
-        paths.push(HEARINGS_PATH);
+        pages.push({ path: HEARINGS_PATH, listing: { kind: "hearings" } });
       }
     }
-    return paths;
+    return pages;
   } catch (error) {
     if (isProductionRuntime()) throw error;
     console.warn("[sitemap] Pages des tribunaux et des audiences indisponibles:", error);

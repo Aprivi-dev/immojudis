@@ -68,10 +68,11 @@ async function readSaleLandingFromDatabase(key: SaleLandingKey): Promise<SaleLan
 // Partagé par la page, ses métadonnées et le sitemap ; la clé de la page fait partie de la clé du
 // cache. Une erreur n'est jamais mise en cache (`unstable_cache` ne garde que les succès).
 // « v2 » : les ventes y sont triées par date sur tout le filtre ; une liste mise en cache avant ne
-// l'est pas. « v3 » : la nouvelle date des ventes reportées.
+// l'est pas. « v3 » : la nouvelle date des ventes reportées. « v4 » : la clôture des ventes
+// ouvertes plusieurs jours.
 const cachedSaleLanding = unstable_cache(
   readSaleLandingFromDatabase,
-  ["sale-landing-pages", "v3"],
+  ["sale-landing-pages", "v4"],
   {
     revalidate: SALE_LANDING_REVALIDATE_SECONDS,
     tags: [PUBLIC_CATALOGUE_CACHE_TAG],

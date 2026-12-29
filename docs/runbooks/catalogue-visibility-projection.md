@@ -356,7 +356,8 @@ attendre 5 à 10 minutes. Le chemin complet :
    `data-pipeline.yml` (après « Finalize unfinished run », `if: always()`, `continue-on-error`). Elle lit
    au plus 100 identifiants à la fois (`for update skip locked`), appelle
    `POST {SITE_URL}/api/pipeline/revalidate-sale` avec `Authorization: Bearer $CRON_SECRET` (10 s au plus
-   par appel, aucune redirection suivie) et ne supprime les lignes que sur une réponse 2xx. Au premier
+   par appel, aucune redirection suivie) et ne supprime les lignes que sur une réponse 2xx. Sur un 400, le
+   lot est renvoyé une fois sans les lieux (`listedOn`), qu'une autre version du site peut refuser. Au premier
    échec le passage s'arrête et le suivant reprend ; au plus 20 lots (2 000 lignes) par passage. Elle ne
    lève jamais : la collecte ne dépend pas de l'invalidation. Les compteurs sont journalisés (une ligne
    JSON `{"event": "cache_invalidation", "batches", "rows_read", "requests_ok", "requests_failed",
@@ -424,17 +425,23 @@ retirer le mécanisme : supprimer les déclencheurs `zzzzzz_auction_sales_catalo
 Le sitemap (`lastmod`) et le JSON-LD (`dateModified`) annonçaient `auction_sales.updated_at`, qui bouge à
 chaque passage de la collecte : une date fausse. Depuis le 19/10/2026 :
 
-- **`content_changed_at`** (`20261028100100` colonne, `20261028100200` déclencheur BEFORE UPDATE) : date du
-  dernier changement d'un champ **visible** (mise à prix, date de vente, statut, adresse / code postal /
-  ville, surface, pièces, photo principale `catalogue_thumbnail_url`). Nulle au départ, nulle tant qu'aucun
-  changement n'a été vu, sans rattrapage : « pas de date » se dit par l'absence de date. Il n'existe pas
-  de colonne « nombre de photos » (il se lit dans `raw_payload`, que le déclencheur ne relit pas) : la
-  photo principale est suivie à la place. Une écriture qui renseigne elle-même la colonne l'emporte.
+- **`content_changed_at`** (`20261028100100` colonne, `20270105001200` déclencheur BEFORE UPDATE) : date du
+  dernier changement d'un champ **que la fiche publique affiche** (mise à prix, date et calendrier de
+  vente, statut, ville, département, type de bien, surface, pièces, tribunal, type de vente, photo
+  principale `catalogue_thumbnail_url`). L'adresse et le code postal, absents de cette fiche, ne la
+  datent pas : une date publique ne doit rien dire d'un champ réservé. Nulle tant qu'aucun changement n'a
+  été vu. Une écriture qui renseigne elle-même la colonne l'emporte.
 - **Fonctions publiques** (`20261028100300`) : `list_public_sale_sitemap_entries` et
   `get_public_sale_summary` rendent `content_changed_at` à la place de `updated_at` (la colonne technique
-  ne sort plus de la base). Le site n'émet aucune date quand elle est nulle ou absente (base pas encore
-  migrée) : l'ordre de déploiement du site et des migrations est sans importance.
-- **`/sales`** n'a plus de `lastmod` (aucune date fiable pour une page de classement).
+  ne sort plus de la base). Sans changement connu, le sitemap prend la date de première collecte
+  (`20270105001200`) ; la fiche, elle, n'annonce aucune date.
+- **Pages de liste** (tribunal, département, audiences à venir, `/sales` et les deux index) :
+  `app_private.listing_page_changes` (`20270105001200`) garde l'empreinte des ventes que chaque page montre
+  et la date où elle a changé. La tâche `sale-retention` la met à jour (étape `listings`), le sitemap la lit
+  par `list_listing_page_changes`. Une lecture en échec retire les dates, jamais les pages. La même étape
+  expire les pages de tribunaux et de départements dont la liste vient de changer, avec celles de la zone
+  qui montrent les mêmes ventes (`src/lib/sale-listing-expiry.server.ts`) ; rien quand rien ne change, ni
+  au premier passage.
 - **Accueil** : « N ventes à venir · **données vérifiées le …** ». La date est celle de la dernière
   collecte réussie, `max(auction_source_state.last_publication_complete_at)` (`20261028100400`,
   `get_public_catalogue_verified_at` : une ligne agrégée, aucune relecture des ventes). Sans la fonction ou

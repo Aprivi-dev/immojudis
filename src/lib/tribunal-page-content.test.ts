@@ -154,6 +154,10 @@ describe("ventes proches d'un tribunal sans vente", () => {
     expect(plain(emptyTribunalAnswer(albi, tarn, one, NOW))).toBe(
       `Voici la prochaine vente immobilière relevée dans le Tarn. Sa date est le 14 janvier 2027 : une maison à Castres (81), mise à prix 45 000 €. ${none}`,
     );
+    const open = { own: [sale("a", "81", { closing: true })], neighbors: [] };
+    expect(plain(emptyTribunalAnswer(albi, tarn, open, NOW))).toContain(
+      "Sa clôture est le 14 janvier 2027",
+    );
     expect(emptyTribunalAnswer(albi, tarn, { own: [], neighbors: [] }, NOW)).toBe(none);
   });
 

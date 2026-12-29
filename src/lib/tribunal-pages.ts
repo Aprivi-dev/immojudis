@@ -1,6 +1,7 @@
 import { departmentCode } from "@/lib/department-code";
 import {
   DEPARTMENT_PAGE_LISTED_SALES,
+  isPastSaleDate,
   nextDaySales,
   type DepartmentSale,
 } from "@/lib/department-pages";
@@ -408,9 +409,8 @@ export function tribunalPageDescription(
 ): string {
   const count = activity.upcomingCount;
   const head = `${count} ${count > 1 ? "ventes immobilières aux enchères" : "vente immobilière aux enchères"} à venir ${atTribunalPhrase(activity)}`;
-  const nextTime = timestamp(activity.nextSaleDate);
   const next =
-    nextTime != null && nextTime >= now.getTime() - 86_400_000
+    timestamp(activity.nextSaleDate) != null && !isPastSaleDate(activity.nextSaleDate, now)
       ? formatDate(activity.nextSaleDate, null, activity.nextSaleTimeZone)
       : null;
   const nextText = next ? `prochaine audience le ${next}` : null;

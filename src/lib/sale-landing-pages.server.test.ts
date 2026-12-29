@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   client: vi.fn(),
   newDates: vi.fn(async () => new Map()),
+  closings: vi.fn(async () => new Map()),
 }));
 
 vi.mock("next/cache", () => ({
@@ -14,6 +15,7 @@ vi.mock("@/lib/supabase-public.server", () => ({
   createPublicSupabaseClient: mocks.client,
 }));
 vi.mock("@/lib/postponed-sale.server", () => ({ readPostponedNewDates: mocks.newDates }));
+vi.mock("@/lib/sale-closings.server", () => ({ readSaleClosings: mocks.closings }));
 
 import {
   loadIndexableSaleLandingPaths,

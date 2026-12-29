@@ -1,4 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DEPARTMENTS } from "@/lib/department-pages";
 import { mapPublicTribunalDirectory } from "@/lib/public-tribunal-directory";
 
 const mocks = vi.hoisted(() => ({ loadDirectory: vi.fn(), loadHearings: vi.fn() }));
@@ -11,26 +13,25 @@ vi.mock("@/lib/upcoming-hearings.server", () => ({
 }));
 
 import {
-  MAX_TARGETED_PAGES,
   MAX_TARGETED_SALE_PAGES,
   pagesListingSales,
   salePagesOfSameCourts,
-} from "./withdrawn-sale-pages.server";
+} from "./sale-listing-pages.server";
 
 function court(code: string, canonical_name: string, department: string | null) {
   return { code, canonical_name, city: null, department };
 }
 
-const DEPARTMENTS = "/ventes-encheres-immobilieres";
+const DEPARTMENT_PATH = "/ventes-encheres-immobilieres";
 const GIRONDE_AND_NEIGHBORS = [
   "charente-maritime",
   "dordogne",
   "gironde",
   "landes",
   "lot-et-garonne",
-].map((slug) => `${DEPARTMENTS}/${slug}`);
+].map((slug) => `${DEPARTMENT_PATH}/${slug}`);
 
-describe("pages où des ventes retirées étaient listées", () => {
+describe("pages qui montrent les ventes d'un lieu", () => {
   beforeEach(() => {
     mocks.loadDirectory.mockResolvedValue({
       status: "ok",
@@ -45,7 +46,7 @@ describe("pages où des ventes retirées étaient listées", () => {
     });
   });
 
-  it("le tribunal et ceux de son département, le département et ses limitrophes", async () => {
+  it("le tribunal et ceux de sa zone, le département et ses limitrophes", async () => {
     const pages = await pagesListingSales([{ tribunal: "bordeaux", department: "33" }]);
     expect(pages?.sort()).toEqual([
       "/tribunaux/tribunal-judiciaire-bordeaux",
@@ -54,14 +55,33 @@ describe("pages où des ventes retirées étaient listées", () => {
     ]);
   });
 
-  it("aucune page de tribunal pour une vente qui n'y passe pas", async () => {
-    const pages = await pagesListingSales([{ tribunal: null, department: "Gironde" }]);
-    expect(pages?.sort()).toEqual(GIRONDE_AND_NEIGHBORS);
+  it("les mêmes pages pour une vente sans tribunal", async () => {
+    expect(await pagesListingSales([{ tribunal: null, department: "Gironde" }])).toEqual(
+      await pagesListingSales([{ tribunal: "bordeaux", department: "33" }]),
+    );
+  });
+
+  it("les tribunaux voisins, qui montrent ses ventes ou son nombre de ventes", async () => {
+    mocks.loadDirectory.mockResolvedValue({
+      status: "ok",
+      items: mapPublicTribunalDirectory([
+        court("toulouse", "TJ Toulouse", "31"),
+        court("albi", "TJ Albi", "81"),
+        court("lyon", "TJ Lyon", "69"),
+      ]),
+    });
+    // Une vente notariale n'a pas de tribunal, mais la page d'un tribunal voisin sans vente la montre.
+    for (const tribunal of [null, "toulouse"]) {
+      const pages = await pagesListingSales([{ tribunal, department: "31" }]);
+      expect(pages).toContain("/tribunaux/tribunal-judiciaire-toulouse");
+      expect(pages).toContain("/tribunaux/tribunal-judiciaire-albi");
+      expect(pages).not.toContain("/tribunaux/tribunal-judiciaire-lyon");
+    }
   });
 
   it("aussi le département du tribunal, quand le bien est ailleurs", async () => {
     const pages = await pagesListingSales([{ tribunal: "pau", department: "33" }]);
-    expect(pages).toContain(`${DEPARTMENTS}/pyrenees-atlantiques`);
+    expect(pages).toContain(`${DEPARTMENT_PATH}/pyrenees-atlantiques`);
     expect(pages).toContain("/tribunaux/tribunal-judiciaire-pau");
   });
 
@@ -72,7 +92,6 @@ describe("pages où des ventes retirées étaient listées", () => {
 
   it.each([
     ["un tribunal inconnu", { tribunal: "inconnu", department: "33" }],
-    ["un tribunal sans département", { tribunal: "sans_departement", department: "33" }],
     ["un département illisible", { tribunal: null, department: "ailleurs" }],
   ])("ne donne pas de liste incomplète : %s", async (_label, listing) => {
     expect(await pagesListingSales([listing])).toBeNull();
@@ -83,13 +102,50 @@ describe("pages où des ventes retirées étaient listées", () => {
     expect(await pagesListingSales([{ tribunal: null, department: "33" }])).toBeNull();
   });
 
-  it("ne donne pas de liste pour un grand retrait", async () => {
-    const all = Array.from({ length: 90 }, (_, index) => String(index + 1).padStart(2, "0"))
-      .filter((code) => code !== "20")
-      .map((department) => ({ tribunal: null, department }));
-    expect(all.length).toBeGreaterThan(MAX_TARGETED_PAGES);
-    expect(await pagesListingSales(all)).toBeNull();
+  it("la seule page d'un tribunal sans département", async () => {
+    expect(await pagesListingSales([{ tribunal: "sans_departement", department: null }])).toEqual([
+      "/tribunaux/tribunal-judiciaire-ailleurs",
+    ]);
   });
+
+  it("chaque page une seule fois, même quand toute la France change", async () => {
+    const all = DEPARTMENTS.map(({ code }) => ({ tribunal: null, department: code }));
+    const pages = await pagesListingSales(all);
+    expect(new Set(pages).size).toBe(pages?.length);
+    for (const { path } of DEPARTMENTS) expect(pages).toContain(path);
+  });
+});
+
+/**
+ * Qui lit les ventes des tribunaux et des départements. Une page ajoutée ici doit aussi être expirée quand ses
+ * ventes changent : par `pagesListingSales` si elle dépend d'un lieu, sinon par son chemin dans
+ * `/api/pipeline/revalidate-sale` et, si le sitemap la date, dans `expireChangedListingPages`.
+ */
+const READERS = [
+  "src/app/audiences-a-venir/page.tsx",
+  // Bandeau de l'audience (`salePagesOfSameCourts`).
+  "src/app/sales/[id]/page.tsx",
+  "src/app/sitemap.ts",
+  "src/app/tribunaux/[slug]/page.tsx",
+  "src/app/tribunaux/page.tsx",
+  "src/app/ventes-encheres-immobilieres/[departement]/page.tsx",
+  "src/app/ventes-encheres-immobilieres/page.tsx",
+  // Accueil : nombre de départements.
+  "src/lib/home-departments.server.ts",
+  "src/lib/sale-listing-pages.server.ts",
+  // Fiche : la seule adresse du tribunal, qu'un retrait ne change pas.
+  "src/lib/sale-tribunal-page.server.ts",
+  "src/lib/sitemap-tribunal-hearing-pages.server.ts",
+];
+
+it("les lecteurs de ces ventes sont tous connus", () => {
+  const loaders =
+    /import\s*\{[^}]*\b(loadPublicTribunalActivity|loadDepartmentCatalogue|tryLoadDepartmentCatalogue|tryLoadTribunalSales|tryLoadUpcomingHearings|tryLoadSaleHearings)\b[^}]*\}\s*from/;
+  const readers = (readdirSync("src", { recursive: true }) as string[])
+    .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+    .map((file) => `src/${file}`)
+    .filter((file) => loaders.test(readFileSync(file, "utf8")));
+  expect(readers.sort()).toEqual([...READERS].sort());
 });
 
 describe("fiches des mêmes tribunaux", () => {

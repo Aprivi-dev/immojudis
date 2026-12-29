@@ -49,6 +49,7 @@ import { SITEMAP_CACHE_TAG } from "@/lib/public-sitemap.server";
 import { PUBLIC_TRIBUNAL_ACTIVITY_CACHE_TAG } from "@/lib/public-tribunal-activity.server";
 import { TRIBUNAL_SALES_CACHE_TAG } from "@/lib/tribunal-pages.server";
 import { HEARINGS_CACHE_TAG } from "@/lib/upcoming-hearings.server";
+import { LISTING_READ_TIMEOUT_MS } from "@/lib/sale-listing-expiry.server";
 import { MAX_WARMUP_PAGES } from "@/lib/sale-page-warmup";
 import { maxDuration, POST } from "./route";
 
@@ -321,6 +322,31 @@ describe("POST /api/pipeline/revalidate-sale", () => {
       expect(paths()).toContain("/audiences-a-venir");
       expect(paths()).toContain(`/sales/${OTHER_ID}`);
       expect(paths()).not.toContain(`/sales/${ELSEWHERE_ID}`);
+    });
+
+    it("expires them all when the court directory does not answer in time", async () => {
+      vi.useFakeTimers();
+      try {
+        mocks.loadDirectory.mockReturnValue(new Promise(() => undefined));
+        mocks.loadHearings.mockReturnValue(new Promise(() => undefined));
+        const response = POST(
+          request(
+            { saleIds: [ID], listedOn: [{ tribunal: "essai", department: "33" }] },
+            `Bearer ${SECRET}`,
+          ),
+        );
+        // Ce qui ne demande aucune lecture n'attend pas.
+        await vi.advanceTimersByTimeAsync(LISTING_READ_TIMEOUT_MS - 1);
+        for (const path of ["/", "/maison-aux-encheres", "/sitemap.xml"]) {
+          expect(paths(), path).toContain(path);
+        }
+        expect(tags()).not.toContain(HEARINGS_CACHE_TAG);
+        await vi.advanceTimersByTimeAsync(1);
+        expect((await response).status).toBe(200);
+        expect(tags()).toEqual(expect.arrayContaining([...SHARED_TAGS, HEARINGS_CACHE_TAG]));
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("expires every sale page when the hearings cannot be read", async () => {

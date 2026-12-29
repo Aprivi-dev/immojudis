@@ -1597,7 +1597,8 @@ describe("cas juridiques du cahier des charges", () => {
     const result = await applyWrongRecipient({ caseId: "case-1", source: "reply" });
 
     expect(result).toEqual({ stopped: true, excludedIdentities: 1 });
-    const names = vi.mocked(supabaseAdmin.rpc).mock.calls.map((call) => String(call[0]));
+    const rpc = vi.mocked(supabaseAdmin.rpc as (name: string) => unknown);
+    const names = rpc.mock.calls.map(([name]) => name);
     expect(names).toEqual(
       expect.arrayContaining([
         "record_information_agent_autopilot_exclusions",

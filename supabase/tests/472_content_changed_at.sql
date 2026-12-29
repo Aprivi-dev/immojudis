@@ -1,10 +1,10 @@
 begin;
 
-select plan(21);
+select plan(27);
 
--- 20261028100100 et 20261028100200 : la date de modification fiable des fiches. Elle est nulle au départ,
--- ne bouge que lorsqu'un champ visible change, et une écriture explicite l'emporte. Les lignes insérées
--- sont annulées en fin de test.
+-- 20261028100100, 20261028100200 et 20270105001200 : la date de modification fiable des fiches. Elle est
+-- nulle au départ, ne bouge que lorsqu'un champ affiché par la fiche publique change, et une écriture
+-- explicite l'emporte. Les lignes insérées sont annulées en fin de test.
 
 -- Structure et droits -------------------------------------------------------------------------------------
 
@@ -50,6 +50,11 @@ select ok(
 );
 
 -- Jeu d'essai -----------------------------------------------------------------------------------------------
+
+insert into public.tribunals (code, canonical_name, department, city)
+values
+  ('essai_472_a', 'TJ Essai A', '99', 'Essai'),
+  ('essai_472_b', 'TJ Essai B', '99', 'Essai');
 
 insert into public.auction_sales (id, source_name, source_url, status, sale_date, raw_payload, sale_procedure)
 values
@@ -104,12 +109,27 @@ select ok(pg_temp.stamped_by('starting_price_eur = 150000'), 'la mise à prix la
 select ok(pg_temp.stamped_by('sale_date = current_timestamp + interval ''45 days'''), 'la date de vente la date');
 select ok(pg_temp.stamped_by('status = ''postponed'''), 'le statut la date');
 select ok(
-  pg_temp.stamped_by('address = ''12 rue des Lilas''')
-  and pg_temp.stamped_by('postal_code = ''33000''')
-  and pg_temp.stamped_by('city = ''Bordeaux'''),
-  'l''adresse, le code postal et la ville la datent'
+  pg_temp.stamped_by('city = ''Bordeaux''') and pg_temp.stamped_by('department = ''33'''),
+  'la ville et le département la datent'
 );
-select ok(pg_temp.stamped_by('app_surface_m2 = 62'), 'la surface la date');
+select ok(pg_temp.stamped_by('property_type = ''house'''), 'le type de bien la date');
+select ok(
+  pg_temp.stamped_by('sale_venue_type = ''tribunal''')
+  and pg_temp.stamped_by('sale_verification_status = ''verified''')
+  and pg_temp.stamped_by('tribunal = ''Tribunal d''''essai''')
+  and pg_temp.stamped_by('tribunal_code = ''essai_472_a''')
+  and pg_temp.stamped_by('tribunal_code = ''essai_472_b'''),
+  'le type de vente, sa vérification et le tribunal la datent'
+);
+select ok(
+  pg_temp.stamped_by('app_surface_m2 = 62') and pg_temp.stamped_by('app_surface_kind = ''carrez'''),
+  'la surface et sa nature la datent'
+);
+select ok(
+  pg_temp.stamped_by('sale_procedure = ''{"sale_window": {"opens_at": "2027-03-01T09:00:00Z"}}''')
+  and pg_temp.stamped_by('sale_procedure = ''{"sale_session": {"closes_at": "2027-03-02T09:00:00Z"}}'''),
+  'le calendrier de la vente la date'
+);
 select ok(
   pg_temp.stamped_by('rooms_count = 4')
   and pg_temp.stamped_by('bedrooms_count = 2')
@@ -121,7 +141,27 @@ select ok(
   'une nouvelle photo principale (projetée par le déclencheur de la projection) la date'
 );
 
+select ok(
+  pg_temp.stamped_by(
+    'status = ''postponed'', raw_payload = raw_payload || jsonb_build_object(''sale_date_role'', ''new_hearing'')'
+  )
+  and pg_temp.stamped_by('raw_payload = raw_payload - ''sale_date_role'''),
+  'la nouvelle date d''une vente reportée la date'
+);
+
 -- Ce qui ne compte pas --------------------------------------------------------------------------------------
+
+select ok(
+  pg_temp.untouched_by('address = ''12 rue des Lilas''')
+  and pg_temp.untouched_by('postal_code = ''33000''')
+  and pg_temp.untouched_by('latitude = 44.8, longitude = -0.57'),
+  'l''adresse, le code postal et la position, absents de la fiche publique, ne la datent pas'
+);
+select ok(
+  pg_temp.untouched_by('tribunal = ''Autre texte''')
+  and pg_temp.untouched_by('sale_procedure = sale_procedure || ''{"note": "interne"}'''),
+  'le texte libre d''un tribunal connu et le reste de la procédure ne la datent pas'
+);
 
 select ok(
   pg_temp.untouched_by('starting_price_eur = starting_price_eur')
