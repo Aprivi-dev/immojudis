@@ -29,7 +29,7 @@ export function PointStrip({
   const hollowId = useId();
   if (width === 0) return null;
   const pitch = grid.size + grid.gap;
-  const line = grid.size / 13;
+  const line = Math.max(1, grid.size / 13);
   return (
     <svg
       aria-hidden="true"

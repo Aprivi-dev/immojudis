@@ -49,11 +49,13 @@ export type ButtonSize = "sm" | "md" | "lg";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   // Bouton principal : pilule presque noire, comme sur l'accueil (refonte du 24/11/2026) ; la
-  // terracotta reste au décor et aux accents. `dark` (bordeaux) est conservé pour les appels existants.
-  primary: "bg-ink-black text-white hover:bg-brand-navy",
+  // terracotta reste au décor et aux accents. Ivoire sur un aplat sombre (`.on-dark`).
+  primary:
+    "bg-ink-black text-white hover:bg-brand-navy in-[.on-dark]:bg-surface in-[.on-dark]:text-ink-black in-[.on-dark]:hover:bg-gold-light",
   // Le bouton principal posé sur un aplat bordeaux ou noir (`.on-dark`).
   light: "bg-surface text-ink-black hover:bg-gold-light",
-  secondary: "border border-line bg-white text-brand-navy hover:border-brand-navy",
+  secondary:
+    "border border-brand-navy/70 text-brand-navy hover:border-brand-navy hover:bg-surface in-[.on-dark]:hover:bg-surface/15",
   dark: "bg-ink-black text-white hover:bg-brand-navy",
   ghost: "text-brand-navy hover:bg-surface-tint",
   danger: "border border-danger bg-white text-danger hover:bg-danger-tint",

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { LatLng } from "@/lib/department-geography";
 import { DEPARTMENT_PAGE_LISTED_SALES, type DepartmentSaleInput } from "@/lib/department-pages";
 import { pathWithSearch } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -120,6 +121,8 @@ export type SaleLandingData = {
   upcomingCount: number;
   /** Les prochaines ventes, par date croissante (au plus `SALE_LANDING_LISTED_SALES`). */
   sales: DepartmentSaleInput[];
+  /** Où sont les ventes du total (celles dont le lieu est connu) : les points allumés de la carte. */
+  positions: LatLng[];
 };
 
 /**

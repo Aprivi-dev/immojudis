@@ -1,5 +1,6 @@
 import { localDateKey, localToday, parisDateKey } from "@/lib/paris-time";
 import { departmentCode } from "@/lib/department-code";
+import type { LatLng } from "@/lib/department-geography";
 import { FRENCH_DEPARTMENTS } from "@/lib/departments";
 import { formatDate, formatDayLongMonth } from "@/lib/format/dates";
 import { formatNumber, formatPrice } from "@/lib/format/numbers";
@@ -99,7 +100,11 @@ export type DepartmentSale = {
   postponedNewDate?: string;
 };
 
-export type DepartmentSaleInput = DepartmentSale & { department: string | null };
+export type DepartmentSaleInput = DepartmentSale & {
+  department: string | null;
+  /** Lieu public de la vente : la fonction de recherche l'arrondit au centième de degré. */
+  position?: LatLng;
+};
 
 type DepartmentTypeCount = { label: string; count: number };
 
@@ -143,6 +148,8 @@ export type DepartmentStats = {
    * l'ajout de ce champ : la page s'en passe.
    */
   cities?: DepartmentCityCount[];
+  /** Où sont les ventes (toutes celles dont le lieu est connu) : les points allumés du département. */
+  positions?: LatLng[];
   /** Les prochaines ventes, par date d'audience croissante. */
   sales: DepartmentSale[];
 };
@@ -493,7 +500,8 @@ export function aggregateDepartments(
 ): DepartmentCatalogue {
   const seen = new Set<string>();
   const byDepartment = new Map<string, DepartmentSale[]>();
-  for (const { department, ...row } of rows) {
+  const positions = new Map<string, LatLng[]>();
+  for (const { department, position, ...row } of rows) {
     if (seen.has(row.id)) continue;
     seen.add(row.id);
     const code = departmentFromCode(department)?.code;
@@ -501,6 +509,7 @@ export function aggregateDepartments(
     // Une seule écriture par arrondissement : la liste, les communes et les doublons s'y fient.
     const sale = { ...row, city: normalizeDepartmentCity(row.city) };
     byDepartment.set(code, [...(byDepartment.get(code) ?? []), sale]);
+    if (position) positions.set(code, [...(positions.get(code) ?? []), position]);
   }
 
   const departments: Record<string, DepartmentStats> = {};
@@ -530,6 +539,7 @@ export function aggregateDepartments(
         .map(([label, count]) => ({ label, count }))
         .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "fr")),
       cities: topCities(sorted),
+      positions: positions.get(code) ?? [],
       sales: sorted.slice(0, DEPARTMENT_PAGE_LISTED_SALES),
     };
   }

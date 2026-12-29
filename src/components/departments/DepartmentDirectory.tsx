@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { PointStrip } from "@/components/PointStrip";
 import { cn } from "@/lib/utils";
 import { searchableText as searchable } from "@/lib/searchable-text";
 
@@ -29,30 +30,38 @@ function salesPhrase(total: number): string {
   return `${numbers.format(total)} ${total > 1 ? "ventes" : "vente"} à venir`;
 }
 
+/** Points d'une ligne : un par vente, sur deux rangées au plus. */
+const ROW_COLUMNS = 45;
+
 function DepartmentRow({ row, maxCount }: { row: DepartmentDirectoryRow; maxCount: number }) {
   const empty = row.count === 0;
   return (
     <li>
       <Link
         href={row.path}
-        className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-md px-2 py-2 hover:bg-surface-muted"
+        className="group grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-t border-rule py-2.5"
       >
-        <span className={cn("min-w-0", empty ? "font-medium text-ink-soft" : "font-semibold")}>
-          {row.name} <span className="font-medium text-ink-soft">({row.code})</span>
+        <span
+          className={cn(
+            "min-w-0 underline-offset-4 group-hover:underline",
+            empty ? "text-ink-soft" : "font-semibold",
+          )}
+        >
+          {row.name} <span className="font-normal text-ink-soft">({row.code})</span>
         </span>
         {row.count == null ? null : empty ? (
           <span className="text-caption text-ink-soft">Aucune vente à venir</span>
         ) : (
-          <span className="text-sm font-semibold tabular-nums">
+          <span className="font-semibold tabular-nums">
             {numbers.format(row.count)}
             <span className="sr-only"> {row.count > 1 ? "ventes" : "vente"} à venir</span>
           </span>
         )}
         {row.count ? (
-          <span aria-hidden className="col-span-2 h-1 overflow-hidden rounded-full bg-line-soft">
-            <span
-              className="block h-full rounded-full bg-gold"
-              style={{ width: `${Math.max(3, (row.count / maxCount) * 100).toFixed(1)}%` }}
+          <span className="col-span-2 overflow-hidden text-gold">
+            <PointStrip
+              segments={[{ points: row.count }]}
+              grid={{ rows: Math.ceil(maxCount / ROW_COLUMNS), size: 5, gap: 2 }}
             />
           </span>
         ) : null}
@@ -61,27 +70,33 @@ function DepartmentRow({ row, maxCount }: { row: DepartmentDirectoryRow; maxCoun
   );
 }
 
-const GRID = "grid gap-x-7 gap-y-1 sm:grid-cols-2 lg:grid-cols-3";
+const GRID = "grid gap-x-10 sm:grid-cols-2";
 
 /**
- * Recherche d'un département et liste « Tous les départements » de l'index. La liste complète est
- * rendue par le serveur (référencement, page sans JavaScript) ; le navigateur n'ajoute que le
- * filtre en direct (nom ou numéro, sans tenir compte des accents) et le classement (par région, par
- * nombre de ventes, de A à Z). `overview` (carte et classement, rendus par le serveur) se place
- * entre la recherche et la liste.
+ * Index des départements : la recherche d'un département dans l'en-tête, face à la carte, et la liste
+ * « Tous les départements ». La liste complète est rendue par le serveur (référencement, page sans
+ * JavaScript) ; le navigateur n'ajoute que le filtre en direct (nom ou numéro, sans tenir compte des
+ * accents) et le classement (par région, par nombre de ventes, de A à Z).
  */
 export function DepartmentDirectory({
   rows,
   regions,
-  overview,
+  intro,
+  map,
+  ranking,
   action,
   searchIcon,
 }: {
   rows: readonly DepartmentDirectoryRow[];
   /** Les régions, dans l'ordre de la liste. */
   regions: readonly string[];
-  overview?: ReactNode;
-  /** À côté du champ (le lien vers la carte de toutes les ventes), rendu par le serveur. */
+  /** Titre et texte de la page, au-dessus du champ, rendus par le serveur. */
+  intro: ReactNode;
+  /** La carte, à droite de l'en-tête, rendue par le serveur. */
+  map?: ReactNode;
+  /** Le classement, entre l'en-tête et la liste, rendu par le serveur. */
+  ranking?: ReactNode;
+  /** Sous le champ (le lien vers la carte de toutes les ventes), rendu par le serveur. */
   action?: ReactNode;
   /** Icône du champ, rendue par le serveur (rien de plus à envoyer au navigateur). */
   searchIcon?: ReactNode;
@@ -110,55 +125,52 @@ export function DepartmentDirectory({
 
   return (
     <>
-      <form
-        role="search"
-        aria-label="Trouver un département"
-        className="mt-6 flex flex-wrap items-center gap-2.5"
-        onSubmit={(event) => event.preventDefault()}
+      <header className="grid gap-x-12 gap-y-12 px-(--page-gutter) pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)] lg:pb-24">
+        <div className="min-w-0">
+          {intro}
+          <form
+            role="search"
+            aria-label="Trouver un département"
+            className="mt-10 max-w-[34rem]"
+            onSubmit={(event) => event.preventDefault()}
+          >
+            <label htmlFor="recherche-departement" className="relative block">
+              <span className="sr-only">Trouver un département</span>
+              {searchIcon}
+              <input
+                id="recherche-departement"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Nom ou numéro, par exemple Gironde ou 33"
+                autoComplete="off"
+                className="field-line min-h-14 pl-8"
+              />
+            </label>
+            {action}
+          </form>
+        </div>
+        {map}
+      </header>
+
+      {ranking}
+
+      <section
+        aria-labelledby="tous-les-departements"
+        className="border-t border-rule px-(--page-gutter) py-14 lg:py-20"
       >
-        <label
-          htmlFor="recherche-departement"
-          className="relative min-w-0 flex-[1_1_20rem] sm:max-w-[32.5rem]"
-        >
-          <span className="sr-only">Trouver un département</span>
-          {searchIcon}
-          <input
-            id="recherche-departement"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Nom ou numéro, par exemple Gironde ou 33"
-            autoComplete="off"
-            className="h-[50px] w-full rounded-md border border-field-border bg-white pr-3.5 pl-11 text-base text-foreground placeholder:text-ink-soft focus-visible:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
-          />
-        </label>
-        {action}
-      </form>
-
-      {overview}
-
-      <section aria-labelledby="tous-les-departements">
-        <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3.5">
-          <h2 id="tous-les-departements" className="font-display text-2xl font-semibold">
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-3 pb-8">
+          <h2 id="tous-les-departements" className="title-section">
             Tous les départements
           </h2>
-          <div
-            role="group"
-            aria-label="Classer la liste"
-            className="inline-flex flex-wrap rounded-full border border-line bg-white p-[3px]"
-          >
+          <div role="group" aria-label="Classer la liste" className="flex flex-wrap gap-x-7">
             {modes.map((mode) => (
               <button
                 key={mode}
                 type="button"
                 aria-pressed={sort === mode}
                 onClick={() => setSort(mode)}
-                className={cn(
-                  "min-h-11 cursor-pointer rounded-md px-3.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft motion-reduce:transition-none",
-                  sort === mode
-                    ? "bg-brand-navy text-white"
-                    : "text-brand-navy hover:bg-surface-tint",
-                )}
+                className="point-tab"
               >
                 {SORT_LABELS[mode]}
               </button>
@@ -173,11 +185,11 @@ export function DepartmentDirectory({
         </p>
 
         {visible.length === 0 ? (
-          <p className="py-7 text-ink-soft">
+          <p className="border-t border-rule py-7 text-ink-soft">
             Aucun département ne correspond à « {query.trim()} ».
           </p>
         ) : sorted ? (
-          <ul className={cn(GRID, "py-5")}>
+          <ul className={cn(GRID, "lg:grid-cols-3")}>
             {sorted.map((row) => (
               <DepartmentRow key={row.code} row={row} maxCount={maxCount} />
             ))}
@@ -189,11 +201,13 @@ export function DepartmentDirectory({
             const all = rows.filter((row) => row.region === region);
             const total = all.reduce((sum, row) => sum + (row.count ?? 0), 0);
             return (
-              <div key={region} className="border-b border-line-soft py-5 last:border-b-0">
-                <h3 className="mb-2.5 flex flex-wrap items-baseline gap-x-2.5 text-lg font-semibold">
-                  {region}
+              <div key={region} className="grid gap-x-12 pb-12 lg:grid-cols-[22rem_minmax(0,1fr)]">
+                <h3 className="border-t border-rule pt-3 pb-4 lg:border-ink-soft">
+                  <span className="title-row block">{region}</span>
                   {withCounts ? (
-                    <span className="text-sm font-medium text-ink-soft">{salesPhrase(total)}</span>
+                    <span className="mt-1.5 block font-sans text-note font-normal tracking-normal text-ink-soft">
+                      {salesPhrase(total)}
+                    </span>
                   ) : null}
                 </h3>
                 <ul className={GRID}>

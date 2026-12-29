@@ -919,9 +919,10 @@ export function SalePublicPreview({
 
       <div className={styles.closing}>
         {showAlert ? (
-          <div id="etre-prevenu" className={styles.alert} data-testid="public-sector-alert">
+          <div id="etre-prevenu" data-testid="public-sector-alert">
             <SectorAlertCtaLazy
               criteria={{ department: preview.department as string }}
+              className="lg:grid-cols-1"
               intro="Cette vente vous intéresse ? Recevez les nouvelles ventes du même département."
             />
           </div>

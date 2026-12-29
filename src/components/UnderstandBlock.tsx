@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card } from "@/components/ui/primitives";
+import { SplitSection } from "@/components/SplitSection";
 import { EXISTING_GUIDE, type ResourceSummary } from "@/lib/resource-articles";
 
 export type UnderstandLink = {
@@ -25,45 +25,54 @@ export function UnderstandBlock({
   nearby?: readonly UnderstandLink[];
 }) {
   return (
-    <Card as="section" aria-labelledby="comprendre">
-      <h2 id="comprendre" className="font-display text-2xl font-semibold">
-        Pour comprendre
-      </h2>
-      <p className="mt-3 text-ink-soft">
+    <SplitSection id="comprendre" title="Pour comprendre">
+      <p className="max-w-[45rem] text-ink-soft">
         Une vente judiciaire suit des règles précises : avocat obligatoire, dossier à lire avant la
         visite, frais en plus du prix. Ces pages les expliquent.
       </p>
-      <ul className="mt-3 list-disc space-y-1 pl-5">
+      <ul className="mt-6 border-b border-rule">
         <li>
-          <Link href={EXISTING_GUIDE.href} className="font-semibold text-gold-text underline">
-            Le guide des ventes aux enchères judiciaires immobilières
-          </Link>{" "}
-          <span className="text-ink-soft">({EXISTING_GUIDE.readingMinutes} min de lecture)</span>
+          <Link href={EXISTING_GUIDE.href} className="ruled-link">
+            <span>
+              Le guide des ventes aux enchères judiciaires immobilières{" "}
+              <span className="block text-sm font-normal text-ink-soft">
+                {EXISTING_GUIDE.readingMinutes} min de lecture
+              </span>
+            </span>
+          </Link>
         </li>
         {articles.map((article) => (
           <li key={article.slug}>
-            <Link href={article.href} className="font-semibold text-gold-text underline">
-              {article.title}
-            </Link>{" "}
-            <span className="text-ink-soft">({article.readingMinutes} min de lecture)</span>
+            <Link href={article.href} className="ruled-link">
+              <span>
+                {article.title}{" "}
+                <span className="block text-sm font-normal text-ink-soft">
+                  {article.readingMinutes} min de lecture
+                </span>
+              </span>
+            </Link>
           </li>
         ))}
       </ul>
       {nearby?.length ? (
         <>
-          <h3 className="mt-5 font-semibold">{nearbyTitle}</h3>
-          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+          <h3 className="title-row mt-10 mb-4">{nearbyTitle}</h3>
+          <ul className="border-b border-rule">
             {nearby.map((item) => (
               <li key={item.href}>
-                <Link href={item.href} className="font-semibold text-gold-text underline">
-                  {item.label}
+                <Link href={item.href} className="ruled-link">
+                  <span>
+                    {item.label}
+                    {item.detail ? (
+                      <span className="font-normal text-ink-soft"> {item.detail}</span>
+                    ) : null}
+                  </span>
                 </Link>
-                {item.detail ? <span className="text-ink-soft"> {item.detail}</span> : null}
               </li>
             ))}
           </ul>
         </>
       ) : null}
-    </Card>
+    </SplitSection>
   );
 }

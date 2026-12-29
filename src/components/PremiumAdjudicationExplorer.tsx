@@ -2,7 +2,6 @@
 
 import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
-import BadgeEuro from "lucide-react/dist/esm/icons/badge-euro.js";
 import { BillingActions } from "@/components/BillingActions";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
@@ -47,18 +46,13 @@ export function PremiumAdjudicationExplorer({
     <section
       id="adjudications-licitor"
       aria-labelledby="adjudications-licitor-title"
-      className="scroll-mt-28 rounded-xl border border-brand-navy/15 bg-white p-5 shadow-sm sm:p-7"
+      className="scroll-mt-28 pb-14"
     >
-      <p className="flex items-center gap-2 text-xs font-semibold text-gold-text">
-        <BadgeEuro className="h-4 w-4" aria-hidden /> Résultats publiés · Offre Analyse
-      </p>
-      <h2
-        id="adjudications-licitor-title"
-        className="mt-2 font-display text-3xl font-semibold text-brand-navy sm:text-4xl"
-      >
+      <h2 id="adjudications-licitor-title" className="title-section">
         Prix d’adjudication par tribunal
       </h2>
-      <p className="mt-3 max-w-4xl text-sm leading-relaxed text-brand-navy/70">
+      <p className="mt-4 text-sm text-ink-soft">Résultats publiés · Offre Analyse</p>
+      <p className="mt-6 max-w-3xl text-ink-soft">
         Les prix publiés par Licitor permettent de situer une vente par rapport aux résultats
         observés. Chaque chiffre porte sur un échantillon identifié, avec sa période et ses limites.
       </p>
@@ -66,17 +60,14 @@ export function PremiumAdjudicationExplorer({
       {authLoading || (session && planQuery.isLoading) ? (
         // Message de navigateur seulement : absent du HTML du serveur (voir `useHasHydrated`).
         hydrated ? (
-          <p className="mt-6 text-sm text-ink-soft" role="status">
+          <p className="mt-6 text-ink-soft" role="status">
             Vérification de votre accès Analyse…
           </p>
         ) : (
           <div className="mt-6 h-5" aria-hidden />
         )
       ) : planQuery.isError ? (
-        <div
-          className="mt-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm"
-          role="alert"
-        >
+        <div className="mt-8 border-y border-rule py-5" role="alert">
           Impossible de vérifier votre accès.{" "}
           <button
             type="button"
@@ -87,11 +78,9 @@ export function PremiumAdjudicationExplorer({
           </button>
         </div>
       ) : !hasAccess ? (
-        <div className="mt-6 rounded-lg border border-brand-navy/12 bg-surface-muted p-5">
-          <p className="font-semibold text-brand-navy">
-            Les résultats chiffrés sont réservés à l’offre Analyse.
-          </p>
-          <p className="mt-2 text-sm text-ink-soft">
+        <div className="mt-8 max-w-3xl border-t border-rule pt-6">
+          <p className="title-row">Les résultats chiffrés sont réservés à l’offre Analyse.</p>
+          <p className="mt-3 text-ink-soft">
             Accédez aux prix médians, aux répartitions des résultats, aux comparaisons par type de
             bien et au tableau des tribunaux avec export CSV.
           </p>
@@ -100,10 +89,7 @@ export function PremiumAdjudicationExplorer({
       ) : statisticsQuery.isLoading ? (
         <StatisticsLoading />
       ) : statisticsQuery.isError || !data ? (
-        <div
-          className="mt-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm"
-          role="alert"
-        >
+        <div className="mt-8 border-y border-rule py-5" role="alert">
           Les résultats d’adjudication sont momentanément indisponibles.{" "}
           <button
             type="button"
@@ -127,7 +113,7 @@ export function PremiumAdjudicationExplorer({
 
 function StatisticsLoading() {
   return (
-    <p className="mt-6 text-sm text-ink-soft" role="status">
+    <p className="mt-6 text-ink-soft" role="status">
       Chargement des résultats d’adjudication…
     </p>
   );

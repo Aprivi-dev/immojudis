@@ -119,6 +119,7 @@ function landing(count: number, listed = Math.min(count, 30)): SaleLandingData {
   return {
     generatedAt: NOW.toISOString(),
     upcomingCount: count,
+    positions: [[44.84, -0.58]],
     sales: Array.from({ length: listed }, (_, index) => ({
       id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
       department: index === 0 ? "33" : "2A",

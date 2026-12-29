@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Card } from "@/components/ui/primitives";
+import { SplitSection } from "@/components/SplitSection";
 import { topCities, type DepartmentRef, type DepartmentSale } from "@/lib/department-pages";
 import { formatNumber } from "@/lib/format";
 import { LAWYER_RANKING_HREF, LAWYER_RANKING_LINK_LABEL } from "@/lib/lawyer-placement-label";
@@ -81,24 +81,21 @@ export function TribunalBidding({
         : "Trouver un avocat dans l’annuaire";
 
   return (
-    <Card as="section" aria-labelledby="encherir">
-      <h2 id="encherir" className="font-display text-2xl font-semibold">
-        Enchérir devant ce tribunal
-      </h2>
-      <p className="mt-3 text-ink-soft">
+    <SplitSection id="encherir" title="Enchérir devant ce tribunal" className="[&_p]:max-w-[45rem]">
+      <p className="text-ink-soft">
         Repères généraux pour une vente {atTribunalPhrase(tribunal)}. Les conditions propres à
         chaque vente figurent dans son cahier des conditions de vente, à lire avec votre avocat.
       </p>
 
-      <h3 className="mt-5 font-semibold">Un avocat enchérit pour vous</h3>
-      <p className="mt-2">
+      <h3 className="title-row mt-10">Un avocat enchérit pour vous</h3>
+      <p className="mt-3">
         Vous ne portez pas les enchères vous-même : un avocat inscrit au barreau{" "}
         {lawyers.scope === "bar" ? `du ${tribunalNameInSentence(tribunal)}` : "de ce tribunal"} le
         fait pour vous. Il ne peut être porteur que d’un seul mandat (art.{NBSP}R. 322-40 du Code
         des procédures civiles d’exécution) : demandez-lui tôt s’il est disponible pour la vente qui
         vous intéresse.
       </p>
-      <p className="mt-2">
+      <p className="mt-3">
         <Link href={lawyers.href} className="font-semibold text-gold-text underline">
           {lawyersLabel}
         </Link>
@@ -112,8 +109,8 @@ export function TribunalBidding({
         </Link>
       </p>
 
-      <h3 className="mt-5 font-semibold">La garantie à remettre avant les enchères</h3>
-      <p className="mt-2">
+      <h3 className="title-row mt-10">La garantie à remettre avant les enchères</h3>
+      <p className="mt-3">
         Avant de porter vos enchères, votre avocat se fait remettre une garantie : 10{NBSP}% de la
         mise à prix (le prix de départ des enchères), jamais moins de 3{NARROW_NBSP}000{NBSP}€. Elle
         prend la forme d’un chèque de banque ou d’une caution bancaire irrévocable (art.{NBSP}R.
@@ -122,14 +119,14 @@ export function TribunalBidding({
         cahier des conditions de vente, avec votre avocat. La fiche de chaque vente indique le
         montant calculé quand c’est possible : c’est un repère, à confirmer de la même façon.
       </p>
-      <p className="mt-2">
+      <p className="mt-3">
         <Link href={GUARANTEE_ARTICLE_HREF} className="font-semibold text-gold-text underline">
           Garantie de 10{NBSP}% : chèque de banque ou caution ?
         </Link>
       </p>
 
-      <h3 className="mt-5 font-semibold">L’audience et le greffe</h3>
-      <p className="mt-2">
+      <h3 className="title-row mt-10">L’audience et le greffe</h3>
+      <p className="mt-3">
         Les enchères ont lieu à l’audience du juge. Elle est publique : vous pouvez assister à une
         audience de vente avant d’enchérir. La date, l’heure et le lieu figurent dans l’avis de
         vente publié avant l’audience (en saisie immobilière : art.{NBSP}L. 322-5 et R. 322-31). Une
@@ -152,6 +149,6 @@ export function TribunalBidding({
         dans son cahier, avec votre avocat. Ces repères généraux ne remplacent pas l’avis d’un
         avocat sur une vente donnée.
       </p>
-    </Card>
+    </SplitSection>
   );
 }

@@ -43,7 +43,7 @@ export function TribunalFinder({
 
   const table = (items: readonly TribunalFinderRow[], caption: string) => (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="w-full border-b border-rule text-note">
         <caption className="sr-only">{caption}</caption>
         {head}
         <tbody>
@@ -60,10 +60,10 @@ export function TribunalFinder({
       <form
         role="search"
         aria-label="Trouver un tribunal"
-        className="mt-5"
+        className="mt-10"
         onSubmit={(event) => event.preventDefault()}
       >
-        <label htmlFor="recherche-tribunal" className="relative block sm:max-w-[32.5rem]">
+        <label htmlFor="recherche-tribunal" className="relative block max-w-[34rem]">
           <span className="sr-only">Trouver un tribunal</span>
           {searchIcon}
           <input
@@ -73,7 +73,7 @@ export function TribunalFinder({
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Ville ou département, par exemple Bobigny ou 93"
             autoComplete="off"
-            className="h-[50px] w-full rounded-md border border-field-border bg-white pr-3.5 pl-11 text-base text-foreground placeholder:text-ink-soft focus-visible:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+            className="field-line min-h-14 pl-8"
           />
         </label>
       </form>
@@ -86,7 +86,7 @@ export function TribunalFinder({
 
       {matches ? (
         matches.length > 0 ? (
-          <div className="mt-6">
+          <div className="mt-8">
             {table(matches, `Tribunaux correspondant à « ${query.trim()} »`)}
           </div>
         ) : (
@@ -94,13 +94,13 @@ export function TribunalFinder({
         )
       ) : (
         <>
-          <div className="mt-6">{table(first, "Tribunaux ayant le plus de ventes à venir")}</div>
+          <div className="mt-8">{table(first, "Tribunaux ayant le plus de ventes à venir")}</div>
           {rest.length ? (
-            <details className="mt-4">
-              <summary className="cursor-pointer text-sm font-semibold text-brand-navy">
+            <details>
+              <summary className="ruled-link border-t-0 border-b border-b-rule">
                 Voir les {count.format(rest.length)} autres tribunaux
               </summary>
-              <div className="mt-3">{table(rest, "Autres tribunaux ayant des ventes à venir")}</div>
+              <div className="mt-6">{table(rest, "Autres tribunaux ayant des ventes à venir")}</div>
             </details>
           ) : null}
         </>

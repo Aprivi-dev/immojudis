@@ -11,8 +11,9 @@ dans `src/components/ui/primitives.tsx`.
 ## Refonte du 29/12/2026 : des filets et des points, plus de boîtes
 
 Direction validée par le propriétaire le 29/12/2026, sur maquettes. Elle s'applique au catalogue
-(`/sales`) et à la fiche de vente ; les autres pages suivront famille par famille. Sur ces deux pages, elle
-remplace les règles plus bas qui parlent de cartes blanches, d'onglets encadrés et d'arrondis.
+(`/sales`), à la fiche de vente, aux pages de lieux (départements, tribunaux), de types de vente et
+d'audiences ; les autres pages suivent famille par famille. Sur ces pages, elle remplace les règles plus bas
+qui parlent de cartes blanches, d'onglets encadrés et d'arrondis.
 
 - **Plus de boîtes** : un bloc ne se détache ni par un cadre, ni par un fond arrondi, ni par une ombre. Il se
   sépare par un filet (`border-rule`, `divide-rule`) ou par un **champ** plein écran : pierre
@@ -29,6 +30,13 @@ remplace les règles plus bas qui parlent de cartes blanches, d'onglets encadré
 - **Champs de saisie** : `field-line`, une ligne à remplir, sans cadre ; rouge quand la valeur est refusée.
 - **Marges** : `--page-gutter` aligne tout ce qui touche au bord ; les champs, eux, vont d'un bord à l'autre.
 - **Icônes** : seulement quand elles aident à trouver une action ; aucune icône de décor devant un titre.
+- **Cartes en points** : `PointMap` dessine la France ou un département, un point allumé par vente ;
+  `DepartmentPointMap` y pose un carré noir par tribunal. Les contours sont dans
+  `src/content/departements/` (domaine public, voir son `LISEZ-MOI.md`).
+- **Nombres en points** : `PointCounts` pour des nombres à comparer, sur une grille commune.
+- **Sections** : `SplitSection`, titre à gauche et contenu à droite, sous un filet. Une page peut finir sur un
+  champ bordeaux collé au pied de page (`main[data-flush-footer]`), réservé à l'alerte ou à l'action finale.
+- **Fil d'Ariane** : `Breadcrumb`, au-dessus du titre.
 - **Surface à trame** : `halftone` remplace une carte pas encore chargée ou un visuel absent. Le dessin d'un
   bien sans photo garde sa mention « Illustration ».
 

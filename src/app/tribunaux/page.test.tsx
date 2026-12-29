@@ -237,7 +237,7 @@ describe("/tribunaux", () => {
   it("pose le titre avec l'échelle commune des titres de page", async () => {
     mocks.useAuth.mockReturnValue({ session: null, loading: false });
     await renderPage();
-    expect(screen.getByRole("heading", { level: 1 }).className).toContain("sm:text-[2.5rem]");
+    expect(screen.getByRole("heading", { level: 1 }).className).toContain("title-page");
   });
 
   it("annonce les résultats d’adjudication réservés à Analyse une fois les statistiques ouvertes", async () => {

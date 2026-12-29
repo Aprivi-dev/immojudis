@@ -210,22 +210,19 @@ describe("page d'un département : contenu", () => {
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
       "3 ventes immobilières aux enchères à venir en Gironde (33).",
     ]);
-    expect(container.querySelector("header")?.textContent).toContain(
-      "Ventes aux enchères · Nouvelle-Aquitaine",
-    );
+    // Le département en points : une vente placée, un point allumé ; son tribunal, un repère noir.
+    const map = container.querySelector("header figure")!;
+    expect(map.textContent).toContain("Ventes aux enchères · Nouvelle-Aquitaine");
+    expect(map.textContent).toContain("Bordeaux");
     expect(container.textContent).toContain(
       "D’après le catalogue public au 15 octobre 2026, nous avons relevé 3 ventes immobilières à venir en Gironde, au tribunal. La prochaine date annoncée est le 10 novembre 2026, avec plusieurs ventes ce jour-là. Seuls le cahier des conditions de vente et les pièces officielles font foi.",
     );
-    // Les tribunaux suivent la liste des ventes, avant les départements limitrophes.
     const courts = screen.getByRole("region", { name: "Tribunaux et ventes" });
     expect(
       within(courts)
         .getByRole("link", { name: "Ventes au tribunal de Bordeaux" })
         .getAttribute("href"),
     ).toBe("/tribunaux/tribunal-judiciaire-bordeaux");
-    expect(courts.previousElementSibling).toBe(
-      screen.getByRole("region", { name: "Les prochaines ventes" }),
-    );
 
     const figures = screen.getByRole("region", { name: "Les chiffres du département" });
     expect(figures.textContent).toContain("Ventes à venir3");
@@ -239,8 +236,6 @@ describe("page d'un département : contenu", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toEqual(["Appartement2 ventes", "Maison1 vente"]);
-    const bars = [...types.querySelectorAll<HTMLElement>("[aria-hidden] > span")];
-    expect(bars.map((bar) => bar.style.width)).toEqual(["100%", "50%"]);
 
     const list = screen.getByRole("region", { name: "Les prochaines ventes" });
     const links = within(list)
@@ -419,6 +414,15 @@ describe("page d'un département : contenu", () => {
     expect(figures.textContent).toContain("aujourd’hui, à 12\u00a0h\u00a000");
   });
 
+  it("garde le titre et les trois chiffres dans les tailles communes", async () => {
+    mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
+    render(await Page(params("gironde")));
+    expect(screen.getByRole("heading", { level: 1 }).className).toContain("title-page");
+    const figures = screen.getByRole("region", { name: "Les chiffres du département" });
+    const values = [...figures.querySelectorAll("dl dd.figure")];
+    expect(values).toHaveLength(3);
+  });
+
   it("propose à un visiteur « Recevoir les nouvelles ventes de ce secteur » via la connexion", async () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     render(await Page(params("gironde")));
@@ -427,12 +431,11 @@ describe("page d'un département : contenu", () => {
     expect(cta.getAttribute("href")).toBe(
       "/login?redirect=%2Falertes%2Fcreer%3Fdepartment%3D33&mode=investor&reason=alerte",
     );
-    // L'encart marine de la colonne, que le bouton du haut de page fait atteindre.
+    // Le bandeau de fin de page, que le bouton du haut de page fait atteindre.
     const panel = screen.getByRole("region", {
       name: "Être prévenu des nouvelles ventes en Gironde",
     });
-    expect(panel.className).toContain("bg-brand-navy");
-    expect(panel.closest("#alerte")).not.toBeNull();
+    expect(panel.closest("#alerte")?.className).toContain("bg-brand-navy-soft");
     // La cadence réelle (collecte au plus toutes les 12 heures, alertes évaluées chaque jour), pas
     // une promesse d'immédiateté.
     expect(panel.textContent).toContain(
@@ -471,7 +474,7 @@ describe("page d'un département : contenu", () => {
     expect(hrefs).not.toContain("/sales?tribunal=TJ+Paris");
   });
 
-  it("ajoute « Pour comprendre » (le guide et trois articles) et les départements limitrophes en pastilles", async () => {
+  it("ajoute « Pour comprendre » (le guide et trois articles) et les départements limitrophes, dessinés", async () => {
     mocks.catalogue.mockResolvedValue(
       aggregateDepartments(
         [...THREE, sale("l1", { department: "40" }), sale("l2", { department: "40" })],
@@ -497,11 +500,11 @@ describe("page d'un département : contenu", () => {
         .getAllByRole("link")
         .map((link) => link.getAttribute("href")),
     ).toEqual([
+      "/ventes-encheres-immobilieres",
       "/ventes-encheres-immobilieres/charente-maritime",
       "/ventes-encheres-immobilieres/dordogne",
       "/ventes-encheres-immobilieres/landes",
       "/ventes-encheres-immobilieres/lot-et-garonne",
-      "/ventes-encheres-immobilieres",
     ]);
     expect(within(nearby).getByRole("link", { name: /^Landes/ }).textContent).toBe(
       "Landes2 ventes à venir",
@@ -605,27 +608,26 @@ describe("page d'un département : contenu", () => {
     expect(within(list).getByRole("link", { name: "Voir les 45 ventes en Gironde" })).toBeTruthy();
   });
 
-  it("ordonne la page : fil d'Ariane, titre, chiffres, boutons, ventes, puis la colonne (alerte, répartition)", async () => {
+  it("ordonne la page : fil d'Ariane, titre, boutons, chiffres, ventes, repères, puis l'alerte", async () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     const { container } = render(await Page(params("gironde")));
     const position = (node: Element) => Array.from(container.querySelectorAll("*")).indexOf(node);
     const ordered = [
       screen.getByRole("navigation", { name: "Fil d’Ariane" }),
       screen.getByRole("heading", { level: 1 }),
-      screen.getByRole("region", { name: "Les chiffres du département" }),
       screen.getByRole("link", { name: "Voir les 3 ventes sur la carte" }),
+      screen.getByRole("region", { name: "Les chiffres du département" }),
       screen.getByRole("region", { name: "Les prochaines ventes" }),
       screen.getByRole("link", { name: /Voir les 3 ventes en Gironde/ }),
       screen.getByRole("region", { name: "Tribunaux et ventes" }),
-      screen.getByRole("region", { name: "Pour comprendre" }),
-      screen.getByRole("link", { name: "Recevoir les nouvelles ventes de ce secteur" }),
       screen.getByRole("region", { name: "Types de bien" }),
       screen.getByRole("region", { name: "Communes les plus présentes" }),
       screen.getByRole("region", { name: "Départements limitrophes" }),
+      screen.getByRole("region", { name: "Pour comprendre" }),
+      screen.getByRole("link", { name: "Recevoir les nouvelles ventes de ce secteur" }),
     ].map(position);
     expect(ordered).toEqual([...ordered].sort((a, b) => a - b));
     expect(new Set(ordered).size).toBe(ordered.length);
-    expect(screen.getByRole("complementary", { name: "En un coup d’œil" })).toBeTruthy();
   });
 
   it("génère « Communes les plus présentes » à partir des ventes, avec un lien vers la recherche", async () => {
@@ -675,35 +677,6 @@ describe("page d'un département : contenu", () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments([sale("a"), sale("b")], NOW));
     render(await Page(params("gironde")));
     expect(screen.queryByRole("region", { name: "Communes les plus présentes" })).toBeNull();
-  });
-
-  it("met les trois chiffres sur une seule ligne à partir de la tablette", async () => {
-    mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
-    render(await Page(params("gironde")));
-    const figures = screen.getByRole("region", { name: "Les chiffres du département" });
-    const list = figures.querySelector("dl")!;
-    expect(list.className).toContain("sm:grid-cols-3");
-    expect(list.children).toHaveLength(3);
-  });
-
-  it("garde les trois chiffres compacts sur mobile : une ligne par chiffre, libellé à gauche", async () => {
-    mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
-    render(await Page(params("gironde")));
-    const figures = screen.getByRole("region", { name: "Les chiffres du département" });
-    for (const card of figures.querySelector("dl")!.children) {
-      // Libellé et chiffre côte à côte sous 640 px, puis la carte en bloc dès la tablette.
-      expect(card.className).toContain("grid-cols-[minmax(0,1fr)_auto]");
-      expect(card.className).toContain("sm:block");
-      const value = card.querySelector("dd")!;
-      expect(value.className).toContain("text-xl");
-      expect(value.className).toContain("sm:text-[1.75rem]");
-    }
-  });
-
-  it("pose le titre avec l'échelle commune des titres de page", async () => {
-    mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
-    render(await Page(params("gironde")));
-    expect(screen.getByRole("heading", { level: 1 }).className).toContain("sm:text-[2.5rem]");
   });
 
   it("garde un texte d'introduction générique, sans conseil", async () => {

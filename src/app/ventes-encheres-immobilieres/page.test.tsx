@@ -86,8 +86,6 @@ describe("index des ventes par département", () => {
     expect(title.textContent).toBe(
       "4 ventes immobilières aux enchères à venir, dans 2 départements.",
     );
-    // Les deux chiffres sont surlignés.
-    expect([...title.querySelectorAll("span")].map((span) => span.textContent)).toEqual(["4", "2"]);
   });
 
   it("accorde le titre au singulier et dit quand le catalogue est vide", async () => {
@@ -172,7 +170,7 @@ describe("index des ventes par département", () => {
     expect(disc("01")).toContain("forced-colors:border-[color:CanvasText]");
   });
 
-  it("classe les départements les plus actifs, avec une barre proportionnelle", async () => {
+  it("classe les départements les plus actifs, avec un point par vente", async () => {
     mocks.load.mockResolvedValue({ status: "ok", catalogue: CATALOGUE });
     render(await Page());
     const top = screen.getByRole("region", { name: "Les départements les plus actifs" });
@@ -181,8 +179,6 @@ describe("index des ventes par département", () => {
       "1Gironde (33)3 ventes à venir",
       "2Paris (75)1 vente à venir",
     ]);
-    const bars = [...top.querySelectorAll<HTMLElement>("[aria-hidden] > span")];
-    expect(bars.map((bar) => bar.style.width)).toEqual(["100%", "33.3%"]);
   });
 
   it("garde au plus dix départements dans le classement", async () => {

@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import Bell from "lucide-react/dist/esm/icons/bell.js";
 import { SectorAlertForm } from "@/components/SectorAlertFormLazy";
-import { Card, buttonClasses } from "@/components/ui/primitives";
+import { buttonClasses } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { alertCreationLoginPath } from "@/lib/discovery-alerts";
 import type { SalesSearchUrlRecord } from "@/lib/search/search-url-state";
@@ -35,37 +34,42 @@ export function SectorAlertCta({
   title?: string;
   /** Libellé du bouton qui crée l'alerte. */
   label?: string;
-  /**
-   * Classes de l'encart proposé à un visiteur (l'encart marine des pages de département, par
-   * exemple). Le formulaire d'une personne connectée garde son aspect. Les variantes sont écrites
-   * par la page, côté serveur : ce composant, copié dans plusieurs pages, n'en porte aucune.
-   */
   className?: string;
 }) {
   const { user, loading } = useAuth();
   if (user && !loading) {
-    return <SectorAlertForm criteria={criteria} intro={intro} title={title} actionLabel={label} />;
+    return (
+      <SectorAlertForm
+        criteria={criteria}
+        intro={intro}
+        title={title}
+        actionLabel={label}
+        className={className}
+      />
+    );
   }
   return (
-    <Card as="section" aria-label={title ?? DEFAULT_TITLE} className={cn("grid gap-3", className)}>
-      <h2 className="title-row flex items-center gap-2">
-        <Bell className="size-4 text-gold-text" aria-hidden />
-        {title ?? DEFAULT_TITLE}
-      </h2>
-      {intro ? <p className="text-sm text-ink-soft">{intro}</p> : null}
-      <div>
-        <Link
-          href={alertCreationLoginPath(criteria)}
-          rel="nofollow"
-          className={buttonClasses({ variant: "primary" })}
-        >
-          {label}
-        </Link>
+    <section
+      aria-label={title ?? DEFAULT_TITLE}
+      className={cn("grid gap-x-16 gap-y-6 lg:grid-cols-2", className)}
+    >
+      <h2 className="title-section">{title ?? DEFAULT_TITLE}</h2>
+      <div className="grid max-w-xl content-start gap-5">
+        {intro ? <p>{intro}</p> : null}
+        <div>
+          <Link
+            href={alertCreationLoginPath(criteria)}
+            rel="nofollow"
+            className={buttonClasses({ variant: "primary", size: "lg" })}
+          >
+            {label}
+          </Link>
+        </div>
+        <p className="text-sm text-ink-soft">
+          Compte gratuit, sans carte bancaire. Vous retrouvez ce secteur après la connexion ;
+          l’email récapitulatif reste facultatif.
+        </p>
       </div>
-      <p className="text-xs text-ink-soft">
-        Compte gratuit, sans carte bancaire. Vous retrouvez ce secteur après la connexion ; l’email
-        récapitulatif reste facultatif.
-      </p>
-    </Card>
+    </section>
   );
 }

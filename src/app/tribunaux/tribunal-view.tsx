@@ -1,17 +1,15 @@
 import Link from "next/link";
 import { Terme } from "@/components/ceiling/Terme";
-import { SaleDetailLink } from "@/components/SaleDetailLink";
+import { Breadcrumb } from "@/components/Breadcrumb";
+import { DepartmentPointMap } from "@/components/departments/DepartmentPointMap";
+import { UpcomingSaleWeeks } from "@/components/departments/UpcomingSaleWeeks";
+import { PointCounts } from "@/components/PointCounts";
 import { UnderstandBlock, type UnderstandLink } from "@/components/UnderstandBlock";
-import { Card, PageShell, buttonClasses } from "@/components/ui/primitives";
-import {
-  departmentPriceLabel,
-  departmentSaleDateText,
-  nextDaySales,
-  type DepartmentRef,
-  type DepartmentSale,
-} from "@/lib/department-pages";
+import { buttonClasses } from "@/components/ui/primitives";
+import { nextDaySales, type DepartmentRef, type DepartmentSale } from "@/lib/department-pages";
 import { departmentIn } from "@/lib/department-grammar";
-import { formatDate, formatStartingPrice, propertyTypeLabel, unbrokenTime } from "@/lib/format";
+import { departmentShape } from "@/lib/department-points.server";
+import { formatDate, formatStartingPrice } from "@/lib/format";
 import { saleTribunalBar } from "@/lib/lawyer-bar";
 import { pathWithSearch } from "@/lib/navigation";
 import {
@@ -20,7 +18,6 @@ import {
   type PublicTribunalActivity,
 } from "@/lib/public-tribunal-activity";
 import { understandingAndRotatingResources } from "@/lib/resource-related";
-import { saleDisplayTime, seoSurface } from "@/lib/seo";
 import {
   emptyTribunalAnswer,
   nearbySalesArea,
@@ -38,10 +35,14 @@ import {
   tribunalPlaceName,
   type TribunalPage,
 } from "@/lib/tribunal-pages";
+import { cn } from "@/lib/utils";
 import { TribunalAlert } from "./tribunal-alert";
 import { TribunalBidding, type TribunalLawyersLink } from "./tribunal-bidding";
 
 const count = new Intl.NumberFormat("fr-FR");
+
+const TEXT_LINK = "font-semibold text-gold-text underline underline-offset-4";
+const FIGURE = "figure mt-2 block text-[2.5rem] lg:text-5xl";
 
 function saleWord(total: number): string {
   return total > 1 ? "ventes" : "vente";
@@ -50,7 +51,7 @@ function saleWord(total: number): string {
 /** Au-dessus de toute liste : les réserves complètes sont dessous. */
 function DatesNote() {
   return (
-    <p className="mt-2 text-sm text-ink-soft">
+    <p className="mt-4 text-note text-ink-soft">
       Dates relevées dans les annonces ; une vente peut être reportée ou annulée.
     </p>
   );
@@ -58,60 +59,9 @@ function DatesNote() {
 
 function HearingsLink() {
   return (
-    <Link href="/audiences-a-venir" className={buttonClasses({ variant: "secondary", size: "md" })}>
+    <Link href="/audiences-a-venir" className={buttonClasses({ variant: "secondary", size: "lg" })}>
       Audiences des prochains jours
     </Link>
-  );
-}
-
-/** Les ventes d'une liste, une par ligne ; `department` n'est porté que par les ventes proches. */
-function SaleRows({
-  sales,
-  returnTo,
-}: {
-  sales: readonly (DepartmentSale & { department?: string | null })[];
-  returnTo: string;
-}) {
-  return (
-    <ul className="mt-3 divide-y divide-line">
-      {sales.map((sale) => {
-        const dateText = departmentSaleDateText(sale, {
-          date: formatDate(sale.saleDate, null, sale.timeZone),
-          time: unbrokenTime(saleDisplayTime(sale.saleDate, sale.timeZone)),
-        });
-        const surface = seoSurface(sale.surfaceM2);
-        return (
-          <li key={sale.id} className="py-3">
-            <SaleDetailLink
-              saleId={sale.id.toLowerCase()}
-              returnTo={returnTo}
-              className="grid gap-1 sm:grid-cols-[1fr_auto] sm:items-baseline sm:gap-4"
-            >
-              <span className="min-w-0">
-                <span className="font-semibold underline-offset-4 hover:underline">
-                  {sale.city || "Commune à confirmer"}
-                  {sale.department ? ` (${sale.department})` : ""}
-                </span>
-                <span className="block text-sm text-ink-soft">
-                  {[
-                    propertyTypeLabel(sale.propertyType),
-                    surface,
-                    dateText,
-                    sale.status === "unknown" ? "Statut à confirmer" : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </span>
-              <span className="text-sm tabular-nums">
-                <span className="text-ink-soft">{departmentPriceLabel(sale)} </span>
-                <span className="font-semibold">{formatStartingPrice(sale.startingPriceEur)}</span>
-              </span>
-            </SaleDetailLink>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 
@@ -185,15 +135,15 @@ export function TribunalView({
   }));
   const departmentLink =
     department && where ? (
-      <p className="mt-4">
-        <Link href={department.path} className="font-semibold text-gold-text underline">
+      <p>
+        <Link href={department.path} className="text-action">
           Ventes aux enchères {where}
         </Link>
       </p>
     ) : null;
   // Réserves relues juridiquement : elles se déplacent, elles ne se réécrivent pas ici.
   const reserves = (
-    <p className="mt-4 text-sm text-ink-soft">
+    <p className="max-w-[45rem] text-sm text-ink-soft">
       Cette page rassemble les ventes immobilières aux enchères à venir référencées par Immojudis
       pour le {tribunalNameInSentence(tribunal)}. Les chiffres sont calculés sur le catalogue public
       {updated ? ` au ${updated}` : ""} et peuvent évoluer ; seuls le cahier des conditions de vente
@@ -206,72 +156,79 @@ export function TribunalView({
     { label: "Autres biens", count: tribunal.otherCount },
   ].filter((type) => type.count > 0);
 
-  return (
-    <PageShell
-      eyebrow="Tribunaux judiciaires"
-      title={`${total > 0 ? "Prochaines ventes" : "Ventes"} aux enchères immobilières ${atTribunalOf(tribunal)}`}
-      description={
-        <>
-          <p>
-            {total > 0
-              ? tribunalAnswer(tribunal, nextSales)
-              : emptyTribunalAnswer(tribunal, department, nearbySales, generatedAt)}
-          </p>
-          <p className="mt-2">
-            Cette page ne liste que des biens immobiliers : maisons, appartements, immeubles,
-            terrains, locaux. Les ventes de meubles, de véhicules ou de matériel n’y figurent pas,
-            même après une liquidation judiciaire.
-          </p>
-        </>
-      }
-    >
-      <nav aria-label="Fil d’Ariane" className="mb-6 text-sm text-ink-soft">
-        <ol className="flex flex-wrap items-center gap-x-2">
-          <li>
-            <Link href="/" className="hover:underline">
-              Accueil
-            </Link>
-          </li>
-          <li aria-hidden>/</li>
-          <li>
-            <Link href={TRIBUNAL_PAGES_PATH} className="hover:underline">
-              Tribunaux
-            </Link>
-          </li>
-          <li aria-hidden>/</li>
-          <li aria-current="page">{place}</li>
-        </ol>
-      </nav>
+  const shape = department ? departmentShape(department.code) : null;
+  const listNote = "max-w-[45rem] text-note text-ink-soft";
 
-      <div className="grid gap-5">
-        {total > 0 ? (
-          <>
-            <Card as="section" aria-labelledby="ventes">
-              <h2 id="ventes" className="font-display text-2xl font-semibold">
-                Calendrier des ventes à venir
-              </h2>
-              {listed > 0 ? (
-                <>
-                  <DatesNote />
-                  <SaleRows sales={sales} returnTo={returnTo} />
-                </>
-              ) : (
-                <p className="mt-3 text-ink-soft">
-                  {!salesAvailable
-                    ? "La liste des ventes est momentanément indisponible."
-                    : // Les chiffres et la liste viennent de deux lectures, mises à jour séparément : ne pas affirmer qu'il n'y a rien.
-                      "Le détail des ventes n’est pas disponible pour le moment."}{" "}
-                  <Link href={searchHref} className="font-semibold text-gold-text underline">
-                    Voir les ventes du tribunal dans la recherche
-                  </Link>
-                  .
-                </p>
-              )}
+  return (
+    <main id="contenu" data-flush-footer>
+      <header className="grid items-center gap-x-10 gap-y-10 px-(--page-gutter) pb-16 lg:min-h-[40rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)] lg:pb-20">
+        <div className="min-w-0 self-stretch">
+          <Breadcrumb trail={[{ label: "Tribunaux", href: TRIBUNAL_PAGES_PATH }]} current={place} />
+          <h1 className="title-page mt-6 lg:mt-8">
+            {`${total > 0 ? "Prochaines ventes" : "Ventes"} aux enchères immobilières ${atTribunalOf(tribunal)}`}
+          </h1>
+          <div className="mt-6 grid max-w-[42rem] gap-4 text-lg text-ink-soft">
+            <p>
+              {total > 0
+                ? tribunalAnswer(tribunal, nextSales)
+                : emptyTribunalAnswer(tribunal, department, nearbySales, generatedAt)}
+            </p>
+            <p>
+              Cette page ne liste que des biens immobiliers : maisons, appartements, immeubles,
+              terrains, locaux. Les ventes de meubles, de véhicules ou de matériel n’y figurent pas,
+              même après une liquidation judiciaire.
+            </p>
+          </div>
+        </div>
+        {shape ? (
+          <figure className="grid justify-items-center gap-6 max-lg:px-6">
+            <DepartmentPointMap
+              shape={shape}
+              tribunals={[{ activity: tribunal, path: returnTo }]}
+              className="[--map-height:22rem] lg:[--map-height:32rem]"
+            />
+            <figcaption className="text-sm text-ink-soft">Tribunaux judiciaires</figcaption>
+          </figure>
+        ) : null}
+      </header>
+
+      {total > 0 ? (
+        <>
+          <section
+            aria-labelledby="ventes"
+            className="border-t border-rule px-(--page-gutter) py-14 lg:py-20"
+          >
+            <h2 id="ventes" className="title-section">
+              Calendrier des ventes à venir
+            </h2>
+            {listed > 0 ? (
+              <>
+                <DatesNote />
+                <UpcomingSaleWeeks
+                  sales={sales}
+                  now={generatedAt}
+                  returnTo={returnTo}
+                  showDepartment
+                />
+              </>
+            ) : (
+              <p className="mt-5 max-w-[45rem] text-lg text-ink-soft">
+                {!salesAvailable
+                  ? "La liste des ventes est momentanément indisponible."
+                  : // Les chiffres et la liste viennent de deux lectures, mises à jour séparément : ne pas affirmer qu'il n'y a rien.
+                    "Le détail des ventes n’est pas disponible pour le moment."}{" "}
+                <Link href={searchHref} className={TEXT_LINK}>
+                  Voir les ventes du tribunal dans la recherche
+                </Link>
+                .
+              </p>
+            )}
+            <div className="mt-6 grid gap-4">
               {partialList ? (
-                <p className="mt-4 text-sm text-ink-soft">
+                <p className={listNote}>
                   Les {count.format(listed)} prochaines ventes sont listées ici ; les autres sont
                   dans{" "}
-                  <Link href={searchHref} className="font-semibold text-gold-text underline">
+                  <Link href={searchHref} className={TEXT_LINK}>
                     la recherche du tribunal
                   </Link>
                   .
@@ -279,119 +236,124 @@ export function TribunalView({
               ) : null}
               {departmentLink}
               {reserves}
-            </Card>
+            </div>
+          </section>
 
-            <Card as="section" aria-labelledby="chiffres">
-              <h2 id="chiffres" className="font-display text-2xl font-semibold">
-                Dans le catalogue Immojudis
-              </h2>
-              <dl className="mt-4 grid gap-4 sm:grid-cols-3">
-                <div>
-                  <dt className="text-sm text-ink-soft">Ventes à venir</dt>
-                  <dd className="mt-1 text-2xl font-semibold tabular-nums">
-                    {count.format(total)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-ink-soft">Prochaine audience</dt>
-                  <dd className="mt-1 text-lg font-semibold">{nextDate}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-ink-soft">
-                    <Terme terme="mise-a-prix">
-                      {priceFigure.kind === "median"
-                        ? "Mise à prix médiane"
-                        : priceFigure.kind === "range"
-                          ? "Mise à prix observée"
-                          : "Mise à prix"}
-                    </Terme>
-                  </dt>
-                  <dd className="mt-1 text-lg font-semibold tabular-nums">
-                    {priceFigure.kind === "median" ? (
-                      formatStartingPrice(priceFigure.median)
-                    ) : priceFigure.kind === "range" ? (
-                      <>
-                        {formatStartingPrice(priceFigure.min)} –{" "}
-                        {formatStartingPrice(priceFigure.max)}
-                        <span className="block text-sm font-normal text-ink-soft">
-                          fourchette sur {tribunalSampleLabel(priceFigure.sampleSize)} (médiane dès
-                          10)
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        —
-                        <span className="block text-sm font-normal text-ink-soft">
-                          {tribunalSampleLabel(priceFigure.sampleSize)} : trop peu pour un chiffre
-                          (fourchette dès 5, médiane dès 10)
-                        </span>
-                      </>
-                    )}
-                  </dd>
-                </div>
-              </dl>
-              {types.length > 0 ? (
-                <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-ink-soft">
-                  {types.map((type) => (
-                    <li key={type.label}>
-                      {type.label}{" "}
-                      <span className="font-semibold tabular-nums text-foreground">
-                        {count.format(type.count)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {countMayIncludeDuplicates ? (
-                <p className="mt-3 text-sm text-ink-soft">
-                  Le total peut compter une même vente publiée par deux sources.
-                </p>
-              ) : null}
-              <div className="mt-5 flex flex-wrap gap-3">
-                <Link
-                  href={searchHref}
-                  className={buttonClasses({ variant: "primary", size: "md" })}
-                >
-                  Voir {total > 1 ? `les ${count.format(total)} ventes` : "la vente"} dans la
-                  recherche
-                </Link>
-                <HearingsLink />
-              </div>
-            </Card>
-          </>
-        ) : (
-          <Card as="section" aria-labelledby="ventes">
-            <h2 id="ventes" className="font-display text-2xl font-semibold">
-              {department && hasNearbySales
-                ? `Ventes à venir relevées ${nearbySalesArea(department, nearbySales)}`
-                : "Calendrier des ventes à venir"}
+          <section
+            aria-labelledby="chiffres"
+            className="on-dark bg-ink-black px-(--page-gutter) py-16 lg:py-24"
+          >
+            <h2 id="chiffres" className="title-section">
+              Dans le catalogue Immojudis
             </h2>
-            {hasNearbySales ? <DatesNote /> : null}
-            {nearbySales.own.length > 0 ? (
-              <SaleRows sales={nearbySales.own} returnTo={returnTo} />
+            <dl className="mt-10 grid gap-x-16 gap-y-8 border-t border-rule pt-8 sm:grid-cols-3">
+              <div>
+                <dt className="text-ink-soft">Ventes à venir</dt>
+                <dd className={FIGURE}>{count.format(total)}</dd>
+              </div>
+              <div>
+                <dt className="text-ink-soft">Prochaine audience</dt>
+                <dd className={FIGURE}>{nextDate}</dd>
+              </div>
+              <div>
+                <dt className="text-ink-soft">
+                  <Terme terme="mise-a-prix">
+                    {priceFigure.kind === "median"
+                      ? "Mise à prix médiane"
+                      : priceFigure.kind === "range"
+                        ? "Mise à prix observée"
+                        : "Mise à prix"}
+                  </Terme>
+                </dt>
+                <dd>
+                  <span className={FIGURE}>
+                    {priceFigure.kind === "median"
+                      ? formatStartingPrice(priceFigure.median)
+                      : priceFigure.kind === "range"
+                        ? `${formatStartingPrice(priceFigure.min)} – ${formatStartingPrice(priceFigure.max)}`
+                        : "—"}
+                  </span>
+                  {priceFigure.kind === "median" ? null : (
+                    <span className="mt-2 block text-sm text-ink-soft">
+                      {priceFigure.kind === "range"
+                        ? `fourchette sur ${tribunalSampleLabel(priceFigure.sampleSize)} (médiane dès 10)`
+                        : `${tribunalSampleLabel(priceFigure.sampleSize)} : trop peu pour un chiffre (fourchette dès 5, médiane dès 10)`}
+                    </span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+            {types.length > 0 ? (
+              <PointCounts
+                className="mt-12 max-w-[60rem]"
+                width={560}
+                unit={saleWord}
+                items={types.map(({ label, count }) => ({ key: label, label, count }))}
+              />
             ) : null}
-            {nearbySales.own.length > 0 && nearbySales.neighbors.length > 0 ? (
-              <h3 className="mt-5 font-semibold">Dans les départements voisins</h3>
+            {countMayIncludeDuplicates ? (
+              <p className="mt-8 text-note text-ink-soft">
+                Le total peut compter une même vente publiée par deux sources.
+              </p>
             ) : null}
-            {nearbySales.neighbors.length > 0 ? (
-              <SaleRows sales={nearbySales.neighbors} returnTo={returnTo} />
-            ) : null}
-            <p className="mt-3 text-sm text-ink-soft">
+            <div className="mt-10 flex flex-wrap gap-3">
+              <Link href={searchHref} className={buttonClasses({ variant: "primary", size: "lg" })}>
+                Voir {total > 1 ? `les ${count.format(total)} ventes` : "la vente"} dans la
+                recherche
+              </Link>
+              <HearingsLink />
+            </div>
+          </section>
+        </>
+      ) : (
+        <section
+          aria-labelledby="ventes"
+          className="border-t border-rule px-(--page-gutter) py-14 lg:py-20"
+        >
+          <h2 id="ventes" className="title-section">
+            {department && hasNearbySales
+              ? `Ventes à venir relevées ${nearbySalesArea(department, nearbySales)}`
+              : "Calendrier des ventes à venir"}
+          </h2>
+          {hasNearbySales ? <DatesNote /> : null}
+          {nearbySales.own.length > 0 ? (
+            <UpcomingSaleWeeks
+              sales={nearbySales.own}
+              now={generatedAt}
+              returnTo={returnTo}
+              showDepartment
+            />
+          ) : null}
+          {nearbySales.own.length > 0 && nearbySales.neighbors.length > 0 ? (
+            <h3 className="title-row mt-14">Dans les départements voisins</h3>
+          ) : null}
+          {nearbySales.neighbors.length > 0 ? (
+            <UpcomingSaleWeeks
+              sales={nearbySales.neighbors}
+              now={generatedAt}
+              returnTo={returnTo}
+              showDepartment
+            />
+          ) : null}
+          <div className="mt-6 grid gap-4">
+            <p className={listNote}>
               {hasNearbySales
                 ? "Dès que nous relevons une vente à ce tribunal, elle est listée ici."
                 : "Cette page reste disponible : elle se remplit dès que nous relevons une vente à ce tribunal."}
             </p>
             {departmentLink}
-            <div className="mt-5 flex flex-wrap gap-3">
-              <Link href="/sales" className={buttonClasses({ variant: "primary", size: "md" })}>
+            <div className="flex flex-wrap gap-3 py-2">
+              <Link href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
                 Chercher d’autres ventes
               </Link>
               <HearingsLink />
             </div>
             {reserves}
-          </Card>
-        )}
+          </div>
+        </section>
+      )}
 
+      <div className={cn("px-(--page-gutter)", total > 0 && "[&>section:first-child]:border-t-0")}>
         <TribunalBidding
           tribunal={tribunal}
           lawyers={lawyers}
@@ -399,14 +361,6 @@ export function TribunalView({
           sales={sales}
           partial={partialList}
         />
-
-        <TribunalAlert
-          tribunal={
-            hasReadableTribunalName(tribunal) ? { searchName: tribunal.searchName, longName } : null
-          }
-          department={department && where ? { code: department.code, where } : null}
-        />
-
         <UnderstandBlock
           articles={understandingAndRotatingResources(tribunal.code)}
           nearbyTitle={
@@ -416,16 +370,22 @@ export function TribunalView({
           }
           nearby={nearby}
         />
-
-        <p className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-ink-soft">
-          <Link href={TRIBUNAL_PAGES_PATH} className="font-semibold text-gold-text underline">
+        <p className="flex flex-wrap gap-x-8 border-t border-rule py-6">
+          <Link href={TRIBUNAL_PAGES_PATH} className="text-action">
             Tous les tribunaux
           </Link>
-          <Link href={lawyers.href} className="font-semibold text-gold-text underline">
+          <Link href={lawyers.href} className="text-action">
             Avocats
           </Link>
         </p>
       </div>
-    </PageShell>
+
+      <TribunalAlert
+        tribunal={
+          hasReadableTribunalName(tribunal) ? { searchName: tribunal.searchName, longName } : null
+        }
+        department={department && where ? { code: department.code, where } : null}
+      />
+    </main>
   );
 }
