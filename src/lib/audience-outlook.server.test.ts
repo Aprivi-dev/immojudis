@@ -1,17 +1,63 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ sale: vi.fn(), samples: vi.fn() }));
+type Row = {
+  id: string;
+  tribunal_code: string | null;
+  fees: string | null;
+  catalogue_quarantined: boolean;
+};
 
+const mocks = vi.hoisted(() => ({ sale: vi.fn(), samples: vi.fn(), cache: vi.fn() }));
+
+vi.mock("next/cache", () => ({
+  unstable_cache: (load: () => unknown, keyParts: string[], options: { revalidate: number }) => {
+    mocks.cache(keyParts, options);
+    return load;
+  },
+}));
+
+/** Lecture de l'échantillon : applique les filtres, l'ordre et la borne demandés aux lignes fictives. */
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from: (table: string) => ({
-      select: () => ({
-        eq: () =>
-          table === "auction_sales"
-            ? { maybeSingle: mocks.sale }
-            : Promise.resolve({ data: [], error: null }),
-        not: () => ({ order: () => ({ range: mocks.samples }) }),
-      }),
+      select: () => {
+        const filters: ((row: Row) => boolean)[] = [];
+        let window: [number, number] = [0, 1_000];
+        const query = {
+          eq: (column: keyof Row, value: unknown) => {
+            filters.push((row) => row[column] === value);
+            return query;
+          },
+          not: () => {
+            filters.push((row) => row.fees !== null);
+            return query;
+          },
+          gt: (column: "id", value: string) => {
+            filters.push((row) => row[column] > value);
+            return query;
+          },
+          order: () => query,
+          range: (from: number, to: number) => {
+            window = [from, to + 1];
+            return query;
+          },
+          limit: (count: number) => {
+            window = [0, count];
+            return query;
+          },
+          maybeSingle: mocks.sale,
+          then: (resolve: (result: unknown) => void) => {
+            if (table !== "auction_sales") return resolve({ data: [], error: null });
+            const { data, error } = mocks.samples() as { data: Row[] | null; error: unknown };
+            const rows = data
+              ?.filter((row) => filters.every((keep) => keep(row)))
+              .sort((a, b) => (a.id < b.id ? -1 : 1))
+              .slice(...window);
+            resolve({ data: rows ?? null, error });
+          },
+        };
+        return query;
+      },
     }),
   },
 }));
@@ -33,7 +79,23 @@ function sale(fees: string | null) {
   });
 }
 
-// L'échantillon réussi reste en mémoire du module : l'échec se teste avant lui.
+function row(index: number, over: Partial<Row> = {}): Row {
+  return {
+    id: `vente-${String(index).padStart(5, "0")}`,
+    tribunal_code: "tj-1",
+    fees: "4 000 €",
+    catalogue_quarantined: false,
+    ...over,
+  };
+}
+
+function samples(rows: Row[]) {
+  mocks.samples.mockReturnValue({ data: rows, error: null });
+}
+
+// Le cache se déclare au chargement du module : ses réglages se lisent avant toute remise à zéro.
+const cacheCalls = [...mocks.cache.mock.calls];
+
 describe("getAudienceOutlook : fourchette des frais des autres ventes", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -49,7 +111,7 @@ describe("getAudienceOutlook : fourchette des frais des autres ventes", () => {
   it("rend le reste du bloc quand l'échantillon ne se lit pas, et le journalise", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     sale(null);
-    mocks.samples.mockResolvedValue({ data: null, error: { code: "57014", message: "détail" } });
+    mocks.samples.mockReturnValue({ data: null, error: { code: "57014", message: "détail" } });
     expect((await getAudienceOutlook("vente-1")).fees.observed).toBeNull();
     expect(log.mock.calls[0][0]).toContain("57014");
     expect(log.mock.calls[0][0]).not.toContain("détail");
@@ -57,18 +119,37 @@ describe("getAudienceOutlook : fourchette des frais des autres ventes", () => {
 
   it("donne la fourchette des autres ventes quand le montant manque", async () => {
     sale(null);
-    mocks.samples.mockResolvedValue({
-      data: Array.from({ length: 6 }, (_, index) => ({
-        id: `vente-${index + 1}`,
-        tribunal_code: "tj-1",
-        fees: "4 000 €",
-      })),
-      error: null,
-    });
-    expect((await getAudienceOutlook("vente-1")).fees.observed).toMatchObject({
+    samples(Array.from({ length: 6 }, (_, index) => row(index + 1)));
+    expect((await getAudienceOutlook("vente-00001")).fees.observed).toMatchObject({
       count: 5,
       median: 4_000,
       scope: "tribunal",
     });
+  });
+
+  it("ne compte pas les ventes que le site ne montre pas", async () => {
+    sale(null);
+    samples([
+      ...Array.from({ length: 5 }, (_, index) => row(index + 1)),
+      ...Array.from({ length: 5 }, (_, index) =>
+        row(index + 11, { fees: "9 000 €", catalogue_quarantined: true }),
+      ),
+    ]);
+    expect((await getAudienceOutlook("vente-99999")).fees.observed).toMatchObject({
+      count: 5,
+      median: 4_000,
+      high: 4_000,
+    });
+  });
+
+  it("lit l'échantillon entier, page après page, sans doublon", async () => {
+    sale(null);
+    samples(Array.from({ length: 2_300 }, (_, index) => row(index + 1)));
+    expect((await getAudienceOutlook("vente-99999")).fees.observed).toMatchObject({ count: 2_300 });
+    expect(mocks.samples).toHaveBeenCalledTimes(3);
+  });
+
+  it("partage l'échantillon entre les instances du site pendant six heures", () => {
+    expect(cacheCalls).toEqual([[["published-fee-samples", "v1"], { revalidate: 21_600 }]]);
   });
 });
