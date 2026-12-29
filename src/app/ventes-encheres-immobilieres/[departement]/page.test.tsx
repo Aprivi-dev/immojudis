@@ -414,10 +414,9 @@ describe("page d'un département : contenu", () => {
     expect(figures.textContent).toContain("aujourd’hui, à 12\u00a0h\u00a000");
   });
 
-  it("garde le titre et les trois chiffres dans les tailles communes", async () => {
+  it("écrit les trois chiffres du département dans la taille commune", async () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     render(await Page(params("gironde")));
-    expect(screen.getByRole("heading", { level: 1 }).className).toContain("title-page");
     const figures = screen.getByRole("region", { name: "Les chiffres du département" });
     const values = [...figures.querySelectorAll("dl dd.figure")];
     expect(values).toHaveLength(3);

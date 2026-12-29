@@ -128,7 +128,7 @@ function Legend({ points }: { points: NonNullable<ResourceTable["points"]> }) {
 }
 
 /** Le premier nombre d'une cellule : « environ 19 719 € » donne 19719. */
-export function amountOf(cell: string): number {
+function amountOf(cell: string): number {
   const match = /\d[\d\s]*(?:,\d+)?/.exec(cell);
   return match ? Number(match[0].replace(/\s/g, "").replace(",", ".")) : 0;
 }

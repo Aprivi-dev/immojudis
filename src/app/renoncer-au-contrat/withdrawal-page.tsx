@@ -389,8 +389,8 @@ function AllFiled({
 }
 
 /** Une partie du formulaire, titre à gauche et champs à droite, comme `SplitSection`. */
-const PART =
-  "grid min-w-0 gap-x-20 gap-y-6 border-t border-rule py-10 lg:grid-cols-[1fr_1.25fr] lg:py-14";
+const PART_GRID = "grid min-w-0 gap-x-20 gap-y-6 lg:grid-cols-[1fr_1.25fr]";
+const PART = `${PART_GRID} border-t border-rule py-10 lg:py-14`;
 /** Flottante, une légende se place dans la grille au lieu de rester sur la bordure du cadre. */
 const PART_TITLE = "title-section float-left";
 
@@ -497,13 +497,14 @@ function WithdrawalForm({
     contract: `withdrawal-contract-${selectable[0].id}`,
   };
   const alertClass =
-    "mb-6 bg-danger-tint px-5 py-4 text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger";
+    "mb-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger";
 
   return (
     <form noValidate onSubmit={submit} className="border-b border-rule pb-14">
       {/* Résumé et échec prennent le focus à leur apparition : ils sont lus à ce moment-là. */}
       {errorList.length ? (
-        <div
+        <Notice
+          tone="danger"
           ref={alertRef}
           tabIndex={-1}
           role="group"
@@ -526,11 +527,11 @@ function WithdrawalForm({
               </li>
             ))}
           </ul>
-        </div>
+        </Notice>
       ) : failure ? (
-        <div ref={alertRef} tabIndex={-1} className={`${alertClass} leading-relaxed`}>
+        <Notice tone="danger" ref={alertRef} tabIndex={-1} className={alertClass}>
           {failure}
-        </div>
+        </Notice>
       ) : null}
 
       <p className="mb-6 text-ink-soft">{REQUIRED_FIELDS}</p>
@@ -624,46 +625,48 @@ function WithdrawalForm({
         </div>
       </div>
 
-      <div className="border-t border-rule pt-10 lg:ml-auto lg:w-[calc((100%-5rem)*1.25/2.25)] lg:pt-14">
-        {/* Focalisable pendant l'envoi : `submit` ignore un second clic. */}
-        <button
-          type="submit"
-          aria-disabled={mutation.isPending || undefined}
-          className={buttonClasses({
-            variant: "primary",
-            size: "lg",
-            // Apparence désactivée pendant l'envoi, sans `disabled` : le bouton garde le focus.
-            className: "w-full sm:w-auto aria-disabled:cursor-wait aria-disabled:opacity-60",
-          })}
-        >
-          {mutation.isPending ? SENDING : "Confirmer la rétractation"}
-        </button>
-        <p role="status" className="sr-only">
-          {mutation.isPending ? SENDING : ""}
-        </p>
-        <p className="mt-6 leading-relaxed text-ink-soft">
-          En cliquant sur « Confirmer la rétractation », vous nous notifiez votre décision de vous
-          rétracter du contrat choisi. Un accusé de réception est envoyé à l’adresse de votre
-          compte. Il reprend votre déclaration, avec sa date et son heure d’envoi.
-        </p>
-        <p className="mt-3 leading-relaxed text-ink-soft">
-          Vous voulez seulement arrêter les prochains prélèvements ? Résiliez l’abonnement depuis{" "}
-          <Link href="/compte" className={withdrawalLinkClass}>
-            Mon compte
-          </Link>{" "}
-          : la résiliation prend effet à la fin de la période mensuelle en cours.
-        </p>
-        <p className="mt-3 leading-relaxed text-ink-soft">
-          Règles applicables :{" "}
-          <Link href="/conditions-generales" className={withdrawalLinkClass}>
-            article 6 des conditions générales
-          </Link>
-          . Pour vos autres demandes (données personnelles, fermeture du compte) :{" "}
-          <Link href="/mes-droits" className={withdrawalLinkClass}>
-            Mes droits
-          </Link>
-          .
-        </p>
+      <div className={PART_GRID}>
+        <div className="border-t border-rule pt-10 lg:col-start-2 lg:pt-14">
+          {/* Focalisable pendant l'envoi : `submit` ignore un second clic. */}
+          <button
+            type="submit"
+            aria-disabled={mutation.isPending || undefined}
+            className={buttonClasses({
+              variant: "primary",
+              size: "lg",
+              // Apparence désactivée pendant l'envoi, sans `disabled` : le bouton garde le focus.
+              className: "w-full sm:w-auto aria-disabled:cursor-wait aria-disabled:opacity-60",
+            })}
+          >
+            {mutation.isPending ? SENDING : "Confirmer la rétractation"}
+          </button>
+          <p role="status" className="sr-only">
+            {mutation.isPending ? SENDING : ""}
+          </p>
+          <p className="mt-6 leading-relaxed text-ink-soft">
+            En cliquant sur « Confirmer la rétractation », vous nous notifiez votre décision de vous
+            rétracter du contrat choisi. Un accusé de réception est envoyé à l’adresse de votre
+            compte. Il reprend votre déclaration, avec sa date et son heure d’envoi.
+          </p>
+          <p className="mt-3 leading-relaxed text-ink-soft">
+            Vous voulez seulement arrêter les prochains prélèvements ? Résiliez l’abonnement depuis{" "}
+            <Link href="/compte" className={withdrawalLinkClass}>
+              Mon compte
+            </Link>{" "}
+            : la résiliation prend effet à la fin de la période mensuelle en cours.
+          </p>
+          <p className="mt-3 leading-relaxed text-ink-soft">
+            Règles applicables :{" "}
+            <Link href="/conditions-generales" className={withdrawalLinkClass}>
+              article 6 des conditions générales
+            </Link>
+            . Pour vos autres demandes (données personnelles, fermeture du compte) :{" "}
+            <Link href="/mes-droits" className={withdrawalLinkClass}>
+              Mes droits
+            </Link>
+            .
+          </p>
+        </div>
       </div>
     </form>
   );

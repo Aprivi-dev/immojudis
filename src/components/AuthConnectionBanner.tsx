@@ -51,11 +51,11 @@ export function AuthConnectionBanner({
         </Button>
       )}
       {onReconnect ? (
-        <Button variant={expired ? "dark" : "secondary"} onClick={onReconnect}>
+        <Button variant={expired ? "primary" : "secondary"} onClick={onReconnect}>
           Se reconnecter
         </Button>
       ) : (
-        <a href={href} className={buttonClasses({ variant: expired ? "dark" : "secondary" })}>
+        <a href={href} className={buttonClasses({ variant: expired ? "primary" : "secondary" })}>
           Se reconnecter
         </a>
       )}

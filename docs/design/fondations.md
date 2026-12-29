@@ -17,11 +17,11 @@ parlent de cartes blanches, d'onglets encadrés et d'arrondis.
 - **Plus de boîtes** : un bloc ne se détache ni par un cadre, ni par un fond arrondi, ni par une ombre. Il se
   sépare par un filet (`border-rule`, `divide-rule`) ou par un **champ** plein écran : pierre
   (`--background`), ivoire (`--surface`), bordeaux (`--brand-navy-soft`) ou noir (`--ink-black`). Sur un champ
-  sombre, la classe `on-dark` change les jetons ; le bouton principal y prend la variante `light`.
+  sombre, la classe `on-dark` change les jetons ; le bouton principal y devient ivoire de lui-même.
 - **Un point, une unité** : les montants et les fourchettes se dessinent en points carrés, sans dégradé ni
   décor. Une légende dit toujours ce que vaut un point (« Un point vaut 1 000 € »). Le calcul est dans
   `src/lib/point-grid.ts`. Un point creux est une valeur manquante ou réservée.
-- **Titres** : `title-page`, `title-section`, `title-row` et `figure` (montants), en Cormorant Garamond. Ni
+- **Titres** : `title-page`, `title-section`, `title-item`, `title-row` et `figure` (montants), en Cormorant Garamond. Ni
   surtitre au-dessus d'un titre, ni numéro de section.
 - **Choix et actions** : `point-tab` pour un choix ou un onglet (carré plein quand il est retenu),
   `text-action` pour une action dans une ligne, `ruled-link` pour une ligne qui mène ailleurs ou se déplie.
@@ -53,7 +53,7 @@ Les pages se construisent avec ces composants, un par type de page :
 | Erreur, page introuvable      | `StatusPage` ; dans une page, `LoadErrorNotice` avec son bouton pour réessayer                    |
 
 Un état (« Reçue », « Validée ») s'écrit avec `StatusPoint` : un point et son mot, à la couleur de l'état. Un
-message (`Notice`) est un aplat de teinte, sans cadre.
+message (`Notice`) est un aplat de teinte, sans cadre ; le ton `neutral` (sable) n'annonce ni alerte ni réussite.
 
 ## Refonte du 24/11/2026 : pierre, bordeaux et Cormorant Garamond
 

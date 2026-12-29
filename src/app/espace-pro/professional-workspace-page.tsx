@@ -348,10 +348,10 @@ function RequestDetailPanel({
       ) : null}
 
       {request.adminNotes ? (
-        <div className="mt-9 bg-sand px-5 py-4">
+        <Notice tone="neutral" className="mt-9">
           <h3 className="font-sans font-semibold">Retour de validation</h3>
-          <p className="mt-2 leading-relaxed whitespace-pre-wrap">{request.adminNotes}</p>
-        </div>
+          <p className="mt-2 whitespace-pre-wrap">{request.adminNotes}</p>
+        </Notice>
       ) : null}
 
       <h3 className="title-row mt-11">Pièces privées</h3>

@@ -56,7 +56,7 @@ export default function Page() {
                 {`Étude · Édition de ${label} · ${publisher}`}
               </p>
               <div className="mt-7 flex flex-wrap gap-2.5 print:hidden">
-                <a href={OBSERVATORY_PDF_PATH} className={buttonClasses({ variant: "light" })}>
+                <a href={OBSERVATORY_PDF_PATH} className={buttonClasses({ variant: "primary" })}>
                   Télécharger l’étude (PDF)
                 </a>
                 <a href={OBSERVATORY_DATA_PATH} className={buttonClasses()}>

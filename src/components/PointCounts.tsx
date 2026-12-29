@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 const count = new Intl.NumberFormat("fr-FR");
 
-export type PointCount = {
+type PointCount = {
   key: string;
   label: ReactNode;
   count: number;

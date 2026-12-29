@@ -51,8 +51,7 @@ afterEach(() => {
 describe("/mes-droits (repasse n° 6 et 14)", () => {
   it("garde le texte des droits et un seul titre de page", () => {
     renderPage();
-    const title = screen.getByRole("heading", { level: 1, name: "Mes droits" });
-    expect(title.className).toContain("title-page");
+    expect(screen.getByRole("heading", { level: 1, name: "Mes droits" })).toBeTruthy();
     expect(document.body.textContent).toContain(
       "aucune pièce d’identité n’est demandée sauf doute raisonnable",
     );
@@ -81,7 +80,7 @@ describe("/mes-droits (repasse n° 6 et 14)", () => {
     expect((await screen.findByText("Traitée")).className).toContain("text-success");
     expect(screen.getByText("Reçue").className).toContain("text-gold-text");
     expect(document.body.innerHTML).not.toMatch(
-      /text-(?:emerald|red)-(?:100|200)\b|text-\[1[01]px\]|text-\[10px\]|liquid-|glass-shell|border-white\/10/,
+      /text-(?:emerald|red)-(?:100|200)\b|text-\[1[01]px\]|text-\[10px\]|border-white\/10/,
     );
   });
 

@@ -164,7 +164,7 @@ function PageContent() {
                         href={link.href}
                         className={
                           linkIndex === 0
-                            ? buttonClasses({ variant: "light", size: "lg" })
+                            ? buttonClasses({ variant: "primary", size: "lg" })
                             : "text-action"
                         }
                       >
@@ -213,7 +213,7 @@ function PageContent() {
 
       <div className="grid gap-x-20 gap-y-12 px-(--page-gutter) py-14 lg:grid-cols-2 lg:py-22">
         <section aria-labelledby="couverture">
-          <h2 id="couverture" className="title-row text-[clamp(28px,2.8vw,44px)]">
+          <h2 id="couverture" className="title-item">
             Couverture et limites
           </h2>
           <p className="mt-5 max-w-[60ch] leading-relaxed text-ink-soft">
@@ -228,7 +228,7 @@ function PageContent() {
           </Link>
         </section>
         <aside aria-labelledby="note-annuaire" data-testid="note-annuaire-avocats">
-          <h2 id="note-annuaire" className="title-row text-[clamp(28px,2.8vw,44px)]">
+          <h2 id="note-annuaire" className="title-item">
             Note sur l’annuaire d’avocats
           </h2>
           <p className="mt-5 max-w-[60ch] leading-relaxed text-ink-soft">

@@ -488,7 +488,6 @@ describe("login page", () => {
     expect(alert.className).toContain("text-danger");
     expect(alert.className).not.toMatch(/red-\d/);
     expect(submit!.className).toContain("bg-brand-navy");
-    expect(document.body.innerHTML).not.toMatch(/liquid-|glass-shell|cinematic-grid/);
   });
 
   it("parle à l'avocat dans la colonne de gauche du mode professionnel (repasse n° 35)", () => {

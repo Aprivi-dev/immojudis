@@ -499,9 +499,7 @@ export function InvestorOnboarding({
                 <p className="font-semibold">
                   Pour finir : ouvrez cette vente et voyez son plafond (contenu selon la vente).
                 </p>
-                <p className="title-row mt-4 text-[clamp(28px,2.7vw,42px)]">
-                  {saleDisplayTitle(suggestedSale)}
-                </p>
+                <p className="title-item mt-4">{saleDisplayTitle(suggestedSale)}</p>
                 <p className="mt-2 text-ink-soft">
                   {[
                     suggestedSale.city,

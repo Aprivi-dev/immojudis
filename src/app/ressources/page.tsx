@@ -86,7 +86,7 @@ export default function Page() {
           </h2>
           <Link
             href={EXISTING_GUIDE.href}
-            className={buttonClasses({ variant: "light", size: "lg", className: "mt-9" })}
+            className={buttonClasses({ variant: "primary", size: "lg", className: "mt-9" })}
           >
             Lire le guide
           </Link>

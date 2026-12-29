@@ -6,6 +6,7 @@ export function SplitSection({
   id,
   title,
   headingRef,
+  compact = false,
   className,
   children,
 }: {
@@ -14,6 +15,8 @@ export function SplitSection({
   title: ReactNode;
   /** Le titre peut alors recevoir le focus. */
   headingRef?: Ref<HTMLHeadingElement>;
+  /** Moins d'air en haut et en bas : réglages et longues listes de sections. */
+  compact?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -21,7 +24,8 @@ export function SplitSection({
     <section
       aria-labelledby={id}
       className={cn(
-        "grid gap-x-20 gap-y-6 border-t border-rule py-14 lg:grid-cols-[1fr_1.25fr] lg:py-20",
+        "grid gap-x-20 gap-y-6 border-t border-rule lg:grid-cols-[1fr_1.25fr]",
+        compact ? "py-10 lg:py-14" : "py-14 lg:py-20",
         className,
       )}
     >

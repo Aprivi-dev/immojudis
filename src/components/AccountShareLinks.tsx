@@ -74,7 +74,7 @@ export function AccountShareLinks({
           id="acc-share-links"
           title="Mes liens de partage"
           headingRef={heading}
-          className="py-10 lg:py-14"
+          compact
         >
           {loadFailed ? (
             <LoadErrorNotice

@@ -22,7 +22,7 @@ import { FREE_UNLOCK_LABEL, unlockedItemsText } from "@/lib/sale-unlocks";
 
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
-export type Benefit = {
+type Benefit = {
   title: string;
   text: string;
   /** Terme du titre à définir : la bulle « ? » suit le titre. */

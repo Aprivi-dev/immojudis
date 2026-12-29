@@ -30,7 +30,6 @@ import {
 import { formatEuroCents } from "@/lib/sale-unlock-offer-texts";
 import { unlockCreditsLine, unlockUsageLine } from "@/lib/sale-unlocks";
 
-const SECTION = "py-10 lg:py-14";
 const TOGGLE_CLASS = "flex items-start justify-between gap-8 border-t border-rule py-5";
 
 /** Ce que l'on retrouve derrière chaque entrée de « Mon espace ». */
@@ -82,13 +81,13 @@ export function AccountPage() {
       title="Mon compte"
       description="Gérez votre abonnement, votre moyen de paiement et vos données personnelles."
     >
-      <SplitSection id="acc-id" title="Connexion" className={SECTION}>
+      <SplitSection id="acc-id" title="Connexion" compact>
         <p className="text-ink-soft">
           Adresse email : <strong className="text-brand-navy">{user?.email ?? "—"}</strong>
         </p>
       </SplitSection>
 
-      <SplitSection id="acc-space" title="Mon espace" className={SECTION}>
+      <SplitSection id="acc-space" title="Mon espace" compact>
         <ul className="border-b border-rule">
           {spaceLinks.map((link, index) => (
             <li key={link.href}>
@@ -121,7 +120,7 @@ export function AccountPage() {
         id="acc-notifications"
         title="Notifications"
         headingRef={notificationsHeading}
-        className={SECTION}
+        compact
       >
         <p className="text-ink-soft">
           Les nouvelles ventes de vos alertes s’affichent dans la cloche de l’en-tête. L’email
@@ -138,7 +137,7 @@ export function AccountPage() {
         ) : null}
       </SplitSection>
 
-      <SplitSection id="acc-investor" title="Mon profil d’investisseur" className={SECTION}>
+      <SplitSection id="acc-investor" title="Mon profil d’investisseur" compact>
         <p className="text-ink-soft">
           Facultatif. Ces hypothèses préremplissent le calcul de l’enchère plafond de chaque vente ;
           vous les modifiez ensuite vente par vente. Ce sont des simulations : elles ne garantissent
@@ -161,7 +160,7 @@ export function AccountPage() {
 
       {user ? <ExcludedPointsForm userId={user.id} /> : null}
 
-      <SplitSection id="acc-sub" title="Abonnement" className={SECTION}>
+      <SplitSection id="acc-sub" title="Abonnement" compact>
         {planQuery.isError ? (
           <LoadErrorNotice
             title="Impossible de lire votre abonnement pour le moment. Réessayez dans un instant."
@@ -201,22 +200,14 @@ export function AccountPage() {
           </p>
         ) : null}
         {launchOffer ? (
-          <p
-            role="status"
-            data-testid="account-launch-offer"
-            className="mt-5 bg-sand px-5 py-4 leading-relaxed text-brand-navy"
-          >
+          <Notice tone="neutral" role="status" data-testid="account-launch-offer" className="mt-5">
             {trialStatus ?? LAUNCH_OFFER_ACCOUNT_TEXT}
-          </p>
+          </Notice>
         ) : trialStatus && !subscriptionNotice ? (
           // Abonné suspendu ou en impayé : la fin de son essai ne le concerne plus.
-          <p
-            role="status"
-            data-testid="account-trial-ended"
-            className="mt-5 bg-sand px-5 py-4 leading-relaxed text-brand-navy"
-          >
+          <Notice tone="neutral" role="status" data-testid="account-trial-ended" className="mt-5">
             {trialStatus}
-          </p>
+          </Notice>
         ) : null}
         {subscriptionNotice}
         {plan && !plan.hasAnalysisAccess ? (
@@ -287,7 +278,7 @@ export function AccountPage() {
         />
       ) : null}
 
-      <SplitSection id="acc-data" title="Mes données" className={SECTION}>
+      <SplitSection id="acc-data" title="Mes données" compact>
         <p className="text-ink-soft">
           Demandez l’accès, la rectification ou l’effacement de vos données.
         </p>

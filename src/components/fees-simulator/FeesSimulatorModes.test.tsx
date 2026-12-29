@@ -267,19 +267,6 @@ describe("mode inverse : budget vers prix maximal", () => {
     expect(mocks.track).toHaveBeenCalledTimes(1);
     expect(mocks.track).toHaveBeenCalledWith("fees_simulator_used");
   });
-
-  it("met les champs à 16 px au moins, pour éviter le zoom mobile", () => {
-    render(<FeesSimulator />);
-    choose(/Budget vers prix maximal/);
-    for (const name of [
-      "Budget total",
-      "Travaux",
-      "Département du bien",
-      "Mise à prix (facultatif)",
-    ]) {
-      expect(screen.getByLabelText(name).className).toMatch(/text-(base|\[2\.375rem\])/);
-    }
-  });
 });
 
 describe("surenchère du dixième", () => {

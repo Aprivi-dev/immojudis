@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { upcomingSalesPhrase } from "@/components/departments/sales-phrase";
 import { PointStrip } from "@/components/PointStrip";
 import { cn } from "@/lib/utils";
 import { searchableText as searchable } from "@/lib/searchable-text";
@@ -24,11 +25,6 @@ const SORT_LABELS: Record<SortMode, string> = {
 };
 
 const numbers = new Intl.NumberFormat("fr-FR");
-
-function salesPhrase(total: number): string {
-  if (total === 0) return "aucune vente à venir";
-  return `${numbers.format(total)} ${total > 1 ? "ventes" : "vente"} à venir`;
-}
 
 /** Points d'une ligne : un par vente, sur deux rangées au plus. */
 const ROW_COLUMNS = 45;
@@ -207,7 +203,7 @@ export function DepartmentDirectory({
                   <span className="title-row block">{region}</span>
                   {withCounts ? (
                     <span className="mt-1.5 block font-sans text-note font-normal tracking-normal text-ink-soft">
-                      {salesPhrase(total)}
+                      {upcomingSalesPhrase(total)}
                     </span>
                   ) : null}
                 </h3>

@@ -12,7 +12,7 @@ import {
 import { INFORMATION_AGENT_OPT_OUT_PATH } from "@/lib/information-agent-link-paths";
 import { legalValue, publicLegalPublisher } from "@/lib/legal-documents";
 import { PageShell } from "@/components/PageShell";
-import { Button, buttonClasses } from "@/components/ui/primitives";
+import { Button, buttonClasses, Notice } from "@/components/ui/primitives";
 import { pathWithSearch } from "@/lib/navigation";
 import { userMessage } from "@/lib/user-messages";
 import { apiFetch } from "@/lib/client-api-core";
@@ -179,7 +179,7 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
   const [portalQuota, setPortalQuota] = useState<PortalQuota | null>(null);
   const [errorField, setErrorField] = useState<FieldName | null>(null);
   const [errorNonce, setErrorNonce] = useState(0);
-  const errorRef = useRef<HTMLParagraphElement | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
   const successTitleRef = useRef<HTMLHeadingElement | null>(null);
 
   const loadSession = useCallback(
@@ -577,20 +577,21 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                     sans cette relecture.
                   </p>
                   {error ? (
-                    <p
+                    <Notice
+                      tone="danger"
                       ref={errorRef}
                       id={ERROR_ALERT_ID}
                       tabIndex={-1}
                       role="alert"
-                      className="bg-danger-tint px-5 py-4 text-danger outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+                      className="outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
                     >
                       {error}
-                    </p>
+                    </Notice>
                   ) : null}
                   {status ? (
-                    <p role="status" aria-live="polite" className="bg-sand px-5 py-4">
+                    <Notice tone="neutral" role="status" aria-live="polite">
                       {status}
-                    </p>
+                    </Notice>
                   ) : null}
 
                   <div className="grid gap-x-10 gap-y-9 sm:grid-cols-2 sm:items-end">

@@ -348,7 +348,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {personalSimulation ? (
           <ReportSection title="Scénario personnel sauvegardé">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               {personalSimulation.map(([label, value]) => (
                 <SharedMetric key={label} label={label} value={value} />
               ))}
@@ -372,13 +372,13 @@ export default async function SharedReportPage({ params }: PageParams) {
                     : "À confirmer"
                 }
               />
-            </div>
+            </SharedMetrics>
           </ReportSection>
         ) : null}
 
         {marketComparables.available ? (
           <ReportSection title="Comparables DVF">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(marketComparables.summary, "Comparables à compléter")}
@@ -395,7 +395,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                 label="Fourchette"
                 value={stringOrNumberValue(marketComparables.priceRangeLabel, "À confirmer")}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={retainedComparables} limit={5} />
             {addressHistory.length ? (
               <div className="mt-7">
@@ -413,7 +413,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {valuationAudit.available || valuationCheckpoints.length ? (
           <ReportSection title="Audit de valorisation">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(valuationAudit.summary, "Audit estimation à construire")}
@@ -433,7 +433,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                   "Estimation à recouper avant plafond",
                 )}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={valuationCheckpoints} limit={8} />
             {valuationRiskFlags.length ? (
               <p className="mt-5 text-sm leading-relaxed text-ink-soft">
@@ -451,7 +451,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {activeComparablesAnalysis.available ? (
           <ReportSection title="Biens comparables en vente">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(
@@ -474,7 +474,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                   "À croiser avec le plafond",
                 )}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={activeComparableItems} limit={5} />
             <SharedList items={activeComparableActions} limit={3} muted />
           </ReportSection>
@@ -482,7 +482,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {audienceReadinessAnalysis.available ? (
           <ReportSection title={wording.audiencePreparation}>
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(
@@ -523,7 +523,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                   "mention",
                 )}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={audienceChecklistItems} limit={8} />
             <SharedList items={audienceReadinessActions} limit={4} muted />
           </ReportSection>
@@ -664,7 +664,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {cadastral.available ? (
           <ReportSection title="Analyse cadastrale">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Niveau de confiance"
                 value={stringOrNumberValue(cadastral.confidenceLabel, "À confirmer")}
@@ -673,7 +673,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                 label="Surface terrain"
                 value={landSurfaceM2 == null ? "À confirmer" : `${formatNumber(landSurfaceM2)} m²`}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={cadastralReferences} />
             {cadastralSources.length ? (
               <p className="mt-5 text-sm leading-relaxed text-ink-soft">
@@ -686,7 +686,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {dpe.available ? (
           <ReportSection title="DPE et diagnostics">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Niveau de confiance"
                 value={stringOrNumberValue(dpe.confidenceLabel, "À confirmer")}
@@ -700,7 +700,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                 value={renovationPriorityLabel(dpe.renovationPriority)}
               />
               <SharedMetric label="Source" value={dpeSourceLabel(dpe.source)} />
-            </div>
+            </SharedMetrics>
             {/* DPE ADEME rapproché par adresse, ou écart avec l'annonce (`extractDpe`). */}
             {typeof dpe.notice === "string" && dpe.notice ? (
               <p className="mt-5 text-sm leading-relaxed text-ink-soft">{dpe.notice}</p>
@@ -712,7 +712,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {renovationAnalysis.available ? (
           <ReportSection title="Travaux et état">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Priorité"
                 value={renovationPriorityLabel(renovationAnalysis.priority)}
@@ -732,7 +732,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                   `État à confirmer ${wording.beforeBid}`,
                 )}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={renovationEvidence} limit={4} />
             <SharedList items={renovationActions} limit={3} muted />
           </ReportSection>
@@ -740,7 +740,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {urbanPlanningAnalysis.status || urbanPlanningMissingChecks.length ? (
           <ReportSection title="Urbanisme, permis et servitudes">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(
@@ -763,7 +763,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                   `À intégrer avant ${wording.ceilingTermWithArticle}`,
                 )}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={urbanPlanningItems} limit={6} />
             <SharedList items={urbanPlanningMissingChecks} limit={4} muted />
             <SharedList items={urbanPlanningActions} limit={4} muted />
@@ -777,7 +777,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {streetFacadeAnalysis.available ? (
           <ReportSection title="Façade et rue">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(
@@ -800,7 +800,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                   `Vérifier l'environnement visible ${wording.beforeBid}`,
                 )}
               />
-            </div>
+            </SharedMetrics>
             {mapUrl || streetLevelUrl || aerial3dUrl ? (
               <div className="mt-4 flex flex-wrap gap-x-7">
                 {streetLevelUrl ? (
@@ -821,7 +821,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {neighborhoodAnalysis.available ? (
           <ReportSection title="Analyse du quartier">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(neighborhoodAnalysis.summary, "Quartier à qualifier")}
@@ -852,7 +852,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                   "À intégrer avant décision",
                 )}
               />
-            </div>
+            </SharedMetrics>
             {neighborhoodDimensions.length ? (
               <p className="mt-5 text-sm leading-relaxed text-ink-soft">
                 Dimensions : {neighborhoodDimensions.join(" · ")}
@@ -865,7 +865,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {demographicAnalysis.status || demographicMissingData.length ? (
           <ReportSection title="Analyse démographique">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(
@@ -896,7 +896,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                   "À intégrer avant de figer le scénario",
                 )}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={demographicSignals} limit={6} />
             <SharedList items={demographicMissingData} limit={4} muted />
             <SharedList items={demographicActions} limit={4} muted />
@@ -910,7 +910,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {nearbyServices.available ? (
           <ReportSection title="Services de proximité">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Niveau de confiance"
                 value={stringOrNumberValue(nearbyServices.confidenceLabel, "À confirmer")}
@@ -919,7 +919,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                 label="Localisation"
                 value={locationQualityLabel(nearbyServices.locationQuality)}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={nearbyCategories} />
             <SharedList items={nearbyActions} limit={3} muted />
           </ReportSection>
@@ -927,7 +927,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {occupancyAnalysis.available ? (
           <ReportSection title="Occupation">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Niveau de confiance"
                 value={stringOrNumberValue(occupancyAnalysis.confidenceLabel, "À confirmer")}
@@ -939,7 +939,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                   `À vérifier ${wording.beforeBid}`,
                 )}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={occupancyEvidence} limit={4} />
             <SharedList items={occupancyActions} limit={3} muted />
           </ReportSection>
@@ -947,7 +947,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {auctionCostAnalysis.available ? (
           <ReportSection title="Frais et garantie">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Niveau de confiance"
                 value={stringOrNumberValue(auctionCostAnalysis.confidenceLabel, "À confirmer")}
@@ -964,7 +964,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                 label="Droits estimés"
                 value={formatKnownPrice(numberValue(auctionCostAnalysis.registrationDutiesEur))}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={auctionCostSignals} limit={4} />
             <SharedList items={auctionCostActions} limit={3} muted />
           </ReportSection>
@@ -972,7 +972,7 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {legalAttentionAnalysis.available ? (
           <ReportSection title="Points à vérifier dans les pièces">
-            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            <SharedMetrics>
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(legalAttentionAnalysis.summary, "Points à relire")}
@@ -981,7 +981,7 @@ export default async function SharedReportPage({ params }: PageParams) {
                 label="Niveau de revue"
                 value={stringOrNumberValue(legalAttentionAnalysis.confidenceLabel, "À vérifier")}
               />
-            </div>
+            </SharedMetrics>
             <SharedList items={legalAttentionItems} limit={6} />
             <SharedList items={legalAttentionActions} limit={4} muted />
             <p className="mt-5 text-sm leading-relaxed text-ink-soft">
@@ -1066,10 +1066,14 @@ const LIST = "mt-6 divide-y divide-rule border-y border-rule leading-relaxed [&>
 function ReportSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="grid gap-x-16 gap-y-6 border-b border-rule py-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.7fr)]">
-      <h2 className="title-row text-[clamp(28px,2.7vw,42px)] leading-[1.05]">{title}</h2>
+      <h2 className="title-item">{title}</h2>
       <div className="min-w-0 wrap-anywhere">{children}</div>
     </section>
   );
+}
+
+function SharedMetrics({ children }: { children: ReactNode }) {
+  return <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">{children}</div>;
 }
 
 function SharedMetric({ label, value }: { label: string; value: string }) {

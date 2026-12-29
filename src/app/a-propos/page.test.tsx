@@ -25,15 +25,3 @@ describe("page À propos : ce que le site ne fait pas", () => {
     expect(text).not.toMatch(/bonnes? affaires?/i);
   });
 });
-
-describe("page À propos : briques du site (repasse design n° 13, 14, 17)", () => {
-  it("prend le titre de page, le fil d'Ariane et les boutons de la charte", () => {
-    const { container } = render(<Page />);
-    expect(screen.getByRole("heading", { level: 1 }).className).toContain("title-page");
-    expect(screen.getByText("À propos d’Immojudis")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Lire les ressources" }).className).toContain(
-      "bg-brand-navy",
-    );
-    expect(container.innerHTML).not.toMatch(/liquid-|glass-|ij-login-button|text-\[11px\]/);
-  });
-});

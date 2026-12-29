@@ -250,7 +250,7 @@ function DirectoryLayout({
               <button
                 type="submit"
                 className={buttonClasses({
-                  variant: "light",
+                  variant: "primary",
                   size: "lg",
                   className: "shrink-0 max-sm:w-full",
                 })}

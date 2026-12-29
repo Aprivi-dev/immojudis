@@ -242,7 +242,7 @@ describe("anneau de focus (ring-ring, --ring)", () => {
 
 describe("bordure des champs hors .form-input (border-field-border)", () => {
   const formInputBorder = () => {
-    const base = css.match(/\.form-input,\s*\.form-textarea \{([^}]*)\}/)![1];
+    const base = css.match(/\.form-input \{([^}]*)\}/)![1];
     return /border: 1px solid (rgb\(\d+ \d+ \d+ \/ \d+%\))/.exec(base)![1];
   };
 
@@ -298,7 +298,7 @@ describe("champs de formulaire (.form-input)", () => {
   };
 
   it("a une bordure d'au moins 3:1 sur le blanc, le fond du site et la crème (WCAG 1.4.11)", () => {
-    const base = css.match(/\.form-input,\s*\.form-textarea \{([^}]*)\}/)![1];
+    const base = css.match(/\.form-input \{([^}]*)\}/)![1];
     const border = /border: 1px solid rgb\((\d+) (\d+) (\d+) \/ (\d+)%\)/.exec(base);
     expect(border, "bordure en rgb(r g b / a%)").not.toBeNull();
     const rgba: [number, number, number, number] = [

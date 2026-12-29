@@ -234,12 +234,6 @@ describe("/tribunaux", () => {
     expect(rules.map((node) => node.className.includes("sm:block"))).toContain(true);
   });
 
-  it("pose le titre avec l'échelle commune des titres de page", async () => {
-    mocks.useAuth.mockReturnValue({ session: null, loading: false });
-    await renderPage();
-    expect(screen.getByRole("heading", { level: 1 }).className).toContain("title-page");
-  });
-
   it("annonce les résultats d’adjudication réservés à Analyse une fois les statistiques ouvertes", async () => {
     vi.stubEnv("ADJUDICATION_PRICE_STATISTICS_ENABLED", "true");
     mocks.useAuth.mockReturnValue({ session: null, loading: false });

@@ -379,7 +379,7 @@ function AlertRow({
       className="grid gap-x-20 gap-y-7 py-9 lg:grid-cols-[1fr_1.25fr] lg:py-12"
     >
       <div>
-        <h3 className="title-row text-[clamp(28px,2.7vw,42px)]">{alert.name}</h3>
+        <h3 className="title-item">{alert.name}</h3>
         <p className="mt-4 flex flex-wrap gap-x-6 gap-y-1">
           <span className="font-semibold">
             <span

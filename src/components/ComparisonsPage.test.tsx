@@ -346,6 +346,6 @@ describe("ComparisonsPage", () => {
       expect(screen.getByRole("button", { name }).className).toContain("min-h-11");
     }
     expect(container.innerHTML).not.toMatch(/\b(?:text|bg|border)-(?:red|amber|emerald)-\d/);
-    expect(container.innerHTML).not.toMatch(/liquid-|glass-|text-\[11px\]/);
+    expect(container.innerHTML).not.toMatch(/text-\[11px\]/);
   });
 });

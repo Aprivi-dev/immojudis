@@ -266,7 +266,7 @@ describe("ProfessionalWorkspacePage", () => {
     ).toContain("bg-warning-tint");
     // Plus aucune couleur claire d'un ancien thème sombre, ni de texte sous 12 px.
     expect(document.body.innerHTML).not.toMatch(
-      /text-(?:amber|red|emerald)-(?:50|100)\b|text-\[1[01]px\]|text-\[10px\]|liquid-/,
+      /text-(?:amber|red|emerald)-(?:50|100)\b|text-\[1[01]px\]|text-\[10px\]/,
     );
   });
 

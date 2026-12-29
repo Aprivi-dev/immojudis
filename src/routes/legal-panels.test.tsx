@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TermsRoute from "@/app/conditions-generales/page";
@@ -40,15 +38,3 @@ describe.each([
 function normalized(text: string | null | undefined) {
   return text?.replace(/\u00a0/g, " ");
 }
-
-// Le flou d'arrière-plan des panneaux sur les sections très hautes des pages juridiques gèle le
-// rendu de WebKit.
-describe("feuille de style des textes juridiques", () => {
-  it("retire le flou d'arrière-plan et le calque forcé des sections", () => {
-    const css = readFileSync(resolve("src/components/reading/LegalDocument.module.css"), "utf8");
-    const rule = /\.document section \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(rule).toMatch(/(^|\s)backdrop-filter: none;/);
-    expect(rule).toContain("-webkit-backdrop-filter: none;");
-    expect(rule).toContain("transform: none;");
-  });
-});

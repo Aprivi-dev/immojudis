@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { upcomingSalesPhrase } from "@/components/departments/sales-phrase";
 import { PointMap } from "@/components/PointMap";
 import {
   DEPARTMENT_CENTROIDS,
@@ -15,17 +16,12 @@ import {
 import { FRANCE_SHAPE } from "@/lib/department-points.server";
 import { cn } from "@/lib/utils";
 
-export type DepartmentMapEntry = { code: string; name: string; path: string; count: number };
+type DepartmentMapEntry = { code: string; name: string; path: string; count: number };
 
 const count = new Intl.NumberFormat("fr-FR");
 
 /** Côté minimal de la zone cliquable d'un carré, quelle que soit sa taille à l'écran. */
 const MIN_TARGET = "24px";
-
-function salesPhrase(total: number): string {
-  if (total === 0) return "aucune vente à venir";
-  return `${count.format(total)} ${total > 1 ? "ventes" : "vente"} à venir`;
-}
 
 /** Position en pourcentage du cadre de la carte. */
 function at(x: number, y: number): CSSProperties {
@@ -84,7 +80,8 @@ export function DepartmentFranceMap({
       <div
         role="group"
         aria-label="Carte de France du nombre de ventes à venir par département. Au clavier, utilisez la liste détaillée des départements qui suit la carte : les carrés de la carte ne sont pas atteints avec la touche Tab."
-        className="relative aspect-[1060/1000] w-full"
+        className="relative w-full"
+        style={{ aspectRatio: `${FRANCE_MAP_WIDTH} / ${FRANCE_MAP_HEIGHT}` }}
       >
         <PointMap shape={FRANCE_SHAPE} className="absolute inset-x-0 top-0 text-brand-navy/15" />
         <div
@@ -106,7 +103,7 @@ export function DepartmentFranceMap({
           style={{ ...at(parisMark.x, parisMark.y), width: mapUnits(28), height: mapUnits(24) }}
         />
         {dots.map((dot) => {
-          const label = `${dot.name} (${dot.code}) · ${salesPhrase(dot.count)}`;
+          const label = `${dot.name} (${dot.code}) · ${upcomingSalesPhrase(dot.count)}`;
           const size = dot.radius ? mapUnits(2 * dot.radius) : emptySize;
           // Zone cliquable d'au moins 24 px de côté, centrée sur le carré (WCAG 2.5.8).
           const target = `max(${MIN_TARGET}, ${size})`;

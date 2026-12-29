@@ -43,7 +43,7 @@ export function Card<T extends ElementType = "div">({
 
 // ── Button ────────────────────────────────────────────────────────────────
 
-export type ButtonVariant = "primary" | "light" | "secondary" | "dark" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
@@ -51,11 +51,8 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   // terracotta reste au décor et aux accents. Ivoire sur un aplat sombre (`.on-dark`).
   primary:
     "bg-ink-black text-white hover:bg-brand-navy in-[.on-dark]:bg-surface in-[.on-dark]:text-ink-black in-[.on-dark]:hover:bg-gold-light",
-  // Le bouton principal posé sur un aplat bordeaux ou noir (`.on-dark`).
-  light: "bg-surface text-ink-black hover:bg-gold-light",
   secondary:
     "border border-brand-navy/70 text-brand-navy hover:border-brand-navy hover:bg-surface in-[.on-dark]:hover:bg-surface/15",
-  dark: "bg-ink-black text-white hover:bg-brand-navy",
   ghost: "text-brand-navy hover:bg-surface-tint",
   danger: "border border-danger text-danger hover:bg-danger-tint",
 };
@@ -188,9 +185,10 @@ export function StatusPoint({
  * son rôle. Remplace les bandeaux faits à la main en couleurs Tailwind brutes (ambre, émeraude,
  * rouge, bleu). Le rôle ARIA (`status`, `alert`) reste au choix de l'appelant.
  */
-export type NoticeTone = "warning" | "success" | "danger" | "info";
+export type NoticeTone = "neutral" | "warning" | "success" | "danger" | "info";
 
 const NOTICE_TONES: Record<NoticeTone, string> = {
+  neutral: "bg-sand text-brand-navy",
   warning: "bg-warning-tint text-ink-black",
   success: "bg-success-tint text-ink-black",
   danger: "bg-danger-tint text-danger",

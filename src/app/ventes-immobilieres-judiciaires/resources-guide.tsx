@@ -1210,7 +1210,7 @@ export function ResourcesPage() {
           </p>
           <Link
             href="/sales"
-            className={buttonClasses({ variant: "light", size: "lg", className: "mt-9" })}
+            className={buttonClasses({ variant: "primary", size: "lg", className: "mt-9" })}
           >
             Accéder aux ventes référencées
           </Link>

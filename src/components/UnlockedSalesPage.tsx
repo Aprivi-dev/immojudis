@@ -61,7 +61,7 @@ function UnlockedSaleItem({
       <div>
         <Link
           href={saleDetailPath(sale.id, UNLOCKED_SALES_PATH)}
-          className="title-row text-[clamp(28px,2.7vw,42px)] underline-offset-[6px] hover:underline"
+          className="title-item underline-offset-[6px] hover:underline"
         >
           {heading.text}
         </Link>

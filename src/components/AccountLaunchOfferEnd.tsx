@@ -24,12 +24,10 @@ export function AccountLaunchOfferEnd({
 }: {
   endsAt?: string | null;
   extended?: boolean;
-} = {}) {
-  const stays = LAUNCH_OFFER_END_STAYS;
-  const needsAnalysis = LAUNCH_OFFER_END_NEEDS_ANALYSIS;
+}) {
   return (
     <div data-testid="account-offer-end">
-      <SplitSection id="acc-offer-end" title="À la fin de votre essai" className="py-10 lg:py-14">
+      <SplitSection id="acc-offer-end" title="À la fin de votre essai" compact>
         {endsAt ? (
           <p data-testid="account-offer-end-date" className="mb-3 font-semibold">
             {extended
@@ -47,7 +45,7 @@ export function AccountLaunchOfferEnd({
           <div>
             <h3 className="title-row">Ce qui reste gratuit</h3>
             <ul className="mt-3 divide-y divide-rule border-y border-rule text-ink-soft">
-              {stays.map((item) => (
+              {LAUNCH_OFFER_END_STAYS.map((item) => (
                 <li key={item} className="py-2.5">
                   {item}
                 </li>
@@ -57,7 +55,7 @@ export function AccountLaunchOfferEnd({
           <div>
             <h3 className="title-row">Ce qui demandera l’offre Analyse</h3>
             <ul className="mt-3 divide-y divide-rule border-y border-rule text-ink-soft">
-              {needsAnalysis.map((item) => (
+              {LAUNCH_OFFER_END_NEEDS_ANALYSIS.map((item) => (
                 <li key={item} className="py-2.5">
                   {item}
                 </li>

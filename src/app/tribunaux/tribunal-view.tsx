@@ -4,7 +4,7 @@ import { Breadcrumb } from "@/components/Breadcrumb";
 import { DepartmentPointMap } from "@/components/departments/DepartmentPointMap";
 import { UpcomingSaleWeeks } from "@/components/departments/UpcomingSaleWeeks";
 import { PointCounts } from "@/components/PointCounts";
-import { UnderstandBlock, type UnderstandLink } from "@/components/UnderstandBlock";
+import { UnderstandBlock } from "@/components/UnderstandBlock";
 import { buttonClasses } from "@/components/ui/primitives";
 import { nextDaySales, type DepartmentRef, type DepartmentSale } from "@/lib/department-pages";
 import { departmentIn } from "@/lib/department-grammar";
@@ -128,11 +128,6 @@ export function TribunalView({
       };
   const where = department ? departmentIn(department) : null;
 
-  const nearby: UnderstandLink[] = nearbyTribunals.pages.map(({ activity, path }) => ({
-    href: path,
-    label: tribunalLongName(activity),
-    detail: `(${count.format(activity.upcomingCount)} ${saleWord(activity.upcomingCount)})`,
-  }));
   const departmentLink =
     department && where ? (
       <p>
@@ -362,14 +357,34 @@ export function TribunalView({
           partial={partialList}
         />
         <UnderstandBlock
+          intro="Une vente judiciaire suit des règles précises : avocat obligatoire, dossier à lire avant la visite, frais en plus du prix. Ces pages les expliquent."
           articles={understandingAndRotatingResources(tribunal.code)}
-          nearbyTitle={
-            nearbyTribunals.beyondDepartment || !where
-              ? "Tribunaux proches"
-              : `Autres tribunaux ${where}`
-          }
-          nearby={nearby}
-        />
+        >
+          {nearbyTribunals.pages.length > 0 ? (
+            <>
+              <h3 className="title-row mt-10 mb-4">
+                {nearbyTribunals.beyondDepartment || !where
+                  ? "Tribunaux proches"
+                  : `Autres tribunaux ${where}`}
+              </h3>
+              <ul className="border-b border-rule">
+                {nearbyTribunals.pages.map(({ activity, path }) => (
+                  <li key={path}>
+                    <Link href={path} className="ruled-link">
+                      <span>
+                        {tribunalLongName(activity)}{" "}
+                        <span className="font-normal text-ink-soft">
+                          ({count.format(activity.upcomingCount)} {saleWord(activity.upcomingCount)}
+                          )
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </UnderstandBlock>
         <p className="flex flex-wrap gap-x-8 border-t border-rule py-6">
           <Link href={TRIBUNAL_PAGES_PATH} className="text-action">
             Tous les tribunaux

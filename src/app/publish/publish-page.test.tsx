@@ -80,7 +80,6 @@ describe("page de publication professionnelle", () => {
 
   it("garde des textes, champs et cases lisibles sur fond clair (repasse n° 6 et 14)", () => {
     renderPage();
-    expect(screen.getByRole("heading", { level: 1 }).className).toContain("title-page");
     expect(screen.getByRole("progressbar", { name: "Préparation de la demande" })).toBeTruthy();
     // Les cases des documents sont visibles : leur état ne repose plus sur une teinte.
     const document = screen.getByRole("checkbox", { name: "Cahier des conditions de vente" });
@@ -89,7 +88,7 @@ describe("page de publication professionnelle", () => {
       "bg-brand-navy",
     );
     expect(window.document.body.innerHTML).not.toMatch(
-      /text-(?:amber|red|emerald)-(?:50|100)\b|text-\[1[01]px\]|liquid-|glass-shell|bg-white\/10/,
+      /text-(?:amber|red|emerald)-(?:50|100)\b|text-\[1[01]px\]|bg-white\/10/,
     );
   });
 });

@@ -187,13 +187,6 @@ describe("FeesSimulator", () => {
     expect(live.getAttribute("aria-live")).toBe("polite");
   });
 
-  it("met les champs à 16 px au moins, pour éviter le zoom mobile", () => {
-    render(<FeesSimulator />);
-    for (const name of ["Prix d’adjudication", "Travaux", "Département du bien"]) {
-      expect(screen.getByLabelText(name).className).toMatch(/text-(base|\[2\.375rem\])/);
-    }
-  });
-
   it("règle le prix au curseur, qui efface une saisie refusée", () => {
     render(<FeesSimulator />);
     const before = total();

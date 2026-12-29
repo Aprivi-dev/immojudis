@@ -9,6 +9,7 @@ import { UpcomingSaleWeeks } from "@/components/departments/UpcomingSaleWeeks";
 import { PointCounts } from "@/components/PointCounts";
 import { SectorAlertCta } from "@/components/SectorAlertCta";
 import { SplitSection } from "@/components/SplitSection";
+import { UnderstandBlock } from "@/components/UnderstandBlock";
 import { buttonClasses } from "@/components/ui/primitives";
 import {
   DEPARTMENT_PAGES_PATH,
@@ -34,7 +35,6 @@ import {
   isDeclineConfirmed,
 } from "@/lib/observatory-departments.server";
 import { OBSERVATORY_SOURCES, yearLabel } from "@/lib/observatory-results.server";
-import { EXISTING_GUIDE } from "@/lib/resource-articles";
 import { understandingAndRotatingResources } from "@/lib/resource-related";
 import { saleDisplayTime } from "@/lib/seo";
 import {
@@ -176,7 +176,6 @@ export function DepartmentView({
   const region = departmentRegionName(department.code);
 
   const shape = departmentShape(department.code);
-  const listed = [EXISTING_GUIDE, ...understandingAndRotatingResources(department.code)];
 
   return (
     <main id="contenu" data-flush-footer>
@@ -439,30 +438,14 @@ export function DepartmentView({
           ) : null}
         </section>
 
-        <SplitSection id="comprendre" title="Pour comprendre">
-          <ul className="border-b border-rule">
-            {listed.map((article) => (
-              <li key={article.slug}>
-                <Link href={article.href} className="ruled-link">
-                  <span>
-                    {article.slug === EXISTING_GUIDE.slug
-                      ? "Le guide des ventes aux enchères judiciaires immobilières"
-                      : article.title}
-                    <span className="block text-sm font-normal text-ink-soft">
-                      {article.readingMinutes} min de lecture
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+        <UnderstandBlock articles={understandingAndRotatingResources(department.code)}>
           <p className="mt-8 text-sm text-ink-soft">
             Chiffres des ventes à venir calculés sur le catalogue public
             {updated ? ` au ${updated}` : ""} ; ils peuvent évoluer. La mise à prix médiane ne
             compte que les ventes au tribunal. Ces informations ne constituent pas un conseil
             juridique.
           </p>
-        </SplitSection>
+        </UnderstandBlock>
       </div>
 
       <div

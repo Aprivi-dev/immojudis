@@ -14,7 +14,7 @@ export function ResourcesNextStep() {
           Retrouvez les annonces référencées, leurs documents disponibles et les points à vérifier
           avant de vous engager.
         </p>
-        <Link href="/sales" className={buttonClasses({ variant: "light", size: "lg" })}>
+        <Link href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
           Explorer les ventes
         </Link>
       </section>

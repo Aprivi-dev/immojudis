@@ -750,9 +750,10 @@ describe("InformationAgentContributionForm", () => {
       expect(legend.textContent).toContain("Les champs marqués");
 
       const subject = screen.getByText("Informations sur le bien");
-      expect(subject.className).toContain("title-section");
       const reference = screen.getByText("CASE-1234");
-      expect(reference.className).not.toContain("title-section");
+      expect(
+        subject.compareDocumentPosition(reference) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       expect(reference.parentElement?.textContent).toContain("Référence de suivi");
     });
 

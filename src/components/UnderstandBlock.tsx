@@ -1,36 +1,26 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { SplitSection } from "@/components/SplitSection";
 import { EXISTING_GUIDE, type ResourceSummary } from "@/lib/resource-articles";
 
-export type UnderstandLink = {
-  href: string;
-  label: string;
-  /** Précision après le lien, « (12 ventes) » par exemple. */
-  detail?: string;
-};
-
 /**
- * Bloc « Pour comprendre » des pages département et tribunal : le guide des ventes judiciaires,
- * deux articles à lire avant de miser et, selon la page, les départements limitrophes ou les
- * autres tribunaux du département. Des liens simples vers des pages publiques, sans promesse
- * chiffrée : il sert au lecteur autant qu'au maillage interne.
+ * Bloc « Pour comprendre » des pages département, tribunal et type de vente : le guide des ventes
+ * judiciaires et les articles à lire avant de miser, puis ce que la page ajoute. Des liens simples
+ * vers des pages publiques : il sert au lecteur autant qu'au maillage interne.
  */
 export function UnderstandBlock({
+  intro,
   articles,
-  nearbyTitle,
-  nearby,
+  children,
 }: {
+  intro?: ReactNode;
   articles: readonly ResourceSummary[];
-  nearbyTitle?: string;
-  nearby?: readonly UnderstandLink[];
+  children?: ReactNode;
 }) {
   return (
     <SplitSection id="comprendre" title="Pour comprendre">
-      <p className="max-w-[45rem] text-ink-soft">
-        Une vente judiciaire suit des règles précises : avocat obligatoire, dossier à lire avant la
-        visite, frais en plus du prix. Ces pages les expliquent.
-      </p>
-      <ul className="mt-6 border-b border-rule">
+      {intro ? <p className="mb-6 max-w-[45rem] text-ink-soft">{intro}</p> : null}
+      <ul className="border-b border-rule">
         <li>
           <Link href={EXISTING_GUIDE.href} className="ruled-link">
             <span>
@@ -54,25 +44,7 @@ export function UnderstandBlock({
           </li>
         ))}
       </ul>
-      {nearby?.length ? (
-        <>
-          <h3 className="title-row mt-10 mb-4">{nearbyTitle}</h3>
-          <ul className="border-b border-rule">
-            {nearby.map((item) => (
-              <li key={item.href}>
-                <Link href={item.href} className="ruled-link">
-                  <span>
-                    {item.label}
-                    {item.detail ? (
-                      <span className="font-normal text-ink-soft"> {item.detail}</span>
-                    ) : null}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+      {children}
     </SplitSection>
   );
 }

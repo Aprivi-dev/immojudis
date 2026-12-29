@@ -37,12 +37,9 @@
   grid-area: 1 / 1 / 2 / -1;
   align-items: end;
   gap: 1rem 6rem;
-  border: 0;
   border-bottom: 1px solid var(--rule);
   border-radius: 0;
-  background: none;
   padding: 2rem var(--page-gutter) 3rem;
-  transform: none;
 }
 
 .document h1 {
@@ -101,18 +98,11 @@
   line-height: inherit;
 }
 
-/* Sections très hautes : aucun flou d'arrière-plan ni calque forcé, ils gèlent le rendu de WebKit (Safari, 23 s
-   sans image sur /privacy en CI). */
 .document section {
   margin: 0;
-  border: 0;
   border-radius: 0;
-  background: none;
   padding: 0;
   scroll-margin-top: 0.5rem;
-  transform: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 .document section + section {

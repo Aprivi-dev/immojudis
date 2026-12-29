@@ -5,12 +5,13 @@ import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { UpcomingSaleWeeks } from "@/components/departments/UpcomingSaleWeeks";
 import { PointMap } from "@/components/PointMap";
 import { SplitSection } from "@/components/SplitSection";
+import { UnderstandBlock } from "@/components/UnderstandBlock";
 import { buttonClasses } from "@/components/ui/primitives";
 import { DEPARTMENT_PAGES_PATH, departmentItemListStructuredData } from "@/lib/department-pages";
 import { FRANCE_SHAPE } from "@/lib/department-points.server";
 import { formatDate } from "@/lib/format";
 import { jsonLdString } from "@/lib/json-ld";
-import { EXISTING_GUIDE, getResourceArticle } from "@/lib/resource-articles";
+import { getResourceArticle } from "@/lib/resource-articles";
 import {
   SALE_LANDING_PAGES,
   saleLandingSearchPath,
@@ -166,30 +167,11 @@ export function SaleLandingView({
 
           {children}
 
-          <SplitSection id="comprendre" title="Pour comprendre">
-            <ul className="border-b border-rule">
-              <li>
-                <Link href={EXISTING_GUIDE.href} className="ruled-link">
-                  Le guide des ventes aux enchères judiciaires immobilières
-                </Link>
-              </li>
-              {articles.map((article) => (
-                <li key={article.slug}>
-                  <Link href={article.href} className="ruled-link">
-                    <span>
-                      {article.title}
-                      <span className="block text-sm font-normal text-ink-soft">
-                        {article.readingMinutes} min de lecture
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          <UnderstandBlock articles={articles}>
             <Link href="/ressources" className="text-action mt-4">
               Tous les articles
             </Link>
-          </SplitSection>
+          </UnderstandBlock>
 
           <SplitSection id="autres-ventes" title="Autres ventes">
             <ul className="border-b border-rule">

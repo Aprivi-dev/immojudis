@@ -26,7 +26,7 @@ const PRICE_POINTS = 250;
  * plusieurs départements (pages par type de vente ou de bien, ventes limitrophes d'une page de
  * département), pas par les ventes du département de la page (c'est le sien). Son affichage dépend de `showDepartment`, pas de sa présence.
  */
-export type ListedSale = DepartmentSale & { department?: string | null };
+type ListedSale = DepartmentSale & { department?: string | null };
 
 /**
  * Une ligne de « Les prochaines ventes » : date, commune, détails, type de vente, prix en points et en euros. Le

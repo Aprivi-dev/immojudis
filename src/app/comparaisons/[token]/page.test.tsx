@@ -54,12 +54,12 @@ describe("shared comparison page", () => {
     expect(html).not.toContain("retirée");
   });
 
-  it("titles the page with the site's page title and says what it is", async () => {
+  it("titles the page with the name of the comparison and says what it is", async () => {
     mocks.shared.mockResolvedValue(comparison(0));
 
     const html = await render();
 
-    expect(html).toMatch(/<h1 class="[^"]*title-page[^"]*">Ma sélection<\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>Ma sélection<\/h1>/);
     expect(html).toContain("Comparaison partagée Immojudis</p>");
   });
 

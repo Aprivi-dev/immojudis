@@ -106,9 +106,9 @@ function AccountComparisons({ userId }: { userId: string }) {
       }
     >
       {notice ? (
-        <p role="status" className="mb-10 bg-sand px-5 py-4 leading-relaxed">
+        <Notice tone="neutral" role="status" className="mb-10">
           {notice}
-        </p>
+        </Notice>
       ) : null}
 
       {query.isPending ? (
@@ -219,7 +219,7 @@ function ComparisonFile({
     <article aria-labelledby={titleId} className="border-t-2 border-brand-navy pt-7 pb-16 lg:pb-24">
       <div className="grid gap-x-16 gap-y-7 lg:grid-cols-[1fr_1.25fr]">
         <header>
-          <h3 id={titleId} className="title-row text-[clamp(28px,2.7vw,42px)]">
+          <h3 id={titleId} className="title-item">
             {set.name}
           </h3>
           <p className="mt-3 text-ink-soft">
