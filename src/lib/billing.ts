@@ -146,15 +146,8 @@ export async function createPlanCheckoutSession({
 }): Promise<BillingSessionResponse> {
   // Une seule définition de « paiements ouverts » (`analysisCheckoutReadiness`) : configuration
   // Stripe complète, secret de webhook compris (sans lui, un paiement n'ouvrirait aucun accès),
-  // identité légale et canal de confirmation. L'essai gratuit à l'inscription (interrupteur de
-  // l'offre de lancement) n'y entre pas : ce contrôle serveur ne le lit pas, et il accepterait donc
-  // un checkout demandé pendant l'essai (appel direct à la route).
-  //
-  // Décision retenue (session du 27/10/2026, n° 17) : l'INTERFACE, elle, reste fermée à la souscription
-  // pendant l'essai tant que le paiement n'est pas ouvert. `BillingActions` montre à un compte en
-  // essai la mention de l'essai et « Me prévenir de l'ouverture », jamais le bouton de souscription.
-  // Souscrire en cours d'essai ferait de toute façon perdre les jours restants (l'abonnement
-  // remplace l'essai : `resolvePlanEntitlements` ne donne l'essai qu'à un compte Découverte).
+  // identité légale et canal de confirmation. L'essai prolongé d'un compte n'y entre pas : c'est
+  // l'interface (`BillingActions`) qui ne propose pas de souscrire pendant cet essai.
   assertAnalysisCheckoutOpen(process.env);
   // Un litige ouvert suspend tout abonnement du compte (`syncStripeSubscription`) : le nouvel
   // abonnement serait payé sans accès. Refus avant toute réservation et tout appel à Stripe.
@@ -335,7 +328,16 @@ export function buildAnalysisCheckoutSessionParams({
 }): Stripe.Checkout.SessionCreateParams {
   const recurringPriceId = priceId ?? resolveAnalysisPriceId();
   const deductionFields = unitPurchaseDeductionSessionFields(deduction);
-  const offerLabel = resolveAnalysisOfferLabel();
+  const metadata = {
+    user_id: userId,
+    plan_code: "analyse",
+    billing_model: ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
+    trial_days: "0",
+    offer_code: ANALYSIS_SUBSCRIPTION_OFFER_CODE,
+    offer_label: resolveAnalysisOfferLabel(),
+    ...(reservationToken ? { checkout_reservation_token: reservationToken } : {}),
+    ...(acceptanceId ? { commercial_acceptance_id: acceptanceId } : {}),
+  };
   const saleReturn = returnTo ? `&${new URLSearchParams({ [OFFERS_SALE_PARAM]: returnTo })}` : "";
   return {
     mode: "subscription",
@@ -358,16 +360,7 @@ export function buildAnalysisCheckoutSessionParams({
     tax_id_collection: { enabled: true },
     customer_update: { name: "auto", address: "auto" },
     subscription_data: {
-      metadata: {
-        user_id: userId,
-        plan_code: "analyse",
-        billing_model: ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
-        trial_days: "0",
-        offer_code: ANALYSIS_SUBSCRIPTION_OFFER_CODE,
-        offer_label: offerLabel,
-        ...(reservationToken ? { checkout_reservation_token: reservationToken } : {}),
-        ...(acceptanceId ? { commercial_acceptance_id: acceptanceId } : {}),
-      },
+      metadata,
     },
     locale: "fr",
     success_url: `${appOrigin}/offres?checkout=success&session_id={CHECKOUT_SESSION_ID}${saleReturn}`,
@@ -375,14 +368,7 @@ export function buildAnalysisCheckoutSessionParams({
     ...(expiresAt ? { expires_at: expiresAt } : {}),
     ...(deductionFields.discounts ? { discounts: deductionFields.discounts } : {}),
     metadata: {
-      user_id: userId,
-      plan_code: "analyse",
-      billing_model: ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
-      trial_days: "0",
-      offer_code: ANALYSIS_SUBSCRIPTION_OFFER_CODE,
-      offer_label: offerLabel,
-      ...(reservationToken ? { checkout_reservation_token: reservationToken } : {}),
-      ...(acceptanceId ? { commercial_acceptance_id: acceptanceId } : {}),
+      ...metadata,
       ...deductionFields.metadata,
     },
   };
