@@ -104,7 +104,7 @@ export function PublishPage() {
   const isProfessional = isProfessionalAccount(user, profile);
   const professionalStatus = getProfessionalStatus(profile);
 
-  const { data: recentRequestsData } = useQuery({
+  const { data: recentRequestsData, isLoading: requestsLoading } = useQuery({
     queryKey: queryKeys.publicationRequests(user?.id),
     enabled: Boolean(user?.id && isProfessional),
     queryFn: () => fetchPublicationRequestsClient(1),
@@ -484,6 +484,10 @@ export function PublishPage() {
               <PublicationRequestLine key={request.id} request={request} />
             ))}
           </ul>
+        ) : requestsLoading ? (
+          <p role="status" className="text-ink-soft">
+            Chargement…
+          </p>
         ) : (
           <p className="text-ink-soft">Aucune demande encore transmise depuis ce compte.</p>
         )}

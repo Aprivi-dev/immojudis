@@ -7,7 +7,7 @@ export function ArticleTable({ title, table }: { title: string; table: ResourceT
   if (table.points?.sum) return <SumTable title={title} table={table} />;
   return (
     <>
-      <table>
+      <table aria-label={title}>
         <Headers headers={table.headers} />
         <tbody>
           {table.rows.map((row, rowIndex) => (

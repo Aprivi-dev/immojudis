@@ -10,10 +10,9 @@ dans `src/components/ui/primitives.tsx`.
 
 ## Refonte du 29/12/2026 : des filets et des points, plus de boîtes
 
-Direction validée par le propriétaire le 29/12/2026, sur maquettes. Elle s'applique au catalogue
-(`/sales`), à la fiche de vente, aux pages de lieux (départements, tribunaux), de types de vente et
-d'audiences ; les autres pages suivent famille par famille. Sur ces pages, elle remplace les règles plus bas
-qui parlent de cartes blanches, d'onglets encadrés et d'arrondis.
+Direction validée par le propriétaire le 29/12/2026, sur maquettes. Elle s'applique à toutes les pages du site
+hors administration et emails ; l'accueil garde sa propre mise en page. Elle remplace les règles plus bas qui
+parlent de cartes blanches, d'onglets encadrés et d'arrondis.
 
 - **Plus de boîtes** : un bloc ne se détache ni par un cadre, ni par un fond arrondi, ni par une ombre. Il se
   sépare par un filet (`border-rule`, `divide-rule`) ou par un **champ** plein écran : pierre
@@ -37,8 +36,24 @@ qui parlent de cartes blanches, d'onglets encadrés et d'arrondis.
 - **Sections** : `SplitSection`, titre à gauche et contenu à droite, sous un filet. Une page peut finir sur un
   champ bordeaux collé au pied de page (`main[data-flush-footer]`), réservé à l'alerte ou à l'action finale.
 - **Fil d'Ariane** : `Breadcrumb`, au-dessus du titre.
+- **Or vif** : `--gilt`, sur un champ sombre seulement (moulure du pied de page, contour de focus). Sur un fond
+  clair, l'accent reste `--gold` et le texte `--gold-text`.
 - **Surface à trame** : `halftone` remplace une carte pas encore chargée ou un visuel absent. Le dessin d'un
   bien sans photo garde sa mention « Illustration ».
+
+Les pages se construisent avec ces composants, un par type de page :
+
+| Page                          | Composant                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| Espace personnel, formulaires | `PageShell` : l'en-tête (`PageHeader`), puis le contenu dans les marges                           |
+| Texte à lire                  | `PageHeader`, puis `ReadingLayout` et ses `ReadingSection` : sommaire à gauche, texte à 68 signes |
+| Document juridique            | `LegalDocument`, autour du fichier de `src/routes/`                                               |
+| Connexion, mot de passe       | `AuthPage` et `AuthAside` : un champ bordeaux à gauche, le formulaire à droite                    |
+| Accès réservé, chargement     | `GateScreen` et `GateLoading`                                                                     |
+| Erreur, page introuvable      | `StatusPage` ; dans une page, `LoadErrorNotice` avec son bouton pour réessayer                    |
+
+Un état (« Reçue », « Validée ») s'écrit avec `StatusPoint` : un point et son mot, à la couleur de l'état. Un
+message (`Notice`) est un aplat de teinte, sans cadre.
 
 ## Refonte du 24/11/2026 : pierre, bordeaux et Cormorant Garamond
 
@@ -198,4 +213,5 @@ Damir Sokolovsky (CC BY 4.0). Règles retenues, pour toutes les pages hors admin
 
 Écarts assumés, par choix du propriétaire : les peintures animées en boucle et les scènes épinglées
 de l'accueil (avec leur propre courbe), et Cormorant sur les petits titres. Les textes juridiques
-(`src/routes/`) ne sont pas touchés : leur fichier est soumis à une empreinte.
+(`src/routes/`) sont soumis à une empreinte : leur fichier ne change pas, leur mise en page vient de
+`src/components/reading/LegalDocument.module.css`.

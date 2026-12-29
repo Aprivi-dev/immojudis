@@ -353,9 +353,9 @@ function NextSale({
           </p>
           <div className="xl:pb-3">
             <p className="font-semibold">{description.when}</p>
-            <h3 className="title-section mt-2.5">
+            <h2 className="title-section mt-2.5">
               <PlannedSaleLink saleId={entry.saleId}>{description.title}</PlannedSaleLink>
-            </h3>
+            </h2>
             <p className="mt-3 text-ink-soft">{description.details}</p>
             <Visits visits={description.visits} />
           </div>

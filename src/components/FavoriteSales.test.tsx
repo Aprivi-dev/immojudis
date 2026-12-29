@@ -1301,7 +1301,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     await openPlanning();
 
     const rows = await screen.findAllByRole("article");
-    expect(rows.map((row) => row.querySelector("h3")?.textContent)).toEqual([
+    expect(rows.map((row) => row.querySelector("h2, h3")?.textContent)).toEqual([
       "Appartement de 45 m² à Lormont",
       "Appartement de 45 m² à Cenon",
     ]);
@@ -1396,7 +1396,7 @@ describe("FavoriteSales : « Mon planning »", () => {
     renderPage();
 
     const rows = await screen.findAllByRole("article");
-    expect(rows.map((row) => row.querySelector("h3")?.textContent)).toEqual([
+    expect(rows.map((row) => row.querySelector("h2, h3")?.textContent)).toEqual([
       "Appartement de 45 m² à Lormont",
       "Maison à Toulouse",
       "Appartement de 45 m² à Cenon",

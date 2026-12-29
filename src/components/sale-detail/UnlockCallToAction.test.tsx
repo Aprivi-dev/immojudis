@@ -187,7 +187,7 @@ describe("PremiumFeaturePreview, outside the sale page", () => {
       );
       const link = screen.getByRole("link", { name: "Découvrir l’offre Analyse" });
       expect(link.className).not.toContain("bg-gold");
-      expect(link.className).toContain("underline");
+      expect(link.className).toContain("text-action");
       view.unmount();
     }
   });
