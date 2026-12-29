@@ -104,6 +104,10 @@ import {
 import { AutopilotSendRefusedError } from "@/lib/information-agent/autopilot-send-guard";
 import { INFORMATION_AGENT_PREVIEW_CHECK_FAILED_MESSAGE } from "@/lib/information-agent/preview";
 
+/** `vi.mocked` sur le type généré de `rpc` dépasse la profondeur que TypeScript accepte (TS2589). */
+const mockedRpc = (client: { rpc: unknown }) =>
+  vi.mocked(client.rpc as (name: string, args?: unknown) => Promise<unknown>);
+
 const MONDAY_10H = new Date("2026-11-03T09:30:00Z"); // mardi 10 h 30 à Paris, plage d'envoi
 const NIGHT = new Date("2026-11-03T02:00:00Z");
 
@@ -1593,7 +1597,7 @@ describe("cas juridiques du cahier des charges", () => {
     const result = await applyWrongRecipient({ caseId: "case-1", source: "reply" });
 
     expect(result).toEqual({ stopped: true, excludedIdentities: 1 });
-    const rpc = vi.mocked(supabaseAdmin.rpc as (name: string) => unknown);
+    const rpc = mockedRpc(supabaseAdmin);
     const names = rpc.mock.calls.map(([name]) => name);
     expect(names).toEqual(
       expect.arrayContaining([
@@ -2370,7 +2374,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
 
   it("marque « simulé » : une seule fonction de la base (fusion), et son refus remonte", async () => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const rpc = vi.mocked(supabaseAdmin.rpc);
+    const rpc = mockedRpc(supabaseAdmin);
     const deps = defaultAutopilotDeps({}, { VERCEL_ENV: "production" });
     await deps.markSimulated("mission-1");
     expect(rpc).toHaveBeenCalledWith("mark_information_agent_autopilot_simulated", {
@@ -2386,7 +2390,7 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
   it("bail du passage : 330 secondes, la route étant coupée à 300 (T30)", async () => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await defaultAutopilotDeps({}, { VERCEL_ENV: "production" }).claimLease();
-    expect(vi.mocked(supabaseAdmin.rpc)).toHaveBeenCalledWith("claim_cron_lease", {
+    expect(mockedRpc(supabaseAdmin)).toHaveBeenCalledWith("claim_cron_lease", {
       p_name: "information-agent-autopilot",
       p_ttl_seconds: 330,
     });
@@ -2624,7 +2628,7 @@ describe("échéance de l'aller-retour : avertissement d'exploitation dès 25 jo
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { syncAutopilotWarning } = await import("@/lib/information-agent/autopilot-settings");
     await syncAutopilotWarning("roundtrip_expiry", true, { state: "expired", age_days: 31 });
-    expect(vi.mocked(supabaseAdmin.rpc)).toHaveBeenCalledWith(
+    expect(mockedRpc(supabaseAdmin)).toHaveBeenCalledWith(
       "sync_information_agent_autopilot_warning",
       { p_code: "roundtrip_expiry", p_active: true, p_details: { state: "expired", age_days: 31 } },
     );
