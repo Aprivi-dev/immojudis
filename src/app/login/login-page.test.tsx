@@ -308,12 +308,11 @@ describe("login page", () => {
     });
   });
 
-  it("garde le libellé « Professionnel » sur une ligne, dans une colonne plus large", () => {
+  it("garde chaque mode sur une ligne et passe à la ligne entre deux modes si la place manque", () => {
     render(<LoginPage />);
     const professional = screen.getByRole("button", { name: "Professionnel" });
-    expect(professional.className).toContain("whitespace-nowrap");
-    expect(professional.className).toContain("px-2");
-    expect(professional.parentElement?.className).toContain("grid-cols-[1fr_1fr_1.3fr]");
+    expect(professional.className).toContain("point-tab");
+    expect(professional.parentElement?.className).toContain("flex-wrap");
   });
 
   it("dit une seule fois « sans carte bancaire » et fusionne le repère dans le chapô", () => {

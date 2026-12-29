@@ -52,7 +52,7 @@ describe("page de confirmation des liens d'email", () => {
     const { container } = render(<AuthLinkConfirmation />);
     const button = await screen.findByRole("button", { name: "Confirmer mon adresse" });
     expect(button.className).toContain("bg-brand-navy");
-    expect(screen.getByRole("heading", { level: 1 }).className).toContain("text-[2rem]");
+    expect(screen.getByRole("heading", { level: 1 }).className).toContain("title-section");
     expect(container.innerHTML).not.toMatch(/liquid-|glass-|red-700/);
   });
 

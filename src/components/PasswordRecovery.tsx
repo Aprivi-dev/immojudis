@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Button, Card, PageTitle } from "@/components/ui/primitives";
+import { AUTH_INPUT, AuthField, AuthPage } from "@/components/auth/AuthPage";
+import { Button, buttonClasses, Notice } from "@/components/ui/primitives";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { PASSWORD_RESET_PATH } from "@/lib/expired-confirmation-link";
 import { userMessage } from "@/lib/user-messages";
@@ -122,31 +123,30 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
 
   const invalid = reset && !checking && (!ready || needsNewRecoveryLink);
   return (
-    <main id="contenu" className="mx-auto min-h-[75vh] w-full max-w-md px-4 py-12 text-foreground">
-      <Card as="section" className="sm:p-8">
-        <PageTitle>{reset ? "Nouveau mot de passe" : "Mot de passe oublié"}</PageTitle>
-        {done ? (
-          <p role="status" className="mt-5 text-sm leading-relaxed">
-            {reset
-              ? "Votre mot de passe a été modifié. Vous pouvez vous reconnecter."
-              : "Si un compte correspond à cette adresse, vous recevrez un lien pour choisir un nouveau mot de passe. Pensez à vérifier vos courriers indésirables."}
-          </p>
-        ) : checking ? (
-          <p role="status" className="mt-5">
-            Vérification du lien…
-          </p>
-        ) : invalid ? (
-          <p role="alert" className="mt-5 text-sm">
-            {needsNewRecoveryLink
-              ? "Pour confirmer votre identité, demandez un nouveau lien de récupération avant de changer votre mot de passe."
-              : "Ce lien est invalide ou a expiré. Demandez un nouveau lien pour continuer."}
-          </p>
-        ) : (
-          <form onSubmit={submit} className="mt-6 grid gap-5">
-            {reset ? (
-              <>
-                <label className="grid gap-2 text-sm">
-                  Nouveau mot de passe
+    <AuthPage>
+      <h1 className="title-section">{reset ? "Nouveau mot de passe" : "Mot de passe oublié"}</h1>
+      {done ? (
+        <p role="status" className="mt-6 text-lg leading-relaxed">
+          {reset
+            ? "Votre mot de passe a été modifié. Vous pouvez vous reconnecter."
+            : "Si un compte correspond à cette adresse, vous recevrez un lien pour choisir un nouveau mot de passe. Pensez à vérifier vos courriers indésirables."}
+        </p>
+      ) : checking ? (
+        <p role="status" className="mt-6 text-lg">
+          Vérification du lien…
+        </p>
+      ) : invalid ? (
+        <p role="alert" className="mt-6 text-lg leading-relaxed">
+          {needsNewRecoveryLink
+            ? "Pour confirmer votre identité, demandez un nouveau lien de récupération avant de changer votre mot de passe."
+            : "Ce lien est invalide ou a expiré. Demandez un nouveau lien pour continuer."}
+        </p>
+      ) : (
+        <form onSubmit={submit} className="mt-8 grid gap-6">
+          {reset ? (
+            <>
+              <div>
+                <AuthField label="Nouveau mot de passe">
                   <input
                     autoComplete="new-password"
                     type="password"
@@ -155,61 +155,72 @@ export function PasswordRecovery({ reset = false }: { reset?: boolean }) {
                     aria-describedby="recovery-password-rule"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    className="form-input"
+                    className={AUTH_INPUT}
                   />
-                </label>
-                <p id="recovery-password-rule" className="text-xs text-muted-foreground">
+                </AuthField>
+                <p id="recovery-password-rule" className="mt-2 text-sm text-ink-soft">
                   Au moins 12 caractères.
                 </p>
-                <label className="grid gap-2 text-sm">
-                  Confirmer le mot de passe
-                  <input
-                    autoComplete="new-password"
-                    type="password"
-                    required
-                    minLength={12}
-                    value={confirmation}
-                    onChange={(event) => setConfirmation(event.target.value)}
-                    className="form-input"
-                  />
-                </label>
-              </>
-            ) : (
-              <label className="grid gap-2 text-sm">
-                Adresse email du compte
-                {/* Sans `name` : un envoi natif avant l'hydratation mettrait l'adresse dans l'URL. */}
+              </div>
+              <AuthField label="Confirmer le mot de passe">
                 <input
-                  ref={emailField}
-                  autoComplete="email"
-                  type="email"
+                  autoComplete="new-password"
+                  type="password"
                   required
-                  className="form-input"
+                  minLength={12}
+                  value={confirmation}
+                  onChange={(event) => setConfirmation(event.target.value)}
+                  className={AUTH_INPUT}
                 />
-              </label>
-            )}
-            <Button type="submit" variant="primary" disabled={busy}>
-              {busy
-                ? "Veuillez patienter…"
-                : reset
-                  ? "Enregistrer le mot de passe"
-                  : "Recevoir le lien de réinitialisation"}
-            </Button>
-          </form>
-        )}
-        {error ? (
-          <p role="alert" className="mt-4 text-sm text-danger">
-            {error}
-          </p>
-        ) : null}
-        {invalid ? (
-          <Link href="/mot-de-passe-oublie" className="mt-5 block text-sm underline">
+              </AuthField>
+            </>
+          ) : (
+            <AuthField label="Adresse email du compte">
+              {/* Sans `name` : un envoi natif avant l'hydratation mettrait l'adresse dans l'URL. */}
+              <input
+                ref={emailField}
+                autoComplete="email"
+                type="email"
+                required
+                className={AUTH_INPUT}
+              />
+            </AuthField>
+          )}
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            disabled={busy}
+            className="min-h-14 w-full"
+          >
+            {busy
+              ? "Veuillez patienter…"
+              : reset
+                ? "Enregistrer le mot de passe"
+                : "Recevoir le lien de réinitialisation"}
+          </Button>
+        </form>
+      )}
+      {error ? (
+        <Notice tone="danger" role="alert" className="mt-5">
+          {error}
+        </Notice>
+      ) : null}
+      {invalid ? (
+        <p className="mt-8">
+          <Link
+            href="/mot-de-passe-oublie"
+            className={buttonClasses({ variant: "primary", size: "lg" })}
+          >
             Demander un nouveau lien
           </Link>
-        ) : null}
-        <Link href="/login" className="mt-6 block text-sm underline">
+        </p>
+      ) : null}
+      <p className="mt-auto pt-10">
+        <Link href="/login" className="text-action">
           Retour à la connexion
         </Link>
-      </Card>
-    </main>
+      </p>
+    </AuthPage>
   );
 }
