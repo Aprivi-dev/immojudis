@@ -83,7 +83,9 @@ describe("gabarits des emails d'authentification Supabase", () => {
       expect(start, definition.id).toBeGreaterThanOrEqual(0);
       const section = config.slice(start).split(/\n\[/)[0];
       expect(section).toContain(`subject = "${definition.subject}"`);
-      expect(section).toContain(`content_path = "./supabase/templates/${definition.file}"`);
+      // L'outil Supabase lit le chemin d'un avis depuis `supabase/`, celui d'un gabarit depuis la racine.
+      const folder = definition.notification ? "./templates" : "./supabase/templates";
+      expect(section).toContain(`content_path = "${folder}/${definition.file}"`);
       if (definition.notification) expect(section).toMatch(/^enabled = true$/m);
     }
   });
