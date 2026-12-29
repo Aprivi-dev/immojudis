@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ConfigurationError } from "@/lib/api-errors";
-import { errorDetailForLog } from "@/lib/error-detail-for-log";
+import { errorCode } from "@/lib/log-error-code";
 import type { ResendEmailMessage } from "@/lib/email-alerts";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import {
@@ -268,7 +268,7 @@ export async function runRepliesReviewDigest({
         JSON.stringify({
           scope: "replies-review-digest",
           event: "send_failed",
-          error: errorDetailForLog(error),
+          error: errorCode(error),
         }),
       );
     }

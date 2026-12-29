@@ -1,6 +1,7 @@
 import { AdminRequiredError } from "@/lib/api-errors";
 import { describe, expect, it, vi } from "vitest";
 import { runAdminInformationAgentAction } from "@/lib/information-agent";
+import { ResendRejectedError } from "@/lib/resend-limits";
 import {
   assertInformationAgentCanaryRecipient,
   assertInformationAgentOutboundEnabled,
@@ -217,6 +218,10 @@ describe("supervised information agent", () => {
     "approval_cap",
     "autopilot_not_live",
     "timeout",
+    "resend_409",
+    "resend_502",
+    "resend_504",
+    "resend_422",
   ] as const)(
     "rechecks the registry and records manual delivery correctly (%s)",
     async (scenario) => {
@@ -473,6 +478,11 @@ describe("supervised information agent", () => {
           }),
         );
       }
+      if (scenario.startsWith("resend_")) {
+        emailMocks.sendResendEmail.mockRejectedValue(
+          new ResendRejectedError(Number(scenario.slice("resend_".length)), "motif du prestataire"),
+        );
+      }
       vi.stubEnv("INFORMATION_AGENT_OUTBOUND_ENABLED", "true");
       vi.stubEnv("LLM_PROVIDER", "");
       vi.stubEnv("INFORMATION_AGENT_OUTBOUND_CANARY_ONLY", "false");
@@ -549,8 +559,14 @@ describe("supervised information agent", () => {
           await expect(operation).rejects.toMatchObject({ refusal: "not_live", status: 409 });
           expect(emailMocks.sendResendEmail).not.toHaveBeenCalled();
           return;
-        } else if (scenario === "timeout") {
-          // Resend n'a pas répondu à temps : l'email est peut-être parti. Ni « sent », ni un échec
+        } else if (scenario === "resend_422") {
+          // Refus certain : l'email n'est pas parti, un renvoi reste possible.
+          await expect(operation).rejects.toBeInstanceOf(ResendRejectedError);
+          expect(mission.status).toBe("failed");
+          expect(mission.failure_reason).toBe("motif du prestataire");
+          expect(mission.metadata).not.toHaveProperty("send_outcome");
+        } else if (scenario === "timeout" || scenario.startsWith("resend_")) {
+          // Pas de réponse, 409 ou panne de Resend : l'email est peut-être parti. Ni « sent », ni un échec
           // ordinaire : la demande est marquée à vérifier (le délai de 30 jours reste tenu).
           await expect(operation).rejects.toBeInstanceOf(InformationAgentUnverifiedSendError);
           expect(emailMocks.sendResendEmail).toHaveBeenCalledOnce();

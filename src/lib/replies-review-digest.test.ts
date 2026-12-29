@@ -193,7 +193,9 @@ describe("runRepliesReviewDigest", () => {
   });
 
   it("compte un envoi en échec et fait échouer le passage", async () => {
-    const fetchImpl = vi.fn(async () => Response.json({ message: "refusé" }, { status: 422 }));
+    const fetchImpl = vi.fn(async () =>
+      Response.json({ message: "Invalid to: a@example.test" }, { status: 422 }),
+    );
 
     const summary = await runRepliesReviewDigest({
       mode: "on",
@@ -204,6 +206,9 @@ describe("runRepliesReviewDigest", () => {
 
     expect(summary).toMatchObject({ sent: 0, failed: 2 });
     expect(() => assertRepliesReviewDigestComplete(summary)).toThrow("2 envoi(s) en échec");
+    const logged = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    expect(logged).toContain("resend_422");
+    expect(logged).not.toMatch(/@|Invalid to/);
   });
 });
 

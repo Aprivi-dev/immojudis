@@ -207,6 +207,35 @@ describe("garde statique : un seul chemin d'envoi", () => {
     expect(new Set(methods)).toEqual(new Set(["GET"]));
   });
 
+  /** Un appel à `console` qui reçoit une erreur entière ou son texte, au lieu de son code. */
+  const logsErrorText = (source: string) =>
+    /\berrorDetailForLog\b/.test(source) ||
+    [...source.matchAll(/\bconsole\.\w+\([^;]*;/g)].some(([call]) =>
+      /\.message\b|(?:[({,:]|\bString\()\s*(?:error|failure|reason|\w+Error)\s*[),}]/.test(
+        call.replace(/\berrorCode(?:ForLog)?\(\w+\)/g, '""'),
+      ),
+    );
+
+  it("ne journalise jamais le texte d'une erreur d'envoi : son code suffit", () => {
+    const talkative = files.filter((file) => {
+      const source = readFileSync(path.join(ROOT, file), "utf8");
+      return /\bsendTrackedEmail\(/.test(source) && logsErrorText(source);
+    });
+    expect(talkative).toEqual([]);
+  });
+
+  it.each([
+    ["console.error(error);", true],
+    ['console.error("échec", sendError);', true],
+    ["console.warn(JSON.stringify({ scope, error }));", true],
+    ["console.warn(JSON.stringify({ detail: String(error) }));", true],
+    ["console.warn(JSON.stringify({ detail: failure.message }));", true],
+    ["console.warn(JSON.stringify({ error: errorCode(error) }));", false],
+    ["const { data, error } = await read(row.message);", false],
+  ])("garde du journal : %s", (source, refused) => {
+    expect(logsErrorText(source)).toBe(refused);
+  });
+
   it("n'écrit nulle part ailleurs à api.resend.com/emails", () => {
     const direct = files.filter((file) =>
       /api\.resend\.com\/emails/.test(readFileSync(path.join(ROOT, file), "utf8")),

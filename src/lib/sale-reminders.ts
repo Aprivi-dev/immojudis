@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { errorDetailForLog } from "@/lib/error-detail-for-log";
+import { errorCode } from "@/lib/log-error-code";
 import { formatWeekdayDate } from "@/lib/format/dates";
 import { resolveNoReplyEmailConfig } from "@/lib/email-alerts";
 import { openSendGate, resendLimit } from "@/lib/resend-limits";
@@ -547,14 +547,14 @@ export async function runSaleReminders({
     if (!claimed.length) return;
     const allIds = claimed.map(({ id }) => id);
 
-    // Un échec ne garde au journal qu'un code court (SALE_REMINDER_FAILURE_CODES) : le détail du
-    // prestataire va aux journaux d'exécution, jamais dans la base.
+    // Un échec ne garde au journal qu'un code court (SALE_REMINDER_FAILURE_CODES) ; les
+    // journaux d'exécution y ajoutent le code de l'erreur, jamais son texte.
     const fail = async (ids: string[], code: SaleReminderFailureCode, error?: unknown) => {
       console.error(
         JSON.stringify({
           scope: "sale-reminders.failure",
           code,
-          ...(error === undefined ? {} : { detail: errorDetailForLog(error).slice(0, 200) }),
+          ...(error === undefined ? {} : { detail: errorCode(error) }),
         }),
       );
       // Refus pour limite : l'email n'est pas parti, il ne consomme pas d'essai.

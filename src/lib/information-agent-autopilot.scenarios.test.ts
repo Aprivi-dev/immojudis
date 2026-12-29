@@ -563,10 +563,10 @@ describe("matrice du pilote : S01 à S32", () => {
     );
   });
 
-  it("S21 erreur du fournisseur (4xx/5xx) : événement, pas de réessai ; trois erreurs consécutives arrêtent le pilote", async () => {
+  it("S21 refus du fournisseur : événement, pas de réessai ; trois erreurs consécutives arrêtent le pilote", async () => {
     const one = harness({
       send: async () => {
-        throw new ResendRejectedError(500);
+        throw new ResendRejectedError(422);
       },
     });
     const summary = await runInformationAgentAutopilot(one.deps);

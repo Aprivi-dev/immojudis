@@ -14,25 +14,49 @@ const QUOTA_ERROR_NAMES: ReadonlySet<string> = new Set([
   "monthly_quota_exceeded",
 ]);
 
+/** Un mot, jamais un texte ; assez court pour que le code entier tienne dans les 40 caractères d'`errorCode`. */
+const LOGGABLE_ERROR_NAME = /^[a-z_]{1,29}$/;
+
 /**
  * Réponse d'erreur de Resend, à distinguer d'un délai dépassé ; elle ne prouve pas toujours que l'email n'est pas
  * parti (`isCertainResendRefusal`). `status` est le statut HTTP de Resend, `errorName` le nom de l'erreur dans sa
- * réponse, `limit` la limite atteinte s'il s'agit d'une limite. Le message (motif donné par Resend, sinon le
- * statut) est un détail pour l'administrateur.
+ * réponse, `limit` la limite atteinte s'il s'agit d'une limite.
+ *
+ * `message` et `code` se journalisent : le statut, et dans `code` le nom de l'erreur s'il est un mot simple
+ * (`resend_429_daily_quota_exceeded`). Le motif écrit par Resend peut citer le
+ * destinataire : il ne se lit que par `providerDetail`, pour l'administrateur, jamais dans un journal.
  */
 export class ResendRejectedError extends Error {
+  readonly code: string;
   readonly status: number;
   readonly errorName: string | null;
   readonly limit: ResendLimit | null;
+  /** Champ privé : `console.error(erreur)` et `JSON.stringify` ne le montrent pas. */
+  readonly #providerDetail: string | undefined;
 
-  constructor(status: number, detail?: string, errorName?: string) {
-    super(detail ?? `Resend a refusé l'envoi (${status}).`);
+  constructor(status: number, providerDetail?: string, errorName?: string) {
+    super(`Resend a refusé l'envoi (${status}).`);
+    this.#providerDetail = providerDetail;
+    this.code = LOGGABLE_ERROR_NAME.test(errorName ?? "")
+      ? `resend_${status}_${errorName}`
+      : `resend_${status}`;
     this.name = "ResendRejectedError";
     this.status = status;
     this.errorName = errorName ?? null;
     if (status !== 429) this.limit = null;
     else this.limit = QUOTA_ERROR_NAMES.has(errorName ?? "") ? "quota" : "rate";
   }
+
+  /** Motif donné par Resend, sinon le statut. */
+  get providerDetail(): string {
+    return this.#providerDetail ?? this.message;
+  }
+}
+
+/** Motif d'un envoi en échec à enregistrer pour l'administrateur, jamais à journaliser. */
+export function sendFailureDetail(error: unknown, fallback: string): string {
+  if (error instanceof ResendRejectedError) return error.providerDetail;
+  return error instanceof Error ? error.message : fallback;
 }
 
 /** 409 : la clé d'idempotence a déjà servi. 5xx : Resend a pu accepter l'email avant sa panne. */

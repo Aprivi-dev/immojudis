@@ -60,6 +60,7 @@ import {
   sendOfferOpeningTest,
 } from "@/lib/admin-offer-opening-notifier";
 import { verifyUnsubscribeToken } from "@/lib/email-unsubscribe-token";
+import { ResendRejectedError } from "@/lib/resend-limits";
 
 const env = {
   RESEND_API_KEY: "re_test",
@@ -453,11 +454,14 @@ describe("envoi d'un lot", () => {
 
   it("rend la marque après un échec sans effacer le compteur d'essais", async () => {
     const { updates } = database({ rows: [idOf(1)], recipients: 1 });
-    mocks.send.mockRejectedValue(new Error("Resend a refusé l'envoi (500)."));
+    mocks.send.mockRejectedValue(new ResendRejectedError(422, "Invalid to: client@example.test"));
     await sendOfferOpeningBatch({ authToken: "t", now: NOW, env });
     const release = updates.find(({ patch }) => patch.notified_at === null);
     // Seule la marque est rendue : le compteur et la date du premier essai restent.
     expect(release?.patch).toEqual({ notified_at: null });
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(logged).toContain("resend_422");
+    expect(logged).not.toMatch(/@|Invalid to/);
   });
 
   it("sans la fonction de file, ne pose aucune marque", async () => {

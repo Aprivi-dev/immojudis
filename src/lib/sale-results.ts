@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { ConfigurationError } from "@/lib/api-errors";
-import { errorDetailForLog } from "@/lib/error-detail-for-log";
+import { errorCode } from "@/lib/log-error-code";
 import { resolveNoReplyEmailConfig } from "@/lib/email-alerts";
 import { openSendGate, resendLimit } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
@@ -424,13 +424,14 @@ export async function runSaleResults({
     if (!claimed.length) return;
     const ids = claimed.map(({ id }) => id);
 
-    // Un échec ne garde au journal qu'un code court : le détail va aux journaux d'exécution.
+    // Un échec ne garde au journal qu'un code court ; les journaux d'exécution y ajoutent celui
+    // de l'erreur, jamais son texte.
     const fail = async (code: SaleResultFailureCode, error?: unknown) => {
       console.error(
         JSON.stringify({
           scope: "sale-results.failure",
           code,
-          ...(error === undefined ? {} : { detail: errorDetailForLog(error).slice(0, 200) }),
+          ...(error === undefined ? {} : { detail: errorCode(error) }),
         }),
       );
       // Refus pour limite : l'email n'est pas parti, il ne consomme pas d'essai.

@@ -493,7 +493,7 @@ describe.each([SUBSCRIPTION, UNIT_PURCHASE])("confirmation de commande : $label"
     resend = () => new Response("", { status: 429 });
     vi.setSystemTime(ORDERED_AT + HOUR);
     await deliverOrder().catch(() => undefined);
-    expect(delivery()).toMatchObject({ status: "pending", attempt_count: 2 });
+    expect(delivery()).toMatchObject({ status: "pending", attempt_count: 1 });
 
     const before = accepted.length;
     resend = () => null;
@@ -574,6 +574,48 @@ describe.each([SUBSCRIPTION, UNIT_PURCHASE])("confirmation de commande : $label"
     }
     await expect(retryAfter(24 * 8)).resolves.toMatchObject({ candidateCount: 0 });
     expect(delivery()).toMatchObject({ status: "failed", attempt_count: 8 });
+  });
+
+  it.each([
+    ["quota du jour", "daily_quota_exceeded"],
+    ["envois trop rapprochés", "rate_limit_exceeded"],
+  ])("%s : reporte sans consommer d'essai, puis part une seule fois", async (_label, name) => {
+    // Les reprises immédiates d'un débit dépassé n'attendent pas.
+    vi.stubGlobal("setTimeout", (run: () => void) => queueMicrotask(run));
+    resend = () => Response.json({ name, message: `limite pour ${EMAIL}` }, { status: 429 });
+    await expect(deliverOrder()).resolves.toMatchObject({ handled: true });
+    for (let day = 1; day <= 9; day += 1) {
+      await expect(retryAfter(24 * day)).resolves.toMatchObject({ candidateCount: 1 });
+    }
+    expect(delivery()).toMatchObject({ status: "failed", attempt_count: 0 });
+    expect(logged.join()).not.toMatch(/client@|limite pour/);
+
+    resend = () => null;
+    await expect(retryAfter(24 * 10)).resolves.toMatchObject({ sentCount: 1 });
+    await expect(retryAfter(24 * 11)).resolves.toMatchObject({ candidateCount: 0 });
+    expect(accepted).toHaveLength(1);
+    expect(delivery()).toMatchObject({ status: "sent", attempt_count: 1 });
+  });
+
+  it("refus définitif : chaque essai compte, la relance s'arrête après 8", async () => {
+    resend = () => Response.json({ message: "refusé" }, { status: 422 });
+    await deliverOrder();
+    for (let day = 1; day <= 8; day += 1) await retryAfter(24 * day);
+    expect(fetch).toHaveBeenCalledTimes(8);
+    expect(delivery()).toMatchObject({ status: "failed", attempt_count: 8 });
+  });
+
+  it("limite pendant qu'un autre essai prépare le même email : un seul envoi", async () => {
+    resend = () => Response.json({ name: "daily_quota_exceeded" }, { status: 429 });
+    await deliverOrder();
+    let calls = 0;
+    resend = () =>
+      (calls += 1) === 1 ? Response.json({ name: "daily_quota_exceeded" }, { status: 429 }) : null;
+    vi.setSystemTime(ORDERED_AT + HOUR);
+    await Promise.all([retryFailedCommercialConfirmations(), retryFailedCommercialConfirmations()]);
+    await retryAfter(2);
+    expect(accepted).toHaveLength(1);
+    expect(delivery()).toMatchObject({ status: "sent" });
   });
 
   it("deux essais en même temps : un seul prend l'envoi", async () => {

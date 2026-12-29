@@ -505,6 +505,8 @@ describe("runSaleResults : envoi", () => {
     expect(summary.emailsFailed).toBe(1);
     expect(store.markFailed).toHaveBeenCalledWith(["result-1"], { error: "send_failed" });
     expect(JSON.stringify(store.markFailed.mock.calls)).not.toContain("x@y.z");
+    expect(JSON.stringify(spy.mock.calls)).toContain("resend_422");
+    expect(JSON.stringify(spy.mock.calls)).not.toMatch(/@|refusée/);
     expect(() => assertSaleResultsComplete(summary)).toThrow(/1 envoi\(s\) en échec/);
     spy.mockRestore();
   });
