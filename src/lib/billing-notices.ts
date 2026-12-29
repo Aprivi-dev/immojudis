@@ -7,6 +7,7 @@ import {
 } from "@/lib/email-alerts";
 import { formatDate } from "@/lib/format/dates";
 import { escapeHtml } from "@/lib/guards";
+import { errorCode } from "@/lib/log-error-code";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import {
@@ -151,7 +152,7 @@ export async function sendPaymentFailedNotice({
     });
     return "sent";
   } catch (error) {
-    console.error("[billing] payment failure notice failed", error);
+    console.error("[billing] payment failure notice failed", errorCode(error));
     return "failed";
   }
 }
@@ -271,7 +272,7 @@ export async function sendPaymentActionRequiredNotice({
     });
     return "sent";
   } catch (error) {
-    console.error("[billing] payment action required notice failed", error);
+    console.error("[billing] payment action required notice failed", errorCode(error));
     return "failed";
   }
 }
@@ -378,7 +379,7 @@ export async function sendTrialEndingNotice({
     });
     return "sent";
   } catch (error) {
-    console.error("[billing] trial ending notice failed", error);
+    console.error("[billing] trial ending notice failed", errorCode(error));
     return "failed";
   }
 }
@@ -527,7 +528,7 @@ export async function sendCancellationConfirmationNotice({
     });
     return "sent";
   } catch (error) {
-    console.error("[billing] cancellation confirmation failed", error);
+    console.error("[billing] cancellation confirmation failed", errorCode(error));
     return "failed";
   }
 }

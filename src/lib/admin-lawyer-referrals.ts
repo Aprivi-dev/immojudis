@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { asJson } from "@/lib/supabase-json";
 import { resolveTransactionalEmailConfig, type ResendEmailMessage } from "@/lib/email-alerts";
-import { ResendRejectedError } from "@/lib/resend-limits";
+import { ResendRejectedError, sendFailureDetail } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { cleanSaleTitle } from "@/lib/sale-title";
 import { asRecord, escapeHtml, numberValue, trimmedStringValue } from "@/lib/guards";
@@ -538,7 +538,7 @@ async function dispatchReferencedLawyerEmail({
     // 409 : la clé a déjà servi, un autre essai est en cours ou a abouti. L'issue reste inconnue.
     const status =
       error instanceof ResendRejectedError && error.status === 409 ? "pending" : "failed";
-    const detail = error instanceof Error ? error.message : "Envoi email avocat impossible.";
+    const detail = sendFailureDetail(error, "Envoi email avocat impossible.");
     return emailTrace(status, { lawyer_id: lawyerId, attemptedAt, recipient, detail });
   }
 }

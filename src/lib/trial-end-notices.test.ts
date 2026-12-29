@@ -160,7 +160,7 @@ describe("runTrialEndNotices", () => {
 
   it("note un échec d'envoi sans bloquer les autres comptes", async () => {
     mocks.send
-      .mockRejectedValueOnce(new Error("Resend a refusé"))
+      .mockRejectedValueOnce(new ResendRejectedError(422, "Invalid to: client@example.test"))
       .mockResolvedValueOnce({ id: "m2" });
     const summary = await run({ mode: "on" });
     expect(summary).toMatchObject({ sent: 1, failed: 1 });
@@ -172,6 +172,9 @@ describe("runTrialEndNotices", () => {
       "trial_end",
     );
     expect(() => assertTrialEndNoticesComplete(summary)).toThrow(/1 of 2 sends failed/);
+    const logged = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    expect(logged).toContain("resend_422");
+    expect(logged).not.toMatch(/@|Invalid to/);
   });
 
   it("note une adresse indisponible, sans rien envoyer", async () => {

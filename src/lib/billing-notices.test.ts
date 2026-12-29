@@ -1,9 +1,20 @@
-import { describe, expect, it, vi } from "vitest";
+import { inspect } from "node:util";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const getUserById = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client.server", () => ({
+  supabaseAdmin: { auth: { admin: { getUserById } } },
+}));
+
 import {
   buildCancellationConfirmationMessage,
   buildPaymentActionRequiredMessage,
   buildPaymentFailedMessage,
   buildTrialEndingMessage,
+  sendCancellationConfirmationNotice,
+  sendPaymentActionRequiredNotice,
+  sendPaymentFailedNotice,
+  sendTrialEndingNotice,
 } from "./billing-notices";
 
 describe("buildCancellationConfirmationMessage", () => {
@@ -210,4 +221,74 @@ describe("buildPaymentActionRequiredMessage", () => {
       expect(message.html).not.toContain("evil.example");
     }
   });
+});
+
+describe("envoi des avis", () => {
+  const log = vi.spyOn(console, "error");
+  const resend = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubEnv("ALERT_EMAIL_FROM", "Immojudis <contact@example.test>");
+    vi.stubEnv("TRANSACTIONAL_EMAIL_FROM", "Immojudis <contact@example.test>");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://immojudis.example");
+    getUserById.mockResolvedValue({
+      data: { user: { email: "client@example.test" } },
+      error: null,
+    });
+    resend.mockReset();
+    resend.mockImplementation(async () =>
+      Response.json({ message: "Invalid to: client@example.test" }, { status: 422 }),
+    );
+    vi.stubGlobal("fetch", resend);
+    log.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  const userId = "user-1";
+  it.each<[string, string, () => Promise<string>]>([
+    [
+      "paiement en échec",
+      "immojudis-payment-failed-in_1",
+      () => sendPaymentFailedNotice({ userId, invoiceId: "in_1" }),
+    ],
+    [
+      "paiement à confirmer",
+      "immojudis-payment-action-required-in_1",
+      () => sendPaymentActionRequiredNotice({ userId, invoiceId: "in_1" }),
+    ],
+    [
+      "fin d'essai",
+      "immojudis-trial-ending-sub_1",
+      () => sendTrialEndingNotice({ userId, subscriptionId: "sub_1", trialEnd: 1_800_000_000 }),
+    ],
+    [
+      "résiliation",
+      "immojudis-cancellation-confirmation-sub_1-1800000000",
+      () =>
+        sendCancellationConfirmationNotice({
+          userId,
+          subscriptionId: "sub_1",
+          requestedAt: 1_800_000_000,
+          kind: "scheduled",
+          accessEndsAt: 1_800_000_000,
+          accessSuspension: "none",
+        }),
+    ],
+  ])(
+    "%s : sa clé d'idempotence, et un refus journalisé par son code",
+    async (_label, key, send) => {
+      await expect(send()).resolves.toBe("failed");
+
+      expect(resend).toHaveBeenCalledOnce();
+      expect(new Headers(resend.mock.calls[0][1]?.headers).get("idempotency-key")).toBe(key);
+      const logged = inspect(log.mock.calls, { depth: null });
+      expect(logged).toContain("resend_422");
+      expect(logged).not.toMatch(/client@|Invalid to/);
+    },
+  );
 });

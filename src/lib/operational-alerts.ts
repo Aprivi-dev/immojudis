@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { sendFailureDetail } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { serverEnv } from "@/lib/env";
 import {
@@ -147,7 +148,7 @@ export async function deliverOperationalAlertNotifications({
             event: alert.event_type,
             severity: alert.severity,
             status: "failed",
-            message: errorMessage(emailResult.reason),
+            code: errorCode(emailResult.reason),
           });
         }
       }
@@ -164,15 +165,16 @@ export async function deliverOperationalAlertNotifications({
         });
         return true;
       } catch (deliveryError) {
-        const message = errorMessage(deliveryError);
-        await completeDelivery(client, alert, false, message, timestamp);
+        // Le motif du prestataire se garde en base, pour l'administrateur ; le journal n'a que le code.
+        const detail = sendFailureDetail(deliveryError, String(deliveryError));
+        await completeDelivery(client, alert, false, detail, timestamp);
         logDelivery("error", {
           alertKey: alert.alert_key,
           channel,
           event: alert.event_type,
           severity: alert.severity,
           status: "failed",
-          message,
+          code: errorCode(deliveryError),
         });
         return false;
       }
@@ -207,10 +209,6 @@ async function remindersAmong(
     logDelivery("error", { channel: "email", status: "reminders_unread", code: errorCode(error) });
     return new Set();
   }
-}
-
-function errorMessage(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason);
 }
 
 /**
@@ -467,7 +465,9 @@ async function dispatchOperationalAlert(
           );
 
     if (!response.ok) {
-      throw new Error(`External alert endpoint returned HTTP ${response.status}.`);
+      throw Object.assign(new Error(`External alert endpoint returned HTTP ${response.status}.`), {
+        code: `http_${response.status}`,
+      });
     }
   } finally {
     clearTimeout(timeout);

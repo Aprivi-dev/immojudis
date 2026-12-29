@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import { isCertainResendRefusal, ResendRejectedError } from "@/lib/resend-limits";
+import { isCertainResendRefusal, resendLimit, ResendRejectedError } from "@/lib/resend-limits";
 import { errorCode } from "@/lib/log-error-code";
 import { revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
 
@@ -14,6 +14,9 @@ import { revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
  * - `pending` : l'envoi a été tenté et son issue est inconnue (pas de réponse de Resend, ou trace
  *   du succès refusée par la base). Il n'est renvoyé que pendant `SAFE_RESEND_WINDOW_MS`.
  * - `sent` : l'email est parti. Plus rien n'est envoyé.
+ *
+ * `attempt_count` compte les essais ; une limite de Resend (quota, débit) n'en consomme pas, la relance suivante
+ * reprend l'email.
  */
 type DeliveryUpdate = Database["public"]["Tables"]["commercial_confirmation_deliveries"]["Update"];
 
@@ -119,6 +122,7 @@ export async function deliverConfirmationOnce(
     const refused = !maybeSent && isCertainResendRefusal(error);
     const recorded = await updateDelivery(order, attempt, {
       status: refused ? "failed" : "pending",
+      ...(resendLimit(error) ? { attempt_count: previous.attempt_count } : {}),
       // Jamais le texte du fournisseur : il peut citer l'adresse du client.
       error_message:
         error instanceof ResendRejectedError

@@ -501,7 +501,7 @@ async function subscriptionPaymentLines(
     }
     return lines;
   } catch (error) {
-    console.error("[billing] confirmation sent without the amount paid", error);
+    console.error("[billing] confirmation sent without the amount paid", errorCode(error));
     return [];
   }
 }

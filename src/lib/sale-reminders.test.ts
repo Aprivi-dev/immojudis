@@ -721,6 +721,7 @@ describe("runSaleReminders : avertissements graves", () => {
 describe("runSaleReminders : échecs", () => {
   it("garde la trace d'un envoi refusé et le réessaie au passage suivant, trois fois au plus", async () => {
     const made = makeStore();
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const refused = vi.fn(
       async () => new Response(JSON.stringify({ message: "refusé" }), { status: 500 }),
     ) as unknown as typeof fetch;
@@ -736,6 +737,9 @@ describe("runSaleReminders : échecs", () => {
     // Le journal ne garde qu'un code court, jamais la réponse du prestataire.
     expect(made.store.markFailed).toHaveBeenCalledWith(expect.any(Array), { error: "send_failed" });
     expect(JSON.stringify(made.store.markFailed.mock.calls)).not.toContain("refusé");
+    expect(JSON.stringify(log.mock.calls)).toContain("resend_500");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("refusé");
+    log.mockRestore();
     expect([...made.journal.values()][0].status).toBe("failed");
 
     const ok = resendOk();
