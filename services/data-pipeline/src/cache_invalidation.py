@@ -13,7 +13,8 @@ dédiée de ``data-pipeline.yml`` (la seule avec ``PIPELINE_CALLBACK_SECRET`` et
 * lit au plus ``BATCH_SIZE`` (100) lignes à la fois, ``for update skip locked`` : deux passages qui se
   chevauchent ne se marchent pas dessus ;
 * ``POST {SITE_URL}/api/pipeline/revalidate-sale`` avec ``Authorization: Bearer $PIPELINE_CALLBACK_SECRET``
-  (à défaut ``$CRON_SECRET``, voir ``callback_secret``) et les identifiants distincts du lot ; 10 s au plus, aucune redirection suivie (le secret ne part pas ailleurs) ;
+  (à défaut ``$CRON_SECRET``, voir ``callback_secret``), les identifiants distincts du lot et les lieux
+  (tribunal, département) où ces ventes étaient listées, pour que le site n'expire que ces pages ; 10 s au plus, aucune redirection suivie (le secret ne part pas ailleurs) ;
 * ne supprime les lignes que sur une réponse 2xx. Sur toute autre réponse (ou une erreur réseau), le lot
   reste en place, le passage s'arrête (inutile d'insister auprès d'un site qui répond mal) et le suivant
   reprend ;
@@ -54,7 +55,7 @@ REQUEST_TIMEOUT_SECONDS = 10.0
 REVALIDATE_PATH = "/api/pipeline/revalidate-sale"
 
 SELECT_SQL = """
-select id, sale_id::text
+select id, sale_id::text, listed_on
   from app_private.catalogue_invalidations
  order by at, id
  limit %s
@@ -62,7 +63,8 @@ select id, sale_id::text
 """
 DELETE_SQL = "delete from app_private.catalogue_invalidations where id = any(%s)"
 
-PostFunction = Callable[[str, list[str], str], int]
+Listing = dict[str, str | None]
+PostFunction = Callable[[str, list[str], list[Listing] | None, str], int]
 
 
 @dataclass
@@ -106,12 +108,23 @@ def site_origin(value: str | None) -> str | None:
     return f"{parts.scheme}://{parts.netloc}"
 
 
-def post_revalidation(url: str, sale_ids: list[str], secret: str) -> int:
+def distinct_listings(listings: list[Listing | None]) -> list[Listing] | None:
+    """Les lieux distincts d'un lot, ou ``None`` si l'un d'eux est inconnu : le site expire alors toutes les pages."""
+    distinct: list[Listing] = []
+    for listing in listings:
+        if listing is None:
+            return None
+        if listing not in distinct:
+            distinct.append(listing)
+    return distinct
+
+
+def post_revalidation(url: str, sale_ids: list[str], listed_on: list[Listing] | None, secret: str) -> int:
     """Un appel à la route d'invalidation ; renvoie le code HTTP, ou 0 si l'appel n'a pas abouti."""
     try:
         response = httpx.post(
             url,
-            json={"saleIds": sale_ids},
+            json={"saleIds": sale_ids} | ({} if listed_on is None else {"listedOn": listed_on}),
             headers={"authorization": f"Bearer {secret}", "user-agent": "Immojudis-cache-invalidation"},
             timeout=REQUEST_TIMEOUT_SECONDS,
             follow_redirects=False,
@@ -150,7 +163,7 @@ def flush(
                 # Une vente peut avoir plusieurs lignes (plusieurs bascules) : un identifiant par appel.
                 sale_ids = list(dict.fromkeys(str(row[1]).lower() for row in rows))
                 summary.sales_notified += len(sale_ids)
-                status = post(url, sale_ids, cron_secret)
+                status = post(url, sale_ids, distinct_listings([row[2] for row in rows]), cron_secret)
                 summary.last_status = status
                 if 200 <= status < 300:
                     summary.requests_ok += 1
