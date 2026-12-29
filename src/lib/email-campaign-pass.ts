@@ -1,5 +1,6 @@
 import { calendarDaysBetween } from "@/lib/calendar-day";
 import { localDateKey, localToday } from "@/lib/paris-time";
+import type { SendGate } from "@/lib/resend-limits";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
 
 /** Un favori ou une vente débloquée, avec sa date d'audience stockée. */
@@ -33,15 +34,19 @@ export const EMAIL_PASS_MAX_CONSENTING_USERS = 10_000;
  * (horodatage en ms), aucun nouveau lot ne part : `truncated`, les comptes restants attendent le
  * passage suivant. Un compte en échec fait échouer le passage après son lot : une erreur de lecture
  * (base injoignable) n'est pas une absence d'envoi, le passage doit être vu et rejoué, et le journal
- * de chaque envoi empêche tout doublon.
+ * de chaque envoi empêche tout doublon. `gate` fermée (limite du prestataire, réserve) : aucun nouveau lot, et
+ * `deferredAccountCount` compte les comptes non examinés.
  */
 export async function runEmailPass(
   recipients: readonly string[],
   processUser: (userId: string) => Promise<void>,
-  { deadline, name }: { deadline: number; name: string },
-): Promise<{ truncated: boolean }> {
+  { deadline, gate, name }: { deadline: number; gate: SendGate; name: string },
+): Promise<{ truncated: boolean; deferredAccountCount: number }> {
   for (let index = 0; index < recipients.length; index += EMAIL_PASS_USER_CONCURRENCY) {
-    if (Date.now() > deadline) return { truncated: true };
+    if (gate.closed) {
+      return { truncated: false, deferredAccountCount: recipients.length - index };
+    }
+    if (Date.now() > deadline) return { truncated: true, deferredAccountCount: 0 };
     const batch = recipients.slice(index, index + EMAIL_PASS_USER_CONCURRENCY);
     const settled = await Promise.allSettled(batch.map((userId) => processUser(userId)));
     const failure = settled.find((result) => result.status === "rejected");
@@ -51,7 +56,7 @@ export async function runEmailPass(
         : new Error(`${name}: user processing failed.`);
     }
   }
-  return { truncated: false };
+  return { truncated: false, deferredAccountCount: 0 };
 }
 
 /**

@@ -83,11 +83,7 @@ function previewed<T extends Parameters<typeof informationAgentPreviewFingerprin
   return { ...content, previewFingerprint: fingerprint };
 }
 
-vi.mock("@/lib/email-alerts", async (importOriginal) => ({
-  ResendRejectedError: (await importOriginal<typeof import("@/lib/email-alerts")>())
-    .ResendRejectedError,
-  sendResendEmail: emailMocks.sendResendEmail,
-}));
+vi.mock("@/lib/email-alerts", () => ({ sendResendEmail: emailMocks.sendResendEmail }));
 
 describe("supervised information agent", () => {
   it("uses the configured site origin in staging email links", () => {

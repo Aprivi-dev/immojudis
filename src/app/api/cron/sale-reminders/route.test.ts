@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   createStore: vi.fn(() => ({ fake: "store" })),
 }));
 
+vi.mock("@/lib/deferred-email-alert", () => ({ syncDeferredEmailAlert: vi.fn() }));
 vi.mock("@/lib/cron-jobs", () => ({ runMonitoredCron: mocks.runMonitoredCron }));
 vi.mock("@/lib/sale-reminders", () => ({
   runSaleReminders: mocks.runSaleReminders,

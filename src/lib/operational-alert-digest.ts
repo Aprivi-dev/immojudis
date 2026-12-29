@@ -1,6 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { ResendRejectedError, type ResendEmailMessage } from "@/lib/email-alerts";
+import type { ResendEmailMessage } from "@/lib/email-alerts";
 import {
   emailButton,
   emailHeading,
@@ -17,6 +17,7 @@ import {
 } from "@/lib/operational-alert-labels";
 import { resolveOperationalAlertEmailConfig } from "@/lib/operational-alerts";
 import { PARIS_TIME_ZONE, parisDateKey } from "@/lib/paris-time";
+import { ResendRejectedError } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { resolveSiteOrigin } from "@/lib/site-url";
 

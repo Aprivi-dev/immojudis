@@ -1,4 +1,5 @@
 import { runMonitoredCron } from "@/lib/cron-jobs";
+import { syncDeferredEmailAlert } from "@/lib/deferred-email-alert";
 import {
   assertOnboardingEmailsComplete,
   runOnboardingEmails,
@@ -23,6 +24,7 @@ export const maxDuration = 60;
 export async function GET(request: Request) {
   return runMonitoredCron(request, "onboarding-email", async () => {
     const summary = await runOnboardingEmails();
+    await syncDeferredEmailAlert("onboarding-email", summary.deferredAccountCount);
     assertOnboardingEmailsComplete(summary);
     return { ...summary };
   });

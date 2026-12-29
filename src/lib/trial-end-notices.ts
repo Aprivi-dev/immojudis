@@ -7,6 +7,8 @@ import {
   resolveNoReplyEmailConfig,
   type EmailAlertDeliveryConfig,
 } from "@/lib/email-alerts";
+import { releaseEmailClaim } from "@/lib/email-claim-release";
+import { openSendGate } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { trialEndEmailMode, type EmailFeatureMode } from "@/lib/email-feature-mode";
 import { parisDateKey } from "@/lib/paris-time";
@@ -53,6 +55,8 @@ export type TrialEndNoticeSummary = {
   skipped: number;
   /** Essais épuisés ou trop anciens : un message a pu partir sans qu'on le sache (journal Resend). */
   needsReview: number;
+  /** Comptes reportés sans consommer d'essai : le prestataire n'accepte plus d'envois, ou réserve atteinte. */
+  deferredAccountCount: number;
   configured: boolean;
   interrupted: boolean;
 };
@@ -67,6 +71,7 @@ function emptySummary(mode: EmailFeatureMode): TrialEndNoticeSummary {
     failed: 0,
     skipped: 0,
     needsReview: 0,
+    deferredAccountCount: 0,
     configured: true,
     interrupted: false,
   };
@@ -122,6 +127,11 @@ async function loadRecipients(
   };
 }
 
+/** La ligne du journal d'un compte pour cette fin d'essai. */
+function noticeKey({ userId, endsOn }: Recipient) {
+  return { user_id: userId, ends_on: endsOn, kind: "trial_end" };
+}
+
 async function markNotice(
   recipient: Recipient,
   patch:
@@ -132,9 +142,7 @@ async function markNotice(
   const { error } = await supabaseAdmin
     .from("launch_offer_end_notices")
     .update({ ...patch, updated_at: now.toISOString() })
-    .eq("user_id", recipient.userId)
-    .eq("ends_on", recipient.endsOn)
-    .eq("kind", "trial_end");
+    .match(noticeKey(recipient));
   if (error) {
     // Le message est parti (ou a échoué) : on ne le rejoue pas pour autant, la réservation reste.
     console.warn(
@@ -174,8 +182,14 @@ export async function runTrialEndNotices({
     return summary;
   }
 
+  // Email indispensable (fin des droits) : il part tant que le prestataire l'accepte, réserve comprise.
+  const gate = openSendGate({ reserve: false });
   const startedAt = Date.now();
-  for (const recipient of recipients) {
+  for (const [index, recipient] of recipients.entries()) {
+    if (gate.closed) {
+      summary.deferredAccountCount += recipients.length - index;
+      break;
+    }
     if (Date.now() - startedAt > budgetMs) {
       summary.interrupted = true;
       break;
@@ -218,6 +232,7 @@ export async function runTrialEndNotices({
           mode: mode === "internal" ? "internal" : "on",
           userId: recipient.userId,
         });
+        gate.accepted(result);
         await markNotice(
           recipient,
           { status: "sent", message_id: result.id, sent_at: now.toISOString() },
@@ -225,7 +240,14 @@ export async function runTrialEndNotices({
         );
         summary.sent += 1;
       } catch (sendError) {
-        await markNotice(recipient, { status: "failed", error: "send_failed" }, now);
+        const limit = gate.refused(sendError);
+        // Refus pour limite : l'email n'est pas parti, il ne consomme pas d'essai.
+        if (limit) await releaseEmailClaim("launch_offer_end_notices", noticeKey(recipient));
+        else await markNotice(recipient, { status: "failed", error: "send_failed" }, now);
+        if (limit === "quota") {
+          summary.deferredAccountCount += 1;
+          continue;
+        }
         summary.failed += 1;
         console.warn(
           JSON.stringify({

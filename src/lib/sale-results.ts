@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { ConfigurationError } from "@/lib/api-errors";
 import { errorDetailForLog } from "@/lib/error-detail-for-log";
 import { resolveNoReplyEmailConfig } from "@/lib/email-alerts";
+import { openSendGate, resendLimit } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { saleResultsMode, type EmailFeatureMode } from "@/lib/email-feature-mode";
 import {
@@ -101,6 +102,8 @@ export interface SaleResultStore {
   }): Promise<string | null>;
   markSent(ids: string[], args: { messageId: string | null; at: Date }): Promise<void>;
   markFailed(ids: string[], args: { error: SaleResultFailureCode }): Promise<void>;
+  /** Rend l'essai d'envois refusés pour limite (`releaseEmailClaim`). */
+  release(ids: string[]): Promise<void>;
   userEmail(userId: string): Promise<string | null>;
 }
 
@@ -296,6 +299,8 @@ export type SaleResultRunSummary = {
   skippedCovered: number;
   /** Éléments détectés mais renvoyés au passage suivant (plus de MAX_RESULT_ITEMS_PER_EMAIL). */
   deferred: number;
+  /** Comptes reportés sans consommer d'essai : le prestataire n'accepte plus d'envois, ou réserve atteinte. */
+  deferredAccountCount: number;
   /** Vrai quand le temps imparti s'est écoulé avant la fin : le passage doit être rejoué. */
   truncated: boolean;
   skipped: "off" | null;
@@ -316,6 +321,7 @@ function emptySummary(mode: EmailFeatureMode): SaleResultRunSummary {
     sentByKind: { result_known: 0, result_unknown: 0, relisted: 0, withdrawn: 0 },
     skippedCovered: 0,
     deferred: 0,
+    deferredAccountCount: 0,
     truncated: false,
     skipped: null,
   };
@@ -386,6 +392,7 @@ export async function runSaleResults({
   recipients = rotateRecipients(recipients, now);
 
   const deadline = Date.now() + EMAIL_PASS_BUDGET_MS;
+  const gate = openSendGate({ reserve: true });
   async function processUser(userId: string) {
     const detected = await detectSaleResultsForUser({ store, userId, now, stats: summary });
     summary.candidates += detected.length;
@@ -426,7 +433,9 @@ export async function runSaleResults({
           ...(error === undefined ? {} : { detail: errorDetailForLog(error).slice(0, 200) }),
         }),
       );
-      await store.markFailed(ids, { error: code });
+      // Refus pour limite : l'email n'est pas parti, il ne consomme pas d'essai.
+      if (resendLimit(error)) await store.release(ids);
+      else await store.markFailed(ids, { error: code });
       summary.emailsFailed += 1;
     };
 
@@ -470,16 +479,27 @@ export async function runSaleResults({
         mode: sendMode,
         userId,
       });
+      gate.accepted(sent);
       stage = "journal_failed";
       await store.markSent(ids, { messageId: sent.id, at: new Date() });
       summary.emailsSent += 1;
       for (const { result } of claimed) summary.sentByKind[result.kind] += 1;
     } catch (error) {
+      if (gate.refused(error) === "quota") {
+        await store.release(ids);
+        summary.deferredAccountCount += 1;
+        return;
+      }
       await fail(stage, error);
     }
   }
 
-  const pass = await runEmailPass(recipients, processUser, { deadline, name: "Sale results" });
+  const pass = await runEmailPass(recipients, processUser, {
+    deadline,
+    gate,
+    name: "Sale results",
+  });
   summary.truncated = pass.truncated;
+  summary.deferredAccountCount += pass.deferredAccountCount;
   return summary;
 }

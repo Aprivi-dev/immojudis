@@ -59,6 +59,14 @@ import { alertDateOrPriceMismatch } from "@/lib/alerts";
 import { formatDate } from "@/lib/format/dates";
 import { formatPrice } from "@/lib/format/numbers";
 import { presumedSurfaceNote } from "@/lib/presumed-surface";
+import {
+  isResendConfigurationRefusal,
+  openSendGate,
+  resendLimit,
+  ResendRejectedError,
+  type ResendReceipt,
+  type SendGate,
+} from "@/lib/resend-limits";
 import { saleMoment } from "@/lib/sale-listing";
 import { saleTimeZone } from "@/lib/sale-timezone";
 import { saleDueDate, saleWindow } from "@/lib/sale-window";
@@ -96,8 +104,13 @@ export type EmailAlertDispatchSummary = {
   sentCount: number;
   failedCount: number;
   skippedCount: number;
-  /** Notifications laissées en file : une vente de leur compte n'a pas pu être relue, ou une écriture a échoué. */
+  /**
+   * Notifications laissées en file, à reprendre le jour même : vente impossible à relire, écriture en échec, ou
+   * envois encore trop rapprochés après reprises.
+   */
   leftInQueueCount: number;
+  /** Comptes non servis, leur file intacte : limite du prestataire, réserve ou temps imparti. */
+  deferredAccountCount: number;
   outcomes: EmailAlertDeliveryOutcome[];
 };
 
@@ -289,11 +302,18 @@ export async function dispatchQueuedEmailAlertNotifications({
   now = new Date(),
   env = process.env,
   fetchImpl = fetch,
+  gate = openSendGate({ reserve: true }),
+  deadline = Infinity,
 }: {
+  /** Les comptes sont servis dans l'ordre où ils apparaissent ici. */
   notifications: NotificationRow[];
   now?: Date;
   env?: Pick<NodeJS.ProcessEnv, string>;
   fetchImpl?: typeof fetch;
+  /** Partagé entre les lots d'un même passage. */
+  gate?: SendGate;
+  /** Horodatage (ms) après lequel aucun compte n'est commencé. */
+  deadline?: number;
 }): Promise<EmailAlertDispatchSummary> {
   const config = resolveNoReplyEmailConfig(env);
   if (!config.configured || !config.apiKey || !config.from || !config.appUrl) {
@@ -305,6 +325,7 @@ export async function dispatchQueuedEmailAlertNotifications({
       failedCount: 0,
       skippedCount: notifications.length,
       leftInQueueCount: 0,
+      deferredAccountCount: 0,
       outcomes: [],
     };
   }
@@ -329,7 +350,12 @@ export async function dispatchQueuedEmailAlertNotifications({
   const outcomes: EmailAlertDeliveryOutcome[] = [];
   let skippedCount = 0;
   let leftInQueueCount = 0;
+  let deferredAccountCount = 0;
   for (const [userId, userNotifications] of byUser) {
+    if (gate.closed || Date.now() > deadline) {
+      deferredAccountCount += 1;
+      continue;
+    }
     // Un seul email par compte : tant qu'une de ses ventes est illisible, toute sa file attend.
     if (userNotifications.some(({ sale_id }) => saleStates.get(sale_id)?.kind === "unread")) {
       leftInQueueCount += userNotifications.length;
@@ -344,21 +370,18 @@ export async function dispatchQueuedEmailAlertNotifications({
         now,
         fetchImpl,
         env,
+        gate,
       });
       skippedCount += result.skipped;
       outcomes.push(...result.outcomes);
     } catch (error) {
+      if (gate.refused(error) === "quota") {
+        deferredAccountCount += 1;
+        continue;
+      }
       // L'échec d'un compte n'arrête pas les suivants : le passage le signale à la fin.
       leftInQueueCount += userNotifications.length;
-      console.error(
-        JSON.stringify({
-          scope: "alert-notifications",
-          level: "error",
-          outcome: "account_left_in_queue",
-          userId,
-          code: errorCode(error),
-        }),
-      );
+      logDeliveryFailure("account_left_in_queue", error);
     }
   }
 
@@ -370,6 +393,7 @@ export async function dispatchQueuedEmailAlertNotifications({
     failedCount: outcomes.filter((outcome) => outcome.status === "failed").length,
     skippedCount,
     leftInQueueCount,
+    deferredAccountCount,
     outcomes,
   };
 }
@@ -810,12 +834,27 @@ async function forEachInBatches<T>(items: T[], task: (item: T) => Promise<unknow
   if (failures.length) throw failures[0];
 }
 
-/** Âge maximal d'un email d'alerte en file : au-delà, il est annulé plutôt qu'envoyé (reprise après coupure). */
-const MAX_EMAIL_ALERT_AGE_MS = 48 * 60 * 60 * 1000;
+/**
+ * Âge maximal d'un email d'alerte en file : au-delà, il est annulé plutôt qu'envoyé. Six jours laissent passer une
+ * coupure ou plusieurs jours de limite d'envoi ; chaque vente est de toute façon relue juste avant de partir.
+ */
+const MAX_EMAIL_ALERT_AGE_MS = 6 * 24 * 60 * 60 * 1000;
 
 function isTooOldForEmail(notification: { scheduled_for?: string | null }, now: Date): boolean {
   const scheduledAt = Date.parse(notification.scheduled_for ?? "");
   return Number.isFinite(scheduledAt) && now.getTime() - scheduledAt > MAX_EMAIL_ALERT_AGE_MS;
+}
+
+/** Ni compte, ni adresse, ni message d'erreur, qui peut citer l'adresse : le code suffit. */
+function logDeliveryFailure(outcome: string, error: unknown): void {
+  console.error(
+    JSON.stringify({
+      scope: "alert-notifications",
+      level: "error",
+      outcome,
+      code: error instanceof ResendRejectedError ? `resend_${error.status}` : errorCode(error),
+    }),
+  );
 }
 
 async function deliverEmailAlertDigest({
@@ -826,6 +865,7 @@ async function deliverEmailAlertDigest({
   now,
   fetchImpl,
   env,
+  gate,
 }: {
   userId: string;
   notifications: NotificationRow[];
@@ -835,6 +875,7 @@ async function deliverEmailAlertDigest({
   now: Date;
   fetchImpl: typeof fetch;
   env: Pick<NodeJS.ProcessEnv, string>;
+  gate: SendGate;
 }): Promise<{ outcomes: EmailAlertDeliveryOutcome[]; skipped: number }> {
   // The consent and the plan are checked again right before sending: the user
   // may have unsubscribed or lost the subscription since the match was queued.
@@ -881,20 +922,21 @@ async function deliverEmailAlertDigest({
   const skipped = stale.length + unavailable.length;
   if (!sendable.length) return { outcomes: [], skipped };
 
+  const failedOutcomes = (detail: string, recipient: string | null) => ({
+    skipped,
+    outcomes: sendable.map((notification) => ({
+      notificationId: notification.id,
+      status: "failed" as const,
+      recipient,
+      messageId: null,
+      detail,
+    })),
+  });
   const failAll = async (detail: string, recipient: string | null) => {
     await forEachInBatches(sendable, (notification) =>
       markEmailNotificationFailed({ notification, now, detail, recipient }),
     );
-    return {
-      skipped,
-      outcomes: sendable.map((notification) => ({
-        notificationId: notification.id,
-        status: "failed" as const,
-        recipient,
-        messageId: null,
-        detail,
-      })),
-    };
+    return failedOutcomes(detail, recipient);
   };
 
   const recipient = await readUserEmail(userId);
@@ -937,6 +979,7 @@ async function deliverEmailAlertDigest({
       templateKey: "alert",
       userId,
     });
+    gate.accepted(sendResult);
     await forEachInBatches(current, (notification) =>
       markEmailNotificationSent({
         notification,
@@ -957,7 +1000,16 @@ async function deliverEmailAlertDigest({
       })),
     };
   } catch (error) {
-    return failAll(error instanceof Error ? error.message : "Envoi email impossible.", recipient);
+    // Limite atteinte : rien n'est écrit, l'appelant laisse toute la file du compte.
+    if (resendLimit(error)) throw error;
+    const detail = error instanceof Error ? error.message : "Envoi email impossible.";
+    if (isResendConfigurationRefusal(error)) {
+      // L'envoi compte comme un échec du passage, mais l'alerte reste en file. Un refus propre au message ou à
+      // l'adresse, lui, est définitif : le retenter ferait échouer chaque passage pour un seul compte.
+      logDeliveryFailure("refused_left_in_queue", error);
+      return failedOutcomes(detail, recipient);
+    }
+    return failAll(detail, recipient);
   }
 }
 
@@ -1061,25 +1113,8 @@ export function resolveReplyTo(env: Pick<NodeJS.ProcessEnv, string> = process.en
   return null;
 }
 
-/**
- * Réponse d'erreur de Resend, à distinguer d'un délai dépassé ; elle ne prouve pas toujours que l'email n'est pas
- * parti (`isCertainResendRefusal`). `status` est le statut HTTP de Resend (429 : envoi trop rapide, à reprendre plus tard).
- * Le message (motif donné par Resend, sinon le statut) est un détail pour l'administrateur.
- */
-export class ResendRejectedError extends Error {
-  readonly status: number;
-
-  constructor(status: number, detail?: string) {
-    super(detail ?? `Resend a refusé l'envoi (${status}).`);
-    this.name = "ResendRejectedError";
-    this.status = status;
-  }
-}
-
-/** 409 : la clé d'idempotence a déjà servi. 5xx : Resend a pu accepter l'email avant sa panne. */
-export function isCertainResendRefusal(error: unknown): boolean {
-  return error instanceof ResendRejectedError && error.status < 500 && error.status !== 409;
-}
+/** Attentes avant de renvoyer un email refusé pour envois trop rapprochés : deux reprises, pas plus. */
+const RATE_LIMIT_RETRY_DELAYS_MS = [500, 1_500];
 
 export async function sendResendEmail({
   apiKey,
@@ -1094,7 +1129,7 @@ export async function sendResendEmail({
   fetchImpl: typeof fetch;
   /** Type de message : étiquette Resend `category`, obligatoire sur chaque envoi. */
   category: EmailCategory;
-}): Promise<{ id: string | null }> {
+}): Promise<ResendReceipt> {
   const payload: Record<string, unknown> = {
     from: message.from,
     to: [message.to],
@@ -1121,23 +1156,32 @@ export async function sendResendEmail({
   };
   if (Object.keys(headers).length) payload.headers = headers;
 
-  const response = await fetchImpl("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${apiKey}`,
-      "content-type": "application/json",
-      "idempotency-key": idempotencyKey,
-    },
-    body: JSON.stringify(payload),
-    // Without a deadline a stalled call outlives the route and leaves the caller in « sending ».
-    // A retry stays safe: the idempotency key makes Resend return the first delivery.
-    signal: AbortSignal.timeout(15_000),
-  });
-  const body = await readResendBody(response);
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetchImpl("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        "content-type": "application/json",
+        "idempotency-key": idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+      // Without a deadline a stalled call outlives the route and leaves the caller in « sending ».
+      // A retry stays safe: the idempotency key makes Resend return the first delivery.
+      signal: AbortSignal.timeout(15_000),
+    });
+    const body = await readResendBody(response);
+    if (response.ok) return { id: body.id ?? null, dailySendCount: readDailySendCount(response) };
 
-  if (!response.ok) throw new ResendRejectedError(response.status, body.error);
+    const refusal = new ResendRejectedError(response.status, body.error, body.name);
+    if (refusal.limit !== "rate" || attempt >= RATE_LIMIT_RETRY_DELAYS_MS.length) throw refusal;
+    await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_RETRY_DELAYS_MS[attempt]));
+  }
+}
 
-  return { id: body.id ?? null };
+/** Emails déjà envoyés dans la journée : en-tête présent sur l'offre gratuite de Resend seulement. */
+function readDailySendCount(response: Response): number | null {
+  const count = Number.parseInt(response.headers.get("x-resend-daily-quota") ?? "", 10);
+  return Number.isFinite(count) ? count : null;
 }
 
 /**
@@ -1229,14 +1273,17 @@ function withEmailDeliverySnapshot(snapshot: Json, delivery: Record<string, unkn
   } as Json;
 }
 
-async function readResendBody(response: Response): Promise<{ id?: string; error?: string }> {
+async function readResendBody(
+  response: Response,
+): Promise<{ id?: string; error?: string; name?: string }> {
   const text = await response.text();
   if (!text.trim()) return {};
 
   try {
-    const data = JSON.parse(text) as { id?: unknown; error?: unknown; message?: unknown };
+    const data = JSON.parse(text) as Record<"id" | "error" | "message" | "name", unknown>;
     return {
       id: typeof data.id === "string" ? data.id : undefined,
+      name: typeof data.name === "string" ? data.name : undefined,
       error:
         typeof data.error === "string"
           ? data.error

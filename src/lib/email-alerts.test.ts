@@ -7,10 +7,10 @@ import {
   buildAlertDigestMessage,
   resolveEmailAlertDeliveryConfig,
   resolveReplyTo,
-  ResendRejectedError,
   resolveTransactionalEmailConfig,
   sendResendEmail,
 } from "@/lib/email-alerts";
+import { ResendRejectedError } from "@/lib/resend-limits";
 
 describe("email alerts", () => {
   it("requires Resend, sender and canonical app URL before dispatching", () => {
@@ -522,12 +522,13 @@ describe("email alerts", () => {
     expect(body.tags).toEqual([{ name: "category", value: "billing" }]);
   });
 
-  it("un refus de Resend est une erreur typée qui porte le statut (429 : envoi trop rapide)", async () => {
-    const send = (response: Response) =>
-      sendResendEmail({
+  describe("refus de Resend", () => {
+    const send = (answer: () => Response) => {
+      const fetchImpl = vi.fn(async () => answer());
+      const sent = sendResendEmail({
         apiKey: "re_test",
         idempotencyKey: "refus-1",
-        fetchImpl: vi.fn(async () => response) as unknown as typeof fetch,
+        fetchImpl: fetchImpl as unknown as typeof fetch,
         category: "alert",
         message: {
           from: "Immojudis <alertes@immojudis.fr>",
@@ -537,12 +538,56 @@ describe("email alerts", () => {
           text: "x",
         },
       });
-    const limited = send(Response.json({ message: "Too many requests" }, { status: 429 }));
-    await expect(limited).rejects.toBeInstanceOf(ResendRejectedError);
-    await expect(limited).rejects.toMatchObject({ status: 429, message: "Too many requests" });
-    await expect(send(new Response("", { status: 500 }))).rejects.toMatchObject({
-      status: 500,
-      message: "Resend a refusé l'envoi (500).",
+      return { fetchImpl, sent };
+    };
+
+    it("garde le statut et le nom de l'erreur", async () => {
+      const { sent } = send(() =>
+        Response.json({ name: "validation_error", message: "Invalid" }, { status: 422 }),
+      );
+      await expect(sent).rejects.toBeInstanceOf(ResendRejectedError);
+      await expect(sent).rejects.toMatchObject({
+        status: 422,
+        message: "Invalid",
+        errorName: "validation_error",
+        limit: null,
+      });
+      await expect(send(() => new Response("", { status: 500 })).sent).rejects.toMatchObject({
+        status: 500,
+        message: "Resend a refusé l'envoi (500).",
+      });
+    });
+
+    it.each(["daily_quota_exceeded", "monthly_quota_exceeded"])(
+      "%s : limite atteinte, aucune reprise",
+      async (name) => {
+        const { fetchImpl, sent } = send(() => Response.json({ name }, { status: 429 }));
+        await expect(sent).rejects.toMatchObject({ limit: "quota", errorName: name });
+        expect(fetchImpl).toHaveBeenCalledOnce();
+      },
+    );
+
+    it.each([
+      ["rate_limit_exceeded", { name: "rate_limit_exceeded" }],
+      ["sans nom", {}],
+    ])("envois trop rapprochés (%s) : deux reprises, pas plus", async (_label, body) => {
+      const { fetchImpl, sent } = send(() => Response.json(body, { status: 429 }));
+      await expect(sent).rejects.toMatchObject({ limit: "rate" });
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+    });
+
+    it("envois trop rapprochés : la reprise acceptée rend l'identifiant et le compte du jour", async () => {
+      const answers = [
+        Response.json({ name: "rate_limit_exceeded" }, { status: 429 }),
+        Response.json({ id: "email_1" }, { headers: { "x-resend-daily-quota": "41" } }),
+      ];
+      const { sent } = send(() => answers.shift()!);
+      await expect(sent).resolves.toEqual({ id: "email_1", dailySendCount: 41 });
+    });
+
+    it("sans en-tête, le compte du jour est inconnu", async () => {
+      const { sent } = send(() => Response.json({ id: "email_1" }));
+      await expect(sent).resolves.toEqual({ id: "email_1", dailySendCount: null });
     });
   });
 

@@ -1,4 +1,5 @@
 import { runMonitoredCron } from "@/lib/cron-jobs";
+import { syncDeferredEmailAlert } from "@/lib/deferred-email-alert";
 import { assertTrialEndNoticesComplete, runTrialEndNotices } from "@/lib/trial-end-notices";
 
 // Quelques lectures et un envoi Resend par compte ; le passage s'arrête de lui-même après 50 s
@@ -28,6 +29,7 @@ export const maxDuration = 60;
 export async function GET(request: Request) {
   return runMonitoredCron(request, "trial-end-email", async () => {
     const summary = await runTrialEndNotices();
+    await syncDeferredEmailAlert("trial-end-email", summary.deferredAccountCount);
     assertTrialEndNoticesComplete(summary);
     return { ...summary };
   });

@@ -18,11 +18,27 @@ where job_name in ('smart-alerts', 'alert-notifications') order by started_at de
    e-mail est dû et que l'envoi n'est pas configuré (`RESEND_API_KEY`, `ALERT_EMAIL_FROM`, `SITE_URL` :
    l'erreur les nomme), ou quand 20 % des e-mails dus ont échoué. `smart-alerts` échoue quand 20 % des
    comptes analysés ont échoué.
-5. Plus de 100 comptes ou 5 000 emails dus à la fois : chaque passage envoie un seul récapitulatif par compte
-   avec toute sa file, aux 100 premiers comptes ; les suivants attendent le passage du lendemain, car le
-   rattrapage de 09:30 ne fait rien quand celui de 07:30 a réussi (`catchUp` dans `src/lib/scheduled-jobs.ts`). Pour
-   ne pas attendre, appeler la route à la main (« Actions »). Les notifications dans l'application sont publiées par pages de
+5. Beaucoup de comptes dus à la fois : chaque passage envoie un seul récapitulatif par compte, avec toute sa file,
+   jusqu'à la fin de la file ou pendant quatre minutes (comptes Analyse d'abord, puis alertes les plus anciennes). Ce qui
+   reste faute de temps part au rattrapage de 09:30, qui passe alors même si celui de 07:30 a réussi (`catchUpNeeded`
+   dans son rapport). Les notifications dans l'application sont publiées par pages de
    `ALERT_NOTIFICATION_CRON_LIMIT` (200 par défaut), 10 pages au plus par passage.
+6. Alerte `emails.deferred.alert-notifications` ouverte en même temps : la limite d'envoi est atteinte (section suivante).
+
+## Emails reportés : `emails.deferred.<envoi>` (avertissement)
+
+Un passage a laissé des emails au suivant, parce que Resend a refusé pour limite du jour ou du mois, que la réserve
+des emails indispensables est atteinte, ou que le temps a manqué. Les alertes restent en file six jours, et les
+autres envois (`sale-reminders`, `sale-results`, `weekly-digest`, `trial-end-email`, `onboarding-email`, `privacy-requests`)
+ne consomment pas d'essai. Deux emails peuvent pourtant être perdus si la limite dure : un rappel d'audience J-7 ou J-1, qui
+ne vaut que son jour, et le bilan de la semaine, sauté au-delà de deux jours après le jour choisi. `details.deferred_count` donne le nombre de comptes, sans dire lesquels.
+
+- Limite du jour : remise à zéro à minuit UTC, la suite part au passage du lendemain. Un rappel d'audience
+  n'a pas de lendemain : c'est pourquoi les emails qui peuvent attendre s'arrêtent à 85 envois par jour
+  (`DAILY_SENDS_BEFORE_RESERVE`, `src/lib/resend-limits.ts`), quand Resend donne le compte du jour (offre gratuite).
+- Alerte ouverte plusieurs jours de suite, ou limite du mois : le volume dépasse l'offre Resend. Changer d'offre, ou
+  étaler les envois (`docs/runbooks/quotas.md`, « Resend »).
+- Fermeture automatique, au premier passage du même envoi qui ne laisse plus rien.
 
 ## Actions
 

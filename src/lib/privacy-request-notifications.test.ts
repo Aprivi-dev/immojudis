@@ -13,8 +13,10 @@ const state = vi.hoisted(() => ({
   tables: [] as string[],
   rpc: vi.fn(),
   send: vi.fn(),
+  syncAlert: vi.fn(),
 }));
 
+vi.mock("@/lib/deferred-email-alert", () => ({ syncDeferredEmailAlert: state.syncAlert }));
 vi.mock("@/lib/send-tracked-email", () => ({ sendTrackedEmail: state.send }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
@@ -62,6 +64,7 @@ import {
   type NotifiableRequest,
 } from "./privacy-request-notifications";
 import { withdrawalMetadata } from "./privacy-request-types";
+import { ResendRejectedError } from "./resend-limits";
 
 const ENV = {
   RESEND_API_KEY: "re_test",
@@ -477,6 +480,35 @@ describe("followUpPrivacyRequests", () => {
       p_now: now.toISOString(),
     });
     expect(summary.evaluation).toEqual({ due_soon: 0, overdue: 1 });
+  });
+
+  it("limite du prestataire : aucun essai consommé, l'envoi s'arrête et reprend au passage suivant", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    // Quatre essais déjà consommés : un cinquième abandonnerait l'accusé de réception pour toujours.
+    const almostExhausted = { status: "pending", attempts: 4 };
+    state.openRows = [
+      row({ notifications: { operator: { status: "sent" }, acknowledgement: almostExhausted } }),
+      row(),
+    ];
+    state.closingRows = [row({ notifications: { closure: { ...almostExhausted } } })];
+    state.send.mockRejectedValue(new ResendRejectedError(429, "x", "daily_quota_exceeded"));
+    const summary = await followUpPrivacyRequests(new Date(), { env: ENV });
+
+    expect(state.send).toHaveBeenCalledOnce();
+    expect(state.updates).toEqual([]);
+    expect(summary.acknowledgement).toMatchObject({ deferred: 2, failed: 0 });
+    expect(summary.operator).toMatchObject({ deferred: 1, skipped: 1 });
+    expect(summary.closure).toMatchObject({ deferred: 1 });
+    expect(state.syncAlert).toHaveBeenCalledWith("privacy-requests", 4);
+  });
+
+  it("envois trop rapprochés : échec visible, sans consommer d'essai", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    state.openRows = [row()];
+    state.send.mockRejectedValue(new ResendRejectedError(429));
+    const summary = await followUpPrivacyRequests(new Date(), { env: ENV });
+    expect(summary.acknowledgement).toMatchObject({ failed: 1 });
+    expect(state.updates).toEqual([]);
   });
 
   it("avant la migration, l'évaluation attend sans faire échouer le passage", async () => {

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   runMonitoredCron: vi.fn(),
 }));
 
+vi.mock("@/lib/deferred-email-alert", () => ({ syncDeferredEmailAlert: vi.fn() }));
 vi.mock("@/lib/cron-jobs", () => ({ runMonitoredCron: mocks.runMonitoredCron }));
 vi.mock("@/lib/onboarding-email-notices", () => ({
   runOnboardingEmails: mocks.run,

@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { cronRequestAuthorized } from "@/lib/cron-auth";
+import { asRecord } from "@/lib/guards";
 import { DEFAULT_RETRY_DELAYS_MS, logCron, runMonitoredJob } from "@/lib/monitored-job.server";
 import { resolveRequestId } from "@/lib/request-id";
 import { CRON_JOBS, type CronJobName, type CronJobTriggers } from "@/lib/scheduled-jobs";
@@ -93,18 +94,23 @@ export async function runMonitoredCron(
   );
 }
 
+/**
+ * Un succès récent rend le rattrapage inutile, sauf s'il a laissé du travail faute de temps : son rapport porte alors
+ * `catchUpNeeded: true`.
+ */
 async function succeededRecently(jobName: string, windowHours: number): Promise<boolean> {
   try {
     const since = new Date(Date.now() - windowHours * 3_600_000).toISOString();
     const { data, error } = await supabaseAdmin
       .from("operational_job_runs")
-      .select("id")
+      .select("summary")
       .eq("job_name", jobName)
       .eq("status", "success")
       .gte("started_at", since)
+      .order("started_at", { ascending: false })
       .limit(1);
-    if (error) return false;
-    return (data?.length ?? 0) > 0;
+    if (error || !data?.length) return false;
+    return asRecord(data[0].summary).catchUpNeeded !== true;
   } catch {
     return false;
   }

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   readUserEmail: vi.fn(),
   send: vi.fn(),
   build: vi.fn(),
+  release: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -27,6 +28,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
     },
   },
 }));
+vi.mock("@/lib/email-claim-release", () => ({ releaseEmailClaim: mocks.release }));
 vi.mock("@/lib/email-alerts", () => ({
   readUserEmail: mocks.readUserEmail,
   resolveNoReplyEmailConfig: () => config,
@@ -39,6 +41,7 @@ import {
   runOnboardingEmails,
   type OnboardingEmailSummary,
 } from "./onboarding-email-notices";
+import { ResendRejectedError } from "@/lib/resend-limits";
 
 const config = {
   configured: true,
@@ -136,6 +139,29 @@ describe("runOnboardingEmails", () => {
     expect(mocks.readUserEmail).not.toHaveBeenCalled();
     expect(mocks.send).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("limite du prestataire : rend l'essai, s'arrête, et le passage réussit", async () => {
+    mocks.send.mockRejectedValue(new ResendRejectedError(429, "x", "daily_quota_exceeded"));
+    const summary = await run({ mode: "on" });
+    expect(mocks.send).toHaveBeenCalledOnce();
+    expect(mocks.release.mock.calls).toEqual([["onboarding_email_notices", { user_id: A }]]);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(summary).toMatchObject({ sent: 0, failed: 0, deferredAccountCount: 2 });
+    expect(() => assertOnboardingEmailsComplete(summary)).not.toThrow();
+  });
+
+  it("envois trop rapprochés : rend l'essai, continue, et le passage échoue pour être repris", async () => {
+    mocks.send.mockRejectedValueOnce(new ResendRejectedError(429));
+    const summary = await run({ mode: "on" });
+    expect(mocks.release).toHaveBeenCalledOnce();
+    expect(summary).toMatchObject({ sent: 1, failed: 1, deferredAccountCount: 0 });
+  });
+
+  it("s'arrête quand la réserve des emails indispensables est atteinte", async () => {
+    mocks.send.mockResolvedValue({ id: "msg-1", dailySendCount: 85 });
+    const summary = await run({ mode: "on" });
+    expect(summary).toMatchObject({ sent: 1, deferredAccountCount: 1 });
   });
 
   it("note un échec d'envoi sans bloquer les autres comptes", async () => {
@@ -249,6 +275,7 @@ describe("assertOnboardingEmailsComplete", () => {
     failed: 0,
     skipped: 0,
     needsReview: 0,
+    deferredAccountCount: 0,
     configured: true,
     interrupted: false,
   };

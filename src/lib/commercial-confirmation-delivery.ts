@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import { isCertainResendRefusal, ResendRejectedError } from "@/lib/email-alerts";
+import { isCertainResendRefusal, ResendRejectedError } from "@/lib/resend-limits";
 import { errorCode } from "@/lib/log-error-code";
 import { revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
 

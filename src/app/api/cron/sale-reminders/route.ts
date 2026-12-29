@@ -1,4 +1,5 @@
 import { runMonitoredCron } from "@/lib/cron-jobs";
+import { syncDeferredEmailAlert } from "@/lib/deferred-email-alert";
 import { assertSaleRemindersComplete, runSaleReminders } from "@/lib/sale-reminders";
 import { createSupabaseSaleReminderStore } from "@/lib/sale-reminders-store";
 
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
       store: createSupabaseSaleReminderStore(),
       catchUp,
     });
+    await syncDeferredEmailAlert("sale-reminders", summary.deferredAccountCount);
     assertSaleRemindersComplete(summary);
     return { ...summary };
   });

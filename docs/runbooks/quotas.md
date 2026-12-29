@@ -70,9 +70,10 @@ limit 10;
 
 ### Resend
 
-- **Alertes, rappels, récapitulatifs** : les envois en échec laissent les notifications en file (`queued`) ;
-  l'alerte `alerts.delivery.late` s'ouvre au-delà de 26 heures de retard et `alert-notifications` échoue quand
-  20 % des e-mails dus échouent. Voir `docs/runbooks/alerts-delivery-late.md`. Ne pas passer les lignes à `sent`
+- **Alertes, rappels, récapitulatifs** : à la limite du jour ou du mois, le passage s'arrête, aucun essai n'est consommé
+  et `emails.deferred.<envoi>` s'ouvre (résumé du matin). Les alertes restent en file (`queued`) six jours ;
+  `alerts.delivery.late` s'ouvre au-delà de 26 heures de retard, et `alert-notifications` échoue quand 20 % des e-mails
+  tentés échouent pour une autre raison. Voir `docs/runbooks/alerts-delivery-late.md`. Ne pas passer les lignes à `sent`
   à la main.
 - **Formulaire de contact** et courriels aux avocats : en erreur tant que l'envoi ne marche pas ; le formulaire
   affiche qu'il est indisponible quand la clé manque.

@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database, Json } from "@/integrations/supabase/types";
+import { releaseEmailClaim } from "@/lib/email-claim-release";
 import { readUserEmail } from "@/lib/email-alerts";
 import { readPostponedNewDates } from "@/lib/postponed-sale.server";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
@@ -290,6 +291,10 @@ export function dispatchJournalMarks(table: "sale_reminder_dispatches" | "sale_r
         .update({ status: "failed", error: detail, updated_at: new Date().toISOString() })
         .in("id", ids);
       if (error) throw error;
+    },
+
+    async release(ids: string[]) {
+      for (const id of ids) await releaseEmailClaim(table, { id });
     },
   };
 }

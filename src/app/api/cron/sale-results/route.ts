@@ -1,4 +1,5 @@
 import { runMonitoredCron } from "@/lib/cron-jobs";
+import { syncDeferredEmailAlert } from "@/lib/deferred-email-alert";
 import { assertSaleResultsComplete, runSaleResults } from "@/lib/sale-results";
 import { createSupabaseSaleResultStore } from "@/lib/sale-results-store";
 
@@ -22,6 +23,7 @@ export const maxDuration = 60;
 export async function GET(request: Request) {
   return runMonitoredCron(request, "sale-results", async () => {
     const summary = await runSaleResults({ store: createSupabaseSaleResultStore() });
+    await syncDeferredEmailAlert("sale-results", summary.deferredAccountCount);
     assertSaleResultsComplete(summary);
     return { ...summary };
   });

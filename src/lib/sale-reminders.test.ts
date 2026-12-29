@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createFakeResend } from "@/test/fake-resend";
 import type { FollowedSale } from "@/lib/email-campaign-pass";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
 import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
@@ -138,6 +139,14 @@ function makeStore(setup: Setup = {}) {
     }),
     markFailed: vi.fn(async (ids: string[], _args: { error: SaleReminderFailureCode }) => {
       for (const row of journal.values()) if (ids.includes(row.id)) row.status = "failed";
+    }),
+    release: vi.fn(async (ids: string[]) => {
+      for (const [key, row] of journal) {
+        if (!ids.includes(row.id)) continue;
+        row.status = "failed";
+        row.attempts -= 1;
+        if (row.attempts === 0) journal.delete(key);
+      }
     }),
     userEmail: vi.fn(async () =>
       setup.email === undefined ? "investisseur@example.test" : setup.email,
@@ -1103,5 +1112,47 @@ describe("runSaleReminders : ventes suivies nombreuses", () => {
     // La vente de demain est examinée avant celles de dans une semaine.
     expect(examined[0]).toBe(tomorrow.id);
     expect(examined).not.toContain(other.id);
+  });
+});
+
+describe("runSaleReminders : limite du prestataire", () => {
+  const accounts = Array.from(
+    { length: 6 },
+    (_, index) => `0b0b0b0b-0000-4000-8000-00000000000${index}`,
+  );
+  const pass = (made: ReturnType<typeof makeStore>, fetchImpl: typeof fetch) =>
+    runSaleReminders({ store: made.store, now: NOW, env, fetchImpl, mode: "on" });
+
+  it("rend l'essai des rappels refusés, s'arrête, et tout repart au passage suivant", async () => {
+    const made = makeStore({ consenting: accounts });
+    const resend = createFakeResend({ dailyLimit: 1 });
+    const first = await pass(made, resend.fetchImpl);
+    // Quatre comptes à la fois : le premier lot est refusé, le second n'est pas commencé.
+    expect(resend.fetchImpl).toHaveBeenCalledTimes(4);
+    expect(first).toMatchObject({ emailsSent: 1, emailsFailed: 0, deferredAccountCount: 5 });
+    expect(() => assertSaleRemindersComplete(first)).not.toThrow();
+    expect([...made.journal.values()].map(({ status }) => status)).toEqual(["sent"]);
+    expect(made.store.markFailed).not.toHaveBeenCalled();
+
+    const second = await pass(made, createFakeResend().fetchImpl);
+    expect(second).toMatchObject({ emailsSent: 5, deferredAccountCount: 0 });
+    expect([...made.journal.values()].every(({ attempts }) => attempts === 1)).toBe(true);
+  });
+
+  it("des envois trop rapprochés rendent l'essai et font échouer le passage, que le rattrapage reprend", async () => {
+    const made = makeStore();
+    const tooFast = vi.fn<typeof fetch>(async () =>
+      Response.json({ name: "rate_limit_exceeded" }, { status: 429 }),
+    );
+    const summary = await pass(made, tooFast);
+    expect(tooFast).toHaveBeenCalledTimes(3);
+    expect(made.journal.size).toBe(0);
+    expect(() => assertSaleRemindersComplete(summary)).toThrow(/1 envoi\(s\) en échec/);
+  });
+
+  it("part dans la réserve des emails indispensables", async () => {
+    const resend = createFakeResend({ header: true, alreadySent: 90 });
+    const summary = await pass(makeStore({ consenting: accounts }), resend.fetchImpl);
+    expect(summary).toMatchObject({ emailsSent: 6, deferredAccountCount: 0 });
   });
 });

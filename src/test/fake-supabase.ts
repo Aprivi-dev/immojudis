@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 /**
  * Faux client Supabase en mémoire pour les tests de route des données personnelles.
  *
- * Il applique vraiment les filtres (`eq`, `neq`, `in`, `is`, `not … is`, `gt`, `gte`, `lt`, `lte`,
+ * Il applique vraiment les filtres (`eq`, `match`, `neq`, `in`, `is`, `not … is`, `gt`, `gte`, `lt`, `lte`,
  * et `or` d'une liste plate de ces comparaisons écrites à la PostgREST)
  * aux lignes des tables, sans politique RLS : une ligne d'un autre compte n'est écartée que si le
  * code filtre lui-même par propriétaire. Un test qui retire ce filtre du code voit donc la ligne
@@ -171,6 +171,10 @@ class FakeQueryBuilder implements PromiseLike<FakeResult> {
   }
   eq(column: string, value: unknown) {
     return this.filter("eq", column, value);
+  }
+  match(values: FakeRow) {
+    for (const [column, value] of Object.entries(values)) this.filter("eq", column, value);
+    return this;
   }
   neq(column: string, value: unknown) {
     return this.filter("neq", column, value);

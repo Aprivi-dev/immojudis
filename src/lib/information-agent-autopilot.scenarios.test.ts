@@ -38,11 +38,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 vi.mock("@/lib/send-tracked-email", () => ({ sendTrackedEmail: mocks.sendTrackedEmail }));
-vi.mock("@/lib/email-alerts", async (importOriginal) => ({
-  ResendRejectedError: (await importOriginal<typeof import("@/lib/email-alerts")>())
-    .ResendRejectedError,
-  sendResendEmail: mocks.sendResendEmail,
-}));
+vi.mock("@/lib/email-alerts", () => ({ sendResendEmail: mocks.sendResendEmail }));
 vi.mock("@/lib/admin-information-agent-email-template", () => ({
   getPublishedInformationAgentEmailTemplate: mocks.template,
 }));
@@ -93,7 +89,7 @@ import {
   INFORMATION_AGENT_CANARY_ONLY_MESSAGE,
   INFORMATION_AGENT_OUTBOUND_DISABLED_MESSAGE,
 } from "@/lib/information-agent/config";
-import { ResendRejectedError } from "@/lib/email-alerts";
+import { ResendRejectedError } from "@/lib/resend-limits";
 import { AdminDailyApprovalCapError } from "@/lib/information-agent/approval-cap";
 import {
   InformationAgentSentButUnrecordedError,

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createFakeResend } from "@/test/fake-resend";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
 import type { SaleChangeEventSummary } from "@/lib/sale-change-monitor";
 import { startOfParisDay } from "@/lib/paris-time";
@@ -163,6 +164,14 @@ function makeStore(setup: Setup = {}) {
     }),
     markFailed: vi.fn(async (id: string, _args: { error: WeeklyDigestFailureCode }) => {
       for (const row of journal.values()) if (row.id === id) row.status = "failed";
+    }),
+    release: vi.fn(async (id: string) => {
+      for (const [key, row] of journal) {
+        if (row.id !== id) continue;
+        row.status = "failed";
+        row.attempts -= 1;
+        if (row.attempts === 0) journal.delete(key);
+      }
     }),
     userEmail: vi.fn(async () =>
       setup.email === undefined ? "investisseur@example.test" : setup.email,
@@ -772,5 +781,36 @@ describe("runWeeklyDigest : échecs", () => {
       emailsSent: 1,
     } as WeeklyDigestRunSummary;
     expect(() => assertWeeklyDigestComplete(summary)).toThrow(/interrompu par le délai/);
+  });
+});
+
+describe("runWeeklyDigest : limite du prestataire", () => {
+  const accounts = Array.from(
+    { length: 6 },
+    (_, index) => `0b0b0b0b-0000-4000-8000-00000000000${index}`,
+  );
+  const setup = { users: accounts.map((userId) => ({ userId, weekday: 2 })) };
+  const pass = (made: ReturnType<typeof makeStore>, fetchImpl: typeof fetch) =>
+    runWeeklyDigest({ store: made.store, now: TUESDAY, env, fetchImpl, mode: "on" });
+
+  it("rend l'essai des emails refusés, s'arrête, et tout repart au passage suivant", async () => {
+    const made = makeStore(setup);
+    const resend = createFakeResend({ dailyLimit: 1 });
+    const first = await pass(made, resend.fetchImpl);
+    // Quatre comptes à la fois : le premier lot est refusé, le second n'est pas commencé.
+    expect(resend.fetchImpl).toHaveBeenCalledTimes(4);
+    expect(first).toMatchObject({ emailsSent: 1, emailsFailed: 0, deferredAccountCount: 5 });
+    expect(() => assertWeeklyDigestComplete(first)).not.toThrow();
+    expect([...made.journal.values()].map(({ status }) => status)).toEqual(["sent"]);
+
+    const second = await pass(made, createFakeResend().fetchImpl);
+    expect(second).toMatchObject({ emailsSent: 5, deferredAccountCount: 0 });
+    expect([...made.journal.values()].every(({ attempts }) => attempts === 1)).toBe(true);
+  });
+
+  it("s'arrête quand la réserve des emails indispensables est atteinte", async () => {
+    const resend = createFakeResend({ header: true, alreadySent: 84 });
+    const summary = await pass(makeStore(setup), resend.fetchImpl);
+    expect(summary).toMatchObject({ emailsSent: 4, deferredAccountCount: 2 });
   });
 });

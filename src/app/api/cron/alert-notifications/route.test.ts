@@ -6,8 +6,10 @@ const mocks = vi.hoisted(() => ({
   confirmations: vi.fn(),
   assertComplete: vi.fn(),
   runMonitoredCron: vi.fn(),
+  syncAlert: vi.fn(),
 }));
 
+vi.mock("@/lib/deferred-email-alert", () => ({ syncDeferredEmailAlert: mocks.syncAlert }));
 vi.mock("@/lib/cron-jobs", () => ({
   runMonitoredCron: mocks.runMonitoredCron,
 }));
@@ -61,6 +63,34 @@ describe("alert notifications cron route", () => {
       emailCandidateCount: 3,
       commercialConfirmations: { sentCount: 1 },
     });
+  });
+
+  it("borne l'envoi sous la durée de la route, reprises du passage comprises", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    mocks.dispatch.mockResolvedValueOnce({});
+    mocks.confirmations.mockResolvedValueOnce({});
+    await runHandler();
+    const { deadline } = mocks.dispatch.mock.calls[0][0];
+    expect(deadline).toBeGreaterThan(1_000_000);
+    expect(deadline).toBeLessThanOrEqual(1_000_000 + (maxDuration - 45) * 1_000);
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["des comptes reportés ouvrent l'alerte", 7, 0, [["alert-notifications", 7]]],
+    ["une file vidée la referme", 0, 0, [["alert-notifications", 0]]],
+    ["une file en échec ne la referme pas", 0, 3, []],
+  ])("alerte des emails reportés : %s", async (_label, deferred, left, calls) => {
+    mocks.dispatch.mockResolvedValueOnce({
+      emailDeferredAccountCount: deferred,
+      emailLeftInQueueCount: left,
+      notifications: [{ alertName: "Maison de Claire" }],
+    });
+    mocks.confirmations.mockResolvedValueOnce({});
+    const report = await (await runHandler()).text();
+    expect(mocks.syncAlert.mock.calls).toEqual(calls);
+    // Le rapport du passage est journalisé : jamais le contenu des notifications.
+    expect(report).not.toContain("Claire");
   });
 
   it("fait échouer le passage quand la vérification refuse (e-mails non partis)", async () => {

@@ -12,6 +12,7 @@ import {
 import { alertNotificationsMode, type EmailFeatureMode } from "@/lib/email-feature-mode";
 import { emailAlertConsentEnabled } from "@/lib/notification-preferences";
 import { assertFeatureEntitlement } from "@/lib/entitlements.server";
+import { openSendGate } from "@/lib/resend-limits";
 import { cleanSaleTitle } from "@/lib/sale-title";
 import type { UserAlert } from "@/lib/types";
 import { asRecord, numberValue, stringValue } from "@/lib/guards";
@@ -83,15 +84,20 @@ export type AlertNotificationDispatchResult = {
   emailDispatchedCount: number;
   emailFailedCount: number;
   emailSkippedCount: number;
-  /** E-mails laissés en file, à reprendre : une vente n'a pas pu être relue, ou une écriture a échoué. */
+  /** E-mails laissés en file, à reprendre le jour même (`EmailAlertDispatchSummary.leftInQueueCount`). */
   emailLeftInQueueCount: number;
+  /** Comptes reportés, leur file intacte : limite du prestataire, réserve ou temps imparti. */
+  emailDeferredAccountCount: number;
+  /**
+   * Le temps imparti a manqué : le rattrapage du jour doit passer malgré ce succès (`runMonitoredCron`). Faux quand
+   * la limite d'envoi est atteinte : rien ne repartirait avant le lendemain.
+   */
+  catchUpNeeded: boolean;
   emailProviderConfigured: boolean;
   /** Variables d'environnement manquantes quand l'envoi d'e-mails n'est pas configuré. */
   emailMissingConfig: string[];
   /** Interrupteur `ALERT_NOTIFICATIONS_MODE` appliqué à ce passage. */
   emailMode: EmailFeatureMode;
-  /** E-mails dus laissés en file par l'interrupteur (`off` : tous, `internal` : ceux des non-administrateurs). */
-  emailHeldBackCount: number;
 };
 
 /** Part d'e-mails tentés en échec à partir de laquelle le passage est déclaré en échec. */
@@ -102,8 +108,8 @@ const EMAIL_FAILURE_RATE_THRESHOLD = 0.2;
  * supervision (`cron.stale`) ne voit rien et les alertes e-mail restent en file sans bruit. Échoue
  * quand au moins un e-mail est dû et que l'envoi n'est pas configuré (Resend, expéditeur, adresse du
  * site), quand 20 % au moins des e-mails tentés ont échoué, ou quand des e-mails attendent en file
- * après une lecture ou une écriture en échec. Les notifications dans l'application ont
- * déjà été publiées : le rattrapage ne reprend que les e-mails encore en file.
+ * après une lecture ou une écriture en échec, ou des envois trop rapprochés. Des comptes reportés
+ * (`emailDeferredAccountCount`) ne sont pas un échec. Les notifications dans l'application ont déjà été publiées : le rattrapage ne reprend que les e-mails encore en file.
  */
 export function assertAlertNotificationDispatchComplete(
   result: Pick<
@@ -134,7 +140,7 @@ export function assertAlertNotificationDispatchComplete(
   }
   if (result.emailLeftInQueueCount > 0) {
     throw new Error(
-      `Alertes e-mail : ${result.emailLeftInQueueCount} envoi(s) laissé(s) en file après une lecture ou une écriture en échec.`,
+      `Alertes e-mail : ${result.emailLeftInQueueCount} envoi(s) laissé(s) en file : lecture ou écriture en échec, ou envois trop rapprochés.`,
     );
   }
 }
@@ -329,20 +335,6 @@ export async function updateAlertNotificationState({
   return { notification: notificationRowToSummary(data) };
 }
 
-async function readAdminUserIds(userIds: string[]): Promise<Set<string>> {
-  const admins = new Set<string>();
-  for (let from = 0; from < userIds.length; from += 200) {
-    const { data, error } = await supabaseAdmin
-      .from("user_profiles")
-      .select("user_id")
-      .eq("user_role", "admin")
-      .in("user_id", userIds.slice(from, from + 200));
-    if (error) throw error;
-    for (const row of data ?? []) admins.add(row.user_id);
-  }
-  return admins;
-}
-
 /** Les administrateurs (peu nombreux) : borne de lecture pour la file d'emails du mode `internal`. */
 const MAX_INTERNAL_ADMIN_USER_IDS = 200;
 
@@ -356,40 +348,12 @@ async function readAllAdminUserIds(): Promise<string[]> {
   return (data ?? []).map((row) => row.user_id);
 }
 
-/**
- * Applique l'interrupteur `ALERT_NOTIFICATIONS_MODE` aux e-mails dus : `on` les laisse tous partir,
- * `internal` ne garde que ceux des administrateurs, `off` n'en garde aucun. Les e-mails écartés
- * restent en file (`queued`), ni envoyés ni annulés.
- */
-export async function filterEmailNotificationsByMode({
-  mode,
-  notifications,
-  loadAdminUserIds = readAdminUserIds,
-}: {
-  mode: EmailFeatureMode;
-  notifications: NotificationRow[];
-  loadAdminUserIds?: (userIds: string[]) => Promise<Set<string>>;
-}): Promise<{ allowed: NotificationRow[]; heldBackCount: number }> {
-  if (mode === "on") return { allowed: notifications, heldBackCount: 0 };
-  if (mode === "off" || !notifications.length) {
-    return { allowed: [], heldBackCount: notifications.length };
-  }
-  const admins = await loadAdminUserIds([
-    ...new Set(notifications.map((notification) => notification.user_id)),
-  ]);
-  const allowed = notifications.filter((notification) => admins.has(notification.user_id));
-  return { allowed, heldBackCount: notifications.length - allowed.length };
-}
-
 /** PostgREST rend au plus 1 000 lignes par requête : la file d'emails est lue par pages. */
 const EMAIL_QUEUE_PAGE_SIZE = 1_000;
-/** Comptes servis par passage, un seul récapitulatif chacun (consentement, offre, envoi, marquage). */
-const MAX_EMAIL_DIGEST_USERS_PER_RUN = 100;
-/**
- * Garde-fou de durée (passage de 300 s, chaque notification envoyée est marquée) : au-delà, les comptes
- * suivants partent au passage suivant, jamais une moitié de la file d'un compte.
- */
-const MAX_EMAIL_ROWS_PER_RUN = 5_000;
+/** Comptes dont la file et les ventes sont relues ensemble, juste avant leur envoi. */
+const EMAIL_ACCOUNTS_PER_BATCH = 20;
+/** Garde-fou de durée (chaque notification envoyée est marquée) : le reste de la file part au passage suivant. */
+const MAX_EMAIL_ROWS_PER_ACCOUNT = 5_000;
 /** Pages de notifications dans l'application publiées par passage. */
 const MAX_IN_APP_PAGES_PER_RUN = 10;
 
@@ -403,52 +367,30 @@ export async function dispatchDueAlertNotifications({
   now = new Date(),
   limit = DEFAULT_ALERT_NOTIFICATION_DISPATCH_LIMIT,
   emailMode = alertNotificationsMode(),
+  deadline = Infinity,
 }: {
   now?: Date;
   limit?: number;
   emailMode?: EmailFeatureMode;
+  /** Horodatage (ms) après lequel aucun compte n'est commencé : la suite part au rattrapage du jour. */
+  deadline?: number;
 } = {}): Promise<AlertNotificationDispatchResult> {
   const startedAt = new Date().toISOString();
   const dueAt = now.toISOString();
   const pageSize = clampLimit(limit, MAX_ALERT_NOTIFICATION_DISPATCH_LIMIT);
 
   const inApp = await dispatchDueInAppNotifications({ now, dueAt, pageSize });
-  // Emails coupés : leur file n'est pas lue (le passage reste vert, rien n'est envoyé).
-  const emailCandidates =
-    emailMode === "off" ? [] : await readDueEmailQueue({ now, dueAt, emailMode });
-
-  const { allowed: emailsToSend, heldBackCount } = await filterEmailNotificationsByMode({
-    mode: emailMode,
-    notifications: emailCandidates,
-  });
-  const emailDispatch =
-    emailMode === "off"
-      ? {
-          candidateCount: 0,
-          sentCount: 0,
-          failedCount: 0,
-          skippedCount: 0,
-          leftInQueueCount: 0,
-          ...emailConfigStatus(),
-        }
-      : await dispatchQueuedEmailAlertNotifications({ notifications: emailsToSend, now });
+  const emails = await dispatchDueEmails({ now, dueAt, emailMode, deadline });
   const notifications = inApp.dispatched.map(notificationRowToSummary);
   return {
     ok: true,
     startedAt,
     finishedAt: new Date().toISOString(),
-    candidateCount: inApp.candidateCount + emailCandidates.length,
+    candidateCount: inApp.candidateCount + emails.emailCandidateCount,
     dispatchedCount: notifications.length,
     notifications,
-    emailCandidateCount: emailDispatch.candidateCount,
-    emailDispatchedCount: emailDispatch.sentCount,
-    emailFailedCount: emailDispatch.failedCount,
-    emailSkippedCount: emailDispatch.skippedCount,
-    emailLeftInQueueCount: emailDispatch.leftInQueueCount,
-    emailProviderConfigured: emailDispatch.configured,
-    emailMissingConfig: emailDispatch.missing,
+    ...emails,
     emailMode,
-    emailHeldBackCount: heldBackCount,
   };
 }
 
@@ -502,91 +444,124 @@ async function dispatchDueInAppNotifications({
 }
 
 /**
- * Toute la file d'emails échus des comptes servis par ce passage. En mode `internal`, seuls les
- * administrateurs sont lus : les emails des autres comptes, laissés en file, ne prennent aucune place.
+ * Un email par compte, par lots, jusqu'à la fin de la file, à la limite d'envoi du prestataire ou à l'échéance. Emails
+ * coupés (`off`) : leur file n'est pas lue, le passage reste vert et rien n'est envoyé. En mode `internal`, seuls
+ * les administrateurs sont lus : les emails des autres comptes, laissés en file, ne prennent aucune place.
  */
-async function readDueEmailQueue({
+async function dispatchDueEmails({
   now,
   dueAt,
   emailMode,
+  deadline,
 }: {
   now: Date;
   dueAt: string;
   emailMode: EmailFeatureMode;
-}): Promise<NotificationRow[]> {
-  const restrictTo = emailMode === "internal" ? await readAllAdminUserIds() : null;
-  if (restrictTo && !restrictTo.length) return [];
-  const userIds = await readDueEmailUserIds({ dueAt, restrictTo });
-  if (!userIds.length) return [];
+  deadline: number;
+}) {
+  const { configured, missing } = resolveEmailAlertDeliveryConfig();
+  const totals = {
+    emailCandidateCount: 0,
+    emailDispatchedCount: 0,
+    emailFailedCount: 0,
+    emailSkippedCount: 0,
+    emailLeftInQueueCount: 0,
+    emailDeferredAccountCount: 0,
+    catchUpNeeded: false,
+    emailProviderConfigured: configured,
+    emailMissingConfig: missing,
+  };
+  if (emailMode === "off") return totals;
 
+  const accounts = await readDueEmailAccounts({
+    dueAt,
+    restrictTo: emailMode === "internal" ? await readAllAdminUserIds() : null,
+  });
+  const gate = openSendGate({ reserve: true });
+  let served = 0;
+  while (served < accounts.length && !gate.closed && Date.now() <= deadline) {
+    const batch = accounts.slice(served, served + EMAIL_ACCOUNTS_PER_BATCH);
+    const queues = await Promise.all(batch.map((userId) => readAccountEmailQueue(userId, dueAt)));
+    const sent = await dispatchQueuedEmailAlertNotifications({
+      notifications: queues.flat(),
+      now,
+      gate,
+      deadline,
+    });
+    served += batch.length;
+    totals.emailCandidateCount += sent.candidateCount;
+    totals.emailDispatchedCount += sent.sentCount;
+    totals.emailFailedCount += sent.failedCount;
+    totals.emailSkippedCount += sent.skippedCount;
+    totals.emailLeftInQueueCount += sent.leftInQueueCount;
+    totals.emailDeferredAccountCount += sent.deferredAccountCount;
+    // Envoi non configuré : un lot suffit pour le dire, le passage échoue.
+    if (!sent.configured) return totals;
+  }
+  totals.emailDeferredAccountCount += accounts.length - served;
+  totals.catchUpNeeded = totals.emailDeferredAccountCount > 0 && !gate.closed;
+  return totals;
+}
+
+/** Toute la file d'emails échus d'un compte. */
+async function readAccountEmailQueue(userId: string, dueAt: string): Promise<NotificationRow[]> {
   const rows: NotificationRow[] = [];
-  let truncated = false;
-  for (let offset = 0; ; offset += EMAIL_QUEUE_PAGE_SIZE) {
-    if (offset >= MAX_EMAIL_ROWS_PER_RUN) {
-      truncated = true;
-      break;
-    }
+  while (rows.length < MAX_EMAIL_ROWS_PER_ACCOUNT) {
     const { data, error } = await dueQueuedNotifications("*", "email", dueAt)
-      .in("user_id", userIds)
-      .order("user_id", { ascending: true })
+      .eq("user_id", userId)
       .order("id", { ascending: true })
-      .range(offset, offset + EMAIL_QUEUE_PAGE_SIZE - 1);
+      .range(rows.length, rows.length + EMAIL_QUEUE_PAGE_SIZE - 1);
     if (error) throw error;
     const page = (data ?? []) as unknown as NotificationRow[];
     rows.push(...page);
     if (page.length < EMAIL_QUEUE_PAGE_SIZE) break;
   }
-  const due = rows.filter((notification) => isDueEmail(notification, now));
-  if (!truncated) return due;
-  // La lecture s'est arrêtée au milieu de la file d'un compte (tri par compte) : ce compte part au passage suivant,
-  // avec toute sa file, sauf s'il est le seul servi.
-  const lastUserId = due.at(-1)?.user_id;
-  const others = due.filter((notification) => notification.user_id !== lastUserId);
-  return others.length ? others : due;
+  return rows;
 }
 
-/** Les comptes qui ont au moins un email échu, les plus anciens d'abord, au plus MAX_EMAIL_DIGEST_USERS_PER_RUN. */
-async function readDueEmailUserIds({
+/**
+ * Tous les comptes qui ont au moins un email échu, dans l'ordre d'envoi : les comptes Analyse, puis ceux dont
+ * l'alerte attend depuis le plus longtemps. L'ordre décide de qui est servi quand la limite d'envoi ou le temps manque.
+ */
+async function readDueEmailAccounts({
   dueAt,
   restrictTo,
 }: {
   dueAt: string;
   restrictTo: string[] | null;
 }): Promise<string[]> {
-  const found: string[] = [];
-  // Chaque tour écarte les comptes déjà trouvés : un compte à 800 emails en file ne cache pas les autres.
-  for (let round = 0; round < MAX_EMAIL_DIGEST_USERS_PER_RUN; round += 1) {
-    let query = dueQueuedNotifications("user_id", "email", dueAt);
+  if (restrictTo && !restrictTo.length) return [];
+  type DueRow = Pick<NotificationRow, "user_id" | "scheduled_for"> & { audience: string | null };
+  const accounts = new Map<string, { discovery: boolean; oldest: number }>();
+  let lastUserId: string | undefined;
+  for (;;) {
+    let query = dueQueuedNotifications(
+      "user_id,scheduled_for,audience:notification_snapshot->>audience",
+      "email",
+      dueAt,
+    );
     if (restrictTo) query = query.in("user_id", restrictTo);
-    if (found.length) query = query.not("user_id", "in", `(${found.join(",")})`);
+    // Page pleine : on reprend au compte suivant, sans lire la suite d'une très longue file.
+    if (lastUserId) query = query.gt("user_id", lastUserId);
     const { data, error } = await query
+      .order("user_id", { ascending: true })
       .order("scheduled_for", { ascending: true })
       .limit(EMAIL_QUEUE_PAGE_SIZE);
     if (error) throw error;
-    const page = (data ?? []) as unknown as Array<{ user_id: string }>;
-    const before = found.length;
-    for (const { user_id: userId } of page) {
-      if (found.length >= MAX_EMAIL_DIGEST_USERS_PER_RUN) return found;
-      if (!found.includes(userId)) found.push(userId);
+    const page = (data ?? []) as unknown as DueRow[];
+    for (const row of page) {
+      const known = accounts.get(row.user_id);
+      accounts.set(row.user_id, {
+        discovery: row.audience === "discovery" && (known?.discovery ?? true),
+        oldest: known?.oldest ?? Date.parse(row.scheduled_for),
+      });
     }
-    if (page.length < EMAIL_QUEUE_PAGE_SIZE || found.length === before) break;
+    if (page.length < EMAIL_QUEUE_PAGE_SIZE) break;
+    lastUserId = page.at(-1)?.user_id;
   }
-  return found;
-}
-
-function isDueEmail(notification: NotificationRow, now: Date): boolean {
-  const scheduledAt = Date.parse(notification.scheduled_for);
-  return (
-    notification.delivery_channel === "email" &&
-    notification.delivery_status === "queued" &&
-    Number.isFinite(scheduledAt) &&
-    scheduledAt <= now.getTime()
-  );
-}
-
-function emailConfigStatus() {
-  const config = resolveEmailAlertDeliveryConfig();
-  return { configured: config.configured, missing: config.missing };
+  return [...accounts]
+    .sort(([, a], [, b]) => Number(a.discovery) - Number(b.discovery) || a.oldest - b.oldest)
+    .map(([userId]) => userId);
 }
 
 export function buildAlertNotificationRows({

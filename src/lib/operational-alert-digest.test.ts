@@ -33,7 +33,7 @@ vi.mock("@/integrations/supabase/client.server", () => ({
   },
 }));
 
-import { ResendRejectedError } from "@/lib/email-alerts";
+import { ResendRejectedError } from "@/lib/resend-limits";
 import {
   buildOperationalAlertDigestMessage,
   loadOperationalAlertDigest,

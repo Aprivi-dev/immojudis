@@ -8,7 +8,8 @@ import { sourceDisplayName } from "@/lib/source-names";
  * JavaScript). Aucune clé technique n'arrive à l'écran : une clé absente reçoit un libellé de repli lisible.
  *
  * Les clés viennent des migrations de `supabase/` : `app_private.sync_operational_alert` (santé
- * d'exploitation, observateur du pipeline, Agent IA, catalogue) et les fonctions `sync_*_alert(s)`. Une
+ * d'exploitation, observateur du pipeline, Agent IA, catalogue) et les fonctions `sync_*_alert(s)` ; seule la
+ * famille `emails.deferred.` est écrite par l'application (`deferred-email-alert.ts`). Une
  * nouvelle clé s'ajoute ici avec la migration qui la crée. Le libellé dit ce qui ne va pas ; les seuils
  * restent dans la base (aucun n'est recopié ici). Module pur, sans import serveur.
  */
@@ -144,6 +145,17 @@ const SOURCE_CHECK_LABELS: Record<string, string> = {
   suspended_unreachable: "site injoignable, collectes suspendues 7 jours",
 };
 
+/** `emails.deferred.<envoi>` : envois de `DEFERRED_EMAIL_JOBS` (`deferred-email-alert.ts`). */
+const DEFERRED_EMAIL_LABELS: Record<string, string> = {
+  "alert-notifications": "alertes des comptes",
+  "sale-reminders": "rappels d’audience",
+  "sale-results": "résultats des ventes suivies",
+  "weekly-digest": "bilan de la semaine",
+  "trial-end-email": "fin d’essai",
+  "onboarding-email": "accueil des nouveaux comptes",
+  "privacy-requests": "suivi des demandes de droits",
+};
+
 /** `fact_registry.<contrôle>` : les treize contrôles quotidiens du registre (migration 20261118100300). */
 const FACT_REGISTRY_CHECK_LABELS: Record<string, string> = {
   projection_drift: "fiche qui ne reflète plus les décisions",
@@ -211,6 +223,14 @@ const FAMILIES: Array<{ prefix: string; describe: (rest: string) => AlertEntry }
     describe: (check) => [
       familyLabel("Qualité du catalogue", CATALOGUE_QUALITY_LABELS, check),
       "quality",
+    ],
+  },
+  // Procédure : `docs/runbooks/alerts-delivery-late.md`.
+  {
+    prefix: "emails.deferred.",
+    describe: (job) => [
+      familyLabel("Emails reportés, limite d’envoi ou temps manquant", DEFERRED_EMAIL_LABELS, job),
+      "settings",
     ],
   },
   {

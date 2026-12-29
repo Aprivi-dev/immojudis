@@ -2,6 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import { resolveTransactionalEmailConfig } from "@/lib/email-alerts";
+import { syncDeferredEmailAlert } from "@/lib/deferred-email-alert";
 import { errorCodeForLog } from "@/lib/error-detail-for-log";
 import { resolveOperationalAlertEmailConfig } from "@/lib/operational-alerts";
 import {
@@ -18,6 +19,7 @@ import {
   withdrawalTargetOf,
   type PrivacyRequestType,
 } from "@/lib/privacy-request-types";
+import { openSendGate, type SendGate } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { resolveSiteOrigin } from "@/lib/site-url";
 
@@ -80,7 +82,8 @@ type ClosureState = DeliveryState & {
 };
 
 type NotificationKind = "operator" | "acknowledgement" | "closure";
-type Outcome = "sent" | "failed" | "unconfigured" | "skipped";
+/** `deferred` : le prestataire n'accepte plus d'envois, à refaire sans avoir consommé d'essai. */
+type Outcome = "sent" | "failed" | "deferred" | "unconfigured" | "skipped";
 
 function record(value: Json | null | undefined): Record<string, Json | undefined> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -183,11 +186,15 @@ function facts(row: NotifiableRequest): PrivacyRequestFacts {
       };
 }
 
-/** Un envoi suivi : état écrit après l'envoi, échec compté. Ne lève jamais. */
+/**
+ * Un envoi suivi : état écrit après l'envoi, échec compté. Un refus pour limite du prestataire n'est pas un essai :
+ * l'email n'est pas parti, rien n'est écrit et la demande reste à prévenir. Ne lève jamais.
+ */
 async function deliver(
   row: NotifiableRequest,
   kind: NotificationKind,
   previous: DeliveryState | undefined,
+  gate: SendGate,
   send: () => Promise<{ id: string | null; templateKey: string } | "unconfigured">,
   extra: (sentAt: string) => {
     state?: Partial<ClosureState>;
@@ -195,6 +202,7 @@ async function deliver(
   } = () => ({}),
 ): Promise<Outcome> {
   if (!due(previous)) return "skipped";
+  if (gate.closed) return "deferred";
   const attempts = (previous?.attempts ?? 0) + 1;
   try {
     const result = await send();
@@ -218,6 +226,8 @@ async function deliver(
     return "sent";
   } catch (error) {
     logFailure(kind, error);
+    const limit = gate.refused(error);
+    if (limit) return limit === "quota" ? "deferred" : "failed";
     try {
       await writeState(row.id, kind, {
         ...previous,
@@ -235,8 +245,9 @@ async function sendOperatorNotification(
   row: NotifiableRequest,
   env: Env,
   fetchImpl: typeof fetch,
+  gate: SendGate,
 ): Promise<Outcome> {
-  return deliver(row, "operator", notificationsOf(row.metadata).operator, async () => {
+  return deliver(row, "operator", notificationsOf(row.metadata).operator, gate, async () => {
     const config = resolveOperationalAlertEmailConfig(env);
     if (!config) return "unconfigured";
     const appUrl = resolveSiteOrigin(env, DEFAULT_ORIGIN) ?? DEFAULT_ORIGIN;
@@ -267,11 +278,13 @@ async function sendAcknowledgement(
   row: NotifiableRequest,
   env: Env,
   fetchImpl: typeof fetch,
+  gate: SendGate,
 ): Promise<Outcome> {
   return deliver(
     row,
     "acknowledgement",
     notificationsOf(row.metadata).acknowledgement,
+    gate,
     async () => {
       const config = transactionalConfig(env);
       if (!config) return "unconfigured";
@@ -298,11 +311,12 @@ async function sendClosure(
   row: NotifiableRequest,
   env: Env,
   fetchImpl: typeof fetch,
+  gate: SendGate,
 ): Promise<Outcome> {
   const closure = notificationsOf(row.metadata).closure;
   // Pas de clôture posée par ce suivi (demande close avant lui) : rien à envoyer.
   if (!closure) return "skipped";
-  return deliver(row, "closure", closure, async () => {
+  return deliver(row, "closure", closure, gate, async () => {
     const config = transactionalConfig(env);
     if (!config) return "unconfigured";
     const result = await sendTrackedEmail({
@@ -346,8 +360,9 @@ export async function notifyPrivacyRequestReceived(
   } catch (error) {
     logFailure("alert", error);
   }
-  const operator = await sendOperatorNotification(row, env, fetchImpl);
-  const acknowledgement = await sendAcknowledgement(row, env, fetchImpl);
+  const gate = openSendGate({ reserve: false });
+  const operator = await sendOperatorNotification(row, env, fetchImpl, gate);
+  const acknowledgement = await sendAcknowledgement(row, env, fetchImpl, gate);
   return { operator, acknowledgement };
 }
 
@@ -356,11 +371,17 @@ export async function notifyPrivacyRequestClosed(
   row: NotifiableRequest,
   { env = process.env, fetchImpl = fetch }: { env?: Env; fetchImpl?: typeof fetch } = {},
 ): Promise<Outcome> {
-  return sendClosure(row, env, fetchImpl);
+  return sendClosure(row, env, fetchImpl, openSendGate({ reserve: false }));
 }
 
 type Counts = Record<Outcome, number>;
-const emptyCounts = (): Counts => ({ sent: 0, failed: 0, unconfigured: 0, skipped: 0 });
+const emptyCounts = (): Counts => ({
+  sent: 0,
+  failed: 0,
+  deferred: 0,
+  unconfigured: 0,
+  skipped: 0,
+});
 
 export type PrivacyRequestFollowUpSummary = {
   /** Alertes évaluées ; `migration_pending` tant que la migration 20261202100000 n'est pas appliquée. */
@@ -402,13 +423,18 @@ export async function followUpPrivacyRequests(
   if (open.error) throw open.error;
   if (closing.error) throw closing.error;
 
+  const gate = openSendGate({ reserve: false });
   for (const row of open.data ?? []) {
-    summary.operator[await sendOperatorNotification(row, env, fetchImpl)] += 1;
-    summary.acknowledgement[await sendAcknowledgement(row, env, fetchImpl)] += 1;
+    summary.operator[await sendOperatorNotification(row, env, fetchImpl, gate)] += 1;
+    summary.acknowledgement[await sendAcknowledgement(row, env, fetchImpl, gate)] += 1;
   }
   for (const row of closing.data ?? []) {
-    summary.closure[await sendClosure(row, env, fetchImpl)] += 1;
+    summary.closure[await sendClosure(row, env, fetchImpl, gate)] += 1;
   }
+  await syncDeferredEmailAlert(
+    "privacy-requests",
+    summary.operator.deferred + summary.acknowledgement.deferred + summary.closure.deferred,
+  );
 
   summary.evaluation = await evaluatePrivacyRequestAlerts(now);
   return summary;
