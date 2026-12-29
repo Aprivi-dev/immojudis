@@ -2,7 +2,8 @@
 
 Objet : donner à des comptes choisis l'accès à l'offre Analyse au-delà de leur essai de 7 jours (bêta-testeurs,
 retour d'expérience promis, réouverture des paiements…). Public : le propriétaire, administrateur avec double
-authentification. L'essai de 7 jours lui-même est décrit dans `docs/runbooks/offre-de-lancement.md`.
+authentification. L'essai de 7 jours lui-même est décrit dans
+`docs/runbooks/offre-de-lancement.md` (dépôt privé).
 
 > **L'essai à l'inscription est arrêté pour tous depuis la migration
 > `20261120100000_free_account_single_sale_unlock.sql`** (décision du propriétaire du 15/11/2026), et les

@@ -167,8 +167,7 @@ jamais pour faire croire ce qui est faux ou pousser contre l'intérêt du client
 - Positionnement et promesse : `src/app/layout.tsx` (titre, description, accroche),
   `src/app/page.tsx`, `src/components/home/` (`HomeSections.tsx`, `HomeOffers.tsx`,
   `HomeActions.tsx`), `src/app/a-propos/`, `src/app/comment-ca-marche/`.
-- Offres et prix : `src/app/offres/offers-page.tsx`, `src/components/LaunchOfferNote.tsx`,
-  `src/components/LaunchOfferIncludedTag.tsx`, `src/components/OfferOpeningRequest.tsx`,
+- Offres et prix : `src/app/offres/offers-page.tsx`, `src/components/OfferOpeningRequest.tsx`,
   `src/components/OfferOpeningSurvey.tsx`, `src/lib/plans.ts`, `src/lib/analysis-offer.ts`.
 - Moments de demande : déblocage d'une vente (`src/components/sale-detail/SaleUnlockPanel.tsx`),
   fonctionnalités limitées (`src/components/PremiumAdjudicationExplorer.tsx`,

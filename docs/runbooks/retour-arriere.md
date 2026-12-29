@@ -139,7 +139,7 @@ Quand le problème est une fonctionnalité, la couper est plus sûr qu'un retour
 | Pépites visibles du public                             | Bouton « Suspendre les pépites » (`/admin/pepites`)                                  | `docs/runbooks/pepites-arret-urgence.md`                |
 | Règle `pepite-v2.1`                                    | `PEPITE_RULE_V2_ENABLED` retirée ou à `false`, redéployer                            | `docs/runbooks/pepite-v2-ouverture.md`                  |
 | Rappels d'audience, récapitulatif, alertes de résultat | `SALE_REMINDERS_MODE`, `WEEKLY_DIGEST_MODE`, `SALE_RESULTS_MODE` à `off`, redéployer | `docs/runbooks/activation-rappels-audience.md`          |
-| Essai gratuit de 7 jours (retiré)                      | Déjà coupé en base ; ne pas le rouvrir                                               | `docs/runbooks/offre-de-lancement.md`                   |
+| Essai gratuit de 7 jours (retiré)                      | Déjà coupé en base ; ne pas le rouvrir                                               | `docs/runbooks/offre-de-lancement.md` (dépôt privé)     |
 | Santé opérationnelle (alertes)                         | Arrêt de la tâche                                                                    | `docs/runbooks/operational-health-arret.md`             |
 | Indexation par les moteurs                             | `SEO_INDEXING_ENABLED` retirée ou à `false`, redéployer                              | `docs/vercel_setup.md`, « Indexation et référencement » |
 | Agent d'information                                    | `INFORMATION_AGENT_OUTBOUND_ENABLED=false`                                           | `docs/runbooks/information-agent.md`                    |
