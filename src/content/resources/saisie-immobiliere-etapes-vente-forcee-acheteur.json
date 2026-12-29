@@ -100,8 +100,8 @@
       "id": "prix-observes",
       "title": "À quel prix partent ces biens",
       "paragraphs": [
-        "La mise à prix n’annonce pas le prix final. Dans le catalogue Immojudis, le 4 décembre 2026, la mise à prix médiane des 224 maisons proposées au tribunal était de 60 000 € et celle des 182 appartements proposés de 42 300 € : la moitié des biens étaient proposés en dessous, l’autre moitié au-dessus.",
-        "Les prix adjugés que l’on observe sont plus hauts, même si les deux séries ne portent pas sur les mêmes ventes. En 2024, une maison adjugée s’est vendue 110 000 € en médiane et un appartement 86 000 €, hors frais. De 2021 à 2024, le prix au mètre carré d’un logement adjugé valait en médiane 64 % de celui des ventes de surface proche situées à moins d’un kilomètre.",
+        "La mise à prix n’annonce pas le prix final. Selon un relevé du catalogue Immojudis au 4 décembre 2026, la mise à prix médiane des 224 maisons proposées au tribunal était de 60 000 € et celle des 182 appartements proposés de 42 300 € : la moitié des biens étaient proposés en dessous, l’autre moitié au-dessus.",
+        "Les prix adjugés que l’on observe sont plus hauts, même si les deux séries ne portent pas sur les mêmes ventes. En 2024, une maison adjugée s’est vendue 110 000 € en médiane et un appartement 87 000 €, hors frais. De 2021 à 2024, le prix au mètre carré d’un logement adjugé valait en médiane 64 % de celui des ventes de surface proche situées à moins d’un kilomètre.",
         "Ces chiffres ont des limites. Les prix adjugés viennent des demandes de valeurs foncières (DVF) de la DGFiP, qui mêlent toutes les adjudications, au tribunal comme chez le notaire, et ceux de 2024 sont provisoires. Ils ne concernent donc pas que les saisies. L’écart avec les ventes voisines n’est pas une économie : un logement vendu aux enchères est souvent occupé, parfois dégradé, et les frais s’ajoutent au prix. Pour une maison adjugée 110 000 €, le simulateur Immojudis les estime à environ 16 400 €, avec ses hypothèses par défaut.",
         "Un immeuble entier de plusieurs logements demande une autre analyse, qui part des loyers et de l’état de chaque lot."
       ],
@@ -387,7 +387,7 @@
       "url": "/ventes-immobilieres-judiciaires#lexique-cahier-des-conditions-de-vente"
     },
     {
-      "label": "Immojudis — Observatoire des adjudications immobilières (étude de décembre 2026, d’après DVF, DGFiP, et le catalogue Immojudis au 4 décembre 2026)",
+      "label": "Immojudis — Observatoire des adjudications immobilières (édition de janvier 2027, d’après DVF et DVF+)",
       "url": "/observatoire-encheres-immobilieres"
     },
     {

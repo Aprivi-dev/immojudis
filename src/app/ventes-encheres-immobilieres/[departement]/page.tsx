@@ -10,9 +10,9 @@ import {
   departmentPageDescription,
   departmentPageTitle,
   departmentSaleCount,
-  isDepartmentPageIndexable,
   nearbyDepartmentSales,
 } from "@/lib/department-pages";
+import { isDepartmentPageIndexable } from "@/lib/department-indexing.server";
 import { neighboringDepartmentCodes } from "@/lib/department-neighbors";
 import { loadDepartmentCatalogue } from "@/lib/department-pages.server";
 import { jsonLdString } from "@/lib/json-ld";

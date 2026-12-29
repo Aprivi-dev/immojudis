@@ -5,7 +5,6 @@ import { formatDate, formatDayLongMonth } from "@/lib/format/dates";
 import { formatNumber, formatPrice } from "@/lib/format/numbers";
 import { propertyTypeLabel } from "@/lib/format/property-labels";
 import { normalizeFrenchSearchText } from "@/lib/search/french-geo-search";
-import { departmentAdjudications } from "@/lib/observatory-departments";
 import { median } from "@/lib/stats";
 import type { SaleVenueType } from "@/lib/types";
 import { parseTimestamp as timestamp } from "@/lib/timestamp";
@@ -571,26 +570,6 @@ export function nearbyDepartmentSales(
   return sales
     .filter((sale) => (ranks.get(sale.id)?.rank ?? 1) === 1)
     .slice(0, DEPARTMENT_NEARBY_SALES);
-}
-
-/**
- * Vrai quand la page du département peut être indexée et figurer au sitemap : elle annonce au moins une
- * vente, ou elle a un contenu qui ne dépend pas du stock du jour (les adjudications enregistrées
- * depuis 2014). Un seuil sur les seules ventes à venir faisait entrer et sortir de l'index les pages des
- * petits départements. Sans l'un ni l'autre, la page reste consultable, en `noindex, follow`.
- */
-export function isDepartmentPageIndexable(code: string, upcomingCount: number): boolean {
-  return upcomingCount > 0 || departmentAdjudications(code) != null;
-}
-
-/**
- * Les départements dont la page est indexable, dans l'ordre des codes. Sans catalogue (base
- * indisponible), ceux que leur historique suffit à indexer.
- */
-export function indexableDepartments(catalogue: DepartmentCatalogue | null): DepartmentRef[] {
-  return DEPARTMENTS.filter(({ code }) =>
-    isDepartmentPageIndexable(code, catalogue ? departmentSaleCount(catalogue, code) : 0),
-  );
 }
 
 /**

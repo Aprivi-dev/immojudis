@@ -21,7 +21,13 @@ import { departmentIn } from "@/lib/department-grammar";
 import { formatDate, formatStartingPrice, formatWeekday, unbrokenTime } from "@/lib/format";
 import { pathWithSearch } from "@/lib/navigation";
 import { OBSERVATORY_PATH, OBSERVATORY_TITLE } from "@/lib/observatory";
-import { departmentAdjudications } from "@/lib/observatory-departments";
+import {
+  departmentAdjudications,
+  departmentTrend,
+  formatChange,
+  isDeclineConfirmed,
+} from "@/lib/observatory-departments.server";
+import { OBSERVATORY_SOURCES } from "@/lib/observatory-results.server";
 import { EXISTING_GUIDE } from "@/lib/resource-articles";
 import { understandingAndRotatingResources } from "@/lib/resource-related";
 import { saleDisplayTime } from "@/lib/seo";
@@ -54,6 +60,8 @@ const FIGURE_VALUE =
   "row-span-2 text-right text-xl font-semibold text-brand-navy sm:mt-1 sm:text-left sm:text-[1.75rem]";
 const FIGURE_NOTE = "col-start-1 text-caption text-ink-soft sm:mt-0.5";
 
+const average = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+
 function saleWord(total: number): string {
   return total > 1 ? "ventes" : "vente";
 }
@@ -62,6 +70,7 @@ function saleWord(total: number): string {
 function AdjudicationHistory({ department, where }: { department: DepartmentRef; where: string }) {
   const years = departmentAdjudications(department.code);
   if (!years) return null;
+  const trend = departmentTrend(department);
   const total = years.reduce((sum, year) => sum + year.count, 0);
   const first = years[0].year;
   const last = years[years.length - 1].year;
@@ -71,12 +80,26 @@ function AdjudicationHistory({ department, where }: { department: DepartmentRef;
         Les adjudications {where} depuis {first}
       </h2>
       <p className="mt-2 max-w-[45rem] text-ink-soft">
-        De {first} à {last}, les fichiers fonciers enregistrent{" "}
+        De {first} à {last} ({last} provisoire), la base publique des ventes (DVF) enregistre{" "}
         <strong className="font-semibold text-foreground">
           {count.format(total)} adjudications immobilières
         </strong>{" "}
-        {where}, devant un tribunal ou un notaire.
+        {where} : ventes des tribunaux, des notaires et de personnes publiques.
       </p>
+      {trend ? (
+        <p className="mt-2 max-w-[45rem] text-ink-soft">
+          Le nombre annuel moyen passe de {average.format(trend.firstAverage)} en 2014-2015 à{" "}
+          {average.format(trend.lastAverage)} en 2023-2024 (2024 provisoire), soit{" "}
+          {formatChange(trend.change)} (intervalle à 95 % : de {formatChange(trend.changeLow)} à{" "}
+          {formatChange(trend.changeHigh)}
+          ).
+          {isDeclineConfirmed(trend)
+            ? null
+            : trend.changeHigh < 0
+              ? " Cette baisse ne se confirme pas avec d’autres années de comparaison."
+              : " Cette évolution n’est pas confirmée : elle peut tenir aux variations habituelles d’une année à l’autre."}
+        </p>
+      ) : null}
       <Card className="mt-3 [&>ul]:mt-0">
         <ProportionalBars
           unit={(value) => (value > 1 ? "adjudications" : "adjudication")}
@@ -93,7 +116,7 @@ function AdjudicationHistory({ department, where }: { department: DepartmentRef;
         <Link href={OBSERVATORY_PATH} className="font-semibold text-gold-text underline">
           {OBSERVATORY_TITLE}
         </Link>
-        , d’après DVF+ open data (Cerema).
+        , d’après {OBSERVATORY_SOURCES.volumes}.
       </p>
     </section>
   );
@@ -112,7 +135,8 @@ function SidePanel({ id, title, children }: { id: string; title: string; childre
 
 /**
  * Contenu d'une page de département. Les chiffres viennent du catalogue public à venir
- * (`department-pages.ts`), sauf l'historique des adjudications (`observatory-departments.ts`) ; le texte d'introduction reste générique et factuel.
+ * (`department-pages.ts`), sauf l'historique des adjudications (`observatory-departments.server.ts`) ; le
+ * texte d'introduction reste générique et factuel.
  */
 export function DepartmentView({
   department,

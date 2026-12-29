@@ -1,0 +1,4 @@
+groupe,logements_suivis,revendus_24_mois,part_revendue,ic95_bas,ic95_haut,delai_median_jours,logements_compares_a_la_commune,niveau_achat,niveau_achat_ic95_bas,niveau_achat_ic95_haut,niveau_revente,niveau_revente_ic95_bas,niveau_revente_ic95_haut
+adjuge,6684,1767,0.2644,0.2539,0.2751,387.0,1544,0.6124,0.5991,0.6286,0.9208,0.9032,0.9371
+ordinaire,2232446,86386,0.0387,0.0384,0.0389,396.0,,,,,,,
+ordinaire_sous_65pct,236464,13967,0.0591,0.0581,0.06,364.0,13748,0.5083,0.5031,0.5129,0.7815,0.7734,0.7891

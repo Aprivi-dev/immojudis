@@ -1,0 +1,19 @@
+annee,trimestre,etat,publiees_au_31_12_2025,ajoutees_au_30_06_2026,facteur,facteur_ventes_ordinaires
+2021,3,complète,751,0,1.0,0.9979
+2021,4,complète,913,3,1.0033,0.998
+2022,1,complète,1053,1,1.0009,0.9982
+2022,2,complète,1081,3,1.0028,0.9987
+2022,3,complète,709,0,1.0,0.9984
+2022,4,complète,927,4,1.0043,0.9982
+2023,1,complète,950,4,1.0042,0.9983
+2023,2,complète,963,1,1.001,0.9983
+2023,3,complète,609,2,1.0033,0.9986
+2023,4,complète,881,9,1.0102,0.9985
+2024,1,"provisoire, quasi complète",888,7,1.0079,0.9987
+2024,2,"provisoire, quasi complète",846,37,1.0437,0.9991
+2024,3,"provisoire, quasi complète",556,21,1.0378,0.999
+2024,4,"provisoire, quasi complète",749,49,1.0654,0.9994
+2025,1,"incomplète, ne pas comparer",726,88,1.1212,1.0001
+2025,2,"incomplète, ne pas comparer",583,205,1.3516,1.0012
+2025,3,"incomplète, ne pas comparer",234,248,2.0598,1.0021
+2025,4,"incomplète, ne pas comparer",96,438,5.5625,1.0564

@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { isReplacedObservatoryFile } from "@/lib/observatory";
 import { resolveRequestId } from "@/lib/request-id";
 import {
   isSalesDefaultPath,
@@ -87,8 +88,10 @@ export function proxy(request: NextRequest) {
   // lue ici, à chaque requête, et non figée dans next.config.ts au build.
   const robotsTag = robotsTagHeaderValue();
   if (robotsTag) response.headers.set("X-Robots-Tag", robotsTag);
-  // La variante interne, demandée en direct, ne s'indexe jamais, quel que soit l'état de l'indexation.
-  if (isSalesDefaultPath(request.nextUrl.pathname)) {
+  // La variante interne demandée en direct et les fichiers d'une édition remplacée de l'observatoire ne
+  // s'indexent jamais, quel que soit l'état de l'indexation.
+  const { pathname } = request.nextUrl;
+  if (isSalesDefaultPath(pathname) || isReplacedObservatoryFile(pathname)) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
   return response;

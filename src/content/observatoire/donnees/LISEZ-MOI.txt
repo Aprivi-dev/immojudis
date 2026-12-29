@@ -1,0 +1,59 @@
+OBSERVATOIRE DES ADJUDICATIONS IMMOBILIÈRES - DONNÉES
+Immojudis, édition de janvier 2027. Calculs du 29 décembre 2026.
+
+FORMAT
+CSV, UTF-8, séparateur virgule, point décimal. Case vide = non publié ou sans objet, jamais zéro. Un 0 est un vrai comptage.
+Parts, rapports et niveaux : 0,64 s'écrit 0.64 et veut dire 64 %. Les colonnes « _pct » sont déjà en %, sauf « part_sous_50pct »
+et « part_100pct_ou_plus », qui sont des parts. Prix en euros courants, hors frais.
+q1, mediane, q3 : quartiles. ic95_bas et ic95_haut : intervalle à 95 %.
+
+RÈGLE DE COMPTAGE
+Une adjudication = un acte (mutation au sens de DVF+), daté du jour de l'adjudication. Un acte peut réunir plusieurs biens.
+Ventes judiciaires et notariales confondues : la source ne les distingue pas. Hors Bas-Rhin, Haut-Rhin, Moselle et Mayotte.
+Série : DVF+ de 2014 à 2025, plus les adjudications nouvelles de l'édition DGFiP du 12/10/2026.
+2024 est provisoire. 2025 est incomplète : comptage national seulement, à ne pas comparer.
+Tout prix ou rapport repose sur 30 ventes au moins. Les comptages n'ont pas de seuil.
+
+FICHIERS
+volumes_annee               adjudications, dont publiées au 1er semestre 2026, montant, quartiles de prix ; ensemble des mutations,
+                            part des adjudications et « une mutation sur N » (ces trois colonnes sur DVF+ seul)
+volumes_trimestre, volumes_mois, volumes_departement_annee, volumes_region_annee     nombre d'adjudications
+volumes_trimestre_retard    adjudications publiées au 31/12/2025, puis ajoutées au 30/06/2026 ; facteur = total / première date
+evolution_departement       moyennes annuelles 2014-2015 et 2023-2024, évolution en % si 100 ventes au moins dans chaque période
+types_annee                 adjudications et prix par type de bien (DVF+ seul)
+profil_logements_annee      logements vendus seuls, adjugés ou ventes ordinaires : surface (m²), prix, prix au m², part avec
+                            dépendance (description changée en 2021 : ne pas comparer avant et après)
+rapport_commune_annee       prix au m² adjugé / médiane de la commune (même type, même année, 10 ventes au moins) ; la régression
+                            donne l'écart en %, à commune, type, année et surface donnés
+rapport_departement, rapport_niveau_prix     2021-2024 : prix au m² adjugé / médiane des ventes à moins de 1 km (même type,
+                            surface à 40 % près, 12 mois avant ou après, 10 ventes au moins) ; prix voisin en €/m²
+reventes                    logements achetés de 2021 à 2023, part revendue en 24 mois ; niveau = prix au m² / médiane de la commune,
+                            à l'achat puis à la revente, pour les seuls logements revendus et comparables.
+                            ordinaire_sous_65pct = ventes ordinaires conclues sous 65 % du prix de la commune
+controle_tribunaux_annee    ventes relevées par un tiers ; part retrouvée dans la série (même jour, même commune) et intervalle ; part
+                            remise en vente (même adresse sous 400 jours) ; part retrouvée hors remises en vente et intervalle ;
+                            part des adjudications tombant le jour d'audience dans sept départements (66, 75, 78, 91, 92, 93, 94)
+second_calcul               résultats du second calcul, programme écrit séparément et non publié ; il sert de contrôle.
+                            Ici les parts sont déjà en % (60.4 = 60,4 %), contrairement aux autres fichiers. Périodes, filtres et
+                            nombres de cas peuvent différer du premier calcul : voir « definition ». Les prix vont jusqu'à 2025, incomplète.
+                            Estimations 2024 et 2025 : ic95 est une fourchette fondée en partie sur une hypothèse de rythme.
+second_calcul_departements  évolution 2014-2015 / 2023-2024 en %, second calcul (2014-2015 : DVF+ ; 2023-2024 : DGFiP d'octobre 2026).
+                            intervalle_exclut_zero_... : l'intervalle à 95 % du calcul nommé ne contient pas zéro.
+                            tient_... : la baisse, mesurée sur ces autres années par le second calcul, a un intervalle entièrement sous zéro.
+                            baisse_confirmee : oui si les quatre conditions sont remplies. « non » veut dire non établie, pas « stable ».
+resultats.json              tous les résultats, contrôles et empreintes SHA-256 des sources. observatoire.py : le programme.
+
+LIMITES
+Les volumes sont des adjudications enregistrées. La part retrouvée des ventes de tribunaux passe de 73 % en 2014 à 81 % en 2019 :
+si ce mouvement vient de la base, le recul de 2014 à 2019 est sous-estimé (4 % enregistrés, jusqu'à 15 % environ).
+Le rapport de prix compare des biens différents (état, occupation, droits partiels) : ce n'est ni une économie ni un gain.
+Les ventes de quotes-parts ne sont pas repérables. Un petit effectif départemental varie beaucoup d'une année à l'autre.
+
+SOURCES
+DVF, DGFiP, édition du 12/10/2026, Licence Ouverte 2.0.
+DVF géolocalisées, Etalab, édition du 20/10/2026, Licence Ouverte 2.0 ; premier semestre 2021 : diffusion Opendatasoft du 06/10/2026.
+DVF+ open data, Cerema, diffusion Opendatasoft du 06/10/2026, Licence Ouverte 2.0.
+Résultats de ventes des tribunaux, Enchères Publiques, 16/10/2024, Licence Ouverte 2.0, avec lien demandé vers la source :
+https://www.encheres-publiques.com (contrôle seulement ; 2024 limitée à janvier-septembre).
+
+La réutilisation des fichiers DVF ne doit pas permettre de réidentifier des personnes, ni d'indexer ces informations sur les moteurs de recherche.

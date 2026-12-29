@@ -57,6 +57,7 @@ import salesSitemap, { generateSitemaps as generateSalesSitemaps } from "./sales
 import nextConfig from "../../next.config";
 import { listingPageDates } from "@/lib/listing-page-dates.server";
 import { SITEMAP_URL_LIMIT } from "@/lib/public-sitemap.server";
+import { OBSERVATORY_EDITION } from "@/lib/observatory";
 import { GUIDE_LAST_UPDATED } from "@/lib/guide-dates";
 import {
   aggregateDepartments,
@@ -304,7 +305,7 @@ describe("sitemap.xml (static pages)", () => {
     mocks.loadSitemapSales.mockResolvedValue([]);
     const byUrl = new Map((await sitemap()).map((entry) => [entry.url, entry.lastModified]));
     expect(byUrl.get("https://immojudis.com/observatoire-encheres-immobilieres")).toBe(
-      "2026-12-29",
+      OBSERVATORY_EDITION.date,
     );
   });
 

@@ -141,32 +141,33 @@
       "id": "prix-observes",
       "title": "Prix, surface, occupation : ce que montrent les ventes",
       "paragraphs": [
-        "Ces repères viennent de l’observatoire Immojudis. Les prix adjugés sont calculés à partir des demandes de valeurs foncières (DVF) de la DGFiP, un fichier public des ventes, qui ne sépare pas les adjudications au tribunal de celles des notaires. Les surfaces, les mises à prix et l’occupation viennent de 540 ventes au tribunal présentes dans le catalogue Immojudis le 4 décembre 2026 : c’est une photographie, pas une statistique nationale.",
-        "Entre 2021 et 2024, le prix au mètre carré d’une maison adjugée valait en médiane 58 % du prix médian des maisons vendues la même année dans la même commune, hors frais. Ce rapport compare des biens différents : une maison vendue aux enchères est souvent occupée, parfois dégradée, et l’écart n’est pas une économie pour l’acheteur.",
-        "Le catalogue contenait aussi 35 immeubles entiers proposés en une fois : leur analyse suit une autre logique, lot par lot."
+        "Ces repères ont deux origines. Les prix adjugés et le rapport au prix de la commune viennent de l’observatoire Immojudis. Ils sont calculés à partir des demandes de valeurs foncières (DVF) de la DGFiP, un fichier public des ventes, qui ne sépare pas les adjudications au tribunal de celles des notaires.",
+        "Les surfaces, les mises à prix et l’occupation viennent d’un relevé du catalogue Immojudis au 4 décembre 2026, sur 540 ventes au tribunal : c’est une photographie, pas une statistique nationale.",
+        "Entre 2021 et 2024, le prix au mètre carré d’une maison adjugée valait en médiane entre 57 % et 61 % du prix médian des maisons vendues la même année dans la même commune, selon l’année et hors frais. Le chiffre de 2024 est provisoire. Ce rapport compare des biens différents : une maison vendue aux enchères est souvent occupée, parfois dégradée, et l’écart n’est pas une économie pour l’acheteur.",
+        "Ce relevé du catalogue comptait aussi 35 immeubles entiers proposés en une fois : leur analyse suit une autre logique, lot par lot."
       ],
       "table": {
         "headers": ["Repère", "Valeur", "D’où vient le chiffre"],
         "rows": [
           [
             "Prix adjugé d’une maison en 2024",
-            "110 000 € en médiane ; la moitié des ventes entre 60 000 € et 191 000 €",
-            "DVF, 1 139 maisons, année provisoire"
+            "110 000 € en médiane ; la moitié des ventes entre 60 000 € et 190 000 €",
+            "Observatoire (DVF), 1 137 maisons, année provisoire"
           ],
           [
             "Mise à prix d’une maison",
             "60 000 € en médiane",
-            "224 maisons au catalogue, décembre 2026"
+            "Relevé du catalogue, 224 maisons, 4 décembre 2026"
           ],
           [
             "Surface d’une maison",
             "126 m² en médiane ; la moitié entre 94 et 157 m²",
-            "149 maisons dont la surface est connue, décembre 2026"
+            "Relevé du catalogue, 149 maisons dont la surface est connue, 4 décembre 2026"
           ],
           [
             "Biens occupés, tous types confondus",
             "64 %",
-            "372 ventes dont l’occupation est connue, sur 540"
+            "Relevé du catalogue, 372 ventes dont l’occupation est connue, sur 540, 4 décembre 2026"
           ]
         ]
       },
@@ -433,7 +434,7 @@
       "url": "/simulateur-frais-encheres"
     },
     {
-      "label": "Immojudis — Observatoire des adjudications immobilières (étude de décembre 2026, d’après DVF, DGFiP, et le catalogue Immojudis au 4 décembre 2026)",
+      "label": "Immojudis — Observatoire des adjudications immobilières (édition de janvier 2027, d’après DVF et DVF+)",
       "url": "/observatoire-encheres-immobilieres"
     }
   ]

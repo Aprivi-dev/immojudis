@@ -1,0 +1,398 @@
+/* Texte de l'observatoire, à l'écran puis à l'impression : le PDF est l'impression de la page. */
+.study {
+  display: grid;
+  gap: 20px;
+}
+
+.study > * {
+  min-width: 0;
+}
+
+.study :where(h2) {
+  font-family: var(--font-display);
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.study :where(h3) {
+  margin-top: 28px;
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  font-size-adjust: none;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.study :where(p, ul, ol, blockquote, figure) {
+  margin-top: 12px;
+}
+
+.study :where(p, li, td, blockquote) {
+  color: var(--ink-soft);
+  line-height: 1.65;
+}
+
+.study :where(ul, ol) {
+  display: grid;
+  gap: 6px;
+  padding-left: 1.25rem;
+}
+
+.study :where(ul) {
+  list-style: disc;
+}
+
+.study :where(ol) {
+  list-style: decimal;
+}
+
+.study :where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+/* Le résumé : ses chiffres clés se lisent d'abord, en deux colonnes quand la place le permet. */
+.summary :where(ul) {
+  gap: 18px 24px;
+  padding-left: 0;
+  list-style: none;
+}
+
+.summary :where(li strong) {
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+.contents :where(ul) {
+  gap: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.contents a {
+  display: block;
+  padding-block: 8px;
+  color: var(--gold-text);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.study .quote {
+  border-left: 3px solid var(--gold);
+  padding: 4px 0 4px 16px;
+}
+
+.quote > :first-child {
+  margin-top: 0;
+}
+
+.quote > button {
+  margin-top: 12px;
+}
+
+.study :is(.figure, .longFigure) {
+  margin-block: 28px;
+}
+
+.study .figureTitle {
+  margin-top: 0;
+  color: var(--foreground);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.study .figureReading {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.wideChart,
+.narrowChart {
+  width: 100%;
+  height: auto;
+  margin-top: 16px;
+  overflow: visible;
+}
+
+.narrowChart {
+  display: none;
+}
+
+.figureTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin-top: 8px;
+  font-size: 0.875rem;
+}
+
+.figureTools details {
+  min-width: 0;
+}
+
+.figureTools details[open] {
+  flex-basis: 100%;
+}
+
+.study :where(summary) {
+  padding-block: 8px;
+  color: var(--gold-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.figureTools p {
+  margin-top: 0;
+}
+
+.tableRegion {
+  margin-top: 12px;
+  overflow-x: auto;
+  outline-offset: -2px;
+  /* Une ombre borde le côté où il reste des colonnes à faire défiler, et disparaît quand tout est visible. */
+  background:
+    linear-gradient(to right, var(--surface) 40%, transparent) left / 40px 100% local,
+    linear-gradient(to left, var(--surface) 40%, transparent) right / 40px 100% local,
+    linear-gradient(to right, rgb(67 29 24 / 28%), transparent) left / 14px calc(100% - 2px) scroll,
+    linear-gradient(to left, rgb(67 29 24 / 28%), transparent) right / 14px calc(100% - 2px) scroll;
+  background-repeat: no-repeat;
+}
+
+.tableRegion:focus-visible {
+  outline: 2px solid var(--gold-soft);
+}
+
+.tableRegion table {
+  width: 100%;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.tableRegion :where(tr) {
+  border-bottom: 1px solid var(--line);
+}
+
+.tableRegion :where(th, td) {
+  padding: 8px 16px 8px 0;
+  line-height: 1.4;
+  vertical-align: top;
+}
+
+.tableRegion :where(th, td):last-child {
+  padding-right: 0;
+}
+
+.tableRegion :where(th) {
+  font-weight: 600;
+}
+
+@media (min-width: 640px) {
+  .summary :where(ul) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 639px) {
+  /* Cinq colonnes ou plus : un cran plus serré, pour tenir sans défiler. */
+  .tableRegion table:has(th:nth-child(5)) {
+    font-size: 0.75rem;
+    hyphens: auto;
+  }
+
+  .tableRegion table:has(th:nth-child(5)) :is(th, td):not(:last-child) {
+    padding-right: 7px;
+  }
+
+  .tableRegion table:has(th:nth-child(5)) td:not(:last-child) {
+    white-space: nowrap;
+  }
+
+  .wideChart {
+    display: none;
+  }
+
+  .narrowChart {
+    display: block;
+  }
+}
+
+@media (max-width: 379px) {
+  .tableRegion table {
+    font-size: 0.8125rem;
+  }
+
+  .tableRegion :is(th, td):not(:last-child) {
+    padding-right: 8px;
+  }
+}
+
+@media print {
+  /* `page` nommée : ces marges et ces pieds de page ne valent que pour l'étude, pas pour les autres pages
+     du site imprimées dans la même visite. */
+  @page observatoire {
+    size: A4;
+    margin: 17mm 18mm 19mm;
+
+    @bottom-left {
+      content: "Immojudis · Observatoire des adjudications immobilières";
+      color: #6d4f43;
+      font:
+        500 8pt Manrope,
+        Arial,
+        sans-serif;
+    }
+
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      color: #6d4f43;
+      font:
+        500 8pt Manrope,
+        Arial,
+        sans-serif;
+    }
+  }
+
+  :root:has(.study) :is(body, main) {
+    page: observatoire;
+    max-width: none;
+    border: 0;
+    padding: 0;
+    font-size: 9.5pt;
+  }
+
+  :root:has(.study),
+  :root:has(.study) :not(svg, svg *) {
+    background: none;
+  }
+
+  /* Un titre sur une ligne : les signets du PDF collent les mots séparés par un retour. */
+  :root:has(.study) h1 {
+    font-size: 23pt;
+    text-wrap: wrap;
+  }
+
+  /* Ne reste que l'étude : ni en-tête, ni pied de page, ni bandeau du site. */
+  :root:has(.study) body :not(main, main *, :has(main)) {
+    display: none;
+  }
+
+  .study {
+    --surface: #ffffff;
+
+    display: block;
+  }
+
+  .study > * {
+    border: 0;
+    padding: 0;
+    margin-top: 20pt;
+  }
+
+  .study :where(h2) {
+    font-size: 13.5pt;
+    text-wrap: wrap;
+  }
+
+  .study :where(h3) {
+    margin-top: 12pt;
+    font-size: 10.5pt;
+  }
+
+  .study :where(p, ul, ol, blockquote) {
+    margin-top: 6pt;
+  }
+
+  .study :where(p, li, td, blockquote) {
+    line-height: 1.45;
+    orphans: 3;
+    widows: 3;
+  }
+
+  .study :where(ul, ol) {
+    display: block;
+  }
+
+  .study :where(li) {
+    margin-top: 3pt;
+  }
+
+  .summary :where(li strong) {
+    font-size: inherit;
+  }
+
+  /* Ni titre seul en bas de page, ni phrase séparée de la liste qu'elle annonce. */
+  .study :is(h2, h3, p:has(+ ul, + ol)) {
+    break-after: avoid;
+  }
+
+  .study :is(.figure, .quote, tr, .contents) {
+    break-inside: avoid;
+  }
+
+  .study .figure {
+    margin-block: 14pt;
+  }
+
+  .study .figureReading,
+  .tableRegion table,
+  .notes :where(li) {
+    font-size: 8.5pt;
+  }
+
+  .tableRegion {
+    overflow: visible;
+  }
+
+  .longFigure details::details-content {
+    display: block;
+    content-visibility: visible;
+  }
+
+  .longFigure summary {
+    display: none;
+  }
+
+  .longFigure table {
+    font-size: 7.5pt;
+  }
+
+  .longFigure :where(th, td) {
+    padding-block: 1pt;
+    line-height: 1.25;
+  }
+
+  .tableRegion :where(th, td) {
+    padding-block: 3pt;
+  }
+
+  .wideChart {
+    display: block;
+    margin-top: 8pt;
+  }
+
+  .narrowChart,
+  .figureTools,
+  .screenOnly {
+    display: none;
+  }
+
+  /* `data-page` : numéro posé par `npm run observatoire:fichiers`, qui imprime une première fois pour le
+     lire. */
+  .contents a {
+    display: flex;
+    justify-content: space-between;
+    gap: 12pt;
+    padding-block: 2pt;
+    text-decoration: none;
+  }
+
+  .contents a[data-page]::after {
+    content: attr(data-page);
+    font-variant-numeric: tabular-nums;
+  }
+}
