@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { exampleCeilingChoices, getExampleSaleRecords, isExampleSaleKey } from "@/lib/example-sale";
 import { serverEnv } from "@/lib/env";
-import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
 import { pageMetadata } from "@/lib/page-metadata";
 import { ExampleSalePage } from "./example-sale-page";
 
@@ -31,7 +30,6 @@ export default async function Page({ searchParams }: PageProps) {
       example={getExampleSaleRecords()[key]}
       ceilingChoices={exampleCeilingChoices(key)}
       adjudicationStatisticsEnabled={serverEnv().adjudicationPriceStatisticsEnabled}
-      openFeeRegimes={openFeeRegimesFromEnv()}
     />
   );
 }

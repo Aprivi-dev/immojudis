@@ -1,6 +1,5 @@
 "use client";
 
-import { LaunchOfferIncludedTag } from "@/components/LaunchOfferIncludedTag";
 import { DetailSection, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
 import { DocumentReadingSection } from "@/components/sale-detail/DocumentReadingSection";
 import { DossierQuestionSection } from "@/components/sale-detail/DossierQuestionSection";
@@ -72,7 +71,6 @@ export function SaleDetailPiecesSection({
         locked={locked}
       />
       <div className="grid gap-2">
-        <LaunchOfferIncludedTag />
         <WhenNear force={force} placeholder="Lecture des pièces du dossier…">
           <DocumentReadingSection
             saleId={saleId}

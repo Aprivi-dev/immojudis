@@ -16,7 +16,6 @@ import {
 import { enforceDailyOperationLimits } from "@/lib/rate-limit";
 import { createTextPdf } from "@/lib/simple-pdf";
 import { REPORT_COMPLIANCE_NOTICE, type SourceTraceEntry } from "@/lib/source-traceability";
-import { hasActiveSignupTrial } from "@/lib/launch-offer.server";
 import {
   assertFeatureEntitlementVia,
   getSaleForDoor,
@@ -766,9 +765,6 @@ export async function shareOwnerKeepsSavedReports(userId: string): Promise<boole
     .maybeSingle();
   if (profileError) throw profileError;
   if (profile?.user_role === "admin" || profile?.account_tier === "premium") return true;
-  // Essai gratuit : les liens partagés par un compte gratuit restent ouverts tant qu'il dure (la
-  // lecture de l'essai applique l'interrupteur : un essai commencé avant la coupure continue).
-  if (profile && (await hasActiveSignupTrial(userId))) return true;
 
   const { data: subscription, error } = await supabaseAdmin
     .from("user_subscriptions")

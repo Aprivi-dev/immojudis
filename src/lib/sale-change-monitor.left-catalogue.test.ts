@@ -5,19 +5,8 @@ type Row = Record<string, unknown>;
 const mocks = vi.hoisted(() => ({
   tables: {} as Record<string, Row[]>,
   writes: [] as Array<{ table: string; rows: Row[] }>,
-  launchOffer: vi.fn(),
-  confirmedEmail: vi.fn(),
 }));
 
-vi.mock("@/lib/launch-offer.server", () => ({
-  isLaunchOfferActive: mocks.launchOffer,
-  // Essai en cours ou non (`confirmedEmail`), sans date de fin connue.
-  hasActiveSignupTrial: mocks.confirmedEmail,
-  readSignupTrial: async (userId: string) => ({
-    active: Boolean(await mocks.confirmedEmail(userId)),
-    endsAt: null,
-  }),
-}));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => {
   /** Table en mémoire : applique les filtres d'égalité, de liste et de page. */
@@ -151,8 +140,6 @@ function followedSaleOutsideCatalogue(sale: Row) {
 beforeEach(() => {
   mocks.tables = {};
   mocks.writes = [];
-  mocks.launchOffer.mockReset();
-  mocks.confirmedEmail.mockReset();
 });
 
 describe("suivi des ventes sorties du catalogue", () => {
@@ -394,48 +381,51 @@ describe("suivi des ventes sorties du catalogue", () => {
 });
 
 describe("comptes examinés par le passage du suivi", () => {
-  const CONFIRMED = "aaaaaaaa-0000-4000-8000-000000000001";
-  const UNCONFIRMED = "aaaaaaaa-0000-4000-8000-000000000002";
+  const PREMIUM = "aaaaaaaa-0000-4000-8000-000000000001";
+  const ENDING = "aaaaaaaa-0000-4000-8000-000000000002";
+  const FREE = "aaaaaaaa-0000-4000-8000-000000000003";
 
-  beforeEach(() => {
-    mocks.launchOffer.mockResolvedValue(true);
-    mocks.confirmedEmail.mockImplementation(async (userId: string) => userId === CONFIRMED);
+  it("lit le vrai profil et écarte, sans échec, un compte dont l'abonnement finit entre-temps", async () => {
+    let reads = 0;
     mocks.tables = {
       user_profiles: [
-        { user_id: CONFIRMED, account_tier: "free", user_role: "user" },
-        { user_id: UNCONFIRMED, account_tier: "free", user_role: "user" },
+        { user_id: PREMIUM, account_tier: "premium", user_role: "user" },
+        { user_id: ENDING, account_tier: "free", user_role: "user" },
       ],
-      user_notification_preferences: [
-        { user_id: CONFIRMED, sale_reminders_enabled: true },
-        { user_id: UNCONFIRMED, sale_reminders_enabled: true },
+      user_subscriptions: [
+        {
+          user_id: ENDING,
+          plan_code: "analyse",
+          status: "active",
+          // En cours au choix des candidats, échu quand les droits du compte sont lus.
+          get current_period_end() {
+            reads += 1;
+            return reads === 1 ? "2099-01-01T00:00:00.000Z" : "2020-01-01T00:00:00.000Z";
+          },
+        },
       ],
     };
-  });
-
-  it("lit le vrai profil et écarte, sans échec, un compte à l'email non confirmé pendant l'offre", async () => {
     const result = await runSaleChangeMonitorBatch({ now: NOW });
     expect(result.candidateUserCount).toBe(2);
     expect(result.monitoredUserCount).toBe(1);
     expect(result.skippedUserCount).toBe(1);
     expect(result.failedUserCount).toBe(0);
-    expect(result.results.find((item) => item.userId === UNCONFIRMED)).toMatchObject({
+    expect(result.results.find((item) => item.userId === ENDING)).toMatchObject({
       ok: true,
       skipped: true,
     });
-    // Le droit vient de l'offre ET de l'email confirmé, pas d'un niveau premium supposé.
-    expect(mocks.confirmedEmail).toHaveBeenCalledWith(CONFIRMED);
-    expect(mocks.confirmedEmail).toHaveBeenCalledWith(UNCONFIRMED);
   });
 
-  it("n'accorde aucun droit sans l'offre à un compte gratuit, même consentant", async () => {
-    mocks.launchOffer.mockResolvedValue(false);
+  it("n'examine pas un compte gratuit, même consentant", async () => {
+    mocks.tables = {
+      user_profiles: [{ user_id: FREE, account_tier: "free", user_role: "user" }],
+      user_notification_preferences: [{ user_id: FREE, sale_reminders_enabled: true }],
+    };
     const result = await runSaleChangeMonitorBatch({ now: NOW });
-    // Sans l'offre, seuls les comptes premium, administrateurs ou abonnés sont candidats.
     expect(result.candidateUserCount).toBe(0);
   });
 
   it("examine tous les comptes consentants, plus nombreux que le lot", async () => {
-    mocks.confirmedEmail.mockResolvedValue(true);
     const consenting = Array.from({ length: 30 }, (_, index) => ({
       user_id: `bbbbbbbb-0000-4000-8000-${String(index).padStart(12, "0")}`,
     }));
@@ -445,7 +435,7 @@ describe("comptes examinés par le passage du suivi", () => {
     mocks.tables = {
       user_profiles: [...consenting, ...others].map((row) => ({
         ...row,
-        account_tier: "free",
+        account_tier: "premium",
         user_role: "user",
       })),
       user_notification_preferences: consenting.map((row) => ({

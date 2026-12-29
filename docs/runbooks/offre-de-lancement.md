@@ -1,34 +1,21 @@
 # Essai gratuit de 7 jours à l'inscription (ex-offre de lancement)
 
-> **L'essai est arrêté pour tous depuis la migration `20261120100000_free_account_single_sale_unlock.sql`**
-> (décision du propriétaire du 15/11/2026, prise en connaissance des articles 2, 13 et 14 des CGU). Les
-> essais en cours ont pris fin à l'application de la migration ; aucun nouveau compte n'a d'essai.
+> **L'application n'accorde plus cet essai : le code qui le donnait à un compte est retiré.** Ne pas rouvrir
+> l'interrupteur `app_private.launch_offer` en base sans remettre d'abord ce code : l'accueil annoncerait
+> l'essai et la base en ouvrirait les droits, alors que l'application garderait le compte en Découverte.
 >
-> Ce que fait la migration, en production, à son application :
+> L'essai est fermé pour tous depuis la migration `20261120100000_free_account_single_sale_unlock.sql` :
 >
-> - elle coupe l'interrupteur (`app_private.launch_offer.active = false`) puis recule sa date de coupure
->   (`closed_at`) au 01/01/2026. Comme un compte ne garde son essai après une coupure que s'il a confirmé
->   son adresse **avant** `closed_at` (`app_private.launch_offer_confirmed_before_close`), plus aucun essai
->   ne court ;
-> - elle termine maintenant les prolongations d'essai accordées par l'administrateur encore en cours
->   (`user_subscriptions.current_period_end = now()` pour les lignes `trialing` reconnues par
->   `app_private.is_admin_trial_extension`, donc sans abonnement Stripe). Aucun abonnement Stripe n'est
->   modifié ;
-> - le compte gratuit passe en même temps à **un déblocage de vente en tout** (voir
+> - elle coupe l'interrupteur (`active = false`) et place sa date de coupure (`closed_at`) au 01/01/2026.
+>   Un compte ne garde son essai après une coupure que s'il a confirmé son adresse **avant** `closed_at`
+>   (`app_private.launch_offer_confirmed_before_close`) : aucun essai ne court donc ;
+> - elle met fin aux prolongations accordées par l'administrateur alors en cours, sans modifier d'abonnement
+>   Stripe. L'administrateur peut toujours en accorder de nouvelles (`docs/runbooks/prolongation-essai.md`) ;
+> - elle fixe le compte gratuit à **un déblocage de vente en tout** (voir
 >   `docs/runbooks/restituer-un-deblocage.md`).
 >
-> L'interrupteur se comporte désormais ainsi :
->
-> - tant que personne n'y touche, il reste coupé avec `closed_at` au 01/01/2026 : aucun essai ;
-> - le **rétablir** (bouton ou `active = true`) rouvrirait l'essai de 7 jours à tous les comptes confirmés
->   depuis moins de 7 jours : à ne faire que sur nouvelle décision du propriétaire ;
-> - le couper de nouveau après un rétablissement écrit `closed_at = now()` (déclencheur
->   `launch_offer_track_closing`) : les essais alors en cours continueraient. Pour les fermer aussi, reculer
->   `closed_at` à la main comme le fait la migration
->   (`update app_private.launch_offer set closed_at = timestamptz '2026-01-01 00:00:00+00' where singleton;`,
->   interrupteur déjà coupé).
->
-> La suite de ce document décrit le mécanisme et son historique ; elle n'est plus la règle en vigueur.
+> La suite de ce document décrit le mécanisme et son historique ; elle n'est plus la règle en vigueur, sauf
+> « Vérifier que l'essai est fermé » et « Prévenir la liste d'attente ».
 
 Ce document a deux parties :
 
@@ -38,8 +25,7 @@ Ce document a deux parties :
    comprendre les noms internes, pas pour agir.
 
 Le mécanisme garde ses noms internes `launch_offer`, `launchOffer` et `LAUNCH_OFFER_*` (table
-`app_private.launch_offer`, RPC `get_launch_offer_status`, routes `/api/launch-offer` et
-`/api/admin/launch-offer`).
+`app_private.launch_offer`, RPC `get_launch_offer_status`, route `/api/launch-offer`).
 
 ---
 
@@ -56,8 +42,8 @@ Découverte, sauf abonnement. CGV 2026-10-25.1 (article « Essai gratuit à l'in
   (migration `20261103100000_signup_trial_seven_days.sql`), ou rien si le compte n'y a pas droit (pas de profil,
   adresse non confirmée, adresse jetable, ou un compte plus ancien a déjà confirmé la même adresse canonique).
 - L'interrupteur `app_private.launch_offer` veut dire « l'essai à l'inscription est ouvert ». Le **couper** ferme
-  les essais en cours et n'en accorde plus aux nouveaux comptes (voir « Couper l'essai » : point à valider
-  juridiquement).
+  l'essai aux nouveaux comptes ; `closed_at` décide des essais en cours (voir « Vérifier que l'essai est
+  fermé »).
 - Le paiement ne dépend pas de l'interrupteur : il s'ouvre quand Stripe, l'identité légale et le canal de
   confirmation sont prêts (`analysisCheckoutReadiness`). Le checkout n'ajoute plus d'essai avec carte
   (`STRIPE_CHECKOUT_TRIAL_OFFERED = false`).
@@ -74,57 +60,35 @@ Découverte, sauf abonnement. CGV 2026-10-25.1 (article « Essai gratuit à l'in
   `app_private.has_active_analysis_access`, et `public.has_analysis_access` qui appelle la première) lisent
   `app_private.launch_offer_active()` **et** `app_private.launch_offer_account_eligible(uuid)` (essai en cours
   du compte).
-- **Application** : `resolvePlanEntitlements` (`src/lib/property-reports.ts`) lit l'état par le RPC
-  `get_launch_offer_status` (cache serveur de 30 s, `src/lib/launch-offer.server.ts`) et la fin d'essai du compte
-  par `get_signup_trial_end` ; elle renvoie le plan Analyse avec `launchOffer: true` et `trialEndsAt`. Les pages
-  lisent `GET /api/launch-offer` (cache CDN de 30 s). Aucune variable d'environnement.
+- **Application** : elle ne calcule plus l'essai à l'inscription. `resolvePlanEntitlements`
+  (`src/lib/entitlements.server.ts`) ne connaît que l'essai prolongé par l'administrateur, qu'elle renvoie avec
+  `launchOffer: true` et `trialEndsAt`. L'état de l'interrupteur (`src/lib/launch-offer.server.ts`,
+  `GET /api/launch-offer`) ne sert plus qu'à l'accueil et à l'outil « Inscriptions ».
 - **Aucune écriture** dans `user_profiles.account_tier` ni dans `user_subscriptions` : couper l'essai ramène
   chaque compte à son offre réelle, sans nettoyage. Un abonné, un compte premium et un administrateur ne sont
   pas concernés.
 - **Jamais pour `anon`**, ni pour un compte sans profil ou sans adresse confirmée.
-- **Mon compte** affiche la date de fin (« jusqu'au … »), puis « votre essai s'est terminé le … », ou le refus
-  (`signupTrialStatusText`).
+- **Mon compte** affiche la date de fin d'un essai prolongé (« jusqu'au … »), puis « votre essai s'est terminé
+  le … » (`signupTrialStatusText`).
 - Les données d'un compte sont conservées après l'essai (politique de confidentialité) ; elles redeviennent
   accessibles avec l'offre Analyse.
 
-## Couper l'essai
+## Vérifier que l'essai est fermé
 
-### Option 1 : le bouton de `/admin/clients` (recommandé)
+Dans l'éditeur SQL de Supabase :
 
-1. Se connecter en administrateur (double authentification comprise si `ADMIN_MFA_REQUIRED=true`).
-2. Ouvrir **Admin > Clients & abonnements** : le bloc « Essai gratuit à l'inscription (offre de lancement) »
-   est en haut de la page. Son titre dit « Essai gratuit ouvert » ou « Essai gratuit coupé ».
-3. Cliquer sur **Couper l'essai gratuit**. Une boîte « Couper l'essai gratuit ? » donne le nombre de comptes qui
-   perdent l'offre Analyse ; confirmer avec **Couper l'essai** (ou **Annuler**).
+```sql
+select active, closed_at from app_private.launch_offer;
+```
 
-Le bouton appelle `POST /api/admin/launch-offer` (jeton vérifié, rôle administrateur, MFA), puis le RPC
-`public.set_launch_offer(false)`, que la base refuse à tout autre compte. La ligne enregistre `updated_at` et
-`updated_by`. La page annonce « Essai gratuit à l'inscription coupé : les comptes en essai reviennent à l'offre
-Découverte. »
-
-### Option 2 : une ligne SQL (éditeur SQL Supabase, rôle `postgres`)
+Attendu : `active = false` et `closed_at` au 01/01/2026. Sinon, le fermer, en deux requêtes : couper
+l'interrupteur écrit `closed_at = now()` (déclencheur `launch_offer_track_closing`), qu'il faut ensuite reculer
+pour qu'aucun essai ne continue.
 
 ```sql
 update app_private.launch_offer set active = false, updated_at = statement_timestamp() where singleton;
+update app_private.launch_offer set closed_at = timestamptz '2026-01-01 00:00:00+00' where singleton;
 ```
-
-Pour rétablir : même requête avec `active = true`, ou le bouton **Rétablir l'essai gratuit** (aucune
-confirmation, car cela n'enlève rien à personne). Vérifier l'état :
-`select active, updated_at, updated_by from app_private.launch_offer;`
-
-### Délai de prise en compte
-
-La base change **immédiatement** (politiques RLS, quotas, déblocages). L'application suit **en une minute au
-plus** : cache de 30 s du serveur (vidé tout de suite par le bouton sur l'instance qui le reçoit), puis 30 s de
-cache CDN sur `/api/launch-offer`. Le plan d'un compte connecté est relu à chaque appel de
-`/api/feature-entitlements`.
-
-### Point à valider avant de couper
-
-Aujourd'hui, couper l'interrupteur retire aussi les essais **en cours**, alors que l'article des CGV ne prévoit
-un arrêt que pour les nouveaux comptes (proposition n° 13 du compte-rendu du 27/10/2026, relecture
-juridique-rgpd). Tant que ce point n'est pas tranché, ne couper qu'en cas d'abus ou d'impératif technique ou
-juridique.
 
 ## Ce que voient les comptes quand l'essai se termine (ou est coupé)
 
@@ -182,13 +146,10 @@ Il dit que l'offre est ouverte : à n'envoyer que si c'est vrai.
 
 Créer N comptes donnerait N essais. Trois protections s'ajoutent ; aucune ne gêne un usage normal.
 
-### 1. Email confirmé exigé (base et application)
+### 1. Email confirmé exigé (base)
 
 - L'essai n'ouvre les avantages qu'aux comptes dont `auth.users.email_confirmed_at` n'est pas nul
-  (migration `20261028170000_launch_offer_requires_confirmed_email.sql`, puis `signup_trial_ends_at` ; côté
-  application, `hasConfirmedEmail` dans `src/lib/launch-offer.server.ts`).
-- Un compte qui confirme son adresse reçoit l'accès à la lecture suivante (cache serveur de 10 minutes sur une
-  confirmation déjà lue, pas sur un refus).
+  (migration `20261028170000_launch_offer_requires_confirmed_email.sql`, puis `signup_trial_ends_at`).
 - **À vérifier en production (Supabase > Authentication > Providers > Email)** : « Confirm email » doit être
   **activé** (`enable_confirmations = true` dans `supabase/config.toml`, mais ce fichier n'est pas appliqué
   automatiquement). Vérifier aussi qu'aucun autre fournisseur de connexion ne crée de comptes sans adresse

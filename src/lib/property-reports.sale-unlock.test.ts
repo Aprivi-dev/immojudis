@@ -75,7 +75,6 @@ vi.mock("@/lib/sale-market-estimates", () => ({
 }));
 vi.mock("@/lib/rent-reference.server", () => ({ loadSaleRentReference: async () => null }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
-vi.mock("@/lib/launch-offer.server", () => ({ hasActiveSignupTrial: async () => false }));
 
 import {
   enablePropertyReportShare,

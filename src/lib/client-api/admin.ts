@@ -17,7 +17,6 @@ import type {
   AdminLawyerReferralUpdateInput,
   AdminLawyerReferralUpdateResponse,
 } from "@/lib/admin-lawyer-referrals";
-import type { AdminLaunchOfferState } from "@/lib/admin-launch-offer";
 import type {
   OfferOpeningAudience,
   OfferOpeningSendResult,
@@ -163,17 +162,6 @@ export function fetchAdminLawyerStatement(month: string): Promise<LawyerStatemen
   return apiRequest<LawyerStatement>(
     `/api/admin/lawyers/statement?month=${encodeURIComponent(month)}`,
   );
-}
-
-export function fetchAdminLaunchOffer(): Promise<AdminLaunchOfferState> {
-  return apiRequest<AdminLaunchOfferState>("/api/admin/launch-offer");
-}
-
-export function setAdminLaunchOfferClient(active: boolean): Promise<AdminLaunchOfferState> {
-  return apiRequest<AdminLaunchOfferState>("/api/admin/launch-offer", {
-    method: "POST",
-    body: { active },
-  });
 }
 
 export function fetchAdminOfferOpeningAudience(): Promise<OfferOpeningAudience> {

@@ -11,9 +11,6 @@ vi.mock("@/lib/analysis-checkout-readiness", () => ({
 vi.mock("@/lib/sale-unlock-checkout-readiness", () => ({
   saleUnlockCheckoutReadiness: () => ({ open: mocks.saleUnlockOpen() }),
 }));
-vi.mock("@/lib/launch-offer.server", () => ({
-  readLaunchOfferState: async () => ({ active: true, degraded: false }),
-}));
 vi.mock("./offers-page", () => ({ OffersPage: mocks.offersPage }));
 
 import { isValidElement, type ReactNode } from "react";
@@ -37,7 +34,6 @@ function offersPageProps(node: ReactNode): Record<string, unknown> | null {
 const readiness = (open: boolean, missing: string[] = []) => ({
   open,
   missing,
-  launchOfferActive: false,
 });
 
 describe("métadonnées de /offres", () => {
@@ -80,10 +76,10 @@ describe("métadonnées de /offres", () => {
     vi.unstubAllEnvs();
   });
 
-  it("passe les contenus fixes calculés pour les régimes qu'elle transmet à la page", async () => {
+  it("passe les contenus fixes calculés pour les régimes qu'elle transmet à la page", () => {
     mocks.readiness.mockReturnValue(readiness(false));
     vi.stubEnv("CEILING_FEE_REGIMES_OPEN", "tribunal");
-    const props = offersPageProps(await Page());
+    const props = offersPageProps(Page());
     vi.unstubAllEnvs();
     const content = props?.content as {
       openFeeRegimes: readonly string[];
@@ -96,11 +92,11 @@ describe("métadonnées de /offres", () => {
     expect(content.unlockedItems).not.toContain("offre plafond");
   });
 
-  it("transmet le prix de l'achat à l'unité seulement quand le checkout l'ouvre", async () => {
+  it("transmet le prix de l'achat à l'unité seulement quand le checkout l'ouvre", () => {
     mocks.readiness.mockReturnValue(readiness(true));
-    expect(offersPageProps(await Page())?.initialSalePurchase).toBeNull();
+    expect(offersPageProps(Page())?.initialSalePurchase).toBeNull();
     mocks.saleUnlockOpen.mockReturnValueOnce(true);
-    expect(offersPageProps(await Page())?.initialSalePurchase).toEqual({
+    expect(offersPageProps(Page())?.initialSalePurchase).toEqual({
       label: SALE_UNLOCK_PRICE_LABEL,
       amountCents: SALE_UNLOCK_PRICE_CENTS,
     });

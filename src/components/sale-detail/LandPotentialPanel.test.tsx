@@ -14,9 +14,6 @@ import type {
 } from "@/lib/land-report-types";
 import { LandPotentialPanel } from "./LandPotentialPanel";
 
-const launch = vi.hoisted(() => ({ state: { active: false, pending: false } }));
-vi.mock("@/hooks/use-launch-offer", () => ({ useLaunchOffer: () => launch.state }));
-
 const mocks = vi.hoisted(() => ({
   fetchReport: vi.fn(),
   downloadReport: vi.fn(),
@@ -191,7 +188,6 @@ function renderPanel(props: Partial<React.ComponentProps<typeof LandPotentialPan
 describe("LandPotentialPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    launch.state = { active: false, pending: false };
     mocks.fetchReport.mockResolvedValue(makeReport());
     mocks.downloadReport.mockResolvedValue(undefined);
   });
@@ -495,24 +491,6 @@ describe("LandPotentialPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Exporter le dossier PDF" }));
     await waitFor(() => expect(mocks.downloadReport).toHaveBeenCalledWith(SALE_ID));
-  });
-
-  it("dit que l’essai gratuit à l’inscription ouvre le dossier, sans le promettre au compte", () => {
-    launch.state = { active: true, pending: false };
-    render(<LandPotentialPanel saleId={SALE_ID} enabled={false} />);
-    expect(
-      screen.getByText(/Elle est offerte pendant 7 jours à l’inscription, une fois par personne/),
-    ).toBeTruthy();
-    expect(screen.queryByText(/inclus avec un compte gratuit/)).toBeNull();
-    expect(screen.getByRole("link", { name: /Voir l’essai gratuit/ })).toBeTruthy();
-    expect(mocks.fetchReport).not.toHaveBeenCalled();
-  });
-
-  it("ne promet rien tant que l’état de l’offre de lancement n’est pas lu", () => {
-    launch.state = { active: false, pending: true };
-    render(<LandPotentialPanel saleId={SALE_ID} enabled={false} />);
-    expect(screen.getByText(/dépend de votre offre/)).toBeTruthy();
-    expect(screen.queryByText(/offerte pendant 7 jours/)).toBeNull();
   });
 
   it("affiche l'upsell sans appeler les sources lorsque le panneau est verrouillé", () => {

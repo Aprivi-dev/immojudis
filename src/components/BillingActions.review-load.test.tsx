@@ -7,9 +7,6 @@ import { afterEach, expect, it, vi } from "vitest";
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: { id: "user-1" }, loading: false }),
 }));
-vi.mock("@/hooks/use-launch-offer", () => ({
-  useLaunchOffer: () => ({ active: false, pending: false }),
-}));
 vi.mock("@/hooks/use-access-plan", () => ({
   useAccessPlanQuery: () => ({ data: { plan: { plan: "decouverte" } }, refetch: vi.fn() }),
 }));

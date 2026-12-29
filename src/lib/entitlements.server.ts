@@ -17,7 +17,6 @@ import {
   type PlanStatus,
 } from "@/lib/plans";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { readSignupTrial } from "@/lib/launch-offer.server";
 import type { AppSaleRow } from "@/lib/property-reports";
 import { buildPlanEntitlements, unlockedSaleProjection } from "@/lib/property-report/entitlements";
 import { getSale } from "@/lib/property-report/repository";
@@ -29,7 +28,7 @@ import { DETAIL_VIEW, DISCOVERY_VIEW, UNLOCKED_VIEW } from "@/lib/sale-views";
 import type { AuctionSale } from "@/lib/types";
 
 /**
- * Résolution serveur des droits d'un compte (plan, essai, offre de lancement, administrateur), et
+ * Résolution serveur des droits d'un compte (plan, essai prolongé, administrateur), et
  * la porte qui ouvre un droit pour une vente (l'offre, ou le déblocage de cette vente). Les règles
  * d'accès Analyse ont un miroir SQL (`app_private.has_active_analysis_access`) :
  * `entitlements.server.parity.test.ts` rejoue les cas des tests pgTAP 740, 774, 775 et 850 contre
@@ -111,46 +110,11 @@ export async function resolvePlanEntitlements(
         null,
     renewal: (data && planActive && subscriptionRenewal(data)) || undefined,
   };
-  // Essai gratuit de 7 jours à l'inscription : pendant son essai, un compte gratuit qui a un
-  // profil reçoit l’offre Analyse, avec ses quotas (rapports, PDF, actualisations). L'état vient de
-  // la base, comme pour les fonctions SQL d'accès (`app_private.has_active_analysis_access`) ; rien
-  // n'est écrit sur le compte, la fin de l'essai ramène donc le plan Découverte sans nettoyage.
-  if (plan === "decouverte" && auth.hasProfile !== false) {
-    // Essai lu dans la base (`app_private.signup_trial_ends_at`) : email confirmé, non jetable, plus
-    // ancien compte confirmé de son adresse canonique, 7 jours après la confirmation. La lecture
-    // applique aussi l'interrupteur : couper l'essai ne ferme que les nouveaux essais.
-    const trial = await readSignupTrial(auth.userId);
-    if (trial.active) {
-      return buildPlanEntitlements(
-        "analyse",
-        data?.current_period_end ?? null,
-        PLAN_LIMITS.analyse,
-        billing,
-        { launchOffer: true, trialEndsAt: trial.endsAt },
-      );
-    }
-    // Fin de l'essai : la plus tardive de la fin naturelle et de la fin d'une prolongation échue.
-    const endedAt = latestIso(trial.endsAt, extensionEndedAt);
-    if (endedAt || trial.denied) {
-      return buildPlanEntitlements(
-        plan,
-        data?.current_period_end ?? null,
-        PLAN_LIMITS[plan],
-        billing,
-        { trialEndedAt: endedAt, trialDenied: !endedAt && trial.denied === true },
-      );
-    }
-  }
-  return buildPlanEntitlements(plan, data?.current_period_end ?? null, PLAN_LIMITS[plan], billing);
-}
-
-function latestIso(...values: Array<string | null | undefined>): string | null {
-  let latest: string | null = null;
-  for (const value of values) {
-    if (!value || !Number.isFinite(Date.parse(value))) continue;
-    if (latest === null || Date.parse(value) > Date.parse(latest)) latest = value;
-  }
-  return latest;
+  // Prolongation échue : le compte est revenu à Découverte, et l'écran dit depuis quand.
+  const trialEndedAt = plan === "decouverte" && auth.hasProfile !== false ? extensionEndedAt : null;
+  return buildPlanEntitlements(plan, data?.current_period_end ?? null, PLAN_LIMITS[plan], billing, {
+    trialEndedAt,
+  });
 }
 
 /** The door that opens a right for a sale: the offer itself, or the unlock of this very sale. */

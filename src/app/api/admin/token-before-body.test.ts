@@ -156,7 +156,6 @@ const ROUTES: Case[] = [
     load: () => import("./information-agent/unrouted/route"),
     method: "POST",
   },
-  { name: "launch-offer", load: () => import("./launch-offer/route"), method: "POST" },
   {
     name: "lawyer-referrals (lecture)",
     load: () => import("./lawyer-referrals/route"),

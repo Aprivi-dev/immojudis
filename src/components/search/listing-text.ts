@@ -1,4 +1,3 @@
-import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { FLOOD_EXPOSED_SHORT } from "@/lib/pepite-flood-copy";
 import { departmentCode } from "@/lib/department-code";
 import { FRENCH_DEPARTMENTS } from "@/lib/departments";
@@ -49,13 +48,6 @@ export function listingDepartmentLine(sale: AuctionSale, review: SaleReview): st
 /** Ligne d'accès par défaut d'une annonce que le visiteur peut ouvrir. */
 export const LISTING_DETAIL_LINE = "Voir le détail";
 
-/**
- * Ligne courte de chaque carte pendant l'essai à l'inscription (cartes d'un visiteur sans compte).
- * Les règles de l'essai ne sont écrites qu'une fois, dans la bannière repliable au-dessus de la liste
- * (`LaunchOfferListBanner`) : répétées sur 24 cartes, elles noyaient la liste.
- */
-export const LISTING_LAUNCH_OFFER_LINE = `Inscription gratuite : ${ANALYSIS_TRIAL_DAYS} jours d’offre Analyse`;
-
 /** Mention d'une cession domaniale dont la source ne publie aucun prix. */
 const STATE_PRICE_NOT_PUBLISHED = "Prix non publié";
 
@@ -102,11 +94,8 @@ function ceilingOpenFor(sale: AuctionSale, open?: readonly FeeRegimeKey[]): bool
 
 /**
  * Ce que la fiche coûte au visiteur : un compte gratuit, le déblocage d'une vente (ventes dont le
- * plafond est ouvert, le tribunal aujourd'hui) ou rien (« Voir le détail »). Offre de lancement active (`launchOffer`) : la ligne
- * courte de l'offre (`LISTING_LAUNCH_OFFER_LINE`) à la place de la ligne du compte gratuit,
- * pour toutes les ventes. Tant que l'état de l'offre est inconnu (`launchPending`, rendu serveur
- * compris), la ligne reste neutre : aucune promesse de quota qui serait remplacée à l'hydratation.
- * De même pour le déblocage d'un compte gratuit : promis seulement quand il est connu disponible.
+ * plafond est ouvert, le tribunal aujourd'hui) ou rien (« Voir le détail »). Le déblocage d'un compte
+ * gratuit n'est promis que lorsqu'il est connu disponible.
  */
 export function listingAccessLine(
   sale: AuctionSale,
@@ -119,9 +108,6 @@ export function listingAccessLine(
      * faux. Un crédit de déblocage ne compte pas : il vient d'un achat, « Gratuit » serait faux.
      */
     freeUnlockAvailable: boolean;
-    launchOffer?: boolean;
-    /** L'état de l'offre de lancement n'est pas encore lu (`useLaunchOffer().pending`). */
-    launchPending?: boolean;
     /**
      * Compte reconnu dont les droits sont en cours de vérification (la liste publique reste
      * affichée, donc `locked`) : la ligne reste neutre. « Gratuit, sans carte bancaire » et
@@ -132,9 +118,8 @@ export function listingAccessLine(
     openFeeRegimes?: readonly FeeRegimeKey[];
   },
 ): string {
-  if (access.verifying || access.launchPending) return LISTING_DETAIL_LINE;
+  if (access.verifying) return LISTING_DETAIL_LINE;
   if (access.locked) {
-    if (access.launchOffer) return LISTING_LAUNCH_OFFER_LINE;
     return ceilingOpenFor(sale, access.openFeeRegimes)
       ? FREE_ACCESS_LINE
       : "Fiche complète avec un compte gratuit";

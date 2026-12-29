@@ -50,8 +50,6 @@ export {
   updateAdminLawyerReferralRequest,
   fetchAdminSubscriptions,
   grantAdminSubscription,
-  fetchAdminLaunchOffer,
-  setAdminLaunchOfferClient,
   fetchAdminOfferOpeningAudience,
   sendAdminOfferOpeningTest,
   sendAdminOfferOpeningBatch,

@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import { isLaunchOfferActive } from "@/lib/launch-offer.server";
 import { featureIncluded, isPlanPeriodActive } from "@/lib/plans";
 import { resolvePlanEntitlements } from "@/lib/entitlements.server";
 import { DETAIL_VIEW, SALE_LIST_COLUMNS } from "@/lib/sale-views";
@@ -134,7 +133,7 @@ export type SaleChangeMonitorResponse = {
 type SaleChangeMonitorBatchUserResult = {
   userId: string;
   ok: boolean;
-  /** Compte sans droit au suivi (offre de lancement sans email confirmé, plan Découverte) : écarté, pas en échec. */
+  /** Compte sans droit au suivi (plan Découverte) : écarté, pas en échec. */
   skipped: boolean;
   watchCount: number;
   saleCount: number;
@@ -434,9 +433,9 @@ export async function runSaleChangeMonitorBatch({
   for (const candidate of candidates) {
     const userId = candidate.userId;
     try {
-      // Le vrai profil du compte (niveau et rôle), pas un niveau premium supposé : pendant l'offre de
-      // lancement, le droit au suivi suit la même règle que partout ailleurs (profil ET email
-      // confirmé, voir `resolvePlanEntitlements`). Un compte sans droit est écarté, pas en échec.
+      // Le vrai profil du compte (niveau et rôle), pas un niveau premium supposé : le droit au suivi
+      // suit la même règle que partout ailleurs (`resolvePlanEntitlements`). Un compte sans droit
+      // est écarté, pas en échec.
       const auth = await systemAuthForUser(userId);
       const plan = await resolvePlanEntitlements(auth);
       if (!featureIncluded(plan.plan, "alerts.realtimeChanges")) {
@@ -994,17 +993,15 @@ export function selectRotatingMonitorCandidates({
 }
 
 async function getInvestorUsers(limit: number, now: Date): Promise<InvestorMonitorCandidate[]> {
-  // Offre de lancement : tout compte qui a un profil a le suivi des changements d'Analyse, donc
-  // tous les profils sont candidats. Sans l'offre, seuls les comptes premium ou administrateurs
-  // le sont, plus les abonnés Analyse ci-dessous. Le lot est ensuite tiré en rotation : le cron
-  // ne modifie pas `updated_at`, un tri sur cette colonne rendrait toujours les mêmes profils.
-  const launchOffer = await isLaunchOfferActive();
-  const profilesQuery = supabaseAdmin
-    .from("user_profiles")
-    .select("user_id,account_tier,user_role");
+  // Les comptes premium ou administrateurs, plus les abonnés Analyse. Le lot est ensuite tiré en
+  // rotation : le cron ne modifie pas `updated_at`, un tri sur cette colonne rendrait toujours les
+  // mêmes profils.
   const [profiles, subscriptions, consents] = await Promise.all([
     readCandidatePages((from, to) =>
-      (launchOffer ? profilesQuery : profilesQuery.or("account_tier.eq.premium,user_role.eq.admin"))
+      supabaseAdmin
+        .from("user_profiles")
+        .select("user_id,account_tier,user_role")
+        .or("account_tier.eq.premium,user_role.eq.admin")
         .order("user_id", { ascending: true })
         .range(from, to),
     ),

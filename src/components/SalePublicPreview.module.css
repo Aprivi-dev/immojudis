@@ -532,17 +532,6 @@
   color: var(--gold-text);
 }
 
-/* Tant que l'état de l'offre de lancement n'est pas lu : place de la mention (3 lignes sur mobile). */
-.signupLinePending {
-  min-height: 4.5rem;
-}
-
-@media (min-width: 640px) {
-  .signupLinePending {
-    min-height: 3rem;
-  }
-}
-
 .signupStatus {
   color: var(--ink-strong);
   font-size: 15px;

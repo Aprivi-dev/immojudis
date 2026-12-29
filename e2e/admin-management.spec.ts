@@ -134,15 +134,11 @@ test.describe("admin management", () => {
   test("loads only its own data on every management view", async ({ page }) => {
     const state = await prepareAdminManagementPage(page);
     const own: Array<[string, string[]]> = [
-      // L'onglet Clients porte aussi l'interrupteur de l'essai gratuit et, offre ouverte, la liste
-      // d'attente. L'onglet Inscriptions lit ses comptes en POST : aucune lecture GET des clients.
+      // L'onglet Clients porte aussi, offre ouverte, la liste d'attente. L'onglet Inscriptions lit ses
+      // comptes en POST : aucune lecture GET des clients.
       [
         "/admin/comptes?onglet=clients",
-        [
-          "/api/admin/launch-offer",
-          "/api/admin/offer-opening-notifier",
-          "/api/admin/subscriptions",
-        ],
+        ["/api/admin/offer-opening-notifier", "/api/admin/subscriptions"],
       ],
       ["/admin/comptes", []],
       // La liste des avocats référencés décide de l'affichage des onglets Réseau et Relevé.
@@ -416,11 +412,6 @@ async function prepareAdminManagementPage(
           publishedSaleId: "76000000-0000-4000-8000-000000000105",
         },
       });
-      return;
-    }
-
-    if (path === "/api/admin/launch-offer" && method === "GET") {
-      await route.fulfill({ status: 200, json: { active: true } });
       return;
     }
 

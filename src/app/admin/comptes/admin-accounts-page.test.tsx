@@ -36,10 +36,6 @@ vi.mock("@/components/admin/AdminSignupsPanel", () => ({
   SIGNUPS_QUERY_KEY: ["admin-signups"],
   AdminSignupsPanel: () => <p>Panneau des inscriptions</p>,
 }));
-vi.mock("@/components/admin/AdminLaunchOfferPanel", () => ({
-  LAUNCH_OFFER_QUERY_KEY: ["admin-launch-offer"],
-  AdminLaunchOfferPanel: () => <p>Panneau de l’essai gratuit</p>,
-}));
 vi.mock("@/components/admin/AdminOfferOpeningPanel", () => ({
   OFFER_OPENING_AUDIENCE_QUERY_KEY: ["admin-offer-opening-audience"],
   AdminOfferOpeningPanel: () => <p>Prévenir la liste d’attente</p>,
@@ -112,7 +108,7 @@ describe("AdminAccountsPage", () => {
     mocks.offer.mockReturnValue(offer);
     renderPage("/admin/comptes?onglet=clients");
 
-    expect(await screen.findByText("Panneau de l’essai gratuit")).toBeTruthy();
+    expect(await screen.findByText("Panneau des abonnements")).toBeTruthy();
     expect(screen.queryByText("Prévenir la liste d’attente")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });

@@ -230,9 +230,8 @@ export type PlanEntitlements = {
   currentPeriodEnd: string | null;
   billing?: PlanBilling;
   /**
-   * Le plan est Analyse grâce à l'essai gratuit de 7 jours à l'inscription (le mécanisme de l'offre
-   * de lancement : compte gratuit surclassé pendant son essai, tant que `app_private.launch_offer`
-   * est active). Absent pour un abonné, un compte premium ou un administrateur.
+   * Le plan est Analyse grâce à un essai gratuit prolongé par l'administrateur. Absent pour un
+   * abonné, un compte premium ou un administrateur.
    */
   launchOffer?: true;
   /** Fin de l'essai en cours (ISO), quand la base la connaît. */
@@ -241,8 +240,6 @@ export type PlanEntitlements = {
   trialExtension?: true;
   /** Fin d'un essai terminé (ISO) : le compte est revenu à Découverte. */
   trialEndedAt?: string;
-  /** La base refuse l'essai à ce compte (pas le premier de son adresse, adresse jetable). */
-  trialDenied?: true;
   limits: PlanLimits;
   features: {
     salesStatistics: FeatureAccess;

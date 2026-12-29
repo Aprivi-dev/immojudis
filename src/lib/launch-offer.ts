@@ -1,53 +1,26 @@
 /**
- * ESSAI FERMÉ POUR TOUS depuis le 15/11/2026 : la migration `20261120100000` a coupé l'interrupteur et
- * mis fin aux essais en cours. Ce module reste pour le cas où le propriétaire le rouvrirait
- * (`docs/runbooks/offre-de-lancement.md`) ; ce qui suit décrit l'essai quand il est ouvert.
+ * Textes de l'essai gratuit de l'offre Analyse : ceux de l'accueil, affichés quand l'essai à
+ * l'inscription est ouvert (`readLaunchOfferState`), et ceux d'un compte dont l'administrateur a
+ * prolongé l'essai (Mon compte, catalogue, email de fin d'essai). Module pur, sans import serveur.
  *
- * Essai gratuit de 7 jours à l'inscription (décision du propriétaire du 25/10/2026) : un compte
- * gratuit bénéficie de l'offre Analyse pendant 7 jours à compter de la confirmation de son adresse
- * email, une fois par personne, sans carte bancaire ; ensuite il revient à Découverte, sauf
- * abonnement. Il remplace l'offre de lancement sans durée (19/10/2026), dont il reprend le
- * mécanisme et les noms internes (`launch_offer`, `launchOffer`, `LAUNCH_OFFER_*`).
- *
- * Source de vérité : la base de données. L'interrupteur `app_private.launch_offer` (« l'essai est
- * ouvert ») est lu par le RPC `get_launch_offer_status` (voir `launch-offer.server.ts`, cache de
- * 30 s) et par le navigateur avec `GET /api/launch-offer` ; la fin de l'essai d'un compte vient de
- * `app_private.signup_trial_ends_at` (`PlanEntitlements.trialEndsAt` / `trialEndedAt`). Aucune
- * variable d'environnement : un second réglage pourrait diverger de la base.
- *
- * Module pur, sans import serveur : les textes ci-dessous sont les seuls à utiliser partout où
- * l'essai est présenté. L'interrupteur seul ne dit pas si un compte connecté est en essai : les
- * textes pour un compte (`LAUNCH_OFFER_ACCOUNT_TEXT`) énoncent donc la règle, et seuls les écrans qui
- * lisent les droits du compte disent « jusqu'au … » ou « votre essai est terminé ».
+ * L'interrupteur seul ne dit pas si un compte connecté est en essai : `LAUNCH_OFFER_ACCOUNT_TEXT`
+ * énonce donc la règle, et seuls les écrans qui lisent les droits du compte
+ * (`PlanEntitlements.trialEndsAt` / `trialEndedAt`) disent « jusqu'au … » ou « votre essai est
+ * terminé ».
  */
 
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
-import { LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer-labels";
 
 /**
- * `LAUNCH_OFFER_LABEL` (nom court de l'essai) et `LAUNCH_OFFER_SHORT_TEXT` (résumé d'une ligne pour un
- * visiteur) : écrits dans `launch-offer-labels.ts`, que la fiche d'une vente lit seul.
- */
-export { LAUNCH_OFFER_LABEL, LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer-labels";
-
-/**
- * Sous le bouton d'inscription de l'accueil et de l'annonce exemple, pendant l'essai. « Toutes les
- * ventes ouvertes » : l'essai donne l'offre Analyse, sans limite de déblocages
- * (`PLAN_LIMITS.analyse.saleUnlocks`, vérifié par `launch-offer.test.ts`).
+ * Sous le bouton d'inscription de l'accueil, pendant l'essai. « Toutes les ventes ouvertes » :
+ * l'offre Analyse n'a pas de limite de déblocages (`PLAN_LIMITS.analyse.saleUnlocks`, vérifié par
+ * `launch-offer.test.ts`).
  */
 export const HOME_TRIAL_NOTE = `${ANALYSIS_TRIAL_DAYS} jours d’offre Analyse, sans carte bancaire : toutes les ventes ouvertes, puis retour au compte gratuit.`;
 
 /**
- * La ligne visible en tête du formulaire d'inscription sur téléphone, à la place du texte complet
- * (les conditions sont dans un repli « Conditions de l'essai gratuit », voir
- * `LAUNCH_OFFER_DURATION_TEXT`).
- */
-export const LAUNCH_OFFER_SIGNUP_LINE = `${LAUNCH_OFFER_SHORT_TEXT} ni prélèvement ensuite.`;
-
-/**
- * Règles de l'essai, reprises dans l'article « Essai gratuit à l'inscription » des CGV
- * (`src/routes/conditions-generales.tsx`, qui les écrit en toutes lettres : le texte juridique est
- * ancré par empreinte). La clause de retrait anticipé reprend la relecture juridique du 20/10/2026.
+ * Règles de l'essai, écrites en toutes lettres dans l'article « Essai gratuit à l'inscription » des
+ * CGV (`src/routes/conditions-generales.tsx`, texte ancré par empreinte).
  *
  * La fin de l'essai : retour à Découverte, offre payante ensuite, retrait anticipé limité.
  */
@@ -99,23 +72,18 @@ export function signupTrialDateLabel(iso: string): string {
     .join("");
 }
 
-/** Compte confirmé auquel la base refuse l'essai (pas le premier de son adresse, adresse jetable). */
-export const SIGNUP_TRIAL_DENIED_TEXT =
-  "L’essai gratuit n’a pas été accordé à ce compte : il est réservé au premier compte confirmé de chaque personne et n’est pas ouvert aux adresses jetables. Votre compte reste en offre Découverte. Si vous pensez qu’il s’agit d’une erreur, écrivez-nous depuis la page Contact.";
-
 /**
  * État de l'essai d'un compte dont on connaît les droits (Mon compte) : en cours jusqu'à telle date,
- * terminé, prolongé par l'administrateur, ou refusé. `null` quand le compte n'a pas d'essai connu (abonné, état non lu).
+ * terminé ou prolongé par l'administrateur. `null` quand le compte n'a pas d'essai connu (abonné,
+ * état non lu).
  */
 export function signupTrialStatusText({
   trialEndsAt,
   trialEndedAt,
-  trialDenied,
   trialExtension,
 }: {
   trialEndsAt?: string | null;
   trialEndedAt?: string | null;
-  trialDenied?: boolean;
   /** L'essai a été prolongé par l'administrateur : `trialEndsAt` est la fin de la prolongation. */
   trialExtension?: boolean;
 }): string | null {
@@ -128,7 +96,6 @@ export function signupTrialStatusText({
   if (trialEndedAt) {
     return `Votre essai gratuit de l’offre Analyse s’est terminé le ${signupTrialDateLabel(trialEndedAt)} : votre compte est revenu à l’offre Découverte. Pour continuer avec l’offre Analyse, il faudra y souscrire ; l’état de l’abonnement est indiqué ci-dessous.`;
   }
-  if (trialDenied) return SIGNUP_TRIAL_DENIED_TEXT;
   return null;
 }
 

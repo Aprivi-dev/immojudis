@@ -112,7 +112,6 @@ const data: AdminPilotage = {
   snapshot: {
     accountsTotal: 45,
     accountsConfirmed: 40,
-    launchOfferAccounts: 33,
     reminderConsentsActive: 14,
     dossiersTotal: 40,
     dossierAccountsTotal: 18,
