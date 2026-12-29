@@ -162,6 +162,7 @@ const AUTOPILOT_CODE_LABELS: Record<string, string> = {
   draft_recipient_mismatch: "brouillon adressé à un autre destinataire",
   template_not_approved: "modèle de message non approuvé pour l’envoi automatique",
   draft_stale: "brouillon caduc (vente changée), annulé",
+  sale_hidden: "vente que le site ne montre pas, brouillon gardé",
   simulated_draft_cancelled: "brouillon simulé annulé au passage en mode réel",
   roundtrip_probe_error: "envoi de la sonde d’aller-retour impossible",
   draft_rotated:

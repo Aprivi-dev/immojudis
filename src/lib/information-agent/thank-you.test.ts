@@ -149,7 +149,14 @@ function tables(): Tables {
     information_agent_evidence_assets: [
       { id: "body-1", case_id: CASE, metadata: { evidence_kind: "email_body" } },
     ],
-    auction_sales: [{ id: SALE, status: "upcoming", sale_date: "2026-12-10T13:00:00Z" }],
+    auction_sales: [
+      {
+        id: SALE,
+        status: "upcoming",
+        sale_date: "2026-12-10T13:00:00Z",
+        catalogue_quarantined: false,
+      },
+    ],
     information_agent_contacts: [
       {
         normalized_email: EMAIL,
@@ -313,6 +320,15 @@ describe("remerciement automatique : envoi", () => {
     expect(row()).toMatchObject({ status: "failed", reason: "recipient_not_eligible" });
   });
 
+  it("vente masquée après la réservation : aucun envoi", async () => {
+    mocks.contact.mockImplementationOnce(async () => {
+      mocks.db.tables.auction_sales![0]!.catalogue_quarantined = true;
+    });
+    await run();
+    expect(provider).not.toHaveBeenCalled();
+    expect(row()).toMatchObject({ status: "failed", reason: "sale_hidden" });
+  });
+
   it("pilote arrêté après la réservation : aucun envoi", async () => {
     mocks.contact.mockImplementationOnce(async () => {
       mocks.db.tables.information_agent_autopilot_settings![0]!.auto_stopped_at = "2026-11-12";
@@ -368,6 +384,16 @@ describe("remerciement automatique : panne du passage", () => {
     expect(await run()).toEqual({ sent: 0, refused: 0, unknown: 0, interrupted: true });
     expect(provider).not.toHaveBeenCalled();
     expect(logged()).toContain(code);
+    expect(logged()).not.toMatch(/fictel/i);
+  });
+
+  it("vente illisible : rien ne part pour ce dossier", async () => {
+    const error = { code: "57014", message: `panne pour ${EMAIL}` };
+    use(undefined, { auction_sales: { data: null, error, count: null } });
+    expect(await run()).toMatchObject({ sent: 0, unknown: 1 });
+    expect(provider).not.toHaveBeenCalled();
+    expect(row()).toBeUndefined();
+    expect(logged()).toContain("57014");
     expect(logged()).not.toMatch(/fictel/i);
   });
 
@@ -611,6 +637,11 @@ describe("remerciement automatique : exclusions", () => {
     ],
     ["vente retirée", "sale_withdrawn", on("auction_sales", { status: "withdrawn" })],
     ["vente introuvable", "sale_withdrawn", (seed) => void (seed.auction_sales = [])],
+    [
+      "vente que le site ne montre pas",
+      "sale_hidden",
+      on("auction_sales", { catalogue_quarantined: true }),
+    ],
     ["vente passée", "sale_past", on("auction_sales", { sale_date: "2026-11-12T08:00:00Z" })],
     ["vente sans date", "sale_past", on("auction_sales", { sale_date: null })],
     ["date changée", "sale_past", on("auction_sales", { sale_date: "2027-01-14T13:00:00Z" })],

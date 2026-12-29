@@ -60,7 +60,13 @@ export type ThankYouFacts = {
   factStatuses: string[];
   /** Analyses des pièces et des corps de message du dossier. */
   analyses: Array<MessageEvidenceAnalysis & { messageId: string; isBody: boolean }>;
-  sale: { available: boolean; saleDate: string | null; draftSaleDate: string | null };
+  sale: {
+    available: boolean;
+    /** Le site ne montre pas la vente (quarantaine) : le message dit que les précisions peuvent figurer sur la fiche. */
+    hidden: boolean;
+    saleDate: string | null;
+    draftSaleDate: string | null;
+  };
 };
 
 function field(metadata: unknown, name: string): unknown {
@@ -177,6 +183,7 @@ export function refuseThankYou(
   }
 
   if (!sale.available) return "sale_withdrawn";
+  if (sale.hidden) return "sale_hidden";
   const saleDay = parisDateKeyOrNull(sale.saleDate);
   if (!saleDay || saleDay <= parisDateKey(now)) return "sale_past";
   if (sale.draftSaleDate !== null && parisDateKeyOrNull(sale.draftSaleDate) !== saleDay) {

@@ -326,6 +326,8 @@ export async function approveAndSendMission({
       // La référence de la vente vient de l'annonce : elle ne peut pas faire échouer l'envoi.
       ignore: [legalFooter.saleReference, ...saleSourceTexts(mission)],
     });
+    // Le site a pu cesser de montrer la vente depuis le premier contrôle.
+    await assertInformationAgentSaleCurrent(mission);
     await assertInformationAgentContactAllowed({
       saleId: subscribedMission.sale_id,
       email: edited.recipient_email,

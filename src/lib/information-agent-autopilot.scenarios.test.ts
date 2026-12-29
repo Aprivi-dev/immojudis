@@ -101,6 +101,10 @@ import {
 } from "@/lib/information-agent/send";
 import { isConsumerMailAddress } from "@/lib/information-agent/address-hygiene";
 import { PublicApiError } from "@/lib/api-errors";
+import {
+  INFORMATION_AGENT_SALE_HIDDEN_MESSAGE,
+  InformationAgentSaleHiddenError,
+} from "@/lib/information-agent/draft-checks";
 import { AutopilotSendRefusedError } from "@/lib/information-agent/autopilot-send-guard";
 import { INFORMATION_AGENT_PREVIEW_CHECK_FAILED_MESSAGE } from "@/lib/information-agent/preview";
 
@@ -950,12 +954,16 @@ describe("erreurs du passage et refus au moment de l'envoi (relecture du 14/11/2
     logged.mockRestore();
   });
 
-  it.each(["not_live", "identity_excluded"])(
-    "M3 refus du garde au moment de l'envoi (%s) : journalisé à part, jamais une erreur d'API",
-    async (refusal) => {
+  it.each([
+    ["not_live", new AutopilotSendRefusedError("not_live")],
+    ["identity_excluded", new AutopilotSendRefusedError("identity_excluded")],
+    ["sale_hidden", new InformationAgentSaleHiddenError()],
+  ])(
+    "M3 refus au moment de l'envoi (%s) : journalisé à part, jamais une erreur d'API",
+    async (refusal, error) => {
       const { deps, calls } = harness({
         send: async () => {
-          throw new AutopilotSendRefusedError(refusal);
+          throw error;
         },
       });
       const summary = await runInformationAgentAutopilot(deps);
@@ -1850,6 +1858,31 @@ describe("T1 et lot B du 14/11/2026 : la simulation ne s'arrête plus d'elle-mê
     expect(calls.records.map((record) => record.kind)).toEqual(["run"]);
     expect(calls.records[0].details).toMatchObject({ skip_draft_stale: 1 });
     expect(calls.autoStops).toEqual([]);
+  });
+
+  it("une vente que le site ne montre pas : le brouillon réutilisé est gardé, et rien ne part", async () => {
+    mocks.db.rows = [reused({ sale_date: null, starting_price_eur: 120000 })];
+    mocks.db.sale = {
+      status: "upcoming",
+      sale_date: null,
+      starting_price_eur: 120000,
+      catalogue_quarantined: true,
+    };
+    expect(await prepareAutopilotDraft(candidate(), settings(), "run-1")).toMatchObject({
+      missionId: "current",
+    });
+
+    const { deps, calls } = harness({
+      preview: async () => ({
+        blockers: [INFORMATION_AGENT_SALE_HIDDEN_MESSAGE],
+        fingerprint: null,
+      }),
+    });
+    const summary = await runInformationAgentAutopilot(deps);
+    expect(summary).toMatchObject({ status: "ran", sent: 0, skipped: { sale_hidden: 1 } });
+    expect(calls.records.map((record) => record.kind)).toEqual(["run"]);
+    expect(calls.autoStops).toEqual([]);
+    expect(mocks.cancel).not.toHaveBeenCalled();
   });
 
   it("une vente inchangée : le brouillon est réutilisé tel quel", async () => {

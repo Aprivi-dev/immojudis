@@ -27,6 +27,7 @@ export const THANK_YOU_REFUSAL_LABELS = {
     "la réponse contient autre chose que des informations sur le bien et des politesses",
   nothing_useful: "aucune information ni pièce lue",
   sale_withdrawn: "vente retirée",
+  sale_hidden: "vente que le site ne montre pas",
   sale_past: "vente passée, sans date ou de date changée",
   contact_opposed: "contact opposé ou adresse en rebond",
   address_refused: "adresse qui ne reçoit pas de courrier ou hors essai",

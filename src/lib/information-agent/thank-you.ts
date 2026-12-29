@@ -218,7 +218,7 @@ async function loadThankYouCase(caseId: string): Promise<ThankYouCase> {
       .then(allRows),
     supabaseAdmin
       .from("auction_sales")
-      .select("status,sale_date")
+      .select("status,sale_date,catalogue_quarantined")
       .eq("id", informationCase.sale_id)
       .maybeSingle(),
   ]);
@@ -263,6 +263,7 @@ async function loadThankYouCase(caseId: string): Promise<ThankYouCase> {
       })),
       sale: {
         available: isAvailableInformationAgentStatus(sale.data?.status ?? null),
+        hidden: sale.data?.catalogue_quarantined !== false,
         saleDate: sale.data?.sale_date ?? null,
         draftSaleDate: typeof draftSaleDate === "string" ? draftSaleDate : null,
       },
