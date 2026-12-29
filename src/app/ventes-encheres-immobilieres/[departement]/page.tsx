@@ -18,7 +18,9 @@ import { loadDepartmentCatalogue } from "@/lib/department-pages.server";
 import { jsonLdString } from "@/lib/json-ld";
 import { pageMetadata } from "@/lib/page-metadata";
 import { loadPublicTribunalActivity } from "@/lib/public-tribunal-activity.server";
+import { tryLoadPublicTribunalDirectory } from "@/lib/public-tribunal-directory.server";
 import { siteOrigin } from "@/lib/site-url";
+import { knownTribunalPages } from "@/lib/tribunal-page-content";
 import { DepartmentView } from "../department-view";
 
 type PageProps = { params: Promise<{ departement: string }> };
@@ -54,7 +56,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     ...pageMetadata({
       path: department.path,
-      title: departmentPageTitle(department),
+      title: { absolute: departmentPageTitle(department) },
       description: departmentPageDescription(department, stats),
     }),
     // Ni vente ni historique : page consultable, mais sans intérêt pour un moteur de recherche. Elle
@@ -76,15 +78,18 @@ export default async function Page({ params }: PageProps) {
     notFound();
   }
 
-  const [catalogue, activity] = await Promise.all([
+  const [catalogue, activity, directory] = await Promise.all([
     loadDepartmentCatalogue(),
     loadPublicTribunalActivity(),
+    tryLoadPublicTribunalDirectory(),
   ]);
   const stats = catalogue.departments[department.code] ?? null;
+  // Sans l'activité, on ne sait pas quels tribunaux ont des ventes ; sans le référentiel, seuls ceux-ci sont
+  // connus.
   const tribunals =
     activity.status === "ok"
-      ? activity.items.filter(
-          (item) => departmentFromCode(item.department)?.code === department.code,
+      ? knownTribunalPages(activity.items, directory.status === "ok" ? directory.items : []).filter(
+          (page) => departmentFromCode(page.activity.department)?.code === department.code,
         )
       : [];
   const neighborCodes = neighboringDepartmentCodes(department.code);

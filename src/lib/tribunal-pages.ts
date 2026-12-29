@@ -1,5 +1,9 @@
 import { departmentCode } from "@/lib/department-code";
-import { DEPARTMENT_PAGE_LISTED_SALES, type DepartmentSale } from "@/lib/department-pages";
+import {
+  DEPARTMENT_PAGE_LISTED_SALES,
+  nextDaySales,
+  type DepartmentSale,
+} from "@/lib/department-pages";
 import {
   courtShortName,
   isRawTribunalCode,
@@ -10,12 +14,14 @@ import type { PublicTribunalDirectoryEntry } from "@/lib/public-tribunal-directo
 import { normalizeFrenchSearchText } from "@/lib/search/french-geo-search";
 import { TRIBUNAL_PAGES_PATH, tribunalCodeSlug } from "@/lib/tribunal-code-path";
 import { parseTimestamp as timestamp } from "@/lib/timestamp";
+import { atPlace } from "@/lib/place-grammar";
 import { formatDate } from "@/lib/format/dates";
 import { formatPrice } from "@/lib/format/numbers";
 
 /**
  * Pages « Ventes judiciaires au tribunal de X » (`/tribunaux/[slug]`), sur le modèle des pages
- * département. Module de calcul pur : adresses, seuil d'indexation, textes. Les chiffres viennent
+ * département. Module de calcul pur : adresses, noms, titre et description (la phrase
+ * d'ouverture et la règle d'indexation sont dans `tribunal-page-content.ts`). Les chiffres viennent
  * de l'activité publique des tribunaux (`get_public_tribunal_activity`, le catalogue seulement) et
  * les ventes de `get_public_tribunal_sales` ; la lecture de la base est dans
  * `tribunal-pages.server.ts`.
@@ -24,19 +30,6 @@ export { TRIBUNAL_PAGES_PATH, tribunalCodeSlug };
 
 /** Ventes détaillées sur la page d'un tribunal : comme celle d'un département. */
 export const TRIBUNAL_PAGE_LISTED_SALES = DEPARTMENT_PAGE_LISTED_SALES;
-
-/**
- * Une page de tribunal est indexable (et listée au sitemap) dès sa première vente à venir. Le seuil
- * des pages de département (trois ventes) ne lui convient pas : un tribunal d'une petite ville
- * oscille entre une et trois ventes, sa page entrait et sortait de l'index au gré du stock alors
- * qu'elle répond à la recherche « vente aux enchères à X » dès qu'elle annonce une vente. Sans
- * aucune vente à venir, la page reste consultable, en `noindex, follow`.
- */
-const TRIBUNAL_PAGE_MIN_SALES = 1;
-
-export function isTribunalPageIndexable(upcomingCount: number): boolean {
-  return upcomingCount >= TRIBUNAL_PAGE_MIN_SALES;
-}
 
 /**
  * Le lieu seul d'un tribunal, sans l'étiquette ni l'article : « TJ Bobigny » donne « Bobigny »,
@@ -263,21 +256,6 @@ export function tribunalPageFromSlug(
   return tribunalPages(items, ambiguous).find((page) => page.slug === slug) ?? null;
 }
 
-/**
- * Les tribunaux dont la page est indexable, par nombre de ventes décroissant. Un tribunal sans nom
- * lisible (code brut à la place du nom) n'y est pas : sa page est en `noindex`.
- */
-export function indexableTribunalPages(
-  items: readonly PublicTribunalActivity[],
-  ambiguous: ReadonlySet<string> = new Set(),
-): TribunalPage[] {
-  return tribunalPages(items, ambiguous).filter(
-    (page) =>
-      isTribunalPageIndexable(page.activity.upcomingCount) &&
-      hasReadableTribunalName(page.activity),
-  );
-}
-
 function lowerFirst(text: string): string {
   return text ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 }
@@ -340,6 +318,19 @@ export function atTribunalPhrase(
   return `au ${tribunalNameInSentence(activity)}`;
 }
 
+/**
+ * « au tribunal de Tarbes », « au tribunal d’Évry » : la forme courte, celle des recherches. Un tribunal
+ * de première instance (outre-mer) et un tribunal sans nom lisible gardent leur nom long.
+ */
+export function atTribunalOf(
+  activity: Pick<PublicTribunalActivity, "name" | "searchName">,
+): string {
+  const raw = (activity.searchName || activity.name).trim();
+  return isFirstInstanceTribunalName(raw) || isRawTribunalCode(raw)
+    ? atTribunalPhrase(activity)
+    : `au tribunal ${withArticle(tribunalPlaceName(raw))}`;
+}
+
 const ALSACE_MOSELLE_DEPARTMENTS = new Set(["57", "67", "68"]);
 /** Tribunaux judiciaires d'Alsace-Moselle : reconnus aussi quand leur département manque ou est faux. */
 const ALSACE_MOSELLE_TRIBUNAL_CODES = new Set([
@@ -370,13 +361,6 @@ export function showsTribunalBiddingGuide(
   return !inAlsaceMoselle;
 }
 
-/** « à Bobigny », « au Puy-en-Velay », « aux Sables-d’Olonne », « à La Rochelle ». */
-function atPlace(place: string): string {
-  if (/^Le\s/i.test(place)) return `au ${place.slice(3)}`;
-  if (/^Les\s/i.test(place)) return `aux ${place.slice(4)}`;
-  return `à ${place}`;
-}
-
 const TITLE_MAX_LENGTH = 48;
 
 /**
@@ -384,23 +368,26 @@ const TITLE_MAX_LENGTH = 48;
  * à Bordeaux ». Il reprend les mots des recherches qui mènent à ces pages (« prochaine vente aux
  * enchères à Bordeaux ») : la ville, pas le tribunal, que le titre de la page et la description
  * nomment. Il tient en 48 caractères : pour un nom trop long
- * (« Saint-Denis-de-la-Réunion »), « Prochaines » est retiré plutôt que de couper le titre. Un
+ * (« Saint-Denis-de-la-Réunion »), « Prochaines » est retiré plutôt que de couper le titre, comme pour
+ * un tribunal sans vente, qui n'en a pas de prochaine à promettre. Un
  * tribunal sans nom lisible n'a pas de ville à écrire.
  */
 export function tribunalPageTitle(
-  activity: Pick<PublicTribunalActivity, "name" | "searchName">,
+  activity: Pick<PublicTribunalActivity, "name" | "searchName" | "upcomingCount">,
 ): string {
   const raw = (activity.searchName || activity.name).trim();
   const place = tribunalPlaceName(raw);
   if (isRawTribunalCode(raw)) return `Ventes aux enchères : ${place}`;
   const title = `Prochaines ventes aux enchères ${atPlace(place)}`;
-  return title.length <= TITLE_MAX_LENGTH ? title : `Ventes aux enchères ${atPlace(place)}`;
+  return activity.upcomingCount > 0 && title.length <= TITLE_MAX_LENGTH
+    ? title
+    : `Ventes aux enchères ${atPlace(place)}`;
 }
 
 const DESCRIPTION_MAX_LENGTH = 158;
 
 /**
- * Description d'une page de tribunal, calculée sur les chiffres de la page. Elle tient en 158
+ * Description d'une page de tribunal qui a des ventes, calculée sur les chiffres de la page. Elle tient en 158
  * caractères : si tout n'y rentre pas, la mise à prix médiane, puis la date, sont retirées plutôt
  * que de couper la phrase. Elle ne dit que ce que la page chiffre. « Immobilière aux enchères »
  * complète le titre, qui ne dit pas de quelles enchères il s'agit.
@@ -416,17 +403,15 @@ export function tribunalPageDescription(
     | "pricedCount"
     | "minStartingPriceEur"
     | "maxStartingPriceEur"
-  >,
+  > & { nextSaleTimeZone?: string },
   now: Date = new Date(),
 ): string {
   const count = activity.upcomingCount;
-  if (count === 0)
-    return `Aucune vente immobilière aux enchères à venir ${atTribunalPhrase(activity)} pour le moment.`;
   const head = `${count} ${count > 1 ? "ventes immobilières aux enchères" : "vente immobilière aux enchères"} à venir ${atTribunalPhrase(activity)}`;
   const nextTime = timestamp(activity.nextSaleDate);
   const next =
     nextTime != null && nextTime >= now.getTime() - 86_400_000
-      ? formatDate(activity.nextSaleDate)
+      ? formatDate(activity.nextSaleDate, null, activity.nextSaleTimeZone)
       : null;
   const nextText = next ? `prochaine audience le ${next}` : null;
   // La médiane n'est écrite qu'avec assez de ventes chiffrées (mêmes seuils que la page).
@@ -486,17 +471,9 @@ export function tribunalActivityWithoutDuplicates<
  */
 export function nextAudienceDate(
   activity: Pick<PublicTribunalActivity, "nextSaleDate">,
-  sales: readonly Pick<DepartmentSale, "saleDate" | "status">[] | null,
+  sales: readonly Pick<DepartmentSale, "saleDate" | "status" | "timeZone">[] | null,
   now: Date = new Date(),
 ): string | null {
   if (!sales) return activity.nextSaleDate;
-  const upcoming = sales
-    .filter((sale) => sale.status !== "postponed")
-    .map((sale) => ({ date: sale.saleDate, time: timestamp(sale.saleDate) }))
-    .filter(
-      (sale): sale is { date: string; time: number } =>
-        sale.date != null && sale.time != null && sale.time > now.getTime(),
-    )
-    .sort((a, b) => a.time - b.time);
-  return upcoming[0]?.date ?? null;
+  return nextDaySales(sales, now)[0]?.saleDate ?? null;
 }

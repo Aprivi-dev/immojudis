@@ -6,6 +6,7 @@ import { Card, PageShell, buttonClasses } from "@/components/ui/primitives";
 import { SALE_CALENDAR_DISCLAIMER } from "@/lib/sale-calendar";
 import { formatDate } from "@/lib/format";
 import {
+  HEARINGS_PAGE_TITLE,
   HEARINGS_WEEK_DAYS,
   HEARINGS_WINDOW_DAYS,
   hearingDepartments,
@@ -74,7 +75,7 @@ export function HearingsView({
         </nav>
       }
       eyebrow="Ventes judiciaires"
-      title="Audiences de ventes judiciaires à venir"
+      title={HEARINGS_PAGE_TITLE}
       description={
         <>
           <p>

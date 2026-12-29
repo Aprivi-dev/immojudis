@@ -174,10 +174,10 @@ async function readDepartmentCatalogue(): Promise<DepartmentCatalogue> {
 // instance. Une erreur n'est jamais mise en cache (`unstable_cache` ne garde que les succès).
 // « v2 » : les noms d'arrondissements y sont normalisés (`normalizeDepartmentCity`) ; un catalogue
 // mis en cache avant ne l'est pas. « v3 » : le fuseau des ventes d'outre-mer.
-// « v4 » : la nouvelle date des ventes reportées.
+// « v4 » : la nouvelle date des ventes reportées. « v5 » : les types de vente présents.
 const cachedDepartmentCatalogue = unstable_cache(
   readDepartmentCatalogue,
-  ["department-pages", "catalogue", "v4"],
+  ["department-pages", "catalogue", "v5"],
   {
     revalidate: DEPARTMENT_CATALOGUE_REVALIDATE_SECONDS,
     tags: [DEPARTMENT_CATALOGUE_CACHE_TAG],

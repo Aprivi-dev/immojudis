@@ -9,11 +9,10 @@ import {
 import {
   TRIBUNAL_PAGE_LISTED_SALES,
   ambiguousTribunalCodes,
+  atTribunalOf,
   atTribunalPhrase,
   hasReadableTribunalName,
-  indexableTribunalPages,
   emptyTribunalActivity,
-  isTribunalPageIndexable,
   knownTribunalFromSlug,
   legacyTribunalPages,
   legacyTribunalRedirectPath,
@@ -172,22 +171,6 @@ describe("tribunalPages", () => {
     expect(tribunalPageFromSlug(items, "justice-tj-1-93")).toBeNull();
     expect(tribunalPageFromSlug(items, "bobigny")).toBeNull();
   });
-
-  it("liste à l'indexation les tribunaux dès une vente à venir, pas ceux qui n'en ont aucune", () => {
-    const items = [
-      court("TJ Bobigny", { code: "b", upcomingCount: 107 }),
-      court("TJ Nantes", { code: "n", upcomingCount: 3 }),
-      court("TJ Brest", { code: "r", upcomingCount: 1 }),
-      court("TJ Foix", { code: "f", upcomingCount: 0 }),
-    ];
-    expect(indexableTribunalPages(items).map((page) => page.slug)).toEqual([
-      "tribunal-judiciaire-bobigny",
-      "tribunal-judiciaire-nantes",
-      "tribunal-judiciaire-brest",
-    ]);
-    expect(isTribunalPageIndexable(0)).toBe(false);
-    expect(isTribunalPageIndexable(1)).toBe(true);
-  });
 });
 
 describe("anciennes adresses et tribunaux sans vente", () => {
@@ -276,13 +259,9 @@ describe("anciennes adresses et tribunaux sans vente", () => {
     expect(knownTribunalFromSlug(directory, "justice-tj-1-97")?.department).toBe("974");
   });
 
-  it("présente un tribunal sans vente avec des chiffres à zéro et une description honnête", () => {
+  it("présente un tribunal sans vente avec des chiffres à zéro", () => {
     const empty = emptyTribunalActivity(directory[0]);
     expect(empty).toMatchObject({ code: "justice_tj_1_93", upcomingCount: 0, nextSaleDate: null });
-    expect(isTribunalPageIndexable(empty.upcomingCount)).toBe(false);
-    expect(tribunalPageDescription(empty)).toBe(
-      "Aucune vente immobilière aux enchères à venir au tribunal judiciaire de Bobigny pour le moment.",
-    );
   });
 });
 
@@ -559,13 +538,28 @@ describe("tribunal sans nom lisible (canonical_name nul)", () => {
       expect(text).not.toContain("justice_tj");
     }
   });
+});
 
-  it("sort de la liste des pages indexables, même au-dessus du seuil", () => {
-    const named = court("TJ Bobigny", { code: "justice_tj_1_93", upcomingCount: 12 });
-    const items = [{ ...unnamed, upcomingCount: 12 }, named];
-    expect(indexableTribunalPages(items).map((page) => page.activity.code)).toEqual([
-      "justice_tj_1_93",
-    ]);
+describe("tribunalPageTitle : tribunal sans vente", () => {
+  it("ne promet pas de prochaines ventes", () => {
+    expect(tribunalPageTitle(court("TJ Albi", { upcomingCount: 0 }))).toBe(
+      "Ventes aux enchères à Albi",
+    );
+  });
+});
+
+describe("atTribunalOf : la forme courte du titre de page", () => {
+  it.each([
+    ["TJ Tarbes", "au tribunal de Tarbes"],
+    ["TJ Paris", "au tribunal de Paris"],
+    ["TJ Évry", "au tribunal d’Évry"],
+    ["TJ Albi", "au tribunal d’Albi"],
+    ["TJ Tribunal judiciaire du Puy-en-Velay", "au tribunal du Puy-en-Velay"],
+    ["TJ Les Sables-d'Olonne", "au tribunal des Sables-d'Olonne"],
+    ["Tribunal de première instance de Papeete", "au tribunal de première instance de Papeete"],
+    ["justice_tj_1_210", "au tribunal judiciaire (nom à confirmer)"],
+  ])("%s → « %s »", (name, phrase) => {
+    expect(atTribunalOf(court(name))).toBe(phrase);
   });
 });
 

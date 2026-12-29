@@ -124,7 +124,9 @@ describe("/audiences-a-venir : génération et indexation", () => {
   it("est indexable avec trois audiences, avec canonical et Open Graph", async () => {
     const metadata = await generateMetadata();
     expect(metadata.robots).toBeUndefined();
-    expect(metadata.title).toBe("Audiences de ventes judiciaires à venir");
+    expect(metadata.title).toEqual({
+      absolute: "Calendrier des ventes aux enchères immobilières au tribunal",
+    });
     expect(metadata.alternates?.canonical).toBe("/audiences-a-venir");
     expect(metadata.openGraph).toMatchObject({ url: "/audiences-a-venir", siteName: "Immojudis" });
     expect(String(metadata.description)).toContain(
@@ -197,7 +199,7 @@ describe("/audiences-a-venir : contenu", () => {
     render(await Page());
 
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
-      "Audiences de ventes judiciaires à venir",
+      "Calendrier des ventes aux enchères immobilières au tribunal",
     ]);
     const week = screen.getByRole("region", { name: /Dans les 7 prochains jours/ });
     expect(week.textContent).toContain("2 audiences");
@@ -215,7 +217,7 @@ describe("/audiences-a-venir : contenu", () => {
       "/sales/00000000-0000-4000-8000-000000000001",
     ]);
     expect(day.textContent).toContain("Pantin (93)");
-    expect(day.textContent).toContain("à 10 h 00");
+    expect(day.textContent).toContain("à 10\u00a0h\u00a000");
     expect(day.textContent).toContain("Mise à prix");
 
     const later = screen.getByRole("region", { name: /Du 8e au 30e jour/ });

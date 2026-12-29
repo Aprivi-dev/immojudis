@@ -2,15 +2,17 @@ import { localDateKey, localToday, parisDateKey } from "@/lib/paris-time";
 import { departmentCode } from "@/lib/department-code";
 import { FRENCH_DEPARTMENTS } from "@/lib/departments";
 import { formatDate, formatDayLongMonth } from "@/lib/format/dates";
-import { formatPrice } from "@/lib/format/numbers";
+import { formatNumber, formatPrice } from "@/lib/format/numbers";
 import { propertyTypeLabel } from "@/lib/format/property-labels";
 import { normalizeFrenchSearchText } from "@/lib/search/french-geo-search";
 import { departmentAdjudications } from "@/lib/observatory-departments";
 import { median } from "@/lib/stats";
 import type { SaleVenueType } from "@/lib/types";
 import { parseTimestamp as timestamp } from "@/lib/timestamp";
+import { departmentIn } from "@/lib/department-grammar";
+import { atPlace } from "@/lib/place-grammar";
 import { postponedSaleLabel } from "@/lib/postponed-sale";
-import { clockZone } from "@/lib/sale-timezone";
+import { clockZone, isDayOnly } from "@/lib/sale-timezone";
 
 /**
  * Pages « Ventes aux enchères immobilières par département » : une page par département, qui
@@ -127,6 +129,8 @@ export type DepartmentStats = {
   medianStartingPriceEur: number | null;
   /** Nombre de ventes au tribunal chiffrées sur lesquelles repose la médiane. */
   medianSampleSize: number;
+  /** Types de vente présents parmi toutes les ventes ; `unknown` quand l'un n'est pas établi. */
+  venueTypes: SaleVenueType[];
   /** Répartition par type de bien, la plus nombreuse d'abord. */
   types: DepartmentTypeCount[];
   /**
@@ -227,6 +231,18 @@ function saleDateWord(venueType: SaleVenueType | null): string {
   return "vente";
 }
 
+/**
+ * Vrai pour une date passée. Un jour seul est enregistré à minuit UTC (`isDayOnly`) : il n'est passé que le
+ * lendemain, à Paris, pas dès le matin même.
+ */
+function isPastSaleDate(value: string | null, now: Date): boolean {
+  const time = timestamp(value);
+  if (value == null || time == null) return false;
+  return isDayOnly(value)
+    ? parisDateKey(new Date(time)) < parisDateKey(now)
+    : time <= now.getTime();
+}
+
 type DatedDepartmentSale = Pick<
   DepartmentSale,
   "venueType" | "status" | "saleDate" | "postponedNewDate" | "timeZone"
@@ -246,8 +262,7 @@ export function departmentSaleDateText(
     return postponedSaleLabel(sale.postponedNewDate, sale.timeZone, now);
   }
   if (!formatted.date) return null;
-  const time = timestamp(sale.saleDate);
-  if (time != null && time < now.getTime()) return "Date de vente passée";
+  if (isPastSaleDate(sale.saleDate, now)) return "Date de vente passée";
   return `${saleDateWord(sale.venueType)} le ${formatted.date}${formatted.time ? ` à ${formatted.time}` : ""}`;
 }
 
@@ -265,9 +280,8 @@ export function departmentSaleTimeText(
   if (sale.status === "postponed") {
     return postponedSaleLabel(sale.postponedNewDate, sale.timeZone, now);
   }
-  const at = timestamp(sale.saleDate);
-  if (at == null) return null;
-  if (at < now.getTime()) return "Date de vente passée";
+  if (timestamp(sale.saleDate) == null) return null;
+  if (isPastSaleDate(sale.saleDate, now)) return "Date de vente passée";
   const word = saleDateWord(sale.venueType);
   return time ? `${word} à ${time}` : `${word}, heure à confirmer`;
 }
@@ -408,8 +422,25 @@ export function groupDepartmentSalesByWeek<T extends DepartmentSale>(
 
 /** Vrai pour une vente dont la date est à venir et valable (la date d'une vente reportée ne l'est plus). */
 function isDatedAhead(sale: Pick<DepartmentSale, "status" | "saleDate">, now: Date): boolean {
-  const time = timestamp(sale.saleDate);
-  return sale.status !== "postponed" && time != null && time > now.getTime();
+  return (
+    sale.status !== "postponed" &&
+    timestamp(sale.saleDate) != null &&
+    !isPastSaleDate(sale.saleDate, now)
+  );
+}
+
+/**
+ * Les ventes du prochain jour de vente (jour civil sur leur lieu), la plus proche d'abord : ni reportée, ni
+ * passée, ni sans date. Vide quand aucune date valable n'est connue.
+ */
+export function nextDaySales<T extends Pick<DepartmentSale, "status" | "saleDate" | "timeZone">>(
+  sales: readonly T[],
+  now: Date = new Date(),
+): T[] {
+  const time = (sale: T) => Date.parse(sale.saleDate!);
+  const ahead = sales.filter((sale) => isDatedAhead(sale, now)).sort((a, b) => time(a) - time(b));
+  const day = (sale: T) => localDateKey(new Date(time(sale)), sale.timeZone);
+  return ahead.filter((sale) => day(sale) === day(ahead[0]));
 }
 
 export function positivePrice(value: number | null): value is number {
@@ -477,6 +508,7 @@ export function aggregateDepartments(
       nextSaleVenueType: nextSale?.venueType ?? null,
       medianStartingPriceEur: median(tribunalPrices),
       medianSampleSize: tribunalPrices.length,
+      venueTypes: [...new Set(sorted.map((sale) => sale.venueType ?? "unknown"))],
       types: [...typeCounts]
         .map(([label, count]) => ({ label, count }))
         .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "fr")),
@@ -500,7 +532,7 @@ export function hasFewDepartmentSales(upcomingCount: number): boolean {
 }
 
 /** Ventes des départements limitrophes montrées sur une page qui a peu de ventes. */
-const DEPARTMENT_NEARBY_SALES = 6;
+export const DEPARTMENT_NEARBY_SALES = 6;
 
 /**
  * Les prochaines ventes datées des départements `codes`, la plus proche d'abord. Une seule par groupe
@@ -569,52 +601,96 @@ const DESCRIPTION_MAX_LENGTH = 158;
 /** Titre de l'index des départements (le gabarit du site ajoute « - Immojudis »). */
 export const DEPARTMENT_INDEX_TITLE = "Ventes aux enchères immobilières par département";
 
-/** Titre d'une page de département : 48 caractères au plus, comme les autres titres du site. */
-export function departmentPageTitle(department: Pick<DepartmentRef, "name">): string {
-  return `Enchères immobilières : ${department.name}`;
+const TITLE_MAX_LENGTH = 60;
+
+/**
+ * Titre d'une page de département, sans le suffixe du site : « Ventes aux enchères immobilières en
+ * Haute-Savoie (74) ». Au-delà de 60 caractères, une forme plus courte plutôt qu'un titre coupé.
+ */
+export function departmentPageTitle(department: Pick<DepartmentRef, "code" | "name">): string {
+  const { code, name } = department;
+  const titles = [
+    `Ventes aux enchères immobilières ${departmentIn(department)} (${code})`,
+    `Ventes aux enchères immobilières : ${name} (${code})`,
+  ];
+  return (
+    titles.find((title) => title.length <= TITLE_MAX_LENGTH) ??
+    `Enchères immobilières : ${name} (${code})`
+  );
+}
+
+const VENUE_PHRASES: Partial<Record<SaleVenueType, string>> = {
+  tribunal: "au tribunal",
+  notary: "chez le notaire",
+  state: "par l’État",
+};
+
+/**
+ * « au tribunal, chez le notaire ou par l’État » : les seuls types de vente présents, toujours dans cet
+ * ordre. `null` dès qu'une vente n'a pas de type établi : la liste serait incomplète.
+ */
+function venuesPhrase(venueTypes: readonly SaleVenueType[]): string | null {
+  if (!venueTypes.length || venueTypes.some((type) => !VENUE_PHRASES[type])) return null;
+  const phrases = (Object.keys(VENUE_PHRASES) as SaleVenueType[])
+    .filter((type) => venueTypes.includes(type))
+    .map((type) => VENUE_PHRASES[type]);
+  const last = phrases.pop();
+  return phrases.length ? `${phrases.join(", ")} ou ${last}` : last!;
+}
+
+/**
+ * Phrase d'ouverture d'une page de département qui a des ventes : leur nombre, leurs types et la prochaine
+ * date annoncée. La commune est celle du bien, pas celle de la vente. `updated` : le jour du catalogue.
+ */
+export function departmentAnswer(
+  department: Pick<DepartmentRef, "code" | "name">,
+  stats: Pick<DepartmentStats, "upcomingCount" | "venueTypes" | "sales">,
+  updated: string | null,
+  now: Date = new Date(),
+): string {
+  const total = stats.upcomingCount;
+  const venues = venuesPhrase(stats.venueTypes);
+  // « relevé » : le catalogue n'est pas exhaustif.
+  // Des types de vente non établis : la phrase dit ce que couvre le catalogue, pas ce qui s'y trouve.
+  const scope = venues ? "" : " des ventes au tribunal, chez le notaire et de l’État";
+  const source = `D’après le catalogue public${scope}${updated ? ` au ${updated}` : ""}`;
+  const found = `${source}, nous avons relevé ${formatNumber(total)} ${
+    total > 1 ? "ventes immobilières" : "vente immobilière"
+  } à venir ${departmentIn(department)}${venues ? `, ${venues}` : ""}.`;
+  const nextSales = nextDaySales(stats.sales, now);
+  const [next] = nextSales;
+  if (!next) return found;
+  // « date » vaut pour une audience, une séance et l'échéance d'une vente de l'État.
+  const date = `La prochaine date annoncée est le ${formatDate(next.saleDate, null, next.timeZone)}`;
+  if (nextSales.length > 1) return `${found} ${date}, avec plusieurs ventes ce jour-là.`;
+  return `${found} ${date}${next.city ? `, pour un bien situé ${atPlace(next.city)}` : ""}.`;
 }
 
 /**
  * Description d'une page de département, calculée sur les chiffres de la page. Elle tient en 158
- * caractères : si tout n'y rentre pas, la mention des types de vente, puis la médiane, puis la date
- * sont retirées plutôt que de couper la phrase.
+ * caractères : si tout n'y rentre pas, la médiane, puis les types de vente, puis la date sont retirés
+ * plutôt que de couper la phrase.
  */
 export function departmentPageDescription(
   department: Pick<DepartmentRef, "code" | "name">,
   stats: Pick<
     DepartmentStats,
-    | "upcomingCount"
-    | "nextSaleDate"
-    | "nextSaleTimeZone"
-    | "nextSaleVenueType"
-    | "medianStartingPriceEur"
+    "upcomingCount" | "nextSaleDate" | "nextSaleTimeZone" | "venueTypes" | "medianStartingPriceEur"
   > | null,
 ): string {
-  const place = `${department.name}, ${department.code}`;
   const count = stats?.upcomingCount ?? 0;
   if (!stats || count === 0) {
-    return `Aucune vente aux enchères immobilière à venir référencée pour le moment (${place}). Créez une alerte pour être prévenu des prochaines.`;
+    return `Aucune vente immobilière aux enchères à venir référencée pour le moment (${department.name}, ${department.code}). Créez une alerte pour être prévenu des prochaines.`;
   }
-  const head = `${count} ${count > 1 ? "ventes aux enchères immobilières" : "vente aux enchères immobilière"} à venir (${place})`;
-  const next = formatDate(stats.nextSaleDate, "", stats.nextSaleTimeZone);
-  const nextWord =
-    stats.nextSaleVenueType === "tribunal"
-      ? "prochaine audience"
-      : stats.nextSaleVenueType === "state"
-        ? "prochaine échéance"
-        : "prochaine vente";
-  const nextText = next ? `${nextWord} le ${next}` : null;
+  const head = `${count} ${count > 1 ? "ventes aux enchères immobilières" : "vente immobilière aux enchères"} à venir ${departmentIn(department)} (${department.code})`;
+  const venues = venuesPhrase(stats.venueTypes);
+  const next = formatDate(stats.nextSaleDate, null, stats.nextSaleTimeZone);
+  const date = next ? ` Prochaine date : ${next}.` : "";
   const median =
     stats.medianStartingPriceEur != null
-      ? `mise à prix médiane au tribunal ${formatPrice(stats.medianStartingPriceEur)}`
-      : null;
-  // Les chiffres passent avant la mention générique des types de vente.
-  for (const details of [[nextText, median], [nextText], []]) {
-    const text = [head, details.filter(Boolean).join(", ")].filter(Boolean).join(" : ");
-    for (const tail of [" Tribunal, notaire ou État.", ""]) {
-      const sentence = `${text}.${tail}`;
-      if (sentence.length <= DESCRIPTION_MAX_LENGTH) return sentence;
-    }
-  }
-  return `${head}.`;
+      ? ` Mise à prix médiane au tribunal : ${formatPrice(stats.medianStartingPriceEur)}.`
+      : "";
+  const withVenues = `${head}${venues ? `, ${venues}` : ""}.${date}`;
+  const texts = [`${withVenues}${median}`, withVenues, `${head}.${date}`];
+  return texts.find((text) => text.length <= DESCRIPTION_MAX_LENGTH) ?? `${head}.`;
 }

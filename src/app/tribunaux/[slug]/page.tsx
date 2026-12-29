@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
-import { departmentFromCode, departmentItemListStructuredData } from "@/lib/department-pages";
+import {
+  departmentFromCode,
+  departmentItemListStructuredData,
+  nextDaySales,
+} from "@/lib/department-pages";
+import { loadDepartmentCatalogue } from "@/lib/department-pages.server";
 import { jsonLdString } from "@/lib/json-ld";
 import { pageMetadata } from "@/lib/page-metadata";
 import type { PublicTribunalActivity } from "@/lib/public-tribunal-activity";
@@ -9,11 +14,17 @@ import { loadPublicTribunalActivity } from "@/lib/public-tribunal-activity.serve
 import { tryLoadPublicTribunalDirectory } from "@/lib/public-tribunal-directory.server";
 import { siteOrigin } from "@/lib/site-url";
 import {
+  emptyTribunalPageDescription,
+  isTribunalPageIndexable,
+  nearbySalesCount,
+  nearbyTribunals,
+  tribunalNearbySales,
+  type TribunalNearbySales,
+} from "@/lib/tribunal-page-content";
+import {
   TRIBUNAL_PAGES_PATH,
   emptyTribunalActivity,
-  hasReadableTribunalName,
   ambiguousTribunalCodes,
-  isTribunalPageIndexable,
   knownTribunalFromSlug,
   legacyTribunalRedirectPath,
   nextAudienceDate,
@@ -39,6 +50,10 @@ type PageProps = { params: Promise<{ slug: string }> };
 // erreur : la réponse n'est pas mise en cache, et une version déjà produite reste servie.
 export const revalidate = 3600;
 
+// Un tribunal sans vente montre celles du catalogue des départements, dont la lecture complète peut tomber
+// sur ce rendu : même durée que ces pages (DEPARTMENT_PAGES_MAX_DURATION_SECONDS, un test le vérifie).
+export const maxDuration = 60;
+
 export async function generateStaticParams() {
   return [];
 }
@@ -50,7 +65,7 @@ type Resolved =
       page: TribunalPage;
       ambiguous: ReadonlySet<string>;
     }
-  /** Tribunal connu du référentiel qui n'a aucune vente à venir : page servie, hors index. */
+  /** Tribunal connu du référentiel qui n'a aucune vente à venir : page servie avec les ventes proches. */
   | {
       kind: "empty";
       items: PublicTribunalActivity[];
@@ -65,7 +80,7 @@ type Resolved =
  * Le tribunal de l'adresse. L'adresse lisible vient du nom du tribunal (« tribunal-judiciaire-
  * grasse ») ; celle par code ne sert plus qu'aux tribunaux sans nom lisible ou au nom partagé par un
  * autre. D'abord les tribunaux qui ont des ventes (activité publique), puis le référentiel complet
- * (page « aucune vente à venir »), puis les anciennes adresses, par code ou par nom (redirection).
+ * (page sans vente à venir), puis les anciennes adresses, par code ou par nom (redirection).
  * Lève une erreur si la base est indisponible : jamais de 404 déduit d'une panne, la réponse n'est
  * alors pas mise en cache.
  */
@@ -116,6 +131,19 @@ async function resolveExactSlug(slug: string): Promise<Resolved> {
   return { kind: "unknown" };
 }
 
+/**
+ * Les ventes proches d'un tribunal qui n'en a aucune à venir ; rien quand il en a. Un catalogue illisible lève
+ * une erreur : la page déjà produite reste servie, avec sa balise `robots`.
+ */
+async function loadNearbySales(
+  tribunal: PublicTribunalActivity,
+  now: Date,
+): Promise<TribunalNearbySales> {
+  const department = departmentFromCode(tribunal.department);
+  if (tribunal.upcomingCount > 0 || !department) return { own: [], neighbors: [] };
+  return tribunalNearbySales(await loadDepartmentCatalogue(), department, now);
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const resolved = await resolvePage((await params).slug);
   if (resolved.kind === "unknown" || resolved.kind === "redirect") {
@@ -123,21 +151,33 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
   const { page } = resolved;
   const sales = resolved.kind === "active" ? await tryLoadTribunalSales(page.activity.code) : null;
+  const listed = sales?.status === "ok" ? sales.sales : null;
+  const now = new Date();
   // Le nombre annoncé est celui de la liste dédoublonnée (même règle que la page).
   const activity = {
     ...tribunalActivityWithoutDuplicates(page.activity, sales),
-    nextSaleDate: nextAudienceDate(page.activity, sales?.status === "ok" ? sales.sales : null),
+    nextSaleDate: nextAudienceDate(page.activity, listed, now),
+    nextSaleTimeZone: nextDaySales(listed ?? [], now)[0]?.timeZone,
   };
+  const nearby = await loadNearbySales(activity, now);
   return {
     ...pageMetadata({
       path: page.path,
       title: tribunalPageTitle(activity),
-      description: tribunalPageDescription(activity),
+      description:
+        activity.upcomingCount > 0
+          ? tribunalPageDescription(activity, now)
+          : emptyTribunalPageDescription(
+              activity,
+              departmentFromCode(activity.department),
+              nearby,
+              now,
+            ),
     }),
-    // Aucune vente à venir, ou un tribunal que le référentiel ne nomme pas : page consultable, mais
-    // sans intérêt pour un moteur de recherche. Elle reste hors du sitemap (même règle) et ses liens
-    // sont suivis.
-    ...(isTribunalPageIndexable(activity.upcomingCount) && hasReadableTribunalName(activity)
+    // Trop peu à montrer, ou un tribunal que le référentiel ne nomme pas : page consultable, mais sans
+    // intérêt pour un moteur de recherche. Elle reste hors du sitemap (même fonction) et ses liens sont
+    // suivis.
+    ...(isTribunalPageIndexable(activity, nearbySalesCount(nearby))
       ? {}
       : { robots: { index: false, follow: true } }),
   };
@@ -150,19 +190,12 @@ export default async function Page({ params }: PageProps) {
   if (resolved.kind === "redirect") permanentRedirect(resolved.path);
   const { items, page, ambiguous } = resolved;
 
-  // Un tribunal sans vente à venir n'a rien à lire : la page le dit, sans interroger la base.
+  // Un tribunal sans vente à venir n'a pas de liste à lire.
   const sales =
     resolved.kind === "active"
       ? await tryLoadTribunalSales(page.activity.code)
       : ({ status: "ok", sales: [], received: 0 } as const);
   const department = departmentFromCode(page.activity.department);
-  const siblings = department
-    ? tribunalPages(items, ambiguous).filter(
-        (other) =>
-          other.activity.code !== page.activity.code &&
-          departmentFromCode(other.activity.department)?.code === department.code,
-      )
-    : [];
   const now = new Date();
   const listed = sales.status === "ok" ? sales.sales : [];
   // Compteur et liste parlent des mêmes ventes : les doublons écartés de la liste le sont aussi du total.
@@ -197,7 +230,12 @@ export default async function Page({ params }: PageProps) {
         salesAvailable={sales.status === "ok"}
         countMayIncludeDuplicates={mayCountDuplicates}
         department={department}
-        siblings={siblings}
+        nearbySales={await loadNearbySales(tribunal, now)}
+        nearbyTribunals={nearbyTribunals(
+          tribunalPages(items, ambiguous),
+          page.activity.code,
+          department,
+        )}
         generatedAt={now}
         pagePath={page.path}
       />

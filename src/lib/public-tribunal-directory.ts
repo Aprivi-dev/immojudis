@@ -2,8 +2,8 @@ import { courtShortName } from "@/lib/public-tribunal-activity";
 
 /**
  * Référentiel public des tribunaux : tous ceux que le site connaît, avec ou sans vente à venir.
- * Il sert aux pages `/tribunaux/[slug]` à distinguer un tribunal connu sans vente (page servie, hors
- * index) d'une adresse inconnue (404). Nom, ville et département d'un tribunal sont publics.
+ * Il sert aux pages `/tribunaux/[slug]` à distinguer un tribunal connu sans vente (page servie, avec
+ * les ventes proches) d'une adresse inconnue (404). Nom, ville et département d'un tribunal sont publics.
  */
 export type PublicTribunalDirectoryEntry = {
   code: string;

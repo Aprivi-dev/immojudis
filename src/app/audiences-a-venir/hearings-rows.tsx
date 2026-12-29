@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { SaleDetailLink } from "@/components/SaleDetailLink";
-import { formatStartingPrice, formatWeekdayDate, propertyTypeLabel } from "@/lib/format";
+import {
+  formatStartingPrice,
+  formatWeekdayDate,
+  propertyTypeLabel,
+  unbrokenTime,
+} from "@/lib/format";
 import {
   HEARINGS_WEEK_DAYS,
   HEARINGS_WINDOW_DAYS,
@@ -46,7 +51,7 @@ function listDay(day: HearingDay, tribunalPaths: Readonly<Record<string, string>
                 </span>
                 <span className="block text-sm text-ink-soft">
                   {propertyTypeLabel(hearing.propertyType)} ·{" "}
-                  {hearing.time ? `à ${hearing.time}` : "heure à confirmer"}
+                  {hearing.time ? `à ${unbrokenTime(hearing.time)}` : "heure à confirmer"}
                 </span>
               </span>
               <span className="text-sm tabular-nums">

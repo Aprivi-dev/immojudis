@@ -190,3 +190,8 @@ export function formatDayMonth<F extends string | null = string>(
 ): string | F {
   return formatParisDate(value, { day: "numeric", month: "short" }, fallback, timeZone);
 }
+
+/** « 14 h 00 » d'un seul tenant : une heure ne se coupe pas en fin de ligne. */
+export function unbrokenTime(time: string | null): string | null {
+  return time && time.replace(" h ", "\u00a0h\u00a0");
+}
