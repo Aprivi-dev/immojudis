@@ -74,16 +74,16 @@ export function splitWrittenDepartment(text: string): { city: string; department
 }
 
 /**
- * « Paris (12) » : la ville, et le numéro écrit après elle entre parenthèses ; `null` si c'est son département
- * (« Marseille (13) »).
+ * « Paris (12) », « Paris (12e) » : la ville, et le numéro écrit après elle entre parenthèses ; `null` si c'est son
+ * département (« Marseille (13) », mais « Marseille (13e) » est l'arrondissement).
  */
 export function splitWrittenNumber(text: string): { city: string; number: number } | null {
-  const [, city, number] = /^(.*)\((\d{1,2})\)\s*$/.exec(text) ?? [];
+  const [, city, number] = /^(.*)\((\d{1,2})\s?(?:e|er|[eè]re|[eè]me)?\)\s*$/i.exec(text) ?? [];
   if (number === undefined || splitWrittenDepartment(text).department) return null;
   return { city: (city ?? "").trim(), number: Number(number) };
 }
 
-/** « Paris (12) » : la ville et le code postal de cet arrondissement ; `null` pour tout autre texte. */
+/** « Paris (12e) » : la ville et le code postal de cet arrondissement ; `null` pour tout autre texte. */
 export function splitWrittenArrondissement(
   text: string,
 ): { city: string; postalCode: string } | null {

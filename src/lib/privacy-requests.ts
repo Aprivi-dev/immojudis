@@ -12,7 +12,7 @@ import {
   type ProfessionalDataExport,
   type ProfessionalErasureReport,
 } from "@/lib/information-agent-professional-rights";
-import { errorCodeForLog } from "@/lib/error-detail-for-log";
+import { errorCode } from "@/lib/log-error-code";
 import { formatDateTime } from "@/lib/format/dates";
 import { escapeLikePattern } from "@/lib/like-pattern";
 import { privacyDeadlineStatus, type PrivacyDeadlineStatus } from "@/lib/privacy-deadline";
@@ -544,7 +544,7 @@ export class ErasureTableError extends Error {
     cause: unknown,
     step: "Erasure" | "Erasure check" = "Erasure",
   ) {
-    super(`${step} failed in ${table}: ${errorCodeForLog(cause)}`);
+    super(`${step} failed in ${table}: ${errorCode(cause)}`);
     this.name = "ErasureTableError";
   }
 }

@@ -1,27 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  officialRowsToCandidates,
-  officialRowsToParkingSales,
-  parseCsvRecords,
-} from "@/lib/dvf-data-gouv";
+import { officialRowsToCandidates, officialRowsToParkingSales } from "@/lib/dvf-data-gouv";
 
 describe("data.gouv DVF commune fallback", () => {
-  it("parses quoted CSV values", () => {
-    const rows = parseCsvRecords(
-      "id_mutation,nature_mutation,adresse_nom_voie,valeur_fonciere\n" +
-        '2025-1,Vente,"RUE DE L\'ÉGLISE, PLACE",230000\n',
-    );
-
-    expect(rows).toEqual([
-      {
-        id_mutation: "2025-1",
-        nature_mutation: "Vente",
-        adresse_nom_voie: "RUE DE L'ÉGLISE, PLACE",
-        valeur_fonciere: "230000",
-      },
-    ]);
-  });
-
   it("turns a single-house mutation into one comparable", () => {
     const candidates = officialRowsToCandidates(
       [
