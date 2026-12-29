@@ -686,30 +686,6 @@ export function selectDueAlertNotificationIds({
     .map((notification) => notification.id);
 }
 
-export function selectDueEmailAlertNotifications({
-  notifications,
-  now = new Date(),
-  limit = DEFAULT_ALERT_NOTIFICATION_DISPATCH_LIMIT,
-}: {
-  notifications: NotificationRow[];
-  now?: Date;
-  limit?: number;
-}): NotificationRow[] {
-  const dueAt = now.getTime();
-  return notifications
-    .filter((notification) => {
-      const scheduledAt = Date.parse(notification.scheduled_for);
-      return (
-        notification.delivery_channel === "email" &&
-        notification.delivery_status === "queued" &&
-        Number.isFinite(scheduledAt) &&
-        scheduledAt <= dueAt
-      );
-    })
-    .sort((left, right) => Date.parse(left.scheduled_for) - Date.parse(right.scheduled_for))
-    .slice(0, clampLimit(limit, MAX_ALERT_NOTIFICATION_DISPATCH_LIMIT));
-}
-
 export function buildAlertNotificationDispatchPatch(now = new Date()): NotificationUpdate {
   const sentAt = now.toISOString();
   return {
