@@ -238,6 +238,65 @@ export function stripeDisputeStatusToPaymentState(
   return "disputed";
 }
 
+/** État d'un paiement : payé, remboursé en totalité, contesté, ou perdu en litige. */
+export type StripePaymentState = "refunded" | "disputed" | "dispute_lost" | "paid";
+
+/**
+ * Relecture d'un paiement avant d'en faire dépendre un accès ou un email : 5 secondes par tentative, un
+ * seul nouvel essai. Ce n'est pas une borne stricte : environ 10,5 s si Stripe ne répond pas, et l'attente
+ * demandée par `Retry-After` (60 s au plus) sur un 503. Ensuite l'erreur remonte.
+ */
+const PAYMENT_READ_OPTIONS: Stripe.RequestOptions = { timeout: 5_000, maxNetworkRetries: 1 };
+
+/** État d'un paiement d'après son litige : ouvert (demande d'information comprise), perdu ou clos. */
+export function paymentStateOfDispute(
+  status: Stripe.Dispute.Status,
+): Exclude<StripePaymentState, "refunded"> {
+  const state = stripeDisputeStatusToPaymentState(status);
+  return state === "cleared" ? "paid" : state;
+}
+
+/**
+ * État du paiement d'après Stripe maintenant : la session d'un événement traité plus tard date du paiement
+ * et ne le dit pas. Les litiges ne sont lus que si la charge en a eu un.
+ */
+export async function readStripePaymentState(paymentIntentId: string): Promise<StripePaymentState> {
+  const { latest_charge: charge } = await getStripe().paymentIntents.retrieve(
+    paymentIntentId,
+    { expand: ["latest_charge"] },
+    PAYMENT_READ_OPTIONS,
+  );
+  if (!charge || typeof charge === "string") {
+    throw new Error(`Stripe payment ${paymentIntentId}: charge not expanded.`);
+  }
+  if (stripeChargeFullyRefunded(charge.amount, charge.amount_refunded)) return "refunded";
+  return charge.disputed ? readDisputedPaymentState(paymentIntentId) : "paid";
+}
+
+/**
+ * État d'un paiement contesté, d'après tous ses litiges : un seul perdu l'emporte, puis un seul ouvert.
+ * `announced`, le litige d'un événement, ne compte que si la liste de Stripe ne le porte pas encore.
+ */
+export async function readDisputedPaymentState(
+  paymentIntentId: string,
+  announced?: Pick<Stripe.Dispute, "id" | "status">,
+): Promise<Exclude<StripePaymentState, "refunded">> {
+  const { data: disputes } = await getStripe().disputes.list(
+    { payment_intent: paymentIntentId, limit: 100 },
+    PAYMENT_READ_OPTIONS,
+  );
+  if (disputes.length === 0) {
+    throw new Error(`Stripe payment ${paymentIntentId}: disputed charge without dispute.`);
+  }
+  const known =
+    announced && !disputes.some(({ id }) => id === announced.id)
+      ? [...disputes, announced]
+      : disputes;
+  const states = new Set(known.map((dispute) => paymentStateOfDispute(dispute.status)));
+  if (states.has("dispute_lost")) return "dispute_lost";
+  return states.has("disputed") ? "disputed" : "paid";
+}
+
 export function stripeObjectId(value: unknown): string | null {
   if (!value) return null;
   if (typeof value === "string") return value;

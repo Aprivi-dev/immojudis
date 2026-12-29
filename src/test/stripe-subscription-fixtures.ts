@@ -70,6 +70,7 @@ export function subscriptionWithLatestInvoice(
     status: "active",
     customer: "cus_1",
     latest_invoice: latestInvoice,
+    items: { data: [{ current_period_end: CREATED + 30 * 86_400 }] },
     ...overrides,
   } as Stripe.Subscription;
 }

@@ -9,7 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 const { db, stripe } = vi.hoisted(() => ({
   db: { from: vi.fn(), rpc: vi.fn(), getUserById: vi.fn() },
-  stripe: { constructEvent: vi.fn(), subscription: vi.fn(), disputes: vi.fn() },
+  stripe: {
+    constructEvent: vi.fn(),
+    subscription: vi.fn(),
+    disputes: vi.fn(),
+    session: vi.fn(),
+    refunded: vi.fn(),
+  },
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -21,14 +27,14 @@ vi.mock("stripe", () => {
     default: class FakeStripe {
       webhooks = { constructEvent: stripe.constructEvent };
       subscriptions = { retrieve: stripe.subscription, list: none };
-      checkout = { sessions: { list: none, retrieve: async () => ({ invoice: null }) } };
+      checkout = { sessions: { list: none, retrieve: stripe.session } };
       paymentIntents = {
         list: none,
         retrieve: async () => ({
           metadata: {},
           latest_charge: {
             amount: 1_900,
-            amount_refunded: 0,
+            amount_refunded: stripe.refunded() ?? 0,
             disputed: stripe.disputes().length > 0,
           },
         }),
@@ -49,6 +55,7 @@ import { handleStripeWebhook } from "@/lib/billing";
 import { runBillingReconciliationJob } from "@/lib/billing-reconciliation";
 import { retryFailedCommercialConfirmations } from "@/lib/commercial-acceptance";
 import { listOverdueConfirmations } from "@/lib/commercial-confirmation-delivery";
+import { expandedInvoice, invoicePayment } from "@/test/stripe-subscription-fixtures";
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const EMAIL = "client@example.test";
@@ -337,6 +344,8 @@ beforeEach(() => {
     return { data: null, error: null };
   });
   stripe.disputes.mockReset().mockReturnValue([]);
+  stripe.refunded.mockReset().mockReturnValue(0);
+  stripe.session.mockReset().mockResolvedValue({ invoice: null });
   stripe.subscription.mockResolvedValue({
     id: "sub_1",
     object: "subscription",
@@ -389,6 +398,94 @@ it("abonnement déjà terminé à la commande : ni confirmation, ni relance, ni 
   expect(accepted).toHaveLength(0);
   await expect(retryAfter(21)).resolves.toMatchObject({ candidateCount: 0 });
   await expect(listOverdueConfirmations(new Date(ORDERED_AT + 48 * HOUR))).resolves.toEqual([]);
+});
+
+describe("relance d'un envoi échoué, quand le paiement de l'abonnement a changé depuis", () => {
+  beforeEach(async () => {
+    placeOrder(SUBSCRIPTION);
+    stripe.session.mockResolvedValue({
+      invoice: expandedInvoice([invoicePayment({ payment_intent: "pi_1" })]),
+    });
+    resend = () => new Response("", { status: 422 });
+    await deliverOrder();
+    expect(delivery()).toMatchObject({ status: "failed", attempt_count: 1 });
+    resend = () => null;
+  });
+
+  it.each([
+    ["remboursé en totalité", () => stripe.refunded.mockReturnValue(1_900)],
+    ["perdu en litige", () => stripe.disputes.mockReturnValue([{ id: "dp_1", status: "lost" }])],
+  ])("%s : aucun email, une seule reprise, aucune alerte", async (_label, revoke) => {
+    revoke();
+
+    await expect(retryAfter(26)).resolves.toMatchObject({ candidateCount: 1, sentCount: 0 });
+    await expect(retryAfter(50)).resolves.toMatchObject({ candidateCount: 0 });
+
+    expect(accepted).toHaveLength(0);
+    await expect(runBillingReconciliationJob()).resolves.toMatchObject({ alert: "clear" });
+  });
+
+  it.each([
+    ["payé", () => undefined],
+    ["remboursé en partie", () => stripe.refunded.mockReturnValue(900)],
+    ["contesté", () => stripe.disputes.mockReturnValue([{ id: "dp_1", status: "needs_response" }])],
+    [
+      "première facture à 0 €, sans paiement",
+      () => stripe.session.mockResolvedValue({ invoice: expandedInvoice([]) }),
+    ],
+    [
+      "remboursement d'un paiement qui n'a pas réglé la facture",
+      () => {
+        stripe.refunded.mockReturnValue(1_900);
+        stripe.session.mockResolvedValue({
+          invoice: expandedInvoice([invoicePayment({ payment_intent: "pi_1" }, "canceled")]),
+        });
+      },
+    ],
+  ])("%s : la confirmation part, une seule fois", async (_label, arrange) => {
+    arrange();
+
+    await expect(retryAfter(21)).resolves.toMatchObject({ candidateCount: 1, sentCount: 1 });
+    await expect(retryAfter(45)).resolves.toMatchObject({ candidateCount: 0 });
+
+    expect(accepted).toHaveLength(1);
+  });
+
+  it("paiement illisible plus de 8 passages : rien ne part, aucun essai compté, puis l'email part", async () => {
+    stripe.session.mockRejectedValue(new Error(`stripe down ${EMAIL}`));
+    for (let day = 1; day <= 9; day += 1) {
+      await expect(retryAfter(24 * day)).resolves.toMatchObject({
+        candidateCount: 1,
+        sentCount: 0,
+      });
+    }
+    expect(accepted).toHaveLength(0);
+    expect(delivery()).toMatchObject({ status: "failed", attempt_count: 1 });
+    expect(delivery()!.error_message).toMatch(/^Paiement illisible chez Stripe/);
+    expect(JSON.stringify([logged, delivery()])).not.toContain(EMAIL);
+
+    stripe.session.mockResolvedValue({ invoice: expandedInvoice([]) });
+    await expect(retryAfter(24 * 10)).resolves.toMatchObject({ candidateCount: 1, sentCount: 1 });
+    expect(accepted).toHaveLength(1);
+    expect(delivery()).toMatchObject({ status: "sent", attempt_count: 2 });
+  });
+});
+
+it("issue inconnue, paiement illisible juste avant 23 heures : plus rien ne part ensuite, l'alerte le dit", async () => {
+  placeOrder(SUBSCRIPTION);
+  resend = () => new Response("", { status: 502 });
+  await expect(deliverOrder()).rejects.toThrow("issue de l'envoi inconnue");
+  const sends = vi.mocked(fetch).mock.calls.length;
+  resend = () => null;
+  stripe.session.mockRejectedValue(new Error("stripe down"));
+
+  await expect(retryAfter(22.9)).resolves.toMatchObject({ candidateCount: 1, sentCount: 0 });
+  expect(delivery()).toMatchObject({ status: "pending", attempt_count: 1 });
+
+  stripe.session.mockResolvedValue({ invoice: null });
+  await expect(retryAfter(46.9)).resolves.toMatchObject({ candidateCount: 0 });
+  expect(fetch).toHaveBeenCalledTimes(sends);
+  await expect(listOverdueConfirmations(new Date())).resolves.toHaveLength(1);
 });
 
 describe.each([SUBSCRIPTION, UNIT_PURCHASE])("confirmation de commande : $label", (tested) => {

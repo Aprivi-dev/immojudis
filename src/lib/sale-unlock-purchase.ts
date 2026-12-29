@@ -3,6 +3,7 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ANALYSIS_RECURRING_PRICE_CENTS } from "@/lib/analysis-offer";
 import { parseStored } from "@/lib/api-error-detail";
+import type { StripePaymentState } from "@/lib/billing-stripe";
 import { chunks } from "@/lib/chunks";
 import {
   SALE_UNLOCK_PURCHASE_REFUSAL_CODES,
@@ -183,7 +184,7 @@ export async function grantPurchasedSaleUnlock(
  */
 export async function recordReversedSaleUnlockPurchase(
   payment: SaleUnlockPayment,
-  state: Exclude<SaleUnlockPaymentState, "paid">,
+  state: Exclude<StripePaymentState, "paid">,
 ): Promise<boolean> {
   const { data, error } = await supabaseAdmin.rpc("record_reversed_sale_unlock_purchase", {
     ...paymentArgs(payment),
@@ -205,12 +206,10 @@ export async function expireSaleUnlockPurchase(checkoutSessionId: string): Promi
   return data === true;
 }
 
-export type SaleUnlockPaymentState = "refunded" | "disputed" | "dispute_lost" | "paid";
-
 /** Remboursement ou litige d'un paiement unitaire : jamais l'abonnement (`user_subscriptions`). */
 export async function recordSaleUnlockPaymentState(args: {
   paymentIntentId: string;
-  state: SaleUnlockPaymentState;
+  state: StripePaymentState;
   eventId: string;
   eventCreated: number;
 }): Promise<boolean> {
@@ -255,10 +254,10 @@ export async function paidSaleUnlockOrder(paymentIntentId: string): Promise<{
 }
 
 /**
- * États définitifs d'un achat dont l'accès est retiré. Un litige ouvert n'en fait pas partie : il peut être
- * gagné, et l'achat redevient alors payé.
+ * États définitifs d'un paiement dont l'accès est retiré. Un litige ouvert n'en fait pas partie : il peut être
+ * gagné, et le paiement redevient alors acquis.
  */
-const REVOKED_PURCHASE_STATES: SaleUnlockPaymentState[] = ["refunded", "dispute_lost"];
+export const REVOKED_PAYMENT_STATES: readonly StripePaymentState[] = ["refunded", "dispute_lost"];
 
 /**
  * Parmi ces sessions Checkout, celles d'un achat à l'unité dont l'accès a été retiré définitivement. L'erreur
@@ -273,7 +272,7 @@ export async function revokedSaleUnlockSessions(
       .from("sale_unlock_purchases")
       .select("checkout_session_id")
       .in("checkout_session_id", chunk)
-      .in("state", REVOKED_PURCHASE_STATES);
+      .in("state", REVOKED_PAYMENT_STATES);
     if (error) {
       throw Object.assign(rpcFailure(error, "Revoked sale unlock purchases read failed."), {
         code: error.code,

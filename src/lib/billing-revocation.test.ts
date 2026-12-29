@@ -206,7 +206,7 @@ describe("chargePaysLatestInvoice", () => {
         subscriptionWithLatestInvoice(expandedInvoice([], { payments: undefined })),
         charge,
       ),
-    ).toThrow(/sub_1/);
+    ).toThrow(/in_latest/);
   });
 });
 

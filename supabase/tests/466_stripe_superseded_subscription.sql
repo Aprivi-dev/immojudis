@@ -2,7 +2,7 @@
 -- a NEW subscription that still grants access (20261021100000_stripe_superseded_subscription.sql).
 begin;
 
-select plan(15);
+select plan(21);
 
 select ok(
   (
@@ -173,6 +173,60 @@ select throws_ok(
   '22023',
   'Invalid Stripe subscription state.',
   'an unknown status is still rejected'
+);
+
+-- 8. Full refund of the current subscription, as the webhook writes it: the payment state, then the
+-- cancelled state of the same subscription, dated from the refund.
+select results_eq(
+  $$select applied from public.apply_stripe_subscription_state(
+      '46600000-0000-4000-8000-000000000001', 'analyse', 'active', 'cus_pgtap466', 'sub_C',
+      now() + interval '30 days', 9000)$$,
+  $$values (true)$$,
+  'subscription C grants access'
+);
+
+select lives_ok(
+  $$select * from public.record_stripe_payment_state(
+      'pi_pgtap466', '46600000-0000-4000-8000-000000000001', 'refunded', 'evt_pgtap466',
+      'charge.refunded', 9500, 'cancelled', true);
+    select * from public.apply_stripe_subscription_state(
+      '46600000-0000-4000-8000-000000000001', 'analyse', 'cancelled', 'cus_pgtap466', 'sub_C',
+      now() + interval '30 days', 9500)$$,
+  'the refund and the cancelled state are recorded'
+);
+
+select ok(
+  (
+    select stripe_subscription_id = 'sub_C'
+      and not app_private.subscription_grants_access(status, current_period_end)
+    from public.user_subscriptions
+    where user_id = '46600000-0000-4000-8000-000000000001'
+  ),
+  'the refunded subscription grants no access before its deletion event'
+);
+
+select results_eq(
+  $$select * from public.apply_stripe_subscription_state(
+      '46600000-0000-4000-8000-000000000001', 'analyse', 'active', 'cus_pgtap466', 'sub_C',
+      now() + interval '30 days', 9500)$$,
+  $$values (false, 'payment_reversed'::text)$$,
+  'an active state of the refunded subscription does not reopen access'
+);
+
+select results_eq(
+  $$select applied from public.apply_stripe_subscription_state(
+      '46600000-0000-4000-8000-000000000001', 'analyse', 'active', 'cus_pgtap466', 'sub_D',
+      now() + interval '30 days', 9600)$$,
+  $$values (true)$$,
+  'a later subscription D grants access'
+);
+
+select results_eq(
+  $$select applied from public.apply_stripe_subscription_state(
+      '46600000-0000-4000-8000-000000000001', 'analyse', 'active', 'cus_pgtap466', 'sub_D',
+      now() + interval '60 days', 9700)$$,
+  $$values (true)$$,
+  'the renewal of subscription D is applied'
 );
 
 select * from finish();
