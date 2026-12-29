@@ -600,17 +600,18 @@ console.info(
 /**
  * Les polices du site, mesurées sur le build et non sur le code source : Manrope partout
  * pour le texte courant, Cormorant Garamond pour les titres (refonte du 24/11/2026).
- * - deux fichiers de police, pas plus, dans `_next/static/media` ;
+ * - trois fichiers de police, pas plus (Cormorant Garamond en a deux), dans `_next/static/media` ;
  * - aucune règle `@font-face` italique dans les feuilles de style ;
- * - l'accueil et /sales (variante statique) préchargent un seul fichier, le même : Manrope. La
- *   police des titres n'est jamais préchargée.
+ * - l'accueil et /sales (variante statique) préchargent les deux mêmes fichiers : Manrope et les
+ *   caractères français de Cormorant Garamond. Le reste de la police des titres n'est jamais
+ *   préchargé.
  */
 async function checkFonts() {
   const media = await readdir(".next/static/media");
   const fontFiles = media.filter((name) => /\.(?:woff2?|ttf|otf)$/iu.test(name));
-  if (fontFiles.length !== 2) {
+  if (fontFiles.length !== 3) {
     throw new Error(
-      `Deux fichiers de police attendus dans .next/static/media (Manrope, Cormorant Garamond), trouvé : ${fontFiles.join(", ") || "aucun"}.`,
+      `Trois fichiers de police attendus dans .next/static/media (Manrope, deux pour Cormorant Garamond), trouvé : ${fontFiles.join(", ") || "aucun"}.`,
     );
   }
   const fontUrls = fontFiles.map((name) => `/_next/static/media/${name}`);
@@ -633,16 +634,16 @@ async function checkFonts() {
   const preloaded = new Set();
   for (const path of [".next/server/app/index.html", ".next/server/app/sales/defaut.html"]) {
     const preloads = fontPreloads(await readFile(path, "utf8"));
-    if (preloads.length !== 1 || !fontUrls.includes(preloads[0])) {
+    if (preloads.length !== 2 || !preloads.every((url) => fontUrls.includes(url))) {
       throw new Error(
-        `${path} doit précharger une seule police, trouvé : ${JSON.stringify(preloads)}.`,
+        `${path} doit précharger deux polices, trouvé : ${JSON.stringify(preloads)}.`,
       );
     }
-    preloaded.add(preloads[0]);
+    for (const url of preloads) preloaded.add(url);
   }
-  if (preloaded.size !== 1) {
+  if (preloaded.size !== 2) {
     throw new Error(
-      `L'accueil et /sales doivent précharger la même police (Manrope), trouvé : ${[...preloaded].join(", ")}.`,
+      `L'accueil et /sales doivent précharger les mêmes polices, trouvé : ${[...preloaded].join(", ")}.`,
     );
   }
 }

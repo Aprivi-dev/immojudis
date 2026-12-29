@@ -24,17 +24,31 @@ changer son nom, puis relancer `npm run build` et comparer le rendu.
 
 ## Titres
 
-| Fichier                          | Famille                     | Axe          | Style  |
-| -------------------------------- | --------------------------- | ------------ | ------ |
-| `cormorant-garamond-latin.woff2` | Cormorant Garamond (v5.3.0) | wght 300-700 | normal |
+| Fichier                             | Famille                     | Axe          | Style  | Préchargé |
+| ----------------------------------- | --------------------------- | ------------ | ------ | --------- |
+| `cormorant-garamond-francais.woff2` | Cormorant Garamond (v5.3.0) | wght 300-700 | normal | oui       |
+| `cormorant-garamond-latin.woff2`    | Cormorant Garamond (v5.3.0) | wght 300-700 | normal | non       |
 
 Depuis la refonte du 24/11/2026, les titres de tout le site sont en Cormorant Garamond ; le texte
-courant reste en Manrope. La police est déclarée dans `src/app/layout.tsx`, sans préchargement.
-`npm run build:budgets` vérifie que le build sert ces deux fichiers, pas plus, et que seule Manrope
-est préchargée.
+courant reste en Manrope. Le premier fichier a les caractères du français : il suffit à presque
+toutes les pages et se précharge, pour que le titre ne change pas de hauteur après le premier
+affichage. Le second ne se télécharge que si un titre contient un autre caractère latin.
+`src/app/layout.tsx` déclare les deux, avec des plages (`unicode-range`) sans recouvrement.
+`npm run build:budgets` vérifie que le build sert ces fichiers et Manrope, pas plus, et que seul le
+second n'est pas préchargé.
 
-Fichier WOFF2 de sous-ensemble `latin` (variable, sans italique), récupéré le 24/11/2026 dans le
-paquet npm `@fontsource-variable/cormorant-garamond` 5.3.0
+`cormorant-garamond-francais.woff2` est extrait du second avec fontTools 4.69.1 ; le dessin des lettres
+et le crénage sont les mêmes. Après un changement de plage, mettre à jour les deux `unicode-range` :
+
+```bash
+pyftsubset cormorant-garamond-latin.woff2 --output-file=cormorant-garamond-francais.woff2 \
+  --flavor=woff2 --notdef-outline --name-IDs='*' \
+  --layout-features=calt,ccmp,kern,liga,lnum,locl,mark,mkmk,tnum \
+  --unicodes="<la plage de la première déclaration>"
+```
+
+`cormorant-garamond-latin.woff2` : fichier WOFF2 de sous-ensemble `latin` (variable, sans italique),
+récupéré le 24/11/2026 dans le paquet npm `@fontsource-variable/cormorant-garamond` 5.3.0
 (`files/cormorant-garamond-latin-wght-normal.woff2`). Licence SIL Open Font License 1.1 conservée à
 côté : `OFL-cormorant-garamond.txt`.
 
