@@ -1,6 +1,6 @@
 import "server-only";
 import { ConfigurationError, PublicApiError } from "@/lib/api-errors";
-import { errorDetailForLog } from "@/lib/error-detail-for-log";
+import { errorCode } from "@/lib/log-error-code";
 import { assertAdmin } from "@/lib/admin-auth.server";
 import { renderInformationRequestEmail } from "../../../emails/information-request";
 import type { SupabaseAuthContext } from "@/integrations/supabase/auth-middleware";
@@ -123,7 +123,7 @@ export async function previewAdminInformationAgentMission({
         blockers.push(error.message);
       } else {
         console.error(
-          JSON.stringify({ scope: "information_agent.preview", error: errorDetailForLog(error) }),
+          JSON.stringify({ scope: "information_agent.preview", code: errorCode(error) }),
         );
         blockers.push(INFORMATION_AGENT_PREVIEW_CHECK_FAILED_MESSAGE);
       }

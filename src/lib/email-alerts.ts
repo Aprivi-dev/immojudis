@@ -552,7 +552,13 @@ async function cancelQueuedEmailNotifications({
     .eq("delivery_status", "queued");
   if (alertId) query = query.eq("alert_id", alertId);
   const { error } = await query;
-  if (error) throw new Error(`Cancelling queued alert emails failed (${reason})`, { cause: error });
+  if (error) {
+    // Avec le code de la base : c'est tout ce que les journaux gardent d'une erreur.
+    throw Object.assign(
+      new Error(`Cancelling queued alert emails failed (${reason})`, { cause: error }),
+      { code: error.code },
+    );
+  }
 }
 
 /**

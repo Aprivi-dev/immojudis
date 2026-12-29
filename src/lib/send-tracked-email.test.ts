@@ -75,7 +75,10 @@ describe("sendTrackedEmail", () => {
   });
 
   it("n'annule pas l'envoi quand le journal est en panne, et ne journalise aucune adresse", async () => {
-    mocks.rpc.mockResolvedValue({ data: null, error: new Error("alice@example.test illisible") });
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "57014", message: "alice@example.test illisible" },
+    });
     const result = await sendTrackedEmail({
       apiKey: "re_FACTICE_FACTICE",
       message,
@@ -87,6 +90,7 @@ describe("sendTrackedEmail", () => {
     expect(result).toMatchObject({ id: "re_FACTICE_2" });
     const logged = JSON.stringify(vi.mocked(console.warn).mock.calls);
     expect(logged).toContain("write_failed");
+    expect(logged).toContain("57014");
     expect(logged.toLowerCase()).not.toContain("alice");
   });
 
