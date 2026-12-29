@@ -14,7 +14,7 @@ describe("SalePublicFurther", () => {
     render(
       <SalePublicFurther
         returnTo="/sales"
-        guides={[
+        links={[
           { href: "/ressources/a", label: "Article A", hint: "Méthode · 8 min de lecture" },
           { href: "/ressources/b", label: "Article B", hint: "Budget · 9 min de lecture" },
         ]}
@@ -23,7 +23,6 @@ describe("SalePublicFurther", () => {
     expect(hrefs()).toEqual([
       "/ventes-immobilieres-judiciaires",
       "/ressources/frais-vente-encheres-judiciaire",
-      "/tribunaux",
       "/simulateur-frais-encheres",
       "/ressources/a",
       "/ressources/b",
@@ -36,7 +35,7 @@ describe("SalePublicFurther", () => {
     render(
       <SalePublicFurther
         returnTo="/sales"
-        guides={[
+        links={[
           { href: "/ressources/frais-vente-encheres-judiciaire", label: "Frais", hint: "Budget" },
         ]}
       />,
@@ -48,6 +47,6 @@ describe("SalePublicFurther", () => {
 
   it("garde les liens communs seuls sans article transmis", () => {
     render(<SalePublicFurther returnTo="/sales" />);
-    expect(hrefs()).toHaveLength(5);
+    expect(hrefs()).toHaveLength(4);
   });
 });

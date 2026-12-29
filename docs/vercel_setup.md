@@ -538,7 +538,7 @@ vide ou absente ferment).
   `/sales` ne sert plus (cookie, `Vary`, rendu dynamique) ou que la page paginée a perdu ses annonces.
   Voir `docs/runbooks/catalogue-visibility-projection.md`.
 
-#### Les trois sitemaps
+#### Les sitemaps
 
 `robots.txt` (quand l'indexation est ouverte) liste tous les sitemaps. Next.js ne génère pas
 d'index de sitemaps : ce sont des fichiers séparés, soumis chacun à Search Console.
@@ -547,6 +547,7 @@ d'index de sitemaps : ce sont des fichiers séparés, soumis chacun à Search Co
 | ------------------------------- | -------------------------------------------------------------------- | ------------------------------- |
 | `/sitemap.xml`                  | Pages (accueil, catalogue, offres, guide, tribunaux, pages légales…) | `src/app/sitemap.ts`            |
 | `/ressources/sitemap.xml`       | Articles du blog, `lastmod` = `updatedAt`, sinon `publishedAt`       | `src/app/ressources/sitemap.ts` |
+| `/tribunaux/sitemap.xml`        | Anciennes adresses de tribunaux, temporaire (retrait le 31/03/2027)  | `src/app/tribunaux/sitemap.ts`  |
 | `/sales/sitemap/0.xml`, `1.xml` | Fiches de ventes publiques **et indexables**, 5 000 URL par fichier  | `src/app/sales/sitemap.ts`      |
 
 - **Fiches minces exclues.** La fonction SQL `app_private.is_indexable_public_sale` (migration

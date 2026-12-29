@@ -71,9 +71,11 @@
   min-width: 0;
 }
 
+/* Le titre de la vente se coupe pour rester sur la ligne ; s'il n'y reste presque plus de place (nom de
+   département long, petit écran), il passe à la suivante : deux lignes au plus. */
 .breadcrumb ol {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0 8px;
   font-size: 13px;
@@ -99,6 +101,7 @@
   color: var(--gold-text);
   text-decoration: underline;
   text-underline-offset: 3px;
+  white-space: nowrap;
 }
 
 .breadcrumb a:hover {
@@ -106,7 +109,7 @@
 }
 
 .breadcrumb li:last-child {
-  flex: 0 1 auto;
+  flex: 1 1 6rem;
 }
 
 .breadcrumb [aria-current="page"] {

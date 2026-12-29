@@ -17,12 +17,13 @@ import {
   type SaleWhen,
 } from "@/lib/seo";
 import { pageMetadata } from "@/lib/page-metadata";
-import { rotatingResources } from "@/lib/resource-related";
+import { saleFurtherLinks } from "@/lib/sale-further-links";
 import { publicSaleOverNotice } from "@/lib/sale-over-notice";
 import { getSaleProcedure, salePublicPreview } from "@/lib/sale-procedure";
 import { SaleHearingNav } from "@/components/sale-detail/SaleHearingNav";
 import { saleHearing } from "@/lib/sale-hearing";
-import { tryLoadUpcomingHearings } from "@/lib/upcoming-hearings.server";
+import { loadSaleTribunalPage } from "@/lib/sale-tribunal-page.server";
+import { tryLoadSaleHearings } from "@/lib/upcoming-hearings.server";
 import { postponedSaleDay, saleDueDate } from "@/lib/sale-window";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { siteOrigin } from "@/lib/site-url";
@@ -66,9 +67,12 @@ function rentReferenceWithinDeadline(
 
 /**
  * Délai maximal de la lecture des audiences (bandeau des ventes de la même audience). Elle est en
- * cache 15 minutes ; cache expiré et base lente, la fiche part sans bandeau plutôt que d'attendre.
+ * cache une heure ; cache expiré et base lente, la fiche part sans bandeau plutôt que d'attendre.
  */
 const HEARINGS_TIMEOUT_MS = 1_500;
+
+/** Délai maximal de la lecture de l'adresse du tribunal : au-delà, la fiche garde le lien par code. */
+const TRIBUNAL_PAGE_TIMEOUT_MS = 1_500;
 
 /** Délai maximal de la lecture d'un droit partiel dans l'annonce : au-delà, la fiche part sans rendement. */
 const PARTIAL_RIGHTS_TIMEOUT_MS = 1_500;
@@ -163,17 +167,20 @@ export default async function Page({ params }: PageProps) {
   // Loyer de référence de la commune (carte ANIL), lu côté serveur : le navigateur ne lit jamais la
   // table. Le rapport enregistré lit la même référence, pour que les deux plafonds restent égaux.
   // Le zonage « zone tendue » de la commune (fait neutre du bloc « Marché locatif ») se lit au même endroit.
-  // Les audiences publiques des 30 prochains jours (une lecture mise en cache, partagée avec
-  // « Audiences à venir ») : la fiche y retrouve les autres ventes de son audience. Base en panne ou
+  // Les audiences publiques des 30 prochains jours (une lecture mise en cache, commune à
+  // toutes les fiches) : la fiche y retrouve les autres ventes de son audience. Base en panne ou
   // vente hors de la liste : pas de bandeau.
-  const [rentReference, housingTension, hearings, partialRights] = sale
+  const [rentReference, housingTension, hearings, partialRights, tribunalPage] = sale
     ? await Promise.all([
         rentReferenceWithinDeadline(sale),
         loadSaleHousingTension(sale),
-        withinDeadline(tryLoadUpcomingHearings(), HEARINGS_TIMEOUT_MS),
+        withinDeadline(tryLoadSaleHearings(), HEARINGS_TIMEOUT_MS),
         withinDeadline(saleMentionsPartialRights(sale.id), PARTIAL_RIGHTS_TIMEOUT_MS),
+        sale.tribunal_code
+          ? withinDeadline(loadSaleTribunalPage(sale.tribunal_code), TRIBUNAL_PAGE_TIMEOUT_MS)
+          : null,
       ])
-    : [null, null, null, null];
+    : [null, null, null, null, null];
   const hearing =
     sale && hearings?.status === "ok" ? saleHearing(hearings.hearings, sale.id) : null;
   // Rendement brut de la fiche publique, calculé ici : le navigateur n'embarque pas le calcul des frais.
@@ -181,13 +188,11 @@ export default async function Page({ params }: PageProps) {
   const openFeeRegimes = openFeeRegimesFromEnv();
   // Frais de la vente à la mise à prix (calcul en cascade de la fiche publique), calculés ici pour la même raison.
   const startingPriceFees = sale ? publicStartingPriceFees(sale, openFeeRegimes) : null;
-  // Deux articles du blog en bas de fiche, différents d'une vente à l'autre : les fiches sont les
-  // pages que les moteurs explorent le plus, chaque article y reçoit des liens (`rotatingResources`).
-  const guides = rotatingResources(id.toLowerCase(), 2).map((article) => ({
-    href: article.href,
-    label: article.title,
-    hint: `${article.category} · ${article.readingMinutes} min de lecture`,
-  }));
+  const furtherLinks = saleFurtherLinks(
+    id.toLowerCase(),
+    sale?.department,
+    preview?.procedure.venueType === "tribunal" ? tribunalPage : null,
+  );
   const now = new Date();
   const structuredData = preview
     ? saleStructuredData(
@@ -223,8 +228,18 @@ export default async function Page({ params }: PageProps) {
         rentalYield={rentalYield}
         partialRights={partialRights}
         startingPriceFees={startingPriceFees}
-        guides={guides}
-        hearingNav={hearing ? <SaleHearingNav hearing={hearing} /> : null}
+        tribunalPath={tribunalPage?.path}
+        furtherLinks={furtherLinks}
+        hearingNav={
+          hearing ? (
+            <SaleHearingNav
+              hearing={hearing}
+              tribunalPath={
+                hearing.tribunalCode === sale?.tribunal_code ? tribunalPage?.path : undefined
+              }
+            />
+          ) : null
+        }
         nextSalePrices={publicNextSalePricesText()}
       />
     </>

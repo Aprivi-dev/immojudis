@@ -42,6 +42,9 @@ import sitemap, { maxDuration } from "./sitemap";
 import { robotsRules as robots, robotsTxt } from "./robots.txt/rules";
 import { GET as robotsRoute } from "./robots.txt/route";
 import resourcesSitemap from "./ressources/sitemap";
+import formerTribunalSitemap from "./tribunaux/sitemap";
+import { contactReportPath, lawyerReportPath } from "@/lib/contact-message";
+import { salesCompareHref } from "@/lib/navigation";
 import salesSitemap, { generateSitemaps as generateSalesSitemaps } from "./sales/sitemap";
 import nextConfig from "../../next.config";
 import { SITEMAP_URL_LIMIT } from "@/lib/public-sitemap.server";
@@ -502,6 +505,19 @@ describe("/sales/sitemap/[id].xml (sales)", () => {
   });
 });
 
+describe("/tribunaux/sitemap.xml (temporaire)", () => {
+  it("liste d'anciennes adresses qui redirigent, jamais une adresse lisible", () => {
+    process.env.SITE_URL = "https://immojudis.com";
+    const entries = formerTribunalSitemap();
+    const slugs = entries.map((entry) => entry.url.replace("https://immojudis.com/tribunaux/", ""));
+    expect(slugs).toHaveLength(40);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    for (const slug of slugs) expect(slug).toMatch(/^(?:justice-tj-1-\d+|[a-z]+)$/);
+    expect(new Set(entries.map((entry) => entry.lastModified))).toEqual(new Set(["2026-11-01"]));
+    delete process.env.SITE_URL;
+  });
+});
+
 describe("robots.txt", () => {
   beforeEach(() => {
     process.env.SITE_URL = "https://immojudis.com";
@@ -529,9 +545,13 @@ describe("robots.txt", () => {
         "Disallow: /api/",
         "Disallow: /publish",
         "Disallow: /reports/shared/",
+        "Disallow: /sales?*comparer=",
+        "Disallow: /avocats?*saleId=",
+        "Disallow: /contact?*vente=",
         "",
         "Sitemap: https://immojudis.com/sitemap.xml",
         "Sitemap: https://immojudis.com/ressources/sitemap.xml",
+        "Sitemap: https://immojudis.com/tribunaux/sitemap.xml",
         "Sitemap: https://immojudis.com/sales/sitemap/0.xml",
         "",
       ].join("\n"),
@@ -549,6 +569,7 @@ describe("robots.txt", () => {
     expect((await robots()).sitemap).toEqual([
       "https://immojudis.com/sitemap.xml",
       "https://immojudis.com/ressources/sitemap.xml",
+      "https://immojudis.com/tribunaux/sitemap.xml",
       "https://immojudis.com/sales/sitemap/0.xml",
     ]);
 
@@ -556,6 +577,7 @@ describe("robots.txt", () => {
     expect((await robots()).sitemap).toEqual([
       "https://immojudis.com/sitemap.xml",
       "https://immojudis.com/ressources/sitemap.xml",
+      "https://immojudis.com/tribunaux/sitemap.xml",
       "https://immojudis.com/sales/sitemap/0.xml",
       "https://immojudis.com/sales/sitemap/1.xml",
       "https://immojudis.com/sales/sitemap/2.xml",
@@ -578,6 +600,7 @@ describe("robots.txt", () => {
     expect((await robots()).sitemap).toEqual([
       "https://immojudis.com/sitemap.xml",
       "https://immojudis.com/ressources/sitemap.xml",
+      "https://immojudis.com/tribunaux/sitemap.xml",
     ]);
   });
 
@@ -586,7 +609,51 @@ describe("robots.txt", () => {
     const result = await robots();
     expect(robotsTxt(result)).not.toMatch(/^Host:/im);
     const rules = result.rules;
-    expect(rules.disallow).toEqual(["/admin/", "/api/", "/publish", "/reports/shared/"]);
+    expect(rules.disallow).toEqual(
+      expect.arrayContaining(["/admin/", "/api/", "/publish", "/reports/shared/"]),
+    );
+    expect(rules.disallow).not.toContain("/login");
+  });
+
+  describe("variantes d'une page ouvertes depuis une vente", () => {
+    /** Vrai quand une règle `Disallow` couvre l'adresse : `*` vaut n'importe quelle suite. */
+    const blocked = async (address: string) =>
+      [(await robots()).rules.disallow].flat().some((rule) => {
+        const pattern = rule
+          .split("*")
+          .map((part) => part.replace(/[.?+^$()[\]{}|\\]/g, "\\$&"))
+          .join(".*");
+        return new RegExp(`^${pattern}`).test(address);
+      });
+    const SALE_ID = "00000000-0000-4000-8000-000000000001";
+    beforeEach(() => {
+      mocks.loadSitemapSaleTotal.mockResolvedValue(10);
+    });
+
+    it.each([
+      salesCompareHref("/sales", SALE_ID),
+      salesCompareHref("/sales?city=Lyon&page=2", SALE_ID),
+      contactReportPath(SALE_ID),
+      lawyerReportPath(SALE_ID),
+      `/avocats?saleId=${SALE_ID}`,
+      `/avocats?bar=Lyon&saleId=${SALE_ID}`,
+    ])("ferme %s", async (address) => {
+      expect(await blocked(address)).toBe(true);
+    });
+
+    it.each([
+      "/sales",
+      "/sales?page=2",
+      "/sales?department=74",
+      `/sales/${SALE_ID}`,
+      "/avocats",
+      "/avocats?bar=Lyon",
+      "/contact",
+      "/contact?sujet=erreur",
+      "/login?mode=investor",
+    ])("laisse ouverte %s", async (address) => {
+      expect(await blocked(address)).toBe(false);
+    });
   });
 
   it.each(["preview", "development"])(
@@ -639,6 +706,7 @@ describe("robots.txt", () => {
       expect(result.sitemap).toEqual([
         "https://immojudis.com/sitemap.xml",
         "https://immojudis.com/ressources/sitemap.xml",
+        "https://immojudis.com/tribunaux/sitemap.xml",
         "https://immojudis.com/sales/sitemap/0.xml",
       ]);
     } finally {

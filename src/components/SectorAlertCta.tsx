@@ -60,6 +60,7 @@ export function SectorAlertCta({
       <div>
         <Link
           href={alertCreationLoginPath(criteria)}
+          rel="nofollow"
           className={buttonClasses({ variant: "primary" })}
         >
           {label}

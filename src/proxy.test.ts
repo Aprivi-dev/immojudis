@@ -257,6 +257,7 @@ describe("proxy matcher", () => {
       "/api/sales/ai-review",
       "/sitemap.xml",
       "/ressources/sitemap.xml",
+      "/tribunaux/sitemap.xml",
       "/sales/sitemap/0.xml",
     ]) {
       expect(matches(path), path).toBe(true);

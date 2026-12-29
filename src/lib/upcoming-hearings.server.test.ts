@@ -1,10 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  caches: [] as Array<{ key: string; revalidate: number; tags: string[] }>,
+}));
 
 vi.mock("next/cache", () => ({
   // Pas de cache de données hors Next.js : chaque appel atteint la base simulée.
-  unstable_cache: <T extends (...args: never[]) => unknown>(fn: T) => fn,
+  unstable_cache: <T extends (...args: never[]) => unknown>(
+    fn: T,
+    key: string[],
+    options: { revalidate: number; tags: string[] },
+  ) => {
+    mocks.caches.push({ key: key.join("/"), ...options });
+    return fn;
+  },
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: { rpc: mocks.rpc },
@@ -12,8 +22,11 @@ vi.mock("@/integrations/supabase/client.server", () => ({
 
 import { HEARINGS_RPC_DAYS } from "./upcoming-hearings";
 import { isProductionRuntime } from "./runtime-phase";
+import { PUBLIC_SALE_REVALIDATE_SECONDS } from "./public-sale.server";
 import {
+  HEARINGS_CACHE_TAG,
   HEARINGS_DATA_REVALIDATE_SECONDS,
+  SALE_HEARINGS_REVALIDATE_SECONDS,
   tryLoadUpcomingHearings,
 } from "./upcoming-hearings.server";
 
@@ -120,6 +133,14 @@ describe("tryLoadUpcomingHearings", () => {
 
   it("garde son cache de données plus court que le rafraîchissement de la page", () => {
     expect(HEARINGS_DATA_REVALIDATE_SECONDS).toBeLessThan(3_600);
+  });
+
+  it("donne à la fiche d'une vente sa propre entrée, d'une heure, vidée avec celle de la page", () => {
+    // Next.js ramène une page à la durée de sa lecture la plus courte.
+    expect(SALE_HEARINGS_REVALIDATE_SECONDS).toBe(PUBLIC_SALE_REVALIDATE_SECONDS);
+    const entries = mocks.caches.filter((cache) => cache.tags.includes(HEARINGS_CACHE_TAG));
+    expect(entries.map((entry) => entry.revalidate)).toEqual([900, 3_600]);
+    expect(new Set(entries.map((entry) => entry.key)).size).toBe(2);
   });
 });
 

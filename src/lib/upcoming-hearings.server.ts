@@ -22,6 +22,13 @@ import { withSaleTimeZones } from "@/lib/public-sale-timezones";
  * pour qu'une audience lue juste avant une régénération ne reste pas affichée deux heures.
  */
 export const HEARINGS_DATA_REVALIDATE_SECONDS = 900;
+/**
+ * La fiche d'une vente lit les mêmes audiences dans une entrée du cache à part : Next.js donne à une
+ * page la durée de vie de sa lecture la plus courte, et chaque fiche se régénérait tous les quarts
+ * d'heure. Même étiquette : une vente changée par la collecte rafraîchit les deux entrées.
+ * Même durée que la fiche (`PUBLIC_SALE_REVALIDATE_SECONDS`, un test les compare).
+ */
+export const SALE_HEARINGS_REVALIDATE_SECONDS = 3_600;
 export const HEARINGS_CACHE_TAG = "upcoming-hearings";
 
 type HearingsRpcClient = {
@@ -67,14 +74,25 @@ async function readUpcomingHearings(): Promise<UpcomingHearingsRead> {
 
 // Une erreur n'est jamais mise en cache (`unstable_cache` ne garde que les succès). La clé change avec
 // la forme de la réponse : un ancien résultat en cache n'est pas relu.
-const cachedUpcomingHearings = unstable_cache(readUpcomingHearings, ["upcoming-hearings", "v5"], {
+const HEARINGS_CACHE_KEY = ["upcoming-hearings", "v5"];
+const cachedUpcomingHearings = unstable_cache(readUpcomingHearings, HEARINGS_CACHE_KEY, {
   revalidate: HEARINGS_DATA_REVALIDATE_SECONDS,
   tags: [HEARINGS_CACHE_TAG],
 });
+const cachedSaleHearings = unstable_cache(
+  readUpcomingHearings,
+  [...HEARINGS_CACHE_KEY, "sale-page"],
+  { revalidate: SALE_HEARINGS_REVALIDATE_SECONDS, tags: [HEARINGS_CACHE_TAG] },
+);
 
 export type UpcomingHearingsResult = PublicLoadResult<UpcomingHearingsRead>;
 
 /** Ne lève pas : une base en panne donne `error`. */
 export function tryLoadUpcomingHearings(): Promise<UpcomingHearingsResult> {
   return tryPublicLoad("[audiences] Audiences à venir indisponibles:", cachedUpcomingHearings);
+}
+
+/** Les mêmes audiences pour la fiche d'une vente (voir `SALE_HEARINGS_REVALIDATE_SECONDS`). Ne lève pas. */
+export function tryLoadSaleHearings(): Promise<UpcomingHearingsResult> {
+  return tryPublicLoad("[fiche] Audiences à venir indisponibles:", cachedSaleHearings);
 }
