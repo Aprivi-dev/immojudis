@@ -9,7 +9,7 @@ export type LaunchOfferResponse = { active: boolean };
 
 /**
  * Durée de cache serveur (processus) ET du CDN pour `GET /api/launch-offer` : l'une après l'autre,
- * elles retardent une coupure de 60 s au plus (le brief du propriétaire : 60 s maximum).
+ * elles retardent une coupure de 60 s au plus.
  */
 export const LAUNCH_OFFER_CACHE_SECONDS = 30;
 
