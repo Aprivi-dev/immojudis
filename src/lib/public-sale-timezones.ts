@@ -19,7 +19,7 @@ const MAX_IDS = 100;
  * La vente peut avoir son propre fuseau : son département n'est pas en métropole, ou manque. Le fuseau
  * lui-même n'est jamais déduit du département, ce test évite seulement une lecture inutile.
  */
-export function mayHaveTimeZone(sale: { department?: string | null }): boolean {
+function mayHaveTimeZone(sale: { department?: string | null }): boolean {
   return !/^(?:\d{2}|2[AB])$/i.test(sale.department ?? "");
 }
 

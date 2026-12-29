@@ -8,7 +8,6 @@ import { occupancyClass } from "@/lib/occupancy-status";
 import type { AuctionSale, SaleFilters, SortKey } from "./types";
 import {
   ALERT_DETAIL_COLUMNS,
-  ALERT_EVALUATION_COLUMNS,
   DETAIL_VIEW,
   DISCOVERY_VIEW as DISCOVERY_VIEW_NAME,
   SALE_LIST_COLUMNS,
@@ -21,7 +20,6 @@ import { assertCloudConfigured } from "./query-configuration";
 import { sanitizeAuctionSaleForDisplay } from "./listing-data-cleanup";
 import { fetchPublicSaleSummary } from "./public-sale-summary";
 import { saleRows } from "./sale-rows";
-import { mayHaveTimeZone } from "@/lib/public-sale-timezones";
 import { saleClosesAt } from "./sale-window";
 import { readPagedRows } from "./paged-read";
 import {
@@ -88,9 +86,7 @@ const SALE_CARD_COLUMN_NAMES = [
 /** Le seul calendrier de la procédure et son fuseau (`cardRows`) : le reste est lourd et se lit sur la fiche. */
 const SALE_SCHEDULE_COLUMNS =
   "sale_window:sale_procedure->sale_window,sale_session:sale_procedure->sale_session,sale_timezone:sale_procedure->sale_timezone";
-/** Sans calendrier : la seule liste à demander dans une requête triée de la vue Découverte. */
-const SALE_CARD_BASE_COLUMNS = SALE_CARD_COLUMN_NAMES.join(",");
-const SALE_CARD_COLUMNS = `${SALE_CARD_BASE_COLUMNS},${SALE_SCHEDULE_COLUMNS}`;
+const SALE_CARD_COLUMNS = `${SALE_CARD_COLUMN_NAMES.join(",")},${SALE_SCHEDULE_COLUMNS}`;
 
 /**
  * Lignes de `SALE_CARD_COLUMNS`. Le calendrier ne reste, dans `sale_procedure`, que s'il donne une
@@ -370,6 +366,44 @@ function readSearchPage(
   );
 }
 
+/**
+ * Une page des colonnes légères du catalogue (`SEARCH_SCAN_COLUMNS`). La vue Découverte nettoie
+ * `sale_procedure` vente par vente, avant le tri et la coupe de la page : elle s'y lit à part, pour les
+ * seules ventes de la page. Une vente retirée entre les deux lectures reste, sans procédure : l'appelant
+ * reconnaît la dernière page à sa longueur.
+ */
+async function readScanPage(
+  db: SupabaseReader,
+  discovery: boolean | undefined,
+  filters: SaleFilters,
+  limit: number,
+  sort: SortKey,
+  offset: number,
+): Promise<AuctionSale[]> {
+  if (!discovery) {
+    return readSearchPage(db, SEARCH_VIEW, SEARCH_SCAN_COLUMNS, filters, limit, sort, offset);
+  }
+  const columns = SEARCH_SCAN_COLUMNS.split(",").filter((column) => column !== "sale_procedure");
+  const sales = await readSearchPage(
+    db,
+    DISCOVERY_SEARCH_VIEW,
+    columns.join(","),
+    filters,
+    limit,
+    sort,
+    offset,
+  );
+  const procedures = await fetchSaleRowsByIds(
+    db,
+    DISCOVERY_SEARCH_VIEW,
+    "id,sale_procedure",
+    {},
+    uniqueSaleIds(sales),
+  );
+  const procedureById = new Map(procedures.map((row) => [row.id, row]));
+  return sales.map((sale) => ({ ...sale, ...procedureById.get(sale.id) }));
+}
+
 export async function getSales(
   filters: SaleFilters = {},
   limit = 100,
@@ -414,7 +448,7 @@ export async function getSales(
 
 /**
  * Ventes à évaluer par les alertes : mêmes filtres et même ordre que `getSales` (date croissante),
- * mais sans les colonnes lourdes de la vue (`ALERT_EVALUATION_COLUMNS`). Les blocs des sources et
+ * mais sans les colonnes lourdes de la vue (`SEARCH_SCAN_COLUMNS`). Les blocs des sources et
  * les pièces des ventes retenues se relisent avec `getSaleAlertDetails`.
  */
 export async function getSalesForAlertEvaluation(
@@ -423,16 +457,7 @@ export async function getSalesForAlertEvaluation(
   offset: number,
   options: { client: SupabaseReader; discovery?: boolean },
 ): Promise<AuctionSale[]> {
-  const catalogView = options.discovery ? DISCOVERY_SEARCH_VIEW : SEARCH_VIEW;
-  return readSearchPage(
-    options.client,
-    catalogView,
-    ALERT_EVALUATION_COLUMNS,
-    filters,
-    limit,
-    "date_asc",
-    offset,
-  );
+  return readScanPage(options.client, options.discovery, filters, limit, "date_asc", offset);
 }
 
 /** Blocs des sources et pièces de ces ventes (catalogue Analyse), par lots de 100 identifiants. */
@@ -458,8 +483,7 @@ export async function getSalesForCompleteSearch(
 ): Promise<AuctionSale[]> {
   if (!options.client && !assertCloudConfigured()) return [];
   const db = options.client ?? (await getSupabase());
-  const catalogView = options.discovery ? DISCOVERY_SEARCH_VIEW : SEARCH_VIEW;
-  return readSearchPage(db, catalogView, SEARCH_SCAN_COLUMNS, filters, limit, sort, offset);
+  return readScanPage(db, options.discovery, filters, limit, sort, offset);
 }
 
 const SALE_ROW_COLUMNS = {
@@ -499,63 +523,22 @@ export async function getSalesForSearch(
   const db = options.client ?? (await getSupabase());
   const catalogView = options.discovery ? DISCOVERY_SEARCH_VIEW : SEARCH_VIEW;
 
-  // The discovery view is a security barrier. EXPLAIN shows that selecting
-  // IDs and then re-reading the barrier doubles its materialization cost, so
-  // keep its single sorted request. The app search view is invoker-safe and
-  // can prune the heavy lateral projections when the first request selects
-  // only IDs.
-  if (!options.discovery) {
-    const ids = uniqueSaleIds(
-      await readSearchPage(db, catalogView, "id", filters, limit, sort, offset),
-    );
-    if (ids.length === 0) return [];
-    // Les identifiants lus sont déjà dans la liste `filters.ids` : on ne la renvoie pas une seconde fois
-    // dans l'URL (jusqu'à 100 identifiants pour « Pépites seulement »).
-    const rows = await fetchSaleRowsByIds(
-      db,
-      catalogView,
-      SALE_CARD_COLUMNS,
-      { ...filters, ids: undefined },
-      ids,
-    );
-    return orderSalesByIds(cardRows(rows), ids);
-  }
-
-  const sales = await readSearchPage(
+  // Les identifiants triés d'abord, puis les cartes de cette page : dans la requête triée, la vue
+  // produirait les photos (tout `raw_payload`) de chaque vente filtrée avant de couper la page.
+  const ids = uniqueSaleIds(
+    await readSearchPage(db, catalogView, "id", filters, limit, sort, offset),
+  );
+  if (ids.length === 0) return [];
+  // Les identifiants lus sont déjà dans la liste `filters.ids` : on ne la renvoie pas une seconde fois
+  // dans l'URL (jusqu'à 100 identifiants pour « Pépites seulement »).
+  const rows = await fetchSaleRowsByIds(
     db,
     catalogView,
-    SALE_CARD_BASE_COLUMNS,
-    filters,
-    limit,
-    sort,
-    offset,
+    SALE_CARD_COLUMNS,
+    { ...filters, ids: undefined },
+    ids,
   );
-  return withSaleSchedules(db, catalogView, sales);
-}
-
-/**
- * Ajoute leur clôture et leur fuseau aux cartes d'une page Découverte. Lue à part, par identifiants : dans la requête
- * triée, la vue calculerait `sale_procedure` pour tout le catalogue filtré avant de couper la page
- * (mesuré : plus de 2 s au lieu de 2 ms). Une audience au tribunal n'a pas de clôture : elle n'est
- * relue que pour son fuseau, hors de métropole. Si cette lecture échoue, la liste s'affiche avec les dates de vente.
- */
-async function withSaleSchedules(
-  db: SupabaseReader,
-  catalogView: typeof DETAIL_VIEW,
-  sales: AuctionSale[],
-): Promise<AuctionSale[]> {
-  const ids = sales
-    .filter((sale) => sale.sale_venue_type !== "tribunal" || mayHaveTimeZone(sale))
-    .map(({ id }) => id);
-  try {
-    const columns = `id,${SALE_SCHEDULE_COLUMNS}`;
-    const schedules = await fetchSaleRowsByIds(db, catalogView, columns, {}, ids);
-    const scheduleById = new Map(schedules.map((schedule) => [schedule.id, schedule]));
-    return cardRows(sales.map((sale) => ({ ...sale, ...scheduleById.get(sale.id) })));
-  } catch (error) {
-    console.warn("[search] calendrier des ventes indisponible:", (error as { code?: string }).code);
-    return sales;
-  }
+  return orderSalesByIds(cardRows(rows), ids);
 }
 
 export async function getSalesCount(
