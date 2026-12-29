@@ -61,8 +61,11 @@ function renderLayout(pathname: string, auth: Record<string, unknown>) {
   return container;
 }
 
-/** Laisse aboutir le contrôle du niveau d'assurance (`AdminMfaGate`). */
+/** Laisse arriver `AdminMfaGate`, chargé à la demande, puis aboutir son contrôle du niveau d'assurance. */
 async function settle() {
+  await act(async () => {
+    await import("@/components/admin/AdminMfaGate");
+  });
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
