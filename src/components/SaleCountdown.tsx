@@ -48,6 +48,11 @@ const TONE_CLASSES = {
   neutral: "bg-white text-brand-navy ring-line",
 } as const;
 
+const TEXT_TONES = { danger: "text-danger", warning: "text-warning", neutral: undefined } as const;
+
+/** `text` : le délai seul, écrit dans une ligne (liste de /sales) ; `chip` : une pastille ; `block` : un encadré. */
+type CountdownVariant = "text" | "chip" | "block";
+
 export function SaleCountdown({
   sale,
   precisionUnknown = false,
@@ -56,9 +61,9 @@ export function SaleCountdown({
 }: {
   sale: AuctionSale;
   precisionUnknown?: boolean;
-  variant?: "chip" | "block";
+  variant?: CountdownVariant;
   /**
-   * Pastille seule : ne rien dire d'une vente passée. Quand la date affichée à côté dit déjà
+   * Pastille ou texte seuls : ne rien dire d'une vente passée. Quand la date affichée à côté dit déjà
    * « Vente passée » (`listingDate`), la répéter serait du bruit.
    */
   omitPast?: boolean;
@@ -80,7 +85,7 @@ export function SaleCountdown({
   }
 
   if (now == null) {
-    return variant === "chip" ? null : (
+    return variant !== "block" ? null : (
       <div className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
         Calcul du délai…
       </div>
@@ -91,25 +96,27 @@ export function SaleCountdown({
   const calendarDays = saleDeadlineCalendarDays(resolved, new Date(now));
   if (!parts || calendarDays == null) {
     if (resolved.deadlineKnown === false) return <Confirmation variant={variant} />;
-    return omitPast && variant === "chip" ? null : <PastSale variant={variant} />;
+    return omitPast && variant !== "block" ? null : <PastSale variant={variant} />;
   }
 
   const closing = resolved.kind === "window";
   const dayLabel = resolved.dateOnly && dayOnlyLabel(calendarDays, closing);
-  const tone = TONE_CLASSES[saleDeadlineTone(calendarDays)];
+  const tone = saleDeadlineTone(calendarDays);
+  const shortLabel = dayLabel || timedLabel(parts, calendarDays);
 
+  if (variant === "text") return <span className={TEXT_TONES[tone]}>{shortLabel}</span>;
   if (variant === "chip") {
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ${tone}`}
+        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ${TONE_CLASSES[tone]}`}
       >
-        <Clock className="h-4 w-4" /> {dayLabel ?? timedLabel(parts, calendarDays)}
+        <Clock className="h-4 w-4" /> {shortLabel}
       </span>
     );
   }
 
   return (
-    <div className={`rounded-lg p-3 ring-1 ${tone}`}>
+    <div className={`rounded-lg p-3 ring-1 ${TONE_CLASSES[tone]}`}>
       <div className="flex items-center gap-2 text-xs font-medium opacity-80">
         <Clock className="h-4 w-4" />
         {closing ? "Temps avant la clôture" : dayLabel ? "Date de vente" : "Temps avant la vente"}
@@ -127,13 +134,14 @@ export function SaleCountdown({
   );
 }
 
-function Confirmation({ variant, status }: { variant: "chip" | "block"; status?: string | null }) {
+function Confirmation({ variant, status }: { variant: CountdownVariant; status?: string | null }) {
   const label =
     status === "postponed"
       ? "Vente reportée"
       : status === "cancelled" || status === "canceled"
         ? "Vente annulée"
         : "Échéance à confirmer";
+  if (variant === "text") return label;
   if (variant === "chip") {
     return (
       <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
@@ -148,7 +156,8 @@ function Confirmation({ variant, status }: { variant: "chip" | "block"; status?:
   );
 }
 
-function PastSale({ variant }: { variant: "chip" | "block" }) {
+function PastSale({ variant }: { variant: CountdownVariant }) {
+  if (variant === "text") return "Vente passée";
   if (variant === "chip") {
     return (
       <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">

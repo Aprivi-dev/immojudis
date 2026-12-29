@@ -38,9 +38,9 @@ export function LaunchOfferListBanner() {
   return (
     <details
       data-testid="launch-offer-list-banner"
-      className="group mb-4 rounded-lg bg-surface-tint text-sm text-ink-strong"
+      className="group border-b border-rule text-sm text-ink-strong"
     >
-      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft">
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 pl-(--lot-start) pr-(--lot-end) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft">
         <span>
           {lead ? <strong className="font-semibold text-brand-navy">{lead}</strong> : null}
           {rest}
@@ -53,7 +53,7 @@ export function LaunchOfferListBanner() {
           />
         </span>
       </summary>
-      <div className="px-4 pb-3 leading-relaxed">
+      <div className="pb-4 pl-(--lot-start) pr-(--lot-end) leading-relaxed">
         <p>{LAUNCH_OFFER_VISITOR_TEXT}</p>
         <Link
           href={loginPathWithRedirect("/sales")}

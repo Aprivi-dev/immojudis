@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { MapPreview } from "./MapPreview";
 
 /** Identifiant du cadre de la carte : cible du lien d'évitement « Aller à la carte ». */
@@ -20,10 +27,12 @@ export function DesktopMapZone({
   started,
   onStart,
   children,
+  figure,
 }: {
   started: boolean;
   onStart: () => void;
   children: ReactNode;
+  figure: ComponentProps<typeof MapPreview>["figure"];
 }) {
   const zone = useRef<HTMLDivElement>(null);
   const focusOnStart = useRef(false);
@@ -48,10 +57,10 @@ export function DesktopMapZone({
       tabIndex={-1}
       role="region"
       aria-label="Carte des ventes"
-      // Sous la barre de filtres collante, dans un cadre arrondi au filet (maquette /sales validée).
-      className="sticky top-[calc(var(--sales-header-height)_+_0.75rem)] h-[calc(100svh_-_var(--sales-header-height)_-_1.5rem)] min-h-[28rem] overflow-hidden rounded-lg border border-line bg-surface-tint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft"
+      // Sous la barre de recherche collante, à fond perdu jusqu'au bord droit de la page.
+      className="sticky top-(--sales-header-height) h-[calc(100svh_-_var(--sales-header-height))] min-h-[28rem] overflow-hidden bg-ink-black focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft"
     >
-      {started ? children : <MapPreview onStart={onStart} onExplicitStart={startFromButton} />}
+      {started ? children : <MapPreview figure={figure} onStart={startFromButton} />}
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>

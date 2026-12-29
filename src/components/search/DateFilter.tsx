@@ -1,6 +1,5 @@
 "use client";
 
-import CalendarDays from "lucide-react/dist/esm/icons/calendar-days.js";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import type * as React from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -64,9 +63,9 @@ export function DateFilter({
         aria-expanded={open}
         aria-controls={open ? contentId : undefined}
         onClick={() => setOpen((current) => !current)}
-        className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line bg-white px-4 text-sm font-semibold text-brand-navy hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+        // La case de la rangée de recherche (`SEARCH_CELL_CLASSES` de `SearchHeader`).
+        className="flex min-h-17 cursor-pointer items-center gap-2 whitespace-nowrap border-l border-rule px-4 font-medium text-brand-navy hover:text-gold-text focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold-soft xl:px-5"
       >
-        <CalendarDays className="h-4 w-4" />
         Date de vente{draft.minSaleDate || draft.maxSaleDate ? " · 1" : ""}
         <ChevronDown className="h-4 w-4" />
       </button>
@@ -76,7 +75,7 @@ export function DateFilter({
           id={contentId}
           role="dialog"
           aria-label="Date de vente"
-          className="absolute right-0 top-full z-50 mt-2 w-64 rounded-md border bg-white p-4 shadow-lg"
+          className="absolute right-0 top-full z-50 w-64 border border-rule bg-surface p-4 shadow-lg"
         >
           <DateRangeFields draft={draft} setDraft={setDraft} />
         </div>

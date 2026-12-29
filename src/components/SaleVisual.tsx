@@ -38,8 +38,6 @@ type SaleVisualProps = {
    * du type de bien.
    */
   sectorMap?: boolean;
-  /** Lieu écrit sous l'illustration (ville), quand aucun visuel n'est disponible. */
-  placeLabel?: string | null;
   /**
    * La position désigne-t-elle un bâtiment de façon fiable (`hasReliableBuildingPosition`) ? Absent :
    * la vérification se charge à la demande, seulement pour une vente dont la précision est
@@ -114,7 +112,6 @@ export function SaleVisual({
   thumbnail = false,
   mapFramingWidth,
   sectorMap = true,
-  placeLabel = null,
   reliablePosition,
 }: SaleVisualProps) {
   const photos = locked ? [] : propertyImages(sale.media);
@@ -254,25 +251,23 @@ export function SaleVisual({
         </div>
       );
     }
-    // Sans photo ni vue fiable : l'illustration du type de bien, signalée « Illustration » (pastille
+    // Sans photo ni vue fiable : l'illustration du type de bien, signalée « Illustration » (mot
     // visible, nom accessible) pour ne jamais passer pour une photo du bien (docs/design/fondations.md).
     return (
       <div
         data-testid="sale-visual-illustration"
         className={cn(
-          "relative flex h-full w-full flex-col items-center justify-center gap-1 overflow-hidden bg-surface-tint px-4 py-3",
+          "relative flex h-full w-full items-end justify-center overflow-hidden bg-ink-black px-3 pb-4 pt-9 text-surface",
           className,
         )}
       >
-        <span className="pointer-events-none absolute left-2 top-2 whitespace-nowrap rounded-md bg-white/95 px-2 py-0.5 text-caption font-medium text-brand-navy">
+        <span className="pointer-events-none absolute left-3 top-2 whitespace-nowrap text-xs font-medium">
           Illustration
         </span>
-        <div className="flex min-h-0 flex-1 justify-center">
-          <PropertyIllustration kind={illustrationKind(sale.property_type)} />
-        </div>
-        {placeLabel ? (
-          <span className="block text-sm font-semibold text-brand-navy">{placeLabel}</span>
-        ) : null}
+        <PropertyIllustration
+          kind={illustrationKind(sale.property_type)}
+          className="h-auto max-h-full w-full max-w-64"
+        />
       </div>
     );
   }

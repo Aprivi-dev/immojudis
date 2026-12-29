@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
+import { SiteHeader } from "@/components/SiteHeader";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -95,6 +96,7 @@ import { useFirstGestureStart } from "./use-first-gesture-start";
 import { useLocationCenter } from "./use-location-center";
 import { useMobileMap } from "./use-mobile-map";
 import { useViewportWrite } from "./use-viewport-write";
+import { MobileMapBand } from "./MapPreview";
 import { MobileMapDialog } from "./MobileMapDialog";
 import {
   LEAVE_MAP_SEARCH,
@@ -110,7 +112,6 @@ import {
   LayoutToggle,
   ResultsSummary,
   ResultsViewToggle,
-  SalesSiteHeader,
   SaveSearchButton,
   SearchHeader,
   SortDropdown,
@@ -118,6 +119,7 @@ import {
 } from "./SearchHeader";
 import { ResultsHelp } from "./ResultsHelp";
 import { SalesCatalogueHead } from "./SalesCatalogueHead";
+import { LIST_INSET_CLASSES } from "./list-classes";
 import { SearchResultsList } from "./SearchResultsList";
 import {
   FEW_RESULTS_ALERT_THRESHOLD,
@@ -752,6 +754,7 @@ export function SearchPage({
   // Une relecture lue plus tôt dans la session (droits changés depuis) reste en cache : sans relecture,
   // aucune de ses lignes n'est transmise à la liste ni à la carte.
   const aiReviewBySaleId = aiReviewStatus === "disabled" ? undefined : account.aiReviewBySaleId;
+  const figure = { sales: displayedSales, aiReviewBySaleId, aiReviewStatus };
   // Abonné de l'offre Analyse : bandeau « Votre suivi », ligne « Mon dossier » des ventes suivies et
   // colonne « Mon plafond » du tableau (voir `useFollowedSales`, chargé avec le bandeau par
   // `FollowedSalesPanel`). Rien n'est chargé ni lu pour les autres.
@@ -832,10 +835,10 @@ export function SearchPage({
   // Un tableau a besoin de largeur : sans « Agrandir la carte », les résultats prennent plus de place.
   // Liste et carte côte à côte dans la largeur de la page (maquette : 1,6 pour 1).
   const splitClass = wideMap
-    ? "lg:grid-cols-[minmax(360px,1fr)_minmax(0,1.6fr)]"
+    ? "lg:grid-cols-[minmax(420px,1fr)_minmax(0,1.6fr)]"
     : displayedView === "table"
       ? "lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)]"
-      : "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]";
+      : "lg:grid-cols-[minmax(0,1.571fr)_minmax(0,1fr)]";
   // Le total du titre : seulement un total connu, jamais la longueur de la page en attendant.
   const listCountLoading =
     isInitialLoading || publicTotalMissing || (isCountLoading && !publicListShown);
@@ -1166,10 +1169,16 @@ export function SearchPage({
           Aller à la carte
         </a>
       ) : null}
-      <SalesSiteHeader refreshing={listBusy && !isInitialLoading} />
+      {/* La pilule des autres pages, qui défile : c'est la barre de recherche qui reste à l'écran. */}
+      <SiteHeader className="absolute" />
+      {/* Région présente dès le départ (vide) : l'annonce suivante sera bien lue. */}
+      <p role="status" className="sr-only">
+        {listBusy && !isInitialLoading ? "Mise à jour des résultats" : null}
+      </p>
 
       <main
         id="contenu"
+        data-flush-footer
         className="min-h-screen bg-background text-brand-navy [--sales-header-height:8.5rem]"
       >
         <SearchHeader
@@ -1177,19 +1186,12 @@ export function SearchPage({
           setDraft={setDraft}
           activeFiltersCount={activeFiltersCount}
           filtersOpen={filtersOpen}
-          savingAlert={savingAlert}
           signedIn={Boolean(user)}
-          dailyAlertsAllowed={hasAnalysisAccess}
-          emailRecapEnabled={emailRecapEnabled}
           pepitesActive={pepitesActive}
           signupLinks={signupLinks}
-          freeAlertUsage={freeAlertUsage}
-          unfollowedNote={unfollowedNote}
-          onAlertDialogOpen={openAlertDialog}
           isDesktop={isDesktop}
           onFiltersOpenChange={changeFiltersOpen}
           onReset={resetFilters}
-          onSaveSearch={saveSearch}
           intro={
             <SalesCatalogueHead
               search={search}
@@ -1209,21 +1211,20 @@ export function SearchPage({
                   />
                 ) : null
               }
-              // Actions de la recherche, réservées au grand écran (sur mobile, l'alerte est à côté du
-              // champ du lieu). Droits inchangés : export réservé à l'offre Analyse, alerte gratuite.
+              // Actions de la recherche. Droits inchangés : export réservé à l'offre Analyse, alerte gratuite.
               actions={
                 <>
+                  <SaveSearchButton
+                    label="Créer une alerte sur cette recherche"
+                    {...alertButtonProps}
+                  />
                   <CsvExportButton
                     exporting={exportingCsv}
                     locked={csvExportLocked}
                     onClick={exportCsv}
                   />
-                  <SaveSearchButton
-                    label="Créer une alerte sur cette recherche"
-                    {...alertButtonProps}
-                  />
                   {excludedSearch.exportNote ? (
-                    <p className="max-w-[24rem] basis-full text-xs leading-normal text-ink-soft">
+                    <p className="text-xs leading-normal text-ink-soft max-lg:hidden">
                       {excludedSearch.exportNote}
                     </p>
                   ) : null}
@@ -1243,14 +1244,18 @@ export function SearchPage({
         />
         {user ? <LazyMonDemarrage className="mx-auto my-3 max-w-[1260px]" /> : null}
 
+        {isDesktop || noResults ? null : (
+          <MobileMapBand figure={figure} onPreload={preloadMapModules} onOpen={mobileMap.openMap} />
+        )}
+
         <div
-          className={`mx-auto grid min-h-[calc(100svh_-_var(--sales-header-height))] max-w-[90rem] gap-6 px-4 lg:px-6 grid-cols-1 ${splitClass}`}
+          className={`grid min-h-[calc(100svh_-_var(--sales-header-height))] grid-cols-1 ${splitClass}`}
         >
           <section
             id={SALES_RESULTS_ID}
             tabIndex={-1}
             // La barre de filtres ne colle à l'écran qu'à partir de lg : en dessous, rien à dégager.
-            className="min-w-0 scroll-mt-3 lg:order-1 lg:scroll-mt-[calc(var(--sales-header-height)+12px)]"
+            className="min-w-0 scroll-mt-3 [--lot-end:var(--page-gutter)] [--lot-start:var(--page-gutter)] lg:order-1 lg:scroll-mt-(--sales-header-height) lg:[--lot-end:1.625rem]"
             aria-label="Résultats de recherche"
             aria-busy={listBusy}
           >
@@ -1259,7 +1264,9 @@ export function SearchPage({
               l'état vide et ses actions montent au premier écran. */}
             {/* Mobile : compteur et tri sur une ligne (le tri se tronque plutôt que de passer dessous),
               l'affichage sur la suivante, à droite ; à 320 px les trois ne tiennent pas ensemble. */}
-            <div className="grid min-h-[4.25rem] grid-cols-[auto_minmax(0,1fr)] items-center justify-between justify-items-end gap-x-3 gap-y-2 border-t border-line py-3 sm:flex sm:flex-wrap">
+            <div
+              className={`grid min-h-18 grid-cols-[auto_minmax(0,1fr)] items-center justify-items-end gap-x-3 py-2 text-[0.9375rem] sm:flex sm:flex-wrap sm:gap-x-6 ${LIST_INSET_CLASSES}`}
+            >
               <ResultsSummary
                 displayCount={displayCount}
                 isLoading={listCountLoading}
@@ -1270,24 +1277,23 @@ export function SearchPage({
                 refreshing={listBusy && !isInitialLoading}
               />
               {noResults ? null : (
-                <div className="contents sm:flex sm:min-w-0 sm:flex-none sm:flex-wrap sm:items-center sm:justify-end sm:gap-2">
+                <div className="contents sm:flex sm:min-w-0 sm:flex-wrap sm:items-center sm:justify-end sm:gap-x-6">
                   {/* Un affichage qui impose son tri (l'agenda) : pas de tri à choisir. */}
                   {sortImposedByView(resultsView) !== undefined ? null : (
-                    <>
-                      <span aria-hidden="true" className="hidden text-sm text-ink-soft sm:inline">
+                    <span className="flex min-w-0 max-w-full items-center gap-2">
+                      <span aria-hidden="true" className="hidden text-ink-soft sm:inline">
                         Trier
                       </span>
                       <SortDropdown
-                        bare
                         preview={isPreview}
                         hasCenter={Boolean(center)}
                         investmentScore={investmentSortAllowed}
                         sort={visibleSort}
                         onChange={chooseSort}
                       />
-                    </>
+                    </span>
                   )}
-                  <div className="col-span-2 sm:contents">
+                  <div className="col-span-2 justify-self-start sm:contents">
                     <ResultsViewToggle view={resultsView} onChange={changeResultsView} />
                   </div>
                   <LayoutToggle wideMap={wideMap} onToggle={() => setWideMap((value) => !value)} />
@@ -1408,17 +1414,15 @@ export function SearchPage({
             )}
 
             {excludedSearch.exportNote ? (
-              <p className="mt-3 text-xs leading-normal text-ink-soft">
+              <p className={`pt-3 text-xs leading-normal text-ink-soft ${LIST_INSET_CLASSES}`}>
                 {excludedSearch.exportNote}
               </p>
             ) : null}
             <details
-              className="mt-3 rounded-lg border border-line-soft bg-white"
+              className={LIST_INSET_CLASSES}
               onToggle={(event) => setStatisticsOpen(event.currentTarget.open)}
             >
-              <summary className="cursor-pointer px-4 py-2 text-sm font-medium">
-                Repères sur cette recherche
-              </summary>
+              <summary className="ruled-link">Repères sur cette recherche</summary>
               {statisticsOpen ? (
                 <LazySearchStatisticsPanel
                   statistics={statisticsData.statistics}
@@ -1442,9 +1446,13 @@ export function SearchPage({
 
           {/* Always rendered (hidden below lg): the two-column layout is decided by CSS
             alone, so nothing shifts when the media query resolves after hydration. */}
-          <aside className="relative hidden pb-6 lg:order-2 lg:block">
+          <aside className="relative hidden halftone lg:order-2 lg:block">
             {isDesktop ? (
-              <DesktopMapZone started={desktopMapStarted} onStart={startDesktopMap}>
+              <DesktopMapZone
+                started={desktopMapStarted}
+                onStart={startDesktopMap}
+                figure={{ ...figure, activeSaleId: hoveredSaleId }}
+              >
                 <LazyMapPanel {...mapPanelProps} />
               </DesktopMapZone>
             ) : null}

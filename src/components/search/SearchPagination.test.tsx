@@ -87,14 +87,13 @@ describe("SearchPagination : liens numérotés", () => {
     expect(list.textContent).toContain("…");
   });
 
-  it("la page courante garde un fond marine : la liste de classes des autres contrôles ne s'y mêle pas", () => {
+  it("la page courante garde un fond noir : la liste de classes des autres contrôles ne s'y mêle pas", () => {
     renderNumbered({ page: 1, totalCount: 1646 });
     const current = screen.getByRole("list").querySelector("[aria-current='page']");
     const classes = (current?.getAttribute("class") ?? "").split(/\s+/);
-    expect(classes).toContain("bg-brand-navy");
-    expect(classes).toContain("text-white");
+    expect(classes).toContain("bg-ink-black");
+    expect(classes).toContain("text-surface");
     // `bg-white` l'emportait sur `bg-brand-navy` : le numéro blanc était invisible.
-    expect(classes).not.toContain("bg-white");
     expect(classes).not.toContain("text-brand-navy");
   });
 

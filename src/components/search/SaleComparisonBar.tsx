@@ -58,7 +58,7 @@ export function SaleComparisonBar({
         aria-label="Sélection à comparer"
         // Sous `lg` : masquée, la pastille « Comparer (N) » de la barre basse la remplace. Elle ne
         // reste collée sous l'en-tête que sur grand écran.
-        className="z-20 hidden border-y border-line-soft bg-surface-tint px-3 py-3 shadow-sm outline-none sm:px-5 lg:sticky lg:top-[var(--sales-header-height)] lg:block"
+        className="z-20 hidden border-y border-rule bg-surface-tint py-3 pl-(--lot-start) pr-(--lot-end) outline-none lg:sticky lg:top-[var(--sales-header-height)] lg:block"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>

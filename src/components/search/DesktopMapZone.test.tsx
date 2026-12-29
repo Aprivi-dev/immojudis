@@ -21,7 +21,7 @@ function Harness({ onStarted }: { onStarted?: () => void }) {
   return (
     <>
       <button type="button">Avant la carte</button>
-      <DesktopMapZone started={started} onStart={start}>
+      <DesktopMapZone started={started} onStart={start} figure={{ sales: [] }}>
         <div data-testid="map-panel">Carte</div>
       </DesktopMapZone>
     </>

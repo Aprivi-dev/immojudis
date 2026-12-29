@@ -87,7 +87,7 @@ export function SearchResultsTable({
 
   return (
     <div
-      className="overflow-x-auto rounded-lg border border-line-soft bg-white"
+      className="overflow-x-auto border-t border-rule"
       role="region"
       aria-label="Résultats sous forme de tableau"
       tabIndex={0}
@@ -101,7 +101,7 @@ export function SearchResultsTable({
             ? "Annonces de cette page : commune et département, type de bien, surface, prix, occupation, date de vente, statut et votre enchère plafond"
             : "Annonces de cette page : commune et département, type de bien, surface, prix, date de vente et statut"}
         </caption>
-        <thead className="border-b border-line-soft bg-surface-muted text-xs text-ink-soft">
+        <thead className="border-b border-rule text-xs text-ink-soft">
           <tr>
             <th scope="col" className="px-3 py-2 font-semibold">
               Commune
@@ -139,7 +139,7 @@ export function SearchResultsTable({
         <tbody>
           {isLoading
             ? Array.from({ length: SKELETON_ROWS }).map((_, index) => (
-                <tr key={index} aria-hidden="true" className="border-b border-line-soft">
+                <tr key={index} aria-hidden="true" className="border-b border-rule">
                   <td colSpan={columnCount} className="px-3 py-4">
                     <div className="h-4 w-full animate-pulse rounded bg-surface-tint" />
                   </td>
@@ -294,7 +294,7 @@ const ListingRow = memo(function ListingRow({
       onMouseLeave={() => onHover(null)}
       onFocusCapture={() => onHover(sale.id)}
       onBlurCapture={() => onHover(null)}
-      className={`border-b border-line-soft align-top last:border-b-0 ${active ? "bg-surface-tint" : "hover:bg-surface-muted"}`}
+      className={`border-b border-rule align-top last:border-b-0 ${active ? "bg-surface" : "hover:bg-surface"}`}
     >
       <th scope="row" className="min-w-0 px-3 py-3 text-left font-normal">
         <Link

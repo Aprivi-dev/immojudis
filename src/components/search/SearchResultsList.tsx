@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useSaleUnlocks } from "@/hooks/use-sale-unlocks";
 import { readFollowedSaleIds } from "@/lib/favorite-lookups";
+import { pointLegend, pointValueFor } from "@/lib/point-grid";
 import { propertyImages } from "@/lib/sale-media";
 import type { AuctionSale } from "@/lib/types";
 import { MAX_COMPARED_SALES } from "@/lib/search/sale-comparison";
@@ -21,6 +22,7 @@ import { TrialEndedOfferNote } from "./TrialEndedOfferNote";
 import { SearchResultsSkeleton } from "./SearchResultsSkeleton";
 import type { FollowedSaleDossier } from "./use-followed-sales";
 import { CompactFavoriteButton, ListingCard } from "./SearchResults";
+import { LIST_INSET_CLASSES } from "./list-classes";
 import { pepiteFlags } from "./listing-text";
 
 /**
@@ -36,7 +38,7 @@ const CompactResults = dynamic(() => import("./CompactResults").then((mod) => mo
     <div
       aria-hidden="true"
       data-testid="compact-results-loading"
-      className="h-96 animate-pulse rounded-lg border border-line-soft bg-white motion-reduce:animate-none"
+      className="h-96 animate-pulse bg-surface-tint motion-reduce:animate-none"
     />
   ),
 });
@@ -56,6 +58,17 @@ const EAGER_IMAGE_COUNT = 1;
 function eagerImageIndex(sales: readonly Pick<AuctionSale, "media">[]): number {
   const withPhoto = sales.findIndex((sale) => propertyImages(sale.media).length > 0);
   return withPhoto === -1 ? 0 : withPhoto;
+}
+
+/** Points que la colonne du prix d'une annonce peut montrer (30 colonnes de 10, voir `PointStrip`). */
+const MAX_PRICE_POINTS = 300;
+
+/** Valeur d'un point des mises à prix de la page : la même pour toutes, sinon elles ne se comparent plus. */
+export function pagePointValue(sales: readonly Pick<AuctionSale, "starting_price_eur">[]): number {
+  return pointValueFor(
+    Math.max(0, ...sales.map((sale) => sale.starting_price_eur ?? 0)),
+    MAX_PRICE_POINTS,
+  );
 }
 
 /** La ligne sous le titre d'une vente (carte ou tableau), d'après ce que la liste en a chargé. */
@@ -146,6 +159,7 @@ export function SearchResultsList({
   const { user, loading: authLoading } = useAuth();
   const saleIds = useMemo(() => sales.map(({ id }) => id), [sales]);
   const firstEagerIndex = useMemo(() => eagerImageIndex(sales), [sales]);
+  const pointValue = useMemo(() => pagePointValue(sales), [sales]);
   const favoriteQueryIds = useMemo(() => [...saleIds].sort(), [saleIds]);
   const favoriteQuery = useQuery({
     queryKey: queryKeys.searchFavoriteStatus(user?.id ?? null, favoriteQueryIds),
@@ -166,11 +180,13 @@ export function SearchResultsList({
   const verifying = Boolean(user) && locked;
 
   return (
-    <div className="pb-24 lg:pb-6">
-      <LaunchOfferListBanner />
-      <LaunchOfferTrialEnd />
-      <TrialEndedOfferNote />
-      {error ? <ErrorState error={error} onRetry={onRetry} /> : null}
+    <div className="border-b border-rule">
+      <div className={LIST_INSET_CLASSES}>
+        <LaunchOfferListBanner />
+        <LaunchOfferTrialEnd />
+        <TrialEndedOfferNote />
+        {error ? <ErrorState error={error} onRetry={onRetry} /> : null}
+      </div>
 
       {/* Les titres des cartes sont des h3 : sans h2 devant eux, la page saute du h1 au h3. */}
       {isLoading || sales.length > 0 ? <h2 className="sr-only">Résultats</h2> : null}
@@ -188,35 +204,44 @@ export function SearchResultsList({
         />
       ) : null}
 
+      {view === "cards" && sales.length > 0 ? (
+        // La mise à prix se compte : la valeur d'un point est dite une fois pour toute la liste.
+        <p className={`-mt-2 pb-3 text-caption text-ink-soft ${LIST_INSET_CLASSES}`}>
+          {pointLegend(pointValue)}
+        </p>
+      ) : null}
+
       {view !== "cards" ? (
-        <CompactResults
-          layout={view}
-          sales={sales}
-          returnTo={returnTo}
-          locked={locked}
-          analysisLocked={analysisLocked}
-          verifying={verifying}
-          isLoading={isLoading}
-          selectedSaleId={selectedSaleId}
-          hoveredSaleId={hoveredSaleId}
-          onHover={onHover}
-          onSelect={onSelect}
-          unlockedIds={unlockedIds}
-          freeUnlockAvailable={freeUnlockAvailable}
-          pepiteSaleIds={pepiteSaleIds}
-          pepiteExposedSaleIds={pepiteExposedSaleIds}
-          aiReviewBySaleId={aiReviewBySaleId}
-          aiReviewStatus={aiReviewStatus}
-          excludedNoteFor={excludedNoteFor}
-          favoriteIds={favoriteIds}
-          favoriteScope={favoriteScope}
-          FavoriteButton={CompactFavoriteButton}
-          dossierBySaleId={dossierBySaleId}
-          sort={sort}
-          onSortChange={onSortChange}
-        />
+        <div className={LIST_INSET_CLASSES}>
+          <CompactResults
+            layout={view}
+            sales={sales}
+            returnTo={returnTo}
+            locked={locked}
+            analysisLocked={analysisLocked}
+            verifying={verifying}
+            isLoading={isLoading}
+            selectedSaleId={selectedSaleId}
+            hoveredSaleId={hoveredSaleId}
+            onHover={onHover}
+            onSelect={onSelect}
+            unlockedIds={unlockedIds}
+            freeUnlockAvailable={freeUnlockAvailable}
+            pepiteSaleIds={pepiteSaleIds}
+            pepiteExposedSaleIds={pepiteExposedSaleIds}
+            aiReviewBySaleId={aiReviewBySaleId}
+            aiReviewStatus={aiReviewStatus}
+            excludedNoteFor={excludedNoteFor}
+            favoriteIds={favoriteIds}
+            favoriteScope={favoriteScope}
+            FavoriteButton={CompactFavoriteButton}
+            dossierBySaleId={dossierBySaleId}
+            sort={sort}
+            onSortChange={onSortChange}
+          />
+        </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-2">
+        <div>
           {isLoading
             ? Array.from({ length: 8 }).map((_, index) => <SearchResultsSkeleton key={index} />)
             : sales.map((sale, index) => (
@@ -224,6 +249,7 @@ export function SearchResultsList({
                   key={sale.id}
                   sale={sale}
                   returnTo={returnTo}
+                  pointValue={pointValue}
                   eagerImage={
                     index >= firstEagerIndex && index < firstEagerIndex + EAGER_IMAGE_COUNT
                   }
@@ -267,7 +293,9 @@ export function SearchResultsList({
       {/* Encart sponsorisé en fin de liste, jamais entre deux annonces ; l'appelant ne le fournit
           que pour la première page. */}
       {!isLoading && sales.length >= 4 && sponsoredPlacement ? (
-        <div className="mt-4">{sponsoredPlacement}</div>
+        <div className={`border-t border-rule py-8 ${LIST_INSET_CLASSES}`}>
+          {sponsoredPlacement}
+        </div>
       ) : null}
     </div>
   );

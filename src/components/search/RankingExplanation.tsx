@@ -5,7 +5,7 @@ import { PEPITE_METHOD_LINK_LABEL, PEPITE_METHOD_PATH } from "@/lib/pepite-copy"
 const RANKING_PAGE_PATH = "/classement-des-annonces";
 
 /**
- * Explication du classement par défaut de /sales (« Mieux renseignées d’abord »), affichée à côté
+ * Explication du classement par défaut de /sales (« Mieux renseignées d’abord »), affichée au pied
  * des résultats. Le texte décrit TOUS les critères réellement appliqués, dans leur ordre de
  * priorité :
  *   1. les ventes dont la position sur la carte est connue (latitude ET longitude non nulles,
@@ -56,27 +56,16 @@ const RANKING_PEPITE_NOTE =
  */
 export function RankingExplanation({
   investmentScore = false,
-  inline = false,
   pepites = false,
 }: {
   investmentScore?: boolean;
   /** Le repère « Pépite » est ouvert au public : sa note d'indépendance de l'ordre s'ajoute. */
   pepites?: boolean;
-  /** Dans la ligne d'aide sous le titre des résultats : ouvert, l'encart prend toute la largeur. */
-  inline?: boolean;
 }) {
   return (
-    <details
-      className={
-        inline
-          ? "group text-xs text-ink-soft open:basis-full"
-          : "group border-t border-line-soft bg-white px-4 py-2 text-xs text-ink-soft sm:px-5"
-      }
-    >
-      <summary className="inline-flex min-h-8 cursor-pointer items-center font-semibold text-brand-navy underline underline-offset-2 hover:text-gold-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft">
-        {RANKING_EXPLANATION_TITLE}
-      </summary>
-      <div className="mt-1 max-w-3xl space-y-1.5 leading-relaxed">
+    <details>
+      <summary className="ruled-link">{RANKING_EXPLANATION_TITLE}</summary>
+      <div className="max-w-3xl space-y-1.5 pb-5 text-sm leading-relaxed text-ink-soft">
         <p>{RANKING_EXPLANATION_INTRO}</p>
         <ol className="list-decimal space-y-1 pl-5">
           {RANKING_EXPLANATION_STEPS.map((step) => (

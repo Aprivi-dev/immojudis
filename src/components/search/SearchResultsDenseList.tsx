@@ -45,12 +45,12 @@ export function SearchResultsDenseList({
     <ul
       aria-label={labelledBy ? undefined : "Résultats en liste"}
       aria-labelledby={labelledBy}
-      className="divide-y divide-line-soft overflow-hidden rounded-lg border border-line-soft bg-white"
+      className="divide-y divide-rule border-t border-rule"
     >
       {isLoading
         ? Array.from({ length: SKELETON_ROWS }).map((_, index) => (
             <li key={index} aria-hidden="true" className="flex items-center gap-3 px-3 py-3.5">
-              <div className="size-14 shrink-0 animate-pulse rounded-lg bg-surface-tint motion-reduce:animate-none" />
+              <div className="size-14 shrink-0 animate-pulse bg-surface-tint motion-reduce:animate-none" />
               <div className="h-12 flex-1 animate-pulse rounded bg-surface-tint motion-reduce:animate-none" />
             </li>
           ))
@@ -150,7 +150,7 @@ const DenseRow = memo(function DenseRow({
       />
       <span
         aria-hidden={dateInText ? true : undefined}
-        className="row-span-3 row-start-1 flex h-14 flex-col items-center justify-center rounded-lg bg-surface-tint leading-tight text-brand-navy"
+        className="row-span-3 row-start-1 flex h-14 flex-col items-center justify-center bg-surface leading-tight text-brand-navy"
       >
         {dayParts ? (
           dayParts.map((part, index) => (

@@ -50,46 +50,8 @@ const AccountMenu = lazy(() =>
   import("@/components/SiteHeaderAccountMenu").then((module) => ({ default: module.AccountMenu })),
 );
 
-type SiteHeaderPlacement = "fixed" | "sticky";
-
-/**
- * Position et habillage de la barre pleine largeur (élément `<header>`) du catalogue (/sales), qui
- * porte la recherche et les filtres.
- */
-function siteHeaderClasses(placement: SiteHeaderPlacement): string {
-  return cn(
-    placement === "fixed" ? "fixed inset-x-0 top-0 z-50" : "sticky top-0 z-40",
-    "border-b border-border bg-white/95 text-foreground backdrop-blur supports-[backdrop-filter]:bg-white/90",
-  );
-}
-
-/** Rangée de la barre pleine largeur (logo, recherche, navigation). */
-const SITE_HEADER_BAR_CLASSES =
-  "mx-auto flex min-h-16 max-w-[96rem] items-center gap-3 px-4 sm:px-6 lg:px-8";
-
-/** Vrai quand l'en-tête, fixé en haut de l'écran, laisse dans la page un espace de sa hauteur (h-16). */
-export function siteHeaderReservesHeight(placement: SiteHeaderPlacement): boolean {
-  return placement === "fixed";
-}
-
-type SiteHeaderProps = {
-  /** « fixed » réserve la hauteur de la barre ; « sticky » laisse la page s'en charger. */
-  placement?: "fixed" | "sticky";
-  /** Contenu inséré entre le logo et la navigation (barre de recherche du catalogue). */
-  center?: ReactNode;
-  /** Rangée supplémentaire sous la barre (filtres du catalogue). */
-  belowBar?: ReactNode;
-  className?: string;
-  headerRef?: Ref<HTMLElement>;
-};
-
-export function SiteHeader({
-  placement = "fixed",
-  center,
-  belowBar,
-  className,
-  headerRef,
-}: SiteHeaderProps) {
+/** L'en-tête du site : une pilule fixée en haut de l'écran, sauf `className` contraire. */
+export function SiteHeader({ className }: { className?: string }) {
   const pathname = usePublicPathname();
   const { user, profile, loading } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -160,32 +122,8 @@ export function SiteHeader({
     </>
   );
 
-  // Le catalogue garde la barre pleine largeur : la recherche et les filtres y tiennent la place.
-  if (center || belowBar) {
-    return (
-      <>
-        <header
-          ref={headerRef}
-          data-site-header
-          className={cn(siteHeaderClasses(placement), className)}
-        >
-          <div className={SITE_HEADER_BAR_CLASSES}>
-            <HeaderLogo />
-            {center ? <div className="hidden min-w-0 max-w-md flex-1 lg:flex">{center}</div> : null}
-            {sectionNav}
-            <div className="ml-auto hidden items-center gap-2 lg:flex">{accountActions}</div>
-            <div className="ml-auto lg:hidden">{menuButton}</div>
-          </div>
-          {belowBar}
-        </header>
-        {siteHeaderReservesHeight(placement) ? <div className="h-16" aria-hidden /> : null}
-      </>
-    );
-  }
-
   return (
     <SitePill
-      headerRef={headerRef}
       className={className}
       nav={sectionNav}
       actions={accountActions}
@@ -200,14 +138,12 @@ export function SiteHeader({
  * partagée par l'en-tête et par son en-tête de secours, et l'espace qu'elle laisse dans la page.
  */
 function SitePill({
-  headerRef,
   className,
   nav,
   actions,
   signup,
   menu,
 }: {
-  headerRef?: Ref<HTMLElement>;
   className?: string;
   nav: ReactNode;
   actions: ReactNode;
@@ -216,11 +152,7 @@ function SitePill({
 }) {
   return (
     <>
-      <header
-        ref={headerRef}
-        data-site-header
-        className={cn(SITE_HEADER_PILL_SHELL_CLASSES, className)}
-      >
+      <header data-site-header className={cn(SITE_HEADER_PILL_SHELL_CLASSES, className)}>
         <div className={SITE_HEADER_PILL_CLASSES}>
           <HeaderLogo />
           {nav}

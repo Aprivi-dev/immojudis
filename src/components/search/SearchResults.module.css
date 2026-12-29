@@ -1,3 +1,136 @@
+/*
+ * Une annonce de la liste (`ListingCard`) : une ligne entre deux filets. Trois mises en page selon la
+ * largeur dont elle dispose, et non celle de l'écran : photo et texte ; photo plus grande ; prix à
+ * droite. `--lot-start` et `--lot-end` : les marges que la liste donne à ses lignes à fond perdu.
+ */
+.lot {
+  position: relative;
+  container: lot / inline-size;
+  border-top: 1px solid var(--rule);
+  transition: background-color var(--dur-base) ease;
+}
+
+.lot:hover,
+.lot[data-active] {
+  background: var(--surface);
+}
+
+.row {
+  display: grid;
+  grid-template: "visual facts" "visual price" 1fr "more more" / 112px minmax(0, 1fr);
+  column-gap: 16px;
+  padding: 20px var(--lot-end, 12px) 8px var(--lot-start, 12px);
+}
+
+.visual {
+  position: relative;
+  grid-area: visual;
+  min-height: 176px;
+  margin-bottom: 12px;
+  overflow: hidden;
+  background: var(--surface-tint);
+}
+
+.visual img {
+  transition: transform 700ms var(--ease-out-soft);
+}
+
+.lot:hover .visual img {
+  transform: scale(1.03);
+}
+
+.facts {
+  grid-area: facts;
+  min-width: 0;
+}
+
+.terms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 11px;
+}
+
+.terms dt {
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+/* La ligne du compte à rebours est réservée avant qu'il ne s'écrive. */
+.terms dd {
+  min-height: 1.5em;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ligne étroite : le deuxième terme (type de vente et échéance), le plus long, prend la sienne. */
+.terms > :nth-child(2) {
+  flex-basis: 100%;
+  order: 1;
+}
+
+.price {
+  grid-area: price;
+  min-width: 0;
+  margin-top: 14px;
+}
+
+.amount {
+  font-size: 32px;
+}
+
+.more {
+  grid-area: more;
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 10px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 20px;
+  font-size: 15px;
+}
+
+@container lot (min-width: 460px) {
+  .terms > :nth-child(2) {
+    flex-basis: auto;
+    order: 0;
+  }
+
+  .row {
+    grid-template: "visual facts" "visual price" "visual more" 1fr / 190px minmax(0, 1fr);
+    column-gap: 24px;
+  }
+}
+
+@container lot (min-width: 700px) {
+  .row {
+    grid-template: "visual facts price" "visual more price" 1fr / 190px minmax(0, 1fr) 178px;
+    padding-block: 21px 9px;
+  }
+
+  .visual {
+    min-height: 165px;
+  }
+
+  .price {
+    margin-top: 0;
+  }
+
+  .amount {
+    font-size: 36px;
+  }
+}
+
 .carousel {
   position: relative;
   width: 100%;
@@ -26,26 +159,8 @@
 }
 
 .fallbackVisual {
-  width: 100%;
-  height: 100%;
-}
-
-.skeletonMedia,
-.skeletonLine,
-.skeletonCircle {
-  background: var(--surface-tint);
-}
-
-.skeletonMedia {
-  aspect-ratio: 4 / 3;
-}
-
-.skeletonLine {
-  border-radius: 0.3rem;
-}
-
-.skeletonCircle {
-  border-radius: 999px;
+  position: absolute;
+  inset: 0;
 }
 
 .carouselButton {
@@ -145,7 +260,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .carouselButton {
+  .carouselButton,
+  .visual img {
     transition: none;
+  }
+
+  .lot:hover .visual img {
+    transform: none;
   }
 }

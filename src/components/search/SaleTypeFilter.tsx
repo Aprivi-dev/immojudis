@@ -3,12 +3,11 @@ import { visibleSaleTypeOptions, type SaleTypeFilter as SaleTypeValue } from "@/
 import { FORCED_COLORS_SELECTED } from "./forced-colors";
 
 /**
- * Types de vente en pastilles (« Toutes », « Au tribunal », « Chez le notaire »…) : la pastille
- * pleine est celle qui est choisie (`aria-pressed`). Chaque pastille mesure 44 px de haut.
+ * Types de vente (« Toutes », « Au tribunal », « Chez le notaire »…), un point devant chacun : plein
+ * pour le type choisi (`aria-pressed`). Chaque bouton mesure 44 px de haut.
  *
- * - `compact` : sans légende visible (la légende reste lue par les lecteurs d'écran) ;
- * - `bar` : la rangée de la barre de filtres de /sales, qui défile sur mobile au lieu de passer
- *   à la ligne.
+ * `bar` : la rangée de la barre de filtres de /sales, sans légende visible, qui défile sur mobile au
+ * lieu de passer à la ligne.
  *
  * Aucun nombre par type : le compter demanderait une recherche de plus par type à chaque changement
  * de filtre. Le total de la recherche est dans le titre et la barre de liste.
@@ -16,26 +15,22 @@ import { FORCED_COLORS_SELECTED } from "./forced-colors";
 export function SaleTypeFilter({
   value,
   onChange,
-  compact = false,
   bar = false,
 }: {
   value: SaleTypeValue | "";
-  compact?: boolean;
   bar?: boolean;
   onChange: (value: SaleTypeValue | "") => void;
 }) {
   return (
     <fieldset className="min-w-0 border-0 p-0">
-      <legend className={compact || bar ? "sr-only" : "mb-2 text-xs font-semibold text-ink-soft"}>
+      <legend className={bar ? "sr-only" : "mb-2 text-xs font-semibold text-ink-soft"}>
         Type de vente
       </legend>
       <div
         className={
           bar
-            ? "-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
-            : compact
-              ? "flex flex-wrap items-center gap-1.5"
-              : "flex flex-wrap items-center gap-2"
+            ? "-mx-(--page-gutter) flex items-center gap-x-6 overflow-x-auto px-(--page-gutter) [scrollbar-width:none] lg:mx-0 lg:overflow-visible lg:px-0"
+            : "flex flex-wrap items-center gap-x-6"
         }
       >
         {[{ value: "" as const, label: "Toutes" }, ...visibleSaleTypeOptions()].map((option) => (
@@ -44,11 +39,7 @@ export function SaleTypeFilter({
             type="button"
             aria-pressed={value === option.value}
             onClick={() => onChange(option.value)}
-            className={`min-h-11 shrink-0 cursor-pointer whitespace-nowrap rounded-md border px-4 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft ${
-              value === option.value
-                ? `border-brand-navy bg-brand-navy text-white ${FORCED_COLORS_SELECTED}`
-                : "border-line bg-white text-brand-navy hover:border-brand-navy"
-            }`}
+            className={`point-tab ${value === option.value ? FORCED_COLORS_SELECTED : ""}`}
           >
             {option.label}
           </button>
@@ -57,9 +48,7 @@ export function SaleTypeFilter({
           href="/ventes-immobilieres-judiciaires#differences"
           // Affiché sur chaque visite de /sales : pas de préchargement de la page d'explication.
           prefetch={false}
-          className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-1 py-2 font-semibold underline underline-offset-4 ${
-            bar ? "text-sm text-gold-text hover:text-brand-navy" : "text-xs text-brand-navy"
-          }`}
+          className={`text-action shrink-0 whitespace-nowrap text-sm ${bar ? "ml-auto" : ""}`}
         >
           Quelle différence ?
         </Link>

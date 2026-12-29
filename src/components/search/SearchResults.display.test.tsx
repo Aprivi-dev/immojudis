@@ -74,8 +74,6 @@ describe("carte de /sales : titre", () => {
       (unit) => unit.textContent,
     );
     expect(units).toEqual(["114 m²"]);
-    const facts = screen.getByTestId("card-facts-line");
-    expect(facts.querySelector("span.whitespace-nowrap")?.textContent).toBe("114\u00a0m²");
     expect(document.body.textContent).not.toContain("Aix-En-Provence");
   });
 

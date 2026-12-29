@@ -145,7 +145,7 @@ export function FollowedSalesSummary({ followed }: { followed: FollowedSales }) 
     <nav
       aria-label="Votre suivi"
       data-testid="followed-sales-summary"
-      className="-mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:grid sm:gap-0 sm:overflow-visible sm:rounded-lg sm:border sm:border-line-soft sm:bg-white sm:px-0 sm:pb-0"
+      className="-mx-(--page-gutter) mt-7 flex overflow-x-auto px-(--page-gutter) [scrollbar-width:none] sm:mx-0 sm:grid sm:overflow-visible sm:border-y sm:border-rule sm:px-0"
       style={{ gridTemplateColumns: `repeat(${cases.length}, minmax(0, 1fr))` }}
     >
       {cases.map((item) => (
@@ -160,11 +160,9 @@ function SummaryCase({ item }: { item: Case }): ReactNode {
     <Link
       href={item.href}
       prefetch={false}
-      className="flex min-h-11 min-w-[8.5rem] shrink-0 flex-col gap-0.5 rounded-lg border border-line-soft bg-white px-4 py-3 text-brand-navy transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft sm:min-w-0 sm:rounded-none sm:border-0 sm:border-l sm:first:rounded-l-lg sm:first:border-l-0 sm:last:rounded-r-lg"
+      className="flex min-h-11 min-w-[8.5rem] shrink-0 flex-col gap-0.5 border-l border-rule px-4 py-3 text-brand-navy transition-colors first:border-l-0 first:pl-0 hover:text-gold-text focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft sm:min-w-0"
     >
-      <span
-        className={`text-xl font-semibold leading-tight tabular-nums ${item.urgent ? "text-danger" : ""}`}
-      >
+      <span className={`figure text-3xl leading-tight ${item.urgent ? "text-danger" : ""}`}>
         {item.value}
       </span>
       <span

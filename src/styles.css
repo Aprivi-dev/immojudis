@@ -94,6 +94,7 @@
   --color-ink-strong: var(--ink-strong);
   --color-line-soft: var(--line-soft);
   --color-line-warm: var(--line-warm);
+  --color-rule: var(--rule);
   --color-surface-muted: var(--surface-muted);
   --color-sand: var(--sand);
   --color-night: var(--night);
@@ -152,6 +153,8 @@
   --line: #cdbfa3;
   --line-soft: #dcd1b8;
   --line-warm: #d6c9ad;
+  /* Filet qui sépare deux lignes ou deux aplats (« plus de boîtes », docs/design/fondations.md). */
+  --rule: rgb(69 32 26 / 24%);
   --surface-muted: #f1ecde;
   --surface-tint: #e6dcc4;
   --sand: #dfd3b8;
@@ -172,6 +175,9 @@
   --olive-deep: #4f6b3a;
   --olive-tint: #e3e4cc;
   --ink-black: #17110f;
+
+  /* Marge des pages à fond perdu : celle de l'accueil (`--home-gutter`), rapportée à la fenêtre. */
+  --page-gutter: max(20px, 4.4vw, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
 
   --card: var(--surface);
   --card-foreground: var(--foreground);
@@ -361,6 +367,136 @@ html:has([data-sale-tabs]) {
 }
 
 @layer components {
+  /*
+   * « Plus de boîtes » (docs/design/fondations.md) : grands titres et grands nombres en Cormorant à
+   * sa proportion propre (celle de l'accueil), aplats à fond perdu, filets, et le point carré comme
+   * seul signe.
+   */
+  .title-page,
+  .title-section,
+  .title-row,
+  .figure {
+    font-family: var(--font-display);
+    font-size-adjust: 0.386;
+    font-variant-numeric: lining-nums;
+    font-weight: 500;
+    line-height: 0.98;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+  }
+
+  .title-page {
+    font-size: clamp(41px, 5.7vw, 92px);
+  }
+
+  .title-section {
+    font-size: clamp(36px, 3.9vw, 62px);
+  }
+
+  .title-row {
+    font-size: clamp(25px, 1.95vw, 32px);
+    line-height: 1.04;
+  }
+
+  /* Un choix parmi quelques-uns (type de vente, affichage, étape) : un point devant chaque mot, plein
+     pour le choix en cours. */
+  .point-tab {
+    display: inline-flex;
+    min-height: 44px;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 9px;
+    color: var(--ink-soft);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--dur-fast) ease;
+  }
+
+  .point-tab::before {
+    width: 8px;
+    height: 8px;
+    border: 1.5px solid currentColor;
+    content: "";
+  }
+
+  .point-tab:hover,
+  .point-tab:is([aria-pressed="true"], [aria-selected="true"], [aria-current]) {
+    color: var(--brand-navy);
+  }
+
+  .point-tab:is([aria-pressed="true"], [aria-selected="true"], [aria-current])::before {
+    border-color: var(--gold);
+    background: var(--gold);
+  }
+
+  /* Lien d'action écrit dans une ligne. */
+  .text-action {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+    cursor: pointer;
+  }
+
+  .text-action:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  /* Une ligne entre deux filets, lien ou `<summary>` : un chevron de points, un plus pour ce qui s'ouvre. */
+  .ruled-link {
+    display: flex;
+    min-height: 54px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-top: 1px solid var(--rule);
+    font-weight: 600;
+    text-wrap: balance;
+    cursor: pointer;
+  }
+
+  .ruled-link:hover {
+    color: var(--gold-text);
+  }
+
+  .ruled-link::after {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 5'%3E%3Cpath d='M1 .1h.8v.8H1zM2 1.1h.8v.8H2zM3 2.1h.8v.8H3zM2 3.1h.8v.8H2zM1 4.1h.8v.8H1z'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    content: "";
+  }
+
+  summary.ruled-link::after {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 5'%3E%3Cpath d='M2.1 .1h.8v.8h-.8zM2.1 1.1h.8v.8h-.8zM.1 2.1h.8v.8H.1zM1.1 2.1h.8v.8h-.8zM2.1 2.1h.8v.8h-.8zM3.1 2.1h.8v.8h-.8zM4.1 2.1h.8v.8h-.8zM2.1 3.1h.8v.8h-.8zM2.1 4.1h.8v.8h-.8z'/%3E%3C/svg%3E");
+  }
+
+  [open] > summary.ruled-link::after {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 5'%3E%3Cpath d='M.1 2.1h.8v.8H.1zM1.1 2.1h.8v.8h-.8zM2.1 2.1h.8v.8h-.8zM3.1 2.1h.8v.8h-.8zM4.1 2.1h.8v.8h-.8z'/%3E%3C/svg%3E");
+  }
+
+  .point-tab:focus-visible,
+  .ruled-link:focus-visible,
+  .text-action:focus-visible {
+    outline: 2px solid var(--gold-soft);
+    outline-offset: 2px;
+  }
+
+  /* L'écran : surface noire à trame de points (carte, visuel absent). */
+  .halftone {
+    background-color: var(--ink-black);
+    background-image: radial-gradient(circle, rgb(245 241 230 / 17%) 1px, transparent 1.45px);
+    background-size: 9px 9px;
+    color: var(--surface);
+  }
+
   .admin-sidebar {
     position: fixed;
     inset: 0 auto 0 0;
@@ -1226,14 +1362,8 @@ body {
   border-top: 6rem solid transparent;
 }
 
-/*
- * Pied de page de l'accueil : la frise peinte en fond (`SiteFooterFrieze`), les liens par-dessus.
- * Les jetons du texte et des filets prennent ici les teintes claires des bandeaux sombres.
- */
-.site-footer-frieze {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
+/* Pied de page : les jetons du texte et des filets y prennent les teintes claires des bandeaux sombres. */
+.site-footer {
   background: var(--brand-navy);
   --foreground: var(--band-dark-fg);
   --muted-foreground: var(--band-dark-soft);
@@ -1241,8 +1371,27 @@ body {
   --border: rgb(245 241 230 / 18%);
 }
 
-.site-footer-frieze > div:last-child {
-  padding-block: 3.5rem;
+/* Une page qui finit sur un aplat bord à bord touche la moulure. */
+main[data-flush-footer] ~ .site-footer {
+  margin-top: 0;
+}
+
+.site-footer-moulding {
+  height: 2.5rem;
+  background: var(--gold-text) url("/media/moulure.webp") 50% 0 / auto 100% repeat-x;
+}
+
+@media (min-width: 64rem) {
+  .site-footer-moulding {
+    height: 3.75rem;
+  }
+}
+
+/* Accueil : la frise peinte en fond (`SiteFooterFrieze`), les liens par-dessus. */
+.site-footer-frieze {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
 }
 
 .site-footer-frieze-ground,

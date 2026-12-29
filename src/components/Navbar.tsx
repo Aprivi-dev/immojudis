@@ -6,8 +6,7 @@ import { isAdminPath } from "@/lib/navigation";
 
 /**
  * En-tête commun du site. La console d'administration apporte sa propre barre latérale ; le
- * catalogue (/sales) affiche le même en-tête depuis SearchHeader, avec sa barre de recherche au
- * milieu.
+ * catalogue (/sales) pose lui-même l'en-tête, qui y défile avec la page (`SearchPage`).
  */
 export function Navbar() {
   return showsNavbar(usePublicPathname()) ? <SiteHeader /> : null;

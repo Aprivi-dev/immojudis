@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import LoaderCircle from "lucide-react/dist/esm/icons/loader-circle.js";
 import Map from "lucide-react/dist/esm/icons/map.js";
 import X from "lucide-react/dist/esm/icons/x.js";
-import SearchIcon from "lucide-react/dist/esm/icons/search.js";
+import { Button } from "@/components/ui/primitives";
 import { SearchRejectedError } from "@/lib/search/search-errors";
+import { LIST_INSET_CLASSES } from "./list-classes";
 import { userMessage } from "@/lib/user-messages";
 import type { ActiveFilterChip } from "./active-filter-chips";
 
@@ -116,24 +117,23 @@ export function NoResultsState({
   const others = filters.filter((filter) => filter.key !== "pepite");
   const conflict = filters.find((filter) => filter.conflict)?.conflict;
   return (
-    <div className="rounded-md border border-line-soft bg-white p-6 text-center shadow-sm sm:p-10">
-      <SearchIcon className="mx-auto h-8 w-8 text-brand-navy" />
-      <h2 className="mt-4 text-xl font-semibold text-brand-navy">Aucune vente trouvée</h2>
-      <p className="mt-2 text-sm font-medium text-ink-soft">
+    <div className={`border-t border-rule py-12 ${LIST_INSET_CLASSES}`}>
+      <h2 className="title-section text-brand-navy">Aucune vente trouvée</h2>
+      <p className="mt-4 max-w-[52ch] text-ink-soft">
         {pepite
           ? "Aucune pépite avec ces critères pour le moment."
           : (conflict ??
             "Aucune annonce référencée ne correspond à ces critères pour le moment. Essayez un autre type de vente, une autre zone ou élargissez votre budget.")}
       </p>
       {filters.length > 0 && onRemoveFilter ? (
-        <ul aria-label="Critères actifs" className="mt-4 flex flex-wrap justify-center gap-2">
+        <ul aria-label="Critères actifs" className="mt-5 flex flex-wrap gap-2">
           {filters.map((filter) => (
             <li key={filter.key}>
               <button
                 type="button"
                 onClick={() => onRemoveFilter(filter)}
                 aria-label={`Retirer le critère : ${filter.label}`}
-                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface-muted px-3 text-sm font-semibold text-brand-navy hover:border-brand-navy"
+                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-brand-navy hover:border-brand-navy"
               >
                 {filter.label}
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -143,52 +143,31 @@ export function NoResultsState({
         </ul>
       ) : null}
       {onReset || onShowFrance || pepite || alertAction ? (
-        <div className="mt-5 flex flex-wrap justify-center gap-3">
+        <div className="mt-6 flex flex-wrap gap-3">
           {pepite && others.length > 0 && pepite.onKeepOnlyPepite ? (
-            <button
-              type="button"
-              onClick={pepite.onKeepOnlyPepite}
-              className="inline-flex min-h-11 cursor-pointer items-center rounded-full bg-ink-black px-4 text-sm font-semibold text-white hover:bg-brand-navy"
-            >
+            <Button onClick={pepite.onKeepOnlyPepite} variant="primary" size="lg">
               Retirer les autres filtres
-            </button>
+            </Button>
           ) : null}
           {pepite && pepite.count > 0 && onShowFrance ? (
-            <button
-              type="button"
-              onClick={onShowFrance}
-              className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-line bg-white px-4 text-sm font-semibold text-brand-navy hover:border-brand-navy"
-            >
+            <Button onClick={onShowFrance} size="lg">
               Élargir à la France
-            </button>
+            </Button>
           ) : null}
           {pepite?.onAlert ? (
-            <button
-              type="button"
-              onClick={pepite.onAlert}
-              disabled={pepite.alertSaving}
-              className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-line bg-white px-4 text-sm font-semibold text-brand-navy hover:border-brand-navy disabled:opacity-60"
-            >
+            <Button onClick={pepite.onAlert} disabled={pepite.alertSaving} size="lg">
               Me prévenir dès qu’une pépite apparaît
-            </button>
+            </Button>
           ) : null}
           {!pepite && onReset && filters.length > 0 ? (
-            <button
-              type="button"
-              onClick={onReset}
-              className="inline-flex min-h-11 cursor-pointer items-center rounded-full bg-ink-black px-4 text-sm font-semibold text-white hover:bg-brand-navy"
-            >
+            <Button onClick={onReset} variant="primary" size="lg">
               Effacer les filtres
-            </button>
+            </Button>
           ) : null}
           {!pepite && onShowFrance ? (
-            <button
-              type="button"
-              onClick={onShowFrance}
-              className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-line bg-white px-4 text-sm font-semibold text-brand-navy hover:border-brand-navy"
-            >
+            <Button onClick={onShowFrance} size="lg">
               Voir toute la France
-            </button>
+            </Button>
           ) : null}
           {!pepite && filters.length > 0 ? alertAction : null}
         </div>
@@ -204,7 +183,7 @@ export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => v
   return (
     <div
       role="alert"
-      className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+      className="mb-4 flex flex-wrap items-center justify-between gap-3 border-l-4 border-danger bg-danger-tint p-4 text-sm text-danger"
     >
       <div>
         <p className="font-semibold">
@@ -220,7 +199,7 @@ export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => v
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex min-h-11 items-center rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-100"
+          className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-danger px-4 text-sm font-semibold hover:bg-surface"
         >
           Réessayer
         </button>
@@ -231,10 +210,10 @@ export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => v
 
 export function MapPanelSkeleton() {
   return (
-    <div className="grid h-full min-h-[28rem] place-items-center bg-surface-tint">
+    <div className="grid h-full min-h-[28rem] place-items-center halftone">
       <div
         role="status"
-        className="inline-flex items-center gap-2 rounded-md border border-line bg-white px-4 py-3 text-sm font-semibold text-brand-navy shadow-lg"
+        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-surface px-5 font-semibold text-brand-navy"
       >
         <LoaderCircle className="h-4 w-4 animate-spin text-brand-navy" />
         Chargement de la carte
@@ -245,7 +224,7 @@ export function MapPanelSkeleton() {
 
 export function Footer() {
   return (
-    <footer className="border-t border-brand-navy/10 px-4 py-8 text-xs font-semibold text-ink-soft sm:px-5">
+    <footer className={`py-8 text-caption text-ink-soft ${LIST_INSET_CLASSES}`}>
       Les informations doivent être vérifiées dans les pièces officielles avant toute décision
       d’enchère.
     </footer>

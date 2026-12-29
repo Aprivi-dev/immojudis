@@ -51,8 +51,8 @@ describe("sale type search controls", () => {
       "/ventes-immobilieres-judiciaires#differences",
     );
   });
-  it("keeps the comparison link in the compact version, and every control at 44 px", () => {
-    render(<SaleTypeFilter compact value="" onChange={() => undefined} />);
+  it("keeps the comparison link and every control at 44 px", () => {
+    render(<SaleTypeFilter value="" onChange={() => undefined} />);
     expect(screen.getByRole("link", { name: "Quelle différence ?" }).getAttribute("href")).toBe(
       "/ventes-immobilieres-judiciaires#differences",
     );
@@ -62,7 +62,8 @@ describe("sale type search controls", () => {
     ];
     expect(controls.length).toBeGreaterThan(2);
     for (const control of controls) {
-      expect(control.className, control.textContent ?? "").toContain("min-h-11");
+      // Les deux classes ont 44 px de haut (`src/styles.css`).
+      expect(control.className, control.textContent ?? "").toMatch(/point-tab|text-action/);
     }
   });
   it("preserves the family when editing other filters and includes it in the alert name", () => {
@@ -92,13 +93,11 @@ describe("SaleTypeFilter : rangée de la barre de filtres de /sales", () => {
     ]);
     const chosen = screen.getByRole("button", { name: "Au tribunal" });
     expect(chosen.getAttribute("aria-pressed")).toBe("true");
-    expect(chosen.className).toContain("bg-brand-navy");
-    expect(screen.getByRole("button", { name: "Toutes" }).className).toContain("bg-white");
+    expect(screen.getByRole("button", { name: "Toutes" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
     // Sur mobile, la rangée défile au lieu de passer à la ligne.
     expect(group.querySelector("div")?.className).toContain("overflow-x-auto");
-    expect(screen.getByRole("link", { name: "Quelle différence ?" }).className).toContain(
-      "min-h-11",
-    );
     fireEvent.click(screen.getByRole("button", { name: "Domaniales" }));
     expect(onChange).toHaveBeenCalledWith("state");
   });
