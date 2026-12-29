@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import CalendarPlus from "lucide-react/dist/esm/icons/calendar-plus.js";
-import { Button } from "@/components/ui/primitives";
 import { apiDownload, apiFetch } from "@/lib/client-api-core";
 import { downloadBlob } from "@/lib/download-blob";
 import { userMessage } from "@/lib/user-messages";
@@ -54,16 +53,17 @@ export function SaleCalendarButton({ saleId }: { saleId: string }) {
   }
 
   return (
-    <div className="mt-2">
-      <Button
-        variant="secondary"
+    <div>
+      <button
+        type="button"
+        className="text-action text-left text-sm"
         onClick={() => void download()}
         disabled={pending}
         aria-busy={pending}
       >
         <CalendarPlus className="size-4" aria-hidden />
         {pending ? "Préparation…" : "Ajouter à mon agenda"}
-      </Button>
+      </button>
       <p className="mt-1 text-xs text-ink-soft">
         Date issue de l’annonce, à vérifier auprès de l’avocat poursuivant. Le fichier ne se met pas
         à jour si la date change.

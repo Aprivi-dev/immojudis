@@ -1,3 +1,4 @@
+import { buttonClasses } from "@/components/ui/primitives";
 import Link from "next/link";
 import type { SaleFurtherLink } from "@/lib/sale-further-links";
 import styles from "./SalePublicPreview.module.css";
@@ -39,9 +40,9 @@ export function SalePublicFurther({
   links?: readonly SaleFurtherLink[];
 }) {
   return (
-    <>
-      <section className={styles.further} aria-labelledby="public-further-title">
-        <h2 id="public-further-title" className={styles.furtherTitle}>
+    <div>
+      <section aria-labelledby="public-further-title">
+        <h2 id="public-further-title" className={`title-section ${styles.furtherTitle}`}>
           Pour aller plus loin
         </h2>
         <ul className={styles.furtherList}>
@@ -50,15 +51,19 @@ export function SalePublicFurther({
             ...links.filter((link) => !COMMON_HREFS.includes(link.href)),
           ].map((link) => (
             <li key={link.href}>
-              <Link href={link.href}>{link.label}</Link>
-              <span>{link.hint}</span>
+              <Link href={link.href} className="ruled-link">
+                <span>
+                  {link.label}
+                  <span>{link.hint}</span>
+                </span>
+              </Link>
             </li>
           ))}
         </ul>
       </section>
-      <Link href={returnTo} className={`${styles.secondary} ${styles.continue}`}>
+      <Link href={returnTo} className={buttonClasses({ size: "lg", className: "mt-8" })}>
         Continuer ma recherche
       </Link>
-    </>
+    </div>
   );
 }

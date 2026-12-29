@@ -1,5 +1,4 @@
 import CircleAlert from "lucide-react/dist/esm/icons/circle-alert.js";
-import FileText from "lucide-react/dist/esm/icons/file-text.js";
 import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { SalePointsToVerify } from "@/components/sale-detail/SalePointsToVerify";
 import { Badge } from "@/components/ui/primitives";
@@ -40,7 +39,7 @@ export function SalePublicChecks({
   return (
     <>
       <div className={styles.checks}>
-        <div className={styles.box}>
+        <div className={styles.verification}>
           <Badge
             tone={
               verified
@@ -60,21 +59,19 @@ export function SalePublicChecks({
           <p>{saleVerificationExplanation(procedure.verificationStatus)}</p>
         </div>
         {/* Cible de `#points-a-verifier` ; l'occupation n'est pas lue sur l'aperçu public. */}
-        <SalePointsToVerify points={points} saleId={saleId} className={styles.points} />
+        <SalePointsToVerify points={points} saleId={saleId} />
       </div>
       <ul className={styles.docs} aria-label="Pièces et sources">
         {/* Cible du lien « Où consulter le cahier » des mentions de l'avocat poursuivant : le cahier se
             consulte sans compte (même ligne que la fiche des comptes, selon le type de vente). */}
         {cahier ? (
           <li>
-            <FileText aria-hidden />
             <b>Cahier des conditions de vente</b>
             <span>{cahier}</span>
           </li>
         ) : null}
         {documentCount > 0 ? (
           <li>
-            <FileText aria-hidden />
             <b>Pièces du dossier</b>
             <span>
               {documentCount} pièce{documentCount > 1 ? "s" : ""}, avec l’offre Analyse
@@ -83,7 +80,6 @@ export function SalePublicChecks({
           </li>
         ) : null}
         <li>
-          <FileText aria-hidden />
           <b>Risques naturels et technologiques</b>
           <a href="https://www.georisques.gouv.fr/" target="_blank" rel="noopener noreferrer">
             Consulter Géorisques

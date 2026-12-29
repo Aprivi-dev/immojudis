@@ -96,10 +96,10 @@ export function SalePublicRentalMarket({
               <p className="sr-only">
                 Fourchette de {formatRentPerM2(bounds[0])} à {formatRentPerM2(bounds[1])}.
               </p>
-              <div className={styles.rangeTrack} aria-hidden>
-                <span className={styles.rangeTick} style={{ left: `${tick}%` }} />
+              <div className={styles.ruler} aria-hidden>
+                <b style={{ left: `${tick}%` }} />
               </div>
-              <div className={styles.rangeLabels} aria-hidden>
+              <div className={styles.rulerLabels} aria-hidden>
                 <span>{formatRentPerM2(bounds[0])}</span>
                 <b>{formatRentPerM2(anil.rentPerM2)} estimé</b>
                 <span>{formatRentPerM2(bounds[1])}</span>

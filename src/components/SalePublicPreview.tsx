@@ -1,18 +1,17 @@
 "use client";
 
 import ArrowLeft from "lucide-react/dist/esm/icons/arrow-left.js";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
-import Camera from "lucide-react/dist/esm/icons/camera.js";
-import FolderHeart from "lucide-react/dist/esm/icons/folder-heart.js";
 import Heart from "lucide-react/dist/esm/icons/heart.js";
 import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
+import Plus from "lucide-react/dist/esm/icons/plus.js";
 import dynamic from "next/dynamic";
+import { HomePainting } from "@/components/home/HomePainting";
 import { Terme } from "@/components/ceiling/Terme";
 import { PepiteHeroBadge } from "@/components/PepiteBadge";
 import { PepiteBlockLazy } from "@/components/sale-detail/PepiteBlockLazy";
 import { ListingPhoto } from "@/components/ListingPhoto";
 import { PhotoCredit } from "@/components/PhotoCredit";
-import { SalePublicMobileBar } from "@/components/SalePublicMobileBar";
+import { SalePublicSignupBar } from "@/components/SalePublicSignupBar";
 import { nonBreakingUnits } from "@/lib/non-breaking-units";
 import { SalePublicShareButton } from "@/components/SalePublicShareButton";
 import {
@@ -207,11 +206,10 @@ function MarketGapBandNote({ band, saleId }: { band: PublicMarketGapBand; saleId
         // Réglette : la fourchette au milieu, la mise à prix avant, dedans ou après. Le libellé
         // ci-dessus dit déjà la même chose : décor, ignoré des lecteurs d'écran.
         <div className={styles.bandRuler} aria-hidden>
-          <div className={styles.bandTrack}>
-            <i />
+          <div className={`${styles.ruler} ${styles.bandZone}`}>
             <b style={{ left: BAND_POSITION[band] }} />
           </div>
-          <div className={styles.bandLabels}>
+          <div className={styles.rulerLabels}>
             <span>Bas de fourchette</span>
             <span>Haut de fourchette</span>
           </div>
@@ -270,47 +268,31 @@ function SignupAccessLine() {
   );
 }
 
-/**
- * Une section numérotée de la fiche (maquette « dossier » du 06/11/2026) : le grand numéro en or
- * texte dans la marge, le titre et le contenu à côté. `labelled` : la section porte son propre titre
- * `h2` ; sinon le contenu apporte le sien (bloc d'alerte du secteur).
- */
-function NumberedSection({
+/** Une section de la fiche, sous son titre. */
+function PreviewSection({
   id,
-  number,
   title,
   titleId,
+  className,
   children,
 }: {
   id: string;
-  number: string;
-  title?: string;
-  titleId?: string;
+  title: string;
+  titleId: string;
+  className?: string;
   children: ReactNode;
 }) {
-  const body = (
-    <>
-      <div className={styles.secNumber} aria-hidden>
-        {number}
-      </div>
-      <div className={styles.secBody}>
-        {title && titleId ? (
-          <h2 id={titleId} className={styles.secTitle}>
-            {title}
-          </h2>
-        ) : null}
-        {children}
-      </div>
-    </>
-  );
-  return titleId ? (
-    <section id={id} className={styles.sec} aria-labelledby={titleId}>
-      {body}
+  return (
+    <section
+      id={id}
+      className={`${styles.sec} ${className ?? styles.wrap}`}
+      aria-labelledby={titleId}
+    >
+      <h2 id={titleId} className="title-section">
+        {title}
+      </h2>
+      {children}
     </section>
-  ) : (
-    <div id={id} className={styles.sec}>
-      {body}
-    </div>
   );
 }
 
@@ -516,7 +498,7 @@ export function SalePublicPreview({
         <dd>
           {hearingDate ? (
             <>
-              <span className={styles.num}>
+              <span className={styles.value}>
                 {due.closing ? "Clôture le " : null}
                 {hearingDate}
                 {hearingTime ? (
@@ -559,7 +541,9 @@ export function SalePublicPreview({
       // à laisser un vide dans la fiche.
       <div className={styles.saleFact}>
         <dt>Date de la vente</dt>
-        <dd data-testid="sale-date-to-confirm">À confirmer</dd>
+        <dd data-testid="sale-date-to-confirm" className={styles.value}>
+          À confirmer
+        </dd>
       </div>
     ) : null;
   // Lieu et conditions de la vente, sous l'inscription : « Trouver un avocat » et « Estimer les
@@ -573,30 +557,32 @@ export function SalePublicPreview({
             {preview.tribunal_code ? (
               <Link
                 href={tribunalPath ?? tribunalCodePagePath(preview.tribunal_code)}
-                className={styles.factLink}
+                className={`${styles.value} ${styles.factLink}`}
               >
                 {tribunal}
               </Link>
             ) : (
-              tribunal
+              <span className={styles.value}>{tribunal}</span>
             )}
           </dd>
         </div>
       ) : null}
       <div className={styles.saleFact}>
         <dt>{state ? "Mode de cession" : "Type de vente"}</dt>
-        <dd>{state ? "À consulter dans le dossier" : saleVenueLabel(procedure.venueType)}</dd>
+        <dd className={styles.value}>
+          {state ? "À consulter dans le dossier" : saleVenueLabel(procedure.venueType)}
+        </dd>
       </div>
       <div className={styles.saleFact}>
         <dt>{state ? "Démarches" : notary ? "Participation" : "Pour enchérir"}</dt>
         <dd>
           {state ? (
-            "Conditions précisées par le service vendeur"
+            <span className={styles.value}>Conditions précisées par le service vendeur</span>
           ) : notary ? (
-            "Modalités à consulter dans le dossier"
+            <span className={styles.value}>Modalités à consulter dans le dossier</span>
           ) : (
             <>
-              {lawyerRequirementLabel(procedure)}
+              <span className={styles.value}>{lawyerRequirementLabel(procedure)}</span>
               {procedure.lawyerRequired === true ? (
                 <span className={styles.factLinks} data-testid="public-lawyer-links">
                   <Link href={`/avocats?saleId=${encodeURIComponent(saleId)}`}>
@@ -644,7 +630,7 @@ export function SalePublicPreview({
         <p className={styles.priceLabel}>
           {state ? "Prix publié" : <Terme terme="mise-a-prix">Mise à prix</Terme>}
         </p>
-        <p className={styles.price}>
+        <p className={`figure ${styles.price}`}>
           {price ? formatPrice(preview.starting_price_eur) : "À confirmer"}
         </p>
         <p className={styles.priceNote}>
@@ -662,9 +648,6 @@ export function SalePublicPreview({
           ]}
           cahierHref={PIECES_SECTION_HREF}
         />
-        {shownMarketGapBand ? (
-          <MarketGapBandNote band={shownMarketGapBand} saleId={saleId} />
-        ) : null}
       </div>
     ) : (
       <p className={styles.priceUnavailable}>
@@ -687,15 +670,13 @@ export function SalePublicPreview({
         </p>
       ) : (
         <>
-          <Link
-            href={accountLink}
-            rel="nofollow"
-            className={`${styles.primary} ${styles.block}`}
-            ref={setSignup}
-          >
-            Créer mon compte gratuit
-            <ArrowRight className="h-4 w-4" aria-hidden />
-          </Link>
+          <p className={styles.signupText}>{signupSentence}</p>
+          <div className={styles.signupRow}>
+            <Link href={accountLink} rel="nofollow" className={styles.primary} ref={setSignup}>
+              Créer mon compte gratuit
+            </Link>
+            <SignupAccessLine />
+          </div>
           <div className={styles.actionRow}>
             <Link
               href={followLink}
@@ -712,12 +693,11 @@ export function SalePublicPreview({
               className={styles.ghost}
               aria-label="Comparer avec d’autres ventes de la liste"
             >
+              <Plus className="h-4 w-4" aria-hidden />
               Comparer
             </Link>
             <SalePublicShareButton title={headline} className={styles.ghost} />
           </div>
-          <p className={styles.signupText}>{signupSentence}</p>
-          <SignupAccessLine />
         </>
       )}
     </div>
@@ -739,58 +719,20 @@ export function SalePublicPreview({
   const showMarket = Boolean(rentReference?.source.startsWith("anil_") || housingTension);
   const showAlert = Boolean(preview.department && !verifyingAccount);
 
-  // Sections dans l'ordre de la maquette ; une section sans contenu disparaît et la suite est renumérotée.
-  const sectionDefs = [
+  // Sections dans l'ordre de la page ; une section sans contenu disparaît.
+  const tocItems: SalePublicTocItem[] = [
+    { id: "analyse", label: "Analyse", show: true },
     { id: "le-bien", label: "Le bien", show: true },
+    { id: PIECES_SECTION_ID, label: "Pièces et vérifications", show: true },
     { id: "la-vente", label: "La vente", show: true },
     { id: "marche-local", label: "Marché local", show: showMarket },
-    { id: "analyse", label: "Analyse", show: true },
-    { id: PIECES_SECTION_ID, label: "Pièces et vérifications", show: true },
     { id: "etre-prevenu", label: "Être prévenu", show: showAlert },
   ].filter((section) => section.show);
-  const tocItems: SalePublicTocItem[] = sectionDefs.map((section, index) => ({
-    id: section.id,
-    number: String(index + 1).padStart(2, "0"),
-    label: section.label,
-  }));
-  const numberOf = (id: string) => tocItems.find((item) => item.id === id)?.number ?? "";
-
-  const mainVisual = photo?.url ? (
-    <figure className={styles.galleryMain}>
-      <ListingPhoto
-        src={photo.url}
-        mirror={photoMirrorForDetail(photo.mirror)}
-        alt={`Photo du bien : ${headline}`}
-        className="h-full w-full object-cover"
-        fetchPriority="high"
-      />
-      <span className={styles.mediaTag} aria-hidden>
-        Photo de l’annonce
-      </span>
-      {photoCount > 1 ? (
-        <span className={styles.photoCounter}>
-          <span aria-hidden>1 / {photoCount}</span>
-          <span className="sr-only">
-            Photo 1 sur {photoCount}, les autres avec un compte gratuit
-          </span>
-        </span>
-      ) : null}
-    </figure>
-  ) : (
-    // Sans photo : l'illustration du type de bien, toujours signalée (docs/design/fondations.md).
-    <div className={`${styles.galleryMain} ${styles.illustration}`}>
-      <span className={styles.illustrationTag} aria-hidden>
-        Illustration
-      </span>
-      <SalePublicIllustrationLazy propertyType={preview.property_type ?? null} />
-      {city ? <span className={styles.illustrationPlace}>{city}</span> : null}
-    </div>
-  );
 
   return (
-    <main id="contenu" className={styles.page}>
-      <div className={styles.container}>
-        <div className={styles.grid}>
+    <main id="contenu" className={styles.page} data-flush-footer>
+      <div className={styles.hero} data-sale-hero>
+        <div className={styles.heroText}>
           <div className={styles.crumbs}>
             <Link href={salesReturn} className={styles.back}>
               <ArrowLeft className="h-4 w-4" aria-hidden />
@@ -817,17 +759,12 @@ export function SalePublicPreview({
                 </li>
               </ol>
             </nav>
-            <SaleSearchTrailNav saleId={saleId} className="mt-2 w-full lg:mb-4" />
+            <SaleSearchTrailNav saleId={saleId} className="mt-2 w-full" />
             <SaleHearingSlot className="mt-2 w-full" />
           </div>
 
           <header className={styles.head}>
-            <div className={styles.tags}>
-              <SaleProcedureBadge procedure={procedure} />
-              <SalePublicDeadlineLazy sale={preview} />
-              {preview.pepite ? <PepiteHeroBadge blockLoaded={pepiteBlockLoaded} /> : null}
-            </div>
-            <h1 id="public-sale-title" className={styles.title}>
+            <h1 id="public-sale-title" className={`title-page ${styles.title}`}>
               {shortHeading}
               <span className={styles.reference}>Réf. {saleReference(saleId)}</span>
             </h1>
@@ -840,204 +777,209 @@ export function SalePublicPreview({
                 </>
               ) : null}
             </p>
+            <div className={styles.tags}>
+              <SaleProcedureBadge procedure={procedure} />
+              <SalePublicDeadlineLazy sale={preview} />
+              {preview.pepite ? <PepiteHeroBadge blockLoaded={pepiteBlockLoaded} /> : null}
+            </div>
           </header>
+          {signupBlock}
+        </div>
 
-          <div className={styles.gallery}>
-            <div className={`${styles.galleryGrid} ${morePhotos ? styles.galleryWithSide : ""}`}>
-              {mainVisual}
-              {morePhotos ? (
-                // Les autres photos sont réservées au compte : visuel réservé (fond beige, cadenas). Sans
-                // lien : l'invitation au compte est celle de la fiche de vente, à côté (N5).
-                <div className={styles.gallerySide}>
-                  <LockKeyhole className={styles.galleryLock} aria-hidden />
-                  <span className={styles.gallerySideCount}>
-                    <Camera className="h-4 w-4" aria-hidden />
-                    {photoCount} photo{photoCount > 1 ? "s" : ""}
-                  </span>
-                  <span className={styles.gallerySideNote}>avec un compte gratuit</span>
-                </div>
-              ) : null}
-            </div>
-            {photo?.url ? (
-              <PhotoCredit
-                credit={photoCredit(photo.url, preview)}
-                className={styles.galleryCaption}
-                linkClassName="hover:text-foreground"
-              />
-            ) : null}
-          </div>
-
-          {/* Fiche de vente : sous le titre sur mobile, à droite et suivant le défilement sur ordinateur. */}
-          <aside className={styles.side} aria-label="Synthèse de la vente">
-            <div className={styles.panel}>
-              <p className={styles.eyebrow}>Fiche de vente</p>
-              {priceBlock}
-              {saleDateRow ? <dl className={styles.saleFacts}>{saleDateRow}</dl> : null}
-              {signupBlock}
-              <dl className={styles.saleFacts}>{saleFactRows}</dl>
-              <p className={styles.dataReliability}>{SALE_DATA_RELIABILITY_NOTE}</p>
-            </div>
-            <Link href="/simulateur-frais-encheres" className={styles.sideLink}>
-              <span>
-                <b>Calculer les frais d’enchères</b>
-                <span>Ce qui s’ajoute au prix d’adjudication</span>
+        <div className={`${styles.visual} ${photo?.url ? "" : styles.illustration}`}>
+          {photo?.url ? (
+            <ListingPhoto
+              src={photo.url}
+              mirror={photoMirrorForDetail(photo.mirror)}
+              alt={`Photo du bien : ${headline}`}
+              className="h-full w-full object-cover"
+              fetchPriority="high"
+            />
+          ) : (
+            <SalePublicIllustrationLazy propertyType={preview.property_type ?? null} />
+          )}
+          {/* Sans photo : l'illustration du type de bien, toujours signalée (docs/design/fondations.md). */}
+          <span className={styles.visualTag} aria-hidden>
+            {photo?.url ? "Photo de l’annonce" : "Illustration"}
+            {photo?.url && morePhotos ? ` · 1 / ${photoCount}` : null}
+          </span>
+          {city && !photo?.url ? <span className={styles.illustrationPlace}>{city}</span> : null}
+          {/* Les autres photos sont réservées au compte. Sans lien : l'invitation au compte est celle du
+              haut de la fiche, à côté (N5). */}
+          {morePhotos ? (
+            <p className={styles.morePhotos}>
+              <LockKeyhole className="h-4 w-4" aria-hidden />
+              <span className={styles.morePhotosCount}>
+                {photoCount} photo{photoCount > 1 ? "s" : ""}
               </span>
-              <ArrowRight className="h-4 w-4" aria-hidden />
-            </Link>
-          </aside>
-
-          <div className={styles.body}>
-            <SalePublicToc items={tocItems} />
-
-            <NumberedSection
-              id="le-bien"
-              number={numberOf("le-bien")}
-              title="Le bien"
-              titleId="public-property-title"
-            >
-              {propertyFacts}
-              {description.amenities.length > 0 ? (
-                <ul className={styles.amenities} aria-label="Équipements mentionnés">
-                  {description.amenities.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
+              <span>avec un compte gratuit</span>
+              {photo?.url ? (
+                <span className="sr-only">
+                  Photo 1 sur {photoCount}, les autres avec un compte gratuit
+                </span>
               ) : null}
-              <p className={styles.description}>{description.sentence}</p>
-              <p className={styles.sourceNote} data-testid="public-source-note">
-                {preview.source_label ? <>Source de l’annonce : {preview.source_label}. </> : null}
-                <Link href={contactReportPath(saleId)}>Signaler une erreur sur cette fiche</Link>
-              </p>
-            </NumberedSection>
-
-            <NumberedSection
-              id="la-vente"
-              number={numberOf("la-vente")}
-              title="La vente"
-              titleId="public-sale-steps-title"
-            >
-              <SalePublicSaleStepsLazy
-                procedure={procedure}
-                hearingLabel={
-                  hearingMoment
-                    ? `${due.closing ? "Clôture le " : ""}${hearingMoment}`
-                    : (over?.status ?? "Date à confirmer")
-                }
-                venueSentence={venueSentence}
-                explanation={venueCopy.explanation}
-                ceilingTerms={ceilingTerms}
-                adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
-              />
-            </NumberedSection>
-
-            {/* Marché locatif de la commune : seulement s'il a quelque chose à dire. */}
-            {showMarket ? (
-              <NumberedSection
-                id="marche-local"
-                number={numberOf("marche-local")}
-                title="Marché local"
-                titleId="public-market-title"
-              >
-                <SalePublicRentalMarketLazy
-                  reference={rentReference}
-                  tension={housingTension}
-                  yieldValue={rentalYield}
-                />
-              </NumberedSection>
-            ) : null}
-
-            <div id="analyse" className={styles.sec}>
-              <div className={styles.secNumber} aria-hidden>
-                {numberOf("analyse")}
-              </div>
-              <div className={styles.secBody}>
-                {/* « Pourquoi cette pépite » : les noms des critères, jamais un montant ni un flou ; le
-                    détail demande un compte. Le repère vient de `get_public_sale_pepite` (mode « on »).
-                    Sans lien propre : une seule invitation par écran (N5), celle de la fiche de vente. */}
-                {preview.pepite ? (
-                  <PepiteBlockLazy
-                    saleId={saleId}
-                    known
-                    onLoadedChange={setPepiteBlockLoaded}
-                    lockedAction={null}
-                  />
-                ) : null}
-                <section className={styles.lock} aria-labelledby="public-teaser-title">
-                  <h2 id="public-teaser-title" className={styles.lockTitle}>
-                    L’analyse de cette vente
-                  </h2>
-                  <SalePublicCeilingCascade lines={cascadeLines} />
-                  {/* Les prix de la suite, dès la fiche publique : personne ne devrait créer un compte
-                      pour apprendre ce que coûte la vente suivante. Texte composé sur le serveur
-                      (`publicNextSalePricesText`) ; absent, l'achat est fermé. Pas de bouton ici : une
-                      seule invitation par écran (N5), celle de la fiche de vente, collante sur
-                      ordinateur, et la barre du bas sur mobile. */}
-                  {nextSalePrices && !verifyingAccount ? (
-                    <p className={styles.lockAction}>
-                      <span data-testid="public-next-sale" className="block w-full">
-                        {nonBreakingUnits(nextSalePrices)}
-                      </span>
-                    </p>
-                  ) : null}
-                </section>
-                {/* « Mon dossier » (statut, enchère plafond) : ce que le compte gratuit ajoute, sans le
-                    montrer. Hors du bloc « L’analyse » : le plafond noté est le sien, pas un calcul
-                    promis. */}
-                <p className={styles.dossierNote} data-testid="public-dossier-teaser">
-                  <FolderHeart aria-hidden />
-                  <span>
-                    {/* Sans régime de frais ouvert, aucun plafond n'est promis sur la page : le statut seul. */}
-                    {ceilingTerms
-                      ? `Compte gratuit : notez votre statut et votre ${ceilingTerms.ceilingTerm} sur chaque vente suivie.`
-                      : "Compte gratuit : notez votre statut sur chaque vente suivie."}
-                  </span>
-                </p>
-              </div>
-            </div>
-
-            <NumberedSection
-              id={PIECES_SECTION_ID}
-              number={numberOf(PIECES_SECTION_ID)}
-              title="Pièces et vérifications"
-              titleId="public-checks-title"
-            >
-              <SalePublicChecksLazy
-                preview={preview}
-                procedure={procedure}
-                saleId={saleId}
-                unlockOffered={Boolean(ceilingTerms)}
-              />
-            </NumberedSection>
-
-            {showAlert ? (
-              <NumberedSection id="etre-prevenu" number={numberOf("etre-prevenu")}>
-                <div className={styles.alert} data-testid="public-sector-alert">
-                  <SectorAlertCtaLazy
-                    criteria={{ department: preview.department as string }}
-                    intro="Cette vente vous intéresse ? Recevez les nouvelles ventes du même département."
-                  />
-                </div>
-              </NumberedSection>
-            ) : null}
-
-            <SalePublicFurtherLazy returnTo={returnTo} links={furtherLinks} />
-          </div>
+            </p>
+          ) : null}
+          {photo?.url ? (
+            <PhotoCredit credit={photoCredit(photo.url, preview)} className={styles.credit} />
+          ) : null}
         </div>
       </div>
 
-      {/* Mobile : la mise à prix et l'inscription restent à portée de pouce, dès le premier écran,
-          tant que le bouton d'inscription de la fiche n'est pas à l'écran. */}
+      <aside aria-label="Synthèse de la vente">
+        <div className={styles.strip}>
+          {priceBlock}
+          {saleDateRow ? <dl className={styles.saleFacts}>{saleDateRow}</dl> : null}
+          <dl className={styles.saleFacts}>{saleFactRows}</dl>
+        </div>
+        {shownMarketGapBand ? (
+          <MarketGapBandNote band={shownMarketGapBand} saleId={saleId} />
+        ) : null}
+        <div className={styles.stripFoot}>
+          <p>{SALE_DATA_RELIABILITY_NOTE}</p>
+          <Link href="/simulateur-frais-encheres" className="ruled-link">
+            <span>
+              Calculer les frais d’enchères
+              <small>Ce qui s’ajoute au prix d’adjudication</small>
+            </span>
+          </Link>
+        </div>
+      </aside>
+
+      <SalePublicToc items={tocItems} />
+
+      <div id="analyse">
+        {/* « Pourquoi cette pépite » : les noms des critères, jamais un montant ni un flou ; le détail
+            demande un compte. Le repère vient de `get_public_sale_pepite` (mode « on »). Sans lien
+            propre : une seule invitation par écran (N5), celle du haut de la fiche. */}
+        {preview.pepite ? (
+          <div className={`${styles.wrap} py-12`}>
+            <PepiteBlockLazy
+              saleId={saleId}
+              known
+              onLoadedChange={setPepiteBlockLoaded}
+              lockedAction={null}
+            />
+          </div>
+        ) : null}
+        <section className={`on-dark ${styles.analysis}`} aria-labelledby="public-teaser-title">
+          <div className={styles.analysisText}>
+            <h2 id="public-teaser-title" className="title-section">
+              L’analyse de cette vente
+            </h2>
+            <SalePublicCeilingCascade lines={cascadeLines} />
+            {/* Les prix de la suite, dès la fiche publique : personne ne devrait créer un compte pour
+                apprendre ce que coûte la vente suivante. Texte composé sur le serveur
+                (`publicNextSalePricesText`) ; absent, l'achat est fermé. Pas de bouton ici : une seule
+                invitation par écran (N5), celle du haut de la fiche, puis la barre du bas. */}
+            {nextSalePrices && !verifyingAccount ? (
+              <p data-testid="public-next-sale" className={styles.nextSale}>
+                {nonBreakingUnits(nextSalePrices)}
+              </p>
+            ) : null}
+          </div>
+          <div className={styles.painting}>
+            <HomePainting name="retable-pieces" alt="" sizes="(min-width: 1024px) 44vw, 100vw" />
+          </div>
+        </section>
+        {/* « Mon dossier » (statut, enchère plafond) : ce que le compte gratuit ajoute, sans le montrer.
+            Hors du bloc « L’analyse » : le plafond noté est le sien, pas un calcul promis. */}
+        <p className={`${styles.wrap} ${styles.dossierNote}`} data-testid="public-dossier-teaser">
+          {/* Sans régime de frais ouvert, aucun plafond n'est promis sur la page : le statut seul. */}
+          {ceilingTerms
+            ? `Compte gratuit : notez votre statut et votre ${ceilingTerms.ceilingTerm} sur chaque vente suivie.`
+            : "Compte gratuit : notez votre statut sur chaque vente suivie."}
+        </p>
+      </div>
+
+      <div className={`${styles.wrap} ${styles.pair}`}>
+        <PreviewSection
+          id="le-bien"
+          title="Le bien"
+          titleId="public-property-title"
+          className={styles.half}
+        >
+          {propertyFacts}
+          {description.amenities.length > 0 ? (
+            <ul className={styles.amenities} aria-label="Équipements mentionnés">
+              {description.amenities.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          ) : null}
+          <p className={styles.description}>{description.sentence}</p>
+          <p className={styles.sourceNote} data-testid="public-source-note">
+            {preview.source_label ? <>Source de l’annonce : {preview.source_label}. </> : null}
+            <Link href={contactReportPath(saleId)}>Signaler une erreur sur cette fiche</Link>
+          </p>
+        </PreviewSection>
+
+        <PreviewSection
+          id={PIECES_SECTION_ID}
+          title="Pièces et vérifications"
+          titleId="public-checks-title"
+          className={styles.half}
+        >
+          <SalePublicChecksLazy
+            preview={preview}
+            procedure={procedure}
+            saleId={saleId}
+            unlockOffered={Boolean(ceilingTerms)}
+          />
+        </PreviewSection>
+      </div>
+
+      <PreviewSection id="la-vente" title="La vente" titleId="public-sale-steps-title">
+        <SalePublicSaleStepsLazy
+          procedure={procedure}
+          hearingLabel={
+            hearingMoment
+              ? `${due.closing ? "Clôture le " : ""}${hearingMoment}`
+              : (over?.status ?? "Date à confirmer")
+          }
+          venueSentence={venueSentence}
+          explanation={venueCopy.explanation}
+          ceilingTerms={ceilingTerms}
+          adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
+        />
+      </PreviewSection>
+
+      {/* Marché locatif de la commune : seulement s'il a quelque chose à dire. */}
+      {showMarket ? (
+        <PreviewSection id="marche-local" title="Marché local" titleId="public-market-title">
+          <SalePublicRentalMarketLazy
+            reference={rentReference}
+            tension={housingTension}
+            yieldValue={rentalYield}
+          />
+        </PreviewSection>
+      ) : null}
+
+      <div className={styles.closing}>
+        {showAlert ? (
+          <div id="etre-prevenu" className={styles.alert} data-testid="public-sector-alert">
+            <SectorAlertCtaLazy
+              criteria={{ department: preview.department as string }}
+              intro="Cette vente vous intéresse ? Recevez les nouvelles ventes du même département."
+            />
+          </div>
+        ) : null}
+        <SalePublicFurtherLazy returnTo={returnTo} links={furtherLinks} />
+      </div>
+
+      {/* La mise à prix et l'inscription restent à portée, tant que le bouton d'inscription du haut de
+          la fiche n'est pas à l'écran. */}
       {verifyingAccount ? null : (
-        <SalePublicMobileBar signup={signup} className={styles.mobileBar}>
+        <SalePublicSignupBar signup={signup} className={styles.signupBar}>
           <div>
-            <p className={styles.mobileBarPrice}>
+            <p className={`figure ${styles.signupBarPrice}`}>
               {price
                 ? formatPrice(preview.starting_price_eur)
                 : state
                   ? "Conditions au dossier"
                   : "À confirmer"}
             </p>
-            <p className={styles.mobileBarNote}>
+            <p className={styles.signupBarNote}>
               {[
                 state ? "prix publié" : "mise à prix",
                 due.date &&
@@ -1050,7 +992,7 @@ export function SalePublicPreview({
           <Link href={accountLink} rel="nofollow" className={styles.primary}>
             Créer mon compte
           </Link>
-        </SalePublicMobileBar>
+        </SalePublicSignupBar>
       )}
     </main>
   );

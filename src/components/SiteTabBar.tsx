@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Pages qui ont déjà leur propre barre fixe en bas de l'écran : la fiche d'une vente
- * (`/sales/<id>` : `MobileActionBar` ou `SalePublicMobileBar`), l'annonce exemple
+ * (`/sales/<id>` : `MobileActionBar` ou `SalePublicSignupBar`), l'annonce exemple
  * (`MobileActionBar`) et la fiche de démonstration (`/properties/<id>` : `StickyContactCard`).
  */
 function hasOwnBottomBar(pathname: string): boolean {

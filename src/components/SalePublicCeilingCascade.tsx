@@ -1,5 +1,6 @@
 import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
 import Link from "next/link";
+import { PointStrip } from "@/components/PointStrip";
 import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import {
   BUDGET_STEP_LABEL,
@@ -10,6 +11,7 @@ import {
 import { ceilingTermsFor } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { formatPrice } from "@/lib/format";
+import { pointLegend, pointValueFor } from "@/lib/point-grid";
 import { LAUNCH_OFFER_LABEL } from "@/lib/launch-offer-labels";
 import type { PublicStartingPriceFees } from "@/lib/public-starting-price-fees";
 import styles from "./SalePublicPreview.module.css";
@@ -20,7 +22,8 @@ import styles from "./SalePublicPreview.module.css";
  * sans valeur ; le type n'a pas de champ pour la porter, rien ne peut partir dans le HTML.
  */
 export type PublicCascadeLine =
-  | { label: string; status: "public"; value: string; hypotheses?: string }
+  /** `amount` : le montant dessiné en points ; absent quand il n'est pas publié. */
+  | { label: string; status: "public"; value: string; amount?: number; hypotheses?: string }
   | { label: string; status: "reserved" };
 
 const COMPARABLES_LABEL = "Ventes comparables du secteur";
@@ -85,7 +88,9 @@ export function publicCeilingCascadeLines({
     {
       label: "Mise à prix",
       status: "public",
-      value: startingPrice != null ? formatPrice(startingPrice) : "À confirmer",
+      ...(startingPrice != null
+        ? { value: formatPrice(startingPrice), amount: startingPrice }
+        : { value: "À confirmer" }),
     },
     ...(startingPriceFees
       ? [
@@ -93,6 +98,7 @@ export function publicCeilingCascadeLines({
             label: `${feesLabel} estimés à la mise à prix`,
             status: "public",
             value: formatPrice(startingPriceFees.amount),
+            amount: startingPriceFees.amount,
             ...(hypotheses ? { hypotheses } : {}),
           } as const,
         ]
@@ -117,32 +123,49 @@ function ReservedTier() {
     : active
       ? LAUNCH_OFFER_LABEL
       : "Offre Analyse, ou une vente débloquée";
-  // Décor : le texte masqué de la ligne dit déjà ce qui débloque la valeur.
+  // Décor : le texte masqué de chaque ligne dit déjà ce qui débloque la valeur.
   return (
-    <span className={styles.teaserTier} aria-hidden>
+    <p className={styles.reservedTier} aria-hidden>
+      <LockKeyhole className="h-4 w-4" />
       {text}
-    </span>
+    </p>
   );
 }
 
+/** Trois rangées de points par montant ; cent points au plus tiennent sur un petit écran. */
+const CASCADE_GRID = { rows: 3, size: 7, gap: 3 };
+const CASCADE_MAX_POINTS = 100;
+
 /**
- * Le calcul en cascade de la fiche publique : les lignes publiques avec leur valeur, les lignes réservées
- * nommées, sans barre ni chiffre inventé. Seul lien : le simulateur de frais, sous les hypothèses des frais ;
- * l'invitation au compte est celle de la fiche de vente (panneau collant sur ordinateur, barre du bas sur
- * mobile).
+ * Le calcul en cascade de la fiche publique : les lignes publiques avec leur valeur, en points à
+ * compter, puis les lignes réservées nommées, sans chiffre inventé (la même rangée de points vides pour
+ * toutes). Seul lien : le simulateur de frais, sous les hypothèses des frais ; l'invitation au compte est
+ * celle du haut de la fiche, puis la barre du bas.
  */
 export function SalePublicCeilingCascade({ lines }: { lines: readonly PublicCascadeLine[] }) {
+  const shown = lines.filter((line) => line.status === "public");
+  const reserved = lines.filter((line) => line.status === "reserved");
+  const highest = Math.max(0, ...shown.map((line) => line.amount ?? 0));
+  const pointValue = pointValueFor(highest, CASCADE_MAX_POINTS);
   return (
-    <dl className={styles.teaser}>
-      {lines.map((line) => (
-        <div key={line.label} className={styles.teaserRow} data-cascade-line={line.status}>
-          <dt>
-            {line.status === "reserved" ? <LockKeyhole aria-hidden /> : null}
-            {line.label}
-          </dt>
-          <dd>
-            {line.status === "public" ? (
-              <>
+    <>
+      {shown.length > 0 ? (
+        <dl className={styles.cascade}>
+          {shown.map((line, index) => (
+            <div key={line.label} className={styles.cascadeRow} data-cascade-line="public">
+              <dt>{line.label}</dt>
+              <dd>
+                {line.amount ? (
+                  <PointStrip
+                    grid={CASCADE_GRID}
+                    segments={[
+                      {
+                        points: line.amount / pointValue,
+                        className: index > 0 ? "text-gold-light" : undefined,
+                      },
+                    ]}
+                  />
+                ) : null}
                 <span className={styles.cascadeValue}>{line.value}</span>
                 {line.hypotheses ? (
                   <span className={styles.cascadeHypotheses}>
@@ -150,18 +173,32 @@ export function SalePublicCeilingCascade({ lines }: { lines: readonly PublicCasc
                     <Link href="/simulateur-frais-encheres">Simulateur de frais</Link>
                   </span>
                 ) : null}
-              </>
-            ) : (
-              <>
-                <span className="sr-only">
-                  Valeur masquée, visible avec l’offre Analyse, ou avec un déblocage
-                </span>
-                <ReservedTier />
-              </>
-            )}
-          </dd>
-        </div>
-      ))}
-    </dl>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {highest > 0 ? <p className={styles.cascadeLegend}>{pointLegend(pointValue)}</p> : null}
+      <ReservedTier />
+      <dl className={styles.cascade}>
+        {reserved.map((line, index) => (
+          <div
+            key={line.label}
+            className={`${styles.cascadeRow} ${
+              shown.length > 0 && index === reserved.length - 1 ? styles.ceiling : ""
+            }`}
+            data-cascade-line="reserved"
+          >
+            <dt>{line.label}</dt>
+            <dd>
+              <span className={styles.hollow} aria-hidden />
+              <span className="sr-only">
+                Valeur masquée, visible avec l’offre Analyse, ou avec un déblocage
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }

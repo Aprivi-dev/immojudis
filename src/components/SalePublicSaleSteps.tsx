@@ -1,7 +1,6 @@
 "use client";
 
 import ChartNoAxesCombined from "lucide-react/dist/esm/icons/chart-no-axes-combined.js";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import Eye from "lucide-react/dist/esm/icons/eye.js";
 import LockKeyholeOpen from "lucide-react/dist/esm/icons/lock-keyhole-open.js";
 import { Terme } from "@/components/ceiling/Terme";
@@ -89,25 +88,14 @@ export function SalePublicSaleSteps({
     <>
       <ol className={styles.steps} aria-label="Déroulement de la vente">
         <li>
-          <div className={styles.rail}>
-            <span className={styles.knot} />
-            <i />
-          </div>
           <small>Avant la vente</small>
           <p>{steps.before}</p>
         </li>
         <li className={styles.stepNow}>
-          <div className={styles.rail}>
-            <span className={styles.knot} />
-            <i />
-          </div>
-          <small className={styles.num}>{hearingLabel}</small>
+          <small>{hearingLabel}</small>
           <p>{venueSentence}</p>
         </li>
-        <li className={styles.stepNext}>
-          <div className={styles.rail}>
-            <span className={styles.knot} />
-          </div>
+        <li>
           <small>Après la vente</small>
           <p>{withTerm(steps.after, "surenchère", "surenchere")}</p>
         </li>
@@ -116,7 +104,7 @@ export function SalePublicSaleSteps({
       {/* Repliée : le détail est redondant avec la fiche de vente et l'analyse. Les mises en
         garde « indicatif » (écart au marché, simulations) sont ailleurs, jamais repliées. */}
       <details className={styles.fold}>
-        <summary className={styles.foldSummary}>
+        <summary className="ruled-link">
           {/* Dans un <summary> : des <span> (contenu de phrase), ni <div> ni titre <h2>. */}
           <span>
             <span className={styles.foldTitle}>Cette vente en clair</span>
@@ -124,7 +112,6 @@ export function SalePublicSaleSteps({
               Le déroulement de la vente et ce que chaque accès ouvre
             </span>
           </span>
-          <ChevronDown className={styles.foldIcon} aria-hidden />
         </summary>
         <div className={styles.foldBody}>
           <p className={styles.procedureText}>

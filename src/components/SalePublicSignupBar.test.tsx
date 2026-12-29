@@ -5,7 +5,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAudienceOptOut } from "@/lib/audience-opt-out";
 import { CookieConsentBanner } from "./CookieConsentBanner";
-import { SalePublicMobileBar } from "./SalePublicMobileBar";
+import { SalePublicSignupBar } from "./SalePublicSignupBar";
 
 type Callback = (entries: Array<{ isIntersecting: boolean }>) => void;
 
@@ -73,9 +73,9 @@ function Page({ signupKey = "a" }: { signupKey?: string }) {
       <a key={signupKey} href="/login" ref={setSignup}>
         Créer mon compte gratuit
       </a>
-      <SalePublicMobileBar signup={signup} className="bar">
+      <SalePublicSignupBar signup={signup} className="bar">
         <a href="/login">Créer mon compte</a>
-      </SalePublicMobileBar>
+      </SalePublicSignupBar>
     </>
   );
 }
@@ -96,21 +96,21 @@ describe("barre du bas de la fiche visiteur", () => {
     const observer = mockIntersectionObserver();
     render(<Page />);
     // Avant la première mesure (rendu serveur compris) : rien.
-    expect(screen.queryByTestId("public-mobile-bar")).toBeNull();
+    expect(screen.queryByTestId("public-signup-bar")).toBeNull();
     expect(observer().target?.textContent).toBe("Créer mon compte gratuit");
 
     act(() => observer().callback([{ isIntersecting: false }]));
-    expect(screen.getByTestId("public-mobile-bar").className).toBe("bar");
+    expect(screen.getByTestId("public-signup-bar").className).toBe("bar");
     expect(screen.getByRole("link", { name: "Créer mon compte" })).toBeTruthy();
 
     act(() => observer().callback([{ isIntersecting: true }]));
-    expect(screen.queryByTestId("public-mobile-bar")).toBeNull();
+    expect(screen.queryByTestId("public-signup-bar")).toBeNull();
 
     // Plusieurs passages regroupés dans un rappel (fil d'exécution occupé) : le dernier compte.
     act(() => observer().callback([{ isIntersecting: false }, { isIntersecting: true }]));
-    expect(screen.queryByTestId("public-mobile-bar")).toBeNull();
+    expect(screen.queryByTestId("public-signup-bar")).toBeNull();
     act(() => observer().callback([{ isIntersecting: true }, { isIntersecting: false }]));
-    expect(screen.getByTestId("public-mobile-bar")).toBeTruthy();
+    expect(screen.getByTestId("public-signup-bar")).toBeTruthy();
   });
 
   it("suit le bouton d'inscription quand il est remplacé, pas l'ancien nœud détaché", () => {
@@ -158,7 +158,7 @@ describe("barre du bas de la fiche visiteur", () => {
   it("reste affichée sans IntersectionObserver (navigateur ancien)", () => {
     vi.stubGlobal("IntersectionObserver", undefined);
     render(<Page />);
-    expect(screen.getByTestId("public-mobile-bar")).toBeTruthy();
+    expect(screen.getByTestId("public-signup-bar")).toBeTruthy();
   });
 
   it("cohabite avec le bandeau des cookies : ni l'un ni l'autre n'écrit les réserves du bas de l'écran", async () => {
@@ -172,7 +172,7 @@ describe("barre du bas de la fiche visiteur", () => {
     const mountBar = () => {
       const view = render(<Page />);
       act(() => observer().callback([{ isIntersecting: false }]));
-      expect(view.getByTestId("public-mobile-bar")).toBeTruthy();
+      expect(view.getByTestId("public-signup-bar")).toBeTruthy();
       return view;
     };
 

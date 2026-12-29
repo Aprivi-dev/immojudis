@@ -412,63 +412,60 @@ describe("SalePublicPreview", () => {
       ),
     ).toHaveLength(1);
     expect(container.textContent?.match(/Découverte · gratuit/g)).toHaveLength(1);
-    // Le nombre de photos de l'annonce n'est dit qu'une fois, dans la galerie (maquette du
-    // 06/11/2026), sans lien : l'invitation au compte est celle de la fiche de vente, à côté (N5).
+    // Le nombre de photos de l'annonce n'est dit qu'une fois, sur le visuel,
+    // sans lien : l'invitation au compte est celle du haut de la fiche, à côté (N5).
     expect(container.textContent?.match(/5 photos/g)).toHaveLength(1);
     expect(screen.queryByRole("link", { name: /photos/ })).toBeNull();
   });
 
-  describe("bloc d'inscription sous le prix", () => {
-    /** L'inscription suit le prix et la date dans la fiche de vente, avant le lieu et les conditions. */
-    const followsPrice = (block: HTMLElement) => {
-      const price = within(screen.getByRole("complementary", { name: "Synthèse de la vente" }))
-        .getByText(/^Mise à prix$|^Prix publié$/)
-        .closest("[class*=priceBlock]")!;
-      expect(price.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(price.parentElement).toBe(block.parentElement);
-    };
+  describe("bloc d'inscription en haut de la fiche", () => {
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const summary = () => screen.getByRole("complementary", { name: "Synthèse de la vente" });
 
-    it("vient juste après le prix, avec la phrase, le bouton et la ligne d'accès commune", () => {
+    it.each(["tribunal", "notary"])(
+      "suit le titre, avant les faits, avec la phrase, le bouton et la ligne d'accès commune (%s)",
+      (venue) => {
+        renderPreview({ sale_venue_type: venue, starting_price_eur: 59_000 });
+        const block = screen.getByTestId("public-signup");
+        expect(block.textContent).toContain(FREE_ACCESS_LINE);
+        expect(within(block).getByRole("link", { name: /Créer mon compte gratuit/ })).toBeTruthy();
+        expect(follows(screen.getByRole("heading", { level: 1 }), block)).toBe(true);
+        expect(follows(block, summary())).toBe(true);
+      },
+    );
+
+    it("dit ce que le compte ouvre sur une vente au tribunal", () => {
       renderPreview({ sale_venue_type: "tribunal", starting_price_eur: 59_000 });
-      const block = screen.getByTestId("public-signup");
-      expect(block.textContent).toContain(
+      expect(screen.getByTestId("public-signup").textContent).toContain(
         "Créez votre compte gratuit pour voir l’adresse, l’occupation, les photos et le niveau d’écart avec le marché de cette vente.",
       );
-      expect(block.textContent).toContain(FREE_ACCESS_LINE);
-      expect(within(block).getByRole("link", { name: /Créer mon compte gratuit/ })).toBeTruthy();
-      followsPrice(block);
     });
 
-    it("se place juste sous la date, avant le lieu, le type de vente et les conditions (P12)", () => {
+    it("donne la mise à prix, la date, le lieu, le type de vente et les conditions, dans cet ordre", () => {
       renderPreview({
         sale_venue_type: "tribunal",
         starting_price_eur: 59_000,
         sale_date: "2099-03-16T09:00:00+01:00",
       });
-      // Panneau collant à partir de 1024 px : le bouton reste en vue sous la date d'audience ; le
-      // lieu, le type de vente et « Pour enchérir » (avocat, frais) viennent après.
-      const signup = screen.getByTestId("public-signup");
-      const date = screen.getByText("Date de l’audience");
-      const venue = screen.getByText("Type de vente");
-      const bidding = screen.getByText("Pour enchérir");
-      const lawyer = screen.getByTestId("public-lawyer-links");
-      const follows = (a: Node, b: Node) =>
-        Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(follows(date, signup)).toBe(true);
-      for (const below of [venue, bidding, lawyer]) expect(follows(signup, below)).toBe(true);
-      // Rien entre la date et l'inscription : la liste de la date est la voisine du bloc.
-      const dateList = date.closest("dl")!;
-      expect(dateList.nextElementSibling).toBe(signup);
+      const facts = ["Prix de départ, hors frais", "Date de l’audience", "Type de vente"];
+      const order = [
+        ...facts.map((label) => within(summary()).getByText(label)),
+        within(summary()).getByText("Pour enchérir"),
+        screen.getByTestId("public-lawyer-links"),
+      ];
+      for (const [index, fact] of order.slice(1).entries()) {
+        expect(follows(order[index], fact)).toBe(true);
+      }
       // La mise en garde de l'agenda reste sous la date.
-      expect(dateList.textContent).toContain("à vérifier auprès de l’avocat poursuivant");
-      expect(signup.parentElement).toBe(venue.closest("dl")?.parentElement);
+      expect(order[1].closest("dl")!.textContent).toContain(
+        "à vérifier auprès de l’avocat poursuivant",
+      );
     });
 
-    it("sans date, l'inscription suit le prix, sans liste vide", () => {
+    it("sans date, n'affiche pas de liste vide", () => {
       const { container } = renderPreview({ sale_venue_type: "tribunal", sale_date: null });
       expect(screen.queryByText("Date de l’audience")).toBeNull();
-      const signup = screen.getByTestId("public-signup");
-      expect(signup.previousElementSibling?.className).toContain("priceBlock");
       for (const list of container.querySelectorAll("dl")) {
         expect(list.children.length).toBeGreaterThan(0);
       }
@@ -503,11 +500,6 @@ describe("SalePublicPreview", () => {
       // « Continuer ma recherche » reste hors du repli.
       const next = screen.getByRole("link", { name: "Continuer ma recherche" });
       expect(fold.contains(next)).toBe(false);
-    });
-
-    it("suit le prix aussi pour une vente notariale", () => {
-      renderPreview({ sale_venue_type: "notary", starting_price_eur: 59_000 });
-      followsPrice(screen.getByTestId("public-signup"));
     });
 
     it("dit « les autres photos » quand une photo est déjà visible, « les photos » sinon", () => {
@@ -581,7 +573,7 @@ describe("SalePublicPreview", () => {
       });
       const note = screen.getByTestId("public-source-note");
       expect(note.textContent).toContain("Source de l’annonce : Licitor.");
-      // Dans la section « Le bien », sous les faits et la description (maquette du 06/11/2026).
+      // Dans la section « Le bien », sous les faits et la description.
       const property = screen.getByRole("region", { name: "Le bien" });
       expect(property.contains(note)).toBe(true);
       const facts = within(property).getByText("Type de bien").closest("dl")!;
@@ -621,7 +613,7 @@ describe("SalePublicPreview", () => {
       ["under", "Mise à prix inférieure à la fourchette des ventes comparables"],
       ["near", "Mise à prix dans la fourchette des ventes comparables"],
       ["above", "Mise à prix au-dessus de la fourchette des ventes comparables"],
-    ] as const)("annonce la bande %s sous la mise à prix, sans chiffre", (band, label) => {
+    ] as const)("annonce la bande %s sous les faits, sans chiffre", (band, label) => {
       renderPreview({
         sale_venue_type: "tribunal",
         starting_price_eur: 59_000,
@@ -643,14 +635,11 @@ describe("SalePublicPreview", () => {
       );
       // Le libellé est exclu des extraits de recherche.
       expect(note.querySelector("[data-nosnippet]")?.textContent).toBe(label);
-      // Sous le prix, dans le même bloc : l'inscription le suit toujours, dans la synthèse.
-      const priceBlock = screen.getByText("Prix de départ, hors frais").parentElement!;
-      expect(priceBlock.contains(note)).toBe(true);
-      const signup = screen.getByTestId("public-signup");
-      expect(priceBlock.parentElement).toBe(signup.parentElement);
       expect(
-        priceBlock.compareDocumentPosition(signup) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+        within(screen.getByRole("complementary", { name: "Synthèse de la vente" })).getByTestId(
+          "market-gap-band",
+        ),
+      ).toBe(note);
     });
 
     it("renvoie à la page de méthode", () => {
@@ -1137,8 +1126,8 @@ describe("SalePublicPreview", () => {
       const amounts = [...html.matchAll(/(\d[\d\s\u202f\u00a0]*)\u20ac/g)].map((match) =>
         match[1].replace(/[\s\u202f\u00a0]/g, ""),
       );
-      // La mise à prix, les frais à la mise à prix et leurs hypothèses par défaut, publiques.
-      expect(new Set(amounts)).toEqual(new Set(["80000", "12345", "5000", "1500"]));
+      // La mise à prix, les frais à la mise à prix, leurs hypothèses par défaut et la valeur d'un point.
+      expect(new Set(amounts)).toEqual(new Set(["80000", "12345", "5000", "1500", "1000"]));
     });
   });
 
@@ -1369,7 +1358,7 @@ describe("SalePublicPreview", () => {
     expect(screen.queryByRole("button", { name: "Définition : mise à prix" })).toBeNull();
   });
 
-  it("ne met aucun chiffre factice dans le HTML : ni « 000 000 € » ni « 00 ventes », ni barre", () => {
+  it("ne met aucun chiffre factice dans le HTML : ni « 000 000 € » ni « 00 ventes »", () => {
     renderPreview({
       sale_venue_type: "tribunal",
       starting_price_eur: 59_000,
@@ -1377,8 +1366,12 @@ describe("SalePublicPreview", () => {
     const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
     expect(teaser.querySelectorAll("[data-nosnippet]")).toHaveLength(0);
     expect(teaser.innerHTML).not.toMatch(/000 000|00 ventes|00 %/);
-    // Seul montant : la mise à prix publiée, sur sa ligne publique.
-    expect(teaser.textContent?.match(/€/g)).toHaveLength(1);
+    // Seuls montants : la mise à prix publiée, sur sa ligne publique, et la valeur d'un point.
+    expect(teaser.textContent?.match(/€/g)).toHaveLength(2);
+    // Une ligne réservée porte la même rangée de points vides que les autres : rien à en déduire.
+    const hollow = [...teaser.querySelectorAll('[data-cascade-line="reserved"] [aria-hidden]')];
+    expect(hollow.length).toBeGreaterThan(1);
+    expect(new Set(hollow.map((row) => row.outerHTML)).size).toBe(1);
     expect(teaser.textContent).not.toMatch(/%|ventes? comparables? : \d/);
   });
 
@@ -1795,7 +1788,7 @@ describe("SalePublicPreview : repère « Pépite »", () => {
   });
 });
 
-describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => {
+describe("fiche publique, section par section", () => {
   const RENT = {
     rentPerM2: 36.1,
     source: "anil_commune",
@@ -1850,31 +1843,37 @@ describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => 
     );
   }
 
-  it("numérote le sommaire et les sections dans l'ordre, la première mise en avant", () => {
+  it("donne les sections au sommaire dans l'ordre de la page, la première mise en avant", () => {
     renderFull();
     const toc = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
     const links = within(toc).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
-      "01Le bien",
-      "02La vente",
-      "03Marché local",
-      "04Analyse",
-      "05Pièces et vérifications",
-      "06Être prévenu",
+      "Analyse",
+      "Le bien",
+      "Pièces et vérifications",
+      "La vente",
+      "Marché local",
+      "Être prévenu",
     ]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "#analyse",
       "#le-bien",
+      "#pieces-et-verifications",
       "#la-vente",
       "#marche-local",
-      "#analyse",
-      "#pieces-et-verifications",
       "#etre-prevenu",
     ]);
     expect(links[0].getAttribute("aria-current")).toBe("true");
     expect(links.slice(1).every((link) => !link.hasAttribute("aria-current"))).toBe(true);
-    // Chaque lien mène à une section qui existe.
-    for (const link of links) {
-      expect(document.getElementById(link.getAttribute("href")!.slice(1))).not.toBeNull();
+    // Chaque lien mène à une section qui existe, dans le même ordre sur la page.
+    const targets = links.map(
+      (link) => document.getElementById(link.getAttribute("href")!.slice(1)) as HTMLElement,
+    );
+    expect(targets.every(Boolean)).toBe(true);
+    for (const [index, target] of targets.slice(1).entries()) {
+      expect(
+        targets[index].compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
     }
   });
 
@@ -1887,25 +1886,26 @@ describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => 
     expect(site).toMatch(
       /html:has\(\[data-sale-tabs\]\) \{\s*scroll-padding-top: var\(--sale-sticky-offset\);/,
     );
-    expect(site).toMatch(/--sale-sticky-offset: 9rem;/);
-    // 9rem (144 px) + la marge des sections : la même place qu'avant, 150 px puis 170 px.
-    const css = readFileSync("src/components/SalePublicPreview.module.css", "utf8");
-    const margins = [...css.matchAll(/\.sec \{[^}]*scroll-margin-top: (\d+)px;/g)].map(
-      (match) => 144 + Number(match[1]),
+    expect(site).toMatch(/--sale-sticky-offset: 4rem;/);
+    // La pilule de l'en-tête défile avec la fiche : le sommaire prend le haut de l'écran.
+    expect(site).toMatch(
+      /html:has\(\[data-sale-tabs\]\) \[data-site-header\] \{\s*position: absolute;/,
     );
-    expect(margins).toEqual([150, 170]);
+    // Aucune section n'ajoute sa propre marge.
+    const css = readFileSync("src/components/SalePublicPreview.module.css", "utf8");
+    expect(css).not.toContain("scroll-margin-top");
   });
 
-  it("renumérote la suite quand une section n'a rien à dire (pas de marché local, pas d'alerte)", () => {
+  it("retire du sommaire une section qui n'a rien à dire (pas de marché local, pas d'alerte)", () => {
     renderFull({ department: null }, false);
     const links = within(
       screen.getByRole("navigation", { name: "Sommaire de la fiche" }),
     ).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
-      "01Le bien",
-      "02La vente",
-      "03Analyse",
-      "04Pièces et vérifications",
+      "Analyse",
+      "Le bien",
+      "Pièces et vérifications",
+      "La vente",
     ]);
     expect(document.getElementById("marche-local")).toBeNull();
   });
@@ -2022,7 +2022,7 @@ describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => 
 
   it("garde la mise à prix et l'inscription dans une barre du bas, sauf pendant la vérification du compte", () => {
     const { container, unmount } = renderFull({ sale_date: "2026-11-06T11:00:00Z" });
-    const bar = container.querySelector<HTMLElement>("[class*=mobileBar]")!;
+    const bar = container.querySelector<HTMLElement>("[class*=signupBar]")!;
     expect(plain(bar.textContent)).toContain("450 000 €");
     expect(bar.textContent).toContain("mise à prix · 6 nov. 2026");
     const cta = within(bar).getByRole("link", { name: "Créer mon compte" });
@@ -2038,16 +2038,15 @@ describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => 
         preview={{ id: "sale-1", sale_venue_type: "notary" } as AuctionSale}
       />,
     );
-    expect(document.querySelector("[class*=mobileBar]")).toBeNull();
+    expect(document.querySelector("[class*=signupBar]")).toBeNull();
   });
 
   it("n'imprime pas la barre du bas, ni ne réserve sa hauteur, quelle que soit la largeur du papier", async () => {
-    // Le papier est moins large que 1024 px : sans règle d'impression, la barre fixe s'imprime sur
-    // chaque page, même depuis une fenêtre d'ordinateur où elle est rendue mais masquée.
+    // Sans règle d'impression, la barre fixe s'imprime sur chaque page.
     const { readFileSync } = await import("node:fs");
     const css = readFileSync("src/components/SalePublicPreview.module.css", "utf8");
     expect(css.slice(css.lastIndexOf("@media print {"))).toMatch(
-      /^@media print \{\s*\.mobileBar \{\s*display: none;\s*\}\s*:root:has\(\.mobileBar\) \{\s*--sale-mobile-bar-height: 0px;\s*\}\s*\}/,
+      /^@media print \{\s*\.signupBar \{\s*display: none;\s*\}\s*:root:has\(\.signupBar\) \{\s*--sale-mobile-bar-height: 0px;\s*\}\s*\}/,
     );
   });
 
@@ -2152,20 +2151,20 @@ describe("fiche publique en dossier numéroté (maquette du 06/11/2026)", () => 
       photo_count: 1,
       media: [{ type: "image", url: "https://www.licitor.com/photo.jpg" }],
     });
-    expect(container.querySelector("[class*=gallerySideCount]")).toBeNull();
+    expect(container.querySelector("[class*=morePhotosCount]")).toBeNull();
     unmount();
     const full = renderFull({
       photo_count: 4,
       media: [{ type: "image", url: "https://www.licitor.com/photo.jpg" }],
     });
-    expect(full.container.querySelector("[class*=gallerySideCount]")?.textContent).toBe("4 photos");
+    expect(full.container.querySelector("[class*=morePhotosCount]")?.textContent).toBe("4 photos");
     expect(screen.queryByRole("link", { name: /photos/ })).toBeNull();
     expect(screen.getByText("Photo 1 sur 4, les autres avec un compte gratuit")).toBeTruthy();
   });
 
   it("accorde « 1 photo » au singulier quand l'annonce n'en a qu'une, réservée au compte", () => {
     const { container } = renderFull({ photo_count: 1, media: [] });
-    expect(container.querySelector("[class*=gallerySideCount]")?.textContent).toBe("1 photo");
+    expect(container.querySelector("[class*=morePhotosCount]")?.textContent).toBe("1 photo");
   });
 
   it("garde dans le HTML du serveur tout le texte utile au référencement", () => {

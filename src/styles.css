@@ -155,6 +155,9 @@
   --line-warm: #d6c9ad;
   /* Filet qui sépare deux lignes ou deux aplats (« plus de boîtes », docs/design/fondations.md). */
   --rule: rgb(69 32 26 / 24%);
+  /* Un point de 7 px dans une case de 10, en masque : plein, ou vide (valeur réservée ou manquante). */
+  --point-solid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M0 0h7v7H0z'/%3E%3C/svg%3E");
+  --point-hollow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M.6.6h5.8v5.8H.6z' fill='none' stroke='%23000' stroke-width='1.2'/%3E%3C/svg%3E");
   --surface-muted: #f1ecde;
   --surface-tint: #e6dcc4;
   --sand: #dfd3b8;
@@ -318,14 +321,13 @@
 }
 
 /*
- * Barres collantes : l'en-tête flottant (24 px + 58 px) recouvre le haut de la page, et sur la fiche la
- * barre d'étapes (56 px) s'y ajoute. `scroll-padding-top` de `html` garde l'élément focalisé (Shift+Tab)
- * ou atteint par une ancre sous ces barres (WCAG 2.4.11). Sur la fiche, `--sale-sticky-offset` (88 px
- * + 56 px) remplace la valeur de base, et les cibles d'ancre n'ajoutent que `scroll-mt-2` : les
- * deux valeurs s'additionnent, il ne faut donc pas les cumuler.
+ * Barres collantes : l'en-tête flottant (24 px + 58 px) recouvre le haut de la page. Sur la fiche, il
+ * défile avec elle et laisse la place à la barre d'étapes (57 px). `scroll-padding-top` de `html` garde
+ * l'élément focalisé (Shift+Tab) ou atteint par une ancre sous ces barres (WCAG 2.4.11) ; les cibles
+ * d'ancre n'ajoutent que `scroll-mt-2` : les deux valeurs s'additionnent.
  */
 :root {
-  --sale-sticky-offset: 9rem;
+  --sale-sticky-offset: 4rem;
 }
 
 html {
@@ -334,6 +336,10 @@ html {
 
 html:has([data-sale-tabs]) {
   scroll-padding-top: var(--sale-sticky-offset);
+}
+
+html:has([data-sale-tabs]) [data-site-header] {
+  position: absolute;
 }
 
 /*
@@ -455,6 +461,7 @@ html:has([data-sale-tabs]) {
     justify-content: space-between;
     gap: 16px;
     border-top: 1px solid var(--rule);
+    padding-block: 12px;
     font-weight: 600;
     text-wrap: balance;
     cursor: pointer;
@@ -1360,6 +1367,22 @@ body {
 
 [data-site-pill-spacer] ~ main {
   border-top: 6rem solid transparent;
+}
+
+/* Fiche d'une vente : le visuel monte sous la pilule. */
+[data-site-pill-spacer] ~ main:has([data-sale-hero]) {
+  border-top: 0;
+}
+
+/* Texte et filets clairs, sur un aplat bordeaux ou noir (le fond vient de la section). */
+.on-dark {
+  --brand-navy: var(--band-dark-fg);
+  --foreground: var(--band-dark-fg);
+  --ink-strong: var(--band-dark-fg);
+  --ink-soft: var(--band-dark-soft);
+  --gold-text: var(--gold-light);
+  --rule: rgb(245 241 230 / 26%);
+  color: var(--band-dark-fg);
 }
 
 /* Pied de page : les jetons du texte et des filets y prennent les teintes claires des bandeaux sombres. */
