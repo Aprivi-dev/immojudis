@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Badge, Card } from "@/components/ui/primitives";
 import { formatDate, formatPrice, propertyTypeLabel } from "@/lib/format";
 import type { KeptFavoriteSale } from "@/lib/kept-favorite-sales";
 
@@ -36,13 +35,13 @@ export function FollowedSaleSummary({
     .join(" ");
 
   return (
-    <Card as="article" className="h-full">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="font-display text-xl text-brand-navy">{heading}</h3>
-        <Badge tone="neutral">{label}</Badge>
-      </div>
-      {place ? <p className="mt-1 text-sm text-ink-soft">{place}</p> : null}
-      <dl className="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+    <article>
+      <h3 className="title-row">{heading}</h3>
+      <p className="mt-2 text-ink-soft">
+        {place ? <span className="block">{place}</span> : null}
+        <span className="font-semibold text-brand-navy">{label}</span>
+      </p>
+      <dl className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">
         {sale.saleDate === undefined ? null : (
           <Fact
             label="Audience"
@@ -58,15 +57,15 @@ export function FollowedSaleSummary({
         />
       </dl>
       {children}
-    </Card>
+    </article>
   );
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex gap-1">
-      <dt className="font-semibold text-brand-navy">{label} :</dt>
-      <dd>{value}</dd>
+    <div>
+      <dt className="text-sm text-ink-soft">{label}</dt>
+      <dd className="font-semibold tabular-nums">{value}</dd>
     </div>
   );
 }

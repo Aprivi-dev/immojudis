@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PageHeader } from "@/components/PageShell";
 import { Breadcrumb } from "@/components/Breadcrumb";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import {
   readingContents,
-  ReadingHeader,
   ReadingLayout,
   ReadingLinks,
   ReadingSection,
@@ -162,7 +162,7 @@ function PageContent() {
 
   return (
     <main id="contenu">
-      <ReadingHeader
+      <PageHeader
         breadcrumb={<Breadcrumb current={PAGE_TITLE} />}
         title={PAGE_TITLE}
         description="Un repère calculé automatiquement, sur deux critères chiffrés et publics. Il n’est ni un conseil, ni une prévision de prix, ni une garantie."

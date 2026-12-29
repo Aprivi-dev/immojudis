@@ -46,7 +46,7 @@ export function DepartmentAlertProposal({
           id={selectId}
           value={department}
           onChange={(event) => setDepartment(event.target.value)}
-          className="field-line figure mt-1 min-h-14 text-[1.75rem] leading-tight [&>option]:bg-surface [&>option]:font-sans [&>option]:text-base [&>option]:text-ink-black"
+          className="field-line figure mt-1 min-h-14 text-[1.625rem]! lg:text-[1.75rem]! leading-tight [&>option]:bg-surface [&>option]:font-sans [&>option]:text-base [&>option]:text-ink-black"
         >
           <option value="">Choisir un département</option>
           {FEES_SIMULATOR_DEPARTMENTS.map((item) => (

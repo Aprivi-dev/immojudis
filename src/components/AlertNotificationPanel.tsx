@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Check from "lucide-react/dist/esm/icons/check.js";
-import Inbox from "lucide-react/dist/esm/icons/inbox.js";
 import Loader2 from "lucide-react/dist/esm/icons/loader-2.js";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
 import Trash2 from "lucide-react/dist/esm/icons/trash-2.js";
@@ -76,20 +75,20 @@ export default function AlertNotificationPanel({
       aria-label="Notifications d'alertes"
       className={
         mobile
-          ? "mt-3 w-full overflow-hidden rounded-lg border border-border bg-white shadow-xl"
-          : "absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-border bg-white shadow-xl"
+          ? "mt-3 w-full overflow-hidden bg-surface text-left text-brand-navy"
+          : "absolute right-0 top-full z-50 mt-4 w-[min(27rem,calc(100vw-2rem))] overflow-hidden bg-surface text-brand-navy shadow-xl"
       }
     >
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+      <div className="flex items-center justify-between border-b border-rule py-3 pr-3 pl-5">
         <div>
-          <div className="text-sm font-semibold text-foreground">Alertes</div>
-          <div className="text-xs text-muted-foreground">{`${unreadCount} non lue${unreadCount > 1 ? "s" : ""}`}</div>
+          <p className="title-row">Alertes</p>
+          <p className="mt-0.5 text-sm text-ink-soft">{`${unreadCount} non lue${unreadCount > 1 ? "s" : ""}`}</p>
         </div>
         <button
           type="button"
           aria-label="Rafraîchir"
           onClick={() => void onRefresh()}
-          className="inline-grid size-11 place-items-center rounded-md border border-border text-muted-foreground hover:border-gold/50 hover:text-gold-text"
+          className="inline-grid size-11 cursor-pointer place-items-center text-ink-soft transition-colors hover:text-brand-navy"
         >
           {isFetching ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -102,16 +101,16 @@ export default function AlertNotificationPanel({
       {/* Un compte gratuit reçoit un récapitulatif par semaine, l'offre Analyse un par jour. */}
       <AlertEmailRecapToggle
         userId={userId}
-        className="flex items-center justify-between gap-3 border-b border-border bg-muted/20 px-4 py-3 text-sm"
+        className="flex cursor-pointer items-start justify-between gap-5 border-b border-rule px-5 py-4 text-sm"
       />
 
       <div className="max-h-[28rem] overflow-y-auto">
         {isError ? (
-          <p role="alert" className="px-4 py-8 text-sm text-destructive">
+          <p role="alert" className="px-5 py-7 text-danger">
             Notifications indisponibles. Utilisez « Rafraîchir » pour réessayer.
           </p>
         ) : isLoading ? (
-          <div className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2 px-5 py-7 text-ink-soft">
             <Loader2 className="h-4 w-4 animate-spin" />
             Chargement
           </div>
@@ -137,10 +136,9 @@ export default function AlertNotificationPanel({
             />
           ))
         ) : (
-          <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-            <Inbox className="mx-auto mb-2 h-4 w-4" />
+          <p className="px-5 py-7 leading-relaxed">
             Aucune nouvelle vente pour vos alertes pour le moment.
-          </div>
+          </p>
         )}
       </div>
     </div>
@@ -165,33 +163,30 @@ function NotificationItem({
   const location = [notification.city, notification.department].filter(Boolean).join(" · ");
 
   return (
-    <div className="border-b border-border last:border-b-0">
-      <div className="grid grid-cols-[1fr_auto] gap-3 px-4 py-3">
+    <div className="border-b border-rule last:border-b-0">
+      <div className="grid grid-cols-[1fr_auto] gap-3 py-4 pr-3 pl-5">
         <Link href={`/sales/${notification.saleId}`} onClick={onOpen} className="min-w-0">
-          <div className="flex min-w-0 items-center gap-2">
-            {unread ? <span className="h-2 w-2 rounded-full bg-gold" aria-hidden /> : null}
-            <span className="truncate text-sm font-semibold text-foreground">{title}</span>
+          <div className="flex min-w-0 items-center gap-2.5">
+            {unread ? <span className="size-2.5 shrink-0 bg-gold" aria-hidden /> : null}
+            <span className="truncate font-semibold">{title}</span>
           </div>
-          <div className="mt-1 text-xs text-muted-foreground">
+          <div className="mt-1 text-sm text-ink-soft">
             {notification.alertName}
             {location ? ` · ${location}` : ""}
           </div>
-          <div className="mt-2 flex flex-wrap gap-1">
+          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold">
             {notification.reasons.slice(0, 2).map((reason) => (
-              <span
-                key={reason}
-                className="rounded-full bg-gold/10 px-2 py-0.5 text-xs font-semibold text-gold-text"
-              >
+              <span key={reason} className="text-gold-text">
                 {alertReasonLabel(reason)}
               </span>
             ))}
             {notification.marketDiscountPct != null ? (
-              <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+              <span className="text-success">
                 {formatPercent(notification.marketDiscountPct)} sous la valeur estimée (base DVF)
               </span>
             ) : null}
           </div>
-          <div className="mt-2 text-xs text-muted-foreground">
+          <div className="mt-1.5 text-sm text-ink-soft">
             {formatNotificationDate(notification.scheduledFor)}
           </div>
         </Link>
@@ -202,7 +197,7 @@ function NotificationItem({
             aria-label={unread ? "Marquer comme lue" : "Marquer comme non lue"}
             disabled={disabled}
             onClick={onRead}
-            className="inline-grid size-11 place-items-center rounded-md border border-border text-muted-foreground hover:border-gold/50 hover:text-gold-text disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-grid size-11 cursor-pointer place-items-center text-ink-soft transition-colors hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Check className="h-4 w-4" />
           </button>
@@ -211,7 +206,7 @@ function NotificationItem({
             aria-label="Masquer"
             disabled={disabled}
             onClick={onDismiss}
-            className="inline-grid size-11 place-items-center rounded-md border border-border text-muted-foreground hover:border-destructive/40 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-grid size-11 cursor-pointer place-items-center text-ink-soft transition-colors hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Trash2 className="h-4 w-4" />
           </button>

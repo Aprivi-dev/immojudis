@@ -1,3 +1,5 @@
+import { buttonClasses } from "@/components/ui/primitives";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -97,14 +99,19 @@ function AccountNotificationCenter({
         onClick={() => setOpen((current) => !current)}
         className={
           mobile
-            ? "ij-login-button relative w-full justify-center gap-2"
-            : "relative inline-grid h-10 w-10 place-items-center rounded-md border border-border bg-white text-foreground hover:border-gold/50 hover:text-gold-text"
+            ? buttonClasses({ size: "lg", className: "relative w-full" })
+            : "relative inline-grid size-11 cursor-pointer place-items-center rounded-full text-brand-navy transition-colors hover:text-gold-text"
         }
       >
         <Bell className="h-4 w-4" />
         {mobile ? <span>Notifications</span> : null}
         {unreadCount ? (
-          <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-gold px-1 text-xs font-semibold text-brand-navy">
+          <span
+            className={cn(
+              "grid h-5 min-w-5 place-items-center bg-gold px-1 text-xs font-semibold text-brand-navy",
+              !mobile && "absolute top-0.5 right-0",
+            )}
+          >
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         ) : null}

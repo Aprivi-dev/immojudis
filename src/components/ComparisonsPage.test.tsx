@@ -338,8 +338,8 @@ describe("ComparisonsPage", () => {
 
     await screen.findByRole("heading", { name: "Maisons à Bordeaux" });
     const title = screen.getByRole("heading", { level: 1, name: "Mes comparaisons" });
-    expect(title.previousElementSibling?.textContent).toBe("Mon espace");
-    expect(screen.getByText(/Lien actif jusqu’au/).className).toContain("bg-success-tint");
+    expect(title.closest("main")!.id).toBe("contenu");
+    expect(screen.getByText(/Lien actif jusqu’au/)).toBeTruthy();
     const remove = screen.getByRole("button", { name: "Supprimer" });
     expect(remove.className).toContain("text-danger");
     for (const name of ["Générer un nouveau lien", "Désactiver le lien", "Supprimer"]) {

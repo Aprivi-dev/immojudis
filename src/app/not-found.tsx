@@ -9,15 +9,15 @@ export const metadata: Metadata = { title: "Page introuvable" };
 export default function NotFound() {
   return (
     <StatusPage
-      eyebrow="Erreur 404"
+      note="Erreur 404"
       title="Page introuvable"
       description="La page demandée n’existe pas ou a été déplacée. Cherchez une vente par ville, département ou région, ou revenez à l’accueil."
       actions={
         <>
-          <Link href="/sales" className={buttonClasses({ variant: "primary" })}>
+          <Link href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
             Voir les ventes
           </Link>
-          <Link href="/" className={buttonClasses()}>
+          <Link href="/" className={buttonClasses({ size: "lg" })}>
             Retour à l’accueil
           </Link>
         </>

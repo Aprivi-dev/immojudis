@@ -41,9 +41,9 @@ export function SaleComparisonTable({
   const groups = filtered?.groups ?? all;
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-col bg-surface">
       {items.length > 1 ? (
-        <div className="flex flex-wrap items-center gap-x-4 border-b border-line-soft px-4 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-6 px-4 py-1 sm:px-(--table-gutter,1.5rem)">
           <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
             <input
               type="checkbox"
@@ -53,7 +53,7 @@ export function SaleComparisonTable({
             />
             Seulement les différences
           </label>
-          <p role="status" className="text-xs text-ink-soft not-empty:pb-2 sm:not-empty:pb-0">
+          <p role="status" className="text-sm text-ink-soft not-empty:pb-2 sm:not-empty:pb-0">
             {filtered ? differencesText(filtered, facts.pepiteIds) : null}
           </p>
         </div>
@@ -74,7 +74,7 @@ export function SaleComparisonTable({
             <tr>
               <th
                 scope="col"
-                className="sticky left-0 top-0 z-20 w-[80px] border-b border-r border-line-soft bg-surface-tint p-1.5 align-bottom text-xs font-semibold text-ink-soft sm:w-[140px] sm:p-3"
+                className="sticky left-0 top-0 z-20 w-[80px] border-y border-rule bg-surface py-3 pr-1.5 pl-3 align-bottom text-xs font-semibold text-ink-soft sm:w-[140px] sm:pl-(--table-gutter,1.5rem) sm:text-sm"
               >
                 Critères
               </th>
@@ -82,13 +82,13 @@ export function SaleComparisonTable({
                 <th
                   key={sale.id}
                   scope="col"
-                  className="sticky top-0 z-10 w-[140px] border-b border-r border-line-soft bg-white px-3 pt-2 align-top sm:w-[180px] sm:px-4"
+                  className="sticky top-0 z-10 w-[140px] border-y border-l border-rule bg-surface px-3 pt-3.5 align-top sm:w-[180px] sm:px-5"
                 >
-                  <p className="break-words font-semibold leading-tight">
+                  <p className="title-row text-[1.35rem] break-words sm:text-[1.6rem]">
                     {index + 1}. {comparedSaleTitle(sale)}
                   </p>
                   {facts.details[index].data === null ? (
-                    <p className="mt-1 text-xs font-normal text-ink-soft">
+                    <p className="mt-1.5 text-sm font-normal text-ink-soft">
                       Vente passée ou retirée du catalogue
                     </p>
                   ) : null}
@@ -97,7 +97,7 @@ export function SaleComparisonTable({
                       href={saleDetailPath(sale.id, returnTo)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center whitespace-nowrap text-xs font-semibold text-brand-navy underline underline-offset-2"
+                      className="text-action whitespace-nowrap text-sm"
                       aria-label={`Voir la fiche du bien ${index + 1} (nouvel onglet)`}
                     >
                       Voir la fiche ↗
@@ -110,7 +110,7 @@ export function SaleComparisonTable({
                           onRemove(sale.id);
                         }}
                         aria-label={`Retirer le bien ${index + 1} de la comparaison`}
-                        className="-mr-3 grid size-11 shrink-0 cursor-pointer place-items-center rounded-md text-ink-soft hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-gold-soft"
+                        className="-mr-3 grid size-11 shrink-0 cursor-pointer place-items-center text-ink-soft hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-gold-soft"
                       >
                         <X className="size-4" aria-hidden="true" />
                       </button>
@@ -125,7 +125,7 @@ export function SaleComparisonTable({
           ))}
         </table>
       </div>
-      <div className="border-t border-line-soft px-4 py-2 text-xs text-ink-soft sm:px-6">
+      <div className="px-4 py-3 text-sm text-ink-soft sm:px-(--table-gutter,1.5rem)">
         {overflows ? (
           <p>Faites défiler le tableau horizontalement pour voir tous les biens.</p>
         ) : null}
@@ -143,7 +143,7 @@ function GroupRows({ group, columns }: { group: ComparisonGroup; columns: number
         <th
           scope="rowgroup"
           colSpan={columns}
-          className="border-b border-line-soft bg-white px-1.5 text-xs font-semibold text-gold-text sm:px-3"
+          className="border-b border-rule bg-sand px-3 font-semibold sm:px-(--table-gutter,1.5rem)"
         >
           {/* Collé à gauche : le titre du groupe reste lisible pendant le défilement horizontal. */}
           {group.folded ? (
@@ -151,7 +151,7 @@ function GroupRows({ group, columns }: { group: ComparisonGroup; columns: number
               type="button"
               aria-expanded={open}
               onClick={() => setOpen((value) => !value)}
-              className="sticky left-1.5 inline-flex min-h-11 cursor-pointer items-center gap-2 focus-visible:outline-2 focus-visible:outline-gold-soft sm:left-3"
+              className="sticky left-3 inline-flex min-h-11 cursor-pointer items-center gap-2 focus-visible:outline-2 focus-visible:outline-gold-soft sm:left-(--table-gutter,1.5rem)"
             >
               {group.title}
               <ChevronDown
@@ -160,7 +160,9 @@ function GroupRows({ group, columns }: { group: ComparisonGroup; columns: number
               />
             </button>
           ) : (
-            <span className="sticky left-1.5 inline-block py-1.5 sm:left-3">{group.title}</span>
+            <span className="sticky left-3 inline-block py-2 sm:left-(--table-gutter,1.5rem)">
+              {group.title}
+            </span>
           )}
         </th>
       </tr>
@@ -169,7 +171,7 @@ function GroupRows({ group, columns }: { group: ComparisonGroup; columns: number
             <tr key={row.label}>
               <th
                 scope="row"
-                className="sticky left-0 z-[5] border-b border-r border-line-soft bg-surface-tint p-1.5 text-xs font-semibold sm:p-3"
+                className="sticky left-0 z-[5] border-b border-rule bg-surface py-3 pr-1.5 pl-3 align-top text-xs font-semibold sm:pl-(--table-gutter,1.5rem) sm:text-sm"
               >
                 {row.label}
               </th>
@@ -185,11 +187,11 @@ function GroupRows({ group, columns }: { group: ComparisonGroup; columns: number
 
 function Cell({ cell }: { cell: ComparisonCell }) {
   return (
-    <td className="whitespace-pre-line break-words border-b border-r border-line-soft px-3 py-2.5 align-top tabular-nums sm:px-4">
+    <td className="whitespace-pre-line break-words border-b border-l border-rule px-3 py-3 align-top tabular-nums sm:px-5 sm:text-base">
       {cell.text}
       {[cell.detail, cell.crossReference].map((line) =>
         line ? (
-          <span key={line} className="mt-0.5 block text-xs text-ink-soft">
+          <span key={line} className="mt-0.5 block text-sm text-ink-soft">
             {line}
           </span>
         ) : null,

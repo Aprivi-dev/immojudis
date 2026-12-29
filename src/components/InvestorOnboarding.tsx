@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { FieldError } from "@/components/ui/field-error";
-import { Button, Card, Eyebrow, PageTitle } from "@/components/ui/primitives";
+import { AUTH_INPUT, AuthAside, AuthField, AuthPage } from "@/components/auth/AuthPage";
+import { Button } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { useAccessPlan } from "@/hooks/use-access-plan";
 import { useCreateAlert } from "@/hooks/use-create-alert";
@@ -33,10 +34,11 @@ import { saleDisplayTitle } from "@/lib/sale-title";
 import type { AuctionSale } from "@/lib/types";
 import type { PlanEntitlements } from "@/lib/plans";
 import { UNLOCK_HIGHLIGHTS_INLINE_TEXT } from "@/lib/sale-unlocks";
+import { cn } from "@/lib/utils";
 
 const steps = ["Votre secteur", "Vos critères", "Votre première recherche"];
-const inputClass =
-  "w-full rounded-lg border border-border bg-background px-4 py-3 text-base text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft";
+const HELP = "text-sm leading-relaxed text-ink-soft";
+const CHECKBOX = "mt-0.5 size-5 shrink-0 accent-[var(--gold)]";
 
 /** L'essai de ce compte est en cours (`trialEndsAt` dans le futur), et non l'interrupteur de l'offre. */
 function trialRunning(plan: PlanEntitlements | undefined, now: number): boolean {
@@ -268,319 +270,292 @@ export function InvestorOnboarding({
   }
 
   return (
-    <main
-      id="contenu"
-      className="mx-auto min-h-[calc(100svh-4rem)] w-full max-w-2xl px-4 py-10 sm:px-6 sm:py-16"
+    <AuthPage
+      aside={
+        <AuthAside
+          title={
+            trialRunning(plan, now)
+              ? "Votre essai de l’offre Analyse a commencé"
+              : "Bienvenue dans votre compte Découverte"
+          }
+        />
+      }
     >
-      <Card as="section" className="sm:p-10">
-        <Eyebrow>
-          {trialRunning(plan, now)
-            ? "Votre essai de l’offre Analyse a commencé"
-            : "Bienvenue dans votre compte Découverte"}
-        </Eyebrow>
-        <ol aria-label="Étapes de démarrage" className="mt-6 flex gap-2">
-          {steps.map((label, index) => (
-            <li
-              key={label}
-              aria-current={step === index ? "step" : undefined}
-              className={`h-1.5 flex-1 rounded-full ${index <= step ? "bg-gold" : "bg-muted"}`}
-            >
-              <span className="sr-only">
-                {index + 1}. {label}
-              </span>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-6 text-sm text-muted-foreground">
-          Étape {step + 1} sur {steps.length}
-        </p>
-        <PageTitle ref={heading} tabIndex={-1} className="mt-2 outline-none">
-          {steps[step]}
-        </PageTitle>
+      <ol aria-label="Étapes de démarrage" className="flex gap-2">
+        {steps.map((label, index) => (
+          <li
+            key={label}
+            aria-current={step === index ? "step" : undefined}
+            className={cn(
+              "size-3.5 border-[1.5px]",
+              index <= step ? "border-gold bg-gold" : "border-current",
+            )}
+          >
+            <span className="sr-only">
+              {index + 1}. {label}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-4 text-ink-soft">
+        Étape {step + 1} sur {steps.length}
+      </p>
+      <h1 ref={heading} tabIndex={-1} className="title-section mt-2 outline-none">
+        {steps[step]}
+      </h1>
 
-        <form onSubmit={submit} className="mt-6 space-y-6">
-          {step === 0 && (
-            <div className="space-y-4">
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Choisissez où chercher. Tous les champs sont facultatifs et vos filtres resteront
-                modifiables dans le catalogue.
-              </p>
-              <label className="grid gap-2 text-sm font-medium">
-                Ville, département ou région
-                <input
-                  className={inputClass}
-                  value={search.area}
-                  onChange={(event) =>
-                    setSearch((current) => ({ ...current, area: event.target.value }))
-                  }
-                  placeholder="Ex. Bordeaux, 33 ou Nouvelle-Aquitaine"
-                  maxLength={120}
-                  autoComplete="off"
-                />
-              </label>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Les annonces disponibles dépendent des sources suivies. L’absence de résultat ne
-                signifie pas qu’aucune vente n’existe dans votre secteur.
-              </p>
-            </div>
-          )}
-          {step === 1 && (
-            <div className="space-y-5">
-              <label className="grid gap-2 text-sm font-medium">
-                Type de bien
-                <select
-                  className={inputClass}
-                  value={search.homeType}
-                  onChange={(event) =>
-                    setSearch((current) => ({ ...current, homeType: event.target.value }))
-                  }
-                >
-                  <option value="">Tous les types</option>
-                  {HOME_TYPE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="grid gap-2">
-                <label className="grid gap-2 text-sm font-medium">
-                  Mise à prix maximale (€)
-                  <input
-                    ref={priceInput}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    className={inputClass}
-                    value={search.maxPrice}
-                    {...track("maxPrice")}
-                    onChange={(event) =>
-                      setSearch((current) => ({ ...current, maxPrice: event.target.value }))
-                    }
-                    placeholder="Sans plafond"
-                    aria-invalid={shownPriceError ? true : undefined}
-                    aria-describedby={`starting-price-help${shownPriceError ? " starting-price-error" : ""}`}
-                  />
-                </label>
-                <FieldError id="starting-price-error" message={shownPriceError} />
-              </div>
-              <p id="starting-price-help" className="text-xs leading-relaxed text-muted-foreground">
-                C’est le point de départ des enchères, hors frais et travaux. Le prix final peut le
-                dépasser : ce filtre n’est pas votre budget total d’acquisition.
-              </p>
-            </div>
-          )}
-          {step === 2 && (
-            <div className="space-y-5">
-              <dl className="space-y-3 rounded-lg border border-border bg-background/70 p-4 text-sm">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <dt className="text-muted-foreground">Secteur</dt>
-                  <dd>
-                    {criteria.query ??
-                      (criteria.department
-                        ? `Département ${criteria.department}`
-                        : "Tous les secteurs couverts")}
-                  </dd>
-                </div>
-                <div className="flex flex-wrap justify-between gap-2">
-                  <dt className="text-muted-foreground">Type de bien</dt>
-                  <dd>
-                    {HOME_TYPE_OPTIONS.find((option) => option.value === search.homeType)?.label ??
-                      "Tous les types"}
-                  </dd>
-                </div>
-                <div className="flex flex-wrap justify-between gap-2">
-                  <dt className="text-muted-foreground">Mise à prix maximale</dt>
-                  <dd>
-                    {typeof criteria.maxPrice === "number"
-                      ? formatPrice(criteria.maxPrice)
-                      : "Sans plafond"}
-                  </dd>
-                </div>
-              </dl>
-              <p className="text-sm leading-relaxed text-muted-foreground">
-                Ouvrez une fiche pour vérifier la date, la localisation et les caractéristiques du
-                bien. {accessSentence(plan, unlockHighlights, now)}
-              </p>
-              <Link
-                href="/annonce-exemple"
-                className="inline-block text-sm font-medium text-gold-text underline underline-offset-4"
+      <form onSubmit={submit} className="mt-8 grid max-w-xl gap-9">
+        {step === 0 && (
+          <div className="grid gap-7">
+            <p className="leading-relaxed">
+              Choisissez où chercher. Tous les champs sont facultatifs et vos filtres resteront
+              modifiables dans le catalogue.
+            </p>
+            <AuthField label="Ville, département ou région">
+              <input
+                className={AUTH_INPUT}
+                value={search.area}
+                onChange={(event) =>
+                  setSearch((current) => ({ ...current, area: event.target.value }))
+                }
+                placeholder="Ex. Bordeaux, 33 ou Nouvelle-Aquitaine"
+                maxLength={120}
+                autoComplete="off"
+              />
+            </AuthField>
+            <p className={HELP}>
+              Les annonces disponibles dépendent des sources suivies. L’absence de résultat ne
+              signifie pas qu’aucune vente n’existe dans votre secteur.
+            </p>
+          </div>
+        )}
+        {step === 1 && (
+          <div className="grid gap-8">
+            <AuthField label="Type de bien">
+              <select
+                className={AUTH_INPUT}
+                value={search.homeType}
+                onChange={(event) =>
+                  setSearch((current) => ({ ...current, homeType: event.target.value }))
+                }
               >
-                Comprendre une analyse sur l’annonce exemple gratuite
-              </Link>
-              <div className="rounded-lg border border-border bg-background/70 p-4">
+                <option value="">Tous les types</option>
+                {HOME_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </AuthField>
+            <div className="grid gap-2">
+              <AuthField label="Mise à prix maximale (€)">
+                <input
+                  ref={priceInput}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  className={AUTH_INPUT}
+                  value={search.maxPrice}
+                  {...track("maxPrice")}
+                  onChange={(event) =>
+                    setSearch((current) => ({ ...current, maxPrice: event.target.value }))
+                  }
+                  placeholder="Sans plafond"
+                  aria-invalid={shownPriceError ? true : undefined}
+                  aria-describedby={`starting-price-help${shownPriceError ? " starting-price-error" : ""}`}
+                />
+              </AuthField>
+              <FieldError id="starting-price-error" message={shownPriceError} />
+            </div>
+            <p id="starting-price-help" className={HELP}>
+              C’est le point de départ des enchères, hors frais et travaux. Le prix final peut le
+              dépasser : ce filtre n’est pas votre budget total d’acquisition.
+            </p>
+          </div>
+        )}
+        {step === 2 && (
+          <div className="grid gap-7">
+            <dl className="divide-y divide-rule border-y border-rule">
+              <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-3.5">
+                <dt className="text-ink-soft">Secteur</dt>
+                <dd className="font-semibold">
+                  {criteria.query ??
+                    (criteria.department
+                      ? `Département ${criteria.department}`
+                      : "Tous les secteurs couverts")}
+                </dd>
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-3.5">
+                <dt className="text-ink-soft">Type de bien</dt>
+                <dd className="font-semibold">
+                  {HOME_TYPE_OPTIONS.find((option) => option.value === search.homeType)?.label ??
+                    "Tous les types"}
+                </dd>
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-3.5">
+                <dt className="text-ink-soft">Mise à prix maximale</dt>
+                <dd className="font-semibold">
+                  {typeof criteria.maxPrice === "number"
+                    ? formatPrice(criteria.maxPrice)
+                    : "Sans plafond"}
+                </dd>
+              </div>
+            </dl>
+            <p className="leading-relaxed">
+              Ouvrez une fiche pour vérifier la date, la localisation et les caractéristiques du
+              bien. {accessSentence(plan, unlockHighlights, now)}
+            </p>
+            <Link href="/annonce-exemple" className="text-action justify-self-start">
+              Comprendre une analyse sur l’annonce exemple gratuite
+            </Link>
+            <div className="border-y border-rule py-5">
+              <label
+                className={`flex min-h-11 items-start gap-3 font-semibold ${
+                  alertUnavailable !== null || busy ? "text-ink-soft" : "cursor-pointer"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={alertWanted}
+                  disabled={alertUnavailable !== null || busy}
+                  onChange={(event) => {
+                    setWantsAlert(event.target.checked);
+                    if (!event.target.checked) setEmailRecapVersion(null);
+                  }}
+                  aria-describedby="first-alert-help"
+                  className={CHECKBOX}
+                />
+                <span>Créer ma première alerte avec ces critères</span>
+              </label>
+              <p id="first-alert-help" className={`mt-1 pl-8 ${HELP}`}>
+                {alertUnavailable ??
+                  "Facultatif. Les nouvelles ventes qui correspondent à ces critères apparaîtront dans les alertes de votre compte."}
+              </p>
+              <div className="mt-3 pl-8">
+                {alertEmailEnabled ? (
+                  <p className={HELP}>{ALERT_EMAIL_RECAP_ENABLED_TEXT}</p>
+                ) : (
+                  <>
+                    <label
+                      className={`flex min-h-11 items-start gap-3 font-semibold ${
+                        emailBoxDisabled ? "text-ink-soft" : "cursor-pointer"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={emailRecapWanted}
+                        disabled={emailBoxDisabled}
+                        onChange={(event) =>
+                          setEmailRecapVersion(
+                            event.target.checked ? firstAlert.consentText.version : null,
+                          )
+                        }
+                        aria-describedby={
+                          alertWanted
+                            ? "first-alert-email-help"
+                            : "first-alert-email-prerequisite first-alert-email-help"
+                        }
+                        className={CHECKBOX}
+                      />
+                      <span>{firstAlert.consentText.label}</span>
+                    </label>
+                    {alertWanted ? null : (
+                      <p id="first-alert-email-prerequisite" className={`mt-1 pl-8 ${HELP}`}>
+                        Cochez d’abord la case de l’alerte.
+                      </p>
+                    )}
+                    <p id="first-alert-email-help" className={`mt-1 pl-8 ${HELP}`}>
+                      {firstAlert.consentText.help}
+                    </p>
+                  </>
+                )}
+                {emailRecapWanted || (alertWanted && alertEmailEnabled) ? (
+                  <p
+                    data-testid="first-alert-timing"
+                    className={`mt-3 leading-relaxed ${alertEmailEnabled ? "" : "pl-8"}`}
+                  >
+                    {firstAlert.timing}
+                  </p>
+                ) : null}
+              </div>
+              {marketingOffered ? (
                 <label
-                  className={`flex min-h-11 items-start gap-3 text-sm font-medium ${
-                    alertUnavailable !== null || busy
-                      ? "text-muted-foreground"
-                      : "cursor-pointer text-foreground"
+                  className={`mt-4 flex min-h-11 items-start gap-3 font-semibold ${
+                    busy ? "text-ink-soft" : "cursor-pointer"
                   }`}
                 >
                   <input
                     type="checkbox"
-                    checked={alertWanted}
-                    disabled={alertUnavailable !== null || busy}
-                    onChange={(event) => {
-                      setWantsAlert(event.target.checked);
-                      if (!event.target.checked) setEmailRecapVersion(null);
-                    }}
-                    aria-describedby="first-alert-help"
-                    className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
+                    checked={wantsMarketing}
+                    disabled={busy}
+                    onChange={(event) => setWantsMarketing(event.target.checked)}
+                    className={CHECKBOX}
                   />
-                  <span>Créer ma première alerte avec ces critères</span>
+                  <span>{MARKETING_EMAILS_CONSENT_TEXT}</span>
                 </label>
-                <p
-                  id="first-alert-help"
-                  className="mt-1 pl-8 text-xs leading-relaxed text-muted-foreground"
-                >
-                  {alertUnavailable ??
-                    "Facultatif. Les nouvelles ventes qui correspondent à ces critères apparaîtront dans les alertes de votre compte."}
-                </p>
-                <div className="mt-3 pl-8">
-                  {alertEmailEnabled ? (
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      {ALERT_EMAIL_RECAP_ENABLED_TEXT}
-                    </p>
-                  ) : (
-                    <>
-                      <label
-                        className={`flex min-h-11 items-start gap-3 text-sm font-medium ${
-                          emailBoxDisabled
-                            ? "text-muted-foreground"
-                            : "cursor-pointer text-foreground"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={emailRecapWanted}
-                          disabled={emailBoxDisabled}
-                          onChange={(event) =>
-                            setEmailRecapVersion(
-                              event.target.checked ? firstAlert.consentText.version : null,
-                            )
-                          }
-                          aria-describedby={
-                            alertWanted
-                              ? "first-alert-email-help"
-                              : "first-alert-email-prerequisite first-alert-email-help"
-                          }
-                          className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
-                        />
-                        <span>{firstAlert.consentText.label}</span>
-                      </label>
-                      {alertWanted ? null : (
-                        <p
-                          id="first-alert-email-prerequisite"
-                          className="mt-1 pl-8 text-xs font-medium leading-relaxed text-muted-foreground"
-                        >
-                          Cochez d’abord la case de l’alerte.
-                        </p>
-                      )}
-                      <p
-                        id="first-alert-email-help"
-                        className="mt-1 pl-8 text-xs leading-relaxed text-muted-foreground"
-                      >
-                        {firstAlert.consentText.help}
-                      </p>
-                    </>
-                  )}
-                  {emailRecapWanted || (alertWanted && alertEmailEnabled) ? (
-                    <p
-                      data-testid="first-alert-timing"
-                      className={`mt-2 text-sm leading-relaxed text-foreground ${
-                        alertEmailEnabled ? "" : "pl-8"
-                      }`}
-                    >
-                      {firstAlert.timing}
-                    </p>
-                  ) : null}
-                </div>
-                {marketingOffered ? (
-                  <label
-                    className={`mt-4 flex min-h-11 items-start gap-3 text-sm font-medium ${
-                      busy ? "text-muted-foreground" : "cursor-pointer text-foreground"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={wantsMarketing}
-                      disabled={busy}
-                      onChange={(event) => setWantsMarketing(event.target.checked)}
-                      className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
-                    />
-                    <span>{MARKETING_EMAILS_CONSENT_TEXT}</span>
-                  </label>
-                ) : null}
-              </div>
-              {suggestedSale && suggestedDue ? (
-                <div
-                  data-testid="onboarding-suggested-sale"
-                  className="rounded-lg border border-gold/25 bg-gold/10 px-4 py-3 text-sm leading-relaxed text-foreground"
-                >
-                  <p className="font-medium">
-                    Pour finir : ouvrez cette vente et voyez son plafond (contenu selon la vente).
-                  </p>
-                  <p className="mt-2 font-semibold">{saleDisplayTitle(suggestedSale)}</p>
-                  <p className="mt-1 text-muted-foreground">
-                    {[
-                      suggestedSale.city,
-                      `Mise à prix : ${formatStartingPrice(suggestedSale.starting_price_eur)}`,
-                      `${suggestedDue.closing ? "" : "Vente : "}${formatDueDate(suggestedDue)}`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-              ) : (
-                <p
-                  data-testid="onboarding-next-action"
-                  className="rounded-lg border border-gold/25 bg-gold/10 px-4 py-3 text-sm font-medium leading-relaxed text-foreground"
-                >
-                  Pour finir : ouvrez une vente{" "}
-                  {criteria.department ? "de votre département" : "du catalogue"} et voyez le
-                  plafond (contenu selon la vente).
-                </p>
-              )}
-            </div>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
-            {step > 0 ? (
-              <button
-                type="button"
-                onClick={() => setStep((current) => current - 1)}
-                className="rounded-lg px-3 py-3 text-sm text-muted-foreground hover:text-foreground"
-              >
-                Retour
-              </button>
-            ) : (
-              <span />
-            )}
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              {suggestedSale ? (
-                <Button onClick={() => void finish("catalogue")} disabled={busy}>
-                  Voir toutes les ventes
-                </Button>
               ) : null}
-              <Button type="submit" variant="primary" disabled={busy}>
-                {saving
-                  ? "Création de l’alerte…"
-                  : step === steps.length - 1
-                    ? returnTo
-                      ? "Revenir à cette vente"
-                      : suggestedSale
-                        ? "Ouvrir cette vente"
-                        : "Voir les biens"
-                    : "Continuer"}
-              </Button>
             </div>
+            {suggestedSale && suggestedDue ? (
+              <div data-testid="onboarding-suggested-sale" className="leading-relaxed">
+                <p className="font-semibold">
+                  Pour finir : ouvrez cette vente et voyez son plafond (contenu selon la vente).
+                </p>
+                <p className="title-row mt-4 text-[clamp(28px,2.7vw,42px)]">
+                  {saleDisplayTitle(suggestedSale)}
+                </p>
+                <p className="mt-2 text-ink-soft">
+                  {[
+                    suggestedSale.city,
+                    `Mise à prix : ${formatStartingPrice(suggestedSale.starting_price_eur)}`,
+                    `${suggestedDue.closing ? "" : "Vente : "}${formatDueDate(suggestedDue)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+            ) : (
+              <p data-testid="onboarding-next-action" className="font-semibold leading-relaxed">
+                Pour finir : ouvrez une vente{" "}
+                {criteria.department ? "de votre département" : "du catalogue"} et voyez le plafond
+                (contenu selon la vente).
+              </p>
+            )}
           </div>
-        </form>
-        <Link
-          href={returnTo ?? "/sales"}
-          className="mt-6 inline-block text-sm text-muted-foreground underline underline-offset-4"
-        >
-          {returnTo ? "Passer et revenir à la fiche" : "Passer et explorer le catalogue"}
-        </Link>
-      </Card>
-    </main>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          {step > 0 ? (
+            <button
+              type="button"
+              onClick={() => setStep((current) => current - 1)}
+              className="text-action"
+            >
+              Retour
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {suggestedSale ? (
+              <Button size="lg" onClick={() => void finish("catalogue")} disabled={busy}>
+                Voir toutes les ventes
+              </Button>
+            ) : null}
+            <Button type="submit" variant="primary" size="lg" disabled={busy}>
+              {saving
+                ? "Création de l’alerte…"
+                : step === steps.length - 1
+                  ? returnTo
+                    ? "Revenir à cette vente"
+                    : suggestedSale
+                      ? "Ouvrir cette vente"
+                      : "Voir les biens"
+                  : "Continuer"}
+            </Button>
+          </div>
+        </div>
+      </form>
+      <Link href={returnTo ?? "/sales"} className="text-action mt-8 self-start">
+        {returnTo ? "Passer et revenir à la fiche" : "Passer et explorer le catalogue"}
+      </Link>
+    </AuthPage>
   );
 }

@@ -1,16 +1,19 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { cn } from "@/lib/utils";
 
 /** Une section entre deux filets : le titre tient la gauche, le contenu la droite. */
 export function SplitSection({
   id,
   title,
+  headingRef,
   className,
   children,
 }: {
   /** Identifiant du titre, qui nomme la section. */
   id: string;
-  title: string;
+  title: ReactNode;
+  /** Le titre peut alors recevoir le focus. */
+  headingRef?: Ref<HTMLHeadingElement>;
   className?: string;
   children: ReactNode;
 }) {
@@ -22,7 +25,12 @@ export function SplitSection({
         className,
       )}
     >
-      <h2 id={id} className="title-section scroll-mt-28">
+      <h2
+        id={id}
+        ref={headingRef}
+        tabIndex={headingRef ? -1 : undefined}
+        className="title-section scroll-mt-28 outline-none"
+      >
         {title}
       </h2>
       <div className="min-w-0">{children}</div>

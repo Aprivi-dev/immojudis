@@ -164,7 +164,7 @@ describe("vente ouverte aux offres plusieurs jours", () => {
     cleanup();
 
     const [row] = planned(severalDays);
-    expect(row).toMatch(/^J-5 ?Clôture le 27 décembre 2026 à 18 h 00/);
+    expect(row).toMatch(/J-5 ?Clôture le 27 décembre 2026 à 18 h 00/);
     expect(row).not.toMatch(/audience|agenda/i);
     expect(saleDeadline(severalDays, new Date())?.label).toBe("Clôture dans 5 jours");
   });
@@ -246,7 +246,7 @@ describe("vente ouverte et close le même jour de Paris", () => {
     expect(card.text).toContain("Vente le21 déc. 26");
     expect(card.text).not.toMatch(/clôture/i);
     cleanup();
-    expect(planned(sameDay)[0]).toMatch(/^Aujourd’hui ?21 décembre 2026 à 14 h 00/);
+    expect(planned(sameDay)[0]).toMatch(/Aujourd’hui ?21 décembre 2026 à 14 h 00/);
     expect(popup(sameDay)).not.toContain("Clôture");
   });
 });

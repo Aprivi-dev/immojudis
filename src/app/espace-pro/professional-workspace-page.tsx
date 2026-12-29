@@ -1,28 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import AlertCircle from "lucide-react/dist/esm/icons/alert-circle.js";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
-import BriefcaseBusiness from "lucide-react/dist/esm/icons/briefcase-business.js";
-import Clock3 from "lucide-react/dist/esm/icons/clock-3.js";
-import ExternalLink from "lucide-react/dist/esm/icons/external-link.js";
-import EyeOff from "lucide-react/dist/esm/icons/eye-off.js";
-import FileCheck2 from "lucide-react/dist/esm/icons/file-check-2.js";
-import FileText from "lucide-react/dist/esm/icons/file-text.js";
-import Mail from "lucide-react/dist/esm/icons/mail.js";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  Badge,
-  buttonClasses,
-  Card,
-  Eyebrow,
-  Notice,
-  PageShell,
-  PageTitle,
-} from "@/components/ui/primitives";
+import { GateLoading, GateScreen } from "@/components/GateScreen";
+import { LoadErrorNotice } from "@/components/LoadErrorNotice";
+import { PageShell } from "@/components/PageShell";
+import { buttonClasses, Notice } from "@/components/ui/primitives";
 import { formatShortDate } from "@/lib/format/dates";
 import { formatPrice } from "@/lib/format/numbers";
 import { pathWithSearch } from "@/lib/navigation";
@@ -46,9 +30,6 @@ import * as queryKeys from "@/lib/query-keys";
 import { formatFileSize } from "@/lib/format-file-size";
 import { PublicationStatusPill as StatusPill } from "@/components/PublicationStatusPill";
 import { counted } from "@/lib/format/counted";
-
-/** Libellés en capitales des petits blocs : 12 px, encre douce (plus de 10 ou 11 px). */
-const LABEL_CLASS = "text-xs font-semibold text-ink-soft";
 
 export function ProfessionalWorkspacePage() {
   const { user, profile, loading } = useAuth();
@@ -81,7 +62,7 @@ export function ProfessionalWorkspacePage() {
   }, [requests, selectedId]);
 
   if (loading) {
-    return <WorkspaceLoading />;
+    return <GateLoading>Vérification de votre espace pro...</GateLoading>;
   }
 
   if (!user) {
@@ -89,38 +70,36 @@ export function ProfessionalWorkspacePage() {
     // créent leur compte professionnel. Le lien « Se connecter » ouvrait le formulaire
     // d'inscription professionnelle.
     return (
-      <WorkspaceMessage
-        icon={ShieldCheck}
+      <GateScreen
         title="Connectez-vous pour ouvrir votre espace pro"
         description="Votre espace rassemble les demandes de publication envoyées depuis votre compte et les ventes validées."
       >
         <Link
           href={pathWithSearch("/login", { redirect: "/espace-pro" })}
-          className={buttonClasses({ variant: "primary" })}
+          className={buttonClasses({ variant: "primary", size: "lg" })}
         >
-          Se connecter <ArrowRight className="h-4 w-4" aria-hidden />
+          Se connecter
         </Link>
         <Link
           href={pathWithSearch("/login", { mode: "professional", redirect: "/espace-pro" })}
-          className={buttonClasses({ variant: "secondary" })}
+          className={buttonClasses({ size: "lg" })}
         >
           Créer un compte professionnel
         </Link>
-      </WorkspaceMessage>
+      </GateScreen>
     );
   }
 
   if (!user.email?.trim()) {
     return (
-      <WorkspaceMessage
-        icon={Mail}
+      <GateScreen
         title="Une adresse email est nécessaire"
         description="Ajoutez et confirmez une adresse email dans votre compte avant de déposer ou suivre une demande de publication."
       >
-        <Link href="/compte" className={buttonClasses({ variant: "primary" })}>
-          Gérer mon compte <ArrowRight className="h-4 w-4" aria-hidden />
+        <Link href="/compte" className={buttonClasses({ variant: "primary", size: "lg" })}>
+          Gérer mon compte
         </Link>
-      </WorkspaceMessage>
+      </GateScreen>
     );
   }
 
@@ -130,35 +109,30 @@ export function ProfessionalWorkspacePage() {
 
   if (!professional && accountType === "b2b" && !pendingProfessional) {
     return (
-      <WorkspaceMessage
-        icon={Clock3}
+      <GateScreen
         title="La validation de votre compte pro a été refusée"
         description="Contactez Immojudis si votre situation professionnelle a changé ou si vous souhaitez préciser votre demande."
       >
-        <Link
-          href={PROFESSIONAL_ACCESS_REQUEST_HREF}
-          className={buttonClasses({ variant: "secondary" })}
-        >
-          Contacter Immojudis <ArrowRight className="h-4 w-4" aria-hidden />
+        <Link href={PROFESSIONAL_ACCESS_REQUEST_HREF} className={buttonClasses({ size: "lg" })}>
+          Contacter Immojudis
         </Link>
-      </WorkspaceMessage>
+      </GateScreen>
     );
   }
 
   if (!professional && !admin && !pendingProfessional) {
     return (
-      <WorkspaceMessage
-        icon={BriefcaseBusiness}
+      <GateScreen
         title="Cet espace est réservé aux comptes professionnels"
         description="Les avocats, notaires, commissaires de justice et tribunaux peuvent demander la publication et suivre leurs dossiers ici."
       >
         <Link
           href={PROFESSIONAL_ACCESS_REQUEST_HREF}
-          className={buttonClasses({ variant: "primary" })}
+          className={buttonClasses({ variant: "primary", size: "lg" })}
         >
-          Demander un accès pro <ArrowRight className="h-4 w-4" aria-hidden />
+          Demander un accès pro
         </Link>
-      </WorkspaceMessage>
+      </GateScreen>
     );
   }
 
@@ -166,8 +140,6 @@ export function ProfessionalWorkspacePage() {
 
   return (
     <PageShell
-      width="wide"
-      eyebrow="Espace professionnel"
       title="Suivre vos ventes déposées et publiées."
       description={
         <p>
@@ -176,108 +148,84 @@ export function ProfessionalWorkspacePage() {
           votre compte.
         </p>
       }
-      actions={
-        <Card className="w-full sm:w-[19rem]">
-          <p className={LABEL_CLASS}>Compte connecté</p>
-          <div className="mt-3 flex items-start gap-3">
-            <Mail className="mt-0.5 h-4 w-4 shrink-0 text-gold-text" aria-hidden />
-            <span className="break-all text-sm text-foreground">{user.email}</span>
-          </div>
-          <div className="mt-4 flex items-center gap-2 text-sm text-ink-soft">
-            <ShieldCheck className="h-4 w-4 text-gold-text" aria-hidden />
-            {admin
-              ? "Accès administrateur"
-              : pendingProfessional
-                ? "Validation professionnelle en cours"
-                : "Compte professionnel validé"}
-          </div>
-        </Card>
+      meta={
+        <>
+          Compte connecté : <strong className="break-all text-brand-navy">{user.email}</strong>
+          <br />
+          {admin
+            ? "Accès administrateur"
+            : pendingProfessional
+              ? "Validation professionnelle en cours"
+              : "Compte professionnel validé"}
+        </>
       }
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <Card as="section" aria-labelledby="pro-requests-title" className="sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <Eyebrow className="flex items-center gap-2">
-                <FileCheck2 className="h-4 w-4" aria-hidden />
-                Mes demandes
-              </Eyebrow>
-              <h2
-                id="pro-requests-title"
-                className="mt-3 font-display text-2xl font-semibold text-brand-navy"
-              >
-                Historique de dépôt
-              </h2>
-            </div>
-            {pendingProfessional ? (
-              <Badge tone="warning">
-                <Clock3 className="h-4 w-4" aria-hidden />
-                Validation en cours
-              </Badge>
-            ) : (
-              <Link href="/publish" className={buttonClasses({ variant: "secondary" })}>
-                Nouvelle demande <ArrowRight className="h-4 w-4" aria-hidden />
-              </Link>
-            )}
-          </div>
-
+      <div className="-mx-(--page-gutter) grid border-t border-rule lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+        <section
+          aria-labelledby="pro-requests-title"
+          className="px-(--page-gutter) py-10 lg:pr-14 lg:pb-20"
+        >
+          <h2 id="pro-requests-title" className="title-section">
+            Historique de dépôt
+          </h2>
           {pendingProfessional ? (
-            <Notice tone="warning" className="mt-6">
+            <Notice tone="warning" className="mt-7">
               Votre compte professionnel est en cours de validation. Vous pourrez déposer une vente
               dès que ce contrôle sera terminé ; vos demandes déjà transmises restent visibles dans
               cette page.
             </Notice>
-          ) : null}
+          ) : (
+            <Link
+              href="/publish"
+              className={buttonClasses({ variant: "primary", size: "lg", className: "mt-7" })}
+            >
+              Nouvelle demande
+            </Link>
+          )}
 
           {requestsQuery.isPending ? (
-            <div role="status" className="mt-6 flex items-center gap-3 text-sm text-ink-soft">
-              <RefreshCw className="h-4 w-4 animate-spin text-gold-text" aria-hidden />
+            <p role="status" className="mt-8 text-ink-soft">
               Chargement des demandes...
-            </div>
+            </p>
           ) : requestsQuery.isError ? (
-            <Notice tone="danger" role="alert" className="mt-6">
-              <p className="flex items-center gap-2 font-semibold">
-                <AlertCircle className="h-4 w-4" aria-hidden />
-                Impossible de charger vos demandes.
-              </p>
-              <p className="mt-2">
-                {userMessage(requestsQuery.error, "Réessayez dans quelques instants.")}
-              </p>
-            </Notice>
+            <LoadErrorNotice
+              className="mt-8"
+              title="Impossible de charger vos demandes."
+              detail={userMessage(requestsQuery.error, "Réessayez dans quelques instants.")}
+              onRetry={() => void requestsQuery.refetch()}
+              retrying={requestsQuery.isFetching}
+            />
           ) : requests.length ? (
-            <div className="mt-6 grid gap-3">
+            <ul className="mt-9 divide-y divide-rule border-y border-rule">
               {requests.map((request) => (
-                <RequestCard
+                <RequestRow
                   key={request.id}
                   request={request}
                   selected={request.id === selectedId}
                   onSelect={() => setSelectedId(request.id)}
                 />
               ))}
-            </div>
+            </ul>
           ) : (
-            <div className="mt-6 rounded-lg border border-line bg-surface-muted p-5">
-              <FileText className="h-4 w-4 text-gold-text" aria-hidden />
-              <p className="mt-3 text-sm leading-relaxed text-ink-soft">
-                Aucune demande n'est encore associée à ce compte.
-              </p>
+            <div className="mt-9 border-t border-rule pt-6">
+              <p className="text-lg">Aucune demande n'est encore associée à ce compte.</p>
               {pendingProfessional ? (
-                <p className="mt-4 text-sm leading-relaxed text-warning">
+                <p className="mt-3 text-ink-soft">
                   Le dépôt sera disponible après validation du compte.
                 </p>
               ) : (
-                <Link
-                  href="/publish"
-                  className={buttonClasses({ variant: "secondary", className: "mt-4" })}
-                >
-                  Préparer un dépôt <ArrowRight className="h-4 w-4" aria-hidden />
+                <Link href="/publish" className="text-action mt-3">
+                  Préparer un dépôt
                 </Link>
               )}
             </div>
           )}
-        </Card>
+        </section>
 
-        <Card as="section" aria-label="Détail de la demande" className="sm:p-6">
+        <section
+          aria-label="Détail de la demande"
+          className="bg-surface px-(--page-gutter) py-10 lg:pb-20 lg:pl-14"
+        >
           {selectedRequest ? (
             <RequestDetailPanel
               request={selectedDetail ?? selectedRequest}
@@ -285,23 +233,20 @@ export function ProfessionalWorkspacePage() {
               error={detailQuery.error}
             />
           ) : (
-            <div className="flex min-h-80 flex-col items-center justify-center text-center">
-              <FileCheck2 className="h-8 w-8 text-gold-text" aria-hidden />
-              <h2 className="mt-4 font-display text-2xl font-semibold text-brand-navy">
-                Sélectionnez une demande
-              </h2>
-              <p className="mt-3 max-w-md text-sm leading-relaxed text-ink-soft">
+            <>
+              <h2 className="title-section">Sélectionnez une demande</h2>
+              <p className="mt-4 max-w-md text-lg leading-relaxed">
                 Les informations détaillées, notes de validation et pièces privées apparaîtront ici.
               </p>
-            </div>
+            </>
           )}
-        </Card>
+        </section>
       </div>
     </PageShell>
   );
 }
 
-function RequestCard({
+function RequestRow({
   request,
   selected,
   onSelect,
@@ -311,43 +256,36 @@ function RequestCard({
   onSelect: () => void;
 }) {
   return (
-    <div
-      className={`rounded-lg border p-4 transition-colors ${
-        selected ? "border-gold bg-surface-tint" : "border-line bg-white hover:border-gold"
-      }`}
-    >
+    <li className="py-5">
       <button
         type="button"
         onClick={onSelect}
         aria-pressed={selected}
-        className="w-full rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+        className="point-tab w-full items-start text-left whitespace-normal before:mt-2 before:shrink-0"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-foreground">{request.title}</div>
-            <div className="mt-1 truncate text-xs text-ink-soft">
-              {request.location ?? "Localisation à préciser"}
-            </div>
-          </div>
-          <StatusPill status={request.status} />
-        </div>
-        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-soft">
-          <span>{formatShortDate(request.createdAt, "À préciser")}</span>
-          <span>{counted(request.documentCount, "pièce")}</span>
-          {request.publishedAt ? (
-            <span>Publié le {formatShortDate(request.publishedAt, "À préciser")}</span>
-          ) : null}
-        </div>
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1">
+            <span className="title-row">{request.title}</span>
+            <StatusPill status={request.status} />
+          </span>
+          <span className="mt-1.5 block font-normal text-ink-soft">
+            {request.location ?? "Localisation à préciser"}
+          </span>
+          <span className="mt-1 flex flex-wrap gap-x-5 gap-y-1 font-normal text-ink-soft">
+            <span>{formatShortDate(request.createdAt, "À préciser")}</span>
+            <span>{counted(request.documentCount, "pièce")}</span>
+            {request.publishedAt ? (
+              <span>Publié le {formatShortDate(request.publishedAt, "À préciser")}</span>
+            ) : null}
+          </span>
+        </span>
       </button>
       {request.publishedUrl ? (
-        <a
-          href={request.publishedUrl}
-          className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-gold-text underline"
-        >
-          Voir la vente publiée <ExternalLink className="h-4 w-4" aria-hidden />
+        <a href={request.publishedUrl} className="text-action ml-6">
+          Voir la vente publiée
         </a>
       ) : null}
-    </div>
+    </li>
   );
 }
 
@@ -363,161 +301,114 @@ function RequestDetailPanel({
   const detail = "documents" in request ? request : null;
 
   return (
-    <div>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <Eyebrow className="flex items-center gap-2">
-            <FileText className="h-4 w-4" aria-hidden />
-            Dossier de publication
-          </Eyebrow>
-          <h2 className="mt-3 font-display text-2xl font-semibold leading-tight text-brand-navy">
-            {request.title}
-          </h2>
-          <p className="mt-2 text-sm text-ink-soft">
-            Déposé le {formatShortDate(request.createdAt, "À préciser")} ·{" "}
-            {request.location ?? "Localisation à préciser"}
-          </p>
-        </div>
+    <>
+      <h2 className="title-section">{request.title}</h2>
+      <p className="mt-4 text-ink-soft">
+        Déposé le {formatShortDate(request.createdAt, "À préciser")} ·{" "}
+        {request.location ?? "Localisation à préciser"}
+      </p>
+      <p className="mt-2">
         <StatusPill status={request.status} />
-      </div>
+      </p>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        <DetailStat
+      <dl className="mt-9 grid gap-x-10 border-b border-rule sm:grid-cols-2">
+        <Fact
           label="Mise à prix"
           value={
             request.startingPriceEur == null ? "À préciser" : formatPrice(request.startingPriceEur)
           }
         />
-        <DetailStat
-          label="Date de vente"
-          value={formatShortDate(request.hearingDate, "À préciser")}
-        />
-        <DetailStat label="Tribunal" value={request.court ?? "À préciser"} />
-        <DetailStat label="Pièces" value={counted(request.documentCount, "fichier")} />
-      </div>
-
-      <div className="mt-6 grid gap-5">
-        <TextBlock label="Description" value={request.description} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextBlock label="Atouts" value={request.strengths} />
-          <TextBlock label="Points à contextualiser" value={request.cautions} />
-        </div>
-      </div>
-
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        <InfoCard
-          icon={EyeOff}
+        <Fact label="Date de vente" value={formatShortDate(request.hearingDate, "À préciser")} />
+        <Fact label="Tribunal" value={request.court ?? "À préciser"} />
+        <Fact label="Pièces" value={counted(request.documentCount, "fichier")} />
+        <Fact
           label="Anonymisation"
           value={request.anonymizeDocuments ? "Demandée avant diffusion" : "Non demandée"}
         />
-        <InfoCard
-          icon={BriefcaseBusiness}
+        <Fact
           label="Promotion"
           value={
             request.promotionOptions.length ? request.promotionOptions.join(", ") : "Aucune option"
           }
         />
+      </dl>
+
+      <div className="mt-9 grid gap-7">
+        <TextBlock label="Description" value={request.description} />
+        <div className="grid gap-x-10 gap-y-7 sm:grid-cols-2">
+          <TextBlock label="Atouts" value={request.strengths} />
+          <TextBlock label="Points à contextualiser" value={request.cautions} />
+        </div>
       </div>
 
       {request.publishedUrl ? (
-        <a
-          href={request.publishedUrl}
-          className={buttonClasses({ variant: "secondary", className: "mt-6" })}
-        >
-          Ouvrir la vente publiée <ExternalLink className="h-4 w-4" aria-hidden />
+        <a href={request.publishedUrl} className={buttonClasses({ size: "lg", className: "mt-8" })}>
+          Ouvrir la vente publiée
         </a>
       ) : null}
 
       {request.adminNotes ? (
-        <div className="mt-6 rounded-lg border border-line bg-surface-muted p-4">
-          <p className={LABEL_CLASS}>Retour de validation</p>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-            {request.adminNotes}
-          </p>
+        <div className="mt-9 bg-sand px-5 py-4">
+          <h3 className="font-sans font-semibold">Retour de validation</h3>
+          <p className="mt-2 leading-relaxed whitespace-pre-wrap">{request.adminNotes}</p>
         </div>
       ) : null}
 
-      <div className="mt-6 border-t border-line pt-5">
-        <Eyebrow className="flex items-center gap-2">
-          <FileCheck2 className="h-4 w-4" aria-hidden />
-          Pièces privées
-        </Eyebrow>
-        {loading ? (
-          <div role="status" className="mt-4 flex items-center gap-2 text-sm text-ink-soft">
-            <RefreshCw className="h-4 w-4 animate-spin text-gold-text" aria-hidden />
-            Génération des liens sécurisés...
-          </div>
-        ) : error ? (
-          <Notice tone="danger" role="alert" className="mt-4">
-            {userMessage(error, "Impossible de charger les pièces.")}
-          </Notice>
-        ) : detail?.documents.length ? (
-          <div className="mt-4 grid gap-2">
-            {detail.documents.map((document) => (
-              <DocumentRow key={`${document.name}-${document.uploaded_at}`} document={document} />
-            ))}
-          </div>
-        ) : (
-          <p className="mt-4 text-sm leading-relaxed text-ink-soft">
-            Aucun fichier n'a été joint. Les types de documents déclarés :{" "}
-            {request.documentTypes.length ? request.documentTypes.join(", ") : "aucun"}.
-          </p>
-        )}
-      </div>
-    </div>
+      <h3 className="title-row mt-11">Pièces privées</h3>
+      {loading ? (
+        <p role="status" className="mt-4 text-ink-soft">
+          Génération des liens sécurisés...
+        </p>
+      ) : error ? (
+        <Notice tone="danger" role="alert" className="mt-4">
+          {userMessage(error, "Impossible de charger les pièces.")}
+        </Notice>
+      ) : detail?.documents.length ? (
+        <ul className="mt-4 divide-y divide-rule border-y border-rule">
+          {detail.documents.map((document) => (
+            <DocumentRow key={`${document.name}-${document.uploaded_at}`} document={document} />
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 leading-relaxed text-ink-soft">
+          Aucun fichier n'a été joint. Les types de documents déclarés :{" "}
+          {request.documentTypes.length ? request.documentTypes.join(", ") : "aucun"}.
+        </p>
+      )}
+    </>
   );
 }
 
 function DocumentRow({ document }: { document: PublicationDocumentView }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-white px-3 py-2">
+    <li className="flex items-center justify-between gap-6 py-3">
       <div className="min-w-0">
-        <div className="truncate text-sm text-foreground">{document.name}</div>
-        <div className="mt-1 text-xs text-ink-soft">
+        <p className="truncate font-semibold">{document.name}</p>
+        <p className="mt-0.5 text-sm text-ink-soft">
           {formatFileSize(document.size)} · {document.mime_type}
-        </div>
+        </p>
       </div>
       {document.signedUrl ? (
         <a
           href={document.signedUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-gold-text underline"
+          className="text-action shrink-0"
         >
-          Ouvrir <ExternalLink className="h-4 w-4" aria-hidden />
+          Ouvrir
         </a>
       ) : (
-        <span className="text-xs text-ink-soft">Indisponible</span>
+        <span className="shrink-0 text-ink-soft">Indisponible</span>
       )}
-    </div>
+    </li>
   );
 }
 
-function DetailStat({ label, value }: { label: string; value: string }) {
+function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-line bg-surface-muted p-3">
-      <p className={LABEL_CLASS}>{label}</p>
-      <div className="mt-1 truncate text-sm text-foreground">{value}</div>
-    </div>
-  );
-}
-
-function InfoCard({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof EyeOff;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-lg border border-line bg-surface-muted p-4">
-      <Eyebrow className="flex items-center gap-2">
-        <Icon className="h-4 w-4" aria-hidden />
-        {label}
-      </Eyebrow>
-      <div className="mt-2 text-sm leading-relaxed text-foreground">{value}</div>
+    <div className="border-t border-rule py-3">
+      <dt className="text-sm text-ink-soft">{label}</dt>
+      <dd className="mt-0.5 font-semibold">{value}</dd>
     </div>
   );
 }
@@ -525,52 +416,10 @@ function InfoCard({
 function TextBlock({ label, value }: { label: string; value: string | null }) {
   return (
     <div>
-      <p className={LABEL_CLASS}>{label}</p>
-      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+      <h3 className="font-sans font-semibold">{label}</h3>
+      <p className="mt-1.5 leading-relaxed whitespace-pre-wrap">
         {value?.trim() || "Non renseigné"}
       </p>
     </div>
-  );
-}
-
-function WorkspaceLoading() {
-  return (
-    <main
-      id="contenu"
-      className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-10 text-foreground"
-    >
-      <Card role="status" className="flex w-full max-w-2xl items-center gap-3 p-6">
-        <RefreshCw className="h-4 w-4 animate-spin text-gold-text" aria-hidden />
-        <span className="text-sm text-ink-soft">Vérification de votre espace pro...</span>
-      </Card>
-    </main>
-  );
-}
-
-function WorkspaceMessage({
-  icon: Icon,
-  title,
-  description,
-  children,
-}: {
-  icon: typeof ShieldCheck;
-  title: string;
-  description: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <main
-      id="contenu"
-      className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-10 text-foreground sm:px-6"
-    >
-      <Card className="w-full max-w-2xl p-6 sm:p-8">
-        <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-surface-tint text-gold-text">
-          <Icon className="h-4 w-4" aria-hidden />
-        </div>
-        <PageTitle className="mt-5 text-brand-navy">{title}</PageTitle>
-        <p className="mt-3 max-w-xl text-base leading-relaxed text-ink-soft">{description}</p>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">{children}</div>
-      </Card>
-    </main>
   );
 }

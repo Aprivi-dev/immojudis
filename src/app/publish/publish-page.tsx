@@ -4,19 +4,13 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type * as React from "react";
 import { useId, useMemo, useState } from "react";
-import BadgeCheck from "lucide-react/dist/esm/icons/badge-check.js";
-import Clock from "lucide-react/dist/esm/icons/clock.js";
-import EyeOff from "lucide-react/dist/esm/icons/eye-off.js";
-import FileText from "lucide-react/dist/esm/icons/file-text.js";
-import ImagePlus from "lucide-react/dist/esm/icons/image-plus.js";
-import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
-import Megaphone from "lucide-react/dist/esm/icons/megaphone.js";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
-import UploadCloud from "lucide-react/dist/esm/icons/upload-cloud.js";
 import { formatShortDate } from "@/lib/format/dates";
 import { toast } from "@/lib/toast";
-import { buttonClasses, Card, Eyebrow, Notice, PageTitle } from "@/components/ui/primitives";
+import { GateLoading, GateScreen } from "@/components/GateScreen";
+import { PageShell } from "@/components/PageShell";
+import { PointStrip } from "@/components/PointStrip";
+import { SplitSection } from "@/components/SplitSection";
+import { buttonClasses, Notice } from "@/components/ui/primitives";
 import { FieldError } from "@/components/ui/field-error";
 import { useTypingField } from "@/hooks/use-typing-field";
 import { useAuth } from "@/hooks/use-auth";
@@ -36,6 +30,8 @@ import * as queryKeys from "@/lib/query-keys";
 import { formatFileSize } from "@/lib/format-file-size";
 import { PublicationStatusPill as StatusPill } from "@/components/PublicationStatusPill";
 import { counted } from "@/lib/format/counted";
+import type { PointGrid } from "@/lib/point-grid";
+import { cn } from "@/lib/utils";
 
 type PublishDraft = {
   title: string;
@@ -68,8 +64,9 @@ const INITIAL_DRAFT: PublishDraft = {
   fileCount: 0,
 };
 
-/** Libellés en capitales des petits blocs : 12 px, encre douce (plus de 11 px). */
-const LABEL_CLASS = "text-xs font-semibold text-ink-soft";
+const CHECKBOX = "size-5 shrink-0 accent-[var(--gold)]";
+/** Un point : un pour cent. */
+const COMPLETION_GRID: PointGrid = { rows: 5, size: 14, gap: 6 };
 
 const DOCUMENT_TYPES = [
   "Cahier des conditions de vente",
@@ -107,7 +104,7 @@ export function PublishPage() {
   const isProfessional = isProfessionalAccount(user, profile);
   const professionalStatus = getProfessionalStatus(profile);
 
-  const { data: recentRequestsData, isFetching: requestsLoading } = useQuery({
+  const { data: recentRequestsData } = useQuery({
     queryKey: queryKeys.publicationRequests(user?.id),
     enabled: Boolean(user?.id && isProfessional),
     queryFn: () => fetchPublicationRequestsClient(1),
@@ -220,413 +217,306 @@ export function PublishPage() {
   };
 
   if (loading) {
-    return (
-      <main id="contenu" className="min-h-screen px-4 py-8 text-foreground sm:px-6 lg:py-12">
-        <Card role="status" className="mx-auto max-w-3xl p-6">
-          <RefreshCw className="h-4 w-4 animate-spin text-gold-text" aria-hidden />
-          <p className="mt-4 text-sm text-ink-soft">Vérification de l'accès pro...</p>
-        </Card>
-      </main>
-    );
+    return <GateLoading>Vérification de l'accès pro...</GateLoading>;
   }
 
   if (!isProfessional) {
     // La page est derrière `AuthGate` : la personne est connectée. `/login?mode=professional`
     // l'aurait renvoyée ici aussitôt (boucle) : la demande d'accès passe par le contact.
     return (
-      <main id="contenu" className="min-h-screen px-4 py-8 text-foreground sm:px-6 lg:py-12">
-        <Card className="mx-auto max-w-3xl p-6 sm:p-8">
-          <Eyebrow className="flex items-center gap-2">
-            <LockKeyhole className="h-4 w-4" aria-hidden />
-            Accès professionnel
-          </Eyebrow>
-          <PageTitle className="mt-4 text-brand-navy">
-            La publication d'annonce est réservée aux comptes pro.
-          </PageTitle>
-          <p className="mt-4 text-base leading-relaxed text-ink-soft">
-            Les comptes Découverte conservent l'accès au catalogue et les comptes Analyse aux outils
-            de suivi. Pour référencer une vente, créez un compte professionnel avocat, notaire,
-            commissaire de justice ou tribunal.
-          </p>
-          <Link
-            href={PROFESSIONAL_ACCESS_REQUEST_HREF}
-            className={buttonClasses({ variant: "primary", className: "mt-6" })}
-          >
-            Demander un accès pro
-          </Link>
-        </Card>
-      </main>
+      <GateScreen
+        note="Accès professionnel"
+        title="La publication d'annonce est réservée aux comptes pro."
+        description="Les comptes Découverte conservent l'accès au catalogue et les comptes Analyse aux outils de suivi. Pour référencer une vente, créez un compte professionnel avocat, notaire, commissaire de justice ou tribunal."
+      >
+        <Link
+          href={PROFESSIONAL_ACCESS_REQUEST_HREF}
+          className={buttonClasses({ variant: "primary", size: "lg" })}
+        >
+          Demander un accès pro
+        </Link>
+      </GateScreen>
     );
   }
 
   return (
-    <main id="contenu" className="min-h-screen px-4 py-8 text-foreground sm:px-6 lg:py-12">
-      <div className="mx-auto max-w-7xl">
-        <header className="mb-8 grid gap-6 lg:grid-cols-[1fr_24rem] lg:items-start">
-          <div>
-            <Eyebrow className="flex items-center gap-2">
-              <Megaphone className="h-4 w-4" aria-hidden />
-              Demande de publication pro
-            </Eyebrow>
-            <PageTitle className="mt-4 max-w-4xl text-brand-navy">
-              Transmettre une annonce complète pour validation Immojudis.
-            </PageTitle>
-            <p className="mt-4 max-w-3xl text-base leading-relaxed text-ink-soft">
-              Votre demande et ses pièces sont enregistrées en attente de validation. L'équipe
-              Immojudis les vérifie, peut les compléter, puis valide la mise en ligne.
-            </p>
+    <PageShell
+      title="Transmettre une annonce complète pour validation Immojudis."
+      description="Votre demande et ses pièces sont enregistrées en attente de validation. L'équipe Immojudis les vérifie, peut les compléter, puis valide la mise en ligne."
+    >
+      <div className="grid items-end gap-x-20 gap-y-6 border-t-2 border-brand-navy pt-7 pb-12 lg:grid-cols-[1fr_1.25fr] lg:pb-16">
+        <div>
+          <p className="font-semibold">Préparation</p>
+          <p className="figure mt-1 text-[clamp(72px,8vw,128px)] leading-[0.9]">{completion}%</p>
+        </div>
+        <div>
+          <div
+            role="progressbar"
+            aria-label="Préparation de la demande"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={completion}
+          >
+            <PointStrip
+              segments={[
+                { points: completion, className: "text-(--gold)" },
+                { points: 100 - completion, hollow: true },
+              ]}
+              grid={COMPLETION_GRID}
+              className="h-auto max-w-full"
+            />
           </div>
-
-          <Card>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className={LABEL_CLASS}>Préparation</p>
-                <p className="mt-2 font-display text-3xl font-semibold tabular-nums text-brand-navy">
-                  {completion}%
-                </p>
-              </div>
-              <BadgeCheck className="h-8 w-8 text-gold-text" aria-hidden />
-            </div>
-            <div
-              role="progressbar"
-              aria-label="Préparation de la demande"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={completion}
-              className="mt-4 h-2 overflow-hidden rounded-full bg-line-soft"
-            >
-              <div
-                className="h-full rounded-full bg-gold transition-colors"
-                style={{ width: `${completion}%` }}
-              />
-            </div>
-            <p className="mt-3 text-sm leading-relaxed text-ink-soft">
-              Statut pro : {professionalStatusLabel(professionalStatus)}. La publication reste
-              soumise à validation interne avant diffusion.
-            </p>
-          </Card>
-        </header>
-
-        <form onSubmit={submitRequest} className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-          {!user?.email?.trim() ? (
-            <Notice tone="warning" role="alert" className="lg:col-span-2">
-              Une adresse email confirmée est obligatoire avant tout dépôt. Ajoutez-la à votre
-              compte puis revenez ici pour envoyer la demande.
-            </Notice>
-          ) : null}
-          <div className="grid gap-6">
-            <Card as="section" className="sm:p-6">
-              <SectionTitle
-                icon={FileText}
-                title="Informations de l'annonce"
-                subtitle="Les éléments qui structurent la lecture investisseur."
-              />
-
-              <div className="mt-6 grid gap-4 md:grid-cols-2">
-                <Field label="Titre de l'annonce">
-                  <input
-                    value={draft.title}
-                    onChange={(event) => updateDraft("title", event.target.value)}
-                    className="form-input"
-                    placeholder="Appartement T3 avec terrasse..."
-                  />
-                </Field>
-                <Field label="Adresse ou secteur">
-                  <input
-                    value={draft.location}
-                    onChange={(event) => updateDraft("location", event.target.value)}
-                    className="form-input"
-                    placeholder="Bordeaux, département 33"
-                  />
-                </Field>
-                <div className="grid content-start gap-2">
-                  <Field label="Mise à prix">
-                    <input
-                      value={draft.startingPrice}
-                      onChange={(event) => updateDraft("startingPrice", event.target.value)}
-                      {...track("startingPrice")}
-                      aria-invalid={shownPriceError ? true : undefined}
-                      aria-describedby={shownPriceError ? startingPriceErrorId : undefined}
-                      className="form-input"
-                      inputMode="decimal"
-                      placeholder="340000"
-                    />
-                  </Field>
-                  <FieldError id={startingPriceErrorId} message={shownPriceError} />
-                </div>
-                <Field label="Date de vente">
-                  <input
-                    value={draft.hearingDate}
-                    onChange={(event) => updateDraft("hearingDate", event.target.value)}
-                    className="form-input"
-                    type="date"
-                  />
-                </Field>
-                <Field label="Tribunal">
-                  <input
-                    value={draft.court}
-                    onChange={(event) => updateDraft("court", event.target.value)}
-                    className="form-input"
-                    placeholder="TJ Bordeaux"
-                  />
-                </Field>
-                <Field label="Pièces transmises">
-                  {/* Bordure de champ (3:1 au moins), comme `.form-input`. */}
-                  <label className="form-dropzone border-brand-navy/55 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft">
-                    <ImagePlus className="h-4 w-4 text-gold-text" aria-hidden />
-                    <span>{files.length > 0 ? counted(files.length, "fichier") : "Ajouter"}</span>
-                    <input
-                      type="file"
-                      accept="image/*,application/pdf"
-                      multiple
-                      className="sr-only"
-                      onChange={handleFilesChange}
-                    />
-                  </label>
-                </Field>
-              </div>
-
-              {files.length ? (
-                <div className="mt-4 rounded-lg border border-line bg-surface-muted p-3">
-                  <p className={LABEL_CLASS}>Fichiers prêts à envoyer</p>
-                  <div className="mt-3 grid gap-2">
-                    {files.map((file) => (
-                      <div
-                        key={`${file.name}-${file.size}`}
-                        className="flex items-center justify-between gap-3 rounded-md bg-white px-3 py-2 text-xs"
-                      >
-                        <span className="truncate text-foreground">{file.name}</span>
-                        <span className="shrink-0 text-ink-soft">{formatFileSize(file.size)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="mt-4 grid gap-4">
-                <Field label="Description détaillée">
-                  <textarea
-                    value={draft.description}
-                    onChange={(event) => updateDraft("description", event.target.value)}
-                    className="form-textarea min-h-32"
-                    placeholder="Décrire le bien, son contexte, les surfaces, annexes et conditions de visite."
-                  />
-                </Field>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <Field label="Atouts à mettre en avant">
-                    <textarea
-                      value={draft.strengths}
-                      onChange={(event) => updateDraft("strengths", event.target.value)}
-                      className="form-textarea"
-                      placeholder="Terrasse, cave, stationnement, emplacement..."
-                    />
-                  </Field>
-                  <Field label="Points à contextualiser">
-                    <textarea
-                      value={draft.cautions}
-                      onChange={(event) => updateDraft("cautions", event.target.value)}
-                      className="form-textarea"
-                      placeholder="Occupation, travaux, servitude, diagnostics..."
-                    />
-                  </Field>
-                </div>
-              </div>
-            </Card>
-
-            <Card as="section" className="sm:p-6">
-              <SectionTitle
-                icon={ShieldCheck}
-                title="Documents et confidentialité"
-                subtitle="Les pièces sont conservées dans un espace privé avant validation."
-              />
-
-              <div className="mt-6 grid gap-3 md:grid-cols-2">
-                {DOCUMENT_TYPES.map((name) => (
-                  <label key={name} className="choice-card">
-                    {/* Case visible : l'état coché ne repose plus sur une teinte d'or à peine
-                        perceptible. */}
-                    <input
-                      type="checkbox"
-                      checked={draft.selectedDocuments.includes(name)}
-                      onChange={() => toggleDocument(name)}
-                      className="h-4 w-4 shrink-0 accent-brand-navy"
-                    />
-                    <FileText className="h-4 w-4 text-gold-text" aria-hidden />
-                    <span>{name}</span>
-                  </label>
-                ))}
-              </div>
-
-              <label className="mt-5 flex items-start gap-3 rounded-lg border border-line bg-surface-muted p-4">
-                <input
-                  type="checkbox"
-                  checked={draft.anonymizeDocuments}
-                  onChange={(event) => updateDraft("anonymizeDocuments", event.target.checked)}
-                  className="mt-1 h-4 w-4 shrink-0 accent-brand-navy"
-                />
-                <span>
-                  <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                    <EyeOff className="h-4 w-4 text-gold-text" aria-hidden />
-                    Demander l'anonymisation avant diffusion
-                  </span>
-                  <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
-                    Les pièces restent privées. Cette demande sera traitée lors de la validation ;
-                    la diffusion publique ne doit conserver que les éléments utiles à
-                    l'investisseur.
-                  </span>
-                </span>
-              </label>
-            </Card>
-          </div>
-
-          <aside className="grid gap-6 lg:sticky lg:top-24 lg:self-start">
-            <Card as="section">
-              <SectionTitle
-                icon={Megaphone}
-                title="Promotion"
-                subtitle="Choisir comment donner de la visibilité au dossier."
-              />
-
-              <div className="mt-5 grid gap-3">
-                {PROMOTION_OPTIONS.map((option) => (
-                  <label key={option.id} className="choice-card items-start">
-                    <input
-                      type="checkbox"
-                      checked={draft.selectedPromotions.includes(option.id)}
-                      onChange={() => togglePromotion(option.id)}
-                      className="mt-1 h-4 w-4 shrink-0 accent-brand-navy"
-                    />
-                    <span>
-                      <span className="block text-sm font-semibold text-foreground">
-                        {option.label}
-                      </span>
-                      <span className="mt-1 block text-xs leading-relaxed text-ink-soft">
-                        {option.desc}
-                      </span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </Card>
-
-            <Card as="section" className="bg-surface-muted">
-              <Eyebrow className="flex items-center gap-2">
-                <UploadCloud className="h-4 w-4" aria-hidden />
-                Prochaine étape
-              </Eyebrow>
-              <h2 className="mt-4 font-display text-2xl font-semibold text-brand-navy">
-                Envoyer à la validation
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-ink-soft">
-                L'équipe Immojudis reçoit la demande et les fichiers associés, et les contrôle avant
-                toute publication.
-              </p>
-              <button
-                type="submit"
-                disabled={submitting || !user?.email?.trim()}
-                className={buttonClasses({ variant: "primary", className: "mt-5 w-full" })}
-              >
-                {submitting ? (
-                  <>
-                    <RefreshCw className="h-4 w-4 animate-spin" aria-hidden />
-                    Envoi en cours
-                  </>
-                ) : (
-                  "Envoyer pour validation"
-                )}
-              </button>
-              <Link
-                href={PROFESSIONAL_WORKSPACE_HREF}
-                className={buttonClasses({ variant: "secondary", className: "mt-3 w-full" })}
-              >
-                Ouvrir mon espace pro
-              </Link>
-            </Card>
-
-            <Card as="section" aria-labelledby="publish-recent-title">
-              <div className="flex items-center justify-between gap-3">
-                <Eyebrow id="publish-recent-title" className="flex items-center gap-2">
-                  <Clock className="h-4 w-4" aria-hidden />
-                  Mes demandes
-                </Eyebrow>
-                {requestsLoading ? (
-                  <RefreshCw className="h-4 w-4 animate-spin text-ink-soft" aria-hidden />
-                ) : null}
-              </div>
-              <div className="mt-4 grid gap-3">
-                {recentRequests.length ? (
-                  recentRequests.map((request) => (
-                    <PublicationRequestLine key={request.id} request={request} />
-                  ))
-                ) : (
-                  <p className="text-sm text-ink-soft">
-                    Aucune demande encore transmise depuis ce compte.
-                  </p>
-                )}
-              </div>
-            </Card>
-          </aside>
-        </form>
+          <p className="mt-5 max-w-xl leading-relaxed text-ink-soft">
+            Statut pro : {professionalStatusLabel(professionalStatus)}. La publication reste soumise
+            à validation interne avant diffusion.
+          </p>
+        </div>
       </div>
-    </main>
+
+      <form onSubmit={submitRequest}>
+        {!user?.email?.trim() ? (
+          <Notice tone="warning" role="alert" className="mb-10">
+            Une adresse email confirmée est obligatoire avant tout dépôt. Ajoutez-la à votre compte
+            puis revenez ici pour envoyer la demande.
+          </Notice>
+        ) : null}
+        <SplitSection id="publish-facts" title="Informations de l'annonce">
+          <p className="text-lg">Les éléments qui structurent la lecture investisseur.</p>
+
+          <div className="mt-8 grid gap-x-10 gap-y-8 md:grid-cols-2">
+            <Field label="Titre de l'annonce">
+              <input
+                value={draft.title}
+                onChange={(event) => updateDraft("title", event.target.value)}
+                className="field-line"
+                placeholder="Appartement T3 avec terrasse..."
+              />
+            </Field>
+            <Field label="Adresse ou secteur">
+              <input
+                value={draft.location}
+                onChange={(event) => updateDraft("location", event.target.value)}
+                className="field-line"
+                placeholder="Bordeaux, département 33"
+              />
+            </Field>
+            <div className="grid content-start gap-2">
+              <Field label="Mise à prix">
+                <input
+                  value={draft.startingPrice}
+                  onChange={(event) => updateDraft("startingPrice", event.target.value)}
+                  {...track("startingPrice")}
+                  aria-invalid={shownPriceError ? true : undefined}
+                  aria-describedby={shownPriceError ? startingPriceErrorId : undefined}
+                  className="field-line"
+                  inputMode="decimal"
+                  placeholder="340000"
+                />
+              </Field>
+              <FieldError id={startingPriceErrorId} message={shownPriceError} />
+            </div>
+            <Field label="Date de vente">
+              <input
+                value={draft.hearingDate}
+                onChange={(event) => updateDraft("hearingDate", event.target.value)}
+                className="field-line"
+                type="date"
+              />
+            </Field>
+            <Field label="Tribunal">
+              <input
+                value={draft.court}
+                onChange={(event) => updateDraft("court", event.target.value)}
+                className="field-line"
+                placeholder="TJ Bordeaux"
+              />
+            </Field>
+            <Field label="Pièces transmises">
+              <label
+                className={buttonClasses({
+                  className:
+                    "mt-1 cursor-pointer justify-self-start focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft",
+                })}
+              >
+                <span>{files.length > 0 ? counted(files.length, "fichier") : "Ajouter"}</span>
+                <input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  multiple
+                  className="sr-only"
+                  onChange={handleFilesChange}
+                />
+              </label>
+            </Field>
+          </div>
+
+          {files.length ? (
+            <div className="mt-8">
+              <p className="text-sm font-semibold">Fichiers prêts à envoyer</p>
+              <ul className="mt-2 divide-y divide-rule border-y border-rule">
+                {files.map((file) => (
+                  <li
+                    key={`${file.name}-${file.size}`}
+                    className="flex items-center justify-between gap-6 py-2.5"
+                  >
+                    <span className="truncate">{file.name}</span>
+                    <span className="shrink-0 text-ink-soft">{formatFileSize(file.size)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          <div className="mt-9 grid gap-9">
+            <Field label="Description détaillée">
+              <textarea
+                value={draft.description}
+                onChange={(event) => updateDraft("description", event.target.value)}
+                className="field-line min-h-32 py-2"
+                placeholder="Décrire le bien, son contexte, les surfaces, annexes et conditions de visite."
+              />
+            </Field>
+            <div className="grid gap-x-10 gap-y-9 md:grid-cols-2">
+              <Field label="Atouts à mettre en avant">
+                <textarea
+                  value={draft.strengths}
+                  onChange={(event) => updateDraft("strengths", event.target.value)}
+                  className="field-line min-h-28 py-2"
+                  placeholder="Terrasse, cave, stationnement, emplacement..."
+                />
+              </Field>
+              <Field label="Points à contextualiser">
+                <textarea
+                  value={draft.cautions}
+                  onChange={(event) => updateDraft("cautions", event.target.value)}
+                  className="field-line min-h-28 py-2"
+                  placeholder="Occupation, travaux, servitude, diagnostics..."
+                />
+              </Field>
+            </div>
+          </div>
+        </SplitSection>
+
+        <SplitSection id="publish-documents" title="Documents et confidentialité">
+          <p className="text-lg">
+            Les pièces sont conservées dans un espace privé avant validation.
+          </p>
+
+          <ul className="mt-7 grid gap-x-10 border-b border-rule sm:grid-cols-2">
+            {DOCUMENT_TYPES.map((name) => (
+              <li key={name} className="border-t border-rule">
+                <label className="flex min-h-13 cursor-pointer items-center gap-3 py-2">
+                  <input
+                    type="checkbox"
+                    checked={draft.selectedDocuments.includes(name)}
+                    onChange={() => toggleDocument(name)}
+                    className={CHECKBOX}
+                  />
+                  <span>{name}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+
+          <label className="mt-8 flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={draft.anonymizeDocuments}
+              onChange={(event) => updateDraft("anonymizeDocuments", event.target.checked)}
+              className={cn(CHECKBOX, "mt-0.5")}
+            />
+            <span>
+              <span className="block font-semibold">Demander l'anonymisation avant diffusion</span>
+              <span className="mt-1 block leading-relaxed text-ink-soft">
+                Les pièces restent privées. Cette demande sera traitée lors de la validation ; la
+                diffusion publique ne doit conserver que les éléments utiles à l'investisseur.
+              </span>
+            </span>
+          </label>
+        </SplitSection>
+
+        <SplitSection id="publish-promotion" title="Promotion">
+          <p className="text-lg">Choisir comment donner de la visibilité au dossier.</p>
+          <ul className="mt-7 divide-y divide-rule border-y border-rule">
+            {PROMOTION_OPTIONS.map((option) => (
+              <li key={option.id}>
+                <label className="flex cursor-pointer items-start gap-3 py-4">
+                  <input
+                    type="checkbox"
+                    checked={draft.selectedPromotions.includes(option.id)}
+                    onChange={() => togglePromotion(option.id)}
+                    className={cn(CHECKBOX, "mt-0.5")}
+                  />
+                  <span>
+                    <span className="block font-semibold">{option.label}</span>
+                    <span className="mt-1 block leading-relaxed text-ink-soft">{option.desc}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </SplitSection>
+
+        <SplitSection id="publish-send" title="Envoyer à la validation">
+          <p className="text-lg leading-relaxed">
+            L'équipe Immojudis reçoit la demande et les fichiers associés, et les contrôle avant
+            toute publication.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <button
+              type="submit"
+              disabled={submitting || !user?.email?.trim()}
+              className={buttonClasses({ variant: "primary", size: "lg" })}
+            >
+              {submitting ? "Envoi en cours" : "Envoyer pour validation"}
+            </button>
+            <Link href={PROFESSIONAL_WORKSPACE_HREF} className={buttonClasses({ size: "lg" })}>
+              Ouvrir mon espace pro
+            </Link>
+          </div>
+        </SplitSection>
+      </form>
+
+      <SplitSection id="publish-recent-title" title="Mes demandes">
+        {recentRequests.length ? (
+          <ul className="divide-y divide-rule border-y border-rule">
+            {recentRequests.map((request) => (
+              <PublicationRequestLine key={request.id} request={request} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-ink-soft">Aucune demande encore transmise depuis ce compte.</p>
+        )}
+      </SplitSection>
+    </PageShell>
   );
 }
 
 function PublicationRequestLine({ request }: { request: PublicationRequestSummary }) {
   return (
-    <div className="rounded-lg border border-line bg-white p-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="truncate text-sm font-semibold text-foreground">{request.title}</div>
-          <div className="mt-1 text-xs text-ink-soft">
-            {request.location ?? "Localisation à préciser"}
-          </div>
-        </div>
+    <li className="py-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <p className="title-row">{request.title}</p>
         <StatusPill status={request.status} />
       </div>
-      <div className="mt-3 flex flex-wrap gap-2 text-xs text-ink-soft">
+      <p className="mt-1.5 text-ink-soft">{request.location ?? "Localisation à préciser"}</p>
+      <p className="mt-1 flex flex-wrap gap-x-5 text-ink-soft">
         <span>{counted(request.documentCount, "fichier")}</span>
-        <span aria-hidden>•</span>
         <span>{formatShortDate(request.createdAt)}</span>
-      </div>
+      </p>
       {request.publishedUrl ? (
-        <Link
-          href={request.publishedUrl}
-          className="mt-1 inline-flex min-h-11 items-center text-sm text-gold-text underline"
-        >
+        <Link href={request.publishedUrl} className="text-action">
           Voir la vente publiée
         </Link>
       ) : null}
-    </div>
-  );
-}
-
-function SectionTitle({
-  icon: Icon,
-  title,
-  subtitle,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  subtitle: string;
-}) {
-  return (
-    <div className="flex items-start gap-3">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-line bg-surface-tint text-gold-text">
-        <Icon className="h-4 w-4" />
-      </span>
-      <div>
-        <h2 className="text-sm font-semibold text-brand-navy">{title}</h2>
-        <p className="mt-1 text-sm leading-relaxed text-ink-soft">{subtitle}</p>
-      </div>
-    </div>
+    </li>
   );
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="grid gap-2">
-      <span className="text-sm font-semibold text-brand-navy">{label}</span>
+    <label className="grid content-start">
+      <span className="text-sm font-semibold">{label}</span>
       {children}
     </label>
   );

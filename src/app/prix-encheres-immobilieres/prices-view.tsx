@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { PageHeader } from "@/components/PageShell";
 import { Breadcrumb } from "@/components/Breadcrumb";
 import { PointStrip } from "@/components/PointStrip";
-import { ReadingHeader } from "@/components/reading/ReadingLayout";
 import { buttonClasses } from "@/components/ui/primitives";
 import type { ShareInterval } from "@/lib/adjudication-barometer";
 import { formatDate } from "@/lib/format/dates";
@@ -36,7 +36,7 @@ const BREADCRUMB = <Breadcrumb current="Prix des adjudications" />;
 export function PricesUnavailable() {
   return (
     <main id="contenu">
-      <ReadingHeader
+      <PageHeader
         breadcrumb={BREADCRUMB}
         title={TITLE}
         description="Les statistiques de prix ne sont pas disponibles pour le moment. Aucun chiffre n’est affiché tant qu’un calcul revu et suffisamment fourni n’est pas disponible."
@@ -101,7 +101,7 @@ function KeyFigure({
 export function PricesView({ data }: { data: PublicAdjudicationPrices }) {
   return (
     <main id="contenu">
-      <ReadingHeader
+      <PageHeader
         breadcrumb={BREADCRUMB}
         title={TITLE}
         description={

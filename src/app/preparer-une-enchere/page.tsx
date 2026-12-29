@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PageHeader } from "@/components/PageShell";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { HomePainting } from "@/components/home/HomePainting";
 import { Breadcrumb } from "@/components/Breadcrumb";
-import { ReadingHeader } from "@/components/reading/ReadingLayout";
 import {
   PREPARATION_GLOSSARY,
   PREPARATION_PATH,
@@ -30,7 +30,7 @@ export default function Page() {
     <>
       <BreadcrumbJsonLd trail={[{ name: TITLE, path: PREPARATION_PATH }]} />
       <main id="contenu" data-flush-footer>
-        <ReadingHeader
+        <PageHeader
           breadcrumb={<Breadcrumb current={TITLE} />}
           title="Préparer une enchère, étape par étape"
           description={

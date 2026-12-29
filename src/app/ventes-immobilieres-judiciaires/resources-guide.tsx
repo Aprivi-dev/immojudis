@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { PageHeader } from "@/components/PageShell";
 import { Breadcrumb } from "@/components/Breadcrumb";
-import { ReadingAnswer, ReadingHeader, ReadingLayout } from "@/components/reading/ReadingLayout";
+import { ReadingAnswer, ReadingLayout } from "@/components/reading/ReadingLayout";
 import { SaleTypesOverview } from "@/components/SaleTypesOverview";
 import { buttonClasses } from "@/components/ui/primitives";
 import {
@@ -428,7 +429,7 @@ export function ResourcesPage() {
       />
 
       <article>
-        <ReadingHeader
+        <PageHeader
           breadcrumb={
             <Breadcrumb
               trail={[{ label: "Ressources", href: "/ressources" }]}

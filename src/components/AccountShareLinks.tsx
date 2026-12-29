@@ -2,7 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Card, buttonClasses } from "@/components/ui/primitives";
+import { LoadErrorNotice } from "@/components/LoadErrorNotice";
+import { SplitSection } from "@/components/SplitSection";
+import { buttonClasses } from "@/components/ui/primitives";
 import { disablePropertyReportShare, fetchPropertyReportShareLinks } from "@/lib/client-api";
 import { formatDate } from "@/lib/format/dates";
 import type { PropertyReportShareLinksResponse } from "@/lib/property-reports";
@@ -68,54 +70,40 @@ export function AccountShareLinks({
         {announcement}
       </p>
       {links.length || loadFailed ? (
-        <Card as="section" className="mt-6" aria-labelledby="acc-share-links">
-          <h2
-            id="acc-share-links"
-            ref={heading}
-            tabIndex={-1}
-            className="text-lg font-semibold text-foreground outline-none"
-          >
-            Mes liens de partage
-          </h2>
+        <SplitSection
+          id="acc-share-links"
+          title="Mes liens de partage"
+          headingRef={heading}
+          className="py-10 lg:py-14"
+        >
           {loadFailed ? (
-            <>
-              <p role="alert" className="mt-2 text-sm text-danger">
-                Vos liens de partage n’ont pas pu être chargés.
-              </p>
-              <button
-                type="button"
-                disabled={linksQuery.isFetching}
-                onClick={() => void linksQuery.refetch()}
-                className={buttonClasses({ className: "mt-3 w-full sm:w-auto" })}
-              >
-                Réessayer
-              </button>
-            </>
+            <LoadErrorNotice
+              title="Vos liens de partage n’ont pas pu être chargés."
+              onRetry={() => void linksQuery.refetch()}
+              retrying={linksQuery.isFetching}
+            />
           ) : (
             <>
-              <p className="mt-2 text-sm text-muted-foreground">
+              <p className="text-ink-soft">
                 Ces liens ouvrent un rapport à toute personne qui les reçoit. Vous pouvez les
                 désactiver à tout moment.
               </p>
               {disableMutation.isError ? (
-                <p role="alert" className="mt-3 text-sm text-danger">
+                <p role="alert" className="mt-3 text-danger">
                   {userMessage(disableMutation.error, "Désactivation impossible")}
                 </p>
               ) : null}
-              <ul className="mt-4 divide-y divide-border border-y border-border">
+              <ul className="mt-6 divide-y divide-rule border-y border-rule">
                 {links.map((link) => (
                   <li
                     key={link.id}
-                    className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0">
-                      <p
-                        id={`share-link-${link.id}`}
-                        className="text-sm font-semibold text-foreground"
-                      >
+                      <p id={`share-link-${link.id}`} className="font-semibold">
                         {link.title}
                       </p>
-                      <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-soft">
                         <div className="flex gap-1">
                           <dt>Créé le</dt>
                           <dd>{formatDate(link.sharedAt, "—")}</dd>
@@ -147,7 +135,7 @@ export function AccountShareLinks({
               </ul>
             </>
           )}
-        </Card>
+        </SplitSection>
       ) : null}
     </>
   );

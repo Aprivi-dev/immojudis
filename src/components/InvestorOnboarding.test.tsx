@@ -175,10 +175,10 @@ describe("investor welcome flow", () => {
     expect(screen.getByLabelText("Mise à prix maximale (€)")).toBe(price);
     expect(document.activeElement).toBe(price);
   });
-  it("prend les briques du site : carte, surtitre, titre de page, bouton principal marine", () => {
+  it("prend les briques du site : titre, bouton principal", () => {
     const { container } = render(<InvestorOnboarding />);
     expect(screen.getByRole("button", { name: "Continuer" }).className).toContain("bg-brand-navy");
-    expect(screen.getByRole("heading", { level: 1 }).className).toContain("text-[2rem]");
+    expect(screen.getByRole("heading", { level: 1 }).className).toContain("title-section");
     expect(container.innerHTML).not.toMatch(/liquid-|glass-/);
   });
 

@@ -48,16 +48,18 @@ export function AuthAside({
 }: {
   title: string;
   testId?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div data-testid={testId} className="relative z-10">
       <p className="figure max-w-[9em] text-[clamp(40px,7.1vw,102px)] leading-[0.96] text-balance max-lg:max-w-none">
         {title}
       </p>
-      <div className="mt-7 max-w-[60ch] leading-relaxed text-ink-soft max-lg:hidden">
-        {children}
-      </div>
+      {children ? (
+        <div className="mt-7 max-w-[60ch] leading-relaxed text-ink-soft max-lg:hidden">
+          {children}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/PageShell";
 import { Breadcrumb } from "@/components/Breadcrumb";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import {
   readingContents,
-  ReadingHeader,
   ReadingLayout,
   ReadingLinks,
   ReadingSection,
@@ -127,7 +127,7 @@ export default function Page() {
 function PageContent() {
   return (
     <main id="contenu">
-      <ReadingHeader
+      <PageHeader
         breadcrumb={<Breadcrumb current="Comment est calculé l’écart avec le marché" />}
         title="Comment est calculé l’écart avec le marché ?"
         description="Sur une fiche de vente, Immojudis compare la mise à prix à la valeur de marché estimée du bien. Voici d’où vient cette valeur, comment l’écart se calcule, quand il n’est pas affiché et ce qu’il ne dit pas."

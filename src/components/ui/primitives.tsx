@@ -1,10 +1,9 @@
-import type { ComponentProps, ElementType, ReactNode } from "react";
+import type { ComponentProps, ElementType } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Primitives du système visuel Immojudis : Card, Eyebrow, Button, Badge, Notice,
- * PageTitle et PageShell. Elles ne portent que des jetons (voir src/styles.css), jamais de
- * couleur codée en dur.
+ * Primitives du système visuel Immojudis : Card, Eyebrow, Button, Badge et Notice. Elles ne portent
+ * que des jetons (voir src/styles.css), jamais de couleur codée en dur.
  */
 
 // ── Eyebrow ───────────────────────────────────────────────────────────────
@@ -58,7 +57,7 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
     "border border-brand-navy/70 text-brand-navy hover:border-brand-navy hover:bg-surface in-[.on-dark]:hover:bg-surface/15",
   dark: "bg-ink-black text-white hover:bg-brand-navy",
   ghost: "text-brand-navy hover:bg-surface-tint",
-  danger: "border border-danger bg-white text-danger hover:bg-danger-tint",
+  danger: "border border-danger text-danger hover:bg-danger-tint",
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
@@ -157,20 +156,45 @@ export function Badge({
   );
 }
 
+const STATUS_TONES = {
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-danger",
+  gold: "text-gold-text",
+} as const;
+
+/** Un état : un point et son mot, à la couleur de l'état. */
+export function StatusPoint({
+  tone,
+  className,
+  ...props
+}: ComponentProps<"span"> & { tone: keyof typeof STATUS_TONES }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-baseline gap-2 font-semibold before:size-2.5 before:shrink-0 before:bg-current",
+        STATUS_TONES[tone],
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 // ── Notice ────────────────────────────────────────────────────────────────
 
 /**
- * Bandeau d'information dans le flux (alerte, confirmation, erreur, aide), aux couleurs par rôle de
- * la charte. Remplace les bandeaux faits à la main en couleurs Tailwind brutes (ambre, émeraude,
+ * Bandeau d'information dans le flux (alerte, confirmation, erreur, aide) : un aplat, à la couleur de
+ * son rôle. Remplace les bandeaux faits à la main en couleurs Tailwind brutes (ambre, émeraude,
  * rouge, bleu). Le rôle ARIA (`status`, `alert`) reste au choix de l'appelant.
  */
 export type NoticeTone = "warning" | "success" | "danger" | "info";
 
 const NOTICE_TONES: Record<NoticeTone, string> = {
-  warning: "border-warning/30 bg-warning-tint text-foreground",
-  success: "border-success/30 bg-success-tint text-foreground",
-  danger: "border-danger/30 bg-danger-tint text-danger",
-  info: "border-info/30 bg-info-tint text-foreground",
+  warning: "bg-warning-tint text-ink-black",
+  success: "bg-success-tint text-ink-black",
+  danger: "bg-danger-tint text-danger",
+  info: "bg-info-tint text-ink-black",
 };
 
 export function Notice({
@@ -179,85 +203,6 @@ export function Notice({
   ...props
 }: ComponentProps<"div"> & { tone?: NoticeTone }) {
   return (
-    <div
-      className={cn(
-        "rounded-lg border px-4 py-3 text-sm leading-relaxed",
-        NOTICE_TONES[tone],
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-// ── PageTitle ─────────────────────────────────────────────────────────────
-
-/**
- * Titre de page (h1) des pages autres que l'accueil : une seule échelle sur tout le site
- * (docs/design/fondations.md : 40 px sur ordinateur), au lieu des tailles de 30 à 72 px relevées par
- * la repasse design du 07/11/2026.
- */
-export function PageTitle({ className, ...props }: ComponentProps<"h1">) {
-  return (
-    <h1
-      className={cn(
-        "font-display text-[2rem] font-semibold leading-tight text-balance sm:text-[2.5rem]",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-// ── PageShell ─────────────────────────────────────────────────────────────
-
-const SHELL_WIDTHS = {
-  narrow: "max-w-3xl",
-  default: "max-w-5xl",
-  wide: "max-w-6xl",
-} as const;
-
-/**
- * Mise en page commune des pages de compte. L'en-tête du site réserve déjà sa
- * hauteur : aucun décalage supérieur codé en dur.
- */
-export function PageShell({
-  breadcrumb,
-  eyebrow,
-  title,
-  description,
-  actions,
-  width = "default",
-  className,
-  children,
-}: {
-  /** Fil d'Ariane (`<nav>`), posé au-dessus de l'en-tête de la page. */
-  breadcrumb?: ReactNode;
-  eyebrow?: string;
-  title: string;
-  description?: ReactNode;
-  actions?: ReactNode;
-  width?: keyof typeof SHELL_WIDTHS;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <main
-      id="contenu"
-      className={cn("mx-auto w-full px-4 py-8 sm:px-6 sm:py-12", SHELL_WIDTHS[width], className)}
-    >
-      {breadcrumb}
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          {eyebrow ? <Eyebrow className="mb-2">{eyebrow}</Eyebrow> : null}
-          <PageTitle>{title}</PageTitle>
-          {description ? (
-            <div className="mt-3 max-w-2xl text-base text-ink-soft">{description}</div>
-          ) : null}
-        </div>
-        {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
-      </header>
-      {children}
-    </main>
+    <div className={cn("px-5 py-4 leading-relaxed", NOTICE_TONES[tone], className)} {...props} />
   );
 }

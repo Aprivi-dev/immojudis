@@ -5,6 +5,7 @@ import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import CalendarPlus from "lucide-react/dist/esm/icons/calendar-plus.js";
 import { Terme } from "@/components/ceiling/Terme";
+import { SplitSection } from "@/components/SplitSection";
 import { Button } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -77,39 +78,33 @@ export function PastFollowedSales({ kept }: { kept: readonly KeptFavoriteSale[] 
   if (!userId || loading || query.isPending) return null;
   if (query.isError) {
     return (
-      <section className="mt-10" aria-labelledby="past-sales-title">
-        <h2 id="past-sales-title" className="font-display text-2xl font-semibold">
-          Ventes passées
-        </h2>
-        <p role="alert" className="mt-2 text-sm text-ink-soft">
+      <SplitSection id="past-sales-title" title="Ventes passées" className="pb-0 lg:pb-0">
+        <p role="alert" className="text-ink-soft">
           {userMessage(query.error, "Vos ventes passées sont momentanément indisponibles.")}
         </p>
-      </section>
+      </SplitSection>
     );
   }
   const snapshots = query.data?.snapshots ?? [];
   if (snapshots.length + kept.length === 0) return null;
 
   return (
-    <section className="mt-10" aria-labelledby="past-sales-title">
-      <h2 id="past-sales-title" className="font-display text-2xl font-semibold">
-        Ventes passées
-      </h2>
-      <p className="mt-1 text-sm text-ink-soft">
+    <SplitSection id="past-sales-title" title="Ventes passées" className="pb-0 lg:pb-0">
+      <p className="text-ink-soft">
         Les ventes que vous suiviez, dont la date est passée. Immojudis en affiche ici un résumé 6
         mois au plus après la suppression de la fiche, puis l’efface. La fiche est supprimée à la
         date de la vente ou, si cette date ou la fin de la vente est incertaine, jusqu’à 30 jours
         après la dernière date connue. Vous pouvez retirer une vente à tout moment.
       </p>
       <BalanceSummary snapshots={snapshots} />
-      <ul className="mt-4 grid gap-4 lg:grid-cols-2">
+      <ul className="mt-8 divide-y divide-rule border-y border-rule">
         {kept.map((sale) => (
-          <li key={sale.saleId} className="min-w-0">
+          <li key={sale.saleId} className="py-7">
             <KeptSaleCard sale={sale} />
           </li>
         ))}
         {snapshots.map((snapshot) => (
-          <li key={snapshot.id} className="min-w-0">
+          <li key={snapshot.id} className="py-7">
             <SnapshotCard
               snapshot={snapshot}
               busy={remove.isPending && remove.variables === snapshot.id}
@@ -127,7 +122,7 @@ export function PastFollowedSales({ kept }: { kept: readonly KeptFavoriteSale[] 
           </li>
         ))}
       </ul>
-    </section>
+    </SplitSection>
   );
 }
 
@@ -146,7 +141,7 @@ function SnapshotCard({
       sale={snapshot}
       label="Audience passée"
     >
-      <div className="mt-3 rounded-lg border border-line bg-surface-tint p-3 text-sm">
+      <div className="mt-6">
         <p className="font-semibold text-brand-navy">
           Résultat de l’<Terme terme="adjudication">adjudication</Terme>
         </p>
@@ -160,11 +155,16 @@ function SnapshotCard({
       <PersonalResult snapshot={snapshot} />
       {snapshot.personalStatus === "won" ? <DeadlinesBlock snapshot={snapshot} /> : null}
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm text-ink-soft">
         <span>Gardé jusqu’au {formatDate(snapshot.expiresAt)}</span>
-        <Button variant="ghost" size="sm" disabled={busy} onClick={onRemove}>
+        <button
+          type="button"
+          className="text-action text-brand-navy disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={busy}
+          onClick={onRemove}
+        >
           Retirer de mon espace
-        </Button>
+        </button>
       </div>
     </FollowedSaleSummary>
   );
@@ -204,7 +204,7 @@ function SurenchereBlock({
   const bar = saleTribunalBar(tribunalName);
   const directoryHref = bar ? `/avocats?bar=${encodeURIComponent(bar)}` : "/avocats";
   return (
-    <div className="mt-3 text-sm" data-testid="snapshot-surenchere">
+    <div className="mt-6" data-testid="snapshot-surenchere">
       <p className="font-semibold text-brand-navy">
         Fenêtre de <Terme terme="surenchere">surenchère</Terme>
       </p>
@@ -219,7 +219,10 @@ function SurenchereBlock({
           ) : null}
           <p className="mt-1 text-ink-soft">
             {SURENCHERE_WINDOW_TEXTS.procedure} (
-            <Link href={directoryHref} className="font-semibold text-gold-text underline">
+            <Link
+              href={directoryHref}
+              className="font-semibold text-brand-navy underline underline-offset-4"
+            >
               {SURENCHERE_WINDOW_TEXTS.directoryLink}
             </Link>{" "}
             {SURENCHERE_WINDOW_TEXTS.directoryNote}).
@@ -276,16 +279,13 @@ function BalanceSummary({ snapshots }: { snapshots: readonly FollowedSaleSnapsho
       </li>
     );
   return (
-    <div
-      className="mt-4 rounded-lg border border-line bg-surface-tint p-3 text-sm"
-      data-testid="snapshot-balance"
-    >
-      <h3 className="font-semibold text-brand-navy">Mon bilan</h3>
-      <ul className="mt-1 grid gap-1">
+    <div className="mt-8 border-t border-rule pt-6" data-testid="snapshot-balance">
+      <h3 className="title-row">Mon bilan</h3>
+      <ul className="mt-3 grid gap-2">
         {line("Ventes remportées", balance.won)}
         {line("Ventes non remportées", balance.lost)}
       </ul>
-      <p className="mt-2 text-xs text-ink-soft">
+      <p className="mt-3 text-sm text-ink-soft">
         Calculé à partir de ce que vous avez noté (statut, enchère plafond, prix final) sur vos
         ventes passées encore conservées. Ce n’est pas une prévision et cela ne dit rien du prix à
         proposer pour une autre vente.
@@ -342,13 +342,13 @@ function PersonalResult({ snapshot }: { snapshot: FollowedSaleSnapshot }) {
   }
 
   return (
-    <div className="mt-3 text-sm" data-testid="snapshot-personal-result">
+    <div className="mt-6" data-testid="snapshot-personal-result">
       <label htmlFor={statusId} className="font-semibold text-brand-navy">
         Mon résultat
       </label>
       <select
         id={statusId}
-        className="form-input mt-1 min-h-11 w-full"
+        className="field-line"
         value={snapshot.personalStatus ?? ""}
         aria-busy={save.isPending}
         onChange={(event) => {
@@ -365,12 +365,12 @@ function PersonalResult({ snapshot }: { snapshot: FollowedSaleSnapshot }) {
       </select>
 
       {withPrice ? (
-        <form onSubmit={submit} noValidate className="mt-2" aria-busy={save.isPending}>
+        <form onSubmit={submit} noValidate className="mt-5" aria-busy={save.isPending}>
           <label htmlFor={priceId} className="font-semibold text-brand-navy">
             Prix final de l’adjudication (facultatif)
           </label>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <div className="flex min-w-0 flex-1 basis-48 items-center gap-2">
               <input
                 id={priceId}
                 type="text"
@@ -384,33 +384,32 @@ function PersonalResult({ snapshot }: { snapshot: FollowedSaleSnapshot }) {
                 }}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? priceErrorId : undefined}
-                className="form-input min-h-11 w-full min-w-0 tabular-nums"
+                className="field-line tabular-nums"
               />
               <span aria-hidden className="shrink-0 text-ink-soft">
                 €
               </span>
             </div>
-            <Button type="submit" variant="primary" size="sm" disabled={save.isPending}>
+            <Button type="submit" variant="primary" disabled={save.isPending}>
               Enregistrer
             </Button>
             {snapshot.finalPriceEur != null ? (
-              <Button
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
+                className="text-action text-sm disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={save.isPending}
                 onClick={() => save.mutate({ finalPriceEur: null })}
               >
                 Retirer mon prix final
-              </Button>
+              </button>
             ) : null}
           </div>
           {error ? (
-            <p id={priceErrorId} role="alert" className="mt-1 text-xs font-semibold text-danger">
+            <p id={priceErrorId} role="alert" className="mt-1.5 text-sm font-semibold text-danger">
               {error}
             </p>
           ) : null}
-          <p className="mt-1 text-xs text-ink-soft">
+          <p className="mt-2 text-sm text-ink-soft">
             Noté pour vous seul, sur votre compte : il n’est jamais envoyé par email ni partagé. Il
             est effacé avec cette vente.
           </p>
@@ -456,25 +455,23 @@ function DeadlinesBlock({ snapshot }: { snapshot: FollowedSaleSnapshot }) {
   }
 
   return (
-    <div className="mt-3 text-sm" data-testid="snapshot-deadlines">
+    <div className="mt-6" data-testid="snapshot-deadlines">
       <p className="font-semibold text-brand-navy">Échéancier indicatif</p>
       {deadlines ? (
         <>
-          <ul className="mt-1 grid gap-2">
+          <ul className="mt-3 grid gap-3">
             {deadlines.map((deadline) => (
               <li key={deadline.key}>
                 <span className="font-semibold">{deadline.label} :</span>{" "}
                 {formatDate(deadline.isoDay)}
-                <span className="block text-xs text-ink-soft">{deadline.source}</span>
-                <span className="block text-xs text-ink-soft">{deadline.caveat}</span>
+                <span className="block text-sm text-ink-soft">{deadline.source}</span>
+                <span className="block text-sm text-ink-soft">{deadline.caveat}</span>
               </li>
             ))}
           </ul>
-          <p className="mt-2 font-semibold text-brand-navy">{DEADLINES_CONFIRM_NOTICE}</p>
+          <p className="mt-4 font-semibold text-brand-navy">{DEADLINES_CONFIRM_NOTICE}</p>
           <Button
-            variant="secondary"
-            size="sm"
-            className="mt-2"
+            className="mt-4"
             disabled={pending}
             aria-busy={pending}
             onClick={() => void download()}

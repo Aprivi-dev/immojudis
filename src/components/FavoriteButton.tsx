@@ -87,11 +87,11 @@ export function FavoriteButton({
         aria-pressed={isFav}
         aria-label={label}
         title={title}
-        className={`${compact ? "inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-brand-navy" : "inline-flex min-h-11 items-center gap-2 text-sm font-semibold"} transition hover:border-gold hover:text-gold-text disabled:opacity-50 ${className}`}
+        className={`${compact ? "inline-flex h-11 w-11 items-center justify-center rounded-full border border-rule bg-white text-brand-navy" : "inline-flex min-h-11 items-center gap-2 text-sm font-semibold"} transition hover:border-gold hover:text-gold-text disabled:opacity-50 ${className}`}
       >
         <Heart
           aria-hidden
-          className={`${compact ? "h-5 w-5" : "h-4 w-4"} ${isFav ? "fill-red-500 text-red-500" : ""}`}
+          className={`${compact ? "h-5 w-5" : "h-4 w-4"} ${isFav ? "fill-danger text-danger" : ""}`}
         />
         {!compact ? label : null}
       </button>

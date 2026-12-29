@@ -50,19 +50,19 @@ export function WeeklyDigestToggle({ userId, className }: { userId: string; clas
 
   return (
     <div className={`${className} flex-wrap`}>
-      <label className="flex min-w-0 flex-1 items-center justify-between gap-3">
+      <label className="flex min-w-0 flex-1 items-start justify-between gap-8">
         <span>
-          <span className="block font-semibold text-foreground">
+          <span className="block font-semibold">
             Recevoir « Ma semaine » : un récapitulatif par semaine
           </span>
-          <span className="block text-foreground">
+          <span className="block">
             Mes audiences des 14 prochains jours, ce qui a changé sur mes ventes suivies et les
             nouvelles ventes de mon département
           </span>
-          <span className="mt-1 block text-foreground">
+          <span className="mt-1 block">
             Retirable à tout moment, ici ou par le lien de désinscription de chaque email.
           </span>
-          <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+          <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
             {enabled
               ? data.weeklyDigestAvailable
                 ? "Récapitulatif activé. "
@@ -85,12 +85,12 @@ export function WeeklyDigestToggle({ userId, className }: { userId: string; clas
               consentSource: "settings",
             });
           }}
-          className="h-4 w-4 accent-[var(--gold)]"
+          className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
         />
       </label>
       {enabled ? (
-        <div className="flex w-full basis-full items-center gap-2 text-sm">
-          <label htmlFor={weekdayId} className="font-semibold text-foreground">
+        <div className="flex w-full basis-full items-center gap-4 text-sm">
+          <label htmlFor={weekdayId} className="font-semibold">
             Jour d’envoi
           </label>
           <select
@@ -104,7 +104,7 @@ export function WeeklyDigestToggle({ userId, className }: { userId: string; clas
                 consentSource: "settings",
               });
             }}
-            className="form-input min-h-11"
+            className="field-line max-w-56"
           >
             {WEEKDAYS.map((day) => (
               <option key={day.value} value={day.value}>

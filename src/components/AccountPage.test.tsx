@@ -401,7 +401,7 @@ describe("AccountPage unlocks", () => {
 });
 
 describe("AccountPage : mise en page et couleurs de la charte (repasse design n° 12 et 15)", () => {
-  it("suit la mise en page des pages de compte : surtitre « Mon espace », titre de page, sans décalage codé en dur", async () => {
+  it("suit la mise en page des pages de compte, sans décalage codé en dur", async () => {
     mocks.plan.mockResolvedValue({
       plan: { plan: "analyse", label: "Analyse", hasAnalysisAccess: true },
     });
@@ -411,7 +411,6 @@ describe("AccountPage : mise en page et couleurs de la charte (repasse design n�
     const main = title.closest("main")!;
     expect(main.id).toBe("contenu");
     expect(main.className).not.toMatch(/pt-28/);
-    expect(title.previousElementSibling?.textContent).toBe("Mon espace");
   });
 
   it("dit un paiement échoué en jeton « warning » et la suppression du compte en variante danger", async () => {

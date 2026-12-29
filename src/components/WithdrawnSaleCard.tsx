@@ -1,4 +1,3 @@
-import { Card } from "@/components/ui/primitives";
 import { WITHDRAWN_FROM_CATALOGUE_LABEL } from "@/lib/catalogue-withdrawn-label";
 import { formatDate, formatPrice } from "@/lib/format";
 import { withdrawnSaleText } from "@/lib/sale-change-display";
@@ -12,18 +11,18 @@ import { FavoriteButton } from "./FavoriteButton";
 export function WithdrawnSaleCard({ saleId, sale }: { saleId: string; sale?: WithdrawnSale }) {
   if (!sale) {
     return (
-      <Card className="flex items-center justify-between gap-3 !py-3">
+      <div className="flex items-center justify-between gap-5">
         <span>{WITHDRAWN_FROM_CATALOGUE_LABEL}</span>
         <FavoriteButton saleId={saleId} listed />
-      </Card>
+      </div>
     );
   }
   // Sur mobile, le texte prend la largeur : le bouton passe dessous.
   return (
-    <Card className="flex flex-col items-start gap-3 !py-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col items-start gap-x-8 gap-y-3 sm:flex-row sm:items-center sm:justify-between">
       <Explained sale={sale} />
       <FavoriteButton saleId={saleId} listed className="shrink-0" />
-    </Card>
+    </div>
   );
 }
 
@@ -37,9 +36,9 @@ function Explained({ sale }: { sale: WithdrawnSale }) {
   ].flatMap((fact) => (fact ? [fact.replaceAll(" ", "\u00a0")] : []));
   return (
     <div className="min-w-0">
-      <h3 className="font-semibold">{sale.heading}</h3>
-      {facts.length ? <p className="mt-1 text-sm text-ink-soft">{facts.join(" · ")}</p> : null}
-      <p className="mt-1 text-sm">
+      <h3 className="title-row">{sale.heading}</h3>
+      {facts.length ? <p className="mt-1.5 text-ink-soft">{facts.join(" · ")}</p> : null}
+      <p className="mt-1.5">
         <span className="font-semibold">{label}.</span> {detail}
       </p>
     </div>

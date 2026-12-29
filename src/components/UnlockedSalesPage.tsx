@@ -3,7 +3,9 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { Button, Card, Notice, PageShell } from "@/components/ui/primitives";
+import { PageShell } from "@/components/PageShell";
+import { LoadErrorNotice } from "@/components/LoadErrorNotice";
+import { buttonClasses } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
 import { useSaleUnlocksOverview } from "@/hooks/use-sale-unlocks";
 import {
@@ -55,27 +57,31 @@ function UnlockedSaleItem({
         : null;
   const price = blocked.price ? null : sale.startingPriceEur;
   return (
-    <li className="rounded-xl border border-border bg-card p-4">
-      <Link
-        href={saleDetailPath(sale.id, UNLOCKED_SALES_PATH)}
-        className="font-semibold text-foreground underline underline-offset-4"
-      >
-        {heading.text}
-      </Link>
-      <p className="mt-1 text-sm text-muted-foreground">{place || "—"}</p>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {over
-          ? `${over} · `
-          : !blocked.date && due.date
-            ? `${due.closing ? "" : "Vente le "}${formatDueDate(due)} · `
-            : ""}
-        {price != null && price > 0
-          ? `Mise à prix ${formatStartingPrice(price)}`
-          : "Mise à prix à confirmer"}
-      </p>
-      {unlockSourceLabel(sale.source) ? (
-        <p className="mt-1 text-sm text-muted-foreground">{unlockSourceLabel(sale.source)}</p>
-      ) : null}
+    <li className="grid gap-x-20 gap-y-3 border-t border-rule px-(--page-gutter) py-7 lg:grid-cols-[1fr_1.25fr] lg:py-9">
+      <div>
+        <Link
+          href={saleDetailPath(sale.id, UNLOCKED_SALES_PATH)}
+          className="title-row text-[clamp(28px,2.7vw,42px)] underline-offset-[6px] hover:underline"
+        >
+          {heading.text}
+        </Link>
+        <p className="mt-2 text-ink-soft">{place || "—"}</p>
+      </div>
+      <div>
+        <p className="text-lg">
+          {over
+            ? `${over} · `
+            : !blocked.date && due.date
+              ? `${due.closing ? "" : "Vente le "}${formatDueDate(due)} · `
+              : ""}
+          {price != null && price > 0
+            ? `Mise à prix ${formatStartingPrice(price)}`
+            : "Mise à prix à confirmer"}
+        </p>
+        {unlockSourceLabel(sale.source) ? (
+          <p className="mt-2 text-ink-soft">{unlockSourceLabel(sale.source)}</p>
+        ) : null}
+      </div>
     </li>
   );
 }
@@ -114,16 +120,11 @@ export function UnlockedSalesPage() {
 
   return (
     <PageShell
-      width="narrow"
       breadcrumb={
-        <Link
-          href="/compte"
-          className="mb-2 inline-flex min-h-11 items-center text-sm font-semibold text-gold-text underline underline-offset-4"
-        >
+        <Link href="/compte" className="text-action">
           Retour à Mon compte
         </Link>
       }
-      eyebrow="Mon espace"
       title="Mes ventes débloquées"
       description={
         <>
@@ -132,10 +133,10 @@ export function UnlockedSalesPage() {
             tant qu’elles sont en ligne sur Immojudis, dans la limite de 24 mois.
           </p>
           {status && !status.analysisAccess ? (
-            <p className="mt-3 text-sm font-medium text-brand-navy">{unlockUsageLine(status)}</p>
+            <p className="mt-3 font-semibold">{unlockUsageLine(status)}</p>
           ) : null}
           {status && !status.analysisAccess && unlockCreditsLine(status) ? (
-            <p data-testid="unlock-credits" className="mt-1 text-sm font-medium text-brand-navy">
+            <p data-testid="unlock-credits" className="mt-1 font-semibold">
               {unlockCreditsLine(status)}
             </p>
           ) : null}
@@ -143,36 +144,30 @@ export function UnlockedSalesPage() {
       }
     >
       {overview.isError ? (
-        <Notice role="alert" tone="danger">
-          <p>Vos ventes débloquées n’ont pas pu être chargées.</p>
-          <Button
-            variant="danger"
-            className="mt-3"
-            onClick={() => void overview.refetch()}
-            disabled={overview.isFetching}
-          >
-            Réessayer
-          </Button>
-        </Notice>
+        <LoadErrorNotice
+          title="Vos ventes débloquées n’ont pas pu être chargées."
+          onRetry={() => void overview.refetch()}
+          retrying={overview.isFetching}
+        />
       ) : overview.isLoading ? (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="text-ink-soft">
           Chargement de vos ventes débloquées…
         </p>
       ) : sales.length === 0 ? (
-        <Card className="text-sm">
-          <p className="text-muted-foreground">
+        <div className="border-t border-rule pt-8">
+          <p className="max-w-xl text-lg">
             Vous n’avez encore débloqué aucune vente en ligne. Ouvrez une fiche, puis choisissez «{" "}
             {UNLOCK_CALL_TO_ACTION_LABEL} ».
           </p>
           <Link
             href="/sales"
-            className="mt-3 inline-flex min-h-11 items-center font-semibold text-gold-text underline underline-offset-4"
+            className={buttonClasses({ variant: "primary", size: "lg", className: "mt-7" })}
           >
             Explorer les ventes
           </Link>
-        </Card>
+        </div>
       ) : (
-        <ul className="grid gap-3" aria-label="Ventes débloquées">
+        <ul className="-mx-(--page-gutter) border-b border-rule" aria-label="Ventes débloquées">
           {sales.map((sale) => (
             <UnlockedSaleItem
               key={sale.id}

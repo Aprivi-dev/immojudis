@@ -1,9 +1,9 @@
 import Link from "next/link";
+import { PageHeader } from "@/components/PageShell";
 import { Breadcrumb } from "@/components/Breadcrumb";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import {
   readingContents,
-  ReadingHeader,
   ReadingLayout,
   ReadingLinks,
   ReadingSection,
@@ -28,7 +28,7 @@ export function PageContentView({ content }: { content: PageContent }) {
     <>
       <BreadcrumbJsonLd trail={[{ name: content.title, path: content.path }]} />
       <main id="contenu">
-        <ReadingHeader
+        <PageHeader
           breadcrumb={<Breadcrumb current={content.title} />}
           title={content.title}
           description={content.description}

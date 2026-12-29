@@ -3,7 +3,8 @@
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { InvestorProfileLoadError } from "@/components/InvestorProfileLoadError";
-import { Button, Card } from "@/components/ui/primitives";
+import { SplitSection } from "@/components/SplitSection";
+import { Button } from "@/components/ui/primitives";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
 import { useInvestorProfile } from "@/hooks/use-investor-profile";
 import { saveExcludedPoints } from "@/lib/client-api";
@@ -35,39 +36,30 @@ export function ExcludedPointsForm({ userId }: { userId: string }) {
   const { profile, loading, failed, retry, retrying } = useInvestorProfile(userId);
   const hasAnalysisAccess = useHasAnalysisAccess(userId);
   const saved = profile?.excludedPoints ?? [];
-  const heading = (
-    <h2 id={headingId} className="text-lg font-semibold text-foreground">
-      Mes points à écarter
-    </h2>
-  );
   return (
-    <Card as="section" id={EXCLUDED_POINTS_ANCHOR} className="mt-6" aria-labelledby={headingId}>
-      {loading ? (
-        <>
-          {heading}
-          <p role="status" className="mt-3 text-sm text-muted-foreground">
+    <div id={EXCLUDED_POINTS_ANCHOR} className="scroll-mt-24">
+      <SplitSection id={headingId} title="Mes points à écarter" className="py-10 lg:py-14">
+        {loading ? (
+          <p role="status" className="text-ink-soft">
             Chargement de vos points à écarter…
           </p>
-        </>
-      ) : failed ? (
-        <>
-          {heading}
+        ) : failed ? (
           <InvestorProfileLoadError
             message="Vos points à écarter n’ont pas pu être chargés."
             retry={retry}
             retrying={retrying}
           />
-        </>
-      ) : (
-        <PointsFields
-          key={saved.join(",")}
-          userId={userId}
-          headingId={headingId}
-          saved={saved}
-          hasAnalysisAccess={hasAnalysisAccess}
-        />
-      )}
-    </Card>
+        ) : (
+          <PointsFields
+            key={saved.join(",")}
+            userId={userId}
+            headingId={headingId}
+            saved={saved}
+            hasAnalysisAccess={hasAnalysisAccess}
+          />
+        )}
+      </SplitSection>
+    </div>
   );
 }
 
@@ -116,30 +108,24 @@ function PointsFields({
     <form onSubmit={submit} noValidate aria-busy={save.isPending}>
       <fieldset
         disabled={locked}
+        aria-labelledby={headingId}
         aria-describedby={reserved ? `${introId} ${reservedId}` : introId}
       >
-        <legend>
-          <h2 id={headingId} className="text-lg font-semibold text-foreground">
-            Mes points à écarter
-          </h2>
-        </legend>
-        <p id={introId} className="mt-2 text-sm text-muted-foreground">
+        <p id={introId} className="text-ink-soft">
           {INTRO}
         </p>
         {reserved ? (
-          <p id={reservedId} className="mt-2 text-sm font-semibold text-foreground">
+          <p id={reservedId} className="mt-3 font-semibold">
             Réservé à l’offre Analyse.
           </p>
         ) : null}
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+        <ul className="mt-6 grid gap-x-10 border-b border-rule sm:grid-cols-2">
           {EXCLUDED_POINTS.map((key) => (
-            <li key={key}>
+            <li key={key} className="border-t border-rule">
               <label
                 className={cn(
-                  "flex min-h-11 items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm",
-                  locked
-                    ? "cursor-not-allowed bg-muted/40 text-muted-foreground"
-                    : "cursor-pointer text-foreground",
+                  "flex min-h-13 items-center gap-3 py-2",
+                  locked ? "cursor-not-allowed text-ink-soft" : "cursor-pointer",
                 )}
               >
                 <input
@@ -160,8 +146,8 @@ function PointsFields({
           ))}
         </ul>
       </fieldset>
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{NOTE}</p>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+      <p className="mt-4 text-sm leading-relaxed text-ink-soft">{NOTE}</p>
+      <div className="mt-6 flex flex-wrap items-center gap-3">
         <Button type="submit" variant="primary" disabled={locked || unchanged || save.isPending}>
           {save.isPending ? "Enregistrement…" : "Enregistrer mes points à écarter"}
         </Button>

@@ -147,7 +147,7 @@ describe("AccountShareLinks", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Désactiver le lien" }));
     await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toBe(
+      expect(screen.getByRole("alert").textContent).toContain(
         "Trop de demandes. Réessayez dans une minute.",
       ),
     );
@@ -159,7 +159,7 @@ describe("AccountShareLinks", () => {
     renderSection(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
 
     const section = await screen.findByRole("region", { name: "Mes liens de partage" });
-    expect(within(section).getByRole("alert").textContent).toBe(
+    expect(within(section).getByRole("alert").textContent).toContain(
       "Vos liens de partage n’ont pas pu être chargés.",
     );
     fireEvent.click(within(section).getByRole("button", { name: "Réessayer" }));

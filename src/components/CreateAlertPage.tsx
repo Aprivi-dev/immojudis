@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 import { SectorAlertForm } from "@/components/SectorAlertFormLazy";
-import { PageShell, buttonClasses } from "@/components/ui/primitives";
+import { PageShell } from "@/components/PageShell";
+import { buttonClasses } from "@/components/ui/primitives";
 import { publicAlertCriteria } from "@/lib/discovery-alerts";
 import { searchParamsToRecord } from "@/lib/navigation";
 import { countActiveSearchFilters } from "@/lib/search/search-filters";
@@ -26,20 +27,19 @@ export function CreateAlertPage() {
 
   return (
     <PageShell
-      eyebrow="Mon espace"
       title="Créer une alerte"
       description="Une alerte vous prévient quand une nouvelle vente correspond à ces critères."
     >
       {hasCriteria ? (
-        <SectorAlertForm criteria={criteria} />
+        <SectorAlertForm criteria={criteria} className="border-t border-rule pt-10 lg:pt-14" />
       ) : (
-        <div className="grid gap-3">
-          <p className="text-ink-soft">
+        <div className="grid gap-7 border-t border-rule pt-8">
+          <p className="max-w-xl text-lg">
             Aucun critère à enregistrer. Choisissez un département ou réglez vos filtres dans le
             catalogue, puis créez votre alerte.
           </p>
           <div>
-            <Link href="/sales" className={buttonClasses({ variant: "primary" })}>
+            <Link href="/sales" className={buttonClasses({ variant: "primary", size: "lg" })}>
               Voir les ventes
             </Link>
           </div>

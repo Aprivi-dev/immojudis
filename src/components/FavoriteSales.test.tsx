@@ -1403,7 +1403,8 @@ describe("FavoriteSales : « Mon planning »", () => {
     ]);
     const row = rows[1]!;
     expect(row.textContent).toContain("J-4");
-    expect(row.textContent).toContain("Toulouse (31) · Maison · 80");
+    expect(row.textContent).toContain("Toulouse (31) · Maison");
+    expect(row.textContent).toMatch(/Mise à prix 80\s000\s€/);
     expect(within(row).getByText("Débloquée, pas dans vos favoris")).toBeTruthy();
     expect(
       within(row).getByText(

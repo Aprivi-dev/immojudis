@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,7 +11,8 @@ import {
 } from "@/lib/property-report/share-unavailable";
 import { SharedReportSignup } from "@/components/SharedReportSignup";
 import { StatusPage } from "@/components/StatusPage";
-import { Card, Eyebrow, PageTitle, buttonClasses } from "@/components/ui/primitives";
+import { PageShell } from "@/components/PageShell";
+import { Notice, buttonClasses } from "@/components/ui/primitives";
 import {
   formatCompactAddress,
   formatDate,
@@ -22,6 +24,7 @@ import {
 import { reportSaleSchedule } from "@/lib/report-sale-schedule";
 import { describeReportSimulation, isCurrentReportSimulation } from "@/lib/report-simulation";
 import { asRecord, numberValue, stringOrNumberValue, stringValue } from "@/lib/guards";
+import { cn } from "@/lib/utils";
 import { counted } from "@/lib/format/counted";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { reportIndicativeNotice, reportWording } from "@/lib/property-report/report-wording";
@@ -98,27 +101,25 @@ export default async function SharedReportPage({ params }: PageParams) {
   if (report instanceof SharedReportUnavailableError) {
     return (
       <StatusPage
-        eyebrow="Rapport partagé"
+        note="Rapport partagé"
         title="Ce rapport n’est plus partagé"
         description={UNAVAILABLE_REASON_TEXT[report.reason]}
       >
-        <p className="mx-auto mt-3 max-w-md text-ink-soft">
+        <p className="mt-3 text-lg leading-relaxed text-pretty">
           Immojudis aide à préparer l’achat d’un bien vendu aux enchères. Vous pouvez voir à quoi
           ressemble une analyse sur un exemple fictif.
         </p>
-        <Link href="/annonce-exemple" className={buttonClasses({ className: "mt-6" })}>
+        <Link href="/annonce-exemple" className={buttonClasses({ size: "lg", className: "mt-6" })}>
           Voir une analyse exemple
         </Link>
-        <div className="text-left">
-          <SharedReportSignup state="unavailable" />
-        </div>
+        <SharedReportSignup state="unavailable" />
       </StatusPage>
     );
   }
   if (report instanceof ReportSourceChangedError) {
     return (
       <StatusPage
-        eyebrow="Rapport partagé"
+        note="Rapport partagé"
         title="Rapport à actualiser"
         description="Les données de cette analyse ne peuvent plus être confirmées. Demandez à la personne qui vous a transmis ce lien de sauvegarder une nouvelle analyse depuis l’annonce, puis de vous partager le lien actualisé."
       />
@@ -220,22 +221,21 @@ export default async function SharedReportPage({ params }: PageParams) {
     : [];
 
   return (
-    <main id="contenu" className="min-h-screen px-4 py-10 text-foreground sm:px-6">
-      <Card as="article" className="mx-auto max-w-4xl sm:p-8">
-        <header className="border-b border-border pb-5">
-          <Eyebrow>Rapport partagé Immojudis</Eyebrow>
-          <PageTitle className="mt-3">{report.title}</PageTitle>
-          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            Mis à jour le {formatDate(report.updatedAt)} · partagé le{" "}
-            {report.sharedAt ? formatDate(report.sharedAt) : "date inconnue"}
-          </p>
-          {/* Le destinataire du lien n'a pas accepté les CGU : l'avertissement vient avant les chiffres. */}
-          <p className="mt-4 rounded-lg border border-info/15 bg-info/8 p-4 text-sm leading-relaxed text-info">
-            {reportIndicativeNotice(report.generatedAt)}
-          </p>
-        </header>
-
-        <section className="grid gap-4 border-b border-border py-5 sm:grid-cols-2">
+    <PageShell
+      title={report.title}
+      // Le destinataire du lien n'a pas accepté les CGU : l'avertissement vient avant les chiffres.
+      description={<p>{reportIndicativeNotice(report.generatedAt)}</p>}
+      meta={
+        <>
+          Rapport partagé Immojudis
+          <br />
+          Mis à jour le {formatDate(report.updatedAt)} · partagé le{" "}
+          {report.sharedAt ? formatDate(report.sharedAt) : "date inconnue"}
+        </>
+      }
+    >
+      <article>
+        <section className="grid gap-x-10 border-b border-rule pb-12 sm:grid-cols-2 lg:grid-cols-4 [&:not(:first-of-type)]:pt-12">
           <SharedMetric
             label="Localisation"
             value={formatCompactAddress(
@@ -268,7 +268,7 @@ export default async function SharedReportPage({ params }: PageParams) {
           <SharedMetric label="Surface" value={reportSurfaceLabel(sale) ?? "À confirmer"} />
         </section>
 
-        <section className="grid gap-4 border-b border-border py-5 sm:grid-cols-2">
+        <section className="grid gap-x-10 border-b border-rule pb-12 sm:grid-cols-2 lg:grid-cols-4 [&:not(:first-of-type)]:pt-12">
           <SharedMetric
             label="Prix/m² médian"
             value={
@@ -328,15 +328,18 @@ export default async function SharedReportPage({ params }: PageParams) {
 
         {ceiling.available === true &&
         (ceiling.reserveNotice || ceiling.scopeNote || estimatedFeeLabels.length > 0) ? (
-          <section className="border-b border-border py-5" aria-label="Réserves sur le plafond">
+          <section
+            className="border-b border-rule py-9 leading-relaxed"
+            aria-label="Réserves sur le plafond"
+          >
             {typeof ceiling.reserveNotice === "string" ? (
-              <p className="text-sm font-semibold text-foreground">{ceiling.reserveNotice}</p>
+              <p className="font-semibold">{ceiling.reserveNotice}</p>
             ) : null}
             {typeof ceiling.scopeNote === "string" ? (
-              <p className="mt-2 text-sm text-muted-foreground">{ceiling.scopeNote}</p>
+              <p className="mt-2 text-ink-soft">{ceiling.scopeNote}</p>
             ) : null}
             {estimatedFeeLabels.length > 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">
+              <p className="mt-2 text-ink-soft">
                 Frais estimés, à confirmer : {estimatedFeeLabels.join(", ")}.
               </p>
             ) : null}
@@ -344,11 +347,8 @@ export default async function SharedReportPage({ params }: PageParams) {
         ) : null}
 
         {personalSimulation ? (
-          <section className="border-b border-border py-5" aria-labelledby="shared-simulation">
-            <h2 id="shared-simulation" className="text-lg font-semibold text-foreground">
-              Scénario personnel sauvegardé
-            </h2>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Scénario personnel sauvegardé">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               {personalSimulation.map(([label, value]) => (
                 <SharedMetric key={label} label={label} value={value} />
               ))}
@@ -373,13 +373,12 @@ export default async function SharedReportPage({ params }: PageParams) {
                 }
               />
             </div>
-          </section>
+          </ReportSection>
         ) : null}
 
         {marketComparables.available ? (
-          <section className="border-b border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Comparables DVF</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Comparables DVF">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(marketComparables.summary, "Comparables à compléter")}
@@ -399,9 +398,9 @@ export default async function SharedReportPage({ params }: PageParams) {
             </div>
             <SharedList items={retainedComparables} limit={5} />
             {addressHistory.length ? (
-              <div className="mt-4">
-                <p className="text-xs font-semibold text-muted-foreground">Historique adresse</p>
-                <ul className="mt-2 space-y-2 text-sm leading-relaxed text-foreground">
+              <div className="mt-7">
+                <h3 className="font-sans font-semibold">Historique adresse</h3>
+                <ul className={LIST}>
                   {addressHistory.slice(0, 3).map((row, index) => (
                     <li key={`${index}-${row}`}>{row}</li>
                   ))}
@@ -409,13 +408,12 @@ export default async function SharedReportPage({ params }: PageParams) {
               </div>
             ) : null}
             <SharedList items={marketComparablesActions} limit={3} muted />
-          </section>
+          </ReportSection>
         ) : null}
 
         {valuationAudit.available || valuationCheckpoints.length ? (
-          <section className="border-b border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Audit de valorisation</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Audit de valorisation">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(valuationAudit.summary, "Audit estimation à construire")}
@@ -438,25 +436,22 @@ export default async function SharedReportPage({ params }: PageParams) {
             </div>
             <SharedList items={valuationCheckpoints} limit={8} />
             {valuationRiskFlags.length ? (
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-5 text-sm leading-relaxed text-ink-soft">
                 Points à risque : {valuationRiskFlags.slice(0, 5).join(" · ")}
               </p>
             ) : null}
             <SharedList items={valuationActions} limit={4} muted />
             {valuationLimitations.length ? (
-              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-5 text-sm leading-relaxed text-ink-soft">
                 {valuationLimitations.slice(0, 2).join(" · ")}
               </p>
             ) : null}
-          </section>
+          </ReportSection>
         ) : null}
 
         {activeComparablesAnalysis.available ? (
-          <section className="border-b border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">
-              Biens comparables en vente
-            </p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Biens comparables en vente">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(
@@ -482,15 +477,12 @@ export default async function SharedReportPage({ params }: PageParams) {
             </div>
             <SharedList items={activeComparableItems} limit={5} />
             <SharedList items={activeComparableActions} limit={3} muted />
-          </section>
+          </ReportSection>
         ) : null}
 
         {audienceReadinessAnalysis.available ? (
-          <section className="border-b border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">
-              {wording.audiencePreparation}
-            </p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title={wording.audiencePreparation}>
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(
@@ -534,13 +526,13 @@ export default async function SharedReportPage({ params }: PageParams) {
             </div>
             <SharedList items={audienceChecklistItems} limit={8} />
             <SharedList items={audienceReadinessActions} limit={4} muted />
-          </section>
+          </ReportSection>
         ) : null}
 
-        <section className="grid gap-4 border-b border-border py-5 sm:grid-cols-2">
+        <section className="grid gap-x-10 border-b border-rule pb-12 sm:grid-cols-2 lg:grid-cols-4 [&:not(:first-of-type)]:pt-12">
           {/* Valeur estimée, écart et rendement calculés sur une surface présumée : dit avant les chiffres. */}
           {presumedSurfaceNote ? (
-            <p className="text-sm leading-relaxed text-muted-foreground sm:col-span-2">
+            <p className="py-4 leading-relaxed text-ink-soft sm:col-span-2 lg:col-span-4">
               {presumedSurfaceNote}
             </p>
           ) : null}
@@ -613,12 +605,12 @@ export default async function SharedReportPage({ params }: PageParams) {
           {rentReference ? (
             <RentSourceNotice
               reference={rentReference}
-              className="text-xs text-muted-foreground sm:col-span-2"
+              className="pt-4 text-sm text-ink-soft sm:col-span-2 lg:col-span-4"
             />
           ) : null}
         </section>
 
-        <section className="grid gap-4 py-5 sm:grid-cols-2">
+        <section className="grid gap-x-10 border-b border-rule pb-12 sm:grid-cols-2 lg:grid-cols-4 [&:not(:first-of-type)]:pt-12">
           <SharedMetric
             label="Cadastre"
             value={stringOrNumberValue(
@@ -671,9 +663,8 @@ export default async function SharedReportPage({ params }: PageParams) {
         </section>
 
         {cadastral.available ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Analyse cadastrale</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Analyse cadastrale">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Niveau de confiance"
                 value={stringOrNumberValue(cadastral.confidenceLabel, "À confirmer")}
@@ -685,18 +676,17 @@ export default async function SharedReportPage({ params }: PageParams) {
             </div>
             <SharedList items={cadastralReferences} />
             {cadastralSources.length ? (
-              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-5 text-sm leading-relaxed text-ink-soft">
                 Sources : {cadastralSources.slice(0, 4).join(" · ")}
               </p>
             ) : null}
             <SharedList items={cadastralActions} limit={3} muted />
-          </section>
+          </ReportSection>
         ) : null}
 
         {dpe.available ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">DPE et diagnostics</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="DPE et diagnostics">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Niveau de confiance"
                 value={stringOrNumberValue(dpe.confidenceLabel, "À confirmer")}
@@ -713,17 +703,16 @@ export default async function SharedReportPage({ params }: PageParams) {
             </div>
             {/* DPE ADEME rapproché par adresse, ou écart avec l'annonce (`extractDpe`). */}
             {typeof dpe.notice === "string" && dpe.notice ? (
-              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{dpe.notice}</p>
+              <p className="mt-5 text-sm leading-relaxed text-ink-soft">{dpe.notice}</p>
             ) : null}
             <SharedList items={dpeEvidence} limit={4} />
             <SharedList items={dpeActions} limit={3} muted />
-          </section>
+          </ReportSection>
         ) : null}
 
         {renovationAnalysis.available ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Travaux et état</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Travaux et état">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Priorité"
                 value={renovationPriorityLabel(renovationAnalysis.priority)}
@@ -746,15 +735,12 @@ export default async function SharedReportPage({ params }: PageParams) {
             </div>
             <SharedList items={renovationEvidence} limit={4} />
             <SharedList items={renovationActions} limit={3} muted />
-          </section>
+          </ReportSection>
         ) : null}
 
         {urbanPlanningAnalysis.status || urbanPlanningMissingChecks.length ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">
-              Urbanisme, permis et servitudes
-            </p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Urbanisme, permis et servitudes">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(
@@ -782,17 +768,16 @@ export default async function SharedReportPage({ params }: PageParams) {
             <SharedList items={urbanPlanningMissingChecks} limit={4} muted />
             <SharedList items={urbanPlanningActions} limit={4} muted />
             {urbanPlanningLimitations.length ? (
-              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-5 text-sm leading-relaxed text-ink-soft">
                 {urbanPlanningLimitations.slice(0, 2).join(" · ")}
               </p>
             ) : null}
-          </section>
+          </ReportSection>
         ) : null}
 
         {streetFacadeAnalysis.available ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Façade et rue</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Façade et rue">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(
@@ -817,7 +802,7 @@ export default async function SharedReportPage({ params }: PageParams) {
               />
             </div>
             {mapUrl || streetLevelUrl || aerial3dUrl ? (
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-4 flex flex-wrap gap-x-7">
                 {streetLevelUrl ? (
                   <SharedExternalLink href={streetLevelUrl} label="Vue 3D du quartier" />
                 ) : null}
@@ -827,17 +812,16 @@ export default async function SharedReportPage({ params }: PageParams) {
             ) : null}
             <SharedList items={streetFacadeActions} limit={3} muted />
             {streetFacadeLimitations.length ? (
-              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-5 text-sm leading-relaxed text-ink-soft">
                 {streetFacadeLimitations.slice(0, 2).join(" · ")}
               </p>
             ) : null}
-          </section>
+          </ReportSection>
         ) : null}
 
         {neighborhoodAnalysis.available ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Analyse du quartier</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Analyse du quartier">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(neighborhoodAnalysis.summary, "Quartier à qualifier")}
@@ -870,19 +854,18 @@ export default async function SharedReportPage({ params }: PageParams) {
               />
             </div>
             {neighborhoodDimensions.length ? (
-              <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-5 text-sm leading-relaxed text-ink-soft">
                 Dimensions : {neighborhoodDimensions.join(" · ")}
               </p>
             ) : null}
             <SharedList items={neighborhoodSignals} limit={5} />
             <SharedList items={neighborhoodActions} limit={3} muted />
-          </section>
+          </ReportSection>
         ) : null}
 
         {demographicAnalysis.status || demographicMissingData.length ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Analyse démographique</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Analyse démographique">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(
@@ -918,17 +901,16 @@ export default async function SharedReportPage({ params }: PageParams) {
             <SharedList items={demographicMissingData} limit={4} muted />
             <SharedList items={demographicActions} limit={4} muted />
             {demographicLimitations.length ? (
-              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-5 text-sm leading-relaxed text-ink-soft">
                 {demographicLimitations.slice(0, 2).join(" · ")}
               </p>
             ) : null}
-          </section>
+          </ReportSection>
         ) : null}
 
         {nearbyServices.available ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Services de proximité</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Services de proximité">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Niveau de confiance"
                 value={stringOrNumberValue(nearbyServices.confidenceLabel, "À confirmer")}
@@ -940,13 +922,12 @@ export default async function SharedReportPage({ params }: PageParams) {
             </div>
             <SharedList items={nearbyCategories} />
             <SharedList items={nearbyActions} limit={3} muted />
-          </section>
+          </ReportSection>
         ) : null}
 
         {occupancyAnalysis.available ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Occupation</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Occupation">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Niveau de confiance"
                 value={stringOrNumberValue(occupancyAnalysis.confidenceLabel, "À confirmer")}
@@ -961,13 +942,12 @@ export default async function SharedReportPage({ params }: PageParams) {
             </div>
             <SharedList items={occupancyEvidence} limit={4} />
             <SharedList items={occupancyActions} limit={3} muted />
-          </section>
+          </ReportSection>
         ) : null}
 
         {auctionCostAnalysis.available ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Frais et garantie</p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Frais et garantie">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Niveau de confiance"
                 value={stringOrNumberValue(auctionCostAnalysis.confidenceLabel, "À confirmer")}
@@ -987,15 +967,12 @@ export default async function SharedReportPage({ params }: PageParams) {
             </div>
             <SharedList items={auctionCostSignals} limit={4} />
             <SharedList items={auctionCostActions} limit={3} muted />
-          </section>
+          </ReportSection>
         ) : null}
 
         {legalAttentionAnalysis.available ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">
-              Points à vérifier dans les pièces
-            </p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ReportSection title="Points à vérifier dans les pièces">
+            <div className="grid gap-x-10 border-b border-rule sm:grid-cols-2">
               <SharedMetric
                 label="Synthèse"
                 value={stringOrNumberValue(legalAttentionAnalysis.summary, "Points à relire")}
@@ -1007,46 +984,40 @@ export default async function SharedReportPage({ params }: PageParams) {
             </div>
             <SharedList items={legalAttentionItems} limit={6} />
             <SharedList items={legalAttentionActions} limit={4} muted />
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            <p className="mt-5 text-sm leading-relaxed text-ink-soft">
               {stringOrNumberValue(
                 legalAttentionAnalysis.disclaimer,
                 "Revue opérationnelle, sans avis juridique.",
               )}
             </p>
-          </section>
+          </ReportSection>
         ) : null}
 
         {legalAttentionPoints.length ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Points d'attention</p>
-            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-foreground">
+          <ReportSection title="Points d'attention">
+            <ul className={LIST}>
               {legalAttentionPoints.map((point, index) => (
                 <li key={`${index}-${String(point)}`}>{stringOrNumberValue(point, "")}</li>
               ))}
             </ul>
-          </section>
+          </ReportSection>
         ) : null}
 
         {sourceTrace.length ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Sources et traçabilité</p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <ReportSection title="Sources et traçabilité">
+            <ul className="divide-y divide-rule border-y border-rule">
               {sourceTrace.map((entry) => (
-                <div key={entry.id} className="rounded-lg border border-border bg-muted/25 p-3">
-                  <p className="text-sm font-semibold text-foreground">{entry.label}</p>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                <li key={entry.id} className="py-4 leading-relaxed">
+                  <p className="font-semibold">{entry.label}</p>
+                  <p className="text-ink-soft">
                     {entry.sourceName}
                     {entry.capturedAt ? ` · ${formatDate(entry.capturedAt)}` : ""}
                   </p>
-                  {entry.detail ? (
-                    <p className="mt-2 text-xs leading-relaxed text-foreground">{entry.detail}</p>
-                  ) : null}
-                  <p className="mt-2 text-xs font-semibold text-muted-foreground">
-                    {entry.confidenceLabel}
-                  </p>
+                  {entry.detail ? <p className="mt-1">{entry.detail}</p> : null}
+                  <p className="mt-1 text-sm text-ink-soft">{entry.confidenceLabel}</p>
                   {entry.url ? (
                     <a
-                      className="mt-2 inline-flex text-xs font-semibold text-gold-text underline-offset-4 hover:underline"
+                      className="text-action"
                       href={entry.url}
                       rel="noreferrer"
                       target={entry.url.startsWith("http") ? "_blank" : undefined}
@@ -1054,50 +1025,58 @@ export default async function SharedReportPage({ params }: PageParams) {
                       Ouvrir la source
                     </a>
                   ) : null}
-                </div>
+                </li>
               ))}
-            </div>
-          </section>
+            </ul>
+          </ReportSection>
         ) : null}
 
         {limitations.length ? (
-          <section className="border-t border-border py-5">
-            <p className="text-xs font-semibold text-muted-foreground">Limites à confirmer</p>
-            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted-foreground">
+          <ReportSection title="Limites à confirmer">
+            <ul className={LIST}>
               {limitations.map((limitation, index) => (
                 <li key={`${index}-${limitation}`}>{limitation}</li>
               ))}
             </ul>
-          </section>
+          </ReportSection>
         ) : null}
 
-        <footer className="mt-4 rounded-lg border border-info/15 bg-info/8 p-4 text-sm leading-relaxed text-info">
+        <Notice tone="info" className="mt-2">
           {/* L'avertissement enregistré dit « avant toute enchère » : pour une vente par offres, « avant
               toute offre ». */}
           {typeof report.disclaimer === "string"
             ? report.disclaimer.replaceAll("avant toute enchère", wording.beforeAnyBid)
             : report.disclaimer}
-        </footer>
-        <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+        </Notice>
+        <p className="mt-10 leading-relaxed">
           Cette analyse a été préparée avec Immojudis.{" "}
-          <Link
-            href="/annonce-exemple"
-            className="inline-flex min-h-11 items-center font-semibold text-brand-navy underline underline-offset-2"
-          >
+          <Link href="/annonce-exemple" className="text-action">
             Voir une analyse exemple
           </Link>
         </p>
         <SharedReportSignup state="open" />
-      </Card>
-    </main>
+      </article>
+    </PageShell>
+  );
+}
+
+const LIST = "mt-6 divide-y divide-rule border-y border-rule leading-relaxed [&>li]:py-2.5";
+
+/** Un chapitre du rapport : son titre à gauche, ses faits et ses listes à droite. */
+function ReportSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="grid gap-x-16 gap-y-6 border-b border-rule py-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.7fr)]">
+      <h2 className="title-row text-[clamp(28px,2.7vw,42px)] leading-[1.05]">{title}</h2>
+      <div className="min-w-0 wrap-anywhere">{children}</div>
+    </section>
   );
 }
 
 function SharedMetric({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <p className="text-xs font-semibold text-muted-foreground">{label}</p>
-      <p className="mt-1 text-sm font-semibold text-foreground">{value || "À confirmer"}</p>
+    <div className="border-t border-rule py-3.5">
+      <p className="text-sm text-ink-soft">{label}</p>
+      <p className="mt-0.5 font-semibold">{value || "À confirmer"}</p>
     </div>
   );
 }
@@ -1113,13 +1092,7 @@ function SharedList({
 }) {
   if (!items.length) return null;
   return (
-    <ul
-      className={
-        muted
-          ? "mt-4 space-y-2 text-sm leading-relaxed text-muted-foreground"
-          : "mt-4 space-y-2 text-sm leading-relaxed text-foreground"
-      }
-    >
+    <ul className={cn(LIST, muted && "text-ink-soft")}>
       {(limit == null ? items : items.slice(0, limit)).map((item, index) => (
         <li key={`${index}-${item}`}>{item}</li>
       ))}
@@ -1129,12 +1102,7 @@ function SharedList({
 
 function SharedExternalLink({ href, label }: { href: string; label: string }) {
   return (
-    <a
-      className="inline-flex min-h-10 items-center rounded-md border border-border px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted/40"
-      href={href}
-      rel="noreferrer"
-      target="_blank"
-    >
+    <a className="text-action" href={href} rel="noreferrer" target="_blank">
       {label}
     </a>
   );

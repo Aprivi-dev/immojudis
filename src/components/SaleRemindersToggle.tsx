@@ -33,14 +33,14 @@ export function SaleRemindersToggle({ userId, className }: { userId: string; cla
   return (
     <label className={className}>
       <span>
-        <span className="block font-semibold text-foreground">
+        <span className="block font-semibold">
           Me prévenir par email : rappel 7 jours avant puis la veille de l’audience, et si la date
           change ou si la vente est retirée, reportée, annulée ou adjugée
         </span>
-        <span className="mt-1 block text-foreground">
+        <span className="mt-1 block">
           Retirable à tout moment, ici ou par le lien de désinscription de chaque email.
         </span>
-        <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+        <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
           {enabled
             ? data.saleRemindersAvailable
               ? "Rappels d’audience activés. "
@@ -63,7 +63,7 @@ export function SaleRemindersToggle({ userId, className }: { userId: string; cla
             consentSource: "settings",
           });
         }}
-        className="h-4 w-4 accent-[var(--gold)]"
+        className="mt-0.5 size-5 shrink-0 accent-[var(--gold)]"
       />
     </label>
   );

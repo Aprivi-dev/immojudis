@@ -38,9 +38,9 @@ export function AuthConnectionBanner({
       tone="warning"
       role="alert"
       data-testid="auth-connection-banner"
-      className={`mx-auto flex max-w-[1260px] flex-wrap items-center gap-3 ${className}`}
+      className={`flex flex-wrap items-center gap-3 ${className}`}
     >
-      <p className="font-medium">
+      <p className="font-semibold">
         {expired
           ? "Votre session a expiré. Reconnectez-vous pour continuer."
           : "Nous n’avons pas pu vérifier votre connexion."}

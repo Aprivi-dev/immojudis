@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/PageShell";
 import { Breadcrumb } from "@/components/Breadcrumb";
-import { ReadingAnswer, ReadingHeader, ReadingLayout } from "@/components/reading/ReadingLayout";
+import { ReadingAnswer, ReadingLayout } from "@/components/reading/ReadingLayout";
 import { ArticleList } from "@/components/resources/ArticleList";
 import { ArticleTable } from "@/components/resources/ArticleTable";
 import { ResourcesNextStep } from "@/components/resources/ResourcesNextStep";
@@ -162,7 +163,7 @@ export default async function Page({ params }: Props) {
         }}
       />
       <article>
-        <ReadingHeader
+        <PageHeader
           // Même fil que le JSON-LD (BreadcrumbList) : Accueil, Ressources, titre de l'article.
           breadcrumb={
             <Breadcrumb

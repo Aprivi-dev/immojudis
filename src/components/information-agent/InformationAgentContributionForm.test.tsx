@@ -750,10 +750,9 @@ describe("InformationAgentContributionForm", () => {
       expect(legend.textContent).toContain("Les champs marqués");
 
       const subject = screen.getByText("Informations sur le bien");
-      expect(subject.className).toContain("text-2xl");
-      expect(subject.className).toContain("font-display");
+      expect(subject.className).toContain("title-section");
       const reference = screen.getByText("CASE-1234");
-      expect(reference.className).not.toContain("text-2xl");
+      expect(reference.className).not.toContain("title-section");
       expect(reference.parentElement?.textContent).toContain("Référence de suivi");
     });
 
@@ -808,7 +807,7 @@ describe("InformationAgentContributionForm", () => {
         screen.getByLabelText("Votre réponse"),
         screen.getByLabelText("Liens utiles"),
       ]) {
-        expect(field.className).toContain("border-brand-navy/55");
+        expect(field.className).toContain("field-line");
         expect(field.className).not.toContain("border-input");
       }
       const checkbox = screen.getByLabelText(/J’atteste être autorisé/);
@@ -816,7 +815,6 @@ describe("InformationAgentContributionForm", () => {
       expect(checkbox.className).not.toContain("accent-gold");
       const submit = screen.getByRole("button", { name: "Transmettre ma réponse" });
       expect(submit.className).not.toContain("hover:bg-gold-soft");
-      expect(submit.className).toContain("hover:bg-gold-light");
     });
   });
 

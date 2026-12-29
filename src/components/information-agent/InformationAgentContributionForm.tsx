@@ -2,11 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import FileText from "lucide-react/dist/esm/icons/file-text.js";
-import Link2 from "lucide-react/dist/esm/icons/link-2.js";
-import LoaderCircle from "lucide-react/dist/esm/icons/loader-circle.js";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check.js";
-import UploadCloud from "lucide-react/dist/esm/icons/upload-cloud.js";
 import X from "lucide-react/dist/esm/icons/x.js";
 import {
   CONTRIBUTION_LIMITS,
@@ -16,6 +11,8 @@ import {
 } from "@/lib/information-agent-contribution-rules";
 import { INFORMATION_AGENT_OPT_OUT_PATH } from "@/lib/information-agent-link-paths";
 import { legalValue, publicLegalPublisher } from "@/lib/legal-documents";
+import { PageShell } from "@/components/PageShell";
+import { Button, buttonClasses } from "@/components/ui/primitives";
 import { pathWithSearch } from "@/lib/navigation";
 import { userMessage } from "@/lib/user-messages";
 import { apiFetch } from "@/lib/client-api-core";
@@ -491,74 +488,43 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
   });
 
   return (
-    <main
-      id="contenu"
-      className="liquid-page min-h-screen px-4 py-8 text-foreground sm:px-6 lg:py-12"
+    <PageShell
+      title="Transmettre les informations demandées"
+      description="Utilisez ce formulaire pour envoyer votre réponse et, si besoin, des liens. Une attestation de droit de transmission est demandée pour chaque dépôt."
+      meta="Dépôt sécurisé"
     >
-      <div className="mx-auto max-w-3xl">
-        <header className="glass-shell rounded-lg p-6 sm:p-9">
-          <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
-            <ShieldCheck className="size-4" aria-hidden="true" />
-            Dépôt sécurisé
-          </div>
-          <h1 className="mt-4 max-w-2xl font-display text-4xl leading-tight text-foreground sm:text-5xl">
-            Transmettre les informations demandées
-          </h1>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Utilisez ce formulaire pour envoyer votre réponse et, si besoin, des liens. Une
-            attestation de droit de transmission est demandée pour chaque dépôt.
-          </p>
-        </header>
-
+      <div className="border-t-2 border-brand-navy pt-9 lg:pt-12">
         {state === "reading" || state === "loading" ? (
-          <StatusCard icon={<LoaderCircle className="size-4 animate-spin" />}>
-            Vérification du lien sécurisé…
-          </StatusCard>
+          <StatusLine>Vérification du lien sécurisé…</StatusLine>
         ) : state === "sent" ? (
-          <StatusCard role="status" icon={<ShieldCheck className="size-4" aria-hidden="true" />}>
+          <StatusLine role="status">
             {status} Pour ajouter ou corriger une information, répondez simplement à l’email reçu.
-          </StatusCard>
+          </StatusLine>
         ) : state === "invalid" || state === "error" ? (
-          <StatusCard
-            tone="error"
+          <StatusLine
             role="alert"
             action={
-              state === "error" && token ? (
-                <button
-                  type="button"
-                  onClick={retryLoad}
-                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-gold px-4 py-2 text-sm font-semibold text-brand-navy transition hover:bg-gold-light"
-                >
-                  Réessayer
-                </button>
-              ) : null
+              state === "error" && token ? <Button onClick={retryLoad}>Réessayer</Button> : null
             }
           >
             {error ?? "Ce lien de dépôt est indisponible."}
-          </StatusCard>
+          </StatusLine>
         ) : session ? (
-          <section
-            className="glass-shell mt-6 rounded-lg p-6 sm:p-8"
-            aria-labelledby="contribution-title"
-          >
+          <section aria-labelledby="contribution-title">
             <h2 id="contribution-title" className="sr-only">
               Réponse au dossier
             </h2>
             {submitted ? (
               <>
-                <div className="rounded-lg border border-emerald-700/20 bg-emerald-50 p-5 text-emerald-950">
-                  <h2
-                    ref={successTitleRef}
-                    tabIndex={-1}
-                    className="text-lg font-semibold outline-none"
-                  >
+                <div className="max-w-3xl">
+                  <h2 ref={successTitleRef} tabIndex={-1} className="title-section outline-none">
                     Réponse reçue
                   </h2>
-                  <p role="status" aria-live="polite" className="mt-2 text-sm leading-relaxed">
+                  <p role="status" aria-live="polite" className="mt-5 text-lg leading-relaxed">
                     {status ?? "Votre réponse a bien été transmise."}
                   </p>
                   {opposed ? null : (
-                    <p className="mt-2 text-sm leading-relaxed">
+                    <p className="mt-3 leading-relaxed">
                       Notre équipe la relit avant toute mise à jour de la fiche : rien n’est publié
                       sans cette relecture. Pour corriger ou retirer un envoi, répondez simplement à
                       l’email reçu (référence {session.caseReference}). Vous pouvez fermer cette
@@ -573,25 +539,23 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                 )}
               </>
             ) : (
-              <>
-                <div className="rounded-lg border border-border bg-white/70 p-4">
-                  <p className="text-xs font-semibold text-muted-foreground">Vente concernée</p>
-                  <p className="mt-1 font-display text-2xl text-foreground">{session.subject}</p>
-                  <p className="mt-2 text-xs text-muted-foreground">
+              <div className="grid gap-x-20 gap-y-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+                <div className="self-start lg:sticky lg:top-28">
+                  <p className="font-semibold">Vente concernée</p>
+                  <p className="title-section mt-2">{session.subject}</p>
+                  <p className="mt-4 text-ink-soft">
                     Référence de suivi :{" "}
-                    <span className="font-semibold text-foreground">{session.caseReference}</span>
+                    <span className="font-semibold text-brand-navy">{session.caseReference}</span>
                   </p>
                   {session.questions.length ? (
-                    <div className="mt-4 border-t border-border pt-3">
-                      <p className="text-sm font-semibold text-foreground">
-                        Ce que nous vous avons demandé
-                      </p>
-                      <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-muted-foreground">
+                    <div className="mt-9">
+                      <h3 className="title-row">Ce que nous vous avons demandé</h3>
+                      <ul className="mt-4 divide-y divide-rule border-y border-rule leading-relaxed [&>li]:py-3">
                         {session.questions.map((question, index) => (
                           <li key={`${index}-${question.slice(0, 24)}`}>{question}</li>
                         ))}
                       </ul>
-                      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+                      <p className="mt-4 text-sm leading-relaxed text-ink-soft">
                         Une réponse partielle suffit. Ce lien est propre à ce dossier : vous pouvez
                         le transmettre au collaborateur qui le suit.
                       </p>
@@ -599,18 +563,15 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                   ) : null}
                 </div>
 
-                <form className="mt-7 space-y-6" onSubmit={submit} noValidate>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
+                <form className="grid gap-9" onSubmit={submit} noValidate>
+                  <p className="leading-relaxed text-ink-soft">
                     Les champs marqués{" "}
                     <span aria-hidden="true" className="font-semibold text-gold-text">
                       *
                     </span>
                     <span className="sr-only">d’un astérisque</span> sont obligatoires.
                   </p>
-                  <p
-                    id="contribution-data-reminder"
-                    className="rounded-lg border border-border bg-background/60 p-4 text-sm leading-relaxed text-foreground"
-                  >
+                  <p id="contribution-data-reminder" className="leading-relaxed">
                     Votre réponse et vos pièces sont lues par l’équipe Immojudis, avec l’aide d’un
                     outil d’IA, puis relues avant toute utilisation sur une fiche. Rien n’est publié
                     sans cette relecture.
@@ -621,22 +582,18 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                       id={ERROR_ALERT_ID}
                       tabIndex={-1}
                       role="alert"
-                      className="rounded-md border border-red-700/20 bg-red-50 p-3 text-sm text-red-900 outline-none focus-visible:ring-2 focus-visible:ring-red-700/40"
+                      className="bg-danger-tint px-5 py-4 text-danger outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
                     >
                       {error}
                     </p>
                   ) : null}
                   {status ? (
-                    <p
-                      role="status"
-                      aria-live="polite"
-                      className="rounded-md border border-border bg-background/70 p-3 text-sm text-foreground"
-                    >
+                    <p role="status" aria-live="polite" className="bg-sand px-5 py-4">
                       {status}
                     </p>
                   ) : null}
 
-                  <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="grid gap-x-10 gap-y-9 sm:grid-cols-2 sm:items-end">
                     <Field label="Nom ou cabinet" htmlFor="sender-name" required>
                       <input
                         id="sender-name"
@@ -700,53 +657,38 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                     htmlFor="external-links"
                     hint={`Un lien par ligne, ${MAX_EXTERNAL_LINKS} maximum. http:// et https:// uniquement.`}
                   >
-                    <div className="relative">
-                      <Link2
-                        className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                      <textarea
-                        id="external-links"
-                        name="externalLinks"
-                        rows={3}
-                        {...fieldA11y("externalLinks", "external-links-hint")}
-                        value={linksText}
-                        onChange={(event) => {
-                          resetSubmissionProgress();
-                          setLinksText(event.target.value);
-                        }}
-                        className={`${inputClassName} resize-y pl-9`}
-                        placeholder="https://…"
-                      />
-                    </div>
+                    <textarea
+                      id="external-links"
+                      name="externalLinks"
+                      rows={3}
+                      {...fieldA11y("externalLinks", "external-links-hint")}
+                      value={linksText}
+                      onChange={(event) => {
+                        resetSubmissionProgress();
+                        setLinksText(event.target.value);
+                      }}
+                      className={`${inputClassName} resize-y`}
+                      placeholder="https://…"
+                    />
                   </Field>
 
                   <div>
                     {/* Juridique-rgpd du 14/11/2026 (J15) : aucune pièce n'est demandée. */}
-                    <p
-                      id="files-warning"
-                      className="mb-3 rounded-lg border border-border bg-background/60 p-4 text-sm leading-relaxed text-foreground"
-                    >
+                    <p id="files-warning" className="mb-6 leading-relaxed">
                       Inutile de joindre des pièces. N’envoyez ni procès-verbal descriptif, ni bail,
                       ni document qui nomme les occupants ou le débiteur.
                     </p>
-                    <label
-                      className="block text-sm font-semibold text-foreground"
-                      htmlFor="contribution-files"
-                    >
+                    <label className="block font-semibold" htmlFor="contribution-files">
                       Pièces jointes
                     </label>
-                    <p
-                      id="files-help"
-                      className="mt-1 text-xs leading-relaxed text-muted-foreground"
-                    >
+                    <p id="files-help" className="mt-1 text-sm leading-relaxed text-ink-soft">
                       {`PDF, JPEG, PNG, WebP, HEIC, HEIF ou TXT · ${formatLimit(session.maxFileBytes)} par fichier · ${formatLimit(session.maxSubmissionBytes)} au total. Un document Word ou Excel : enregistrez-le d’abord en PDF.`}
                     </p>
                     {portalQuota && portalQuota.remainingFiles <= 3 ? (
                       <p
                         id="files-quota"
                         role="status"
-                        className="mt-1 text-xs leading-relaxed text-muted-foreground"
+                        className="mt-1 text-sm leading-relaxed text-ink-soft"
                       >
                         {portalQuota.remainingFiles > 0
                           ? `Ce dossier peut encore recevoir ${portalQuota.remainingFiles} ${
@@ -757,13 +699,12 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                     ) : null}
                     <label
                       htmlFor="contribution-files"
-                      className="mt-3 flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-gold/50 bg-cream/40 px-4 py-5 text-center transition hover:border-gold hover:bg-cream has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-gold-soft"
+                      className="mt-4 flex min-h-28 cursor-pointer flex-col items-start justify-center bg-sand px-6 py-5 transition-colors hover:bg-surface has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-gold-soft"
                     >
-                      <UploadCloud className="size-6 text-gold-text" aria-hidden="true" />
-                      <span className="mt-2 text-sm font-semibold text-foreground">
+                      <span className="font-semibold underline underline-offset-[5px]">
                         Choisir des fichiers
                       </span>
-                      <span className="mt-1 text-xs text-muted-foreground">
+                      <span className="mt-1.5 text-sm text-ink-soft">
                         Ils sont stockés dans un espace privé, accessible à l’équipe Immojudis.
                       </span>
                       <input
@@ -782,28 +723,19 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                     </label>
                     {files.length ? (
                       <ul
-                        className="mt-3 divide-y divide-border rounded-lg border border-border bg-white/60"
+                        className="mt-4 divide-y divide-rule border-y border-rule"
                         aria-label="Fichiers sélectionnés"
                       >
                         {files.map((selected) => (
-                          <li
-                            key={selected.key}
-                            className="flex items-center gap-3 px-3 py-3 text-sm"
-                          >
-                            <FileText
-                              className="size-4 shrink-0 text-gold-text"
-                              aria-hidden="true"
-                            />
-                            <span className="min-w-0 flex-1 truncate text-foreground">
-                              {selected.file.name}
-                            </span>
-                            <span className="shrink-0 text-xs text-muted-foreground">
+                          <li key={selected.key} className="flex items-center gap-5 py-1.5">
+                            <span className="min-w-0 flex-1 truncate">{selected.file.name}</span>
+                            <span className="shrink-0 text-ink-soft">
                               {formatBytes(selected.file.size)}
                             </span>
                             <button
                               type="button"
                               onClick={() => removeFile(selected.key)}
-                              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                              className="inline-flex min-h-11 min-w-11 items-center justify-center text-ink-soft hover:text-brand-navy"
                               aria-label={`Retirer ${selected.file.name}`}
                             >
                               <X className="size-4" aria-hidden="true" />
@@ -815,7 +747,7 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                   </div>
 
                   <label
-                    className="flex items-start gap-3 rounded-lg border border-border bg-background/60 p-4 text-sm text-foreground"
+                    className="flex cursor-pointer items-start gap-3 border-t border-rule pt-7"
                     htmlFor="authorized-to-transmit"
                   >
                     <input
@@ -828,11 +760,11 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                         resetSubmissionProgress();
                         setAuthorizedToTransmit(event.target.checked);
                       }}
-                      className="mt-1 size-4 accent-brand-navy"
+                      className="mt-0.5 size-5 shrink-0 accent-brand-navy"
                     />
                     <span>
                       J’atteste être autorisé à transmettre ces informations et pièces à Immojudis.
-                      <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                      <span className="mt-1 block text-sm leading-relaxed text-ink-soft">
                         Cette attestation concerne le droit de transmission au dossier. Elle ne vaut
                         pas autorisation de diffusion publique de la pièce.
                       </span>
@@ -841,7 +773,7 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
 
                   <p
                     id="contribution-privacy-notice"
-                    className="rounded-lg border border-border bg-background/60 p-4 text-sm leading-relaxed text-foreground"
+                    className="text-sm leading-relaxed text-ink-soft"
                   >
                     Immojudis ({legalValue(publisher.entityName)}) utilise ces informations pour
                     répondre à votre demande et vérifier les informations d’une vente, sur la base
@@ -865,39 +797,31 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
 
                   <button
                     type="submit"
-                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-gold px-5 py-3 text-sm font-semibold text-brand-navy transition hover:bg-gold-light hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-50"
+                    className={buttonClasses({
+                      variant: "primary",
+                      size: "lg",
+                      className: "justify-self-start",
+                    })}
                     disabled={submitting}
                   >
-                    {submitting ? (
-                      <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                    ) : null}
                     {submitting ? "Transmission en cours…" : "Transmettre ma réponse"}
                   </button>
                 </form>
-              </>
+              </div>
             )}
           </section>
         ) : null}
 
-        <p className="mx-auto mt-5 max-w-2xl text-center text-xs leading-relaxed text-muted-foreground">
+        <p className="mt-16 max-w-3xl border-t border-rule pt-7 text-sm leading-relaxed text-ink-soft">
           Les pièces sont stockées dans un espace privé, accessible à l’équipe Immojudis, et restent
           soumises à une revue avant toute utilisation sur une fiche.
         </p>
-        <nav
-          aria-label="Vie privée"
-          className="mx-auto mt-2 flex max-w-2xl flex-wrap items-center justify-center gap-x-2 text-xs text-muted-foreground"
-        >
-          <Link
-            href="/privacy"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center px-2 underline underline-offset-2 hover:text-foreground"
-          >
+        <nav aria-label="Vie privée" className="mt-2 flex flex-wrap items-center gap-x-6">
+          <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="text-action">
             Politique de confidentialité
           </Link>
           {session?.optOutPath ? (
             <>
-              <span aria-hidden="true">·</span>
               {/* A button rather than a link: the signed opposition address stays in memory and is
                   never written into the markup as a persistent href. */}
               <button
@@ -907,25 +831,24 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
                   clearStoredToken(missionId);
                   window.location.assign(session.optOutPath ?? "");
                 }}
-                className="inline-flex min-h-11 items-center px-2 underline underline-offset-2 hover:text-foreground"
+                className="text-action"
               >
                 Ne plus être contacté par Immojudis
               </button>
             </>
           ) : (
             <>
-              <span aria-hidden="true">·</span>
               {/* No signed opposition link (expired or invalid link): the published contact
                   address takes the opposition and the exercise of the rights. */}
               <span
                 id="contribution-rights-contact"
-                className="inline-flex min-h-11 items-center px-2"
+                className="inline-flex min-h-11 flex-wrap items-center text-ink-soft"
               >
                 Pour vous opposer ou exercer vos droits :{" "}
                 {publisher.contactEmail ? (
                   <a
                     href={`mailto:${publisher.contactEmail}`}
-                    className="ml-1 underline underline-offset-2 hover:text-foreground"
+                    className="ml-1 underline underline-offset-4"
                   >
                     {publisher.contactEmail}
                   </a>
@@ -937,7 +860,7 @@ export function InformationAgentContributionForm({ missionId }: { missionId: str
           )}
         </nav>
       </div>
-    </main>
+    </PageShell>
   );
 }
 
@@ -955,12 +878,12 @@ function ProfessionalDepositInvitation() {
   return (
     <aside
       aria-labelledby="professional-invitation-title"
-      className="mt-5 rounded-lg border border-border bg-white/70 p-5"
+      className="mt-12 max-w-3xl border-t border-rule pt-8"
     >
-      <h3 id="professional-invitation-title" className="text-base font-semibold text-foreground">
+      <h3 id="professional-invitation-title" className="title-row">
         Vous menez régulièrement des ventes aux enchères ?
       </h3>
-      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+      <p className="mt-3 leading-relaxed">
         Vous pouvez déposer vous-même vos prochaines ventes sur Immojudis, avec leurs pièces, depuis
         un compte professionnel. Notre équipe valide chaque compte professionnel et contrôle chaque
         demande avant sa mise en ligne ; une demande peut être refusée. Le dépôt ne donne aucune
@@ -968,7 +891,7 @@ function ProfessionalDepositInvitation() {
       </p>
       <Link
         href={pathWithSearch("/login", { mode: "professional", redirect: "/publish" })}
-        className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-foreground underline underline-offset-2 hover:text-gold-text"
+        className="text-action mt-2"
       >
         Créer un accès professionnel
       </Link>
@@ -991,7 +914,7 @@ function Field({
 }) {
   return (
     <div>
-      <label htmlFor={htmlFor} className="block text-sm font-semibold text-foreground">
+      <label htmlFor={htmlFor} className="block font-semibold">
         {label}{" "}
         {required ? (
           <span aria-hidden="true" className="text-gold-text">
@@ -1000,7 +923,7 @@ function Field({
         ) : null}
       </label>
       {hint ? (
-        <p id={`${htmlFor}-hint`} className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        <p id={`${htmlFor}-hint`} className="mt-1 text-sm leading-relaxed text-ink-soft">
           {hint}
         </p>
       ) : null}
@@ -1009,36 +932,28 @@ function Field({
   );
 }
 
-function StatusCard({
+function StatusLine({
   children,
-  tone = "neutral",
   role,
-  icon,
   action,
 }: {
   children: React.ReactNode;
-  tone?: "neutral" | "error";
   role?: "alert" | "status";
-  icon?: React.ReactNode;
   action?: React.ReactNode;
 }) {
   return (
     <div
-      className={`glass-shell mt-6 flex items-center gap-3 rounded-lg p-5 text-sm ${
-        tone === "error" ? "border-red-700/20 bg-red-50 text-red-900" : "text-foreground"
-      }`}
+      className="max-w-3xl text-lg leading-relaxed"
       role={role}
       aria-live={role === "status" ? "polite" : undefined}
     >
-      {icon}
-      <span className="min-w-0 flex-1">{children}</span>
-      {action}
+      <p>{children}</p>
+      {action ? <div className="mt-6">{action}</div> : null}
     </div>
   );
 }
 
-const inputClassName =
-  "block min-h-11 w-full rounded-md border border-brand-navy/55 bg-white/75 px-3 py-2.5 text-sm text-foreground transition placeholder:text-muted-foreground focus:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft";
+const inputClassName = "field-line block";
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const response = await apiFetch(url, { method: "POST", body, anonymous: true });
