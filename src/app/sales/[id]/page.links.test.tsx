@@ -108,8 +108,11 @@ function breadcrumbOf(html: string): { visible: string[]; structured: string[] }
     itemListElement: Array<{ name: string }>;
   }>;
   return {
-    visible: [...nav.matchAll(/<li>(.*?)<\/li>/g)].map((item) =>
-      item[1].replace(/<[^>]*>/g, "").replaceAll("\u00a0", " "),
+    visible: [...nav.matchAll(/<li>.*?<\/li>/g)].map(([item]) =>
+      [...item.matchAll(/>([^<]+)</g)]
+        .map((text) => text[1])
+        .join("")
+        .replaceAll("\u00a0", " "),
     ),
     structured: graph
       .find((node) => node["@type"] === "BreadcrumbList")!
