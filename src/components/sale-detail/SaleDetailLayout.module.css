@@ -4,11 +4,14 @@
  */
 
 /* ---------- Barre d'étapes ---------- */
-.bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
+/* `screen` : la barre commune se retire à l'impression. */
+@media screen {
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
 }
 
 .bar nav {

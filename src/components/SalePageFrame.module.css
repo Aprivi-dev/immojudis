@@ -111,7 +111,6 @@
   position: relative;
   height: 300px;
   overflow: hidden;
-  background: var(--ink-black);
   order: -1;
 }
 
@@ -138,9 +137,14 @@
   line-height: 1.5;
 }
 
-.value {
+/* `:where` : la fiche qui ajoute sa classe (lien, mention) garde le dernier mot, quel que soit l'ordre
+   dans lequel les feuilles de style sont chargées. */
+:where(.value) {
   display: block;
   margin-top: 6px;
+}
+
+.value {
   font-family: var(--font-display);
   font-size: clamp(24px, 2.05vw, 30px);
   font-size-adjust: 0.386;
@@ -151,10 +155,13 @@
   overflow-wrap: anywhere;
 }
 
+:where(.cellNote) {
+  color: var(--ink-soft);
+}
+
 .cellNote {
   display: block;
   margin-top: 6px;
-  color: var(--ink-soft);
   font-size: 14px;
   line-height: 1.45;
 }

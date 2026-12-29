@@ -103,6 +103,10 @@
   font-weight: 600;
 }
 
+.photo {
+  background: var(--ink-black);
+}
+
 .photo .visualTag {
   background: var(--ink-black);
   padding: 2px 8px;
