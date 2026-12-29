@@ -24,23 +24,22 @@ export function useSaleComparison(scope: string | null) {
     setSelection((current) => (current.scope === scope ? current : { scope, items: [] }));
   }, [scope]);
 
-  const toggle = useCallback(
-    (sale: SaleToCompare) => {
-      if (scope == null) return;
-      const selected: SelectedSale = {
-        ...toComparedSale(sale, saleClosesAt(sale)),
-        // L'aperçu d'un visiteur ne porte pas l'occupation : elle n'est alors pas comptée.
-        pointsToVerify: hasPointsEvaluated(sale)
-          ? pointsToVerify(sale, { occupancyVisible: true }).map(({ key }) => key)
-          : undefined,
-      };
-      setSelection((current) => ({
-        scope,
-        items: toggleComparedSale(current.scope === scope ? current.items : [], selected),
-      }));
-    },
-    [scope],
-  );
+  // Stable : les cartes de la recherche (`memo`) le reçoivent et ne doivent pas être rendues à
+  // nouveau quand le compte est reconnu. Portée, sélection et plafond se lisent donc dans l'état.
+  const toggle = useCallback((sale: SaleToCompare) => {
+    const selected: SelectedSale = {
+      ...toComparedSale(sale, saleClosesAt(sale)),
+      // L'aperçu d'un visiteur ne porte pas l'occupation : elle n'est alors pas comptée.
+      pointsToVerify: hasPointsEvaluated(sale)
+        ? pointsToVerify(sale, { occupancyVisible: true }).map(({ key }) => key)
+        : undefined,
+    };
+    setSelection((current) =>
+      current.scope == null
+        ? current
+        : { scope: current.scope, items: toggleComparedSale(current.items, selected) },
+    );
+  }, []);
   const remove = useCallback(
     (saleId: string) => {
       setSelection((current) => ({

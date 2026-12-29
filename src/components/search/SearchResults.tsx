@@ -2,7 +2,16 @@ import { FloodExposedNote, PepiteInfoBadge } from "@/components/PepiteBadge";
 import { SaleCountdown } from "@/components/SaleCountdown";
 import { WellInformedBadge } from "@/components/WellInformedBadge";
 import type * as React from "react";
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Badge } from "@/components/ui/primitives";
 import { getDisplaySurface } from "@/lib/surface";
 import { SaleVisual } from "@/components/SaleVisual";
@@ -97,6 +106,42 @@ function withSeparators(parts: React.ReactNode[]): React.ReactNode {
   ));
 }
 
+/**
+ * Vrai tant que le compte n'est pas connu : aucune vente ne se compare encore. Un contexte et non une
+ * prop de `ListingCard` : seul le bouton « Comparer » est rendu à nouveau quand le compte est reconnu.
+ */
+export const ComparisonPendingContext = createContext(false);
+
+function CompareButton({
+  title,
+  selected,
+  disabled,
+  onToggle,
+}: {
+  title: string;
+  selected: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  const pending = useContext(ComparisonPendingContext);
+  return (
+    <button
+      type="button"
+      aria-label={`Comparer ${title}`}
+      aria-pressed={selected}
+      disabled={disabled || pending}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onToggle();
+      }}
+      className={`relative z-20 min-h-11 cursor-pointer rounded-md border px-4 text-sm font-semibold hover:bg-surface-tint focus-visible:outline-2 focus-visible:outline-gold-soft disabled:opacity-50 ${selected ? "border-gold-soft bg-gold/10 text-brand-navy" : "border-brand-navy/55 text-brand-navy"}`}
+    >
+      {selected ? "Sélectionné ✓" : "Comparer"}
+    </button>
+  );
+}
+
 export const ListingCard = memo(function ListingCard({
   sale,
   returnTo,
@@ -140,6 +185,7 @@ export const ListingCard = memo(function ListingCard({
   onHover: (saleId: string | null) => void;
   onSelect: (saleId: string | null) => void;
   comparisonSelected?: boolean;
+  /** Le plafond de ventes comparées est atteint et celle-ci n'en est pas. */
   comparisonDisabled?: boolean;
   onToggleComparison?: (sale: AuctionSale) => void;
   aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
@@ -498,20 +544,12 @@ export const ListingCard = memo(function ListingCard({
               <ShareButton sale={sale} title={title} />
             </span>
             {onToggleComparison && (
-              <button
-                type="button"
-                aria-label={`Comparer ${title}`}
-                aria-pressed={comparisonSelected}
+              <CompareButton
+                title={title}
+                selected={comparisonSelected}
                 disabled={comparisonDisabled}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onToggleComparison(reviewed);
-                }}
-                className={`relative z-20 min-h-11 cursor-pointer rounded-md border px-4 text-sm font-semibold hover:bg-surface-tint focus-visible:outline-2 focus-visible:outline-gold-soft disabled:opacity-50 ${comparisonSelected ? "border-gold-soft bg-gold/10 text-brand-navy" : "border-brand-navy/55 text-brand-navy"}`}
-              >
-                {comparisonSelected ? "Sélectionné ✓" : "Comparer"}
-              </button>
+                onToggle={() => onToggleComparison(reviewed)}
+              />
             )}
           </div>
         </div>

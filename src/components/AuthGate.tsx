@@ -11,14 +11,24 @@ import {
   isAdminAccount,
   isProfessionalAccount,
 } from "@/lib/account";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { AdminMfaGate } from "@/components/admin/AdminMfaGate";
 import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
 import { buttonClasses, Card, Eyebrow, PageTitle } from "@/components/ui/primitives";
 import {
   PROFESSIONAL_ACCESS_REQUEST_HREF,
   PROFESSIONAL_WORKSPACE_HREF,
 } from "@/lib/professional-access";
+
+/**
+ * Chargé pour la seule administration : il entraîne `supabase-js`, inutile aux autres pages protégées.
+ * Échec fermé : les vues sont ses enfants, donc rien ne s'affiche tant qu'il n'est pas arrivé, et un
+ * chargement en échec mène à la page d'erreur du site.
+ */
+const AdminMfaGate = dynamic(
+  () => import("@/components/admin/AdminMfaGate").then((module) => module.AdminMfaGate),
+  { loading: () => null },
+);
 
 const PUBLIC_PATHS = new Set([
   "/",

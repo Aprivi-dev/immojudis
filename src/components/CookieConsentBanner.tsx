@@ -96,11 +96,15 @@ export function CookieConsentBanner() {
           <h2 id={headingId} className="font-sans text-base font-semibold text-foreground">
             Cookies : nous aider à améliorer le site ?
           </h2>
-          {/* Court : le bandeau ne doit pas devenir le plus grand élément du premier écran (LCP). */}
-          <p className="mt-1">
+          {/* Deux paragraphes : d'un seul tenant, le texte dépasse le titre des pages sans photo et
+              devient le plus grand élément du premier écran (LCP), affiché après l'hydratation. Même
+              raison pour la largeur du premier, bornée à celle qu'il a dans la carte sur grand écran. */}
+          <p className="mt-1 max-w-101.5">
             Avec votre accord, des cookies Google Analytics nous montrent les pages utiles et d’où
-            viennent visites, inscriptions, alertes et achats, sans publicité. Refuser ne change
-            rien au site ; vous pouvez changer d’avis à tout moment.{" "}
+            viennent visites, inscriptions, alertes et achats, sans publicité.
+          </p>
+          <p>
+            Refuser ne change rien au site ; vous pouvez changer d’avis à tout moment.{" "}
             <Link
               href="/privacy#cookies"
               className="font-semibold text-gold-text underline underline-offset-4"
