@@ -1,30 +1,18 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
 import Check from "lucide-react/dist/esm/icons/check.js";
-import Gift from "lucide-react/dist/esm/icons/gift.js";
 import LockKeyholeOpen from "lucide-react/dist/esm/icons/lock-keyhole-open.js";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import Minus from "lucide-react/dist/esm/icons/minus.js";
 import { BillingActions } from "@/components/BillingActions";
 import { Terme } from "@/components/ceiling/Terme";
 import { Badge, Card, Eyebrow, buttonClasses } from "@/components/ui/primitives";
-import {
-  analysisOfferLabelAmountsCents,
-  ANALYSIS_TRIAL_DAYS,
-  resolveAnalysisOfferLabel,
-} from "@/lib/analysis-offer";
+import { analysisOfferLabelAmountsCents, resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import { analysisSubscriptionTerms } from "@/lib/analysis-subscription-terms";
 import { useAuth } from "@/hooks/use-auth";
 import { useBillingOffer, type SaleUnlockPurchase } from "@/hooks/use-billing-offer";
-import { useLaunchOffer } from "@/hooks/use-launch-offer";
-import {
-  LAUNCH_OFFER_DATA_TEXT,
-  LAUNCH_OFFER_DURATION_TEXT,
-  LAUNCH_OFFER_LABEL,
-  launchOfferText,
-} from "@/lib/launch-offer";
 import {
   analysisOfferDescription,
   offerComparisonRows,
@@ -48,13 +36,6 @@ import type { OffersFixedContent } from "./offers-fixed-content";
 // contenus fixes (avantages, fonctions des deux offres, schéma, notes) sont rendus par le serveur
 // (`offers-fixed-content.tsx`) et reçus dans `content`, avec les régimes qui les ont fixés.
 
-/**
- * Pendant les 7 jours d'essai qui suivent l'inscription, le compte gratuit a l'offre Analyse : la
- * carte Découverte et le comparatif décrivent le plan gratuit, qui s'applique après l'essai. Cette
- * mention le dit (elle ne parle ni de prix ni de paiement).
- */
-const LAUNCH_OFFER_FREE_PLAN_NOTE = `Pendant les ${ANALYSIS_TRIAL_DAYS} jours d’essai qui suivent la confirmation de son adresse email, un compte gratuit bénéficie de l’offre Analyse (un essai par personne). Les limites de Découverte indiquées ici s’appliquent ensuite.`;
-
 /** Inscription depuis /offres : motif `offre` (bandeau de la connexion, entrée de `signup_submitted`). */
 const OFFER_SIGNUP_PATH = pathWithSearch("/login", {
   mode: "investor",
@@ -71,14 +52,10 @@ const HEAVY_USE_NOTE = `Vous étudiez plusieurs ventes, ou vous suivez plusieurs
 /**
  * `subscriptionOpen` : la souscription est ouverte pour de bon (état lu). Faux dans tous les autres
  * cas, y compris tant que l'état n'est pas lu : une réponse sur la résiliation ou le remboursement ne
- * doit pas laisser croire qu'un abonnement existe déjà. `launchActive` : l'essai à l'inscription est
- * ouvert.
+ * doit pas laisser croire qu'un abonnement existe déjà.
  */
 type FaqContext = {
   salePurchase: SaleUnlockPurchase | null;
-  launchActive: boolean;
-  /** L'état de l'essai n'est pas encore lu : les réponses disent ce qui est vrai dans les deux états. */
-  launchPending: boolean;
   subscriptionOpen: boolean;
   /** « l’enchère plafond », « l’offre plafond » ou les deux, selon les régimes ouverts. */
   ceilingWithArticle: string;
@@ -109,33 +86,16 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
   },
   {
     question: "Y a-t-il un essai gratuit ?",
-    answer: ({ launchActive, launchPending, subscriptionOpen }) =>
-      launchPending ? (
-        // État non lu (lecture en erreur côté serveur) : jamais « Non » à tort.
-        <>
-          Un essai gratuit de {ANALYSIS_TRIAL_DAYS} jours, sans carte bancaire, est proposé à
-          l’inscription tant que l’essai est ouvert ; l’état en cours s’affiche une fois la page
-          chargée. {LAUNCH_OFFER_DURATION_TEXT}
-        </>
-      ) : launchActive ? (
-        <>
-          Oui. Une fois votre adresse email confirmée, votre compte bénéficie gratuitement de
-          l’offre Analyse pendant {ANALYSIS_TRIAL_DAYS} jours, sans carte bancaire.{" "}
-          {LAUNCH_OFFER_DURATION_TEXT} {LAUNCH_OFFER_DATA_TEXT}{" "}
-          {subscriptionOpen
-            ? `Pour garder l’offre Analyse après l’essai, il faut y souscrire (${analysisSubscriptionTerms(resolveAnalysisOfferLabel())}).`
-            : `Pour garder l’offre Analyse après l’essai, il faudra y souscrire ; l’abonnement n’est pas encore ouvert (tarif prévu : ${resolveAnalysisOfferLabel()}). Vous pouvez demander à être prévenu de son ouverture.`}
-        </>
-      ) : (
-        <>
-          Non. Le catalogue reste accessible gratuitement avec l’offre Découverte, qui comprend le
-          déblocage d’une vente.
-        </>
-      ),
+    answer: () => (
+      <>
+        Non. Le catalogue reste accessible gratuitement avec l’offre Découverte, qui comprend le
+        déblocage d’une vente.
+      </>
+    ),
   },
   {
     question: "Comment fonctionne le déblocage du compte gratuit ?",
-    answer: ({ launchActive, ceilingWithArticle, salePurchase }) => (
+    answer: ({ ceilingWithArticle, salePurchase }) => (
       <>
         Votre compte Découverte comprend le déblocage d’une vente. Pour un compte créé aujourd’hui,
         il s’applique de lui-même à la première vente dont vous ouvrez la fiche une fois connecté :
@@ -151,10 +111,9 @@ const FAQ: { question: string; answer: (context: FaqContext) => ReactNode }[] = 
         {salePurchase
           ? `Pour ouvrir d’autres ventes, vous pouvez les débloquer à l’unité (${salePurchase.label} la vente) ou prendre l’offre Analyse.`
           : "Pour ouvrir d’autres ventes, il faut l’offre Analyse."}{" "}
-        Aucune carte bancaire n’est demandée et rien ne devient payant automatiquement.{" "}
-        {launchActive
-          ? `Pendant les ${ANALYSIS_TRIAL_DAYS} jours d’essai qui suivent la confirmation de l’adresse email, l’analyse complète de toutes les ventes, l’export CSV et les alertes avancées sont aussi ouverts au compte gratuit ; ils redeviennent réservés à Analyse ensuite, sauf pour la vente débloquée.`
-          : "L’export CSV, les alertes avancées, le partage d’un rapport par lien et les statistiques des autres tribunaux restent réservés à Analyse."}
+        Aucune carte bancaire n’est demandée et rien ne devient payant automatiquement. L’export
+        CSV, les alertes avancées, le partage d’un rapport par lien et les statistiques des autres
+        tribunaux restent réservés à Analyse.
       </>
     ),
   },
@@ -227,13 +186,9 @@ export function OffersPage({
     trackProductEvent("offers_viewed");
   }, []);
   const { user } = useAuth();
-  const launch = useLaunchOffer();
   const source = useBillingOffer();
   const { offer } = source;
   const price = resolveAnalysisOfferLabel();
-  // Essai gratuit de 7 jours à l'inscription : indépendant de la souscription, qui s'ouvre avec le
-  // paiement (Stripe et identité légale).
-  const launchActive = launch.active;
   // L'état lu par le navigateur prime ; avant lui, celui que le serveur a donné à la page. Tant qu'aucun
   // des deux n'est connu, la page ne dit pas « Analyse coûte ».
   const subscriptionKnownOpen = offer.status === "ready" ? offer.open : initialSubscriptionOpen;
@@ -242,7 +197,7 @@ export function OffersPage({
   // Sous le prix : le 59 € n'est qu'un tarif prévu tant que rien ne se souscrit.
   const priceNote =
     subscriptionKnownOpen === false ? "Tarif prévu, pas encore souscriptible" : undefined;
-  const trialLine =
+  const subscriptionLine =
     subscriptionKnownOpen === undefined
       ? null
       : !subscriptionKnownOpen
@@ -255,8 +210,6 @@ export function OffersPage({
       : subscriptionKnownOpen
         ? `Découverte gratuite · Analyse : abonnement à ${price}, sans engagement`
         : `Découverte gratuite · Analyse : ${price}`;
-  // L'invitation à l'essai s'adresse au visiteur : un compte voit son offre dans Mon compte.
-  const visitorTrial = launchActive && !user;
   // Achat d'une vente à l'unité : seulement quand il est ouvert ; fermé, la page n'en dit rien.
   const salePurchase = offer.status === "ready" ? offer.saleUnlock : initialSalePurchase;
 
@@ -284,46 +237,17 @@ export function OffersPage({
             >
               Voir les prix
             </a>
-            {/* Après le titre : l'essai tient en deux lignes, ses conditions complètes à un tap. */}
-            {launch.pending && !user ? <LaunchOfferBannerPlaceholder /> : null}
-            {visitorTrial ? <LaunchOfferBanner /> : null}
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              {/* L'essai proposé au visiteur passe en tête ; sinon, l'analyse exemple. */}
-              {visitorTrial ? (
-                <>
-                  <Link
-                    href={OFFER_SIGNUP_PATH}
-                    className={buttonClasses({ variant: "primary", size: "lg" })}
-                  >
-                    Commencer l’essai gratuit de {ANALYSIS_TRIAL_DAYS} jours
-                    <ArrowRight className="size-4" aria-hidden />
-                  </Link>
-                  <Link href="/annonce-exemple" className={buttonClasses({ size: "lg" })}>
-                    Voir une analyse exemple
-                  </Link>
-                </>
-              ) : (
-                <Link
-                  href="/annonce-exemple"
-                  className={buttonClasses({ variant: "primary", size: "lg" })}
-                >
-                  Voir une analyse exemple
-                  <ArrowRight className="size-4" aria-hidden />
-                </Link>
-              )}
-              {/* Pendant l'essai, deux boutons suffisent : l'exploration passe en simple lien. */}
-              {visitorTrial ? (
-                <Link
-                  href="/sales"
-                  className="self-center font-semibold text-gold-text underline sm:self-auto sm:py-3"
-                >
-                  Explorer gratuitement
-                </Link>
-              ) : (
-                <Link href="/sales" className={buttonClasses({ size: "lg" })}>
-                  Explorer gratuitement
-                </Link>
-              )}
+              <Link
+                href="/annonce-exemple"
+                className={buttonClasses({ variant: "primary", size: "lg" })}
+              >
+                Voir une analyse exemple
+                <ArrowRight className="size-4" aria-hidden />
+              </Link>
+              <Link href="/sales" className={buttonClasses({ size: "lg" })}>
+                Explorer gratuitement
+              </Link>
             </div>
           </div>
           {content.decisionEquation}
@@ -380,9 +304,6 @@ export function OffersPage({
             : offerKnown
               ? `Analyse est un ${analysisSubscriptionTerms(price)}.`
               : `Analyse : ${price}. Les conditions de souscription s’affichent une fois l’offre chargée.`}
-          {launchActive
-            ? ` Elle est offerte pendant ${ANALYSIS_TRIAL_DAYS} jours à l’inscription, sans carte bancaire.`
-            : null}
         </p>
         {salePurchase ? (
           // Avant les cartes (25/11/2026) : l'achat à l'unité est le premier achat proposé.
@@ -405,11 +326,6 @@ export function OffersPage({
                 {salePurchaseOfferLine(salePurchase.label)}
               </p>
             ) : null}
-            {launchActive ? (
-              <p data-testid="launch-offer-free-note" className="mb-4 text-sm text-ink-soft">
-                {LAUNCH_OFFER_FREE_PLAN_NOTE}
-              </p>
-            ) : null}
             {user ? null : (
               <Link
                 href={OFFER_SIGNUP_PATH}
@@ -429,29 +345,16 @@ export function OffersPage({
             highlighted
             recommended={subscriptionOpen}
           >
-            {launch.pending && !user ? (
-              <div
-                role="status"
-                aria-busy="true"
-                aria-label="Chargement de l’offre"
-                className="h-11 w-full animate-pulse rounded-md bg-muted"
-              />
-            ) : visitorTrial ? (
-              <LaunchOfferPanel trialLine={trialLine} />
-            ) : (
-              <>
-                {trialLine ? (
-                  <p className="mb-4 text-center text-sm font-medium">{trialLine}</p>
-                ) : null}
-                <BillingActions
-                  openingSource="offers_page"
-                  hideHelper
-                  offerSource={source}
-                  handleCheckoutReturn
-                  className="[&>button]:w-full"
-                />
-              </>
-            )}
+            {subscriptionLine ? (
+              <p className="mb-4 text-center text-sm font-medium">{subscriptionLine}</p>
+            ) : null}
+            <BillingActions
+              openingSource="offers_page"
+              hideHelper
+              offerSource={source}
+              handleCheckoutReturn
+              className="[&>button]:w-full"
+            />
           </PlanPanel>
         </div>
         <p data-testid="offers-heavy-use-note" className="mt-5 max-w-3xl text-sm text-ink-soft">
@@ -467,11 +370,6 @@ export function OffersPage({
           <h2 id="comparatif" className="font-display text-3xl font-medium sm:text-4xl">
             Comparer les deux offres
           </h2>
-          {launchActive ? (
-            <p data-testid="launch-offer-comparison-note" className="mt-3 text-sm text-ink-soft">
-              {LAUNCH_OFFER_FREE_PLAN_NOTE}
-            </p>
-          ) : null}
           <ComparisonTable
             open={content.openFeeRegimes}
             analysisOpen={subscriptionOpen}
@@ -498,8 +396,6 @@ export function OffersPage({
               <div className="mt-2 text-sm leading-relaxed text-ink-soft">
                 {item.answer({
                   salePurchase,
-                  launchActive,
-                  launchPending: launch.pending,
                   subscriptionOpen,
                   ceilingWithArticle: ceilingTermWithArticleText(content.openFeeRegimes),
                 })}
@@ -651,86 +547,6 @@ function ComparisonCell({ cell }: { cell: OfferCell }) {
         <span className={open ? "" : "text-ink-soft"}>{cell.text}</span>
       </span>
     </td>
-  );
-}
-
-/**
- * Hauteur commune au bandeau et à son emplacement réservé : le bandeau tient dans cette hauteur
- * (texte sur deux lignes au plus, puis le lien des conditions), donc rien ne bouge quand l'état de
- * l'essai est lu. Les conditions complètes, une fois ouvertes, agrandissent le bandeau sur demande.
- */
-const TRIAL_BOX_CLASSES =
-  "mt-5 min-h-[7.25rem] rounded-lg border border-gold/40 bg-gold/10 px-3 py-3 sm:min-h-[4.5rem]";
-
-/**
- * Sous le titre pour un visiteur, tant que l'essai à l'inscription est ouvert : deux lignes au plus,
- * et le texte complet des conditions à un tap (« Voir les conditions »), jamais retiré de la page.
- */
-function LaunchOfferBanner() {
-  const [open, setOpen] = useState(false);
-  const conditionsId = useId();
-  return (
-    <section
-      aria-label="Essai gratuit"
-      data-testid="launch-offer-banner"
-      className={TRIAL_BOX_CLASSES}
-    >
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <p className="flex items-start gap-2 text-sm font-medium leading-relaxed text-brand-navy">
-          <Gift className="mt-0.5 size-4 shrink-0 text-gold-text" aria-hidden />
-          <span>{LAUNCH_OFFER_LABEL}, sans carte bancaire.</span>
-        </p>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={conditionsId}
-          onClick={() => setOpen((current) => !current)}
-          className="inline-flex min-h-11 shrink-0 items-center self-start text-sm font-semibold text-gold-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft sm:self-auto"
-        >
-          {open ? "Masquer les conditions" : "Voir les conditions"}
-        </button>
-      </div>
-      <p
-        id={conditionsId}
-        hidden={!open}
-        data-testid="launch-offer-conditions"
-        className="mt-1 text-sm leading-relaxed text-ink-soft"
-      >
-        {launchOfferText("visitor")}
-      </p>
-    </section>
-  );
-}
-
-/**
- * Tant que l'état de l'offre n'est pas lu : la même hauteur que le bandeau (`TRIAL_BOX_CLASSES`),
- * pour que les boutons ne descendent pas quand il apparaît. Le bandeau n'est jamais rendu côté
- * serveur sans état lu : la coupure de l'offre doit se voir en moins de 60 s.
- */
-function LaunchOfferBannerPlaceholder() {
-  return (
-    <div aria-hidden data-testid="launch-offer-banner-placeholder" className={TRIAL_BOX_CLASSES} />
-  );
-}
-
-/**
- * Dans la carte Analyse, pour un visiteur, tant que l'essai à l'inscription est ouvert : l'essai
- * d'abord, puis l'état de la souscription. Aucun bouton de paiement : il faut un compte.
- */
-function LaunchOfferPanel({ trialLine }: { trialLine: string | null }) {
-  return (
-    <div className="text-center text-sm leading-relaxed" data-testid="launch-offer-panel">
-      <p className="font-semibold">
-        Offerte pendant {ANALYSIS_TRIAL_DAYS} jours à l’inscription, sans carte bancaire.
-      </p>
-      {trialLine ? <p className="mt-1 text-ink-soft">{trialLine}</p> : null}
-      <Link
-        href={OFFER_SIGNUP_PATH}
-        className={buttonClasses({ variant: "primary", size: "lg", className: "mt-4 w-full" })}
-      >
-        Commencer l’essai gratuit
-      </Link>
-    </div>
   );
 }
 

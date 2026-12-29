@@ -64,6 +64,7 @@ import {
   openSendGate,
   resendLimit,
   ResendRejectedError,
+  sendFailureDetail,
   type ResendReceipt,
   type SendGate,
 } from "@/lib/resend-limits";
@@ -852,7 +853,7 @@ function logDeliveryFailure(outcome: string, error: unknown): void {
       scope: "alert-notifications",
       level: "error",
       outcome,
-      code: error instanceof ResendRejectedError ? `resend_${error.status}` : errorCode(error),
+      code: errorCode(error),
     }),
   );
 }
@@ -1002,7 +1003,7 @@ async function deliverEmailAlertDigest({
   } catch (error) {
     // Limite atteinte : rien n'est écrit, l'appelant laisse toute la file du compte.
     if (resendLimit(error)) throw error;
-    const detail = error instanceof Error ? error.message : "Envoi email impossible.";
+    const detail = sendFailureDetail(error, "Envoi email impossible.");
     if (isResendConfigurationRefusal(error)) {
       // L'envoi compte comme un échec du passage, mais l'alerte reste en file. Un refus propre au message ou à
       // l'adresse, lui, est définitif : le retenter ferait échouer chaque passage pour un seul compte.

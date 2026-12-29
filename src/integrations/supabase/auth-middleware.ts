@@ -20,8 +20,8 @@ export type SupabaseAuthContext = {
   userRole: UserRole;
   isAdmin: boolean;
   /**
-   * Le compte a une ligne `user_profiles` (toujours le cas après l'inscription). Faux : le compte
-   * ne bénéficie pas de l'offre de lancement, comme dans `app_private.has_active_analysis_access`.
+   * Le compte a une ligne `user_profiles` (toujours le cas après l'inscription). Faux : la
+   * fin d'un essai prolongé n'est pas signalée au compte (`resolvePlanEntitlements`).
    * Absent : traité comme vrai (contextes construits par les jobs et les tests).
    */
   hasProfile?: boolean;

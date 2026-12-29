@@ -16,7 +16,6 @@ import type { CompactLayout } from "./CompactResults";
 import type { TableSortProps } from "./SearchResultsTable";
 import type { ActiveFilterChip } from "./active-filter-chips";
 import { ErrorState, NoResultsState } from "./SearchFilters";
-import { LaunchOfferListBanner } from "./LaunchOfferListBanner";
 import { LaunchOfferTrialEnd } from "./LaunchOfferTrialEnd";
 import { TrialEndedOfferNote } from "./TrialEndedOfferNote";
 import { SearchResultsSkeleton } from "./SearchResultsSkeleton";
@@ -182,7 +181,6 @@ export function SearchResultsList({
   return (
     <div className="border-b border-rule">
       <div className={LIST_INSET_CLASSES}>
-        <LaunchOfferListBanner />
         <LaunchOfferTrialEnd />
         <TrialEndedOfferNote />
         {error ? <ErrorState error={error} onRetry={onRetry} /> : null}

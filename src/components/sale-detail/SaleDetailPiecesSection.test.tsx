@@ -12,7 +12,6 @@ vi.mock("@/components/sale-detail/ListingGapsSection", () => ({ ListingGapsSecti
 vi.mock("@/components/sale-detail/DossierQuestionSection", () => ({
   DossierQuestionSection: () => null,
 }));
-vi.mock("@/components/LaunchOfferIncludedTag", () => ({ LaunchOfferIncludedTag: () => null }));
 
 afterEach(cleanup);
 

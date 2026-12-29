@@ -17,6 +17,7 @@ const GO_VARIABLE_EXAMPLES: Record<string, string> = {
   ".ConfirmationURL": `${SAMPLE_APP_URL}/auth/confirmer?exemple=1`,
   ".Email": SAMPLE_RECIPIENT,
   ".NewEmail": "marie.durand@nouvelle-adresse.fr",
+  ".OldEmail": "marie.durand@ancienne-adresse.fr",
   ".Token": "123456",
 };
 
@@ -50,6 +51,8 @@ const DESCRIPTIONS: Record<string, string> = {
   invite: "Invitation à rejoindre Immojudis (non émise par l’application aujourd’hui).",
   magic_link: "Lien de connexion sans mot de passe (non émis par l’application aujourd’hui).",
   reauthentication: "Code à saisir pour confirmer une action sensible (non émis aujourd’hui).",
+  password_changed: "Avis de sécurité, après un changement de mot de passe.",
+  email_changed: "Avis de sécurité, après un changement d’adresse email du compte.",
 };
 
 export const AUTH_TEMPLATES: readonly EmailTemplateDefinition[] = AUTH_EMAIL_TEMPLATES.map(
@@ -65,7 +68,7 @@ export const AUTH_TEMPLATES: readonly EmailTemplateDefinition[] = AUTH_EMAIL_TEM
       return [
         {
           key: "token-hash",
-          label: "Lien vers la page /auth/confirmer",
+          label: definition.button ? "Lien vers la page /auth/confirmer" : "Sans lien d’action",
           subject: definition.subject,
           html: fillGoVariables(pasteHtml),
           text: "",

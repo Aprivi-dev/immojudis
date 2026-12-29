@@ -68,6 +68,8 @@ export type BillingDiscrepancyKind =
   | "sale_unlock_paid_after_account_deletion"
   /** Achat à l'unité déduit d'un premier mois d'abonnement, puis remboursé, contesté ou litige perdu. */
   | "sale_unlock_deducted_then_refunded"
+  /** Achat à l'unité contesté en base, dont la contestation est close chez Stripe : l'accès reste suspendu. */
+  | "sale_unlock_dispute_closed_unrecorded"
   /**
    * Au paiement d'un premier mois, la base a réglé moins (ou plus) d'achats que le bon appliqué :
    * achat remboursé ou contesté entre le checkout et le paiement. Journalisé par le webhook.

@@ -7,10 +7,8 @@ import { createLaunchOfferStore, LaunchOfferContext } from "@/hooks/use-launch-o
  * Porte le magasin de l'état de l'offre de lancement. La requête (`GET /api/launch-offer`) ne part
  * que lorsqu'un composant qui en a besoin se monte.
  *
- * `initialActive` : l'état lu par le serveur au rendu de la page (`readLaunchOfferState`). Une page
- * qui l'a (accueil, /offres, /sales) enveloppe son contenu dans un fournisseur à elle : le HTML serveur
- * affiche l'état réel au lieu de « pas encore lu ». Le fournisseur de l'application, sans valeur,
- * garde le comportement d'avant.
+ * `initialActive` : l'état lu par le serveur au rendu de la page (`readLaunchOfferState`). Le HTML
+ * serveur affiche alors l'état réel au lieu de « pas encore lu ».
  */
 export function LaunchOfferProvider({
   children,

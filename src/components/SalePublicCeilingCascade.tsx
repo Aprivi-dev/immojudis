@@ -1,7 +1,6 @@
 import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
 import Link from "next/link";
 import { PointStrip } from "@/components/PointStrip";
-import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import {
   BUDGET_STEP_LABEL,
   feesStepLabelFor,
@@ -12,7 +11,6 @@ import { ceilingTermsFor } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { formatPrice } from "@/lib/format";
 import { pointLegend, pointValueFor } from "@/lib/point-grid";
-import { LAUNCH_OFFER_LABEL } from "@/lib/launch-offer-labels";
 import type { PublicStartingPriceFees } from "@/lib/public-starting-price-fees";
 import styles from "./SalePublicPreview.module.css";
 
@@ -112,26 +110,6 @@ export function publicCeilingCascadeLines({
   ];
 }
 
-/**
- * Ce qui ouvre une ligne réservée. Pendant l'essai à l'inscription, ce que l'offre Analyse ouvre l'est aussi
- * pendant les 7 jours d'essai ; tant que l'état n'est pas lu, une mention qui ne promet rien.
- */
-function ReservedTier() {
-  const { active, pending } = useLaunchOffer();
-  const text = pending
-    ? "Selon votre compte"
-    : active
-      ? LAUNCH_OFFER_LABEL
-      : "Offre Analyse, ou une vente débloquée";
-  // Décor : le texte masqué de chaque ligne dit déjà ce qui débloque la valeur.
-  return (
-    <p className={styles.reservedTier} aria-hidden>
-      <LockKeyhole className="h-4 w-4" />
-      {text}
-    </p>
-  );
-}
-
 /** Trois rangées de points par montant ; cent points au plus tiennent sur un petit écran. */
 const CASCADE_GRID = { rows: 3, size: 7, gap: 3 };
 const CASCADE_MAX_POINTS = 100;
@@ -179,7 +157,11 @@ export function SalePublicCeilingCascade({ lines }: { lines: readonly PublicCasc
         </dl>
       ) : null}
       {highest > 0 ? <p className={styles.cascadeLegend}>{pointLegend(pointValue)}</p> : null}
-      <ReservedTier />
+      {/* Décor : le texte masqué de chaque ligne dit déjà ce qui débloque la valeur. */}
+      <p className={styles.reservedTier} aria-hidden>
+        <LockKeyhole className="h-4 w-4" />
+        Offre Analyse, ou une vente débloquée
+      </p>
       <dl className={styles.cascade}>
         {reserved.map((line, index) => (
           <div

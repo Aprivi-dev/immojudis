@@ -4,20 +4,9 @@ import { RateLimitError } from "@/lib/api-errors";
 
 const mocks = vi.hoisted(() => ({
   daily: vi.fn(),
-  launchOffer: vi.fn(),
-  confirmedEmail: vi.fn(),
   from: vi.fn(),
 }));
 vi.mock("@/lib/rate-limit", () => ({ enforceDailyOperationLimits: mocks.daily }));
-vi.mock("@/lib/launch-offer.server", () => ({
-  // Essai en cours ou non (`confirmedEmail`), sans date de fin connue ; l'interrupteur coupé ferme
-  // l'essai, comme la vraie lecture.
-  hasActiveSignupTrial: mocks.confirmedEmail,
-  readSignupTrial: async (userId: string) => ({
-    active: Boolean((await mocks.launchOffer()) && (await mocks.confirmedEmail(userId))),
-    endsAt: null,
-  }),
-}));
 vi.mock("@/lib/sale-unlocks.server", () => ({ hasUnlockedSale: vi.fn() }));
 vi.mock("@/lib/usage", () => ({ recordFeatureUsageEvent: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: mocks.from } }));
@@ -26,11 +15,21 @@ import { exportPropertyReportPdf, savePropertyReport } from "@/lib/property-repo
 
 const request = new Request("https://immojudis.com/api/property-reports", { method: "POST" });
 
-function account({ isAdmin }: { isAdmin: boolean }) {
+function account({ isAdmin, extended = false }: { isAdmin: boolean; extended?: boolean }) {
+  // Essai prolongé par l'administrateur : une ligne sans abonnement Stripe.
+  const subscription = extended
+    ? {
+        plan_code: "analyse",
+        status: "trialing",
+        current_period_end: "2099-01-01T00:00:00.000Z",
+        stripe_subscription_id: null,
+        metadata: { manual_grant: { source: "admin_trial_extension" } },
+      }
+    : null;
   const query = {
     select: () => query,
     eq: () => query,
-    maybeSingle: async () => ({ data: null, error: null }),
+    maybeSingle: async () => ({ data: subscription, error: null }),
   };
   const supabaseFrom = vi.fn(() => query);
   return {
@@ -55,8 +54,6 @@ const input = {
 describe("plafonds journaliers des rapports enregistrés et de leur export PDF", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.launchOffer.mockResolvedValue(false);
-    mocks.confirmedEmail.mockResolvedValue(true);
   });
 
   it("ne consomme aucun plafond pour un compte qui n'a pas le droit (création et PDF)", async () => {
@@ -109,9 +106,8 @@ describe("plafonds journaliers des rapports enregistrés et de leur export PDF",
     expect(supabaseFrom).not.toHaveBeenCalled();
   });
 
-  it("signale les comptes de l'offre de lancement, pour qu'ils aient leur propre part du plafond global", async () => {
-    mocks.launchOffer.mockResolvedValue(true);
-    const { auth } = account({ isAdmin: false });
+  it("signale les comptes en essai prolongé, pour qu'ils aient leur propre part du plafond global", async () => {
+    const { auth } = account({ isAdmin: false, extended: true });
     mocks.daily.mockRejectedValue(
       new RateLimitError(undefined, 600, "Limite quotidienne atteinte."),
     );

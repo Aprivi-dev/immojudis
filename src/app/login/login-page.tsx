@@ -22,7 +22,6 @@ import { toast } from "@/lib/toast";
 import { LAWYER_CONTACT_HREF, SPONSORED_LABEL } from "@/lib/lawyer-placement-label";
 import { useAuth } from "@/hooks/use-auth";
 import { useAnalysisCheckoutOpen } from "@/hooks/use-analysis-checkout-open";
-import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { useResendCooldown } from "@/hooks/use-resend-cooldown";
 import { isSupabaseConfigured, supabase } from "@/integrations/supabase/client";
 import { hasStoredSession } from "@/integrations/supabase/lazy";
@@ -42,13 +41,8 @@ import {
   type LoginReason,
 } from "@/lib/navigation";
 import { LEGAL_DOCUMENTS, publicLegalPublisher } from "@/lib/legal-documents";
-import { ANALYSIS_TRIAL_DAYS, resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
+import { resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import { analysisSubscriptionTerms } from "@/lib/analysis-subscription-terms";
-import {
-  LAUNCH_OFFER_DURATION_TEXT,
-  LAUNCH_OFFER_SIGNUP_LINE,
-  LAUNCH_OFFER_VISITOR_TEXT,
-} from "@/lib/launch-offer";
 import { postAuthDestination } from "@/lib/onboarding";
 import { sameSitePath } from "@/lib/same-site-path";
 import { forgetSaleForSignup, rememberedSaleForSignup } from "@/lib/signup-return-sale";
@@ -96,17 +90,13 @@ type InvalidField = keyof typeof FIELD_IDS;
 
 /**
  * Phrase du bandeau : l'action qui a envoyé la personne ici, et ce que le compte gratuit change.
- * Deux états : avec l'essai à l'inscription, le nouveau compte a l'offre Analyse pendant 7 jours
- * (export compris) ; sans lui, l'export reste réservé à l'offre Analyse et le texte ne promet pas plus
- * que le produit. Le texte de connexion ne promet rien : l'essai d'un compte existant peut être fini.
- */
-/**
+ * Le texte ne promet pas plus que le produit : l'export reste réservé à l'offre Analyse.
+ *
  * `checkoutOpen` : la garde d'ouverture du paiement (`useAnalysisCheckoutOpen`). `null` tant qu'elle
  * n'est pas connue : aucun texte n'affirme alors que l'offre est fermée, ni qu'elle s'achète.
  */
 function reasonCopy(
   reason: LoginReason,
-  launchOffer: boolean,
   checkoutOpen: boolean | null,
 ): { signup: ReactNode; login: ReactNode } {
   switch (reason) {
@@ -121,31 +111,21 @@ function reasonCopy(
         login: "Connectez-vous pour garder cette vente en favori.",
       };
     case "export":
-      return launchOffer
-        ? {
-            signup: `Créez votre compte gratuit pour exporter ces résultats : l’export fait partie de l’offre Analyse, offerte pendant ${ANALYSIS_TRIAL_DAYS} jours à l’inscription, sans carte bancaire.`,
-            login: "Connectez-vous pour exporter ces résultats.",
-          }
-        : {
-            signup:
-              "Créez votre compte gratuit, sans carte bancaire. L’export des résultats est réservé à l’offre Analyse.",
-            login: "Connectez-vous. L’export des résultats est réservé à l’offre Analyse.",
-          };
+      return {
+        signup:
+          "Créez votre compte gratuit, sans carte bancaire. L’export des résultats est réservé à l’offre Analyse.",
+        login: "Connectez-vous. L’export des résultats est réservé à l’offre Analyse.",
+      };
     case "offre":
-      return launchOffer
-        ? {
-            signup: `Créez votre compte gratuit : il bénéficie de l’offre Analyse pendant ${ANALYSIS_TRIAL_DAYS} jours, sans carte bancaire.`,
-            login: "Connectez-vous pour voir votre offre.",
-          }
-        : {
-            signup:
-              checkoutOpen === true
-                ? `Créez votre compte gratuit, puis souscrivez à l’offre Analyse depuis la page Offres (${nonBreakingUnits(analysisSubscriptionTerms(resolveAnalysisOfferLabel()))}).`
-                : checkoutOpen === false
-                  ? "Créez votre compte gratuit. L’offre Analyse n’est pas encore ouverte à la souscription : vous pourrez demander à être prévenu de son ouverture."
-                  : "Créez votre compte gratuit, sans carte bancaire, pour découvrir l’offre Analyse.",
-            login: "Connectez-vous pour découvrir l'offre Analyse.",
-          };
+      return {
+        signup:
+          checkoutOpen === true
+            ? `Créez votre compte gratuit, puis souscrivez à l’offre Analyse depuis la page Offres (${nonBreakingUnits(analysisSubscriptionTerms(resolveAnalysisOfferLabel()))}).`
+            : checkoutOpen === false
+              ? "Créez votre compte gratuit. L’offre Analyse n’est pas encore ouverte à la souscription : vous pourrez demander à être prévenu de son ouverture."
+              : "Créez votre compte gratuit, sans carte bancaire, pour découvrir l’offre Analyse.",
+        login: "Connectez-vous pour découvrir l'offre Analyse.",
+      };
     case "ouverture":
       return {
         signup: "Créez votre compte gratuit pour être prévenu de l’ouverture de l’offre Analyse.",
@@ -163,16 +143,14 @@ function reasonCopy(
       };
     case "fiche":
       return {
-        signup: launchOffer
-          ? `Créez votre compte gratuit pour voir l'adresse, les photos et la fourchette de valeur de cette vente : pendant les ${ANALYSIS_TRIAL_DAYS} jours d’essai, il ouvre aussi votre plafond pour cette vente (enchère ou offre), frais estimés compris, et les analyses de l’offre Analyse (contenu selon la vente).`
-          : "Créez votre compte gratuit pour voir l'adresse et les photos de cette vente. Il comprend le déblocage d’une vente, qui ouvre son analyse complète : votre plafond pour cette vente (enchère ou offre), frais estimés compris, l’estimation détaillée et les ventes comparables (contenu selon la vente).",
+        signup:
+          "Créez votre compte gratuit pour voir l'adresse et les photos de cette vente. Il comprend le déblocage d’une vente, qui ouvre son analyse complète : votre plafond pour cette vente (enchère ou offre), frais estimés compris, l’estimation détaillée et les ventes comparables (contenu selon la vente).",
         login: "Connectez-vous pour consulter cette vente.",
       };
     case "exemple":
       return {
-        signup: launchOffer
-          ? `Créez votre compte gratuit pour faire ce calcul sur une vente réelle : il bénéficie de l’offre Analyse pendant ${ANALYSIS_TRIAL_DAYS} jours, sans carte bancaire.`
-          : "Créez votre compte gratuit, sans carte bancaire, pour faire ce calcul sur une vente réelle.",
+        signup:
+          "Créez votre compte gratuit, sans carte bancaire, pour faire ce calcul sur une vente réelle.",
         login: "Connectez-vous pour faire ce calcul sur une vente réelle.",
       };
     case "rapport":
@@ -183,9 +161,8 @@ function reasonCopy(
       };
     case "simulateur":
       return {
-        signup: launchOffer
-          ? `Créez votre compte gratuit pour appliquer ce calcul de frais à une vente réelle : il bénéficie de l’offre Analyse pendant ${ANALYSIS_TRIAL_DAYS} jours, sans carte bancaire.`
-          : "Créez votre compte gratuit, sans carte bancaire, pour appliquer ce calcul de frais à une vente réelle.",
+        signup:
+          "Créez votre compte gratuit, sans carte bancaire, pour appliquer ce calcul de frais à une vente réelle.",
         login: "Connectez-vous pour appliquer ce calcul de frais à une vente réelle.",
       };
     case "renoncer": {
@@ -235,7 +212,6 @@ const modeCopy: Record<
 
 export function LoginPage() {
   const { user, profile, loading, authError } = useAuth();
-  const launchOffer = useLaunchOffer().active;
   const checkoutOpen = useAnalysisCheckoutOpen();
   const router = useRouter();
   const pathname = usePathname();
@@ -589,35 +565,16 @@ export function LoginPage() {
                 Préparez votre achat aux enchères.
               </p>
               <p className="mt-5 max-w-md text-sm leading-relaxed text-ink-soft">
-                {launchOffer ? (
-                  <>
-                    Découverte ouvre gratuitement le catalogue. À l’inscription, l’offre Analyse est
-                    offerte pendant {ANALYSIS_TRIAL_DAYS} jours : comparables, alertes quotidiennes
-                    et exports (contenu selon la vente).
-                  </>
-                ) : (
-                  <>
-                    Découverte ouvre gratuitement le catalogue, avec le déblocage d’une vente (
-                    {UNLOCK_HIGHLIGHTS_INLINE_TEXT}). Analyse ouvre toutes les ventes, avec les
-                    comparables, les alertes quotidiennes et les exports
-                    {checkoutOpen === true
-                      ? ` (${nonBreakingUnits(analysisSubscriptionTerms(resolveAnalysisOfferLabel()))}).`
-                      : checkoutOpen === false
-                        ? ` (tarif prévu : ${nonBreakingUnits(resolveAnalysisOfferLabel())}, pas encore souscriptible).`
-                        : "."}
-                  </>
-                )}{" "}
+                Découverte ouvre gratuitement le catalogue, avec le déblocage d’une vente (
+                {UNLOCK_HIGHLIGHTS_INLINE_TEXT}). Analyse ouvre toutes les ventes, avec les
+                comparables, les alertes quotidiennes et les exports
+                {checkoutOpen === true
+                  ? ` (${nonBreakingUnits(analysisSubscriptionTerms(resolveAnalysisOfferLabel()))}).`
+                  : checkoutOpen === false
+                    ? ` (tarif prévu : ${nonBreakingUnits(resolveAnalysisOfferLabel())}, pas encore souscriptible).`
+                    : "."}{" "}
                 Les professionnels déposent et suivent leurs annonces dans leur espace.
               </p>
-              {launchOffer ? (
-                <p
-                  data-testid="login-launch-offer-column"
-                  className="mt-5 max-w-md rounded-lg border border-gold/25 bg-gold/10 px-4 py-3 text-sm font-medium leading-relaxed text-foreground"
-                >
-                  {LAUNCH_OFFER_VISITOR_TEXT}
-                </p>
-              ) : null}
-
               <div className="mt-10 grid gap-3">
                 <FeatureLine
                   icon={FileSearch}
@@ -748,8 +705,8 @@ export function LoginPage() {
                   className="mt-5 rounded-lg border border-gold/25 bg-gold/10 px-4 py-3 text-sm leading-relaxed text-foreground"
                 >
                   {isSignup
-                    ? reasonCopy(reason, launchOffer, checkoutOpen).signup
-                    : reasonCopy(reason, launchOffer, checkoutOpen).login}
+                    ? reasonCopy(reason, checkoutOpen).signup
+                    : reasonCopy(reason, checkoutOpen).login}
                 </p>
               ) : null}
 
@@ -774,7 +731,7 @@ export function LoginPage() {
               </PageTitle>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 {copy.description}
-                {mode === "investor" && !launchOffer ? (
+                {mode === "investor" ? (
                   // Sur téléphone, la ligne qui suit le dit déjà.
                   <span className="hidden lg:inline"> Sans carte bancaire.</span>
                 ) : null}
@@ -785,22 +742,10 @@ export function LoginPage() {
                   data-testid="login-free-promise"
                   className="mt-1 text-sm leading-relaxed text-foreground lg:hidden"
                 >
-                  {launchOffer ? (
-                    <p className="font-medium">{LAUNCH_OFFER_SIGNUP_LINE}</p>
-                  ) : (
-                    <p className="font-medium">
-                      {`Gratuit : ${FREE_UNLOCK_TEXT} (${UNLOCK_HIGHLIGHTS_INLINE_TEXT}), sans carte bancaire`}
-                    </p>
-                  )}
+                  <p className="font-medium">
+                    {`Gratuit : ${FREE_UNLOCK_TEXT} (${UNLOCK_HIGHLIGHTS_INLINE_TEXT}), sans carte bancaire`}
+                  </p>
                 </div>
-              ) : null}
-              {mode === "investor" && launchOffer ? (
-                <p
-                  data-testid="login-launch-offer"
-                  className="mt-3 hidden rounded-lg border border-gold/25 bg-gold/10 px-4 py-3 text-sm font-medium leading-relaxed text-foreground lg:block"
-                >
-                  {LAUNCH_OFFER_VISITOR_TEXT}
-                </p>
               ) : null}
 
               {!isSupabaseConfigured ? (
@@ -1052,24 +997,6 @@ export function LoginPage() {
                     avec vous.
                   </p>
                 ) : null}
-                {mode === "investor" && launchOffer ? (
-                  <>
-                    <p
-                      data-testid="login-after-trial"
-                      className="text-center text-xs leading-relaxed text-muted-foreground"
-                    >
-                      {afterTrialLine()}
-                    </p>
-                    <details data-testid="login-trial-conditions" className="text-sm lg:hidden">
-                      <summary className="flex min-h-11 cursor-pointer items-center justify-center font-semibold text-gold-text underline underline-offset-4">
-                        Conditions de l’essai gratuit
-                      </summary>
-                      <p className="pb-2 leading-relaxed text-muted-foreground">
-                        {LAUNCH_OFFER_DURATION_TEXT}
-                      </p>
-                    </details>
-                  </>
-                ) : null}
               </form>
             </>
           )}
@@ -1083,16 +1010,6 @@ export function LoginPage() {
       </div>
     </main>
   );
-}
-
-/** Ce qui reste du compte à la fin de l'essai : les droits de Découverte, chiffrés d'après les plans. */
-function afterTrialLine(): string {
-  const { watchedZones, favoriteSales } = PLAN_LIMITS.decouverte;
-  const kept = [FREE_UNLOCK_TEXT];
-  if (watchedZones != null) kept.push(watchedZones === 1 ? "1 alerte" : `${watchedZones} alertes`);
-  if (favoriteSales != null) kept.push(`${favoriteSales} favoris`);
-  const list = kept.length > 1 ? `${kept.slice(0, -1).join(", ")} et ${kept.at(-1)}` : kept[0];
-  return `Après les ${ANALYSIS_TRIAL_DAYS} jours, votre compte reste gratuit en Découverte : ${list}.`;
 }
 
 /** Réponse du serveur après vérification du mot de passe : l'adresse reste à confirmer. */

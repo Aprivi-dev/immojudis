@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import { isCertainResendRefusal, ResendRejectedError } from "@/lib/resend-limits";
+import { isCertainResendRefusal, resendLimit, ResendRejectedError } from "@/lib/resend-limits";
 import { errorCode } from "@/lib/log-error-code";
 import { revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
 
@@ -14,6 +14,9 @@ import { revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
  * - `pending` : l'envoi a été tenté et son issue est inconnue (pas de réponse de Resend, ou trace
  *   du succès refusée par la base). Il n'est renvoyé que pendant `SAFE_RESEND_WINDOW_MS`.
  * - `sent` : l'email est parti. Plus rien n'est envoyé.
+ *
+ * `attempt_count` compte les essais ; une limite de Resend (quota, débit) ou une préparation remise à plus tard
+ * (`ConfirmationPostponedError`) n'en consomme pas, la relance suivante reprend l'email.
  */
 type DeliveryUpdate = Database["public"]["Tables"]["commercial_confirmation_deliveries"]["Update"];
 
@@ -45,6 +48,25 @@ export class ConfirmationNotSendableError extends Error {}
  * l'accès a été retiré. La ligne garde son statut et ses essais sont épuisés d'un coup.
  */
 export class ConfirmationAbandonedError extends ConfirmationNotSendableError {}
+
+/** L'email est peut-être dû, mais un service externe ne permet pas de le dire maintenant : à reprendre plus tard. */
+export class ConfirmationPostponedError extends ConfirmationNotSendableError {}
+
+/** Essais comptés après cet échec, sur une ligne qui en comptait `previous`. */
+function attemptsAfter(error: unknown, previous: number): number {
+  if (error instanceof ConfirmationAbandonedError) return Math.max(previous + 1, MAX_ATTEMPTS);
+  const free = resendLimit(error) !== null || error instanceof ConfirmationPostponedError;
+  return free ? previous : previous + 1;
+}
+
+/** Remboursement total ou litige perdu : écrit sur la ligne, que `listOverdueConfirmations` relit. */
+const ORDER_REVOKED_MESSAGE = "Achat remboursé ou perdu en litige : accès retiré.";
+
+export class OrderRevokedError extends ConfirmationAbandonedError {
+  constructor() {
+    super(ORDER_REVOKED_MESSAGE);
+  }
+}
 
 export type ConfirmationOrder = {
   acceptanceId: string;
@@ -79,7 +101,6 @@ export async function deliverConfirmationOnce(
     return "failed";
   }
 
-  const attempt = previous.attempt_count + 1;
   let email: Awaited<ReturnType<typeof prepare>>;
   try {
     email = await prepare();
@@ -87,7 +108,7 @@ export async function deliverConfirmationOnce(
     const abandoned = error instanceof ConfirmationAbandonedError;
     if (!abandoned) logNotSent("prepare", error);
     await updateDelivery(order, previous.attempt_count, {
-      attempt_count: abandoned ? Math.max(attempt, MAX_ATTEMPTS) : attempt,
+      attempt_count: attemptsAfter(error, previous.attempt_count),
       error_message:
         error instanceof ConfirmationNotSendableError
           ? error.message
@@ -96,6 +117,7 @@ export async function deliverConfirmationOnce(
     return maybeSent && !abandoned ? "unverified" : "failed";
   }
 
+  const attempt = previous.attempt_count + 1;
   // Écrit avant l'envoi : si la suite n'est jamais enregistrée, la ligne dit que l'email a pu partir.
   // Refusé quand une autre tentative a pris la ligne entre-temps.
   const claimed = await updateDelivery(order, previous.attempt_count, {
@@ -119,6 +141,7 @@ export async function deliverConfirmationOnce(
     const refused = !maybeSent && isCertainResendRefusal(error);
     const recorded = await updateDelivery(order, attempt, {
       status: refused ? "failed" : "pending",
+      attempt_count: attemptsAfter(error, previous.attempt_count),
       // Jamais le texte du fournisseur : il peut citer l'adresse du client.
       error_message:
         error instanceof ResendRejectedError
@@ -213,16 +236,17 @@ export async function listRetryableConfirmations(
 }
 
 /**
- * Confirmations toujours pas envoyées, ou d'issue inconnue, un jour après la commande. Un achat dont l'accès a
- * été retiré n'attend plus la sienne ; si cet état ne se lit pas, aucune n'est écartée : mieux vaut en signaler
- * une de trop que perdre tout le rapprochement.
+ * Confirmations toujours pas envoyées, ou d'issue inconnue, un jour après la commande. Une commande dont l'accès
+ * a été retiré n'attend plus la sienne : la relance l'a constaté, ou, pour un achat à l'unité, la base le dit ; si
+ * cet état ne se lit pas, aucune n'est écartée pour lui : mieux vaut en signaler une de trop que perdre tout le
+ * rapprochement.
  */
 export async function listOverdueConfirmations(
   now: Date,
 ): Promise<Array<{ checkoutSessionId: string; userId: string | null }>> {
   const { data, error } = await supabaseAdmin
     .from("commercial_confirmation_deliveries")
-    .select("checkout_session_id,commercial_acceptances!inner(user_id)")
+    .select("checkout_session_id,error_message,commercial_acceptances!inner(user_id)")
     .not("commercial_acceptances.user_id", "is", null)
     .neq("status", "sent")
     .lt("created_at", new Date(now.getTime() - OVERDUE_AFTER_MS).toISOString());
@@ -234,7 +258,9 @@ export async function listOverdueConfirmations(
     },
   );
   return data
-    .filter((row) => !revoked.has(row.checkout_session_id))
+    .filter(
+      (row) => row.error_message !== ORDER_REVOKED_MESSAGE && !revoked.has(row.checkout_session_id),
+    )
     .map((row) => ({
       checkoutSessionId: row.checkout_session_id,
       userId: row.commercial_acceptances.user_id,

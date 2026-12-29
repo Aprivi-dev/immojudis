@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { analysisCheckoutReadiness } from "@/lib/analysis-checkout-readiness";
 import { PublicApiError } from "@/lib/api-errors";
 import { resolveNoReplyEmailConfig, type ResendEmailMessage } from "@/lib/email-alerts";
+import { errorCode } from "@/lib/log-error-code";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { createUnsubscribeToken } from "@/lib/email-unsubscribe-token";
 import { asRecord, escapeHtml } from "@/lib/guards";
@@ -435,7 +436,7 @@ export async function sendOfferOpeningBatch({
           scope: "admin.offer-opening-notifier",
           send: "failed",
           userId,
-          error: failure instanceof Error ? failure.message : String(failure),
+          code: errorCode(failure),
         }),
       );
     }

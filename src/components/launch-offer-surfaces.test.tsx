@@ -1,20 +1,19 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   HOME_TRIAL_NOTE,
   LAUNCH_OFFER_ACCOUNT_TEXT,
   LAUNCH_OFFER_DURATION_TEXT,
   LAUNCH_OFFER_VISITOR_TEXT,
-  SIGNUP_TRIAL_DENIED_TEXT,
 } from "@/lib/launch-offer";
 import { PLAN_LIMITS } from "@/lib/plans";
 import * as queryKeys from "@/lib/query-keys";
 
 /**
- * Les surfaces qui présentent le surclassement (accueil, onboarding, /compte, mention des pages
- * rendues côté serveur) : mention de l'offre quand elle est active, texte habituel sinon.
+ * Les surfaces qui parlent de l'essai gratuit : l'accueil selon l'état lu par le serveur, /bienvenue
+ * et Mon compte selon les droits du compte.
  */
 const mocks = vi.hoisted(() => ({
   launch: { active: false, pending: false },
@@ -63,7 +62,6 @@ import { homeExample } from "./home/home-example";
 import { HomeHero } from "./home/HomeHero";
 import { HomeOffers } from "./home/HomeOffers";
 import { InvestorOnboarding } from "./InvestorOnboarding";
-import { HideForLaunchOfferAccount, LaunchOfferNote } from "./LaunchOfferNote";
 
 beforeEach(() => {
   mocks.launch = { active: false, pending: false };
@@ -198,20 +196,7 @@ describe("onboarding /bienvenue", () => {
     );
   }
 
-  it("n'affiche la mention de l'offre que tant qu'elle est active", () => {
-    const { unmount } = renderOnboarding();
-    expect(screen.queryByTestId("onboarding-launch-offer")).toBeNull();
-    unmount();
-
-    mocks.launch = { active: true, pending: false };
-    renderOnboarding();
-    expect(screen.getByTestId("onboarding-launch-offer").textContent).toBe(
-      LAUNCH_OFFER_ACCOUNT_TEXT,
-    );
-  });
-
   it("ne promet pas le déblocage du compte gratuit comme acquis au dernier pas pendant l'essai du compte", () => {
-    mocks.launch = { active: true, pending: false };
     renderOnboarding({
       plan: "analyse",
       hasAnalysisAccess: true,
@@ -324,24 +309,7 @@ describe("page Mon compte", () => {
     expect(screen.queryByTestId("account-offer-end")).toBeNull();
   });
 
-  it("essai refusé : le compte lit pourquoi, et où écrire", async () => {
-    mocks.plan.mockResolvedValue({
-      plan: {
-        plan: "decouverte",
-        label: "Découverte",
-        hasAnalysisAccess: false,
-        trialDenied: true,
-        currentPeriodEnd: null,
-      },
-    });
-    mocks.overview.mockResolvedValue({ status: null });
-    renderPage();
-    expect((await screen.findByTestId("account-trial-ended")).textContent).toBe(
-      SIGNUP_TRIAL_DENIED_TEXT,
-    );
-  });
-
-  it("n'affiche pas ce bloc à un abonné réel ni hors de l'offre de lancement", async () => {
+  it("n'affiche pas ce bloc à un abonné réel", async () => {
     mocks.plan.mockResolvedValue({
       plan: {
         plan: "analyse",
@@ -386,92 +354,5 @@ describe("page Mon compte", () => {
     );
     expect(screen.queryByText(/fin de la période payée/)).toBeNull();
     expect(screen.queryByTestId("account-launch-offer")).toBeNull();
-  });
-});
-
-describe("mention des pages rendues côté serveur", () => {
-  it("n'affiche rien tant que l'offre n'est pas active ni connue", () => {
-    const { container, unmount } = render(<LaunchOfferNote />);
-    expect(container.textContent).toBe("");
-    unmount();
-
-    mocks.launch = { active: false, pending: true };
-    const pending = render(<LaunchOfferNote />);
-    expect(pending.container.textContent).toBe("");
-    expect(screen.queryByTestId("launch-offer-note")).toBeNull();
-  });
-
-  it("réserve la hauteur du bloc tant que l'état est inconnu, sans le rendre ni le lire", () => {
-    mocks.launch = { active: false, pending: true };
-    render(<LaunchOfferNote className="mt-3" />);
-    const placeholder = screen.getByTestId("launch-offer-note-placeholder");
-    expect(placeholder.getAttribute("aria-hidden")).toBe("true");
-    expect(placeholder.className).toContain("mt-3");
-    expect(placeholder.className).toMatch(/min-h-\d+/);
-  });
-
-  it("ne réserve rien une fois l'état connu", () => {
-    mocks.launch = { active: false, pending: false };
-    render(<LaunchOfferNote />);
-    expect(screen.queryByTestId("launch-offer-note-placeholder")).toBeNull();
-  });
-
-  it("affiche la mention du visiteur, ou celle du compte connecté", () => {
-    mocks.launch = { active: true, pending: false };
-    const { unmount } = render(<LaunchOfferNote />);
-    expect(screen.getByTestId("launch-offer-note").textContent).toBe(LAUNCH_OFFER_VISITOR_TEXT);
-    unmount();
-
-    mocks.user = { id: "u1" };
-    render(<LaunchOfferNote />);
-    expect(screen.getByTestId("launch-offer-note").textContent).toBe(LAUNCH_OFFER_ACCOUNT_TEXT);
-  });
-});
-
-describe("incitation à découvrir l'offre Analyse", () => {
-  const cta = () => <a href="/offres">Découvrir l’offre Analyse</a>;
-  function renderHidden() {
-    return render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        <HideForLaunchOfferAccount>{cta()}</HideForLaunchOfferAccount>
-      </QueryClientProvider>,
-    );
-  }
-
-  it("reste montrée à un visiteur, avec ou sans essai ouvert", () => {
-    const { unmount } = renderHidden();
-    expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" })).toBeTruthy();
-    unmount();
-
-    mocks.launch = { active: true, pending: false };
-    renderHidden();
-    expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" })).toBeTruthy();
-    expect(mocks.plan).not.toHaveBeenCalled();
-  });
-
-  it("est masquée à un compte en essai, qui a déjà l'offre Analyse", async () => {
-    mocks.launch = { active: true, pending: false };
-    mocks.user = { id: "u1" };
-    mocks.plan.mockResolvedValue({ plan: { plan: "analyse", launchOffer: true } });
-    renderHidden();
-    await waitFor(() =>
-      expect(screen.queryByRole("link", { name: "Découvrir l’offre Analyse" })).toBeNull(),
-    );
-  });
-
-  it("revient pour un compte dont l'essai est fini, et quand l'essai est coupé", async () => {
-    mocks.launch = { active: true, pending: false };
-    mocks.user = { id: "u1" };
-    mocks.plan.mockResolvedValue({ plan: { plan: "decouverte", trialEndedAt: "2026-10-01" } });
-    const { unmount } = renderHidden();
-    await waitFor(() => expect(mocks.plan).toHaveBeenCalled());
-    expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" })).toBeTruthy();
-    unmount();
-
-    mocks.launch = { active: false, pending: false };
-    renderHidden();
-    expect(screen.getByRole("link", { name: "Découvrir l’offre Analyse" })).toBeTruthy();
   });
 });

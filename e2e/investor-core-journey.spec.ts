@@ -96,17 +96,10 @@ test("inscription → recherche → paiement", async ({ page }) => {
       status: 200,
       json: {
         configured: true,
-        trialDays: 7,
-        // Le checkout n'ajoute pas d'essai (`STRIPE_CHECKOUT_TRIAL_OFFERED`).
-        trialAvailable: false,
         label: "59 € / mois",
       },
     });
   });
-  // L'essai gratuit à l'inscription n'est plus proposé : son interrupteur est coupé.
-  await page.route("**/api/launch-offer*", (route) =>
-    route.fulfill({ status: 200, json: { active: false } }),
-  );
   await page.route("**/api/billing/checkout", async (route) => {
     journey.push("payment");
     await route.fulfill({ status: 200, json: { url: "/offres?checkout=success" } });

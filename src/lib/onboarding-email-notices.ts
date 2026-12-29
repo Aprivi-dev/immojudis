@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { ConfigurationError } from "@/lib/api-errors";
-import { errorDetailForLog } from "@/lib/error-detail-for-log";
+import { errorCode } from "@/lib/log-error-code";
 import {
   readUserEmail,
   resolveNoReplyEmailConfig,
@@ -131,7 +131,7 @@ async function markNotice(
         scope: "onboarding-email",
         event: "journal_update_failed",
         status: patch.status,
-        error: errorDetailForLog(error),
+        error: errorCode(error),
       }),
     );
   }
@@ -264,7 +264,7 @@ export async function runOnboardingEmails({
           JSON.stringify({
             scope: "onboarding-email",
             event: "send_failed",
-            error: errorDetailForLog(sendError),
+            error: errorCode(sendError),
           }),
         );
       }
@@ -275,7 +275,7 @@ export async function runOnboardingEmails({
         JSON.stringify({
           scope: "onboarding-email",
           event: "claim_failed",
-          error: errorDetailForLog(error),
+          error: errorCode(error),
         }),
       );
     }

@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LAUNCH_OFFER_VISITOR_TEXT } from "@/lib/launch-offer";
 import { PLAN_LIMITS } from "@/lib/plans";
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const mocks = vi.hoisted(() => ({
-  launch: vi.fn(() => ({ active: false, pending: false })),
   user: vi.fn((): { id: string } | null => null),
   offer: vi.fn(),
   legalReady: vi.fn(),
@@ -18,14 +16,13 @@ vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
 vi.mock("@/lib/client-billing", () => ({ fetchBillingOffer: mocks.offer }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: mocks.user(), loading: false }) }));
-vi.mock("@/hooks/use-launch-offer", () => ({ useLaunchOffer: () => mocks.launch() }));
 vi.mock("@/lib/legal-documents", () => ({
   legalPublisherConfigurationStatus: mocks.legalReady,
 }));
 vi.mock("@/components/BillingActions", () => ({
   BillingActions: (props: unknown) => {
     mocks.billingActionsProps(props);
-    return <button>Démarrer l’essai Analyse</button>;
+    return <button>Souscrire à Analyse</button>;
   },
 }));
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
@@ -57,12 +54,10 @@ function faqAnswer(container: HTMLElement, question: string): string {
 }
 
 beforeEach(() => {
-  mocks.launch.mockReturnValue({ active: false, pending: false });
   mocks.user.mockReturnValue(null);
   mocks.legalReady.mockReturnValue({ ready: true, missing: [] });
   mocks.offer.mockResolvedValue({
     configured: true,
-    trialAvailable: true,
     label: "59 € TTC / mois",
   });
 });
@@ -165,7 +160,6 @@ describe("page Offres", () => {
 
     mocks.offer.mockResolvedValue({
       configured: false,
-      trialAvailable: false,
       label: "59 € TTC / mois",
     });
     render(<OffersPage />);
@@ -202,13 +196,13 @@ describe("page Offres", () => {
     expect(await screen.findByText("Recommandée")).toBeTruthy();
     cleanup();
 
-    mocks.offer.mockResolvedValue({ configured: false, trialAvailable: true, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
     render(<OffersPage />);
     await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./);
     expect(screen.queryByText("Recommandée")).toBeNull();
     cleanup();
 
-    mocks.offer.mockResolvedValue({ configured: true, trialAvailable: true, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: true, label: "59 €" });
     mocks.legalReady.mockReturnValue({ ready: false, missing: ["NEXT_PUBLIC_LEGAL_ENTITY_NAME"] });
     render(<OffersPage />);
     await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./);
@@ -348,12 +342,11 @@ describe("page Offres", () => {
   });
 
   it("offre fermée : le tarif prévu est annoncé sans promettre un prix à payer", async () => {
-    mocks.offer.mockResolvedValue({ configured: false, trialAvailable: true, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
     const { container } = render(<OffersPage />);
     await screen.findByText(/Tarif prévu : 59 € TTC \/ mois\. Pas encore souscriptible\./);
     expect(container.textContent).toContain("Analyse : tarif prévu 59 € TTC / mois, pas encore");
     expect(container.textContent).not.toContain("Analyse est un abonnement");
-    expect(screen.queryByTestId("launch-offer-banner")).toBeNull();
   });
 
   it("ne promet les pièces et l'historique que « quand ils existent »", () => {
@@ -366,7 +359,7 @@ describe("page Offres", () => {
   });
 
   it("souscription fermée : « Tarif prévu » sous le prix, résilier et rembourser au futur", async () => {
-    mocks.offer.mockResolvedValue({ configured: false, trialAvailable: true, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
     const { container } = render(<OffersPage />);
     expect((await screen.findByTestId("price-note")).textContent).toBe(
       "Tarif prévu, pas encore souscriptible",
@@ -410,7 +403,6 @@ describe("page Offres", () => {
   it("achat à l'unité ouvert : la réponse renvoie aussi à l'article 6 pour l'achat", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });
@@ -430,42 +422,6 @@ describe("page Offres", () => {
     expect(container.textContent).not.toContain("Quand l’abonnement sera ouvert");
   });
 
-  it("essai gratuit : le tarif prévu reste sous le prix, la FAQ explique l'essai et ses règles", async () => {
-    mocks.launch.mockReturnValue({ active: true, pending: false });
-    mocks.offer.mockResolvedValue({ configured: false, trialAvailable: false, label: "59 €" });
-    const { container } = render(<OffersPage />);
-    expect((await screen.findByTestId("price-note")).textContent).toBe(
-      "Tarif prévu, pas encore souscriptible",
-    );
-    const unlocks = faqAnswer(container, "déblocage du compte gratuit");
-    expect(unlocks).toContain("qui suivent la confirmation de l’adresse email");
-    expect(unlocks).toContain("sont aussi ouverts au compte gratuit");
-    expect(unlocks).toContain("redeviennent réservés à Analyse ensuite");
-    const trial = faqAnswer(container, "Y a-t-il un essai gratuit ?");
-    expect(trial).toContain("Oui. Une fois votre adresse email confirmée");
-    expect(trial).toContain("n’est proposé qu’une fois par personne");
-    expect(trial).toContain("en cas d’abus ou d’impératif technique ou juridique");
-    expect(trial).toContain("restent conservées tant que votre compte existe");
-    expect(trial).toContain("l’abonnement n’est pas encore ouvert (tarif prévu : 59 € TTC / mois)");
-    expect(container.textContent).not.toContain("prendront fin au plus tard au lancement officiel");
-    expect(container.textContent).not.toContain("Qu’est-ce que l’offre de lancement ?");
-  });
-
-  it("réserve la hauteur du bandeau tant que l'état est inconnu, sans le rendre", () => {
-    mocks.launch.mockReturnValue({ active: false, pending: true });
-    render(<OffersPage />);
-    const placeholder = screen.getByTestId("launch-offer-banner-placeholder");
-    expect(placeholder.className).toContain("min-h-");
-    expect(placeholder.getAttribute("aria-hidden")).toBe("true");
-    expect(placeholder.textContent).toBe("");
-    expect(screen.queryByTestId("launch-offer-banner")).toBeNull();
-    cleanup();
-
-    mocks.launch.mockReturnValue({ active: false, pending: false });
-    render(<OffersPage />);
-    expect(screen.queryByTestId("launch-offer-banner-placeholder")).toBeNull();
-  });
-
   it("comparatif : une liste d'une ligne par fonctionnalité sous 640 px, le tableau au-dessus", () => {
     render(<OffersPage />);
     const list = screen.getByRole("list", { name: /en liste/ });
@@ -480,104 +436,29 @@ describe("page Offres", () => {
     expect(table.parentElement?.className).toContain("sm:block");
   });
 
-  it("essai gratuit : l'invitation passe avant les offres pour un visiteur, sans bouton de paiement", async () => {
-    mocks.launch.mockReturnValue({ active: true, pending: false });
-    render(<OffersPage />);
-
-    const banner = screen.getByTestId("launch-offer-banner");
-    // Le texte complet des conditions reste dans la page (masqué tant qu'on ne l'ouvre pas).
-    expect(banner.textContent).toContain(LAUNCH_OFFER_VISITOR_TEXT);
-    // Le titre passe d'abord : le bandeau le suit.
-    expect(
-      screen.getByRole("heading", { level: 1 }).compareDocumentPosition(banner) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      screen.getAllByRole("link", { name: /Créer mon compte gratuit/ }).length,
-    ).toBeGreaterThan(0);
-
-    // Aucun parcours d'achat sans compte : la carte Analyse ne monte pas le bouton de paiement.
-    expect(mocks.billingActionsProps).not.toHaveBeenCalled();
-    const panel = screen.getByTestId("launch-offer-panel");
-    expect(panel.textContent).toContain(
-      "Offerte pendant 7 jours à l’inscription, sans carte bancaire.",
-    );
-    expect(
-      await within(panel).findByText(/Abonnement mensuel prélevé automatiquement/),
-    ).toBeTruthy();
-    expect(within(panel).getByRole("link", { name: "Commencer l’essai gratuit" })).toBeTruthy();
-  });
-
-  it("essai gratuit : le bandeau tient en deux lignes et ouvre le texte complet à un tap", () => {
-    mocks.launch.mockReturnValue({ active: true, pending: false });
-    render(<OffersPage />);
-
-    const banner = screen.getByTestId("launch-offer-banner");
-    const conditions = screen.getByTestId("launch-offer-conditions");
-    expect(banner.textContent).toContain("Essai gratuit de 7 jours, sans carte bancaire.");
-    expect(conditions.hidden).toBe(true);
-
-    const toggle = within(banner).getByRole("button", { name: "Voir les conditions" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(toggle);
-    expect(conditions.hidden).toBe(false);
-    expect(conditions.textContent).toBe(LAUNCH_OFFER_VISITOR_TEXT);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(toggle.textContent).toBe("Masquer les conditions");
-  });
-
-  it("un seul bouton primaire dans l'en-tête : l'essai pour un visiteur quand il est proposé", () => {
+  it("un seul bouton primaire dans l'en-tête, l'analyse exemple, avec ou sans compte", () => {
     const primaryOf = (container: HTMLElement) =>
       Array.from(container.querySelector("section")!.querySelectorAll("a, button")).filter((node) =>
         node.className.includes("bg-ink-black text-white hover:bg-brand-navy"),
       );
-    mocks.launch.mockReturnValue({ active: true, pending: false });
-    const trial = render(<OffersPage />);
-    const [primary, ...others] = primaryOf(trial.container);
-    expect(others).toEqual([]);
-    expect(primary.textContent).toBe("Commencer l’essai gratuit de 7 jours");
-    expect(primary.getAttribute("href")).toBe(
-      "/login?mode=investor&redirect=%2Fsales&reason=offre",
-    );
-    // L'analyse exemple reste proposée, en bouton secondaire.
-    const header = trial.container.querySelector("section")!;
-    const example = within(header).getByRole("link", { name: "Voir une analyse exemple" });
-    expect(example.getAttribute("href")).toBe("/annonce-exemple");
-    expect(example.className).not.toContain("bg-gold text-brand-navy");
-    cleanup();
-
-    // Sans essai, ou pour un compte connecté : les boutons d'origine.
-    for (const state of [
-      { launch: { active: false, pending: false }, user: null },
-      { launch: { active: false, pending: true }, user: null },
-      { launch: { active: true, pending: false }, user: { id: "user-1" } },
-    ]) {
-      mocks.launch.mockReturnValue(state.launch);
-      mocks.user.mockReturnValue(state.user);
+    for (const user of [null, { id: "user-1" }]) {
+      mocks.user.mockReturnValue(user);
       const { container } = render(<OffersPage />);
       expect(primaryOf(container).map((node) => node.textContent)).toEqual([
         "Voir une analyse exemple",
       ]);
-      expect(container.textContent).not.toContain("Commencer l’essai gratuit de 7 jours");
       cleanup();
     }
   });
 
   it("inscrit depuis /offres avec le motif « offre »", () => {
-    mocks.launch.mockReturnValue({ active: true, pending: false });
     render(<OffersPage />);
-    const signup = "/login?mode=investor&redirect=%2Fsales&reason=offre";
     const discovery = screen.getByRole("article", { name: "Découverte" });
     expect(
       within(discovery)
         .getByRole("link", { name: "Créer mon compte gratuit" })
         .getAttribute("href"),
-    ).toBe(signup);
-    expect(
-      within(screen.getByTestId("launch-offer-panel"))
-        .getByRole("link", { name: "Commencer l’essai gratuit" })
-        .getAttribute("href"),
-    ).toBe(signup);
+    ).toBe("/login?mode=investor&redirect=%2Fsales&reason=offre");
   });
 
   it("dit ce que chaque offre chiffre : une vente, ou toutes", () => {
@@ -632,44 +513,13 @@ describe("page Offres", () => {
   });
 
   it("dit le prix dans l'en-tête, avec le tarif prévu tant que rien ne se souscrit", async () => {
-    mocks.offer.mockResolvedValue({ configured: false, trialAvailable: true, label: "59 €" });
+    mocks.offer.mockResolvedValue({ configured: false, label: "59 €" });
     render(<OffersPage initialSubscriptionOpen={false} />);
     const line = screen.getByTestId("offers-price-line");
     expect(line.textContent).toBe(
       "Découverte gratuite · Analyse 59 € TTC / mois, pas encore souscriptible",
     );
     expect(screen.getByRole("heading", { level: 1 }).parentElement?.contains(line)).toBe(true);
-  });
-
-  it("le bandeau et son emplacement réservé ont la même hauteur minimale", () => {
-    mocks.launch.mockReturnValue({ active: false, pending: true });
-    render(<OffersPage />);
-    const reserved = screen.getByTestId("launch-offer-banner-placeholder").className;
-    cleanup();
-    mocks.launch.mockReturnValue({ active: true, pending: false });
-    render(<OffersPage />);
-    const banner = screen.getByTestId("launch-offer-banner").className;
-    const heights = (classes: string) =>
-      classes.split(" ").filter((name) => name.includes("min-h-"));
-    expect(heights(reserved)).toEqual(heights(banner));
-    expect(heights(banner).length).toBeGreaterThan(0);
-  });
-
-  it("essai gratuit : un compte connecté n'a pas l'invitation, mais son parcours d'abonnement", () => {
-    mocks.launch.mockReturnValue({ active: true, pending: false });
-    mocks.user.mockReturnValue({ id: "user-1" });
-    render(<OffersPage />);
-    expect(screen.queryByTestId("launch-offer-banner")).toBeNull();
-    expect(screen.queryByTestId("launch-offer-panel")).toBeNull();
-    expect(mocks.billingActionsProps).toHaveBeenCalled();
-  });
-
-  it("n'affiche ni l'offre de lancement ni le bouton de paiement tant que l'état est inconnu", () => {
-    mocks.launch.mockReturnValue({ active: false, pending: true });
-    render(<OffersPage />);
-    expect(screen.queryByTestId("launch-offer-banner")).toBeNull();
-    expect(mocks.billingActionsProps).not.toHaveBeenCalled();
-    expect(screen.getByRole("status", { name: "Chargement de l’offre" })).toBeTruthy();
   });
 
   it("définit l'enchère plafond là où elle est présentée, vers le lexique du guide", async () => {
@@ -707,13 +557,11 @@ describe("page Offres", () => {
   });
 
   it("rendu serveur : ne dit pas « Analyse est un abonnement » tant que l'état de l'offre n'est pas lu", () => {
-    // Pas d'effet côté serveur : l'état de l'offre de lancement et de la souscription est inconnu.
-    mocks.launch.mockReturnValue({ active: false, pending: true });
+    // Pas d'effet côté serveur : l'état de la souscription est inconnu.
     const html = renderToStaticMarkup(<OffersPage />);
     expect(html).not.toMatch(/Analyse est un abonnement/);
     expect(html).not.toMatch(/résiliable à tout moment/);
     expect(html).toContain("Les conditions de souscription s’affichent une fois l’offre chargée.");
-    expect(html).not.toContain("launch-offer-free-note");
   });
 
   it("annonce « Analyse est un abonnement » seulement quand la souscription est lue ouverte", async () => {
@@ -724,36 +572,6 @@ describe("page Offres", () => {
         /Analyse est un abonnement à 59 € TTC \/ mois, prélevé automatiquement chaque mois/,
       ),
     ).toBeTruthy();
-  });
-
-  it("essai gratuit : le prix reste dit, et la carte Découverte et le comparatif disent quand ses limites s'appliquent", async () => {
-    mocks.launch.mockReturnValue({ active: true, pending: false });
-    mocks.offer.mockResolvedValue({ configured: false, trialAvailable: false, label: "59 €" });
-    const { container } = render(<OffersPage />);
-    await screen.findByTestId("price-note");
-    expect(container.textContent).not.toMatch(/Analyse est un abonnement/);
-    expect(container.textContent).toContain(
-      "Analyse : tarif prévu 59 € TTC / mois, pas encore souscriptible. Elle est offerte pendant 7 jours à l’inscription, sans carte bancaire.",
-    );
-    const discovery = screen.getByTestId("launch-offer-free-note");
-    const comparison = screen.getByTestId("launch-offer-comparison-note");
-    for (const note of [discovery, comparison]) {
-      expect(note.textContent).toContain("qui suivent la confirmation de son adresse email");
-      expect(note.textContent).toContain("bénéficie de l’offre Analyse (un essai par personne)");
-      expect(note.textContent).toContain("s’appliquent ensuite");
-    }
-    // La carte Découverte contient sa mention, le comparatif la sienne.
-    expect(discovery.closest("article")?.textContent).toContain("Découverte");
-    expect(comparison.nextElementSibling?.tagName).toBe("UL");
-  });
-
-  it("hors offre de lancement, aucune mention de l'offre de lancement dans la carte ni le comparatif", async () => {
-    render(<OffersPage />);
-    await screen.findByText(
-      /Abonnement mensuel prélevé automatiquement chaque mois jusqu’à sa résiliation\. Sans engagement/,
-    );
-    expect(screen.queryByTestId("launch-offer-free-note")).toBeNull();
-    expect(screen.queryByTestId("launch-offer-comparison-note")).toBeNull();
   });
 
   it("ne liste plus les « scénarios » parmi les bénéfices de l'offre Analyse", () => {
@@ -770,7 +588,6 @@ describe("page Offres : achat d'une vente à l'unité", () => {
   it("achat fermé : la page actuelle, sans ligne ni phrase ni ligne du comparatif", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: false, label: "19 € TTC", amountCents: 1900 },
     });
@@ -795,7 +612,6 @@ describe("page Offres : achat d'une vente à l'unité", () => {
   it("achat ouvert : la ligne sous Découverte, la phrase sous les cartes et la ligne du comparatif", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });
@@ -816,7 +632,6 @@ describe("page Offres : achat d'une vente à l'unité", () => {
   it("achat ouvert : la FAQ du déblocage propose la vente à l'unité ou l'offre Analyse", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });
@@ -832,7 +647,6 @@ describe("page Offres : achat d'une vente à l'unité", () => {
   it("le prix suit l'offre lue, et le seuil de la comparaison suit l'arithmétique des prix", async () => {
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: true, label: "12 € TTC", amountCents: 1200 },
     });
@@ -850,7 +664,6 @@ describe("page Offres : achat d'une vente à l'unité", () => {
     mocks.legalReady.mockReturnValue({ ready: false, missing: ["NEXT_PUBLIC_LEGAL_ENTITY_NAME"] });
     mocks.offer.mockResolvedValue({
       configured: true,
-      trialAvailable: true,
       label: "59 € TTC / mois",
       saleUnlock: { open: true, label: "19 € TTC", amountCents: 1900 },
     });

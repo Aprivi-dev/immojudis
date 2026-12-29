@@ -14,15 +14,6 @@ import type { FeeRegimeKey } from "@/lib/fee-regime-open";
  * 20261103100000).
  */
 export const ANALYSIS_TRIAL_DAYS = 7 as const;
-/**
- * Le checkout Stripe n'ajoute plus d'essai : l'essai de 7 jours est accordé à l'inscription
- * (décision du 25/10/2026). Le code de l'essai Stripe (une fois par carte et par client) reste en
- * place, inactif ; le remettre à `true` rouvrirait un second essai, avec carte, au paiement. Avant
- * de le rouvrir : un essai qui se terminerait pendant une suspension des prélèvements pour litige
- * verrait sa première facture annulée (comportement de Stripe supposé), et l'accès reviendrait à la
- * reprise sans premier paiement (`docs/runbooks/ouverture-paiements.md`, scénario 9).
- */
-export const STRIPE_CHECKOUT_TRIAL_OFFERED = false as boolean;
 /** Approved local commercial contract: 59 EUR TTC billed every month. */
 export const ANALYSIS_RECURRING_PRICE_CENTS = 5_900 as const;
 export const ANALYSIS_RECURRING_CURRENCY = "eur" as const;
@@ -31,8 +22,8 @@ export const ANALYSIS_RECURRING_INTERVAL_COUNT = 1 as const;
 // Stripe accepts a Checkout expiry from 30 minutes onward. The extra minute
 // absorbs request latency while keeping the reservation and Session windows aligned.
 export const ANALYSIS_CHECKOUT_EXPIRY_MINUTES = 31 as const;
-export const ANALYSIS_OFFER_CODE = "analyse_subscription_trial_7_days" as const;
-export const ANALYSIS_BILLING_MODEL = "subscription_trial_7_days" as const;
+/** Code d'offre des anciennes preuves d'acceptation avec essai : lu, jamais écrit. */
+export const ANALYSIS_TRIAL_OFFER_CODE = "analyse_subscription_trial_7_days" as const;
 export const ANALYSIS_SUBSCRIPTION_OFFER_CODE = "analyse_subscription_recurring" as const;
 export const ANALYSIS_SUBSCRIPTION_BILLING_MODEL = "subscription_recurring" as const;
 
@@ -140,9 +131,8 @@ export function analysisOfferLabelMatchesPrice(
 }
 
 /**
- * Libellé de la période d'essai du checkout Stripe, avec carte bancaire. Inactif tant que
- * `STRIPE_CHECKOUT_TRIAL_OFFERED` est faux ; il ne doit pas être confondu avec l'essai gratuit sans
- * carte de l'inscription (`LAUNCH_OFFER_LABEL`).
+ * Libellés d'une ancienne commande avec essai Stripe et carte bancaire, pour la confirmation renvoyée
+ * d'après sa preuve. À ne pas confondre avec l'essai gratuit sans carte (`src/lib/launch-offer.ts`).
  */
 export const ANALYSIS_TRIAL_LABEL = "Période d’essai Stripe (avec carte)";
 export const ANALYSIS_RECURRING_LABEL =

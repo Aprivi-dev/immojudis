@@ -131,7 +131,7 @@ async function setup(page: Page, { exportStatus = 200 }: { exportStatus?: number
   );
   await page.route("**/api/billing/offer", (route) =>
     route.fulfill({
-      json: { configured: true, trialDays: 7, trialAvailable: false, label: "59 € / mois" },
+      json: { configured: true, label: "59 € / mois" },
     }),
   );
   await page.route("**/api/favorites**", (route) => route.fulfill({ json: { favorites: [] } }));

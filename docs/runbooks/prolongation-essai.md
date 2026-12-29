@@ -2,7 +2,8 @@
 
 Objet : donner à des comptes choisis l'accès à l'offre Analyse au-delà de leur essai de 7 jours (bêta-testeurs,
 retour d'expérience promis, réouverture des paiements…). Public : le propriétaire, administrateur avec double
-authentification. L'essai de 7 jours lui-même est décrit dans `docs/runbooks/offre-de-lancement.md`.
+authentification. L'essai de 7 jours lui-même est décrit dans
+`docs/runbooks/offre-de-lancement.md` (dépôt privé).
 
 > **L'essai à l'inscription est arrêté pour tous depuis la migration
 > `20261120100000_free_account_single_sale_unlock.sql`** (décision du propriétaire du 15/11/2026), et les
@@ -40,8 +41,8 @@ note, date). Une prolongation suivante remplace `manual_grant` (il n'y a pas d'h
 seul à la date : la fonction d'accès `has_active_analysis_access` exige un statut `trialing` ou `active` et une
 fin dans le futur. Le compte revient alors en Découverte sans autre geste.
 
-Interaction avec Stripe : un futur abonnement Stripe réécrit la ligne (webhook). Le checkout n'ajoute plus d'essai
-(`STRIPE_CHECKOUT_TRIAL_OFFERED = false`). Point connu, en cours de traitement (propositions n° 11 et 12 du
+Interaction avec Stripe : un futur abonnement Stripe réécrit la ligne (webhook). Le checkout n'ajoute aucun
+essai. Point connu, en cours de traitement (propositions n° 11 et 12 du
 compte-rendu du 27/10/2026) : tant que la prolongation s'enregistre comme un abonnement ordinaire, un compte
 prolongé ne peut pas souscrire avant sa date de fin et voit des boutons Stripe qui échouent.
 

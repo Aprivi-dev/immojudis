@@ -3,7 +3,6 @@ import type { AiReviewProjectionReadModel } from "@/lib/ai-review-guard";
 import type { AuctionSale } from "@/lib/types";
 import {
   LISTING_DETAIL_LINE,
-  LISTING_LAUNCH_OFFER_LINE,
   listingAccessLine,
   listingDate,
   listingDepartmentLine,
@@ -91,39 +90,6 @@ describe("listingAccessLine", () => {
     };
     expect(listingAccessLine(tribunal, access)).toBe(LISTING_DETAIL_LINE);
     expect(listingAccessLine(notary, access)).toBe(LISTING_DETAIL_LINE);
-  });
-
-  it("reste neutre tant que l'état de l'offre de lancement est inconnu (rendu serveur compris)", () => {
-    for (const access of [
-      { locked: true, analysisLocked: true, unlocked: false, freeUnlockAvailable: false },
-      { locked: false, analysisLocked: true, unlocked: false, freeUnlockAvailable: true },
-    ]) {
-      expect(listingAccessLine(tribunal, { ...access, launchPending: true })).toBe(
-        LISTING_DETAIL_LINE,
-      );
-      expect(listingAccessLine(notary, { ...access, launchPending: true })).toBe(
-        LISTING_DETAIL_LINE,
-      );
-    }
-  });
-
-  it("essai gratuit : le visiteur lit la ligne courte de l'essai, pour toutes les ventes", () => {
-    const visitor = {
-      locked: true,
-      analysisLocked: true,
-      unlocked: false,
-      freeUnlockAvailable: false,
-      launchOffer: true,
-    };
-    expect(LISTING_LAUNCH_OFFER_LINE).toBe("Inscription gratuite : 7 jours d’offre Analyse");
-    for (const sale of [tribunal, notary]) {
-      expect(listingAccessLine(sale, visitor)).toBe(LISTING_LAUNCH_OFFER_LINE);
-    }
-    // Hors offre, ou pour un compte connecté, la ligne habituelle ne change pas.
-    expect(listingAccessLine(tribunal, { ...visitor, launchOffer: false })).toBe(FREE_LINE);
-    expect(listingAccessLine(tribunal, { ...visitor, locked: false, analysisLocked: false })).toBe(
-      LISTING_DETAIL_LINE,
-    );
   });
 
   it("garde les lignes d'un compte dont les droits sont connus", () => {

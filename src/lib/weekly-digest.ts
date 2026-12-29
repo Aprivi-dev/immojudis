@@ -1,6 +1,6 @@
 import "server-only";
 import { ConfigurationError } from "@/lib/api-errors";
-import { errorDetailForLog } from "@/lib/error-detail-for-log";
+import { errorCode } from "@/lib/log-error-code";
 import { resolveNoReplyEmailConfig } from "@/lib/email-alerts";
 import { openSendGate, resendLimit } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
@@ -478,14 +478,14 @@ export async function runWeeklyDigest({
       return;
     }
 
-    // Un échec ne garde au journal qu'un code court : le détail va aux journaux d'exécution, jamais
-    // dans la base.
+    // Un échec ne garde au journal qu'un code court ; les journaux d'exécution y ajoutent celui
+    // de l'erreur, jamais son texte.
     const fail = async (code: WeeklyDigestFailureCode, error?: unknown) => {
       console.error(
         JSON.stringify({
           scope: "weekly-digest.failure",
           code,
-          ...(error === undefined ? {} : { detail: errorDetailForLog(error).slice(0, 200) }),
+          ...(error === undefined ? {} : { detail: errorCode(error) }),
         }),
       );
       // Refus pour limite : l'email n'est pas parti, il ne consomme pas d'essai.

@@ -22,8 +22,8 @@ Lexique : « Price » = le tarif Stripe (identifiant `price_…`) ; « UUID » =
   d'achat à l'unité payées il y a 2 heures à 35 jours, et les achats déduits d'un premier mois puis remboursés
   ou contestés depuis moins de 8 jours. Pour un client prélevé sans accès, il lit aussi l'état de ses paiements
   (remboursement, litige). Il lit aussi les factures ouvertes (retenues pour un litige, ou relancées
-  automatiquement par Stripe), et, pour un abonnement dont les prélèvements sont suspendus pour un litige, relit ce
-  litige chez Stripe (50 relectures au plus par passage). Il lit enfin les remboursements échoués depuis moins de
+  automatiquement par Stripe). Il relit chez Stripe (50 relectures au plus par passage) le litige d'un abonnement
+  dont les prélèvements sont suspendus et celui des achats à l'unité contestés en base. Il lit enfin les remboursements échoués depuis moins de
   8 jours (événements `refund.failed` de Stripe), et, en base, les emails de confirmation de commande toujours pas
   envoyés avec certitude un jour après la commande (`commercial_confirmation_deliveries`).
 - Lecture témoin : il demande à Stripe une ligne de trois listes (PaymentIntents avec leur charge, charges,
@@ -475,6 +475,17 @@ disparaît de lui-même. Traiter dans la semaine. Un litige ouvert qui se termin
 signalement d'un achat déjà noté ne veut pas dire une nouvelle inversion. Ne pas modifier l'achat en base pour
 faire taire l'alerte.
 
+### `sale_unlock_dispute_closed_unrecorded` : contestation d'un achat close, clôture non reçue
+
+Dans la journée : la contestation est close chez Stripe, mais l'achat est encore contesté en base et son accès
+suspendu. Gagnée, l'accès est dû au client. Le contrôle n'ouvre rien lui-même.
+
+1. Ouvrir dans Stripe la session (`cs_…`), puis son paiement et sa contestation.
+2. Renvoyer l'événement `charge.dispute.closed`. Le site relit alors le paiement chez Stripe : gagnée, l'accès
+   s'ouvre ; perdue, il est retiré.
+3. L'écart disparaît au contrôle suivant. Sinon, ou si Stripe ne propose plus de renvoyer l'événement : au
+   développeur.
+
 ### `stripe_refund_failed` : remboursement échoué, le client n'a pas reçu son argent
 
 À regarder dans la journée. La banque a refusé un remboursement déjà lancé (carte fermée ou remplacée, par
@@ -530,8 +541,9 @@ La relance automatique (tâche `alert-notifications`, une fois par jour, 8 essai
 qui ont échoué avec certitude. Elle ne renvoie jamais, passé 23 heures, un email peut-être déjà parti (ligne
 `pending`) : au-delà, Resend ne reconnaît plus l'envoi et le client recevrait deux confirmations.
 
-Un achat à l'unité remboursé en totalité, ou perdu en litige, n'attend plus sa confirmation : la relance s'arrête
-(8 essais comptés d'un coup, motif dans `error_message`) et l'écart n'est pas signalé.
+Une commande remboursée en totalité, ou perdue en litige, n'attend plus sa confirmation : la relance s'arrête
+(8 essais comptés d'un coup, motif dans `error_message`) et l'écart n'est plus signalé. Pour un abonnement, la
+relance relit d'abord le paiement chez Stripe ; illisible, rien ne part et l'essai n'est pas compté.
 
 **Ne jamais passer une ligne à `sent` si l'email n'est pas parti**, même pour fermer l'alerte : ce statut est affiché
 dans le dossier de rétractation, comme preuve que la confirmation a été envoyée.

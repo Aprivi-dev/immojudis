@@ -9,7 +9,6 @@ import { PointsToVerifyBadge } from "@/components/PointsToVerifyBadge";
 import { SaleCountdown } from "@/components/SaleCountdown";
 import { SaleProcedureBadge } from "@/components/SaleProcedureBadge";
 import { useFeeRegimes } from "@/components/FeeRegimesProvider";
-import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { useViewedSales } from "@/hooks/use-viewed-sales";
 import type { AiReviewProjectionReadModel, AiReviewRequestStatus } from "@/lib/ai-review-guard";
 import { pointsToVerify } from "@/lib/search/points-to-verify";
@@ -274,7 +273,6 @@ const ListingRow = memo(function ListingRow({
     pepite,
     pepiteFloodExposed,
   });
-  const { active: launchOffer, pending: launchPending } = useLaunchOffer();
   const openFeeRegimes = useFeeRegimes()?.open;
   const accessLine = listingAccessLine(sale, {
     locked,
@@ -282,8 +280,6 @@ const ListingRow = memo(function ListingRow({
     unlocked,
     freeUnlockAvailable,
     verifying,
-    launchOffer,
-    launchPending,
     openFeeRegimes,
   });
   const review = facts.review;

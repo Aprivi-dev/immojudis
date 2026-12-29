@@ -8,8 +8,8 @@ import {
   renderInformationRequestEmail,
 } from "../../../emails/information-request";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
-import { ResendRejectedError } from "@/lib/resend-limits";
-import { errorDetailForLog } from "@/lib/error-detail-for-log";
+import { isCertainResendRefusal, ResendRejectedError } from "@/lib/resend-limits";
+import { errorCode } from "@/lib/log-error-code";
 import { assertNoInformationAgentCommercialMention } from "@/lib/information-agent-commercial-guard";
 import { informationAgentContributionUrl } from "@/lib/information-agent-contribution";
 import {
@@ -442,13 +442,13 @@ export async function approveAndSendMission({
       ]);
       throw new InformationAgentSentButUnrecordedError(error);
     }
-    // Resend n'a pas répondu à temps (ou la connexion est tombée) : l'email a peut-être été
+    // Resend n'a pas confirmé l'envoi (délai, connexion tombée, 409 ou panne) : l'email a peut-être été
     // accepté. Ce n'est pas un échec établi. La demande est marquée « à vérifier » : le délai de
     // 30 jours reste tenu (assertInformationAgentRecipientCooldown), la vérification est
     // demandée, et un renvoi dans les 24 heures réutilise la clé d'idempotence (pas de doublon).
     const unverified = isIndeterminateSendError(error);
     const reason = unverified
-      ? `Envoi à vérifier : Resend n’a pas répondu à temps, l’email est peut-être parti. Vérifiez dans Resend (clé d’idempotence ${informationAgentIdempotencyKey(approval.case_id)}, valable 24 h) avant tout renvoi.`
+      ? `Envoi à vérifier : Resend n’a pas confirmé l’envoi, l’email est peut-être parti. Vérifiez dans Resend (clé d’idempotence ${informationAgentIdempotencyKey(approval.case_id)}, valable 24 h) avant tout renvoi.`
       : detail;
     await updateMissionOrThrow(mission.id, mission.user_id, {
       status: "failed",
@@ -499,10 +499,11 @@ export function assertUnverifiedSendWithinIdempotencyWindow(
 }
 
 /**
- * Erreur dont on ne peut pas dire si l'email est parti : délai dépassé (`AbortSignal.timeout`) ou
- * connexion coupée après l'envoi de la requête. Une réponse d'erreur de Resend, elle, est un refus.
+ * Erreur dont on ne peut pas dire si l'email est parti : réponse de Resend qui ne le prouve pas (selon son statut,
+ * `isCertainResendRefusal`), délai dépassé (`AbortSignal.timeout`) ou connexion coupée après l'envoi de la requête.
  */
 function isIndeterminateSendError(error: unknown): boolean {
+  if (error instanceof ResendRejectedError) return !isCertainResendRefusal(error);
   if (!(error instanceof Error)) return false;
   if (error.name === "TimeoutError" || error.name === "AbortError") return true;
   const code = String((error as { code?: unknown }).code ?? "");
@@ -545,12 +546,12 @@ export class InformationAgentSentButUnrecordedError extends Error {
 }
 
 /**
- * Resend n'a pas répondu à temps : l'email est peut-être parti. La mission est « à vérifier » (motif dans
+ * Resend n'a pas confirmé l'envoi : l'email est peut-être parti. La mission est « à vérifier » (motif dans
  * `failure_reason`) ; aucun envoi automatique ne doit suivre avant vérification.
  */
 export class InformationAgentUnverifiedSendError extends Error {
   constructor(cause: unknown) {
-    super("Information-agent send outcome unknown (provider timeout)", { cause });
+    super("Information-agent send outcome unknown", { cause });
     this.name = "InformationAgentUnverifiedSendError";
   }
 }
@@ -560,16 +561,11 @@ export class InformationAgentUnverifiedSendError extends Error {
  * fournisseur ; jamais le texte d'une erreur de la base ou du code.
  */
 function failureDetail(error: unknown): string {
-  if (
-    error instanceof PublicApiError ||
-    error instanceof ConfigurationError ||
-    error instanceof ResendRejectedError
-  ) {
+  if (error instanceof ResendRejectedError) return error.providerDetail.slice(0, 1000);
+  if (error instanceof PublicApiError || error instanceof ConfigurationError) {
     return error.message.slice(0, 1000);
   }
-  console.error(
-    JSON.stringify({ scope: "information_agent.send", error: errorDetailForLog(error) }),
-  );
+  console.error(JSON.stringify({ scope: "information_agent.send", error: errorCode(error) }));
   return "Erreur interne pendant l’envoi.";
 }
 

@@ -8,8 +8,6 @@ import { fetchSaleLandReport, downloadSaleLandReport } from "@/lib/land-report-c
 import { LAND_SCOPE_LABELS, LAND_SOURCE_STATUS_LABELS } from "@/lib/land-report-export";
 import { safeExternalHttpUrl } from "@/lib/external-url";
 import { formatNumericDateTime } from "@/lib/format/dates";
-import { useLaunchOffer } from "@/hooks/use-launch-offer";
-import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import type {
   LandProjectKind,
   LandReport,
@@ -70,7 +68,6 @@ export function LandPotentialPanel({
   landSurfaceM2 = null,
   onReport,
 }: Props) {
-  const launchOffer = useLaunchOffer();
   // Fiche d'une vente qu'un compte gratuit n'a pas débloquée : le bloc dit qu'il est fermé, la carte
   // du déblocage dit comment l'ouvrir.
   const closedForSale = useClosedForSale();
@@ -185,16 +182,9 @@ export function LandPotentialPanel({
         </p>
       ) : !enabled ? (
         <div className={styles.notice}>
-          <p>
-            {launchOffer.pending
-              ? "L’accès au dossier PLU et risques de chaque annonce dépend de votre offre."
-              : launchOffer.active
-                ? `L’offre Analyse donne accès au dossier PLU et risques de chaque annonce. Elle est offerte pendant ${ANALYSIS_TRIAL_DAYS} jours à l’inscription, une fois par personne.`
-                : "L’offre Analyse donne accès au dossier PLU et risques de chaque annonce."}
-          </p>
+          <p>L’offre Analyse donne accès au dossier PLU et risques de chaque annonce.</p>
           <a href={offersPathFromSale(saleId)}>
-            {launchOffer.active ? "Voir l’essai gratuit" : "Découvrir l’offre Analyse"}{" "}
-            <ArrowUpRight size={15} aria-hidden="true" />
+            Découvrir l’offre Analyse <ArrowUpRight size={15} aria-hidden="true" />
           </a>
         </div>
       ) : (

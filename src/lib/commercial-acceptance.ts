@@ -12,26 +12,33 @@ import {
   type ConfirmationOutcome,
   ConfirmationAbandonedError,
   ConfirmationNotSendableError,
+  ConfirmationPostponedError,
   deliverConfirmationOnce,
   listRetryableConfirmations,
+  OrderRevokedError,
 } from "@/lib/commercial-confirmation-delivery";
 import { errorCode } from "@/lib/log-error-code";
-import { revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
+import { REVOKED_PAYMENT_STATES, revokedSaleUnlockSessions } from "@/lib/sale-unlock-purchase";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { ConfigurationError } from "@/lib/api-errors";
-import { getStripe, stripeObjectId } from "@/lib/billing-stripe";
+import {
+  getStripe,
+  invoicePaymentSettled,
+  PAYMENT_READ_OPTIONS,
+  readStripePaymentState,
+  stripeObjectId,
+} from "@/lib/billing-stripe";
 import { unitPurchaseDeductionCentsOf } from "@/lib/billing-unit-deduction";
 import { subscriptionRenewal } from "@/lib/subscription-renewal";
 import { paidPurchasesDeductionText } from "@/lib/subscription-schedule";
 import { formatDate, formatDateTime } from "@/lib/format/dates";
 import {
-  ANALYSIS_BILLING_MODEL,
-  ANALYSIS_OFFER_CODE,
+  ANALYSIS_TRIAL_OFFER_CODE,
   ANALYSIS_RECURRING_CURRENCY,
   ANALYSIS_RECURRING_LABEL,
+  ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
   ANALYSIS_SUBSCRIPTION_OFFER_CODE,
   ANALYSIS_SUBSCRIPTION_ONLY_LABEL,
-  ANALYSIS_TRIAL_DAYS,
   ANALYSIS_TRIAL_LABEL,
   resolveAnalysisOfferLabel,
   SALE_UNLOCK_CURRENCY,
@@ -81,9 +88,6 @@ export type SaleUnlockConfirmationOutcome = "unlocked" | "credit";
 
 export type CommercialAcceptanceOffer = {
   priceId: string;
-  offerCode?: string;
-  billingModel?: string;
-  trialDays?: number;
   amountCents?: number | null;
   currency?: string;
   recurringInterval?: string | null;
@@ -123,9 +127,6 @@ export async function recordCommercialAcceptance({
   const email =
     normalizeEmail(typeof auth.claims.email === "string" ? auth.claims.email : null) || null;
   const currency = offer.currency ?? ANALYSIS_RECURRING_CURRENCY;
-  const offerCode = offer.offerCode ?? ANALYSIS_OFFER_CODE;
-  const billingModel = offer.billingModel ?? ANALYSIS_BILLING_MODEL;
-  const trialDays = offer.trialDays ?? ANALYSIS_TRIAL_DAYS;
   const offerLabel = resolveAnalysisOfferLabel();
   const { error } = await supabaseAdmin.from("commercial_acceptances").insert({
     id: acceptanceId,
@@ -135,7 +136,7 @@ export async function recordCommercialAcceptance({
     terms_sha256: LEGAL_DOCUMENTS.terms.sha256,
     privacy_version: consent.privacyVersion,
     privacy_sha256: LEGAL_DOCUMENTS.privacy.sha256,
-    offer_code: offerCode,
+    offer_code: ANALYSIS_SUBSCRIPTION_OFFER_CODE,
     amount_cents: offer.amountCents ?? null,
     currency,
     terms_accepted: consent.termsAccepted,
@@ -153,10 +154,11 @@ export async function recordCommercialAcceptance({
       amount_cents: offer.amountCents ?? null,
       currency,
       price_id: offer.priceId,
-      billing_model: billingModel,
-      trial_days: trialDays,
-      trial_label: trialDays > 0 ? ANALYSIS_TRIAL_LABEL : null,
-      recurring_label: trialDays > 0 ? ANALYSIS_RECURRING_LABEL : ANALYSIS_SUBSCRIPTION_ONLY_LABEL,
+      billing_model: ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
+      // Forme commune à toutes les preuves : les anciennes peuvent porter un essai.
+      trial_days: 0,
+      trial_label: null,
+      recurring_label: ANALYSIS_SUBSCRIPTION_ONLY_LABEL,
       payment_method_required: true,
       recurring_interval: offer.recurringInterval ?? null,
       recurring_interval_count: offer.recurringIntervalCount ?? null,
@@ -254,6 +256,11 @@ type ConfirmedOrder = ConfirmationOrder & {
    * être retiré depuis, l'achat est relu ; la confirmation explique les deux issues possibles.
    */
   saleUnlockOutcome?: SaleUnlockConfirmationOutcome;
+  /**
+   * Relance d'un envoi échoué : l'abonnement a pu être remboursé depuis, son paiement est relu chez Stripe.
+   * Lecture impossible : rien ne part, et le passage suivant réessaie sans qu'un essai soit compté.
+   */
+  retried?: boolean;
 };
 
 export async function sendCommercialConfirmation(
@@ -296,7 +303,7 @@ export async function sendCommercialConfirmation(
 }
 
 async function confirmationContent(
-  { acceptanceId, checkoutSessionId, userId, paidAt, saleUnlockOutcome }: ConfirmedOrder,
+  { acceptanceId, checkoutSessionId, userId, paidAt, saleUnlockOutcome, retried }: ConfirmedOrder,
   appUrl: string,
 ): Promise<ConfirmationContent> {
   const { data: acceptance, error: acceptanceError } = await supabaseAdmin
@@ -312,7 +319,7 @@ async function confirmationContent(
       !saleUnlockOutcome &&
       (await revokedSaleUnlockSessions([checkoutSessionId])).has(checkoutSessionId)
     ) {
-      throw new ConfirmationAbandonedError("Achat remboursé ou perdu en litige : accès retiré.");
+      throw new OrderRevokedError();
     }
     const accepted = {
       termsVersion: acceptance.terms_version,
@@ -330,6 +337,12 @@ async function confirmationContent(
       outcome: saleUnlockOutcome,
     });
   }
+  if (retried) {
+    const revoked = await subscriptionOrderRevoked(checkoutSessionId).catch((error: unknown) => {
+      throw new ConfirmationPostponedError(`Paiement illisible chez Stripe (${errorCode(error)}).`);
+    });
+    if (revoked) throw new OrderRevokedError();
+  }
   const { data: subscription, error: subscriptionError } = await supabaseAdmin
     .from("user_subscriptions")
     .select("status,current_period_end,stripe_subscription_id,metadata")
@@ -342,7 +355,7 @@ async function confirmationContent(
   // l'offre actuelle, l'abonnement mensuel : jamais comme un « accès 30 jours ».
   const isRecurringOffer =
     !acceptance?.offer_code ||
-    acceptance.offer_code === ANALYSIS_OFFER_CODE ||
+    acceptance.offer_code === ANALYSIS_TRIAL_OFFER_CODE ||
     acceptance.offer_code === ANALYSIS_SUBSCRIPTION_OFFER_CODE;
   const evidence = jsonRecord(acceptance?.evidence);
   const trialDays = numberValue(evidence.trial_days) ?? 0;
@@ -457,6 +470,28 @@ async function confirmationContent(
 }
 
 /**
+ * Le paiement de la première facture de l'abonnement est-il remboursé en totalité ou perdu en litige ? Même règle
+ * que l'achat à l'unité (`REVOKED_PAYMENT_STATES`). Une première facture à 0 € n'a aucun paiement à rembourser.
+ */
+async function subscriptionOrderRevoked(checkoutSessionId: string): Promise<boolean> {
+  const { invoice } = await getStripe().checkout.sessions.retrieve(
+    checkoutSessionId,
+    { expand: ["invoice.payments"] },
+    PAYMENT_READ_OPTIONS,
+  );
+  if (!invoice) return false;
+  if (typeof invoice === "string" || !invoice.payments) {
+    throw new Error("Stripe checkout session: invoice payments not expanded.");
+  }
+  for (const payment of invoice.payments.data) {
+    const paymentIntentId = stripeObjectId(payment.payment.payment_intent);
+    if (!paymentIntentId || !invoicePaymentSettled(payment)) continue;
+    if (REVOKED_PAYMENT_STATES.includes(await readStripePaymentState(paymentIntentId))) return true;
+  }
+  return false;
+}
+
+/**
  * Ce que la première facture de l'abonnement a encaissé, puis le prélèvement suivant. Rien n'est
  * recalculé : les montants payés viennent de la facture Stripe, la suite de l'abonnement synchronisé.
  * Un fait inconnu n'a pas de ligne ; l'email part quand même (il porte aussi le tarif et la périodicité).
@@ -501,7 +536,7 @@ async function subscriptionPaymentLines(
     }
     return lines;
   } catch (error) {
-    console.error("[billing] confirmation sent without the amount paid", error);
+    console.error("[billing] confirmation sent without the amount paid", errorCode(error));
     return [];
   }
 }
@@ -650,7 +685,8 @@ export async function retryFailedCommercialConfirmations({
   );
   let sentCount = 0;
   for (const candidate of candidates) {
-    if ((await sendCommercialConfirmation(candidate)) === "sent") sentCount += 1;
+    const outcome = await sendCommercialConfirmation({ ...candidate, retried: true });
+    if (outcome === "sent") sentCount += 1;
   }
   return {
     configured: true,

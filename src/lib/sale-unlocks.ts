@@ -1,9 +1,7 @@
 import { ceilingTermText, ceilingTermWithScopeText } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { isFreeUnlockAvailable } from "@/lib/free-unlock-available";
-import { launchOfferText } from "@/lib/launch-offer";
 import { PLAN_LIMITS } from "@/lib/plan-limits";
-import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
 
 /**
  * Le déblocage du compte gratuit (offre Découverte) : une vente en tout, sans remise à zéro. Types
@@ -28,19 +26,6 @@ export {
   FREE_UNLOCK_LABEL,
   FREE_UNLOCK_TEXT,
 } from "@/lib/sale-unlock-visitor-texts";
-
-/**
- * `FREE_ACCESS_LINE`, ou la mention de l'offre de lancement quand elle est active : un compte
- * gratuit a alors les avantages de l'offre Analyse, et la ligne qui présente le compte gratuit ne
- * promet plus le seul déblocage d'une vente. Texte pour un compte connecté ou pour un visiteur
- * (`src/lib/launch-offer.ts`). Les appels à l'inscription et l'accueil passent par ici.
- */
-export function freeAccessLine({
-  launchOffer = false,
-  signedIn = false,
-}: { launchOffer?: boolean; signedIn?: boolean } = {}): string {
-  return launchOffer ? launchOfferText(signedIn ? "account" : "visitor") : FREE_ACCESS_LINE;
-}
 
 export type SaleUnlockStatus = {
   saleId: string | null;

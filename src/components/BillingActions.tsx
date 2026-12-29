@@ -7,23 +7,17 @@ import { toast } from "@/lib/toast";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { useBillingOffer, type BillingOfferSource } from "@/hooks/use-billing-offer";
-import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { useCheckoutReturn, type CheckoutReturn } from "@/hooks/use-checkout-return";
 import { useOffersSaleReturn } from "@/hooks/use-offers-sale-return";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatShortDate } from "@/lib/format/dates";
-import { launchOfferText } from "@/lib/launch-offer";
+import { LAUNCH_OFFER_ACCOUNT_TEXT } from "@/lib/launch-offer";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { openBillingPortal, openSubscriptionCancellation } from "@/lib/client-billing";
 import { billingPortalActions, pastDueGraceEnd, type PlanBilling } from "@/lib/plans";
 import type { OfferOpeningConsentSource } from "@/lib/offer-opening-consent";
-import {
-  ANALYSIS_SUBSCRIPTION_ONLY_LABEL,
-  ANALYSIS_TRIAL_LABEL,
-  resolveAnalysisOfferLabel,
-  STRIPE_CHECKOUT_TRIAL_OFFERED,
-} from "@/lib/analysis-offer";
+import { ANALYSIS_SUBSCRIPTION_ONLY_LABEL, resolveAnalysisOfferLabel } from "@/lib/analysis-offer";
 import { CheckoutReviewDialog } from "@/components/CheckoutReviewDialogLazy";
 import { OfferOpeningRequest } from "@/components/OfferOpeningRequestLazy";
 import { ANALYSIS_MONTHLY_PRICE_TEXT } from "@/lib/subscription-schedule";
@@ -59,11 +53,10 @@ export function BillingActions({
   const { offer, reload: reloadOffer } = offerSource ?? ownOffer;
   const checkoutReturn = useCheckoutReturn(handleCheckoutReturn);
   const saleReturnPath = useOffersSaleReturn();
-  const launch = useLaunchOffer();
   const planQuery = useAccessPlanQuery(userId);
   const entitlements = userId ? planQuery.data?.plan : undefined;
   const plan = entitlements?.plan ?? null;
-  // Plan Analyse pendant l'essai gratuit à l'inscription (pas d'abonnement) : aucun parcours de paiement.
+  // Plan Analyse pendant un essai prolongé (pas d'abonnement) : aucun parcours de paiement.
   const launchOfferPlan = entitlements?.launchOffer === true;
   const currentPeriodEnd = entitlements?.currentPeriodEnd ?? null;
   const billing = entitlements?.billing ?? null;
@@ -81,8 +74,6 @@ export function BillingActions({
   const [activationRetries, setActivationRetries] = useState(0);
 
   const offerOpen = offer.status === "ready" && offer.open;
-  const trialAvailable =
-    offer.status === "ready" ? offer.trialAvailable : STRIPE_CHECKOUT_TRIAL_OFFERED;
   const offerLabel = (offer.status === "ready" ? offer.label : null) ?? resolveAnalysisOfferLabel();
 
   // Abonné (ou premium, administrateur) : le portail de paiement s'applique. Le surclassement de
@@ -187,9 +178,6 @@ export function BillingActions({
       : hasAnalysis
         ? "Gérer mon abonnement Analyse"
         : "Gérer mon abonnement";
-  const purchaseLabel = trialAvailable
-    ? "Démarrer l’essai Analyse"
-    : `Souscrire à Analyse, ${ANALYSIS_MONTHLY_PRICE_TEXT} par mois`;
   const expiryLabel = formatAccessEnd(currentPeriodEnd, billing);
   const checkoutBanner = checkoutReturnBanner({
     checkoutReturn,
@@ -282,13 +270,10 @@ export function BillingActions({
       ) : launchOfferPlan ? (
         // Pendant l'essai, la souscription n'est pas proposée (décision du 27/10/2026) ; tant qu'elle est
         // fermée, la demande « Me prévenir de l'ouverture » l'est : elle sert justement à la fin de l'essai.
-        <LaunchOfferNotice
-          audience="account"
+        <TrialAccountNotice
           openingSource={offer.status === "ready" && !offer.open ? openingSource : undefined}
         />
-      ) : !userId && !loading && launch.active ? (
-        <LaunchOfferNotice audience="visitor" />
-      ) : checkingAccount || offer.status === "loading" || (!userId && launch.pending) ? (
+      ) : checkingAccount || offer.status === "loading" ? (
         <div
           role="status"
           aria-busy="true"
@@ -320,13 +305,11 @@ export function BillingActions({
                 className="ij-signup-button inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <CreditCard className="h-4 w-4" />
-                {purchaseLabel}
+                Souscrire à Analyse, {ANALYSIS_MONTHLY_PRICE_TEXT} par mois
               </button>
               {!hideHelper ? (
                 <span className="inline-flex items-center justify-center px-3 py-2 text-xs font-semibold text-muted-foreground">
-                  {trialAvailable
-                    ? `${ANALYSIS_TRIAL_LABEL} · abonnement résiliable depuis Mon compte`
-                    : ANALYSIS_SUBSCRIPTION_ONLY_LABEL}
+                  {ANALYSIS_SUBSCRIPTION_ONLY_LABEL}
                 </span>
               ) : null}
             </div>
@@ -370,7 +353,6 @@ export function BillingActions({
             offer={offer}
             offerOpen={offerOpen}
             offerLabel={offerLabel}
-            trialAvailable={trialAvailable}
             reloadOffer={reloadOffer}
             saleReturnPath={saleReturnPath}
           />
@@ -397,36 +379,19 @@ function CheckoutReviewUnavailable() {
 }
 
 /**
- * Essai gratuit à l'inscription : à la place du bouton d'achat, pour un compte en essai ou un
- * visiteur. Aucun paiement n'est proposé ; la mention donne les règles de l'essai (textes de
- * `src/lib/launch-offer.ts`). Un compte en essai peut demander à être prévenu de l'ouverture tant
- * que la souscription est fermée (`openingSource`). Après l'essai, le compte voit le parcours
- * habituel (souscription, ou « Me prévenir de l'ouverture » tant qu'elle est fermée).
+ * Compte en essai gratuit : les règles de l'essai (`src/lib/launch-offer.ts`) à la place du bouton
+ * d'achat. Il peut demander à être prévenu de l'ouverture tant que la souscription est fermée
+ * (`openingSource`). Après l'essai, le compte voit le parcours habituel.
  */
-function LaunchOfferNotice({
-  audience,
-  openingSource,
-}: {
-  audience: "account" | "visitor";
-  /** Compte en essai, souscription fermée : « Me prévenir de l'ouverture », demandé depuis cette page. */
-  openingSource?: OfferOpeningConsentSource;
-}) {
+function TrialAccountNotice({ openingSource }: { openingSource?: OfferOpeningConsentSource }) {
   return (
     <div
       role="status"
       data-testid="launch-offer-notice"
       className="rounded-lg border border-gold/30 bg-gold/10 p-3 text-sm leading-relaxed text-brand-navy"
     >
-      <p>{launchOfferText(audience)}</p>
+      <p>{LAUNCH_OFFER_ACCOUNT_TEXT}</p>
       {openingSource ? <OfferOpeningRequest source={openingSource} className="mt-3" /> : null}
-      {audience === "visitor" ? (
-        <Link
-          href={loginPathWithRedirect("/sales", { reason: "offre" })}
-          className="mt-2 inline-flex min-h-11 items-center font-semibold text-gold-text underline underline-offset-4"
-        >
-          Créer mon compte gratuit
-        </Link>
-      ) : null}
     </div>
   );
 }

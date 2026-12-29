@@ -97,6 +97,7 @@ function PriceRange({ estimate }: { estimate: DvfMarketEstimate }) {
         from={pos(p25)}
         to={pos(p75)}
         mark={median != null ? pos(median) : null}
+        markTitle={median != null ? `Médiane ${ppm2(median)}` : undefined}
       />
       <div className="mt-3 flex flex-wrap justify-between gap-x-6 text-note tabular-nums text-ink-soft">
         <span>min {ppm2(min)}</span>

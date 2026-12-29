@@ -10,7 +10,6 @@ import { useAuth } from "@/hooks/use-auth";
 import { useAccessPlan } from "@/hooks/use-access-plan";
 import { useCreateAlert } from "@/hooks/use-create-alert";
 import { useHasAnalysisAccess } from "@/hooks/use-has-analysis-access";
-import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { useNotificationPreferencesQuery } from "@/hooks/use-notification-preferences";
 import { useTypingField } from "@/hooks/use-typing-field";
 import type { AlertEmailConsentTextVersion } from "@/lib/alert-email-consent-texts";
@@ -18,11 +17,7 @@ import { ONBOARDING_ALERT_EMAIL_CONSENT_TEXTS } from "@/lib/alert-email-consent-
 import { ALERT_EMAIL_RECAP_ENABLED_TEXT } from "@/lib/alert-email-recap-enabled";
 import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
 import { updateNotificationPreferences } from "@/lib/client-api";
-import {
-  LAUNCH_OFFER_ACCOUNT_TEXT,
-  SIGNUP_TRIAL_DENIED_TEXT,
-  signupTrialDateLabel,
-} from "@/lib/launch-offer";
+import { signupTrialDateLabel } from "@/lib/launch-offer";
 import { MARKETING_EMAILS_CONSENT_TEXT } from "@/lib/marketing-emails-consent";
 import { pathWithSearch, saleDetailPath } from "@/lib/navigation";
 import { firstSearchToUrl, type FirstSearch } from "@/lib/first-search";
@@ -69,7 +64,6 @@ function accessSentence(
   if (plan.trialEndedAt) {
     return `Votre essai gratuit s’est terminé le ${signupTrialDateLabel(plan.trialEndedAt)} : votre compte est revenu à l’offre Découverte. ${unlocks}`;
   }
-  if (plan.trialDenied) return `${SIGNUP_TRIAL_DENIED_TEXT} ${unlocks}`;
   return unlocks;
 }
 
@@ -126,7 +120,6 @@ export function InvestorOnboarding({
   unlockHighlights?: string;
 } = {}) {
   const router = useRouter();
-  const launchOffer = useLaunchOffer().active;
   const [step, setStep] = useState(0);
   const [search, setSearch] = useState<FirstSearch>({
     area: initialArea,
@@ -285,14 +278,6 @@ export function InvestorOnboarding({
             ? "Votre essai de l’offre Analyse a commencé"
             : "Bienvenue dans votre compte Découverte"}
         </Eyebrow>
-        {launchOffer ? (
-          <p
-            data-testid="onboarding-launch-offer"
-            className="mt-4 rounded-lg border border-gold/25 bg-gold/10 px-4 py-3 text-sm font-medium leading-relaxed text-foreground"
-          >
-            {LAUNCH_OFFER_ACCOUNT_TEXT}
-          </p>
-        ) : null}
         <ol aria-label="Étapes de démarrage" className="mt-6 flex gap-2">
           {steps.map((label, index) => (
             <li

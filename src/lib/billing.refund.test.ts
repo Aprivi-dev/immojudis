@@ -94,13 +94,18 @@ function stubTables(
 
 const stubAccountRow = (overrides: Row = {}) => stubTables([{ ...ACCOUNT_ROW, ...overrides }]);
 
-function stubRpc({ newEvent = true, recordFails = false } = {}) {
+function stubRpc({ newEvent = true, recordFails = false, applyFails = false } = {}) {
   mocks.rpc.mockImplementation(async (name: string) => {
     if (name === "begin_stripe_webhook_event") return { data: newEvent, error: null };
     if (name === "record_stripe_payment_state") {
       return recordFails
         ? { data: null, error: { message: "db down" } }
         : { data: [{ recorded: true, entitlement_updated: true }], error: null };
+    }
+    if (name === "apply_stripe_subscription_state") {
+      return applyFails
+        ? { data: null, error: { message: "sync down" } }
+        : { data: [{ applied: true, reason: "applied" }], error: null };
     }
     return { data: null, error: null };
   });
@@ -475,6 +480,128 @@ describe("charge.refunded d'un paiement d'abonnement : seule la dernière factur
       },
     );
 
+    describe("l'accès se ferme sans attendre customer.subscription.deleted", () => {
+      const applied = () => rpcCalls("apply_stripe_subscription_state").at(-1)![1];
+
+      it("l'état résilié est appliqué à la ligne, après l'enregistrement du remboursement", async () => {
+        stubAccountRow({ stripe_event_created: 1_800_000_100 });
+        subscribe("sub_1", "pi_month2");
+
+        await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: true });
+
+        expect(applied()).toMatchObject({
+          p_user_id: USER_ID,
+          p_stripe_subscription_id: "sub_1",
+          p_status: "cancelled",
+          p_event_created: 1_800_000_500,
+        });
+        expect(recordCallOrder()).toBeLessThan(mocks.rpc.mock.invocationCallOrder.at(-2)!);
+        expect(mocks.rpc.mock.calls.at(-2)![0]).toBe("apply_stripe_subscription_state");
+      });
+
+      it("un événement d'abonnement plus récent est déjà appliqué : daté de lui, l'état n'est pas périmé", async () => {
+        stubAccountRow({ stripe_event_created: 1_800_000_900 });
+        subscribe("sub_1", "pi_month2");
+
+        await deliverRefund(charge());
+
+        expect(applied()).toMatchObject({
+          p_status: "cancelled",
+          p_event_created: 1_800_000_900,
+        });
+      });
+
+      it("fermeture en échec : l'événement rejoué ferme l'accès, sans seconde résiliation", async () => {
+        subscribe("sub_1", "pi_month2");
+        stubRpc({ applyFails: true });
+        await expect(deliverRefund(charge())).rejects.toThrow("sync down");
+        expect(completionStatus()).toBe("failed");
+
+        stubRpc();
+        await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: true });
+
+        expect(mocks.subscriptionsCancel).toHaveBeenCalledTimes(1);
+        expect(applied()).toMatchObject({ p_status: "cancelled" });
+      });
+
+      it("ligne sans abonnement Stripe : rien n'y est appliqué", async () => {
+        stubAccountRow({ stripe_subscription_id: null });
+        subscribe("sub_refunded", "pi_month2");
+
+        await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: true });
+
+        expect(appliedStates()).toEqual([]);
+      });
+
+      it("la ligne s'est mise à porter l'abonnement pendant la résiliation : son accès se ferme", async () => {
+        const row = { ...ACCOUNT_ROW, stripe_subscription_id: null as string | null };
+        stubTables([row]);
+        subscribe("sub_refunded", "pi_month2");
+        const cancel = mocks.subscriptionsCancel.getMockImplementation()!;
+        mocks.subscriptionsCancel.mockImplementation(async (id: string) => {
+          row.stripe_subscription_id = id;
+          return cancel(id);
+        });
+
+        await deliverRefund(charge());
+
+        expect(appliedStates()).toEqual([["sub_refunded", "cancelled"]]);
+      });
+
+      it("la ligne portait un autre abonnement et prend le remboursé pendant la résiliation : son accès se ferme", async () => {
+        const row = { ...ACCOUNT_ROW };
+        stubTables([row]);
+        subscribe("sub_1", "pi_month1", ended);
+        subscribe("sub_refunded", "pi_month2");
+        const cancel = mocks.subscriptionsCancel.getMockImplementation()!;
+        mocks.subscriptionsCancel.mockImplementation(async (id: string) => {
+          row.stripe_subscription_id = id;
+          return cancel(id);
+        });
+
+        await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: true });
+
+        expect(appliedStates()).toEqual([["sub_refunded", "cancelled"]]);
+      });
+
+      it("abonnement que Stripe ne connaît plus après la résiliation : l'état résilié s'applique", async () => {
+        subscribe("sub_1", "pi_month2");
+        mocks.subscriptionsCancel.mockImplementation(async (id: string) => {
+          atStripe.delete(id);
+        });
+        mocks.subscriptionsRetrieve.mockImplementation(async (id: string) => {
+          const found = atStripe.get(id);
+          if (!found) throw Object.assign(new Error("missing"), { code: "resource_missing" });
+          return found;
+        });
+
+        await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: true });
+
+        expect(appliedStates()).toEqual([["sub_1", "cancelled"]]);
+      });
+
+      it.each([
+        ["en vigueur : l'accès attribué est gardé", "2027-01-20T00:00:00.000Z", 0],
+        ["remplacée par une synchronisation : l'accès se ferme", "2027-01-01T00:00:00.000Z", 1],
+      ])("attribution manuelle %s", async (_label, grantedAt, closed) => {
+        const grant = {
+          plan_code: "analyse",
+          status: "active",
+          current_period_end: "2027-06-01T00:00:00.000Z",
+        };
+        stubAccountRow({
+          ...grant,
+          manual_grant: { ...grant, granted_at: grantedAt },
+          synced_at: "2027-01-10T00:00:00.000Z",
+        });
+        subscribe("sub_1", "pi_month2", ended);
+
+        await expect(deliverRefund(charge())).resolves.toMatchObject({ handled: true });
+
+        expect(appliedStates()).toHaveLength(closed);
+      });
+    });
+
     it("ligne sans abonnement, un autre déjà en cours : le remboursement est daté de la création de l'abonnement remboursé", async () => {
       stubAccountRow({ stripe_subscription_id: null });
       subscribe("sub_refunded", "pi_month2", { created: 1_799_000_000 });
@@ -551,7 +678,10 @@ describe("charge.refunded d'un paiement d'abonnement : seule la dernière factur
           p_event_created: ended.ended_at,
         });
         await deliverCreated(active, 1_800_000_100);
-        expect(appliedStates()).toEqual([["sub_active", "active"]]);
+        expect(appliedStates()).toEqual([
+          ["sub_1", "cancelled"],
+          ["sub_active", "active"],
+        ]);
       });
     });
   });

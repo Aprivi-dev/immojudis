@@ -36,6 +36,7 @@ const deliverNow = async (_order: unknown, prepare: Prepare) => {
 
 import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
 import {
+  recordCommercialAcceptance,
   recordSaleUnlockAcceptance,
   saleUnlockConsentSchema,
   sendCommercialConfirmation,
@@ -54,6 +55,64 @@ function table(result: { data: unknown; error?: unknown }) {
   };
   return builder;
 }
+
+describe("recordCommercialAcceptance", () => {
+  it("enregistre un nouvel abonnement sans essai, dans la forme des preuves déjà en base", async () => {
+    const insert = vi.fn(async (_row: Record<string, unknown>) => ({ error: null }));
+    mocks.from.mockReturnValue({ insert });
+    await recordCommercialAcceptance({
+      acceptanceId: ACCEPTANCE_ID,
+      auth: {
+        userId: "11111111-1111-4111-8111-111111111111",
+        claims: { email: "client@example.test" },
+      } as unknown as SupabaseAuthContext,
+      consent: {
+        termsAccepted: true,
+        termsVersion: LEGAL_DOCUMENTS.terms.version,
+        privacyVersion: LEGAL_DOCUMENTS.privacy.version,
+        paymentObligationAcknowledged: true,
+        immediatePerformanceRequested: true,
+        withdrawalInformationAcknowledged: true,
+      },
+      checkoutSessionId: "cs_new",
+      checkoutCreatedAt: "2026-12-24T10:00:00.000Z",
+      requestId: null,
+      userAgent: null,
+      offer: {
+        priceId: "price_analysis",
+        amountCents: 5_900,
+        currency: "eur",
+        recurringInterval: "month",
+        recurringIntervalCount: 1,
+      },
+    });
+
+    expect(mocks.from).toHaveBeenCalledWith("commercial_acceptances");
+    const row = insert.mock.calls[0]![0];
+    expect(row).toMatchObject({
+      purpose: "analyse_checkout",
+      offer_code: "analyse_subscription_recurring",
+      amount_cents: 5_900,
+      currency: "eur",
+    });
+    expect(JSON.stringify(row.evidence)).toBe(
+      JSON.stringify({
+        source: "checkout_confirmation_dialog",
+        offer_label: "59 € TTC / mois",
+        amount_cents: 5_900,
+        currency: "eur",
+        price_id: "price_analysis",
+        billing_model: "subscription_recurring",
+        trial_days: 0,
+        trial_label: null,
+        recurring_label: "Abonnement mensuel prélevé chaque mois jusqu’à résiliation",
+        payment_method_required: true,
+        recurring_interval: "month",
+        recurring_interval_count: 1,
+      }),
+    );
+  });
+});
 
 describe("sendCommercialConfirmation", () => {
   beforeEach(() => {
@@ -185,6 +244,38 @@ describe("sendCommercialConfirmation", () => {
     expect(html).toMatch(/renoncer-au-contrat"[^>]*>Renoncer au contrat ici<\/a>/);
     expect(html).toMatch(/mes-droits"[^>]*>Mes droits<\/a>/);
     expect(html).not.toContain("Mes droits et rétractation");
+  });
+
+  it("preuve d'une ancienne commande avec 7 jours d'essai : la confirmation dit l'essai puis l'abonnement", async () => {
+    wire({
+      offer_code: "analyse_subscription_trial_7_days",
+      amount_cents: 5_900,
+      currency: "eur",
+      evidence: {
+        offer_label: "59 € TTC / mois",
+        billing_model: "subscription_trial_7_days",
+        trial_days: 7,
+        trial_label: "Période d’essai Stripe (avec carte)",
+        recurring_interval: "month",
+        recurring_interval_count: 1,
+      },
+      terms_version: "2026-10-13.1",
+      terms_sha256: OLD_TERMS_SHA,
+      privacy_version: "2026-10-13.1",
+      privacy_sha256: OLD_PRIVACY_SHA,
+    });
+    await sendCommercialConfirmation({
+      acceptanceId: ACCEPTANCE_ID,
+      checkoutSessionId: "cs_trial",
+      userId: "11111111-1111-4111-8111-111111111111",
+      paidAt: "2026-10-13T10:00:00.000Z",
+    });
+
+    const { subject, text } = mocks.sendResendEmail.mock.calls[0]![0].message;
+    expect(subject).toBe("Confirmation de votre abonnement Immojudis Analyse");
+    expect(String(text).split("\n")).toContain(
+      "Période d’essai Stripe (avec carte), puis puis abonnement mensuel prélevé chaque mois jusqu’à résiliation.",
+    );
   });
 
   describe("abonnement : ce qui est payé, puis le prélèvement suivant", () => {

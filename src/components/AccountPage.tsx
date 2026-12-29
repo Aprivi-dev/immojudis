@@ -65,7 +65,7 @@ export function AccountPage() {
   const periodEnd = plan?.currentPeriodEnd ? formatDate(plan.currentPeriodEnd) : null;
   const renewal = plan?.hasAnalysisAccess ? plan.billing?.renewal : undefined;
   const cancelled = renewal?.kind === "ends";
-  // Plan Analyse grâce à l'essai à l'inscription : pas d'abonnement, donc ni portail ni période payée.
+  // Plan Analyse grâce à un essai prolongé : pas d'abonnement, donc ni portail ni période payée.
   const launchOffer = plan?.launchOffer === true;
   const trialStatus = plan ? signupTrialStatusText(plan) : null;
   // Abonnement Analyse encore tenu chez Stripe (actif, résiliation programmée, essai, paiement en

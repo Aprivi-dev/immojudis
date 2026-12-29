@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { HideForLaunchOfferAccount, LaunchOfferNote } from "@/components/LaunchOfferNote";
 import { Badge, Card, PageShell, buttonClasses } from "@/components/ui/primitives";
 import type { ShareInterval } from "@/lib/adjudication-barometer";
 import { formatDate } from "@/lib/format/dates";
@@ -233,15 +232,9 @@ export function PricesView({ data }: { data: PublicAdjudicationPrices }) {
             Le détail tribunal par tribunal et les scénarios de prix d’une vente sont réservés à
             l’offre Analyse.
           </p>
-          <LaunchOfferNote className="mt-3" />
-          <HideForLaunchOfferAccount>
-            <Link
-              href="/offres"
-              className={buttonClasses({ variant: "primary", className: "mt-4" })}
-            >
-              Découvrir l’offre Analyse
-            </Link>
-          </HideForLaunchOfferAccount>
+          <Link href="/offres" className={buttonClasses({ variant: "primary", className: "mt-4" })}>
+            Découvrir l’offre Analyse
+          </Link>
         </Card>
 
         <Card as="section" id="methode" aria-labelledby="prix-methode">

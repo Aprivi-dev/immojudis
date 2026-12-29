@@ -127,7 +127,7 @@ async function setup(page: Page, access: Access, { gapsOutage = false } = {}) {
   );
   await page.route("**/api/billing/offer", (route) =>
     route.fulfill({
-      json: { configured: true, trialDays: 7, trialAvailable: true, label: "59 € / mois" },
+      json: { configured: true, label: "59 € / mois" },
     }),
   );
   await page.route("**/api/billing/opening-notification", (route) =>

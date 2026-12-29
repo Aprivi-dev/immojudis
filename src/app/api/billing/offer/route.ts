@@ -5,16 +5,13 @@ import {
   type SupabaseAuthContext,
 } from "@/integrations/supabase/auth-middleware";
 import {
-  ANALYSIS_TRIAL_DAYS,
   resolveAnalysisOfferLabel,
   SALE_UNLOCK_PRICE_CENTS,
   SALE_UNLOCK_PRICE_LABEL,
-  STRIPE_CHECKOUT_TRIAL_OFFERED,
 } from "@/lib/analysis-offer";
 import { apiRoute } from "@/lib/api-route";
 import { AuthRequiredError } from "@/lib/api-errors";
 import { analysisCheckoutReadiness } from "@/lib/analysis-checkout-readiness";
-import { resolveAnalysisCheckoutAvailability } from "@/lib/billing";
 import { saleUnlockCheckoutReadiness } from "@/lib/sale-unlock-checkout-readiness";
 import { previewUnitPurchaseDeductionCents } from "@/lib/sale-unlock-purchase";
 import type { BillingOfferResponse } from "@/lib/client-billing";
@@ -27,8 +24,8 @@ import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
  *
  * Anonymous visitors get a response that is identical for everyone, so it is cached
  * at the edge for five minutes. A signed-in caller gets a private, uncached answer
- * because the trial eligibility and the deduction of the unit purchases from the first
- * month (`firstMonthDeductionCents`) depend on the account. A token that does not
+ * because the deduction of the unit purchases from the first month
+ * (`firstMonthDeductionCents`) depends on the account. A token that does not
  * authenticate gets the anonymous answer.
  */
 export const GET = apiRoute(
@@ -41,18 +38,12 @@ export const GET = apiRoute(
     });
     // Même définition que le checkout (`analysisCheckoutReadiness`).
     const configured = analysisCheckoutReadiness().open;
-    // Rien de propre au compte tant que la souscription n'est pas ouverte : ni essai, ni déduction.
+    // Rien de propre au compte tant que la souscription n'est pas ouverte.
     const auth =
       configured && request.headers.has("authorization") ? await signedInAccount(request) : null;
-    // L'essai est accordé à l'inscription : le checkout n'en ajoute pas de second.
-    const trialAvailable =
-      auth && STRIPE_CHECKOUT_TRIAL_OFFERED
-        ? (await resolveAnalysisCheckoutAvailability(auth)).trialAvailable
-        : STRIPE_CHECKOUT_TRIAL_OFFERED;
     const body: BillingOfferResponse = {
       configured,
-      trialDays: ANALYSIS_TRIAL_DAYS,
-      trialAvailable,
+      trialAvailable: false,
       label: resolveAnalysisOfferLabel(),
       saleUnlock: {
         open: saleUnlockCheckoutReadiness().open,

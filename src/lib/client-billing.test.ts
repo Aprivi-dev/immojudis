@@ -46,9 +46,7 @@ describe("client billing API", () => {
   });
 
   it("lit l'offre publique même sans session (le visiteur voit si la souscription est ouverte)", async () => {
-    mocks.fetch.mockResolvedValueOnce(
-      jsonResponse({ configured: true, trialAvailable: true, label: "59 € TTC / mois" }),
-    );
+    mocks.fetch.mockResolvedValueOnce(jsonResponse({ configured: true, label: "59 € TTC / mois" }));
     await expect(fetchBillingOffer()).resolves.toMatchObject({ configured: true });
     expect(mocks.fetch).toHaveBeenCalledWith("/api/billing/offer", {
       headers: {},

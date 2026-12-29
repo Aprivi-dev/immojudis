@@ -26,12 +26,11 @@ const criteria = pepiteCriteriaPayload(
   ),
 );
 
-/** Ce que le navigateur interroge : rien ne part vers la base, l'essai est ouvert. */
+/** Ce que le navigateur interroge : rien ne part vers la base. */
 async function mockBrowser(page: Page, pepite: "ok" | "unavailable" = "ok") {
   await page.route("https://ci.supabase.co/**", (route) =>
     route.fulfill({ status: 200, json: [] }),
   );
-  await page.route("**/api/launch-offer*", (route) => route.fulfill({ json: { active: true } }));
   await page.route("**/api/sales/*/pepite*", (route) =>
     pepite === "ok"
       ? route.fulfill({ json: criteria })
@@ -176,7 +175,6 @@ test.describe("repère « Pépite » de la fiche publique", () => {
     await page.route("https://ci.supabase.co/**", (route) =>
       route.fulfill({ status: 200, json: [] }),
     );
-    await page.route("**/api/launch-offer*", (route) => route.fulfill({ json: { active: true } }));
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;

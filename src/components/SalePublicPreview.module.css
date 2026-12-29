@@ -67,11 +67,6 @@
   line-height: 1.5;
 }
 
-/* Tant que l'état de l'offre de lancement n'est pas lu : place de la mention (3 lignes). */
-.signupLinePending {
-  min-height: 4rem;
-}
-
 .signupStatus {
   font-size: 17px;
   font-weight: 600;

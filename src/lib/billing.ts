@@ -31,18 +31,14 @@ import {
   type CancellationNoticeKind,
 } from "@/lib/billing-notices";
 import {
-  ANALYSIS_BILLING_MODEL,
   ANALYSIS_CHECKOUT_EXPIRY_MINUTES,
-  ANALYSIS_OFFER_CODE,
   ANALYSIS_RECURRING_CURRENCY,
   ANALYSIS_RECURRING_INTERVAL,
   ANALYSIS_RECURRING_INTERVAL_COUNT,
   ANALYSIS_RECURRING_PRICE_CENTS,
   ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
   ANALYSIS_SUBSCRIPTION_OFFER_CODE,
-  ANALYSIS_TRIAL_DAYS,
   resolveAnalysisOfferLabel,
-  STRIPE_CHECKOUT_TRIAL_OFFERED,
   VAT_EXEMPTION_INVOICE_MENTION,
 } from "@/lib/analysis-offer";
 import { asJson } from "@/lib/supabase-json";
@@ -150,15 +146,8 @@ export async function createPlanCheckoutSession({
 }): Promise<BillingSessionResponse> {
   // Une seule définition de « paiements ouverts » (`analysisCheckoutReadiness`) : configuration
   // Stripe complète, secret de webhook compris (sans lui, un paiement n'ouvrirait aucun accès),
-  // identité légale et canal de confirmation. L'essai gratuit à l'inscription (interrupteur de
-  // l'offre de lancement) n'y entre pas : ce contrôle serveur ne le lit pas, et il accepterait donc
-  // un checkout demandé pendant l'essai (appel direct à la route).
-  //
-  // Décision retenue (session du 27/10/2026, n° 17) : l'INTERFACE, elle, reste fermée à la souscription
-  // pendant l'essai tant que le paiement n'est pas ouvert. `BillingActions` montre à un compte en
-  // essai la mention de l'essai et « Me prévenir de l'ouverture », jamais le bouton de souscription.
-  // Souscrire en cours d'essai ferait de toute façon perdre les jours restants (l'abonnement
-  // remplace l'essai : `resolvePlanEntitlements` ne donne l'essai qu'à un compte Découverte).
+  // identité légale et canal de confirmation. L'essai prolongé d'un compte n'y entre pas : c'est
+  // l'interface (`BillingActions`) qui ne propose pas de souscrire pendant cet essai.
   assertAnalysisCheckoutOpen(process.env);
   // Un litige ouvert suspend tout abonnement du compte (`syncStripeSubscription`) : le nouvel
   // abonnement serait payé sans accès. Refus avant toute réservation et tout appel à Stripe.
@@ -200,16 +189,6 @@ export async function createPlanCheckoutSession({
     ) {
       throw new PublicApiError(ANALYSIS_ALREADY_ATTACHED_MESSAGE, 409);
     }
-    const trialAvailable =
-      STRIPE_CHECKOUT_TRIAL_OFFERED &&
-      !subscriptionHistory.some(
-        (subscription) => subscription.trial_start != null || subscription.trial_end != null,
-      );
-    const trialDays = trialAvailable ? ANALYSIS_TRIAL_DAYS : 0;
-    const offerCode = trialAvailable ? ANALYSIS_OFFER_CODE : ANALYSIS_SUBSCRIPTION_OFFER_CODE;
-    const billingModel = trialAvailable
-      ? ANALYSIS_BILLING_MODEL
-      : ANALYSIS_SUBSCRIPTION_BILLING_MODEL;
     // Premier abonnement ou réabonnement : les achats récents jamais déduits le sont du premier mois.
     deductionReserved = true;
     deduction = await prepareUnitPurchaseDeduction(stripe, auth.userId, reservationToken);
@@ -230,9 +209,6 @@ export async function createPlanCheckoutSession({
         acceptanceId,
         priceId,
         reservationToken,
-        trialDays,
-        offerCode,
-        billingModel,
         expiresAt: checkoutExpiresAt,
         deduction,
         returnTo,
@@ -250,9 +226,6 @@ export async function createPlanCheckoutSession({
       userAgent: userAgent ?? null,
       offer: {
         priceId,
-        offerCode,
-        billingModel,
-        trialDays,
         amountCents: price.unit_amount,
         currency: price.currency,
         recurringInterval: price.recurring?.interval ?? null,
@@ -330,18 +303,6 @@ export function canReleaseCheckoutReservationAfterFailure(
   return status === "open" && expirationSucceeded;
 }
 
-export async function resolveAnalysisCheckoutAvailability(
-  auth: SupabaseAuthContext,
-): Promise<{ trialAvailable: boolean }> {
-  if (!STRIPE_CHECKOUT_TRIAL_OFFERED) return { trialAvailable: false };
-  const subscription = await getUserSubscription(auth);
-  if (!subscription?.stripe_customer_id) return { trialAvailable: true };
-  const history = await listCustomerSubscriptions(getStripe(), subscription.stripe_customer_id);
-  return {
-    trialAvailable: !history.some((item) => item.trial_start != null || item.trial_end != null),
-  };
-}
-
 export function buildAnalysisCheckoutSessionParams({
   appOrigin,
   customerId,
@@ -349,9 +310,6 @@ export function buildAnalysisCheckoutSessionParams({
   acceptanceId,
   priceId,
   reservationToken,
-  trialDays = ANALYSIS_TRIAL_DAYS,
-  offerCode = ANALYSIS_OFFER_CODE,
-  billingModel = ANALYSIS_BILLING_MODEL,
   expiresAt,
   deduction = null,
   returnTo,
@@ -362,9 +320,6 @@ export function buildAnalysisCheckoutSessionParams({
   acceptanceId?: string;
   priceId?: string;
   reservationToken?: string;
-  trialDays?: number;
-  offerCode?: string;
-  billingModel?: string;
   expiresAt?: number;
   /** Achats à l'unité déduits du premier mois : seule remise de la session (ni code promo ni autre bon). */
   deduction?: UnitPurchaseDeduction | null;
@@ -373,7 +328,16 @@ export function buildAnalysisCheckoutSessionParams({
 }): Stripe.Checkout.SessionCreateParams {
   const recurringPriceId = priceId ?? resolveAnalysisPriceId();
   const deductionFields = unitPurchaseDeductionSessionFields(deduction);
-  const offerLabel = resolveAnalysisOfferLabel();
+  const metadata = {
+    user_id: userId,
+    plan_code: "analyse",
+    billing_model: ANALYSIS_SUBSCRIPTION_BILLING_MODEL,
+    trial_days: "0",
+    offer_code: ANALYSIS_SUBSCRIPTION_OFFER_CODE,
+    offer_label: resolveAnalysisOfferLabel(),
+    ...(reservationToken ? { checkout_reservation_token: reservationToken } : {}),
+    ...(acceptanceId ? { commercial_acceptance_id: acceptanceId } : {}),
+  };
   const saleReturn = returnTo ? `&${new URLSearchParams({ [OFFERS_SALE_PARAM]: returnTo })}` : "";
   return {
     mode: "subscription",
@@ -396,17 +360,7 @@ export function buildAnalysisCheckoutSessionParams({
     tax_id_collection: { enabled: true },
     customer_update: { name: "auto", address: "auto" },
     subscription_data: {
-      ...(trialDays > 0 ? { trial_period_days: trialDays } : {}),
-      metadata: {
-        user_id: userId,
-        plan_code: "analyse",
-        billing_model: billingModel,
-        trial_days: String(trialDays),
-        offer_code: offerCode,
-        offer_label: offerLabel,
-        ...(reservationToken ? { checkout_reservation_token: reservationToken } : {}),
-        ...(acceptanceId ? { commercial_acceptance_id: acceptanceId } : {}),
-      },
+      metadata,
     },
     locale: "fr",
     success_url: `${appOrigin}/offres?checkout=success&session_id={CHECKOUT_SESSION_ID}${saleReturn}`,
@@ -414,14 +368,7 @@ export function buildAnalysisCheckoutSessionParams({
     ...(expiresAt ? { expires_at: expiresAt } : {}),
     ...(deductionFields.discounts ? { discounts: deductionFields.discounts } : {}),
     metadata: {
-      user_id: userId,
-      plan_code: "analyse",
-      billing_model: billingModel,
-      trial_days: String(trialDays),
-      offer_code: offerCode,
-      offer_label: offerLabel,
-      ...(reservationToken ? { checkout_reservation_token: reservationToken } : {}),
-      ...(acceptanceId ? { commercial_acceptance_id: acceptanceId } : {}),
+      ...metadata,
       ...deductionFields.metadata,
     },
   };
@@ -625,7 +572,11 @@ export async function handleStripeWebhook({
         handled = await handleInvoicePaymentActionRequired(event.data.object as Stripe.Invoice);
         break;
       case "charge.refunded":
-        handled = await handleChargeRefunded(event.data.object as Stripe.Charge, event);
+        handled = await handleChargeRefunded(
+          event.data.object as Stripe.Charge,
+          event,
+          syncStripeSubscription,
+        );
         break;
       case "refund.failed":
         await reportFailedRefund((event.data.object as Stripe.Refund).id);

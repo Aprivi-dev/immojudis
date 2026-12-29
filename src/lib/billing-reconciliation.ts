@@ -22,6 +22,7 @@ import {
 import { SALE_UNLOCK_PAYMENT_PURPOSE } from "@/lib/billing-sale-unlock";
 import {
   KNOWN_OPEN_DISPUTE_STATUSES,
+  PAYMENT_READ_OPTIONS,
   stripeDisputeStatusToPaymentState,
   stripeObjectId,
   stripeSubscriptionTerminated,
@@ -29,6 +30,11 @@ import {
 import { listOverdueConfirmations } from "@/lib/commercial-confirmation-delivery";
 import { serverEnv } from "@/lib/env";
 import { asRecordOrNull, numberValue, stringValue } from "@/lib/guards";
+import {
+  MANUAL_GRANT_COLUMNS,
+  manualGrantInEffectSince,
+  type ManualGrantRow,
+} from "@/lib/manual-grant";
 import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alert-identifiers";
 import { isPlanPeriodActive, pastDueGraceEnd } from "@/lib/plans";
 
@@ -43,9 +49,10 @@ import { isPlanPeriodActive, pastDueGraceEnd } from "@/lib/plans";
  * sur une ligne qui garde ses identifiants Stripe est un écart attendu tant qu'elle est en vigueur et
  * que Stripe avait déjà cessé d'ouvrir l'accès avant elle.
  *
- * Achats à l'unité : une session `sale_unlock` payée chez Stripe sans achat payé en base, et un
- * achat déduit d'un premier mois d'abonnement puis remboursé, contesté ou perdu en litige : le
- * client aurait la déduction et le remboursement.
+ * Achats à l'unité : une session `sale_unlock` payée chez Stripe sans achat payé en base, un achat
+ * déduit d'un premier mois d'abonnement puis remboursé, contesté ou perdu en litige (le client aurait
+ * la déduction et le remboursement), et un achat contesté en base dont la contestation est close chez
+ * Stripe.
  *
  * Remboursements : ceux que la banque a refusés après coup, abonnement et achat à l'unité confondus.
  *
@@ -61,23 +68,11 @@ import { isPlanPeriodActive, pastDueGraceEnd } from "@/lib/plans";
  */
 export type SubscriptionRow = Pick<
   Database["public"]["Tables"]["user_subscriptions"]["Row"],
-  | "user_id"
-  | "plan_code"
-  | "status"
-  | "current_period_end"
-  | "stripe_customer_id"
-  | "stripe_subscription_id"
-  | "stripe_event_created"
-> & {
-  /** `metadata->manual_grant` : dernière attribution depuis l'administration. */
-  manual_grant: unknown;
-  /** `metadata->>synced_at` : dernière synchronisation de la ligne par le webhook. */
-  synced_at: string | null;
-};
+  "user_id" | "stripe_customer_id" | "stripe_subscription_id" | "stripe_event_created"
+> &
+  ManualGrantRow;
 
-/** Colonnes de `user_subscriptions` lues : deux clés de `metadata` seulement. */
-const SUBSCRIPTION_ROW_COLUMNS =
-  "user_id,plan_code,status,current_period_end,stripe_customer_id,stripe_subscription_id,stripe_event_created,manual_grant:metadata->manual_grant,synced_at:metadata->>synced_at";
+const SUBSCRIPTION_ROW_COLUMNS = `user_id,stripe_customer_id,stripe_subscription_id,stripe_event_created,${MANUAL_GRANT_COLUMNS}`;
 
 export type StripeSubscriptionView = {
   id: string;
@@ -142,32 +137,6 @@ function stripeAccessEndedAt(view: StripeSubscriptionView): number | null {
     view.stripeStatus === "past_due" ? pastDueGraceEnd(view.currentPeriodEnd) : view.endedAt;
   const time = end ? Date.parse(end) : NaN;
   return Number.isFinite(time) ? time : null;
-}
-
-function sameInstant(left: unknown, right: unknown): boolean {
-  if (left == null || right == null) return left == null && right == null;
-  if (typeof left !== "string" || typeof right !== "string") return false;
-  return Date.parse(left) === Date.parse(right);
-}
-
-/**
- * Moment de l'attribution manuelle de la ligne si elle est encore en vigueur, sinon `null`.
- * L'administration garde les identifiants Stripe et écrit `metadata.manual_grant`
- * (`manualSubscriptionPayload`) ; le webhook fusionne ensuite les métadonnées et pose
- * `metadata.synced_at` sans retirer `manual_grant`. Elle est en vigueur si elle suit la dernière
- * synchronisation et si la ligne porte encore le plan, l'état et la fin de période qu'elle a écrits.
- */
-function manualGrantInEffectSince(row: SubscriptionRow): number | null {
-  const grant = asRecordOrNull(row.manual_grant);
-  if (!grant || typeof grant.granted_at !== "string") return null;
-  const grantedAt = Date.parse(grant.granted_at);
-  if (!Number.isFinite(grantedAt)) return null;
-  if (row.synced_at != null && !(grantedAt > Date.parse(row.synced_at))) return null;
-  const sameGrant =
-    grant.plan_code === row.plan_code &&
-    grant.status === row.status &&
-    sameInstant(grant.current_period_end, row.current_period_end);
-  return sameGrant ? grantedAt : null;
 }
 
 /**
@@ -602,8 +571,8 @@ function stripeErrorFields(error: unknown) {
  * Relit chez Stripe les litiges de ces paiements. Seuls comptent les litiges du paiement demandé.
  * Ouvert : un litige au statut ouvert connu (`KNOWN_OPEN_DISPUTE_STATUSES`). Clos : tous ses litiges
  * clos, liste complète. Un paiement non relu (identifiant qui n'est pas un `pi_…`, plafond atteint,
- * erreur de lecture, statut inconnu, aucun litige rendu) n'entre dans aucun ensemble : sa suspension
- * alerte au lieu de passer pour attendue, et le reste du rapprochement continue.
+ * erreur de lecture, statut inconnu, aucun litige rendu) n'entre dans aucun ensemble : la suspension
+ * de son abonnement alerte au lieu de passer pour attendue, et le reste du rapprochement continue.
  */
 async function readStripeDisputes(paymentIntentIds: string[]): Promise<{
   reading: StripeDisputeReading;
@@ -854,6 +823,48 @@ export function compareSaleUnlockPurchases({
   return discrepancies;
 }
 
+/** Achat à l'unité que la base tient pour contesté : son accès est suspendu. */
+type ContestedPurchase = Pick<SaleUnlockPurchaseRow, "id" | "user_id" | "checkout_session_id"> & {
+  payment_intent_id: string;
+};
+
+/**
+ * Achats contestés en base, les plus anciens d'abord. Un de plus que le plafond de relecture, pour que
+ * le rapport se dise tronqué.
+ */
+async function readContestedPurchases(): Promise<ContestedPurchase[]> {
+  return rowsOrThrow<ContestedPurchase>(
+    await supabaseAdmin
+      .from("sale_unlock_purchases")
+      .select("id,user_id,checkout_session_id,payment_intent_id")
+      .eq("state", OPEN_DISPUTE_STATE)
+      .not("payment_intent_id", "is", null)
+      .order("updated_at", { ascending: true })
+      .limit(MAX_DISPUTE_READS + 1),
+    "Contested sale unlock purchases",
+  );
+}
+
+/**
+ * Achats contestés en base dont toutes les contestations sont closes chez Stripe : la clôture n'est pas
+ * arrivée. Le contrôle n'ouvre rien lui-même : l'événement renvoyé relit le paiement et décide
+ * (`recordSaleUnlockDispute`), gagné comme perdu.
+ */
+function closedDisputeDiscrepancies(
+  purchases: ContestedPurchase[],
+  disputes: StripeDisputeReading,
+): BillingDiscrepancy[] {
+  return purchases
+    .filter((purchase) => disputes.closed.has(purchase.payment_intent_id))
+    .map((purchase) => ({
+      kind: "sale_unlock_dispute_closed_unrecorded",
+      stripeSubscriptionId: null,
+      stripeCheckoutSessionId: purchase.checkout_session_id,
+      userId: purchase.user_id,
+      detail: `Achat ${purchase.id} contesté en base, contestation close chez Stripe (paiement ${purchase.payment_intent_id}) : renvoyer l'événement charge.dispute.closed.`,
+    }));
+}
+
 /** Sessions d'achat lues : celles des 35 derniers jours (une session expire en 31 minutes). */
 const SALE_UNLOCK_SESSION_WINDOW_SECONDS = 35 * 86_400;
 /**
@@ -956,9 +967,6 @@ function failedRefundDiscrepancy(refundId: string): BillingDiscrepancy {
     detail: `Remboursement ${refundId} échoué : le client n'a pas reçu son argent, rembourser autrement.`,
   };
 }
-
-/** 5 secondes par tentative, un seul nouvel essai (plus l'attente que Stripe demande avant lui). */
-const PAYMENT_READ_OPTIONS: Stripe.RequestOptions = { timeout: 5_000, maxNetworkRetries: 1 };
 
 /** Droits de lecture que la lecture témoin vérifie, dans l'ordre où l'écart les nomme. */
 const WITNESS_RIGHTS = ["PaymentIntents", "charges", "litiges"] as const;
@@ -1201,6 +1209,7 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
     failedRefunds,
     witnessPayment,
     undeliveredConfirmations,
+    contestedPurchases,
   ] = await Promise.all([
     listStripeSubscriptions(),
     supabaseAdmin
@@ -1212,6 +1221,7 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
     reconcileFailedRefunds(failedRefundId),
     readWitnessPayment(),
     listOverdueConfirmations(new Date()),
+    readContestedPurchases(),
   ]);
   const rows = rowsOrThrow<SubscriptionRow>(rowsRead, "Billing subscriptions");
   const subscriptionDiscrepancies = compareStripeWithDatabase({
@@ -1223,9 +1233,10 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
     listComplete: !stripeResult.truncated,
   });
   const lifecycle = await readPaymentLifecycle(paymentLifecycleUserIds(subscriptionDiscrepancies));
-  const disputes = await readStripeDisputes(
-    disputedPaymentIntentsToRead(subscriptionDiscrepancies, lifecycle),
-  );
+  const disputes = await readStripeDisputes([
+    ...disputedPaymentIntentsToRead(subscriptionDiscrepancies, lifecycle),
+    ...contestedPurchases.map((purchase) => purchase.payment_intent_id),
+  ]);
   return {
     checkedAt: new Date().toISOString(),
     stripeSubscriptionCount: stripeResult.subscriptions.length,
@@ -1253,6 +1264,7 @@ async function reconcileBillingNow(failedRefundId?: string): Promise<BillingReco
         listComplete: !stripeResult.truncated,
       }),
       ...saleUnlocks.discrepancies,
+      ...closedDisputeDiscrepancies(contestedPurchases, disputes.reading),
       ...witnessPayment.discrepancies,
       ...undeliveredConfirmations.map(
         ({ checkoutSessionId, userId }): BillingDiscrepancy => ({

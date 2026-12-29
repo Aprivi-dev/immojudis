@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   purchasesBySession: vi.fn(),
   deductedRefunded: vi.fn(),
   paidAfterDeletion: vi.fn(),
+  contestedPurchases: vi.fn(),
   lifecycle: vi.fn(),
   lifecycleColumns: vi.fn(),
   rowsColumns: vi.fn(),
@@ -43,6 +44,24 @@ vi.mock("@/integrations/supabase/client.server", () => ({
                   ),
                 };
               },
+              // Achats contestés : l'état filtré, l'ordre et la limite, comme la base.
+              not: () => ({
+                order: (column: string, { ascending }: { ascending: boolean }) => ({
+                  limit: async (count: number) => {
+                    const result = await mocks.contestedPurchases();
+                    return {
+                      ...result,
+                      data: (result.data ?? [])
+                        .filter((purchase: Record<string, unknown>) => purchase[flag] === flagValue)
+                        .sort(
+                          (left: Record<string, string>, right: Record<string, string>) =>
+                            left[column]!.localeCompare(right[column]!) * (ascending ? 1 : -1),
+                        )
+                        .slice(0, count),
+                    };
+                  },
+                }),
+              }),
             }),
             not: () => ({
               in: () => ({
@@ -148,6 +167,7 @@ describe("rapprochement Stripe quotidien", () => {
     for (const mock of Object.values(mocks)) mock.mockReset();
     mocks.paidAfterDeletion.mockResolvedValue({ data: [], error: null });
     mocks.accountRows.mockResolvedValue({ data: [], error: null });
+    mocks.contestedPurchases.mockResolvedValue({ data: [], error: null });
     mocks.rpc.mockResolvedValue({ data: null, error: null });
     mocks.sessionsList.mockResolvedValue({ data: [], has_more: false });
     mocks.invoicesList.mockResolvedValue({ data: [], has_more: false });
@@ -746,6 +766,93 @@ describe("rapprochement Stripe quotidien", () => {
       expectedKinds: {},
     });
     expect(mocks.disputesList).not.toHaveBeenCalled();
+  });
+
+  describe("achat à l'unité contesté en base", () => {
+    const contested = (index = 1) => ({
+      id: `purchase_${index}`,
+      user_id: "user-1",
+      checkout_session_id: `cs_${index}`,
+      payment_intent_id: `pi_${index}`,
+      state: "disputed",
+      // Du plus récent au plus ancien : seul l'ordre demandé à la base met les plus anciens devant.
+      updated_at: daysAgo(index),
+    });
+    const writes = () => mocks.rpc.mock.calls.map(([name]) => name);
+
+    beforeEach(() => {
+      mocks.subscriptionsList.mockResolvedValue({ data: [], has_more: false });
+      mocks.rows.mockResolvedValue({ data: [], error: null });
+      mocks.contestedPurchases.mockResolvedValue({ data: [contested()], error: null });
+    });
+
+    it.each(["won", "warning_closed", "lost"])(
+      "contestation close chez Stripe (%s) : alerte, sans toucher à l'achat",
+      async (status) => {
+        mocks.disputesList.mockResolvedValue({ data: [dispute(status)], has_more: false });
+
+        await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+          alert: "open",
+          kinds: { sale_unlock_dispute_closed_unrecorded: 1 },
+        });
+
+        expect(writes()).toEqual(["sync_billing_reconciliation_alert"]);
+        expect(mocks.rpc.mock.calls[0]![1]).toMatchObject({
+          p_members: [`sale_unlock_dispute_closed_unrecorded:${fingerprint("cs_1")}`],
+          p_details: { sample: [{ session: "cs_1", user: "user-1" }] },
+        });
+      },
+    );
+
+    it.each([
+      ["encore ouverte", [dispute("under_review")]],
+      ["une close, une autre ouverte", [dispute("won"), dispute("needs_response")]],
+      ["de statut inconnu", [dispute("invented_status")]],
+      ["introuvable", []],
+    ])("contestation %s : aucune alerte", async (_label, data) => {
+      mocks.disputesList.mockResolvedValue({ data, has_more: false });
+
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+        alert: "clear",
+        kinds: {},
+      });
+    });
+
+    it("lecture en échec : comptée, sans dire la contestation close", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      mocks.disputesList.mockRejectedValue(new Error("stripe down"));
+
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({
+        kinds: {},
+        disputeReadFailures: 1,
+      });
+    });
+
+    it("au-delà de 50 achats : 50 relectures, et le rapport se dit tronqué", async () => {
+      mocks.contestedPurchases.mockResolvedValue({
+        data: Array.from({ length: 80 }, (_, index) => contested(index)),
+        error: null,
+      });
+
+      await expect(runBillingReconciliationJob()).resolves.toMatchObject({ truncated: true });
+      expect(mocks.disputesList).toHaveBeenCalledTimes(50);
+    });
+
+    it("plafond atteint : les litiges d'abonnement d'abord, puis les achats les plus anciens", async () => {
+      mockDisputePause([disputedPayment("pi_sub")]);
+      mocks.contestedPurchases.mockResolvedValue({
+        data: Array.from({ length: 80 }, (_, index) => contested(index)),
+        error: null,
+      });
+
+      await runBillingReconciliationJob();
+
+      const read = mocks.disputesList.mock.calls.map(([params]) => params.payment_intent);
+      expect(read).toEqual([
+        "pi_sub",
+        ...Array.from({ length: 49 }, (_, index) => `pi_${79 - index}`),
+      ]);
+    });
   });
 
   describe("factures ouvertes pendant un litige", () => {

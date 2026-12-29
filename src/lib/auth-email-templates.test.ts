@@ -23,10 +23,17 @@ function file(variant: AuthEmailLinkVariant, name: string): string {
   return join(root, DIRECTORIES[variant], name);
 }
 
+/** Les avis de sécurité n'ont pas de lien, donc pas de fichier de retour arrière. */
+function definitionsWithFile(variant: AuthEmailLinkVariant) {
+  return AUTH_EMAIL_TEMPLATES.filter(
+    (definition) => variant === "token-hash" || !definition.notification,
+  );
+}
+
 if (update) {
   for (const variant of Object.keys(DIRECTORIES) as AuthEmailLinkVariant[]) {
     mkdirSync(join(root, DIRECTORIES[variant]), { recursive: true });
-    for (const definition of AUTH_EMAIL_TEMPLATES) {
+    for (const definition of definitionsWithFile(variant)) {
       writeFileSync(file(variant, definition.file), buildAuthEmailTemplate(definition, variant));
     }
   }
@@ -40,6 +47,7 @@ const ALLOWED_VARIABLES = new Set([
   "{{ .ConfirmationURL }}",
   "{{ .Email }}",
   "{{ .NewEmail }}",
+  "{{ .OldEmail }}",
   "{{ .Token }}",
 ]);
 
@@ -58,21 +66,27 @@ function visibleText(html: string): string {
 }
 
 describe("gabarits des emails d'authentification Supabase", () => {
-  it("couvre les six gabarits de Supabase, chacun déclaré dans supabase/config.toml avec son objet", () => {
+  it("couvre les huit gabarits de Supabase, chacun déclaré dans supabase/config.toml avec son objet", () => {
     expect(AUTH_EMAIL_TEMPLATES.map((definition) => definition.id).sort()).toEqual([
       "confirmation",
       "email_change",
+      "email_changed",
       "invite",
       "magic_link",
+      "password_changed",
       "reauthentication",
       "recovery",
     ]);
     for (const definition of AUTH_EMAIL_TEMPLATES) {
-      const start = config.indexOf(`[auth.email.template.${definition.id}]`);
+      const kind = definition.notification ? "notification" : "template";
+      const start = config.indexOf(`[auth.email.${kind}.${definition.id}]`);
       expect(start, definition.id).toBeGreaterThanOrEqual(0);
       const section = config.slice(start).split(/\n\[/)[0];
       expect(section).toContain(`subject = "${definition.subject}"`);
-      expect(section).toContain(`content_path = "./supabase/templates/${definition.file}"`);
+      // L'outil Supabase lit le chemin d'un avis depuis `supabase/`, celui d'un gabarit depuis la racine.
+      const folder = definition.notification ? "./templates" : "./supabase/templates";
+      expect(section).toContain(`content_path = "${folder}/${definition.file}"`);
+      if (definition.notification) expect(section).toMatch(/^enabled = true$/m);
     }
   });
 
@@ -88,7 +102,7 @@ describe("gabarits des emails d'authentification Supabase", () => {
   it.each(VARIANTS)(
     "les fichiers (%s) sont ceux que génère src/lib/auth-email-templates.ts",
     (variant) => {
-      for (const definition of AUTH_EMAIL_TEMPLATES) {
+      for (const definition of definitionsWithFile(variant)) {
         expect(
           readFileSync(file(variant, definition.file), "utf8"),
           `${DIRECTORIES[variant]}/${definition.file} : relancer avec UPDATE_AUTH_EMAIL_TEMPLATES=1`,
@@ -201,6 +215,32 @@ describe("gabarits des emails d'authentification Supabase", () => {
     }
   });
 
+  it("avis de sécurité : objets et textes validés, aucun bouton ni lien d'action", () => {
+    const expected = {
+      password_changed: {
+        subject: "Votre mot de passe Immojudis a été modifié",
+        text: "Le mot de passe du compte Immojudis associé à {{ .Email }} vient d’être modifié. Si c’est vous, vous n’avez rien à faire. Sinon, choisissez tout de suite un nouveau mot de passe depuis la page de connexion, puis écrivez-nous à contact@immojudis.com.",
+      },
+      email_changed: {
+        subject: "L’adresse de votre compte Immojudis a été modifiée",
+        text: "Le compte Immojudis associé à {{ .OldEmail }} utilise maintenant l’adresse {{ .Email }}. Si c’est vous, vous n’avez rien à faire. Sinon, écrivez-nous tout de suite à contact@immojudis.com.",
+      },
+    };
+    const notifications = AUTH_EMAIL_TEMPLATES.filter((definition) => definition.notification);
+    expect(notifications.map((definition) => definition.id)).toEqual(Object.keys(expected));
+    for (const definition of notifications) {
+      const { subject, text } = expected[definition.id as keyof typeof expected];
+      const html = buildAuthEmailTemplate(definition, "token-hash");
+      expect(definition.subject).toBe(subject);
+      expect(visibleText(html)).toContain(text);
+      // Seuls liens : ceux du cadre commun (logo, site, adresse de contact).
+      const hrefs = new Set([...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]));
+      expect([...hrefs].sort()).toEqual(["https://immojudis.com", "mailto:contact@immojudis.com"]);
+      // `.OldEmail` n'existe que pour l'avis d'adresse modifiée.
+      expect(html.includes("{{ .OldEmail }}")).toBe(definition.id === "email_changed");
+    }
+  });
+
   it("préheaders validés", () => {
     const preheader = (id: string) =>
       AUTH_EMAIL_TEMPLATES.find((definition) => definition.id === id)!.preheader;
@@ -247,7 +287,7 @@ describe("gabarits des emails d'authentification Supabase", () => {
 
     it("aucun gabarit n'emploie {{ .SiteURL }} ni ne produit « //auth » (SiteURL porte une barre finale)", () => {
       for (const variant of VARIANTS) {
-        for (const definition of AUTH_EMAIL_TEMPLATES) {
+        for (const definition of definitionsWithFile(variant)) {
           for (const html of [
             buildAuthEmailTemplate(definition, variant),
             readFileSync(file(variant, definition.file), "utf8"),

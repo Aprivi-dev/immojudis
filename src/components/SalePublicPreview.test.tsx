@@ -6,12 +6,6 @@ import { hydrateRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { axe } from "vitest-axe";
-import {
-  LaunchOfferContext,
-  type LaunchOfferState,
-  type LaunchOfferStore,
-} from "@/hooks/use-launch-offer";
-import { LAUNCH_OFFER_SHORT_TEXT, LAUNCH_OFFER_VISITOR_TEXT } from "@/lib/launch-offer";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
@@ -1576,7 +1570,7 @@ describe("plafond annoncé selon le régime de frais de la vente", () => {
   });
 });
 
-describe("essai gratuit à l'inscription sur la fiche publique", () => {
+describe("ce qui ouvre l'analyse sur la fiche publique", () => {
   const sale = {
     id: "sale-1",
     starting_price_eur: 59_000,
@@ -1584,59 +1578,19 @@ describe("essai gratuit à l'inscription sur la fiche publique", () => {
     sale_verification_status: "cross_checked",
   } as AuctionSale;
 
-  function storeWith(state: LaunchOfferState): LaunchOfferStore {
-    return {
-      getSnapshot: () => state,
-      // Le serveur ne lit pas l'état dans ces tests : « pas encore lu », comme un fournisseur sans valeur initiale.
-      getServerSnapshot: () => ({ active: false, pending: true }),
-      subscribe: () => () => {},
-      ensure: () => {},
-    };
-  }
-  function withOffer(state: LaunchOfferState) {
-    return (
-      <LaunchOfferContext.Provider value={storeWith(state)}>
-        <SalePublicPreview saleId="sale-1" returnTo="/sales" preview={sale} />
-      </LaunchOfferContext.Provider>
-    );
-  }
+  const page = <SalePublicPreview saleId="sale-1" returnTo="/sales" preview={sale} />;
 
-  it("offre active : la mention du visiteur sous le bouton, et les étiquettes de l'offre", () => {
-    render(withOffer({ active: true, pending: false }));
-    const block = screen.getByTestId("public-signup");
-    // Trois lignes factuelles au lieu du texte de l'offre en entier (durée, retrait « sans préavis »…) :
-    // l'essentiel, puis un renvoi vers /offres où le texte complet reste lisible.
-    const line = screen.getByTestId("public-signup-line");
-    expect(line.textContent).toContain(LAUNCH_OFFER_SHORT_TEXT);
-    expect(line.textContent).not.toContain("sans préavis");
-    expect(line.textContent).not.toContain(LAUNCH_OFFER_VISITOR_TEXT);
-    expect(line.textContent?.length).toBeLessThan(200);
-    expect(
-      within(line).getByRole("link", { name: "Voir les conditions" }).getAttribute("href"),
-    ).toBe("/offres");
-    expect(block.textContent).not.toContain(FREE_ACCESS_LINE);
-    const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
-    expect(teaser.textContent).toContain("Essai gratuit de 7 jours");
-    expect(teaser.textContent).not.toContain("une vente débloquée");
-    expect(teaser.textContent).not.toContain("Offre Analyse");
-  });
-
-  it("offre coupée : la ligne et les étiquettes habituelles", () => {
-    render(withOffer({ active: false, pending: false }));
+  it("dit ce que le compte gratuit et l'offre Analyse ouvrent", () => {
+    render(page);
     expect(screen.getByTestId("public-signup-line").textContent).toBe(FREE_ACCESS_LINE);
     const teaser = screen.getByRole("region", { name: "L’analyse de cette vente" });
     expect(teaser.textContent).toContain("Offre Analyse, ou une vente débloquée");
   });
 
-  it("rendu serveur : l'état est inconnu, le HTML ne promet ni quota ni offre", () => {
-    // Le magasin annonce « offre active », mais le serveur ne lit pas l'état : il rend « inconnu ».
-    const html = renderToString(withOffer({ active: true, pending: false }));
-    // Le quota de l'étiquette d'accès (« Offre Analyse, ou une vente débloquée ») dépend de
-    // l'état ; la description fixe de l'offre Découverte (« Et le déblocage d’une vente… ») n'en dépend pas.
-    expect(html).not.toContain("ou une vente débloquée");
-    expect(html).not.toContain("offre de lancement");
-    expect(html).toContain("Gratuit, sans carte bancaire");
-    expect(html).toContain("Selon votre compte");
+  it("rendu serveur : les mêmes textes, sans attendre le navigateur", () => {
+    const html = renderToString(page);
+    expect(html).toContain(FREE_ACCESS_LINE);
+    expect(html).toContain("Offre Analyse, ou une vente débloquée");
   });
 });
 

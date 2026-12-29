@@ -37,7 +37,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/favorites", () => ({ assertSaleFavoritesAvailable: mocks.assertFavorites }));
 // La vraie porte des droits (`doorFor`) : seuls le déblocage lu en base et les clients sont simulés.
 vi.mock("@/lib/sale-unlocks.server", () => ({ hasUnlockedSale: mocks.hasUnlockedSale }));
-vi.mock("@/lib/launch-offer.server", () => ({ readSignupTrial: vi.fn() }));
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
 
 import {

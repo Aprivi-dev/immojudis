@@ -6,19 +6,19 @@ expéditeur « ImmoJudis <assistant@immojudis.com> ») aux gabarits français d'
 consomme pas le jeton avant le clic. Public : le propriétaire (accès Supabase, Vercel, Resend).
 
 **Rien de ceci n'est appliqué automatiquement.** `supabase/config.toml` n'est pas appliqué à la production
-(`docs/runbooks/offre-de-lancement.md`) et il ne faut jamais lancer `supabase config push`. Deux voies, au
+et il ne faut jamais lancer `supabase config push`. Deux voies, au
 choix du propriétaire : coller chaque gabarit et son objet dans Supabase > Authentication > Emails, ou
 lancer à la main le workflow « Apply Supabase Auth Config » (section « Appliquer par le workflow »).
 
 ## Ce que contient le dépôt
 
-| Pièce                                                                        | Rôle                                                                                                                                                                                                         |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `supabase/templates/*.html` (6 gabarits)                                     | Gabarits finaux. Le bouton mène à `https://immojudis.com/auth/confirmer?token_hash={{ .TokenHash }}&type=…&redirect_to={{ .RedirectTo }}`. Déclarés dans `supabase/config.toml` (`[auth.email.template.*]`). |
-| `docs/runbooks/emails-authentification/retour-arriere/*.html` (6 gabarits)   | Mêmes gabarits avec `{{ .ConfirmationURL }}` : le lien de vérification de Supabase, qui marche sans la page. Étape 3 de la bascule et retour arrière.                                                        |
-| `src/app/auth/confirmer/page.tsx`, `src/components/AuthLinkConfirmation.tsx` | Page d'arrivée du lien. Elle ne vérifie rien à l'ouverture (les passerelles anti-hameçonnage ouvrent les liens) : `verifyOtp` ne part qu'au clic. Hors mesure d'audience, `noindex`.                         |
-| `src/lib/auth-email-templates.ts`                                            | Source des 12 fichiers HTML. `UPDATE_AUTH_EMAIL_TEMPLATES=1 npx vitest run src/lib/auth-email-templates.test.ts` les réécrit ; sans cette variable, le test échoue s'ils s'en écartent.                      |
-| `src/lib/email-layout.ts`, `public/brand/email/immojudis-logo-email*-v1.png` | Modèle unique et logos (288×64, moins de 10 Ko) : les mêmes que les emails envoyés par l'application.                                                                                                        |
+| Pièce                                                                        | Rôle                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `supabase/templates/*.html` (6 gabarits et 2 avis de sécurité)               | Gabarits finaux. Le bouton mène à `https://immojudis.com/auth/confirmer?token_hash={{ .TokenHash }}&type=…&redirect_to={{ .RedirectTo }}`. Déclarés dans `supabase/config.toml` (`[auth.email.template.*]`). Les avis `*_notification.html` n'ont aucun bouton (`[auth.email.notification.*]`, section « Avis de sécurité »). |
+| `docs/runbooks/emails-authentification/retour-arriere/*.html` (6 gabarits)   | Mêmes gabarits avec `{{ .ConfirmationURL }}` : le lien de vérification de Supabase, qui marche sans la page. Étape 3 de la bascule et retour arrière.                                                                                                                                                                         |
+| `src/app/auth/confirmer/page.tsx`, `src/components/AuthLinkConfirmation.tsx` | Page d'arrivée du lien. Elle ne vérifie rien à l'ouverture (les passerelles anti-hameçonnage ouvrent les liens) : `verifyOtp` ne part qu'au clic. Hors mesure d'audience, `noindex`.                                                                                                                                          |
+| `src/lib/auth-email-templates.ts`                                            | Source des 14 fichiers HTML. `UPDATE_AUTH_EMAIL_TEMPLATES=1 npx vitest run src/lib/auth-email-templates.test.ts` les réécrit ; sans cette variable, le test échoue s'ils s'en écartent.                                                                                                                                       |
+| `src/lib/email-layout.ts`, `public/brand/email/immojudis-logo-email*-v1.png` | Modèle unique et logos (288×64, moins de 10 Ko) : les mêmes que les emails envoyés par l'application.                                                                                                                                                                                                                         |
 
 Objets (aussi dans `config.toml`) :
 
@@ -70,6 +70,42 @@ tant que ces parcours n'existent pas.
 
 Pas de désinscription ni de `List-Unsubscribe` sur ces messages : ce sont des messages de sécurité liés à une
 action de la personne, sans contenu commercial.
+
+## Avis de sécurité (mot de passe ou adresse modifiés)
+
+Deux emails que Supabase envoie après le changement, sans bouton ni lien d'action. Textes validés par le
+propriétaire. Le workflow de la section suivante ne les gère pas : ils se règlent dans le tableau de bord.
+
+| Avis               | Fichier à coller                                        | Objet                                              | Variables                         |
+| ------------------ | ------------------------------------------------------- | -------------------------------------------------- | --------------------------------- |
+| `password_changed` | `supabase/templates/password_changed_notification.html` | Votre mot de passe Immojudis a été modifié         | `{{ .Email }}`                    |
+| `email_changed`    | `supabase/templates/email_changed_notification.html`    | L’adresse de votre compte Immojudis a été modifiée | `{{ .OldEmail }}`, `{{ .Email }}` |
+
+**Coller et activer** (Supabase > Authentication > Emails), un avis à la fois :
+
+1. Ouvrir l'avis de changement de mot de passe, puis celui de changement d'adresse. Leur nom et leur
+   emplacement exacts dans la page (rubrique de notifications de sécurité) sont à vérifier à l'écran.
+2. Noter l'état de l'avis (activé ou non), son objet et son contenu actuels, pour pouvoir y revenir.
+3. Coller l'objet du tableau et tout le contenu du fichier, puis enregistrer.
+4. Activer l'avis et enregistrer. Bouton d'activation et enregistrement séparé ou non : à vérifier à l'écran.
+
+L'expéditeur est celui du SMTP de Supabase, comme pour les autres emails de compte.
+
+**Vérifier avec un compte de test** (deux adresses que l'on relève, par exemple avec `+alias`) :
+
+1. « Mot de passe oublié » sur la page de connexion, puis choisir un nouveau mot de passe. L'avis « Votre mot
+   de passe Immojudis a été modifié » arrive à l'adresse du compte et la cite.
+2. Changer l'adresse du compte de test et confirmer depuis les emails reçus. L'avis « L’adresse de votre compte
+   Immojudis a été modifiée » cite l'ancienne adresse, puis la nouvelle. Il doit arriver à l'**ancienne**
+   adresse, seule façon de prévenir le titulaire : à vérifier à la réception. Le changement d'adresse n'a pas
+   d'écran dans l'application ; le moyen de le lancer sur un compte de test est à vérifier à l'écran.
+3. Aucun `{{` ne reste dans les messages reçus, et l'expéditeur est « Immojudis ».
+4. Dans l'administration des emails, l'historique les montre sous « Compte · Mot de passe modifié » et
+   « Compte · Adresse email modifiée ». Il les reconnaît à leur objet exact.
+
+**Revenir en arrière** : désactiver l'avis et enregistrer. Le changement de mot de passe ou d'adresse continue
+de fonctionner, sans email. Pour retrouver l'ancien texte, recoller l'objet et le contenu notés à l'étape 2.
+Ces avis n'ont pas de fichier dans `retour-arriere/`, faute de lien à remplacer.
 
 ## Appliquer par le workflow (alternative au tableau de bord)
 

@@ -387,13 +387,21 @@ describe("operational alert email (second channel)", () => {
     const summary = await deliverOperationalAlertNotifications({
       client,
       env: { ...resend, OPERATIONS_ALERT_EMAIL_TO: "owner@example.test" },
-      fetchImpl: routedFetch({ resend: new Response("{}", { status: 422 }) }),
+      fetchImpl: routedFetch({
+        resend: Response.json({ message: "Invalid to: owner@example.test" }, { status: 422 }),
+      }),
     });
 
     expect(summary).toMatchObject({ delivered: 0, failed: 1 });
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(logged).toContain("resend_422");
+    expect(logged).not.toMatch(/@|Invalid to/);
     expect(client.rpc).toHaveBeenLastCalledWith(
       "complete_operational_alert_notification",
-      expect.objectContaining({ p_success: false }),
+      expect.objectContaining({
+        p_success: false,
+        p_error_message: "Invalid to: owner@example.test",
+      }),
     );
   });
 

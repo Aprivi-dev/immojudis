@@ -16,7 +16,7 @@ vi.mock("@/lib/legal-documents", () => ({
 }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => mocks.auth }));
 
-const offer = (configured: boolean) => ({ configured, trialDays: 7, label: "Analyse" });
+const offer = (configured: boolean) => ({ configured, label: "Analyse" });
 
 beforeEach(() => {
   vi.clearAllMocks();

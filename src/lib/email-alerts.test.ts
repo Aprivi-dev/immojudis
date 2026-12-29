@@ -548,7 +548,7 @@ describe("email alerts", () => {
       await expect(sent).rejects.toBeInstanceOf(ResendRejectedError);
       await expect(sent).rejects.toMatchObject({
         status: 422,
-        message: "Invalid",
+        providerDetail: "Invalid",
         errorName: "validation_error",
         limit: null,
       });

@@ -19,7 +19,6 @@ import Share2 from "lucide-react/dist/esm/icons/share-2.js";
 import { toast } from "@/lib/toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useFeeRegimes } from "@/components/FeeRegimesProvider";
-import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import { useViewedSales } from "@/hooks/use-viewed-sales";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,7 +37,6 @@ import { seoSurface } from "@/lib/seo";
 import type { AuctionSale } from "@/lib/types";
 import {
   LISTING_DETAIL_LINE,
-  LISTING_LAUNCH_OFFER_LINE,
   listingAccessLine,
   listingDate,
   listingDepartmentLine,
@@ -155,7 +153,6 @@ export const ListingCard = memo(function ListingCard({
   const displaySurface = getDisplaySurface(reviewed);
   const { isViewed } = useViewedSales();
   const detailLink = useSaleDetailLink(sale.id, returnTo);
-  const { active: launchOffer, pending: launchPending } = useLaunchOffer();
   const openFeeRegimes = useFeeRegimes()?.open;
   // L'occupation n'est montrée qu'à qui y a droit (offre Analyse, vente débloquée comprise via la
   // liste connectée) : sinon la case du milieu dit les pièces.
@@ -255,20 +252,17 @@ export const ListingCard = memo(function ListingCard({
     </AiReviewField>
   );
   const dateLead = !stateListing && date.closing && !blocked.date ? "Clôture le" : "Vente le";
-  // La ligne d'accès n'apparaît que lorsqu'elle dit quelque chose de propre à la vente : l'offre de
-  // lancement est dite une fois au-dessus de la liste, et « Voir la fiche » répète le lien.
+  // La ligne d'accès n'apparaît que lorsqu'elle dit quelque chose de propre à la vente :
+  // « Voir le détail » répète le lien.
   const accessLine = listingAccessLine(sale, {
     locked,
     analysisLocked,
     unlocked,
     freeUnlockAvailable,
     verifying,
-    launchOffer,
-    launchPending,
     openFeeRegimes,
   });
-  const showAccessLine =
-    accessLine !== LISTING_LAUNCH_OFFER_LINE && accessLine !== LISTING_DETAIL_LINE;
+  const showAccessLine = accessLine !== LISTING_DETAIL_LINE;
 
   return (
     <article

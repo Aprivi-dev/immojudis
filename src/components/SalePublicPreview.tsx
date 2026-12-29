@@ -68,13 +68,10 @@ import Link from "next/link";
 import { SaleHearingSlot } from "@/components/sale-detail/SaleHearingSlot";
 import { SaleSearchTrailNav } from "@/components/sale-detail/SaleSearchTrailNav";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { useLaunchOffer } from "@/hooks/use-launch-offer";
-// Les modules légers des textes affichés, pas `launch-offer.ts` ni `sale-unlocks.ts` : la fiche n'a
-// besoin d'aucun autre de leurs textes, ni de `plans.ts` (budget de JavaScript client, voir
-// `check-build-budgets.mjs`).
-import { LAUNCH_OFFER_SHORT_TEXT } from "@/lib/launch-offer-labels";
 import { ceilingTermsFor } from "@/lib/fee-regime-labels";
 import { feeRegimeKeysForVenue, type FeeRegimeKey } from "@/lib/fee-regime-open";
+// Le module léger des textes affichés, pas `sale-unlocks.ts` : la fiche n'a besoin d'aucun autre de
+// ses textes, ni de `plans.ts` (budget de JavaScript client, voir `check-build-budgets.mjs`).
 import { FREE_ACCESS_LINE } from "@/lib/sale-unlock-visitor-texts";
 import type { SalePublicProcedure } from "@/lib/sale-procedure";
 import { lawyerRequirementLabel, saleVenueLabel } from "@/lib/sale-procedure-labels";
@@ -228,44 +225,6 @@ function MarketGapBandNote({ band, saleId }: { band: PublicMarketGapBand; saleId
       {/* Comptes connectés seulement : sans session, le composant ne rend rien. */}
       {isBand ? <SaleSignalFeedback saleId={saleId} signal="market_gap_band" /> : null}
     </div>
-  );
-}
-
-/**
- * Essai à l'inscription ouvert : la ligne courte sous le bouton d'inscription de la fiche. Les
- * règles de l'essai en entier (début, durée, une fois par personne, retour à Découverte) sont celles
- * de `launchOfferText("visitor")`, lisibles sur /offres, à la connexion et à l'inscription : la
- * fiche en donne l'essentiel et y renvoie. Aucun texte juridique nouveau.
- */
-const LAUNCH_OFFER_SIGNUP_LINE = LAUNCH_OFFER_SHORT_TEXT;
-
-/**
- * Ligne d'accès sous le bouton d'inscription. Offre de lancement active : la mention du visiteur
- * (`launchOfferText("visitor")`) ; sinon la ligne habituelle. Tant que l'état n'est pas lu (rendu
- * serveur compris), une ligne neutre qui ne promet aucun quota, avec une hauteur réservée pour que
- * la mention, plus longue, ne décale pas la page en arrivant. Jamais rendue par le serveur dans sa
- * version « offre » : la coupure de l'offre doit se voir en moins de 60 s.
- */
-function SignupAccessLine() {
-  const { active, pending } = useLaunchOffer();
-  return (
-    <p
-      className={`${styles.signupLine} ${pending ? styles.signupLinePending : ""}`}
-      data-testid="public-signup-line"
-    >
-      {pending ? (
-        "Gratuit, sans carte bancaire"
-      ) : active ? (
-        <>
-          {LAUNCH_OFFER_SIGNUP_LINE}{" "}
-          <Link href="/offres" className="underline">
-            Voir les conditions
-          </Link>
-        </>
-      ) : (
-        FREE_ACCESS_LINE
-      )}
-    </p>
   );
 }
 
@@ -676,7 +635,9 @@ export function SalePublicPreview({
             <Link href={accountLink} rel="nofollow" className={styles.primary} ref={setSignup}>
               Créer mon compte gratuit
             </Link>
-            <SignupAccessLine />
+            <p className={styles.signupLine} data-testid="public-signup-line">
+              {FREE_ACCESS_LINE}
+            </p>
           </div>
           <div className={styles.actionRow}>
             <Link

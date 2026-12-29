@@ -21,7 +21,6 @@ export type BillingOfferState =
       configured: boolean;
       /** Configured and the legal identity published: the subscription can really be bought. */
       open: boolean;
-      trialAvailable: boolean;
       label: string | null;
       /**
        * Achat d'une vente à l'unité, seulement quand il peut vraiment se faire (ouvert sur le serveur,
@@ -66,7 +65,7 @@ export function useBillingOffer(enabled = true): BillingOfferSource {
 
   useEffect(() => {
     if (!enabled) return;
-    // The trial eligibility depends on the account: wait for the session instead of
+    // The first month deduction depends on the account: wait for the session instead of
     // asking first as an anonymous visitor and again once signed in.
     if (loading) return;
     let active = true;
@@ -78,7 +77,6 @@ export function useBillingOffer(enabled = true): BillingOfferSource {
           status: "ready",
           configured: response.configured,
           open: analysisOfferOpen(response),
-          trialAvailable: response.trialAvailable !== false,
           label: response.label ?? null,
           saleUnlock: openSaleUnlockPurchase(response),
           firstMonthDeductionCents: firstMonthDeduction(response),

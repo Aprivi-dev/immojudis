@@ -122,10 +122,10 @@ l'accueil de l'administration. L'avis de dépôt d'une demande de droits y arriv
 ### Offre payante Stripe
 
 Le checkout `/api/billing/checkout` crée un abonnement récurrent de 59 € TTC / mois pour le plan
-`analyse`, **sans essai Stripe** : le checkout n'ajoute plus d'essai (`STRIPE_CHECKOUT_TRIAL_OFFERED = false`
-dans `src/lib/analysis-offer.ts`, `trialDays = 0` dans `billing.ts`). L'essai de 7 jours de
+`analyse`, **sans essai Stripe** : la session de paiement ne porte aucun réglage d'essai
+(`buildAnalysisCheckoutSessionParams` dans `src/lib/billing.ts`). L'essai de 7 jours de
 l'inscription, sans carte bancaire (`ANALYSIS_TRIAL_DAYS`), est arrêté pour tous depuis la migration
-`20261120100000_free_account_single_sale_unlock.sql` (voir `docs/runbooks/offre-de-lancement.md`). Un **Price Stripe
+`20261120100000_free_account_single_sale_unlock.sql` (voir `docs/runbooks/offre-de-lancement.md`, dépôt privé). Un **Price Stripe
 récurrent est obligatoire** (`STRIPE_ANALYSIS_PRICE_ID`) : la route le valide côté serveur et refuse tout autre
 Price ; sans lui, la souscription reste fermée (« Tarif prévu, pas encore souscriptible »). Le webhook vérifie
 la signature, traite les événements du Checkout et de l'abonnement (création, mise à jour, résiliation,
