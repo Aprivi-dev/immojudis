@@ -113,7 +113,10 @@ vi.mock("@/lib/email-alerts", () => ({ sendResendEmail: send }));
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { runAdminInformationAgentAction } from "@/lib/information-agent";
 import { informationAgentAiProvider } from "@/lib/information-agent-ai-provider";
-import { INFORMATION_AGENT_NO_QUESTION_MESSAGE } from "@/lib/information-agent/draft-checks";
+import {
+  INFORMATION_AGENT_NO_QUESTION_MESSAGE,
+  INFORMATION_AGENT_SALE_HIDDEN_MESSAGE,
+} from "@/lib/information-agent/draft-checks";
 import { INFORMATION_AGENT_ORIGIN_REQUIRED_MESSAGE } from "@/lib/information-agent/address-origin";
 import { previewAdminInformationAgentMission } from "@/lib/information-agent/preview";
 import { adminDailyApprovalCapMessage } from "@/lib/information-agent/approval-cap";
@@ -795,6 +798,35 @@ describe("aperçu obligatoire avant tout envoi manuel", () => {
         " ",
       ),
     ).toContain("date annoncée de la vente est passée");
+  });
+
+  it("vente que le site ne montre pas : l'aperçu la bloque, l'envoi est refusé, la demande n'est pas annulée", async () => {
+    const { fingerprint } = await previewAdminInformationAgentMission({
+      auth: ADMIN,
+      input: content,
+    });
+    db.sale = {
+      status: "upcoming",
+      sale_date: null,
+      starting_price_eur: null,
+      catalogue_quarantined: true,
+    };
+    expect(
+      (await previewAdminInformationAgentMission({ auth: ADMIN, input: content })).blockers,
+    ).toEqual([INFORMATION_AGENT_SALE_HIDDEN_MESSAGE]);
+    await expect(
+      runAdminInformationAgentAction({
+        auth: ADMIN,
+        input: {
+          ...content,
+          action: "approve_and_send",
+          approvalConfirmed: true,
+          previewFingerprint: fingerprint!,
+        },
+      }),
+    ).rejects.toThrow(INFORMATION_AGENT_SALE_HIDDEN_MESSAGE);
+    expect(send).not.toHaveBeenCalled();
+    expect(db.writes).toEqual([]);
   });
 
   it("bloque l'aperçu et l'envoi d'un message dont toutes les questions ont été retirées", async () => {

@@ -51,7 +51,11 @@ import {
   recordAutopilotEvent,
   syncAutopilotWarning,
 } from "@/lib/information-agent/autopilot-settings";
-import { assertInformationAgentSaleCurrent } from "@/lib/information-agent/draft-checks";
+import {
+  assertInformationAgentSaleCurrent,
+  INFORMATION_AGENT_SALE_HIDDEN_MESSAGE,
+  InformationAgentSaleHiddenError,
+} from "@/lib/information-agent/draft-checks";
 import {
   INFORMATION_AGENT_CANARY_ONLY_MESSAGE,
   INFORMATION_AGENT_OUTBOUND_DISABLED_MESSAGE,
@@ -419,7 +423,8 @@ export function defaultAutopilotDeps(
  * Brouillon réutilisé devenu caduc : la vente a changé depuis sa préparation (date ou mise à prix), ou n'est plus
  * disponible. Même contrôle que l'aperçu (`assertInformationAgentSaleCurrent`) : son refus (409) n'est pas un rejet
  * de politique, le brouillon est annulé et le candidat écarté `draft_stale` (T1, 14/11/2026). Le délai de 30 jours
- * par destinataire, l'autre cause d'un tel refus, est appliqué dès la sélection.
+ * par destinataire, l'autre cause d'un tel refus, est appliqué dès la sélection. Une vente que le site ne montre pas
+ * peut réapparaître : son brouillon n'est pas caduc, l'aperçu le retient (`sale_hidden`).
  */
 async function reusedDraftIsStale(
   mission: Parameters<typeof assertInformationAgentSaleCurrent>[0],
@@ -428,6 +433,7 @@ async function reusedDraftIsStale(
     await assertInformationAgentSaleCurrent(mission);
     return false;
   } catch (error) {
+    if (error instanceof InformationAgentSaleHiddenError) return false;
     if (error instanceof PublicApiError && error.status === 409) return true;
     throw error;
   }
@@ -937,6 +943,11 @@ export async function runAutopilotPass(
       summary.prepared += 1;
 
       const preview = await deps.preview(draft, settings, runId);
+      // Vente masquée depuis la lecture de la file : ni rejet de politique, ni annulation, le brouillon est gardé.
+      if (preview.blockers.includes(INFORMATION_AGENT_SALE_HIDDEN_MESSAGE)) {
+        skip("sale_hidden");
+        continue;
+      }
       const tolerated = live
         ? preview.blockers
         : blockersAfterSimulationTolerance(preview.blockers);
@@ -1009,12 +1020,18 @@ export async function runAutopilotPass(
             await deps.record("skip", runId, { code: "approval_cap", saleId: candidate.saleId });
             break;
           }
-          // Refus du garde ou pilote coupé au moment de l'envoi : une décision, jamais une erreur d'API.
-          if (error instanceof AutopilotSendRefusedError) {
+          // Refus du garde, pilote coupé ou vente masquée au moment de l'envoi : une décision, jamais une erreur d'API.
+          const refusal =
+            error instanceof InformationAgentSaleHiddenError
+              ? "sale_hidden"
+              : error instanceof AutopilotSendRefusedError
+                ? error.refusal
+                : null;
+          if (refusal) {
             skip("send_refused");
             await deps.record("skip", runId, {
               code: "send_refused",
-              reason: error.refusal,
+              reason: refusal,
               saleId: candidate.saleId,
             });
             break;

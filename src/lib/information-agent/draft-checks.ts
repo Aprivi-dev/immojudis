@@ -18,11 +18,23 @@ function asObject(value: Json): Record<string, Json | undefined> {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
+export const INFORMATION_AGENT_SALE_HIDDEN_MESSAGE =
+  "Le site ne montre pas cette vente pour le moment : aucun email ne peut partir à son sujet. Vous pourrez renvoyer la demande si la vente réapparaît.";
+
+/** Vente masquée du catalogue (`catalogue_quarantined`) : un refus qui peut se lever, donc la demande n'est pas annulée. */
+export class InformationAgentSaleHiddenError extends PublicApiError {
+  constructor() {
+    super(INFORMATION_AGENT_SALE_HIDDEN_MESSAGE, 409);
+    this.name = "InformationAgentSaleHiddenError";
+  }
+}
+
 /**
  * Relit la vente à l'aperçu et à l'envoi : un brouillon préparé lundi pour une audience jeudi ne
  * doit pas partir vendredi en demandant de « confirmer la date de l'audience ». Bloque une vente
- * retirée, vendue ou supprimée, une date passée, et une date ou une mise à prix qui ont changé
- * depuis le brouillon (`sale_snapshot`, absent des missions anciennes : pas de comparaison).
+ * retirée, vendue ou supprimée, une date passée, une vente que le site ne montre pas
+ * (`InformationAgentSaleHiddenError`), et une date ou une mise à prix qui ont changé depuis le
+ * brouillon (`sale_snapshot`, absent des missions anciennes : pas de comparaison).
  */
 export async function assertInformationAgentSaleCurrent(
   mission: Pick<MissionRow, "sale_id" | "sale_snapshot">,
@@ -30,7 +42,7 @@ export async function assertInformationAgentSaleCurrent(
   if (!mission.sale_id) return;
   const { data, error } = await supabaseAdmin
     .from("auction_sales")
-    .select("status,sale_date,starting_price_eur")
+    .select("status,sale_date,starting_price_eur,catalogue_quarantined")
     .eq("id", mission.sale_id)
     .maybeSingle();
   if (error) throw error;
@@ -47,6 +59,7 @@ export async function assertInformationAgentSaleCurrent(
       409,
     );
   }
+  if (data.catalogue_quarantined) throw new InformationAgentSaleHiddenError();
   const snapshot = asObject(mission.sale_snapshot);
   const sameDate = (left: unknown, right: unknown) =>
     (left ?? null) === (right ?? null) ||

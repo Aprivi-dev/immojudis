@@ -32,7 +32,10 @@ import {
   informationAgentCreateSchema,
 } from "@/lib/information-agent/schemas";
 import { informationAgentPreviewFingerprint } from "@/lib/information-agent/message-guards";
-import { withSignature } from "@/lib/information-agent/draft-checks";
+import {
+  INFORMATION_AGENT_SALE_HIDDEN_MESSAGE,
+  withSignature,
+} from "@/lib/information-agent/draft-checks";
 import { withoutProfessionSuffix } from "@/lib/information-agent/recipient-name";
 import {
   THANK_YOU_FOOTER_VERSION,
@@ -207,6 +210,7 @@ describe("supervised information agent", () => {
     "opposition",
     "structure_opposition",
     "structure_opposition_before_provider",
+    "sale_hidden_before_provider",
     "sent",
     "notary_sent",
     "thank_you_announced",
@@ -269,6 +273,9 @@ describe("supervised information agent", () => {
             ? 2
             : null;
       let contactReads = 0;
+      // La vente disparaît du site après le premier contrôle, avant l'appel au fournisseur.
+      let saleReads = 0;
+      const saleHiddenFromRead = scenario === "sale_hidden_before_provider" ? 1 : Infinity;
       const insertedMessages: Record<string, unknown>[] = [];
       // La structure du destinataire s'oppose APRÈS le premier contrôle : seul le contrôle rejoué après
       // l'approbation, avec les clés de la structure, peut encore arrêter l'envoi.
@@ -358,7 +365,12 @@ describe("supervised information agent", () => {
           return {
             data:
               this.table === "auction_sales"
-                ? { status: "active", sale_date: null, starting_price_eur: null }
+                ? {
+                    status: "active",
+                    sale_date: null,
+                    starting_price_eur: null,
+                    catalogue_quarantined: saleReads++ >= saleHiddenFromRead,
+                  }
                 : null,
             error: null,
           };
@@ -508,6 +520,14 @@ describe("supervised information agent", () => {
           expect(oppositionReads).toBe(structureOppositionFromRead + 1);
           expect(emailMocks.sendResendEmail).not.toHaveBeenCalled();
           expect(mission.status).toBe("failed");
+        } else if (scenario === "sale_hidden_before_provider") {
+          await expect(operation).rejects.toThrow(INFORMATION_AGENT_SALE_HIDDEN_MESSAGE);
+          expect(emailMocks.sendResendEmail).not.toHaveBeenCalled();
+          // Gardée avec son motif, dans un état que « Valider et envoyer » accepte de nouveau.
+          expect(mission.status).toBe("failed");
+          expect(mission.failure_reason).toBe(INFORMATION_AGENT_SALE_HIDDEN_MESSAGE);
+          expect(mission.metadata).not.toHaveProperty("send_outcome");
+          return;
         } else if (opposition) {
           await expect(operation).rejects.toThrow("opposé");
           expect(emailMocks.sendResendEmail).not.toHaveBeenCalled();
