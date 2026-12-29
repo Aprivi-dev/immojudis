@@ -44,18 +44,21 @@ describe("root layout metadata", () => {
     expect(metadata.openGraph).toMatchObject({ siteName: "Immojudis", locale: "fr_FR" });
   });
 
-  it("loads Manrope, preloaded, in the weights the stylesheet uses, and Cormorant for titles, not preloaded", () => {
+  it("loads Manrope, preloaded, in the weights the stylesheet uses, and Cormorant for titles, its French characters preloaded", () => {
     // Deux polices depuis la refonte du 24/11/2026 : Manrope (texte) et Cormorant Garamond (titres).
     expect(fonts.calls.map((call) => call.variable)).toEqual([
       "--font-manrope",
       "--font-cormorant",
+      "--font-cormorant-others",
     ]);
-    expect(fontCall("--font-cormorant")).toMatchObject({
+    expect(fontCall("--font-cormorant")).toMatchObject({ preload: true, display: "swap" });
+    expect(fontCall("--font-cormorant-others")).toMatchObject({
       preload: false,
       display: "swap",
       adjustFontFallback: "Times New Roman",
     });
     expect(faces("--font-cormorant")).toEqual(["normal 300 700"]);
+    expect(faces("--font-cormorant-others")).toEqual(["normal 300 700"]);
     expect(fontCall("--font-manrope")).toMatchObject({
       preload: true,
       display: "swap",
@@ -68,6 +71,24 @@ describe("root layout metadata", () => {
       "normal 700",
       "normal 800",
     ]);
+  });
+
+  it("splits the title font without overlap, French letters in the preloaded file", () => {
+    const codePoints = (variable: string) => {
+      const [{ value }] = fontCall(variable).declarations as Array<{ value: string }>;
+      return value.split(", ").flatMap((range) => {
+        const [first, last = first] = range.slice(2).split("-");
+        const start = Number.parseInt(first!, 16);
+        return Array.from({ length: Number.parseInt(last!, 16) - start + 1 }, (_, i) => start + i);
+      });
+    };
+    const french = new Set(codePoints("--font-cormorant"));
+    // Un caractère dans les deux plages ferait télécharger les deux fichiers sur chaque page.
+    expect(codePoints("--font-cormorant-others").filter((code) => french.has(code))).toEqual([]);
+    const letters = "abcdefghijklmnopqrstuvwxyzàâäæçèéêëîïôöœùûü";
+    for (const character of `${letters}${letters.toUpperCase()}0123456789 .,;:!?'’«»()–—-€²°%\u00a0`) {
+      expect(french.has(character.codePointAt(0)!), character).toBe(true);
+    }
   });
 
   it("declares no italic and no other font face", () => {
