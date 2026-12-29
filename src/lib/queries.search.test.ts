@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   getSaleMapPoints,
   getSaleRowsByIds,
@@ -225,8 +225,6 @@ describe("Supabase sale search query", () => {
     const reads = {
       "liste de l'export et des statistiques": (client: never) =>
         getSales(filters, 24, "date_asc", 0, { client }),
-      "carte de résultat (Découverte)": (client: never) =>
-        getSalesForSearch(filters, 24, "date_asc", 0, { discovery: true, client }),
       "carte de résultat par identifiants": (client: never) =>
         getSaleRowsByIds(["a"], "card", { client }),
       "balayage des filtres avancés": (client: never) =>
@@ -321,13 +319,17 @@ describe("Supabase sale search query", () => {
     expect(orFilters[1]).toContain("postal_code.ilike.%centre%");
   });
 
-  it("hydrates premium cards from the selected IDs and preserves the first-phase order", async () => {
+  it.each([
+    ["Analyse", false],
+    ["Découverte", true],
+  ])("lit les cartes %s par identifiants, dans l'ordre du tri", async (_offer, discovery) => {
     const client = new QueryClient([
       [{ id: "first" }, { id: "second" }, { id: "removed" }],
       [{ id: "second" }, { id: "extra" }, { id: "first" }],
     ]);
 
     const rows = await getSalesForSearch({}, 3, "date_asc", 0, {
+      discovery,
       client: client as never,
     });
 
@@ -424,63 +426,52 @@ describe("Supabase sale search query", () => {
     });
   });
 
-  it("keeps discovery on one sorted request because its security barrier makes two phases slower", async () => {
-    const client = new QueryClient([
-      [{ id: "discovery", sale_venue_type: "tribunal", department: "33" }],
-    ]);
-
-    await getSalesForSearch({}, 1, "date_asc", 0, {
-      discovery: true,
-      client: client as never,
-    });
-
-    expect(client.builders).toHaveLength(1);
-    expect(client.builders[0].calls.some((call) => call[0] === "range")).toBe(true);
-    expect(client.builders[0].calls.find((call) => call[0] === "select")?.[1]).not.toBe("id");
+  it("garde sur la carte Découverte le fuseau d'une audience d'outre-mer", async () => {
+    const overseas = { id: "loin", sale_venue_type: "tribunal", department: "973" };
+    const zone = { sale_timezone: "America/Cayenne" };
+    const client = new QueryClient([[{ id: "loin" }], [{ ...overseas, ...zone }]]);
+    expect(
+      await getSalesForSearch({}, 24, "date_asc", 0, { discovery: true, client: client as never }),
+    ).toEqual([{ ...overseas, sale_procedure: zone }]);
   });
 
-  describe("calendrier d'une page Découverte : lu à part, par identifiants", () => {
-    const sale_window = { opens_at: "2026-12-21T13:00:00Z", closes_at: "2026-12-27T17:00:00Z" };
-    const page = [
-      { id: "notaire", sale_venue_type: "notary" },
-      { id: "tribunal", sale_venue_type: "tribunal", department: "33" },
-    ];
-    const read = (client: QueryClient) =>
-      getSalesForSearch({}, 24, "date_asc", 0, { discovery: true, client: client as never });
+  describe("page de colonnes légères, Découverte : la procédure se lit par identifiants", () => {
+    const reads = {
+      "balayage des filtres avancés": (client: never) =>
+        getSalesForCompleteSearch({}, 3, "completeness_desc", 3, { discovery: true, client }),
+      alertes: (client: never) => getSalesForAlertEvaluation({}, 3, 3, { discovery: true, client }),
+    };
+    const selected = (builder: QueryRecorder) =>
+      String(builder.calls.find((call) => call[0] === "select")?.[1]).split(",");
 
-    it("ne demande jamais `sale_procedure` dans la requête triée, ni le calendrier d'un tribunal", async () => {
-      const client = new QueryClient([page, [{ id: "notaire", sale_window, sale_session: null }]]);
-      expect(await read(client)).toEqual([
-        { ...page[0], sale_procedure: { sale_window, sale_session: null } },
-        page[1],
-      ]);
-      const [sorted, schedules] = client.builders.map(({ calls }) => calls);
-      expect(sorted.some(([method]) => method === "order")).toBe(true);
-      expect(JSON.stringify(sorted)).not.toContain("sale_procedure");
-      expect(schedules).toEqual([
+    it.each(Object.entries(reads))("%s", async (_name, read) => {
+      const client = new QueryClient([
+        [{ id: "b" }, { id: "retirée" }, { id: "a" }],
         [
-          "select",
-          "id,sale_window:sale_procedure->sale_window,sale_session:sale_procedure->sale_session,sale_timezone:sale_procedure->sale_timezone",
+          { id: "a", sale_procedure: { venue_type: "tribunal" } },
+          { id: "b", sale_procedure: { venue_type: "notary" } },
         ],
-        ["in", "id", ["notaire"]],
+      ]);
+      // Une vente retirée entre les deux lectures reste dans la page : une page plus courte que demandé
+      // arrêterait la lecture des suivantes.
+      expect(await read(client as never)).toEqual([
+        { id: "b", sale_procedure: { venue_type: "notary" } },
+        { id: "retirée" },
+        { id: "a", sale_procedure: { venue_type: "tribunal" } },
+      ]);
+      const [sorted, procedures] = client.builders;
+      expect(selected(sorted)).not.toContain("sale_procedure");
+      expect(sorted.calls).toContainEqual(["range", 3, 5]);
+      expect(procedures.calls).toEqual([
+        ["select", "id,sale_procedure"],
+        ["in", "id", ["b", "retirée", "a"]],
       ]);
     });
 
-    it("lit le fuseau d'une audience d'outre-mer et le garde sur sa carte", async () => {
-      const overseas = { id: "loin", sale_venue_type: "tribunal", department: "973" };
-      const zone = { sale_timezone: "America/Cayenne" };
-      const client = new QueryClient([[overseas], [{ id: "loin", ...zone }]]);
-      expect(await read(client)).toEqual([{ ...overseas, sale_procedure: zone }]);
-    });
-
-    it("affiche la liste sans clôture quand cette lecture échoue", async () => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-      const client = new QueryClient([page], [null, { code: "57014", message: "timeout" }]);
-      expect(await read(client)).toEqual(page);
-      // Le code de l'erreur seulement, jamais son message.
-      expect(warn.mock.calls).toEqual([["[search] calendrier des ventes indisponible:", "57014"]]);
-      warn.mockRestore();
-      expect(client.builders).toHaveLength(2);
+    it("échoue si la procédure ne se lit pas", async () => {
+      const failure = { code: "57014", message: "timeout" };
+      const client = new QueryClient([[{ id: "a" }]], [null, failure]);
+      await expect(reads.alertes(client as never)).rejects.toEqual(failure);
     });
   });
 });

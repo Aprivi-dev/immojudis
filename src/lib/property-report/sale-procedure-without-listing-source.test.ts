@@ -680,6 +680,15 @@ const MIGRATION = readFileSync(
   "utf8",
 );
 
+/** Dernière définition de `sale_procedure_without_listing_source`. */
+const PROCEDURE_MIGRATION = readFileSync(
+  new URL(
+    "../../../supabase/migrations/20270105001000_sale_procedure_projection_reads_once.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+
 const CHECKS_MIGRATION = readFileSync(
   new URL(
     "../../../supabase/migrations/20261124100000_source_checks_without_listing_source.sql",
@@ -703,7 +712,7 @@ describe("sale_procedure without the listing source: TypeScript and SQL parity",
   });
 
   it("reads the same kinds, suffix and document keys in the SQL function", () => {
-    const sql = sqlFunction("sale_procedure_without_listing_source");
+    const sql = sqlFunction("sale_procedure_without_listing_source", PROCEDURE_MIGRATION);
     const kinds = /in \(([^)]*)\)/.exec(sql)?.[1]?.match(/'(\w+)'/g);
     expect(kinds).toEqual(["'document'", "'official_reference'"]);
     expect(sql).toContain("when p_keep_document_urls is true then array['source_name']");

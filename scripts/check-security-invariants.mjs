@@ -895,20 +895,22 @@ if (
 // later one, call the projections, and serve none of these columns raw (no dynamic rewrite can follow
 // it: since the lot R2b an EXECUTE takes a literal only).
 const listingSourceName = "20261123100000_sale_procedure_without_listing_source.sql";
-const listingSourceSql = (migrationSources.get(listingSourceName) ?? "").replace(
-  /^[ \t]*--[^\n]*$/gm,
-  "",
-);
-const listingSourceFunction = (signature) =>
+// sale_procedure_without_listing_source was last redefined by 20270105001000 (same result).
+const procedureProjectionName = "20270105001000_sale_procedure_projection_reads_once.sql";
+const withoutSqlComments = (name) =>
+  (migrationSources.get(name) ?? "").replace(/^[ \t]*--[^\n]*$/gm, "");
+const listingSourceSql = withoutSqlComments(listingSourceName);
+const listingSourceFunction = (signature, sql = listingSourceSql) =>
   new RegExp(
     `create\\s+or\\s+replace\\s+function\\s+app_private\\.${signature}[\\s\\S]*?\\$\\$;`,
     "i",
-  ).exec(listingSourceSql)?.[0] ?? "";
+  ).exec(sql)?.[0] ?? "";
 if (!listingSourceSql) {
   failures.push("The listing source migration (20261123100000) is missing");
 } else {
   const projection = listingSourceFunction(
     "sale_procedure_without_listing_source\\(\\s*p_procedure\\s+jsonb\\s*,\\s*p_keep_document_urls\\s+boolean\\s*\\)",
+    withoutSqlComments(procedureProjectionName),
   );
   const keyFilter = listingSourceFunction("jsonb_without_source_url_keys\\(p_value\\s+jsonb\\)");
   const conflicts = listingSourceFunction(
