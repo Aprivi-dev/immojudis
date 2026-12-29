@@ -291,6 +291,16 @@ describe.each(FIELDS)("%s, « %s »", (_screen, name, open, thousands = 340) => 
   });
 });
 
+describe.each(FIELDS)("%s, « %s », montant démesuré", (_screen, name, open) => {
+  it("le dit sous le champ", () => {
+    outcome(open, name, "99 999 999 999");
+    // L'apport du financement a sa propre limite : le coût du projet.
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /€ au maximum\.$|le coût total du projet\.$/,
+    );
+  });
+});
+
 it("alerte enregistrée : lit pareil toutes les écritures, et refuse une saisie illisible", async () => {
   for (const text of ["340000", "340 000", "340.000", "340 000 €", "34o 000"]) {
     alerts.update.mockClear();

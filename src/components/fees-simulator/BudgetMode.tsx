@@ -99,9 +99,7 @@ export function BudgetMode({
               ? formatPrice(inversion.maxPrice)
               : inversion.status === "too_low"
                 ? "Budget insuffisant"
-                : inversion.status === "too_high"
-                  ? "Budget trop élevé"
-                  : "Saisissez un budget"}
+                : "Saisissez un budget"}
           </p>
           {inversion.status === "ok" ? (
             <p className="mt-1 text-sm text-ink-soft">
@@ -116,12 +114,6 @@ export function BudgetMode({
               Avant même d’enchérir, les frais préalables, les honoraires, les travaux et les droits
               qui s’y rattachent coûtent déjà {formatPriceWithCents(inversion.minimumBudget)} : ce
               budget ne laisse rien pour le prix.
-            </p>
-          ) : null}
-          {inversion.status === "too_high" ? (
-            <p className="mt-1 text-sm text-ink-soft">
-              Ce simulateur calcule jusqu’à {formatPrice(inversion.maximumBudget)} de budget.
-              Saisissez un montant plus réaliste pour connaître le prix d’adjudication maximal.
             </p>
           ) : null}
           {inversion.status === "invalid" ? (

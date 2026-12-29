@@ -429,4 +429,31 @@ describe("montants d'une alerte modifiée", () => {
     ]);
     expect(state.update).not.toHaveBeenCalled();
   });
+
+  it("refuse un montant démesuré, et le dit", async () => {
+    fireEvent.change(await open(), { target: { value: "99 999 999 999" } });
+    save();
+    expect(screen.getByRole("alert").textContent).toMatch(/^1\s000\s000\s000\s€ au maximum\.$/);
+    expect(state.update).not.toHaveBeenCalled();
+  });
+
+  // « 1e+21 » : un nombre si grand que son texte ne se relit pas.
+  it.each([
+    [99_999_999_999, "99999999999"],
+    [1e21, "1e+21"],
+  ])("garde le plafond enregistré de %d quand on ne change que le nom", async (price, text) => {
+    const [alert] = await state.list("first");
+    state.list.mockResolvedValue([{ ...alert, max_price_eur: price }]);
+    expect((await open()).value).toBe(text);
+    fireEvent.change(screen.getByLabelText("Nom de l’alerte"), { target: { value: "Lyon" } });
+    save();
+    await waitFor(() =>
+      expect(state.update).toHaveBeenCalledWith(
+        "first",
+        "alert-first",
+        expect.objectContaining({ name: "Lyon", max_price_eur: price }),
+      ),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

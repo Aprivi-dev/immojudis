@@ -487,7 +487,9 @@ function AlertEditForm({
   const [maxPrice, setMaxPrice] = useState(formatNumericInput(alert.max_price_eur));
   const [minSurface, setMinSurface] = useState(formatNumericInput(alert.min_surface_m2));
   const errorId = useId();
-  const priceError = numericInputError(maxPrice, "amount");
+  // Un montant enregistré avant la limite des champs, et laissé tel quel, ne bloque pas le reste.
+  const priceUnchanged = maxPrice === formatNumericInput(alert.max_price_eur);
+  const priceError = priceUnchanged ? null : numericInputError(maxPrice, "amount");
   const surfaceError = numericInputError(minSurface, "surface");
   const { typing, track } = useTypingField<"price" | "surface">();
   const shownPriceError = typing === "price" ? null : priceError;
@@ -499,7 +501,7 @@ function AlertEditForm({
     onSubmit({
       name: name.trim() || alert.name,
       alert_frequency: frequency,
-      max_price_eur: parseNumericInput(maxPrice),
+      max_price_eur: priceUnchanged ? alert.max_price_eur : parseNumericInput(maxPrice),
       min_surface_m2: parseNumericInput(minSurface, "surface"),
     });
   }

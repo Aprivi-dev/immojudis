@@ -49,13 +49,23 @@ export function parseNumericInput(raw: string, kind: NumericKind = "amount"): nu
   return readNumericInput(raw, kind) ?? null;
 }
 
+/**
+ * Plus grand montant qu'un champ accepte, sauf limite propre au champ : aucune vente n'en approche. Un montant
+ * déjà enregistré au-dessus se lit toujours : seule une nouvelle saisie est refusée.
+ */
+export const MAX_AMOUNT_EUR = 1_000_000_000;
+
 export type NumericLimits = { min?: number; max?: number; unit?: string };
 
 /** Ce qu'il faut dire sous le champ, ou `null` quand la saisie est vide ou lisible et dans les limites. */
 export function numericInputError(
   raw: string,
   kind: NumericKind,
-  { min = 0, max = Infinity, unit }: NumericLimits = {},
+  {
+    min = 0,
+    max = kind === "amount" ? MAX_AMOUNT_EUR : Infinity,
+    unit = kind === "amount" ? "€" : undefined,
+  }: NumericLimits = {},
 ): string | null {
   const value = readNumericInput(raw, kind);
   if (value === undefined) {

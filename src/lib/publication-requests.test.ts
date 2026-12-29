@@ -5,6 +5,7 @@ import {
   listPublicationRequests,
   removePublicationRequestUploads,
   PUBLICATION_DOCUMENT_BUCKET,
+  publicationRequestFinalizeSchema,
 } from "./publication-requests";
 
 const mocks = vi.hoisted(() => ({
@@ -167,5 +168,31 @@ describe("publication request access", () => {
     expect(storage.remove.mock.calls[0]?.[0]).toEqual([
       expect.stringMatching(/^7d335032-e935-4550-9347-ed22b0f63449\//),
     ]);
+  });
+});
+
+describe("mise à prix d'une demande", () => {
+  it.each([
+    [1_000_000_000, true],
+    [99_999_999_999, false],
+  ])("%i € : acceptée %s", (startingPriceEur, accepted) => {
+    const { success } = publicationRequestFinalizeSchema.safeParse({
+      requestId: "0d335032-e935-4550-9347-ed22b0f63440",
+      fields: {
+        title: "Maison",
+        location: "Nantes",
+        startingPriceEur,
+        hearingDate: null,
+        court: null,
+        description: "Maison de ville",
+        strengths: null,
+        cautions: null,
+        anonymizeDocuments: true,
+        documentTypes: ["Cahier des conditions de vente"],
+        promotionOptions: [],
+      },
+      documents: [],
+    });
+    expect(success).toBe(accepted);
   });
 });

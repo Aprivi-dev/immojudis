@@ -113,7 +113,7 @@ describe("ListingRental", () => {
     fireEvent.input(rent, { target: { value: "1.250.0" } });
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.blur(rent);
-    expect(screen.getByRole("alert").textContent).toBe("Saisissez un nombre valide.");
+    expect(screen.getByRole("alert").textContent).toMatch(/^Montant illisible/);
   });
 
   it("keeps zero expenses explicit while retaining a blank critical rent", () => {
@@ -143,7 +143,7 @@ describe("ListingRental", () => {
       target: { value: "-600" },
     });
 
-    expect(screen.getByRole("alert").textContent).toContain("négative");
+    expect(screen.getByRole("alert").textContent).toMatch(/^0\s€ au minimum\.$/);
     expect(screen.getByText("Scénario à compléter")).toBeTruthy();
     expect(screen.queryByText("Rendement brut")).toBeNull();
   });

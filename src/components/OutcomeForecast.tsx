@@ -51,7 +51,6 @@ function OutcomeForecastReady({
   const initialCeilingCents = finalPrice.p50Cents;
   const { input, error } = useNumericDraft({
     kind: "amount",
-    limits: { unit: "€" },
     value: ceilingDraft,
     shown: ceilingDraft || String(Math.round(initialCeilingCents / 100)),
     hintId: "outcome-ceiling-help",

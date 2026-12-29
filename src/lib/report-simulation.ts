@@ -4,8 +4,8 @@ import { z } from "zod/mini";
 import { formatPrice } from "@/lib/format/numbers";
 import { PublicApiError } from "@/lib/api-errors";
 import { buildCeilingSnapshot, NO_CEILING_REGIME_REASON } from "./property-report/ceiling-snapshot";
-import { CEILING_LIMITS, MAX_CEILING_AMOUNT_EUR } from "./bid-ceiling-engine";
-import { parseNumericInput } from "./parse-numeric-input";
+import { CEILING_LIMITS } from "./bid-ceiling-engine";
+import { MAX_AMOUNT_EUR, parseNumericInput } from "./parse-numeric-input";
 import type { FeeRegimeKey } from "./fee-regime-open";
 import { listingValuationConflict } from "./listing-evidence";
 import type { AuctionSale } from "./types";
@@ -13,7 +13,7 @@ import type { MarketEstimate } from "./market.server";
 import type { RentReference } from "./rent-reference";
 
 // Nombre fini (zod 4 refuse déjà l'infini), de 0 à un milliard.
-const amount = z.number().check(z.gte(0), z.lte(MAX_CEILING_AMOUNT_EUR));
+const amount = z.number().check(z.gte(0), z.lte(MAX_AMOUNT_EUR));
 const positiveAmount = amount.check(z.gt(0));
 export const REPORT_RENTAL_EXPENSE_FIELD_LABELS = {
   annualNonRecoverableCharges: "charges non récupérables",
