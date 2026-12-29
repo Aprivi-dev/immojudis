@@ -24,6 +24,7 @@ export const metadata: Metadata = pageMetadata({
 
 /** Texte et chiffres : `src/content/observatoire/`. Choix de l'édition : `observatory.ts`. */
 export default function Page() {
+  const { author, label, pressEmail, publisher } = OBSERVATORY_EDITION;
   return (
     <>
       <BreadcrumbJsonLd trail={[{ name: OBSERVATORY_TITLE, path: OBSERVATORY_PATH }]} />
@@ -34,9 +35,19 @@ export default function Page() {
         }}
       />
       <PageShell
-        eyebrow={`Étude · Édition de ${OBSERVATORY_EDITION.label} · ${OBSERVATORY_EDITION.signature}`}
+        eyebrow={`Étude · Édition de ${label} · ${publisher}`}
         title={OBSERVATORY_TITLE}
-        description="Combien de ventes aux enchères immobilières en France, à quel prix et où, de 2014 à 2024, d’après les bases publiques des ventes."
+        description={
+          <>
+            <p>
+              Combien de ventes aux enchères immobilières en France, à quel prix et où, de 2014 à
+              2024, d’après les bases publiques des ventes.
+            </p>
+            <p className="mt-2 text-sm font-semibold text-foreground">
+              Par {author.name}, {author.role} d’{publisher}
+            </p>
+          </>
+        }
         width="narrow"
       >
         <div className="mb-5 flex flex-wrap gap-2 print:hidden">
@@ -46,7 +57,7 @@ export default function Page() {
           <a href={OBSERVATORY_DATA_PATH} className={buttonClasses()}>
             Données et programme (ZIP)
           </a>
-          <a href={`mailto:${OBSERVATORY_EDITION.pressEmail}`} className={buttonClasses()}>
+          <a href={`mailto:${pressEmail}`} className={buttonClasses()}>
             Contact presse
           </a>
         </div>

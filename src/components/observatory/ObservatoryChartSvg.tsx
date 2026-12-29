@@ -61,7 +61,7 @@ export function ObservatoryChartSvg({
   const top = standalone ? title.length * 26 + reading.length * 18 + 22 : 0;
   const source = [
     ...wrap(`Source\u00a0: ${chart.source}`, width, 12),
-    `Calculs ${OBSERVATORY_EDITION.signature}, ${OBSERVATORY_EDITION.label}.`,
+    `Calculs ${OBSERVATORY_EDITION.publisher}, ${OBSERVATORY_EDITION.label}.`,
     ...(standalone ? [`${standalone.address} · ${OBSERVATORY_EDITION.licence.name}`] : []),
   ];
   const sourceTop = top + drawing.height + 24;

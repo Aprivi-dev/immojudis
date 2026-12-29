@@ -12,7 +12,9 @@ export const OBSERVATORY_EDITION = {
   label: "janvier 2027",
   /** Date de cette édition (données structurées, plan du site) : le jour de sa mise en ligne. */
   date: "2026-12-29",
-  signature: "Immojudis",
+  /** Qui signe l'étude, et qui l'édite. */
+  author: { name: "Antoine Privileggio", role: "fondateur" },
+  publisher: "Immojudis",
   pressEmail: "contact@immojudis.com",
   /** Licence des données, du programme et des graphiques. */
   licence: {
@@ -56,7 +58,7 @@ export function observatoryDatasetStructuredData(origin: string): Record<string,
   const organisation = {
     "@type": "Organization",
     "@id": `${origin}/#organisation`,
-    name: "Immojudis",
+    name: OBSERVATORY_EDITION.publisher,
   };
   return {
     "@context": "https://schema.org",
@@ -85,7 +87,12 @@ export function observatoryDatasetStructuredData(origin: string): Record<string,
       "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees/",
       "https://public.opendatasoft.com/explore/dataset/buildingref-france-demande-de-valeurs-foncieres-par-mutation-millesime/",
     ],
-    creator: organisation,
+    creator: {
+      "@type": "Person",
+      name: OBSERVATORY_EDITION.author.name,
+      jobTitle: OBSERVATORY_EDITION.author.role,
+      affiliation: organisation,
+    },
     publisher: organisation,
     distribution: [
       {

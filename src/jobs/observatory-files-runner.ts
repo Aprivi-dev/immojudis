@@ -121,7 +121,7 @@ async function writePdf(page: Page, address: string) {
     OBSERVATORY_PDF_PATH,
     withProperties(pdf, {
       Title: `${OBSERVATORY_TITLE}, édition de ${OBSERVATORY_EDITION.label}`,
-      Author: OBSERVATORY_EDITION.signature,
+      Author: OBSERVATORY_EDITION.author.name,
       Subject: "Adjudications immobilières en France, 2014-2024 : nombre, prix et territoires",
     }),
   );
