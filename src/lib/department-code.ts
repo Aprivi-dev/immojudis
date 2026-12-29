@@ -1,5 +1,6 @@
 import { FRENCH_DEPARTMENTS } from "@/lib/departments";
 import { labelFingerprint } from "@/lib/label-fingerprint";
+import { withoutPostalCodes } from "@/lib/postal-codes";
 import { arrondissementCode } from "@/lib/sale-commune-code";
 
 const CODE_BY_NAME = new Map(
@@ -43,7 +44,7 @@ export function currentDepartments(code: string): string[] {
 
 const DEPARTMENT_CODES = new Set(["20", ...FRENCH_DEPARTMENTS.map(({ code }) => code)]);
 
-type ArrondissementCity = { department: string; insee: string };
+export type ArrondissementCity = { department: string; insee: string };
 
 /** Les trois communes à arrondissements : leur département et leur code INSEE. */
 export const ARRONDISSEMENT_CITIES: Readonly<Record<string, ArrondissementCity>> = {
@@ -58,6 +59,11 @@ export function arrondissementPostalCode(city: ArrondissementCity, number: numbe
   return arrondissementCode(city.insee, postalCode) === city.insee ? null : postalCode;
 }
 
+/** « 75000 - Paris », « Paris Cedex » : le nom à chercher dans `ARRONDISSEMENT_CITIES`, « paris ». */
+export function cityKey(place: string): string {
+  return labelFingerprint(withoutPostalCodes(place).replace(/\bcedex\b/gi, " "));
+}
+
 /**
  * « Saint-Denis (93) », « Lyon (Rhône) » : la ville, et le code du département écrit après elle entre
  * parenthèses. `department` vaut `null` et `city` reste telle quelle quand ce n'est pas un département
@@ -67,7 +73,7 @@ export function splitWrittenDepartment(text: string): { city: string; department
   const [, written, inParentheses] = /^(.*\S)\s*\(([^()]*)\)\s*$/.exec(text) ?? [];
   const department = departmentCode(inParentheses);
   const city = (written ?? "").trim();
-  const own = ARRONDISSEMENT_CITIES[labelFingerprint(city)]?.department;
+  const own = ARRONDISSEMENT_CITIES[cityKey(city)]?.department;
   return department && DEPARTMENT_CODES.has(department) && (!own || own === department)
     ? { city, department }
     : { city: text, department: null };
