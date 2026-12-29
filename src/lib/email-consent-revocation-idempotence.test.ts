@@ -9,6 +9,8 @@ const store = vi.hoisted(() => ({
   notifications: [] as Record<string, unknown>[],
   /** Chaque objet envoyé par `upsert`, avec sa table : ce que le code écrit, tel quel. */
   writes: [] as Array<{ table: string; row: Record<string, unknown> }>,
+  /** Réponse de la base à une annulation d'envois en file. */
+  updateError: null as { code: string; message: string } | null,
 }));
 
 // Base minimale en mémoire : `upsert` fusionne par compte dans sa table, `select().eq().maybeSingle()`
@@ -68,7 +70,7 @@ vi.mock("@/integrations/supabase/client.server", () => {
                   if (filters.every(([column, value]) => row[column] === value))
                     Object.assign(row, patch);
                 }
-                return Promise.resolve({ error: null }).then(ok, ko);
+                return Promise.resolve({ error: store.updateError }).then(ok, ko);
               },
             };
             return builder;
@@ -81,16 +83,28 @@ vi.mock("@/integrations/supabase/client.server", () => {
 
 import { revokeAllEmailConsents } from "@/lib/account-email-delivery-events";
 import {
+  revokeEmailAlertConsent,
   revokeMarketingEmailsConsent,
   revokeSaleReminderConsent,
   revokeSaleResultsConsent,
   revokeWeeklyDigestConsent,
 } from "@/lib/email-alerts";
+import { errorCode } from "@/lib/log-error-code";
 
 beforeEach(() => {
   store.tables.clear();
   store.notifications.length = 0;
   store.writes.length = 0;
+  store.updateError = null;
+});
+
+it("une annulation d'envois en échec garde le code de la base, que les journaux écrivent", async () => {
+  store.updateError = { code: "57014", message: "canceling statement" };
+  const error = await revokeEmailAlertConsent({
+    userId: "user-1",
+    source: "unsubscribe_link",
+  }).catch((failure: unknown) => failure);
+  expect(errorCode(error)).toBe("57014");
 });
 
 describe("retrait des consentements : ce que le code écrit quand Resend rejoue l'évènement", () => {

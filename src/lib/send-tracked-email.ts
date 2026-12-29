@@ -2,6 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { sendResendEmail } from "@/lib/email-alerts";
 import { GENERIC_LOG_SUBJECTS, type SentTemplateKey } from "@/lib/email-templates/keys";
+import { errorCode } from "@/lib/log-error-code";
 import type { ResendReceipt } from "@/lib/resend-limits";
 
 /**
@@ -57,7 +58,7 @@ export async function sendTrackedEmail(input: SendTrackedEmailInput): Promise<Re
         level: "warn",
         event: "write_failed",
         templateKey: input.templateKey,
-        errorName: error instanceof Error ? error.name : "Error",
+        code: errorCode(error),
       }),
     );
   }
