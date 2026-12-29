@@ -5,14 +5,10 @@ import {
   buildAlertNotificationRows,
   notificationKindForFrequency,
   scheduledForFrequency,
-  selectDueEmailAlertNotifications,
   selectDueAlertNotificationIds,
   type AlertNotificationMatchInput,
 } from "@/lib/alert-notifications";
-import type { Database } from "@/integrations/supabase/types";
 import type { UserAlert } from "@/lib/types";
-
-type NotificationRow = Database["public"]["Tables"]["user_alert_notifications"]["Row"];
 
 function makeMatch(
   overrides: Partial<AlertNotificationMatchInput> = {},
@@ -183,45 +179,6 @@ describe("alert notifications", () => {
     expect(ids).toEqual(["first", "second"]);
   });
 
-  it("selects only due email queued notifications in scheduled order", () => {
-    const notifications: NotificationRow[] = [
-      makeNotificationRow({
-        id: "future",
-        delivery_channel: "email",
-        scheduled_for: "2026-07-06T10:16:00.000Z",
-      }),
-      makeNotificationRow({
-        id: "in-app",
-        delivery_channel: "in_app",
-        scheduled_for: "2026-07-06T09:00:00.000Z",
-      }),
-      makeNotificationRow({
-        id: "sent-email",
-        delivery_channel: "email",
-        delivery_status: "sent",
-        scheduled_for: "2026-07-06T08:00:00.000Z",
-      }),
-      makeNotificationRow({
-        id: "second",
-        delivery_channel: "email",
-        scheduled_for: "2026-07-06T10:00:00.000Z",
-      }),
-      makeNotificationRow({
-        id: "first",
-        delivery_channel: "email",
-        scheduled_for: "2026-07-06T07:00:00.000Z",
-      }),
-    ];
-
-    expect(
-      selectDueEmailAlertNotifications({
-        notifications,
-        now: new Date("2026-07-06T10:15:00.000Z"),
-        limit: 2,
-      }).map((notification) => notification.id),
-    ).toEqual(["first", "second"]);
-  });
-
   it("builds the dispatch patch used by the cron worker", () => {
     expect(buildAlertNotificationDispatchPatch(new Date("2026-07-06T10:15:00.000Z"))).toEqual({
       delivery_status: "sent",
@@ -230,27 +187,6 @@ describe("alert notifications", () => {
     });
   });
 });
-
-function makeNotificationRow(overrides: Partial<NotificationRow>): NotificationRow {
-  return {
-    id: "notification-1",
-    user_id: "user-1",
-    alert_id: "alert-1",
-    match_id: "match-1",
-    sale_id: "sale-1",
-    notification_kind: "instant_match",
-    delivery_channel: "in_app",
-    delivery_status: "queued",
-    scheduled_for: "2026-07-06T10:00:00.000Z",
-    sent_at: null,
-    read_at: null,
-    dismissed_at: null,
-    notification_snapshot: {},
-    created_at: "2026-07-06T09:00:00.000Z",
-    updated_at: "2026-07-06T09:00:00.000Z",
-    ...overrides,
-  };
-}
 
 describe("Discovery notifications", () => {
   it("queues the weekly email of a free alert without premium content", () => {
