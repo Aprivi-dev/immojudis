@@ -79,7 +79,15 @@ const nextConfig: NextConfig = {
   async redirects() {
     // La page des offres a changé d'adresse : redirection permanente. Les liens, les signets
     // et les adresses de retour de paiement en /accompagnement continuent de fonctionner.
-    const moved = [{ source: "/accompagnement", destination: "/offres", statusCode: 301 }];
+    const moved = [
+      { source: "/accompagnement", destination: "/offres", statusCode: 301 },
+      // Article fusionné avec le guide du cahier des conditions de vente.
+      {
+        source: "/ressources/clauses-cahier-conditions-vente-a-lire-en-premier",
+        destination: "/ressources/cahier-des-conditions-de-vente",
+        statusCode: 301,
+      },
+    ];
 
     if (propertyDemoEnabled) {
       return moved;

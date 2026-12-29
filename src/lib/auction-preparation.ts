@@ -113,7 +113,6 @@ export const RESOURCE_PREPARATION_STEP: Readonly<Record<string, PreparationStepI
 
   "ou-trouver-cahier-des-conditions-de-vente": "lire",
   "cahier-des-conditions-de-vente": "lire",
-  "clauses-cahier-conditions-vente-a-lire-en-premier": "lire",
   "acheter-bien-occupe-encheres": "lire",
   "copropriete-encheres-charges-assemblees": "lire",
   "adresse-parcelle-cadastre-encheres": "lire",

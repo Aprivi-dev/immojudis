@@ -69,9 +69,9 @@ export const SALE_LANDING_KEYS: readonly SaleLandingKey[] = [
  * filtres de la recherche. Une page masquée reste consultable, puisque ses ventes restent au
  * catalogue, mais la navigation du site (pied de page, index des départements, liens entre ces
  * pages) ne la propose plus, le sitemap ne la liste pas et elle est en `noindex, follow`. Trois
- * articles des ressources y renvoient encore, par un lien écrit dans leur texte : « Bien vendu par un
- * notaire… » et « Ventes notariales et ventes domaniales… » vers `/encheres-notariales`, « Ventes
- * domaniales… » vers `/ventes-immobilieres-etat`.
+ * articles des ressources y renvoient encore, par un lien écrit dans leur texte : « Vente notariale
+ * interactive… » et « Tribunal, notaire, État… » vers `/encheres-notariales`, « Vente domaniale… »
+ * vers `/ventes-immobilieres-etat`.
  */
 export function isSaleLandingVisible(page: Pick<SaleLandingPage, "search">): boolean {
   const { saleType } = page.search;

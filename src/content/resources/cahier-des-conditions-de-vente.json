@@ -1,20 +1,22 @@
 {
   "slug": "cahier-des-conditions-de-vente",
   "publishedAt": "2026-12-09",
+  "updatedAt": "2026-12-29",
   "title": "Lire un cahier des conditions de vente",
   "category": "Méthode",
   "description": "Ce que contient le cahier des conditions de vente d’une vente aux enchères au tribunal, dans quel ordre le lire, ce qu’il faut y chercher (désignation, occupation, servitudes, charges, visite, frais, clauses particulières) et où le consulter.",
   "seoDescription": "Cahier des conditions de vente : ce qu’il contient, dans quel ordre le lire, les rubriques à vérifier et où le consulter avant une vente au tribunal.",
-  "directAnswer": "Le cahier des conditions de vente est le document qui décrit le bien et fixe les règles d’une vente aux enchères au tribunal : en saisie immobilière, le Code y impose notamment la désignation du bien, l’origine de propriété, les servitudes, les baux, le procès-verbal de description, les conditions de la vente, la mise à prix et la désignation d’un séquestre ou de la Caisse des dépôts (art. R. 322-10 du Code des procédures civiles d’exécution). Il se consulte au greffe du juge de l’exécution ou au cabinet de l’avocat du créancier poursuivant (art. R. 322-11). Une lecture utile suit un ordre : l’identité du bien, son occupation, les droits des tiers, le coût, le calendrier, puis les clauses propres à la vente.",
+  "directAnswer": "Le cahier des conditions de vente décrit le bien vendu aux enchères au tribunal et fixe les règles de la vente. En saisie immobilière, il se consulte au greffe du juge de l’exécution ou chez l’avocat du créancier poursuivant. Commencez par la désignation du bien et son occupation, puis cherchez droits des tiers, coût, calendrier et clauses particulières.",
   "intro": [
     "Une annonce de vente aux enchères tient en quelques lignes. Le cahier des conditions de vente, lui, peut compter de nombreuses pages, annexes comprises. C’est pourtant lui qui fait foi : il dit ce qui est vendu, dans quel état juridique, à quelles conditions et à quel prix de départ. Ce prix de départ s’appelle la mise à prix. La personne qui remporte les enchères, l’adjudicataire, achète aux conditions écrites dans ce document.",
-    "Cet article est la porte d’entrée de notre centre consacré au cahier des conditions de vente. Il explique ce que contient le document, propose un ordre de lecture et liste, rubrique par rubrique, ce qu’il faut y chercher. Deux articles courts le complètent : « Où trouver le cahier des conditions de vente » et « Cahier des conditions de vente : les clauses à lire en premier ». Il s’agit d’informations générales : pour une vente précise, seul un avocat peut analyser le dossier et répondre à vos questions."
+    "Cet article explique ce que contient le document, propose un ordre de lecture, liste ce qu’il faut y chercher et détaille les clauses qui changent le plus un dossier. L’article « Où trouver le cahier des conditions de vente » le complète. Il s’agit d’informations générales : pour une vente précise, seul un avocat peut analyser le dossier et répondre à vos questions."
   ],
   "takeaways": [
     "En saisie immobilière, le cahier est déposé au greffe du juge de l’exécution par le créancier poursuivant, au plus tard le cinquième jour ouvrable suivant l’assignation du débiteur (art. R. 322-10).",
     "Son contenu minimal est fixé par le Code : désignation du bien, origine de propriété, servitudes, baux, procès-verbal de description, conditions de la vente, mise à prix, séquestre ou Caisse des dépôts (art. R. 322-10).",
-    "Il se consulte au greffe du juge de l’exécution ou au cabinet de l’avocat du créancier poursuivant (art. R. 322-11) ; l’avis de vente rappelle où (art. R. 322-31).",
+    "En saisie immobilière, il se consulte au greffe du juge de l’exécution ou au cabinet de l’avocat du créancier poursuivant (art. R. 322-11) ; l’avis de vente rappelle où (art. R. 322-31).",
     "Le dossier de diagnostic technique doit être annexé au cahier en cas de vente publique (art. L. 271-4 du Code de la construction et de l’habitation).",
+    "L’occupation passe en premier parmi les clauses : un bail opposable, c’est-à-dire qui s’impose à l’acheteur, ou le maintien du saisi dans les lieux prévu par le cahier change le calendrier (art. R. 322-64).",
     "Une lecture dans l’ordre (identité, occupation, droits des tiers, coût, calendrier, clauses particulières) permet de repérer tôt ce qui change un dossier, et de préparer les questions pour l’avocat."
   ],
   "sections": [
@@ -28,7 +30,7 @@
       ],
       "callout": {
         "title": "Chez le notaire ou pour un bien de l’État",
-        "text": "Une vente aux enchères chez un notaire ou une vente domaniale a aussi son document de référence, souvent appelé « cahier des charges ». Ses règles ne sont pas celles du Code des procédures civiles d’exécution : la garantie à remettre, les délais et les frais peuvent être différents. L’article « Ventes notariales et ventes domaniales : en quoi elles diffèrent d’une vente au tribunal » fait le point."
+        "text": "Une vente aux enchères chez un notaire ou une vente domaniale a aussi son document de référence, souvent appelé « cahier des charges ». Ses règles ne sont pas celles du Code des procédures civiles d’exécution : la garantie à remettre, les délais et les frais peuvent être différents. L’article « Tribunal, notaire, État : comparer les enchères » fait le point."
       }
     },
     {
@@ -72,7 +74,7 @@
             "Le cadre de l’audience, du paiement et des frais."
           ],
           [
-            "Séquestre ou Caisse des dépôts et consignations",
+            "Séquestre ou Caisse des dépôts",
             "La personne ou l’organisme qui recevra le prix.",
             "À qui et comment payer après l’adjudication."
           ]
@@ -100,10 +102,6 @@
         "7. Les clauses particulières : tout ce qui s’écarte du cadre habituel ou ajoute une condition."
       ],
       "links": [
-        {
-          "label": "Les clauses à lire en premier",
-          "href": "/ressources/clauses-cahier-conditions-vente-a-lire-en-premier"
-        },
         {
           "label": "Voir une fiche de vente exemple",
           "href": "/annonce-exemple"
@@ -177,15 +175,68 @@
     },
     {
       "id": "clauses-particulieres",
-      "title": "Les clauses propres à la vente",
+      "title": "Les clauses qui changent le plus un dossier",
       "paragraphs": [
         "Au-delà des rubriques imposées, le cahier contient des clauses qui organisent la vente. Certaines suivent le modèle de la profession, d’autres sont propres au dossier. Ce sont souvent elles qui changent le calendrier ou le coût.",
-        "Un exemple prévu par le Code : le jugement d’adjudication permet d’expulser le propriétaire saisi et tout occupant de son chef qui n’a aucun droit opposable à l’acheteur, une fois le prix versé ou consigné et les frais taxés payés, sauf si le cahier prévoit le maintien dans les lieux du saisi (art. R. 322-64). Une telle clause modifie directement le délai avant de pouvoir disposer du bien."
+        "L’occupation d’abord. La rubrique des baux dit si le bien est loué, et à quelles conditions. Un bail consenti après la saisie ne s’impose pas à l’acheteur (art. L. 321-4).",
+        "En saisie immobilière, le jugement d’adjudication est un titre d’expulsion contre le saisi (art. L. 322-13). Sauf si le cahier prévoit le maintien du saisi dans les lieux, l’adjudicataire peut le mettre à exécution contre le saisi et tout occupant de son chef sans droit opposable, une fois le prix versé ou consigné et les frais taxés payés (art. R. 322-64). Il ne vaut pas contre un locataire dont le bail s’impose à l’acheteur. L’expulsion suit ensuite les règles communes : commandement de quitter les lieux, délais, trêve hivernale. Une clause de maintien dans les lieux est donc la première à repérer.",
+        "La copropriété ensuite. Les provisions pour des dépenses hors budget, comme des travaux votés, incombent à celui qui est copropriétaire au moment où elles deviennent exigibles (art. 6-2 du décret du 17 mars 1967). Des travaux votés avant l’adjudication peuvent donc être appelés après.",
+        "L’argent enfin. Avant l’audience, l’enchérisseur remet à son avocat une garantie : un chèque de banque ou une caution bancaire irrévocable de 10 % de la mise à prix, avec un minimum de 3 000 € (art. R. 322-41). En saisie immobilière, le Code fixe ensuite un délai de deux mois à compter de l’adjudication définitive pour consigner le prix (art. R. 322-56) et pour justifier au greffe du paiement des frais taxés et des droits de mutation (art. R. 322-58). À défaut, le bien est remis aux enchères et l’acheteur défaillant peut devoir la différence de prix. Le cahier précise à qui et comment payer les frais : lisez la clause.",
+        "Une clause particulière est une règle propre à la vente, ajoutée au cadre habituel. Elle peut toucher à l’entrée en jouissance, c’est-à-dire le moment où l’acheteur peut utiliser le bien ou en percevoir les loyers, au paiement, aux charges ou à une situation propre au bien. Toute clause qui surprend mérite d’être lue par votre avocat avant de fixer une enchère plafond."
       ],
       "callout": {
         "title": "Exemple fictif de clause à faire expliquer",
         "text": "« L’adjudicataire prendra l’immeuble dans l’état où il se trouvera au jour de l’adjudication, sans recours contre quiconque pour quelque cause que ce soit. » Cette phrase est inventée pour l’exemple. Une clause de ce type rappelle que l’acheteur supporte l’état du bien : dans une vente faite par autorité de justice, la garantie des vices cachés ne s’applique pas (art. 1649 du Code civil). D’où l’importance de la visite et des diagnostics."
-      }
+      },
+      "table": {
+        "headers": ["Passage", "Ce qu’il peut changer", "Question à poser à l’avocat"],
+        "rows": [
+          [
+            "Baux et procès-verbal de description",
+            "Le délai avant de disposer du bien, les revenus.",
+            "Le bail est-il opposable à l’acheteur ? Quel est le loyer et depuis quand ?"
+          ],
+          [
+            "Maintien du saisi dans les lieux",
+            "Le calendrier de libération.",
+            "Le cahier prévoit-il un maintien, et jusqu’à quand ?"
+          ],
+          [
+            "Désignation",
+            "Ce qui est vendu.",
+            "Les lots et surfaces correspondent-ils à l’annonce et aux diagnostics ?"
+          ],
+          [
+            "Servitudes et origine de propriété",
+            "L’usage du bien, sa revente.",
+            "Une servitude ou un point de l’historique pose-t-il difficulté ?"
+          ],
+          [
+            "Copropriété",
+            "Les charges et les travaux à financer.",
+            "Des travaux sont-ils votés ou à prévoir ? Quels documents sont annexés ?"
+          ],
+          [
+            "Garantie, paiement, frais",
+            "Le budget et le calendrier de financement.",
+            "Quel est l’ordre de grandeur des frais à ajouter au prix ?"
+          ]
+        ]
+      },
+      "links": [
+        {
+          "label": "Garantie de 10 % : chèque de banque ou caution ?",
+          "href": "/ressources/garantie-10-pourcent-cheque-banque-caution-encheres"
+        },
+        {
+          "label": "Préemption : la commune peut-elle vous évincer ?",
+          "href": "/ressources/droit-de-preemption-encheres-commune-acheteur"
+        },
+        {
+          "label": "DPE, diagnostics et travaux",
+          "href": "/ressources/dpe-diagnostics-travaux-bien-energivore-plafond"
+        }
+      ]
     },
     {
       "id": "ou-consulter",
@@ -249,7 +300,7 @@
           "href": "/ressources/avocat-obligatoire-encherir-tribunal-choisir-mandat-cout"
         },
         {
-          "label": "Lire le cahier et préparer la visite",
+          "label": "Préparer la visite",
           "href": "/ressources/lire-cahier-conditions-vente-preparer-visite"
         }
       ]
@@ -269,8 +320,12 @@
       "answer": "En cas de vente publique, le dossier de diagnostic technique doit être annexé au cahier (art. L. 271-4 du Code de la construction et de l’habitation) ; vérifiez qu’il est complet et daté. Selon le bien, il comprend notamment le DPE et les états relatifs à l’amiante, au plomb, à l’électricité, au gaz, aux risques ou aux termites."
     },
     {
-      "question": "Qui peut répondre à une question sur une clause ?",
-      "answer": "L’avocat poursuivant peut donner des informations sur le dossier. Pour savoir ce qu’une clause change dans votre situation, c’est votre propre avocat, celui qui portera vos enchères, qui peut vous conseiller."
+      "question": "Le cahier peut-il prévoir que le propriétaire saisi reste dans le logement ?",
+      "answer": "Oui : le Code réserve le cas où le cahier prévoit le maintien dans les lieux du saisi (art. R. 322-64). Les conditions d’un tel maintien se lisent dans la clause elle-même et se font expliquer par l’avocat."
+    },
+    {
+      "question": "Peut-on se retourner contre le vendeur si le bien a un défaut caché ?",
+      "answer": "La garantie des vices cachés ne s’applique pas aux ventes faites par autorité de justice (art. 1649 du Code civil). D’autres recours ne sont pas exclus dans tous les cas, par exemple contre l’auteur d’un diagnostic erroné : seul un avocat peut les apprécier. La visite, le procès-verbal de description et les diagnostics annexés restent les principales sources sur l’état du bien."
     }
   ],
   "sources": [
@@ -321,6 +376,40 @@
     {
       "label": "Service-Public — Saisie immobilière",
       "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F16987"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article L. 322-10 (effets de l’adjudication)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025025985"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article L. 322-13 (titre d’expulsion contre le saisi)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025025991"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-41 (garantie remise à l’avocat avant les enchères)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939157"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-56 (paiement du prix)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939193"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article R. 322-58 (frais et droits de mutation)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025939198"
+    },
+    {
+      "label": "Légifrance — Décret n° 67-223 du 17 mars 1967, articles 6-2 et 6-3 (charges lors d’une mutation à titre onéreux)",
+      "url": "https://www.legifrance.gouv.fr/loda/article_lc/LEGIARTI000053191265"
+    },
+    {
+      "label": "Légifrance — Code des procédures civiles d’exécution, article L. 321-4 (baux postérieurs à la saisie)",
+      "url": "https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000025025952"
+    }
+  ],
+  "introLinks": [
+    {
+      "label": "Où trouver le cahier des conditions de vente",
+      "href": "/ressources/ou-trouver-cahier-des-conditions-de-vente"
     }
   ]
 }

@@ -1,15 +1,15 @@
 {
   "slug": "immobilier-notaires-annonces-vente-interactive-encheres",
   "publishedAt": "2026-11-14",
-  "title": "Bien vendu par un notaire : annonce classique, vente interactive ou enchères",
-  "seoTitle": "Vente par notaire : annonce, offres ou enchères",
+  "updatedAt": "2026-12-29",
+  "title": "Vente notariale interactive : comment ça marche",
   "category": "Les fondamentaux",
-  "description": "Un notaire peut vendre un bien de trois façons : vente classique de gré à gré, vente interactive par offres en ligne ou vente aux enchères. Où trouver chaque annonce, ce qui change pour l’acheteur, et ce qu’Immojudis couvre.",
-  "seoDescription": "Vente immobilière par notaire : annonce classique, vente interactive ou enchères. Où trouver les annonces des notaires et ce qui change pour l’acheteur.",
-  "directAnswer": "Un notaire peut vendre un bien de trois façons : par une vente classique de gré à gré, où le prix se négocie avant la signature d’un avant-contrat ; par une vente interactive, où les acheteurs déposent des offres en ligne pendant une durée limitée ; ou aux enchères « à la bougie », où le notaire prononce l’adjudication. Les annonces classiques des notaires se consultent sur leur site commun, immobilier.notaires.fr, qui publie aussi leurs ventes interactives et leurs ventes aux enchères. Immojudis ne publie pas d’annonces de gré à gré : il rassemble des ventes notariales aux enchères et interactives avec les ventes au tribunal et de l’État, et aide à les analyser.",
+  "description": "Agrément, offres en ligne, choix de l’acheteur, avant-contrat, rétractation et frais : le déroulé d’une vente interactive chez le notaire, et ce qui la distingue des enchères à la bougie et d’une annonce classique.",
+  "seoDescription": "Vente notariale interactive : visite, offres en ligne, choix de l’acheteur, avant-contrat et frais. Et ce qui la distingue des enchères à la bougie.",
+  "directAnswer": "Une vente notariale interactive est une vente en ligne organisée par un notaire. Des acheteurs agréés déposent des offres pendant une durée limitée, puis l’acheteur retenu signe un avant-contrat chez le notaire. Ce n’est pas une adjudication, et l’avant-contrat peut contenir une condition suspensive, par exemple de prêt.",
   "intro": [
-    "Derrière les mots « immobilier notaire », il y a trois formules de vente différentes. Un bien vendu par un notaire peut être proposé comme dans une agence : un prix affiché, des visites, une négociation, puis un avant-contrat. Il peut aussi être mis en vente interactive sur internet, ou vendu aux enchères. Pour l’acheteur, les règles, le calendrier et les risques ne sont pas les mêmes.",
-    "Cet article explique les trois formules, indique où trouver les annonces de chacune et ce que vous signez à la fin. Il s’appuie sur deux pages de Notaires de France (mises à jour le 29 avril 2021 et le 7 juillet 2022) et sur les textes officiels. Il dit aussi clairement ce qu’Immojudis propose, et ce qu’il ne propose pas."
+    "La vente interactive ressemble à des enchères : les offres montent en ligne, en temps réel, jusqu’à une heure de fin. Mais elle se termine comme une vente ordinaire, par un avant-contrat puis un acte signé chez le notaire. Pour l’acheteur, cela change le financement, les délais et la possibilité de renoncer.",
+    "Cet article suit une vente interactive du début à la fin, puis la compare aux deux autres façons de vendre d’un notaire : l’annonce classique et la vente aux enchères « à la bougie ». Il s’appuie sur deux pages de Notaires de France (mises à jour le 29 avril 2021 et le 7 juillet 2022) et sur les textes officiels. Il dit aussi clairement ce qu’Immojudis propose, et ce qu’il ne propose pas."
   ],
   "takeaways": [
     "Trois formules : la vente classique de gré à gré, la vente interactive par offres en ligne et la vente aux enchères à la bougie.",
@@ -20,8 +20,62 @@
   ],
   "sections": [
     {
+      "id": "vente-interactive",
+      "title": "Le déroulé d’une vente interactive",
+      "paragraphs": [
+        "Le déroulé ci-dessous suit la page de Notaires de France mise à jour le 29 avril 2021. Chaque vente fixe ses propres règles : lisez ses conditions avant de vous inscrire."
+      ],
+      "bullets": [
+        "1. Visiter le bien. C’est lors de la visite que l’acheteur signe une demande d’agrément et les conditions de vente.",
+        "2. S’inscrire sur immobilier.notaires.fr pour pouvoir déposer des offres.",
+        "3. Déposer ses offres en ligne. Notaires de France décrit une phase de 24 heures, avec des offres successives affichées en temps réel.",
+        "4. Attendre le choix de l’offre, selon les conditions de la vente.",
+        "5. Signer un compromis de vente chez le notaire si votre offre est retenue, puis l’acte de vente."
+      ],
+      "callout": {
+        "title": "Fixez votre limite avant l’ouverture des offres",
+        "text": "Pour ces ventes, Immojudis parle d’offre plafond plutôt que d’enchère plafond : c’est le montant d’offre maximal que vous vous interdisez de dépasser."
+      }
+    },
+    {
+      "id": "choix-de-l-offre",
+      "title": "L’offre la plus élevée gagne-t-elle toujours ?",
+      "paragraphs": [
+        "Pas forcément. Les conditions de la vente disent comment l’offre est choisie : l’article « Tribunal, notaire, État : comparer les enchères » donne l’exemple d’un service où l’offre la plus élevée n’est pas automatiquement retenue. Demandez au notaire si le vendeur peut refuser une offre, s’il a fixé un montant minimal et si la solidité du financement compte dans son choix."
+      ],
+      "links": [
+        {
+          "label": "Tribunal, notaire, État : comparer les enchères",
+          "href": "/ressources/ventes-notariales-domaniales-differences-tribunal"
+        }
+      ]
+    },
+    {
+      "id": "avant-contrat",
+      "title": "Ce que vous signez, et si vous pouvez renoncer",
+      "paragraphs": [
+        "L’acheteur retenu signe un avant-contrat chez le notaire. Selon Notaires de France, il peut comporter des conditions suspensives, c’est-à-dire des événements qui annulent l’engagement s’ils ne se réalisent pas, comme l’obtention du prêt. Lisez-le avant de signer : lui seul donne la liste exacte pour votre achat.",
+        "Pour un logement, l’acquéreur non professionnel dispose de dix jours pour se rétracter, à notre lecture : l’art. L. 271-1 du Code de la construction et de l’habitation vise tout avant-contrat d’acquisition d’un logement et n’exclut pas la vente interactive. Faites-le confirmer par le notaire."
+      ]
+    },
+    {
+      "id": "frais",
+      "title": "Les frais à prévoir",
+      "paragraphs": [
+        "Le montant de l’offre n’est pas toujours tout ce que vous paierez. Avant de déposer une offre, demandez au notaire un décompte écrit et posez deux questions : les honoraires de négociation sont-ils compris dans le montant des offres, et qui les paie ?",
+        "Les honoraires de négociation du notaire ne suivent plus de tarif national depuis le 1er mars 2016 : le notaire les fixe selon le bien et le mandat, et signe avec son client une convention d’honoraires écrite (art. L. 444-1 du Code de commerce ; Notaires de France, page mise à jour le 7 juillet 2022). Ils sont distincts des « frais de notaire » de l’acte de vente, qui regroupent les droits et taxes dus à l’État et aux collectivités et l’émolument du notaire, et qui restent réglementés.",
+        "Le simulateur de frais d’Immojudis reprend le barème des ventes au tribunal : ne l’utilisez pas pour une vente interactive."
+      ],
+      "links": [
+        {
+          "label": "Fixer son enchère ou son offre plafond",
+          "href": "/ressources/prix-plafond-encheres-immobilieres"
+        }
+      ]
+    },
+    {
       "id": "trois-formules",
-      "title": "Les trois façons dont un notaire vend un bien",
+      "title": "Interactive, bougie ou annonce classique : le tableau",
       "paragraphs": [
         "Le notaire intervient dans les trois formules, mais pas de la même façon. Dans une vente classique, il négocie la vente et rédige les actes. Dans une vente interactive ou aux enchères, il organise aussi la mise en concurrence des acheteurs. Le tableau compare les trois."
       ],
@@ -67,32 +121,10 @@
       }
     },
     {
-      "id": "vente-classique",
-      "title": "La vente classique : le notaire négociateur",
-      "paragraphs": [
-        "Un notaire peut négocier la vente d’un bien, comme le ferait une agence. Notaires de France décrit cette activité : estimation à partir de la connaissance du marché local et des bases de données notariales, vérification du dossier en amont, conseil juridique, rédaction de l’avant-contrat puis de l’acte de vente. Le Conseil supérieur du notariat anime un réseau et un site commun, immobilier.notaires.fr, où les offices publient leurs annonces.",
-        "Pour l’acheteur, le parcours est celui d’un achat ordinaire : visite, offre, négociation, avant-contrat, puis acte authentique. L’acquéreur non professionnel d’un logement peut se rétracter dans un délai de dix jours à compter du lendemain de la première présentation de la lettre qui lui notifie l’avant-contrat (art. L. 271-1 du Code de la construction et de l’habitation).",
-        "Les honoraires de négociation du notaire ne suivent plus de tarif national depuis le 1er mars 2016 : le notaire les fixe selon le bien et le mandat, et signe avec son client une convention d’honoraires écrite (art. L. 444-1 du Code de commerce ; Notaires de France, page mise à jour le 7 juillet 2022). Ils sont distincts des « frais de notaire » de l’acte de vente, qui regroupent les droits et taxes dus à l’État et aux collectivités et l’émolument du notaire, et qui restent réglementés."
-      ],
-      "callout": {
-        "title": "Ce qu’Immojudis ne fait pas",
-        "text": "Immojudis ne publie pas d’annonces notariales de gré à gré et ne négocie aucun bien. Pour une vente classique par un notaire, consultez immobilier.notaires.fr ou contactez directement l’office notarial."
-      }
-    },
-    {
-      "id": "vente-interactive",
-      "title": "La vente interactive : des offres en ligne, puis un avant-contrat",
-      "paragraphs": [
-        "La vente interactive est une vente en ligne organisée par un notaire. Selon Notaires de France (page mise à jour le 29 avril 2021), l’acheteur signe une demande d’agrément et les conditions de vente lors de la visite, puis s’inscrit sur immobilier.notaires.fr. La phase d’offres en ligne y est décrite comme durant 24 heures, et les offres successives s’affichent en temps réel. Chaque vente fixe ses propres règles : lisez-les.",
-        "Ce n’est pas une adjudication. À l’issue de la vente, l’acheteur retenu signe un compromis de vente chez le notaire, qui peut comporter des conditions suspensives. Les conditions de la vente disent comment l’offre est choisie : l’article « Ventes notariales et ventes domaniales : en quoi elles diffèrent d’une vente au tribunal » donne l’exemple d’un service où l’offre la plus élevée n’est pas automatiquement retenue.",
-        "Pour ces ventes, Immojudis parle d’offre plafond plutôt que d’enchère plafond : c’est le montant d’offre maximal que vous vous interdisez de dépasser."
-      ]
-    },
-    {
       "id": "encheres-bougie",
       "title": "La vente aux enchères « à la bougie »",
       "paragraphs": [
-        "Dans une vente notariale aux enchères, le propriétaire choisit de vendre aux enchères par l’intermédiaire d’un notaire. Selon Notaires de France, le notaire fixe la mise à prix avec le vendeur, rédige un cahier des charges et organise des visites. Le jour de la vente, chaque enchérisseur remet un chèque de consignation de 20 % de la mise à prix, et le bien est adjugé lorsque deux feux successifs s’éteignent sans nouvelle enchère.",
+        "Dans une vente notariale aux enchères, le propriétaire choisit de vendre aux enchères par l’intermédiaire d’un notaire. Selon Notaires de France, le notaire fixe la mise à prix avec le vendeur, rédige un cahier des charges et organise des visites. Le jour de la vente, chaque enchérisseur remet un chèque de 20 % de la mise à prix, et le bien est adjugé lorsque deux feux successifs s’éteignent sans nouvelle enchère.",
         "Le cahier des charges fait foi pour la garantie, la surenchère, le délai de paiement et les frais. Notaires de France décrit une surenchère possible de 10 % pendant dix jours et un paiement sous 45 jours. Dans une vente purement volontaire, nous n’avons trouvé dans la loi que la surenchère des créanciers inscrits, ouverte quarante jours à compter de la notification de la purge (art. 2465 du Code civil) : une surenchère de 10 % en dix jours ouverte à tous relève donc, à notre lecture, du cahier des charges. Les ventes ordonnées par un juge (licitation, biens de mineurs ou de majeurs en tutelle, liquidation judiciaire) ont leur propre surenchère. La Chambre des notaires de Paris (2019) et Notaires de France ne présentent pas les frais de la même façon : demandez au notaire s’ils s’ajoutent au prix.",
         "Une vente notariale aux enchères peut aussi avoir une origine judiciaire : un tribunal peut confier à un notaire les enchères d’un bien en indivision (licitation), et une liquidation judiciaire peut donner lieu à une adjudication amiable. Les règles ne sont alors pas celles d’une vente volontaire."
       ],
@@ -112,10 +144,23 @@
       ]
     },
     {
+      "id": "vente-classique",
+      "title": "La vente classique : le notaire négociateur",
+      "paragraphs": [
+        "Un notaire peut négocier la vente d’un bien, comme le ferait une agence. Notaires de France décrit cette activité : estimation à partir de la connaissance du marché local et des bases de données notariales, vérification du dossier en amont, assistance juridique, rédaction de l’avant-contrat puis de l’acte de vente. Le Conseil supérieur du notariat anime un réseau et un site commun, immobilier.notaires.fr, où les offices publient leurs annonces.",
+        "Pour l’acheteur, le parcours est celui d’un achat ordinaire : visite, offre, négociation, avant-contrat, puis acte authentique. L’acquéreur non professionnel d’un logement peut se rétracter dans un délai de dix jours à compter du lendemain de la première présentation de la lettre qui lui notifie l’avant-contrat (art. L. 271-1 du Code de la construction et de l’habitation)."
+      ],
+      "callout": {
+        "title": "Ce qu’Immojudis ne fait pas",
+        "text": "Immojudis ne publie pas d’annonces notariales de gré à gré et ne négocie aucun bien. Pour une vente classique par un notaire, consultez immobilier.notaires.fr ou contactez directement l’office notarial."
+      }
+    },
+    {
       "id": "ou-trouver",
       "title": "Où trouver chaque type d’annonce",
       "paragraphs": [
-        "Chaque formule a sa source. Le catalogue Immojudis n’est pas exhaustif : chaque fiche renvoie vers l’annonce d’origine, qui fait foi."
+        "Chaque formule a sa source. Le catalogue Immojudis n’est pas exhaustif : chaque fiche renvoie vers l’annonce d’origine, qui fait foi.",
+        "Le 4 décembre 2026, le catalogue Immojudis comptait 180 ventes venues du site des notaires, sur 1 232 ventes au total. C’est une photographie de ce jour-là, pas le nombre de ventes organisées par les notaires."
       ],
       "bullets": [
         "Annonces classiques de notaires (gré à gré) : immobilier.notaires.fr, ou directement l’office notarial. Immojudis ne les reprend pas.",
@@ -126,6 +171,10 @@
         {
           "label": "Les enchères notariales à venir",
           "href": "/encheres-notariales"
+        },
+        {
+          "label": "L’observatoire des adjudications immobilières",
+          "href": "/observatoire-encheres-immobilieres"
         }
       ]
     },
@@ -150,12 +199,12 @@
   ],
   "faq": [
     {
-      "question": "Où trouver les annonces immobilières des notaires ?",
-      "answer": "Sur immobilier.notaires.fr, le site commun du réseau animé par le Conseil supérieur du notariat selon Notaires de France, ou auprès des offices notariaux. Ce site publie des ventes classiques, des ventes interactives et des ventes aux enchères. Immojudis ne reprend que des ventes aux enchères et des ventes interactives, et pas toutes."
-    },
-    {
       "question": "Qu’est-ce qu’une vente notariale interactive ?",
       "answer": "Une vente en ligne organisée par un notaire : pendant une durée limitée, les acheteurs agréés déposent des offres, puis l’acheteur retenu signe un avant-contrat chez le notaire. Ce n’est pas une adjudication, et l’avant-contrat peut comporter des conditions suspensives."
+    },
+    {
+      "question": "Où trouver les annonces immobilières des notaires ?",
+      "answer": "Sur immobilier.notaires.fr, le site commun du réseau animé par le Conseil supérieur du notariat selon Notaires de France, ou auprès des offices notariaux. Ce site publie des ventes classiques, des ventes interactives et des ventes aux enchères. Immojudis ne reprend que des ventes aux enchères et des ventes interactives, et pas toutes."
     },
     {
       "question": "Peut-on négocier le prix d’un bien vendu par un notaire ?",
@@ -220,8 +269,12 @@
       "url": "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres/"
     },
     {
-      "label": "Immojudis — Ventes notariales et ventes domaniales : en quoi elles diffèrent d’une vente au tribunal",
+      "label": "Immojudis — Tribunal, notaire, État : comparer les enchères",
       "url": "/ressources/ventes-notariales-domaniales-differences-tribunal"
+    },
+    {
+      "label": "Immojudis — Observatoire des adjudications immobilières (étude de décembre 2026, d’après DVF, DGFiP, et le catalogue Immojudis au 4 décembre 2026)",
+      "url": "/observatoire-encheres-immobilieres"
     }
   ]
 }

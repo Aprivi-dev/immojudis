@@ -1,15 +1,15 @@
 {
   "slug": "ventes-domaniales-etat-biens-immobiliers-mobiliers",
   "publishedAt": "2026-11-14",
-  "title": "Ventes domaniales : comment l’État vend ses biens immobiliers (et mobiliers)",
-  "seoTitle": "Vente domaniale : comment l’État vend ses biens",
+  "updatedAt": "2026-12-29",
+  "title": "Vente domaniale : acheter un bien de l’État",
   "category": "Les fondamentaux",
-  "description": "Qui vend les biens de l’État, comment se déroulent les cessions immobilières (appel d’offres, adjudication, gré à gré), ce que fait l’AGRASC pour les biens confisqués, et où trouver les ventes mobilières du Domaine.",
-  "seoDescription": "Vente domaniale : le Domaine (DGFiP) vend les immeubles de l’État par appel d’offres ou adjudication, et les meubles sur un site dédié. Qui, comment, où.",
-  "directAnswer": "Une vente domaniale est une vente conduite par le Domaine, rattaché à la direction générale des Finances publiques (DGFiP) : le plus souvent celle d’un bien de l’État dont il n’a plus l’usage, mais aussi, pour les meubles, de biens confisqués, abandonnés ou confiés par d’autres organismes publics. Les immeubles se vendent avec publicité et mise en concurrence, par appel d’offres ou par adjudication publique (vente aux enchères), et de gré à gré seulement dans des cas limités ; les immeubles confisqués par la justice pénale sont vendus par l’AGRASC. Les ventes de meubles (véhicules, matériel, objets) passent par le site officiel encheres-domaine.gouv.fr ; Immojudis, lui, ne couvre que les biens immobiliers.",
+  "description": "Où trouver les maisons, terrains et bureaux vendus par l’État, comment se passent l’appel d’offres et l’adjudication, quels frais prévoir, ce que vend l’AGRASC et où sont les ventes de véhicules et de matériel.",
+  "seoDescription": "Vente domaniale : où trouver les maisons, terrains et bureaux vendus par l’État, comment déposer une offre et quels frais prévoir avant de s’engager.",
+  "directAnswer": "Une vente domaniale est conduite par le Domaine, un service des Finances publiques. Les immeubles de l’État se vendent en principe par appel d’offres ou aux enchères publiques, et de gré à gré dans des cas limités ; annonces sur cessions.immobilier-etat.gouv.fr. Véhicules et matériel se vendent sur encheres-domaine.gouv.fr. Le cahier des charges fixe les conditions.",
   "intro": [
     "« Vente domaniale » désigne une vente conduite par le Domaine, le service qui gère et vend les biens de l’État au sein de la direction générale des Finances publiques (DGFiP). L’expression recouvre deux mondes très différents : les immeubles (logements, bureaux, terrains, bâtiments techniques ou agricoles) et les meubles (véhicules, matériel, bijoux, objets confisqués ou trouvés).",
-    "Ce guide explique qui vend, comment se déroule la vente d’un immeuble, ce que fait l’AGRASC pour les biens confisqués par la justice pénale, et où trouver les ventes de meubles. Immojudis ne couvre que la partie immobilière : pour un véhicule ou du matériel, c’est le site officiel des ventes du Domaine qu’il faut consulter."
+    "Ce guide explique qui vend, où voir les annonces, comment déposer une offre pour un immeuble et quels frais prévoir. Il présente aussi l’AGRASC, qui vend les biens confisqués par la justice pénale, et les ventes de meubles. Immojudis ne couvre que la partie immobilière : pour un véhicule ou du matériel, c’est le site officiel des ventes du Domaine qu’il faut consulter."
   ],
   "takeaways": [
     "Le Domaine, rattaché à la DGFiP, vend surtout les biens dont l’État n’a plus l’usage, et pour les meubles aussi des biens confisqués, abandonnés ou confiés par d’autres organismes publics : les immeubles d’un côté, les meubles de l’autre.",
@@ -49,6 +49,30 @@
       }
     },
     {
+      "id": "ou-voir-les-annonces",
+      "title": "Où voir les maisons, terrains et bureaux à vendre",
+      "paragraphs": [
+        "Les immeubles du Domaine sont annoncés sur le site officiel des cessions immobilières de l’État, cessions.immobilier-etat.gouv.fr. Les immeubles confisqués par la justice pénale le sont sur agrasc.gouv.fr, rubrique « Les ventes ».",
+        "Immojudis reprend une partie de ces annonces. Le 4 décembre 2026, son catalogue comptait 234 biens venus du site des cessions de l’État et 8 de l’AGRASC, sur 1 232 ventes. C’est le nombre d’annonces relevées ce jour-là, pas le nombre total de biens vendus par l’État.",
+        "Immojudis référence des cessions immobilières de l’État et des ventes immobilières de l’AGRASC, publiées par ces organismes. Les cessions de l’État figurent sur la page « Ventes immobilières de l’État » ; une vente de l’AGRASC y figure lorsque son annonce la présente comme une vente de l’État, sinon elle est classée selon l’organisateur indiqué. Chaque fiche renvoie vers l’annonce d’origine, qui fait foi. Le catalogue n’est pas exhaustif.",
+        "L’enchère plafond d’Immojudis n’est pas proposée pour les ventes classées comme ventes de l’État : pour ces biens, le cahier des charges et l’organisme vendeur restent vos premières sources."
+      ],
+      "links": [
+        {
+          "label": "Les ventes immobilières de l’État à venir",
+          "href": "/ventes-immobilieres-etat"
+        },
+        {
+          "label": "Enchères immobilières en ligne",
+          "href": "/ressources/encheres-immobilieres-en-ligne-distance"
+        },
+        {
+          "label": "L’observatoire des adjudications immobilières",
+          "href": "/observatoire-encheres-immobilieres"
+        }
+      ]
+    },
+    {
       "id": "cessions-immobilieres",
       "title": "Comment l’État vend un immeuble",
       "paragraphs": [
@@ -81,6 +105,45 @@
       }
     },
     {
+      "id": "deposer-une-offre",
+      "title": "Déposer une offre, étape par étape",
+      "paragraphs": [
+        "Les règles d’une vente au tribunal (avocat obligatoire, garantie de 10 % de la mise à prix, surenchère du dixième) ne s’appliquent pas d’office à une vente de l’État : le cahier des charges ou l’avis de vente fait foi. Avant de vous engager, vérifiez au moins ces points."
+      ],
+      "bullets": [
+        "1. Identifier la procédure. Une adjudication, un appel d’offres et une cession de gré à gré ne se préparent pas de la même façon.",
+        "2. Lire l’avis et le cahier des charges : la garantie éventuelle, les modalités de dépôt des offres ou des enchères, et la date limite.",
+        "3. Visiter : l’avis d’une cession amiable précise les modalités de visite (art. R. 3211-4).",
+        "4. Chiffrer le coût total et préparer le financement avant de s’engager. Dans un appel d’offres, les conditions financières et les garanties de solvabilité comptent dans le choix de l’offre (art. R. 3211-4 et R. 3211-5).",
+        "5. Remettre l’offre sous la forme et dans le délai prévus par l’avis, ou participer aux enchères s’il s’agit d’une adjudication.",
+        "6. Si l’offre est retenue, signer l’acte : selon la DGFiP, il est préparé par un notaire et signé au nom de l’État."
+      ],
+      "links": [
+        {
+          "label": "Tribunal, notaire, État : les différences",
+          "href": "/ressources/ventes-notariales-domaniales-differences-tribunal"
+        },
+        {
+          "label": "Qu’est-ce que l’adjudication ?",
+          "href": "/ressources/adjudication-immobiliere-vente-par-adjudication"
+        }
+      ]
+    },
+    {
+      "id": "frais-et-paiement",
+      "title": "Frais et paiement : ce qu’il faut prévoir",
+      "paragraphs": [
+        "Les ventes d’immeubles domaniaux sont soumises aux droits d’enregistrement (art. 683 du Code général des impôts). Le cahier des charges ou l’avis dit quels autres frais sont à votre charge. Faites chiffrer le coût total avant de vous engager : le simulateur de frais d’Immojudis est conçu pour les ventes au tribunal et ne convient pas à une vente de l’État.",
+        "Respectez les échéances. En cas de défaut, l’acquéreur peut être déchu de la vente après une mise en demeure d’un mois (art. R. 3211-8) et doit une amende égale au dixième de la somme exigible, sans pouvoir être inférieure au vingtième du prix (art. L. 3211-12)."
+      ],
+      "links": [
+        {
+          "label": "Fixer son enchère ou son offre plafond",
+          "href": "/ressources/prix-plafond-encheres-immobilieres"
+        }
+      ]
+    },
+    {
       "id": "agrasc",
       "title": "L’AGRASC : les immeubles confisqués par la justice pénale",
       "paragraphs": [
@@ -100,48 +163,6 @@
         "title": "Immojudis ne couvre pas ces ventes",
         "text": "Immojudis est consacré aux ventes immobilières. Pour un véhicule, du matériel ou un objet vendu par l’État, consultez directement encheres-domaine.gouv.fr."
       }
-    },
-    {
-      "id": "acheteur",
-      "title": "Ce qui change pour l’acheteur d’un immeuble de l’État",
-      "paragraphs": [
-        "Les règles d’une vente au tribunal (avocat obligatoire, garantie de 10 % de la mise à prix, surenchère du dixième) ne s’appliquent pas d’office à une vente de l’État : le cahier des charges ou l’avis de vente fait foi. Avant de vous engager, vérifiez au moins ces points."
-      ],
-      "bullets": [
-        "La procédure : une adjudication, un appel d’offres et une cession de gré à gré ne se préparent pas de la même façon.",
-        "La garantie éventuelle, les modalités de dépôt des offres ou des enchères, et la date limite.",
-        "Les visites : l’avis d’une cession amiable en précise les modalités (art. R. 3211-4).",
-        "Les frais : les ventes d’immeubles domaniaux sont soumises aux droits d’enregistrement (art. 683 du Code général des impôts) ; faites chiffrer le coût total avant de vous engager.",
-        "Les échéances de paiement : en cas de défaut, l’acquéreur peut être déchu de la vente après une mise en demeure d’un mois (art. R. 3211-8) et doit une amende égale au dixième de la somme exigible, sans pouvoir être inférieure au vingtième du prix (art. L. 3211-12)."
-      ],
-      "links": [
-        {
-          "label": "Tribunal, notaire, État : les différences",
-          "href": "/ressources/ventes-notariales-domaniales-differences-tribunal"
-        },
-        {
-          "label": "Qu’est-ce que l’adjudication ?",
-          "href": "/ressources/adjudication-immobiliere-vente-par-adjudication"
-        }
-      ]
-    },
-    {
-      "id": "dans-immojudis",
-      "title": "Les ventes immobilières de l’État dans Immojudis",
-      "paragraphs": [
-        "Immojudis référence des cessions immobilières de l’État et des ventes immobilières de l’AGRASC, publiées par ces organismes. Les cessions de l’État figurent sur la page « Ventes immobilières de l’État » ; une vente de l’AGRASC y figure lorsque son annonce la présente comme une vente de l’État, sinon elle est classée selon l’organisateur indiqué. Chaque fiche renvoie vers l’annonce d’origine, qui fait foi. Le catalogue n’est pas exhaustif.",
-        "L’enchère plafond d’Immojudis n’est pas proposée pour les ventes classées comme ventes de l’État : pour ces biens, le cahier des charges et l’organisme vendeur restent vos premières sources."
-      ],
-      "links": [
-        {
-          "label": "Les ventes immobilières de l’État à venir",
-          "href": "/ventes-immobilieres-etat"
-        },
-        {
-          "label": "Enchères immobilières en ligne",
-          "href": "/ressources/encheres-immobilieres-en-ligne-distance"
-        }
-      ]
     }
   ],
   "faq": [
@@ -234,6 +255,10 @@
     {
       "label": "Enchères du Domaine — site officiel des ventes mobilières de l’État",
       "url": "https://encheres-domaine.gouv.fr/"
+    },
+    {
+      "label": "Immojudis — Observatoire des adjudications immobilières (étude de décembre 2026, d’après DVF, DGFiP, et le catalogue Immojudis au 4 décembre 2026)",
+      "url": "/observatoire-encheres-immobilieres"
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import nextConfig from "../../next.config";
 import {
   EXISTING_GUIDE,
   RESOURCE_ARTICLES,
@@ -164,6 +165,15 @@ describe("renvois « voir « Titre » » entre articles", () => {
       }
     }
     expect(references).toBeGreaterThan(0);
+  });
+
+  it("redirige l'article fusionné vers le guide du cahier des conditions de vente", async () => {
+    const merged = "/ressources/clauses-cahier-conditions-vente-a-lire-en-premier";
+    const rule = (await nextConfig.redirects!()).find(({ source }) => source === merged);
+    expect(rule).toMatchObject({ statusCode: 301 });
+    const hrefs = RESOURCE_ARTICLES.map((article) => article.href);
+    expect(hrefs).toContain(rule!.destination);
+    expect(hrefs).not.toContain(merged);
   });
 
   it("ne mène qu'à des articles qui existent", () => {
@@ -402,9 +412,10 @@ describe("relecture juridique du 19/10/2026", () => {
   it("date de la relecture les articles dont le texte a été corrigé", () => {
     // Repris le 26/10/2026 : frais taxés (art. R. 322-42, rendu applicable par l'art. 1278 du CPC) et
     // caution du dixième du surenchérisseur (art. R. 322-51). Repris le 23/12/2026 : décret n° 2026-964
-    // (partage judiciaire), qui permet aussi au juge commis d'ordonner la vente.
+    // (partage judiciaire), qui permet aussi au juge commis d'ordonner la vente. Repris le 29/12/2026 :
+    // plan par étapes, frais chiffrés, réforme en fin d'article.
     const licitation = getResourceArticle("licitation-vente-bien-indivis-encheres-acheteur")!;
-    expect(licitation.updatedAt).toBe("2026-12-23");
+    expect(licitation.updatedAt).toBe("2026-12-29");
     const licitationText = visibleText(licitation);
     expect(licitationText).toContain("R. 322-42");
     expect(licitationText).toContain("publiquement annoncés avant l’ouverture des enchères");

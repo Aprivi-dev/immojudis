@@ -38,7 +38,7 @@ const STEPS = [
       { href: "/annonce-exemple", label: "Voir une fiche exemple" },
       {
         href: "/ressources/lire-cahier-conditions-vente-preparer-visite",
-        label: "Lire le cahier et préparer la visite",
+        label: "Préparer la visite",
       },
     ],
   },

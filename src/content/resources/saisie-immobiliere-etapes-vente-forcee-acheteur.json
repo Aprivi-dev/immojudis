@@ -1,15 +1,14 @@
 {
   "slug": "saisie-immobiliere-etapes-vente-forcee-acheteur",
   "publishedAt": "2026-10-15",
-  "updatedAt": "2026-11-14",
-  "title": "La saisie immobilière : de la dette à la vente aux enchères, les étapes vues par l’acheteur",
-  "seoTitle": "Saisie immobilière : acheter un bien saisi",
+  "updatedAt": "2026-12-29",
+  "title": "Maison saisie par la banque : comment l’acheter",
   "category": "Les fondamentaux",
-  "description": "Commandement de payer, cahier des conditions de vente, audience d’orientation, vente forcée : les grandes étapes d’une saisie immobilière, expliquées à celui qui veut acheter.",
-  "seoDescription": "Bien saisi vendu aux enchères : étapes de la saisie immobilière, cahier des conditions de vente, avocat, garantie, audience. Ce que l’acheteur doit savoir.",
-  "directAnswer": "Acheter un bien saisi, c’est l’acheter aux enchères au tribunal, quand une saisie immobilière aboutit à une vente forcée : le bien est alors attribué au dernier enchérisseur, aux enchères publiques, à l’audience du juge de l’exécution (art. L. 322-5 du Code des procédures civiles d’exécution). Vous enchérissez par un avocat du barreau du tribunal, après lui avoir remis une garantie de 10 % de la mise à prix (au moins 3 000 €), et la procédure ne prévoit pas de condition suspensive de prêt. Le cahier des conditions de vente, consultable au greffe ou chez l’avocat du créancier poursuivant, est le document à lire avant de décider.",
+  "description": "Qui vend une maison ou un appartement saisi, où trouver les ventes, comment enchérir au tribunal, à quel prix ces biens partent, et quand vous pouvez entrer dans les lieux.",
+  "seoDescription": "Maison saisie par la banque : où trouver les ventes, comment enchérir au tribunal, quels frais prévoir et quand entrer dans les lieux.",
+  "directAnswer": "Une maison saisie par la banque se vend en général aux enchères au tribunal, sauf si le juge autorise une vente amiable. Vous enchérissez par un avocat, après lui avoir remis une garantie de 10 % de la mise à prix (minimum 3 000 €). Le prix et les frais se paient dans les deux mois de l’adjudication définitive.",
   "intro": [
-    "La saisie immobilière est la procédure par laquelle un créancier (la personne à qui une somme est due) fait vendre le bien immobilier de son débiteur (celui qui doit l’argent) pour être payé. Quand la vente a lieu aux enchères au tribunal, on parle de vente forcée ou, dans le langage courant, de vente « à la barre ».",
+    "Quand un emprunteur ne rembourse plus son crédit, la banque peut faire vendre son logement. Cette procédure s’appelle la saisie immobilière : un créancier (la personne à qui une somme est due) fait vendre le bien immobilier de son débiteur (celui qui doit l’argent) pour être payé. Quand la vente a lieu aux enchères au tribunal, on parle de vente forcée ou, dans le langage courant, de vente « à la barre ».",
     "Cet article suit la procédure du point de vue de l’acheteur potentiel : quelles étapes précèdent l’audience, quels documents deviennent disponibles et à quel moment, et pourquoi la date d’une vente n’est jamais acquise d’avance. Il n’aborde pas les moyens de défense du débiteur. Les délais cités sont ceux du Code des procédures civiles d’exécution (CPCE) ; votre avocat vérifie ceux de votre dossier."
   ],
   "takeaways": [
@@ -22,15 +21,108 @@
   "sections": [
     {
       "id": "point-de-depart",
-      "title": "Le point de départ : un créancier et un titre exécutoire",
+      "title": "La banque ne vend pas elle-même : c’est le tribunal",
       "paragraphs": [
+        "La banque lance la procédure et fixe la mise à prix, c’est-à-dire le prix de départ (art. L. 322-6 du Code des procédures civiles d’exécution). Mais le bien est attribué aux enchères publiques, à l’audience du juge de l’exécution (art. L. 322-5). Écrire à la banque pour acheter ne remplace donc pas une enchère. Et le créancier n’est pas toujours une banque : le Code ouvre la saisie à tout créancier qui remplit ses conditions.",
         "Tout créancier muni d’un titre exécutoire constatant une créance liquide et exigible peut procéder à une saisie immobilière (art. L. 311-2). Un titre exécutoire est un document qui permet d’obtenir l’exécution forcée, comme une décision de justice ou certains actes notariés. « Liquide » signifie que la somme est chiffrée, « exigible » qu’elle est due maintenant.",
         "Le créancier saisit l’immeuble par un acte signifié au débiteur (art. L. 321-1). À partir de là, le bien devient indisponible : le débiteur ne peut ni le vendre ni le grever de droits réels, sous réserve de la vente amiable autorisée par le juge (art. L. 321-2). Pour l’acheteur, cette phase est invisible : le bien n’est pas encore à vendre aux enchères."
       ]
     },
     {
+      "id": "ou-trouver",
+      "title": "Où trouver les maisons saisies à vendre",
+      "paragraphs": [
+        "Une fois la vente forcée ordonnée, un avis est déposé au greffe pour affichage et publié dans un journal d’annonces légales, un à deux mois avant l’audience (art. R. 322-31). Il indique la mise à prix, la date, le tribunal, l’occupation éventuelle et l’endroit où consulter le cahier des conditions de vente.",
+        "Sur Immojudis, partez du lieu : la page de chaque tribunal et de chaque département liste les ventes à venir que nous avons relevées. Le catalogue n’est pas exhaustif et chaque fiche renvoie vers l’annonce d’origine, qui fait foi. L’annonce ne précise pas toujours s’il s’agit d’une saisie : une vente au tribunal peut aussi venir d’un partage ou d’une liquidation judiciaire."
+      ],
+      "links": [
+        {
+          "label": "Choisir un tribunal",
+          "href": "/tribunaux"
+        },
+        {
+          "label": "Choisir un département",
+          "href": "/ventes-encheres-immobilieres"
+        },
+        {
+          "label": "Où trouver les annonces de ventes judiciaires",
+          "href": "/ressources/ou-trouver-ventes-encheres-judiciaires-immobilieres"
+        },
+        {
+          "label": "Quand l’immeuble d’une entreprise en liquidation est vendu",
+          "href": "/ressources/liquidation-judiciaire-vente-immeuble-entreprise-encheres"
+        }
+      ]
+    },
+    {
+      "id": "acheter-bien-saisi",
+      "title": "Acheter une maison saisie : la marche à suivre",
+      "paragraphs": [
+        "Une maison ou un appartement saisi n’est mis aux enchères qu’une fois la vente forcée ordonnée par le juge. À partir de là, l’achat suit un parcours fixé par le Code, sans négociation avec le propriétaire saisi. Voici ce que vous faites, dans l’ordre."
+      ],
+      "bullets": [
+        "Repérer la vente : l’avis de vente est déposé au greffe pour affichage et publié dans un journal d’annonces légales, un à deux mois avant l’audience. Il indique la mise à prix, la date, l’occupation éventuelle, le cas échéant les dates de visite, et où consulter le cahier (art. R. 322-31).",
+        "Lire le cahier des conditions de vente, au greffe ou chez l’avocat du créancier poursuivant : désignation du bien, baux, servitudes, procès-verbal de description, conditions de la vente (art. R. 322-10).",
+        "Visiter quand une visite est prévue. La garantie des vices cachés n’a pas lieu dans les ventes faites par autorité de justice (art. 1649 du Code civil) : ce que vous ne voyez pas reste un risque.",
+        "Fixer votre enchère plafond à partir du marché, des frais, des travaux et d’une marge de sécurité, et faire valider votre financement par écrit avant l’audience.",
+        "Mandater un avocat du barreau du tribunal et lui remettre la garantie : chèque de banque ou caution bancaire irrévocable de 10 % de la mise à prix, au moins 3 000 € (art. R. 322-40 et R. 322-41).",
+        "Après l’audience : dix jours de surenchère possible, puis deux mois pour payer le prix et les frais après l’adjudication définitive (art. R. 322-51 et R. 322-56).",
+        "Pour entrer dans les lieux : le jugement d’adjudication vaut titre d’expulsion contre le saisi (art. L. 322-13), une fois le prix versé ou consigné et les frais taxés payés (art. R. 322-64), mais pas contre un locataire dont le bail s’impose à l’acheteur."
+      ],
+      "callout": {
+        "title": "Bien saisi ne veut pas dire prix bas",
+        "text": "La mise à prix est fixée par le créancier poursuivant ; ce n’est pas une estimation de la valeur du bien (art. L. 322-6). Le prix final dépend des enchères, et les frais s’ajoutent au prix. Raisonnez sur le coût complet, pas sur la mise à prix."
+      },
+      "links": [
+        {
+          "label": "Voir les ventes au tribunal",
+          "href": "/sales?saleType=tribunal"
+        },
+        {
+          "label": "Acheter une maison aux enchères",
+          "href": "/ressources/acheter-maison-aux-encheres-etapes-frais-risques"
+        },
+        {
+          "label": "Acheter un bien occupé",
+          "href": "/ressources/acheter-bien-occupe-encheres"
+        },
+        {
+          "label": "Garantie de 10 % : chèque de banque ou caution ?",
+          "href": "/ressources/garantie-10-pourcent-cheque-banque-caution-encheres"
+        },
+        {
+          "label": "Enchères immobilières en ligne : ce qui se fait à distance",
+          "href": "/ressources/encheres-immobilieres-en-ligne-distance"
+        }
+      ]
+    },
+    {
+      "id": "prix-observes",
+      "title": "À quel prix partent ces biens",
+      "paragraphs": [
+        "La mise à prix n’annonce pas le prix final. Dans le catalogue Immojudis, le 4 décembre 2026, la mise à prix médiane des 224 maisons proposées au tribunal était de 60 000 € et celle des 182 appartements proposés de 42 300 € : la moitié des biens étaient proposés en dessous, l’autre moitié au-dessus.",
+        "Les prix adjugés que l’on observe sont plus hauts, même si les deux séries ne portent pas sur les mêmes ventes. En 2024, une maison adjugée s’est vendue 110 000 € en médiane et un appartement 86 000 €, hors frais. De 2021 à 2024, le prix au mètre carré d’un logement adjugé valait en médiane 64 % de celui des ventes de surface proche situées à moins d’un kilomètre.",
+        "Ces chiffres ont des limites. Les prix adjugés viennent des demandes de valeurs foncières (DVF) de la DGFiP, qui mêlent toutes les adjudications, au tribunal comme chez le notaire, et ceux de 2024 sont provisoires. Ils ne concernent donc pas que les saisies. L’écart avec les ventes voisines n’est pas une économie : un logement vendu aux enchères est souvent occupé, parfois dégradé, et les frais s’ajoutent au prix. Pour une maison adjugée 110 000 €, le simulateur Immojudis les estime à environ 16 400 €, avec ses hypothèses par défaut.",
+        "Un immeuble entier de plusieurs logements demande une autre analyse, qui part des loyers et de l’état de chaque lot."
+      ],
+      "links": [
+        {
+          "label": "L’observatoire des adjudications immobilières",
+          "href": "/observatoire-encheres-immobilieres"
+        },
+        {
+          "label": "Simuler les frais",
+          "href": "/simulateur-frais-encheres"
+        },
+        {
+          "label": "Immeuble de rapport aux enchères",
+          "href": "/ressources/immeuble-rapport-encheres"
+        }
+      ]
+    },
+    {
       "id": "etapes",
-      "title": "Les étapes, dans l’ordre",
+      "title": "Le calendrier d’une saisie, étape par étape",
       "paragraphs": [
         "Le tableau suit la procédure de la dette jusqu’à la vente. La colonne de droite indique ce que cela signifie pour vous."
       ],
@@ -86,42 +178,21 @@
       ]
     },
     {
-      "id": "acheter-bien-saisi",
-      "title": "Acheter un bien saisi : la marche à suivre",
-      "paragraphs": [
-        "Une maison ou un appartement saisi n’est mis aux enchères qu’une fois la vente forcée ordonnée par le juge. À partir de là, l’achat suit un parcours fixé par le Code, sans négociation avec le propriétaire saisi. Voici ce que vous faites, dans l’ordre."
-      ],
-      "bullets": [
-        "Repérer la vente : l’avis de vente est déposé au greffe pour affichage et publié dans un journal d’annonces légales, un à deux mois avant l’audience. Il indique la mise à prix, la date, l’occupation éventuelle, le cas échéant les dates de visite, et où consulter le cahier (art. R. 322-31).",
-        "Lire le cahier des conditions de vente, au greffe ou chez l’avocat du créancier poursuivant : désignation du bien, baux, servitudes, procès-verbal de description, conditions de la vente (art. R. 322-10).",
-        "Visiter quand une visite est prévue. La garantie des vices cachés n’a pas lieu dans les ventes faites par autorité de justice (art. 1649 du Code civil) : ce que vous ne voyez pas reste un risque.",
-        "Fixer votre enchère plafond à partir du marché, des frais, des travaux et d’une marge de sécurité, et faire valider votre financement par écrit avant l’audience.",
-        "Mandater un avocat du barreau du tribunal et lui remettre la garantie : chèque de banque ou caution bancaire irrévocable de 10 % de la mise à prix, au moins 3 000 € (art. R. 322-40 et R. 322-41).",
-        "Après l’audience : dix jours de surenchère possible, puis deux mois pour payer le prix et les frais après l’adjudication définitive (art. R. 322-51 et R. 322-56).",
-        "Pour entrer dans les lieux : le jugement d’adjudication vaut titre d’expulsion contre le saisi (art. L. 322-13), une fois le prix versé ou consigné et les frais taxés payés (art. R. 322-64), mais pas contre un locataire dont le bail s’impose à l’acheteur."
-      ],
-      "callout": {
-        "title": "Bien saisi ne veut pas dire prix bas",
-        "text": "La mise à prix est fixée par le créancier poursuivant ; ce n’est pas une estimation de la valeur du bien (art. L. 322-6). Le prix final dépend des enchères, et les frais s’ajoutent au prix. Raisonnez sur le coût complet, pas sur la mise à prix."
-      },
-      "links": [
-        { "label": "Voir les ventes au tribunal", "href": "/sales?saleType=tribunal" },
-        {
-          "label": "Acheter une maison aux enchères",
-          "href": "/ressources/acheter-maison-aux-encheres-etapes-frais-risques"
-        },
-        {
-          "label": "Acheter un bien occupé",
-          "href": "/ressources/acheter-bien-occupe-encheres"
-        }
-      ]
-    },
-    {
       "id": "cahier",
       "title": "Le cahier des conditions de vente : votre document de travail",
       "paragraphs": [
         "Le cahier des conditions de vente décrit le bien et les modalités de la vente. Il comporte notamment le titre exécutoire, le décompte de la dette, la désignation de l’immeuble, l’origine de propriété, les servitudes, les baux consentis, le procès-verbal de description, les conditions de la vente, la mise à prix fixée par le créancier et la désignation du séquestre (art. R. 322-10). La mise à prix est le prix de départ des enchères ; le séquestre est le tiers qui conserve les fonds de la vente.",
-        "L’avis de vente indique où le consulter : au greffe du juge de l’exécution ou au cabinet de l’avocat du créancier poursuivant (art. R. 322-31). Les bons réflexes de lecture sont dans l’article « Lire le cahier des conditions de vente et préparer la visite »."
+        "L’avis de vente indique où le consulter : au greffe du juge de l’exécution ou au cabinet de l’avocat du créancier poursuivant (art. R. 322-31). Les bons réflexes de lecture sont dans l’article « Lire un cahier des conditions de vente »."
+      ],
+      "links": [
+        {
+          "label": "Lire un cahier des conditions de vente",
+          "href": "/ressources/cahier-des-conditions-de-vente"
+        },
+        {
+          "label": "Où trouver le cahier des conditions de vente",
+          "href": "/ressources/ou-trouver-cahier-des-conditions-de-vente"
+        }
       ]
     },
     {
@@ -146,16 +217,23 @@
         "Toute personne peut enchérir si elle justifie de garanties de paiement, sous réserve des incapacités liées à ses fonctions (art. L. 322-7), mais seuls les avocats portent les enchères (art. R. 322-40). L’article « Enchérir au tribunal : l’avocat obligatoire, comment le choisir, quel mandat lui donner » détaille ce point."
       ],
       "callout": {
-        "title": "Un repère, pas un calendrier garanti",
+        "title": "Un repère, pas un calendrier certain",
         "text": "Les délais légaux fixent des maxima ou des fourchettes pour chaque étape, mais la durée totale varie selon les contestations, les reports et la charge des juridictions. Il est prudent de ne pas engager de dépense irréversible avant d’avoir confirmé la date de l’audience auprès de l’avocat poursuivant ou du greffe."
       }
+    },
+    {
+      "id": "saisie-vente",
+      "title": "Vous avez reçu un commandement aux fins de saisie-vente ?",
+      "paragraphs": [
+        "Cet article s’adresse aux acheteurs d’un bien immobilier saisi. Il ne traite pas de la « saisie-vente », une procédure au nom proche mais différente, et n’explique pas comment répondre à un commandement ou à un avis de passage. Si vous avez reçu un tel acte, lisez les délais qu’il indique et adressez-vous sans attendre au commissaire de justice qui l’a signé ou à un avocat."
+      ]
     },
     {
       "id": "pistes-lecture",
       "title": "Pour aller plus loin",
       "paragraphs": [
         "Le guide « Ventes immobilières judiciaires » présente le déroulement d’une vente (ancre #deroulement), les frais (ancre #frais) et un lexique (ancre #lexique) où figurent la saisie immobilière, la mise à prix, le cahier des conditions de vente et la vente à la barre.",
-        "Les ventes qui ne relèvent pas d’une saisie, comme la licitation d’un bien en indivision, suivent d’autres règles : voir l’article « La licitation : un bien en indivision vendu aux enchères, ce que cela change pour l’acheteur »."
+        "Les ventes qui ne relèvent pas d’une saisie, comme la licitation d’un bien en indivision, suivent d’autres règles : voir l’article « Vente en licitation : étapes, frais, surenchère »."
       ],
       "links": [
         {
@@ -175,7 +253,7 @@
   ],
   "faq": [
     {
-      "question": "Où trouver les ventes aux enchères de biens saisis ?",
+      "question": "Où trouver les maisons saisies par la banque à vendre ?",
       "answer": "Chaque vente est annoncée par un avis déposé au greffe pour affichage et publié dans un journal d’annonces légales, un à deux mois avant l’audience (art. R. 322-31) ; il indique la mise à prix, la date, le tribunal et où consulter le cahier. Immojudis rassemble des annonces de ventes au tribunal publiées par des tiers et renvoie vers l’annonce d’origine ; son catalogue n’est pas exhaustif."
     },
     {
@@ -188,7 +266,7 @@
     },
     {
       "question": "Un bien saisi se vend-il forcément moins cher ?",
-      "answer": "Rien ne le garantit. La mise à prix est fixée par le créancier poursuivant et n’est pas une estimation de la valeur (art. L. 322-6) ; le prix final dépend des enchères. Les frais s’ajoutent au prix et les travaux restent à votre charge : c’est le coût complet qui compte."
+      "answer": "Pas forcément. La mise à prix est fixée par le créancier poursuivant et n’est pas une estimation de la valeur (art. L. 322-6) ; le prix final dépend des enchères. Les frais s’ajoutent au prix et les travaux restent à votre charge : c’est le coût complet qui compte."
     }
   ],
   "sources": [
@@ -307,6 +385,14 @@
     {
       "label": "Immojudis — Guide des ventes immobilières judiciaires : lexique (cahier des conditions de vente)",
       "url": "/ventes-immobilieres-judiciaires#lexique-cahier-des-conditions-de-vente"
+    },
+    {
+      "label": "Immojudis — Observatoire des adjudications immobilières (étude de décembre 2026, d’après DVF, DGFiP, et le catalogue Immojudis au 4 décembre 2026)",
+      "url": "/observatoire-encheres-immobilieres"
+    },
+    {
+      "label": "Immojudis — Simulateur de frais d’enchères",
+      "url": "/simulateur-frais-encheres"
     }
   ]
 }
