@@ -156,11 +156,37 @@ async function subscriptionRevokedByRefund(
   return null;
 }
 
+/** Pages de factures lues au plus par abonnement (100 factures par page). */
+const MAX_INVOICE_PAGES = 10;
+
+/**
+ * La charge a-t-elle réglé une facture de l'abonnement ? Un litige s'ouvre et se perd des semaines après
+ * le paiement : toutes les factures comptent, pas la dernière seulement. Au-delà de `MAX_INVOICE_PAGES`
+ * pages sans la charge, la réponse est inconnue : l'erreur fait rejouer l'événement.
+ */
+async function subscriptionPaidByCharge(
+  subscriptionId: string,
+  charge: Pick<Stripe.Charge, "id" | "payment_intent">,
+): Promise<boolean> {
+  let startingAfter: string | undefined;
+  for (let page = 0; page < MAX_INVOICE_PAGES; page += 1) {
+    const invoices = await getStripe().invoices.list({
+      subscription: subscriptionId,
+      limit: 100,
+      expand: ["data.payments"],
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    if (invoices.data.some((invoice) => chargePaysInvoice(invoice, charge))) return true;
+    if (!invoices.has_more) return false;
+    startingAfter = invoices.data.at(-1)?.id;
+    if (!startingAfter) break;
+  }
+  throw new Error(`Stripe subscription ${subscriptionId}: invoices list truncated.`);
+}
+
 /**
  * L'abonnement du client Stripe que la charge contestée a payé, terminé compris ; `null` s'il n'est pas
- * trouvé. Un litige s'ouvre et se perd des semaines après le paiement : toutes les factures comptent, pas
- * la dernière seulement. Une liste tronquée sans la charge fait rejouer l'événement. Rien trouvé : la
- * trace est le journal, sans donnée personnelle.
+ * trouvé. Rien trouvé : la trace est le journal, sans donnée personnelle.
  */
 async function subscriptionPaidBy(
   charge: Pick<Stripe.Charge, "id" | "payment_intent" | "customer">,
@@ -168,15 +194,7 @@ async function subscriptionPaidBy(
   const customerId = stripeObjectId(charge.customer);
   const subscriptions = customerId ? await listCustomerSubscriptions(getStripe(), customerId) : [];
   for (const subscription of subscriptions) {
-    const invoices = await getStripe().invoices.list({
-      subscription: subscription.id,
-      limit: 100,
-      expand: ["data.payments"],
-    });
-    if (invoices.data.some((invoice) => chargePaysInvoice(invoice, charge))) return subscription;
-    if (invoices.has_more) {
-      throw new Error(`Stripe subscription ${subscription.id}: invoices list truncated.`);
-    }
+    if (await subscriptionPaidByCharge(subscription.id, charge)) return subscription;
   }
   console.info("[billing] payment dispute: no subscription paid by the charge", {
     charge: charge.id,
@@ -346,10 +364,12 @@ export async function handleChargeDispute(
   const row = await subscriptionRowOfUser(userId);
   const storedId = row?.stripe_subscription_id ?? null;
   // Un litige ne touche que l'abonnement payé par la charge : la ligne du compte peut en porter un autre,
-  // dont ni l'accès ni les prélèvements ne changent. Abonnement payé introuvable : celui de la ligne.
+  // dont ni l'accès ni les prélèvements ne changent. Introuvable chez Stripe : celui que la base rattache
+  // déjà à ce paiement ; inconnu d'elle aussi : celui de la ligne.
   // Cherché avant toute écriture et toute résiliation : une lecture en échec ne laisse rien à moitié fait.
   const paid = await subscriptionPaidBy(charge);
-  const subscriptionId = paid?.id ?? storedId;
+  const paidId = paid?.id ?? (await recordedSubscriptionOf(paymentIntentId));
+  const subscriptionId = paidId ?? storedId;
   const carriedByRow = subscriptionId === storedId;
   // Datée du plus récent de l'événement et du dernier état appliqué, pour qu'un événement
   // d'abonnement livré dans le désordre ne fasse pas écarter la relecture comme périmée.
@@ -372,7 +392,7 @@ export async function handleChargeDispute(
   const { recorded, effectiveState } = await recordStripePaymentState({
     userId,
     paymentIntentId,
-    subscriptionId: paid?.id,
+    subscriptionId: paidId ?? undefined,
     state,
     status,
     event,
@@ -414,7 +434,7 @@ export async function handleChargeDispute(
       await recordStripePaymentState({
         userId,
         paymentIntentId,
-        subscriptionId: paid?.id,
+        subscriptionId: paidId ?? undefined,
         state,
         status: stripeDisputeStatusToPlanStatus(dispute.status, row?.current_period_end ?? null),
         event,
@@ -449,6 +469,17 @@ async function subscriptionRowOfUser(userId: string) {
     .maybeSingle();
   if (error) throw error;
   return data;
+}
+
+/** L'abonnement que la base rattache à ce paiement ; `null` si elle ne connaît pas l'un ou l'autre. */
+async function recordedSubscriptionOf(paymentIntentId: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin
+    .from("stripe_payment_lifecycle")
+    .select("stripe_subscription_id")
+    .eq("payment_intent_id", paymentIntentId)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.stripe_subscription_id ?? null;
 }
 
 async function stripeUserIdFromPaymentObject(charge: Stripe.Charge): Promise<string | null> {

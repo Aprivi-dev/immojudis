@@ -84,6 +84,8 @@ let invoices: InvoiceState[];
 let row: Record<string, unknown> | null;
 /** Lignes `disputed` du compte, relues à chaque contrôle d'un litige ouvert. */
 let openDisputeRows: () => unknown[];
+/** Ligne du paiement contesté lue par son identifiant, si la base le connaît déjà. */
+let recordedPayment: { stripe_subscription_id: string | null } | null;
 /** État que la base retient après `record_stripe_payment_state` (par défaut celui de l'événement). */
 let effectiveState: string | null;
 /** Événements déjà journalisés : la base reprend un événement dont le dernier passage a échoué. */
@@ -225,19 +227,26 @@ beforeEach(() => {
   effectiveState = null;
   seenEvents = new Set();
 
-  mocks.from.mockImplementation((table: string) =>
-    tableAnswer({
+  recordedPayment = null;
+
+  mocks.from.mockImplementation((table: string) => {
+    if (table === "stripe_payment_lifecycle") {
+      const query = tableAnswer({ data: recordedPayment, error: null });
+      // Lu seulement quand la requête est une liste : un test compte ces lectures.
+      query.then = (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({ data: openDisputeRows(), error: null }).then(resolve);
+      return query;
+    }
+    return tableAnswer({
       data:
         table === "stripe_webhook_events"
           ? { processing_status: "processed" }
           : table === "user_subscriptions"
             ? row
-            : table === "stripe_payment_lifecycle"
-              ? openDisputeRows()
-              : [],
+            : [],
       error: null,
-    }),
-  );
+    });
+  });
   mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
     if (name === "begin_stripe_webhook_event") {
       const id = String(args.p_event_id);
@@ -669,6 +678,30 @@ describe("clôture en faveur du compte : prélèvements repris", () => {
     expect(appliedState()).toMatchObject({ p_status: "paused" });
   });
 
+  it.each([
+    ["déjà ouvert", 0],
+    ["ouvert pendant la reprise", 1],
+  ])(
+    "l'autre abonnement du compte a un litige %s : celui du litige gagné reprend",
+    async (_label, readsBefore) => {
+      stripeSubscription = pausedForDispute();
+      invoices = [heldInvoice()];
+      let reads = 0;
+      openDisputeRows = () =>
+        ++reads > readsBefore ? [{ stripe_subscription_id: "sub_old" }] : [];
+
+      await deliver("charge.dispute.closed", "won");
+
+      expect(mocks.subscriptionsUpdate.mock.calls).toEqual([liftCall()]);
+      expect(stripeSubscription.pause_collection).toBeNull();
+      expect(mocks.invoicesUpdate.mock.calls).toEqual([releaseCall("in_1")]);
+      expect(appliedState()).toMatchObject({
+        p_stripe_subscription_id: "sub_live",
+        p_status: "active",
+      });
+    },
+  );
+
   it("suspension posée à la main : jamais levée, aucune facture relâchée, accès suspendu", async () => {
     stripeSubscription = liveSubscription({ pause_collection: PAUSED });
     invoices = [heldInvoice()];
@@ -878,6 +911,81 @@ describe("litige perdu", () => {
       await deliverLost();
 
       expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_disputed", LOST_CANCELLATION]]);
+    });
+
+    /** Une facture par page, qui dit toujours qu'il en reste ; la charge a réglé celle de `paidPage`. */
+    const listInvoicePages = (paidPage: number | null) =>
+      mocks.invoicesList.mockImplementation(
+        async ({ starting_after }: { starting_after?: string }) => {
+          const page = starting_after ? Number(starting_after.replace("in_", "")) + 1 : 1;
+          const payment_intent = page === paidPage ? "pi_1" : `pi_other_${page}`;
+          return {
+            data: [expandedInvoice([invoicePayment({ payment_intent })], { id: `in_${page}` })],
+            has_more: true,
+          };
+        },
+      );
+
+    it("la charge a réglé une facture d'une page suivante : son abonnement est résilié", async () => {
+      addSubscription("sub_disputed", []);
+      listInvoicePages(3);
+
+      await expect(deliverLost()).resolves.toMatchObject({ handled: true });
+
+      expect(mocks.invoicesList).toHaveBeenCalledTimes(3);
+      expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_disputed", LOST_CANCELLATION]]);
+    });
+
+    it("plafond de pages atteint sans la charge : l'événement échoue sans rien écrire", async () => {
+      addSubscription("sub_disputed", []);
+      listInvoicePages(null);
+
+      await expect(deliverLost()).rejects.toThrow("truncated");
+
+      expect(mocks.invoicesList).toHaveBeenCalledTimes(10);
+      expect(rpcCalls("record_stripe_payment_state")).toHaveLength(0);
+      expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+    });
+
+    describe("abonnement payé introuvable chez Stripe, connu de la base", () => {
+      beforeEach(() => {
+        row = ROW;
+        addSubscription("sub_live", ["pi_current"]);
+        recordedPayment = { stripe_subscription_id: "sub_old" };
+      });
+
+      it("perdu : l'abonnement de la ligne n'est pas touché", async () => {
+        await expect(deliverLost()).resolves.toMatchObject({ handled: true });
+
+        expect(rpcCalls("record_stripe_payment_state")[0]![1]).toMatchObject({
+          p_stripe_subscription_id: "sub_old",
+        });
+        expect(atStripe.get("sub_live")!.status).toBe("active");
+        expect(rpcCalls("apply_stripe_subscription_state")).toHaveLength(0);
+      });
+
+      it("lecture en échec : l'événement échoue sans rien écrire", async () => {
+        const from = mocks.from.getMockImplementation()!;
+        mocks.from.mockImplementation((table: string) =>
+          table === "stripe_payment_lifecycle"
+            ? tableAnswer({ data: null, error: new Error("database down") })
+            : from(table),
+        );
+
+        await expect(deliverLost()).rejects.toThrow("database down");
+
+        expect(rpcCalls("record_stripe_payment_state")).toHaveLength(0);
+        expect(mocks.subscriptionsCancel).not.toHaveBeenCalled();
+      });
+
+      it("trouvé chez Stripe : la base n'est pas lue", async () => {
+        addSubscription("sub_paid", ["pi_1"]);
+
+        await deliverLost();
+
+        expect(mocks.from).not.toHaveBeenCalledWith("stripe_payment_lifecycle");
+        expect(mocks.subscriptionsCancel.mock.calls).toEqual([["sub_paid", LOST_CANCELLATION]]);
+      });
     });
 
     it("création livrée après le litige perdu : l'abonnement est relu résilié et n'ouvre rien", async () => {
