@@ -83,8 +83,8 @@ prélèvements chez Stripe (encaissement suspendu, « annuler les factures », s
 désactivée, métadonnée `immojudis_dispute_hold`). Litige gagné : suspension levée, relances des factures ouvertes
 reprises (sauf résiliation programmée), accès rouvert. Litige perdu : abonnement résilié. Seul
 l'abonnement réglé par le paiement contesté est concerné : un autre abonnement en cours du même client ne change pas.
-Les événements
-`customer.subscription.updated` que ces changements provoquent (supposé, S6) sont déjà cochés : rien à ajouter.
+Les événements `customer.subscription.updated` que ces changements provoquent (supposé, S6) sont déjà cochés : rien à
+ajouter.
 
 ## 2. Réglages du tableau de bord Stripe (test, puis à refaire en production)
 
@@ -361,8 +361,11 @@ critère d'arrêt se note et va au développeur :
 
 **Consignes aux opérateurs** (contestation) :
 
-- Ne jamais lever à la main une suspension qui porte `immojudis_dispute_pause` tant qu'un litige du compte est
-  ouvert.
+- Ne jamais lever à la main une suspension qui porte `immojudis_dispute_pause` tant qu'un litige de cet
+  abonnement est ouvert.
+- Litige perdu : ne résilier à la main que l'abonnement réglé par le paiement contesté. Si la suspension est posée sur
+  un autre abonnement, la lever sans résilier (`docs/runbooks/billing-reconciliation-mismatch.md`,
+  `stripe_dispute_pause_unconfirmed`, étape 3).
 - Ne jamais donner de date de reprise à la suspension d'un abonnement en contestation, ni lui retirer le
   comportement « annuler les factures » : Stripe reprendrait les prélèvements à cette date, même pendant le
   litige.
