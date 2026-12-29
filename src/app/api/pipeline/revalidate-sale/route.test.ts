@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   warmSalePages: vi.fn(),
   submitToIndexNow: vi.fn(),
   from: vi.fn(),
+  loadDirectory: vi.fn(),
+  loadHearings: vi.fn(),
 }));
 
 // `after()` only exists inside a request: the test keeps the callbacks and runs them by hand.
@@ -18,8 +20,17 @@ vi.mock("@/lib/sale-page-warmup", async () => ({
   ...(await vi.importActual<typeof import("@/lib/sale-page-warmup")>("@/lib/sale-page-warmup")),
   warmSalePages: mocks.warmSalePages,
 }));
+vi.mock("@/lib/public-tribunal-directory.server", () => ({
+  tryLoadPublicTribunalDirectory: mocks.loadDirectory,
+}));
+vi.mock("@/lib/upcoming-hearings.server", async () => ({
+  ...(await vi.importActual<typeof import("@/lib/upcoming-hearings.server")>(
+    "@/lib/upcoming-hearings.server",
+  )),
+  tryLoadUpcomingHearings: mocks.loadHearings,
+}));
 vi.mock("@/lib/indexnow", () => ({ submitToIndexNow: mocks.submitToIndexNow }));
-// The route reads nothing from the database: any read would be a regression of the warm-up below.
+// The route reads no sale from the database: any read would be a regression of the warm-up below.
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: { from: mocks.from } }));
 
 vi.mock("next/cache", () => ({
@@ -43,6 +54,7 @@ import { maxDuration, POST } from "./route";
 
 const SECRET = "cron-secret-for-tests";
 const ID = "005a914d-563c-427b-88a4-740cbf851afb";
+const ELSEWHERE_ID = "22222222-3333-4444-8555-666666666666";
 const OTHER_ID = "11111111-2222-4333-8444-555555555555";
 
 function request(body: unknown, authorization?: string, raw = false) {
@@ -70,6 +82,26 @@ describe("POST /api/pipeline/revalidate-sale", () => {
     mocks.warmSalePages.mockReset().mockResolvedValue({ requested: 0, warmed: 0, failed: 0 });
     mocks.submitToIndexNow.mockReset().mockResolvedValue({ submitted: 0 });
     mocks.from.mockReset();
+    mocks.loadHearings.mockReset().mockResolvedValue({
+      status: "ok",
+      hearings: [
+        { id: OTHER_ID, tribunalCode: "essai" },
+        { id: ELSEWHERE_ID, tribunalCode: "autre" },
+      ],
+      totalCount: 2,
+    });
+    mocks.loadDirectory.mockReset().mockResolvedValue({
+      status: "ok",
+      items: [
+        {
+          code: "essai",
+          name: "Bordeaux",
+          searchName: "TJ Bordeaux",
+          city: null,
+          department: "33",
+        },
+      ],
+    });
   });
   afterEach(() => vi.unstubAllEnvs());
 
@@ -150,7 +182,7 @@ describe("POST /api/pipeline/revalidate-sale", () => {
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/sales/defaut/[page]", "page");
     expect(mocks.revalidatePath).not.toHaveBeenCalledWith("/sales");
     expect(mocks.revalidateTag).toHaveBeenCalledTimes(7);
-    expect(mocks.revalidatePath).toHaveBeenCalledTimes(13);
+    expect(mocks.revalidatePath).toHaveBeenCalledTimes(14);
   });
 
   it("also expires the tribunal pages and the upcoming hearings, once per call", async () => {
@@ -229,10 +261,92 @@ describe("POST /api/pipeline/revalidate-sale", () => {
     );
     expect(defaultPages).toHaveLength(1);
     // Two sales: two tags and two pages for them, plus the catalogue (first page and page variants),
-    // the tribunal pages and the hearings, the court activity and the court directory, the department
-    // pages, the four pages by type of property or sale and the sitemaps.
+    // the home page, the tribunal pages and the hearings, the court activity and the court directory,
+    // the department pages, the four pages by type of property or sale and the sitemaps.
     expect(mocks.revalidateTag).toHaveBeenCalledTimes(8);
-    expect(mocks.revalidatePath).toHaveBeenCalledTimes(14);
+    expect(mocks.revalidatePath).toHaveBeenCalledTimes(15);
+  });
+
+  describe("listedOn: where the withdrawn sales were listed", () => {
+    const SHARED_TAGS = [
+      TRIBUNAL_SALES_CACHE_TAG,
+      PUBLIC_TRIBUNAL_ACTIVITY_CACHE_TAG,
+      DEPARTMENT_CATALOGUE_CACHE_TAG,
+    ];
+    const paths = () => mocks.revalidatePath.mock.calls.map(([path]) => path as string);
+    const tags = () => mocks.revalidateTag.mock.calls.map(([tag]) => tag as string);
+    const detailPages = () =>
+      paths().filter((path) => /^\/(tribunaux|ventes-encheres-immobilieres)\/./.test(path));
+
+    it("expires only the tribunal and department pages that showed them", async () => {
+      const response = await POST(
+        request(
+          { saleIds: [ID], listedOn: [{ tribunal: "essai", department: "33" }] },
+          `Bearer ${SECRET}`,
+        ),
+      );
+      expect(response.status).toBe(200);
+      expect(detailPages().sort()).toEqual([
+        "/tribunaux/tribunal-judiciaire-bordeaux",
+        "/ventes-encheres-immobilieres/charente-maritime",
+        "/ventes-encheres-immobilieres/dordogne",
+        "/ventes-encheres-immobilieres/gironde",
+        "/ventes-encheres-immobilieres/landes",
+        "/ventes-encheres-immobilieres/lot-et-garonne",
+      ]);
+      // Une étiquette partagée expirerait toutes les pages qui ont lu ces données.
+      for (const tag of SHARED_TAGS) expect(tags()).not.toContain(tag);
+      // Les pages qui lisent les mêmes données partagées sont expirées par leur chemin.
+      for (const path of [
+        "/",
+        "/tribunaux",
+        "/ventes-encheres-immobilieres",
+        "/audiences-a-venir",
+        "/sitemap.xml",
+      ]) {
+        expect(paths(), path).toContain(path);
+      }
+    });
+
+    it("expires the pages of the sales of the same court, not of every sale", async () => {
+      const response = await POST(
+        request(
+          { saleIds: [ID], listedOn: [{ tribunal: "essai", department: "33" }] },
+          `Bearer ${SECRET}`,
+        ),
+      );
+      expect(response.status).toBe(200);
+      // Chaque fiche lit les audiences : leur étiquette expirerait toutes les fiches.
+      expect(tags()).not.toContain(HEARINGS_CACHE_TAG);
+      expect(paths()).toContain("/audiences-a-venir");
+      expect(paths()).toContain(`/sales/${OTHER_ID}`);
+      expect(paths()).not.toContain(`/sales/${ELSEWHERE_ID}`);
+    });
+
+    it("expires every sale page when the hearings cannot be read", async () => {
+      mocks.loadHearings.mockResolvedValue({ status: "error" });
+      await POST(
+        request(
+          { saleIds: [ID], listedOn: [{ tribunal: "essai", department: "33" }] },
+          `Bearer ${SECRET}`,
+        ),
+      );
+      expect(tags()).toContain(HEARINGS_CACHE_TAG);
+    });
+
+    it.each([
+      ["an unknown court", [{ tribunal: "inconnu", department: "33" }]],
+      ["no listing at all", undefined],
+    ])("expires them all with %s", async (_label, listedOn) => {
+      const response = await POST(request({ saleIds: [ID], listedOn }, `Bearer ${SECRET}`));
+      expect(response.status).toBe(200);
+      expect(detailPages()).toEqual([
+        "/tribunaux/[slug]",
+        "/ventes-encheres-immobilieres/[departement]",
+      ]);
+      for (const tag of SHARED_TAGS) expect(tags()).toContain(tag);
+      if (!listedOn) expect(tags()).toContain(HEARINGS_CACHE_TAG);
+    });
   });
 
   it("expires several sales once each", async () => {
@@ -293,6 +407,7 @@ describe("POST /api/pipeline/revalidate-sale", () => {
     ["an empty list", { saleIds: [] }],
     ["a path traversal attempt", { saleId: `${ID}/../../admin` }],
     ["unexpected fields", { saleId: ID, path: "/admin" }],
+    ["an incomplete listing", { saleIds: [ID], listedOn: [{ department: "33" }] }],
     ["too many sales", { saleIds: Array.from({ length: 101 }, () => ID) }],
   ])("rejects %s with 400 and invalidates nothing", async (_label, body) => {
     const response = await POST(request(body, `Bearer ${SECRET}`));

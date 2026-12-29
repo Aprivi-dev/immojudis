@@ -24,6 +24,11 @@ import { TRIBUNAL_PAGES_PATH } from "@/lib/tribunal-pages";
 import { TRIBUNAL_SALES_CACHE_TAG } from "@/lib/tribunal-pages.server";
 import { HEARINGS_PATH } from "@/lib/upcoming-hearings";
 import { HEARINGS_CACHE_TAG } from "@/lib/upcoming-hearings.server";
+import {
+  pagesListingSales,
+  salePagesOfSameCourts,
+  type SaleListing,
+} from "@/lib/withdrawn-sale-pages.server";
 
 const MAX_SALES_PER_CALL = 100;
 
@@ -31,9 +36,20 @@ const MAX_SALES_PER_CALL = 100;
 export const maxDuration = 60;
 
 const saleIdSchema = z.string().regex(UUID_PATTERN, "Identifiant de vente invalide.");
+// Texte libre : un lieu inconnu fait expirer toutes les pages, il ne refuse pas l'appel.
+const listingKeySchema = z.string().nullable();
 const bodySchema = z.union([
   z.object({ saleId: saleIdSchema }).strict(),
-  z.object({ saleIds: z.array(saleIdSchema).min(1).max(MAX_SALES_PER_CALL) }).strict(),
+  z
+    .object({
+      saleIds: z.array(saleIdSchema).min(1).max(MAX_SALES_PER_CALL),
+      listedOn: z
+        .array(z.object({ tribunal: listingKeySchema, department: listingKeySchema }).strict())
+        .min(1)
+        .max(MAX_SALES_PER_CALL)
+        .optional(),
+    })
+    .strict(),
 ]);
 
 /**
@@ -47,13 +63,12 @@ const bodySchema = z.union([
  * a fresh read instead of waiting for the 5-minute revalidation.
  *
  * The call also expires, once per call whatever the number of sales, the pages that list sales
- * without being their own page: the tribunal pages (`/tribunaux/<slug>`, 1 h data cache tagged
- * `tribunal-pages`), the court directory (`/tribunaux`) with the court activity it reads (data cache
- * tagged `public-tribunal-activity`, whose counts change with the sales) and the upcoming hearings
- * (`/audiences-a-venir`, tagged `upcoming-hearings`).
- * A withdrawn sale must leave them as soon as it leaves its own page. Same for the department pages
- * (`/ventes-encheres-immobilieres` and its pages, data cache tagged `department-pages`), for the pages
- * by type of property or sale (`/maison-aux-encheres`…, data cache tagged `public-catalogue`) and for
+ * without being their own page: the tribunal and department pages (see `listedOn` below), their two
+ * indexes (`/tribunaux`, `/ventes-encheres-immobilieres`), the home page, which counts the departments,
+ * the upcoming hearings (`/audiences-a-venir`) and the sale pages that link to the other sales of the
+ * same hearing.
+ * A withdrawn sale must leave them as soon as it leaves its own page. Same for the pages by type of
+ * property or sale (`/maison-aux-encheres`…, data cache tagged `public-catalogue`) and for
  * the sitemaps: the sales list (`public-sitemap` tag, read by `/sales/sitemap/<n>.xml`) and `/sitemap.xml`,
  * whose courts and departments follow the same rule as their `robots` tag. Without them a
  * withdrawn sale stayed listed (a 404 in the sitemap) and a page that no longer met it
@@ -62,6 +77,11 @@ const bodySchema = z.union([
  * bare `/sales`. A sale that is withdrawn, cancelled or changed must leave `/sales` as soon as it
  * leaves its own page, not 5 to 10 minutes later. The pipeline must therefore announce those
  * sales too, not only the new ones.
+ *
+ * `listedOn`, optional next to `saleIds`, says where the sales were listed: the court and the
+ * department of each, `null` for none. Only the tribunal and department pages that showed them
+ * (`pagesListingSales`) and the sale pages of the same courts (`salePagesOfSameCourts`) are then expired.
+ * Without it, or when a list cannot be complete, all of them are.
  *
  * Once the response is sent (`after()`), the list pages most visited by people are requested once on
  * the public origin so that they are regenerated before the first visitor arrives: `/sales` itself and
@@ -125,23 +145,15 @@ export async function POST(request: Request) {
   // Pages 2 et 3 du catalogue (variantes statiques `/sales/defaut/[page]`) : même durée de vie, même
   // retrait d'une vente. Le motif de la route, avec le type « page », les couvre toutes.
   revalidatePath(SALES_PAGE_VARIANTS_ROUTE, "page");
-  // Pages tribunal (`/tribunaux/[slug]`, route dynamique : type « page ») et audiences à venir : leurs
-  // lectures sont mises en cache une heure ou quinze minutes, une vente retirée n'y resterait pas.
-  revalidateTag(TRIBUNAL_SALES_CACHE_TAG, { expire: 0 });
-  revalidateTag(HEARINGS_CACHE_TAG, { expire: 0 });
-  revalidatePath(`${TRIBUNAL_PAGES_PATH}/[slug]`, "page");
+  // Audiences à venir, index des tribunaux et des départements, et accueil,
+  // qui compte les départements : toute vente retirée peut les changer.
   revalidatePath(HEARINGS_PATH);
-  // L'activité des tribunaux (comptes de ventes à venir, une heure de cache) alimente `/tribunaux`, les
-  // pages tribunal et `/audiences-a-venir` : sans cette étiquette, une vente retirée y restait comptée
-  // jusqu'à une heure après la purge des pages.
-  revalidateTag(PUBLIC_TRIBUNAL_ACTIVITY_CACHE_TAG, { expire: 0 });
   revalidatePath(TRIBUNAL_PAGES_PATH);
-  // Pages des départements : le catalogue qu'elles partagent avec le sitemap (une heure de cache) et
-  // les pages elles-mêmes. Le prochain visiteur paie une lecture complète du catalogue, une fois par
-  // appel : le prix pour qu'une vente retirée ne fasse plus compter un département au-dessus du seuil.
-  revalidateTag(DEPARTMENT_CATALOGUE_CACHE_TAG, { expire: 0 });
   revalidatePath(DEPARTMENT_PAGES_PATH);
-  revalidatePath(`${DEPARTMENT_PAGES_PATH}/[departement]`, "page");
+  revalidatePath("/");
+  const listedOn = "listedOn" in payload.data ? payload.data.listedOn : undefined;
+  await expireTribunalAndDepartmentPages(listedOn);
+  await expireSalePagesOfSameHearing(listedOn);
   // Pages par type de bien ou de vente (`/maison-aux-encheres`…) : leurs lectures sont sous
   // l'étiquette du catalogue public, expirée plus haut ; les pages elles-mêmes (une heure) ici.
   for (const key of SALE_LANDING_KEYS) revalidatePath(SALE_LANDING_PAGES[key].path);
@@ -172,6 +184,33 @@ export async function POST(request: Request) {
     { ok: true, revalidated: ids.map(publicSaleCacheTag), requestId },
     { headers },
   );
+}
+
+/**
+ * Une étiquette de données expire toutes les pages qui ont lu ces données. Les lectures partagées par
+ * ces pages (activité des tribunaux, catalogue des départements) ne sont donc expirées par étiquette
+ * que pour les expirer toutes. Sinon le chemin suffit : une page expirée par son chemin relit ses
+ * données au lieu de reprendre celles du cache, et les remet en cache pour les autres.
+ */
+async function expireTribunalAndDepartmentPages(listedOn: SaleListing[] | undefined) {
+  const pages = listedOn ? await pagesListingSales(listedOn) : null;
+  if (pages) {
+    for (const page of pages) revalidatePath(page);
+    return;
+  }
+  revalidateTag(TRIBUNAL_SALES_CACHE_TAG, { expire: 0 });
+  revalidateTag(PUBLIC_TRIBUNAL_ACTIVITY_CACHE_TAG, { expire: 0 });
+  revalidateTag(DEPARTMENT_CATALOGUE_CACHE_TAG, { expire: 0 });
+  // Routes dynamiques : le motif avec le type « page » les couvre toutes.
+  revalidatePath(`${TRIBUNAL_PAGES_PATH}/[slug]`, "page");
+  revalidatePath(`${DEPARTMENT_PAGES_PATH}/[departement]`, "page");
+}
+
+/** Chaque fiche lit les audiences à venir : leur étiquette, elle aussi, les expire toutes. */
+async function expireSalePagesOfSameHearing(listedOn: SaleListing[] | undefined) {
+  const pages = listedOn ? await salePagesOfSameCourts(listedOn) : null;
+  if (pages) for (const page of pages) revalidatePath(page);
+  else revalidateTag(HEARINGS_CACHE_TAG, { expire: 0 });
 }
 
 async function readJson(request: Request): Promise<unknown> {

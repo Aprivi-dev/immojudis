@@ -15,6 +15,7 @@ from src.cache_invalidation import (
     MAX_BATCHES,
     REVALIDATE_PATH,
     SELECT_SQL,
+    distinct_listings,
     flush,
     main,
     post_revalidation,
@@ -41,7 +42,8 @@ class FakeDb:
     """Boîte d'envoi transactionnelle : une suppression n'existe qu'après le commit."""
 
     def __init__(self, rows, *, fail_select: Exception | None = None):
-        self.rows = list(rows)  # [(id, sale_id)]
+        # [(id, sale_id, listed_on)] ; sans lieu : une ligne écrite avant la colonne.
+        self.rows = [(*row, None)[:3] for row in rows]
         self.pending_delete: list[int] = []
         self.statements: list[str] = []
         self.commits = 0
@@ -82,10 +84,10 @@ class FakeDb:
 class Poster:
     def __init__(self, *statuses: int):
         self.statuses = list(statuses)
-        self.calls: list[tuple[str, list[str], str]] = []
+        self.calls: list[tuple] = []
 
-    def __call__(self, url, sale_ids, secret):
-        self.calls.append((url, list(sale_ids), secret))
+    def __call__(self, url, sale_ids, listed_on, secret):
+        self.calls.append((url, list(sale_ids), listed_on, secret))
         return self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
 
 
@@ -118,7 +120,7 @@ def test_success_posts_distinct_ids_and_deletes_the_rows_read():
 
     summary = _run(db, poster)
 
-    assert poster.calls == [(f"{SITE}{REVALIDATE_PATH}", [_uuid(1), _uuid(2)], SECRET)]
+    assert poster.calls == [(f"{SITE}{REVALIDATE_PATH}", [_uuid(1), _uuid(2)], None, SECRET)]
     assert db.rows == []
     assert db.commits == 1 and db.rollbacks == 0
     assert (summary.batches, summary.rows_read, summary.sales_notified) == (1, 3, 2)
@@ -263,12 +265,35 @@ def test_post_sends_the_bearer_secret_and_does_not_follow_redirects(monkeypatch)
 
     monkeypatch.setattr(cache_invalidation.httpx, "post", fake_post)
 
-    assert post_revalidation(f"{SITE}{REVALIDATE_PATH}", [_uuid(1)], SECRET) == 204
+    assert post_revalidation(f"{SITE}{REVALIDATE_PATH}", [_uuid(1)], None, SECRET) == 204
     assert seen["url"] == "https://immojudis.com/api/pipeline/revalidate-sale"
     assert seen["json"] == {"saleIds": [_uuid(1)]}
     assert seen["headers"]["authorization"] == f"Bearer {SECRET}"
     assert seen["timeout"] == 10.0
     assert seen["follow_redirects"] is False
+
+
+def test_post_says_where_the_sales_were_listed_when_it_is_known(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(
+        cache_invalidation.httpx, "post", lambda _url, **kwargs: seen.update(kwargs) or httpx.Response(200)
+    )
+    listing = {"tribunal": "essai", "department": "33"}
+
+    post_revalidation(f"{SITE}{REVALIDATE_PATH}", [_uuid(1)], [listing], SECRET)
+
+    assert seen["json"] == {"saleIds": [_uuid(1)], "listedOn": [listing]}
+
+
+def test_a_batch_gives_its_distinct_listings_or_none_when_one_is_unknown():
+    here = {"tribunal": "essai", "department": "33"}
+    there = {"tribunal": None, "department": "40"}
+    assert distinct_listings([here, there, dict(here)]) == [here, there]
+    assert distinct_listings([here, None]) is None
+
+    poster = Poster(200)
+    _run(FakeDb([(1, _uuid(1), here), (2, _uuid(2), there), (3, _uuid(1), here)]), poster)
+    assert poster.calls == [(f"{SITE}{REVALIDATE_PATH}", [_uuid(1), _uuid(2)], [here, there], SECRET)]
 
 
 def test_post_returns_zero_on_a_network_error(monkeypatch):
@@ -277,7 +302,7 @@ def test_post_returns_zero_on_a_network_error(monkeypatch):
 
     monkeypatch.setattr(cache_invalidation.httpx, "post", fake_post)
 
-    assert post_revalidation(f"{SITE}{REVALIDATE_PATH}", [_uuid(1)], SECRET) == 0
+    assert post_revalidation(f"{SITE}{REVALIDATE_PATH}", [_uuid(1)], None, SECRET) == 0
 
 
 def test_main_reports_counters_without_the_secret(monkeypatch, capsys):
@@ -341,7 +366,7 @@ def test_main_sends_the_pipeline_callback_secret_when_it_is_set(monkeypatch, cap
 
     out = capsys.readouterr().out
     assert code == 0
-    assert [secret for _url, _ids, secret in poster.calls] == [CALLBACK_SECRET]
+    assert [secret for _url, _ids, _listed_on, secret in poster.calls] == [CALLBACK_SECRET]
     assert CALLBACK_SECRET not in out and SECRET not in out
 
 
@@ -360,7 +385,7 @@ def test_main_runs_with_the_pipeline_callback_secret_alone(monkeypatch, capsys):
     )
 
     assert code == 0
-    assert [secret for _url, _ids, secret in poster.calls] == [CALLBACK_SECRET]
+    assert [secret for _url, _ids, _listed_on, secret in poster.calls] == [CALLBACK_SECRET]
     assert "::error" not in capsys.readouterr().out
 
 
@@ -409,13 +434,11 @@ def test_main_requires_the_flush_flag():
         main([], env={})
 
 
-def test_the_migration_defines_what_the_flush_reads_and_deletes():
-    migration = (
-        Path(__file__).resolve().parents[3]
-        / "supabase"
-        / "migrations"
-        / "20261028100000_catalogue_invalidations.sql"
-    ).read_text(encoding="utf-8")
+def test_the_migrations_define_what_the_flush_reads_and_deletes():
+    migrations = Path(__file__).resolve().parents[3] / "supabase" / "migrations"
+    migration = (migrations / "20261028100000_catalogue_invalidations.sql").read_text(encoding="utf-8")
+    listing = (migrations / "20270105001300_catalogue_invalidation_listing.sql").read_text(encoding="utf-8")
+    assert "add column if not exists listed_on jsonb" in listing
 
     assert "create table if not exists app_private.catalogue_invalidations" in migration
     assert "id bigint generated always as identity primary key" in migration
