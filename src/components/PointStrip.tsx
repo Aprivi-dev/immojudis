@@ -19,12 +19,18 @@ export function PointStrip({
   segments,
   grid = LIST_GRID,
   upright = false,
+  longest,
   className,
 }: {
   segments: readonly PointSegment[];
   grid?: PointGrid;
   /** Debout : les rangées de `grid` deviennent des colonnes, remplies depuis le bas. */
   upright?: boolean;
+  /**
+   * Points de la plus longue bande d'une liste. Quand la place manque, toutes ses bandes rétrécissent
+   * alors du même facteur : aucune n'est coupée, et elles se comparent toujours.
+   */
+  longest?: number;
   className?: string;
 }) {
   const total = segments.reduce((sum, { points }) => sum + points, 0);
@@ -40,6 +46,15 @@ export function PointStrip({
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
+      style={
+        longest === undefined
+          ? undefined
+          : {
+              width: `${(100 * width) / pointGridSize(longest, grid).width}%`,
+              maxWidth: width,
+              height: "auto",
+            }
+      }
       className={className}
       fill="none"
       strokeWidth={grid.size}

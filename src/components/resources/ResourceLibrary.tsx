@@ -14,7 +14,7 @@ export function ResourceLibrary({ articles }: { articles: ResourceSummary[] }) {
     <section
       id="articles"
       aria-labelledby="articles-title"
-      className="scroll-mt-20 px-(--page-gutter) pt-16 pb-20 lg:pt-26 lg:pb-26"
+      className="scroll-mt-2 px-(--page-gutter) pt-16 pb-20 lg:pt-26 lg:pb-26"
     >
       <div className="flex flex-wrap items-end justify-between gap-x-14 gap-y-3">
         <h2 id="articles-title" className="title-section">

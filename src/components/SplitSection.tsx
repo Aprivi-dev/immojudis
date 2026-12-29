@@ -29,7 +29,7 @@ export function SplitSection({
         id={id}
         ref={headingRef}
         tabIndex={headingRef ? -1 : undefined}
-        className="title-section scroll-mt-28 outline-none"
+        className="title-section scroll-mt-2 outline-none"
       >
         {title}
       </h2>

@@ -38,7 +38,7 @@ export function PointCounts({
   items: readonly PointCount[];
   /** Mot lu après le nombre par un lecteur d'écran (« ventes »). */
   unit: (value: number) => string;
-  /** Place laissée aux points, en pixels, sur un écran large. */
+  /** Largeur du dessin sur un écran large, en pixels : il rétrécit si la place manque. */
   width: number;
   /** Un classement : chaque ligne porte son rang. */
   ranked?: boolean;
@@ -56,6 +56,7 @@ export function PointCounts({
         },
       ]}
       grid={sharedGrid(max, available)}
+      longest={max}
       className={visibility}
     />
   );
@@ -72,7 +73,7 @@ export function PointCounts({
             ) : null}
             {item.label}
           </span>
-          <span className="overflow-hidden max-sm:col-span-2 max-sm:row-start-2">
+          <span className="max-sm:col-span-2 max-sm:row-start-2">
             {strip(item, 300, "lg:hidden")}
             {strip(item, width, "hidden lg:block")}
           </span>

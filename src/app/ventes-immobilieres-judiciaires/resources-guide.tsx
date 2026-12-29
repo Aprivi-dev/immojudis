@@ -1162,7 +1162,7 @@ export function ResourcesPage() {
                   key={entry.term}
                   className="grid gap-x-8 gap-y-1 md:grid-cols-[14rem_minmax(0,1fr)]"
                 >
-                  <dt id={lexiqueAnchor(entry.term)} className="scroll-mt-28">
+                  <dt id={lexiqueAnchor(entry.term)} className="scroll-mt-2">
                     {entry.term}
                   </dt>
                   <dd className="mt-0">{entry.def}</dd>
@@ -1295,7 +1295,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-28">
+    <section id={id} className="scroll-mt-2">
       <h2>{title}</h2>
       {children}
     </section>

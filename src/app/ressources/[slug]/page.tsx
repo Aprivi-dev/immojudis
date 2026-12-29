@@ -223,7 +223,7 @@ export default async function Page({ params }: Props) {
             </ul>
           </aside>
           {article.sections.map((section) => (
-            <section key={section.id} id={section.id} className="scroll-mt-28">
+            <section key={section.id} id={section.id} className="scroll-mt-2">
               <h2>{keepPunctuation(section.title)}</h2>
               {section.paragraphs.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
@@ -269,7 +269,7 @@ export default async function Page({ params }: Props) {
             </section>
           ))}
           {article.faq && article.faq.length > 0 && (
-            <section id="questions-frequentes" className="scroll-mt-28">
+            <section id="questions-frequentes" className="scroll-mt-2">
               <h2>Questions fréquentes</h2>
               <div className="mt-7 max-w-[68ch] border-b border-rule">
                 {article.faq.map((item, index) => (

@@ -223,7 +223,7 @@ function HearingWindow({
             <summary className="flex cursor-pointer list-none items-baseline justify-between gap-6 py-5 lg:group-open:sticky lg:group-open:top-28 lg:group-open:block lg:group-open:self-start lg:group-open:py-0 [&::-webkit-details-marker]:hidden">
               <h3
                 id={`jour-${day.dayKey}`}
-                className="title-row scroll-mt-32 group-open:text-[clamp(2rem,3.1vw,3.125rem)] group-open:leading-none"
+                className="title-row scroll-mt-2 group-open:text-[clamp(2rem,3.1vw,3.125rem)] group-open:leading-none"
               >
                 <RelativeDay
                   dayKey={day.dayKey}
@@ -281,7 +281,7 @@ function DepartmentFilter({
         value={value ?? ""}
         disabled={disabled}
         onChange={(event) => onChange?.(event.target.value || null)}
-        className="field-line min-h-14 cursor-pointer font-display text-2xl font-medium lg:text-[1.75rem]"
+        className="field-line min-h-14 cursor-pointer font-display font-medium lg:text-[1.75rem]"
       >
         <option value="">Tous les départements</option>
         {departments.map((department) => (

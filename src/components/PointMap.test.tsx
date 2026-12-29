@@ -90,4 +90,21 @@ describe("PointCounts", () => {
     expect(heightOf(20)).toBe(9);
     expect(heightOf(100)).toBeGreaterThan(9);
   });
+
+  it("rétrécit toutes les lignes ensemble, sans en couper une, quand la place manque", () => {
+    const { container } = render(
+      <PointCounts
+        width={300}
+        unit={() => ""}
+        items={[
+          { key: "a", label: "A", count: 20 },
+          { key: "b", label: "B", count: 10 },
+        ]}
+      />,
+    );
+    const [longest, , half] = container.querySelectorAll("svg");
+    expect(longest.style.width).toBe("100%");
+    expect(Number.parseFloat(half.style.width)).toBeCloseTo(50, -1);
+    expect(half.style.height).toBe("auto");
+  });
 });

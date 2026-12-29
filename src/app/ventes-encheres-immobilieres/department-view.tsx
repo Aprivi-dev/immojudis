@@ -467,7 +467,7 @@ export function DepartmentView({
 
       <div
         id="alerte"
-        className="on-dark scroll-mt-24 bg-brand-navy-soft px-(--page-gutter) py-16 lg:py-24"
+        className="on-dark scroll-mt-2 bg-brand-navy-soft px-(--page-gutter) py-16 lg:py-24"
       >
         {/* Cadences citées dans `intro` : relecture des sources selon `INVENTORY_CADENCE`
             (services/data-pipeline/src/autonomous_runner.py, 12 h), comparaison des alertes

@@ -37,7 +37,7 @@ export function ExcludedPointsForm({ userId }: { userId: string }) {
   const hasAnalysisAccess = useHasAnalysisAccess(userId);
   const saved = profile?.excludedPoints ?? [];
   return (
-    <div id={EXCLUDED_POINTS_ANCHOR} className="scroll-mt-24">
+    <div id={EXCLUDED_POINTS_ANCHOR} className="scroll-mt-2">
       <SplitSection id={headingId} title="Mes points à écarter" className="py-10 lg:py-14">
         {loading ? (
           <p role="status" className="text-ink-soft">

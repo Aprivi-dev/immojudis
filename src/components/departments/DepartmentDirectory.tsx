@@ -58,10 +58,11 @@ function DepartmentRow({ row, maxCount }: { row: DepartmentDirectoryRow; maxCoun
           </span>
         )}
         {row.count ? (
-          <span className="col-span-2 overflow-hidden text-gold">
+          <span className="col-span-2 text-gold">
             <PointStrip
               segments={[{ points: row.count }]}
               grid={{ rows: Math.ceil(maxCount / ROW_COLUMNS), size: 5, gap: 2 }}
+              longest={maxCount}
             />
           </span>
         ) : null}
