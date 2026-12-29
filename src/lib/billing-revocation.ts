@@ -351,6 +351,16 @@ export async function handleChargeDispute(
   const paid = await subscriptionPaidBy(charge);
   const subscriptionId = paid?.id ?? storedId;
   const carriedByRow = subscriptionId === storedId;
+  // Datée du plus récent de l'événement et du dernier état appliqué, pour qu'un événement
+  // d'abonnement livré dans le désordre ne fasse pas écarter la relecture comme périmée.
+  const syncRow = async (subscription: Stripe.Subscription) => {
+    if (!carriedByRow) return;
+    await syncStripeSubscription(
+      subscription,
+      userId,
+      Math.max(event.created, row?.stripe_event_created ?? 0),
+    );
+  };
   // Litige clos en faveur du compte et abonnement Stripe connu : l'état d'accès vient de
   // l'abonnement relu chez Stripe, pas d'une date en base. Entre l'enregistrement du litige et la
   // relecture, l'accès reste suspendu (échec fermé : si Stripe ne répond pas, le webhook est rejoué).
@@ -388,13 +398,7 @@ export async function handleChargeDispute(
   // clôture du même paiement n'est pas appliqué (`effectiveState` reste `cleared`) et ne suspend rien.
   if (state === "disputed" && effectiveState === "disputed" && subscriptionId) {
     const { outcome, subscription } = await suspendCollectionForDispute(subscriptionId, dispute.id);
-    if (subscription && carriedByRow) {
-      await syncStripeSubscription(
-        subscription,
-        userId,
-        Math.max(event.created, row?.stripe_event_created ?? 0),
-      );
-    }
+    if (subscription) await syncRow(subscription);
     console.info("[billing] payment dispute opened: collection", {
       subscription: subscriptionId,
       dispute: dispute.id,
@@ -416,25 +420,16 @@ export async function handleChargeDispute(
         event,
         revokeImmediately: false,
       });
-    }
-    if (current) {
+    } else {
       // Le litige n'est plus « ouvert » (état « cleared » enregistré ci-dessus). L'encaissement
       // reprend d'abord chez Stripe ; la synchronisation, qui rouvre l'accès, vient en dernier et
-      // n'a pas lieu si un appel à Stripe échoue. La relecture est datée du plus récent de
-      // l'événement et du dernier état appliqué, pour qu'un événement d'abonnement livré dans le
-      // désordre ne la fasse pas écarter comme périmée.
+      // n'a pas lieu si un appel à Stripe échoue.
       const { outcome, subscription } = await resumeCollectionAfterDispute(
         current,
         userId,
         dispute.id,
       );
-      if (carriedByRow) {
-        await syncStripeSubscription(
-          subscription,
-          userId,
-          Math.max(event.created, row?.stripe_event_created ?? 0),
-        );
-      }
+      await syncRow(subscription);
       console.info("[billing] payment dispute cleared: collection", {
         subscription: subscription.id,
         dispute: dispute.id,
