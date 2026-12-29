@@ -8,7 +8,6 @@ import MapPin from "lucide-react/dist/esm/icons/map-pin.js";
 import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw.js";
 import X from "lucide-react/dist/esm/icons/x.js";
 import { PepiteIcon } from "@/components/PepiteBadge";
-import { Input } from "@/components/ui/input";
 import { PEPITE_EXPLANATION, PEPITE_FILTER_LABEL } from "@/lib/pepite-copy";
 import { DPE_CLASSES, dpeColor, type DpeClass } from "@/lib/dpe";
 import { PRESUMED_SURFACE_CRITERIA_NOTE } from "@/lib/presumed-surface";
@@ -76,7 +75,7 @@ export function MoreFiltersModal({
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-brand-navy/55 backdrop-blur-sm" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ink-black/60" />
         <DialogPrimitive.Content
           onOpenAutoFocus={() => {
             triggerRef.current = document.activeElement as HTMLElement;
@@ -86,7 +85,7 @@ export function MoreFiltersModal({
             (returnFocusRef?.current ?? triggerRef.current)?.focus();
           }}
           aria-describedby={undefined}
-          className="fixed inset-y-0 right-0 z-50 w-full max-w-3xl bg-white shadow-xl outline-none"
+          className="fixed inset-y-0 right-0 z-50 w-full max-w-3xl bg-surface outline-none"
         >
           <DialogPrimitive.Title className="sr-only">Filtres avancés</DialogPrimitive.Title>
           <MobileFilterDrawer
@@ -142,14 +141,14 @@ export function MobileFilterDrawer({
   return (
     <aside
       ref={panelRef}
-      className="relative ml-auto flex h-full w-full max-w-3xl flex-col overflow-hidden bg-white shadow-2xl sm:rounded-md"
+      className="relative ml-auto flex h-full w-full max-w-3xl flex-col overflow-hidden bg-surface"
     >
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-brand-navy/10 px-4">
+      <div className="flex shrink-0 items-center justify-between border-b border-rule px-5 py-4 sm:px-10">
         <div>
-          <h2 id="more-filters-title" className="text-base font-semibold text-brand-navy">
+          <h2 id="more-filters-title" className="title-row">
             Filtres avancés
           </h2>
-          <p className="text-xs font-semibold text-ink-soft">
+          <p className="mt-1 text-[15px] text-ink-soft">
             {activeFiltersCount.toLocaleString("fr-FR")} filtre{activeFiltersCount === 1 ? "" : "s"}{" "}
             actif{activeFiltersCount === 1 ? "" : "s"}
           </p>
@@ -157,15 +156,15 @@ export function MobileFilterDrawer({
         <button
           type="button"
           onClick={onClose}
-          className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-md border border-line-soft bg-white transition-colors hover:bg-surface-muted"
+          className="-mr-3 grid min-h-11 min-w-11 cursor-pointer place-items-center transition-colors hover:text-gold-text"
           aria-label="Fermer"
         >
-          <X className="h-4 w-4" />
+          <X className="h-5 w-5" />
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
-        <div className="mb-5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-8 sm:px-10">
+        <div className="mb-10">
           <SaleTypeFilter
             value={draft.saleType}
             onChange={(saleType) =>
@@ -177,15 +176,13 @@ export function MobileFilterDrawer({
             }
           />
         </div>
-        <div className="mb-5 grid gap-4 sm:grid-cols-2">
+        <div className="mb-12 grid gap-x-12 gap-y-6 sm:grid-cols-2">
           <fieldset className="min-w-0">
-            <legend className="mb-2 text-sm font-semibold text-brand-navy">Mise à prix</legend>
+            <legend className="mb-2 font-semibold">Mise à prix</legend>
             <PriceFilter stacked draft={draft} setDraft={setDraft} />
           </fieldset>
           <fieldset className="min-w-0">
-            <legend className="mb-2 text-sm font-semibold text-brand-navy">
-              Chambres et salles de bain
-            </legend>
+            <legend className="mb-2 font-semibold">Chambres et salles de bain</legend>
             <BedsBathsFilter stacked draft={draft} setDraft={setDraft} />
           </fieldset>
           <InlineTextFilter
@@ -205,22 +202,24 @@ export function MobileFilterDrawer({
             />
           )}
         </div>
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-x-12 gap-y-12 md:grid-cols-2">
           <AdvancedGroup title="Localisation">
             <FilterField label="Département">
-              <Input
+              <input
                 value={draft.department}
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, department: event.target.value }))
                 }
                 placeholder="33 ou Gironde"
-                className="h-10 bg-white"
+                className="field-line"
               />
             </FilterField>
-            <fieldset disabled={preview} className="space-y-3 disabled:opacity-60">
-              {preview && <p className="text-xs">La recherche par rayon nécessite un compte.</p>}
+            <fieldset disabled={preview} className="grid gap-5 disabled:opacity-60">
+              {preview && (
+                <p className="text-[15px]">La recherche par rayon nécessite un compte.</p>
+              )}
               <FilterField label="Autour de">
-                <Input
+                <input
                   value={draft.aroundAddress}
                   onChange={(event) =>
                     setDraft((current) => ({
@@ -231,14 +230,14 @@ export function MobileFilterDrawer({
                     }))
                   }
                   placeholder="Adresse, ville ou tribunal"
-                  className="h-10 bg-white"
+                  className="field-line"
                 />
               </FilterField>
               <FilterField label="Rayon km">
-                <Input
+                <input
                   {...field("aroundRadius", `${errorId}-aroundRadius`)}
                   placeholder="15"
-                  className="h-10 bg-white"
+                  className="field-line"
                 />
               </FilterField>
               <FieldError id={`${errorId}-aroundRadius`} message={errorOf("aroundRadius")} />
@@ -251,17 +250,17 @@ export function MobileFilterDrawer({
 
           <AdvancedGroup title="Prix et surface">
             <FilterField label="Surface minimum">
-              <Input
+              <input
                 {...field("minSqft", surfaceErrorId, surfaceError != null)}
                 placeholder="60"
-                className="h-10 bg-white"
+                className="field-line"
               />
             </FilterField>
             <FilterField label="Surface maximum">
-              <Input
+              <input
                 {...field("maxSqft", surfaceErrorId, surfaceError != null)}
                 placeholder="180"
-                className="h-10 bg-white"
+                className="field-line"
               />
             </FilterField>
             {/* Minimum au-dessus du maximum : la recherche ne trouverait rien, on le dit (comme le prix). */}
@@ -270,11 +269,11 @@ export function MobileFilterDrawer({
               message={surfaceError ?? errorOf("minSqft") ?? errorOf("maxSqft")}
             />
             <FilterField label={preview ? "Prix/m² max · avec un compte" : "Prix/m² max"}>
-              <Input
+              <input
                 {...field("maxPricePerM2", `${errorId}-maxPricePerM2`)}
                 disabled={preview}
                 placeholder="3500"
-                className="h-10 bg-white"
+                className="field-line"
               />
             </FilterField>
             <FieldError id={`${errorId}-maxPricePerM2`} message={errorOf("maxPricePerM2")} />
@@ -282,9 +281,7 @@ export function MobileFilterDrawer({
 
           <fieldset disabled={analysisLocked} className="disabled:opacity-60">
             <AdvancedGroup title="Statut et analyse">
-              {analysisLocked && (
-                <p className="text-sm">Ces critères nécessitent l’offre Analyse.</p>
-              )}
+              {analysisLocked && <p>Ces critères nécessitent l’offre Analyse.</p>}
               <FilterField label="Occupation">
                 <select
                   value={draft.occupancy || "all"}
@@ -294,7 +291,7 @@ export function MobileFilterDrawer({
                       occupancy: event.target.value === "all" ? "" : event.target.value,
                     }))
                   }
-                  className="form-input h-10 w-full cursor-pointer bg-white text-sm"
+                  className="field-line cursor-pointer"
                 >
                   <option value="all">Toutes</option>
                   {OCCUPANCY_OPTIONS.map((option) => (
@@ -305,22 +302,22 @@ export function MobileFilterDrawer({
                 </select>
               </FilterField>
               <FilterField label="Note minimale (classement Immojudis)">
-                <Input
+                <input
                   {...field("minScore", `${errorId}-minScore`)}
                   placeholder="70"
-                  className="h-10 bg-white"
+                  className="field-line"
                 />
               </FilterField>
               <FieldError id={`${errorId}-minScore`} message={errorOf("minScore")} />
               <FilterField label="Rendement brut min. à la mise à prix">
-                <Input
+                <input
                   {...field("minYield", `${errorId}-minYield`)}
                   placeholder="5"
-                  className="h-10 bg-white"
+                  className="field-line"
                 />
               </FilterField>
               <FieldError id={`${errorId}-minYield`} message={errorOf("minYield")} />
-              <p className="text-xs leading-relaxed text-ink-soft">
+              <p className="text-[15px] leading-relaxed text-ink-soft">
                 Rendement brut calculé sur la mise à prix, {YIELD_CRITERIA_SCOPE}, avec un repère de
                 loyer départemental (indicatif). La fiche, les alertes, les exports et les
                 statistiques utilisent la carte des loyers de l’ANIL (par commune, charges
@@ -328,26 +325,24 @@ export function MobileFilterDrawer({
                 {PRESUMED_SURFACE_CRITERIA_NOTE}
               </p>
               {yieldConflict ? (
-                <p role="status" className="text-sm font-semibold text-brand-navy">
+                <p role="status" className="font-semibold">
                   {yieldConflict}
                 </p>
               ) : null}
 
-              <label className="flex cursor-pointer items-center gap-3 rounded-md border border-line-soft bg-surface-muted px-3 py-2 text-sm font-semibold text-brand-navy">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
                 <input
                   type="checkbox"
                   checked={draft.houseWithLand}
                   onChange={(event) =>
                     setDraft((current) => ({ ...current, houseWithLand: event.target.checked }))
                   }
-                  className="h-4 w-4 accent-brand-navy"
+                  className="h-4 w-4 accent-gold"
                 />
                 Maison avec terrain
               </label>
               <div>
-                <span className="mb-2 block text-sm font-semibold text-brand-navy">
-                  Classe énergétique (DPE)
-                </span>
+                <span className="mb-2 block font-semibold">Classe énergétique (DPE)</span>
                 <div className="flex flex-wrap gap-1.5">
                   {DPE_CLASSES.map((dpeClass) => (
                     <DpeChipToggle
@@ -369,17 +364,17 @@ export function MobileFilterDrawer({
 
           <AdvancedGroup title="Mots-clés et statut">
             <FilterField label="Mots-clés">
-              <Input
+              <input
                 value={draft.keywords}
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, keywords: event.target.value }))
                 }
                 placeholder="jardin, garage, occupé..."
-                className="h-10 bg-white"
+                className="field-line"
               />
             </FilterField>
 
-            <label className="flex cursor-pointer items-center gap-3 rounded-md border border-line-soft bg-surface-muted px-3 py-2 text-sm font-semibold text-brand-navy">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
               <input
                 type="checkbox"
                 disabled={analysisLocked}
@@ -387,13 +382,15 @@ export function MobileFilterDrawer({
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, openHouse: event.target.checked }))
                 }
-                className="h-4 w-4 accent-brand-navy"
+                className="h-4 w-4 accent-gold"
               />
               Visite renseignée
-              {analysisLocked && <span className="text-xs">· offre Analyse</span>}
+              {analysisLocked && (
+                <span className="text-[15px] font-normal text-ink-soft">· offre Analyse</span>
+              )}
             </label>
 
-            <label className="flex cursor-pointer items-center gap-3 rounded-md border border-line-soft bg-surface-muted px-3 py-2 text-sm font-semibold text-brand-navy">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
               <input
                 type="checkbox"
                 disabled={analysisLocked}
@@ -401,18 +398,20 @@ export function MobileFilterDrawer({
                 onChange={(event) =>
                   setDraft((current) => ({ ...current, visitSoon: event.target.checked }))
                 }
-                className="h-4 w-4 accent-brand-navy"
+                className="h-4 w-4 accent-gold"
               />
               Visite dans les 7 jours
-              {analysisLocked && <span className="text-xs">· offre Analyse</span>}
+              {analysisLocked && (
+                <span className="text-[15px] font-normal text-ink-soft">· offre Analyse</span>
+              )}
             </label>
-            <p className="-mt-2 text-xs font-normal text-ink-soft">
+            <p className="-mt-3 text-[15px] text-ink-soft">
               Seules les visites dont la date complète est publiée sont retenues.
             </p>
           </AdvancedGroup>
         </div>
 
-        <AdvancedGroup title="Repères sur les annonces" className="mt-5">
+        <AdvancedGroup title="Repères sur les annonces" className="mt-12">
           {/* Ouvert aux visiteurs sans compte, et proposé seulement quand il y a des pépites à filtrer. */}
           {pepitesActive ? (
             <CheckboxFilter
@@ -427,9 +426,14 @@ export function MobileFilterDrawer({
               hint={PEPITE_EXPLANATION}
             />
           ) : null}
-          <fieldset disabled={preview} className="grid gap-3 disabled:opacity-60 md:grid-cols-2">
+          <fieldset
+            disabled={preview}
+            className="grid gap-x-12 gap-y-5 disabled:opacity-60 md:grid-cols-2"
+          >
             <legend className="sr-only">Repères sur les annonces</legend>
-            {preview && <p className="text-xs md:col-span-2">Ces filtres nécessitent un compte.</p>}
+            {preview && (
+              <p className="text-[15px] md:col-span-2">Ces filtres nécessitent un compte.</p>
+            )}
             <CheckboxFilter
               checked={draft.belowRange}
               onChange={(belowRange) => setDraft((current) => ({ ...current, belowRange }))}
@@ -447,8 +451,8 @@ export function MobileFilterDrawer({
           </fieldset>
         </AdvancedGroup>
 
-        <AdvancedGroup title="Types de biens" className="mt-5">
-          <div className="flex flex-wrap gap-2">
+        <AdvancedGroup title="Types de biens" className="mt-12">
+          <div className="flex flex-wrap gap-x-7">
             {HOME_TYPE_OPTIONS.map((option) => (
               <ChipToggle
                 key={option.value}
@@ -466,8 +470,8 @@ export function MobileFilterDrawer({
           </div>
         </AdvancedGroup>
 
-        <AdvancedGroup title="Statuts" className="mt-5">
-          <div className="flex flex-wrap gap-2">
+        <AdvancedGroup title="Statuts" className="mt-12">
+          <div className="flex flex-wrap gap-x-7">
             {STATUS_OPTIONS.map((option) => (
               <ChipToggle
                 key={option.value}
@@ -486,19 +490,15 @@ export function MobileFilterDrawer({
         </AdvancedGroup>
       </div>
 
-      <div className="flex shrink-0 flex-col gap-2 border-t border-brand-navy/10 p-4 sm:flex-row sm:justify-between">
-        <button
-          type="button"
-          onClick={onReset}
-          className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-sand bg-surface px-4 text-sm font-semibold text-gold-text transition-colors hover:border-gold"
-        >
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-rule px-5 py-4 sm:px-10">
+        <button type="button" onClick={onReset} className="text-action">
           <RotateCcw className="h-4 w-4" />
           Réinitialiser
         </button>
         <button
           type="button"
           onClick={showResults}
-          className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-ink-black px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-navy"
+          className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full bg-ink-black px-7 font-semibold text-surface transition-colors hover:bg-brand-navy-soft"
         >
           {/* Le total ne tient pas compte d'une saisie refusée : il n'est pas annoncé. */}
           {showResultsLabel(hasRefusedNumber(draft) ? null : resultCount)}
@@ -530,8 +530,8 @@ export function AdvancedGroup({
 }) {
   return (
     <section className={className}>
-      <h3 className="mb-3 text-sm font-semibold text-brand-navy">{title}</h3>
-      <div className="grid gap-3">{children}</div>
+      <h3 className="title-row border-b border-rule pb-3">{title}</h3>
+      <div className="mt-5 grid gap-5">{children}</div>
     </section>
   );
 }
@@ -553,17 +553,20 @@ export function CheckboxFilter({
 }) {
   const hintId = useId();
   return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-md border border-line-soft bg-surface-muted px-3 py-2 text-sm font-semibold text-brand-navy">
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 font-semibold">
       <input
         type="checkbox"
         checked={checked}
         aria-describedby={hintId}
         onChange={(event) => onChange(event.target.checked)}
-        className="mt-0.5 h-4 w-4 shrink-0 accent-brand-navy"
+        className="mt-1 h-4 w-4 shrink-0 accent-gold"
       />
       <span>
         {label}
-        <span id={hintId} className="mt-0.5 block text-xs font-medium leading-snug text-ink-soft">
+        <span
+          id={hintId}
+          className="mt-0.5 block text-[15px] font-normal leading-snug text-ink-soft"
+        >
           {hint}
         </span>
       </span>
@@ -573,8 +576,8 @@ export function CheckboxFilter({
 
 export function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="space-y-1">
-      <span className="block text-sm font-semibold text-brand-navy">{label}</span>
+    <label className="block">
+      <span className="block font-semibold">{label}</span>
       {children}
     </label>
   );
@@ -590,16 +593,7 @@ export function ChipToggle({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`inline-flex min-h-11 cursor-pointer items-center rounded-md border px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft ${
-        active
-          ? "border-brand-navy bg-ink-black text-white"
-          : "border-line-soft bg-white text-brand-navy hover:border-brand-navy"
-      }`}
-    >
+    <button type="button" onClick={onClick} aria-pressed={active} className="point-tab">
       {children}
     </button>
   );
@@ -621,9 +615,9 @@ export function DpeChipToggle({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md border px-2 text-sm font-semibold transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
+      className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center border font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft"
       style={{
-        backgroundColor: active ? color?.background : "#ffffff",
+        backgroundColor: active ? color?.background : "transparent",
         borderColor: color?.border,
         color: active ? color?.foreground : "var(--brand-navy)",
       }}

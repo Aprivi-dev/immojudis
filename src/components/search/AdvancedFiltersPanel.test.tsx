@@ -184,7 +184,9 @@ describe("filtres sur mobile", () => {
       screen.getByRole("button", { name: "A" }),
     ];
     for (const target of targets) {
-      expect(target.className, target.textContent ?? "").toContain("min-h-11");
+      expect(target.className, target.textContent ?? "").toMatch(
+        /\b(?:min-h-1[12]|text-action|point-tab)\b/,
+      );
       expect(target.className).not.toMatch(/(^|\s)h-(9|10)(\s|$)/);
     }
   });

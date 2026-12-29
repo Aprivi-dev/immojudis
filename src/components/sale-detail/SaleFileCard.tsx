@@ -213,7 +213,7 @@ export function SaleFileCard({
             </label>
             <select
               id={statusId}
-              className="mt-1 min-h-11 w-full border-b border-field-border bg-transparent text-lg"
+              className="field-line mt-1"
               value={dossier.personalStatus ?? ""}
               // `aria-busy` plutôt que `disabled` : un champ désactivé fait perdre le focus au clavier.
               aria-busy={save.isPending}
@@ -283,7 +283,7 @@ export function SaleFileCard({
                     }}
                     aria-invalid={ceilingError ? true : undefined}
                     aria-describedby={`${ceilingHelpId}${ceilingError ? ` ${ceilingErrorId}` : ""}`}
-                    className="min-h-11 w-full min-w-0 border-b border-field-border bg-transparent text-lg tabular-nums"
+                    className="field-line tabular-nums"
                   />
                   <span aria-hidden className="shrink-0 text-ink-soft">
                     €
@@ -394,7 +394,7 @@ export function SaleFileCard({
                       }}
                       aria-invalid={surfaceError ? true : undefined}
                       aria-describedby={`${surfaceHelpId}${surfaceError ? ` ${surfaceErrorId}` : ""}`}
-                      className="min-h-11 w-full min-w-0 border-b border-field-border bg-transparent text-lg tabular-nums"
+                      className="field-line tabular-nums"
                     />
                     <span aria-hidden className="shrink-0 text-ink-soft">
                       m²

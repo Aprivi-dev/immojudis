@@ -463,6 +463,24 @@ html:has([data-sale-tabs]) [data-site-header] {
     text-decoration-thickness: 2px;
   }
 
+  /* Champ sans cadre : une ligne à remplir. */
+  .field-line {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    border-bottom: 1px solid var(--color-field-border);
+    background: transparent;
+    font-size: 1.125rem;
+  }
+
+  .field-line[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+
+  .field-line::placeholder {
+    color: var(--ink-soft);
+  }
+
   /* Une ligne entre deux filets, lien ou `<summary>` : un chevron de points, un plus pour ce qui s'ouvre. */
   .ruled-link {
     display: flex;
@@ -499,6 +517,7 @@ html:has([data-sale-tabs]) [data-site-header] {
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 5'%3E%3Cpath d='M.1 2.1h.8v.8H.1zM1.1 2.1h.8v.8h-.8zM2.1 2.1h.8v.8h-.8zM3.1 2.1h.8v.8h-.8zM4.1 2.1h.8v.8h-.8z'/%3E%3C/svg%3E");
   }
 
+  .field-line:focus-visible,
   .point-tab:focus-visible,
   .ruled-link:focus-visible,
   .text-action:focus-visible {

@@ -20,8 +20,7 @@ import {
 
 type EditableField = "kind" | "label" | "quantity" | "unit" | "unitCost";
 
-const INPUT_CLASS =
-  "min-h-11 w-full border-b border-field-border bg-transparent text-lg tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft";
+const INPUT_CLASS = "field-line tabular-nums";
 
 /**
  * « Détail de vos travaux » (point 74) : panneau facultatif où l'utilisateur chiffre lui-même ses

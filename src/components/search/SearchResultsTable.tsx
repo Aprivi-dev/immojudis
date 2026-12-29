@@ -401,12 +401,14 @@ const ListingRow = memo(function ListingRow({
               Vu
             </span>
           ) : null}
-          <SaleCountdown
-            sale={facts.reviewed}
-            precisionUnknown={locked}
-            variant="chip"
-            omitPast={facts.past}
-          />
+          <span className="w-full font-semibold empty:hidden">
+            <SaleCountdown
+              sale={facts.reviewed}
+              precisionUnknown={locked}
+              variant="text"
+              omitPast={facts.past}
+            />
+          </span>
           <SaleProcedureBadge procedure={facts.procedure} />
           {/* Pas la place d'un libellé en tableau : une icône, au nom accessible « N points à vérifier ». */}
           <PointsToVerifyBadge

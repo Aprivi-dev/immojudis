@@ -360,6 +360,11 @@
 }
 
 /* Les points passent sous le nom et le montant sur mobile. */
+.cascadeRow svg {
+  max-width: 100%;
+  height: auto;
+}
+
 .cascadeRow svg,
 .hollow {
   grid-column: 1 / -1;
@@ -852,6 +857,15 @@
 /* Sa place au bout de la page, qu'elle soit affichée ou non : elle ne couvre pas le pied de page. */
 .page ~ :global(.site-footer) {
   padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+}
+
+.signupBar > div {
+  min-width: 0;
+}
+
+.signupBar .primary {
+  flex: none;
+  padding-inline: clamp(16px, 5vw, 26px);
 }
 
 .signupBarPrice {

@@ -111,7 +111,7 @@ export function CeilingHypothesesPanel({
                 occupation: event.target.value as OccupationCase,
               }))
             }
-            className="min-h-11 border-b border-field-border bg-transparent text-lg"
+            className="field-line"
           >
             {OCCUPATION_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>

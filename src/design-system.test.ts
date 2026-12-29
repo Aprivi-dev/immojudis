@@ -118,7 +118,10 @@ describe("système visuel", () => {
 
   it("garde 44 px de haut aux actions en texte souligné", () => {
     const css = readFileSync(join(ROOT, "src/styles.css"), "utf8");
-    expect(css.match(/\.text-action \{[^}]*\}/)?.[0]).toContain("min-height: 44px;");
+    for (const name of ["text-action", "point-tab", "field-line"]) {
+      const rule = css.match(new RegExp(`\\.${name} \\{[^}]*\\}`))?.[0];
+      expect(rule, name).toContain("min-height: 44px;");
+    }
   });
 
   it("n'a plus de couche qui traduit les classes sombres de l'administration", () => {

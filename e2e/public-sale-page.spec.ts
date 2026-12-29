@@ -211,7 +211,7 @@ test.describe("barre du bas et bandeau des cookies, au premier écran d'un tél�
     await page.setViewportSize({ width: 390, height: 800 });
     await openSale(page, ids.tribunal);
     await expect(page.getByTestId("cookie-consent-banner")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId("public-mobile-bar")).toBeVisible();
+    await expect(page.getByTestId("public-signup-bar")).toBeVisible();
 
     const reserve = await page.evaluate(() => {
       const root = document.documentElement;

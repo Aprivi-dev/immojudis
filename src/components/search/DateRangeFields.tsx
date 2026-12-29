@@ -11,8 +11,8 @@ export function DateRangeFields({
   setDraft: React.Dispatch<React.SetStateAction<SearchDraft>>;
 }) {
   return (
-    <div className="grid gap-3">
-      <label className="grid gap-1 text-sm">
+    <div className="grid justify-items-start gap-5">
+      <label className="grid w-full font-medium">
         À partir du
         <input
           type="date"
@@ -26,10 +26,10 @@ export function DateRangeFields({
               maxSaleDate: c.maxSaleDate && e.target.value > c.maxSaleDate ? "" : c.maxSaleDate,
             }))
           }
-          className="h-11 min-w-0 rounded border px-2"
+          className="field-line"
         />
       </label>
-      <label className="grid gap-1 text-sm">
+      <label className="grid w-full font-medium">
         Jusqu’au
         <input
           type="date"
@@ -43,12 +43,12 @@ export function DateRangeFields({
               minSaleDate: c.minSaleDate && e.target.value < c.minSaleDate ? "" : c.minSaleDate,
             }))
           }
-          className="h-11 min-w-0 rounded border px-2"
+          className="field-line"
         />
       </label>
       <button
         type="button"
-        className="min-h-11 text-sm underline"
+        className="text-action"
         onClick={() => setDraft((c) => ({ ...c, minSaleDate: "", maxSaleDate: "" }))}
       >
         Effacer les dates

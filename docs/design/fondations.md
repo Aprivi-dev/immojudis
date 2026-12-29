@@ -8,6 +8,30 @@ Cormorant Garamond et d'IBM Plex Sans), la navigation est une pilule flottante e
 sa maquette (`src/components/home/HomePage.module.css`, qui a sa propre échelle). Les jetons vivent dans `src/styles.css`, les composants de base
 dans `src/components/ui/primitives.tsx`.
 
+## Refonte du 29/12/2026 : des filets et des points, plus de boîtes
+
+Direction validée par le propriétaire le 29/12/2026, sur maquettes. Elle s'applique au catalogue
+(`/sales`) et à la fiche de vente ; les autres pages suivront famille par famille. Sur ces deux pages, elle
+remplace les règles plus bas qui parlent de cartes blanches, d'onglets encadrés et d'arrondis.
+
+- **Plus de boîtes** : un bloc ne se détache ni par un cadre, ni par un fond arrondi, ni par une ombre. Il se
+  sépare par un filet (`border-rule`, `divide-rule`) ou par un **champ** plein écran : pierre
+  (`--background`), ivoire (`--surface`), bordeaux (`--brand-navy-soft`) ou noir (`--ink-black`). Sur un champ
+  sombre, la classe `on-dark` change les jetons ; le bouton principal y prend la variante `light`.
+- **Un point, une unité** : les montants et les fourchettes se dessinent en points carrés, sans dégradé ni
+  décor. Une légende dit toujours ce que vaut un point (« Un point vaut 1 000 € »). Le calcul est dans
+  `src/lib/point-grid.ts`. Un point creux est une valeur manquante ou réservée.
+- **Titres** : `title-page`, `title-section`, `title-row` et `figure` (montants), en Cormorant Garamond. Ni
+  surtitre au-dessus d'un titre, ni numéro de section.
+- **Choix et actions** : `point-tab` pour un choix ou un onglet (carré plein quand il est retenu),
+  `text-action` pour une action dans une ligne, `ruled-link` pour une ligne qui mène ailleurs ou se déplie.
+  Un seul bouton plein par zone.
+- **Champs de saisie** : `field-line`, une ligne à remplir, sans cadre ; rouge quand la valeur est refusée.
+- **Marges** : `--page-gutter` aligne tout ce qui touche au bord ; les champs, eux, vont d'un bord à l'autre.
+- **Icônes** : seulement quand elles aident à trouver une action ; aucune icône de décor devant un titre.
+- **Surface à trame** : `halftone` remplace une carte pas encore chargée ou un visuel absent. Le dessin d'un
+  bien sans photo garde sa mention « Illustration ».
+
 ## Refonte du 24/11/2026 : pierre, bordeaux et Cormorant Garamond
 
 Depuis le 24/11/2026, tout le site suit la direction de la nouvelle page d'accueil :

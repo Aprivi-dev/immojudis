@@ -1242,7 +1242,7 @@ export function SearchPage({
           onCreate={async () => (alertRequest.stillOpen() ? saveSearch() : true)}
           onDismiss={alertRequest.close}
         />
-        {user ? <LazyMonDemarrage className="mx-auto my-3 max-w-[1260px]" /> : null}
+        {user ? <LazyMonDemarrage className="border-t-0 px-(--page-gutter)" /> : null}
 
         {isDesktop || noResults ? null : (
           <MobileMapBand figure={figure} onPreload={preloadMapModules} onOpen={mobileMap.openMap} />

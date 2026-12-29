@@ -144,11 +144,7 @@ export function SearchHeader({
               onOpenFilters={(trigger) => onFiltersOpenChange(true, trigger)}
             />
             {!isDesktop && activeFiltersCount > 0 && (
-              <button
-                type="button"
-                onClick={onReset}
-                className="inline-flex min-h-11 cursor-pointer items-center px-1 text-sm font-semibold text-ink-soft underline underline-offset-4"
-              >
+              <button type="button" onClick={onReset} className="text-action text-ink-soft">
                 Effacer les filtres
               </button>
             )}
@@ -173,7 +169,7 @@ export function SearchHeader({
               <button
                 type="button"
                 onClick={onReset}
-                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center px-2 text-sm font-semibold text-ink-soft underline underline-offset-4 hover:text-brand-navy"
+                className="text-action shrink-0 text-ink-soft"
               >
                 Effacer les filtres
               </button>
@@ -291,14 +287,14 @@ export function PriceFilter({
             <input
               {...field("minPrice", errorId, rangeError != null)}
               placeholder="Aucun"
-              className="form-input h-11"
+              className="field-line"
             />
           </StackedField>
           <StackedField label="Maximum (€)">
             <input
               {...field("maxPrice", errorId, rangeError != null)}
               placeholder="Aucun"
-              className="form-input h-11"
+              className="field-line"
             />
           </StackedField>
         </div>
@@ -333,8 +329,8 @@ export function PriceFilter({
 
 function StackedField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label className="grid gap-1.5 text-sm">
-      <span className="font-semibold text-brand-navy">{label}</span>
+    <label className="grid content-end">
+      <span className="font-medium">{label}</span>
       {children}
     </label>
   );
@@ -359,14 +355,10 @@ export function BedsBathsFilter({
       <div className="grid gap-2">
         <div className="grid grid-cols-2 gap-3">
           <StackedField label="Chambres minimum">
-            <input {...field("minBeds", errorId)} placeholder="Aucun" className="form-input h-11" />
+            <input {...field("minBeds", errorId)} placeholder="Aucun" className="field-line" />
           </StackedField>
           <StackedField label="Salles de bain minimum">
-            <input
-              {...field("minBaths", errorId)}
-              placeholder="Aucun"
-              className="form-input h-11"
-            />
+            <input {...field("minBaths", errorId)} placeholder="Aucun" className="field-line" />
           </StackedField>
         </div>
         {errorMessage}
@@ -793,15 +785,15 @@ export function InlineTextFilter({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid min-w-0 gap-1.5 text-sm">
-      <span className="font-semibold text-brand-navy">{label}</span>
-      <span className="flex min-h-11 min-w-0 items-center gap-2 rounded-md border border-field-border px-3 focus-within:outline-2 focus-within:outline-gold-soft">
+    <label className="block min-w-0">
+      <span className="font-semibold">{label}</span>
+      <span className="flex items-center gap-2 border-b border-field-border focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft">
         <Icon className="h-4 w-4 shrink-0" />
         <input
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder={placeholder}
-          className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
+          className="h-11 min-w-0 flex-1 bg-transparent text-lg outline-none placeholder:text-ink-soft"
         />
       </span>
     </label>
