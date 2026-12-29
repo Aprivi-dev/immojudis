@@ -83,6 +83,8 @@ const AUTH_EMAIL_LABELS: Record<AuthEmailTemplateId, string> = {
   invite: "Invitation",
   magic_link: "Lien de connexion",
   reauthentication: "Code de confirmation",
+  password_changed: "Mot de passe modifié",
+  email_changed: "Adresse email modifiée",
 };
 
 /**

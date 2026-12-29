@@ -9,8 +9,9 @@ import {
 
 /**
  * Gabarits des emails d'authentification de Supabase (confirmation d'inscription, mot de passe
- * oublié, changement d'adresse, invitation, lien magique, réauthentification), en français, au modèle
- * unique des emails d'Immojudis (`email-layout.ts` : logo, carte, mode sombre).
+ * oublié, changement d'adresse, invitation, lien magique, réauthentification, avis de mot de passe ou
+ * d'adresse modifiés), en français, au modèle unique des emails d'Immojudis (`email-layout.ts` : logo,
+ * carte, mode sombre).
  *
  * Les fichiers `supabase/templates/*.html` et `docs/runbooks/emails-authentification/retour-arriere/*.html`
  * sont GÉNÉRÉS d'ici : le test `auth-email-templates.test.ts` échoue s'ils s'en écartent, et les réécrit
@@ -28,7 +29,8 @@ import {
  *   qui fonctionne sans la page.
  *
  * Variables Go de Supabase employées : `.TokenHash`, `.RedirectTo` (et `.RedirectTo | urlquery` dans le
- * lien affiché en clair), `.ConfirmationURL`, `.Email`, `.NewEmail`, `.Token`. Aucun contenu commercial.
+ * lien affiché en clair), `.ConfirmationURL`, `.Email`, `.NewEmail`, `.OldEmail` (avis d'adresse modifiée
+ * seulement), `.Token`. Aucun contenu commercial.
  */
 
 export type AuthEmailTemplateId =
@@ -37,7 +39,9 @@ export type AuthEmailTemplateId =
   | "email_change"
   | "invite"
   | "magic_link"
-  | "reauthentication";
+  | "reauthentication"
+  | "password_changed"
+  | "email_changed";
 
 export type AuthEmailLinkVariant = "token-hash" | "confirmation-url";
 
@@ -53,10 +57,15 @@ type AuthEmailTemplateDefinition = {
   heading: string;
   /** Paragraphes du corps, en HTML déjà échappé (variables Go comprises). */
   body: readonly string[];
-  /** Bouton ; absent pour la réauthentification, qui n'envoie qu'un code. */
+  /** Bouton ; absent pour la réauthentification (un code) et les avis de sécurité (aucune action). */
   button?: { text: string; type: "signup" | "recovery" | "email_change" | "invite" | "magiclink" };
   /** Code à saisir (réauthentification). */
   code?: boolean;
+  /**
+   * Avis envoyé après coup (`[auth.email.notification.*]` de `supabase/config.toml`, à activer dans
+   * Supabase). Sans lien, il n'a pas de variante de retour arrière : on le désactive.
+   */
+  notification?: true;
 };
 
 const BRAND_FOOTER =
@@ -67,11 +76,13 @@ const e = escapeEmailHtml;
 /** Les variables Go sont écrites telles quelles : elles ne passent jamais par l'échappement. */
 const EMAIL = "{{ .Email }}";
 const NEW_EMAIL = "{{ .NewEmail }}";
+const OLD_EMAIL = "{{ .OldEmail }}";
 
 /**
  * Textes validés par le propriétaire le 01/11/2026 pour la confirmation, le mot de passe oublié et le
  * changement d'adresse. L'invitation, le lien magique et la réauthentification (aucun n'est émis par
- * l'application aujourd'hui) suivent le même ton : à relire avant de les coller.
+ * l'application aujourd'hui) suivent le même ton : à relire avant de les coller. Les deux avis de
+ * sécurité (`notification`) reprennent mot pour mot les textes validés le 29/12/2026.
  */
 export const AUTH_EMAIL_TEMPLATES: readonly AuthEmailTemplateDefinition[] = [
   {
@@ -141,6 +152,30 @@ export const AUTH_EMAIL_TEMPLATES: readonly AuthEmailTemplateDefinition[] = [
       "Ce code est temporaire et ne peut servir qu’une fois. Si vous n’êtes pas à l’origine de cette demande, ignorez ce message et changez votre mot de passe. Ne communiquez ce code à personne.",
     ],
     code: true,
+  },
+  {
+    id: "password_changed",
+    file: "password_changed_notification.html",
+    subject: "Votre mot de passe Immojudis a été modifié",
+    preheader: "Si c’est vous, vous n’avez rien à faire.",
+    heading: "Votre mot de passe a été modifié",
+    body: [
+      `Le mot de passe du compte Immojudis associé à ${EMAIL} vient d’être modifié.`,
+      "Si c’est vous, vous n’avez rien à faire. Sinon, choisissez tout de suite un nouveau mot de passe depuis la page de connexion, puis écrivez-nous à contact@immojudis.com.",
+    ],
+    notification: true,
+  },
+  {
+    id: "email_changed",
+    file: "email_changed_notification.html",
+    subject: "L’adresse de votre compte Immojudis a été modifiée",
+    preheader: "Si c’est vous, vous n’avez rien à faire.",
+    heading: "L’adresse de votre compte a été modifiée",
+    body: [
+      `Le compte Immojudis associé à ${OLD_EMAIL} utilise maintenant l’adresse ${EMAIL}.`,
+      "Si c’est vous, vous n’avez rien à faire. Sinon, écrivez-nous tout de suite à contact@immojudis.com.",
+    ],
+    notification: true,
   },
 ];
 

@@ -274,10 +274,10 @@ describe("mention « ne pas répondre » du pied", () => {
     },
   );
 
-  it("les six gabarits Supabase portent la même phrase, sous la mention de sécurité", async () => {
+  it("les huit gabarits Supabase portent la même phrase, sous la mention de sécurité", async () => {
     const { AUTH_EMAIL_TEMPLATES, buildAuthEmailTemplate } =
       await import("@/lib/auth-email-templates");
-    expect(AUTH_EMAIL_TEMPLATES).toHaveLength(6);
+    expect(AUTH_EMAIL_TEMPLATES).toHaveLength(8);
     for (const definition of AUTH_EMAIL_TEMPLATES) {
       for (const variant of ["token-hash", "confirmation-url"] as const) {
         const html = buildAuthEmailTemplate(definition, variant);
