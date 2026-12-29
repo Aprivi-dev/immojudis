@@ -2,9 +2,15 @@
 
 **D'une vente immobilière sur {{200|une_vente_sur.2014}} à une sur {{400|une_vente_sur.2023}}.** C'est la place des adjudications dans la base publique des ventes, en 2014 puis en 2023. Leur nombre passe de {{5 247|volumes_annee.2014.adjudications}} à {{3 419|volumes_annee.2023.adjudications}} par an, soit {{35 %|evolutions.2014-2023.pct}} de moins.
 
+[[dessin:une-vente-sur]]
+
 **La moitié des logements adjugés partent à moins de {{61 %|rapport_commune_2014_2024.quartiles.1}} du prix médian au mètre carré de leur commune**, hors frais. L'écart au prix local est donc de {{39 %|complement(rapport_commune_2014_2024.quartiles.1)}}. Il varie beaucoup d'une vente à l'autre.
 
+[[dessin:prix-commune]]
+
 **Un logement adjugé sur quatre est revendu dans les deux ans.** Pour les logements achetés autrement, c'est environ un sur 25.
+
+[[dessin:reventes]]
 
 Une **adjudication** est l'attribution d'un bien au plus offrant, lors d'enchères publiques. Une **médiane** partage les cas en deux moitiés : autant en dessous qu'au-dessus.
 

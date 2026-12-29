@@ -166,7 +166,7 @@ function Calendar({
                   href={`#jour-${day.dayKey}`}
                   onClick={() => openDay(day.dayKey)}
                   aria-label={`${labels.get(day.dayKey)} : ${count.format(total)} ${hearingWord(total)}`}
-                  className="block hover:bg-brand-navy-soft hover:shadow-[0_0_0_0.375rem_var(--brand-navy-soft)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold"
+                  className="block hover:bg-brand-navy-soft hover:shadow-[0_0_0_0.375rem_var(--brand-navy-soft)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--gilt)"
                 >
                   {column}
                 </a>

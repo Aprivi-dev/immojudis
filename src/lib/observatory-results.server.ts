@@ -24,6 +24,10 @@ export type ObservatoryResults = {
       part_pct: number;
     }
   >;
+  /** « Une vente immobilière sur … » est une adjudication, par année. */
+  une_vente_sur: Record<string, number>;
+  /** Logements revendus dans les deux ans, adjugés ou achetés autrement. */
+  reventes: Record<"adjuge" | "ordinaire", { revendus_24_mois: { part: number } }>;
   evolutions: Record<"2014-2023" | "2014_15-2023_24", { pct: number; ic: Interval }>;
   /**
    * Moyennes annuelles 2014-2015 et 2023-2024, évolution en % et son intervalle à 95 %, ou la raison de leur

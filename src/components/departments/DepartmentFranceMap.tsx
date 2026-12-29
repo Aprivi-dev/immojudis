@@ -29,7 +29,8 @@ function salesPhrase(total: number): string {
 
 /** Position en pourcentage du cadre de la carte. */
 function at(x: number, y: number): CSSProperties {
-  return { left: `${(x / FRANCE_MAP_WIDTH) * 100}%`, top: `${(y / FRANCE_MAP_HEIGHT) * 100}%` };
+  const percent = (value: number, size: number) => `${((value / size) * 100).toFixed(2)}%`;
+  return { left: percent(x, FRANCE_MAP_WIDTH), top: percent(y, FRANCE_MAP_HEIGHT) };
 }
 
 /** Longueur en unités de carte, à l'échelle du cadre (un conteneur de requêtes : `cqw`). */
