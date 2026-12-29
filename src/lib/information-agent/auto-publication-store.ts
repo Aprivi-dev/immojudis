@@ -21,6 +21,7 @@ import {
 import { z } from "zod";
 import { startOfParisDay } from "@/lib/paris-time";
 import { chunks } from "@/lib/chunks";
+import { errorCode } from "@/lib/log-error-code";
 
 /**
  * Accès en base du moteur « publier ou relire » (migrations 20261115100000 et 20261211100000) : lecture du mode,
@@ -103,10 +104,6 @@ export type AutoPublicationPassResult =
     }
   /** La passe a échoué (mode ou liste des faits illisible) ; seul le code d'erreur est gardé. */
   | { status: "failed"; code: string };
-
-function errorCode(error: unknown): string {
-  return error && typeof error === "object" && "code" in error ? String(error.code) : "unknown";
-}
 
 function logFailure(stage: string, error: unknown) {
   console.error(
@@ -694,14 +691,14 @@ function sameDecision(
   );
 }
 
+/** Erreur sans code (réseau, réponse perdue) : reportée, mais tracée au journal (`publication_deferred`). */
+const UNCODED_ERROR = "unknown";
 /**
  * Codes d'erreur d'une publication à reprendre à la passe suivante : vente tenue par un import, conflit, et erreur
  * réseau ou sans code (réponse perdue : la publication a pu être faite ; la RPC rend alors « already_published »
  * sans rien réécrire).
  */
-const TRANSIENT_PUBLISH_CODES = new Set(["55P03", "40001", "40P01", "", "unknown"]);
-/** Erreurs sans code (réseau, réponse perdue) : reportées, mais tracées au journal (`publication_deferred`). */
-const UNCODED_PUBLISH_CODES = new Set(["", "unknown"]);
+const TRANSIENT_PUBLISH_CODES = new Set(["55P03", "40001", "40P01", UNCODED_ERROR]);
 /**
  * Au-delà de ce délai depuis le premier report sans code (trace `publication_deferred` au journal), le fait passe en
  * relecture humaine (`publication_failed`, jamais retenté) et le cron échoue : un report sans fin reste visible.
@@ -866,7 +863,8 @@ export async function runAutoPublicationPass({
         else if (parsed.data.status === "review") result.review += 1;
         continue;
       }
-      const code = error ? errorCode(error) : "invalid_result";
+      // Le code brut, et non `errorCode` : à défaut de code, celui-ci donne un nom d'erreur, et le report se perdrait.
+      const code = error ? error.code || UNCODED_ERROR : "invalid_result";
       logFailure("publish", { code });
       const previous = latest.get(item.factId);
       const deferredSince =
@@ -874,7 +872,7 @@ export async function runAutoPublicationPass({
           ? Date.parse(previous.decidedAt)
           : null;
       const deferredTooLong =
-        UNCODED_PUBLISH_CODES.has(code) &&
+        code === UNCODED_ERROR &&
         deferredSince !== null &&
         Number.isFinite(deferredSince) &&
         now.getTime() - deferredSince >= DEFERRAL_ESCALATION_MS;
@@ -882,7 +880,7 @@ export async function runAutoPublicationPass({
         result.deferred += 1;
         // Trace du premier report sans code : rien n'est écrit si la publication a en fait été faite (le journal
         // refuse un fait qui n'est plus en attente).
-        if (UNCODED_PUBLISH_CODES.has(code) && deferredSince === null) {
+        if (code === UNCODED_ERROR && deferredSince === null) {
           await recordDecision(item, "review", ["publication_deferred"]);
         }
         continue;

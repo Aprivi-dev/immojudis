@@ -11,6 +11,7 @@ import { enforceIpRateLimit } from "@/lib/rate-limit";
 import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
 import { createPublicSupabaseClient } from "@/lib/supabase-public.server";
 import { ConfigurationError } from "@/lib/api-errors";
+import { errorCode } from "@/lib/log-error-code";
 
 /**
  * Liste publique des pépites (`list_public_pepite_sale_ids`) pour le navigateur : les identifiants des ventes
@@ -54,12 +55,6 @@ const cachedExposedIds = unstable_cache(
   ["public-catalogue", "pepite-flood-exposed-ids", "v1"],
   { revalidate: REVALIDATE_SECONDS, tags: ["public-catalogue"] },
 );
-
-/** Code d'une erreur de la base (`PGRST…`, `57014`…), de quoi journaliser sans donnée. */
-function errorCode(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === "string" && /^[A-Za-z0-9_]{1,16}$/.test(code) ? code : "unknown";
-}
 
 export const GET = apiRoute(
   {
