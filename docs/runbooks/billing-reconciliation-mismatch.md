@@ -176,10 +176,15 @@ factures ouvertes et des brouillons : collecte automatique désactivée, métado
 facture. Pendant la suspension, Stripe ne prélève rien (supposé, S1, S3, S4 ; à confirmer par la recette 9c et 9e
 de `ouverture-paiements.md`).
 
+Le litige ne touche que l'abonnement que le paiement contesté a réglé. Si la ligne du compte porte un autre
+abonnement, celui-ci garde son accès et ses prélèvements, que le litige soit ouvert, gagné ou perdu ; l'ancien, s'il
+vit encore chez Stripe, est suspendu, repris ou résilié à sa place. Abonnement du paiement introuvable chez Stripe :
+le litige vaut pour tout le compte, donc pour l'abonnement de la ligne.
+
 - **Litige gagné** (ou demande d'information close sans contestation) : la suspension est levée, les relances des
   factures **ouvertes** retenues reprennent (sauf si le client a résilié entre-temps), puis l'accès revient. Ce qui
-  n'a pas été prélevé pendant la suspension n'est pas rattrapé. Si un autre litige du compte est encore ouvert,
-  rien n'est levé.
+  n'a pas été prélevé pendant la suspension n'est pas rattrapé. Si un autre litige de cet abonnement est encore
+  ouvert, rien n'est levé.
 - **Litige perdu** : l'abonnement est résilié. Les factures retenues restent sans relance (supposé, S12 ; à
   confirmer par la recette 9g) : le mois impayé n'est plus réclamé. Les classer « irrécouvrables » dans Stripe se
   fait à la main, après avis du comptable.
@@ -188,18 +193,19 @@ de `ouverture-paiements.md`).
   ce n'est pas une anomalie, il n'y a rien à faire. Ne jamais le finaliser à la main.
 
 Le repère `immojudis_dispute_pause` peut porter un litige déjà clos : quand la suspension est reposée parce qu'un
-autre litige du compte est ouvert, elle garde l'ancien identifiant. Seuls comptent la présence du repère et
-l'existence d'un litige ouvert sur le compte.
+autre litige de l'abonnement est ouvert, elle garde l'ancien identifiant. Seuls comptent la présence du repère et
+l'existence d'un litige ouvert sur cet abonnement.
 
 Pour un compte, l'état de ses paiements en base (sans donnée personnelle) :
 
 ```sql
-select payment_intent_id, state, last_event_created
+select payment_intent_id, state, last_event_created, stripe_subscription_id
 from public.stripe_payment_lifecycle
 where user_id = '<identifiant du compte>';
 ```
 
-`disputed` = litige ouvert en base. Dans Stripe, le litige se retrouve par le paiement (`pi_…`) : Paiements → le
+`disputed` = litige ouvert en base. `stripe_subscription_id` = abonnement que le paiement a réglé ; vide, l'état vaut
+pour tout le compte. Dans Stripe, le litige se retrouve par le paiement (`pi_…`) : Paiements → le
 paiement → Litige.
 
 ### `stripe_collection_paused_dispute_open` : prélèvements suspendus pendant un litige ouvert (écart attendu)

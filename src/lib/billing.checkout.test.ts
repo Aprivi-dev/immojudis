@@ -76,7 +76,7 @@ describe("createPlanCheckoutSession customer reservation", () => {
   let previousStripeSecret: string | undefined;
   let previousAnalysisPrice: string | undefined;
   /** Lignes `disputed` de `stripe_payment_lifecycle` pour le compte : un litige ouvert. */
-  let disputedPayments: Array<{ payment_intent_id: string }> = [];
+  let disputedPayments: Array<{ stripe_subscription_id: string | null }> = [];
   /** Filtres `.eq(colonne, valeur)` de la lecture du litige. */
   let disputeFilters: Array<[string, unknown]> = [];
 
@@ -92,7 +92,8 @@ describe("createPlanCheckoutSession customer reservation", () => {
         disputeFilters.push([column, value]);
         return query;
       };
-      query.limit = async () => ({ data: disputedPayments, error: null });
+      query.then = (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({ data: disputedPayments, error: null }).then(resolve);
       return query;
     });
     // Un test qui fait refuser la règle d'ouverture ne la laisse pas refuser pour les suivants.
@@ -271,7 +272,7 @@ describe("createPlanCheckoutSession customer reservation", () => {
   });
 
   it("refuse le checkout, sans réserver ni appeler Stripe, tant qu'un litige est ouvert", async () => {
-    disputedPayments = [{ payment_intent_id: "pi_disputed" }];
+    disputedPayments = [{ stripe_subscription_id: "sub_old" }];
 
     const refused = createPlanCheckoutSession({
       auth: buildAuthContext(),
@@ -308,7 +309,7 @@ describe("createPlanCheckoutSession customer reservation", () => {
         plan: "analyse",
         consent,
       });
-    disputedPayments = [{ payment_intent_id: "pi_disputed" }];
+    disputedPayments = [{ stripe_subscription_id: "sub_old" }];
     await expect(checkout()).rejects.toMatchObject({ status: 409 });
 
     disputedPayments = [];
@@ -516,7 +517,8 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
       for (const method of ["select", "eq"]) query[method] = () => query;
       query.maybeSingle = async () => ({ data: { processing_status: "processed" }, error: null });
       // `stripe_payment_lifecycle` : aucun litige ouvert pour le compte.
-      query.limit = async () => ({ data: [], error: null });
+      query.then = (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({ data: [], error: null }).then(resolve);
       return query;
     });
     mocks.adminRpc.mockImplementation(async (name: string) => {

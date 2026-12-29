@@ -48,6 +48,7 @@ vi.mock("stripe", () => ({
       retrieve: mocks.subscriptionsRetrieve,
       cancel: mocks.subscriptionsCancel,
       update: mocks.subscriptionsUpdate,
+      list: vi.fn(async () => ({ data: [], has_more: false })),
     };
     invoices = { list: mocks.invoicesList };
     disputes = { list: mocks.disputesList };
@@ -320,7 +321,7 @@ describe("création de la session d'achat", () => {
   it("accepte l'achat alors qu'un litige d'abonnement est ouvert (seul l'abonnement est refusé)", async () => {
     mocks.from.mockImplementation((table: string) =>
       tableAnswer({
-        data: table === "stripe_payment_lifecycle" ? [{ payment_intent_id: "pi_disputed" }] : null,
+        data: table === "stripe_payment_lifecycle" ? [{ stripe_subscription_id: null }] : null,
         error: null,
       }),
     );

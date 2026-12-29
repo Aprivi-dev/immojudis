@@ -81,7 +81,9 @@ Litige sur un paiement de l'abonnement (demande d'information comprise) : le web
 prélèvements chez Stripe (encaissement suspendu, « annuler les factures », sans date de reprise, métadonnée
 `immojudis_dispute_pause`) et retient les relances des factures ouvertes et des brouillons (collecte automatique
 désactivée, métadonnée `immojudis_dispute_hold`). Litige gagné : suspension levée, relances des factures ouvertes
-reprises (sauf résiliation programmée), accès rouvert. Litige perdu : abonnement résilié. Les événements
+reprises (sauf résiliation programmée), accès rouvert. Litige perdu : abonnement résilié. Seul
+l'abonnement réglé par le paiement contesté est concerné : un autre abonnement en cours du même client ne change pas.
+Les événements
 `customer.subscription.updated` que ces changements provoquent (supposé, S6) sont déjà cochés : rien à ajouter.
 
 ## 2. Réglages du tableau de bord Stripe (test, puis à refaire en production)

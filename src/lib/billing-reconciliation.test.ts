@@ -305,6 +305,7 @@ describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
     payment_intent_id: "pi_1",
     state,
     last_event_created: lastEventCreated,
+    stripe_subscription_id: null,
   });
 
   it("litige perdu plus récent que le dernier état d'abonnement : ne pas rouvrir l'accès", () => {
@@ -344,13 +345,27 @@ describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
     });
   });
 
-  it("reprend la règle du webhook sur le litige ouvert (`userHasOpenPaymentDispute`)", () => {
+  it("reprend la règle du webhook sur le litige ouvert (`billing-dispute-collection.ts`)", () => {
     const source = readFileSync(resolve("src/lib/billing-dispute-collection.ts"), "utf8");
-    const body =
-      /export async function userHasOpenPaymentDispute[\s\S]*?\n}/.exec(source)?.[0] ?? "";
+    const body = /async function openPaymentDisputes[\s\S]*?\n}/.exec(source)?.[0] ?? "";
     expect(body).toContain('.from("stripe_payment_lifecycle")');
     expect(body).toContain(`.eq("state", "${OPEN_DISPUTE_STATE}")`);
   });
+
+  it.each(["dispute_lost", "disputed"])(
+    "paiement %s d'un autre abonnement du compte : l'écart de l'abonnement en cours reste ordinaire",
+    (state) => {
+      const of = (subscriptionId: string) => [
+        { ...payment(state, 2_000), stripe_subscription_id: subscriptionId },
+      ];
+      expect(reclassify({ status: "paused" }, of("sub_old"))).toEqual([
+        "stripe_access_database_closed",
+      ]);
+      expect(reclassify({ status: "paused" }, of("sub_1"))).not.toEqual([
+        "stripe_access_database_closed",
+      ]);
+    },
+  );
 
   it("ne touche qu'aux écarts du compte concerné", () => {
     expect(
@@ -368,7 +383,7 @@ describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
       ),
     );
     // Une nouvelle définition de la fonction impose de relire `classifyByPaymentLifecycle`.
-    expect(definitions.at(-1)).toBe("20270103100000_billing_proofs_survive_account_erasure.sql");
+    expect(definitions.at(-1)).toBe("20270105001400_payment_state_follows_its_subscription.sql");
     const sql = readFileSync(resolve("supabase/migrations", definitions.at(-1)!), "utf8");
     const sqlStates = /lifecycle\.state in \(([^)]*)\)/
       .exec(sql)?.[1]
@@ -377,6 +392,10 @@ describe("paiement remboursé, perdu ou contesté : écarts distincts", () => {
     expect(sqlStates?.sort()).toEqual([...REVERSED_PAYMENT_STATES].sort());
     expect(sql).toContain(
       "lifecycle.last_event_created >= coalesce(current_row.stripe_event_created, 0)",
+    );
+    // Même portée que `paymentConcernsSubscription`.
+    expect(sql.replace(/\s+/g, " ")).toContain(
+      "( lifecycle.stripe_subscription_id is null or lifecycle.stripe_subscription_id = p_stripe_subscription_id )",
     );
   });
 });
@@ -781,6 +800,7 @@ describe("encaissement suspendu chez Stripe (litige ou suspension à la main)", 
     payment_intent_id: "pi_1",
     state: "disputed",
     last_event_created: 2_000,
+    stripe_subscription_id: null,
     ...overrides,
   });
   const classifyPause = ({
@@ -816,6 +836,19 @@ describe("encaissement suspendu chez Stripe (litige ou suspension à la main)", 
     expect(kinds(classifyPause({ lifecycle, open: ["pi_2"], closed: ["pi_1"] }))).toEqual([
       "stripe_collection_paused_dispute_open",
     ]);
+  });
+
+  it("suspendu pour son litige, la ligne porte un autre abonnement actif : écart attendu", () => {
+    const rows = [row({ stripe_subscription_id: "sub_current", stripe_event_created: 1_000 })];
+    const classified = classifyByPaymentLifecycle({
+      discrepancies: compare([pausedForDispute()], rows).filter(
+        (discrepancy) => discrepancy.kind === "stripe_dispute_pause_unconfirmed",
+      ),
+      rows,
+      lifecycle: [disputed({ stripe_subscription_id: pausedForDispute().id })],
+      disputes: { open: new Set(["pi_1"]), closed: new Set() },
+    });
+    expect(kinds(classified)).toEqual(["stripe_collection_paused_dispute_open"]);
   });
 
   it("litige ouvert en base mais clos chez Stripe : alerte, clôture non reçue", () => {
