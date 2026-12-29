@@ -6,7 +6,7 @@ expéditeur « ImmoJudis <assistant@immojudis.com> ») aux gabarits français d'
 consomme pas le jeton avant le clic. Public : le propriétaire (accès Supabase, Vercel, Resend).
 
 **Rien de ceci n'est appliqué automatiquement.** `supabase/config.toml` n'est pas appliqué à la production
-(`docs/runbooks/offre-de-lancement.md`) et il ne faut jamais lancer `supabase config push`. Deux voies, au
+et il ne faut jamais lancer `supabase config push`. Deux voies, au
 choix du propriétaire : coller chaque gabarit et son objet dans Supabase > Authentication > Emails, ou
 lancer à la main le workflow « Apply Supabase Auth Config » (section « Appliquer par le workflow »).
 
