@@ -48,6 +48,7 @@ const WITHDRAWAL: PrivacyRequestAdminSummary = {
   completedAt: null,
   resolutionCode: null,
   operatorNotes: null,
+  updatedAt: "2026-11-10T08:00:00.123456+00:00",
   deadline: { daysRemaining: 26, overdue: false, dueSoon: false },
   withdrawalPurchaseId: null,
   withdrawalDeclarant: null,
@@ -99,7 +100,7 @@ beforeEach(() => {
       timing: "in_time",
     },
   });
-  mocks.guard.mockResolvedValue({ reasons: [], requiresConfirmation: false });
+  mocks.guard.mockResolvedValue({ refusals: [], confirmations: [] });
   mocks.erase.mockResolvedValue({});
   mocks.update.mockResolvedValue({});
 });
@@ -359,36 +360,80 @@ describe("AdminPrivacyRequestsPanel : prénom et nom déclarés", () => {
   });
 });
 
-describe("AdminPrivacyRequestsPanel : garde avant effacement (M2)", () => {
+describe("AdminPrivacyRequestsPanel : motifs de refus d'un effacement", () => {
   const ERASURE: PrivacyRequestAdminSummary = {
     ...WITHDRAWAL,
     requestType: "erasure",
     identityStatus: "verified",
   };
 
-  it("exige la case de confirmation et l'envoie au serveur", async () => {
+  const button = () =>
+    screen.getByRole("button", { name: "Exécuter l'effacement" }) as HTMLButtonElement;
+  const retypeEmail = async () =>
+    fireEvent.change(
+      await screen.findByLabelText("Email du demandeur pour confirmer l'effacement"),
+      { target: { value: "client@example.test" } },
+    );
+
+  it("montre les motifs du serveur et ferme le bouton", async () => {
     mocks.fetchRequests.mockResolvedValue(list([ERASURE]));
     mocks.guard.mockResolvedValue({
-      reasons: ["Abonnement Analyse actif (période payée jusqu'au 1 décembre 2026)."],
-      requiresConfirmation: true,
+      refusals: ["Un paiement est contesté auprès de la banque."],
+      confirmations: [],
     });
     renderPanel();
 
-    expect(await screen.findByText(/Abonnement Analyse actif/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Email du demandeur pour confirmer l'effacement"), {
-      target: { value: "client@example.test" },
-    });
-    const button = screen.getByRole("button", { name: "Exécuter l'effacement" });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(await screen.findByText("Un paiement est contesté auprès de la banque.")).toBeTruthy();
+    expect(screen.getByText("Effacement impossible pour l'instant :")).toBeTruthy();
+    await retypeEmail();
+    expect(button().disabled).toBe(true);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("sans motif, l'adresse retapée suffit", async () => {
+    mocks.fetchRequests.mockResolvedValue(list([ERASURE]));
+    renderPanel();
+
+    await retypeEmail();
     expect(screen.getByText(/Les preuves d'achat .* détachées du compte\./)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Je confirme l'effacement malgré ces éléments."));
-    fireEvent.click(button);
+    await waitFor(() => expect(button().disabled).toBe(false));
+    fireEvent.click(button());
     await waitFor(() => expect(mocks.erase).toHaveBeenCalledTimes(1));
     expect(mocks.erase.mock.calls[0][0]).toEqual({
       requestId: REQUEST_ID,
       confirmEmail: "client@example.test",
-      confirmFinancialImpact: true,
     });
+  });
+
+  it("un motif définitif : une case chacun, la liste vue est envoyée ; refusée, elle se recharge", async () => {
+    const reasons = ["1 achat(s) perdu(s) en litige.", "Un remboursement a échoué."];
+    mocks.fetchRequests.mockResolvedValue(list([ERASURE]));
+    mocks.guard.mockResolvedValue({ refusals: [], confirmations: reasons });
+    mocks.erase.mockRejectedValueOnce(new Error("À confirmer"));
+    renderPanel();
+
+    fireEvent.click(await screen.findByLabelText(reasons[0]!));
+    expect(screen.getByRole("group").textContent).toContain("un par un\u00a0:");
+    await retypeEmail();
+    expect(button().disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(reasons[1]!));
+    expect(button().disabled).toBe(false);
+
+    mocks.guard.mockResolvedValue({ refusals: [], confirmations: [...reasons, "Un autre."] });
+    fireEvent.click(button());
+    await screen.findByLabelText("Un autre.");
+    expect(mocks.erase.mock.calls[0][0]).toMatchObject({ confirmedReasons: reasons });
+    expect(button().disabled).toBe(true);
+  });
+
+  it("vérification impossible : le bouton reste fermé", async () => {
+    mocks.fetchRequests.mockResolvedValue(list([ERASURE]));
+    mocks.guard.mockRejectedValue(new Error("Vérification impossible."));
+    renderPanel();
+
+    await screen.findByText(/Vérification impossible|Vérification avant effacement impossible/);
+    await retypeEmail();
+    expect(button().disabled).toBe(true);
   });
 });
 
@@ -493,6 +538,24 @@ describe("AdminPrivacyRequestsPanel : issue de la demande", () => {
     expect((await sent()).resolutionCode).toBe("withdrawal_executed");
   });
 
+  it("envoie la version affichée ; une demande changée repart de la version rechargée", async () => {
+    await open({ requestType: "access" });
+    mocks.fetchRequests.mockResolvedValue(
+      list([
+        { ...WITHDRAWAL, requestType: "access", updatedAt: "v2", operatorNotes: "Note du site" },
+      ]),
+    );
+    expect((await sent()).updatedAt).toBe(WITHDRAWAL.updatedAt);
+    await waitFor(() =>
+      expect((screen.getByLabelText("Journal opérateur") as HTMLTextAreaElement).value).toBe(
+        "Note du site",
+      ),
+    );
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+    mocks.update.mockClear();
+    expect(await sent()).toMatchObject({ updatedAt: "v2", operatorNotes: "Note du site" });
+  });
+
   it("garde le code libre quand on change de choix puis qu'on revient", async () => {
     const select = await open({
       requestType: "objection",
@@ -510,7 +573,14 @@ describe("AdminPrivacyRequestsPanel : issue de la demande", () => {
     await open({});
     fireEvent.click(await screen.findByRole("button", { name: "Résilier et rembourser" }));
     mocks.fetchRequests.mockResolvedValue(
-      list([{ ...WITHDRAWAL, status: "completed", resolutionCode: "withdrawal_executed" }]),
+      list([
+        {
+          ...WITHDRAWAL,
+          updatedAt: "v2",
+          status: "completed",
+          resolutionCode: "withdrawal_executed",
+        },
+      ]),
     );
     fireEvent.click(
       await screen.findByRole("button", { name: "Confirmer : résilier et rembourser" }),
@@ -556,8 +626,8 @@ describe("AdminPrivacyRequestsPanel : lisibilité", () => {
 
   it("la zone d'effacement et l'alerte d'échéance ont un contraste d'au moins 4,5", async () => {
     mocks.guard.mockResolvedValue({
-      reasons: ["Un abonnement est en cours."],
-      requiresConfirmation: true,
+      refusals: ["Un abonnement est en cours."],
+      confirmations: ["Un remboursement a échoué."],
     });
     mocks.fetchRequests.mockResolvedValue({
       ...list([
@@ -576,9 +646,11 @@ describe("AdminPrivacyRequestsPanel : lisibilité", () => {
     const button = screen.getByRole("button", { name: "Exécuter l'effacement" });
     const texts = [
       screen.getByText(/action irréversible/),
-      screen.getByText("Avant d'effacer :"),
+      screen.getByText("Effacement impossible pour l'instant :"),
       guard,
-      screen.getByText("Je confirme l'effacement malgré ces éléments."),
+      screen.getByText(/À régler d'abord/),
+      screen.getByText("Ne changera plus, à confirmer un par un :"),
+      screen.getByText("Un remboursement a échoué."),
       screen.getByRole("textbox", { name: "Email du demandeur pour confirmer l'effacement" }),
       button,
     ];
@@ -588,15 +660,5 @@ describe("AdminPrivacyRequestsPanel : lisibilité", () => {
     // L'alerte d'échéance est posée sur le panneau (`--card`) : jeton porté par elle-même.
     const alert = screen.getByText(/à traiter avant J-7/);
     expect(contrast(color(alert, "text"), color(alert, "bg"))).toBeGreaterThanOrEqual(4.5);
-
-    // Les confirmations restent exigées.
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "Email du demandeur pour confirmer l'effacement" }),
-      { target: { value: "client@example.test" } },
-    );
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect((button as HTMLButtonElement).disabled).toBe(false);
   });
 });

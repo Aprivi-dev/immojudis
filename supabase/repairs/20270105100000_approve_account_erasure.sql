@@ -14,7 +14,7 @@
 --
 -- DEMANDE PRÊTE : une demande d'effacement ouverte, dont un administrateur a vérifié l'identité dans Conformité, déposée par le
 -- titulaire d'un compte qui existe encore et n'est pas administrateur, seule demande ouverte de ce compte, sans approbation en
--- attente. Un compte sans profil a un rôle inconnu : sa demande n'est pas prête, sauf si son effacement a déjà commencé.
+-- attente. Un compte sans profil a un rôle inconnu : sa demande n'est pas prête.
 --
 -- PLUSIEURS DEMANDES PRÊTES : l'application refuse (P0001) et n'écrit rien, le journal public ne pouvant pas dire laquelle
 -- serait approuvée. Les traiter dans Conformité.
@@ -45,10 +45,7 @@ select request.id
      select 1 from public.user_profiles profile
       where profile.user_id = request.user_id and profile.user_role = 'admin'
    )
-   and (
-     exists (select 1 from public.user_profiles profile where profile.user_id = request.user_id)
-     or request.metadata #>> '{erasure,account_id}' = request.user_id::text
-   )
+   and exists (select 1 from public.user_profiles profile where profile.user_id = request.user_id)
    and not exists (
      select 1 from public.data_subject_requests other
       where other.user_id = request.user_id and other.id <> request.id

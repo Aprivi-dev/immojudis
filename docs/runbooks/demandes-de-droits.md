@@ -51,24 +51,64 @@ passage) ; les emails partent déjà.
 
 ## Effacement d'un compte
 
-Avant d'exécuter, le panneau affiche la garde calculée par le serveur : abonnement Analyse actif ; abonnement
-Analyse souscrit depuis moins de 14 jours (calcul prudent, voir « Rétractation ») ; abonnement Analyse à date de
-souscription inconnue (motif à part : sa rétractation peut rester possible, sans délai affirmé) ; achat à
-l'unité encore dans le délai de rétractation (calcul prudent) ; achat à l'unité récent déduit du premier mois
-d'un abonnement ; rétractation encore ouverte sur le compte ; crédit d'achat non utilisé (crédits « non
-vérifiables » avant la migration). Chaque motif lié à un abonnement ou à un achat encore rétractable rappelle
-qu'après l'effacement, le titulaire ne pourra plus se rétracter depuis son compte, seulement par email. Dans ces cas, l'exécution exige la case « Je confirme l'effacement malgré ces éléments »
-(sinon 409 avec la raison).
+Le bouton « Exécuter l'effacement » et l'exécution approuvée (section suivante) appliquent les mêmes contrôles, avec le
+même code (`accountErasureObstacles`, `src/lib/privacy-erasure-obstacles.ts`). Le serveur les refait avant toute
+suppression (409 sinon). Une demande a un délai légal d'un mois : chaque motif a donc une sortie.
+
+**Refus** : se règle ou se termine. Le bouton est fermé, rien ne permet de passer outre.
+
+| Motif                                                  | Comment en sortir                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compte administrateur                                  | Le propriétaire retire le rôle (`user_profiles.user_role`, éditeur SQL).                                                                                                                                                                                                                                                                    |
+| Rôle inconnu, profil absent                            | Le propriétaire vérifie que le compte n'est pas administrateur et recrée sa ligne `user_profiles` (éditeur SQL). Jamais à confirmer : rien d'autre n'établit le rôle.                                                                                                                                                                       |
+| Abonnement actif ou non terminé                        | Attendre la fin de la période payée. Une résiliation immédiate dans Stripe fait perdre au titulaire la période déjà payée : décider avec lui du remboursement. À la reprise d'un effacement interrompu : résilier et rembourser. Sans abonnement Stripe derrière la ligne, passer le statut à annulé dans l'administration des abonnements. |
+| Paiement d'abonnement ouvert                           | Attendre l'expiration de la page de paiement (moins d'une heure).                                                                                                                                                                                                                                                                           |
+| Accès payé d'avance encore ouvert                      | Attendre sa date de fin (accès de 30 jours).                                                                                                                                                                                                                                                                                                |
+| Abonnement ou achat dans le délai de rétractation      | Attendre la fin du délai (14 jours, plus les reports), ou traiter la rétractation si elle est demandée.                                                                                                                                                                                                                                     |
+| Achat récent déduit d'un abonnement                    | Attendre la fin du même délai.                                                                                                                                                                                                                                                                                                              |
+| Achat à l'unité non terminé                            | Paiement en attente : devient un motif à confirmer 48 heures après la dernière page de paiement ouverte. Si la vente vient d'être supprimée, le délai repart pour 48 heures, puis le refus se lève (motif à confirmer). Litige : ligne suivante.                                                                                            |
+| Paiement contesté                                      | Répondre au litige dans Stripe ou l'accepter : sa clôture règle le motif (gagné) ou le rend définitif (perdu). Une banque peut dépasser le mois : accepter le litige le clôt. Achat resté « contesté » après une clôture perdue : renvoyer `charge.dispute.closed` depuis Stripe.                                                           |
+| Paiement reçu par Stripe, non enregistré               | Un achat à l'unité est payé chez Stripe, pas dans la base. Renvoyer `checkout.session.completed` depuis Stripe : l'achat est alors enregistré et suit les règles des achats. Si le renvoi échoue, rembourser le paiement en entier dans Stripe.                                                                                             |
+| Avoir au solde du client Stripe                        | Le rendre au titulaire (remboursement ou virement), puis remettre le solde du client à zéro dans Stripe.                                                                                                                                                                                                                                    |
+| Crédit d'achat non utilisé                             | Rembourser l'achat en entier dans Stripe, ou laisser le titulaire l'utiliser. Ne pas attendre son expiration (24 mois).                                                                                                                                                                                                                     |
+| Crédits non vérifiables                                | La fonction `account_sale_unlock_credits` manque en base : le développeur la rétablit.                                                                                                                                                                                                                                                      |
+| Remboursement en cours                                 | Attendre l'issue chez Stripe, ou y fournir ce qu'il demande.                                                                                                                                                                                                                                                                                |
+| Facture non réglée                                     | Dans Stripe : l'encaisser, l'annuler (« void ») ou la déclarer irrécouvrable (« uncollectible »).                                                                                                                                                                                                                                           |
+| Autre demande ouverte du compte                        | La traiter et la clore dans Conformité.                                                                                                                                                                                                                                                                                                     |
+| Lignes qui retiennent le compte (`on delete restrict`) | Le message les compte (dossiers de l'agent, relectures statistiques). Les réattribuer ou les supprimer : décision du propriétaire, éditeur SQL.                                                                                                                                                                                             |
+| Achat fait depuis le début de l'effacement (reprise)   | Le rembourser en entier dans Stripe, puis relancer.                                                                                                                                                                                                                                                                                         |
+| Stripe ou la base ne répond pas                        | Réessayer. Une vérification impossible n'est jamais un motif à confirmer.                                                                                                                                                                                                                                                                   |
+
+**Confirmation** : n'évoluera plus. Le bouton demande une case par motif. Le serveur exige la liste exacte du moment : si
+elle a changé, il refuse et la fiche se recharge. Les motifs confirmés sont gardés dans le journal opérateur.
+L'exécution approuvée, elle, ne confirme rien et refuse : utiliser le bouton.
+
+| Motif                                                       | Avant de confirmer                                                                                                                                                                                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Achat à l'unité perdu en litige                             | La banque a tranché : rien à attendre.                                                                                                                                                                                                            |
+| Abonnement terminé à date de souscription inconnue          | Chercher la date dans Stripe : la rétractation peut rester possible si elle a moins de 14 jours.                                                                                                                                                  |
+| Achat resté sans paiement connu, page de paiement expirée   | Vérifier dans Stripe qu'aucun paiement n'a été reçu ; sinon renvoyer l'événement.                                                                                                                                                                 |
+| Remboursement échoué (un motif par paiement, avec la somme) | Refaire le remboursement, dans Stripe ou par virement, tant que l'on peut encore joindre le titulaire. La somme est un maximum : un remboursement partiel échoué puis refait y compte encore. Confirmer seulement s'il a été remboursé autrement. |
+
+**Effacement interrompu**, selon qui le reprend :
+
+- **L'exécution approuvée** refait tous les contrôles du départ. Elle aboutit si rien n'est en jeu. Un crédit, un
+  litige, un achat ou un abonnement apparu depuis l'arrête, comme un motif confirmé au départ avec le bouton : terminer
+  alors avec le bouton.
+- **Le bouton** allège la reprise une fois les suppressions commencées dans la base
+  (`metadata.erasure.deletion_checked_at`, heure des contrôles du départ) : il ne redemande plus ce qui était réglé ou
+  confirmé à cette heure. Ce qui est né depuis l'arrête : achat, page de paiement, abonnement (même terminé, tant qu'il
+  est rétractable), accès payé. Le rôle, Stripe, les autres demandes et les lignes qui retiennent le compte sont
+  toujours contrôlés. Un crédit apparu depuis, ou un litige connu de la base sur un paiement antérieur, n'arrête pas le
+  bouton : la ligne détachée reçoit la suite du litige. Un litige que la base ne connaît pas l'arrête. Un remboursement
+  échoué déjà confirmé peut être redemandé. Interrompu avant ces suppressions, tous les contrôles sont refaits.
+
+Une demande rejetée ou dont l'identité est retirée arrête l'effacement tant que rien n'est supprimé dans la base ; les
+clients Stripe peuvent déjà l'être.
 
 L'effacement n'éteint pas le droit de rétractation : il retire seulement la voie en ligne (la page « Renoncer au
-contrat » exige un compte). Pendant le délai, vérifier avec le titulaire avant d'effacer ; après l'effacement, il
-ne peut plus se rétracter que par email. Une rétractation ouverte se traite avant l'effacement (l'exécution
+contrat » exige un compte). C'est pourquoi l'effacement attend la fin du délai. Une rétractation ouverte se traite avant l'effacement (l'exécution
 lit les paiements du client Stripe, que l'effacement supprime).
-
-Refus avant toute suppression (409) quand le compte est l'auteur de lignes qui empêchent sa suppression
-(`on delete restrict`) : dossiers de l'agent d'information (`information_agent_cases.created_by`), relectures
-statistiques. Le message les compte. Les traiter (réattribuer ou supprimer) avant de relancer : décision du
-propriétaire, à faire dans l'éditeur SQL.
 
 Ordre : clients Stripe (celui de l'abonnement et tous ceux que la recherche Stripe `metadata['user_id']` retrouve),
 données applicatives (`ERASURE_TABLES`), journal des emails et invitations par adresse, fichiers, compte Auth (avec
@@ -106,7 +146,7 @@ l'effacement par un lancement manuel, sans revenir dans l'écran. Code : `src/li
    l'approbation est donc refusée (P0001), sans rien écrire.
 2. **Approbation** : le même lancement avec `apply` coché et `confirm_target` = `production`. `approuvee` vaut « oui ».
 3. **Exécution** : au passage suivant d'`operational-health` (toutes les 30 minutes), une demande par passage, avec le
-   même code que le bouton, ses contrôles et ceux des limites ci-dessous. La demande passe à
+   même code et les mêmes contrôles que le bouton, et les limites ci-dessous. La demande passe à
    « Traitée » et l'email de clôture part. Son journal opérateur porte `"executed_by":"owner_approval"`.
 
 Avec `psql` : `psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f supabase/repairs/20270105100000_approve_account_erasure.sql`,
@@ -114,28 +154,21 @@ puis la même commande avec `-v apply=1`.
 
 Limites :
 
-- Dans le doute, l'exécution refuse avant toute suppression. Ces demandes se traitent avec le bouton.
-- Jamais pour un compte administrateur ou sans profil (rôle inconnu), une identité non vérifiée ou un professionnel
-  sans compte.
-- Jamais si le compte a une autre demande ouverte (accès, portabilité, rétractation, second effacement…) : la traiter
-  d'abord.
-- Aucune perte financière n'est confirmée à la place de l'opérateur. Refus dès que la garde ci-dessus donne un motif,
-  qu'une ligne retient le compte, qu'un abonnement n'est pas terminé (chez Stripe ou en base, même impayé ou en pause),
-  qu'un achat à l'unité est en attente ou en litige, même perdu, qu'un paiement est contesté, qu'un remboursement est
-  en cours ou échoué, qu'une facture n'est pas réglée chez Stripe (sauf
-  facture abandonnée, « uncollectible »), qu'un accès payé d'avance est encore ouvert ou qu'un paiement d'abonnement
-  est en cours. Stripe en panne : nouvel essai, rien n'est supprimé.
-- L'approbation vaut 24 heures. Un effacement commencé depuis l'approbation se termine même après ce délai.
+- Dans le doute, l'exécution refuse avant toute suppression, pour les motifs de la section précédente.
+- Jamais pour une identité non vérifiée ou un professionnel sans compte (à exécuter dans Conformité).
+- Stripe en panne : nouvel essai, rien n'est supprimé.
+- L'approbation vaut 24 heures. Un effacement commencé depuis l'approbation peut se terminer après ce délai, si aucun
+  contrôle ne le refuse.
 - Pour annuler : enregistrer la demande dans Conformité, même sans changement, tant qu'aucune suppression n'a
   commencé. L'approbation est retirée ; pour effacer ensuite, approuver de nouveau. Message « La demande vient de
   changer, rechargez la page. » : l'effacement a pu commencer, recharger avant de décider.
-- Une fois l'effacement commencé, un enregistrement ne l'annule plus : il se termine au passage suivant. Retirer
+- Une fois l'effacement commencé, un enregistrement ne l'annule plus : il reprend au passage suivant. Retirer
   l'identité vérifiée ou clore la demande empêche seulement les passages suivants ; ce qui est supprimé le reste.
 
 Lire l'issue dans le journal opérateur de la demande, dans Conformité :
 
 - « Effacement approuvé refusé le … » : un contrôle a refusé, avec sa raison ; il n'y a pas de nouvel essai. Régler la
-  cause, puis approuver de nouveau ou utiliser le bouton.
+  cause, puis approuver de nouveau, ou utiliser le bouton si le motif est à confirmer.
 - « Effacement approuvé abandonné le … » : cinq essais en panne (Stripe, base, compte), un par passage. La ligne dit si
   des données ont pu être supprimées : dans ce cas, terminer avec le bouton, ou approuver de nouveau si le compte existe
   encore.

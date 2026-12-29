@@ -67,7 +67,11 @@ describe("routes admin de confidentialité", () => {
         call(PATCH, {
           method: "PATCH",
           token,
-          body: { requestId: REQUEST_ID, status: "in_review" },
+          body: {
+            requestId: REQUEST_ID,
+            updatedAt: "2026-12-20T10:00:00.000Z",
+            status: "in_review",
+          },
         }),
     ],
     [
@@ -165,6 +169,9 @@ describe("routes admin de confidentialité", () => {
   it("PATCH, POST et rétractation : 400 pour un corps invalide, jamais envoyé à la base", async () => {
     expect((await call(PATCH, { method: "PATCH", body: { status: "inconnu" } })).status).toBe(400);
     expect((await call(PATCH, { method: "PATCH", body: null })).status).toBe(400);
+    // Sans la version affichée de la demande, rien ne s'écrit.
+    const unversioned = { requestId: REQUEST_ID, status: "in_review" };
+    expect((await call(PATCH, { method: "PATCH", body: unversioned })).status).toBe(400);
     expect((await call(POST, { method: "POST", body: { requestId: "pas-un-uuid" } })).status).toBe(
       400,
     );

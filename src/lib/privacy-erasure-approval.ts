@@ -11,6 +11,7 @@ import {
   withErasureApproval,
   type ErasureApproval,
 } from "@/lib/privacy-erasure-mark";
+import { withOperatorNote } from "@/lib/privacy-operator-notes";
 import { ERASURE_EXECUTED_CODES, OPEN_PRIVACY_REQUEST_STATUSES } from "@/lib/privacy-request-types";
 import { ErasureTableError, executeApprovedErasure } from "@/lib/privacy-requests";
 
@@ -31,7 +32,6 @@ export const ERASURE_APPROVAL_MAX_ATTEMPTS = 5;
 const ATTEMPT_SPACING_MS = 20 * 60_000;
 const ATTEMPTS_EXHAUSTED = `${ERASURE_APPROVAL_MAX_ATTEMPTS} essais sans succès`;
 const APPROVED_READ_LIMIT = 50;
-const MAX_NOTES_LENGTH = 8000;
 const MAX_REASON_LENGTH = 1500;
 
 const APPROVED_COLUMNS = "id,status,resolution_code,operator_notes,metadata,updated_at";
@@ -85,12 +85,6 @@ async function readRow(requestId: string): Promise<ApprovedRow> {
 
 function log(event: string, code?: string): void {
   console.warn(JSON.stringify({ scope: "privacy-erasure-approval", event, code }));
-}
-
-/** Ajoute une ligne au journal opérateur ; s'il est plein, sa fin cède la place à la nouvelle ligne. */
-function withOperatorNote(notes: string | null, line: string): string {
-  if (!notes) return line;
-  return `${notes.slice(0, MAX_NOTES_LENGTH - line.length - 1)}\n${line}`;
 }
 
 /** Écrit la marque (`null` : inchangée) si la demande n'a pas changé depuis sa lecture ; rend faux sinon. */

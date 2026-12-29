@@ -89,8 +89,10 @@ export function AdminPrivacyRequestsPanel() {
       );
       await queryClient.invalidateQueries({ queryKey: PRIVACY_REQUESTS_QUERY_KEY });
     },
-    onError: (mutationError) => {
+    onError: async (mutationError) => {
       toast.error(queryErrorMessage(mutationError, "Effacement impossible"));
+      // Les motifs ont pu changer : la fiche montre ceux du serveur.
+      await queryClient.invalidateQueries({ queryKey: PRIVACY_REQUESTS_QUERY_KEY });
     },
   });
   const professionalExport = useMutation({
@@ -177,8 +179,8 @@ export function AdminPrivacyRequestsPanel() {
       <div className="mt-5 space-y-3">
         {requests.map((request) => (
           <PrivacyRequestEditor
-            // Statut ou issue changés côté serveur : la fiche repart de la version rechargée.
-            key={`${request.id}:${request.status}:${request.resolutionCode ?? ""}`}
+            // Demande changée côté serveur : la fiche repart de la version rechargée.
+            key={`${request.id}:${request.updatedAt}`}
             request={request}
             busy={
               mutation.isPending ||
@@ -458,6 +460,7 @@ function PrivacyRequestEditor({
           onClick={() =>
             onSave({
               requestId: request.id,
+              updatedAt: request.updatedAt,
               status,
               identityStatus,
               resolutionCode,
@@ -636,8 +639,8 @@ function WithdrawalSection({
 }
 
 /**
- * Effacement : l'adresse retapée, et, quand le compte a un abonnement actif, un achat encore
- * rétractable ou un crédit non utilisé (garde calculée par le serveur), une confirmation de plus.
+ * Effacement : l'adresse retapée. Parmi les motifs calculés par le serveur, un refus ferme le bouton ; un
+ * motif définitif se confirme, chacun par sa case. L'exécution revérifie la liste exacte.
  */
 function ErasureSection({
   request,
@@ -649,7 +652,6 @@ function ErasureSection({
   onErase: (input: PrivacyErasureExecuteInput) => void;
 }) {
   const [confirmEmail, setConfirmEmail] = useState("");
-  const [confirmLoss, setConfirmLoss] = useState(false);
   const professional = request.subjectKind === "information_agent_professional";
   const guard = useQuery({
     queryKey: [...PRIVACY_REQUESTS_QUERY_KEY, "erasure-guard", request.id],
@@ -657,7 +659,14 @@ function ErasureSection({
     enabled: Boolean(request.userId),
     staleTime: 30_000,
   });
-  const requiresConfirmation = guard.data?.requiresConfirmation ?? false;
+  const refusals = guard.data?.refusals ?? [];
+  const confirmations = guard.data?.confirmations ?? [];
+  const [confirmed, setConfirmed] = useState<readonly string[]>([]);
+  const cleared =
+    !request.userId ||
+    (guard.isSuccess &&
+      !refusals.length &&
+      confirmations.every((reason) => confirmed.includes(reason)));
   return (
     <div className="mt-4 rounded-lg border border-danger/25 bg-danger-tint p-3">
       <p className="text-xs text-danger">
@@ -668,27 +677,43 @@ function ErasureSection({
             : "Le compte n'existe plus : l'exécution termine ce qui ne dépend pas de lui (clients Stripe, journal des emails et invitations à cette adresse) et clôt la demande."}{" "}
         Identité vérifiée requise ; action irréversible. Le demandeur reçoit un email de clôture.
       </p>
-      {guard.data?.reasons.length ? (
+      {refusals.length ? (
         <div
           role="alert"
           className="mt-3 rounded-lg border border-warning/25 bg-warning-tint p-2 text-xs text-warning"
         >
-          <p className="font-semibold">Avant d'effacer :</p>
+          <p className="font-semibold">Effacement impossible pour l'instant :</p>
           <ul className="mt-1 list-disc space-y-1 pl-4">
-            {guard.data.reasons.map((reason) => (
+            {refusals.map((reason) => (
               <li key={reason}>{reason}</li>
             ))}
           </ul>
-          <label className="mt-2 flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={confirmLoss}
-              disabled={busy}
-              onChange={(event) => setConfirmLoss(event.target.checked)}
-            />
-            Je confirme l'effacement malgré ces éléments.
-          </label>
+          <p className="mt-2">
+            À régler d'abord ; le serveur refuse l'effacement tant qu'il reste un de ces points.
+          </p>
         </div>
+      ) : null}
+      {confirmations.length ? (
+        <fieldset className="mt-3 rounded-lg border border-warning/25 bg-warning-tint p-2 text-xs text-warning">
+          <legend className="font-semibold">Ne changera plus, à confirmer un par un&nbsp;:</legend>
+          {confirmations.map((reason) => (
+            <label key={reason} className="mt-1 flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={confirmed.includes(reason)}
+                disabled={busy}
+                onChange={(event) =>
+                  setConfirmed(
+                    event.target.checked
+                      ? [...confirmed, reason]
+                      : confirmed.filter((other) => other !== reason),
+                  )
+                }
+              />
+              {reason}
+            </label>
+          ))}
+        </fieldset>
       ) : null}
       {guard.error ? (
         <p className="mt-2 text-xs text-danger">
@@ -710,13 +735,13 @@ function ErasureSection({
             busy ||
             request.identityStatus !== "verified" ||
             confirmEmail.trim().toLowerCase() !== request.requesterEmail.toLowerCase() ||
-            (requiresConfirmation && !confirmLoss)
+            !cleared
           }
           onClick={() =>
             onErase({
               requestId: request.id,
               confirmEmail,
-              ...(requiresConfirmation && confirmLoss ? { confirmFinancialImpact: true } : {}),
+              ...(confirmations.length ? { confirmedReasons: confirmations } : {}),
             })
           }
           className="rounded-lg border border-danger bg-card px-4 py-2 text-xs font-bold text-danger disabled:cursor-not-allowed disabled:opacity-50"

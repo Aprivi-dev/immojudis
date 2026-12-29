@@ -158,6 +158,7 @@ describe("updatePrivacyRequestForAdmin", () => {
     expect(
       privacyRequestAdminUpdateSchema.safeParse({
         requestId: REQUEST_ID,
+        updatedAt: "2026-11-16T09:00:00.123456+00:00",
         status: "rejected",
         resolutionCode: "x",
       }).success,

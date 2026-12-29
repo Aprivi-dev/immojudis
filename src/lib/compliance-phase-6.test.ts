@@ -104,6 +104,7 @@ describe("phase 6 compliance contracts", () => {
   it("requires a documented resolution before an operator closes a rights request", () => {
     const base = {
       requestId: "11111111-1111-4111-8111-111111111111",
+      updatedAt: "2026-07-29T10:00:00.000Z",
       status: "completed",
     };
     expect(privacyRequestAdminUpdateSchema.safeParse(base).success).toBe(false);
