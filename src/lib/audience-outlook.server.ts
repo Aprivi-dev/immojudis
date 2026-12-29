@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import {
   buildOutlookSignals,
@@ -21,26 +22,32 @@ import { knownSourceLabel } from "@/lib/sale-source-links";
  * par la route avant tout appel.
  */
 
-type FeeSample = { amount: number; tribunalCode: string | null };
+/** Montant publié par une vente, sous forme courte : l'échantillon entier tient dans une entrée de cache. */
+type FeeSample = [saleId: string, amount: number, tribunalCode: string | null];
 
-/** Les montants publiés changent au rythme de la collecte : relus au plus toutes les six heures. */
-const FEE_SAMPLES_TTL_MS = 6 * 60 * 60_000;
+/** Les montants publiés changent au rythme de la collecte. */
+const FEE_SAMPLES_REVALIDATE_SECONDS = 6 * 60 * 60;
 const FEE_SAMPLES_PAGE = 1_000;
-const FEE_SAMPLES_MAX_ROWS = 20_000;
-let feeSamples: { at: number; saleIds: Map<string, FeeSample> } | null = null;
+const FEE_SAMPLES_MAX_PAGES = 20;
+/** Avant tout identifiant de vente : la première page part de là. */
+const FIRST_SALE_CURSOR = "00000000-0000-0000-0000-000000000000";
 
-/** Frais préalables chiffrés par les annonces, toutes ventes confondues, par identifiant de vente. */
-async function publishedFeeSamples(): Promise<Map<string, FeeSample>> {
-  if (feeSamples && Date.now() - feeSamples.at < FEE_SAMPLES_TTL_MS) return feeSamples.saleIds;
-  const saleIds = new Map<string, FeeSample>();
+/** Frais préalables chiffrés par les annonces des ventes que le site montre. */
+async function readPublishedFeeSamples(): Promise<FeeSample[]> {
+  const samples: FeeSample[] = [];
+  let cursor = FIRST_SALE_CURSOR;
   // Par pages : une lecture est bornée par le serveur (1 000 lignes), l'échantillon doit être entier.
-  for (let from = 0; from < FEE_SAMPLES_MAX_ROWS; from += FEE_SAMPLES_PAGE) {
+  // Chaque page repart du dernier identifiant lu : un décalage ferait rouvrir `raw_payload` pour
+  // toutes les lignes des pages précédentes.
+  for (let page = 0; page < FEE_SAMPLES_MAX_PAGES; page += 1) {
     const { data, error } = await supabaseAdmin
       .from("auction_sales")
       .select("id, tribunal_code, fees:raw_payload->source_blocks->>frais_prealables")
+      .eq("catalogue_quarantined", false)
       .not("raw_payload->source_blocks->>frais_prealables", "is", null)
+      .gt("id", cursor)
       .order("id")
-      .range(from, from + FEE_SAMPLES_PAGE - 1);
+      .limit(FEE_SAMPLES_PAGE);
     if (error) throw error;
     const rows = (data ?? []) as unknown as {
       id: string;
@@ -49,13 +56,21 @@ async function publishedFeeSamples(): Promise<Map<string, FeeSample>> {
     }[];
     for (const row of rows) {
       const amount = parsePublishedFees(row.fees);
-      if (amount != null) saleIds.set(row.id, { amount, tribunalCode: row.tribunal_code });
+      if (amount != null) samples.push([row.id, amount, row.tribunal_code]);
     }
     if (rows.length < FEE_SAMPLES_PAGE) break;
+    cursor = rows[rows.length - 1].id;
   }
-  feeSamples = { at: Date.now(), saleIds };
-  return saleIds;
+  return samples;
 }
+
+// Partagé entre les instances du site : la lecture ouvre `raw_payload` de chaque vente. Une erreur
+// n'est jamais mise en cache (`unstable_cache` ne garde que les succès).
+const publishedFeeSamples = unstable_cache(
+  readPublishedFeeSamples,
+  ["published-fee-samples", "v1"],
+  { revalidate: FEE_SAMPLES_REVALIDATE_SECONDS },
+);
 
 /**
  * Fourchette des frais publiés par les AUTRES ventes. Un complément : sa lecture en échec laisse le reste du
@@ -67,7 +82,9 @@ async function observedFees(
 ): Promise<ObservedFees | null> {
   try {
     const samples = await publishedFeeSamples();
-    const others = [...samples].filter(([id]) => id !== saleId).map(([, sample]) => sample);
+    const others = samples
+      .filter(([id]) => id !== saleId)
+      .map(([, amount, sampleTribunalCode]) => ({ amount, tribunalCode: sampleTribunalCode }));
     return observedFeesRange(others, tribunalCode);
   } catch (error) {
     console.error(
