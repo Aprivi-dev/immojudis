@@ -27,7 +27,7 @@ import {
   formatChange,
   isDeclineConfirmed,
 } from "@/lib/observatory-departments.server";
-import { OBSERVATORY_SOURCES } from "@/lib/observatory-results.server";
+import { OBSERVATORY_SOURCES, yearLabel } from "@/lib/observatory-results.server";
 import { EXISTING_GUIDE } from "@/lib/resource-articles";
 import { understandingAndRotatingResources } from "@/lib/resource-related";
 import { saleDisplayTime } from "@/lib/seo";
@@ -80,7 +80,7 @@ function AdjudicationHistory({ department, where }: { department: DepartmentRef;
         Les adjudications {where} depuis {first}
       </h2>
       <p className="mt-2 max-w-[45rem] text-ink-soft">
-        De {first} à {last} ({last} provisoire), la base publique des ventes (DVF) enregistre{" "}
+        De {first} à {yearLabel(last)}, la base publique des ventes (DVF) enregistre{" "}
         <strong className="font-semibold text-foreground">
           {count.format(total)} adjudications immobilières
         </strong>{" "}
@@ -105,7 +105,7 @@ function AdjudicationHistory({ department, where }: { department: DepartmentRef;
           unit={(value) => (value > 1 ? "adjudications" : "adjudication")}
           items={years.map(({ year, count }) => ({
             key: String(year),
-            label: year === last ? `${year} (provisoire)` : String(year),
+            label: yearLabel(year),
             count,
           }))}
         />

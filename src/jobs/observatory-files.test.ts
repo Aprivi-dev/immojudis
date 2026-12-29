@@ -88,7 +88,7 @@ describe("fichiers à télécharger de l'observatoire", () => {
       rows.filter(([, , , , change, , , reason]) => Boolean(change) === Boolean(reason)),
     ).toEqual([]);
     for (const name of ["resultats.json", "reventes.csv"]) {
-      expect(files.get(name), name).not.toMatch(/rapport_prix|revente_sur/);
+      expect(files.get(name), name).not.toMatch(/rapport_prix|prix_revente|revente_sur/);
     }
     for (const name of ["types_annee", "profil_logements_annee", "volumes_departement_annee"]) {
       expect(files.get(`${name}.csv`)).not.toMatch(/(^|,)2025(,|$)/m);

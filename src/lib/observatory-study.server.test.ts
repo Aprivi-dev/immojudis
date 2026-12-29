@@ -222,10 +222,6 @@ describe("texte de l'observatoire", () => {
 describe("résultats publiés", () => {
   const results = observatoryResults() as unknown as Record<string, Record<string, unknown>>;
 
-  it("n'ont pas le rapport entre prix de revente et prix adjugé", () => {
-    expect(JSON.stringify(results.reventes)).not.toMatch(/rapport_prix|prix_revente/);
-  });
-
   it("s'arrêtent à 2024 par type de bien et par profil", () => {
     expect(results.types).not.toHaveProperty("2025");
     expect(results.profil).not.toHaveProperty("2025");

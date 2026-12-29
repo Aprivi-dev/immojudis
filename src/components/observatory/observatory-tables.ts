@@ -6,8 +6,8 @@ import {
   OBSERVATORY_SOURCES,
   OBSERVATORY_YEARS,
   observatoryResults,
-  PROVISIONAL_YEAR,
   secondCalculation,
+  yearLabel,
 } from "@/lib/observatory-results.server";
 
 /** Tableaux que le texte de l'étude appelle par `[[tableau:identifiant]]`, tirés des résultats. */
@@ -30,7 +30,7 @@ function volumes(): StudyTable {
     rows: OBSERVATORY_YEARS.map((year) => {
       const { adjudications, quartiles, part_pct } = volumes_annee[year];
       return [
-        year === PROVISIONAL_YEAR ? `${year} (provisoire)` : String(year),
+        yearLabel(year),
         formatNumber(adjudications),
         formatPrice(quartiles[1]),
         formatPercent(part_pct, 2, 2),

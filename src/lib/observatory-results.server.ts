@@ -7,7 +7,8 @@ import { parseCsvRecords } from "@/lib/dvf-data-gouv";
  * Résultats de l'observatoire, tels que le programme de calcul les a écrits
  * (`src/content/observatoire/donnees/`). Seule lecture de ces fichiers dans le site : aucun chiffre n'est
  * recopié ailleurs. Lus sur le disque et jamais importés : le JSON complet (120 Ko) ne peut pas partir
- * au navigateur.
+ * au navigateur. Chaque chemin s'écrit en entier : c'est ainsi que Next trouve les fichiers à joindre aux pages
+ * calculées en ligne.
  */
 type Quartiles = readonly [q1: number, median: number, q3: number];
 type Interval = readonly [low: number, high: number];
@@ -80,6 +81,10 @@ export const OBSERVATORY_SOURCES = {
 export const OBSERVATORY_YEARS = Array.from({ length: 11 }, (_, index) => 2014 + index);
 /** Dernière année des séries : des actes lui manquent encore. */
 export const PROVISIONAL_YEAR = 2024;
+
+/** L'année telle qu'elle s'affiche : celle qui est provisoire le dit. */
+export const yearLabel = (year: number) =>
+  year === PROVISIONAL_YEAR ? `${year} (provisoire)` : String(year);
 
 let results: ObservatoryResults | undefined;
 
