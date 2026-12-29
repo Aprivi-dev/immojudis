@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { aggregateDepartments } from "@/lib/department-pages";
 import { mapHearingRows, type UpcomingHearingRow } from "@/lib/upcoming-hearings";
 
 const mocks = vi.hoisted(() => ({
@@ -8,7 +9,10 @@ const mocks = vi.hoisted(() => ({
   loadHearings: vi.fn(),
   loadDirectory: vi.fn(),
   loadTribunalSales: vi.fn(),
+  production: vi.fn(),
 }));
+
+vi.mock("@/lib/runtime-phase", () => ({ isProductionRuntime: mocks.production }));
 
 vi.mock("@/lib/tribunal-pages.server", () => ({
   tryLoadTribunalSales: mocks.loadTribunalSales,
@@ -89,6 +93,7 @@ async function urls() {
 describe("sitemap.xml : pages des tribunaux et des audiences", () => {
   beforeEach(() => {
     vi.stubEnv("SITE_URL", "https://immojudis.com");
+    mocks.production.mockReturnValue(false);
     mocks.loadSitemapSales.mockResolvedValue([]);
     mocks.loadDepartments.mockResolvedValue({ status: "error" });
     mocks.loadTribunalActivity.mockResolvedValue({
@@ -111,13 +116,65 @@ describe("sitemap.xml : pages des tribunaux et des audiences", () => {
     vi.restoreAllMocks();
   });
 
-  it("liste les tribunaux dès une vente à venir, pas ceux qui n'en ont aucune", async () => {
+  it("liste les tribunaux dès une vente à venir", async () => {
     const list = await urls();
     expect(list).toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-bobigny");
     expect(list).toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-nantes");
     expect(list).toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-brest");
     expect(list).not.toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-foix");
   });
+
+  it("liste un tribunal sans vente dès trois ventes proches, sans lecture par tribunal", async () => {
+    const foix = "https://immojudis.com/tribunaux/tribunal-judiciaire-foix";
+    const nearby = (count: number) => ({
+      status: "ok",
+      catalogue: aggregateDepartments(
+        Array.from({ length: count }, (_, index) => ({
+          id: `n${index}`,
+          department: index % 2 ? "31" : "09",
+          city: "Pamiers",
+          propertyType: "house",
+          saleDate: new Date(Date.now() + (index + 2) * 86_400_000).toISOString(),
+          startingPriceEur: 50_000,
+          surfaceM2: null,
+          venueType: "tribunal" as const,
+          status: "scheduled" as const,
+        })),
+      ),
+    });
+    // Le tribunal n'est connu que du référentiel : l'activité publique ne liste que ceux à ventes.
+    mocks.loadTribunalActivity.mockResolvedValue({ status: "ok", items: [] });
+    mocks.loadDirectory.mockResolvedValue({
+      status: "ok",
+      items: [
+        { code: "justice_tj_1_09", name: "Foix", searchName: "TJ Foix", department: "09" },
+        { code: "justice_tj_1_59", name: "Lille", searchName: "TJ Lille", department: "59" },
+      ],
+    });
+    mocks.loadDepartments.mockResolvedValue(nearby(3));
+    const list = await urls();
+    expect(list).toContain(foix);
+    expect(list).not.toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-lille");
+    expect(mocks.loadTribunalSales).not.toHaveBeenCalled();
+
+    mocks.loadDepartments.mockResolvedValue(nearby(2));
+    expect(await urls()).not.toContain(foix);
+  });
+
+  it.each(["loadTribunalActivity", "loadDirectory", "loadDepartments", "loadHearings"] as const)(
+    "lève en production quand %s échoue : le dernier sitemap reste servi",
+    async (reading) => {
+      mocks.production.mockReturnValue(true);
+      mocks.loadDepartments.mockResolvedValue({
+        status: "ok",
+        catalogue: aggregateDepartments([]),
+      });
+      mocks.loadDirectory.mockResolvedValue({ status: "ok", items: [] });
+      expect(await urls()).toContain("https://immojudis.com/tribunaux/tribunal-judiciaire-bobigny");
+      mocks[reading].mockResolvedValue({ status: "error" });
+      await expect(sitemap()).rejects.toThrow("Lecture incomplète");
+    },
+  );
 
   it("garde un tribunal dont une vente est publiée par deux sources, sans relire ses ventes", async () => {
     // Nantes : trois lignes, dont deux fois la même vente. Sa page en compte deux : elle reste

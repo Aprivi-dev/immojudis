@@ -1,5 +1,6 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
+import { cache } from "react";
 import type { DepartmentSale } from "@/lib/department-pages";
 import { readPostponedNewDates } from "@/lib/postponed-sale.server";
 import { createPublicSupabaseClient } from "@/lib/supabase-public.server";
@@ -152,13 +153,16 @@ export type TribunalSalesResult = ({ status: "ok" } & ReadTribunalSales) | { sta
 
 /**
  * Les prochaines ventes d'un tribunal. Ne lève pas : la base peut être indisponible ; la page garde
- * alors ses chiffres, qui viennent d'ailleurs, et renvoie vers la recherche.
+ * alors ses chiffres, qui viennent d'ailleurs, et renvoie vers la recherche. Une seule lecture par rendu :
+ * les métadonnées et la page la partagent, même quand le cache de données est vide.
  */
-export async function tryLoadTribunalSales(tribunalCode: string): Promise<TribunalSalesResult> {
-  try {
-    return { status: "ok", ...(await cachedTribunalSales(tribunalCode)) };
-  } catch (error) {
-    console.warn("[tribunaux] Ventes du tribunal indisponibles:", tribunalCode, error);
-    return { status: "error" };
-  }
-}
+export const tryLoadTribunalSales = cache(
+  async (tribunalCode: string): Promise<TribunalSalesResult> => {
+    try {
+      return { status: "ok", ...(await cachedTribunalSales(tribunalCode)) };
+    } catch (error) {
+      console.warn("[tribunaux] Ventes du tribunal indisponibles:", tribunalCode, error);
+      return { status: "error" };
+    }
+  },
+);

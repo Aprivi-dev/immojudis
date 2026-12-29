@@ -18,6 +18,9 @@ import { saleTimeZone, type TimeZoneCarrier } from "@/lib/sale-timezone";
  */
 export const HEARINGS_PATH = "/audiences-a-venir";
 
+/** Titre de l'onglet (sans le suffixe du site : 59 caractères) et de la page. */
+export const HEARINGS_PAGE_TITLE = "Calendrier des ventes aux enchères immobilières au tribunal";
+
 /** Première fenêtre : aujourd'hui et les six jours suivants. */
 export const HEARINGS_WEEK_DAYS = 7;
 /** Seconde fenêtre : jusqu'au 30e jour compris (aujourd'hui est le premier). */

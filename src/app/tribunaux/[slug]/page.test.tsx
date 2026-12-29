@@ -1,9 +1,20 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DepartmentSale } from "@/lib/department-pages";
+import {
+  aggregateDepartments,
+  type DepartmentSale,
+  type DepartmentSaleInput,
+} from "@/lib/department-pages";
 
-const mocks = vi.hoisted(() => ({ activity: vi.fn(), sales: vi.fn(), directory: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  activity: vi.fn(),
+  sales: vi.fn(),
+  directory: vi.fn(),
+  catalogue: vi.fn(),
+}));
+
+vi.mock("@/lib/department-pages.server", () => ({ loadDepartmentCatalogue: mocks.catalogue }));
 
 vi.mock("@/lib/public-tribunal-activity.server", () => ({
   loadPublicTribunalActivity: mocks.activity,
@@ -30,9 +41,10 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+import { DEPARTMENT_PAGES_MAX_DURATION_SECONDS } from "@/lib/department-pages";
 import { TRIBUNAL_SALES_REVALIDATE_SECONDS } from "@/lib/tribunal-pages.server";
 import { PUBLIC_TRIBUNAL_ACTIVITY_REVALIDATE_SECONDS } from "@/lib/public-tribunal-activity.server";
-import Page, { generateMetadata, generateStaticParams, revalidate } from "./page";
+import Page, { generateMetadata, generateStaticParams, maxDuration, revalidate } from "./page";
 
 /** Horloge fixe : les ventes ci-dessous sont à venir à cette date, quel que soit le jour réel. */
 const NOW = new Date("2026-10-15T08:00:00Z");
@@ -108,6 +120,16 @@ function sale(id: string, overrides: Partial<DepartmentSale> = {}): DepartmentSa
   };
 }
 
+/** Le catalogue des départements : `[id, département, champs…]` par vente. */
+function mockCatalogue(...rows: [string, string, Partial<DepartmentSaleInput>?][]) {
+  mocks.catalogue.mockResolvedValue(
+    aggregateDepartments(
+      rows.map(([id, department, fields]) => ({ ...sale(id), department, ...fields })),
+      NOW,
+    ),
+  );
+}
+
 /** Les ventes lues : `received` (lignes avant dédoublonnage) vaut par défaut le nombre de ventes. */
 function mockSales(
   result: { status: "ok"; sales: DepartmentSale[]; received?: number } | { status: "error" },
@@ -128,6 +150,8 @@ beforeEach(() => {
   mocks.activity.mockReset();
   mocks.sales.mockReset();
   mocks.directory.mockReset();
+  mocks.catalogue.mockReset();
+  mockCatalogue();
   mocks.directory.mockResolvedValue({ status: "ok", items: directoryOf(FOIX) });
   mocks.activity.mockResolvedValue({ status: "ok", items: [BOBIGNY, NANTERRE, PUY, BEAUVAIS] });
   mockSales({ status: "ok", sales: [sale("a"), sale("b"), sale("c")] });
@@ -144,6 +168,11 @@ describe("page d'un tribunal : génération", () => {
     expect(revalidate).toBe(3600);
     expect(revalidate).toBe(TRIBUNAL_SALES_REVALIDATE_SECONDS);
     expect(revalidate).toBe(PUBLIC_TRIBUNAL_ACTIVITY_REVALIDATE_SECONDS);
+  });
+
+  it("relève la durée maximale du rendu, qui peut lire le catalogue des départements", () => {
+    expect(maxDuration).toBe(60);
+    expect(maxDuration).toBe(DEPARTMENT_PAGES_MAX_DURATION_SECONDS);
   });
 
   it("répond 404 pour une adresse qui n'est pas un tribunal", async () => {
@@ -248,24 +277,6 @@ describe("page d'un tribunal : génération", () => {
     });
   });
 
-  it("sert la page d'un tribunal connu sans vente à venir : message, noindex, aucune lecture de ventes", async () => {
-    const metadata = await generateMetadata(params("tribunal-judiciaire-foix"));
-    expect(metadata.robots).toEqual({ index: false, follow: true });
-    expect(metadata.alternates?.canonical).toBe("/tribunaux/tribunal-judiciaire-foix");
-    expect(String(metadata.description)).toBe(
-      "Aucune vente immobilière aux enchères à venir au tribunal judiciaire de Foix pour le moment.",
-    );
-    render(await Page(params("tribunal-judiciaire-foix")));
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Ventes judiciaires à venir au tribunal judiciaire de Foix",
-    );
-    const figures = screen.getByRole("region", { name: "Dans le catalogue Immojudis" });
-    expect(figures.textContent).toContain("Ventes à venir0");
-    expect(figures.textContent).toContain("Aucune vente à venir n’est référencée");
-    expect(figures.textContent).not.toContain("Avec si peu de ventes");
-    expect(mocks.sales).not.toHaveBeenCalled();
-  });
-
   it("répond 404 pour un code inconnu du référentiel, et ne devine rien d'une panne du référentiel", async () => {
     await expect(Page(params("justice-tj-9-99"))).rejects.toMatchObject({
       digest: "NEXT_HTTP_ERROR_FALLBACK;404",
@@ -294,6 +305,87 @@ describe("page d'un tribunal : génération", () => {
   });
 });
 
+describe("page d'un tribunal : aucune vente à venir", () => {
+  const FOIX_SLUG = "tribunal-judiciaire-foix";
+
+  it("commence par les ventes proches, puis dit qu'aucune n'est relevée au tribunal", async () => {
+    mockCatalogue(
+      [
+        "ariege",
+        "09",
+        { city: "Pamiers", propertyType: "house", saleDate: "2026-11-12T13:00:00Z" },
+      ],
+      ["aude", "11", { city: "Carcassonne", saleDate: "2026-11-05T13:00:00Z" }],
+      ["reportee", "09", { status: "postponed", saleDate: "2026-10-20T13:00:00Z" }],
+      ["garonne", "31", { city: "Toulouse", saleDate: "2026-11-20T13:00:00Z" }],
+      ["loin", "59", { city: "Lille", saleDate: "2026-10-21T13:00:00Z" }],
+    );
+    const metadata = await generateMetadata(params(FOIX_SLUG));
+    expect(metadata.robots).toBeUndefined();
+    expect(metadata.title).toBe("Ventes aux enchères à Foix");
+    expect(metadata.alternates?.canonical).toBe("/tribunaux/tribunal-judiciaire-foix");
+    expect(metadata.description).toBe(
+      "3 ventes immobilières aux enchères à venir relevées près du tribunal judiciaire de Foix. Prochaine date : 5 novembre 2026.",
+    );
+
+    const { container } = render(await Page(params(FOIX_SLUG)));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Ventes aux enchères immobilières au tribunal de Foix",
+    );
+    const intro = container.querySelector("header")?.textContent ?? "";
+    expect(intro.replace(/\s/g, " ")).toContain(
+      "Voici 3 ventes immobilières à venir relevées en Ariège et dans les départements voisins. La première date annoncée est le 5 novembre 2026 : un appartement à Carcassonne (11), mise à prix 80 000 €. Nous n’avons relevé aucune vente immobilière à venir au tribunal de Foix pour le moment.",
+    );
+    const list = screen.getByRole("region", {
+      name: "Ventes à venir relevées en Ariège et dans les départements voisins",
+    });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.querySelector("a")?.getAttribute("href")),
+    ).toEqual(["/sales/ariege", "/sales/aude", "/sales/garonne"]);
+    expect(list.textContent).toContain("Pamiers (09)");
+    expect(list.textContent).toContain("une vente peut être reportée ou annulée");
+    expect(list.textContent).toContain("ne constituent pas un conseil juridique");
+    // Pas de chiffres à zéro ; les repères, l'alerte et les avocats restent.
+    expect(screen.queryByRole("region", { name: "Dans le catalogue Immojudis" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Enchérir devant ce tribunal" })).toBeTruthy();
+    expect(
+      screen.getByRole("region", { name: "Être prévenu des ventes de ce tribunal" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Avocats" }).getAttribute("href")).toBe(
+      "/avocats?bar=Foix",
+    );
+    expect(mocks.sales).not.toHaveBeenCalled();
+  });
+
+  it("sort de l'index sous trois ventes proches, et reste servie", async () => {
+    mockCatalogue(["a", "09"], ["b", "31", { city: "Muret" }]);
+    expect((await generateMetadata(params(FOIX_SLUG))).robots).toEqual({
+      index: false,
+      follow: true,
+    });
+    mockCatalogue();
+    expect((await generateMetadata(params(FOIX_SLUG))).description).toBe(
+      "Nous n’avons relevé aucune vente immobilière à venir au tribunal judiciaire de Foix pour le moment.",
+    );
+    render(await Page(params(FOIX_SLUG)));
+    const list = screen.getByRole("region", { name: "Calendrier des ventes à venir" });
+    expect(list.textContent).toContain("Cette page reste disponible");
+    expect(within(list).queryByText(/Dates relevées/)).toBeNull();
+  });
+
+  it("laisse remonter une panne du catalogue : la dernière page produite reste servie", async () => {
+    mocks.catalogue.mockRejectedValue(new Error("database down"));
+    await expect(generateMetadata(params(FOIX_SLUG))).rejects.toThrow("database down");
+    await expect(Page(params(FOIX_SLUG))).rejects.toThrow("database down");
+    // Un tribunal qui a des ventes ne lit pas le catalogue.
+    mocks.catalogue.mockClear();
+    render(await Page(params("tribunal-judiciaire-bobigny")));
+    expect(mocks.catalogue).not.toHaveBeenCalled();
+  });
+});
+
 describe("page d'un tribunal : nom manquant au référentiel", () => {
   // `canonical_name` nul : le référentiel rend le code à la place du nom.
   const UNNAMED = activity("justice_tj_1_210", {
@@ -316,7 +408,7 @@ describe("page d'un tribunal : nom manquant au référentiel", () => {
     const { container } = render(await Page(params("justice-tj-1-210")));
     expect(container.textContent).not.toContain("justice_tj_1_210");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Ventes judiciaires à venir au tribunal judiciaire (nom à confirmer)",
+      "Prochaines ventes aux enchères immobilières au tribunal judiciaire (nom à confirmer)",
     );
     // Le « nom » est le code : la recherche par nom ne trouverait rien, le renvoi va à la recherche entière.
     const figures = screen.getByRole("region", { name: "Dans le catalogue Immojudis" });
@@ -350,7 +442,7 @@ describe("page d'un tribunal : indexation", () => {
     expect(metadata.robots).toBeUndefined();
     expect(metadata.alternates?.canonical).toBe("/tribunaux/tribunal-judiciaire-beauvais");
     const { container } = render(await Page(params("tribunal-judiciaire-beauvais")));
-    expect(container.querySelector("h1")?.textContent).toContain("tribunal judiciaire de Beauvais");
+    expect(container.querySelector("h1")?.textContent).toContain("au tribunal de Beauvais");
   });
 
   it("donne une adresse propre au tribunal du nom doublé « TJ Tribunal judiciaire du … »", async () => {
@@ -361,7 +453,7 @@ describe("page d'un tribunal : indexation", () => {
     expect(String(metadata.description)).not.toContain("TJ");
     render(await Page(params("tribunal-judiciaire-le-puy-en-velay")));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Ventes judiciaires à venir au tribunal judiciaire du Puy-en-Velay",
+      "Prochaines ventes aux enchères immobilières au tribunal du Puy-en-Velay",
     );
   });
 
@@ -384,7 +476,7 @@ describe("page d'un tribunal : contenu", () => {
     render(await Page(params("tribunal-judiciaire-bobigny")));
 
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
-      "Ventes judiciaires à venir au tribunal judiciaire de Bobigny",
+      "Prochaines ventes aux enchères immobilières au tribunal de Bobigny",
     ]);
     const figures = screen.getByRole("region", { name: "Dans le catalogue Immojudis" });
     expect(figures.textContent).toContain("Ventes à venir12");
@@ -401,7 +493,7 @@ describe("page d'un tribunal : contenu", () => {
     });
     render(await Page(params("tribunal-judiciaire-bobigny")));
 
-    const list = screen.getByRole("region", { name: "Les ventes à venir" });
+    const list = screen.getByRole("region", { name: "Calendrier des ventes à venir" });
     const link = within(list).getAllByRole("link")[0]!;
     expect(link.getAttribute("href")).toBe("/sales/a");
     fireEvent.pointerEnter(link);
@@ -415,21 +507,27 @@ describe("page d'un tribunal : contenu", () => {
     });
     render(await Page(params("tribunal-judiciaire-bobigny")));
 
-    const list = screen.getByRole("region", { name: "Les ventes à venir" });
+    const list = screen.getByRole("region", { name: "Calendrier des ventes à venir" });
     expect(
       within(list)
         .getAllByRole("link")
         .map((link) => link.getAttribute("href")),
-    ).toEqual(["/sales/a", "/sales/b", "/sales/c"]);
+    ).toEqual([
+      "/sales/a",
+      "/sales/b",
+      "/sales/c",
+      "/ventes-encheres-immobilieres/seine-saint-denis",
+    ]);
     expect(list.textContent).toContain("audience le 10 novembre 2026");
     expect(list.textContent).toContain("Mise à prix");
     // Aucune adresse exacte : la commune seulement.
     expect(list.textContent).toContain("Bobigny");
   });
 
-  it("annonce « Les N prochaines ventes » quand la liste est plus courte que le total", async () => {
+  it("dit combien de ventes sont listées quand la liste est plus courte que le total", async () => {
     render(await Page(params("tribunal-judiciaire-bobigny")));
-    const list = screen.getByRole("region", { name: "Les 3 prochaines ventes" });
+    const list = screen.getByRole("region", { name: "Calendrier des ventes à venir" });
+    expect(list.textContent).toContain("Les 3 prochaines ventes sont listées ici");
     expect(
       within(list).getByRole("link", { name: "la recherche du tribunal" }).getAttribute("href"),
     ).toBe("/sales?tribunal=TJ+Bobigny");
@@ -445,7 +543,7 @@ describe("page d'un tribunal : contenu", () => {
     const figures = screen.getByRole("region", { name: "Dans le catalogue Immojudis" });
     expect(figures.textContent).toContain("Ventes à venir3");
     expect(figures.textContent).not.toContain("deux sources");
-    expect(screen.getByRole("region", { name: "Les ventes à venir" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Calendrier des ventes à venir" })).toBeTruthy();
   });
 
   it("retire les doublons vus d'une liste tronquée et précise que le total peut en compter d'autres", async () => {
@@ -462,7 +560,7 @@ describe("page d'un tribunal : contenu", () => {
     expect(figures.textContent).toContain(
       "Le total peut compter une même vente publiée par deux sources.",
     );
-    expect(screen.getByRole("region", { name: "Les 19 prochaines ventes" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Calendrier des ventes à venir" })).toBeTruthy();
   });
 
   it("marque une vente reportée et ne l'annonce pas comme prochaine audience", async () => {
@@ -477,7 +575,7 @@ describe("page d'un tribunal : contenu", () => {
     const figures = screen.getByRole("region", { name: "Dans le catalogue Immojudis" });
     expect(figures.textContent).toContain("1er décembre 2026");
     expect(figures.textContent).not.toContain("20 octobre 2026");
-    const list = screen.getByRole("region", { name: "Les 2 prochaines ventes" });
+    const list = screen.getByRole("region", { name: "Calendrier des ventes à venir" });
     expect(list.textContent).toContain("Vente reportée · nouvelle date à confirmer");
     expect(list.textContent).not.toContain("audience le 20 octobre 2026");
   });
@@ -498,7 +596,7 @@ describe("page d'un tribunal : contenu", () => {
       sales: [sale("u", { status: "unknown" }), sale("a")],
     });
     render(await Page(params("tribunal-judiciaire-bobigny")));
-    const list = screen.getByRole("region", { name: "Les 2 prochaines ventes" });
+    const list = screen.getByRole("region", { name: "Calendrier des ventes à venir" });
     const items = within(list).getAllByRole("listitem");
     expect(items[0].textContent).toContain("Statut à confirmer");
     expect(items[1].textContent).not.toContain("Statut à confirmer");
@@ -511,7 +609,7 @@ describe("page d'un tribunal : contenu", () => {
     expect(
       screen.getByRole("region", { name: "Dans le catalogue Immojudis" }).textContent,
     ).toContain("Ventes à venir12");
-    const list = screen.getByRole("region", { name: "Les ventes à venir" });
+    const list = screen.getByRole("region", { name: "Calendrier des ventes à venir" });
     expect(list.textContent).toContain("momentanément indisponible");
     expect(
       within(list)
@@ -529,11 +627,35 @@ describe("page d'un tribunal : contenu", () => {
       .map((link) => link.getAttribute("href"));
     expect(hrefs[0]).toBe("/ventes-immobilieres-judiciaires");
     expect(hrefs.filter((href) => href?.startsWith("/ressources/"))).toHaveLength(3);
-    // Seine-Saint-Denis : la page du département et l'autre tribunal du 93, pas ceux d'ailleurs.
-    expect(hrefs).toContain("/ventes-encheres-immobilieres/seine-saint-denis");
+    // L'autre tribunal du 93, pas ceux d'un département qui ne le touche pas. Le lien vers le département
+    // est sous la liste des ventes.
+    expect(hrefs).not.toContain("/ventes-encheres-immobilieres/seine-saint-denis");
     expect(hrefs).toContain("/tribunaux/tribunal-judiciaire-nanterre");
     expect(hrefs).not.toContain("/tribunaux/tribunal-judiciaire-beauvais");
     expect(hrefs).not.toContain("/tribunaux/tribunal-judiciaire-bobigny");
+  });
+
+  it("complète un département de moins de trois tribunaux par ceux des départements limitrophes", async () => {
+    const nearbyTitle = () =>
+      within(screen.getByRole("region", { name: "Pour comprendre" })).queryByText(
+        /^(?:Tribunaux proches|Autres tribunaux .+)$/,
+      )?.textContent;
+    const paris = activity("TJ Paris", { code: "justice_tj_1_75", department: "75" });
+    mocks.activity.mockResolvedValue({ status: "ok", items: [BOBIGNY, BEAUVAIS, paris] });
+    render(await Page(params("tribunal-judiciaire-bobigny")));
+    expect(nearbyTitle()).toBe("Tribunaux proches");
+    const block = screen.getByRole("region", { name: "Pour comprendre" });
+    expect(block.innerHTML).toContain("/tribunaux/tribunal-judiciaire-paris");
+    expect(block.innerHTML).not.toContain("beauvais");
+
+    cleanup();
+    const third = activity("TJ Montreuil", { code: "justice_tj_1_931" });
+    mocks.activity.mockResolvedValue({ status: "ok", items: [BOBIGNY, NANTERRE, third, paris] });
+    render(await Page(params("tribunal-judiciaire-bobigny")));
+    expect(nearbyTitle()).toBe("Autres tribunaux en Seine-Saint-Denis");
+    expect(screen.getByRole("region", { name: "Pour comprendre" }).innerHTML).not.toContain(
+      "tribunal-judiciaire-paris",
+    );
   });
 
   it("propose une seule carte d'alerte : ce tribunal seulement ou tout le département, un seul bouton", async () => {
@@ -590,7 +712,7 @@ describe("page d'un tribunal : contenu", () => {
     );
   });
 
-  it("accorde la préposition du département : « En Gironde », « Dans le Nord », « À Paris »", async () => {
+  it("accorde la préposition du département : « en Gironde », « dans le Nord », « à Paris »", async () => {
     mocks.directory.mockResolvedValue({ status: "ok", items: [] });
     mocks.activity.mockResolvedValue({
       status: "ok",
@@ -601,15 +723,16 @@ describe("page d'un tribunal : contenu", () => {
       ],
     });
     for (const [slug, heading, intro] of [
-      ["tribunal-judiciaire-bobigny", "En Gironde", "ventes référencées en Gironde"],
-      ["tribunal-judiciaire-nanterre", "Dans le Nord", "ventes référencées dans le Nord"],
-      ["tribunal-judiciaire-le-puy-en-velay", "À Paris", "ventes référencées à Paris"],
+      ["tribunal-judiciaire-bobigny", "en Gironde", "ventes référencées en Gironde"],
+      ["tribunal-judiciaire-nanterre", "dans le Nord", "ventes référencées dans le Nord"],
+      ["tribunal-judiciaire-le-puy-en-velay", "à Paris", "ventes référencées à Paris"],
     ] as const) {
       cleanup();
       render(await Page(params(slug)));
-      const block = screen.getByRole("region", { name: "Pour comprendre" });
-      expect(block.textContent, slug).toContain(heading);
-      expect(block.textContent, slug).not.toMatch(/Dans (Gironde|Nord|Paris)/);
+      const list = screen.getByRole("region", { name: "Calendrier des ventes à venir" });
+      expect(
+        within(list).getByRole("link", { name: `Ventes aux enchères ${heading}` }),
+      ).toBeTruthy();
       expect(
         screen.getByRole("region", { name: "Être prévenu des ventes de ce tribunal" }).textContent,
       ).toContain(intro);
@@ -624,17 +747,35 @@ describe("page d'un tribunal : contenu", () => {
     ).toContain("Ventes à venir12");
     const text = document.body.textContent ?? "";
     expect(text).not.toContain("Aucune vente à venir n’est référencée");
-    const list = screen.getByRole("region", { name: "Les ventes à venir" });
+    const list = screen.getByRole("region", { name: "Calendrier des ventes à venir" });
     expect(list.textContent).toContain("Le détail des ventes n’est pas disponible pour le moment.");
   });
 
-  it("garde un texte d'introduction générique, sans conseil", async () => {
+  it("répond dès la première phrase, puis place les réserves sous la liste", async () => {
+    mockSales({ status: "ok", sales: [sale("a", { city: "Pantin", propertyType: "house" })] });
+    mocks.activity.mockResolvedValue({ status: "ok", items: [{ ...BOBIGNY, upcomingCount: 1 }] });
     const { container } = render(await Page(params("tribunal-judiciaire-bobigny")));
-    const intro = container.querySelector("header")?.textContent ?? "";
-    expect(intro).toContain("catalogue public");
-    expect(intro).toContain("ne constituent pas un conseil juridique");
-    expect(intro).not.toMatch(/investir|rentab|opportunit/i);
-    expect(intro).not.toMatch(/adjug|prix d’adjudication/i);
+    const intro = (container.querySelector("header")?.textContent ?? "").replace(/\s/g, " ");
+    expect(intro).toContain(
+      "Nous avons relevé 1 vente immobilière à venir au tribunal judiciaire de Bobigny. La prochaine audience de vente connue est annoncée le 10 novembre 2026 : une maison à Pantin, mise à prix 80 000 €.",
+    );
+    expect(intro).toContain(
+      "maisons, appartements, immeubles, terrains, locaux. Les ventes de meubles, de véhicules ou de matériel n’y figurent pas, même après une liquidation judiciaire.",
+    );
+    expect(intro).not.toMatch(/conseil|investir|rentab|opportunit|adjug/i);
+
+    const list = screen.getByRole("region", { name: "Calendrier des ventes à venir" });
+    const text = list.textContent ?? "";
+    const order = [
+      "Dates relevées dans les annonces ; une vente peut être reportée ou annulée.",
+      "Pantin",
+      "Ventes aux enchères en Seine-Saint-Denis",
+      "Les chiffres sont calculés sur le catalogue public au 15 octobre 2026 et peuvent évoluer ; seuls le cahier des conditions de vente et les pièces officielles font foi. Ces informations ne constituent pas un conseil juridique.",
+    ].map((part) => text.indexOf(part));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    const figures = screen.getByRole("region", { name: "Dans le catalogue Immojudis" });
+    expect(list.compareDocumentPosition(figures) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -673,7 +814,7 @@ describe("page d'un tribunal : bloc « Enchérir devant ce tribunal »", () => {
       "La garantie à remettre avant les enchères",
       "L’audience et le greffe",
     ]);
-    const list = screen.getByRole("region", { name: "Les 3 prochaines ventes" });
+    const list = screen.getByRole("region", { name: "Calendrier des ventes à venir" });
     const alert = screen.getByRole("region", { name: "Être prévenu des ventes de ce tribunal" });
     expect(list.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(block.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -709,7 +850,7 @@ describe("page d'un tribunal : bloc « Enchérir devant ce tribunal »", () => {
       cleanup();
       const block = await renderBlock({ ...BOBIGNY, department }, "tribunal-judiciaire-bobigny");
       expect(block, department).toBeNull();
-      expect(screen.getByRole("region", { name: "Les 3 prochaines ventes" })).toBeTruthy();
+      expect(screen.getByRole("region", { name: "Calendrier des ventes à venir" })).toBeTruthy();
     }
   });
 

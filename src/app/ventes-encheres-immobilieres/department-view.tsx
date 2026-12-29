@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { HighlightedFigure } from "@/components/departments/HighlightedFigure";
 import { ProportionalBars } from "@/components/departments/ProportionalBars";
@@ -7,6 +7,7 @@ import { SectorAlertCta } from "@/components/SectorAlertCta";
 import { Card, Eyebrow, PageTitle, buttonClasses } from "@/components/ui/primitives";
 import {
   DEPARTMENT_PAGES_PATH,
+  departmentAnswer,
   departmentNextDateLabel,
   departmentSearchPath,
   hasFewDepartmentSales,
@@ -17,15 +18,19 @@ import {
 } from "@/lib/department-pages";
 import { departmentRegionName } from "@/lib/department-geography";
 import { departmentIn } from "@/lib/department-grammar";
-import { formatDate, formatStartingPrice, formatWeekday } from "@/lib/format";
+import { formatDate, formatStartingPrice, formatWeekday, unbrokenTime } from "@/lib/format";
 import { pathWithSearch } from "@/lib/navigation";
 import { OBSERVATORY_PATH, OBSERVATORY_TITLE } from "@/lib/observatory";
 import { departmentAdjudications } from "@/lib/observatory-departments";
-import type { PublicTribunalActivity } from "@/lib/public-tribunal-activity";
 import { EXISTING_GUIDE } from "@/lib/resource-articles";
 import { understandingAndRotatingResources } from "@/lib/resource-related";
 import { saleDisplayTime } from "@/lib/seo";
-import { hasReadableTribunalName, tribunalPagePath } from "@/lib/tribunal-pages";
+import {
+  atTribunalOf,
+  hasReadableTribunalName,
+  tribunalNameInSentence,
+  type TribunalPage,
+} from "@/lib/tribunal-pages";
 import { cn } from "@/lib/utils";
 
 const count = new Intl.NumberFormat("fr-FR");
@@ -119,7 +124,8 @@ export function DepartmentView({
 }: {
   department: DepartmentRef;
   stats: DepartmentStats | null;
-  tribunals: readonly PublicTribunalActivity[];
+  /** Tous les tribunaux connus du département, avec ou sans vente, et l'adresse de leur page. */
+  tribunals: readonly TribunalPage[];
   generatedAt: string;
   /** Départements limitrophes et leur nombre de ventes à venir (aucun outre-mer). */
   neighbors: ReadonlyArray<DepartmentRef & { upcomingCount: number }>;
@@ -131,7 +137,7 @@ export function DepartmentView({
   const sales = stats?.sales ?? [];
   const cities = stats?.cities ?? [];
   const nextDate = formatDate(stats?.nextSaleDate, "Date à confirmer", stats?.nextSaleTimeZone);
-  const nextTime = saleDisplayTime(stats?.nextSaleDate, stats?.nextSaleTimeZone);
+  const nextTime = unbrokenTime(saleDisplayTime(stats?.nextSaleDate, stats?.nextSaleTimeZone));
   const nextDay = stats?.nextSaleDate
     ? isSaleToday(stats.nextSaleDate, stats.nextSaleTimeZone, now)
       ? "aujourd’hui"
@@ -140,6 +146,10 @@ export function DepartmentView({
   const updated = formatDate(generatedAt, null);
   const searchHref = departmentSearchPath(department);
   const where = departmentIn(department);
+  const activeTribunals = tribunals.filter(({ activity }) => activity.upcomingCount > 0);
+  const emptyTribunals = tribunals.filter(
+    ({ activity }) => activity.upcomingCount === 0 && hasReadableTribunalName(activity),
+  );
   const region = departmentRegionName(department.code);
 
   return (
@@ -179,9 +189,10 @@ export function DepartmentView({
           )}
         </PageTitle>
         <p className="mt-3 max-w-[41rem] text-base text-ink-soft">
-          Au tribunal, chez le notaire et ventes de l’État, d’après le catalogue public
-          {updated ? ` au ${updated}` : ""}. Seuls le cahier des conditions de vente et les pièces
-          officielles font foi.
+          {stats && total > 0
+            ? departmentAnswer(department, stats, updated, now)
+            : `Au tribunal, chez le notaire et ventes de l’État, d’après le catalogue public${updated ? ` au ${updated}` : ""}.`}{" "}
+          Seuls le cahier des conditions de vente et les pièces officielles font foi.
         </p>
 
         {total > 0 ? (
@@ -305,36 +316,22 @@ export function DepartmentView({
             )}
           </section>
 
-          {hasFewDepartmentSales(total) && nearbySales.length > 0 ? (
-            <section aria-labelledby="a-proximite" className="mt-11">
-              <h2 id="a-proximite" className="font-display text-xl font-semibold">
-                Les prochaines ventes dans les départements limitrophes
-              </h2>
-              <UpcomingSaleWeeks
-                sales={nearbySales}
-                now={now}
-                returnTo={department.path}
-                showDepartment
-              />
-            </section>
-          ) : null}
-
           <section aria-labelledby="tribunaux" className="mt-11">
             <h2 id="tribunaux" className="font-display text-xl font-semibold">
               Tribunaux et ventes
             </h2>
-            {tribunals.length > 0 ? (
+            {activeTribunals.length > 0 ? (
               <ul className="mt-3 divide-y divide-line-soft rounded-lg border border-line-soft bg-white">
-                {tribunals.map((tribunal) => (
+                {activeTribunals.map(({ activity: tribunal, path }) => (
                   <li
                     key={tribunal.code}
                     className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-3.5 py-3 sm:px-[1.125rem] sm:py-3.5"
                   >
                     <Link
-                      href={tribunalPagePath(tribunal.code, tribunal)}
+                      href={path}
                       className="min-w-0 font-semibold underline-offset-4 hover:underline"
                     >
-                      {tribunal.name}
+                      Ventes {atTribunalOf(tribunal)}
                     </Link>
                     <span className="text-right">
                       <span className="block font-semibold text-brand-navy tabular-nums">
@@ -353,6 +350,20 @@ export function DepartmentView({
                 ))}
               </ul>
             ) : null}
+            {emptyTribunals.length > 0 ? (
+              <p className="mt-3 text-sm text-ink-soft">
+                Sans vente relevée pour le moment :{" "}
+                {emptyTribunals.map(({ activity, path }, index) => (
+                  <Fragment key={activity.code}>
+                    {index > 0 ? ", " : ""}
+                    <Link href={path} className="font-semibold text-gold-text underline">
+                      {tribunalNameInSentence(activity)}
+                    </Link>
+                  </Fragment>
+                ))}
+                .
+              </p>
+            ) : null}
             <p className="mt-3 text-sm text-ink-soft">
               Une vente peut dépendre d’un tribunal situé dans un autre département.{" "}
               <Link href="/tribunaux" className="font-semibold text-gold-text underline">
@@ -361,6 +372,20 @@ export function DepartmentView({
               .
             </p>
           </section>
+
+          {hasFewDepartmentSales(total) && nearbySales.length > 0 ? (
+            <section aria-labelledby="a-proximite" className="mt-11">
+              <h2 id="a-proximite" className="font-display text-xl font-semibold">
+                Les prochaines ventes dans les départements limitrophes
+              </h2>
+              <UpcomingSaleWeeks
+                sales={nearbySales}
+                now={now}
+                returnTo={department.path}
+                showDepartment
+              />
+            </section>
+          ) : null}
 
           <AdjudicationHistory department={department} where={where} />
 

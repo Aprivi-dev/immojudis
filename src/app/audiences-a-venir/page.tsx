@@ -5,6 +5,7 @@ import { loadPublicTribunalActivity } from "@/lib/public-tribunal-activity.serve
 import { loadAmbiguousTribunalCodes } from "@/lib/tribunal-ambiguity.server";
 import { tribunalPages } from "@/lib/tribunal-pages";
 import {
+  HEARINGS_PAGE_TITLE,
   HEARINGS_PATH,
   dedupeHearings,
   hearingsPageDescription,
@@ -44,7 +45,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     ...pageMetadata({
       path: HEARINGS_PATH,
-      title: "Audiences de ventes judiciaires à venir",
+      title: { absolute: HEARINGS_PAGE_TITLE },
       // « à date annoncée » : le mot de la page et des annonces, pas « date sourcée » (jargon interne).
       description: hearingsPageDescription(weekCount, laterCount).replace(
         "à date sourcée",

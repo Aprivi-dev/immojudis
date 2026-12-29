@@ -22,6 +22,7 @@ export {
   formatShortDateTime,
   formatNumericDate,
   formatDayMonth,
+  unbrokenTime,
 } from "./format/dates";
 export { formatCompactAddress } from "./format/address";
 export {

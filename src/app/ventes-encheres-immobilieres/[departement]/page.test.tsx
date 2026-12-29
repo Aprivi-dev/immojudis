@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aggregateDepartments, type DepartmentSaleInput } from "@/lib/department-pages";
 
-const mocks = vi.hoisted(() => ({ catalogue: vi.fn(), tribunals: vi.fn() }));
+const mocks = vi.hoisted(() => ({ catalogue: vi.fn(), tribunals: vi.fn(), directory: vi.fn() }));
 
 vi.mock("@/lib/department-pages.server", async () => {
   const actual = await vi.importActual<typeof import("@/lib/department-pages.server")>(
@@ -13,6 +13,9 @@ vi.mock("@/lib/department-pages.server", async () => {
 });
 vi.mock("@/lib/public-tribunal-activity.server", () => ({
   loadPublicTribunalActivity: mocks.tribunals,
+}));
+vi.mock("@/lib/public-tribunal-directory.server", () => ({
+  tryLoadPublicTribunalDirectory: mocks.directory,
 }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -62,6 +65,7 @@ beforeEach(() => {
   process.env.SITE_URL = "https://immojudis.com";
   mocks.catalogue.mockReset();
   mocks.tribunals.mockReset();
+  mocks.directory.mockResolvedValue({ status: "ok", items: [] });
   mocks.tribunals.mockResolvedValue({
     status: "ok",
     items: [
@@ -163,7 +167,9 @@ describe("page d'un département : indexation", () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     const metadata = await generateMetadata(params("gironde"));
     expect(metadata.robots).toBeUndefined();
-    expect(metadata.title).toBe("Enchères immobilières : Gironde");
+    expect(metadata.title).toEqual({
+      absolute: "Ventes aux enchères immobilières en Gironde (33)",
+    });
     expect(metadata.alternates?.canonical).toBe("/ventes-encheres-immobilieres/gironde");
     expect(metadata.openGraph).toMatchObject({
       url: "/ventes-encheres-immobilieres/gironde",
@@ -207,6 +213,20 @@ describe("page d'un département : contenu", () => {
     expect(container.querySelector("header")?.textContent).toContain(
       "Ventes aux enchères · Nouvelle-Aquitaine",
     );
+    expect(container.textContent).toContain(
+      "D’après le catalogue public au 15 octobre 2026, nous avons relevé 3 ventes immobilières à venir en Gironde, au tribunal. La prochaine date annoncée est le 10 novembre 2026, avec plusieurs ventes ce jour-là. Seuls le cahier des conditions de vente et les pièces officielles font foi.",
+    );
+    // Les tribunaux suivent la liste des ventes, avant les départements limitrophes.
+    const courts = screen.getByRole("region", { name: "Tribunaux et ventes" });
+    expect(
+      within(courts)
+        .getByRole("link", { name: "Ventes au tribunal de Bordeaux" })
+        .getAttribute("href"),
+    ).toBe("/tribunaux/tribunal-judiciaire-bordeaux");
+    expect(courts.previousElementSibling).toBe(
+      screen.getByRole("region", { name: "Les prochaines ventes" }),
+    );
+
     const figures = screen.getByRole("region", { name: "Les chiffres du département" });
     expect(figures.textContent).toContain("Ventes à venir3");
     expect(figures.textContent).toContain("au 15 octobre 2026");
@@ -234,6 +254,58 @@ describe("page d'un département : contenu", () => {
     expect(container.textContent).toContain("Mérignac");
   });
 
+  it("lie tous les tribunaux du département, avec ou sans vente, à leur adresse publiée", async () => {
+    mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
+    const entry = (code: string, searchName: string, department: string) => ({
+      code,
+      name: searchName.replace("TJ ", ""),
+      searchName,
+      city: null,
+      department,
+    });
+    const courts = async () => {
+      cleanup();
+      render(await Page(params("gironde")));
+      return screen.getByRole("region", { name: "Tribunaux et ventes" });
+    };
+    mocks.directory.mockResolvedValue({
+      status: "ok",
+      items: [
+        entry("bordeaux", "TJ Bordeaux", "33"),
+        entry("libourne", "TJ Libourne", "33"),
+        entry("justice_tj_1_210", "justice_tj_1_210", "33"),
+        entry("lille", "TJ Lille", "59"),
+      ],
+    });
+    const section = await courts();
+    expect(section.textContent).toContain(
+      "Sans vente relevée pour le moment : tribunal judiciaire de Libourne.",
+    );
+    expect(
+      within(section)
+        .getByRole("link", { name: "tribunal judiciaire de Libourne" })
+        .getAttribute("href"),
+    ).toBe("/tribunaux/tribunal-judiciaire-libourne");
+
+    // Un autre tribunal du même nom : l'adresse par code, comme partout ailleurs.
+    mocks.directory.mockResolvedValue({
+      status: "ok",
+      items: [entry("bordeaux", "TJ Bordeaux", "33"), entry("autre", "TJ Bordeaux", "974")],
+    });
+    expect(
+      within(await courts())
+        .getByRole("link", { name: "Ventes au tribunal de Bordeaux" })
+        .getAttribute("href"),
+    ).toBe("/tribunaux/bordeaux");
+
+    // Une lecture en échec n'affirme rien des tribunaux sans vente.
+    mocks.directory.mockResolvedValue({ status: "error" });
+    expect((await courts()).textContent).not.toContain("Sans vente relevée");
+    mocks.directory.mockResolvedValue({ status: "ok", items: [entry("l", "TJ Libourne", "33")] });
+    mocks.tribunals.mockResolvedValue({ status: "error" });
+    expect((await courts()).textContent).not.toContain("Sans vente relevée");
+  });
+
   it("transmet la page du département à la fiche dans le navigateur seulement (« Retour aux ventes du département »)", async () => {
     mocks.catalogue.mockResolvedValue(aggregateDepartments(THREE, NOW));
     render(await Page(params("gironde")));
@@ -257,9 +329,9 @@ describe("page d'un département : contenu", () => {
     expect(figures.textContent).toContain("Mise à prix médiane au tribunal");
     expect(figures.textContent).toContain("sur 3 ventes au tribunal");
     // Le jour et l'heure de la prochaine audience (heure de Paris).
-    expect(figures.textContent).toContain("mardi, à 14 h 00");
+    expect(figures.textContent).toContain("mardi, à 14\u00a0h\u00a000");
     const list = screen.getByRole("region", { name: "Les prochaines ventes" });
-    expect(list.textContent).toContain("audience à 14 h 00");
+    expect(list.textContent).toContain("audience à 14\u00a0h\u00a000");
     expect(list.textContent).toContain("Mise à prix");
     expect(list.textContent).toContain("Au tribunal");
     expect(list.textContent).not.toContain("Prix publié");
@@ -285,8 +357,8 @@ describe("page d'un département : contenu", () => {
     expect(figures.textContent).toContain("aucune vente au tribunal chiffrée");
     const list = screen.getByRole("region", { name: "Les prochaines ventes" });
     const text = list.textContent ?? "";
-    expect(text).toContain("séance à 11 h 00");
-    expect(text).toContain("échéance à 11 h 00");
+    expect(text).toContain("séance à 11\u00a0h\u00a000");
+    expect(text).toContain("échéance à 11\u00a0h\u00a000");
     expect(text).toContain("vente, heure à confirmer");
     expect(text).toContain("Chez le notaire");
     expect(text).toContain("Vente de l’État");
@@ -312,7 +384,7 @@ describe("page d'un département : contenu", () => {
     expect(figures.textContent).not.toContain("20 octobre 2026");
     const list = screen.getByRole("region", { name: "Les prochaines ventes" });
     expect(list.textContent).toContain("Vente reportée · nouvelle date à confirmer");
-    expect(list.textContent).not.toContain("audience à 12 h 00");
+    expect(list.textContent).not.toContain("audience à 12\u00a0h\u00a000");
     // La vente reportée va dans un dernier groupe, sans pavé de date.
     expect(
       within(list)
@@ -344,7 +416,7 @@ describe("page d'un département : contenu", () => {
     expect(today.textContent).toContain("Aujourd’hui");
     expect(within(list).getAllByText("Aujourd’hui")).toHaveLength(1);
     const figures = screen.getByRole("region", { name: "Les chiffres du département" });
-    expect(figures.textContent).toContain("aujourd’hui, à 12 h 00");
+    expect(figures.textContent).toContain("aujourd’hui, à 12\u00a0h\u00a000");
   });
 
   it("propose à un visiteur « Recevoir les nouvelles ventes de ce secteur » via la connexion", async () => {

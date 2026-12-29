@@ -12,7 +12,7 @@ import {
   saleDateBlock,
   type DepartmentSale,
 } from "@/lib/department-pages";
-import { formatStartingPrice, propertyTypeLabel } from "@/lib/format";
+import { formatStartingPrice, propertyTypeLabel, unbrokenTime } from "@/lib/format";
 import { saleDisplayTime, seoSurface } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
@@ -52,7 +52,7 @@ function SaleRow({
   const details = [
     propertyTypeLabel(sale.propertyType),
     seoSurface(sale.surfaceM2),
-    departmentSaleTimeText(sale, saleDisplayTime(sale.saleDate, sale.timeZone), now),
+    departmentSaleTimeText(sale, unbrokenTime(saleDisplayTime(sale.saleDate, sale.timeZone)), now),
     identical ? `annonce ${identical.rank} sur ${identical.of} de même description` : null,
   ].filter(Boolean);
   return (

@@ -20,8 +20,8 @@ import { loadTribunalAndHearingPaths } from "@/lib/sitemap-tribunal-hearing-page
 // robots.txt lists the three. Served from the cache and rebuilt at most every hour (the data it
 // reads is itself cached for an hour): a request no longer pays the 3.5 s of the full reading. Next.js
 // wants a literal here; it must stay equal to PUBLIC_TRIBUNAL_ACTIVITY_REVALIDATE_SECONDS (a test
-// checks it). A database that cannot be read leaves the courts and departments out of the file
-// (see below), and the next revalidation brings them back.
+// checks it). When the database cannot be read, see `sitemap()` below: the reading of the courts
+// throws in production, and the departments with a history stay listed.
 export const revalidate = 3600;
 
 // The departments are read in full when the data cache is empty (up to 100 database calls): same
@@ -77,9 +77,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // `/tribunaux` then stays listed (only a successful read that finds no court removes it).
   // Without the catalogue, the department pages that do not depend on it stay listed: an outage must
   // not remove them.
-  // The readings are independent: they run together (the courts and hearings paths and the pages by
-  // type of property or sale do not throw, see `loadTribunalAndHearingPaths` and
-  // `loadIndexableSaleLandingPaths`).
+  // The readings are independent: they run together (`loadIndexableSaleLandingPaths` does not throw;
+  // `loadTribunalAndHearingPaths` throws in production so that the last sitemap stays served).
   const [tribunals, departments, tribunalAndHearingPaths, saleLandingPaths] = await Promise.all([
     loadPublicTribunalActivity(),
     tryLoadDepartmentCatalogue(),
@@ -105,8 +104,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...(lastModified ? { lastModified } : {}),
     }));
 
-  // Pages des tribunaux (au moins 1 vente à venir) et page des audiences (au moins 3 audiences) :
-  // mêmes seuils que leur balise robots. Aucune date de modification, comme les départements.
+  // Pages des tribunaux et page des audiences : mêmes règles que leur balise robots.
+  // Aucune date de modification, comme les départements.
   const tribunalAndHearingPages = tribunalAndHearingPaths.map((path) => ({
     url: `${origin}${path}`,
   }));

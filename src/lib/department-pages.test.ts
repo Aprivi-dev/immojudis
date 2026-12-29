@@ -5,6 +5,7 @@ import {
   DEPARTMENTS,
   aggregateDepartments,
   compareSalesByDate,
+  departmentAnswer,
   departmentFromCode,
   departmentFromNumberSlug,
   departmentFromSlug,
@@ -24,6 +25,7 @@ import {
   indexableDepartments,
   isDepartmentPageIndexable,
   nearbyDepartmentSales,
+  nextDaySales,
   isSaleToday,
   normalizeDepartmentCity,
   saleDateBlock,
@@ -503,9 +505,18 @@ describe("communes les plus présentes", () => {
 });
 
 describe("titres et descriptions", () => {
-  it("tient dans 48 caractères de titre pour chaque département", () => {
+  const gironde = departmentFromSlug("gironde")!;
+
+  it("titre chaque département en 60 caractères au plus, avec son numéro", () => {
+    const title = (code: string) => departmentPageTitle(departmentFromCode(code)!);
+    expect(title("74")).toBe("Ventes aux enchères immobilières en Haute-Savoie (74)");
+    expect(title("75")).toBe("Ventes aux enchères immobilières à Paris (75)");
+    expect(title("974")).toBe("Ventes aux enchères immobilières à La Réunion (974)");
+    expect(title("65")).toBe("Ventes aux enchères immobilières : Hautes-Pyrénées (65)");
+    expect(title("04")).toBe("Enchères immobilières : Alpes-de-Haute-Provence (04)");
     for (const department of DEPARTMENTS) {
-      expect(departmentPageTitle(department).length).toBeLessThanOrEqual(48);
+      expect(departmentPageTitle(department).length).toBeLessThanOrEqual(60);
+      expect(departmentPageTitle(department)).toContain(`(${department.code})`);
     }
   });
 
@@ -513,25 +524,22 @@ describe("titres et descriptions", () => {
     const stats = {
       upcomingCount: 12,
       nextSaleDate: "2026-11-10T13:00:00Z",
-      nextSaleVenueType: "tribunal" as const,
+      nextSaleTimeZone: undefined,
+      venueTypes: ["state", "tribunal", "notary"] as SaleVenueType[],
       medianStartingPriceEur: 85_000,
     };
-    const gironde = departmentFromSlug("gironde")!;
-    const text = departmentPageDescription(gironde, stats);
-    expect(text).toContain("12 ventes aux enchères immobilières à venir (Gironde, 33)");
-    expect(text).toContain("prochaine audience le 10 novembre 2026");
-    expect(text).toMatch(/mise à prix médiane au tribunal 85\s000\s€/);
+    expect(departmentPageDescription(gironde, stats)).toBe(
+      "12 ventes aux enchères immobilières à venir en Gironde (33), au tribunal, chez le notaire ou par l’État. Prochaine date : 10 novembre 2026.",
+    );
+    // La médiane reste quand elle tient.
+    expect(departmentPageDescription(gironde, { ...stats, venueTypes: ["tribunal"] })).toMatch(
+      /\(33\), au tribunal\. Prochaine date : 10 novembre 2026\. Mise à prix médiane au tribunal : 85\s000\s€\.$/,
+    );
     for (const department of DEPARTMENTS) {
       for (const sample of [
         stats,
         { ...stats, upcomingCount: 1 },
-        { ...stats, medianStartingPriceEur: null },
-        {
-          upcomingCount: 4,
-          nextSaleDate: null,
-          nextSaleVenueType: null,
-          medianStartingPriceEur: null,
-        },
+        { ...stats, medianStartingPriceEur: null, nextSaleDate: null },
         null,
       ]) {
         const description = departmentPageDescription(department, sample);
@@ -541,37 +549,114 @@ describe("titres et descriptions", () => {
     }
   });
 
-  it("ne parle d'audience et de mise à prix que pour le tribunal", () => {
-    const gironde = departmentFromSlug("gironde")!;
-    const base = {
-      upcomingCount: 5,
-      nextSaleDate: "2026-11-10T13:00:00Z",
-      medianStartingPriceEur: null,
-    };
-    expect(departmentPageDescription(gironde, { ...base, nextSaleVenueType: "notary" })).toContain(
-      "prochaine vente le 10 novembre 2026",
-    );
-    expect(departmentPageDescription(gironde, { ...base, nextSaleVenueType: "state" })).toContain(
-      "prochaine échéance le 10 novembre 2026",
-    );
-    for (const venueType of ["notary", "state", "online", "unknown", null] as const) {
-      expect(
-        departmentPageDescription(gironde, { ...base, nextSaleVenueType: venueType }),
-      ).not.toContain("audience");
-    }
-  });
-
-  it("accorde le singulier et dit l'absence de vente", () => {
-    const gironde = departmentFromSlug("gironde")!;
-    expect(
+  it("ne cite que les types de vente présents, et aucun si l'un n'est pas établi", () => {
+    const describe = (venueTypes: SaleVenueType[]) =>
       departmentPageDescription(gironde, {
         upcomingCount: 1,
         nextSaleDate: null,
-        nextSaleVenueType: null,
+        nextSaleTimeZone: undefined,
+        venueTypes,
         medianStartingPriceEur: null,
-      }),
-    ).toContain("1 vente aux enchères immobilière à venir");
+      });
+    const head = "1 vente immobilière aux enchères à venir en Gironde (33)";
+    expect(describe(["notary"])).toBe(`${head}, chez le notaire.`);
+    expect(describe(["state", "tribunal"])).toBe(`${head}, au tribunal ou par l’État.`);
+    expect(describe(["tribunal", "unknown"])).toBe(`${head}.`);
+    expect(describe(["tribunal", "online"])).toBe(`${head}.`);
     expect(departmentPageDescription(gironde, null)).toContain("Aucune vente");
+  });
+
+  it("ouvre la page par le nombre de ventes, la prochaine date et la commune", () => {
+    const answer = (code: string, ...sales: DepartmentSaleInput[]) => {
+      const stats = aggregateDepartments(
+        sales.map((item) => ({ ...item, department: code })),
+        NOW,
+      ).departments[code]!;
+      return departmentAnswer(departmentFromCode(code)!, stats, "15 octobre 2026", NOW);
+    };
+    expect(answer("33", sale("a"))).toBe(
+      "D’après le catalogue public au 15 octobre 2026, nous avons relevé 1 vente immobilière à venir en Gironde, au tribunal. La prochaine date annoncée est le 10 novembre 2026, pour un bien situé à Bordeaux.",
+    );
+    expect(
+      answer(
+        "43",
+        sale("a", { city: "Le Puy-en-Velay", venueType: "state" }),
+        sale("b", { saleDate: "2026-11-11T13:00:00Z" }),
+      ),
+    ).toBe(
+      "D’après le catalogue public au 15 octobre 2026, nous avons relevé 2 ventes immobilières à venir en Haute-Loire, au tribunal ou par l’État. La prochaine date annoncée est le 10 novembre 2026, pour un bien situé au Puy-en-Velay.",
+    );
+    expect(answer("75", sale("a"), sale("b", { city: null }))).toContain(
+      "à Paris, au tribunal. La prochaine date annoncée est le 10 novembre 2026, avec plusieurs ventes ce jour-là.",
+    );
+    // Un type de vente non établi : la phrase dit ce que couvre le catalogue.
+    expect(answer("33", sale("a", { venueType: null }))).toMatch(
+      /^D’après le catalogue public des ventes au tribunal, chez le notaire et de l’État au 15 octobre 2026, nous avons relevé 1 vente immobilière à venir en Gironde\. /,
+    );
+    // Une vente reportée seule : aucune date.
+    expect(answer("33", sale("a", { status: "postponed" }))).toBe(
+      "D’après le catalogue public au 15 octobre 2026, nous avons relevé 1 vente immobilière à venir en Gironde, au tribunal.",
+    );
+  });
+});
+
+describe("vente datée d'un jour seul (minuit UTC)", () => {
+  const dayOnly = sale("jour", { saleDate: "2026-11-10T00:00:00+00:00" });
+  const morning = new Date("2026-11-10T08:00:00Z");
+  // 23 h 30 UTC le 10 : déjà le 11 à Paris.
+  const nextDay = new Date("2026-11-10T23:30:00Z");
+  const texts = (now: Date) => [
+    departmentSaleDateText(dayOnly, { date: "10 novembre 2026", time: null }, now),
+    departmentSaleTimeText(dayOnly, null, now),
+  ];
+
+  it("reste à venir tout ce jour-là, à Paris", () => {
+    expect(nextDaySales([dayOnly], morning)).toHaveLength(1);
+    expect(aggregateDepartments([dayOnly], morning).departments["33"].nextSaleDate).toBe(
+      dayOnly.saleDate,
+    );
+    expect(texts(morning)).toEqual(["audience le 10 novembre 2026", "audience, heure à confirmer"]);
+  });
+
+  it("est passée le lendemain, à Paris", () => {
+    expect(nextDaySales([dayOnly], nextDay)).toEqual([]);
+    expect(texts(nextDay)).toEqual(["Date de vente passée", "Date de vente passée"]);
+  });
+
+  it("ne change rien pour une vente qui a une heure", () => {
+    expect(nextDaySales([sale("h", { saleDate: "2026-11-10T07:00:00Z" })], morning)).toEqual([]);
+  });
+});
+
+describe("nextDaySales", () => {
+  it("garde les ventes du prochain jour, ni passées, ni reportées, ni sans date", () => {
+    const ids = nextDaySales(
+      [
+        sale("suivante", { saleDate: "2026-11-11T09:00:00Z" }),
+        sale("après-midi", { saleDate: "2026-11-10T15:00:00Z" }),
+        sale("matin", { saleDate: "2026-11-10T09:00:00Z" }),
+        sale("reportée", { saleDate: "2026-10-20T09:00:00Z", status: "postponed" }),
+        sale("passée", { saleDate: "2026-10-01T09:00:00Z" }),
+        sale("sans date", { saleDate: null }),
+      ],
+      NOW,
+    ).map(({ id }) => id);
+    expect(ids).toEqual(["matin", "après-midi"]);
+    expect(nextDaySales([], NOW)).toEqual([]);
+  });
+
+  it("compte le jour sur le lieu de la vente", () => {
+    // 21 h UTC : déjà le lendemain à La Réunion, encore le même jour à Paris.
+    const day = (timeZone?: string) =>
+      nextDaySales(
+        [
+          sale("a", { saleDate: "2026-11-10T09:00:00Z", timeZone }),
+          sale("b", { saleDate: "2026-11-10T21:00:00Z", timeZone }),
+        ],
+        NOW,
+      ).length;
+    expect(day()).toBe(2);
+    expect(day("Indian/Reunion")).toBe(1);
   });
 });
 
