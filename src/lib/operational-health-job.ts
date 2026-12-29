@@ -2,12 +2,13 @@ import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { evaluateAutopilotBlockage } from "@/lib/information-agent/autopilot-blockage";
 import { evaluateAutopilotSilence } from "@/lib/information-agent/autopilot-settings";
-import { operationalErrorMessage } from "@/lib/monitored-job.server";
+import { logCron, operationalErrorMessage } from "@/lib/monitored-job.server";
+import { sendDueOperationalAlertDigest } from "@/lib/operational-alert-digest";
 import { deliverOperationalAlertNotifications } from "@/lib/operational-alerts";
 import { runApprovedErasure } from "@/lib/privacy-erasure-approval";
 import { followUpPrivacyRequests } from "@/lib/privacy-request-notifications";
 
-/** Tâche planifiée `operational-health` : évaluations de santé, remise des alertes, puis effacement approuvé. */
+/** Tâche planifiée `operational-health` : évaluations de santé, remise des alertes, résumé du matin, puis effacement approuvé. */
 export async function evaluateOperationalHealth(
   now = new Date(),
 ): Promise<Record<string, unknown>> {
@@ -55,6 +56,15 @@ export async function evaluateOperationalHealth(
   const results = await Promise.allSettled(evaluations.map(([, evaluation]) => evaluation));
   // Deliver incidents even when an independent evaluator fails.
   const delivery = await deliverOperationalAlertNotifications();
+  // Après les évaluations : le résumé du matin lit les alertes telles qu'elles viennent d'être mises à jour. Son
+  // échec a sa propre exécution en échec : il ne met pas cette tâche en retard, et le passage suivant le refait.
+  const digest = await sendDueOperationalAlertDigest({ now }).catch((error: unknown) => {
+    logCron("error", {
+      status: "alert_digest_unavailable",
+      message: operationalErrorMessage(error),
+    });
+    return { ok: false, sent: 0 };
+  });
   // Après le suivi des demandes, qui écrit aussi dans leur `metadata`, et après la remise des alertes, qu'un
   // effacement long ne doit pas retarder. Ne lève jamais.
   const approvedErasure = await runApprovedErasure(now);
@@ -81,5 +91,6 @@ export async function evaluateOperationalHealth(
     ),
     approvedErasure,
     externalAlerts: delivery,
+    alertDigest: digest,
   };
 }

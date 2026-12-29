@@ -292,8 +292,9 @@ select pg_temp.reject('2026-12-20 09:00+00', 'signature_invalid', 1);
 select pg_temp.evaluate('2026-12-20 10:30+00');
 select is(
   pg_temp.alert('stripe.webhook.rejected'),
-  'open:warning',
-  'deux signatures invalides sur l''heure en cours et la précédente ouvrent un avertissement'
+  -- Critique : un secret mal posé fait refuser toutes les livraisons (20270105000900).
+  'open:critical',
+  'deux signatures invalides sur l''heure en cours et la précédente ouvrent l''alerte en critique'
 );
 
 select is(
@@ -345,7 +346,7 @@ select pg_temp.evaluate('2026-12-20 10:30+00');
 select is(
   pg_temp.alert('stripe.webhook.rejected'),
   'open:critical',
-  'un refus de mode garde le critique même avec des signatures invalides'
+  'un refus de mode et des signatures invalides : une seule alerte, critique'
 );
 
 select pg_temp.reset();

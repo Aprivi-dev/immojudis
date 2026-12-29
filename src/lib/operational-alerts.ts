@@ -3,14 +3,16 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { serverEnv } from "@/lib/env";
 import {
-  emailBreakable,
   emailKeyValueRows,
   emailLayout,
   emailParagraph,
   emailPreformatted,
 } from "@/lib/email-layout";
+import { formatDateTime } from "@/lib/format/dates";
 import { escapeHtml } from "@/lib/guards";
+import { errorCode } from "@/lib/log-error-code";
 import { OPERATIONAL_ALERT_IDENTIFIERS_KEY } from "@/lib/operational-alert-identifiers";
+import { describeOperationalAlert } from "@/lib/operational-alert-labels";
 
 export type OperationalAlertNotification = {
   alert_key: string;
@@ -80,8 +82,8 @@ export type OperationalAlertDeliverySummary = {
   claimed: number;
   delivered: number;
   failed: number;
-  /** Only when the email channel is on: how many incident emails left, how many did not. */
-  email?: { sent: number; failed: number };
+  /** Only when the email channel is on: immediate emails sent and failed, alerts left to the morning digest. */
+  email?: { sent: number; failed: number; deferred: number };
 };
 
 export async function deliverOperationalAlertNotifications({
@@ -89,11 +91,13 @@ export async function deliverOperationalAlertNotifications({
   env = process.env,
   fetchImpl = fetch,
   now = new Date(),
+  readReminders = readDailyReminders,
 }: {
   client?: OperationalAlertRpcClient;
   env?: Pick<NodeJS.ProcessEnv, string>;
   fetchImpl?: typeof fetch;
   now?: Date;
+  readReminders?: typeof readDailyReminders;
 } = {}): Promise<OperationalAlertDeliverySummary> {
   const config = resolveOperationalAlertDeliveryConfig(env);
   const emailConfig = resolveOperationalAlertEmailConfig(env);
@@ -115,21 +119,26 @@ export async function deliverOperationalAlertNotifications({
   if (error) throw new Error(error.message || "Unable to claim operational alerts.");
 
   const alerts = (data ?? []).map(withoutIdentifiers);
+  const reminders = emailConfig ? await remindersAmong(alerts, readReminders) : new Set<string>();
   let emailSent = 0;
   let emailFailed = 0;
+  let emailDeferred = 0;
   const outcomes = await Promise.all(
     alerts.map(async (alert) => {
+      const immediate = isImmediate(alert, reminders);
       // Both channels are tried, whatever the other does: the email is there for the day the primary one is
       // down. The notification succeeds on the primary channel when there is one (a failed email is logged
-      // and never retried through it); the email alone decides when it is the only channel.
+      // and never retried through it); the email alone decides when it is the only channel. An alert left to the
+      // morning digest needs nothing more here: the digest reads the alerts themselves.
       const [primary, emailResult] = await Promise.allSettled([
         config ? dispatchOperationalAlert(config, alert, fetchImpl, env) : Promise.resolve(),
-        emailConfig
+        emailConfig && immediate
           ? sendOperationalAlertEmail(emailConfig, alert, fetchImpl, env)
           : Promise.resolve(),
       ]);
       if (emailConfig) {
-        if (emailResult.status === "fulfilled") emailSent += 1;
+        if (!immediate) emailDeferred += 1;
+        else if (emailResult.status === "fulfilled") emailSent += 1;
         else {
           emailFailed += 1;
           logDelivery("error", {
@@ -177,8 +186,27 @@ export async function deliverOperationalAlertNotifications({
     claimed: alerts.length,
     delivered,
     failed: alerts.length - delivered,
-    ...(emailConfig ? { email: { sent: emailSent, failed: emailFailed } } : {}),
+    ...(emailConfig
+      ? { email: { sent: emailSent, failed: emailFailed, deferred: emailDeferred } }
+      : {}),
   };
+}
+
+/** Clés des simples rappels de 24 heures. Lecture en échec : aucun, l'email part tout de suite. */
+async function remindersAmong(
+  alerts: OperationalAlertNotification[],
+  readReminders: typeof readDailyReminders,
+): Promise<ReadonlySet<string>> {
+  const keys = alerts
+    .filter((alert) => alert.severity === "critical" && alert.event_type === "updated")
+    .map((alert) => alert.alert_key);
+  if (!keys.length) return new Set();
+  try {
+    return await readReminders(keys);
+  } catch (error) {
+    logDelivery("error", { channel: "email", status: "reminders_unread", code: errorCode(error) });
+    return new Set();
+  }
 }
 
 function errorMessage(reason: unknown): string {
@@ -212,39 +240,49 @@ export function resolveOperationalAlertEmailConfig(
   return { apiKey: email.resendApiKey, from: email.from, to };
 }
 
-const EVENT_LABELS: Record<OperationalAlertNotification["event_type"], string> = {
-  opened: "Incident ouvert",
-  updated: "Incident toujours ouvert",
-  escalated: "Incident aggravé",
-  resolved: "Incident résolu",
+/** Titre de l'email immédiat. Une fermeture n'y passe jamais : elle est dans le résumé du matin. */
+const IMMEDIATE_TITLES: Record<
+  Exclude<OperationalAlertNotification["event_type"], "resolved">,
+  string
+> = {
+  opened: "Nouvelle alerte critique",
+  updated: "Alerte critique en cours",
+  escalated: "Alerte critique aggravée",
+};
+
+type ImmediateAlert = OperationalAlertNotification & {
+  severity: "critical";
+  event_type: keyof typeof IMMEDIATE_TITLES;
 };
 
 /**
- * L'email d'incident : les faits de l'alerte et son détail, sans secret. Le détail arrive déjà sans la clé réservée
- * aux identifiants (`deliverOperationalAlertNotifications`).
+ * L'email immédiat d'une alerte critique : ce qui ne va pas, où agir, puis le détail technique, sans secret. Le détail
+ * arrive déjà sans la clé réservée aux identifiants (`deliverOperationalAlertNotifications`).
  */
 export function buildOperationalAlertEmail(
-  alert: OperationalAlertNotification,
+  alert: ImmediateAlert,
   environment: string,
   { from, to }: Pick<AlertEmailConfig, "from"> & { to: string },
 ) {
-  const label = EVENT_LABELS[alert.event_type];
+  const { label, place } = describeOperationalAlert(alert.alert_key);
+  const title = IMMEDIATE_TITLES[alert.event_type];
   const details = JSON.stringify(alert.details, null, 2).slice(0, 4_000);
-  const subject = `[Immojudis] ${label} · ${alert.severity} · ${alert.alert_key}`.slice(0, 200);
+  const subject = `[Immojudis] ${title} : ${label}`.slice(0, 200);
   const facts: Array<readonly [label: string, value: string]> = [
-    ["Catégorie", alert.category],
+    ["Où agir", `administration, « ${place.label} »`],
+    ["Première constatation", formatDateTime(alert.first_seen_at)],
+    ["Dernière constatation", formatDateTime(alert.last_seen_at)],
     ["Environnement", environment],
-    ["Première occurrence", alert.first_seen_at],
-    ["Dernière occurrence", alert.last_seen_at],
-    ...(alert.resolved_at ? ([["Résolution", alert.resolved_at]] as const) : []),
+    ["Référence", alert.alert_key],
   ];
-  const notice = "Cet email double l'alerte du workflow GitHub « Immojudis Operational Alert ».";
+  const notice =
+    "La suite de cette alerte (toujours ouverte ou refermée) sera dans le résumé du matin.";
   const lines = [
-    `${label} (${alert.severity}) : ${alert.alert_key}`,
+    `${title} : ${label}`,
     "",
     ...facts.map(([name, value]) => `${name} : ${value}`),
     "",
-    "Diagnostic :",
+    "Détail technique :",
     details,
     "",
     notice,
@@ -257,13 +295,11 @@ export function buildOperationalAlertEmail(
     // Email interne : le cadre commun sans pied (rien à se désinscrire d'une alerte d'exploitation).
     html: emailLayout({
       title: subject,
-      preheader: `Catégorie ${alert.category} · environnement ${environment} · dernière occurrence ${alert.last_seen_at}`,
+      preheader: `À voir dans ${place.label}, dernière constatation le ${formatDateTime(alert.last_seen_at)}`,
       content: [
-        emailParagraph(
-          `<strong>${escapeHtml(label)}</strong> (${escapeHtml(alert.severity)}) : ${emailBreakable(alert.alert_key)}`,
-        ),
+        emailParagraph(`<strong>${escapeHtml(title)}</strong> : ${escapeHtml(label)}`),
         emailKeyValueRows(facts),
-        emailParagraph("Diagnostic :", { marginBottom: 8 }),
+        emailParagraph("Détail technique :", { marginBottom: 8 }),
         emailPreformatted(details),
         emailParagraph(notice, { tone: "muted", size: "caption", marginBottom: 0 }),
       ].join(""),
@@ -272,9 +308,50 @@ export function buildOperationalAlertEmail(
   };
 }
 
+/**
+ * Règle de l'email immédiat : une alerte critique qui s'ouvre, s'aggrave ou le devient. Le reste (avertissements,
+ * fermetures, rappel de 24 heures d'une critique déjà annoncée) attend le résumé du matin
+ * (`operational-alert-digest.ts`), qui lit les alertes elles-mêmes et non cette file.
+ */
+function isImmediate(
+  alert: OperationalAlertNotification,
+  reminders: ReadonlySet<string>,
+): alert is ImmediateAlert {
+  return (
+    alert.severity === "critical" &&
+    alert.event_type !== "resolved" &&
+    !(alert.event_type === "updated" && reminders.has(alert.alert_key))
+  );
+}
+
+type NotifiedState = {
+  notified_severity: string | null;
+  notified_at: string | null;
+  first_seen_at: string;
+  reopened_at: string | null;
+};
+
+/** Notification `updated` d'une alerte déjà annoncée comme critique depuis son ouverture : un simple rappel. */
+export function isDailyReminder(row: NotifiedState): boolean {
+  return (
+    row.notified_severity === "critical" &&
+    row.notified_at !== null &&
+    Date.parse(row.notified_at) >= Date.parse(row.reopened_at ?? row.first_seen_at)
+  );
+}
+
+async function readDailyReminders(alertKeys: string[]): Promise<ReadonlySet<string>> {
+  const { data, error } = await supabaseAdmin
+    .from("operational_alerts")
+    .select("alert_key,notified_severity,notified_at,first_seen_at,reopened_at")
+    .in("alert_key", alertKeys);
+  if (error) throw error;
+  return new Set(data.filter(isDailyReminder).map((row) => row.alert_key));
+}
+
 async function sendOperationalAlertEmail(
   config: AlertEmailConfig,
-  alert: OperationalAlertNotification,
+  alert: ImmediateAlert,
   fetchImpl: typeof fetch,
   env: Pick<NodeJS.ProcessEnv, string>,
 ): Promise<void> {

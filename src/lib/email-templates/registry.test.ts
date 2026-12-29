@@ -32,6 +32,7 @@ const READ_ONLY = [
   "lawyer_referral",
   "lawyer_referral_operator",
   "operations_incident",
+  "operations_digest",
   "replies_review_digest",
   "contact_message",
   "agent_request",

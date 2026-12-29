@@ -80,8 +80,9 @@ const lawyerReferralOperator: EmailTemplateDefinition = {
 
 const operationsIncident: EmailTemplateDefinition = {
   key: "operations_incident",
-  label: "Incident d’exploitation",
-  description: "Copie par email des alertes d’exploitation, envoyée au propriétaire uniquement.",
+  label: "Alerte critique d’exploitation",
+  description:
+    "Envoyée tout de suite au propriétaire quand une alerte critique s’ouvre, s’aggrave ou qu’un avertissement devient critique.",
   category: "operations",
   sender: "ALERT_EMAIL_FROM",
   level: "readonly",
@@ -89,20 +90,65 @@ const operationsIncident: EmailTemplateDefinition = {
     const { buildOperationalAlertEmail } = await import("@/lib/operational-alerts");
     const message = buildOperationalAlertEmail(
       {
-        alert_key: "pipeline.stale",
-        category: "pipeline",
+        alert_key: "pipeline.inventory.stale",
+        category: "import",
         severity: "critical",
         event_type: "opened",
-        details: { source: "exemple", lagHours: 31 },
+        details: { enabled_sources: 3, sources_with_recent_inventory: 0 },
         first_seen_at: "2026-11-01T06:00:00Z",
         last_seen_at: "2026-11-01T07:00:00Z",
         resolved_at: null,
         notification_version: 1,
-      } as never,
+      },
       "production",
       { from: SAMPLE_FROM, to: "proprietaire@exemple.fr" },
     );
-    return [variantFromMessage("incident", "Incident ouvert", message)];
+    return [variantFromMessage("incident", "Alerte critique ouverte", message)];
+  },
+};
+
+const operationsDigest: EmailTemplateDefinition = {
+  key: "operations_digest",
+  label: "Résumé du matin des alertes d’exploitation",
+  description:
+    "Envoyé au propriétaire une fois par jour : alertes ouvertes, refermées et toujours ouvertes. Rien à dire, pas d’email.",
+  category: "operations",
+  sender: "ALERT_EMAIL_FROM",
+  level: "readonly",
+  async sample() {
+    const { buildOperationalAlertDigestMessage } = await import("@/lib/operational-alert-digest");
+    const alert = {
+      label: "Demandes d’actualisation des fiches en attente",
+      place: "Opérations",
+      severity: "warning",
+      openedAt: "2026-11-01T13:30:00Z",
+      resolvedAt: null,
+    };
+    const message = buildOperationalAlertDigestMessage(
+      {
+        since: "2026-11-01T06:00:00Z",
+        opened: [alert],
+        closed: [
+          {
+            ...alert,
+            label: "Tâches planifiées en retard",
+            severity: "critical",
+            openedAt: "2026-11-01T08:00:00Z",
+            resolvedAt: "2026-11-01T16:00:00Z",
+          },
+        ],
+        stillOpen: [
+          {
+            ...alert,
+            label: "Données de ventes de référence (DVF) à actualiser",
+            place: "Configuration",
+            openedAt: "2026-10-30T08:00:00Z",
+          },
+        ],
+      },
+      { from: SAMPLE_FROM, to: "proprietaire@exemple.fr", appUrl: SAMPLE_APP_URL },
+    );
+    return [variantFromMessage("digest", "Ouverte, refermée et toujours ouverte", message)];
   },
 };
 
@@ -180,6 +226,7 @@ export const OPERATIONS_EMAIL_TEMPLATES: readonly EmailTemplateDefinition[] = [
   lawyerReferral,
   lawyerReferralOperator,
   operationsIncident,
+  operationsDigest,
   repliesReviewDigest,
   contactMessage,
 ];

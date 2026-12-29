@@ -402,9 +402,9 @@ La page `/admin/compliance`, panneau « Activation commerciale », doit tout aff
    where alert_key in ('stripe.webhook.rejected', 'stripe.webhook.unrecovered') and status = 'open';
    ```
 
-   - `stripe.webhook.rejected` : fermer la vente (§ 5) si l'alerte est **critique**, ou en avertissement **et** que
-     des livraisons de Stripe sont en 400 sur le point de terminaison du mode réel (tableau de bord de Stripe). Un
-     avertissement seul, avec des livraisons de Stripe en 200, ne ferme pas la vente : n'importe qui peut envoyer
+   - `stripe.webhook.rejected` : fermer la vente (§ 5) si le détail compte au moins un `mode_mismatch`, ou si
+     des livraisons de Stripe sont en 400 sur le point de terminaison du mode réel (tableau de bord de Stripe). Des
+     `signature_invalid` seuls, avec des livraisons de Stripe en 200, ne ferment pas la vente : n'importe qui peut envoyer
      deux requêtes mal signées. Même critère que la section `stripe.webhook.rejected` de
      `docs/runbooks/stripe-webhook-unhealthy.md`, à suivre ensuite.
    - `stripe.webhook.unrecovered` : suivre sa section dans `docs/runbooks/stripe-webhook-unhealthy.md`.

@@ -1,7 +1,7 @@
 # La tâche `operational-health` ne réussit plus (`/api/health` dégradé, `cron.stale`)
 
 `operational-health` évalue toutes les alertes et répartit la collecte : si elle ne passe plus, plus aucune
-alerte ne s'ouvre ni ne se ferme. `/api/health` devient `degraded` au-delà de 65 minutes sans succès (deux passages de 30 minutes plus la
+alerte ne s'ouvre ni ne se ferme, et aucun email d'alerte ne part (ni immédiat, ni résumé du matin). `/api/health` devient `degraded` au-delà de 65 minutes sans succès (deux passages de 30 minutes plus la
 durée d'un passage) ;
 le test de fumée et la sonde externe décrite dans le dépôt interne (`docs/operations/supervision-externe.md`)
 s'en aperçoivent même si GitHub et Supabase ne disent plus rien.
@@ -24,6 +24,9 @@ where job_name = 'operational-health' order by started_at desc limit 10;`
      `select status, return_message from cron.job_run_details order by start_time desc limit 10;`
 3. 401 de la route : le secret de Vault n'est plus celui de `CRON_SECRET`.
 4. Site tombé : état de Vercel et du dernier déploiement.
+
+Un résumé du matin en échec ne met pas `operational-health` en échec : lire la même requête avec
+`job_name = 'operational-alert-digest'`. Il est refait à chaque passage jusqu'à minuit, puis le lendemain à partir de 7 h.
 
 ## Actions
 

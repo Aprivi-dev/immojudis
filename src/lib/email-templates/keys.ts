@@ -19,6 +19,7 @@ export const SENT_TEMPLATE_KEYS = [
   "lawyer_referral",
   "lawyer_referral_operator",
   "operations_incident",
+  "operations_digest",
   "replies_review_digest",
   "agent_request",
   "agent_court_registry",
