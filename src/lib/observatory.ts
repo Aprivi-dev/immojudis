@@ -12,7 +12,7 @@ export const OBSERVATORY_TITLE = "Observatoire des adjudications immobilières";
 export const OBSERVATORY_EDITION = "décembre 2026";
 /** Mise en ligne de l'étude ; ne bouge plus, à la différence de `OBSERVATORY_LAST_UPDATED`. */
 const OBSERVATORY_PUBLISHED = "2026-12-04";
-export const OBSERVATORY_LAST_UPDATED = "2026-12-04";
+export const OBSERVATORY_LAST_UPDATED = "2026-12-29";
 export const OBSERVATORY_PDF_PATH = "/observatoire/observatoire-encheres-immobilieres-2026.pdf";
 export const OBSERVATORY_DATA_PATH = "/observatoire/observatoire-donnees-et-scripts-2026.zip";
 

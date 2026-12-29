@@ -42,15 +42,49 @@ describe("observatory page", () => {
     }
   });
 
-  it("gives one row per year from 2014 to 2024 in both tables", () => {
+  it("gives one row per year from 2014 to 2024 in both yearly tables", () => {
     render(<Page />);
-    for (const table of screen.getAllByRole("table")) {
+    const yearly = screen.getAllByRole("table", { name: /par année/ });
+    expect(yearly).toHaveLength(2);
+    for (const table of yearly) {
       const years = within(table)
         .getAllByRole("rowheader")
         .map((cell) => cell.textContent);
       expect(years).toEqual(Array.from({ length: 11 }, (_, index) => String(2014 + index)));
     }
-    expect(screen.getAllByRole("table")).toHaveLength(2);
+  });
+
+  it("annonce le recul jusqu'à la dernière année complète, égal à celui du tableau", () => {
+    render(<Page />);
+    const table = within(
+      screen.getByRole("table", { name: /^Adjudications immobilières par année/ }),
+    );
+    const total = (year: string) =>
+      Number(
+        table
+          .getByRole("rowheader", { name: year })
+          .nextElementSibling!.textContent!.replace(/\D/g, ""),
+      );
+    const change = Math.round((total("2023") / total("2014") - 1) * 100);
+    expect(change).toBe(-35);
+    const figures = within(screen.getByRole("region", { name: "Les chiffres clés" }));
+    expect(figures.getByText("−35 %")).toBeTruthy();
+    expect(figures.queryByText("−42 %")).toBeNull();
+    expect(screen.getByRole("region", { name: /^35 % d’adjudications en moins/ })).toBeTruthy();
+  });
+
+  it("mène de chaque département du tableau à sa page, avec l'intervalle de son évolution", () => {
+    render(<Page />);
+    const table = within(screen.getByRole("table", { name: /dans 22 départements/ }));
+    expect(table.getAllByRole("link")).toHaveLength(22);
+    const gard = table.getByRole("link", { name: "Gard" });
+    expect(gard.getAttribute("href")).toBe("/ventes-encheres-immobilieres/gard");
+    const cells = within(gard.closest("tr")!).getAllByRole("cell");
+    expect(cells.map((cell) => cell.textContent!.replace(/\s/g, " "))).toEqual([
+      "119",
+      "60",
+      "−50 % (−61 % à −34 %)",
+    ]);
   });
 
   it("rend chaque tableau défilant atteignable au clavier, avec un nom", () => {
