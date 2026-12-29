@@ -1,3 +1,4 @@
+import { PointRange } from "@/components/PointRange";
 import type { MarketEstimate as DvfMarketEstimate } from "@/lib/market.server";
 import { formatDate, formatPrice, formatPricePerM2, formatSurface } from "@/lib/format";
 import { observedMedianPricePerM2 } from "@/lib/market-estimate-display";
@@ -67,7 +68,7 @@ function PriceRange({ estimate }: { estimate: DvfMarketEstimate }) {
   // Pas de médiane fabriquée : ni le milieu de p25 et p75, ni le p50 du mélange avec le modèle.
   const median = observedMedianPricePerM2(estimate);
   const span = Math.max(1, max - min);
-  const pos = (v: number) => `${Math.min(100, Math.max(0, ((v - min) / span) * 100))}%`;
+  const pos = (value: number) => ((value - min) / span) * 100;
 
   return (
     <div>
@@ -85,33 +86,19 @@ function PriceRange({ estimate }: { estimate: DvfMarketEstimate }) {
           )}
         </span>
       </div>
-      <p className="mt-1 text-[15px] text-ink-soft">
+      <p className="mt-1 text-note text-ink-soft">
         {estimate.sampleSize} vente{estimate.sampleSize > 1 ? "s" : ""} comparable
         {estimate.sampleSize > 1 ? "s" : ""} (une par parcelle) · {estimate.source} ·{" "}
         {dvfPeriodLabel(estimate)}
       </p>
-      <div className="relative mt-6 h-[27px]">
-        <div
-          className="absolute inset-0 bg-brand-navy/25 [mask:var(--point-solid)_0_0/10px_9px_round]"
-          aria-hidden
-        />
-        {/* Zone interquartile p25–p75 : une couleur unie, qui ne dit rien de bon ou de mauvais. */}
-        <div
-          className="absolute inset-y-0 bg-brand-navy [mask:var(--point-solid)_0_0/10px_9px_round]"
-          style={{ left: pos(p25), right: `calc(100% - ${pos(p75)})` }}
-          aria-hidden
-        />
-        {/* Médiane, seulement quand elle est connue */}
-        {median != null ? (
-          <span
-            className="absolute -inset-y-1 w-[9px] -translate-x-1/2 bg-gold"
-            style={{ left: pos(median) }}
-            title={`Médiane ${ppm2(median)}`}
-            aria-hidden
-          />
-        ) : null}
-      </div>
-      <div className="mt-3 flex flex-wrap justify-between gap-x-6 text-[15px] tabular-nums text-ink-soft">
+      {/* La moitié des ventes (p25 à p75) : une couleur unie, qui ne dit rien de bon ou de mauvais. */}
+      <PointRange
+        className="mt-6"
+        from={pos(p25)}
+        to={pos(p75)}
+        mark={median != null ? pos(median) : null}
+      />
+      <div className="mt-3 flex flex-wrap justify-between gap-x-6 text-note tabular-nums text-ink-soft">
         <span>min {ppm2(min)}</span>
         <span>
           {observed ? "la moitié des ventes" : "zone retenue"} entre {ppm2(p25)} et {ppm2(p75)}

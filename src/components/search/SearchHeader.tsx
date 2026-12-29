@@ -339,51 +339,24 @@ function StackedField({ label, children }: { label: string; children: React.Reac
 export function BedsBathsFilter({
   draft,
   setDraft,
-  stacked = false,
 }: {
   draft: SearchDraft;
   setDraft: React.Dispatch<React.SetStateAction<SearchDraft>>;
-  stacked?: boolean;
 }) {
   const errorId = useId();
   const { errorOf, field } = useDraftNumbers(draft, setDraft);
-  const errorMessage = (
-    <FieldError id={errorId} message={errorOf("minBeds") ?? errorOf("minBaths")} />
-  );
-  if (stacked) {
-    return (
-      <div className="grid gap-2">
-        <div className="grid grid-cols-2 gap-3">
-          <StackedField label="Chambres minimum">
-            <input {...field("minBeds", errorId)} placeholder="Aucun" className="field-line" />
-          </StackedField>
-          <StackedField label="Salles de bain minimum">
-            <input {...field("minBaths", errorId)} placeholder="Aucun" className="field-line" />
-          </StackedField>
-        </div>
-        {errorMessage}
-      </div>
-    );
-  }
   return (
-    <>
-      <div className="inline-flex h-10 shrink-0 items-center overflow-hidden rounded-md border border-line bg-white shadow-sm">
-        <span className="px-3 text-sm font-semibold text-brand-navy">Chambres / bains</span>
-        <input
-          aria-label="Nombre minimum de chambres"
-          {...field("minBeds", errorId)}
-          placeholder="ch."
-          className="h-full w-16 border-l border-line-soft bg-transparent px-2 text-sm font-semibold outline-none"
-        />
-        <input
-          aria-label="Nombre minimum de salles de bain"
-          {...field("minBaths", errorId)}
-          placeholder="sdb"
-          className="h-full w-16 border-l border-line-soft bg-transparent px-2 text-sm font-semibold outline-none"
-        />
+    <div className="grid gap-2">
+      <div className="grid grid-cols-2 gap-3">
+        <StackedField label="Chambres minimum">
+          <input {...field("minBeds", errorId)} placeholder="Aucun" className="field-line" />
+        </StackedField>
+        <StackedField label="Salles de bain minimum">
+          <input {...field("minBaths", errorId)} placeholder="Aucun" className="field-line" />
+        </StackedField>
       </div>
-      {errorMessage}
-    </>
+      <FieldError id={errorId} message={errorOf("minBeds") ?? errorOf("minBaths")} />
+    </div>
   );
 }
 

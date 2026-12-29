@@ -64,7 +64,7 @@ function TrailNav({ saleId, className }: { saleId: string; className: string }) 
         // Comme les cartes de la liste : la fiche ou la page voisine ne se charge qu'au clic.
         prefetch={false}
       />
-      <p className="min-w-0 text-center text-[15px] leading-snug text-ink-soft">
+      <p className="min-w-0 text-center text-note leading-snug text-ink-soft">
         {step.total == null ? (
           "Dans votre recherche"
         ) : (

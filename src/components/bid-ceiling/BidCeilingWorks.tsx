@@ -68,9 +68,9 @@ export function WorksScenarioSelector({
             <span className="figure text-[2rem] group-aria-checked:text-gold-text">
               {fmt(option.budget)}
             </span>
-            {option.rate ? <span className="text-[15px] text-ink-soft">{option.rate}</span> : null}
+            {option.rate ? <span className="text-note text-ink-soft">{option.rate}</span> : null}
             {option.checked || suggestedScenario === option.key ? (
-              <span className="text-[15px] font-semibold text-gold-text">
+              <span className="text-note font-semibold text-gold-text">
                 {option.checked ? "Retenu" : "Suggéré"}
               </span>
             ) : null}

@@ -228,7 +228,7 @@ export function MarketEvidence({
       </dl>
 
       {marketEstimate && (
-        <div className="mt-6 max-w-[78ch] space-y-2 text-[15px] leading-relaxed text-ink-soft">
+        <div className="mt-6 max-w-[78ch] space-y-2 text-note leading-relaxed text-ink-soft">
           <p>
             Source : {marketEstimate.source}
             {/* Un repli agrégé n'a pas de période de recherche connue : la période de ses
@@ -299,13 +299,13 @@ export function MarketEvidence({
                       <span className="font-normal text-ink-soft"> · à {item.distanceM} m</span>
                     ) : null}
                   </p>
-                  <p className="text-[15px] text-ink-soft">{item.type}</p>
+                  <p className="text-note text-ink-soft">{item.type}</p>
                 </div>
                 <p className="text-ink-soft">{formatDate(item.date)}</p>
                 <div className="sm:text-right">
                   <p className="figure text-[1.75rem]">{formatPrice(item.totalPrice)}</p>
                   {item.pricePerM2 != null && item.pricePerM2 > 0 ? (
-                    <p className="text-[15px] text-ink-soft">{formatPricePerM2(item.pricePerM2)}</p>
+                    <p className="text-note text-ink-soft">{formatPricePerM2(item.pricePerM2)}</p>
                   ) : null}
                 </div>
               </li>

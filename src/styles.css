@@ -16,6 +16,8 @@
   /* Fondations (docs/design/fondations.md) : surfaces à plat, 4 px partout (repères, champs, cartes
      et blocs), pilule pour les boutons et les pastilles. Les rayons 2xl et plus restent pour l'existant. */
   /* Taille « légende » de l'échelle de texte : 13 px (12 px reste le minimum, pour les surtitres). */
+  /* Petite note sous une valeur ou un titre. */
+  --text-note: 0.9375rem;
   --text-caption: 0.8125rem;
   --text-caption--line-height: 1.45;
   --radius-sm: calc(var(--radius) - 2px);
@@ -158,6 +160,8 @@
   /* Un point de 7 px dans une case de 10, en masque : plein, ou vide (valeur réservée ou manquante). */
   --point-solid: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M0 0h7v7H0z'/%3E%3C/svg%3E");
   --point-hollow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M.6.6h5.8v5.8H.6z' fill='none' stroke='%23000' stroke-width='1.2'/%3E%3C/svg%3E");
+  /* Rangées de points remplies par un aplat (`mask`), à la densité des figures. */
+  --point-rows: var(--point-solid) 0 0 / 10px 10px round;
   --surface-muted: #f1ecde;
   --surface-tint: #e6dcc4;
   --sand: #dfd3b8;

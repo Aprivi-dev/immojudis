@@ -6,6 +6,7 @@ import CalendarClock from "lucide-react/dist/esm/icons/calendar-clock.js";
 import CircleDashed from "lucide-react/dist/esm/icons/circle-dashed.js";
 import Gavel from "lucide-react/dist/esm/icons/gavel.js";
 import Users from "lucide-react/dist/esm/icons/users.js";
+import { PointRange } from "@/components/PointRange";
 import { useNumericDraft } from "@/hooks/use-numeric-draft";
 import type { OutcomeGraphForecastQuery } from "@/hooks/use-outcome-graph-forecast";
 import { formatDate, formatPrice, formatShareAsPercent } from "@/lib/format";
@@ -128,7 +129,7 @@ function OutcomeForecastReady({
           </span>
         </div>
         {error}
-        <p id="outcome-ceiling-help" className="mt-3 text-[15px] leading-relaxed text-ink-soft">
+        <p id="outcome-ceiling-help" className="mt-3 text-note leading-relaxed text-ink-soft">
           Ce montant reste dans votre navigateur et n’alimente aucune cohorte.
         </p>
 
@@ -213,8 +214,7 @@ function PriceDistribution({
   const span = Math.max(1, quantiles.p90Cents - quantiles.p10Cents);
   const lowCents = Math.max(0, quantiles.p10Cents - span * 0.25);
   const highCents = quantiles.p90Cents + span * 0.25;
-  const position = (cents: number) =>
-    `${(Math.min(1, Math.max(0, (cents - lowCents) / (highCents - lowCents))) * 100).toFixed(1)}%`;
+  const position = (cents: number) => ((cents - lowCents) / (highCents - lowCents)) * 100;
   return (
     <div className={className}>
       <p className="text-lg font-semibold">{label}</p>
@@ -228,39 +228,31 @@ function PriceDistribution({
         </strong>
       </p>
       <div className="mt-7">
-        <p className="text-[15px] text-ink-soft">
+        <p className="text-note text-ink-soft">
           Repères sur une échelle en euros : 10 %, médiane et 90 %.
         </p>
-        <div className="relative mt-4 h-[27px]" aria-hidden>
-          <span className="absolute inset-0 bg-brand-navy/25 [mask:var(--point-solid)_0_0/10px_9px_round]" />
-          <span
-            className="absolute inset-y-0 bg-brand-navy [mask:var(--point-solid)_0_0/10px_9px_round]"
-            style={{
-              left: position(quantiles.p10Cents),
-              right: `calc(100% - ${position(quantiles.p90Cents)})`,
-            }}
-          />
-          <span
-            className="absolute -inset-y-1 w-[9px] -translate-x-1/2 bg-gold"
-            style={{ left: position(quantiles.p50Cents) }}
-          />
-        </div>
-        <div className="mt-2 flex justify-between text-[15px] tabular-nums text-ink-soft">
+        <PointRange
+          className="mt-4"
+          from={position(quantiles.p10Cents)}
+          to={position(quantiles.p90Cents)}
+          mark={position(quantiles.p50Cents)}
+        />
+        <div className="mt-2 flex justify-between text-note tabular-nums text-ink-soft">
           <span>{formatPrice(euros(lowCents))}</span>
           <span>Prix, en euros</span>
           <span>{formatPrice(euros(highCents))}</span>
         </div>
         <dl className="mt-4 grid grid-cols-3 text-lg font-semibold tabular-nums">
           <div>
-            <dt className="text-[15px] font-normal text-ink-soft">10 %</dt>
+            <dt className="text-note font-normal text-ink-soft">10 %</dt>
             <dd>{formatPrice(euros(quantiles.p10Cents))}</dd>
           </div>
           <div className="text-center">
-            <dt className="text-[15px] font-normal text-ink-soft">Médiane</dt>
+            <dt className="text-note font-normal text-ink-soft">Médiane</dt>
             <dd className="text-gold-text">{formatPrice(euros(quantiles.p50Cents))}</dd>
           </div>
           <div className="text-right">
-            <dt className="text-[15px] font-normal text-ink-soft">90 %</dt>
+            <dt className="text-note font-normal text-ink-soft">90 %</dt>
             <dd>{formatPrice(euros(quantiles.p90Cents))}</dd>
           </div>
         </dl>
@@ -345,7 +337,7 @@ function ApproximateProbability({ probability }: { probability: number | null })
   if (!prefix) return <>{value}</>;
   return (
     <>
-      <span className="block font-sans text-[15px] font-normal leading-tight tracking-normal text-ink-soft">
+      <span className="block font-sans text-note font-normal leading-tight tracking-normal text-ink-soft">
         {prefix}
       </span>{" "}
       {value}

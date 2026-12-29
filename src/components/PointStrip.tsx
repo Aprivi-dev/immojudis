@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { pointGridSize, pointRunPath, type PointGrid } from "@/lib/point-grid";
 
-export type PointSegment = {
+type PointSegment = {
   points: number;
   /** Couleur des points (`text-…`) ; sans elle, celle du texte. */
   className?: string;

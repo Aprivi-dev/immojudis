@@ -229,7 +229,7 @@ export function SaleFileCard({
                 </option>
               ))}
             </select>
-            <p role="status" className="mt-1 min-h-4 text-[15px] font-semibold text-ink-soft">
+            <p role="status" className="mt-1 min-h-4 text-note font-semibold text-ink-soft">
               {statusMessage}
             </p>
           </div>
@@ -298,41 +298,41 @@ export function SaleFileCard({
                   Enregistrer
                 </Button>
               </div>
-              <p id={ceilingHelpId} className="mt-1 text-[15px] leading-relaxed text-ink-soft">
+              <p id={ceilingHelpId} className="mt-1 text-note leading-relaxed text-ink-soft">
                 Montant en euros, par exemple 185 000.
               </p>
               {ceilingError ? (
                 <p
                   id={ceilingErrorId}
                   role="alert"
-                  className="mt-1 text-[15px] font-semibold text-danger"
+                  className="mt-1 text-note font-semibold text-danger"
                 >
                   {ceilingError}
                 </p>
               ) : null}
             </form>
             {ceiling == null && calculationPending ? (
-              <p role="status" className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+              <p role="status" className="mt-2 text-note leading-relaxed text-ink-soft">
                 Calcul de l’enchère plafond en cours…
               </p>
             ) : ceiling == null && calculated == null ? (
-              <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+              <p className="mt-2 text-note leading-relaxed text-ink-soft">
                 Aucun calcul d’enchère plafond n’est disponible pour cette vente avec votre accès
                 actuel : saisissez votre propre montant si vous en avez un.
               </p>
             ) : ceiling == null ? (
-              <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+              <p className="mt-2 text-note leading-relaxed text-ink-soft">
                 Le calcul actuel ne laisse aucune marge d’enchère : saisissez votre propre montant
                 si vous en avez un.
               </p>
             ) : ceiling === savedCeiling ? (
-              <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+              <p className="mt-2 text-note leading-relaxed text-ink-soft">
                 C’est le résultat du calcul actuel.
               </p>
             ) : (
               <div className="mt-2">
                 {savedCeiling != null ? (
-                  <p className="mb-2 text-[15px] leading-relaxed text-ink-soft">
+                  <p className="mb-2 text-note leading-relaxed text-ink-soft">
                     Le calcul actuel donne {formatPrice(ceiling)} : votre plafond enregistré ne
                     change que si vous l’enregistrez.
                   </p>
@@ -357,7 +357,7 @@ export function SaleFileCard({
                 Retirer mon plafond
               </Button>
             ) : null}
-            <p role="status" className="mt-1 min-h-4 text-[15px] font-semibold text-ink-soft">
+            <p role="status" className="mt-1 min-h-4 text-note font-semibold text-ink-soft">
               {ceilingMessage}
             </p>
           </div>
@@ -409,7 +409,7 @@ export function SaleFileCard({
                     Enregistrer
                   </Button>
                 </div>
-                <p id={surfaceHelpId} className="mt-1 text-[15px] leading-relaxed text-ink-soft">
+                <p id={surfaceHelpId} className="mt-1 text-note leading-relaxed text-ink-soft">
                   Surface habitable ou Carrez lue dans le procès-verbal descriptif ou les
                   diagnostics, en m² (plus de 0, 10 000 au plus). Elle sert à votre seul calcul du
                   plafond, marquée « saisie par vous » : l’annonce n’est pas modifiée.
@@ -418,7 +418,7 @@ export function SaleFileCard({
                   <p
                     id={surfaceErrorId}
                     role="alert"
-                    className="mt-1 text-[15px] font-semibold text-danger"
+                    className="mt-1 text-note font-semibold text-danger"
                   >
                     {surfaceError}
                   </p>
@@ -439,7 +439,7 @@ export function SaleFileCard({
                   Retirer ma surface
                 </Button>
               ) : null}
-              <p role="status" className="mt-1 min-h-4 text-[15px] font-semibold text-ink-soft">
+              <p role="status" className="mt-1 min-h-4 text-note font-semibold text-ink-soft">
                 {surfaceMessage}
               </p>
             </div>
@@ -466,7 +466,7 @@ export function SaleFileCard({
             userId={userId}
             className="mt-6 flex items-center justify-between gap-6 border-t border-rule py-4"
           />
-          <p className="mt-4 text-[15px] leading-relaxed text-ink-soft">
+          <p className="mt-4 text-note leading-relaxed text-ink-soft">
             Ce dossier est attaché au suivi de la vente : retirer la vente de vos favoris l’efface.
             Une confirmation vous est demandée avant.
             {saleDate ? " Votre dossier est effacé au plus tard 6 mois après l’audience." : null}
@@ -474,7 +474,7 @@ export function SaleFileCard({
         </>
       ) : null}
 
-      <p className="mt-4 text-[15px] leading-relaxed text-ink-soft">
+      <p className="mt-4 text-note leading-relaxed text-ink-soft">
         L’enchère plafond est une simulation fondée sur vos hypothèses : elle ne garantit aucun prix
         d’adjudication et ne remplace pas le conseil de votre avocat.
       </p>

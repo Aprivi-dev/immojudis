@@ -23,11 +23,11 @@ export function DocumentsList({ documents }: { documents: unknown }) {
             <span className="min-w-0 flex-1">
               <span className="block break-words text-lg font-semibold">{d.title}</span>
               {d.label === documentTypeLabel(d.type) ? null : (
-                <span className="mt-1 block text-[15px] text-ink-soft">
+                <span className="mt-1 block text-note text-ink-soft">
                   {documentTypeLabel(d.type)}
                 </span>
               )}
-              <span className="mt-1 block text-[15px] text-ink-soft">
+              <span className="mt-1 block text-note text-ink-soft">
                 {documentExtractionSummary(d as SaleDocument & Partial<SaleDocumentRich>)}
               </span>
             </span>

@@ -64,7 +64,7 @@ function eagerImageIndex(sales: readonly Pick<AuctionSale, "media">[]): number {
 const MAX_PRICE_POINTS = 300;
 
 /** Valeur d'un point des mises à prix de la page : la même pour toutes, sinon elles ne se comparent plus. */
-export function pagePointValue(sales: readonly Pick<AuctionSale, "starting_price_eur">[]): number {
+function pagePointValue(sales: readonly Pick<AuctionSale, "starting_price_eur">[]): number {
   return pointValueFor(
     Math.max(0, ...sales.map((sale) => sale.starting_price_eur ?? 0)),
     MAX_PRICE_POINTS,

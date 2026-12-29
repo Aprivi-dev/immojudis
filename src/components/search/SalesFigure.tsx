@@ -27,7 +27,7 @@ const TAG = { width: 21, height: 6 };
 type Side = "right" | "left";
 
 /** Côté où écrire le prix de chaque vente, sans recouvrir un autre prix ni un autre carré. */
-export function tagSides(pins: readonly Pin[]): Map<string, Side> {
+function tagSides(pins: readonly Pin[]): Map<string, Side> {
   const sides = new Map<string, Side>();
   const placed: { x: number; y: number }[] = [];
   for (const pin of pins) {

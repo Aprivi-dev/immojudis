@@ -697,7 +697,7 @@ export function ListingPracticalDetails({
               : "La vente et les visites"}
       </h3>
       {status && (
-        <div role="status" className="mb-5 border-t border-(--rule) pt-4 text-[15px] text-warning">
+        <div role="status" className="mb-5 border-t border-(--rule) pt-4 text-note text-warning">
           <p className="font-semibold">{status}</p>
           {interrupted && (
             <p className="mt-2">

@@ -64,7 +64,7 @@ export function SaleProcedurePanel({ sale }: { sale: AuctionSale }) {
             <i aria-hidden className="size-2 shrink-0 bg-current" />
             {saleVerificationLabel(procedure.verificationStatus)}
           </p>
-          <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+          <p className="mt-2 text-note leading-relaxed text-ink-soft">
             {saleVerificationExplanation(procedure.verificationStatus)}
           </p>
         </div>
@@ -193,9 +193,9 @@ function ProcedureFact({
 }) {
   return (
     <div className="border-t border-rule py-4">
-      <dt className="text-[15px] text-ink-soft">{label}</dt>
+      <dt className="text-note text-ink-soft">{label}</dt>
       <dd className="mt-1 text-lg font-semibold leading-snug">{value}</dd>
-      {detail ? <dd className="mt-1 text-[15px] leading-relaxed text-ink-soft">{detail}</dd> : null}
+      {detail ? <dd className="mt-1 text-note leading-relaxed text-ink-soft">{detail}</dd> : null}
     </div>
   );
 }
@@ -259,7 +259,7 @@ function VerificationDetails({ procedure }: { procedure: SaleProcedurePresentati
                     <span className="font-semibold">{source.label}</span>
                   )}
                   {source.sourceName && source.sourceName !== source.label ? (
-                    <p className="text-[15px] text-ink-soft">{source.sourceName}</p>
+                    <p className="text-note text-ink-soft">{source.sourceName}</p>
                   ) : null}
                 </li>
               ))}

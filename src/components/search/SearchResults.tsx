@@ -358,7 +358,6 @@ export const ListingCard = memo(function ListingCard({
                 <SaleCountdown
                   sale={reviewed}
                   precisionUnknown={locked}
-                  variant="text"
                   omitPast={!stateListing && date.past}
                 />
               </dd>

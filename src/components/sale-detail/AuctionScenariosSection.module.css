@@ -37,7 +37,7 @@
   display: flex;
   height: 27px;
   margin-top: 32px;
-  mask: var(--point-solid) 0 0 / 10px 9px round;
+  mask: var(--point-rows);
 }
 
 /* Du plus clair (adjugé près de la mise à prix) au plus foncé (plus de 3 fois). */

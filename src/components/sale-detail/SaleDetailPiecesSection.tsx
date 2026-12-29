@@ -56,7 +56,7 @@ export function SaleDetailPiecesSection({
               <li key={`${index}|${piece.mention}`}>{piece.mention}.</li>
             ))}
           </ul>
-          <p className="mt-2 text-[15px]">
+          <p className="mt-2 text-note">
             {sale.lawyer_pieces.length > 1
               ? "Les fichiers ne sont pas diffusés : ils peuvent nommer les parties à la procédure."
               : "Le fichier n’est pas diffusé : il peut nommer les parties à la procédure."}

@@ -85,7 +85,7 @@ export function DepartmentAlertProposal({
                 </Button>
               )}
             </div>
-            <p id={hintId} className="text-[15px] text-ink-soft">
+            <p id={hintId} className="text-note text-ink-soft">
               {!department
                 ? "Choisissez d’abord un département."
                 : connected

@@ -43,7 +43,7 @@ function ExampleSummarySignup() {
       >
         Créer mon compte gratuit
       </Link>
-      <p className="text-[15px] text-ink-soft">{trialOpen ? HOME_TRIAL_NOTE : FREE_ACCESS_LINE}</p>
+      <p className="text-note text-ink-soft">{trialOpen ? HOME_TRIAL_NOTE : FREE_ACCESS_LINE}</p>
     </div>
   );
 }
@@ -57,7 +57,7 @@ function ExampleFictionNotice() {
   return (
     <aside
       aria-label="Exemple fictif"
-      className="mb-5 max-w-[62ch] text-[15px] font-semibold leading-normal text-warning"
+      className="mb-5 max-w-[62ch] text-note font-semibold leading-normal text-warning"
     >
       Exemple fictif : ce bien, son adresse et ses chiffres sont inventés pour illustrer l’analyse.
       Aucune vente réelle ne correspond à cette page.

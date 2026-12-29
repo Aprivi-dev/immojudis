@@ -180,7 +180,7 @@ function LawyerReferralRecap({
     <div
       role="group"
       aria-label="Récapitulatif avant mise en relation"
-      className="border-t border-rule pt-4 text-left text-[15px] leading-relaxed text-ink-soft"
+      className="border-t border-rule pt-4 text-left text-note leading-relaxed text-ink-soft"
     >
       <div className="font-semibold text-brand-navy">
         Avant l'envoi, vérifiez ce qui est transmis
@@ -290,7 +290,7 @@ function placementDisclosure(placement: "active" | "trial" | "none"): string {
 
 function LawyerReferralStatus({ request }: { request: LawyerReferralSummary }) {
   return (
-    <div className="border-t border-rule pt-4 text-left text-[15px] leading-relaxed text-ink-soft">
+    <div className="border-t border-rule pt-4 text-left text-note leading-relaxed text-ink-soft">
       <div className="font-semibold text-brand-navy">{request.statusLabel}</div>
       <p className="mt-1">{request.nextStep}</p>
       {request.matchedLawyer ? (

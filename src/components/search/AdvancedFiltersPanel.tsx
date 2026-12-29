@@ -148,7 +148,7 @@ export function MobileFilterDrawer({
           <h2 id="more-filters-title" className="title-row">
             Filtres avancés
           </h2>
-          <p className="mt-1 text-[15px] text-ink-soft">
+          <p className="mt-1 text-note text-ink-soft">
             {activeFiltersCount.toLocaleString("fr-FR")} filtre{activeFiltersCount === 1 ? "" : "s"}{" "}
             actif{activeFiltersCount === 1 ? "" : "s"}
           </p>
@@ -183,7 +183,7 @@ export function MobileFilterDrawer({
           </fieldset>
           <fieldset className="min-w-0">
             <legend className="mb-2 font-semibold">Chambres et salles de bain</legend>
-            <BedsBathsFilter stacked draft={draft} setDraft={setDraft} />
+            <BedsBathsFilter draft={draft} setDraft={setDraft} />
           </fieldset>
           <InlineTextFilter
             label="Ville"
@@ -215,9 +215,7 @@ export function MobileFilterDrawer({
               />
             </FilterField>
             <fieldset disabled={preview} className="grid gap-5 disabled:opacity-60">
-              {preview && (
-                <p className="text-[15px]">La recherche par rayon nécessite un compte.</p>
-              )}
+              {preview && <p className="text-note">La recherche par rayon nécessite un compte.</p>}
               <FilterField label="Autour de">
                 <input
                   value={draft.aroundAddress}
@@ -317,7 +315,7 @@ export function MobileFilterDrawer({
                 />
               </FilterField>
               <FieldError id={`${errorId}-minYield`} message={errorOf("minYield")} />
-              <p className="text-[15px] leading-relaxed text-ink-soft">
+              <p className="text-note leading-relaxed text-ink-soft">
                 Rendement brut calculé sur la mise à prix, {YIELD_CRITERIA_SCOPE}, avec un repère de
                 loyer départemental (indicatif). La fiche, les alertes, les exports et les
                 statistiques utilisent la carte des loyers de l’ANIL (par commune, charges
@@ -386,7 +384,7 @@ export function MobileFilterDrawer({
               />
               Visite renseignée
               {analysisLocked && (
-                <span className="text-[15px] font-normal text-ink-soft">· offre Analyse</span>
+                <span className="text-note font-normal text-ink-soft">· offre Analyse</span>
               )}
             </label>
 
@@ -402,10 +400,10 @@ export function MobileFilterDrawer({
               />
               Visite dans les 7 jours
               {analysisLocked && (
-                <span className="text-[15px] font-normal text-ink-soft">· offre Analyse</span>
+                <span className="text-note font-normal text-ink-soft">· offre Analyse</span>
               )}
             </label>
-            <p className="-mt-3 text-[15px] text-ink-soft">
+            <p className="-mt-3 text-note text-ink-soft">
               Seules les visites dont la date complète est publiée sont retenues.
             </p>
           </AdvancedGroup>
@@ -432,7 +430,7 @@ export function MobileFilterDrawer({
           >
             <legend className="sr-only">Repères sur les annonces</legend>
             {preview && (
-              <p className="text-[15px] md:col-span-2">Ces filtres nécessitent un compte.</p>
+              <p className="text-note md:col-span-2">Ces filtres nécessitent un compte.</p>
             )}
             <CheckboxFilter
               checked={draft.belowRange}
@@ -519,7 +517,7 @@ export function showResultsLabel(count: number | null | undefined): string {
   return `Afficher ${count.toLocaleString("fr-FR")} annonces`;
 }
 
-export function AdvancedGroup({
+function AdvancedGroup({
   title,
   className,
   children,
@@ -540,7 +538,7 @@ export function AdvancedGroup({
  * Case à cocher d'un filtre, avec sous le libellé la phrase qui dit ce qu'il couvre (reliée à la case
  * par `aria-describedby`).
  */
-export function CheckboxFilter({
+function CheckboxFilter({
   checked,
   onChange,
   label,
@@ -563,10 +561,7 @@ export function CheckboxFilter({
       />
       <span>
         {label}
-        <span
-          id={hintId}
-          className="mt-0.5 block text-[15px] font-normal leading-snug text-ink-soft"
-        >
+        <span id={hintId} className="mt-0.5 block text-note font-normal leading-snug text-ink-soft">
           {hint}
         </span>
       </span>
@@ -574,7 +569,7 @@ export function CheckboxFilter({
   );
 }
 
-export function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
+function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
       <span className="block font-semibold">{label}</span>
@@ -583,7 +578,7 @@ export function FilterField({ label, children }: { label: string; children: Reac
   );
 }
 
-export function ChipToggle({
+function ChipToggle({
   active,
   onClick,
   children,
@@ -599,7 +594,7 @@ export function ChipToggle({
   );
 }
 
-export function DpeChipToggle({
+function DpeChipToggle({
   active,
   dpeClass,
   onClick,

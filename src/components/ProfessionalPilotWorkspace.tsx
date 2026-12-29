@@ -414,7 +414,7 @@ export function ProfessionalPilotWorkspace({
         <fieldset disabled={!editable} className="p-5 sm:p-7">
           <div className={activeStep === "sources" ? "" : "hidden"}>
             <h3 className="text-xl font-semibold text-brand-navy">Faits et échéances du dossier</h3>
-            <p className="mt-1 text-[15px] text-ink-soft">
+            <p className="mt-1 text-note text-ink-soft">
               Les valeurs publiées sont à contrôler dans la source officielle. Une absence de donnée
               ne vaut pas confirmation.
             </p>
@@ -426,17 +426,17 @@ export function ProfessionalPilotWorkspace({
             <dl className="mt-4 space-y-3">
               {knownFacts.map((fact) => (
                 <div key={fact.label} className="border-t border-rule py-3">
-                  <dt className="text-[15px] font-semibold text-ink-soft">{fact.label}</dt>
+                  <dt className="text-note font-semibold text-ink-soft">{fact.label}</dt>
                   <dd className="mt-1 font-semibold text-brand-navy">{fact.value}</dd>
                   {fact.detail ? (
-                    <p className="mt-1 text-[15px] text-ink-soft">{fact.detail}</p>
+                    <p className="mt-1 text-note text-ink-soft">{fact.detail}</p>
                   ) : null}
                   {fact.sourceUrl ? (
                     <a
                       href={fact.sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-1 inline-block text-[15px] font-semibold text-gold-text underline"
+                      className="mt-1 inline-block text-note font-semibold text-gold-text underline"
                     >
                       Voir la source
                     </a>
@@ -486,12 +486,12 @@ export function ProfessionalPilotWorkspace({
             <p className="mt-5 text-sm font-semibold text-brand-navy">
               {definition.counterpartyLabel} : {definition.counterparty ?? "À confirmer"}
             </p>
-            <p className="mt-1 text-[15px] text-ink-soft">
+            <p className="mt-1 text-note text-ink-soft">
               {counted(documents.length, "pièce liée")} à l'annonce. La présence d'une pièce ne
               valide pas son contenu.
             </p>
             {documents.length > 0 ? (
-              <ul className="mt-3 space-y-2 text-[15px]">
+              <ul className="mt-3 space-y-2 text-note">
                 {documents.map((document) => (
                   <li key={document.url} className="border-t border-rule py-4">
                     <a
@@ -550,7 +550,7 @@ export function ProfessionalPilotWorkspace({
 
           <div className={activeStep === "budget" ? "" : "hidden"}>
             <h3 className="text-xl font-semibold text-brand-navy">Hypothèses et décision</h3>
-            <p className="mt-1 text-[15px] text-ink-soft">
+            <p className="mt-1 text-note text-ink-soft">
               Saisissez vos propres montants. La marge est brute, avant fiscalité et aléas non
               chiffrés.
             </p>
@@ -567,7 +567,7 @@ export function ProfessionalPilotWorkspace({
               ))}
             </div>
             {canSync && dossier ? (
-              <div className="mt-3 text-[15px] text-ink-soft" data-testid="saved-ceiling-line">
+              <div className="mt-3 text-note text-ink-soft" data-testid="saved-ceiling-line">
                 {!dossier.followed ? (
                   <p>
                     Aucune enchère plafond enregistrée : suivez la vente (le cœur) pour en noter une
@@ -664,7 +664,7 @@ export function ProfessionalPilotWorkspace({
               {definition.checks.map((check) => (
                 <label key={check.id} className="block border-t border-rule py-4">
                   <span className="font-semibold text-brand-navy">{check.label}</span>
-                  <span className="mt-1 block text-[15px] text-ink-soft">{check.reason}</span>
+                  <span className="mt-1 block text-note text-ink-soft">{check.reason}</span>
                   <select
                     value={draft.checkStatuses[check.id] ?? "todo"}
                     onChange={(event) =>
@@ -735,7 +735,7 @@ export function ProfessionalPilotWorkspace({
           >
             Exporter {definition.packetLabel.toLowerCase()}
           </button>
-          <span role="status" className="text-[15px] text-ink-soft">
+          <span role="status" className="text-note text-ink-soft">
             {saveMessage ||
               (canSync
                 ? "Brouillon local jusqu'à l'enregistrement."
@@ -765,7 +765,7 @@ function AmountInput({
   });
   return (
     <div>
-      <label className="block text-[15px] font-semibold text-brand-navy">
+      <label className="block text-note font-semibold text-brand-navy">
         {label}
         <span className="mt-1 flex items-center border border-field-border bg-transparent focus-within:outline-2 focus-within:outline-gold-soft">
           <input

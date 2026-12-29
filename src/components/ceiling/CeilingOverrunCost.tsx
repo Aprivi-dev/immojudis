@@ -47,7 +47,7 @@ export function CeilingOverrunCost({
           <dd className="whitespace-nowrap tabular-nums">{formatPrice(cost.total)}</dd>
         </div>
       </dl>
-      <p className="mt-3 pb-6 text-[15px] leading-relaxed text-ink-soft">
+      <p className="mt-3 pb-6 text-note leading-relaxed text-ink-soft">
         Calcul avec vos hypothèses : coût total de l’opération pour une {bid} de{" "}
         {formatPrice(plan.maxBid)}, puis de {formatPrice(plan.maxBid + cost.step)} (même calcul que
         le plafond).

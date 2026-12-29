@@ -124,7 +124,7 @@ export function WorksBreakdownPanel({
               Ajouter un poste
             </button>
             {atLimit ? (
-              <span className="text-[15px] text-ink-soft">
+              <span className="text-note text-ink-soft">
                 {MAX_WORKS_BREAKDOWN_ITEMS} postes au maximum.
               </span>
             ) : null}
@@ -135,7 +135,7 @@ export function WorksBreakdownPanel({
               <div>
                 <p className="font-semibold">Total de vos postes</p>
                 {summary.incomplete > 0 ? (
-                  <p className="text-[15px] text-ink-soft">
+                  <p className="text-note text-ink-soft">
                     {summary.incomplete} poste{summary.incomplete > 1 ? "s" : ""} à compléter
                     (poste, quantité et coût) :{" "}
                     {summary.incomplete > 1 ? "ils ne comptent" : "il ne compte"} pas dans le total.

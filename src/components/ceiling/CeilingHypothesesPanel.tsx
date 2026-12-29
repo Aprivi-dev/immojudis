@@ -379,13 +379,13 @@ function NumberField({
           placeholder={formatNumericInput(value) || undefined}
           className="min-h-11 w-full bg-transparent text-lg tabular-nums outline-none"
         />
-        <span aria-hidden className="shrink-0 text-[15px] text-ink-soft">
+        <span aria-hidden className="shrink-0 text-note text-ink-soft">
           {suffix}
         </span>
       </div>
       {error}
       {hint ? (
-        <div id={hintId} className="text-[15px] leading-relaxed text-ink-soft">
+        <div id={hintId} className="text-note leading-relaxed text-ink-soft">
           {hint}
         </div>
       ) : null}

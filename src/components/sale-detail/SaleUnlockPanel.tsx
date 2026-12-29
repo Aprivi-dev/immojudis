@@ -164,7 +164,7 @@ export function SaleUnlockPanel({
     const reserved =
       "Le partage d’un rapport par lien, l’export CSV et l’espace de travail restent réservés à l’offre Analyse.";
     const reserve = (
-      <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+      <p className="mt-2 text-note leading-relaxed text-ink-soft">
         Ces éléments sont une aide à la décision : ils ne constituent ni un conseil juridique ni un
         conseil financier
         {ceilingLabel
@@ -418,7 +418,7 @@ export function SaleUnlockPanel({
                 ensuite.
               </p>
             ) : null}
-            <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+            <p className="mt-2 text-note leading-relaxed text-ink-soft">
               Le déblocage est enregistré sur votre compte (vente et date).{" "}
               <Link href="/privacy" className="font-semibold underline underline-offset-4">
                 Politique de confidentialité

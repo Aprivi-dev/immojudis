@@ -202,7 +202,7 @@ export function SaleUnlockPurchaseChoices({
           </label>
           <p className="mt-3 font-medium leading-relaxed">{SALE_PURCHASE_CREDIT_REMINDER}</p>
           <p className="mt-2 leading-relaxed">{SALE_PURCHASE_WITHDRAWAL_TEXT}</p>
-          <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+          <p className="mt-2 text-note leading-relaxed text-ink-soft">
             L’achat est enregistré sur votre compte (vente, date, versions acceptées).{" "}
             <Link
               href="/privacy"
@@ -228,7 +228,7 @@ export function SaleUnlockPurchaseChoices({
             </Button>
           </div>
           {consentGiven ? null : (
-            <p id={missingId} className="mt-2 text-[15px] leading-relaxed text-ink-soft">
+            <p id={missingId} className="mt-2 text-note leading-relaxed text-ink-soft">
               {SALE_PURCHASE_CONSENT_MISSING_TEXT}
             </p>
           )}

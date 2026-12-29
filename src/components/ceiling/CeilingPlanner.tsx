@@ -167,10 +167,7 @@ export function CeilingPlanner({
             </a>
           ) : null}
           {gap == null && hypotheses.surfaceEnteredByUser ? (
-            <p
-              data-testid="entered-surface"
-              className="mt-2 text-[15px] font-semibold text-ink-soft"
-            >
+            <p data-testid="entered-surface" className="mt-2 text-note font-semibold text-ink-soft">
               Calculée avec la surface saisie par vous ({Math.round(hypotheses.surface ?? 0)} m²),
               lue dans les pièces.
             </p>
@@ -178,7 +175,7 @@ export function CeilingPlanner({
           {gap == null && partialRights && hypotheses.value.source === "saisie" ? (
             <p
               data-testid="partial-rights-price"
-              className="mt-2 text-[15px] font-semibold text-ink-soft"
+              className="mt-2 text-note font-semibold text-ink-soft"
             >
               {PARTIAL_RIGHTS_PRICE_WARNING}
             </p>
@@ -186,7 +183,7 @@ export function CeilingPlanner({
           {gap == null && plan.available && propertyTaxMissing(hypotheses) ? (
             <p
               data-testid="property-tax-missing"
-              className="mt-2 text-[15px] font-semibold text-ink-soft"
+              className="mt-2 text-note font-semibold text-ink-soft"
             >
               {PROPERTY_TAX_NOT_COUNTED}
             </p>
@@ -322,7 +319,7 @@ function ProjectPicker({
           );
         })}
       </div>
-      <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">
+      <p className="mt-1 text-note leading-relaxed text-ink-soft">
         {CEILING_PROJECTS.find((item) => item.key === project)?.summary}
       </p>
     </div>
@@ -372,7 +369,7 @@ function WorksPicker({
           );
         })}
       </div>
-      <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">
+      <p className="mt-1 text-note leading-relaxed text-ink-soft">
         {hypotheses.works.amount > 0
           ? `Budget retenu : ${formatPrice(hypotheses.works.amount)}${addsWorksContingency(hypotheses.works.key) ? `, plus ${hypotheses.works.contingencyPct} % d’imprévus` : ""}.`
           : "Aucun budget travaux retenu."}
@@ -486,7 +483,7 @@ function PlannerFold({
           <h3 id={titleId} className="[font:inherit] tracking-normal">
             {title}
           </h3>
-          <span className="block text-[15px] font-normal text-ink-soft">{meta}</span>
+          <span className="block text-note font-normal text-ink-soft">{meta}</span>
         </span>
       </summary>
       <div className="pb-8 pt-2">{children}</div>
@@ -604,7 +601,7 @@ function CeilingSteps({ steps }: { steps: CeilingStep[] }) {
           );
         })}
       </ol>
-      <p className="mt-4 text-[15px] leading-relaxed text-ink-soft">
+      <p className="mt-4 text-note leading-relaxed text-ink-soft">
         {pointLegend(pointValue)}. Simulation indicative à partir des ventes comparables : ni un
         prix garanti, ni un conseil d’achat.
       </p>
@@ -629,7 +626,7 @@ function WorksCeilings({
       <div className="overflow-x-auto">
         <table className="w-full text-[17px]">
           <thead>
-            <tr className="text-left text-[15px] text-ink-soft">
+            <tr className="text-left text-note text-ink-soft">
               <th className="py-2 font-normal">Travaux</th>
               <th className="py-2 pl-4 text-right font-normal">Budget</th>
               <th className="py-2 pl-4 text-right font-normal">Plafond</th>
@@ -645,7 +642,7 @@ function WorksCeilings({
                       {row.label}
                     </span>
                     {selected ? (
-                      <span className="ml-3 inline-flex items-center gap-2 text-[15px] font-semibold text-gold-text before:size-2 before:bg-gold">
+                      <span className="ml-3 inline-flex items-center gap-2 text-note font-semibold text-gold-text before:size-2 before:bg-gold">
                         Retenu
                       </span>
                     ) : null}
@@ -662,7 +659,7 @@ function WorksCeilings({
           </tbody>
         </table>
       </div>
-      <div className="mt-4 max-w-[78ch] text-[15px] leading-relaxed text-ink-soft">
+      <div className="mt-4 max-w-[78ch] text-note leading-relaxed text-ink-soft">
         <p>
           Les scénarios incluent 10 % d’imprévus et le portage pendant le chantier ; une rénovation
           complète peut aussi augmenter la valeur du bien.
@@ -795,7 +792,7 @@ function BidSimulator({ hypotheses, plan }: { hypotheses: CeilingHypotheses; pla
         </div>
       </dl>
       {labels.scopeNote ? (
-        <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">{labels.scopeNote}</p>
+        <p className="mt-1 text-note leading-relaxed text-ink-soft">{labels.scopeNote}</p>
       ) : null}
       <p
         role="status"
@@ -888,11 +885,11 @@ function CashSummary({ hypotheses, plan }: { hypotheses: CeilingHypotheses; plan
         </div>
       </dl>
       {carrying > 0 ? (
-        <p className="mt-4 text-[15px] leading-relaxed text-ink-soft">
+        <p className="mt-4 text-note leading-relaxed text-ink-soft">
           Portage non compris : {formatPrice(carrying)} sur {plan.carryMonths} mois.
         </p>
       ) : null}
-      <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">
+      <p className="mt-1 text-note leading-relaxed text-ink-soft">
         {hypotheses.regime?.kind === "notarial"
           ? null
           : "Aucune condition suspensive de prêt : le prix est dû même si le crédit est refusé. "}
