@@ -123,25 +123,27 @@ export function SaleDetailStepsSection({
     onWorksPostAdd,
   };
   return (
-    <DetailSection id="demarches">
-      {/* La liste lit les étapes faites dans « Mon dossier » : seulement quand la fiche le montre. */}
-      {fileCard != null ? (
-        <SalePreparationStepsForAccount
-          saleId={saleId}
-          sale={displaySale}
-          ceiling={ceiling}
-          dateBlocked={dateBlocked}
-        />
-      ) : (
-        <SalePreparationSteps sale={displaySale} ceiling={ceiling} dateBlocked={dateBlocked} />
-      )}
-      <div className={panelStyles.practical}>
-        <ListingPracticalDetails
-          sale={displaySale}
-          aiReviewProjections={aiReviewProjections}
-          aiReviewStatus={aiReviewStatus}
-        />
-      </div>
+    <DetailSection
+      id="demarches"
+      opening={
+        // La liste lit les étapes faites dans « Mon dossier » : seulement quand la fiche le montre.
+        fileCard != null ? (
+          <SalePreparationStepsForAccount
+            saleId={saleId}
+            sale={displaySale}
+            ceiling={ceiling}
+            dateBlocked={dateBlocked}
+          />
+        ) : (
+          <SalePreparationSteps sale={displaySale} ceiling={ceiling} dateBlocked={dateBlocked} />
+        )
+      }
+    >
+      <ListingPracticalDetails
+        sale={displaySale}
+        aiReviewProjections={aiReviewProjections}
+        aiReviewStatus={aiReviewStatus}
+      />
       {/* Les réponses « Vu » / « Pas pu voir » vont sur le favori du compte : seulement quand la fiche
           montre « Mon dossier ». Un visiteur lit la fiche en accès `analysis` : le droit se lit donc
           ici, avec le compte. */}
@@ -179,8 +181,9 @@ export function SaleDetailStepsSection({
           <LawyerQuestions saleId={saleId} access={access} userKey={userId} />
         </BlockLoadBoundary>
       ) : null}
-      <details className={panelStyles.disclosure} open={participationOpen}>
+      <details className="border-b border-rule" open={participationOpen}>
         <summary
+          className="ruled-link"
           onClick={(event) => {
             event.preventDefault();
             onParticipationToggle();
@@ -196,7 +199,7 @@ export function SaleDetailStepsSection({
           aria-label="Sauvegarde et export du rapport"
           className={panelStyles.reportActions}
         >
-          <h3>{REPORT_TITLE}</h3>
+          <h3 className="title-row">{REPORT_TITLE}</h3>
           <p>Sauvegardez le dossier ou exportez le rapport avec le scénario courant.</p>
           {surfaceEnteredByUser ? (
             <p data-testid="report-entered-surface">

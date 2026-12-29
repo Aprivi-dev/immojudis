@@ -187,8 +187,8 @@ describe("ExampleSalePage", () => {
     const detail = screen.getByTestId("example-detail");
     expect(detail.firstElementChild).toBe(banner);
     // Jetons `warning` de la charte, plus aucune couleur ambre brute.
-    expect(banner.innerHTML).toContain("bg-warning-tint");
-    expect(banner.innerHTML).not.toMatch(/amber-/);
+    expect(banner.className).toContain("text-warning");
+    expect(banner.outerHTML).not.toMatch(/amber-/);
   });
 
   it("ne contient pas de lien externe ni de données structurées d'annonce", () => {

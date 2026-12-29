@@ -87,7 +87,7 @@ describe("MarketPriceDistribution (n° 24)", () => {
     expect(html).not.toContain("bg-gradient");
     expect(html).not.toContain("signal-opportunity");
     expect(html).not.toContain("signal-watch");
-    expect(container.querySelector(".bg-foreground\\/35")).not.toBeNull();
+    expect(container.querySelector(".bg-brand-navy")).not.toBeNull();
   });
 
   it("affiche la période de tout l'échantillon, pas celle des seules ventes listées", () => {

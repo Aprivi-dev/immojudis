@@ -116,6 +116,11 @@ describe("système visuel", () => {
     expect(total).toBeLessThanOrEqual(TINY_TEXT_CSS_MAX);
   });
 
+  it("garde 44 px de haut aux actions en texte souligné", () => {
+    const css = readFileSync(join(ROOT, "src/styles.css"), "utf8");
+    expect(css.match(/\.text-action \{[^}]*\}/)?.[0]).toContain("min-height: 44px;");
+  });
+
   it("n'a plus de couche qui traduit les classes sombres de l'administration", () => {
     const css = readFileSync(join(ROOT, "src/styles.css"), "utf8");
     expect(css).not.toMatch(/\.admin-console \.(liquid-panel|border-white|text-emerald-100)/);

@@ -129,7 +129,7 @@ export function SalePublicSaleSteps({
                   : "Le bien et ses équipements, la commune, la date de la vente, la mise à prix et le niveau de vérification."}
               </p>
             </li>
-            <li className={`${styles.tier} ${styles.tierFree}`}>
+            <li className={styles.tier} data-tier="free">
               <h3 className={styles.tierTitle}>
                 <LockKeyholeOpen aria-hidden />
                 Découverte · gratuit
@@ -145,7 +145,7 @@ export function SalePublicSaleSteps({
                 .
               </p>
             </li>
-            <li className={`${styles.tier} ${styles.tierAnalysis}`}>
+            <li className={styles.tier} data-tier="analysis">
               <h3 className={styles.tierTitle}>
                 <ChartNoAxesCombined aria-hidden />
                 Offre Analyse

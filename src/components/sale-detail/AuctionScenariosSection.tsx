@@ -26,6 +26,7 @@ import {
 } from "@/lib/auction-scenarios";
 import { formatPercent, formatPrice, formatShareAsPercent } from "@/lib/format/numbers";
 import styles from "./AuctionScenariosSection.module.css";
+import blocks from "./DossierBlocks.module.css";
 
 const number = new Intl.NumberFormat("fr-FR");
 
@@ -97,9 +98,9 @@ export function AuctionScenariosSection({
   if (!enabled) return null;
   if (query.isLoading) {
     return (
-      <section className={styles.card} aria-busy="true">
+      <section className={blocks.block} aria-busy="true">
         <h3>Scénarios d’enchères</h3>
-        <p className={styles.lead} role="status">
+        <p className={blocks.lead} role="status">
           Lecture des adjudications du tribunal…
         </p>
       </section>
@@ -108,10 +109,10 @@ export function AuctionScenariosSection({
   // Une erreur n'est pas une absence de données : on le dit et on propose de réessayer.
   if (query.isError) {
     return (
-      <section className={styles.card} aria-labelledby="auction-scenarios-title">
+      <section className={blocks.block} aria-labelledby="auction-scenarios-title">
         <h3 id="auction-scenarios-title">Scénarios d’enchères</h3>
         <div role="alert">
-          <p className={styles.lead}>Les statistiques du tribunal n’ont pas pu être chargées.</p>
+          <p className={blocks.lead}>Les statistiques du tribunal n’ont pas pu être chargées.</p>
           <Button className="mt-3" onClick={() => void query.refetch()}>
             Réessayer
           </Button>
@@ -143,11 +144,11 @@ export function AuctionScenariosSection({
   const currentYear = new Date().getFullYear();
 
   return (
-    <section id="scenarios" className={styles.card} aria-labelledby="auction-scenarios-title">
+    <section id="scenarios" className={blocks.block} aria-labelledby="auction-scenarios-title">
       <h3 id="auction-scenarios-title">Scénarios d’enchères</h3>
-      {asOf ? <p className={styles.asOf}>Données au {asOf}</p> : null}
+      {asOf ? <p className={blocks.note}>Données au {asOf}</p> : null}
 
-      <p className={styles.warning} id="scenarios-caveat">
+      <p className={blocks.lead} id="scenarios-caveat">
         <strong>À lire avant les chiffres.</strong> Ces statistiques ne portent que sur les ventes
         adjugées : elles ne comptent ni les reports ni les ventes restées sans enchérisseur, où le
         bien revient au créancier poursuivant. Ces ventes absentes des chiffres tirent les rapports
@@ -158,7 +159,7 @@ export function AuctionScenariosSection({
 
       {figures ? (
         <>
-          <p className={styles.lead}>
+          <p className={blocks.lead}>
             {figures.basis === "court" ? (
               <>
                 D’après {number.format(figures.courtSample)} adjudication
@@ -234,44 +235,48 @@ export function AuctionScenariosSection({
               </li>
             ))}
           </ul>
-          <p className={styles.note}>
+          <p className={blocks.note}>
             Montants calculés sur la mise à prix de cette vente, hors frais. Parts estimées,
             arrondies pour totaliser 100 %.
           </p>
-          <p className={styles.chance}>
+          <p className="mt-4">
             Part estimée des ventes comparables adjugées à au moins 2 fois la mise à prix :{" "}
             <strong>{formatPercent(atLeastDouble)}</strong>
           </p>
         </>
       ) : (
-        <p className={styles.lead}>
+        <p className={blocks.lead}>
           {unavailableMessage(data.unavailable ?? "insufficient_data", scenarios, court)}
         </p>
       )}
 
       {licitor ? (
-        <div className={styles.court}>
+        <div>
           <h4>Le {court} sur trois ans</h4>
-          <dl>
+          <dl className={blocks.figures}>
             <div>
-              <dt>Ventes adjugées</dt>
-              <dd>{number.format(licitor.sample)}</dd>
+              <dt className={blocks.figureLabel}>Ventes adjugées</dt>
+              <dd className={blocks.figureValue}>{number.format(licitor.sample)}</dd>
             </div>
             <div>
-              <dt>Mise à prix médiane</dt>
-              <dd>{formatEuro(licitor.medianStartingPrice)}</dd>
+              <dt className={blocks.figureLabel}>Mise à prix médiane</dt>
+              <dd className={blocks.figureValue}>{formatEuro(licitor.medianStartingPrice)}</dd>
             </div>
             <div>
-              <dt>Prix d’adjudication médian (avant éventuelle surenchère, hors frais)</dt>
-              <dd>{formatEuro(licitor.medianHammerPrice)}</dd>
+              <dt className={blocks.figureLabel}>
+                Prix d’adjudication médian (avant éventuelle surenchère, hors frais)
+              </dt>
+              <dd className={blocks.figureValue}>{formatEuro(licitor.medianHammerPrice)}</dd>
             </div>
             <div>
-              <dt>Adjugées à au moins 2 fois la mise à prix</dt>
-              <dd>{formatShareAsPercent(licitor.atLeastDoubleRate)}</dd>
+              <dt className={blocks.figureLabel}>Adjugées à au moins 2 fois la mise à prix</dt>
+              <dd className={blocks.figureValue}>
+                {formatShareAsPercent(licitor.atLeastDoubleRate)}
+              </dd>
             </div>
           </dl>
           {licitor.byYear.length > 1 ? (
-            <p className={styles.note}>
+            <p className={blocks.note}>
               Par année :{" "}
               {licitor.byYear
                 .map(
@@ -285,14 +290,14 @@ export function AuctionScenariosSection({
       ) : null}
 
       {history.dvf ? (
-        <p className={styles.note}>
+        <p className={blocks.note}>
           Prix officiels (DVF) : {number.format(history.dvf.sample)} adjudications enregistrées dans
           le ressort du tribunal entre {yearLabel(history.dvf.firstDate)} et{" "}
           {yearLabel(history.dvf.lastDate)}, prix médian {formatEuro(history.dvf.medianPrice)}.
         </p>
       ) : null}
 
-      <p className={styles.caveat}>
+      <p className={blocks.note}>
         Fréquences observées dans le passé sur un échantillon limité, issues de données tierces non
         vérifiées auprès du greffe ; elles ne constituent pas une probabilité pour cette vente.
         Sources : historique des adjudications publié par Licitor, DVF (DGFiP).

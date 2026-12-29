@@ -1,4 +1,3 @@
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import type { CeilingHypotheses, CeilingPlan } from "@/lib/bid-ceiling-engine";
 import { ceilingOverrunCost } from "@/lib/ceiling-overrun-cost";
 import { labelsOf } from "@/lib/fee-regime-definitions";
@@ -26,19 +25,15 @@ export function CeilingOverrunCost({
     ["Coût de l’argent en plus (portage)", cost.financing],
   ];
   return (
-    <details data-testid="ceiling-overrun" className="group mt-3 text-sm leading-relaxed">
-      <summary className="flex min-h-11 cursor-pointer list-none items-start gap-2 py-1 text-ink-soft [&::-webkit-details-marker]:hidden">
-        <ChevronDown
-          aria-hidden
-          className="mt-0.5 h-4 w-4 shrink-0 transition-transform group-open:rotate-180"
-        />
-        <strong className="min-w-0 text-foreground">
+    <details data-testid="ceiling-overrun" className="mt-6 border-b border-rule">
+      <summary className="ruled-link">
+        <strong className="min-w-0 font-semibold">
           {formatPrice(cost.step)} d’{bid} au-dessus de votre {labels.ceilingTerm} ={" "}
           {formatPrice(cost.total)} de coût total en plus,{" "}
           {cost.financing > 0 ? "frais et portage compris" : "frais compris"}
         </strong>
       </summary>
-      <dl className="mt-1 grid max-w-md gap-1 pl-6">
+      <dl className="grid gap-1">
         {rows
           .filter(([, amount]) => amount > 0)
           .map(([label, amount]) => (
@@ -47,12 +42,12 @@ export function CeilingOverrunCost({
               <dd className="whitespace-nowrap tabular-nums">{formatPrice(amount)}</dd>
             </div>
           ))}
-        <div className="flex items-baseline justify-between gap-4 border-t border-gold/30 pt-1 font-semibold">
+        <div className="flex items-baseline justify-between gap-4 border-t border-rule pt-2 font-semibold">
           <dt className="min-w-0">Coût total en plus</dt>
           <dd className="whitespace-nowrap tabular-nums">{formatPrice(cost.total)}</dd>
         </div>
       </dl>
-      <p className="mt-2 pl-6 text-xs text-ink-soft">
+      <p className="mt-3 pb-6 text-[15px] leading-relaxed text-ink-soft">
         Calcul avec vos hypothèses : coût total de l’opération pour une {bid} de{" "}
         {formatPrice(plan.maxBid)}, puis de {formatPrice(plan.maxBid + cost.step)} (même calcul que
         le plafond).

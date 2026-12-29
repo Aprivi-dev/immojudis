@@ -261,7 +261,7 @@ export function SaleVisual({
           className,
         )}
       >
-        <span className="pointer-events-none absolute left-3 top-2 whitespace-nowrap text-xs font-medium">
+        <span className="pointer-events-none absolute left-3 top-[var(--visual-label-top,0.5rem)] whitespace-nowrap text-xs font-medium">
           Illustration
         </span>
         <PropertyIllustration
@@ -323,7 +323,7 @@ export function SaleVisual({
         }`}
       />
       {candidateIsReady ? (
-        <span className="pointer-events-none absolute left-2 top-2 whitespace-nowrap rounded-md bg-white/95 px-2 py-0.5 text-caption font-medium text-brand-navy">
+        <span className="pointer-events-none absolute left-2 top-[var(--visual-label-top,0.5rem)] whitespace-nowrap rounded-md bg-white/95 px-2 py-0.5 text-caption font-medium text-brand-navy">
           {candidate.label}
         </span>
       ) : null}

@@ -1,764 +1,274 @@
+/*
+ * Les blocs de la fiche débloquée tirés de l'annonce : titre, rendez-vous, description, localisation,
+ * budget. Sans cadre (docs/design/fondations.md) : des titres, des filets et de l'espace.
+ */
 .page {
-  /* Un seul fond de page, le papier du site (docs/design/fondations.md). */
   background: var(--background);
   color: var(--brand-navy);
-  min-height: 100vh;
   overflow-wrap: anywhere;
 }
-.container {
-  max-width: 1360px;
-  margin: 0 auto;
-  padding: 16px 16px 40px;
+
+.page :is(button, a, summary, input, select):focus-visible {
+  outline: 2px solid var(--gold-soft);
+  outline-offset: 4px;
 }
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.share {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 15px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--brand-navy);
-  font-size: 13px;
-  font-weight: 650;
-}
-.share:hover {
-  background: var(--surface-tint);
-}
-.upper,
-.lower {
-  display: grid;
-  gap: 32px;
-  align-items: start;
-}
-.heroSummary {
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: 22px 24px;
-}
-.lower {
-  margin-top: 32px;
-}
-.stack {
-  display: grid;
-  gap: 32px;
-  min-width: 0;
-}
-.photo {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius);
-  background: var(--line-soft);
-}
-.heroGallery {
-  min-width: 0;
-}
-.galleryMain {
-  height: 500px;
-}
-.overview {
-  position: relative;
-  padding: 0;
-}
-.title {
-  font-family: var(--font-display), Georgia, serif;
-  font-size-adjust: var(--font-display-adjust);
-  font-size: clamp(32px, 4.4vw, 46px);
-  line-height: 1.04;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  margin: 0;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
+
 .muted {
   color: var(--ink-soft);
   font-size: 14px;
   line-height: 1.6;
 }
-.priceLabel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 0;
-  color: var(--ink-soft);
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.35;
-}
-.procedureLead {
-  display: grid;
-  gap: 6px;
-  margin: 22px 0 18px;
-  padding: 18px 20px;
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--gold-soft);
-  border-radius: var(--radius);
-  background: var(--background);
-  color: var(--brand-navy);
-}
-.procedureLeadEyebrow {
-  color: var(--gold-text, var(--gold-text));
-  font-size: 12px;
-  font-weight: 600;
-}
-.procedureLead strong {
-  font-size: 20px;
-  line-height: 1.3;
-}
-.procedureLead span {
-  color: var(--ink-strong);
-  font-size: 14px;
-  line-height: 1.5;
-}
-/* Prix en marine, Plex demi-gras (docs/design/fondations.md). */
-.price {
-  color: var(--brand-navy);
-  font-size: clamp(26px, 2.6vw, 32px);
-  line-height: 1.1;
-  font-weight: 600;
-  margin: 2px 0 4px;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.sourceLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--brand-navy);
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.sourceLink:hover {
-  color: var(--gold-text, var(--gold-text));
-}
-.textLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--gold-text, var(--gold-text));
-  text-underline-offset: 4px;
-}
-.textLink:hover {
-  text-decoration: underline;
-}
-.heading {
-  font-size: 22px;
-  line-height: 1.25;
-  font-weight: 600;
-  margin: 0 0 14px;
-}
-.section {
-  min-width: 0;
-  scroll-margin-top: 8px;
-}
-.card {
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: 20px;
-  min-width: 0;
-}
-.descriptionDisclosure {
-  overflow: hidden;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-.descriptionPreview {
-  padding: 22px 24px;
-  margin-bottom: 12px;
-  border: 1px solid var(--line-warm);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink-strong);
-  font-size: 15px;
-  line-height: 1.75;
-}
-.descriptionDisclosure > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 56px;
-  padding: 15px 18px;
-  color: var(--brand-navy);
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 650;
-  list-style: none;
-}
-.descriptionDisclosure > summary::-webkit-details-marker {
-  display: none;
-}
-.descriptionDisclosure[open] > summary svg {
-  transform: rotate(180deg);
-}
-.descriptionDisclosure > .card {
-  border: 0;
-  border-top: 1px solid var(--line-soft);
-  border-radius: 0;
-}
-.rows {
-  display: grid;
-}
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-  padding: 17px 0;
-  border-bottom: 1px solid var(--line-soft);
-}
-.row:first-child {
-  padding-top: 0;
-}
-.row:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-.row dt {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.5;
-}
-.row dt svg {
-  width: 17px;
-  height: 17px;
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-.row dd {
-  text-align: left;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.row dd p + p {
-  margin-top: 7px;
-}
-.contact {
-  border-top: 1px solid var(--line-soft);
-  margin-top: 20px;
-  padding-top: 20px;
-}
-.contactTitle {
-  font-size: 14px;
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-.contactName {
-  font-size: 18px;
-  font-weight: 650;
-  line-height: 1.4;
-}
-.contactLinks {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 18px;
-  margin: 8px 0;
-}
-.contactLinks a {
-  overflow-wrap: anywhere;
-  max-width: 100%;
-}
-.body {
-  font-size: 16px;
-  line-height: 1.8;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-.attribution {
-  display: flex;
-  gap: 8px;
-  color: var(--ink-soft);
-  font-size: 12px;
-  line-height: 1.6;
-  margin-top: 16px;
-}
-.original {
-  margin-top: 10px;
-}
-.original summary {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  cursor: pointer;
-  color: var(--gold-text, var(--gold-text));
-  font-size: 14px;
-  font-weight: 600;
-  list-style: none;
-}
-.original summary::-webkit-details-marker,
-.calculator summary::-webkit-details-marker {
-  display: none;
-}
-.original[open] summary svg {
-  transform: rotate(180deg);
-}
-.original .card {
-  margin-top: 8px;
-}
-.map {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--radius);
-  margin: -4px -4px 16px;
-}
-.address {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.6;
-  margin-bottom: 6px;
-}
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 46px;
-  border: 1px solid var(--brand-navy);
-  border-radius: 9999px;
-  background: var(--ink-black);
-  color: white;
-  padding: 10px 16px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.button:hover {
-  background: var(--brand-navy-soft);
-}
-.outline {
-  background: var(--surface);
-  color: var(--brand-navy);
-  margin-top: 16px;
-}
-.outline:hover {
-  background: var(--surface-muted);
-}
-.budgetPrice {
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.25;
-  margin: 5px 0 8px;
-}
-.budgetRows {
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line-soft);
-  display: grid;
-  gap: 14px;
-}
-.budgetRows > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 16px;
-  font-size: 14px;
-}
-.budgetRows dd {
-  text-align: right;
-  color: var(--ink-soft);
-}
-.notice {
-  border: 1px solid var(--sand);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: 12px;
-  margin-top: 20px;
-  font-size: 13px;
-  line-height: 1.6;
-}
-.calculator {
-  margin-top: 6px;
-}
-.calculator summary {
-  list-style: none;
-}
-.fields {
-  display: grid;
-  gap: 14px;
-  margin-top: 20px;
-}
-.field {
-  display: grid;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 500;
-}
-.field input {
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 11px 12px;
-  font-size: 16px;
-  background: var(--surface);
-  color: var(--brand-navy);
-}
-.total {
-  background: var(--surface-muted);
-  border-radius: var(--radius);
-  padding: 16px;
-  margin-top: 16px;
-}
-.total strong {
-  display: block;
-  font-size: 26px;
-  line-height: 1.3;
-  margin-top: 4px;
-}
-.page :is(button, a, summary, input):focus-visible {
-  outline: 2px solid var(--gold-soft);
-  outline-offset: 4px;
-}
-@media (max-width: 767px) {
-  .photo {
-    border-radius: 0;
-    margin-left: -16px;
-    margin-right: -16px;
-  }
-  .overview {
-    margin: -20px -16px 0;
-    padding: 20px 16px 0;
-    border-radius: 24px 24px 0 0;
-    background: var(--surface-muted);
-  }
-}
-@media (min-width: 640px) {
-  .container {
-    padding: 24px 24px 48px;
-  }
-  .card {
-    padding: 24px;
-  }
-  .row {
-    grid-template-columns: 110px minmax(0, 1fr);
-    gap: 12px;
-  }
-  .row dd {
-    text-align: right;
-  }
-}
-@media (min-width: 1024px) {
-  .upper,
-  .lower {
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
-    gap: 28px;
-  }
-  .heading {
-    font-size: 24px;
-  }
-}
 
-@media (max-width: 767px) {
-  .overview {
-    background: transparent;
-  }
-  .heroSummary {
-    padding: 18px 16px;
-  }
-  .price {
-    font-size: clamp(23px, 6.4vw, 32px);
-  }
-  .priceLabel {
-    font-size: 12px;
-  }
-  .overview {
-    margin: 0;
-    padding: 0;
-  }
-  .share span {
-    display: none;
-  }
-  .share {
-    padding: 0;
-    width: 42px;
-    border-radius: 50%;
-  }
-}
-@media (min-width: 640px) and (max-width: 767px) {
-  .photo {
-    margin-left: -24px;
-    margin-right: -24px;
-  }
-  .overview {
-    margin-left: -24px;
-    margin-right: -24px;
-    padding-left: 24px;
-    padding-right: 24px;
-  }
-}
-/* Vue aérienne 360° en tête de fiche : mêmes hauteurs que la photo principale. */
-.orbitMain {
-  height: clamp(15rem, 65vw, 22rem);
-}
-@media (min-width: 768px) {
-  .orbitMain {
-    height: 500px;
-  }
-}
-/* Image satellite ou case neutre, quand la vente n'a pas de photo. */
-.visualMain {
-  height: 250px;
-}
-/* Sur téléphone, un dessin n'a pas besoin de la hauteur d'une image du bien. */
-@media (max-width: 767px) {
-  .visualMain:has([data-illustration]) {
-    height: 146px;
-  }
-}
-@media (min-width: 768px) {
-  .visualMain {
-    height: 440px;
-  }
-}
-/* Sur ordinateur, le visuel garde une hauteur propre, bornée (490 à 560 px) : elle ne suit pas celle
-   de la colonne de droite, qui change avec les chargements et les blocs repliés (la vue 360° et la
-   photo se redimensionnaient avec elle, et la mise en page sautait à chaque changement). */
-@media (min-width: 1024px) {
-  .galleryMain,
-  .orbitMain,
-  .visualMain {
-    height: clamp(490px, 38vw, 560px);
-  }
-}
+/* ── Haut de la fiche ─────────────────────────────────────────────────── */
 
-/* Mobile : l'en-tête (titre, lieu, date) puis la photo et la synthèse, comme sur la fiche publique ;
-   les espaces sont resserrés. */
-@media (max-width: 767px) {
-  .container {
-    padding-top: 8px;
-  }
-  .topbar {
-    margin-bottom: 8px;
-  }
-  .upper {
-    gap: 12px;
-  }
-  .heroSummary {
-    padding: 16px;
-  }
-}
-
-/* En-tête de la fiche complète (même forme que la fiche publique). */
 .pageHeading {
   display: grid;
-  gap: 10px;
-  margin: 4px 0 22px;
-}
-/* « La vente en une phrase », sous le titre de la fiche. */
-.verdict {
-  margin: -8px 0 22px;
-  padding: 12px 16px;
-  border-left: 3px solid var(--gold);
-  background: var(--sand);
-  color: var(--ink-strong);
-  font-size: 16px;
-  line-height: 1.5;
+  gap: 4px;
+  margin-top: 20px;
 }
 
-.verdict span {
+.pageHeading h1 {
+  margin-bottom: 12px;
+}
+
+.pageHeading small {
   display: block;
+  margin-top: 10px;
   color: var(--gold-text);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 0.4em;
+  letter-spacing: 0;
 }
 
-.headingBadges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 .demoNote {
   color: var(--ink-soft);
   font-size: var(--text-caption);
 }
-.subtitle {
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 16px;
+}
+
+/* « La vente en une phrase », ou l'état d'une vente reportée, annulée ou passée : en bas du titre. */
+.verdict {
+  margin-top: auto;
+  padding-top: 28px;
+  font-size: clamp(23px, 1.9vw, 27px);
+  text-wrap: pretty;
+}
+
+.verdict span {
+  display: block;
+  margin-bottom: 6px;
   color: var(--ink-soft);
-  font-size: 17px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-size-adjust: none;
+  letter-spacing: 0;
   line-height: 1.5;
 }
 
-.headingStatus {
-  color: var(--warning);
-  font-weight: 600;
-}
+/* ── Bande des faits ──────────────────────────────────────────────────── */
 
-/* Synthèse : une liste de lignes (date, visite, lieu, surface, pièces, occupation). */
-/* Haut de page allégé : prix, repère marché, quatre faits en grille 2 × 2, deux actions. */
-.heroPrice {
-  min-width: 0;
-}
-
-.heroMarket {
-  min-width: 0;
-}
-
-.heroFacts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 18px 0 0;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-}
-
-/* Ligne fixe sous les données clés : d'où viennent les données, ce qui seul fait foi. */
-.dataReliability {
-  margin: 10px 0 0;
+.factMissing {
   color: var(--ink-soft);
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-.heroFact {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  min-width: 0;
-  padding: 11px 13px;
-}
-
-/* Lignes de la grille 2 × 2 : un trait au-dessus des cases de la deuxième ligne, un entre les colonnes. */
-.heroFact:nth-child(n + 3) {
-  border-top: 1px solid var(--line-soft);
-}
-
-.heroFact:nth-child(odd) {
-  border-right: 1px solid var(--line-soft);
-}
-
-.heroFact:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-  border-right: 0;
-}
-
-.heroFact dt {
-  display: flex;
-  align-items: center;
-  color: var(--ink-soft);
-  font-size: 13px;
-}
-
-.heroFact dd {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  margin: 0;
-}
-
-.heroFactValue {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 6px;
-  color: var(--brand-navy);
-  font-size: 15px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-.heroFact dd.factMissing .heroFactValue {
-  color: var(--ink-soft);
-  font-weight: 400;
-}
-
-.heroFactNote {
-  color: var(--ink-soft);
-  font-size: var(--text-caption);
-  line-height: 1.4;
-}
-
-@media (max-width: 380px) {
-  .heroFacts {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .heroFact:nth-child(odd) {
-    border-right: 0;
-  }
-
-  .heroFact:nth-child(n + 2) {
-    border-top: 1px solid var(--line-soft);
-  }
 }
 
 .summaryNote {
   color: var(--warning);
-  font-size: var(--text-caption);
-  font-weight: 500;
+  font-weight: 600;
 }
-.summaryActions {
+
+/* ── Blocs d'une section ──────────────────────────────────────────────── */
+
+.section {
+  min-width: 0;
+  scroll-margin-top: 8px;
+}
+
+.heading {
+  margin-bottom: 20px;
+}
+
+.row {
   display: grid;
-  gap: 10px;
-  margin-top: 18px;
+  gap: 4px;
+  border-top: 1px solid var(--rule);
+  padding: 15px 0;
 }
-.primaryAction,
-.secondaryAction {
+
+.row dt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.row dt svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.row dd {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.row dd p + p {
+  margin-top: 7px;
+}
+
+.contact {
+  border-top: 1px solid var(--rule);
+  padding-top: 20px;
+}
+
+.contactTitle {
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.contactLinks {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 22px;
+}
+
+.contactLinks a {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.body {
+  max-width: 72ch;
+  color: var(--ink-strong);
+  font-size: 17px;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.map {
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+
+.address {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+/* ── Budget ───────────────────────────────────────────────────────────── */
+
+.button {
   display: inline-flex;
+  min-height: 48px;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
-  padding: 0 18px;
+  gap: 8px;
   border-radius: 9999px;
-  font-size: 15px;
-  font-weight: 500;
-  text-align: center;
-  text-decoration: none;
-}
-.primaryAction {
   background: var(--ink-black);
-  color: #ffffff;
+  padding: 0 22px;
+  color: var(--surface);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
 }
-.primaryAction:hover {
+
+.button:hover {
   background: var(--brand-navy-soft);
 }
-.secondaryAction {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--brand-navy);
+
+.budgetPrice {
+  margin: 8px 0;
+  font-size: clamp(38px, 4vw, 58px);
 }
-.secondaryAction:hover {
-  background: var(--surface-muted);
+
+.budgetRows {
+  margin-top: 20px;
 }
-.summaryActions .sourceLink {
-  justify-content: center;
+
+.budgetRows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--rule);
+  padding: 13px 0;
+  font-size: 15px;
+}
+
+.budgetRows dd {
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+.notice {
+  border-top: 1px solid var(--rule);
+  padding-top: 14px;
   font-size: 14px;
+  line-height: 1.6;
 }
-@media (max-width: 767px) {
-  .subtitle {
-    font-size: 16px;
+
+.calculator {
+  margin-top: 6px;
+}
+
+.calculator summary {
+  list-style: none;
+}
+
+.calculator summary::-webkit-details-marker {
+  display: none;
+}
+
+.fields {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.field input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--ink-soft);
+  background: transparent;
+  padding: 10px 0;
+  font-size: 18px;
+}
+
+.total {
+  margin-top: 20px;
+  border-top: 2px solid var(--brand-navy);
+  padding-top: 14px;
+}
+
+.total strong {
+  display: block;
+  margin-top: 4px;
+  font-size: clamp(32px, 3vw, 42px);
+}
+
+@media (min-width: 640px) {
+  .row {
+    grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+    gap: 24px;
   }
 }

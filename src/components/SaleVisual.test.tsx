@@ -35,7 +35,7 @@ describe("SaleVisual", () => {
     const label = await screen.findByText("Vue aérienne Mapbox");
     expect(label).toBeTruthy();
     // En haut à gauche : le logo Mapbox, incrusté dans l'image, est en bas à gauche.
-    expect(label.className).toContain("top-2");
+    expect(label.className).toMatch(/\btop-/);
     expect(label.className).toContain("left-2");
     expect(label.className).not.toContain("bottom-2");
   });

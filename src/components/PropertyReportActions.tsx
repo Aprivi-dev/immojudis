@@ -203,9 +203,9 @@ function PropertyReportWorkspace({
   const unsharing = loading || unshareMutation.isPending;
 
   return (
-    <div className="mt-3 grid gap-2 border-t border-border pt-3">
+    <div className="mt-5 flex flex-wrap items-center gap-x-8 gap-y-2">
       {awaitingSimulation && (
-        <p role="status" className="text-xs text-muted-foreground">
+        <p role="status" className="basis-full text-ink-soft">
           Complétez le simulateur pour obtenir un scénario exportable.
         </p>
       )}
@@ -215,7 +215,7 @@ function PropertyReportWorkspace({
           if (requireUser()) saveMutation.mutate();
         }}
         disabled={saving}
-        className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-border bg-white px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:border-gold/50 hover:text-gold-text disabled:opacity-50"
+        className="text-action disabled:opacity-50"
       >
         <Save className="h-4 w-4" />
         {report ? "Rapport sauvegardé" : "Sauvegarder le rapport"}
@@ -226,7 +226,7 @@ function PropertyReportWorkspace({
           if (requireUser()) exportMutation.mutate();
         }}
         disabled={exporting}
-        className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-foreground px-3 py-2 text-xs font-semibold text-background transition-colors hover:bg-foreground/90 disabled:opacity-50"
+        className="inline-flex min-h-12 items-center gap-2 rounded-full bg-ink-black px-6 font-semibold text-surface transition-colors hover:bg-brand-navy-soft disabled:opacity-50"
       >
         <Download className="h-4 w-4" />
         {exportMutation.isPending ? "Export..." : "Export PDF"}
@@ -236,7 +236,7 @@ function PropertyReportWorkspace({
           type="button"
           onClick={share}
           disabled={sharing}
-          className="flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-border bg-white px-3 py-2 text-xs font-semibold text-foreground disabled:opacity-50"
+          className="text-action disabled:opacity-50"
         >
           <Share2 className="h-4 w-4" aria-hidden />
           {sharing
@@ -251,7 +251,7 @@ function PropertyReportWorkspace({
           type="button"
           onClick={() => unshareMutation.mutate(report)}
           disabled={unsharing}
-          className="min-h-10 rounded-md px-3 py-2 text-xs font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
+          className="text-action text-ink-soft disabled:opacity-50"
         >
           Désactiver le lien du rapport
         </button>

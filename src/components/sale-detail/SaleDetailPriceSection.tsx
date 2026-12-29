@@ -19,7 +19,6 @@ import {
   NonJudicialDecisionPanel,
 } from "@/components/sale-detail/SaleDetailDecisionPanels";
 import { DetailSection, WhenNear } from "@/components/sale-detail/SaleDetailLayout";
-import layoutStyles from "@/components/sale-detail/SaleDetailLayout.module.css";
 import { TribunalEstimationEvidence } from "@/components/sale-detail/SaleDetailMarket";
 import panelStyles from "@/components/sale-detail/SaleDetailPanels.module.css";
 import type { CeilingWording } from "@/components/sale-detail/SaleListing";
@@ -86,7 +85,6 @@ export function SaleDetailPriceSection({
   ceilingSummaryLabel,
   aiReviewProjections,
   aiReviewStatus,
-  analysisPanel,
   heroCeiling,
   ceilingHypotheses,
   ceilingPlan,
@@ -147,8 +145,6 @@ export function SaleDetailPriceSection({
   ceilingSummaryLabel: string;
   aiReviewProjections: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus: AiReviewRequestStatus;
-  /** Le panneau collant « Votre analyse » porte déjà les montants de la case « Le prix ». */
-  analysisPanel: boolean;
   heroCeiling: number | null;
   ceilingHypotheses: CeilingHypotheses;
   ceilingPlan: CeilingPlan;
@@ -233,36 +229,33 @@ export function SaleDetailPriceSection({
         </div>
       ) : null}
       {adjudicationLine ? (
-        <p data-testid="adjudication-vs-ceiling" className="text-sm font-medium text-foreground">
+        <p data-testid="adjudication-vs-ceiling" className="text-lg font-semibold">
           {adjudicationLine}
         </p>
       ) : null}
       {startingPrice != null || priceSummaryValue || priceSummaryCeiling ? (
-        // Le panneau « Votre analyse » porte déjà ces montants : collant, il les garde à l'écran.
-        <div className={analysisPanel ? layoutStyles.repeatedInSide : undefined}>
-          <PriceSummaryCard
-            startLabel={
-              getSaleProcedure(displaySale).venueType === "state" ? (
-                "Prix publié"
-              ) : ceilingWording?.byOffers ? (
-                <Terme terme="premiere-offre">Première offre possible</Terme>
-              ) : (
-                <Terme terme="mise-a-prix">Mise à prix</Terme>
-              )
-            }
-            startingPrice={startingPrice}
-            value={priceSummaryValue}
-            valueWithheld={occupancyGapWithheld}
-            ceilingLabel={
-              <Terme terme={ceilingWording?.byOffers ? "offre-plafond" : "enchere-plafond"}>
-                {ceilingSummaryLabel}
-              </Terme>
-            }
-            ceiling={priceSummaryCeiling}
-            // Dans la section du prix, le calcul (ou le panneau de prix) suit juste en dessous.
-            detailHref={null}
-          />
-        </div>
+        <PriceSummaryCard
+          startLabel={
+            getSaleProcedure(displaySale).venueType === "state" ? (
+              "Prix publié"
+            ) : ceilingWording?.byOffers ? (
+              <Terme terme="premiere-offre">Première offre possible</Terme>
+            ) : (
+              <Terme terme="mise-a-prix">Mise à prix</Terme>
+            )
+          }
+          startingPrice={startingPrice}
+          value={priceSummaryValue}
+          valueWithheld={occupancyGapWithheld}
+          ceilingLabel={
+            <Terme terme={ceilingWording?.byOffers ? "offre-plafond" : "enchere-plafond"}>
+              {ceilingSummaryLabel}
+            </Terme>
+          }
+          ceiling={priceSummaryCeiling}
+          // Dans la section du prix, le calcul (ou le panneau de prix) suit juste en dessous.
+          detailHref={null}
+        />
       ) : null}
       <div id="summary" className="scroll-mt-2">
         {valuationConflict ? (
@@ -319,8 +312,8 @@ export function SaleDetailPriceSection({
         <div id="calculation" className="scroll-mt-2">
           {overNotice ? <SaleOverNotice notice={overNotice} /> : null}
           {overNotice?.closed ? (
-            <details className={panelStyles.disclosure}>
-              <summary>Voir le calcul du plafond</summary>
+            <details className="border-b border-rule">
+              <summary className="ruled-link">Voir le calcul du plafond</summary>
               {calculation}
             </details>
           ) : (
@@ -328,8 +321,9 @@ export function SaleDetailPriceSection({
           )}
         </div>
       ) : fullData ? (
-        <details className={panelStyles.disclosure} open={budgetOpen}>
+        <details className="border-b border-rule" open={budgetOpen}>
           <summary
+            className="ruled-link"
             onClick={(event) => {
               event.preventDefault();
               onBudgetOpenChange(!budgetOpen);

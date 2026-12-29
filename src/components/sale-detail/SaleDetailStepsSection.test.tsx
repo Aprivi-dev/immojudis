@@ -100,7 +100,7 @@ describe("SaleDetailStepsSection : liste des étapes", () => {
     (access) => {
       const { container } = renderSection({ access });
       const list = screen.getByRole("region", { name: "Préparer mon audience" });
-      expect(list.parentElement!.firstElementChild).toBe(list);
+      expect(list.contains(screen.getAllByRole("heading", { level: 3 })[0])).toBe(true);
       expect(
         list.compareDocumentPosition(container.querySelector("#rendez-vous")!) &
           Node.DOCUMENT_POSITION_FOLLOWING,

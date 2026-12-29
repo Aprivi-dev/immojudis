@@ -1,178 +1,55 @@
-/* Fiche vente sur une seule page (docs/design/fondations.md) : galerie et sections à gauche, panneau
-   collant à droite ; sous 1024 px, le panneau passe entre la galerie et la barre d'étapes. */
-.split {
-  display: grid;
-  grid-template-areas:
-    "gallery"
-    "side"
-    "main";
-  gap: 24px;
-  align-items: start;
-}
+/*
+ * Fiche débloquée : la barre collante des étapes et les sections, chacune un aplat à fond perdu
+ * (docs/design/fondations.md). Le haut de la fiche vient de `SalePageFrame.module.css`.
+ */
 
-.gallery {
-  grid-area: gallery;
-  min-width: 0;
-}
-
-.main {
-  grid-area: main;
-  min-width: 0;
-}
-
-.side {
-  grid-area: side;
+/* ---------- Barre d'étapes ---------- */
+.bar {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.bar nav {
   min-width: 0;
+}
+
+/* Ce que le lecteur garde sous les yeux : le plafond, ou les montants de son projet. */
+.barAside {
+  display: none;
 }
 
 @media (min-width: 1024px) {
-  .split {
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      "gallery side"
-      "main side";
-    column-gap: 40px;
-    row-gap: 0;
-  }
-
-  .side {
-    align-self: start;
-  }
-}
-
-/* Collant seulement quand le panneau tient dans l'écran, sous le bandeau du haut (98 px) : il mesure
-   environ 1 030 px, d'où le seuil de hauteur ci-dessous, écrit ici seulement. En deçà, son bas (la
-   note sur les données) sortirait de la fenêtre. Collant, il reste sous les yeux pendant toute la
-   lecture : un bloc des sections qui répète ses chiffres (`.repeatedInSide`) n'est plus affiché ;
-   les deux règles partagent ce seul seuil. Rien d'autre ne colle dans le panneau (la synthèse
-   `.heroSummary` de `SaleListing.module.css` suit le panneau). */
-@media (min-width: 1024px) and (min-height: 1150px) {
-  .side {
-    position: sticky;
-    top: 98px;
-  }
-
-  .repeatedInSide {
-    display: none;
-  }
-}
-
-/* ---------- Barre d'étapes ---------- */
-.toc {
-  position: sticky;
-  top: 88px;
-  z-index: 20;
-  margin-top: 28px;
-  padding: 6px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.tocList {
-  display: flex;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tocLink {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-height: 44px;
-  padding: 11px 10px;
-  border-radius: var(--radius);
-  color: var(--ink-strong);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.5;
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background-color 160ms ease,
-    color 160ms ease;
-}
-
-.tocLink:hover {
-  background: var(--surface-muted);
-  color: var(--brand-navy);
-}
-
-.tocLink:focus-visible {
-  outline: 3px solid var(--gold-text);
-  outline-offset: -3px;
-}
-
-.tocNumber {
-  color: var(--gold-text);
-  font-variant-numeric: tabular-nums;
-}
-
-.tocLink[aria-current="step"] {
-  background: var(--ink-black);
-  color: #ffffff;
-}
-
-.tocLink[aria-current="step"] .tocNumber {
-  color: var(--gold-light);
-}
-
-/* Sous 1024 px, une étape à la fois : quatre colonnes égales, le numéro au-dessus du libellé, sans
-   défilement horizontal. 56 px de haut en tout : la hauteur que réserve `--sale-sticky-offset`
-   (styles.css) sous l'en-tête. */
-@media (max-width: 1023.98px) {
-  .toc {
-    height: 56px;
-    padding: 4px;
-  }
-
-  .tocList {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    height: 100%;
-  }
-
-  .tocList li {
+  .barAside {
+    display: flex;
     min-width: 0;
-  }
-
-  .tocLink {
-    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 0;
-    height: 100%;
-    padding: 0 2px;
-    line-height: 1.25;
+    gap: 28px;
+    padding-right: var(--page-gutter);
+    font-size: 15px;
   }
 
-  .tocLabel {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .barAside b {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 }
 
-/* Téléphone : la barre sur toute la largeur. */
-@media (max-width: 720px) {
-  .toc {
-    margin: 20px -16px 0;
-    padding: 4px 8px;
-    border-width: 1px 0;
-    border-radius: 0;
+/* Une étape à la fois sur téléphone : les quatre libellés tiennent sur la largeur. */
+@media (max-width: 639.98px) {
+  .bar nav {
+    flex: 1;
   }
-}
 
-/* Écrans de moins de 360 px : « L’échéance » tient encore dans sa colonne. */
-@media (max-width: 359.98px) {
-  .tocLink {
-    font-size: 13px;
+  .bar ol {
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .bar :global(.point-tab) {
+    gap: 6px;
+    font-size: 14px;
   }
 }
 
@@ -186,62 +63,41 @@
 
 /* ---------- Sections ---------- */
 .section {
-  display: flex;
-  gap: 28px;
-  padding-block: 48px;
-  border-top: 1px solid var(--line);
-  scroll-margin-top: 0.5rem;
-  /* Titre d'un bloc de la section : toujours sous le titre de la section (28 px). */
-  --block-title-size: 24px;
+  padding: 56px var(--page-gutter);
 }
 
-.section:first-of-type {
-  margin-top: 32px;
+/* Une section sur deux sur ivoire. */
+.section[data-surface] {
+  background: var(--surface);
 }
 
-/* Toutes les étapes affichées (bureau, impression) : la première section d'une étape (`first-of-type`
-   dans son étape) suit la précédente sans écart ajouté. */
-@media not screen and (max-width: 1023.98px) {
-  .step + .step > .section:first-of-type {
-    margin-top: 0;
-  }
+/* La question de la section en grand ; son nom, que la barre et les lecteurs d'écran donnent, à côté. */
+.head {
+  display: grid;
+  gap: 12px 72px;
+  margin-bottom: 40px;
 }
 
-.sectionNumber {
-  flex: 0 0 52px;
-  margin: 0;
-  color: var(--gold-text);
-  font-size: 28px;
-  font-weight: 500;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}
-
-.sectionBody {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.sectionTitle {
-  margin: 0 0 20px;
-  color: var(--brand-navy);
-  font-size: 28px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.sectionIntro {
-  margin: -8px 0 20px;
+.label {
   color: var(--ink-soft);
-  font-size: 15px;
-  line-height: 1.55;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-size-adjust: none;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.5;
+  order: 1;
+}
+
+.question {
+  max-width: 18ch;
 }
 
 .sectionContent {
   /* Conteneur de requêtes : les blocs d'une section se règlent sur sa largeur réelle. */
   container-type: inline-size;
   display: grid;
-  gap: 20px;
+  gap: 56px;
   min-width: 0;
 }
 
@@ -251,85 +107,81 @@
   gap: inherit;
 }
 
-/* Les blocs repris des anciens onglets gardent leur largeur : la section fixe la mise en page. */
 .sectionContent > *,
 .sectionGroup > * {
   min-width: 0;
 }
 
-@media (max-width: 720px) {
+/* L'ouverture des démarches : la salle d'audience d'un côté, ce qu'il reste à faire de l'autre. */
+.opening {
+  display: grid;
+  background: var(--ink-black);
+}
+
+.painting {
+  position: relative;
+  min-height: 200px;
+  overflow: hidden;
+}
+
+.painting img {
+  object-fit: cover;
+  object-position: 50% 42%;
+}
+
+.openingText {
+  padding: 40px var(--page-gutter) 44px;
+}
+
+@media (min-width: 1024px) {
   .section {
-    flex-direction: column;
-    gap: 6px;
-    padding-block: 32px;
-    --block-title-size: 21px;
+    padding-block: 104px;
   }
 
-  .section:first-of-type {
-    margin-top: 0;
+  .head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: last baseline;
+    margin-bottom: 64px;
   }
 
-  .sectionNumber {
-    flex-basis: auto;
-    font-size: 20px;
+  .question {
+    max-width: 20ch;
   }
 
-  /* Seule la section qui ouvre une étape porte un numéro. */
-  .sectionNumber:empty {
-    display: none;
+  .sectionContent {
+    gap: 88px;
   }
 
-  .sectionTitle {
-    font-size: 24px;
+  .opening {
+    grid-template-columns: 40% minmax(0, 1fr);
+  }
+
+  /* La salle reste à l'écran pendant que la liste défile. */
+  .painting {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    align-self: start;
+  }
+
+  .openingText {
+    padding: 92px var(--page-gutter) 92px 72px;
   }
 }
 
-/* Téléphone, à l'écran : l'étape affichée suit la barre d'étapes sans filet. À l'impression, toutes
-   les étapes sortent : la première section de chacune garde le filet qui la sépare de la précédente
-   (le reste du bloc ci-dessus vaut aussi pour une page imprimée étroite). */
-@media screen and (max-width: 720px) {
-  .section:first-of-type {
-    border-top: 0;
-  }
-}
-
-/* Travaux puis financement, l'un sous l'autre en pleine largeur : côte à côte, la colonne
-   principale (~780 px à côté du panneau collant) les réduisait à 400 px chacun et leurs grilles
-   internes s'écrasaient jusqu'à une lettre par ligne (repasse design n° 1). */
 .stack {
   display: grid;
-  gap: 20px;
+  gap: inherit;
   min-width: 0;
 }
 
-/* Blocs repliés d'une section : titre et, dessous, une ligne qui dit ce que le bloc contient. */
+/* ---------- Blocs repliés ---------- */
 .folds {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-
-.folds > details {
-  margin-top: 0;
-}
-
-/* Le « + » reste en haut à droite, à côté du titre, et non sous la ligne de résumé. */
-.folds > details > summary {
-  position: relative;
-  padding-right: 32px;
-}
-
-.folds > details > summary::after {
-  position: absolute;
-  top: 6px;
-  right: 0;
-  float: none;
-  margin-left: 0;
+  border-bottom: 1px solid var(--rule);
 }
 
 /* Le titre du bloc est un vrai titre pour les lecteurs d'écran, avec l'apparence du résumé. */
 .foldTitle {
-  margin: 0;
   font: inherit;
   letter-spacing: inherit;
 }
@@ -342,81 +194,22 @@
   font-weight: 400;
 }
 
+.fold > :not(summary) {
+  padding-bottom: 28px;
+}
+
 .deferred {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px dashed var(--line);
-  border-radius: var(--radius);
+  border-block: 1px solid var(--rule);
   color: var(--ink-soft);
   font-size: 14px;
 }
 
-.deferred p {
-  margin: 0;
-}
-
 .fineprint {
-  margin: 0;
+  max-width: 78ch;
   color: var(--ink-soft);
   font-size: 13px;
   line-height: 1.55;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tocLink {
-    transition: none;
-  }
-}
-
-@media (forced-colors: active) {
-  .tocLink[aria-current="step"] {
-    outline: 2px solid Highlight;
-  }
-}
-
-/* ---------- Haut de page : retour et fil d'Ariane ---------- */
-.crumbs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  min-width: 0;
-}
-
-.breadcrumb ol {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--ink-soft);
-  font-size: 13px;
-}
-
-.breadcrumb li + li::before {
-  content: "›";
-  margin-right: 6px;
-  color: var(--ink-soft);
-}
-
-.breadcrumb a {
-  color: var(--gold-text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-@media (max-width: 720px) {
-  .breadcrumb {
-    display: none;
-  }
-}
-
-/* La barre d'étapes collante ne sert à rien sur papier : une impression de la fiche ne la répète pas. */
-@media print {
-  .toc {
-    display: none;
-  }
 }

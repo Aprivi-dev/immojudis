@@ -38,8 +38,9 @@ export type PriceSummaryCeiling =
  * Pourquoi la valeur n'est pas « estimée » pour ce bien mais celle d'un bien libre comparable : elle
  * s'appuie sur des ventes de biens libres (règle de `market-gap.ts`).
  */
-const FREE_VALUE_LABEL = "Valeur d’un bien libre comparable";
-const FREE_VALUE_REASON: Record<"occupied" | "occupancy_unknown", string> = {
+export const FREE_VALUE_LABEL = "Valeur d’un bien libre comparable";
+export type FreeValueReason = "occupied" | "occupancy_unknown";
+export const FREE_VALUE_REASON: Record<FreeValueReason, string> = {
   occupied: "Bien occupé : cette valeur s’appuie sur des ventes de biens libres.",
   occupancy_unknown:
     "Occupation non précisée : cette valeur s’appuie sur des ventes de biens libres.",
@@ -74,16 +75,16 @@ export function PriceSummaryCard({
   startingPrice: number | null;
   value: PriceSummaryValue | null;
   /** Bien occupé ou d'occupation inconnue : la valeur est dite celle d'un bien libre, avec le motif. */
-  valueWithheld?: "occupied" | "occupancy_unknown" | null;
+  valueWithheld?: FreeValueReason | null;
   ceilingLabel: ReactNode;
   ceiling: PriceSummaryCeiling | null;
   /** Lien vers le calcul ou le panneau de prix ; absent quand le calcul suit juste en dessous. */
   detailHref?: string | null;
 }) {
   return (
-    <section className={styles.card} aria-labelledby="price-summary-title">
+    <section aria-labelledby="price-summary-title">
       <div className={styles.head}>
-        <h3 id="price-summary-title" className={styles.title}>
+        <h3 id="price-summary-title" className="sr-only">
           Le prix
         </h3>
         {detailHref ? (
@@ -96,7 +97,7 @@ export function PriceSummaryCard({
         <div className={styles.tile}>
           <dt>{startLabel}</dt>
           <dd>
-            <span className={styles.value}>
+            <span className={`figure ${styles.value}`}>
               {startingPrice != null ? formatPrice(startingPrice) : "À confirmer"}
             </span>
             <span className={styles.note}>Prix de départ, hors frais</span>
@@ -108,7 +109,7 @@ export function PriceSummaryCard({
             <dd>
               {ceiling.kind === "amount" ? (
                 <>
-                  <span className={styles.value}>{formatPrice(ceiling.amount)}</span>
+                  <span className={`figure ${styles.value}`}>{formatPrice(ceiling.amount)}</span>
                   {ceiling.startGap != null ? (
                     <span className={styles.note}>
                       {ceilingStartGapLabel(ceiling.startGap, ceiling.startTerm)}
@@ -139,7 +140,7 @@ export function PriceSummaryCard({
             <dd>
               {value.kind === "amount" ? (
                 <>
-                  <span className={styles.value}>{formatPrice(value.amount)}</span>
+                  <span className={`figure ${styles.value}`}>{formatPrice(value.amount)}</span>
                   {value.range ? (
                     <span className={styles.note}>
                       Fourchette {formatPrice(value.range.low)} – {formatPrice(value.range.high)}
@@ -149,7 +150,7 @@ export function PriceSummaryCard({
                 </>
               ) : value.kind === "range" ? (
                 <>
-                  <span className={styles.value}>
+                  <span className={`figure ${styles.value}`}>
                     {formatPrice(value.low)} – {formatPrice(value.high)}
                   </span>
                   <span className={styles.note}>fourchette indicative, ventes comparables</span>

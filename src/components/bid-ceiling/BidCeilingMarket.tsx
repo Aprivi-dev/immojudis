@@ -34,7 +34,7 @@ export function MarketPriceDistribution({ estimate }: { estimate: DvfMarketEstim
     (estimate.minPricePerM2 && estimate.maxPricePerM2),
   );
   return (
-    <div className="mt-7 rounded-lg border border-slate-200 bg-white p-5 sm:p-6">
+    <div className="mt-14 grid gap-10">
       {hasRange ? <PriceRange estimate={estimate} /> : null}
       {estimate.comparableMode !== "address_history" ? (
         <AddressHistory estimate={estimate} />
@@ -46,9 +46,9 @@ export function MarketPriceDistribution({ estimate }: { estimate: DvfMarketEstim
 function PriceRange({ estimate }: { estimate: DvfMarketEstimate }) {
   if (estimate.surfaceBasis === "unit" && estimate.medianUnitPriceEur) {
     return (
-      <div className="mt-4 flex items-baseline justify-between border-y border-border py-3 text-xs">
-        <span className="text-muted-foreground">Prix unitaire observé</span>
-        <span className="tabular-nums text-foreground">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 border-y border-rule py-4">
+        <span className="text-ink-soft">Prix unitaire observé</span>
+        <span className="tabular-nums">
           {estimate.p10UnitPriceEur ? formatPrice(estimate.p10UnitPriceEur) : "—"} à{" "}
           {estimate.p90UnitPriceEur ? formatPrice(estimate.p90UnitPriceEur) : "—"}
           {" · médiane "}
@@ -70,44 +70,48 @@ function PriceRange({ estimate }: { estimate: DvfMarketEstimate }) {
   const pos = (v: number) => `${Math.min(100, Math.max(0, ((v - min) / span) * 100))}%`;
 
   return (
-    <div className="mt-4">
-      <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 text-lg font-semibold">
         <span>
           {estimate.surfaceBasis === "land" ? "Prix foncier au m² observé" : "Prix au m² observé"}
         </span>
         <span className="tabular-nums">
           {median != null ? (
             <>
-              médiane <strong className="text-foreground">{ppm2(median)}</strong>
+              médiane <strong className="font-semibold text-gold-text">{ppm2(median)}</strong>
             </>
           ) : (
             "médiane non disponible"
           )}
         </span>
       </div>
-      <p className="mt-1 text-xs normal-case tracking-normal text-muted-foreground">
+      <p className="mt-1 text-[15px] text-ink-soft">
         {estimate.sampleSize} vente{estimate.sampleSize > 1 ? "s" : ""} comparable
         {estimate.sampleSize > 1 ? "s" : ""} (une par parcelle) · {estimate.source} ·{" "}
         {dvfPeriodLabel(estimate)}
       </p>
-      <div className="relative mt-5 h-2 rounded-full bg-muted">
+      <div className="relative mt-6 h-[27px]">
+        <div
+          className="absolute inset-0 bg-brand-navy/25 [mask:var(--point-solid)_0_0/10px_9px_round]"
+          aria-hidden
+        />
         {/* Zone interquartile p25–p75 : une couleur unie, qui ne dit rien de bon ou de mauvais. */}
         <div
-          className="absolute inset-y-0 rounded-full bg-foreground/35"
+          className="absolute inset-y-0 bg-brand-navy [mask:var(--point-solid)_0_0/10px_9px_round]"
           style={{ left: pos(p25), right: `calc(100% - ${pos(p75)})` }}
           aria-hidden
         />
         {/* Médiane, seulement quand elle est connue */}
         {median != null ? (
           <span
-            className="absolute top-1/2 h-4 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground"
+            className="absolute -inset-y-1 w-[9px] -translate-x-1/2 bg-gold"
             style={{ left: pos(median) }}
             title={`Médiane ${ppm2(median)}`}
             aria-hidden
           />
         ) : null}
       </div>
-      <div className="mt-2 flex justify-between text-xs tabular-nums text-muted-foreground">
+      <div className="mt-3 flex flex-wrap justify-between gap-x-6 text-[15px] tabular-nums text-ink-soft">
         <span>min {ppm2(min)}</span>
         <span>
           {observed ? "la moitié des ventes" : "zone retenue"} entre {ppm2(p25)} et {ppm2(p75)}
@@ -121,27 +125,27 @@ function PriceRange({ estimate }: { estimate: DvfMarketEstimate }) {
 function AddressHistory({ estimate }: { estimate: DvfMarketEstimate | null }) {
   const history = estimate?.addressHistory ?? [];
   return (
-    <div className="mt-4 border-t border-border pt-4">
-      <div className="text-xs font-semibold text-muted-foreground">Historique de l'adresse</div>
+    <div>
+      <div className="text-lg font-semibold">Historique de l'adresse</div>
       {history.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-2 text-ink-soft">
           Aucune vente connue à cette adresse dans les données DVF récentes.
         </p>
       ) : (
-        <ul className="mt-2 divide-y divide-border text-sm">
+        <ul className="mt-3 divide-y divide-rule border-y border-rule">
           {history.map((sale, index) => (
             <li
               key={`${sale.date}-${sale.totalPrice}-${index}`}
-              className="grid grid-cols-[auto_1fr_auto] items-baseline gap-3 py-2"
+              className="grid grid-cols-[auto_1fr_auto] items-baseline gap-4 py-3"
             >
-              <span className="tabular-nums text-muted-foreground">{formatDate(sale.date)}</span>
-              <span className="tabular-nums text-foreground">
+              <span className="tabular-nums text-ink-soft">{formatDate(sale.date)}</span>
+              <span className="tabular-nums">
                 {fmt(sale.totalPrice)}
                 {sale.surface ? (
-                  <span className="text-muted-foreground"> · {formatSurface(sale.surface)}</span>
+                  <span className="text-ink-soft"> · {formatSurface(sale.surface)}</span>
                 ) : null}
               </span>
-              <span className="tabular-nums text-muted-foreground">
+              <span className="tabular-nums text-ink-soft">
                 {sale.pricePerM2 ? ppm2(sale.pricePerM2) : "—"}
               </span>
             </li>

@@ -357,23 +357,17 @@ export function ProfessionalPilotWorkspace({
 
   return (
     <section aria-label={definition.title} className="w-full">
-      <div className="bg-white">
+      <div className="bg-background">
         {sourceChanged || conflict ? (
-          <div className="border-b border-slate-200 px-5 py-4 sm:px-7">
+          <div className="border-b border-rule px-5 py-4 sm:px-7">
             {sourceChanged ? (
-              <p
-                role="alert"
-                className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
-              >
+              <p role="alert" className="text-warning">
                 L'annonce a été mise à jour depuis votre dernière saisie. Recontrôlez les pièces et
                 vos hypothèses.
               </p>
             ) : null}
             {conflict ? (
-              <div
-                role="alert"
-                className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
-              >
+              <div role="alert" className="mt-3 text-warning">
                 <p>
                   Une autre version du dossier existe sur votre compte. Exportez votre brouillon si
                   vous souhaitez le conserver, puis chargez la version du compte.
@@ -381,7 +375,7 @@ export function ProfessionalPilotWorkspace({
                 <button
                   type="button"
                   onClick={loadAccountVersion}
-                  className="mt-2 min-h-10 rounded-md border border-amber-700 px-3 font-semibold"
+                  className="mt-2 min-h-10 text-action"
                 >
                   Charger la version du compte
                 </button>
@@ -392,7 +386,7 @@ export function ProfessionalPilotWorkspace({
 
         <nav
           aria-label="Étapes du dossier"
-          className="flex gap-2 overflow-x-auto border-b border-slate-200 px-5 py-3 sm:px-7"
+          className="flex gap-2 overflow-x-auto border-b border-rule px-5 py-3 sm:px-7"
         >
           {(
             [
@@ -420,32 +414,29 @@ export function ProfessionalPilotWorkspace({
         <fieldset disabled={!editable} className="p-5 sm:p-7">
           <div className={activeStep === "sources" ? "" : "hidden"}>
             <h3 className="text-xl font-semibold text-brand-navy">Faits et échéances du dossier</h3>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-[15px] text-ink-soft">
               Les valeurs publiées sont à contrôler dans la source officielle. Une absence de donnée
               ne vaut pas confirmation.
             </p>
             {knownFacts.length === 0 ? (
-              <p className="mt-4 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">
+              <p className="mt-4 text-ink-soft">
                 Aucune information du dossier n’est encore confirmée ici.
               </p>
             ) : null}
             <dl className="mt-4 space-y-3">
               {knownFacts.map((fact) => (
-                <div
-                  key={fact.label}
-                  className="rounded-lg border border-slate-200 bg-surface-muted p-3"
-                >
-                  <dt className="text-xs font-semibold text-slate-600">{fact.label}</dt>
+                <div key={fact.label} className="border-t border-rule py-3">
+                  <dt className="text-[15px] font-semibold text-ink-soft">{fact.label}</dt>
                   <dd className="mt-1 font-semibold text-brand-navy">{fact.value}</dd>
                   {fact.detail ? (
-                    <p className="mt-1 text-xs text-slate-600">{fact.detail}</p>
+                    <p className="mt-1 text-[15px] text-ink-soft">{fact.detail}</p>
                   ) : null}
                   {fact.sourceUrl ? (
                     <a
                       href={fact.sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-1 inline-block text-xs font-semibold text-gold-text underline"
+                      className="mt-1 inline-block text-[15px] font-semibold text-gold-text underline"
                     >
                       Voir la source
                     </a>
@@ -454,11 +445,11 @@ export function ProfessionalPilotWorkspace({
               ))}
             </dl>
             {missingFacts.length > 0 ? (
-              <details className="mt-4 rounded-lg border border-slate-200 px-4 py-3 text-sm">
-                <summary className="cursor-pointer font-semibold text-brand-navy">
+              <details className="mt-4 border-b border-rule">
+                <summary className="ruled-link text-brand-navy">
                   {counted(missingFacts.length, "information")} à confirmer
                 </summary>
-                <ul className="mt-3 grid list-disc gap-1 pl-5 text-slate-700 sm:grid-cols-2">
+                <ul className="mt-3 grid list-disc gap-1 pl-5 text-ink-soft sm:grid-cols-2">
                   {missingFacts.map((fact) => (
                     <li key={fact.label}>{fact.label}</li>
                   ))}
@@ -467,13 +458,13 @@ export function ProfessionalPilotWorkspace({
             ) : null}
             <h4 className="mt-6 text-base font-semibold text-brand-navy">Calendrier</h4>
             {datedMilestones.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-600">Aucune échéance confirmée.</p>
+              <p className="mt-2 text-sm text-ink-soft">Aucune échéance confirmée.</p>
             ) : null}
             <ul className="mt-2 space-y-2 text-sm">
               {datedMilestones.map((milestone, index) => (
                 <li
                   key={`${milestone.label}-${index}`}
-                  className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2"
+                  className="flex flex-wrap justify-between gap-x-6 border-t border-rule py-3"
                 >
                   <span>{milestone.label}</span>
                   <strong>{milestone.date}</strong>
@@ -481,11 +472,11 @@ export function ProfessionalPilotWorkspace({
               ))}
             </ul>
             {undatedMilestones.length > 0 ? (
-              <details className="mt-3 rounded-lg border border-slate-200 px-4 py-3 text-sm">
-                <summary className="cursor-pointer font-semibold text-brand-navy">
+              <details className="mt-3 border-b border-rule">
+                <summary className="ruled-link text-brand-navy">
                   {counted(undatedMilestones.length, "échéance")} à confirmer
                 </summary>
-                <ul className="mt-3 list-disc space-y-1 pl-5 text-slate-700">
+                <ul className="mt-3 list-disc space-y-1 pl-5 text-ink-soft">
                   {undatedMilestones.map((milestone, index) => (
                     <li key={`${milestone.label}-${index}`}>{milestone.label}</li>
                   ))}
@@ -495,14 +486,14 @@ export function ProfessionalPilotWorkspace({
             <p className="mt-5 text-sm font-semibold text-brand-navy">
               {definition.counterpartyLabel} : {definition.counterparty ?? "À confirmer"}
             </p>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-[15px] text-ink-soft">
               {counted(documents.length, "pièce liée")} à l'annonce. La présence d'une pièce ne
               valide pas son contenu.
             </p>
             {documents.length > 0 ? (
-              <ul className="mt-3 space-y-2 text-xs">
+              <ul className="mt-3 space-y-2 text-[15px]">
                 {documents.map((document) => (
-                  <li key={document.url} className="rounded-md border border-slate-200 p-3">
+                  <li key={document.url} className="border-t border-rule py-4">
                     <a
                       href={document.url}
                       target="_blank"
@@ -512,7 +503,7 @@ export function ProfessionalPilotWorkspace({
                       {document.title}
                     </a>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <label className="flex items-center gap-2 text-slate-700">
+                      <label className="flex items-center gap-2 text-ink-soft">
                         Statut
                         <select
                           value={draft.documentStatuses[document.url] ?? "todo"}
@@ -527,7 +518,7 @@ export function ProfessionalPilotWorkspace({
                               },
                             })
                           }
-                          className="min-h-9 rounded-md border border-slate-300 bg-white px-2"
+                          className="min-h-9 border border-field-border bg-transparent px-2"
                           aria-label={`Statut de la pièce : ${document.title}`}
                         >
                           <option value="todo">À relire</option>
@@ -549,7 +540,7 @@ export function ProfessionalPilotWorkspace({
                       maxLength={1000}
                       aria-label={`Note sur la pièce : ${document.title}`}
                       placeholder="Note ou question sur cette pièce"
-                      className="mt-2 w-full rounded-md border border-slate-300 p-2"
+                      className="mt-2 w-full border border-field-border bg-transparent p-2"
                     />
                   </li>
                 ))}
@@ -559,7 +550,7 @@ export function ProfessionalPilotWorkspace({
 
           <div className={activeStep === "budget" ? "" : "hidden"}>
             <h3 className="text-xl font-semibold text-brand-navy">Hypothèses et décision</h3>
-            <p className="mt-1 text-xs text-slate-600">
+            <p className="mt-1 text-[15px] text-ink-soft">
               Saisissez vos propres montants. La marge est brute, avant fiscalité et aléas non
               chiffrés.
             </p>
@@ -576,7 +567,7 @@ export function ProfessionalPilotWorkspace({
               ))}
             </div>
             {canSync && dossier ? (
-              <div className="mt-3 text-xs text-slate-700" data-testid="saved-ceiling-line">
+              <div className="mt-3 text-[15px] text-ink-soft" data-testid="saved-ceiling-line">
                 {!dossier.followed ? (
                   <p>
                     Aucune enchère plafond enregistrée : suivez la vente (le cœur) pour en noter une
@@ -601,7 +592,7 @@ export function ProfessionalPilotWorkspace({
                           if (saveCeiling.isPending || returnToRefusedAmount("priceEur")) return;
                           saveCeiling.mutate(draftPrice);
                         }}
-                        className="min-h-9 rounded-md border border-brand-navy px-3 font-semibold text-brand-navy aria-disabled:cursor-wait aria-disabled:opacity-60"
+                        className="min-h-9 border-b border-brand-navy px-0 font-semibold text-brand-navy aria-disabled:cursor-wait aria-disabled:opacity-60"
                       >
                         {savedCeiling != null ? "Mettre à jour" : "Enregistrer"}
                       </button>
@@ -609,7 +600,7 @@ export function ProfessionalPilotWorkspace({
                   </p>
                 )}
                 {dossier.followed && draftPrice != null && draftPrice !== savedCeiling ? (
-                  <p id="saved-ceiling-hint" className="mt-1 text-slate-600">
+                  <p id="saved-ceiling-hint" className="mt-1 text-ink-soft">
                     Ce bouton remplace l’enchère plafond de « Mon dossier » par le prix saisi (
                     {formatPrice(draftPrice)}). Sans ce geste, « Mon dossier » ne change pas.
                   </p>
@@ -619,7 +610,7 @@ export function ProfessionalPilotWorkspace({
                 </p>
               </div>
             ) : null}
-            <dl className="mt-4 grid gap-2 rounded-lg bg-background p-4 text-sm sm:grid-cols-2">
+            <dl className="mt-4 grid gap-2 border-y border-rule py-4 sm:grid-cols-2">
               <div>
                 <dt>Investissement total</dt>
                 <dd className="font-semibold text-brand-navy">
@@ -671,12 +662,9 @@ export function ProfessionalPilotWorkspace({
             </h3>
             <div className="mt-2 space-y-2">
               {definition.checks.map((check) => (
-                <label
-                  key={check.id}
-                  className="block rounded-lg border border-slate-200 p-3 text-sm"
-                >
+                <label key={check.id} className="block border-t border-rule py-4">
                   <span className="font-semibold text-brand-navy">{check.label}</span>
-                  <span className="mt-1 block text-xs text-slate-600">{check.reason}</span>
+                  <span className="mt-1 block text-[15px] text-ink-soft">{check.reason}</span>
                   <select
                     value={draft.checkStatuses[check.id] ?? "todo"}
                     onChange={(event) =>
@@ -687,7 +675,7 @@ export function ProfessionalPilotWorkspace({
                         },
                       })
                     }
-                    className="mt-2 min-h-10 rounded-md border border-slate-300 bg-white px-2 text-sm"
+                    className="mt-2 min-h-10 border border-field-border bg-transparent px-2 text-sm"
                     aria-label={`Statut : ${check.label}`}
                   >
                     <option value="todo">À vérifier</option>
@@ -704,7 +692,7 @@ export function ProfessionalPilotWorkspace({
                 onChange={(event) => updateDraft({ questions: event.target.value })}
                 maxLength={5000}
                 rows={3}
-                className="mt-1 w-full rounded-md border border-slate-300 p-3 text-sm"
+                className="mt-1 w-full border border-field-border bg-transparent p-3 text-sm"
                 placeholder="Points à clarifier avant de vous engager"
               />
             </label>
@@ -715,7 +703,7 @@ export function ProfessionalPilotWorkspace({
                   value={draft.nextAction}
                   onChange={(event) => updateDraft({ nextAction: event.target.value })}
                   maxLength={300}
-                  className="mt-1 w-full rounded-md border border-slate-300 p-2 text-sm"
+                  className="mt-1 w-full border border-field-border bg-transparent p-2 text-sm"
                   placeholder="Ex. appeler l'organisateur"
                 />
               </label>
@@ -725,13 +713,13 @@ export function ProfessionalPilotWorkspace({
                   type="date"
                   value={draft.nextActionAt ?? ""}
                   onChange={(event) => updateDraft({ nextActionAt: event.target.value || null })}
-                  className="mt-1 w-full rounded-md border border-slate-300 p-2 text-sm"
+                  className="mt-1 w-full border border-field-border bg-transparent p-2 text-sm"
                 />
               </label>
             </div>
           </div>
         </fieldset>
-        <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 px-5 py-4 sm:px-7">
+        <div className="flex flex-wrap items-center gap-3 border-t border-rule px-5 py-4 sm:px-7">
           <button
             type="button"
             onClick={() => void save()}
@@ -743,11 +731,11 @@ export function ProfessionalPilotWorkspace({
           <button
             type="button"
             onClick={exportPacket}
-            className="min-h-11 rounded-md border border-brand-navy px-4 py-2 text-sm font-semibold text-brand-navy"
+            className="min-h-11 border-b border-brand-navy px-0 py-2 text-sm font-semibold text-brand-navy"
           >
             Exporter {definition.packetLabel.toLowerCase()}
           </button>
-          <span role="status" className="text-xs text-slate-600">
+          <span role="status" className="text-[15px] text-ink-soft">
             {saveMessage ||
               (canSync
                 ? "Brouillon local jusqu'à l'enregistrement."
@@ -777,16 +765,16 @@ function AmountInput({
   });
   return (
     <div>
-      <label className="block text-xs font-semibold text-brand-navy">
+      <label className="block text-[15px] font-semibold text-brand-navy">
         {label}
-        <span className="mt-1 flex items-center rounded-md border border-slate-300 bg-white focus-within:outline-2 focus-within:outline-gold-soft">
+        <span className="mt-1 flex items-center border border-field-border bg-transparent focus-within:outline-2 focus-within:outline-gold-soft">
           <input
             {...input}
             name={name}
-            className="min-w-0 w-full rounded-md px-3 py-2 text-sm outline-none"
+            className="min-w-0 w-full px-3 py-2 text-sm outline-none"
             aria-label={label}
           />
-          <span className="pr-3 text-slate-500">€</span>
+          <span className="pr-3 text-ink-soft">€</span>
         </span>
       </label>
       {error}

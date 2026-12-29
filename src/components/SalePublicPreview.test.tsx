@@ -98,7 +98,7 @@ describe("SalePublicPreview", () => {
       <SalePublicPreview saleId="sale-1" preview={tribunal} returnTo="/sales" />,
     );
     const intro = (view: typeof closed) =>
-      view.container.querySelector("[class*=tierFree]")?.textContent ?? "";
+      view.container.querySelector("[data-tier=free]")?.textContent ?? "";
     expect(intro(closed)).toContain("le déblocage d’une vente, qui ouvre pour cette vente");
     expect(intro(closed)).not.toContain("déblocages de ventes");
     expect(intro(closed)).toContain(
@@ -423,7 +423,7 @@ describe("SalePublicPreview", () => {
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const summary = () => screen.getByRole("complementary", { name: "Synthèse de la vente" });
 
-    it.each(["tribunal", "notary"])(
+    it.each(["tribunal", "notary"] as const)(
       "suit le titre, avant les faits, avec la phrase, le bouton et la ligne d'accès commune (%s)",
       (venue) => {
         renderPreview({ sale_venue_type: venue, starting_price_eur: 59_000 });

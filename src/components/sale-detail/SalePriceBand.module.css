@@ -1,0 +1,235 @@
+/*
+ * Le bandeau du prix de la fiche débloquée, bordeaux à fond perdu (docs/design/fondations.md) : le
+ * plafond ou la mise à prix en grand et l'action à gauche, les montants en points à droite.
+ */
+.band {
+  display: grid;
+  gap: 32px;
+  background: var(--brand-navy-soft);
+  padding: 40px var(--page-gutter) 44px;
+}
+
+/* Conteneur de requêtes : le grand montant se règle sur la largeur de sa colonne. */
+.lead {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* `--length` : nombre de caractères du montant, pour qu'il tienne sur une ligne. */
+.amount {
+  margin: 14px 0 18px -0.03em;
+  font-family: var(--font-display);
+  font-size: min(calc(100cqi / var(--length) * 2.3), 176px);
+  font-size-adjust: 0.386;
+  font-variant-numeric: lining-nums;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 0.86;
+  white-space: nowrap;
+}
+
+.amountText {
+  margin: 12px 0;
+}
+
+.gap {
+  font-size: 19px;
+  line-height: 1.4;
+}
+
+.note {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.link {
+  color: var(--gold-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Vente notariale ou cession de l'État : qui vend, et comment participer. */
+.procedure {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 22px;
+}
+
+/* ── Points et légende ────────────────────────────────────────────────── */
+
+.aside {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+
+.start {
+  color: var(--surface);
+}
+
+.limit {
+  color: var(--gold-light);
+}
+
+.value {
+  color: var(--ink-soft);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 34px;
+  margin-top: 26px;
+  font-size: 15px;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.legend i {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border: 1.5px solid currentColor;
+}
+
+.legend i:not(.hollow) {
+  background: currentColor;
+}
+
+.legend b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Actions ──────────────────────────────────────────────────────────── */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  margin-top: 28px;
+}
+
+.primary {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9999px;
+  background: var(--surface);
+  padding: 0 26px;
+  color: var(--ink-black);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.primary:hover {
+  background: var(--sand);
+}
+
+.footer {
+  margin-top: 22px;
+}
+
+/* « Mon dossier » de l'offre Analyse : statut, plafond enregistré, rappels, calendrier, rapport. */
+.dossier {
+  display: grid;
+  width: 100%;
+  max-width: 480px;
+  gap: 12px;
+  border-top: 1px solid var(--rule);
+  padding-top: 18px;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 20px;
+  font-size: 15px;
+}
+
+.status select {
+  min-height: 44px;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+  font-weight: 600;
+}
+
+.status option {
+  color: var(--ink-black);
+}
+
+.statusMessage:empty {
+  display: none;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+/* ── Changements de la vente ──────────────────────────────────────────── */
+
+.changes {
+  display: grid;
+  gap: 14px 48px;
+  background: var(--surface);
+  padding: 32px var(--page-gutter);
+}
+
+.changes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  border-top: 1px solid var(--rule);
+  padding: 12px 0;
+}
+
+.changes time,
+.changeDetail {
+  color: var(--ink-soft);
+}
+
+.changes time {
+  white-space: nowrap;
+}
+
+@media (min-width: 640px) {
+  .changes {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    padding-block: 44px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .band {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 690px);
+    align-items: center;
+    gap: 56px;
+    padding-block: 88px;
+  }
+}

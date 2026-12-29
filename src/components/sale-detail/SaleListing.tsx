@@ -13,7 +13,6 @@ import {
 import { saleOverStatus } from "@/lib/sale-over-notice";
 import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
 import CalendarDays from "lucide-react/dist/esm/icons/calendar-days.js";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
 import Globe from "lucide-react/dist/esm/icons/globe.js";
 import KeyRound from "lucide-react/dist/esm/icons/key-round.js";
 import Landmark from "lucide-react/dist/esm/icons/landmark.js";
@@ -68,6 +67,9 @@ import {
 } from "@/lib/sale-window";
 import type { AuctionSale } from "@/lib/types";
 import { PepiteHeroBadge } from "@/components/PepiteBadge";
+import frame from "@/components/SalePageFrame.module.css";
+import { BandAmount } from "./SaleAnalysisPanel";
+import band from "./SalePriceBand.module.css";
 import styles from "./SaleListing.module.css";
 import { PublicListingFactSource } from "./ListingDataCoverage";
 import { LawyerFactSourceNote } from "./LawyerFactSourceNote";
@@ -108,17 +110,13 @@ export function ListingActions({
   sale,
   shareTitle,
   publicDemo = false,
-  showFavorite = true,
 }: {
   sale: AuctionSale;
   /** Titre de la fiche (`saleDetailTitle`), celui que le partage envoie. */
   shareTitle: string;
   publicDemo?: boolean;
-  /** Faux quand le bouton favori est placé ailleurs (seconde action du haut de page). */
-  showFavorite?: boolean;
 }) {
   const [sharing, setSharing] = useState(false);
-  const persistedSale = showFavorite && isPersistedSale(sale);
   async function share() {
     setSharing(true);
     try {
@@ -141,12 +139,10 @@ export function ListingActions({
   }
   return (
     <div className={styles.actions}>
-      {!publicDemo && persistedSale ? (
-        <FavoriteButton saleId={sale.id} className="min-h-11 px-4 text-sm" />
-      ) : null}
+      {!publicDemo && isPersistedSale(sale) ? <FavoriteButton saleId={sale.id} /> : null}
       <button
         type="button"
-        className={styles.share}
+        className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"
         aria-label="Partager cette annonce"
         title="Partager cette annonce"
         onClick={() => void share()}
@@ -175,9 +171,9 @@ export type CeilingWording = {
 export type OverviewAction = { href: string; label: string };
 
 /**
- * Le haut de page de la fiche : le prix de départ, un repère marché, deux actions, puis quatre faits
- * (date, visite, garantie pour enchérir ou lieu, occupation). L'enchère plafond et ses hypothèses
- * sont dans l'Aperçu et l'onglet Prix : le visiteur qui découvre la fiche n'a pas à les lire ici.
+ * La synthèse de la fiche, sous le titre : la bande des faits (date, visite, garantie pour enchérir ou
+ * lieu, occupation), puis le bandeau du prix, avec l'action principale à gauche, les montants en points
+ * et le repère marché à droite.
  */
 export function ListingOverview({
   sale,
@@ -187,32 +183,32 @@ export function ListingOverview({
   ceilingWording = null,
   preparation = null,
   marketReference = null,
-  followAction = null,
-  showSecondaryAction = true,
+  figure = null,
   lead = null,
   actions = null,
+  footer = null,
   leaseSources = [],
 }: {
   sale: AuctionSale;
   /** Où un locataire ou un bail est cité pour un bien annoncé libre (`leaseMentionSources`). */
   leaseSources?: readonly string[];
   /**
-   * Tête du panneau à la place du prix et du repère marché (offre Analyse : « Votre analyse », le
-   * plafond en grand). Les faits (date, lieu, garantie, occupation) restent ceux de la synthèse.
+   * Tête du bandeau à la place du prix de départ (offre Analyse : « Votre analyse », le plafond en
+   * grand).
    */
   lead?: ReactNode;
-  /** Actions du panneau à la place de l'action principale et du suivi (dossier de l'offre Analyse). */
+  /** Actions du bandeau à la place des rendez-vous et contacts (dossier de l'offre Analyse). */
   actions?: ReactNode;
+  /** L'action de la page elle-même à la place des rendez-vous et contacts (annonce exemple). */
+  footer?: ReactNode;
   /** Vocabulaire du plafond de la vente ; absent : celui du tribunal. */
   ceilingWording?: CeilingWording | null;
   /** Action principale (« Créer un compte gratuit », « Préparer mon enchère »…). */
   preparation?: OverviewAction | null;
-  /** Repère marché sous le prix (`MarketReference`), selon les droits du compte. */
+  /** Les montants en points (`SalePriceFigure`). */
+  figure?: ReactNode;
+  /** Repère marché (`MarketReference`), selon les droits du compte. */
   marketReference?: ReactNode;
-  /** Seconde action : suivre la vente (favori). Absente : les rendez-vous et contacts. */
-  followAction?: ReactNode;
-  /** Faux quand la page ajoute sa propre action sous la synthèse (annonce exemple). */
-  showSecondaryAction?: boolean;
   factReliabilities?: FactReliabilityMap | null;
   aiReviewProjections?: readonly AiReviewProjectionReadModel[] | null;
   aiReviewStatus?: AiReviewRequestStatus;
@@ -296,118 +292,14 @@ export function ListingOverview({
       ? "la première offre possible"
       : "la mise à prix";
   return (
-    <section className={styles.overview} aria-label="Synthèse de la vente">
-      {lead}
-      {lead ? (
-        // Avec le panneau d'analyse, le montant est dans ce panneau : la mention le nomme.
-        <LawyerFactSourceNote
-          items={[{ label: startLabel, source: lawyerPrice }]}
-          cahierHref={PIECES_SECTION_HREF}
-        />
-      ) : null}
-      {!lead && (notary || state) ? (
-        <div className={styles.procedureLead}>
-          <p className={styles.procedureLeadEyebrow}>
-            {notary ? "Vente notariale" : "Cession domaniale"}
-          </p>
-          <strong>
-            {notary
-              ? (procedure.organizerName ?? "Étude non renseignée")
-              : stateSaleMethodLabel(procedure)}
-          </strong>
-          <span>
-            {notary
-              ? participationModeLabel(procedure.participationMode)
-              : hasVisibleEvent
-                ? "Conditions à vérifier dans l’annonce officielle"
-                : (stateListing?.label ?? "Échéance à confirmer dans l’annonce officielle")}
-          </span>
-        </div>
-      ) : null}
-      {lead ? null : price != null || !state ? (
-        <div className={styles.heroPrice}>
-          <div className={styles.priceLabel}>
-            {state ? (
-              "Prix publié"
-            ) : ceilingWording?.byOffers ? (
-              <Terme terme="premiere-offre">Première offre possible</Terme>
-            ) : (
-              <Terme terme="mise-a-prix">Mise à prix</Terme>
-            )}
-            {publicPriceFact ? <PublicListingFactSource fact={publicPriceFact} compact /> : null}
-          </div>
-          <p className={styles.price}>
-            <AiReviewField
-              fieldKey="sale.starting_price_eur"
-              projections={aiReviewProjections}
-              reviewStatus={aiReviewStatus}
-              fallback="À confirmer"
-              sourceName={sale.source_name}
-              sourceUrl={sale.source_url}
-            >
-              {price == null ? "Non renseigné" : formatPrice(price)}
-            </AiReviewField>
-          </p>
-          <LawyerFactSourceNote
-            items={[{ label: "", source: lawyerPrice }]}
-            cahierHref={PIECES_SECTION_HREF}
-          />
-          <p className={styles.muted}>
-            {state
-              ? "Conditions et frais à vérifier dans l'annonce officielle"
-              : ceilingWording?.byOffers
-                ? "Plus bas montant que l’on peut proposer, hors frais"
-                : "Prix de départ des enchères, hors frais"}
-          </p>
-        </div>
-      ) : (
-        <div className={`${styles.muted} mt-5`}>
-          Prix non publié : consultez les conditions de cession.
-          {publicPriceFact ? <PublicListingFactSource fact={publicPriceFact} compact /> : null}
-        </div>
-      )}
-      {marketReference ? <div className={styles.heroMarket}>{marketReference}</div> : null}
-      <div className={styles.summaryActions} data-hero-actions="">
-        {actions}
-        {actions ? null : preparation ? (
-          preparation.href.startsWith("#") ? (
-            <a href={preparation.href} className={styles.primaryAction}>
-              {preparation.label}
-            </a>
-          ) : (
-            <Link href={preparation.href} className={styles.primaryAction}>
-              {preparation.label}
-            </Link>
-          )
-        ) : null}
-        {!showSecondaryAction || actions
-          ? null
-          : (followAction ?? (
-              <a
-                href={state ? "#participation" : "#rendez-vous"}
-                className={styles.secondaryAction}
-              >
-                {state ? "Voir la procédure de cession" : "Rendez-vous et contacts"}
-              </a>
-            ))}
-        {sourceLink ? (
-          <a
-            href={sourceLink.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.sourceLink}
-          >
-            Source originale · {sourceLink.label} <span className="sr-only">(nouvel onglet)</span>
-          </a>
-        ) : null}
-      </div>
-      <dl className={styles.heroFacts}>
+    <section aria-label="Synthèse de la vente">
+      <dl className={frame.strip}>
         {showDateFact ? (
-          <div className={styles.heroFact}>
+          <div className={frame.cell}>
             <dt>{eventLabel}</dt>
             <dd>
               {dateReplaced ? null : (
-                <span className={styles.heroFactValue}>
+                <span className={frame.value}>
                   <AiReviewField
                     fieldKey="sale.sale_date"
                     projections={aiReviewProjections}
@@ -430,33 +322,35 @@ export function ListingOverview({
                 cahierHref={PIECES_SECTION_HREF}
               />
               {saleStatus ? (
-                <span role="status" className={styles.summaryNote}>
+                <span role="status" className={`${frame.cellNote} ${styles.summaryNote}`}>
                   {/* La nouvelle date est déjà au-dessus : le report suffit. */}
                   {sale.status === "postponed" && !dateReplaced ? "Vente reportée" : saleStatus}
                 </span>
               ) : null}
               {keyFacts.timeConflict && !saleStatus && !dateReview.blocked ? (
-                <span className={styles.summaryNote}>{SALE_TIME_CONFLICT_NOTE}</span>
+                <span className={`${frame.cellNote} ${styles.summaryNote}`}>
+                  {SALE_TIME_CONFLICT_NOTE}
+                </span>
               ) : null}
             </dd>
           </div>
         ) : null}
         {keyFacts.nextVisit && !dateReview.blocked ? (
-          <div className={styles.heroFact}>
+          <div className={frame.cell}>
             <dt>Prochaine visite</dt>
             <dd>
-              <span className={styles.heroFactValue}>{keyFacts.nextVisit}</span>
+              <span className={frame.value}>{keyFacts.nextVisit}</span>
             </dd>
           </div>
         ) : null}
         {guarantee != null ? (
-          <div className={styles.heroFact}>
+          <div className={frame.cell}>
             <dt>
               <Terme terme="garantie-encherir">Garantie pour enchérir</Terme>
             </dt>
             <dd>
-              <span className={styles.heroFactValue}>{formatPrice(guarantee.amountEur)}</span>
-              <span className={styles.heroFactNote}>
+              <span className={frame.value}>{formatPrice(guarantee.amountEur)}</span>
+              <span className={frame.cellNote}>
                 {guaranteeOrigin(guarantee)}
                 {!saleProcedureIsConfirmed(procedure)
                   ? " : modalités à confirmer"
@@ -469,17 +363,17 @@ export function ListingOverview({
             </dd>
           </div>
         ) : keyFacts.venueName ? (
-          <div className={styles.heroFact}>
+          <div className={frame.cell}>
             <dt>{keyFacts.venueLabel}</dt>
             <dd>
-              <span className={styles.heroFactValue}>{keyFacts.venueName}</span>
+              <span className={frame.value}>{keyFacts.venueName}</span>
             </dd>
           </div>
         ) : null}
-        <div className={styles.heroFact}>
+        <div className={frame.cell}>
           <dt>Occupation</dt>
-          <dd className={occupancyMissing ? styles.factMissing : undefined}>
-            <span className={styles.heroFactValue}>
+          <dd>
+            <span className={`${frame.value} ${occupancyMissing ? styles.factMissing : ""}`}>
               <AiReviewField
                 fieldKey="property.occupancy_status"
                 projections={aiReviewProjections}
@@ -498,12 +392,124 @@ export function ListingOverview({
               cahierHref={PIECES_SECTION_HREF}
             />
             {leaseSources.length ? (
-              <span className={styles.summaryNote}>{leaseMentionText(leaseSources)}</span>
+              <span className={`${frame.cellNote} ${styles.summaryNote}`}>
+                {leaseMentionText(leaseSources)}
+              </span>
             ) : null}
           </dd>
         </div>
       </dl>
-      <p className={styles.dataReliability}>{SALE_DATA_RELIABILITY_NOTE}</p>
+      <div className={frame.stripFoot}>
+        <p>{SALE_DATA_RELIABILITY_NOTE}</p>
+        {sourceLink ? (
+          <a
+            href={sourceLink.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ruled-link"
+          >
+            <span>
+              Source originale · {sourceLink.label} <span className="sr-only">(nouvel onglet)</span>
+            </span>
+          </a>
+        ) : null}
+      </div>
+      <div className={`on-dark ${band.band}`}>
+        <div className={band.lead}>
+          {lead}
+          {!lead && (notary || state) ? (
+            <div className={band.procedure}>
+              <strong className="title-row">
+                {notary
+                  ? (procedure.organizerName ?? "Étude non renseignée")
+                  : stateSaleMethodLabel(procedure)}
+              </strong>
+              <span className={band.note}>
+                {notary ? "Vente notariale" : "Cession domaniale"}
+                {" · "}
+                {notary
+                  ? participationModeLabel(procedure.participationMode)
+                  : hasVisibleEvent
+                    ? "Conditions à vérifier dans l’annonce officielle"
+                    : (stateListing?.label ?? "Échéance à confirmer dans l’annonce officielle")}
+              </span>
+            </div>
+          ) : null}
+          {lead ? null : price != null || !state ? (
+            <>
+              <div className={`title-row ${band.label}`}>
+                {state ? (
+                  "Prix publié"
+                ) : ceilingWording?.byOffers ? (
+                  <Terme terme="premiere-offre">Première offre possible</Terme>
+                ) : (
+                  <Terme terme="mise-a-prix">Mise à prix</Terme>
+                )}
+                {publicPriceFact ? (
+                  <PublicListingFactSource fact={publicPriceFact} compact />
+                ) : null}
+              </div>
+              {price != null && !priceReview.blocked ? (
+                <BandAmount amount={price} />
+              ) : (
+                <p className={`title-section ${band.amountText}`}>
+                  <AiReviewField
+                    fieldKey="sale.starting_price_eur"
+                    projections={aiReviewProjections}
+                    reviewStatus={aiReviewStatus}
+                    fallback="À confirmer"
+                    sourceName={sale.source_name}
+                    sourceUrl={sale.source_url}
+                  >
+                    Non renseigné
+                  </AiReviewField>
+                </p>
+              )}
+              <p className={band.note}>
+                {state
+                  ? "Conditions et frais à vérifier dans l'annonce officielle"
+                  : ceilingWording?.byOffers
+                    ? "Plus bas montant que l’on peut proposer, hors frais"
+                    : "Prix de départ des enchères, hors frais"}
+              </p>
+            </>
+          ) : (
+            <div className={band.note}>
+              Prix non publié : consultez les conditions de cession.
+              {publicPriceFact ? <PublicListingFactSource fact={publicPriceFact} compact /> : null}
+            </div>
+          )}
+          {/* Avec le panneau d'analyse, le montant est dans les points : la mention le nomme. */}
+          <LawyerFactSourceNote
+            items={[{ label: lead ? startLabel : "", source: lawyerPrice }]}
+            cahierHref={PIECES_SECTION_HREF}
+          />
+          <div className={band.actions} data-hero-actions="">
+            {actions ??
+              (preparation ? (
+                preparation.href.startsWith("#") ? (
+                  <a href={preparation.href} className={band.primary}>
+                    {preparation.label}
+                  </a>
+                ) : (
+                  <Link href={preparation.href} className={band.primary}>
+                    {preparation.label}
+                  </Link>
+                )
+              ) : null)}
+            {actions || footer ? null : (
+              <a href={state ? "#participation" : "#rendez-vous"} className="text-action">
+                {state ? "Voir la procédure de cession" : "Rendez-vous et contacts"}
+              </a>
+            )}
+          </div>
+          {footer ? <div className={band.footer}>{footer}</div> : null}
+        </div>
+        <div className={band.aside}>
+          {figure}
+          {marketReference}
+        </div>
+      </div>
     </section>
   );
 }
@@ -610,25 +616,18 @@ export function SaleDetailHeading({
   const address = showAddress && !cityBlocked ? listingAddress(sale) : "";
   return (
     <header className={styles.pageHeading}>
-      <div className={styles.headingBadges}>
-        <SaleProcedureBadge procedure={procedure} />
-        {pepite ? <PepiteHeroBadge floodExposed={pepiteFloodExposed} /> : null}
-        {publicDemo ? (
-          <span className={styles.demoNote}>Annonce exemple · données fictives</span>
-        ) : null}
-      </div>
-      <h1 className={styles.title}>
+      <h1 className="title-page">
         {title}
         {/* Une page d'exemple ne doit jamais se lire (ni se citer) comme une vente réelle. */}
-        {publicDemo ? " (exemple fictif)" : null}
+        {publicDemo ? <small> (exemple fictif)</small> : null}
       </h1>
-      <p className={styles.subtitle}>
+      <p className={frame.subtitle}>
         {address ? `${address} · ` : null}
         {subtitle}
         {status ? (
           <>
             {" · "}
-            <strong className={styles.headingStatus}>{status}</strong>
+            <strong>{status}</strong>
           </>
         ) : null}
         {cityBlocked ? " · localisation à confirmer" : null}
@@ -636,6 +635,13 @@ export function SaleDetailHeading({
           <span className="tabular-nums"> · Réf. {saleReference(sale.id)}</span>
         ) : null}
       </p>
+      <div className={frame.tags}>
+        <SaleProcedureBadge procedure={procedure} />
+        {pepite ? <PepiteHeroBadge floodExposed={pepiteFloodExposed} /> : null}
+        {publicDemo ? (
+          <span className={styles.demoNote}>Annonce exemple · données fictives</span>
+        ) : null}
+      </div>
       <LawyerFactSourceNote items={lawyerHeadingItems} cahierHref={PIECES_SECTION_HREF} />
       <DocumentFactSourceNote items={documentHeadingItems} links={documentLinks} />
     </header>
@@ -681,7 +687,7 @@ export function ListingPracticalDetails({
     role === "pursuing_lawyer" ? "Avocat poursuivant" : role === "notary" ? "Notaire" : null;
   return (
     <section id="rendez-vous" className={styles.section} aria-labelledby="listing-practical-title">
-      <h3 id="listing-practical-title" className={styles.heading}>
+      <h3 id="listing-practical-title" className={`title-row ${styles.heading}`}>
         {tribunal
           ? "L’audience et les visites"
           : notary
@@ -691,10 +697,7 @@ export function ListingPracticalDetails({
               : "La vente et les visites"}
       </h3>
       {status && (
-        <div
-          role="status"
-          className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
-        >
+        <div role="status" className="mb-5 border-t border-(--rule) pt-4 text-[15px] text-warning">
           <p className="font-semibold">{status}</p>
           {interrupted && (
             <p className="mt-2">
@@ -705,8 +708,8 @@ export function ListingPracticalDetails({
           )}
         </div>
       )}
-      <div className={styles.card}>
-        <dl className={styles.rows}>
+      <div>
+        <dl>
           <div className={styles.row}>
             <dt>
               <CalendarDays aria-hidden />
@@ -730,7 +733,7 @@ export function ListingPracticalDetails({
               </AiReviewField>
               {calendarExportable ? <SaleCalendarButton saleId={sale.id} /> : null}
               {timeConflict ? (
-                <p role="status" className="mt-2 text-sm font-medium text-amber-900">
+                <p role="status" className="mt-2 text-sm font-medium text-warning">
                   {timeConflict}
                 </p>
               ) : null}
@@ -805,7 +808,7 @@ export function ListingPracticalDetails({
         </dl>
         <div className={styles.contact}>
           <p className={styles.contactTitle}>Interlocuteur du dossier</p>
-          <p className={styles.contactName}>{procedure.organizerName || "Contact non renseigné"}</p>
+          <p className="title-row">{procedure.organizerName || "Contact non renseigné"}</p>
           {roleLabel ? (
             <p className={styles.muted}>
               {role === "pursuing_lawyer" ? (
@@ -823,7 +826,7 @@ export function ListingPracticalDetails({
                   <a
                     key={href}
                     href={href}
-                    className={styles.textLink}
+                    className="text-action"
                     {...(kind === "website"
                       ? { target: "_blank", rel: "noopener noreferrer" }
                       : {})}
@@ -844,7 +847,7 @@ export function ListingPracticalDetails({
               : "Les coordonnées seront affichées lorsqu’elles seront renseignées dans le dossier."}
           </p>
           {role === "pursuing_lawyer" ? (
-            <p className="mt-2 text-xs leading-relaxed text-slate-500">
+            <p className="mt-2 text-xs leading-relaxed text-ink-soft">
               L’avocat poursuivant suit la vente ; il n’est pas automatiquement votre représentant
               pour enchérir.
             </p>
@@ -865,7 +868,7 @@ function ListingVisit({ text, timeZone }: { text: string; timeZone: string | und
         <p>
           {slot}
           {visitHasPassed(slot, new Date(), timeZone) ? (
-            <span className="ml-2 text-sm font-semibold text-amber-900">Visite passée</span>
+            <span className="ml-2 text-sm font-semibold text-warning">Visite passée</span>
           ) : null}
         </p>
       ) : null}
@@ -913,19 +916,17 @@ export function ListingDescription({
   const sourceUrl = safeExternalHttpUrl(sale.source_url);
   return (
     <section className={styles.section} aria-labelledby="listing-description-title">
-      <h3 id="listing-description-title" className={styles.heading}>
+      <h3 id="listing-description-title" className={`title-row ${styles.heading}`}>
         Description
       </h3>
-      <p className={`${styles.body} ${styles.descriptionPreview}`}>
+      <p className={`${styles.body} mb-6`}>
         {description.length > 360
           ? `${description.slice(0, 360).replace(/\s+\S*$/, "")}…`
           : description}
       </p>
-      <details id="description-ia" className={styles.descriptionDisclosure}>
-        <summary>
-          Lire la synthèse du dossier <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
-        </summary>
-        <div className={styles.card}>
+      <details id="description-ia">
+        <summary className="ruled-link">Lire la synthèse du dossier</summary>
+        <div className="pb-6">
           <p className={`${styles.muted} mb-3`}>
             {hasBlockedField
               ? "Certaines valeurs sont momentanément masquées jusqu’à vérification de la relecture IA."
@@ -935,12 +936,9 @@ export function ListingDescription({
         </div>
       </details>
       {originalDiffers ? (
-        <details className={styles.original}>
-          <summary>
-            Afficher le texte de l’annonce source{" "}
-            <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
-          </summary>
-          <div className={styles.card}>
+        <details>
+          <summary className="ruled-link">Afficher le texte de l’annonce source</summary>
+          <div className="pb-6">
             {sale.source_name ? (
               <p className={`${styles.muted} mb-3`}>Source : {sale.source_name}</p>
             ) : null}
@@ -950,7 +948,7 @@ export function ListingDescription({
                 href={sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`${styles.textLink} mt-3`}
+                className="text-action mt-3"
               >
                 Consulter l’annonce source <ArrowRight className="h-4 w-4" aria-hidden />
               </a>
@@ -1000,10 +998,10 @@ export function ListingLocation({
   );
   return (
     <section id="localisation" className={styles.section} aria-labelledby="listing-location-title">
-      <h3 id="listing-location-title" className={styles.heading}>
+      <h3 id="listing-location-title" className={`title-row ${styles.heading}`}>
         Localisation
       </h3>
-      <div className={styles.card}>
+      <div>
         {coordinates && !cityReview.blocked ? (
           <div className={styles.map}>
             <MapThumbnail
@@ -1042,11 +1040,8 @@ export function ListingLocation({
           Localisation indicative. À vérifier dans les pièces du dossier.
         </p>
         {coordinates && !cityReview.blocked ? (
-          <div className="flex flex-wrap gap-2">
-            <StreetViewDialog
-              target={{ ...coordinates, address }}
-              className={`${styles.button} ${styles.outline}`}
-            />
+          <div className="flex flex-wrap gap-x-6">
+            <StreetViewDialog target={{ ...coordinates, address }} className="text-action" />
             <MapboxPreviewButton
               mode="streetLevel"
               lat={coordinates.lat}
@@ -1056,7 +1051,7 @@ export function ListingLocation({
               description={address || "Localisation indicative"}
               ariaLabel="Explorer le quartier sur la carte"
               icon={MapPin}
-              className={`${styles.button} ${styles.outline}`}
+              className="text-action"
             />
           </div>
         ) : null}

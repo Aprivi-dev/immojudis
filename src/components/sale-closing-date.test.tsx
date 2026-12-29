@@ -157,7 +157,6 @@ describe("vente ouverte aux offres plusieurs jours", () => {
   it("dit J-5 et la même clôture sur la pastille, la carte et le planning", () => {
     const card = listed("cards", severalDays);
     expect(within(card.row as HTMLElement).getByText("J-5")).toBeTruthy();
-    expect(screen.getByTestId("card-facts-line").textContent).toContain("clôture le 27 déc. 2026");
     expect([...card.row.querySelectorAll("dl > div")].map(text)).toContain(
       "Clôture le27 déc. 2627 décembre 2026",
     );
@@ -230,12 +229,12 @@ describe("pastille et date d'accord, même quand la fenêtre n'est pas suivie", 
     const card = listed("cards", sale);
     expect(within(card.row as HTMLElement).getByText(chip)).toBeTruthy();
     const day = {
-      "5h 0m": "vente le 21",
-      "J-3": "vente le 24",
-      "J-5": "clôture le 26",
-      "J-1": "clôture le 22",
+      "5h 0m": "Vente le21",
+      "J-3": "Vente le24",
+      "J-5": "Clôture le26",
+      "J-1": "Clôture le22",
     }[chip];
-    expect(card.text).toContain(`${day} déc. 2026`);
+    expect(card.text).toContain(`${day} déc. 26`);
   });
 });
 
@@ -244,7 +243,7 @@ describe("vente ouverte et close le même jour de Paris", () => {
     vi.setSystemTime(new Date("2026-12-21T14:00:00Z"));
     const sameDay = openSale("2026-12-21T17:00:00Z");
     const card = listed("cards", sameDay);
-    expect(card.text).toContain("vente le 21 déc. 2026");
+    expect(card.text).toContain("Vente le21 déc. 26");
     expect(card.text).not.toMatch(/clôture/i);
     cleanup();
     expect(planned(sameDay)[0]).toMatch(/^Aujourd’hui ?21 décembre 2026 à 14 h 00/);

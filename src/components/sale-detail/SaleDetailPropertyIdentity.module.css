@@ -1,0 +1,157 @@
+/*
+ * Le visuel de la fiche débloquée, à fond perdu à droite du titre : l'image ou la vue 360° seule, et
+ * sous elle une barre noire à points qui porte tout le reste (choix de la vue, galerie, quartier,
+ * crédit). Rien n'est posé sur l'image.
+ */
+.pane {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  background: var(--ink-black);
+  order: -1;
+}
+
+/* Hauteur propre à toutes les largeurs : le visuel, et la carte Mapbox avec lui, ne se redimensionne pas
+   quand le texte d'à côté s'allonge ; c'est la barre à points qui remplit la colonne. */
+.stage {
+  /* Les étiquettes du visuel passent sous l'en-tête du site, posé sur l'image. */
+  --visual-label-top: 6rem;
+  position: relative;
+  height: clamp(300px, 65vw, 480px);
+  overflow: hidden;
+}
+
+.stage > *,
+.fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.carousel {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-behavior: smooth;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.carousel > button {
+  width: 100%;
+  height: 100%;
+  flex: none;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.stage button:focus-visible {
+  outline-offset: -4px;
+}
+
+.bar {
+  display: flex;
+  min-height: 56px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+  padding: 6px var(--page-gutter);
+  font-size: 14px;
+}
+
+/* Le texte garde un fond uni sur la trame de points. */
+.bar :is(button, a, .credit) {
+  background: var(--ink-black);
+}
+
+.views {
+  display: flex;
+  gap: 18px;
+}
+
+.arrows {
+  display: flex;
+  margin-left: auto;
+}
+
+.arrows button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  cursor: pointer;
+}
+
+.arrows button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.credit {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.thumbnails {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.thumbnails button {
+  position: relative;
+  height: 88px;
+}
+
+.more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 55%);
+  color: var(--surface);
+  font-weight: 600;
+}
+
+@media (min-width: 768px) {
+  .carousel,
+  .arrows {
+    display: none;
+  }
+
+  .credit {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .desktopPhoto {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .pane {
+    order: 0;
+  }
+
+  .stage {
+    height: 640px;
+  }
+
+  .bar {
+    flex: 1 0 auto;
+    align-content: flex-start;
+    padding-inline: 24px;
+  }
+}

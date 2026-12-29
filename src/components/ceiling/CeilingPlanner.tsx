@@ -2,10 +2,7 @@
 
 import { useId, useMemo, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
-import Info from "lucide-react/dist/esm/icons/info.js";
 import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw.js";
-import Target from "lucide-react/dist/esm/icons/target.js";
 import {
   addsWorksContingency,
   buildCashPlan,
@@ -13,7 +10,6 @@ import {
   CEILING_PROJECTS,
   ceilingConfidence,
   ceilingsByWorks,
-  computeCeilingPlan,
   estimatedFeeItems,
   evaluateBid,
   feeSensitivity,
@@ -36,17 +32,18 @@ import { overrunCostShown } from "@/lib/ceiling-overrun-cost";
 import { describeCeilingStartGap } from "@/lib/ceiling-start-gap";
 import { labelsOf, type FeeRegimeLabels } from "@/lib/fee-regime-definitions";
 import { formatPercent, formatPrice } from "@/lib/format";
+import { pointLegend, pointValueFor } from "@/lib/point-grid";
 import { formatNumericInput, parseNumericInput } from "@/lib/parse-numeric-input";
 import { useNumericDraft } from "@/hooks/use-numeric-draft";
 import { PARTIAL_RIGHTS_PRICE_WARNING } from "@/lib/partial-rights";
 import { dpeRentalNote } from "@/lib/works-guidance";
 import { CeilingHypothesesPanel } from "@/components/ceiling/CeilingHypothesesPanel";
 import { EstimatedFeesBadge } from "@/components/ceiling/EstimatedFeesBadge";
+import { PointStrip } from "@/components/PointStrip";
+import { ProfilePicker, type ChoicesUpdate } from "@/components/ceiling/ProfilePicker";
 import { onRadioGroupKeyDown } from "@/components/ceiling/radio-group-keys";
 import { Terme, type TermeKey } from "@/components/ceiling/Terme";
 import { useCeilingViewEvent } from "@/components/sale-detail/use-ceiling-view-event";
-
-type ChoicesUpdate = (change: (choices: CeilingUserChoices) => CeilingUserChoices) => void;
 
 // Chargé à part : ce fichier est dans le plus gros chunk partagé, à quelques centaines d'octets de
 // son budget (`check-build-budgets.mjs`). Pendant le chargement, la place de la ligne repliée.
@@ -117,118 +114,95 @@ export function CeilingPlanner({
   );
   const estimatedFees = estimatedFeeItems(hypotheses);
   const sensitivity = useMemo(() => feeSensitivity(hypotheses, plan), [hypotheses, plan]);
-  const profilePlans = useMemo(
-    () =>
-      CEILING_PROFILES.map((profile) => ({
-        ...profile,
-        plan: computeCeilingPlan({ ...hypotheses, profile: profile.key, customMarginPct: null }),
-      })),
-    [hypotheses],
-  );
 
   return (
-    <section
-      aria-labelledby="ceiling-planner-title"
-      className="overflow-hidden rounded-lg border border-line bg-white"
-    >
-      <div className="p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3
-              id="ceiling-planner-title"
-              className="font-display text-2xl font-medium text-brand-navy"
-            >
-              {labels.title}
-            </h3>
-            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-soft">{labels.intro}</p>
+    <section aria-labelledby="ceiling-planner-title" className="@container">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-10 gap-y-2">
+        <div>
+          <h3 id="ceiling-planner-title" className="title-row">
+            {labels.title}
+          </h3>
+          <p className="mt-2 max-w-[60ch] leading-relaxed text-ink-soft">{labels.intro}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            clearHypothesesDrafts();
+            onReset();
+          }}
+          className="text-action"
+        >
+          <RotateCcw className="size-4" aria-hidden />
+          Revenir aux hypothèses Immojudis
+        </button>
+      </div>
+
+      {/* Les hypothèses visibles d'emblée : chaque choix recalcule le plafond en direct. */}
+      <div className="mt-8 grid gap-x-16 gap-y-6 border-t border-rule pt-6 @3xl:grid-cols-2">
+        <ProjectPicker project={hypotheses.project} onChoicesChange={pickChoices} />
+        <div className="min-w-0">
+          <div className={PICKER_LEGEND}>Niveau de prudence</div>
+          <ProfilePicker hypotheses={hypotheses} onChoicesChange={pickChoices} />
+        </div>
+        <WorksPicker hypotheses={hypotheses} onChoicesChange={pickChoices} />
+      </div>
+
+      <div className="mt-8 grid gap-x-16 gap-y-12 border-t border-rule pt-8 @3xl:grid-cols-2">
+        <div className="min-w-0">
+          <div className="text-lg font-semibold">
+            {labels.resultEyebrow} · {profileLabel(hypotheses)}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              clearHypothesesDrafts();
-              onReset();
-            }}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-3 text-xs font-semibold text-ink-soft hover:text-foreground"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Revenir aux hypothèses Immojudis
-          </button>
-        </div>
-
-        {/* Les hypothèses visibles d'emblée : chaque choix recalcule le plafond en direct. */}
-        <div className="mt-5 grid gap-x-4 gap-y-4 rounded-lg border border-line-soft bg-white p-4 lg:grid-cols-2">
-          <ProjectPicker project={hypotheses.project} onChoicesChange={pickChoices} />
-          <ProfilePicker
-            profiles={profilePlans}
-            selected={choices.customMarginPct != null ? null : hypotheses.profile}
-            onChoicesChange={pickChoices}
-          />
-          <WorksPicker hypotheses={hypotheses} onChoicesChange={pickChoices} />
-        </div>
-
-        <div className="mt-5 rounded-lg border border-gold/30 bg-gold/[0.07] p-5 sm:p-6">
-          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs font-semibold text-gold-text">
-                <Target className="h-4 w-4" />
-                {labels.resultEyebrow} · {profileLabel(hypotheses)}
-              </div>
-              {gap == null || marketLoading ? (
-                <div className="mt-3 text-4xl font-semibold leading-none tabular-nums text-foreground sm:text-5xl">
-                  {gap == null ? formatPrice(plan.maxBid) : "Calcul…"}
-                </div>
-              ) : (
-                <div className="mt-3 max-w-md text-2xl font-semibold leading-tight text-foreground sm:text-3xl">
-                  {gap.kind === "unprofitable" ? UNPROFITABLE_HEADLINE : ceilingGapText(gap)}
-                </div>
-              )}
-              {gap?.reason === "surface manquante" && surfaceEntryHref ? (
-                <a
-                  href={surfaceEntryHref}
-                  className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-gold-text underline underline-offset-4"
-                >
-                  Saisir la surface lue dans les pièces
-                </a>
-              ) : null}
-              {gap == null && hypotheses.surfaceEnteredByUser ? (
-                <p
-                  data-testid="entered-surface"
-                  className="mt-2 text-xs font-semibold text-ink-soft"
-                >
-                  Calculée avec la surface saisie par vous ({Math.round(hypotheses.surface ?? 0)}{" "}
-                  m²), lue dans les pièces.
-                </p>
-              ) : null}
-              {gap == null && partialRights && hypotheses.value.source === "saisie" ? (
-                <p
-                  data-testid="partial-rights-price"
-                  className="mt-2 text-xs font-semibold text-ink-soft"
-                >
-                  {PARTIAL_RIGHTS_PRICE_WARNING}
-                </p>
-              ) : null}
-              {gap == null && plan.available && propertyTaxMissing(hypotheses) ? (
-                <p
-                  data-testid="property-tax-missing"
-                  className="mt-2 text-xs font-semibold text-ink-soft"
-                >
-                  {PROPERTY_TAX_NOT_COUNTED}
-                </p>
-              ) : null}
-              <Verdict
-                hypotheses={hypotheses}
-                plan={plan}
-                labels={regimeLabels}
-                refused={gap?.kind === "refused"}
-              />
+          {gap == null || marketLoading ? (
+            <div className="figure mt-2 text-[clamp(3.25rem,6.5vw,5.5rem)] text-gold-text">
+              {gap == null ? formatPrice(plan.maxBid) : "Calcul…"}
             </div>
-          </div>
+          ) : (
+            <div className="title-row mt-3 max-w-md">
+              {gap.kind === "unprofitable" ? UNPROFITABLE_HEADLINE : ceilingGapText(gap)}
+            </div>
+          )}
+          {gap?.reason === "surface manquante" && surfaceEntryHref ? (
+            <a href={surfaceEntryHref} className="text-action mt-2">
+              Saisir la surface lue dans les pièces
+            </a>
+          ) : null}
+          {gap == null && hypotheses.surfaceEnteredByUser ? (
+            <p
+              data-testid="entered-surface"
+              className="mt-2 text-[15px] font-semibold text-ink-soft"
+            >
+              Calculée avec la surface saisie par vous ({Math.round(hypotheses.surface ?? 0)} m²),
+              lue dans les pièces.
+            </p>
+          ) : null}
+          {gap == null && partialRights && hypotheses.value.source === "saisie" ? (
+            <p
+              data-testid="partial-rights-price"
+              className="mt-2 text-[15px] font-semibold text-ink-soft"
+            >
+              {PARTIAL_RIGHTS_PRICE_WARNING}
+            </p>
+          ) : null}
+          {gap == null && plan.available && propertyTaxMissing(hypotheses) ? (
+            <p
+              data-testid="property-tax-missing"
+              className="mt-2 text-[15px] font-semibold text-ink-soft"
+            >
+              {PROPERTY_TAX_NOT_COUNTED}
+            </p>
+          ) : null}
+          <Verdict
+            hypotheses={hypotheses}
+            plan={plan}
+            labels={regimeLabels}
+            refused={gap?.kind === "refused"}
+          />
           <ConfidenceNote
             confidence={confidence}
             notarial={hypotheses.regime?.kind === "notarial"}
           />
           {estimatedFees.length > 0 || sensitivity != null ? (
-            <div className="mt-3 grid gap-2 text-sm leading-relaxed text-ink-soft">
+            <div className="mt-3 grid gap-2 leading-relaxed text-ink-soft">
               <EstimatedFeesBadge items={estimatedFees} />
               {sensitivity != null ? (
                 <p data-testid="fee-sensitivity">
@@ -243,77 +217,68 @@ export function CeilingPlanner({
           {ceilingShown && overrunCostShown(plan) ? (
             <CeilingOverrunCost hypotheses={hypotheses} plan={plan} />
           ) : null}
-          {ceilingShown ? <CashSummary hypotheses={hypotheses} plan={plan} /> : null}
         </div>
-
-        {/* Juste sous le résultat du plafond. Sans plan, les hypothèses restent ouvertes (il faut les
-            compléter) : un bouton « Masquer » n'aurait aucun effet, il n'est donc pas rendu. */}
-        {plan.available ? (
-          <button
-            type="button"
-            aria-expanded={hypothesesOpen}
-            aria-controls={hypothesesPanelId}
-            onClick={() => setHypothesesOpen((open) => !open)}
-            className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-gold-text"
-          >
-            <ChevronDown
-              aria-hidden
-              className={`h-4 w-4 transition-transform ${hypothesesOpen ? "rotate-180" : ""}`}
-            />
-            {hypothesesOpen ? "Masquer les hypothèses" : "Modifier les hypothèses"}
-          </button>
-        ) : null}
-        {hypothesesOpen || !plan.available ? (
-          <CeilingHypothesesPanel
-            key={hypothesesDrafts}
-            id={hypothesesPanelId}
-            hypotheses={hypotheses}
-            choices={choices}
-            partialRights={partialRights}
-            onChoicesChange={(update) => {
-              // Le premier chiffre saisi peut suffire à chiffrer le plafond : le panneau, ouvert faute
-              // de plan, se fermerait sous le champ.
-              setHypothesesOpen(true);
-              onChoicesChange(update);
-            }}
-          />
-        ) : null}
-
-        {plan.available ? (
-          <>
-            <div className="mt-6 grid items-start gap-3 xl:grid-cols-2">
-              <CeilingSteps steps={plan.steps} />
-              <WorksCeilings hypotheses={hypotheses} onEditWorks={onEditWorks} />
-            </div>
-            {saveAction ? <div className="mt-4">{saveAction}</div> : null}
-            {/* Le point de départ du simulateur suit le passage du plafond sous la mise à prix. */}
-            <BidSimulator
-              key={startGap?.kind === "below" ? "ceiling-below-start" : "ceiling-above-start"}
-              hypotheses={hypotheses}
-              plan={plan}
-            />
-            {/* Sans prix qui tienne, pas de calendrier de trésorerie à la mise à prix. */}
-            {plan.reachable ? <CashPlan hypotheses={hypotheses} plan={plan} /> : null}
-          </>
-        ) : null}
-
-        <Checklist hypotheses={hypotheses} dpeClass={dpeClass} />
-
-        <p className="mt-5 flex items-start gap-2 text-xs leading-relaxed text-ink-soft">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold-text" />
-          {labels.footnote ? (
-            <span>{labels.footnote}</span>
-          ) : (
-            <span>
-              Aide à la décision calculée avec vos hypothèses : elle ne remplace ni la lecture du{" "}
-              <Terme terme="cahier-conditions-vente" placement="top">
-                cahier des conditions de vente
-              </Terme>{" "}
-              ni le conseil de votre avocat. Aucun prix d’adjudication n’est garanti.
-            </span>
-          )}
-        </p>
+        {ceilingShown ? <CashSummary hypotheses={hypotheses} plan={plan} /> : null}
       </div>
+
+      {/* Juste sous le résultat du plafond. Sans plan, les hypothèses restent ouvertes (il faut les
+            compléter) : un bouton « Masquer » n'aurait aucun effet, il n'est donc pas rendu. */}
+      {plan.available ? (
+        <button
+          type="button"
+          aria-expanded={hypothesesOpen}
+          aria-controls={hypothesesPanelId}
+          onClick={() => setHypothesesOpen((open) => !open)}
+          className="text-action mt-8"
+        >
+          {hypothesesOpen ? "Masquer les hypothèses" : "Modifier les hypothèses"}
+        </button>
+      ) : null}
+      {hypothesesOpen || !plan.available ? (
+        <CeilingHypothesesPanel
+          key={hypothesesDrafts}
+          id={hypothesesPanelId}
+          hypotheses={hypotheses}
+          choices={choices}
+          partialRights={partialRights}
+          onChoicesChange={(update) => {
+            // Le premier chiffre saisi peut suffire à chiffrer le plafond : le panneau, ouvert faute
+            // de plan, se fermerait sous le champ.
+            setHypothesesOpen(true);
+            onChoicesChange(update);
+          }}
+        />
+      ) : null}
+
+      {plan.available ? (
+        <>
+          {saveAction ? <div className="mt-6">{saveAction}</div> : null}
+          <CeilingSteps steps={plan.steps} />
+          <WorksCeilings hypotheses={hypotheses} onEditWorks={onEditWorks} />
+          {/* Le point de départ du simulateur suit le passage du plafond sous la mise à prix. */}
+          <BidSimulator
+            key={startGap?.kind === "below" ? "ceiling-below-start" : "ceiling-above-start"}
+            hypotheses={hypotheses}
+            plan={plan}
+          />
+          {/* Sans prix qui tienne, pas de calendrier de trésorerie à la mise à prix. */}
+          {plan.reachable ? <CashPlan hypotheses={hypotheses} plan={plan} /> : null}
+        </>
+      ) : null}
+
+      <Checklist hypotheses={hypotheses} dpeClass={dpeClass} />
+
+      <p className="mt-6 max-w-[78ch] text-sm leading-relaxed text-ink-soft">
+        {labels.footnote ?? (
+          <>
+            Aide à la décision calculée avec vos hypothèses : elle ne remplace ni la lecture du{" "}
+            <Terme terme="cahier-conditions-vente" placement="top">
+              cahier des conditions de vente
+            </Terme>{" "}
+            ni le conseil de votre avocat. Aucun prix d’adjudication n’est garanti.
+          </>
+        )}
+      </p>
     </section>
   );
 }
@@ -337,7 +302,7 @@ function ProjectPicker({
         role="radiogroup"
         aria-label="Votre projet"
         onKeyDown={onRadioGroupKeyDown}
-        className="flex flex-wrap gap-1.5"
+        className="flex flex-wrap gap-x-7"
       >
         {CEILING_PROJECTS.map((item) => {
           const selected = item.key === project;
@@ -350,69 +315,16 @@ function ProjectPicker({
               tabIndex={selected ? 0 : -1}
               title={item.summary}
               onClick={() => onChoicesChange((choices) => ({ ...choices, project: item.key }))}
-              className={pillClasses(selected)}
+              className="point-tab"
             >
               {item.label}
             </button>
           );
         })}
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+      <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">
         {CEILING_PROJECTS.find((item) => item.key === project)?.summary}
       </p>
-    </div>
-  );
-}
-
-function ProfilePicker({
-  profiles,
-  selected,
-  onChoicesChange,
-}: {
-  profiles: Array<{ key: CeilingHypotheses["profile"]; label: string; plan: CeilingPlan }>;
-  selected: CeilingHypotheses["profile"] | null;
-  onChoicesChange: ChoicesUpdate;
-}) {
-  return (
-    <div className="min-w-0">
-      <div className={PICKER_LEGEND}>Niveau de prudence</div>
-      <div
-        role="radiogroup"
-        aria-label="Niveau de prudence"
-        onKeyDown={onRadioGroupKeyDown}
-        className="flex flex-wrap gap-1.5"
-      >
-        {profiles.map((profile, index) => {
-          const active = profile.key === selected;
-          // Un seul arrêt de Tab : le profil coché, ou le premier quand la marge est personnalisée.
-          const stop = selected == null ? index === 0 : active;
-          return (
-            <button
-              key={profile.key}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              tabIndex={stop ? 0 : -1}
-              onClick={() =>
-                onChoicesChange((choices) => ({
-                  ...choices,
-                  profile: profile.key,
-                  customMarginPct: null,
-                }))
-              }
-              className={pillClasses(active)}
-            >
-              {profile.label}
-              <span className="sr-only">
-                {" : "}
-                {profile.plan.available && profile.plan.reachable
-                  ? formatPrice(profile.plan.maxBid)
-                  : "aucun plafond"}
-              </span>
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 }
@@ -429,13 +341,13 @@ function WorksPicker({
   const selectedIndex = rows.findIndex((row) => row.key === hypotheses.works.key);
   return (
     // Toute la largeur sous le projet et la prudence : les quatre choix tiennent sur une ligne.
-    <div className="min-w-0 lg:col-span-2">
+    <div className="min-w-0 @3xl:col-span-2">
       <div className={PICKER_LEGEND}>Travaux</div>
       <div
         role="radiogroup"
         aria-label="Travaux"
         onKeyDown={onRadioGroupKeyDown}
-        className="flex flex-wrap gap-1.5"
+        className="flex flex-wrap gap-x-7"
       >
         {rows.map((row, index) => {
           const selected = index === selectedIndex;
@@ -453,14 +365,14 @@ function WorksPicker({
                   works: { key: row.key, amount: row.works },
                 }))
               }
-              className={pillClasses(selected)}
+              className="point-tab"
             >
               {row.label}
             </button>
           );
         })}
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+      <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">
         {hypotheses.works.amount > 0
           ? `Budget retenu : ${formatPrice(hypotheses.works.amount)}${addsWorksContingency(hypotheses.works.key) ? `, plus ${hypotheses.works.contingencyPct} % d’imprévus` : ""}.`
           : "Aucun budget travaux retenu."}
@@ -469,15 +381,7 @@ function WorksPicker({
   );
 }
 
-const PICKER_LEGEND = "mb-2 text-caption font-semibold text-ink-soft";
-
-function pillClasses(selected: boolean): string {
-  return `inline-flex min-h-11 items-center rounded-full border px-3 text-caption font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-soft ${
-    selected
-      ? "border-brand-navy bg-brand-navy text-white"
-      : "border-line bg-white text-brand-navy hover:border-brand-navy"
-  }`;
-}
+const PICKER_LEGEND = "font-semibold";
 
 function Verdict({
   hypotheses,
@@ -496,7 +400,7 @@ function Verdict({
   const limitedByRent = plan.available && plan.reachable && plan.binding === "rendement";
   return (
     <>
-      <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-soft">
+      <p className="mt-3 max-w-xl leading-relaxed">
         {refused ? (
           "Saisissez votre prix au m² dans les hypothèses ci-dessous pour calculer un plafond."
         ) : !plan.available ? (
@@ -522,12 +426,12 @@ function Verdict({
           : ""}
       </p>
       {plan.rentMissing ? (
-        <p role="status" className="mt-2 max-w-xl text-sm font-semibold leading-relaxed">
+        <p role="status" className="mt-2 max-w-xl font-semibold leading-relaxed">
           Loyer non renseigné : le plafond ne tient pas compte du rendement. Saisissez un loyer.
         </p>
       ) : null}
       {labels.planner.reserveNotice ? (
-        <p role="note" className="mt-2 max-w-xl text-sm font-semibold leading-relaxed">
+        <p role="note" className="mt-2 max-w-xl font-semibold leading-relaxed">
           {labels.planner.reserveNotice}
         </p>
       ) : null}
@@ -547,7 +451,7 @@ function ConfidenceNote({
   notarial: boolean;
 }) {
   return (
-    <p className="mt-5 border-t border-gold/20 pt-4 text-sm leading-relaxed text-ink-soft">
+    <p className="mt-3 leading-relaxed text-ink-soft">
       <strong className="text-foreground">Fiabilité : {confidence.label}.</strong>{" "}
       {confidence.gaps.length
         ? `Reste à confirmer : ${confidence.gaps.join(", ")}.`
@@ -567,92 +471,144 @@ function PlannerFold({
   titleId,
   title,
   meta,
-  first = false,
   children,
 }: {
   id?: string;
   titleId: string;
   title: ReactNode;
   meta: string;
-  /** Le premier bloc de la liste : un trait au-dessus. */
-  first?: boolean;
   children: ReactNode;
 }) {
   return (
-    <details
-      id={id}
-      className={`group/fold scroll-mt-2 border-b border-line ${first ? "mt-7 border-t" : ""}`}
-    >
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-3 [&::-webkit-details-marker]:hidden">
+    <details id={id} className="scroll-mt-2 last-of-type:border-b last-of-type:border-rule">
+      <summary className="ruled-link">
         <span className="min-w-0">
-          <h3 id={titleId} className="text-lg font-semibold text-brand-navy">
+          <h3 id={titleId} className="[font:inherit] tracking-normal">
             {title}
           </h3>
-          <span className="block text-sm text-ink-soft">{meta}</span>
+          <span className="block text-[15px] font-normal text-ink-soft">{meta}</span>
         </span>
-        <ChevronDown
-          aria-hidden
-          className="h-5 w-5 shrink-0 text-ink-soft transition-transform group-open/fold:rotate-180"
-        />
       </summary>
-      <div className="pb-5">{children}</div>
+      <div className="pb-8 pt-2">{children}</div>
     </details>
   );
 }
 
-function CeilingSteps({ steps }: { steps: CeilingStep[] }) {
+/** Des montants en points sur une même échelle : chaque rangée réserve la place du plus grand. */
+function AmountPoints({
+  from = 0,
+  amount,
+  highest,
+  pointValue,
+  className,
+}: {
+  /** Ce qui précède le montant dans la rangée, laissé vide (la cascade du calcul). */
+  from?: number;
+  amount: number;
+  highest: number;
+  pointValue: number;
+  className: string;
+}) {
+  const start = Math.round(from / pointValue);
+  const points = Math.max(Math.round(amount / pointValue), 1);
   return (
-    <PlannerCard
+    <PointStrip
+      grid={{ rows: 3, size: 4, gap: 2 }}
+      className="h-auto w-full"
+      segments={[
+        { points: start, className: "text-transparent" },
+        { points, className },
+        {
+          points: Math.max(Math.ceil(highest / pointValue) - start - points, 0),
+          className: "text-transparent",
+        },
+      ]}
+    />
+  );
+}
+
+/** Points au plus dans une rangée : au-delà, un point vaut plus (`pointValueFor`). */
+const ROW_POINTS = 240;
+
+/** Les totaux de la cascade repartent de zéro ; les autres lignes partent du solde qui les précède. */
+const isTotal = (step: CeilingStep) =>
+  step.kind === "start" || step.kind === "subtotal" || step.kind === "result";
+
+/** Où commence chaque ligne de la cascade : une retenue finit au solde, un ajout en part. */
+function cascadeOffsets(steps: CeilingStep[]): number[] {
+  let balance = 0;
+  return steps.map((step) => {
+    const amount = Math.abs(step.amount);
+    if (isTotal(step)) {
+      balance = amount;
+      return 0;
+    }
+    const before = balance;
+    balance = step.kind === "minus" ? Math.max(before - amount, 0) : before + amount;
+    return Math.min(before, balance);
+  });
+}
+
+/** Le calcul en cascade : la valeur du bien, ce qui s'en retire ligne à ligne, le plafond. */
+function CeilingSteps({ steps }: { steps: CeilingStep[] }) {
+  const highest = Math.max(...steps.map((step) => Math.abs(step.amount)));
+  const pointValue = pointValueFor(highest, ROW_POINTS);
+  const offsets = cascadeOffsets(steps);
+  return (
+    <PlannerBlock
       id="why-this-ceiling"
       titleId="ceiling-steps-title"
       title="Le calcul, étape par étape"
       meta="Touchez ou cliquez sur une ligne pour voir d’où vient le chiffre."
     >
-      <ol className="divide-y divide-line-soft">
-        {steps.map((step) => (
-          <li key={step.key}>
-            <details className="group">
-              <summary
-                className={`flex min-h-11 cursor-pointer list-none items-baseline justify-between gap-4 px-4 py-2.5 [&::-webkit-details-marker]:hidden ${
-                  step.kind === "subtotal" || step.kind === "result" ? "font-semibold" : ""
-                }`}
-              >
-                <span className="flex min-w-0 items-baseline gap-2">
-                  <ChevronDown
-                    aria-hidden
-                    className="h-4 w-4 shrink-0 translate-y-0.5 text-ink-soft transition-transform group-open:rotate-180"
-                  />
+      <ol className="border-b border-rule">
+        {steps.map((step, index) => {
+          const amount = Math.abs(step.amount);
+          const total = isTotal(step);
+          return (
+            <li key={step.key} className="border-t border-rule">
+              <details>
+                <summary className="grid min-h-14 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 py-3 @3xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_9rem]">
+                  <span className={total ? "font-semibold" : ""}>{step.label}</span>
+                  <span className="col-span-2 row-start-2 @3xl:col-span-1 @3xl:row-start-auto">
+                    <AmountPoints
+                      from={offsets[index]}
+                      amount={amount}
+                      highest={highest}
+                      pointValue={pointValue}
+                      className={
+                        step.kind === "result"
+                          ? "text-gold"
+                          : total
+                            ? "text-brand-navy"
+                            : "text-brand-navy/45"
+                      }
+                    />
+                  </span>
                   <span
-                    className={`text-sm sm:text-base ${
-                      step.kind === "result" ? "text-brand-navy" : "text-foreground"
+                    className={`figure justify-self-end whitespace-nowrap ${
+                      step.kind === "result"
+                        ? "text-[2.5rem] text-gold-text"
+                        : total
+                          ? "text-[1.875rem]"
+                          : "text-[1.5rem] text-ink-soft"
                     }`}
                   >
-                    {step.label}
+                    {step.kind === "minus" ? "− " : step.kind === "add" ? "+ " : ""}
+                    {formatPrice(amount)}
                   </span>
-                </span>
-                <span
-                  className={`shrink-0 tabular-nums ${
-                    step.kind === "result"
-                      ? "text-xl text-brand-navy"
-                      : step.kind === "minus"
-                        ? "text-gold-text"
-                        : "text-foreground"
-                  }`}
-                >
-                  {step.kind === "minus" ? "− " : step.kind === "add" ? "+ " : ""}
-                  {formatPrice(Math.abs(step.amount))}
-                </span>
-              </summary>
-              <p className="px-4 pb-3 pl-10 text-sm leading-relaxed text-ink-soft">{step.detail}</p>
-            </details>
-          </li>
-        ))}
+                </summary>
+                <p className="max-w-[78ch] pb-5 leading-relaxed text-ink-soft">{step.detail}</p>
+              </details>
+            </li>
+          );
+        })}
       </ol>
-      <p className="border-t border-line-soft px-4 py-3 text-xs leading-relaxed text-ink-soft">
-        Simulation indicative à partir des ventes comparables : ni un prix garanti, ni un conseil
-        d’achat.
+      <p className="mt-4 text-[15px] leading-relaxed text-ink-soft">
+        {pointLegend(pointValue)}. Simulation indicative à partir des ventes comparables : ni un
+        prix garanti, ni un conseil d’achat.
       </p>
-    </PlannerCard>
+    </PlannerBlock>
   );
 }
 
@@ -665,39 +621,39 @@ function WorksCeilings({
 }) {
   const rows = useMemo(() => ceilingsByWorks(hypotheses), [hypotheses]);
   return (
-    <PlannerCard
+    <PlannerBlock
       titleId="ceiling-works-title"
       title="Votre plafond selon les travaux"
       meta="Sans travaux, rafraîchissement, rénovation"
     >
-      <div className="overflow-x-auto px-4">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto">
+        <table className="w-full text-[17px]">
           <thead>
-            <tr className="text-left text-xs text-ink-soft">
-              <th className="py-2 font-semibold">Travaux</th>
-              <th className="py-2 pl-2 text-right font-semibold">Budget</th>
-              <th className="py-2 pl-2 text-right font-semibold">Plafond</th>
+            <tr className="text-left text-[15px] text-ink-soft">
+              <th className="py-2 font-normal">Travaux</th>
+              <th className="py-2 pl-4 text-right font-normal">Budget</th>
+              <th className="py-2 pl-4 text-right font-normal">Plafond</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-line-soft">
+          <tbody className="divide-y divide-rule border-y border-rule">
             {rows.map((row) => {
               const selected = row.key === hypotheses.works.key;
               return (
                 <tr key={row.key} aria-current={selected ? "true" : undefined}>
-                  <td className="py-2.5">
+                  <td className="py-3.5">
                     <span className={selected ? "font-semibold text-foreground" : ""}>
                       {row.label}
                     </span>
                     {selected ? (
-                      <span className="ml-2 rounded-md bg-gold/15 px-2 py-0.5 text-xs font-semibold text-gold-text">
+                      <span className="ml-3 inline-flex items-center gap-2 text-[15px] font-semibold text-gold-text before:size-2 before:bg-gold">
                         Retenu
                       </span>
                     ) : null}
                   </td>
-                  <td className="whitespace-nowrap py-2.5 pl-2 text-right tabular-nums">
+                  <td className="whitespace-nowrap py-3.5 pl-4 text-right tabular-nums">
                     {row.works > 0 ? formatPrice(row.works) : "—"}
                   </td>
-                  <td className="whitespace-nowrap py-2.5 pl-2 text-right font-semibold tabular-nums">
+                  <td className="whitespace-nowrap py-3.5 pl-4 text-right font-semibold tabular-nums">
                     {row.plan.reachable ? formatPrice(row.plan.maxBid) : "Aucun"}
                   </td>
                 </tr>
@@ -706,27 +662,23 @@ function WorksCeilings({
           </tbody>
         </table>
       </div>
-      <div className="border-t border-line-soft px-4 py-3 text-xs leading-relaxed text-ink-soft">
+      <div className="mt-4 max-w-[78ch] text-[15px] leading-relaxed text-ink-soft">
         <p>
           Les scénarios incluent 10 % d’imprévus et le portage pendant le chantier ; une rénovation
           complète peut aussi augmenter la valeur du bien.
         </p>
         {onEditWorks ? (
-          <button
-            type="button"
-            onClick={onEditWorks}
-            className="inline-flex min-h-11 items-center text-sm font-semibold text-gold-text underline-offset-4 hover:underline"
-          >
+          <button type="button" onClick={onEditWorks} className="text-action">
             Choisir les travaux
           </button>
         ) : null}
       </div>
-    </PlannerCard>
+    </PlannerBlock>
   );
 }
 
-/** Un bloc du détail du calcul, ouvert : carte blanche au filet, titre et ligne d'aide. */
-function PlannerCard({
+/** Un bloc du détail du calcul, ouvert : titre, ligne d'aide, contenu entre filets. */
+function PlannerBlock({
   id,
   titleId,
   title,
@@ -740,17 +692,11 @@ function PlannerCard({
   children: ReactNode;
 }) {
   return (
-    <section
-      id={id}
-      aria-labelledby={titleId}
-      className="min-w-0 scroll-mt-2 overflow-hidden rounded-lg border border-line-soft bg-white"
-    >
-      <div className="border-b border-line-soft px-4 py-3">
-        <h4 id={titleId} className="text-sm font-semibold text-brand-navy">
-          {title}
-        </h4>
-        <p className="text-xs text-ink-soft">{meta}</p>
-      </div>
+    <section id={id} aria-labelledby={titleId} className="mt-16 min-w-0 scroll-mt-2">
+      <h4 id={titleId} className="title-row">
+        {title}
+      </h4>
+      <p className="mb-6 mt-2 text-ink-soft">{meta}</p>
       {children}
     </section>
   );
@@ -812,16 +758,16 @@ function BidSimulator({ hypotheses, plan }: { hypotheses: CeilingHypotheses; pla
       title={labels.simulatorTitle}
       meta="Le coût total de l’opération à un prix donné"
     >
-      <label className="flex max-w-xs items-center gap-2 rounded-lg border border-brand-navy/55 px-3 focus-within:border-gold-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft">
+      <label className="flex max-w-xs items-center gap-2 border-b border-field-border focus-within:border-gold-soft focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft">
         <span className="sr-only">{labels.simulatorInputLabel}</span>
         <input
           {...input}
-          className="min-h-11 w-full bg-transparent text-lg font-semibold tabular-nums outline-none"
+          className="min-h-11 w-full bg-transparent text-xl font-semibold tabular-nums outline-none"
         />
-        <span className="text-sm text-ink-soft">€</span>
+        <span className="text-ink-soft">€</span>
       </label>
       {error}
-      <div className="mt-2 flex flex-wrap gap-2 text-xs">
+      <div className="mt-1 flex flex-wrap gap-x-6">
         {ceilingBelowStart ? (
           <QuickBid label="Plafond" value={plan.maxBid} onPick={pickBid} />
         ) : null}
@@ -832,32 +778,28 @@ function BidSimulator({ hypotheses, plan }: { hypotheses: CeilingHypotheses; pla
           <QuickBid label="Plafond" value={plan.maxBid} onPick={pickBid} />
         ) : null}
       </div>
-      <dl className="mt-4 divide-y divide-line border-y border-line text-sm">
+      <dl className="mt-4 divide-y divide-rule border-y border-rule">
         {rows
           .filter(([, value]) => value > 0)
           .map(([label, value, term]) => (
-            <div key={label} className="flex justify-between gap-4 py-2">
+            <div key={label} className="flex justify-between gap-4 py-2.5">
               <dt className="text-ink-soft">
                 {term ? <Terme terme={term}>{label}</Terme> : label}
               </dt>
               <dd className="tabular-nums">{formatPrice(Math.round(value))}</dd>
             </div>
           ))}
-        <div className="flex justify-between gap-4 py-2.5 font-semibold">
+        <div className="flex justify-between gap-4 py-3 text-lg font-semibold">
           <dt>Coût total de l’opération</dt>
           <dd className="tabular-nums">{formatPrice(evaluation.totalCost)}</dd>
         </div>
       </dl>
       {labels.scopeNote ? (
-        <p className="mt-2 text-xs leading-relaxed text-ink-soft">{labels.scopeNote}</p>
+        <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">{labels.scopeNote}</p>
       ) : null}
       <p
         role="status"
-        className={`mt-3 rounded-lg px-3 py-2 text-sm ${
-          evaluation.headroom >= 0
-            ? "bg-muted text-foreground"
-            : "bg-[var(--danger-tint)] text-[var(--danger)]"
-        }`}
+        className={`mt-4 font-semibold ${evaluation.headroom >= 0 ? "" : "text-danger"}`}
       >
         {evaluation.headroom >= 0
           ? `Vous restez ${formatPrice(evaluation.headroom)} sous votre coût total maximal.`
@@ -883,11 +825,7 @@ function QuickBid({
   onPick: (value: number) => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={() => onPick(value)}
-      className="min-h-11 rounded-full border border-line px-3 font-semibold text-ink-soft hover:text-foreground"
-    >
+    <button type="button" onClick={() => onPick(value)} className="text-action">
       {label} · {formatPrice(value)}
     </button>
   );
@@ -913,34 +851,48 @@ function cashStepTerms(hypotheses: CeilingHypotheses): Record<string, TermeKey> 
 function CashSummary({ hypotheses, plan }: { hypotheses: CeilingHypotheses; plan: CeilingPlan }) {
   const { deadlines, total } = summarizeCashPlan(buildCashPlan(hypotheses, plan, plan.maxBid));
   if (deadlines.length === 0) return null;
+  const highest = Math.max(...deadlines.map((deadline) => deadline.amount));
   const carrying = plan.carryingFixed + plan.financingAtMaxBid;
   return (
     <section
       aria-labelledby="ceiling-cash-summary-title"
       data-testid="cash-summary"
-      className="mt-4 border-t border-gold/30 pt-4"
+      className="min-w-0"
     >
-      <h4 id="ceiling-cash-summary-title" className="text-sm font-semibold text-foreground">
+      <h4 id="ceiling-cash-summary-title" className="title-row">
         L’argent à réunir pour {formatPrice(plan.maxBid)}
       </h4>
-      <dl className="mt-2 grid max-w-md gap-1 text-sm">
+      <dl className="mt-5 divide-y divide-rule border-y border-rule">
         {deadlines.map((deadline) => (
-          <div key={deadline.when} className="flex items-baseline justify-between gap-4">
+          <div
+            key={deadline.when}
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2 py-3 @xl:grid-cols-[8.5rem_minmax(0,1fr)_auto]"
+          >
             <dt className="text-ink-soft">{deadline.when}</dt>
-            <dd className="font-semibold tabular-nums">{formatPrice(deadline.amount)}</dd>
+            <dd className="order-last col-span-2 @xl:order-none @xl:col-span-1">
+              <AmountPoints
+                amount={deadline.amount}
+                highest={highest}
+                pointValue={pointValueFor(highest, ROW_POINTS)}
+                className="text-brand-navy"
+              />
+            </dd>
+            <dd className="text-right font-semibold tabular-nums">
+              {formatPrice(deadline.amount)}
+            </dd>
           </div>
         ))}
-        <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-gold/30 pt-2">
-          <dt className="font-semibold text-foreground">Total à réunir</dt>
-          <dd className="text-base font-semibold tabular-nums">{formatPrice(total)}</dd>
+        <div className="flex items-baseline justify-between gap-4 py-3">
+          <dt className="font-semibold">Total à réunir</dt>
+          <dd className="figure text-[2.25rem]">{formatPrice(total)}</dd>
         </div>
       </dl>
       {carrying > 0 ? (
-        <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+        <p className="mt-4 text-[15px] leading-relaxed text-ink-soft">
           Portage non compris : {formatPrice(carrying)} sur {plan.carryMonths} mois.
         </p>
       ) : null}
-      <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+      <p className="mt-1 text-[15px] leading-relaxed text-ink-soft">
         {hypotheses.regime?.kind === "notarial"
           ? null
           : "Aucune condition suspensive de prêt : le prix est dû même si le crédit est refusé. "}
@@ -959,17 +911,17 @@ function CashPlan({ hypotheses, plan }: { hypotheses: CeilingHypotheses; plan: C
       title="Trésorerie à prévoir"
       meta="Ce que vous payez, et quand"
     >
-      <p className="text-sm text-ink-soft">
+      <p className="text-ink-soft">
         {labelsOf(hypotheses).planner.cashIntro(formatPrice(plan.maxBid))}
       </p>
-      <ol className="mt-4 space-y-3">
+      <ol className="mt-4 divide-y divide-rule border-y border-rule">
         {steps.map((step) => (
           <li
             key={`${step.when}-${step.label}`}
-            className="grid gap-1 sm:grid-cols-[8.5rem_1fr_auto] sm:gap-4"
+            className="grid gap-1 py-3 sm:grid-cols-[8.5rem_1fr_auto] sm:gap-6"
           >
-            <span className="text-xs font-semibold text-gold-text">{step.when}</span>
-            <span className="text-sm">
+            <span className="text-ink-soft">{step.when}</span>
+            <span>
               <span className="font-semibold text-foreground">
                 {terms[step.label] ? (
                   <Terme terme={terms[step.label]}>{step.label}</Terme>
@@ -979,7 +931,7 @@ function CashPlan({ hypotheses, plan }: { hypotheses: CeilingHypotheses; plan: C
               </span>
               <span className="block text-ink-soft">{step.detail}</span>
             </span>
-            <span className="text-sm font-semibold tabular-nums sm:text-right">
+            <span className="font-semibold tabular-nums sm:text-right">
               {step.amount != null ? formatPrice(step.amount) : ""}
             </span>
           </li>
@@ -1096,13 +1048,18 @@ function Checklist({
     },
   );
   return (
-    <section aria-labelledby="ceiling-checklist-title" className="mt-8">
-      <h3 id="ceiling-checklist-title" className="text-lg font-semibold text-brand-navy">
+    <section aria-labelledby="ceiling-checklist-title" className="mt-16">
+      <h3 id="ceiling-checklist-title" className="title-row">
         {regimeLabels.planner.checklistTitle}
       </h3>
-      <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-ink-soft">
+      <ul className="mt-6 border-b border-rule">
         {items.map((item) => (
-          <li key={item.key}>{item.content}</li>
+          <li
+            key={item.key}
+            className="grid grid-cols-[9px_minmax(0,1fr)] gap-4 border-t border-rule py-3.5 leading-relaxed before:mt-2 before:size-[9px] before:border-[1.5px] before:border-gold"
+          >
+            <span>{item.content}</span>
+          </li>
         ))}
       </ul>
     </section>

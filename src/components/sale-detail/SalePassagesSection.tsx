@@ -12,7 +12,7 @@ import {
   type SalePassagesSummary,
   type SalePassagesTeaserSummary,
 } from "@/lib/sale-passages";
-import styles from "./SalePassagesSection.module.css";
+import styles from "./DossierBlocks.module.css";
 import { ClosedForSale } from "./UnlockCallToAction";
 
 function summaryLine(summary: SalePassagesSummary): string | null {
@@ -79,7 +79,7 @@ export function SalePassagesSection({
     return (
       <section
         id="historique"
-        className={`${styles.card} ${styles.placeholder}`}
+        className={`${styles.block} ${styles.placeholder}`}
         aria-labelledby="sale-passages-title"
         aria-busy={!query.isError}
       >
@@ -111,7 +111,7 @@ export function SalePassagesSection({
   if (data.access === "teaser") {
     if (!teaserHasHistory(data.summary)) return null;
     return (
-      <section id="historique" className={styles.card} aria-labelledby="sale-passages-title">
+      <section id="historique" className={styles.block} aria-labelledby="sale-passages-title">
         <h3 id="sale-passages-title">Historique de la vente</h3>
         <p className={styles.lead}>
           <ClosedForSale describedBy="sale-passages-title" />
@@ -125,7 +125,7 @@ export function SalePassagesSection({
   const events = data.timeline.filter((event) => event.kind !== "first_seen");
   const firstSeen = data.timeline.find((event) => event.kind === "first_seen");
   return (
-    <section id="historique" className={styles.card} aria-labelledby="sale-passages-title">
+    <section id="historique" className={styles.block} aria-labelledby="sale-passages-title">
       <h3 id="sale-passages-title">Historique de la vente</h3>
       {highlight ? (
         <p className={styles.highlight}>{highlight}</p>
@@ -136,14 +136,14 @@ export function SalePassagesSection({
         </p>
       )}
       {data.previousPassages.length || events.length ? (
-        <ol className={styles.list}>
+        <ol className={styles.steps}>
           {[...events].reverse().map((event, index) => {
             const text = describeTimelineEvent(event);
             return (
-              <li key={`event-${index}`} className={styles.item}>
+              <li key={`event-${index}`} className={styles.step}>
                 <p className={styles.itemTitle}>{text.title}</p>
                 {text.detail ? <p className={styles.itemDetail}>{text.detail}</p> : null}
-                <p className={styles.itemDate}>
+                <p className={styles.stepWhen}>
                   Constaté le {formatPassageDate(event.observedAt)}
                   {event.backfilled ? " · valeur précédente reconstituée" : ""}
                 </p>
@@ -153,10 +153,10 @@ export function SalePassagesSection({
           {data.previousPassages.map((passage) => {
             const text = describePreviousPassage(passage, startingPrice);
             return (
-              <li key={passage.saleDate} className={`${styles.item} ${styles.itemPassage}`}>
+              <li key={passage.saleDate} className={`${styles.step} ${styles.hearing}`}>
                 <p className={styles.itemTitle}>{text.title}</p>
                 {text.detail ? <p className={styles.itemDetail}>{text.detail}</p> : null}
-                <p className={styles.itemDate}>Issue de cette audience non publiée</p>
+                <p className={styles.stepWhen}>Issue de cette audience non publiée</p>
               </li>
             );
           })}

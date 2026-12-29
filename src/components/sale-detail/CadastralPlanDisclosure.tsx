@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import ExternalLink from "lucide-react/dist/esm/icons/external-link.js";
-import Map from "lucide-react/dist/esm/icons/map.js";
 import MapPin from "lucide-react/dist/esm/icons/map-pin.js";
 import {
   geocodeCadastralNeighborhood,
@@ -69,15 +68,12 @@ export function CadastralPlanDisclosure({
   }, [point, parcels?.confirmed, streetAddress, postalCode, city, lookupDone, lookupKey]);
 
   return (
-    <section className={styles.root}>
-      <header className={styles.header}>
-        <span className={styles.icon} aria-hidden="true">
-          <Map size={19} />
-        </span>
-        <span className={styles.summaryText}>
-          <strong>Plan cadastral du quartier</strong>
-          <small>Parcelles voisines autour de l’adresse · source IGN</small>
-        </span>
+    <section>
+      <header>
+        <strong className="title-row block">Plan cadastral du quartier</strong>
+        <small className="mt-2 block text-base text-ink-soft">
+          Parcelles voisines autour de l’adresse · source IGN
+        </small>
       </header>
       <div className={styles.content}>
         {mapPoint ? (
@@ -106,7 +102,7 @@ export function CadastralPlanDisclosure({
           <div className={styles.placeholder} role="status">
             Le plan ne peut pas être centré avec précision sur cette adresse.
             {streetAddress ? (
-              <button type="button" onClick={() => setLookup(null)}>
+              <button type="button" className="text-action" onClick={() => setLookup(null)}>
                 Réessayer
               </button>
             ) : null}
@@ -118,7 +114,7 @@ export function CadastralPlanDisclosure({
           </p>
         )}
         <a
-          className={styles.source}
+          className="text-action justify-self-start"
           href="https://cartes.gouv.fr/explorer-les-cartes/"
           target="_blank"
           rel="noreferrer"

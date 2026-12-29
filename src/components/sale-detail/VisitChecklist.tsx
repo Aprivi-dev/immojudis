@@ -14,7 +14,6 @@ import {
 } from "@/components/sale-detail/sale-detail-anchors";
 import { reportVisitChecklistOpened } from "@/components/sale-detail/visit-checklist-event";
 import { requestWorksBreakdownOpen } from "@/components/sale-detail/works-breakdown-open";
-import { Button } from "@/components/ui/primitives";
 import { trackProductEvent } from "@/lib/product-events";
 import type { AuctionSale } from "@/lib/types";
 import {
@@ -141,19 +140,23 @@ export function VisitChecklist({
       <style>{printListStyle(VISIT_CHECKLIST_ID)}</style>
       <div className={styles.cardHead}>
         {/* Focalisable par le script seulement (`account.titleRef`). */}
-        <h3 id="visit-checklist-title" ref={account?.titleRef} tabIndex={-1}>
+        <h3 id="visit-checklist-title" className="title-row" ref={account?.titleRef} tabIndex={-1}>
           {VISIT_CHECKLIST_TITLE}
         </h3>
-        <Button className="print:hidden" onClick={() => printList(VISIT_CHECKLIST_ID)}>
+        <button
+          type="button"
+          className="text-action print:hidden"
+          onClick={() => printList(VISIT_CHECKLIST_ID)}
+        >
           Imprimer la liste
-        </Button>
+        </button>
       </div>
       <p className={styles.muted}>{VISIT_CHECKLIST_INTRO}</p>
       <p className={styles.checklistDate}>
         <ChecklistLine line={checklist.date} hrefs={hrefs} />
       </p>
       {account?.notice}
-      <div>
+      <div className={styles.checklistRubrics}>
         {checklist.rubrics.map((rubric) => (
           <details
             key={rubric.id}
@@ -165,7 +168,7 @@ export function VisitChecklist({
               }
             }}
           >
-            <summary>{rubric.title}</summary>
+            <summary className="ruled-link">{rubric.title}</summary>
             <ul>
               {rubric.lines.map((line) => {
                 const works = worksPanel ? line.works : undefined;

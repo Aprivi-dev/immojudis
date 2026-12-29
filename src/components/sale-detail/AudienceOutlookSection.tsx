@@ -16,7 +16,7 @@ import { formatPrice } from "@/lib/format/numbers";
 import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import type { SaleLegalFramework } from "@/lib/types";
-import styles from "./DossierInsights.module.css";
+import styles from "./DossierBlocks.module.css";
 import { ClosedForSale } from "./UnlockCallToAction";
 
 const STRONG_SIGNALS = new Set(["cancelled", "postponed", "source_absent"]);
@@ -84,11 +84,11 @@ function OutlookRules({ rules }: { rules: readonly OutlookRule[] }) {
   return (
     <>
       <details
-        className={styles.fold}
+        className="mt-6 border-b border-rule"
         open={open}
         onToggle={(event) => setOpen(event.currentTarget.open)}
       >
-        <summary>{heading}</summary>
+        <summary className="ruled-link">{heading}</summary>
         <Rules rules={folded} />
       </details>
       {shown.length ? <Rules rules={shown} /> : null}
@@ -127,7 +127,7 @@ export function AudienceOutlookSection({
 
   if (data.access === "teaser") {
     return (
-      <section id="tenue-de-la-vente" className={styles.card} aria-labelledby="outlook-title">
+      <section id="tenue-de-la-vente" className={styles.block} aria-labelledby="outlook-title">
         <h3 id="outlook-title">La vente aura-t-elle vraiment lieu ?</h3>
         <p className={styles.lead}>
           <ClosedForSale describedBy="outlook-title" />
@@ -139,7 +139,7 @@ export function AudienceOutlookSection({
   const { signals, fees, firstSeenAt, sourcesOnline } = data;
   return (
     <>
-      <section id="tenue-de-la-vente" className={styles.card} aria-labelledby="outlook-title">
+      <section id="tenue-de-la-vente" className={styles.block} aria-labelledby="outlook-title">
         <h3 id="outlook-title">La vente aura-t-elle vraiment lieu ?</h3>
         <p className={styles.lead}>
           Personne ne peut le garantir, et nous ne donnons pas de probabilité. Voici ce qui a été
@@ -178,7 +178,7 @@ export function AudienceOutlookSection({
         </p>
       </section>
 
-      <section id="frais-prealables" className={styles.card} aria-labelledby="fees-title">
+      <section id="frais-prealables" className={styles.block} aria-labelledby="fees-title">
         <h3 id="fees-title">Les frais préalables</h3>
         <p className={styles.lead}>
           Ce sont les frais de la procédure, payés par l’acheteur en plus du prix d’adjudication.
@@ -186,7 +186,7 @@ export function AudienceOutlookSection({
         </p>
         {fees.published != null ? (
           <div className={styles.figures}>
-            <div className={styles.figure}>
+            <div>
               <p className={styles.figureLabel}>Montant publié pour cette vente</p>
               <p className={styles.figureValue}>{formatPrice(fees.published)}</p>
               <p className={styles.figureLabel}>À faire confirmer avant l’audience</p>
@@ -211,17 +211,17 @@ export function AudienceOutlookSection({
             {fees.observed ? (
               <>
                 <div className={styles.figures}>
-                  <div className={styles.figure}>
+                  <div>
                     <p className={styles.figureLabel}>La moitié des montants publiés</p>
                     <p className={styles.figureValue}>
                       {formatPrice(fees.observed.low)} à {formatPrice(fees.observed.high)}
                     </p>
                   </div>
-                  <div className={styles.figure}>
+                  <div>
                     <p className={styles.figureLabel}>Montant médian</p>
                     <p className={styles.figureValue}>{formatPrice(fees.observed.median)}</p>
                   </div>
-                  <div className={styles.figure}>
+                  <div>
                     <p className={styles.figureLabel}>Du plus bas au plus haut</p>
                     <p className={styles.figureValue}>
                       {formatPrice(fees.observed.min)} à {formatPrice(fees.observed.max)}

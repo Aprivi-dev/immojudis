@@ -52,7 +52,7 @@ function TrailNav({ saleId, className }: { saleId: string; className: string }) 
     <nav
       aria-label="Ventes de votre recherche"
       data-testid="sale-search-trail-nav"
-      className={`flex items-center justify-between gap-2 rounded-lg border border-line bg-white p-1 ${className}`}
+      className={`flex items-center justify-between gap-4 ${className}`}
     >
       <SaleStepLink
         direction="previous"
@@ -64,7 +64,7 @@ function TrailNav({ saleId, className }: { saleId: string; className: string }) 
         // Comme les cartes de la liste : la fiche ou la page voisine ne se charge qu'au clic.
         prefetch={false}
       />
-      <p className="min-w-0 text-center text-sm leading-snug text-ink-soft">
+      <p className="min-w-0 text-center text-[15px] leading-snug text-ink-soft">
         {step.total == null ? (
           "Dans votre recherche"
         ) : (

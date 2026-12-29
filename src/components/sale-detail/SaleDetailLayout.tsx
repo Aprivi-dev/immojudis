@@ -3,12 +3,12 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   SALE_DETAIL_SECTIONS,
-  SALE_DETAIL_STEPS,
   sectionTitleId,
   type SaleDetailSection,
   type SaleDetailStepId,
 } from "@/components/sale-detail/sale-detail-anchors";
-import panelStyles from "./SaleDetailPanels.module.css";
+import { HomePainting } from "@/components/home/HomePainting";
+import { nonBreakingUnits } from "@/lib/non-breaking-units";
 import styles from "./SaleDetailLayout.module.css";
 
 /**
@@ -31,37 +31,58 @@ export function SaleDetailStep({
   );
 }
 
+/** Les sections posées sur ivoire : une sur deux, dans l'ordre de la page. */
+const SURFACE_SECTIONS: ReadonlySet<SaleDetailSection> = new Set([
+  "urbanisme-risques",
+  "marche",
+  "pieces",
+]);
+
+/** Les deux lignes qui ouvrent une section : son nom, que la barre d'étapes prend au clavier, et sa question. */
+function SectionHead({ id, title }: { id: SaleDetailSection; title?: string }) {
+  const section = SALE_DETAIL_SECTIONS.find((item) => item.id === id)!;
+  return (
+    <div className={styles.head}>
+      <h2 id={sectionTitleId(id)} className={styles.label} tabIndex={-1}>
+        {title ?? section.label}
+      </h2>
+      <p className={`title-section ${styles.question}`}>{nonBreakingUnits(section.question)}</p>
+    </div>
+  );
+}
+
 /**
- * Une section de la fiche. Le titre est un `h2`, que la barre d'étapes prend au clavier ; l'id de la
- * section est la cible des ancres (`sale-detail-anchors.ts`). La section qui ouvre une étape en porte
- * le numéro (« 01 »…).
+ * Une section de la fiche, sur toute la largeur. L'id de la section est la cible des ancres
+ * (`sale-detail-anchors.ts`).
  */
 export function DetailSection({
   id,
   title,
-  intro,
+  opening,
   children,
 }: {
   id: SaleDetailSection;
   /** Titre propre à la vente (« Prix et offre plafond »…) ; absent : celui de la section. */
   title?: string;
-  /** Texte sous le titre ; absent : la question de la section. */
-  intro?: ReactNode;
+  /** Ce qui se lit d'abord, sur un aplat noir à côté de la salle d'audience (démarches). */
+  opening?: ReactNode;
   children: ReactNode;
 }) {
-  const section = SALE_DETAIL_SECTIONS.find((item) => item.id === id)!;
-  const stepNumber = SALE_DETAIL_STEPS.find((step) => step.sections[0] === id)?.number;
-  const titleId = sectionTitleId(id);
   return (
-    <section id={id} className={styles.section} aria-labelledby={titleId}>
-      <p className={styles.sectionNumber} aria-hidden>
-        {stepNumber}
-      </p>
-      <div className={styles.sectionBody}>
-        <h2 id={titleId} className={styles.sectionTitle} tabIndex={-1}>
-          {title ?? section.label}
-        </h2>
-        <p className={styles.sectionIntro}>{intro ?? section.question}</p>
+    <section id={id} aria-labelledby={sectionTitleId(id)}>
+      {opening ? (
+        <div className={`on-dark ${styles.opening}`}>
+          <div className={styles.painting}>
+            <HomePainting name="audience-salle" alt="" sizes="(min-width: 1024px) 800px, 100vw" />
+          </div>
+          <div className={styles.openingText}>
+            <SectionHead id={id} title={title} />
+            {opening}
+          </div>
+        </div>
+      ) : null}
+      <div className={styles.section} data-surface={SURFACE_SECTIONS.has(id) ? "" : undefined}>
+        {opening ? null : <SectionHead id={id} title={title} />}
         <div className={styles.sectionContent}>{children}</div>
       </div>
     </section>
@@ -85,10 +106,12 @@ export function Fold({
   children: ReactNode;
 }) {
   return (
-    <details id={id} className={panelStyles.disclosure}>
-      <summary>
-        <h3 className={styles.foldTitle}>{title}</h3>
-        {summary ? <span className={styles.foldSummary}>{summary}</span> : null}
+    <details id={id} className={styles.fold}>
+      <summary className="ruled-link">
+        <span>
+          <h3 className={styles.foldTitle}>{title}</h3>
+          {summary ? <span className={styles.foldSummary}>{summary}</span> : null}
+        </span>
       </summary>
       {children}
     </details>

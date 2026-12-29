@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
 import LockKeyholeOpen from "lucide-react/dist/esm/icons/lock-keyhole-open.js";
-import { Button, Card, Eyebrow, buttonClasses } from "@/components/ui/primitives";
+import { Button, buttonClasses } from "@/components/ui/primitives";
 import { OfferOpeningRequest } from "@/components/OfferOpeningRequestLazy";
 import {
   UNLOCK_PANEL_ID,
@@ -164,7 +164,7 @@ export function SaleUnlockPanel({
     const reserved =
       "Le partage d’un rapport par lien, l’export CSV et l’espace de travail restent réservés à l’offre Analyse.";
     const reserve = (
-      <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+      <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
         Ces éléments sont une aide à la décision : ils ne constituent ni un conseil juridique ni un
         conseil financier
         {ceilingLabel
@@ -185,30 +185,17 @@ export function SaleUnlockPanel({
     return (
       <>
         {liveRegion}
-        <Card
-          as="section"
+        <UnlockField
           id={UNLOCK_PANEL_ID}
-          aria-labelledby={UNLOCK_PANEL_TITLE_ID}
-          className="mt-4 scroll-mt-2 border-gold/40"
+          eyebrow="Vente débloquée"
+          title={title}
+          headingRef={headingRef}
+          open
         >
-          <Eyebrow className="flex items-center gap-2">
-            <LockKeyholeOpen className="size-4" aria-hidden /> Vente débloquée
-          </Eyebrow>
-          <h2
-            id={UNLOCK_PANEL_TITLE_ID}
-            ref={headingRef}
-            tabIndex={-1}
-            className="mt-2 font-display text-2xl text-brand-navy focus:outline-none"
-          >
-            {title}
-          </h2>
           {ceilingLabel ? (
             <>
               {gap ? (
-                <p
-                  data-testid="unlock-ceiling-gap"
-                  className="mt-2 text-sm font-medium leading-relaxed text-brand-navy"
-                >
+                <p data-testid="unlock-ceiling-gap" className="mt-2 font-medium leading-relaxed">
                   {gap.refused
                     ? `Plafond non calculé : ${gap.reason}. Vous pouvez saisir votre prix au m² dans les hypothèses du plafond.`
                     : `${opens.ceilingTerm ? `Votre ${opens.ceilingTerm}` : "Votre plafond"} reste à compléter : ${gap.reason}.`}
@@ -233,24 +220,24 @@ export function SaleUnlockPanel({
                   {opens.ceilingTerm ? `Voir mon ${opens.ceilingTerm}` : "Voir mon plafond"}
                 </a>
               )}
-              <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+              <p className="mt-3 leading-relaxed text-ink-soft">
                 Ouvert pour cette vente, tant qu’elle est en ligne (24 mois au plus).
               </p>
-              <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+              <p className="mt-2 leading-relaxed text-ink-soft">
                 Ce déblocage ouvre {items}. {reserved}
               </p>
               {reserve}
             </>
           ) : (
             <>
-              <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+              <p className="mt-2 leading-relaxed text-ink-soft">
                 Pour cette vente seulement : {items}. Elle reste accessible tant qu’elle est en
                 ligne sur Immojudis, dans la limite de 24 mois. {reserved}
               </p>
               {reserve}
             </>
           )}
-        </Card>
+        </UnlockField>
       </>
     );
   }
@@ -261,26 +248,12 @@ export function SaleUnlockPanel({
     return (
       <>
         {liveRegion}
-        <Card
-          as="section"
+        <UnlockField
           id={UNLOCK_PANEL_ID}
-          aria-labelledby={UNLOCK_PANEL_TITLE_ID}
-          className="mt-4 scroll-mt-2"
+          eyebrow="Achat de cette vente"
+          title={PURCHASE_RETURN[purchaseReturn].title}
         >
-          <Eyebrow className="flex items-center gap-2">
-            <LockKeyhole className="size-4" aria-hidden /> Achat de cette vente
-          </Eyebrow>
-          <h2
-            id={UNLOCK_PANEL_TITLE_ID}
-            tabIndex={-1}
-            className="mt-2 font-display text-2xl text-brand-navy focus:outline-none"
-          >
-            {PURCHASE_RETURN[purchaseReturn].title}
-          </h2>
-          <p
-            data-testid="sale-purchase-return"
-            className="mt-2 text-sm font-medium leading-relaxed text-brand-navy"
-          >
+          <p data-testid="sale-purchase-return" className="mt-2 font-medium leading-relaxed">
             {PURCHASE_RETURN[purchaseReturn].text}
           </p>
           {purchaseReturn === "delayed" ? (
@@ -300,13 +273,13 @@ export function SaleUnlockPanel({
               Choisir une autre vente
             </Link>
           ) : null}
-        </Card>
+        </UnlockField>
       </>
     );
   }
 
   const noticeBlock = notice ? (
-    <p data-testid="sale-unlock-notice" className="mt-2 text-sm font-medium text-brand-navy">
+    <p data-testid="sale-unlock-notice" className="mt-2 font-medium">
       {notice}
     </p>
   ) : null;
@@ -317,15 +290,9 @@ export function SaleUnlockPanel({
     return (
       <>
         {liveRegion}
-        <Card as="section" aria-labelledby={UNLOCK_PANEL_TITLE_ID} className="mt-4">
-          <Eyebrow className="flex items-center gap-2">
-            <LockKeyhole className="size-4" aria-hidden /> {UNLOCK_EYEBROW}
-          </Eyebrow>
-          <h2 id={UNLOCK_PANEL_TITLE_ID} className="mt-2 font-display text-2xl text-brand-navy">
-            Débloquer cette vente
-          </h2>
-          <p className="mt-2 text-sm leading-relaxed text-ink-soft">{SALE_NOT_UNLOCKABLE_TEXT}</p>
-        </Card>
+        <UnlockField eyebrow={UNLOCK_EYEBROW} title="Débloquer cette vente">
+          <p className="mt-2 leading-relaxed text-ink-soft">{SALE_NOT_UNLOCKABLE_TEXT}</p>
+        </UnlockField>
       </>
     );
   }
@@ -379,22 +346,7 @@ export function SaleUnlockPanel({
     return (
       <>
         {liveRegion}
-        <Card
-          as="section"
-          id={UNLOCK_PANEL_ID}
-          aria-labelledby={UNLOCK_PANEL_TITLE_ID}
-          className="mt-4 scroll-mt-2"
-        >
-          <Eyebrow className="flex items-center gap-2">
-            <LockKeyhole className="size-4" aria-hidden /> {UNLOCK_EYEBROW}
-          </Eyebrow>
-          <h2
-            id={UNLOCK_PANEL_TITLE_ID}
-            tabIndex={-1}
-            className="mt-2 font-display text-2xl text-brand-navy focus:outline-none"
-          >
-            {title}
-          </h2>
+        <UnlockField id={UNLOCK_PANEL_ID} eyebrow={UNLOCK_EYEBROW} title={title}>
           {noticeBlock}
           <ExhaustedNotice
             saleId={saleId}
@@ -406,7 +358,7 @@ export function SaleUnlockPanel({
             onConflict={refusePurchase}
             onAnnounce={setLive}
           />
-        </Card>
+        </UnlockField>
       </>
     );
   }
@@ -414,40 +366,28 @@ export function SaleUnlockPanel({
   return (
     <>
       {liveRegion}
-      <Card
-        as="section"
+      <UnlockField
         id={UNLOCK_PANEL_ID}
-        aria-labelledby={UNLOCK_PANEL_TITLE_ID}
-        className="mt-4 scroll-mt-2"
+        eyebrow={withCredit ? CREDIT_EYEBROW : UNLOCK_EYEBROW}
+        title={withCredit ? UNLOCK_CREDIT_TITLE : "Débloquer cette vente"}
       >
-        <Eyebrow className="flex items-center gap-2">
-          <LockKeyhole className="size-4" aria-hidden />{" "}
-          {withCredit ? CREDIT_EYEBROW : UNLOCK_EYEBROW}
-        </Eyebrow>
-        <h2
-          id={UNLOCK_PANEL_TITLE_ID}
-          tabIndex={-1}
-          className="mt-2 font-display text-2xl text-brand-navy focus:outline-none"
-        >
-          {withCredit ? UNLOCK_CREDIT_TITLE : "Débloquer cette vente"}
-        </h2>
         {noticeBlock}
         {withCredit ? (
           <>
-            <p className="mt-2 text-sm font-medium text-brand-navy">{UNLOCK_CREDIT_TEXT}</p>
-            <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+            <p className="mt-2 font-medium">{UNLOCK_CREDIT_TEXT}</p>
+            <p className="mt-2 leading-relaxed text-ink-soft">
               Ouvre, pour cette vente seulement : {items}. Elle reste accessible tant qu’elle est en
               ligne, dans la limite de 24 mois.
             </p>
           </>
         ) : (
           <>
-            <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+            <p className="mt-2 leading-relaxed text-ink-soft">
               Ouvre, pour cette vente seulement : {items}. Elle reste accessible tant qu’elle est en
               ligne, dans la limite de 24 mois. Compris dans le compte Découverte, sans carte
               bancaire.
             </p>
-            <p className="mt-2 text-sm font-medium text-brand-navy">{UNLOCK_CHOICE_TEXT}</p>
+            <p className="mt-2 font-medium">{UNLOCK_CHOICE_TEXT}</p>
             <NextSaleHint saleId={saleId} offer={offer} />
           </>
         )}
@@ -466,19 +406,19 @@ export function SaleUnlockPanel({
           <div
             role="group"
             aria-label="Confirmer le déblocage"
-            className="mt-4 rounded-lg border border-gold/40 bg-surface-tint p-4"
+            className="mt-6 border-t border-rule pt-5"
           >
-            <p className="text-sm leading-relaxed text-brand-navy">
+            <p className="leading-relaxed">
               {withCredit ? UNLOCK_CREDIT_CONFIRMATION_TEXT : UNLOCK_CONFIRMATION_TEXT}
             </p>
             {gap ? <CeilingGapWarning subject={gapSubject} gap={gap} /> : null}
             {ceilingLabel ? (
-              <p className="mt-2 text-sm leading-relaxed text-brand-navy">
+              <p className="mt-2 leading-relaxed">
                 Si l’annonce ne les donne pas, les frais sont estimés : vous pourrez les corriger
                 ensuite.
               </p>
             ) : null}
-            <p className="mt-2 text-xs leading-relaxed text-ink-soft">
+            <p className="mt-2 text-[15px] leading-relaxed text-ink-soft">
               Le déblocage est enregistré sur votre compte (vente et date).{" "}
               <Link href="/privacy" className="font-semibold underline underline-offset-4">
                 Politique de confidentialité
@@ -504,12 +444,55 @@ export function SaleUnlockPanel({
           </div>
         )}
         {error ? (
-          <p role="alert" className="mt-3 text-sm text-red-700">
+          <p role="alert" className="mt-3 text-danger">
             {error}
           </p>
         ) : null}
-      </Card>
+      </UnlockField>
     </>
+  );
+}
+
+/** L'aplat du déblocage, à fond perdu : son titre d'un côté, ce qu'il ouvre et comment de l'autre. */
+function UnlockField({
+  id,
+  eyebrow,
+  title,
+  headingRef,
+  open = false,
+  children,
+}: {
+  /** L'ancre des liens « Voir comment l'ouvrir », quand il y a de quoi ouvrir la vente. */
+  id?: string;
+  eyebrow: string;
+  title: string;
+  headingRef?: Ref<HTMLHeadingElement>;
+  /** Vente débloquée. */
+  open?: boolean;
+  children: ReactNode;
+}) {
+  const Icon = open ? LockKeyholeOpen : LockKeyhole;
+  return (
+    <section
+      id={id}
+      aria-labelledby={UNLOCK_PANEL_TITLE_ID}
+      className="grid scroll-mt-2 gap-x-18 gap-y-5 border-t border-rule bg-surface px-(--page-gutter) py-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:py-16"
+    >
+      <div>
+        <p className="flex items-center gap-2 font-semibold text-gold-text">
+          <Icon className="size-4" aria-hidden /> {eyebrow}
+        </p>
+        <h2
+          id={UNLOCK_PANEL_TITLE_ID}
+          ref={headingRef}
+          tabIndex={-1}
+          className="title-section mt-3 focus:outline-none"
+        >
+          {title}
+        </h2>
+      </div>
+      <div className="max-w-[78ch] [&>:first-child]:mt-0">{children}</div>
+    </section>
   );
 }
 
@@ -528,7 +511,7 @@ function NextSaleHint({ saleId, offer }: { saleId: string; offer: SaleUnlockPurc
   }, [shown]);
   if (offer.status !== "ready" || !purchase) return null;
   return (
-    <p data-testid="unlock-next-sale" className="mt-2 text-sm leading-relaxed text-ink-soft">
+    <p data-testid="unlock-next-sale" className="mt-2 leading-relaxed text-ink-soft">
       {nonBreakingUnits(
         unlockNextSaleText(purchase.label, offer.analysisOpen ? offer.analysisLabel : null),
       )}{" "}
@@ -548,10 +531,7 @@ function NextSaleHint({ saleId, offer }: { saleId: string; offer: SaleUnlockPurc
  */
 function CeilingGapWarning({ subject, gap }: { subject: string; gap: UnlockCeilingGap }) {
   return (
-    <p
-      data-testid="unlock-ceiling-gap"
-      className="mt-2 text-sm font-semibold leading-relaxed text-brand-navy"
-    >
+    <p data-testid="unlock-ceiling-gap" className="mt-2 font-semibold leading-relaxed">
       {gap.refused
         ? `Plafond non calculé : ${gap.reason}. Après le déblocage, vous pourrez saisir votre prix au m².`
         : `${subject} restera à compléter : ${gap.reason}.`}
@@ -600,7 +580,7 @@ function ExhaustedNotice({
       : null;
   return (
     <>
-      <p className="mt-2 text-sm leading-relaxed text-brand-navy">
+      <p className="mt-2 leading-relaxed">
         {SALE_UNLOCK_QUOTA_MESSAGE}{" "}
         <Link
           href={UNLOCKED_SALES_PATH}
@@ -609,7 +589,7 @@ function ExhaustedNotice({
           Voir la vente débloquée
         </Link>
       </p>
-      <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+      <p className="mt-2 leading-relaxed text-ink-soft">
         {purchaseOffer
           ? `L’achat de cette vente ouvre, pour elle seulement : ${items}. Elle reste accessible tant qu’elle est en ligne, dans la limite de 24 mois.`
           : `Sur cette vente : ${items}.`}
@@ -625,7 +605,7 @@ function ExhaustedNotice({
         />
       ) : opening === "subscription" && offer.status === "ready" ? (
         <>
-          <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+          <p className="mt-3 leading-relaxed text-ink-soft">
             {unlockQuotaReachedText({ analysisOpen: true })} L’offre Analyse est un{" "}
             {nonBreakingUnits(analysisSubscriptionTerms(offer.analysisLabel))}.
           </p>
@@ -638,7 +618,7 @@ function ExhaustedNotice({
         </>
       ) : offer.status === "ready" ? (
         <>
-          <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+          <p className="mt-3 leading-relaxed text-ink-soft">
             {unlockQuotaReachedText()} L’offre Analyse n’est pas encore ouverte à la souscription.
           </p>
           <div className="mt-4 max-w-sm">
@@ -647,7 +627,7 @@ function ExhaustedNotice({
         </>
       ) : offer.status === "error" ? (
         <>
-          <p className="mt-3 text-sm leading-relaxed text-ink-soft">{unlockQuotaReachedText()}</p>
+          <p className="mt-3 leading-relaxed text-ink-soft">{unlockQuotaReachedText()}</p>
           <Link href={offersPathFromSale(saleId)} className={buttonClasses({ className: "mt-4" })}>
             Voir l’offre Analyse
           </Link>

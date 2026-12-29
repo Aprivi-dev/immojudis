@@ -9,7 +9,6 @@ import { PepiteSignupLink } from "@/components/sale-detail/PepiteSignupLink";
 import { PepiteViewTracker } from "@/components/sale-detail/PepiteViewTracker";
 import { DetailSection } from "@/components/sale-detail/SaleDetailLayout";
 import { ListingDescription, ListingLocation } from "@/components/sale-detail/SaleListing";
-import overviewStyles from "@/components/sale-detail/SaleOverview.module.css";
 import { ClosedForSale } from "@/components/sale-detail/UnlockCallToAction";
 import {
   getAiReviewFieldResult,
@@ -150,11 +149,9 @@ export function SaleDetailPropertySection({
         aiReviewProjections={aiReviewProjections}
         aiReviewStatus={aiReviewStatus}
       />
-      <p className={overviewStyles.footLine}>
-        <a href="#quartier" className="font-semibold text-gold-text underline underline-offset-4">
-          Marché locatif
-        </a>
-      </p>
+      <a href="#quartier" className="text-action justify-self-start">
+        Marché locatif
+      </a>
     </DetailSection>
   );
 }

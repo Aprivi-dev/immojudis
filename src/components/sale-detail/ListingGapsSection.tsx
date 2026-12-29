@@ -9,7 +9,7 @@ import * as queryKeys from "@/lib/query-keys";
 import type { SaleAccessMode } from "@/lib/query-keys";
 import { userMessage } from "@/lib/user-messages";
 import { DossierAiUnavailable } from "./DossierAiUnavailable";
-import styles from "./DossierInsights.module.css";
+import styles from "./DossierBlocks.module.css";
 import { ClosedForSale } from "./UnlockCallToAction";
 
 const KIND_LABEL = { contradiction: "L’annonce dit autre chose", omission: "Absent de l’annonce" };
@@ -80,7 +80,7 @@ export function ListingGapsSection({
     return (
       <section
         id="ecarts-annonce"
-        className={`${styles.card} ${styles.placeholder}`}
+        className={`${styles.block} ${styles.placeholder}`}
         aria-labelledby="listing-gaps-title"
         aria-busy={!failure}
       >
@@ -111,7 +111,7 @@ export function ListingGapsSection({
   const data = query.data;
   if (data.access === "teaser") {
     return (
-      <section id="ecarts-annonce" className={styles.card} aria-labelledby="listing-gaps-title">
+      <section id="ecarts-annonce" className={styles.block} aria-labelledby="listing-gaps-title">
         <h3 id="listing-gaps-title" ref={titleRef} tabIndex={-1}>
           Ce que l’annonce ne dit pas
         </h3>
@@ -125,7 +125,7 @@ export function ListingGapsSection({
 
   const contradictions = data.gaps.filter((gap) => gap.kind === "contradiction").length;
   return (
-    <section id="ecarts-annonce" className={styles.card} aria-labelledby="listing-gaps-title">
+    <section id="ecarts-annonce" className={styles.block} aria-labelledby="listing-gaps-title">
       <h3 id="listing-gaps-title" ref={titleRef} tabIndex={-1}>
         Ce que l’annonce ne dit pas
       </h3>

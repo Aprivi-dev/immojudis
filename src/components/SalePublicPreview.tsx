@@ -96,6 +96,7 @@ import type { PublicRentalYield } from "@/lib/public-rental-yield";
 import type { PublicStartingPriceFees } from "@/lib/public-starting-price-fees";
 import type { AuctionSale, SaleVenueType } from "@/lib/types";
 import type { SaleFurtherLink } from "@/lib/sale-further-links";
+import frame from "./SalePageFrame.module.css";
 import styles from "./SalePublicPreview.module.css";
 import { localTimeNote, saleTimeZone } from "@/lib/sale-timezone";
 
@@ -205,7 +206,7 @@ function MarketGapBandNote({ band, saleId }: { band: PublicMarketGapBand; saleId
       {isBand ? (
         // Réglette : la fourchette au milieu, la mise à prix avant, dedans ou après. Le libellé
         // ci-dessus dit déjà la même chose : décor, ignoré des lecteurs d'écran.
-        <div className={styles.bandRuler} aria-hidden>
+        <div aria-hidden>
           <div className={`${styles.ruler} ${styles.bandZone}`}>
             <b style={{ left: BAND_POSITION[band] }} />
           </div>
@@ -487,7 +488,7 @@ export function SalePublicPreview({
   // le panneau collant, à partir de 1024 px). La mise en garde de l'agenda reste sous la date.
   const saleDateRow =
     hearingDate || over ? (
-      <div className={styles.saleFact}>
+      <div className={frame.cell}>
         <dt>
           {procedure.venueType === "tribunal"
             ? "Date de l’audience"
@@ -498,7 +499,7 @@ export function SalePublicPreview({
         <dd>
           {hearingDate ? (
             <>
-              <span className={styles.value}>
+              <span className={frame.value}>
                 {due.closing ? "Clôture le " : null}
                 {hearingDate}
                 {hearingTime ? (
@@ -539,9 +540,9 @@ export function SalePublicPreview({
     ) : procedure.venueType === "notary" ? (
       // Comme la carte de /sales (« Date à confirmer ») : une vente notariale sans date n'a pas
       // à laisser un vide dans la fiche.
-      <div className={styles.saleFact}>
+      <div className={frame.cell}>
         <dt>Date de la vente</dt>
-        <dd data-testid="sale-date-to-confirm" className={styles.value}>
+        <dd data-testid="sale-date-to-confirm" className={frame.value}>
           À confirmer
         </dd>
       </div>
@@ -551,38 +552,38 @@ export function SalePublicPreview({
   const saleFactRows = (
     <>
       {tribunal ? (
-        <div className={styles.saleFact}>
+        <div className={frame.cell}>
           <dt>Lieu</dt>
           <dd>
             {preview.tribunal_code ? (
               <Link
                 href={tribunalPath ?? tribunalCodePagePath(preview.tribunal_code)}
-                className={`${styles.value} ${styles.factLink}`}
+                className={`${frame.value} ${styles.factLink}`}
               >
                 {tribunal}
               </Link>
             ) : (
-              <span className={styles.value}>{tribunal}</span>
+              <span className={frame.value}>{tribunal}</span>
             )}
           </dd>
         </div>
       ) : null}
-      <div className={styles.saleFact}>
+      <div className={frame.cell}>
         <dt>{state ? "Mode de cession" : "Type de vente"}</dt>
-        <dd className={styles.value}>
+        <dd className={frame.value}>
           {state ? "À consulter dans le dossier" : saleVenueLabel(procedure.venueType)}
         </dd>
       </div>
-      <div className={styles.saleFact}>
+      <div className={frame.cell}>
         <dt>{state ? "Démarches" : notary ? "Participation" : "Pour enchérir"}</dt>
         <dd>
           {state ? (
-            <span className={styles.value}>Conditions précisées par le service vendeur</span>
+            <span className={frame.value}>Conditions précisées par le service vendeur</span>
           ) : notary ? (
-            <span className={styles.value}>Modalités à consulter dans le dossier</span>
+            <span className={frame.value}>Modalités à consulter dans le dossier</span>
           ) : (
             <>
-              <span className={styles.value}>{lawyerRequirementLabel(procedure)}</span>
+              <span className={frame.value}>{lawyerRequirementLabel(procedure)}</span>
               {procedure.lawyerRequired === true ? (
                 <span className={styles.factLinks} data-testid="public-lawyer-links">
                   <Link href={`/avocats?saleId=${encodeURIComponent(saleId)}`}>
@@ -626,14 +627,14 @@ export function SalePublicPreview({
       : `Créez votre compte gratuit pour voir l’adresse et ${photosLabel} de cette vente.`;
   const priceBlock =
     price || !state ? (
-      <div className={styles.priceBlock}>
-        <p className={styles.priceLabel}>
+      <div className={frame.cell}>
+        <p className={frame.cellLabel}>
           {state ? "Prix publié" : <Terme terme="mise-a-prix">Mise à prix</Terme>}
         </p>
-        <p className={`figure ${styles.price}`}>
+        <p className={frame.value}>
           {price ? formatPrice(preview.starting_price_eur) : "À confirmer"}
         </p>
-        <p className={styles.priceNote}>
+        <p className={frame.cellNote}>
           {state
             ? "Vérifiez les conditions et frais dans l'annonce officielle"
             : "Prix de départ, hors frais"}
@@ -650,7 +651,7 @@ export function SalePublicPreview({
         />
       </div>
     ) : (
-      <p className={styles.priceUnavailable}>
+      <p className={`${frame.cell} ${styles.priceUnavailable}`}>
         Prix non publié · conditions à consulter dans l'annonce officielle
       </p>
     );
@@ -731,15 +732,15 @@ export function SalePublicPreview({
 
   return (
     <main id="contenu" className={styles.page} data-flush-footer>
-      <div className={styles.hero} data-sale-hero>
-        <div className={styles.heroText}>
-          <div className={styles.crumbs}>
-            <Link href={salesReturn} className={styles.back}>
+      <div className={frame.hero} data-sale-hero>
+        <div className={frame.heroText}>
+          <div className={frame.crumbs}>
+            <Link href={salesReturn} className={frame.back}>
               <ArrowLeft className="h-4 w-4" aria-hidden />
               {salesReturnLabel(returnTo)}
             </Link>
             {/* Même chemin que le BreadcrumbList JSON-LD de la fiche (Accueil, Ventes, son département, la vente). */}
-            <nav className={styles.breadcrumb} aria-label="Fil d’Ariane">
+            <nav className={frame.breadcrumb} aria-label="Fil d’Ariane">
               <ol>
                 <li>
                   <Link href="/">Accueil</Link>
@@ -764,11 +765,11 @@ export function SalePublicPreview({
           </div>
 
           <header className={styles.head}>
-            <h1 id="public-sale-title" className={`title-page ${styles.title}`}>
+            <h1 id="public-sale-title" className="title-page">
               {shortHeading}
               <span className={styles.reference}>Réf. {saleReference(saleId)}</span>
             </h1>
-            <p className={styles.subtitle}>
+            <p className={frame.subtitle}>
               {headingLine}
               {over ? (
                 <>
@@ -777,7 +778,7 @@ export function SalePublicPreview({
                 </>
               ) : null}
             </p>
-            <div className={styles.tags}>
+            <div className={frame.tags}>
               <SaleProcedureBadge procedure={procedure} />
               <SalePublicDeadlineLazy sale={preview} />
               {preview.pepite ? <PepiteHeroBadge blockLoaded={pepiteBlockLoaded} /> : null}
@@ -786,7 +787,7 @@ export function SalePublicPreview({
           {signupBlock}
         </div>
 
-        <div className={`${styles.visual} ${photo?.url ? "" : styles.illustration}`}>
+        <div className={`${frame.visual} ${photo?.url ? styles.photo : styles.illustration}`}>
           {photo?.url ? (
             <ListingPhoto
               src={photo.url}
@@ -827,7 +828,7 @@ export function SalePublicPreview({
       </div>
 
       <aside aria-label="Synthèse de la vente">
-        <div className={styles.strip}>
+        <div className={frame.strip}>
           {priceBlock}
           {saleDateRow ? <dl className={styles.saleFacts}>{saleDateRow}</dl> : null}
           <dl className={styles.saleFacts}>{saleFactRows}</dl>
@@ -835,7 +836,7 @@ export function SalePublicPreview({
         {shownMarketGapBand ? (
           <MarketGapBandNote band={shownMarketGapBand} saleId={saleId} />
         ) : null}
-        <div className={styles.stripFoot}>
+        <div className={`${frame.stripFoot} ${styles.simulator}`}>
           <p>{SALE_DATA_RELIABILITY_NOTE}</p>
           <Link href="/simulateur-frais-encheres" className="ruled-link">
             <span>

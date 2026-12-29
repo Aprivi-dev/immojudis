@@ -338,10 +338,12 @@ describe("LandPotentialPanel", () => {
 
   it("énonce d’abord la famille de zone, en clair", () => {
     const { container } = renderPanel();
-    const summary = container.querySelector("[class*='summary']");
-    expect(summary?.firstElementChild?.textContent).toBe(
-      "Terrain en zone urbaine (U) : secteur déjà bâti ou équipé.",
-    );
+    const verdict = container.querySelector("[class*='verdict']");
+    expect(
+      verdict!.compareDocumentPosition(screen.getByText("Zonage")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(verdict?.textContent).toBe("Terrain en zone urbaine (U) : secteur déjà bâti ou équipé.");
   });
 
   it("n’écrit jamais « Aucune repérée » quand les servitudes n’ont pas été vérifiées", () => {

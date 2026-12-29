@@ -19,86 +19,6 @@
 
 /* ── Haut de la fiche ─────────────────────────────────────────────────── */
 
-.hero {
-  display: grid;
-}
-
-.heroText {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  padding: 14px var(--page-gutter) 28px;
-}
-
-.crumbs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 16px;
-  min-width: 0;
-  color: var(--ink-soft);
-  font-size: 14px;
-}
-
-.back {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 6px;
-  color: var(--brand-navy);
-  font-weight: 600;
-}
-
-.crumbs a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-/* Mêmes libellés que le BreadcrumbList JSON-LD de la fiche. */
-.breadcrumb {
-  min-width: 0;
-}
-
-/* Le titre de la vente se coupe pour rester sur la ligne ; s'il n'y reste presque plus de place (nom de
-   département long, petit écran), il passe à la suivante : deux lignes au plus. */
-.breadcrumb ol {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 10px;
-}
-
-.breadcrumb li {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-}
-
-.breadcrumb li + li::before {
-  content: "/";
-  content: "/" / "";
-  margin-right: 10px;
-  opacity: 0.5;
-}
-
-.breadcrumb a {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  white-space: nowrap;
-}
-
-.breadcrumb li:last-child {
-  flex: 1 1 6rem;
-}
-
-.breadcrumb [aria-current="page"] {
-  overflow: hidden;
-  max-width: min(40ch, 60vw);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .head {
   margin-top: 14px;
 }
@@ -117,26 +37,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-.subtitle {
-  color: var(--ink-soft);
-  font-size: 15px;
-  line-height: 1.55;
-}
-
-.over strong,
-.subtitle strong {
+.over strong {
   color: var(--warning);
   font-weight: 600;
-}
-
-/* Hauteur réservée : la pastille d'échéance arrive après l'hydratation sans rien décaler. */
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  margin-top: 14px;
 }
 
 .signup {
@@ -183,14 +86,6 @@
 
 /* ── Visuel ───────────────────────────────────────────────────────────── */
 
-.visual {
-  position: relative;
-  height: 300px;
-  overflow: hidden;
-  background: var(--ink-black);
-  order: -1;
-}
-
 .illustration {
   display: grid;
   place-items: end center;
@@ -213,7 +108,7 @@
   font-weight: 600;
 }
 
-.visual:not(.illustration) .visualTag {
+.photo .visualTag {
   background: var(--ink-black);
   padding: 2px 8px;
   color: var(--surface);
@@ -260,57 +155,13 @@
 
 /* ── Bande des faits ──────────────────────────────────────────────────── */
 
-.strip {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .saleFacts {
   display: contents;
 }
 
-.priceBlock,
-.saleFact,
-.priceUnavailable {
-  min-width: 0;
-  border-top: 1px solid var(--rule);
-  border-left: 1px solid var(--rule);
-  /* Le filet de gauche de la première case sort de l'écran. */
-  margin-left: -1px;
-  padding: 18px 16px 22px var(--page-gutter);
-}
-
 /* « Pour enchérir », avec ses liens : toute la largeur sur mobile. */
-.saleFacts:last-child .saleFact:last-child {
+.saleFacts:last-child > :last-child {
   grid-column: 1 / -1;
-}
-
-.priceLabel,
-.saleFact dt {
-  color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.value,
-.price {
-  display: block;
-  margin-top: 6px;
-  font-family: var(--font-display);
-  font-size: clamp(24px, 2.05vw, 30px);
-  font-size-adjust: 0.386;
-  font-variant-numeric: lining-nums;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  line-height: 1.1;
-  overflow-wrap: anywhere;
-}
-
-.priceNote {
-  margin-top: 6px;
-  color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.45;
 }
 
 .priceUnavailable {
@@ -441,48 +292,11 @@
   font-weight: 600;
 }
 
-/* D'où viennent les données, ce qui seul fait foi ; puis le simulateur. */
-.stripFoot {
-  display: grid;
-  gap: 12px 48px;
-  border-top: 1px solid var(--rule);
-  padding: 18px var(--page-gutter) 26px;
-}
-
-.stripFoot p {
-  max-width: 78ch;
-  color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.stripFoot small {
+.simulator small {
   display: block;
   color: var(--ink-soft);
   font-size: 14px;
   font-weight: 400;
-}
-
-/* ── Sommaire collant ─────────────────────────────────────────────────── */
-
-.toc {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  border-block: 1px solid var(--rule);
-  background: var(--background);
-}
-
-.toc ol {
-  display: flex;
-  gap: 24px;
-  overflow-x: auto;
-  padding: 6px var(--page-gutter);
-  scrollbar-width: none;
-}
-
-.toc ol::-webkit-scrollbar {
-  display: none;
 }
 
 /* ── Sections ─────────────────────────────────────────────────────────── */
@@ -1059,23 +873,8 @@
     gap: 24px;
   }
 
-  .visual {
-    height: 420px;
-  }
-
-  .saleFacts:last-child .saleFact:last-child {
+  .saleFacts:last-child > :last-child {
     grid-column: auto;
-  }
-
-  .priceBlock,
-  .saleFact,
-  .priceUnavailable {
-    padding: 26px 24px 30px;
-  }
-
-  .priceBlock,
-  .priceUnavailable {
-    padding-left: var(--page-gutter);
   }
 
   .cascadeRow {
@@ -1133,20 +932,6 @@
 }
 
 @media (min-width: 1024px) {
-  .hero {
-    grid-template-columns: minmax(0, 1fr) 50.5%;
-    min-height: 700px;
-  }
-
-  .heroText {
-    padding: 104px 48px 32px var(--page-gutter);
-  }
-
-  .visual {
-    height: auto;
-    order: 0;
-  }
-
   .illustration > svg {
     max-height: calc(100% - 150px);
   }
@@ -1156,30 +941,9 @@
     top: 112px;
   }
 
-  /* Autant de colonnes que de faits. */
-  .strip {
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-    grid-template-columns: none;
-  }
-
   .marketBand {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: start;
-  }
-
-  .stripFoot {
-    grid-template-columns: minmax(0, 1fr) 420px;
-    align-items: center;
-    padding-block: 10px;
-  }
-
-  .stripFoot :global(.ruled-link) {
-    border-top: 0;
-  }
-
-  .toc ol {
-    gap: 28px;
   }
 
   .sec {

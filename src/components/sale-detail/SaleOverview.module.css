@@ -1,102 +1,83 @@
-/* Blocs courts de la fiche allégée : repère marché du haut de page, carte « Le prix », liste des
-   étapes de la vente et barre d'action mobile. */
-
-.eyebrow {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 12px;
-  font-weight: 600;
-}
+/* Blocs courts de la fiche débloquée : repère marché du haut de page, étapes de la vente, liste pour
+   la visite et barre d'action mobile. */
 
 .muted {
-  margin: 0;
+  max-width: 78ch;
   color: var(--ink-soft);
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: 15px;
+  line-height: 1.55;
 }
 
-/* Repère marché */
+/* Repère marché : la fourchette de valeur en points, la mise à prix en repère plein. */
 .marketReference {
   display: grid;
-  gap: 6px;
-  margin-top: 18px;
+  gap: 8px;
+}
+
+.eyebrow {
+  color: var(--ink-soft);
+  font-size: 15px;
 }
 
 .marketRange {
-  margin: 0;
-  color: var(--ink-strong);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.5;
 }
 
 .marketRange strong {
-  color: var(--brand-navy);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .lockNote {
-  margin: 0;
-  padding: 12px;
-  border: 1px dashed var(--line);
-  border-radius: var(--radius);
-  background: var(--surface-muted);
-  color: var(--ink-strong);
-  font-size: 14px;
+  max-width: 60ch;
+  font-size: 16px;
   line-height: 1.5;
 }
 
 .lockNote a {
-  color: var(--gold-text);
   font-weight: 600;
-  text-underline-offset: 3px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .scale {
   position: relative;
-  height: 26px;
-  margin: 2px 0;
+  height: 27px;
+  margin: 4px 0;
+}
+
+.scaleLine,
+.scaleRange {
+  position: absolute;
+  inset-block: 0;
+  background: currentColor;
+  mask: var(--point-solid) 0 0 / 10px 9px round;
 }
 
 .scaleLine {
-  position: absolute;
-  inset: 11px 0 auto;
-  height: 4px;
-  border-radius: 4px;
-  background: var(--line-soft);
+  inset-inline: 0;
+  opacity: 0.3;
 }
 
 .scaleRange {
-  position: absolute;
-  top: 6px;
-  height: 14px;
-  border-radius: var(--radius);
-  background: #5f9f80;
+  background: var(--gold);
 }
 
 .scaleDot {
   position: absolute;
-  top: 3px;
-  width: 20px;
-  height: 20px;
-  margin-left: -10px;
-  border: 3px solid #ffffff;
-  border-radius: 50%;
+  inset-block: -4px;
+  width: 9px;
+  margin-left: -4px;
   background: var(--brand-navy);
-  box-shadow: 0 0 0 1px var(--brand-navy);
 }
 
-/* Cartes de l'Aperçu */
+/* Un bloc et sa tête : titre, action. */
 .card {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
-  margin: 0 0 22px;
-  padding: 22px 24px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--brand-navy);
 }
 
 .cardHead {
@@ -104,163 +85,60 @@
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px 12px;
+  gap: 6px 32px;
 }
 
-.cardHead h3 {
-  margin: 0;
-  font-family: var(--font-display), Georgia, serif;
-  font-size-adjust: var(--font-display-adjust);
-  font-size: 22px;
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-.cardLink {
-  color: var(--gold-text);
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.tiles {
+/* Liste des étapes de la vente (`SalePreparationSteps`) : le moment, puis ce qu'il y a à faire. */
+.timeline > li {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0;
-}
-
-.tile {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  min-width: 0;
-  padding: 13px 14px;
-  border: 1px solid var(--line-soft);
-  border-radius: var(--radius);
-}
-
-.tile dt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  color: var(--ink-soft);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.tile dd {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-}
-
-.tileValue {
-  color: var(--brand-navy);
-  font-size: 21px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.tileCeiling .tileValue {
-  color: var(--gold-text);
-}
-
-.tileNote {
-  color: var(--ink-soft);
-  font-size: 12.5px;
-  line-height: 1.4;
-}
-
-.tileNote a,
-.tileNote button {
-  color: var(--gold-text);
-  font-weight: 600;
-}
-
-/* Liste des étapes de la vente (`SalePreparationSteps`) */
-.timeline {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.timeline li {
-  position: relative;
-  display: grid;
-  grid-template-columns: 104px 18px minmax(0, 1fr);
-  gap: 10px;
-  padding-bottom: 16px;
-}
-
-.timeline li:last-child {
-  padding-bottom: 0;
+  gap: 3px 24px;
+  border-top: 1px solid var(--rule);
+  padding: 14px 0;
 }
 
 .when {
-  padding-top: 1px;
-  color: var(--brand-navy);
-  font-size: 13px;
-  font-weight: 600;
-  text-align: right;
-}
-
-.rail {
-  position: relative;
-}
-
-.rail::before {
-  content: "";
-  position: absolute;
-  top: 18px;
-  bottom: -16px;
-  left: 8px;
-  width: 2px;
-  background: var(--line-soft);
-}
-
-.timeline li:last-child .rail::before {
-  display: none;
-}
-
-.rail::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  left: 3px;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--gold);
-  border-radius: 50%;
-  background: var(--surface);
-}
-
-.keyStep .rail::after {
-  background: var(--gold);
+  color: var(--ink-soft);
+  font-size: 15px;
 }
 
 .what {
   display: grid;
-  gap: 1px;
+  gap: 3px;
   min-width: 0;
 }
 
 .what strong {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  font-size: 14.5px;
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-size-adjust: 0.386;
+  font-weight: 500;
+  line-height: 1.1;
 }
 
-.what span {
+.what > span {
   color: var(--ink-soft);
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Le jour de la vente : un aplat bordeaux sur toute la largeur du panneau. */
+.timeline > .keyStep {
+  margin-inline: calc(var(--page-gutter) * -1);
+  border-top-color: transparent;
+  padding: 22px var(--page-gutter);
+  background: var(--brand-navy-soft);
+}
+
+.keyStep :is(.when, .what > span) {
+  color: inherit;
+}
+
+.keyStep .what strong {
+  font-size: clamp(30px, 2.6vw, 38px);
+}
+
+.keyStep + li {
+  border-top-color: transparent;
 }
 
 /* Étape à cocher : la case a sa colonne de 44 px, cible tactile entière. La ligne fait au moins 44 px de
@@ -289,26 +167,29 @@
 .check input {
   width: 20px;
   height: 20px;
-  margin: 0;
   accent-color: var(--gold);
   cursor: pointer;
 }
 
-.check input:focus-visible {
-  outline: 2px solid var(--brand-navy);
-  outline-offset: 2px;
+@media (min-width: 640px) {
+  .timeline > li {
+    grid-template-columns: 176px minmax(0, 1fr);
+    align-items: baseline;
+    padding-block: 19px;
+  }
 }
 
-.footLine {
-  margin: 0 0 22px;
-  color: var(--ink-soft);
-  font-size: 13px;
+@media (min-width: 1024px) {
+  .timeline > .keyStep {
+    margin-left: -72px;
+    padding-left: 72px;
+  }
 }
 
 /* « Ma liste pour la visite » (`VisitChecklist`) : rubriques repliées, cibles tactiles de 44 px. */
 .checklistDate {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 17px;
   font-weight: 600;
   line-height: 1.45;
 }
@@ -340,61 +221,21 @@
   text-underline-offset: 3px;
 }
 
-.checklistRubric {
-  border-top: 1px solid var(--line-soft);
-}
-
-.checklistRubric:last-child {
-  border-bottom: 1px solid var(--line-soft);
-}
-
-.checklistRubric > summary {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  cursor: pointer;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.3;
-  list-style: none;
-}
-
-.checklistRubric > summary::-webkit-details-marker {
-  display: none;
-}
-
-/* Le signe dit l'état à l'œil ; le lecteur d'écran l'entend déjà du `<summary>` (texte alternatif vide). */
-.checklistRubric > summary::after {
-  content: "+";
-  content: "+" / "";
-  color: var(--gold-text);
-  font-size: 22px;
-  line-height: 1;
-}
-
-.checklistRubric[open] > summary::after {
-  content: "−";
-  content: "−" / "";
-}
-
-.checklistRubric > summary:focus-visible,
-.checklistAction:focus-visible {
-  border-radius: 4px;
-  outline: 3px solid rgb(156 100 43 / 35%);
-  outline-offset: 2px;
+.checklistRubrics {
+  border-bottom: 1px solid var(--rule);
 }
 
 .checklistRubric ul {
   container: visit-checklist-lines / inline-size;
   display: grid;
-  gap: 4px;
-  margin: 0 0 12px;
-  padding-left: 20px;
-  font-size: 14px;
+  padding-bottom: 28px;
+  font-size: 16px;
   line-height: 1.5;
-  list-style: square;
+}
+
+.checklistRubric li {
+  border-top: 1px solid var(--rule);
+  padding: 11px 0;
 }
 
 /* Ligne qui porte une réponse « Vu » / « Pas pu voir » : le texte, puis une seule rangée pour les
@@ -409,6 +250,11 @@
 
 .checklistAnswerText {
   flex-basis: 100%;
+}
+
+.checklistAction:focus-visible {
+  outline: 2px solid var(--gold-soft);
+  outline-offset: 2px;
 }
 
 .checklistAnswerLine > .checklistAction {
@@ -444,7 +290,6 @@
   /* Bordure des champs de saisie : 3,4:1 sur la carte (composant d'interface, 3:1 au moins). */
   border: 1px solid var(--color-field-border);
   border-radius: 999px;
-  background: var(--surface);
   font-size: var(--text-caption);
   font-weight: 500;
   line-height: 1.2;
@@ -636,50 +481,5 @@
 @media print {
   .mobileBar {
     display: none;
-  }
-}
-
-/* Sur une colonne (comme `.twoColumns`), « Le prix » passe avant « Le bien ». */
-@media (max-width: 800px) {
-  .firstOnMobile {
-    order: -1;
-  }
-}
-
-@media (max-width: 760px) {
-  .card {
-    padding: 18px 16px;
-  }
-}
-
-@media (max-width: 640px) {
-  .tiles {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius);
-  }
-
-  .tile {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 12px;
-    padding: 12px;
-    border: 0;
-    border-bottom: 1px solid var(--line-soft);
-    border-radius: 0;
-  }
-
-  .tile:last-child {
-    border-bottom: 0;
-  }
-
-  .tile dd {
-    justify-items: end;
-    text-align: right;
-  }
-
-  .tileValue {
-    font-size: 18px;
   }
 }

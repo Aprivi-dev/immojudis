@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   SALE_DETAIL_SECTIONS,
   SALE_DETAIL_STEPS,
@@ -10,47 +10,53 @@ import {
   stepLabel,
 } from "@/components/sale-detail/sale-detail-anchors";
 import type { SaleVenueType } from "@/lib/types";
+import frame from "@/components/SalePageFrame.module.css";
 import styles from "./SaleDetailLayout.module.css";
 
 /**
- * Barre des quatre étapes de la fiche, collée sous l'en-tête du site : un lien par étape, l'étape
- * active mise en avant (`aria-current="step"`). Sous 1024 px, elle choisit l'étape affichée ; au-delà,
- * elle suit la lecture. Après un clic, le titre de l'étape prend le focus. `data-sale-tabs` dit à
- * `html` (styles.css) de réserver la hauteur de la barre pour le focus et les ancres.
+ * Barre des quatre étapes de la fiche, collée en haut de l'écran : un lien par étape, l'étape active
+ * mise en avant (`aria-current="step"`). Sous 1024 px, elle choisit l'étape affichée ; au-delà, elle
+ * suit la lecture et montre `aside` (le plafond, ou les montants du projet) avec l'action principale.
+ * Après un clic, le titre de l'étape prend le focus. `data-sale-tabs` dit à `html` (styles.css) de
+ * réserver la hauteur de la barre pour le focus et les ancres.
  */
 export function SaleDetailToc({
   active,
   venueType,
+  aside,
 }: {
   active: SaleDetailStepId;
   venueType: SaleVenueType;
+  aside?: ReactNode;
 }) {
   return (
-    <nav className={styles.toc} aria-label="Sommaire de la fiche" data-sale-tabs="">
-      <ol className={styles.tocList}>
-        {SALE_DETAIL_STEPS.map((step) => (
-          <li key={step.id}>
-            <a
-              href={`#${step.id}`}
-              className={styles.tocLink}
-              aria-current={active === step.id ? "step" : undefined}
-              onClick={() => {
-                // Le défilement passe par l'ancre (`useSaleDetailAnchors`) ; le focus attend que
-                // l'étape soit affichée.
-                window.requestAnimationFrame(() =>
-                  document
-                    .getElementById(sectionTitleId(step.sections[0]))
-                    ?.focus({ preventScroll: true }),
-                );
-              }}
-            >
-              <span className={styles.tocNumber}>{step.number}</span>{" "}
-              <span className={styles.tocLabel}>{stepLabel(step.id, venueType)}</span>
-            </a>
-          </li>
-        ))}
-      </ol>
-    </nav>
+    <div className={`${frame.bar} ${styles.bar}`} data-sale-tabs="">
+      <nav aria-label="Sommaire de la fiche">
+        <ol>
+          {SALE_DETAIL_STEPS.map((step) => (
+            <li key={step.id}>
+              <a
+                href={`#${step.id}`}
+                className="point-tab"
+                aria-current={active === step.id ? "step" : undefined}
+                onClick={() => {
+                  // Le défilement passe par l'ancre (`useSaleDetailAnchors`) ; le focus attend que
+                  // l'étape soit affichée.
+                  window.requestAnimationFrame(() =>
+                    document
+                      .getElementById(sectionTitleId(step.sections[0]))
+                      ?.focus({ preventScroll: true }),
+                  );
+                }}
+              >
+                {stepLabel(step.id, venueType)}
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      {aside ? <div className={styles.barAside}>{aside}</div> : null}
+    </div>
   );
 }
 

@@ -101,7 +101,6 @@ export type ListingDataCoverageResult = {
 
 export type ListingDataCoverageProps = {
   sale: AuctionSale;
-  className?: string;
   factReliabilities?: FactReliabilityMap | null;
   coverage?: ListingDataCoverageResult;
   publicInformation?: PublicListingInformation;
@@ -513,15 +512,13 @@ function PublicInformationSection({
   const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <details
-      className={styles.accordion}
-      open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary className={styles.summary}>
-        <span>{section.title}</span>
-        <span className={styles.sectionCount}>
-          {section.items.length} information{section.items.length > 1 ? "s" : ""}
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="ruled-link">
+        <span className="flex flex-wrap items-baseline gap-x-4">
+          {section.title}
+          <span className={styles.sectionCount}>
+            {section.items.length} information{section.items.length > 1 ? "s" : ""}
+          </span>
         </span>
       </summary>
       <ul className={styles.factList}>
@@ -572,8 +569,8 @@ function notCommunicatedTitle(count: number): string {
  */
 function NotCommunicatedBlock({ items }: { items: NotCommunicatedItem[] }) {
   return (
-    <details className={`${styles.accordion} ${styles.notCommunicated}`}>
-      <summary className={styles.summary}>
+    <details>
+      <summary className="ruled-link">
         <span>{notCommunicatedTitle(items.length)}</span>
       </summary>
       <ul className={styles.notCommunicatedList}>
@@ -593,7 +590,6 @@ function NotCommunicatedBlock({ items }: { items: NotCommunicatedItem[] }) {
 
 export function ListingDataCoverage({
   sale,
-  className,
   factReliabilities,
   publicInformation: providedPublicInformation,
   compactSources = false,
@@ -609,10 +605,9 @@ export function ListingDataCoverage({
       items: section.items.filter((fact) => !isNotCommunicated(fact)),
     }))
     .filter((section) => section.items.length > 0);
-  const classNames = [styles.root, className].filter(Boolean).join(" ");
 
   return (
-    <section className={classNames} aria-label="Informations disponibles sur le bien">
+    <section aria-label="Informations disponibles sur le bien">
       {sections.length > 0 || notCommunicated.length > 0 ? (
         <div className={styles.accordionList}>
           {sections.map((section, index) => (

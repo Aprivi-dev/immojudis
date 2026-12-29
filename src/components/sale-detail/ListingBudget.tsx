@@ -52,16 +52,16 @@ export function ListingBudget({
       ];
   return (
     <section id="budget" className={styles.section} aria-labelledby="listing-budget-title">
-      <h3 id="listing-budget-title" className={styles.heading}>
+      <h3 id="listing-budget-title" className={`title-row ${styles.heading}`}>
         Préparer mon budget
       </h3>
-      <div className={styles.card}>
+      <div>
         <p className={styles.muted}>
           {state
             ? "À partir du prix publié ou de votre offre envisagée"
             : "Sur la base de la mise à prix"}
         </p>
-        <p className={styles.budgetPrice}>
+        <p className={`figure ${styles.budgetPrice}`}>
           {price == null ? "Budget à compléter" : `${formatPrice(price)} + frais`}
         </p>
         <p className={styles.muted}>
@@ -82,7 +82,7 @@ export function ListingBudget({
         </p>
         <a
           href={tribunal ? "/ventes-immobilieres-judiciaires#frais" : "#participation"}
-          className={`${styles.textLink} mt-2`}
+          className="text-action mt-2"
         >
           {tribunal ? "Comprendre les frais" : "Vérifier les conditions de vente"}
           <ArrowRight className="h-4 w-4" aria-hidden />

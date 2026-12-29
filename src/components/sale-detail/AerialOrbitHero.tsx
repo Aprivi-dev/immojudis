@@ -338,7 +338,7 @@ export function AerialOrbitHero({
           type="button"
           onClick={togglePlaying}
           disabled={loading}
-          className="absolute right-3 top-3 z-10 inline-flex min-h-10 items-center gap-2 rounded-md border border-white/70 bg-white/95 px-3 py-2 text-xs font-semibold text-brand-navy shadow-lg backdrop-blur transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-night focus-visible:ring-2 focus-visible:ring-white disabled:cursor-wait disabled:opacity-80 md:right-4 md:top-4"
+          className="absolute right-0 top-[var(--visual-label-top,0)] z-10 inline-flex min-h-11 cursor-pointer items-center gap-2 bg-ink-black px-4 text-sm font-semibold text-surface focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold-light disabled:cursor-wait"
         >
           {pausable ? (
             <>
@@ -400,16 +400,14 @@ export function AerialOrbitHero({
         </a>
       ) : null}
 
-      <div className="pointer-events-none absolute left-3 top-3 z-10 flex flex-col gap-1 md:left-4 md:top-4">
-        <span className="inline-flex w-fit items-center gap-1.5 rounded-md border border-white/20 bg-night/85 px-2.5 py-1 text-xs font-semibold text-white shadow-lg backdrop-blur">
+      <div className="pointer-events-none absolute left-0 top-[var(--visual-label-top,0)] z-10 flex flex-col items-start">
+        <span className="inline-flex min-h-11 items-center gap-1.5 bg-ink-black px-4 text-sm font-semibold text-surface">
           <RotateCw className="h-4 w-4" aria-hidden />
           Vue aérienne 360°
         </span>
-        <span className="w-fit rounded-md bg-night/85 px-2.5 py-0.5 text-xs text-white backdrop-blur">
-          Position approximative
-        </span>
+        <span className="bg-ink-black px-4 pb-2 text-xs text-surface">Position approximative</span>
         {mapShown ? (
-          <span className="w-fit rounded-md bg-night/85 px-2.5 py-0.5 text-xs text-white backdrop-blur">
+          <span className="bg-ink-black px-4 pb-2 text-xs text-surface">
             3D schématique : hauteurs des bâtiments estimées
           </span>
         ) : null}

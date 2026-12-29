@@ -24,7 +24,6 @@ import {
   type StreetViewPanorama,
   type StreetViewTarget,
 } from "@/lib/street-view";
-import { cn } from "@/lib/utils";
 import styles from "./StreetViewDialog.module.css";
 
 export type StreetViewDialogProps = {
@@ -168,14 +167,7 @@ export function StreetViewDialog({
       }}
     >
       <DialogTrigger asChild>
-        <button
-          {...buttonProps}
-          type="button"
-          className={cn(
-            "inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:border-slate-400 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-700",
-            className,
-          )}
-        >
+        <button {...buttonProps} type="button" className={className}>
           <MapPin className="h-4 w-4" aria-hidden="true" />
           <span>{label}</span>
         </button>

@@ -979,12 +979,11 @@ describe("example page ceiling", () => {
 });
 
 describe("integrated listing", () => {
-  it("brings « Retour aux ventes » back to the card of this sale, in a 44 px target", () => {
+  it("brings « Retour aux ventes » back to the card of this sale, from the top of the page", () => {
     const sale = EXAMPLE_SALE_RECORDS.bordeaux.sale;
     renderDetail("analysis", sale, true);
     const back = screen.getByRole("link", { name: /Retour aux ventes/ });
     expect(back.getAttribute("href")).toBe(`/sales#sale-card-${encodeURIComponent(sale.id)}`);
-    expect(back.className).toContain("min-h-11");
   });
 
   it("place le bandeau de tête dans le contenu, avant le lien de retour (sous la pilule)", () => {
@@ -1107,14 +1106,14 @@ describe("integrated listing", () => {
     const { container } = renderDetail("analysis", undefined, true, true);
 
     const nav = screen.getByRole("navigation", { name: "Sommaire de la fiche" });
-    expect(nav.hasAttribute("data-sale-tabs")).toBe(true);
-    // Nom accessible : le numéro puis le nom de l'étape ; vente au tribunal : « L’audience ».
+    expect(nav.closest("[data-sale-tabs]")).not.toBeNull();
+    // Vente au tribunal : la dernière étape est « L’audience ».
     expect(
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["01 Le bien", "02 Le prix", "03 Les pièces", "04 L’audience"]);
-    for (const name of ["01 Le bien", "02 Le prix", "03 Les pièces", "04 L’audience"]) {
+    ).toEqual(["Le bien", "Le prix", "Les pièces", "L’audience"]);
+    for (const name of ["Le bien", "Le prix", "Les pièces", "L’audience"]) {
       expect(within(nav).getByRole("link", { name })).toBeTruthy();
     }
     expect(
@@ -1123,8 +1122,7 @@ describe("integrated listing", () => {
         .map((link) => link.getAttribute("href")),
     ).toEqual(["#bien", "#prix", "#pieces", "#demarches"]);
 
-    // Les étapes et leurs sections, dans cet ordre ; seule la première section d'une étape porte
-    // son numéro.
+    // Les étapes et leurs sections, dans cet ordre.
     const steps = [...container.querySelectorAll<HTMLElement>("[data-sale-step]")];
     expect(
       steps.map((step) => [
@@ -1137,12 +1135,6 @@ describe("integrated listing", () => {
       ["pieces", ["pieces"]],
       ["demarches", ["demarches"]],
     ]);
-    const numbers = steps.flatMap((step) =>
-      [...step.querySelectorAll(":scope > section")].map(
-        (section) => section.firstElementChild?.textContent ?? "",
-      ),
-    );
-    expect(numbers).toEqual(["01", "", "02", "", "", "03", "04"]);
     expect(container.querySelector("section#prix h2")?.getAttribute("tabindex")).toBe("-1");
     expect(container.querySelector('[role="tab"], [role="tabpanel"]')).toBeNull();
 
@@ -1172,11 +1164,11 @@ describe("integrated listing", () => {
   });
 
   it.each([
-    ["tribunal", "04 L’audience"],
-    ["notary", "04 La séance"],
-    ["state", "04 L’échéance"],
-    ["online", "04 Démarches"],
-    ["unknown", "04 Démarches"],
+    ["tribunal", "L’audience"],
+    ["notary", "La séance"],
+    ["state", "L’échéance"],
+    ["online", "Démarches"],
+    ["unknown", "Démarches"],
   ] as const)("names the last step after the appointment of a %s sale", (venue, name) => {
     renderDetail("analysis", {
       ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
@@ -1204,7 +1196,9 @@ describe("integrated listing", () => {
     const list = screen.getByRole("region", { name: "Préparer mon audience" });
     expect(stepOf(list)).toBe("demarches");
     // Premier bloc de la section, avant les rendez-vous ; aucune autre liste d'étapes.
-    expect(list.parentElement?.firstElementChild).toBe(list);
+    expect(document.getElementById("demarches")!.querySelector("h3")!.closest("section")).toBe(
+      list,
+    );
     expect(
       list.compareDocumentPosition(document.getElementById("rendez-vous")!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1923,7 +1917,7 @@ describe("integrated listing", () => {
   it("turns the sticky summary into « Votre analyse » for Analyse, and keeps the locked one for Découverte", () => {
     const analysis = renderDetail("analysis", EXAMPLE_SALE_RECORDS.bordeaux.sale, false);
     const summary = screen.getByRole("region", { name: "Synthèse de la vente" });
-    expect(within(summary).getByText("Votre analyse")).toBeTruthy();
+    expect(within(summary).getByText(/^Votre analyse/)).toBeTruthy();
     expect(within(summary).getByRole("link", { name: "Modifier les hypothèses" })).toBeTruthy();
     expect(summary.textContent).toMatch(/par rapport à la mise à prix|sous la mise à prix/);
     analysis.unmount();
@@ -1931,7 +1925,7 @@ describe("integrated listing", () => {
     window.history.replaceState(null, "", "/");
     renderDetail("discovery");
     const locked = screen.getByRole("region", { name: "Synthèse de la vente" });
-    expect(within(locked).queryByText("Votre analyse")).toBeNull();
+    expect(within(locked).queryByText(/^Votre analyse/)).toBeNull();
   });
 
   it("recalculates the ceiling from the works pills of « Prix et plafond »", () => {

@@ -24,6 +24,7 @@ export type HomePaintingName =
   | "06-bougies"
   | "flamme"
   | "audience"
+  | "audience-salle"
   | "08-cle"
   | "cle"
   | "09-frise";

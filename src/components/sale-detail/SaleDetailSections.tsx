@@ -1,9 +1,5 @@
 "use client";
 
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down.js";
-import FileText from "lucide-react/dist/esm/icons/file-text.js";
-import Scale from "lucide-react/dist/esm/icons/scale.js";
 import { DocumentsList } from "@/components/DocumentsList";
 import { CLOSED_FOR_SALE_TEXT, ClosedForSale } from "@/components/sale-detail/UnlockCallToAction";
 import { collectSaleDocuments } from "@/lib/sale-documents";
@@ -35,27 +31,19 @@ export function SaleDocumentsSection({
   const lockedDocuments = locked && (sale.document_count ?? 0) > 0;
   return (
     <section id="documents" aria-label="Liste des pièces" className="scroll-mt-2">
-      <details
-        className="group mt-4 rounded-lg border border-brand-navy/12 bg-white shadow-sm"
-        open={open}
-      >
+      <details className="border-b border-rule" open={open}>
         <summary
-          className="flex cursor-pointer list-none items-center gap-4 px-5 py-5 sm:px-7"
+          className="ruled-link py-6"
           onClick={(event) => {
             event.preventDefault();
             onOpenChange(!open);
           }}
         >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-gold/10 text-gold-text">
-            <FileText className="h-4 w-4" aria-hidden />
-          </span>
           <span>
-            <span className="block font-display text-2xl font-semibold text-brand-navy">
-              Consulter les pièces du dossier
-            </span>
+            <span className="title-row block">Consulter les pièces du dossier</span>
             {/* Pièces fermées, bloc déplié : la ligne du dessous le dit déjà, avec son lien. */}
             {documents.length === 0 && lockedDocuments && open ? null : (
-              <span className="mt-1 block text-sm text-ink-soft">
+              <span className="mt-2 block font-normal text-ink-soft">
                 {documents.length > 0
                   ? "Consultez les pièces jointes ; vérifiez leur nature et leur date."
                   : lockedDocuments
@@ -64,17 +52,16 @@ export function SaleDocumentsSection({
               </span>
             )}
           </span>
-          <ChevronDown className="ml-auto h-4 w-4 transition-transform group-open:rotate-180" />
         </summary>
-        <div className="border-t border-brand-navy/10 px-5 py-3 sm:px-7">
+        <div className="pb-6">
           {documents.length > 0 ? (
             <DocumentsList documents={documents} />
           ) : lockedDocuments ? (
-            <p className="text-sm leading-relaxed text-brand-navy/75">
+            <p className="leading-relaxed text-ink-soft">
               <ClosedForSale />
             </p>
           ) : (
-            <p role="status" className="text-sm text-brand-navy/70">
+            <p role="status" className="text-ink-soft">
               Les pièces vérifiées apparaîtront ici lorsqu’elles seront disponibles.
             </p>
           )}
@@ -83,6 +70,9 @@ export function SaleDocumentsSection({
     </section>
   );
 }
+
+const LAWYER_ACTION =
+  "inline-flex min-h-13 items-center justify-center rounded-full bg-ink-black px-7 font-semibold text-surface transition-colors hover:bg-brand-navy-soft";
 
 export function LawyerSection({ sale }: { sale: AuctionSale }) {
   const procedure = getSaleProcedure(sale);
@@ -96,69 +86,54 @@ export function LawyerSection({ sale }: { sale: AuctionSale }) {
     : `/avocats?city=${encodeURIComponent(sale.city ?? "")}`;
 
   return (
-    <section id="lawyer" className="@container scroll-mt-2 bg-white wrap-break-word">
-      <div className="py-2">
-        {/* Deux colonnes seulement si le bloc est assez large (pas l'écran) : dans la colonne de la
-            fiche, le barreau s'écrivait sur cinq lignes (repasse design n° 1). */}
-        <div className="grid gap-7 rounded-lg border border-line bg-background p-6 sm:p-8 @4xl:grid-cols-[minmax(0,0.85fr)_minmax(420px,1.15fr)] @4xl:items-center">
-          <div>
-            <h3 className="font-display text-2xl font-medium leading-tight text-brand-navy">
-              {saleStatus
-                ? saleStatus
-                : isJudicial
-                  ? "Prêt à enchérir ? Mandatez l’avocat compétent."
-                  : "Préparez votre participation avec l’organisateur."}
-            </h3>
-            <p className="mt-4 max-w-xl text-sm leading-relaxed text-brand-navy/70 sm:text-base">
-              {saleStatus
-                ? "Contactez l’organisateur pour confirmer le résultat ou les suites de la vente avant de préparer une participation."
-                : isJudicial
-                  ? "La représentation par avocat est obligatoire : il vérifie le dossier, reçoit votre mandat et porte les enchères."
-                  : `${lawyerRequirementLabel(procedure)}. Participation ${participationModeLabel(procedure.participationMode).toLowerCase()} selon les conditions de la vente.`}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border border-brand-navy/14 bg-white p-5 shadow-sm">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-md bg-gold/10 text-gold-text">
-              <Scale className="h-6 w-6" aria-hidden />
-            </span>
-            <div className="min-w-[12rem] flex-1">
-              <p className="font-display text-2xl font-semibold text-brand-navy">
-                {showLawyerDirectory
-                  ? (procedure.eligibleBar ?? sale.tribunal_city ?? "Barreau compétent")
-                  : (organizerName ?? "Organisateur à confirmer")}
-              </p>
-              <p className="mt-1 text-sm text-brand-navy/70">
-                {showLawyerDirectory
-                  ? "Annuaire des avocats du barreau"
-                  : hasOrganizerContact
-                    ? "Coordonnées mentionnées dans le dossier"
-                    : "Coordonnées non renseignées"}
-              </p>
-            </div>
+    <section id="lawyer" className="@container scroll-mt-2 wrap-break-word">
+      {/* Deux colonnes seulement si le bloc est assez large (pas l'écran). */}
+      <div className="grid gap-x-16 gap-y-8 border-y border-rule py-10 @3xl:grid-cols-2">
+        <div>
+          <h3 className="title-row">
+            {saleStatus
+              ? saleStatus
+              : isJudicial
+                ? "Prêt à enchérir ? Mandatez l’avocat compétent."
+                : "Préparez votre participation avec l’organisateur."}
+          </h3>
+          <p className="mt-3 max-w-xl leading-relaxed text-ink-soft">
+            {saleStatus
+              ? "Contactez l’organisateur pour confirmer le résultat ou les suites de la vente avant de préparer une participation."
+              : isJudicial
+                ? "La représentation par avocat est obligatoire : il vérifie le dossier, reçoit votre mandat et porte les enchères."
+                : `${lawyerRequirementLabel(procedure)}. Participation ${participationModeLabel(procedure.participationMode).toLowerCase()} selon les conditions de la vente.`}
+          </p>
+        </div>
+        <div>
+          <p className="title-row">
+            {showLawyerDirectory
+              ? (procedure.eligibleBar ?? sale.tribunal_city ?? "Barreau compétent")
+              : (organizerName ?? "Organisateur à confirmer")}
+          </p>
+          <p className="mt-1 text-ink-soft">
+            {showLawyerDirectory
+              ? "Annuaire des avocats du barreau"
+              : hasOrganizerContact
+                ? "Coordonnées mentionnées dans le dossier"
+                : "Coordonnées non renseignées"}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-3">
             {showLawyerDirectory ? (
-              <a
-                href={directoryHref}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink-black px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-gold-soft"
-              >
+              <a href={directoryHref} className={LAWYER_ACTION}>
                 Voir les avocats disponibles
-                <ArrowRight className="h-4 w-4" aria-hidden />
               </a>
             ) : hasOrganizerContact ? (
-              <a
-                href="#rendez-vous"
-                className="inline-flex min-h-11 items-center justify-center rounded-full bg-ink-black px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-gold-soft"
-              >
+              <a href="#rendez-vous" className={LAWYER_ACTION}>
                 Consulter les coordonnées du dossier
               </a>
             ) : (
-              <p className="text-sm text-brand-navy/70">Coordonnées à confirmer par Immojudis.</p>
+              <p className="text-ink-soft">Coordonnées à confirmer par Immojudis.</p>
             )}
+            {isPersistedSale(sale) && isJudicial && !saleStatus ? (
+              <LawyerReferralButton saleId={sale.id} className="min-h-11" />
+            ) : null}
           </div>
-          {isPersistedSale(sale) && isJudicial && !saleStatus ? (
-            <div className="@4xl:col-start-2">
-              <LawyerReferralButton saleId={sale.id} className="min-h-11 w-full sm:w-auto" />
-            </div>
-          ) : null}
         </div>
       </div>
     </section>

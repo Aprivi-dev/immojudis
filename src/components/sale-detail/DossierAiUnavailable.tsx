@@ -1,4 +1,4 @@
-import styles from "./DossierInsights.module.css";
+import styles from "./DossierBlocks.module.css";
 
 /**
  * Ce que montre un bloc de lecture par IA de la fiche en panne, quelle qu'en soit la cause (délai,

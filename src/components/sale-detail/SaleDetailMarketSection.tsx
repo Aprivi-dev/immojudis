@@ -18,9 +18,7 @@ const ListingStatistics = dynamic(
   () =>
     import("@/components/sale-detail/ListingStatistics").then((module) => module.ListingStatistics),
   {
-    loading: () => (
-      <p className="p-6 text-sm text-muted-foreground">Chargement des statistiques du tribunal…</p>
-    ),
+    loading: () => <p className="text-ink-soft">Chargement des statistiques du tribunal…</p>,
   },
 );
 /**

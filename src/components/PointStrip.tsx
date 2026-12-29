@@ -1,9 +1,12 @@
+import { useId } from "react";
 import { pointGridSize, pointRunPath, type PointGrid } from "@/lib/point-grid";
 
 export type PointSegment = {
   points: number;
   /** Couleur des points (`text-…`) ; sans elle, celle du texte. */
   className?: string;
+  /** Points vides, en contour : un montant de repère, pas un montant à payer. */
+  hollow?: boolean;
 };
 
 const LIST_GRID: PointGrid = { rows: 10, size: 4, gap: 2 };
@@ -23,8 +26,10 @@ export function PointStrip({
 }) {
   const total = segments.reduce((sum, { points }) => sum + points, 0);
   const { width, height } = pointGridSize(total, grid);
+  const hollowId = useId();
   if (width === 0) return null;
-  let start = 0;
+  const pitch = grid.size + grid.gap;
+  const line = grid.size / 13;
   return (
     <svg
       aria-hidden="true"
@@ -38,17 +43,27 @@ export function PointStrip({
       shapeRendering="crispEdges"
     >
       {segments.map((segment, index) => {
-        const from = start;
-        start += segment.points;
+        const start = segments.slice(0, index).reduce((sum, { points }) => sum + points, 0);
         // Seul le bout de la bande peut être une fraction de point.
-        const end = index === segments.length - 1 ? start : Math.round(start);
-        return (
-          <path
-            key={index}
-            d={pointRunPath(Math.round(from), end, grid)}
-            stroke="currentColor"
-            className={segment.className}
-          />
+        const end = index === segments.length - 1 ? total : Math.round(start + segment.points);
+        const path = pointRunPath(Math.round(start), end, grid);
+        return segment.hollow ? (
+          <g key={index} className={segment.className}>
+            <pattern id={hollowId} width={pitch} height={pitch} patternUnits="userSpaceOnUse">
+              <rect
+                x={line / 2}
+                y={line / 2}
+                width={grid.size - line}
+                height={grid.size - line}
+                stroke="currentColor"
+                strokeWidth={line}
+                strokeDasharray="none"
+              />
+            </pattern>
+            <path d={path} stroke={`url(#${hollowId})`} strokeDasharray="none" />
+          </g>
+        ) : (
+          <path key={index} d={path} stroke="currentColor" className={segment.className} />
         );
       })}
     </svg>

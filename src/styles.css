@@ -427,11 +427,21 @@ html:has([data-sale-tabs]) [data-site-header] {
   }
 
   .point-tab:hover,
-  .point-tab:is([aria-pressed="true"], [aria-selected="true"], [aria-current]) {
+  .point-tab:is(
+    [aria-pressed="true"],
+    [aria-selected="true"],
+    [aria-checked="true"],
+    [aria-current]
+  ) {
     color: var(--brand-navy);
   }
 
-  .point-tab:is([aria-pressed="true"], [aria-selected="true"], [aria-current])::before {
+  .point-tab:is(
+      [aria-pressed="true"],
+      [aria-selected="true"],
+      [aria-checked="true"],
+      [aria-current]
+    )::before {
     border-color: var(--gold);
     background: var(--gold);
   }
@@ -1381,7 +1391,13 @@ body {
   --ink-strong: var(--band-dark-fg);
   --ink-soft: var(--band-dark-soft);
   --gold-text: var(--gold-light);
+  --muted-foreground: var(--band-dark-soft);
   --rule: rgb(245 241 230 / 26%);
+  --line: var(--rule);
+  --line-soft: var(--rule);
+  --border: var(--rule);
+  /* Les bulles ouvertes sur la section restent sombres, comme leur texte clair le demande. */
+  --popover: var(--ink-black);
   color: var(--band-dark-fg);
 }
 

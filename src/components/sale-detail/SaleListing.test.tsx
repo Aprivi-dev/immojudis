@@ -409,56 +409,43 @@ describe("readable listing sections", () => {
     expect(screen.getByText("Plus bas montant que l’on peut proposer, hors frais")).toBeTruthy();
     expect(document.body.textContent ?? "").not.toMatch(/enchérir jusqu/);
   });
-  it("places the market reference under the price and the follow action next to the preparation", () => {
+  it("places the market reference after the price and leads to the preparation", () => {
     render(
       <ListingOverview
         sale={item()}
         preparation={{ href: "/login?reason=fiche", label: "Créer un compte gratuit" }}
         marketReference={<p>Repère marché fourni</p>}
-        followAction={<button type="button">Suivre cette vente</button>}
       />,
     );
 
-    const reference = screen.getByText("Repère marché fourni");
     expect(
       screen
         .getByText("Prix de départ des enchères, hors frais")
-        .compareDocumentPosition(reference) & Node.DOCUMENT_POSITION_FOLLOWING,
+        .compareDocumentPosition(screen.getByText("Repère marché fourni")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getByRole("link", { name: "Créer un compte gratuit" }).getAttribute("href")).toBe(
       "/login?reason=fiche",
     );
-    expect(screen.getByRole("button", { name: "Suivre cette vente" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /rendez-vous/i })).toBeNull();
   });
-  it("puts the actions right after the market reference, before the key facts and their note", () => {
+  it("gives the key facts, their source and their note before the price and its actions", () => {
     const { container } = render(
       <ListingOverview
         sale={item({ source_name: "Avoventes", source_url: "https://avoventes.fr/vente/1" })}
         preparation={{ href: "#calculation", label: "Préparer mon enchère" }}
-        marketReference={<p>Repère marché fourni</p>}
-        followAction={<button type="button">Suivre cette vente</button>}
       />,
     );
-    const actions = container.querySelector<HTMLElement>("[data-hero-actions]")!;
     const facts = screen.getAllByRole("term")[0].closest("dl")!;
     const note = screen.getByText(SALE_DATA_RELIABILITY_NOTE);
-    // Tout le bloc des actions remonte : action principale, suivi et source originale.
+    const actions = container.querySelector<HTMLElement>("[data-hero-actions]")!;
     expect(within(actions).getByRole("link", { name: "Préparer mon enchère" })).toBeTruthy();
-    expect(within(actions).getByRole("button", { name: "Suivre cette vente" })).toBeTruthy();
-    expect(within(actions).getByRole("link", { name: /Source originale/ })).toBeTruthy();
-    const order = [screen.getByText("Repère marché fourni"), actions, facts, note];
+    expect(screen.getByRole("link", { name: /Source originale/ })).toBeTruthy();
+    const order = [facts, note, actions];
     for (let index = 1; index < order.length; index += 1) {
       expect(
         order[index - 1].compareDocumentPosition(order[index]) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     }
-    expect(actions.nextElementSibling).toBe(facts);
-    expect(facts.nextElementSibling).toBe(note);
-  });
-  it("leaves the second action out when the page adds its own", () => {
-    render(<ListingOverview sale={item()} showSecondaryAction={false} />);
-    expect(screen.queryByRole("link", { name: /rendez-vous/i })).toBeNull();
   });
   it("does not show zero or invalid amounts as known property facts", () => {
     const { container } = render(
@@ -683,7 +670,7 @@ describe("readable listing sections", () => {
         })}
       />,
     );
-    expect(screen.getByText("Cession domaniale")).toBeTruthy();
+    expect(screen.getByText(/^Cession domaniale · /)).toBeTruthy();
     expect(screen.getByText(/Prix non publié/)).toBeTruthy();
     expect(container.textContent).not.toContain("Prix de départ, hors frais");
     expect(screen.getByRole("link", { name: /procédure de cession/ }).getAttribute("href")).toBe(
@@ -970,7 +957,8 @@ describe("source « avocat poursuivant » sur la fiche des comptes", () => {
         })}
       />,
     );
-    expect(mentions()).toEqual([MENTION, DAY, MENTION]);
+    // La date, l'occupation, puis la mise à prix.
+    expect(mentions()).toEqual([DAY, MENTION, MENTION]);
     const occupancy = screen.getByText("Occupation").closest("div");
     expect(within(occupancy!).getByTestId("lawyer-fact-source")).toBeTruthy();
     // « Où consulter le cahier » mène à la section 05 « Pièces du dossier ».

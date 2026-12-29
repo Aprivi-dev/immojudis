@@ -3,7 +3,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { SaleProcedureBadge } from "./SaleProcedureBadge";
-import { SaleProcedurePanel, SaleProcedureSummary } from "./SaleProcedurePanel";
+import { SaleProcedurePanel } from "./SaleProcedurePanel";
 import { EXAMPLE_SALE } from "@/lib/example-sale";
 import { saleWithoutListingSource } from "@/lib/property-report/entitlements";
 import { getSaleProcedure } from "@/lib/sale-procedure";
@@ -44,7 +44,7 @@ describe("sale procedure identity", () => {
 
   it("does not assume a notarial sale is voluntary or require a lawyer", () => {
     render(
-      <SaleProcedureSummary
+      <SaleProcedurePanel
         sale={
           {
             sale_venue_type: "notary",
@@ -57,16 +57,11 @@ describe("sale procedure identity", () => {
     expect(screen.getByText("Licitation ou partage judiciaire")).toBeTruthy();
     expect(screen.getByText("Représentation à confirmer")).toBeTruthy();
     expect(screen.queryByText("Avocat obligatoire pour enchérir")).toBeNull();
-    expect(
-      screen
-        .getByRole("link", { name: "Voir les démarches et conditions de cette vente" })
-        .getAttribute("href"),
-    ).toBe("#participation");
   });
 
   it("keeps an unknown family explicit", () => {
     render(
-      <SaleProcedureSummary
+      <SaleProcedurePanel
         sale={{ sale_venue_type: "unknown", sale_verification_status: "pending" } as AuctionSale}
       />,
     );

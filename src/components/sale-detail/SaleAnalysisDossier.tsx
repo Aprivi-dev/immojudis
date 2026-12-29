@@ -6,7 +6,6 @@ import { useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import ArrowRight from "lucide-react/dist/esm/icons/arrow-right.js";
 import { FavoriteButton } from "@/components/FavoriteButton";
-import { Button } from "@/components/ui/primitives";
 import {
   consentOffered,
   useNotificationPreferencesQuery,
@@ -26,7 +25,7 @@ import {
   saleChangeDetectedOn,
 } from "@/lib/sale-change-display";
 import { useSaleDossier } from "./use-sale-dossier";
-import styles from "./SaleAnalysisPanel.module.css";
+import styles from "./SalePriceBand.module.css";
 
 /**
  * Le dossier de la vente dans le panneau : statut (liste), plafond enregistré, porte du dossier de
@@ -56,49 +55,48 @@ export function DossierActions({
   const remindersOffered = consentOffered(preferences.data?.saleRemindersAvailable, remindersOn);
   if (!userId) return null;
   return (
-    <div className={styles.actions}>
+    <div className={styles.dossier}>
       {query.isPending ? (
         <p role="status" className={styles.note}>
           Chargement de votre dossier…
         </p>
       ) : dossier && !dossier.followed ? (
-        <div className={styles.follow}>
-          <FavoriteButton saleId={saleId} className="min-h-11 w-full px-4 text-sm" />
+        <div>
+          <FavoriteButton saleId={saleId} />
           <p className={styles.note}>
             Suivez cette vente pour noter son statut et enregistrer votre plafond.
           </p>
         </div>
       ) : dossier ? (
         <>
-          <label htmlFor={statusId} className={styles.fieldLabel}>
-            Statut de mon dossier
-          </label>
-          <select
-            id={statusId}
-            className="form-input min-h-11 w-full"
-            value={dossier.personalStatus ?? ""}
-            aria-busy={save.isPending}
-            onChange={(event) => {
-              if (save.isPending) return;
-              const personalStatus = normalizeFavoriteDossierStatus(event.target.value);
-              setStatusMessage("");
-              save.mutate(
-                { personalStatus },
-                {
-                  onSuccess: () =>
-                    setStatusMessage(personalStatus ? "Statut enregistré" : "Statut retiré"),
-                },
-              );
-            }}
-          >
-            <option value="">Aucun statut</option>
-            {FAVORITE_DOSSIER_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {favoriteDossierStatusLabel(status)}
-              </option>
-            ))}
-          </select>
-          <p role="status" className={styles.statusMessage}>
+          <div className={styles.status}>
+            <label htmlFor={statusId}>Statut de mon dossier</label>
+            <select
+              id={statusId}
+              value={dossier.personalStatus ?? ""}
+              aria-busy={save.isPending}
+              onChange={(event) => {
+                if (save.isPending) return;
+                const personalStatus = normalizeFavoriteDossierStatus(event.target.value);
+                setStatusMessage("");
+                save.mutate(
+                  { personalStatus },
+                  {
+                    onSuccess: () =>
+                      setStatusMessage(personalStatus ? "Statut enregistré" : "Statut retiré"),
+                  },
+                );
+              }}
+            >
+              <option value="">Aucun statut</option>
+              {FAVORITE_DOSSIER_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {favoriteDossierStatusLabel(status)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p role="status" className={`${styles.note} ${styles.statusMessage}`}>
             {statusMessage}
           </p>
           <p className={styles.note} data-testid="panel-saved-ceiling">
@@ -115,16 +113,16 @@ export function DossierActions({
         </>
       ) : null}
       {onOpenWorkspace ? (
-        <Button variant="primary" className="min-h-12 w-full" onClick={onOpenWorkspace}>
+        <button type="button" className={styles.primary} onClick={onOpenWorkspace}>
           Ouvrir Mon dossier
           <ArrowRight className="size-4" aria-hidden />
-        </Button>
+        </button>
       ) : null}
-      <div className={styles.row}>
+      <div className={styles.links}>
         {remindersOffered ? (
           <a
             href="#mon-dossier"
-            className={styles.rowLink}
+            className="text-action text-sm"
             title={
               remindersOn
                 ? "Rappels d’audience activés : les gérer dans Mon dossier"
@@ -135,12 +133,16 @@ export function DossierActions({
           </a>
         ) : null}
         {calendarHref ? (
-          <a href={calendarHref} className={styles.rowLink} title="Ajouter la vente à mon agenda">
+          <a
+            href={calendarHref}
+            className="text-action text-sm"
+            title="Ajouter la vente à mon agenda"
+          >
             Calendrier
           </a>
         ) : null}
         {reportHref ? (
-          <a href={reportHref} className={styles.rowLink}>
+          <a href={reportHref} className="text-action text-sm">
             Rapport PDF
           </a>
         ) : null}
@@ -186,7 +188,7 @@ export function SaleFollowChanges({
   if (!query.data) return null;
   return (
     <section className={styles.changes} aria-labelledby="sale-follow-changes-title">
-      <h2 id="sale-follow-changes-title" className={styles.changesTitle}>
+      <h2 id="sale-follow-changes-title" className="title-row">
         Changements de cette vente
       </h2>
       {changes.length ? (

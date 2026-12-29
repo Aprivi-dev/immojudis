@@ -41,15 +41,15 @@ export function WorksScenarioSelector({
 
   return (
     <div className="@container">
-      <h4 className="text-base font-semibold text-foreground">Quels travaux prévoyez-vous ?</h4>
-      <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+      <h4 className="text-lg font-semibold">Quels travaux prévoyez-vous ?</h4>
+      <p className="mt-1 max-w-[78ch] leading-relaxed text-ink-soft">
         Budget estimé sur les {formatSurface(surface)} du bien (surface × prix moyen au m²). Aucun
         montant n’est retenu tant que vous n’avez pas choisi.
         {suggestionReason ? ` ${suggestionReason}` : ""}
       </p>
 
       <div
-        className="mt-4 grid gap-2 @md:grid-cols-2 @2xl:grid-cols-4"
+        className="mt-5 grid border-b border-rule @md:grid-cols-2 @2xl:grid-cols-4"
         role="radiogroup"
         aria-label="Étendue estimée des travaux"
       >
@@ -60,35 +60,27 @@ export function WorksScenarioSelector({
             role="radio"
             aria-checked={option.checked}
             onClick={() => onSelect(option.key)}
-            className={`flex min-h-11 flex-col rounded-lg border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              option.checked
-                ? "border-gold bg-gold/[0.09] shadow-[0_0_0_1px_rgb(192_138_68/20%)]"
-                : "border-border bg-white hover:border-gold/45 hover:bg-gold/[0.04]"
-            }`}
+            className="group flex min-h-11 cursor-pointer flex-col items-start gap-1 border-t border-rule py-4 pr-4 text-left"
           >
-            <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <span className="text-sm font-semibold text-foreground">{option.label}</span>
-              {option.checked ? (
-                <span className="rounded-md bg-gold px-2 py-0.5 text-xs font-semibold text-brand-navy">
-                  Retenu
-                </span>
-              ) : suggestedScenario === option.key ? (
-                <span className="rounded-md border border-gold/40 px-2 py-0.5 text-xs font-semibold text-gold-text">
-                  Suggéré
-                </span>
-              ) : null}
+            <span className="point-tab min-h-0" aria-checked={option.checked}>
+              {option.label}
             </span>
-            <span className="mt-1 text-xs text-muted-foreground">
-              <strong className="text-sm tabular-nums text-foreground">{fmt(option.budget)}</strong>
-              {option.rate ? ` · ${option.rate}` : null}
+            <span className="figure text-[2rem] group-aria-checked:text-gold-text">
+              {fmt(option.budget)}
             </span>
+            {option.rate ? <span className="text-[15px] text-ink-soft">{option.rate}</span> : null}
+            {option.checked || suggestedScenario === option.key ? (
+              <span className="text-[15px] font-semibold text-gold-text">
+                {option.checked ? "Retenu" : "Suggéré"}
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
 
       {/* Le détail du seul scénario retenu : quatre descriptions côte à côte allongeaient la fiche. */}
       {selected || noWorksSelected ? (
-        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+        <p className="mt-4 max-w-[78ch] leading-relaxed text-ink-soft">
           {selected
             ? `${selected.summary} ${selected.scope}`
             : "Le bien est repris en l’état, sans budget de rénovation."}

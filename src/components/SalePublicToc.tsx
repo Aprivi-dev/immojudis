@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import styles from "./SalePublicPreview.module.css";
+import frame from "./SalePageFrame.module.css";
 
 export type SalePublicTocItem = { id: string; label: string };
 
@@ -37,7 +37,7 @@ export function SalePublicToc({ items }: { items: readonly SalePublicTocItem[] }
   }, [ids]);
 
   return (
-    <nav className={styles.toc} aria-label="Sommaire de la fiche" data-sale-tabs="">
+    <nav className={frame.bar} aria-label="Sommaire de la fiche" data-sale-tabs="">
       <ol>
         {items.map((item) => (
           <li key={item.id}>
