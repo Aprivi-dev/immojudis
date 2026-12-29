@@ -18,7 +18,6 @@ import {
   formatNumericInput,
   numericInputError,
   parseNumericInput,
-  type NumericLimits,
 } from "@/lib/parse-numeric-input";
 import { MAX_SIMULATOR_AMOUNT_EUR } from "@/lib/simulator-limits";
 import { toast } from "@/lib/toast";
@@ -56,8 +55,6 @@ const AMOUNT_FIELDS: Array<{ key: AmountField; label: string }> = [
   { key: "financingEur", label: "Financement mobilisable" },
   { key: "targetProfitEur", label: "Profit cible" },
 ];
-
-const AMOUNT_LIMITS: NumericLimits = { max: 1_000_000_000, unit: "€" };
 
 const REFUSED_DRAFT_TEXT = "Vérifiez les montants et les textes saisis avant d'enregistrer.";
 
@@ -256,8 +253,7 @@ export function ProfessionalPilotWorkspace({
     // Sorti du champ, le texte refusé n'est plus affiché : seule l'erreur reste.
     const refused = [...(inputs ?? [])].find(
       (input) =>
-        input.getAttribute("aria-invalid") === "true" ||
-        numericInputError(input.value, "amount", AMOUNT_LIMITS),
+        input.getAttribute("aria-invalid") === "true" || numericInputError(input.value, "amount"),
     );
     if (!refused) return false;
     // Un champ caché ne prend pas le focus : l'étape s'affiche d'abord.
@@ -776,7 +772,6 @@ function AmountInput({
 }) {
   const { input, error } = useNumericDraft({
     kind: "amount",
-    limits: AMOUNT_LIMITS,
     value: formatNumericInput(value),
     onChange: (raw) => onChange(parseNumericInput(raw)),
   });

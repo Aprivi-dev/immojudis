@@ -1,6 +1,7 @@
 import { z } from "zod/mini";
 import { formatNumericDate } from "@/lib/format/dates";
 import { formatPrice } from "@/lib/format/numbers";
+import { MAX_AMOUNT_EUR } from "@/lib/parse-numeric-input";
 
 const PILOT_KINDS = ["tribunal", "notary", "state"] as const;
 export type PilotKind = (typeof PILOT_KINDS)[number];
@@ -40,9 +41,9 @@ export type PilotDefinition = {
 
 // zod/mini : le brouillon est validé dans le navigateur (espace de travail des pilotes) ; mêmes
 // règles et mêmes valeurs par défaut que l'écriture chaînée de zod, avec bien moins de code envoyé.
-// Un montant : nombre fini (zod 4 refuse déjà l'infini), de 0 à un milliard d'euros, `null` par défaut.
+// Un montant : nombre fini (zod 4 refuse déjà l'infini), de 0 à la limite des champs, `null` par défaut.
 const pilotAmountSchema = () =>
-  z._default(z.nullable(z.number().check(z.gte(0), z.lte(1_000_000_000))), null);
+  z._default(z.nullable(z.number().check(z.gte(0), z.lte(MAX_AMOUNT_EUR))), null);
 
 export const pilotDraftSchema = z.object({
   schemaVersion: z._default(z.literal(1), 1),

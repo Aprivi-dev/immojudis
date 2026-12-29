@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_AMOUNT_EUR,
   formatNumericInput,
   numericInputError,
   readNumericInput,
@@ -99,12 +100,24 @@ describe("readNumericInput", () => {
 });
 
 describe("numericInputError", () => {
+  it("borne tout montant à un milliard d'euros, sauf limite propre au champ", () => {
+    expect(MAX_AMOUNT_EUR).toBe(1_000_000_000);
+    for (const text of ["1 000 000 000", "1000 M€", "850.000.000 €"])
+      expect(numericInputError(text, "amount"), text).toBeNull();
+    for (const text of ["99 999 999 999 €", "1000000001", "1e30", "1".padEnd(300, "0")])
+      expect(numericInputError(text, "amount"), text).toMatch(
+        text === "1e30" ? /^Montant illisible/ : /^1\s000\s000\s000\s€ au maximum\.$/,
+      );
+    expect(numericInputError("2000", "amount", { max: 1_000 })).toMatch(/^1\s000\s€ au maximum/);
+    expect(numericInputError("2 000 000 000", "surface")).toBeNull();
+  });
+
   it("dit l'illisible, le négatif et les limites, et rien d'une saisie valable ou vide", () => {
     expect(numericInputError("", "amount")).toBeNull();
     expect(numericInputError("150k", "amount")).toBeNull();
     expect(numericInputError("cent", "amount")).toMatch(/^Montant illisible/);
     expect(numericInputError("1.500", "surface")).toMatch(/^Surface illisible/);
-    expect(numericInputError("-1", "amount")).toBe("0 au minimum.");
+    expect(numericInputError("-1", "amount")).toBe("0\u00a0€ au minimum.");
     expect(numericInputError("60", "rate", { max: 50, unit: "%" })).toBe("50\u00a0% au maximum.");
     expect(numericInputError("0,2", "rate", { min: 0.5, unit: "%" })).toBe(
       "0,5\u00a0% au minimum.",

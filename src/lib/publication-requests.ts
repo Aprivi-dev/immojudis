@@ -6,6 +6,7 @@ import type { Database, Json } from "@/integrations/supabase/types";
 import type { PublicationRequestStatus } from "@/lib/publication-requests-client";
 import { ForbiddenError, NotFoundError } from "@/lib/api-errors";
 import { normalizeEmail } from "@/lib/account";
+import { MAX_AMOUNT_EUR } from "@/lib/parse-numeric-input";
 
 export const PUBLICATION_DOCUMENT_BUCKET = "listing-request-documents" as const;
 const PUBLICATION_DOCUMENT_URL_TTL_SECONDS = 5 * 60;
@@ -44,7 +45,7 @@ const uploadedPublicationDocumentSchema = z.object({
 const publicationRequestFieldsSchema = z.object({
   title: z.string().trim().min(1).max(240),
   location: z.string().trim().min(1).max(240),
-  startingPriceEur: z.number().finite().nonnegative().nullable(),
+  startingPriceEur: z.number().finite().nonnegative().max(MAX_AMOUNT_EUR).nullable(),
   hearingDate: z
     .string()
     .trim()

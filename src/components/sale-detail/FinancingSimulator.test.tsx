@@ -250,6 +250,18 @@ describe("FinancingSimulator", () => {
     expect(screen.getByRole("status").textContent).not.toContain("À compléter");
   });
 
+  it("refuse un prix saisi au-dessus de la limite, pas le coût repris du scénario", () => {
+    const { unmount } = render(<FinancingSimulator sale={sale} />);
+    fireEvent.change(screen.getByLabelText(/Prix du projet/), { target: { value: "2000000000" } });
+    expect(screen.getByRole("alert").textContent).toMatch(/€ au maximum\.$/);
+    expect(screen.getByRole("status").textContent).toContain("À compléter");
+    unmount();
+
+    render(<FinancingSimulator sale={sale} projectPriceOverride={2_000_000_000} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).not.toContain("À compléter");
+  });
+
   it("shows an accessible validation message when the down payment exceeds the price", () => {
     render(<FinancingSimulator sale={sale} />);
 

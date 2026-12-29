@@ -2,11 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { CeilingUserChoices } from "@/lib/bid-ceiling-defaults";
-import {
-  CEILING_LIMITS,
-  MAX_CEILING_AMOUNT_EUR,
-  type CeilingWorksKey,
-} from "@/lib/bid-ceiling-engine";
+import { CEILING_LIMITS, type CeilingWorksKey } from "@/lib/bid-ceiling-engine";
 import {
   formatNumericInput,
   readNumericInput,
@@ -30,7 +26,7 @@ export type NumberChoice = {
 }[keyof CeilingUserChoices];
 
 export type NumberRule = NumericLimits & { kind: NumericKind };
-const EUROS: NumberRule = { kind: "amount", max: MAX_CEILING_AMOUNT_EUR, unit: "€" };
+const EUROS: NumberRule = { kind: "amount" };
 const rate = (field: keyof typeof CEILING_LIMITS): NumberRule => ({
   kind: "rate",
   ...CEILING_LIMITS[field],

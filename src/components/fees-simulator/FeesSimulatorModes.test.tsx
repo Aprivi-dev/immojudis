@@ -5,10 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ track: vi.fn() }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
-import { MAX_BID_BUDGET_EUR, maxPriceForBudget } from "@/lib/bid-budget";
+import { maxPriceForBudget } from "@/lib/bid-budget";
 import { TRIBUNAL_CONSIGNATION_RULE } from "@/lib/tribunal-consignation";
 import { computeAcquisitionCosts, DEFAULTS } from "@/lib/profitability";
-import { MAX_SURENCHERE_PRICE_EUR } from "@/lib/surenchere";
 import { getSurenchereReminder } from "@/lib/surenchere-reminder";
 import { DEFAULT_SIMULATOR_BUDGET } from "./BudgetMode";
 import { FeesSimulator } from "./FeesSimulator";
@@ -34,8 +33,10 @@ const euroWhole = new Intl.NumberFormat("fr-FR", {
 /** Le texte cherché par Testing Library est normalisé : espaces insécables et fines compris. */
 const plain = (text: string) => text.replace(/\s/g, " ");
 
+const OVERSIZED = ["1000000001", "99 999 999 999", "1".padEnd(300, "0")];
+
 function live() {
-  return screen.getByText(/€|Saisissez|Budget insuffisant|trop élevé/, {
+  return screen.getByText(/€|Saisissez|Budget insuffisant/, {
     selector: "[aria-live='polite']",
   }).textContent;
 }
@@ -203,23 +204,19 @@ describe("mode inverse : budget vers prix maximal", () => {
     expect(live()).toBe("Saisissez un budget");
   });
 
-  it("répond proprement à un budget démesuré, sans calcul ni blocage", () => {
+  it("refuse un budget démesuré : le calcul reste celui du dernier budget valable", () => {
     render(<FeesSimulator />);
     choose(/Budget vers prix maximal/);
-    for (const value of [
-      "1" + "0".repeat(16),
-      "1" + "0".repeat(300),
-      String(MAX_BID_BUDGET_EUR * 2),
-    ]) {
+    const before = live();
+    for (const value of OVERSIZED) {
       fireEvent.change(field("Budget total"), { target: { value } });
-      expect(live()).toBe("Budget trop élevé");
-      expect(screen.queryByRole("definition")).toBeNull();
+      fireEvent.blur(field("Budget total"));
+      expect(screen.getByRole("alert").textContent).toMatch(/^1\s000\s000\s000\s€ au maximum\.$/);
+      expect(live()).toBe(before);
     }
-    const result = screen.getByRole("region", { name: "Jusqu’où enchérir" });
-    expect(plain(result.textContent ?? "")).toContain(plain(euroWhole.format(MAX_BID_BUDGET_EUR)));
-    // Revenir sous le plafond rétablit le calcul.
     fireEvent.change(field("Budget total"), { target: { value: "180000" } });
-    expect(live()).toContain("€");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(live()).not.toBe(before);
   });
 
   it("rappelle la garantie du moteur, et la chiffre quand la mise à prix est saisie", () => {
@@ -300,16 +297,15 @@ describe("surenchère du dixième", () => {
     expect(live()).toBe("Saisissez un prix");
   });
 
-  it("répond proprement à un prix démesuré", () => {
+  it("refuse un prix démesuré : le calcul reste celui du dernier prix valable", () => {
     render(<FeesSimulator />);
     choose(/Surenchère du dixième/);
-    for (const value of [
-      "1" + "0".repeat(16),
-      "1" + "0".repeat(300),
-      String(MAX_SURENCHERE_PRICE_EUR * 2),
-    ]) {
+    const before = live();
+    for (const value of OVERSIZED) {
       fireEvent.change(field("Prix d’adjudication"), { target: { value } });
-      expect(live()).toBe("Prix trop élevé");
+      fireEvent.blur(field("Prix d’adjudication"));
+      expect(screen.getByRole("alert").textContent).toMatch(/^1\s000\s000\s000\s€ au maximum\.$/);
+      expect(live()).toBe(before);
     }
     fireEvent.change(field("Prix d’adjudication"), { target: { value: "85000" } });
     expect(live()).toBe(euro.format(93_500));

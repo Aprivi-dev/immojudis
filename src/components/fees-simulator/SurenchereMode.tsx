@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { Card, buttonClasses } from "@/components/ui/primitives";
-import { MAX_SURENCHERE_PRICE_EUR, minimumSurenchere } from "@/lib/surenchere";
+import { minimumSurenchere } from "@/lib/surenchere";
 import type { SurenchereReminder } from "@/lib/surenchere-reminder";
-import { formatPrice, formatPriceWithCents } from "@/lib/format/numbers";
+import { formatPriceWithCents } from "@/lib/format/numbers";
 import { AmountField, toAmount } from "./fields";
 import { SimulatorDisclaimer } from "./SimulatorDisclaimer";
 
@@ -27,7 +27,6 @@ export function SurenchereMode({
 }) {
   const priceValue = toAmount(price);
   const amounts = useMemo(() => minimumSurenchere(priceValue), [priceValue]);
-  const tooHigh = priceValue > MAX_SURENCHERE_PRICE_EUR;
 
   return (
     <div className="grid min-w-0 gap-6 md:grid-cols-2">
@@ -64,22 +63,13 @@ export function SurenchereMode({
             aria-atomic="true"
             className="mt-1 break-words font-display text-3xl font-semibold tabular-nums"
           >
-            {amounts
-              ? formatPriceWithCents(amounts.minimumBid)
-              : tooHigh
-                ? "Prix trop élevé"
-                : "Saisissez un prix"}
+            {amounts ? formatPriceWithCents(amounts.minimumBid) : "Saisissez un prix"}
           </p>
           {amounts ? (
             <p className="mt-1 text-sm text-ink-soft">
               Le prix principal de {formatPriceWithCents(amounts.principalPrice)} augmenté de 10 %,
               soit un dixième de {formatPriceWithCents(amounts.tenth)}, arrondi au centime
               supérieur.
-            </p>
-          ) : tooHigh ? (
-            <p className="mt-1 text-sm text-ink-soft">
-              Ce calcul va jusqu’à {formatPrice(MAX_SURENCHERE_PRICE_EUR)}. Saisissez le prix
-              d’adjudication tel qu’il figure au jugement.
             </p>
           ) : (
             <p className="mt-1 text-sm text-ink-soft">

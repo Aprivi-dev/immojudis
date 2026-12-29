@@ -121,7 +121,7 @@ function BudgetCalculator({ startingPrice }: { startingPrice: number | null }) {
       min: 0,
     },
   ].map(({ min, ...field }) => {
-    const error = numericInputError(field.value, "amount", { min, max: 1_000_000_000, unit: "€" });
+    const error = numericInputError(field.value, "amount", { min });
     return { ...field, error, amount: error ? null : parseNumericInput(field.value) };
   });
   const complete = [purchase, fees, works].every(({ amount }) => amount != null);

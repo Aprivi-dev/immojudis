@@ -12,7 +12,11 @@ import {
 import styles from "./FinancingSimulator.module.css";
 import { clamp } from "@/lib/guards";
 import { useTypingField } from "@/hooks/use-typing-field";
-import { formatNumericInput, parseNumericInput as parseInput } from "@/lib/parse-numeric-input";
+import {
+  formatNumericInput,
+  numericInputError,
+  parseNumericInput as parseInput,
+} from "@/lib/parse-numeric-input";
 
 const TERM_OPTIONS = [10, 15, 20, 25, 30] as const;
 const DEFAULT_DOWN_PAYMENT_RATE = 0.2;
@@ -355,9 +359,18 @@ export function FinancingSimulator({
       : null;
 
   const errors = {
-    projectPrice: projectPrice == null || projectPrice <= 0,
-    bankFees: bankFees == null || bankFees < 0,
-    guaranteeFees: guaranteeFees == null || guaranteeFees < 0,
+    // Le prix de l'annonce ou du scénario ne vient pas de ce champ : sa limite ne s'y applique pas.
+    projectPrice:
+      (projectPriceInput === inputValue(normalizedInitialPrice)
+        ? null
+        : numericInputError(projectPriceInput, "amount")) ??
+      (projectPrice ? null : "Saisissez un prix supérieur à 0 €."),
+    bankFees:
+      numericInputError(bankFeesInput, "amount") ??
+      (bankFees == null ? "Saisissez des frais bancaires supérieurs ou égaux à 0 €." : null),
+    guaranteeFees:
+      numericInputError(guaranteeFeesInput, "amount") ??
+      (guaranteeFees == null ? "Saisissez une garantie supérieure ou égale à 0 €." : null),
     totalProjectCost: totalProjectCost != null && !Number.isFinite(totalProjectCost),
     downPayment:
       downPayment == null ||
@@ -488,7 +501,7 @@ export function FinancingSimulator({
                 disabled={projectPriceIsLinked}
                 onChange={(event) => setProjectPriceInput(event.currentTarget.value)}
                 {...track("projectPrice")}
-                aria-invalid={shown.projectPrice || undefined}
+                aria-invalid={shown.projectPrice ? true : undefined}
                 aria-describedby={ids.projectPriceHelp}
               />
               <p id={ids.projectPriceHelp} className={styles.help}>
@@ -510,7 +523,7 @@ export function FinancingSimulator({
               </p>
               {shown.projectPrice ? (
                 <p className={styles.error} role="alert">
-                  Saisissez un prix supérieur à 0 €.
+                  {shown.projectPrice}
                 </p>
               ) : null}
             </div>
@@ -529,7 +542,7 @@ export function FinancingSimulator({
                   value={bankFeesInput}
                   onChange={(event) => setBankFeesInput(event.currentTarget.value)}
                   {...track("bankFees")}
-                  aria-invalid={shown.bankFees || undefined}
+                  aria-invalid={shown.bankFees ? true : undefined}
                   aria-describedby={ids.bankFeesHelp}
                 />
                 <p id={ids.bankFeesHelp} className={styles.help}>
@@ -537,7 +550,7 @@ export function FinancingSimulator({
                 </p>
                 {shown.bankFees ? (
                   <p className={styles.error} role="alert">
-                    Saisissez des frais bancaires supérieurs ou égaux à 0 €.
+                    {shown.bankFees}
                   </p>
                 ) : null}
               </div>
@@ -555,7 +568,7 @@ export function FinancingSimulator({
                   value={guaranteeFeesInput}
                   onChange={(event) => setGuaranteeFeesInput(event.currentTarget.value)}
                   {...track("guaranteeFees")}
-                  aria-invalid={shown.guaranteeFees || undefined}
+                  aria-invalid={shown.guaranteeFees ? true : undefined}
                   aria-describedby={ids.guaranteeFeesHelp}
                 />
                 <p id={ids.guaranteeFeesHelp} className={styles.help}>
@@ -563,7 +576,7 @@ export function FinancingSimulator({
                 </p>
                 {shown.guaranteeFees ? (
                   <p className={styles.error} role="alert">
-                    Saisissez une garantie supérieure ou égale à 0 €.
+                    {shown.guaranteeFees}
                   </p>
                 ) : null}
               </div>

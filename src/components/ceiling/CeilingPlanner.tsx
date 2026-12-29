@@ -17,7 +17,6 @@ import {
   estimatedFeeItems,
   evaluateBid,
   feeSensitivity,
-  MAX_CEILING_AMOUNT_EUR,
   PROPERTY_TAX_NOT_COUNTED,
   propertyTaxMissing,
   summarizeCashPlan,
@@ -766,7 +765,6 @@ function BidSimulator({ hypotheses, plan }: { hypotheses: CeilingHypotheses; pla
   const [bid, setBid] = useState<number>(defaultBid);
   const { input, error, clear } = useNumericDraft({
     kind: "amount",
-    limits: { max: MAX_CEILING_AMOUNT_EUR, unit: "€" },
     value: formatNumericInput(bid),
     onChange: (raw) => setBid(parseNumericInput(raw) ?? 0),
   });

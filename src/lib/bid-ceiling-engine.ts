@@ -280,8 +280,6 @@ export const CEILING_LIMITS = {
   targetNetYieldPct: { min: 0.5, max: 20, unit: "%" },
   sellingCostsPct: { max: 15, unit: "%" },
 };
-/** Plus grand montant en euros d'une hypothèse. */
-export const MAX_CEILING_AMOUNT_EUR = 1_000_000_000;
 
 /** Réduction pour bien loué réellement appliquée, en % de la valeur. */
 function rentedDiscountRatePct(h: CeilingHypotheses): number {

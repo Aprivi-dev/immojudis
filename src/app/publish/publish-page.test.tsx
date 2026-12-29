@@ -113,8 +113,12 @@ describe("nombre de fichiers", () => {
   });
 });
 
-describe("mise à prix illisible", () => {
-  it("le dit sous le champ et n'envoie pas la demande", () => {
+describe("mise à prix refusée", () => {
+  it.each([
+    ["cent mille", /^Montant illisible/],
+    ["99 999 999 999", /^1\s000\s000\s000\s€ au maximum\.$/],
+  ])("%s : le dit sous le champ et n'envoie pas la demande", (refused, message) => {
+    vi.mocked(submitPublicationRequestClient).mockClear();
     renderPage();
     const type = (label: string, value: string) =>
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -122,8 +126,8 @@ describe("mise à prix illisible", () => {
     type("Adresse ou secteur", "Nantes");
     fireEvent.change(document.querySelector("textarea")!, { target: { value: "Maison de ville" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Cahier des conditions de vente" }));
-    type("Mise à prix", "cent mille");
-    expect(screen.getByRole("alert").textContent).toMatch(/^Montant illisible/);
+    type("Mise à prix", refused);
+    expect(screen.getByRole("alert").textContent).toMatch(message);
     fireEvent.click(screen.getByRole("button", { name: "Envoyer pour validation" }));
     expect(submitPublicationRequestClient).not.toHaveBeenCalled();
     type("Mise à prix", "120.000");

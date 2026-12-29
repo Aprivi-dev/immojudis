@@ -9,7 +9,7 @@ import {
 } from "@/lib/report-simulation";
 import styles from "./ListingRental.module.css";
 import { useTypingField } from "@/hooks/use-typing-field";
-import { parseNumericInput as parseInput } from "@/lib/parse-numeric-input";
+import { numericInputError, parseNumericInput as parseInput } from "@/lib/parse-numeric-input";
 
 export type ListingRentalDraft = {
   monthlyRent: string;
@@ -92,13 +92,12 @@ export function calculateRentalScenario(inputs: RentalScenarioInputs): RentalSce
 }
 
 function getFieldError(field: keyof ListingRentalDraft, value: string): string | null {
-  const parsed = parseInput(value, field === "vacancyRatePct" ? "rate" : "amount");
-  if (!value.trim()) return null;
-  if (parsed == null) return "Saisissez un nombre valide.";
-  if (parsed < 0) return "La valeur ne peut pas être négative.";
+  const kind = field === "vacancyRatePct" ? "rate" : "amount";
+  const parsed = parseInput(value, kind);
   if (field === "monthlyRent" && parsed === 0) return "Le loyer doit être supérieur à 0 €.";
-  if (field === "vacancyRatePct" && parsed > 100) return "La vacance doit rester entre 0 et 100 %.";
-  return null;
+  if (field === "vacancyRatePct" && parsed != null && (parsed < 0 || parsed > 100))
+    return "La vacance doit rester entre 0 et 100 %.";
+  return numericInputError(value, kind);
 }
 
 function displayAmount(value: string): number | null {
