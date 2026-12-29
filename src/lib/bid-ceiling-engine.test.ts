@@ -253,6 +253,9 @@ describe("computeCeilingPlan", () => {
 
     expect(plan.dataMarginPct).toBe(5);
     expect(plan.marginAmount).toBe(30_000);
+    expect(plan.steps.find((step) => step.key === "margin")?.detail).toContain(
+      "Nous ajoutons 5 points de prudence : ",
+    );
   });
 
   it("is unavailable without a market value", () => {

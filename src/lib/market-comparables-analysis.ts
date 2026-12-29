@@ -1,5 +1,6 @@
 import type { MarketEstimate } from "@/lib/market.server";
 import { aggregateScopeLabel, isAggregateFallbackEstimate } from "@/lib/market-estimate-display";
+import { counted } from "@/lib/format/counted";
 
 type MarketComparableRow = {
   kind: "retained_comparable" | "address_history";
@@ -194,8 +195,8 @@ function summary(estimate: MarketEstimate): string {
   // Un repli agrégé n'a pas de rayon : son échelle (commune ou intercommunalité).
   const scope = isAggregateFallbackEstimate(estimate) ? aggregateScopeLabel(estimate) : null;
   const parts = [
-    `${estimate.sampleSize} vente(s) retenue(s)`,
-    `${estimate.totalNearbySampleSize} transaction(s) proche(s)`,
+    counted(estimate.sampleSize, "vente retenue"),
+    counted(estimate.totalNearbySampleSize, "transaction proche"),
     ...(isAggregateFallbackEstimate(estimate)
       ? scope
         ? [`échelle ${scope}`]
@@ -203,7 +204,7 @@ function summary(estimate: MarketEstimate): string {
       : [`rayon ${estimate.radiusM} m`]),
     comparableModeLabel(estimate.comparableMode).toLowerCase(),
   ];
-  if (estimate.outliersRemoved > 0) parts.push(`${estimate.outliersRemoved} valeur(s) écartée(s)`);
+  if (estimate.outliersRemoved > 0) parts.push(counted(estimate.outliersRemoved, "valeur écartée"));
   if (estimate.medianPricePerM2 != null)
     parts.push(`médiane ${formatPerM2(estimate.medianPricePerM2)}`);
   return `${parts.join(" · ")}.`;

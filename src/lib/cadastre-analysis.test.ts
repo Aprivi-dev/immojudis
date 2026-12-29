@@ -253,3 +253,23 @@ describe("cadastral analysis", () => {
     );
   });
 });
+
+describe("nombre de pièces cadastrales", () => {
+  it.each([
+    [1, "(1 document)."],
+    [2, "(2 documents)."],
+  ])("%i pièce : %s", (count, text) => {
+    const analysis = buildCadastralAnalysis({
+      ...EXAMPLE_SALE,
+      source_blocks: null,
+      documents_rich: Array.from({ length: count }, (_, index) => ({
+        url: `/plan-${index}.pdf`,
+        label: `Plan cadastral ${index}`,
+        type: "cadastre",
+        document_type: "cadastre",
+        extraction_status: "downloaded",
+      })),
+    });
+    expect(analysis.summary).toContain(text);
+  });
+});

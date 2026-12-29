@@ -110,3 +110,30 @@ describe("valuation backtest : fenêtre des ventes testées", () => {
     ]);
   });
 });
+
+describe("interprétation du test", () => {
+  it.each([
+    [7, "fragile", /^Le backtest reste fragile : [3-5] tests, erreur médiane /],
+    [24, "strong", /sur [12]\d tests\.$/],
+  ])("%i ventes proches : %s", (count, status, interpretation) => {
+    const { summary } = buildValuationBacktest({
+      transactions: Array.from({ length: count }, (_, index) =>
+        tx({
+          source_mutation_id: `vente-${index}`,
+          sale_date: new Date(Date.UTC(2026, 4 - index, 10)).toISOString().slice(0, 10),
+          total_price_eur: 200_000 + (index % 5) * 2_000,
+        }),
+      ),
+      reference: { latitude: 44.8378, longitude: -0.5792 },
+      subject: { propertyType: "apartment", surfaceM2: 80 },
+      options: {
+        radiusM: 1_000,
+        months: 48,
+        maxTests: 20,
+        now: new Date("2026-07-06T00:00:00.000Z"),
+      },
+    });
+    expect(summary.status).toBe(status);
+    expect(summary.interpretation).toMatch(interpretation);
+  });
+});

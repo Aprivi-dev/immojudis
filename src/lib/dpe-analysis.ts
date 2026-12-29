@@ -8,6 +8,7 @@ import {
 import type { AuctionSale } from "@/lib/types";
 import { excerpt } from "@/lib/analysis-text";
 import { cleanText } from "@/lib/clean-text";
+import { counted } from "@/lib/format/counted";
 import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
 
 type DpeImpactLevel = "positive" | "neutral" | "watch" | "risk" | "unknown";
@@ -170,7 +171,7 @@ function summary({
   evidence: DpeEvidence[];
 }): string {
   if (dpeClass) {
-    return `DPE ${dpeClass} · impact ${impactLevel} · ${evidence.length} indice(s) diagnostic.`;
+    return `DPE ${dpeClass} · impact ${impactLevel} · ${counted(evidence.length, "indice")} diagnostic.`;
   }
   if (status === "document_to_read") return "Diagnostic repéré dans les pièces, classe DPE à lire.";
   if (status === "risk_evidence") return "Indice diagnostic ou énergie détecté dans les preuves.";

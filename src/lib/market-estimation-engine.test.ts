@@ -203,3 +203,22 @@ describe("market estimation engine", () => {
     ).toBe(true);
   });
 });
+
+describe("valeurs extrêmes", () => {
+  it.each([
+    [[20_000], "1 valeur extrême écartée"],
+    [[20_000, 21_000], "2 valeurs extrêmes écartées"],
+  ])("prix %j : %s", (extremes, warning) => {
+    const usual = Array.from({ length: 12 }, (_, index) => 3_900 + index * 20);
+    const result = analyzeMarketCandidates({
+      segment: "apartment",
+      subjectBuiltSurfaceM2: 75,
+      subjectLandSurfaceM2: null,
+      now: NOW,
+      candidates: [...usual, ...extremes].map((pricePerM2, index) =>
+        comparable(`sale-${index}`, { pricePerM2 }),
+      ),
+    });
+    expect(result?.warnings).toContain(warning);
+  });
+});

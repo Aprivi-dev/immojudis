@@ -115,3 +115,23 @@ describe("land project analysis", () => {
     expect(analysis.checks.join(" ")).toMatch(/Couverture partielle/iu);
   });
 });
+
+describe("zones à recouper", () => {
+  it.each([
+    [["UCa2"], "Zone à recouper avec le contour cadastral : UCa2."],
+    [["UCa2", "N"], "Zones à recouper avec le contour cadastral : UCa2, N."],
+  ])("%j", (labels, check) => {
+    const base = report({ rules: [], checks: [], warnings: [], completeCoverage: true });
+    const analysis = analyseLandProject(
+      {
+        ...base,
+        planning: {
+          ...planning,
+          zones: labels.map((label) => ({ ...planning.zones[0]!, id: label, label })),
+        },
+      },
+      { kind: "extension" },
+    );
+    expect(analysis.checks).toContain(check);
+  });
+});

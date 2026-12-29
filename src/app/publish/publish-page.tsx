@@ -35,6 +35,7 @@ import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 import { formatFileSize } from "@/lib/format-file-size";
 import { PublicationStatusPill as StatusPill } from "@/components/PublicationStatusPill";
+import { counted } from "@/lib/format/counted";
 
 type PublishDraft = {
   title: string;
@@ -373,7 +374,7 @@ export function PublishPage() {
                   {/* Bordure de champ (3:1 au moins), comme `.form-input`. */}
                   <label className="form-dropzone border-brand-navy/55 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-gold-soft">
                     <ImagePlus className="h-4 w-4 text-gold-text" aria-hidden />
-                    <span>{files.length > 0 ? `${files.length} fichier(s)` : "Ajouter"}</span>
+                    <span>{files.length > 0 ? counted(files.length, "fichier") : "Ajouter"}</span>
                     <input
                       type="file"
                       accept="image/*,application/pdf"
@@ -584,7 +585,7 @@ function PublicationRequestLine({ request }: { request: PublicationRequestSummar
         <StatusPill status={request.status} />
       </div>
       <div className="mt-3 flex flex-wrap gap-2 text-xs text-ink-soft">
-        <span>{request.documentCount} fichier(s)</span>
+        <span>{counted(request.documentCount, "fichier")}</span>
         <span aria-hidden>•</span>
         <span>{formatShortDate(request.createdAt)}</span>
       </div>

@@ -641,3 +641,21 @@ describe("land planning query helpers", () => {
     expect(cadastreCommune("21238")).toEqual({ code_insee: "21238" });
   });
 });
+
+describe("collecte officielle coupée", () => {
+  it.each([
+    [1, "Limite de 1 page atteinte."],
+    [2, "Limite de 2 pages atteinte."],
+  ])("%i page : %s", async (maxPages, message) => {
+    const { fetcher } = fetcherFor(async (url) => {
+      const answer = completeOfficialFixture(url);
+      if (!url.pathname.endsWith("/zone-urba")) return answer;
+      return response({ ...((await answer.json()) as object), numberMatched: 50 });
+    });
+    const result = await fetchLandPlanning(
+      { references: [{ codeInsee: "02691", section: "CT", number: "190", source: "document" }] },
+      { fetcher, now: NOW, maxPages },
+    );
+    expect(result.checks.map((check) => check.message)).toContain(message);
+  });
+});

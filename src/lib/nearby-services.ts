@@ -1,6 +1,7 @@
 import { excerpt, normalizeText } from "@/lib/analysis-text";
 import type { AuctionSale } from "@/lib/types";
 import { cleanText, type TextCandidate } from "@/lib/clean-text";
+import { counted } from "@/lib/format/counted";
 import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
 
 type NearbyServiceCategoryKey =
@@ -220,7 +221,7 @@ function nearbySummary({
   locationQuality: NearbyServicesAnalysis["locationQuality"];
 }): string {
   if (mentionedCategories.length) {
-    return `${mentionedCategories.length} famille(s) de services repérée(s) : ${mentionedCategories.join(", ")}.`;
+    return `${counted(mentionedCategories.length, "famille")} de services ${mentionedCategories.length > 1 ? "repérées" : "repérée"} : ${mentionedCategories.join(", ")}.`;
   }
   if (locationQuality === "coordinates") {
     return "Bien localisé : distances aux services à vérifier.";

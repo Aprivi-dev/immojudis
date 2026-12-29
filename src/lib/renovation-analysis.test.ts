@@ -169,3 +169,32 @@ describe("renovation analysis", () => {
     expect(analysis).toMatchObject({ available: false, status: "unknown" });
   });
 });
+
+describe("nombre d'indices", () => {
+  it.each([
+    [{ etat: "Rafraîchissement à prévoir" }, /· 1 indice\.$/],
+    [
+      { etat: "Rafraîchissement à prévoir", interieur: "Travaux de peinture à prévoir" },
+      /· 2 indices\.$/,
+    ],
+  ])("%j", (source_blocks, summary) => {
+    const analysis = buildRenovationAnalysis({
+      sale: {
+        ...EXAMPLE_SALE,
+        description: null,
+        source_description: null,
+        llm_display_description: null,
+        about_description: null,
+        investment_summary: null,
+        risk_notes: null,
+        source_blocks,
+        source_blocks_by_source: {},
+        score_factors: [],
+        documents_rich: [],
+        risks: [],
+      },
+      surfaceM2: 40,
+    });
+    expect(analysis.summary).toMatch(summary);
+  });
+});

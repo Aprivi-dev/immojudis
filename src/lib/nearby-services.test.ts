@@ -107,3 +107,25 @@ describe("nearby services analysis", () => {
     expect(analysis.categories.every((category) => category.status === "missing")).toBe(true);
   });
 });
+
+describe("familles de services", () => {
+  it.each([
+    ["Appartement proche tram.", "1 famille de services repérée : Transports."],
+    ["Appartement proche tram et pharmacie.", "2 familles de services repérées : "],
+  ])("%s", (source_description, summary) => {
+    const analysis = buildNearbyServicesAnalysis({
+      ...EXAMPLE_SALE,
+      description: null,
+      source_description,
+      llm_display_description: null,
+      about_description: null,
+      investment_summary: null,
+      risk_notes: null,
+      source_blocks: null,
+      source_blocks_by_source: null,
+      score_factors: [],
+      risks: [],
+    });
+    expect(analysis.summary).toContain(summary);
+  });
+});

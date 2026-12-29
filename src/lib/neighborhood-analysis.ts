@@ -5,6 +5,7 @@ import type { StreetFacadeAnalysis } from "@/lib/street-facade-analysis";
 import type { AuctionSale } from "@/lib/types";
 import { excerpt, normalizeText } from "@/lib/analysis-text";
 import { cleanTextDeep as cleanText, type TextCandidate } from "@/lib/clean-text";
+import { counted } from "@/lib/format/counted";
 import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
 
 type NeighborhoodStatus = "profiled" | "market_only" | "location_only" | "missing";
@@ -187,7 +188,7 @@ function resolveConfidence({
 function marketSignal(marketEstimate: MarketEstimate | null): NeighborhoodSignal | null {
   if (!marketEstimate) return null;
   const parts = [
-    `${marketEstimate.sampleSize} vente(s) comparable(s)`,
+    counted(marketEstimate.sampleSize, "vente comparable"),
     marketEstimate.radiusM ? `rayon ${marketEstimate.radiusM} m` : null,
     marketEstimate.medianPricePerM2
       ? `${formatNumber(marketEstimate.medianPricePerM2)} €/m²`
@@ -297,7 +298,7 @@ function marketPositionLabel(
 ): string {
   if (!marketEstimate && marketRefusal) return `Non calculée : ${marketRefusal}`;
   if (!marketEstimate) return "Marché local à calculer";
-  return `${marketEstimate.qualityLabel} · ${marketEstimate.sampleSize} vente(s) · ${marketEstimate.radiusM} m`;
+  return `${marketEstimate.qualityLabel} · ${counted(marketEstimate.sampleSize, "vente")} · ${marketEstimate.radiusM} m`;
 }
 
 function serviceCoverageLabel(nearbyServices: NearbyServicesAnalysis): string {
@@ -334,7 +335,7 @@ function summary({
     status === "profiled"
       ? `Quartier documenté par ${dimensions.join(", ")}`
       : `Quartier partiellement documenté par ${dimensions.join(", ")}`;
-  return watchCount ? `${intro} · ${watchCount} point(s) à vérifier.` : `${intro}.`;
+  return watchCount ? `${intro} · ${counted(watchCount, "point")} à vérifier.` : `${intro}.`;
 }
 
 function decisionImpact(status: NeighborhoodStatus): string {

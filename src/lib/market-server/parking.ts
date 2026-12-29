@@ -5,6 +5,7 @@ import { COMPARABLE_MAX_AGE_MONTHS } from "@/lib/market-estimation-engine";
 import { COMPARABLE_PERIOD_YEARS, URBAN_POPULATION_THRESHOLD } from "@/lib/market-server/constants";
 import { MarketEstimateError } from "@/lib/market-server/errors";
 import { haversineMeters } from "@/lib/market-server/geometry";
+import { missingYearsWarning } from "@/lib/market-server/missing-years";
 import { roundTo } from "@/lib/market-server/numbers";
 import { propertyFamily } from "@/lib/property-type-family";
 import { quantileSorted } from "@/lib/stats";
@@ -74,9 +75,7 @@ export async function buildParkingEstimate(input: BuildEstimateInput): Promise<M
     "la catégorie DVF dépendance ne distingue pas toujours parking, garage, box et cave : fourchette volontairement large",
   ];
   if (collection.missingYears.length) {
-    qualityWarnings.unshift(
-      `collecte incomplète : millésime(s) ${collection.missingYears.join(", ")}`,
-    );
+    qualityWarnings.unshift(missingYearsWarning(collection.missingYears));
   }
   if (input.locationApproximate) {
     qualityWarnings.unshift("localisation communale approximative déduite de l’adresse");

@@ -83,6 +83,9 @@ describe("land rule extraction", () => {
       ]),
     );
     expect(JSON.stringify(result)).not.toMatch(/droit disponible|autorisation de surélever/iu);
+    expect(result.checks[0]?.message).toMatch(
+      /^[2-9] extraits verbatim validés par zone et page\.$/,
+    );
   });
 
   it("does not attach a neighbouring zone's rule to the requested parcel", () => {

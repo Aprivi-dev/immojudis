@@ -1,6 +1,7 @@
 import { dedupeEvidence, excerpt, normalizeText } from "@/lib/analysis-text";
 import type { AuctionSale } from "@/lib/types";
 import { cleanTextDeep as cleanText, type TextCandidate } from "@/lib/clean-text";
+import { counted } from "@/lib/format/counted";
 import { collectSaleTextCandidates } from "@/lib/sale-text-candidates";
 
 type RenovationConditionStatus =
@@ -270,7 +271,7 @@ function summary({
 }): string {
   const parts = [statusLabel(status)];
   if (budgetRange) parts.push(formatBudgetRange(budgetRange));
-  if (evidence.length) parts.push(`${evidence.length} indice(s)`);
+  if (evidence.length) parts.push(counted(evidence.length, "indice"));
   return `${parts.join(" · ")}.`;
 }
 

@@ -25,7 +25,10 @@ vi.mock("@/lib/publication-requests-client", () => ({
 }));
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
-import { submitPublicationRequestClient } from "@/lib/publication-requests-client";
+import {
+  fetchPublicationRequestsClient,
+  submitPublicationRequestClient,
+} from "@/lib/publication-requests-client";
 import { PublishPage } from "./publish-page";
 
 afterEach(cleanup);
@@ -88,6 +91,25 @@ describe("page de publication professionnelle", () => {
     expect(window.document.body.innerHTML).not.toMatch(
       /text-(?:amber|red|emerald)-(?:50|100)\b|text-\[1[01]px\]|liquid-|glass-shell|bg-white\/10/,
     );
+  });
+});
+
+describe("nombre de fichiers", () => {
+  it("accorde les pièces choisies et celles d'une demande envoyée", async () => {
+    vi.mocked(fetchPublicationRequestsClient).mockResolvedValueOnce({
+      requests: [
+        { id: "demande-1", title: "Maison", status: "pending", documentCount: 1 },
+        { id: "demande-2", title: "Local", status: "pending", documentCount: 2 },
+      ],
+    } as Awaited<ReturnType<typeof fetchPublicationRequestsClient>>);
+    renderPage();
+    expect(await screen.findByText("1 fichier")).toBeTruthy();
+    expect(screen.getByText("2 fichiers")).toBeTruthy();
+
+    const input = document.querySelector('input[type="file"]')!;
+    const file = (name: string) => new File(["x"], name, { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file("a.pdf"), file("b.pdf"), file("c.pdf")] } });
+    expect(screen.getByText("3 fichiers")).toBeTruthy();
   });
 });
 

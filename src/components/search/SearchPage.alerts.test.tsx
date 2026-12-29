@@ -240,3 +240,14 @@ describe("/sales compte gratuit : alerte", () => {
     expect(screen.queryByRole("link", { name: /avec un compte gratuit/ })).toBeNull();
   });
 });
+
+describe("/sales : localisation d'une adresse", () => {
+  it("ne dit plus « localisation en cours » quand l'adresse est effacée avant la réponse", async () => {
+    state.geocode.mockReturnValue(new Promise(() => {}));
+    const { show } = renderPage({ aroundAddress: "Bellecour" });
+    expect((await screen.findAllByText(/localisation en cours/)).length).toBeGreaterThan(0);
+
+    show({ city: "Lyon" });
+    await waitFor(() => expect(screen.queryByText(/localisation en cours/)).toBeNull());
+  });
+});

@@ -307,7 +307,7 @@ export function extractLandRulesFromPages(input: LandRuleExtractionInput): LandR
     checkedAt,
     message:
       rules.length > 0
-        ? `${rules.length} extrait(s) verbatim validé(s) par zone et page.`
+        ? `${rules.length} ${rules.length > 1 ? "extraits verbatim validés" : "extrait verbatim validé"} par zone et page.`
         : "Aucune règle zone validée dans les pages extraites.",
     version: input.version ?? undefined,
   };

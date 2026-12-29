@@ -45,6 +45,7 @@ import { userMessage } from "@/lib/user-messages";
 import * as queryKeys from "@/lib/query-keys";
 import { formatFileSize } from "@/lib/format-file-size";
 import { PublicationStatusPill as StatusPill } from "@/components/PublicationStatusPill";
+import { counted } from "@/lib/format/counted";
 
 /** Libellés en capitales des petits blocs : 12 px, encre douce (plus de 10 ou 11 px). */
 const LABEL_CLASS = "text-xs font-semibold text-ink-soft";
@@ -332,7 +333,7 @@ function RequestCard({
         </div>
         <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-soft">
           <span>{formatShortDate(request.createdAt, "À préciser")}</span>
-          <span>{request.documentCount} pièce(s)</span>
+          <span>{counted(request.documentCount, "pièce")}</span>
           {request.publishedAt ? (
             <span>Publié le {formatShortDate(request.publishedAt, "À préciser")}</span>
           ) : null}
@@ -392,7 +393,7 @@ function RequestDetailPanel({
           value={formatShortDate(request.hearingDate, "À préciser")}
         />
         <DetailStat label="Tribunal" value={request.court ?? "À préciser"} />
-        <DetailStat label="Pièces" value={`${request.documentCount} fichier(s)`} />
+        <DetailStat label="Pièces" value={counted(request.documentCount, "fichier")} />
       </div>
 
       <div className="mt-6 grid gap-5">

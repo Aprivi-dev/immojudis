@@ -153,11 +153,9 @@ function checksForProject({
     );
   }
   if (report.planning.zones.length > 0) {
+    const zones = report.planning.zones.map((zone) => zone.label || zone.type).filter(Boolean);
     checks.push(
-      `Zone(s) à recouper avec le contour cadastral : ${report.planning.zones
-        .map((zone) => zone.label || zone.type)
-        .filter(Boolean)
-        .join(", ")}.`,
+      `${zones.length > 1 ? "Zones" : "Zone"} à recouper avec le contour cadastral : ${zones.join(", ")}.`,
     );
   }
   if (report.risks.findings.length > 0) {

@@ -298,3 +298,49 @@ function legalAttentionAnalysis(
     disclaimer: "Test.",
   };
 }
+
+describe("nombres accordés", () => {
+  const analysisOf = (sale_date: string, visit_dates: string[]) =>
+    buildAudienceReadinessAnalysis({
+      sale: {
+        ...EXAMPLE_SALE,
+        sale_date,
+        visit_dates,
+        source_blocks: {},
+        source_blocks_by_source: {},
+      },
+      documents: [],
+      occupancyAnalysis: occupancyAnalysis("free"),
+      renovationAnalysis: renovationAnalysis("good"),
+      legalAttentionAnalysis: legalAttentionAnalysis("low"),
+      bidCeilingAvailable: true,
+      now,
+    });
+
+  it.each([
+    ["2026-07-07T10:00:00Z", "1 jour avant audience"],
+    ["2026-07-08T10:00:00Z", "2 jours avant audience"],
+    ["2026-07-26T10:00:00Z", "20 jours avant audience"],
+    ["2026-09-04T10:00:00Z", "60 jours avant audience"],
+  ])("audience le %s : %s", (saleDate, label) => {
+    expect(analysisOf(saleDate, []).urgencyLabel).toBe(label);
+  });
+
+  it.each([
+    [["2026-07-09 à 11:00"], "1 créneau daté encore à venir"],
+    [["2026-07-09 à 11:00", "2026-07-10 à 11:00"], "2 créneaux datés encore à venir"],
+  ])("visites %j : %s", (visits, text) => {
+    const visit = analysisOf("2026-09-04T10:00:00Z", visits).checklist.find(
+      (item) => item.key === "visits",
+    );
+    expect(visit?.detail).toContain(text);
+  });
+
+  it("accorde le résumé", () => {
+    const { summary, highPriorityOpenCount } = analysisOf("2026-09-04T10:00:00Z", []);
+    expect(highPriorityOpenCount).toBeGreaterThan(1);
+    expect(summary).toMatch(
+      /\d+\/\d+ éléments renseignés \(\d+ %\) · \d+ points prioritaires ouverts\.$/,
+    );
+  });
+});
