@@ -1,4 +1,6 @@
 -- MAINTENANCE MANUELLE. Ne pas placer ce fichier dans supabase/migrations.
+-- ATTENTION : il remet un corps d'apply_stripe_subscription_state antérieur à la migration 20270105001400. Rejouer après
+-- lui, en entier, supabase/migrations/20270105001400_payment_state_follows_its_subscription.sql (rejouable).
 --
 -- Retour arrière de la migration 20270103100000_billing_proofs_survive_account_erasure.sql : la suppression d'un
 -- compte supprime de nouveau ses achats, paiements et accès payés (clés en « on delete cascade »). Les preuves

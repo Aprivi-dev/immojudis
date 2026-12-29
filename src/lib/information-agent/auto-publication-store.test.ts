@@ -285,6 +285,13 @@ describe("passe de simulation : modes", () => {
     });
   });
 
+  it("un code qui n'est pas un mot n'est ni rendu ni journalisé", async () => {
+    const personal = "client@example.test";
+    failures.information_agent_auto_publication_settings = { code: personal };
+    expect(await runAutoPublicationPassForCron()).toEqual({ status: "failed", code: "unknown" });
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(personal);
+  });
+
   it("un réglage illisible lève une erreur", async () => {
     db.information_agent_auto_publication_settings = [];
     await expect(runAutoPublicationPass({ now: NOW })).rejects.toThrow(/missing or unreadable/);
@@ -1010,6 +1017,7 @@ describe("passe du moteur v2 : mode automatique", () => {
   it.each([
     ["sans code (réseau)", { message: "fetch failed", code: "" }],
     ["sans champ code", { message: "fetch failed" }],
+    ["sans code, mais avec un nom", { name: "PostgrestError", message: "fetch failed", code: "" }],
   ])(
     "erreur passagère %s : remise à la passe suivante, jamais « publication_failed »",
     async (_label, error) => {

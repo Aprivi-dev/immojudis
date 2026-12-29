@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  departmentCode,
-  splitWrittenArrondissement,
-  splitWrittenDepartment,
-} from "./department-code";
-import { readCommuneLabel } from "./same-commune";
+import { departmentCode, splitWrittenDepartment } from "./department-code";
 import { FRENCH_DEPARTMENTS } from "./departments";
 
 describe("departmentCode", () => {
@@ -44,26 +39,5 @@ describe("splitWrittenDepartment", () => {
     ["Rodez (999)", "Rodez (999)", null],
   ])("%s", (text, city, department) => {
     expect(splitWrittenDepartment(text)).toEqual({ city, department });
-  });
-});
-
-describe("splitWrittenArrondissement", () => {
-  it.each([
-    "Paris (1)",
-    "Paris (12)",
-    "Lyon (3)",
-    "Marseille (8)",
-    "Paris (12e)",
-    "Paris (1er)",
-    "Lyon (3 ème)",
-    "Marseille (13e)",
-    "Lyon (12e)",
-    "Lyon (12)",
-    "Paris (75)",
-    "Rodez (12)",
-  ])("« %s » : le même arrondissement que pour les alertes", (text) => {
-    const read = splitWrittenArrondissement(text);
-    const fromPostalCode = readCommuneLabel(read?.city ?? "", read?.postalCode).arrondissements;
-    expect(fromPostalCode).toEqual(readCommuneLabel(text).arrondissements);
   });
 });

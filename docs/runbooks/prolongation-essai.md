@@ -25,8 +25,8 @@ Dernier essai : jamais (à dater après un essai sur un compte de test).
 
 ## Limites
 
-- La date de fin est **dans le futur** et au plus **366 jours** après maintenant.
-- **100 comptes au plus** par envoi.
+- La date de fin est **dans le futur** et au plus **90 jours** après maintenant (`TRIAL_EXTENSION_MAX_DAYS`).
+- **25 comptes au plus** par envoi (`TRIAL_EXTENSION_MAX_ACCOUNTS`).
 - Note : **500 caractères** au plus.
 - Un compte refusé apparaît dans « Comptes non prolongés », avec sa raison : compte introuvable, administrateur,
   compte premium, abonnement Stripe en cours, accès Analyse déjà ouvert au-delà de cette date, accès déjà sans
@@ -92,7 +92,7 @@ et ne pas bloquer la souscription), et le jour même de l'ouverture :
    l'accès serait contourner la règle « un essai par personne ». La case de l'en-tête coche aussi ces lignes :
    les décocher à la main.
 3. Mettre en note « Prolongation d'ouverture des paiements, <date> », puis **Prolonger l'essai**. Le lot est
-   limité à 100 comptes et la sélection tient sur plusieurs pages : recommencer par lots tant qu'il reste des
+   limité à 25 comptes et la sélection tient sur plusieurs pages : recommencer par lots tant qu'il reste des
    essais terminés.
 4. Contrôler le résultat : nombre de lignes prolongées (le `select` ci-dessous) et l'état d'un compte de test.
 

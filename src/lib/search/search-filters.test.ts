@@ -186,6 +186,13 @@ describe("ville suivie de son département", () => {
     [{ city: "marseille (8)" }, "marseille", "13008"],
     [{ city: "Paris (12e)" }, "Paris", "75012"],
     [{ city: "Paris (1er)" }, "Paris", "75001"],
+    [{ city: "Paris (1ᵉʳ)" }, "Paris", "75001"],
+    [{ city: "Paris (2nd)" }, "Paris", "75002"],
+    [{ city: "Paris (2nde)" }, "Paris", "75002"],
+    [{ city: "Paris (12ᵉ)" }, "Paris", "75012"],
+    [{ city: "Paris ( 12e )" }, "Paris", "75012"],
+    [{ city: "Marseille (8ème)" }, "Marseille", "13008"],
+    [{ city: "Marseille (13 arrdt)" }, "Marseille", "13013"],
     [{ city: "Lyon (3e)" }, "Lyon", "69003"],
     [{ city: "Marseille (8ème)" }, "Marseille", "13008"],
     // « 13 » serait le département, « 13e » est l'arrondissement.
