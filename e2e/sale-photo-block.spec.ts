@@ -34,8 +34,13 @@ function mainVisual(page: Page, view: "photos" | "vue") {
  */
 async function heightOf(page: Page, view: "photos" | "vue") {
   const visual = mainVisual(page, view);
-  await expect.poll(async () => (await visual.boundingBox())?.height ?? 0).toBeGreaterThan(0);
-  return Math.round((await visual.boundingBox())?.height ?? 0);
+  let height = 0;
+  // La mesure rendue est celle qui a été attendue : relue ensuite, elle peut tomber pendant
+  // l'hydratation, quand le visuel est remplacé, et valoir zéro.
+  await expect
+    .poll(async () => (height = (await visual.boundingBox())?.height ?? 0))
+    .toBeGreaterThan(0);
+  return Math.round(height);
 }
 
 /** Tailles du cadre de la vue aérienne, de son conteneur Mapbox et de son canevas (s'il existe). */
