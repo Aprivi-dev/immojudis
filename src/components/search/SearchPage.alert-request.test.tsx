@@ -17,12 +17,17 @@ const state = vi.hoisted(() => ({
   auth: { user: null as null | { id: string }, loading: false },
   push: vi.fn(),
   createAlert: vi.fn(),
+  geocode: vi.fn(),
   updatePreferences: vi.fn(),
   track: vi.fn(),
 }));
 
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ ...state.auth, session: null, authError: null }),
+}));
+vi.mock("@/lib/geo", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/geo")>()),
+  geocodeAddress: state.geocode,
 }));
 vi.mock("./MapPanel", () => ({ MapPanel: () => <div /> }));
 vi.mock("@/components/MonDemarrage", () => ({ MonDemarrage: () => null }));
@@ -153,6 +158,7 @@ beforeEach(() => {
   state.auth = { user: null, loading: false };
   state.push.mockReset();
   state.createAlert.mockReset().mockResolvedValue(undefined);
+  state.geocode.mockReset().mockResolvedValue(null);
   state.updatePreferences.mockReset().mockResolvedValue({});
   state.track.mockReset();
   for (const method of ["pushState", "replaceState"] as const) {
@@ -243,6 +249,19 @@ describe("alerte demandée sans compte, retour après confirmation", () => {
     fireEvent.click(createButton());
     await waitFor(() => expect(address()).toBe("/sales?city=Pau"));
     expect(state.createAlert).toHaveBeenCalledTimes(2);
+  });
+
+  it("adresse non située au retour : l'invitation revient, et un clic crée l'alerte ensuite", async () => {
+    const back = await requestAsVisitor("/sales?aroundAddress=Bellecour&maxPrice=200000");
+    signIn();
+    open(back);
+    await waitFor(() => expect(invitation()).toBeTruthy());
+    expect(state.createAlert).not.toHaveBeenCalled();
+
+    state.geocode.mockResolvedValue({ lat: 45.76, lng: 4.83 });
+    fireEvent.click(createButton());
+    await waitFor(() => expect(state.createAlert).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(invitation()).toBeNull());
   });
 
   it("création automatique refusée par l'offre : aucune invitation, comme avant", async () => {

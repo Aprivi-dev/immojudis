@@ -18,10 +18,17 @@ const state = vi.hoisted(() => ({
   fetchSearchResults: vi.fn(),
   fetchSearchCount: vi.fn(),
   getAlerts: vi.fn(),
+  geocode: vi.fn(),
+  createAlert: vi.fn(),
+  createZone: vi.fn(),
 }));
 
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ ...state.auth, session: null, authError: null }),
+}));
+vi.mock("@/lib/geo", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/geo")>()),
+  geocodeAddress: state.geocode,
 }));
 vi.mock("./MapPanel", () => ({ MapPanel: () => <div data-testid="map-panel" /> }));
 vi.mock("next/navigation", () => ({
@@ -31,6 +38,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/client-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/client-api")>()),
+  createWatchedZone: state.createZone,
   fetchSalesAiReviewProjections: vi.fn(async () => ({ projections: [] })),
   fetchNotificationPreferences: vi.fn(async () => ({ preferences: { alertEmailEnabled: false } })),
 }));
@@ -41,6 +49,7 @@ vi.mock("@/lib/client-billing", async (importOriginal) => ({
 vi.mock("@/lib/alert-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/alert-queries")>()),
   getAlerts: state.getAlerts,
+  createAlert: state.createAlert,
 }));
 vi.mock("@/lib/search/search-service", () => ({
   fetchSearchResults: state.fetchSearchResults,
@@ -66,11 +75,13 @@ const rows = ["a", "b"].map((id) => ({
 
 function renderPage(search: SalesSearchParams) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const page = (shown: SalesSearchParams) => (
     <QueryClientProvider client={client}>
-      <SearchPage search={search} serverSeeded={false} />
-    </QueryClientProvider>,
+      <SearchPage search={shown} serverSeeded={false} />
+    </QueryClientProvider>
   );
+  const view = render(page(search));
+  return { ...view, show: (next: SalesSearchParams) => view.rerender(page(next)) };
 }
 
 /** Le bouton compact de la rangée mobile (la version large, masquée par CSS, est aussi dans le DOM). */
@@ -168,6 +179,44 @@ describe("/sales compte gratuit : alerte", () => {
         "Non suivi par l’alerte : plusieurs types de bien à la fois, chambres.",
       ),
     ).toBeTruthy();
+  });
+
+  it("dit dans la fenêtre de création que l'adresse cherchée n'est pas située", async () => {
+    state.geocode.mockResolvedValue(null);
+    renderPage({ aroundAddress: "zzz", minBeds: 2 });
+    fireEvent.click(await findMobileAlertButton());
+    expect(
+      await screen.findByText(
+        "Nous n’avons pas pu situer cette adresse : aucune alerte n’a été créée. Précisez-la ou réessayez.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("ne le dit pas pour une adresse trouvée", async () => {
+    state.geocode.mockResolvedValue({ lat: 45.76, lng: 4.83 });
+    renderPage({ aroundAddress: "Bellecour", minBeds: 2 });
+    fireEvent.click(await findMobileAlertButton());
+    expect(await screen.findByText("Non suivi par l’alerte : chambres.")).toBeTruthy();
+    expect(screen.queryByText(/pas pu situer/)).toBeNull();
+  });
+
+  it("suit la nouvelle adresse, pas le point de la précédente, pendant sa recherche", async () => {
+    const lyon = { lat: 45.76, lng: 4.83 };
+    const lille = { lat: 50.63, lng: 3.06 };
+    state.createZone.mockResolvedValue({ zone: { id: "zone-1" } });
+    state.geocode.mockResolvedValue(lyon);
+    const { show } = renderPage({ aroundAddress: "Bellecour", minBeds: 2 });
+    fireEvent.click(await findMobileAlertButton());
+    await screen.findByText("Non suivi par l’alerte : chambres.");
+
+    // La recherche lancée par la page n'aboutit pas encore.
+    state.geocode.mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(lille);
+    show({ aroundAddress: "Grand-Place", minBeds: 2 });
+    fireEvent.click(await screen.findByRole("button", { name: "Créer l’alerte" }));
+    await waitFor(() => expect(state.createZone).toHaveBeenCalledTimes(1));
+    expect(state.createZone).toHaveBeenCalledWith({
+      data: expect.objectContaining({ centerLat: lille.lat, centerLng: lille.lng }),
+    });
   });
 
   it("compte seulement les alertes actives", async () => {

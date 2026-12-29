@@ -8,7 +8,7 @@ import { AuthConnectionBanner } from "@/components/AuthConnectionBanner";
 import { useAccessPlanQuery } from "@/hooks/use-access-plan";
 import { useAuth } from "@/hooks/use-auth";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { useCreateAlert } from "@/hooks/use-create-alert";
+import { ALERT_ADDRESS_UNLOCATED_TEXT, useCreateAlert } from "@/hooks/use-create-alert";
 import { useSaleComparison } from "@/hooks/use-sale-comparison";
 import { useRouter, useSearchParams } from "next/navigation";
 import { usePublicPathname } from "@/hooks/use-public-pathname";
@@ -1052,7 +1052,10 @@ export function SearchPage({
   };
 
   const alertable = countAlertableSearchFilters(search) > 0;
-  const unfollowedNote = unfollowedAlertNote(search);
+  const unfollowedNote =
+    search.aroundAddress && !center && !geocoding
+      ? ALERT_ADDRESS_UNLOCATED_TEXT
+      : unfollowedAlertNote(search);
   const {
     createAlertFromSearch,
     explainReservedFeature,
@@ -1061,7 +1064,8 @@ export function SearchPage({
   } = useCreateAlert({
     // Sans critère d'alerte, rien à retrouver : l'adresse nue mène un nouveau compte à `/bienvenue`.
     returnTo: alertable ? withAlertRequest(currentHref) : currentHref,
-    center,
+    // Pendant la recherche d'une nouvelle adresse, `center` est encore le point de la précédente.
+    center: geocoding ? null : center,
   });
   const alertRequest = useAlertRequest({
     search,

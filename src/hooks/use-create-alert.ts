@@ -47,6 +47,13 @@ const RESERVED_ALERT_PLACE_TEXT =
 const ALERT_LIMIT_TEXT =
   "Vous avez atteint le nombre d’alertes actives de votre offre. Pour en créer une autre, supprimez-en une depuis « Mes alertes ».";
 
+/**
+ * Sans son point, une recherche « autour de » ferait une alerte sans lieu, ou plus large que voulu. La cause
+ * n'est pas connue : adresse inconnue ou service en panne.
+ */
+export const ALERT_ADDRESS_UNLOCATED_TEXT =
+  "Nous n’avons pas pu situer cette adresse : aucune alerte n’a été créée. Précisez-la ou réessayez.";
+
 const CITY_CHECK_UNAVAILABLE_TEXT =
   "Nous n’avons pas pu vérifier la ville. Aucune alerte n’a été créée : réessayez dans quelques instants.";
 
@@ -225,12 +232,17 @@ export function useCreateAlert({
         }
         // Chargé à la demande : les pages qui créent une alerte (accueil du compte, départements) n'ont
         // pas à embarquer ce module d'office.
-        const { buildAlertName, watchedZoneInputFromSearch } =
+        const { alertCenterFromSearch, buildAlertName, watchedZoneInputFromSearch } =
           await import("@/lib/search/alert-from-search");
+        const alertCenter = await alertCenterFromSearch(search, center);
+        if (search.aroundAddress && !alertCenter) {
+          toast.error(ALERT_ADDRESS_UNLOCATED_TEXT);
+          return { status: "failed" };
+        }
         const watchedZonesLocked = entitlements.plan.features.watchedZones === "locked";
         const watchedZoneInput = watchedZonesLocked
           ? null
-          : await watchedZoneInputFromSearch({ ...search, ...place }, center);
+          : watchedZoneInputFromSearch({ ...search, ...place }, alertCenter);
         const watchedZoneResponse = watchedZoneInput
           ? await createWatchedZoneRequest({ data: watchedZoneInput })
           : null;

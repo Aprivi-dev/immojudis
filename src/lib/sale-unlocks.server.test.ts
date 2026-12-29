@@ -167,6 +167,7 @@ describe("listUnlockedSales", () => {
         saleDate: "2026-11-20T09:00:00+00:00",
         closesAt: "2026-11-27T17:00:00+00:00",
         status: "upcoming",
+        overStatus: "Date de vente passée · résultat à confirmer",
         verificationStatus: "conflict",
         venueType: "notary",
       },
@@ -174,13 +175,17 @@ describe("listUnlockedSales", () => {
   });
 
   it.each([
-    ["2099-12-12T09:00:00+00:00", "2099-12-12T09:00:00+00:00"],
+    [
+      "2099-12-12T09:00:00+00:00",
+      "2099-12-12T09:00:00+00:00",
+      "Vente reportée au 12 décembre 2099",
+    ],
     // Nouvelle date dépassée : de nouveau à confirmer.
-    ["2020-12-12T09:00:00+00:00", null],
-    [null, null],
+    ["2020-12-12T09:00:00+00:00", null, "Vente reportée · nouvelle date à confirmer"],
+    [null, null, "Vente reportée · nouvelle date à confirmer"],
   ])(
     "keeps the date of a postponed sale only when it is the new one (%s)",
-    async (known, shown) => {
+    async (known, shown, overStatus) => {
       const { auth } = authWithView({
         data: [
           {
@@ -199,7 +204,11 @@ describe("listUnlockedSales", () => {
         ],
         error: null,
       });
-      expect((await listUnlockedSales(auth))[0]).toMatchObject({ saleDate: shown, closesAt: null });
+      expect((await listUnlockedSales(auth))[0]).toMatchObject({
+        saleDate: shown,
+        closesAt: null,
+        overStatus,
+      });
     },
   );
 

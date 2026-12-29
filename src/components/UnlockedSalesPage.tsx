@@ -15,6 +15,7 @@ import {
 import { fetchSalesAiReviewProjections } from "@/lib/client-api";
 import { formatDueDate, formatStartingPrice, summaryDueDate } from "@/lib/format";
 import { UNLOCKED_SALES_PATH, saleDetailPath } from "@/lib/navigation";
+import { POSTPONED_SALE_LABEL } from "@/lib/postponed-sale";
 import * as queryKeys from "@/lib/query-keys";
 import { saleHeading } from "@/lib/sale-heading";
 import {
@@ -44,6 +45,14 @@ function UnlockedSaleItem({
       ? `${heading.city} (${sale.department})`
       : (heading.city ?? sale.department);
   const due = summaryDueDate(sale);
+  // Date retenue : seul un libellé tiré du statut reste, sans rien dire de la date.
+  const over = !blocked.date
+    ? sale.overStatus
+    : sale.status === "postponed"
+      ? POSTPONED_SALE_LABEL
+      : ["cancelled", "canceled"].includes(sale.status ?? "")
+        ? sale.overStatus
+        : null;
   const price = blocked.price ? null : sale.startingPriceEur;
   return (
     <li className="rounded-xl border border-border bg-card p-4">
@@ -55,9 +64,11 @@ function UnlockedSaleItem({
       </Link>
       <p className="mt-1 text-sm text-muted-foreground">{place || "—"}</p>
       <p className="mt-1 text-sm text-muted-foreground">
-        {!blocked.date && due.date
-          ? `${due.closing ? "" : "Vente le "}${formatDueDate(due)} · `
-          : ""}
+        {over
+          ? `${over} · `
+          : !blocked.date && due.date
+            ? `${due.closing ? "" : "Vente le "}${formatDueDate(due)} · `
+            : ""}
         {price != null && price > 0
           ? `Mise à prix ${formatStartingPrice(price)}`
           : "Mise à prix à confirmer"}

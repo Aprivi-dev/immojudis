@@ -91,6 +91,8 @@ export type UnlockedSaleSummary = {
   /** Fuseau du lieu (`saleTimeZone`) ; absent à l'heure de Paris. */
   timeZone?: string;
   status: string | null;
+  /** Vente reportée, annulée ou passée : son libellé, comme sur la fiche (`saleOverStatus`). */
+  overStatus?: string | null;
   /** Vérification de la vente (`conflict` : des sources se contredisent). */
   verificationStatus: string | null;
   venueType: string | null;

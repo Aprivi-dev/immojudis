@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   updatePreferences: vi.fn(),
   createZone: vi.fn(),
   commune: vi.fn(),
+  geocode: vi.fn(),
   createAlert: vi.fn(),
   releaseZone: vi.fn(),
   track: vi.fn(),
@@ -38,6 +39,10 @@ vi.mock("@/lib/alert-queries", () => ({
 }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 vi.mock("@/hooks/use-billing-offer", () => ({ isAnalysisOfferOpen: mocks.offerOpen }));
+vi.mock("@/lib/geo", async (original) => ({
+  ...(await original<typeof import("@/lib/geo")>()),
+  geocodeAddress: mocks.geocode,
+}));
 vi.mock("@/lib/toast", () => ({ toast: mocks.toast }));
 
 import { peekPendingAlert } from "@/lib/pending-alert";
@@ -250,6 +255,43 @@ describe("useCreateAlert", () => {
     );
     expect(invalidate).not.toHaveBeenCalledWith({
       queryKey: queryKeys.notificationPreferences("user-1"),
+    });
+  });
+
+  describe("recherche autour d'une adresse", () => {
+    const place = { lat: 45.76, lng: 4.83, label: "Place Bellecour, Lyon" };
+    const NOT_FOUND =
+      "Nous n’avons pas pu situer cette adresse : aucune alerte n’a été créée. Précisez-la ou réessayez.";
+
+    it.each([
+      ["sans autre lieu", {}],
+      ["avec un département, que l'alerte suivrait à la place du rayon", { department: "69" }],
+    ])("ne crée rien quand l'adresse n'est pas située, %s", async (_, search) => {
+      mocks.geocode.mockResolvedValue(null);
+      const hook = setup();
+      const outcome = await create(hook, { aroundAddress: "zzz", maxPrice: 150000, ...search });
+      expect(outcome).toEqual({ status: "failed" });
+      expect(mocks.createZone).not.toHaveBeenCalled();
+      expect(mocks.createAlert).not.toHaveBeenCalled();
+      expect(mocks.toast.error).toHaveBeenCalledWith(NOT_FOUND);
+    });
+
+    it("suit le rayon d'une adresse trouvée", async () => {
+      mocks.geocode.mockResolvedValue(place);
+      const hook = setup();
+      const outcome = await create(hook, { aroundAddress: "Bellecour", aroundRadius: 5 });
+      expect(outcome.status).toBe("created");
+      expect(mocks.createZone).toHaveBeenCalledWith({
+        data: expect.objectContaining({ zoneKind: "radius", centerLat: 45.76, radiusKm: 5 }),
+      });
+    });
+
+    it("crée toujours l'alerte d'une recherche volontairement sans lieu", async () => {
+      const hook = setup();
+      const outcome = await create(hook, { maxPrice: 150000 });
+      expect(outcome.status).toBe("created");
+      expect(mocks.geocode).not.toHaveBeenCalled();
+      expect(mocks.createZone).not.toHaveBeenCalled();
     });
   });
 

@@ -757,12 +757,15 @@ function SaleDetailWorkspace({
   // quand elle propose une façon d'ouvrir la vente (`saleUnlockOpening`, la règle de la carte).
   const freeLockedSale = !publicDemo && Boolean(user) && access === "discovery";
   const paymentReturn = Boolean(purchaseReturn);
+  // Rien à ouvrir pour une vente annulée ou passée, même si l'état lu au chargement le permettait encore.
+  const saleUnlock =
+    unlockStatus && nothingToPrepare ? { ...unlockStatus, unlockable: false } : unlockStatus;
   // L'offre, lue une seule fois pour la fiche et transmise à la carte, qui en dit les prix.
   const purchaseOffer = useSaleUnlockPurchaseOffer(
-    freeLockedSale && saleUnlockPanelChoice(unlockStatus, paymentReturn) !== null,
+    freeLockedSale && saleUnlockPanelChoice(saleUnlock, paymentReturn) !== null,
   );
   const unlockOpening = freeLockedSale
-    ? saleUnlockOpening({ status: unlockStatus, paymentReturn, offer: purchaseOffer })
+    ? saleUnlockOpening({ status: saleUnlock, paymentReturn, offer: purchaseOffer })
     : null;
   // Les libellés de la barre pour le déblocage gratuit et le crédit sont ceux qu'elle avait avant la
   // carte unique ; une vente sans plafond reprend le bouton de la carte.
@@ -848,7 +851,7 @@ function SaleDetailWorkspace({
     !publicDemo && user && access !== "analysis" ? (
       <SaleUnlockPanel
         saleId={sale.id}
-        status={unlockStatus}
+        status={saleUnlock}
         // Just unlocked, while the unlocked read is still loading: the free view stays on
         // screen and the card already says so.
         unlocked={access === "unlocked" || unlockStatus?.unlocked === true}

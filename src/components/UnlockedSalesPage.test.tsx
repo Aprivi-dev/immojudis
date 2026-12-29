@@ -126,6 +126,73 @@ describe("UnlockedSalesPage", () => {
     );
   });
 
+  it("dit qu'une vente est reportée à la place de sa date", async () => {
+    const postponed = { ...lyon, status: "postponed", saleDate: null };
+    const newDay = "Vente reportée au 12 mars 2099";
+    const toConfirm = "Vente reportée · nouvelle date à confirmer";
+    mocks.review.mockResolvedValue({
+      projections: [
+        {
+          auction_sale_id: "33333333-3333-4333-8333-333333333333",
+          field_key: "sale.sale_date",
+          review_state: "unresolved",
+          citation_status: "not_required",
+          is_publishable: false,
+        },
+      ],
+    });
+    mocks.overview.mockResolvedValue(
+      overview([
+        { ...postponed, overStatus: toConfirm },
+        {
+          ...postponed,
+          id: "22222222-2222-4222-8222-222222222222",
+          saleDate: "2099-03-12T09:00:00Z",
+          overStatus: newDay,
+        },
+        // Date retenue par la relecture : le report se dit, pas la nouvelle date.
+        {
+          ...postponed,
+          id: "33333333-3333-4333-8333-333333333333",
+          saleDate: "2099-03-12T09:00:00Z",
+          overStatus: newDay,
+        },
+      ]),
+    );
+    renderPage();
+    const items = (await screen.findByRole("list", { name: "Ventes débloquées" })).children;
+    await waitFor(() => expect(items[2].textContent).not.toContain("2099"));
+    expect(items[0].textContent).toContain(`${toConfirm} · Mise à prix`);
+    expect(items[1].textContent).toContain(`${newDay} · Mise à prix`);
+    expect(items[1].textContent).not.toContain("Vente le");
+    expect(items[2].textContent).toContain(`${toConfirm} · Mise à prix`);
+  });
+
+  it.each([
+    ["cancelled", "Vente annulée", true],
+    ["upcoming", "Date de vente passée · résultat à confirmer", false],
+  ])(
+    "date retenue, vente %s : seul un libellé tiré du statut reste",
+    async (status, label, kept) => {
+      mocks.review.mockResolvedValue({
+        projections: [
+          {
+            auction_sale_id: lyon.id,
+            field_key: "sale.sale_date",
+            review_state: "unresolved",
+            citation_status: "not_required",
+            is_publishable: false,
+          },
+        ],
+      });
+      mocks.overview.mockResolvedValue(overview([{ ...lyon, status, overStatus: label }]));
+      renderPage();
+      const list = await screen.findByRole("list", { name: "Ventes débloquées" });
+      await waitFor(() => expect(mocks.review).toHaveBeenCalled());
+      await waitFor(() => expect(list.textContent?.includes(label)).toBe(kept));
+    },
+  );
+
   const lyon = {
     id: "11111111-1111-4111-8111-111111111111",
     city: "Lyon",
