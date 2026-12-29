@@ -49,7 +49,12 @@ export function PointStrip({
         const path = pointRunPath(Math.round(start), end, grid);
         return segment.hollow ? (
           <g key={index} className={segment.className}>
-            <pattern id={hollowId} width={pitch} height={pitch} patternUnits="userSpaceOnUse">
+            <pattern
+              id={`${hollowId}-${index}`}
+              width={pitch}
+              height={pitch}
+              patternUnits="userSpaceOnUse"
+            >
               <rect
                 x={line / 2}
                 y={line / 2}
@@ -60,7 +65,7 @@ export function PointStrip({
                 strokeDasharray="none"
               />
             </pattern>
-            <path d={path} stroke={`url(#${hollowId})`} strokeDasharray="none" />
+            <path d={path} stroke={`url(#${hollowId}-${index})`} strokeDasharray="none" />
           </g>
         ) : (
           <path key={index} d={path} stroke="currentColor" className={segment.className} />

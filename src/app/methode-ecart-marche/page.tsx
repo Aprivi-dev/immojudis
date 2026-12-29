@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Breadcrumb } from "@/components/Breadcrumb";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
-import { Card, PageShell } from "@/components/ui/primitives";
+import {
+  readingContents,
+  ReadingHeader,
+  ReadingLayout,
+  ReadingLinks,
+  ReadingSection,
+} from "@/components/reading/ReadingLayout";
 import { OBSERVATORY_PATH, OBSERVATORY_TITLE } from "@/lib/observatory";
 import {
   MARKET_GAP_MAX_DISCOUNT_PCT,
@@ -26,7 +32,6 @@ import { COMPARABLE_MAX_AGE_MONTHS, comparableRadiiM } from "@/lib/market-estima
 import { DVF_STATISTICS_MIN_SALES } from "@/lib/dvf-fallback-scope";
 import { aggregateMedianSentence, NO_MARKET_PRICE_SENTENCE } from "@/lib/market-estimate-display";
 import { pageMetadata } from "@/lib/page-metadata";
-import { MethodSection as Section } from "@/components/MethodSection";
 
 export const metadata: Metadata = pageMetadata({
   path: MARKET_GAP_METHOD_PATH,
@@ -87,6 +92,25 @@ const LIMITS = [
   "L’estimation donne un ordre de grandeur, pas une expertise, et ne constitue ni un conseil juridique ni un conseil financier.",
 ] as const;
 
+const SECTIONS = {
+  formule: { id: "formule", title: "L’écart, en une formule" },
+  source: { id: "source", title: "D’où vient la valeur de marché" },
+  comparables: { id: "comparables", title: "Les ventes comparables : périmètre et période" },
+  fiabilite: { id: "fiabilite", title: "Quand l’estimation est jugée fiable" },
+  repli: { id: "repli", title: "Quand il y a trop peu de ventes" },
+  gardeFou: { id: "garde-fou", title: "Quand l’écart n’est pas affiché" },
+  bandes: { id: "bandes", title: "Le repère en trois bandes de la fiche publique" },
+  limites: { id: "limites", title: "Les limites à garder en tête" },
+  pourAllerPlusLoin: { id: "pour-aller-plus-loin", title: "Pour aller plus loin" },
+} as const;
+
+const FURTHER_READING = [
+  { href: "/classement-des-annonces", label: "Comment sont classées les annonces" },
+  { href: "/simulateur-frais-encheres", label: "Le simulateur de frais d’enchères" },
+  { href: OBSERVATORY_PATH, label: `L’${OBSERVATORY_TITLE} : l’écart de prix mesuré sur onze ans` },
+  { href: "/sales", label: "Les ventes à venir" },
+] as const;
+
 export default function Page() {
   return (
     <>
@@ -102,28 +126,30 @@ export default function Page() {
 
 function PageContent() {
   return (
-    <PageShell
-      eyebrow="Transparence"
-      title="Comment est calculé l’écart avec le marché ?"
-      description="Sur une fiche de vente, Immojudis compare la mise à prix à la valeur de marché estimée du bien. Voici d’où vient cette valeur, comment l’écart se calcule, quand il n’est pas affiché et ce qu’il ne dit pas."
-      width="narrow"
-    >
-      <div className="grid gap-5">
-        <Section id="formule" title="L’écart, en une formule">
+    <main id="contenu">
+      <ReadingHeader
+        breadcrumb={<Breadcrumb current="Comment est calculé l’écart avec le marché" />}
+        title="Comment est calculé l’écart avec le marché ?"
+        description="Sur une fiche de vente, Immojudis compare la mise à prix à la valeur de marché estimée du bien. Voici d’où vient cette valeur, comment l’écart se calcule, quand il n’est pas affiché et ce qu’il ne dit pas."
+      />
+      <ReadingLayout contents={readingContents(Object.values(SECTIONS))}>
+        <ReadingSection {...SECTIONS.formule}>
           <p>
             L’écart compare la mise à prix de la vente à la valeur de marché estimée du bien. Il
             s’exprime en pourcentage de cette valeur, arrondi à l’unité :
           </p>
-          <p className="rounded-lg bg-surface-muted p-3 font-semibold text-foreground">{FORMULA}</p>
+          <p className="figure max-w-none border-y border-rule py-6 text-[clamp(26px,2.5vw,38px)] leading-[1.16]">
+            {FORMULA}
+          </p>
           <p>
             Un écart positif signifie que la mise à prix est <strong>sous</strong> la valeur estimée
             ; un écart négatif, qu’elle est <strong>au-dessus</strong>. Il compare une mise à prix,
             c’est-à-dire un prix de départ, à une valeur de marché : ce n’est pas une promesse
             d’économie.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="source" title="D’où vient la valeur de marché">
+        <ReadingSection {...SECTIONS.source}>
           <p>
             La valeur vient de la base <strong>DVF</strong> (« demandes de valeurs foncières »), qui
             recense les ventes immobilières réalisées en France, publiée en données ouvertes par
@@ -135,10 +161,10 @@ function PageContent() {
             L’aperçu de la fiche lit une estimation calculée à l’avance et mémorisée : l’afficher ne
             déclenche pas de nouveau calcul.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="comparables" title="Les ventes comparables : périmètre et période">
-          <ol className="list-decimal space-y-2 pl-5">
+        <ReadingSection {...SECTIONS.comparables}>
+          <ol>
             {COMPARABLE_STEPS.map((step) => (
               <li key={step}>{step}</li>
             ))}
@@ -161,14 +187,14 @@ function PageContent() {
             reste sous {VALUATION_MODEL_MIN_COVERAGE_PCT} % n’est pas utilisé pour l’estimation. La
             fourchette combinée n’est pas encore vérifiée.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="fiabilite" title="Quand l’estimation est jugée fiable">
+        <ReadingSection {...SECTIONS.fiabilite}>
           <p>
             L’écart n’est affiché que pour une estimation jugée fiable. Elle l’est lorsque toutes
             ces conditions sont réunies :
           </p>
-          <ul className="list-disc space-y-1 pl-5">
+          <ul>
             {RELIABLE_CRITERIA.map((criterion) => (
               <li key={criterion}>{criterion}</li>
             ))}
@@ -181,9 +207,9 @@ function PageContent() {
             appartement en ville et de {MARKET_GAP_BAND_MAX_RADIUS_OTHER_M.toLocaleString("fr-FR")}{" "}
             m pour les autres biens. Quand il a été élargi, l’estimation l’indique.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="repli" title="Quand il y a trop peu de ventes">
+        <ReadingSection {...SECTIONS.repli}>
           <p>
             Si, même avec le rayon le plus large, il n’y a pas assez de ventes comparables,
             Immojudis se replie sur des statistiques DVF agrégées : celles de la commune si elles
@@ -217,9 +243,9 @@ function PageContent() {
             <strong>aucun écart en pourcentage n’en est tiré</strong>, ni sur la fiche, ni dans les
             alertes, ni dans le rapport.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="garde-fou" title="Quand l’écart n’est pas affiché">
+        <ReadingSection {...SECTIONS.gardeFou}>
           <p>
             Un écart très éloigné de zéro peut venir d’une estimation fausse (surface erronée, vente
             d’une part seulement, type de bien mal qualifié). Par prudence, Immojudis n’affiche
@@ -231,7 +257,7 @@ function PageContent() {
             mise à prix, avec la mention « {MARKET_GAP_NOT_SIGNIFICANT_LABEL} ». Les seuils sont les
             suivants, par rapport à la valeur estimée :
           </p>
-          <ul className="list-disc space-y-1 pl-5">
+          <ul>
             <li>
               mise à prix inférieure de plus de {MARKET_GAP_MAX_DISCOUNT_PCT} % à la valeur estimée
               (moins de {100 - MARKET_GAP_MAX_DISCOUNT_PCT} % de cette valeur) ;
@@ -252,9 +278,9 @@ function PageContent() {
             prévision de résultat de la fiche, qui indique alors seulement «{" "}
             {MARKET_GAP_NOT_SIGNIFICANT_LABEL} ».
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="bandes" title="Le repère en trois bandes de la fiche publique">
+        <ReadingSection {...SECTIONS.bandes}>
           <p>
             Sans compte, la fiche d’une vente au tribunal ou chez le notaire peut afficher un repère
             en trois bandes, <strong>sans aucun chiffre</strong>. Il situe la mise à prix par
@@ -263,7 +289,7 @@ function PageContent() {
             haut), et non par rapport à la seule valeur centrale. La DVF est la base des ventes
             immobilières déclarées aux notaires :
           </p>
-          <ul className="list-disc space-y-1 pl-5">
+          <ul>
             <li>
               « {MARKET_GAP_BAND_LABELS.under} » : la mise à prix est sous le bas de la fourchette ;
             </li>
@@ -314,50 +340,20 @@ function PageContent() {
             repère est indicatif : la mise à prix est un prix de départ, et il ne remplace ni une
             visite ni l’avis d’un professionnel.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="limites" title="Les limites à garder en tête">
-          <ul className="list-disc space-y-2 pl-5">
+        <ReadingSection {...SECTIONS.limites}>
+          <ul>
             {LIMITS.map((limit) => (
               <li key={limit}>{limit}</li>
             ))}
           </ul>
-        </Section>
+        </ReadingSection>
 
-        <Card as="section" aria-labelledby="pour-aller-plus-loin" className="bg-surface-muted">
-          <h2 id="pour-aller-plus-loin" className="font-display text-2xl font-semibold">
-            Pour aller plus loin
-          </h2>
-          <ul className="mt-3 list-disc space-y-1 pl-5 text-ink-soft">
-            <li>
-              <Link
-                href="/classement-des-annonces"
-                className="font-semibold text-gold-text underline"
-              >
-                Comment sont classées les annonces
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/simulateur-frais-encheres"
-                className="font-semibold text-gold-text underline"
-              >
-                Le simulateur de frais d’enchères
-              </Link>
-            </li>
-            <li>
-              <Link href={OBSERVATORY_PATH} className="font-semibold text-gold-text underline">
-                L’{OBSERVATORY_TITLE} : l’écart de prix mesuré sur onze ans
-              </Link>
-            </li>
-            <li>
-              <Link href="/sales" className="font-semibold text-gold-text underline">
-                Les ventes à venir
-              </Link>
-            </li>
-          </ul>
-        </Card>
-      </div>
-    </PageShell>
+        <ReadingSection {...SECTIONS.pourAllerPlusLoin}>
+          <ReadingLinks links={FURTHER_READING} />
+        </ReadingSection>
+      </ReadingLayout>
+    </main>
   );
 }

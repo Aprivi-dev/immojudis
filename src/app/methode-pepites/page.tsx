@@ -1,7 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Breadcrumb } from "@/components/Breadcrumb";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
-import { Card, PageShell } from "@/components/ui/primitives";
+import {
+  readingContents,
+  ReadingHeader,
+  ReadingLayout,
+  ReadingLinks,
+  ReadingSection,
+} from "@/components/reading/ReadingLayout";
 import {
   FLOOD_ADDRESS_MIN_SCORE,
   FLOOD_PARCEL_MAX_PROBES,
@@ -20,7 +27,6 @@ import {
   pepiteV12EffectiveClause,
   pepiteV2EffectiveClause,
 } from "./method";
-import { MethodSection as Section } from "@/components/MethodSection";
 
 const PAGE_TITLE = "Comment repérons-nous les pépites ?";
 
@@ -94,6 +100,41 @@ const ABSENCE_V1 = (
 const ABSENCE_V2 =
   "L’absence de ce repère ne permet de tirer aucune conclusion sur le bien : les données peuvent manquer, ou un critère, dont celui du risque d’inondation, peut ne pas être rempli. Immojudis n’indique pas, vente par vente, la raison. Un bien peut convenir à votre projet sans remplir ces critères.";
 
+const SECTIONS = {
+  definition: { id: "definition", title: "Ce qu’est le repère « Pépite »" },
+  ceQueCeNEstPas: { id: "ce-que-ce-n-est-pas", title: "Ce que le repère n’est pas" },
+  criteres: { id: "criteres", title: "Les critères et les seuils" },
+  gardeFous: { id: "garde-fous", title: "Les garde-fous" },
+  version12: { id: "version-1-2", title: "Ce que la version 1.2 ajoute" },
+  risqueInondation: { id: "risque-inondation", title: "Le risque d’inondation" },
+  stabilite: { id: "stabilite", title: "La stabilité du repère" },
+  prixProbable: { id: "prix-probable", title: "Le prix de référence et ses limites" },
+  ceQueVousVoyez: { id: "ce-que-vous-voyez", title: "Ce qui est visible, et par qui" },
+  nonMesure: { id: "non-mesure", title: "Ce que le repère ne mesure pas" },
+  miseAJour: { id: "mise-a-jour", title: "Mise à jour et retrait" },
+  independance: { id: "independance", title: "Indépendance" },
+  absence: { id: "absence", title: "Quand il n’y a pas de repère" },
+  historique: { id: "historique", title: "Historique des versions" },
+  sources: { id: "sources", title: "Sources des données" },
+  questionsFrequentes: { id: "questions-frequentes", title: "Questions fréquentes" },
+  signalerErreur: { id: "signaler-erreur", title: "Signaler une erreur" },
+  pourAllerPlusLoin: { id: "pour-aller-plus-loin", title: "Pour aller plus loin" },
+} as const;
+
+/** Parties qui n'existent qu'avec la règle v2. */
+const V2_SECTIONS: ReadonlySet<string> = new Set([
+  SECTIONS.risqueInondation.id,
+  SECTIONS.historique.id,
+  SECTIONS.sources.id,
+]);
+
+const FURTHER_READING = [
+  { href: "/ressources/prix-plafond-encheres-immobilieres", label: "Fixer son enchère plafond" },
+  { href: MARKET_GAP_METHOD_PATH, label: "Comment est calculé l’écart avec le marché" },
+  { href: "/classement-des-annonces", label: "Comment sont classées les annonces" },
+  { href: "/sales", label: "Les ventes à venir" },
+] as const;
+
 export default function Page() {
   return (
     <>
@@ -107,6 +148,7 @@ function PageContent() {
   const contactEmail = publicLegalPublisher().contactEmail;
   // Interrupteur serveur de la règle pepite-v2.1 : fermé (défaut), la page décrit pepite-v1.2, la règle appliquée.
   const v2 = pepiteV2EnabledFromEnv();
+  const sections = Object.values(SECTIONS).filter(({ id }) => v2 || !V2_SECTIONS.has(id));
   const version = activePepiteRuleVersion();
   const effectiveClause = pepiteV2EffectiveClause();
   const v12Clause = pepiteV12EffectiveClause();
@@ -119,14 +161,14 @@ function PageContent() {
     : [...NOT_MEASURED];
 
   return (
-    <PageShell
-      eyebrow="Transparence"
-      title={PAGE_TITLE}
-      description="Un repère calculé automatiquement, sur deux critères chiffrés et publics. Il n’est ni un conseil, ni une prévision de prix, ni une garantie."
-      width="narrow"
-    >
-      <div className="grid gap-5">
-        <Section id="definition" title="Ce qu’est le repère « Pépite »">
+    <main id="contenu">
+      <ReadingHeader
+        breadcrumb={<Breadcrumb current={PAGE_TITLE} />}
+        title={PAGE_TITLE}
+        description="Un repère calculé automatiquement, sur deux critères chiffrés et publics. Il n’est ni un conseil, ni une prévision de prix, ni une garantie."
+      />
+      <ReadingLayout contents={readingContents(sections)}>
+        <ReadingSection {...SECTIONS.definition}>
           <p>
             « Pépite » est un <strong>repère calculé automatiquement par Immojudis</strong>, à
             partir de critères publics. Il signale les ventes qui remplissent deux conditions
@@ -134,7 +176,7 @@ function PageContent() {
             informations : il combine deux questions (en vente notariale, seule la seconde est
             posée).
           </p>
-          <ol className="list-decimal space-y-2 pl-5">
+          <ol>
             <li>
               <strong>
                 Les ventes comparables passées ont-elles été le plus souvent adjugées sous l’enchère
@@ -173,10 +215,10 @@ function PageContent() {
             les critères, sa fiche et sa ligne dans la liste portent un badge « Pépite », avec un
             petit pictogramme de pépite.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="ce-que-ce-n-est-pas" title="Ce que le repère n’est pas">
-          <ul className="list-disc space-y-1 pl-5">
+        <ReadingSection {...SECTIONS.ceQueCeNEstPas}>
+          <ul>
             {notList.map((item) => (
               <li key={item}>{item}</li>
             ))}
@@ -186,9 +228,9 @@ function PageContent() {
             de votre avocat ou du notaire. Immojudis ne porte pas d’enchères et ne garantit aucune
             vente.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="criteres" title="Les critères et les seuils">
+        <ReadingSection {...SECTIONS.criteres}>
           <p>
             <strong>Version {version}.</strong> Les seuils ci-dessous sont des valeurs de départ,
             contrôlées sur le catalogue. Le repère est affiché depuis le 26 octobre 2026. Une
@@ -211,7 +253,7 @@ function PageContent() {
             quatre contrôles s’ajoutent : le marché local, la taille et la valeur du bien, et la
             copropriété (voir « Ce que la version 1.2 ajoute »).
           </p>
-          <h3 className="font-semibold text-foreground">Les ventes comparables</h3>
+          <h3>Les ventes comparables</h3>
           <p>
             La part des ventes adjugées sous l’enchère plafond estimée se mesure sur les ventes
             passées des {PEPITE_RULE_PARAMS.historyYears} dernières années, au même tribunal, dans
@@ -226,7 +268,7 @@ function PageContent() {
             ventes du tribunal seules à partir de {PEPITE_RULE_PARAMS.priceCourtOnlyFromSales}{" "}
             ventes, sur celles de toute la France en dessous.
           </p>
-          <h3 className="font-semibold text-foreground">Le premier critère, en détail</h3>
+          <h3>Le premier critère, en détail</h3>
           <p>
             Ce que ce chiffre mesure : la part des ventes comparables adjugées au tribunal sous
             l’enchère plafond estimée, hors lots non adjugés. Seules les ventes qui ont trouvé un
@@ -250,8 +292,8 @@ function PageContent() {
             la vente n’entre pas. Un repère déjà attribué n’est pas soumis à cette condition : il
             reste, et le critère est indiqué « à confirmer » dans le détail du calcul.
           </p>
-          <h3 className="font-semibold text-foreground">Selon le type de vente</h3>
-          <ul className="list-disc space-y-2 pl-5">
+          <h3>Selon le type de vente</h3>
+          <ul>
             <li>
               <strong>Vente au tribunal :</strong> les deux tests doivent être réussis. Au moins{" "}
               {PEPITE_RULE_PARAMS.chanceMinPct} % des ventes comparables ont été adjugées sous
@@ -287,14 +329,14 @@ function PageContent() {
             assez nombreux, ces ventes pourraient être soumises aux deux tests, par une nouvelle
             version.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="garde-fous" title="Les garde-fous">
+        <ReadingSection {...SECTIONS.gardeFous}>
           <p>
             En plus des deux tests, le repère n’est attribué que si toutes ces conditions sont
             réunies :
           </p>
-          <ul className="list-disc space-y-2 pl-5">
+          <ul>
             {guardrails.map((item) => (
               <li key={item}>{item}</li>
             ))}
@@ -303,14 +345,14 @@ function PageContent() {
             Le plafond est calculé, par prudence, sur la valeur basse de la fourchette d’estimation
             du bien, et non sur sa valeur centrale.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="version-1-2" title="Ce que la version 1.2 ajoute">
+        <ReadingSection {...SECTIONS.version12}>
           <p>
             Ces contrôles s’ajoutent aux deux critères chiffrés. Sauf indication contraire, une
             donnée manquante n’exclut pas la vente.
           </p>
-          <ul className="list-disc space-y-2 pl-5">
+          <ul>
             <li>
               <strong>Rénovation énergétique.</strong> Le coût total du second critère inclut un
               coût de rénovation énergétique estimé : {v12.energyRenovationFEurPerM2}&nbsp;€ par m²
@@ -355,10 +397,10 @@ function PageContent() {
             vente. Le signal sur la copropriété, comme les autres signaux bloquants, retire le
             repère aussitôt.
           </p>
-        </Section>
+        </ReadingSection>
 
         {v2 ? (
-          <Section id="risque-inondation" title="Le risque d’inondation">
+          <ReadingSection {...SECTIONS.risqueInondation}>
             <p>
               Depuis la version pepite-v2.1{effectiveClause}, le repère n’est pas attribué à un bien
               dont la position connue se trouve dans la zone que la crue fréquente d’un territoire à
@@ -415,15 +457,15 @@ function PageContent() {
               (vente notariale interactive), ni la lecture du plan de prévention et du règlement
               d’urbanisme, ni la visite, ni l’avis de votre avocat ou du notaire.
             </p>
-          </Section>
+          </ReadingSection>
         ) : null}
 
-        <Section id="stabilite" title="La stabilité du repère">
+        <ReadingSection {...SECTIONS.stabilite}>
           <p>
             Pour éviter qu’un repère apparaisse et disparaisse d’un jour à l’autre, on n’y entre pas
             et on n’en sort pas au même seuil.
           </p>
-          <ul className="list-disc space-y-1 pl-5">
+          <ul>
             <li>
               Une vente reçoit le repère après {PEPITE_RULE_PARAMS.favourableEvaluations}{" "}
               évaluations favorables consécutives.
@@ -444,9 +486,9 @@ function PageContent() {
               page « Comment est calculé l’écart avec le marché » fait aussi sortir le repère.
             </li>
           </ul>
-        </Section>
+        </ReadingSection>
 
-        <Section id="prix-probable" title="Le prix de référence et ses limites">
+        <ReadingSection {...SECTIONS.prixProbable}>
           <p>
             Le <strong>prix de référence</strong> est la mise à prix multipliée par le rapport
             habituel entre le prix d’adjudication et la mise à prix des ventes comparables. On
@@ -476,24 +518,21 @@ function PageContent() {
             n’est pas un prix que vous paierez. Les montants se présentent comme une « enchère
             plafond estimée » ou, pour une vente par offres, une « offre plafond estimée ».
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="ce-que-vous-voyez" title="Ce qui est visible, et par qui">
+        <ReadingSection {...SECTIONS.ceQueVousVoyez}>
           <p>
             Lorsqu’il est attribué, le repère « Pépite » est visible par tous. Le montant de
             l’enchère plafond estimée (ou de l’offre plafond estimée) et le détail du calcul sont
             réservés à l’offre Analyse ou à un déblocage de la vente, dans les conditions fixées par
-            les{" "}
-            <Link href="/conditions-generales" className="font-semibold text-gold-text underline">
-              conditions générales
-            </Link>
-            . Cela n’a aucune influence sur l’attribution du repère, qui obéit aux seuls critères
-            publiés sur cette page.
+            les <Link href="/conditions-generales">conditions générales</Link>. Cela n’a aucune
+            influence sur l’attribution du repère, qui obéit aux seuls critères publiés sur cette
+            page.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="non-mesure" title="Ce que le repère ne mesure pas">
-          <ul className="list-disc space-y-2 pl-5">
+        <ReadingSection {...SECTIONS.nonMesure}>
+          <ul>
             {notMeasured.map((item) => (
               <li key={item}>{item}</li>
             ))}
@@ -503,15 +542,12 @@ function PageContent() {
             foncières) : elle n’intègre ni l’état du bien ni son occupation, à la seule exception de
             la réduction pour bien loué, appliquée au second critère. Ses limites sont détaillées
             sur{" "}
-            <Link href={MARKET_GAP_METHOD_PATH} className="font-semibold text-gold-text underline">
-              la page de méthode de l’écart avec le marché
-            </Link>
-            .
+            <Link href={MARKET_GAP_METHOD_PATH}>la page de méthode de l’écart avec le marché</Link>.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="mise-a-jour" title="Mise à jour et retrait">
-          <ul className="list-disc space-y-2 pl-5">
+        <ReadingSection {...SECTIONS.miseAJour}>
+          <ul>
             <li>
               Le repère est recalculé régulièrement, au moins une fois par jour (sous réserve du gel
               de {PEPITE_RULE_PARAMS.freezeDaysBeforeSale} jours, voir « La stabilité du repère »).
@@ -528,9 +564,9 @@ function PageContent() {
               si ses contrôles montrent qu’il n’est pas assez fiable.
             </li>
           </ul>
-        </Section>
+        </ReadingSection>
 
-        <Section id="independance" title="Indépendance">
+        <ReadingSection {...SECTIONS.independance}>
           <p>
             <strong>
               Aucune rémunération ne peut obtenir ou améliorer une Pépite : ni les cabinets
@@ -543,24 +579,18 @@ function PageContent() {
             publicité, ni le profil de la personne qui consulte. Les encarts de cabinets d’avocats,
             signalés comme publicité, sont séparés des annonces et sans lien avec le repère. Le
             repère ne change pas l’ordre par défaut des annonces, décrit sur la page{" "}
-            <Link
-              href="/classement-des-annonces"
-              className="font-semibold text-gold-text underline"
-            >
-              Comment sont classées les annonces
-            </Link>
-            .
+            <Link href="/classement-des-annonces">Comment sont classées les annonces</Link>.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Section id="absence" title="Quand il n’y a pas de repère">
+        <ReadingSection {...SECTIONS.absence}>
           <p>{absenceText}</p>
-        </Section>
+        </ReadingSection>
 
         {v2 ? (
           <>
-            <Section id="historique" title="Historique des versions">
-              <ul className="list-disc space-y-1 pl-5">
+            <ReadingSection {...SECTIONS.historique}>
+              <ul>
                 <li>
                   pepite-v2.1{effectiveClause} : ajout du contrôle du risque d’inondation à la
                   version 1.2.
@@ -576,10 +606,10 @@ function PageContent() {
                 </li>
                 <li>pepite-v1 (depuis le 26 octobre 2026) : version initiale.</li>
               </ul>
-            </Section>
+            </ReadingSection>
 
-            <Section id="sources" title="Sources des données">
-              <ul className="list-disc space-y-2 pl-5">
+            <ReadingSection {...SECTIONS.sources}>
+              <ul>
                 <li>
                   <strong>Géorisques</strong> (ministère de la Transition écologique, BRGM) :
                   cartographie des territoires à risque important d’inondation (TRI), scénario de
@@ -600,12 +630,12 @@ function PageContent() {
                 pas que Géorisques, l’IGN ou leurs partenaires cautionnent ce repère, calculé par
                 Immojudis.
               </p>
-            </Section>
+            </ReadingSection>
           </>
         ) : null}
 
-        <Section id="questions-frequentes" title="Questions fréquentes">
-          <h3 className="font-semibold text-foreground">Qu’est-ce qu’une pépite ?</h3>
+        <ReadingSection {...SECTIONS.questionsFrequentes}>
+          <h3>Qu’est-ce qu’une pépite ?</h3>
           <p>
             C’est un repère calculé automatiquement par Immojudis, à partir de critères publics. Il
             signale les ventes qui remplissent deux conditions chiffrées : au moins{" "}
@@ -615,18 +645,16 @@ function PageContent() {
             {PEPITE_RULE_PARAMS.maxCostShareNotaryPct} % en vente notariale, où seule cette seconde
             condition est posée).
           </p>
-          <h3 className="font-semibold text-foreground">Est-ce un conseil ?</h3>
+          <h3>Est-ce un conseil ?</h3>
           <p>
             Non. Ce n’est pas un conseil en investissement, ni un conseil juridique ou financier, ni
             une recommandation d’acheter ou d’enchérir, ni une garantie de prix, de rendement,
             d’adjudication ou de revente. Il ne remplace ni la lecture du cahier des conditions de
             vente, ni la visite, ni l’avis de votre avocat ou du notaire.
           </p>
-          <h3 className="font-semibold text-foreground">
-            Pourquoi ce bien n’a-t-il pas de pépite ?
-          </h3>
+          <h3>Pourquoi ce bien n’a-t-il pas de pépite ?</h3>
           <p>{absenceText}</p>
-          <h3 className="font-semibold text-foreground">Qui peut obtenir une pépite ?</h3>
+          <h3>Qui peut obtenir une pépite ?</h3>
           <p>
             Toute vente qui remplit les critères, sans que l’équipe choisisse les ventes une à une.
             Aucune rémunération ne peut obtenir ou améliorer une Pépite : ni les cabinets d’avocats
@@ -634,71 +662,26 @@ function PageContent() {
             publient des annonces. Les ventes domaniales et les ventes de type inconnu n’ont pas de
             repère.
           </p>
-        </Section>
+        </ReadingSection>
 
-        <Card as="section" aria-labelledby="signaler-erreur" className="bg-surface-muted">
-          <h2 id="signaler-erreur" className="font-display text-2xl font-semibold">
-            Signaler une erreur
-          </h2>
-          <p className="mt-3 text-ink-soft">
+        <ReadingSection {...SECTIONS.signalerErreur}>
+          <p>
             Un repère qui vous semble erroné, une donnée inexacte sur une fiche : écrivez-nous
-            depuis la page{" "}
-            <Link href="/contact" className="font-semibold text-gold-text underline">
-              Contact
-            </Link>
+            depuis la page <Link href="/contact">Contact</Link>
             {contactEmail ? (
               <>
                 {" "}
-                ou à{" "}
-                <a
-                  href={`mailto:${contactEmail}`}
-                  className="font-semibold text-gold-text underline"
-                >
-                  {contactEmail}
-                </a>
+                ou à <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
               </>
             ) : null}
             . Nous vérifions le signalement et corrigeons ou retirons le repère si nécessaire.
           </p>
-        </Card>
+        </ReadingSection>
 
-        <Card as="section" aria-labelledby="pour-aller-plus-loin" className="bg-surface-muted">
-          <h2 id="pour-aller-plus-loin" className="font-display text-2xl font-semibold">
-            Pour aller plus loin
-          </h2>
-          <ul className="mt-3 list-disc space-y-1 pl-5 text-ink-soft">
-            <li>
-              <Link
-                href="/ressources/prix-plafond-encheres-immobilieres"
-                className="font-semibold text-gold-text underline"
-              >
-                Fixer son enchère plafond
-              </Link>
-            </li>
-            <li>
-              <Link
-                href={MARKET_GAP_METHOD_PATH}
-                className="font-semibold text-gold-text underline"
-              >
-                Comment est calculé l’écart avec le marché
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/classement-des-annonces"
-                className="font-semibold text-gold-text underline"
-              >
-                Comment sont classées les annonces
-              </Link>
-            </li>
-            <li>
-              <Link href="/sales" className="font-semibold text-gold-text underline">
-                Les ventes à venir
-              </Link>
-            </li>
-          </ul>
-        </Card>
-      </div>
-    </PageShell>
+        <ReadingSection {...SECTIONS.pourAllerPlusLoin}>
+          <ReadingLinks links={FURTHER_READING} />
+        </ReadingSection>
+      </ReadingLayout>
+    </main>
   );
 }

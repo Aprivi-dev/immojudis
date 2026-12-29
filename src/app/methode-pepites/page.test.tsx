@@ -32,7 +32,7 @@ const plain = (text: string) =>
     .trim();
 
 function section(name: string) {
-  return screen.getByRole("region", { name });
+  return screen.getByRole("region", { name: (label) => plain(label) === name });
 }
 
 function sectionText(name: string) {
@@ -54,9 +54,9 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
   it("porte le contenu principal #contenu et un seul titre de niveau 1", () => {
     const { container } = render(<Page />);
     expect(container.querySelector("main#contenu")).not.toBeNull();
-    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
-      "Comment repérons-nous les pépites ?",
-    ]);
+    expect(
+      screen.getAllByRole("heading", { level: 1 }).map((h) => plain(h.textContent ?? "")),
+    ).toEqual(["Comment repérons-nous les pépites ?"]);
   });
 
   it("dit ce que c'est : un repère calculé automatiquement sur des critères publics, sans promesse de potentiel", () => {
@@ -431,7 +431,7 @@ describe("page « Comment repérons-nous les pépites ? »", () => {
     expect(
       within(faq)
         .getAllByRole("heading", { level: 3 })
-        .map((h) => h.textContent),
+        .map((h) => plain(h.textContent ?? "")),
     ).toEqual([
       "Qu’est-ce qu’une pépite ?",
       "Est-ce un conseil ?",

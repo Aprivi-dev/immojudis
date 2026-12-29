@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { keepPunctuation } from "@/lib/format/typography";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,9 @@ export function ReadingHeader({
         </h1>
         <div>
           {description ? (
-            <div className="text-lg leading-relaxed text-pretty">{description}</div>
+            <div className="text-lg leading-relaxed text-pretty">
+              {typeof description === "string" ? keepPunctuation(description) : description}
+            </div>
           ) : null}
           {meta ? <p className="mt-6 text-note text-ink-soft">{meta}</p> : null}
         </div>
@@ -86,5 +89,47 @@ export function ReadingLayout({
       ) : null}
       <div className={cn(styles.text, "lg:col-start-2")}>{children}</div>
     </div>
+  );
+}
+
+/** Une partie d'une page à lire : `id` est aussi l'ancre du sommaire. */
+export function ReadingSection({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id}>
+      <h2 id={id}>{keepPunctuation(title)}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** Le sommaire tiré des parties d'une page, dans leur ordre. */
+export function readingContents(sections: readonly { id: string; title: string }[]) {
+  return {
+    label: "Sommaire",
+    title: "Sommaire",
+    items: sections.map(({ id, title }) => ({ href: `#${id}`, label: keepPunctuation(title) })),
+  };
+}
+
+/** Des liens en lignes, à la fin d'une page à lire. */
+export function ReadingLinks({ links }: { links: readonly { href: string; label: string }[] }) {
+  return (
+    <ul className="gap-0 border-b border-rule *:p-0 *:before:hidden">
+      {links.map((link) => (
+        <li key={link.href}>
+          <Link href={link.href} className="ruled-link">
+            {link.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
