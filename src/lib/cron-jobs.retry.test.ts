@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   recentSuccess: false,
+  /** Rapport du dernier passage réussi. */
+  recentSummary: {} as Record<string, unknown>,
   eq: [] as Array<[string, unknown]>,
 }));
 
@@ -14,7 +16,11 @@ vi.mock("@/integrations/supabase/client.server", () => {
       return chain;
     },
     gte: () => chain,
-    limit: async () => ({ data: mocks.recentSuccess ? [{ id: "run-0" }] : [], error: null }),
+    order: () => chain,
+    limit: async () => ({
+      data: mocks.recentSuccess ? [{ id: "run-0", summary: mocks.recentSummary }] : [],
+      error: null,
+    }),
   };
   return { supabaseAdmin: { rpc: mocks.rpc, from: () => chain } };
 });
@@ -40,6 +46,7 @@ describe("cron retries and catch-up", () => {
   beforeEach(() => {
     process.env.CRON_SECRET = "cron-test-secret";
     mocks.recentSuccess = false;
+    mocks.recentSummary = {};
     mocks.eq = [];
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -127,6 +134,17 @@ describe("cron retries and catch-up", () => {
     expect(await response.json()).toMatchObject({ ok: true, skipped: "already_succeeded" });
     expect(handler).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("le passage de rattrapage s'exécute quand le passage réussi du matin a manqué de temps", async () => {
+    mocks.recentSuccess = true;
+    mocks.recentSummary = { catchUpNeeded: true };
+    mocks.rpc.mockResolvedValue({ data: "run-2", error: null });
+    const handler = vi.fn().mockResolvedValue({});
+
+    await runMonitoredCron(cronRequest("30 9 * * *"), "alert-notifications", handler);
+
+    expect(handler).toHaveBeenCalledWith({ catchUp: true });
   });
 
   it("le passage de rattrapage s'exécute quand le passage du matin a échoué", async () => {

@@ -7,6 +7,8 @@ import {
   resolveNoReplyEmailConfig,
   type EmailAlertDeliveryConfig,
 } from "@/lib/email-alerts";
+import { releaseEmailClaim } from "@/lib/email-claim-release";
+import { openSendGate } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { onboardingEmailMode, type EmailFeatureMode } from "@/lib/email-feature-mode";
 import { parisDateKey } from "@/lib/paris-time";
@@ -50,6 +52,8 @@ export type OnboardingEmailSummary = {
   skipped: number;
   /** Essais épuisés ou trop anciens : un message a pu partir sans qu'on le sache (journal Resend). */
   needsReview: number;
+  /** Comptes reportés sans consommer d'essai : le prestataire n'accepte plus d'envois, ou réserve atteinte. */
+  deferredAccountCount: number;
   configured: boolean;
   interrupted: boolean;
 };
@@ -64,6 +68,7 @@ function emptySummary(mode: EmailFeatureMode): OnboardingEmailSummary {
     failed: 0,
     skipped: 0,
     needsReview: 0,
+    deferredAccountCount: 0,
     configured: true,
     interrupted: false,
   };
@@ -150,6 +155,7 @@ async function claimNotice(userId: string, now: Date): Promise<boolean> {
 type Journal = {
   claim: (userId: string, now: Date) => Promise<boolean>;
   mark: typeof markNotice;
+  release: (userId: string) => Promise<void>;
   idempotencyKey: (userId: string, now: Date) => string;
 };
 
@@ -157,11 +163,13 @@ const JOURNALS: Record<"internal" | "on", Journal> = {
   on: {
     claim: claimNotice,
     mark: markNotice,
+    release: (userId) => releaseEmailClaim("onboarding_email_notices", { user_id: userId }),
     idempotencyKey: (userId) => `immojudis-onboarding-${userId}`,
   },
   internal: {
     claim: async () => true,
     mark: async () => undefined,
+    release: async () => undefined,
     idempotencyKey: (userId, now) => `immojudis-onboarding-internal-${userId}-${parisDateKey(now)}`,
   },
 };
@@ -193,8 +201,13 @@ export async function runOnboardingEmails({
   }
 
   const journal = JOURNALS[mode];
+  const gate = openSendGate({ reserve: true });
   const startedAt = Date.now();
-  for (const recipient of recipients) {
+  for (const [index, recipient] of recipients.entries()) {
+    if (gate.closed) {
+      summary.deferredAccountCount += recipients.length - index;
+      break;
+    }
     if (Date.now() - startedAt > budgetMs) {
       summary.interrupted = true;
       break;
@@ -230,6 +243,7 @@ export async function runOnboardingEmails({
           mode,
           userId: recipient.userId,
         });
+        gate.accepted(result);
         await journal.mark(
           recipient.userId,
           { status: "sent", message_id: result.id, sent_at: now.toISOString() },
@@ -237,7 +251,14 @@ export async function runOnboardingEmails({
         );
         summary.sent += 1;
       } catch (sendError) {
-        await journal.mark(recipient.userId, { status: "failed", error: "send_failed" }, now);
+        const limit = gate.refused(sendError);
+        // Refus pour limite : l'email n'est pas parti, il ne consomme pas d'essai.
+        if (limit) await journal.release(recipient.userId);
+        else await journal.mark(recipient.userId, { status: "failed", error: "send_failed" }, now);
+        if (limit === "quota") {
+          summary.deferredAccountCount += 1;
+          continue;
+        }
         summary.failed += 1;
         console.warn(
           JSON.stringify({

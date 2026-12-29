@@ -72,7 +72,7 @@ import {
   InformationAgentSentButUnrecordedError,
   InformationAgentUnverifiedSendError,
 } from "@/lib/information-agent/send";
-import { ResendRejectedError } from "@/lib/email-alerts";
+import { ResendRejectedError } from "@/lib/resend-limits";
 import { issueAutopilotTrigger } from "@/lib/information-agent/schemas";
 import { AutopilotSendRefusedError } from "@/lib/information-agent/autopilot-send-guard";
 import { PublicApiError } from "@/lib/api-errors";

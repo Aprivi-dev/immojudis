@@ -314,7 +314,7 @@ describe("passage d'envoi des alertes : échecs partiels", () => {
     expect(() =>
       assertAlertNotificationDispatchComplete({ ...base, emailLeftInQueueCount: 1 }),
     ).toThrow(
-      "Alertes e-mail : 1 envoi(s) laissé(s) en file après une lecture ou une écriture en échec.",
+      "Alertes e-mail : 1 envoi(s) laissé(s) en file : lecture ou écriture en échec, ou envois trop rapprochés.",
     );
   });
 

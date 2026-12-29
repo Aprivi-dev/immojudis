@@ -3,11 +3,8 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { asJson } from "@/lib/supabase-json";
-import {
-  ResendRejectedError,
-  resolveTransactionalEmailConfig,
-  type ResendEmailMessage,
-} from "@/lib/email-alerts";
+import { resolveTransactionalEmailConfig, type ResendEmailMessage } from "@/lib/email-alerts";
+import { ResendRejectedError } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { cleanSaleTitle } from "@/lib/sale-title";
 import { asRecord, escapeHtml, numberValue, trimmedStringValue } from "@/lib/guards";

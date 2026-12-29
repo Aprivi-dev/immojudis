@@ -36,8 +36,8 @@ notifications dans l'application ne dépendent pas de l'interrupteur.
 ## Vérifier
 
 - `select started_at, status, summary from operational_job_runs where job_name = 'alert-notifications'
-order by started_at desc limit 3;` : le résumé du passage suivant montre `emailMode: "off"`,
-  `emailCandidateCount: 0` et `emailHeldBackCount` égal au nombre d'emails en file.
+order by started_at desc limit 3;` : le résumé du passage suivant montre `emailMode: "off"` et
+  `emailCandidateCount: 0`. La file n'est pas lue : compter les emails en file avec la requête de « Traiter la file ».
 - `select delivery_status, count(*) from user_alert_notifications where delivery_channel = 'email'
 and created_at > now() - interval '2 days' group by 1;` : plus de nouvelle ligne `sent`.
 
@@ -59,15 +59,15 @@ where delivery_channel = 'email' and delivery_status = 'queued';
 ```
 
 Si les emails sont corrects, ils partent au retour de `on`, regroupés par personne (un seul email par passage et
-par compte). Garde d'ancienneté : un email en file dont l'échéance (`scheduled_for`) remonte à plus de 48 h est
-annulé au lieu d'être envoyé. Elle ne vérifie pas la date de la vente : un email de moins de 48 h dont la vente est
-passée partirait quand même.
+par compte). Garde d'ancienneté : un email en file dont l'échéance (`scheduled_for`) remonte à plus de six jours
+est annulé au lieu d'être envoyé. Chaque vente est relue juste avant l'envoi : close, passée, retirée, reportée ou sortie des
+critères de l'alerte, elle n'est pas annoncée.
 
 ## Reprise
 
 1. Corriger la cause (règle d'alerte, contenu, consentement).
 2. Annuler l'arriéré avant de réactiver (requête de « Traiter la file ») : tout ce qui est en file et de moins de
-   48 h part d'un coup au retour de `on`. À défaut, lire au moins le nombre de lignes et leurs dates.
+   six jours part d'un coup au retour de `on`. À défaut, lire au moins le nombre de lignes et leurs dates.
 3. Passer à `internal` pour un passage : seuls les administrateurs reçoivent l'email, à relire. Ce mode ne lit
    que leurs emails en file : ceux des autres comptes restent `queued` jusqu'au retour de `on` (ou jusqu'à leur
    annulation).

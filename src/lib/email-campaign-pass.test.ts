@@ -5,11 +5,13 @@ import {
   followedSalesInWindow,
   runEmailPass,
 } from "@/lib/email-campaign-pass";
+import { openSendGate, ResendRejectedError } from "@/lib/resend-limits";
 import type { SaleCalendarRow } from "@/lib/sale-calendar";
 import { saleTimeZone } from "@/lib/sale-timezone";
 
 const users = (count: number) => Array.from({ length: count }, (_, index) => `user-${index + 1}`);
 const FAR = Number.MAX_SAFE_INTEGER;
+const OPEN = openSendGate({ reserve: false });
 
 afterEach(() => vi.useRealTimers());
 
@@ -24,9 +26,13 @@ describe("runEmailPass", () => {
       running.now -= 1;
     };
 
-    const result = await runEmailPass(users(10), processUser, { deadline: FAR, name: "Test" });
+    const result = await runEmailPass(users(10), processUser, {
+      deadline: FAR,
+      gate: OPEN,
+      name: "Test",
+    });
 
-    expect(result).toEqual({ truncated: false });
+    expect(result).toEqual({ truncated: false, deferredAccountCount: 0 });
     expect(started).toEqual(users(10));
     expect(running.max).toBe(EMAIL_PASS_USER_CONCURRENCY);
   });
@@ -41,18 +47,45 @@ describe("runEmailPass", () => {
       vi.setSystemTime(2_001);
     };
 
-    const result = await runEmailPass(users(10), processUser, { deadline: 2_000, name: "Test" });
+    const result = await runEmailPass(users(10), processUser, {
+      deadline: 2_000,
+      gate: OPEN,
+      name: "Test",
+    });
 
-    expect(result).toEqual({ truncated: true });
+    expect(result).toEqual({ truncated: true, deferredAccountCount: 0 });
     expect(processed).toEqual(users(EMAIL_PASS_USER_CONCURRENCY));
+  });
+
+  it("limite du prestataire : ne lance plus aucun lot et compte les comptes non examinés", async () => {
+    const gate = openSendGate({ reserve: false });
+    const processUser = vi.fn(async () => {
+      gate.refused(new ResendRejectedError(429, "x", "daily_quota_exceeded"));
+    });
+
+    const result = await runEmailPass(users(10), processUser, {
+      deadline: FAR,
+      gate,
+      name: "Test",
+    });
+
+    expect(result).toEqual({
+      truncated: false,
+      deferredAccountCount: 10 - EMAIL_PASS_USER_CONCURRENCY,
+    });
+    expect(processUser).toHaveBeenCalledTimes(EMAIL_PASS_USER_CONCURRENCY);
   });
 
   it("ne commence pas quand l'échéance est déjà passée", async () => {
     const processUser = vi.fn(async () => undefined);
 
-    const result = await runEmailPass(users(3), processUser, { deadline: 0, name: "Test" });
+    const result = await runEmailPass(users(3), processUser, {
+      deadline: 0,
+      gate: OPEN,
+      name: "Test",
+    });
 
-    expect(result).toEqual({ truncated: true });
+    expect(result).toEqual({ truncated: true, deferredAccountCount: 0 });
     expect(processUser).not.toHaveBeenCalled();
   });
 
@@ -65,7 +98,7 @@ describe("runEmailPass", () => {
     };
 
     await expect(
-      runEmailPass(users(10), processUser, { deadline: FAR, name: "Test" }),
+      runEmailPass(users(10), processUser, { deadline: FAR, gate: OPEN, name: "Test" }),
     ).rejects.toBe(reading);
     expect(processed).toEqual(users(EMAIL_PASS_USER_CONCURRENCY));
   });
@@ -76,16 +109,16 @@ describe("runEmailPass", () => {
     };
 
     await expect(
-      runEmailPass(users(1), processUser, { deadline: FAR, name: "Weekly digest" }),
+      runEmailPass(users(1), processUser, { deadline: FAR, gate: OPEN, name: "Weekly digest" }),
     ).rejects.toThrow("Weekly digest: user processing failed.");
   });
 
   it("ne fait rien sans destinataire", async () => {
     const processUser = vi.fn(async () => undefined);
 
-    await expect(runEmailPass([], processUser, { deadline: 0, name: "Test" })).resolves.toEqual({
-      truncated: false,
-    });
+    await expect(
+      runEmailPass([], processUser, { deadline: 0, gate: OPEN, name: "Test" }),
+    ).resolves.toEqual({ truncated: false, deferredAccountCount: 0 });
     expect(processUser).not.toHaveBeenCalled();
   });
 });

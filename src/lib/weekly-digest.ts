@@ -2,6 +2,7 @@ import "server-only";
 import { ConfigurationError } from "@/lib/api-errors";
 import { errorDetailForLog } from "@/lib/error-detail-for-log";
 import { resolveNoReplyEmailConfig } from "@/lib/email-alerts";
+import { openSendGate, resendLimit } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import { weeklyDigestMode, type EmailFeatureMode } from "@/lib/email-feature-mode";
 import { recentSaleChanges, type SaleChangeTopic } from "@/lib/sale-change-display";
@@ -161,6 +162,8 @@ export interface WeeklyDigestStore {
   }): Promise<string | null>;
   markSent(id: string, args: { messageId: string | null; at: Date }): Promise<void>;
   markFailed(id: string, args: { error: WeeklyDigestFailureCode }): Promise<void>;
+  /** Rend l'essai d'un envoi refusé pour limite (`releaseEmailClaim`). */
+  release(id: string): Promise<void>;
   userEmail(userId: string): Promise<string | null>;
 }
 
@@ -333,6 +336,8 @@ export type WeeklyDigestRunSummary = {
   skippedStale: number;
   emailsSent: number;
   emailsFailed: number;
+  /** Comptes reportés sans consommer d'essai : le prestataire n'accepte plus d'envois, ou réserve atteinte. */
+  deferredAccountCount: number;
   /** Vrai quand le temps imparti s'est écoulé avant la fin : le passage doit être rejoué. */
   truncated: boolean;
   skipped: "off" | null;
@@ -352,6 +357,7 @@ function emptySummary(mode: EmailFeatureMode): WeeklyDigestRunSummary {
     skippedStale: 0,
     emailsSent: 0,
     emailsFailed: 0,
+    deferredAccountCount: 0,
     truncated: false,
     skipped: null,
   };
@@ -448,6 +454,7 @@ export async function runWeeklyDigest({
   );
 
   const deadline = Date.now() + EMAIL_PASS_BUDGET_MS;
+  const gate = openSendGate({ reserve: true });
   async function processUser(userId: string) {
     const weekKey = weekKeyOf.get(userId) as string;
     const content = await buildDigestContent({ store, userId, now, stats: summary });
@@ -481,7 +488,9 @@ export async function runWeeklyDigest({
           ...(error === undefined ? {} : { detail: errorDetailForLog(error).slice(0, 200) }),
         }),
       );
-      await store.markFailed(id, { error: code });
+      // Refus pour limite : l'email n'est pas parti, il ne consomme pas d'essai.
+      if (resendLimit(error)) await store.release(id);
+      else await store.markFailed(id, { error: code });
       summary.emailsFailed += 1;
     };
 
@@ -521,15 +530,26 @@ export async function runWeeklyDigest({
         mode: sendMode,
         userId,
       });
+      gate.accepted(result);
       stage = "journal_failed";
       await store.markSent(id, { messageId: result.id, at: new Date() });
       summary.emailsSent += 1;
     } catch (error) {
+      if (gate.refused(error) === "quota") {
+        await store.release(id);
+        summary.deferredAccountCount += 1;
+        return;
+      }
       await fail(stage, error);
     }
   }
 
-  const pass = await runEmailPass(recipients, processUser, { deadline, name: "Weekly digest" });
+  const pass = await runEmailPass(recipients, processUser, {
+    deadline,
+    gate,
+    name: "Weekly digest",
+  });
   summary.truncated = pass.truncated;
+  summary.deferredAccountCount += pass.deferredAccountCount;
   return summary;
 }

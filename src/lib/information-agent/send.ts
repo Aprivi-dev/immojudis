@@ -8,7 +8,7 @@ import {
   renderInformationRequestEmail,
 } from "../../../emails/information-request";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
-import { ResendRejectedError } from "@/lib/email-alerts";
+import { ResendRejectedError } from "@/lib/resend-limits";
 import { errorDetailForLog } from "@/lib/error-detail-for-log";
 import { assertNoInformationAgentCommercialMention } from "@/lib/information-agent-commercial-guard";
 import { informationAgentContributionUrl } from "@/lib/information-agent-contribution";

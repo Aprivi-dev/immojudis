@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { isAvailableInformationAgentStatus } from "@/lib/admin-information-agent-sale";
 import { PublicApiError } from "@/lib/api-errors";
 import { chunks } from "@/lib/chunks";
-import { isCertainResendRefusal } from "@/lib/email-alerts";
+import { isCertainResendRefusal } from "@/lib/resend-limits";
 import { assertNoInformationAgentCommercialMention } from "@/lib/information-agent-commercial-guard";
 import { informationAgentControllerIdentity } from "@/lib/information-agent-compliance";
 import {

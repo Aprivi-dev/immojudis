@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { errorDetailForLog } from "@/lib/error-detail-for-log";
 import { formatWeekdayDate } from "@/lib/format/dates";
 import { resolveNoReplyEmailConfig } from "@/lib/email-alerts";
+import { openSendGate, resendLimit } from "@/lib/resend-limits";
 import { sendTrackedEmail } from "@/lib/send-tracked-email";
 import {
   describeSaleChange,
@@ -140,6 +141,8 @@ export interface SaleReminderStore {
   }): Promise<string | null>;
   markSent(ids: string[], args: { messageId: string | null; at: Date }): Promise<void>;
   markFailed(ids: string[], args: { error: SaleReminderFailureCode }): Promise<void>;
+  /** Rend l'essai d'envois refusés pour limite (`releaseEmailClaim`). */
+  release(ids: string[]): Promise<void>;
   userEmail(userId: string): Promise<string | null>;
   /** Purge les lignes anciennes du journal ; renvoie leur nombre. */
   purgeJournal(): Promise<number>;
@@ -164,6 +167,8 @@ export type SaleReminderRunSummary = {
   truncated: boolean;
   /** Éléments détectés mais non réservés faute de place (plus de 50 pour une personne). */
   deferred: number;
+  /** Comptes reportés sans consommer d'essai : le prestataire n'accepte plus d'envois, ou réserve atteinte. */
+  deferredAccountCount: number;
   /** Rappels d'audience (J-7, J-1) dus aujourd'hui, avant la garde de fraîcheur. */
   audienceDue: number;
   /** Rappels d'audience non envoyés faute de vérification récente de la vente à la source. */
@@ -187,6 +192,7 @@ function emptySummary(mode: EmailFeatureMode): SaleReminderRunSummary {
     purgedJournalRows: 0,
     truncated: false,
     deferred: 0,
+    deferredAccountCount: 0,
     audienceDue: 0,
     skippedStale: 0,
     truncatedUsers: 0,
@@ -510,6 +516,8 @@ export async function runSaleReminders({
   recipients = rotateRecipients(recipients, now, catchUp);
 
   const deadline = Date.now() + EMAIL_PASS_BUDGET_MS;
+  // Email indispensable : il part tant que le prestataire l'accepte, réserve comprise.
+  const gate = openSendGate({ reserve: false });
   async function processUser(userId: string) {
     const detected = await detectRemindersForUser({ store, userId, now, stats: summary });
     summary.candidates += detected.length;
@@ -549,7 +557,9 @@ export async function runSaleReminders({
           ...(error === undefined ? {} : { detail: errorDetailForLog(error).slice(0, 200) }),
         }),
       );
-      await store.markFailed(ids, { error: code });
+      // Refus pour limite : l'email n'est pas parti, il ne consomme pas d'essai.
+      if (resendLimit(error)) await store.release(ids);
+      else await store.markFailed(ids, { error: code });
       summary.emailsFailed += 1;
     };
 
@@ -597,18 +607,29 @@ export async function runSaleReminders({
           mode: sendMode,
           userId,
         });
+        gate.accepted(result);
         stage = "journal_failed";
         await store.markSent(ids, { messageId: result.id, at: new Date() });
         summary.emailsSent += 1;
         for (const { reminder } of group) summary.sentByKind[reminder.kind] += 1;
       } catch (error) {
+        if (gate.refused(error) === "quota") {
+          await store.release(claimed.slice(start).map(({ id }) => id));
+          summary.deferredAccountCount += 1;
+          return;
+        }
         await fail(ids, stage, error);
       }
     }
   }
 
-  const pass = await runEmailPass(recipients, processUser, { deadline, name: "Sale reminders" });
+  const pass = await runEmailPass(recipients, processUser, {
+    deadline,
+    gate,
+    name: "Sale reminders",
+  });
   summary.truncated = pass.truncated;
+  summary.deferredAccountCount += pass.deferredAccountCount;
 
   summary.purgedJournalRows = await store.purgeJournal();
   return summary;

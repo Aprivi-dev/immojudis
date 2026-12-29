@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { releaseEmailClaim } from "@/lib/email-claim-release";
 import type { Json } from "@/integrations/supabase/types";
 import { saleChangeEventRowToSummary } from "@/lib/sale-change-monitor";
 import { getPublicationVisibleSaleIds } from "@/lib/sale-publication-guard";
@@ -180,5 +181,7 @@ export function createSupabaseWeeklyDigestStore(): WeeklyDigestStore {
         .eq("id", id);
       if (error) throw error;
     },
+
+    release: (id) => releaseEmailClaim("weekly_digest_dispatches", { id }),
   };
 }

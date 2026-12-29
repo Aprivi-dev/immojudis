@@ -17,10 +17,7 @@ vi.mock("@/lib/email-alerts", () => ({
 vi.mock("@/lib/notification-preferences", () => ({ emailAlertConsentEnabled: vi.fn() }));
 vi.mock("@/lib/entitlements.server", () => ({ assertFeatureEntitlement: vi.fn() }));
 
-import {
-  dispatchDueAlertNotifications,
-  filterEmailNotificationsByMode,
-} from "@/lib/alert-notifications";
+import { dispatchDueAlertNotifications } from "@/lib/alert-notifications";
 
 const NOW = new Date("2026-10-31T09:30:00.000Z");
 
@@ -37,7 +34,7 @@ function row(id: string, userId: string, channel: "email" | "in_app") {
 }
 
 /**
- * Base minimale : `await` rend les lignes lues ou mises à jour. Les filtres (`eq`, `lte`, `in`, `not in`, `or` du
+ * Base minimale : `await` rend les lignes lues ou mises à jour. Les filtres (`eq`, `lte`, `gt`, `in`, `or` du
  * mode internal), la limite et la page (`range`) sont appliqués comme le ferait PostgREST ; une mise à jour passe
  * les lignes au statut `sent`.
  */
@@ -76,9 +73,8 @@ function installTables(queue: Array<Record<string, unknown>>, adminUserIds: stri
       filters.push((item) => values.includes(item[column] as string));
       return builder;
     };
-    builder.not = (column: string, _operator: string, list: string) => {
-      const values = list.replace(/^\(|\)$/g, "").split(",");
-      filters.push((item) => !values.includes(item[column] as string));
+    builder.gt = (column: string, value: string) => {
+      filters.push((item) => String(item[column]) > value);
       return builder;
     };
     builder.or = (expression: string) => {
@@ -101,60 +97,23 @@ function installTables(queue: Array<Record<string, unknown>>, adminUserIds: stri
   });
 }
 
-describe("filterEmailNotificationsByMode", () => {
-  const emails = [row("n1", "admin-1", "email"), row("n2", "user-2", "email")];
-
-  it("laisse tout partir en mode on, sans lire les profils", async () => {
-    const loadAdminUserIds = vi.fn();
-    const result = await filterEmailNotificationsByMode({
-      mode: "on",
-      notifications: emails as never,
-      loadAdminUserIds,
-    });
-    expect(result.allowed).toHaveLength(2);
-    expect(result.heldBackCount).toBe(0);
-    expect(loadAdminUserIds).not.toHaveBeenCalled();
-  });
-
-  it("n'envoie rien en mode off et garde tout en file", async () => {
-    const loadAdminUserIds = vi.fn();
-    const result = await filterEmailNotificationsByMode({
-      mode: "off",
-      notifications: emails as never,
-      loadAdminUserIds,
-    });
-    expect(result).toEqual({ allowed: [], heldBackCount: 2 });
-    expect(loadAdminUserIds).not.toHaveBeenCalled();
-  });
-
-  it("ne garde que les administrateurs en mode internal", async () => {
-    const loadAdminUserIds = vi.fn().mockResolvedValue(new Set(["admin-1"]));
-    const result = await filterEmailNotificationsByMode({
-      mode: "internal",
-      notifications: emails as never,
-      loadAdminUserIds,
-    });
-    expect(result.allowed.map((notification) => notification.id)).toEqual(["n1"]);
-    expect(result.heldBackCount).toBe(1);
-    expect(loadAdminUserIds).toHaveBeenCalledWith(["admin-1", "user-2"]);
-  });
-});
-
 describe("dispatchDueAlertNotifications selon ALERT_NOTIFICATIONS_MODE", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.channelFilters = [];
     mocks.orFilters = [];
     mocks.userFilters = [];
-    mocks.dispatchEmails.mockResolvedValue({
+    mocks.dispatchEmails.mockImplementation(async ({ notifications }: { notifications: [] }) => ({
       configured: true,
       missing: [],
-      candidateCount: 1,
+      candidateCount: notifications.length,
       sentCount: 1,
       failedCount: 0,
       skippedCount: 0,
+      leftInQueueCount: 0,
+      deferredAccountCount: 0,
       outcomes: [],
-    });
+    }));
     mocks.resolveConfig.mockReturnValue({ configured: false, missing: ["RESEND_API_KEY"] });
   });
 
@@ -181,7 +140,6 @@ describe("dispatchDueAlertNotifications selon ALERT_NOTIFICATIONS_MODE", () => {
     expect(result).toMatchObject({
       emailMode: "on",
       emailDispatchedCount: 1,
-      emailHeldBackCount: 0,
     });
   });
 
@@ -211,7 +169,7 @@ describe("dispatchDueAlertNotifications selon ALERT_NOTIFICATIONS_MODE", () => {
     expect(
       mocks.dispatchEmails.mock.calls[0][0].notifications.map((item: { id: string }) => item.id),
     ).toEqual(["admin-email"]);
-    expect(result).toMatchObject({ emailMode: "internal", emailHeldBackCount: 0 });
+    expect(result).toMatchObject({ emailMode: "internal" });
   });
 
   it("en mode internal sans administrateur, ne lit que les notifications dans l'application", async () => {
@@ -221,7 +179,7 @@ describe("dispatchDueAlertNotifications selon ALERT_NOTIFICATIONS_MODE", () => {
 
     expect(mocks.channelFilters).toContain("in_app");
     expect(mocks.channelFilters).not.toContain("email");
-    expect(mocks.dispatchEmails.mock.calls[0][0].notifications).toHaveLength(0);
+    expect(mocks.dispatchEmails).not.toHaveBeenCalled();
   });
 
   it("un compte reçoit toute sa file en un seul passage, même quand son alerte couvre le catalogue", async () => {

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   readUserEmail: vi.fn(),
   send: vi.fn(),
   build: vi.fn(),
+  release: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
@@ -18,19 +19,16 @@ vi.mock("@/integrations/supabase/client.server", () => ({
       }
       return {
         update: (patch: Record<string, unknown>) => ({
-          eq: (_column: string, userId: string) => ({
-            eq: (_column2: string, endsOn: string) => ({
-              eq: async (_column3: string, kind: string) => {
-                mocks.update(table, patch, userId, endsOn, kind);
-                return { error: null };
-              },
-            }),
-          }),
+          match: async (key: Record<string, string>) => {
+            mocks.update(table, patch, key.user_id, key.ends_on, key.kind);
+            return { error: null };
+          },
         }),
       };
     },
   },
 }));
+vi.mock("@/lib/email-claim-release", () => ({ releaseEmailClaim: mocks.release }));
 vi.mock("@/lib/email-alerts", () => ({
   readUserEmail: mocks.readUserEmail,
   sendResendEmail: mocks.send,
@@ -43,6 +41,7 @@ import {
   runTrialEndNotices,
   type TrialEndNoticeSummary,
 } from "./trial-end-notices";
+import { ResendRejectedError } from "@/lib/resend-limits";
 
 const config = {
   configured: true,
@@ -134,6 +133,31 @@ describe("runTrialEndNotices", () => {
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
+  it("limite du prestataire : rend l'essai, s'arrête, et le passage réussit", async () => {
+    mocks.send.mockRejectedValue(new ResendRejectedError(429, "x", "daily_quota_exceeded"));
+    const summary = await run({ mode: "on" });
+    expect(mocks.send).toHaveBeenCalledOnce();
+    expect(mocks.release.mock.calls).toEqual([
+      ["launch_offer_end_notices", { user_id: A, ends_on: "2026-11-11", kind: "trial_end" }],
+    ]);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(summary).toMatchObject({ sent: 0, failed: 0, deferredAccountCount: 2 });
+    expect(() => assertTrialEndNoticesComplete(summary)).not.toThrow();
+  });
+
+  it("envois trop rapprochés : rend l'essai, continue, et le passage échoue pour être repris", async () => {
+    mocks.send.mockRejectedValueOnce(new ResendRejectedError(429));
+    const summary = await run({ mode: "on" });
+    expect(mocks.release).toHaveBeenCalledOnce();
+    expect(summary).toMatchObject({ sent: 1, failed: 1, deferredAccountCount: 0 });
+  });
+
+  it("part dans la réserve des emails indispensables", async () => {
+    mocks.send.mockResolvedValue({ id: "msg-1", dailySendCount: 95 });
+    const summary = await run({ mode: "on" });
+    expect(summary).toMatchObject({ sent: 2, deferredAccountCount: 0 });
+  });
+
   it("note un échec d'envoi sans bloquer les autres comptes", async () => {
     mocks.send
       .mockRejectedValueOnce(new Error("Resend a refusé"))
@@ -218,6 +242,7 @@ describe("assertTrialEndNoticesComplete", () => {
     failed: 0,
     skipped: 0,
     needsReview: 0,
+    deferredAccountCount: 0,
     configured: true,
     interrupted: false,
   };

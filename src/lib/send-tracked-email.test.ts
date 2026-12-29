@@ -43,7 +43,7 @@ describe("sendTrackedEmail", () => {
       userId: "00000000-0000-4000-8000-000000000001",
     });
 
-    expect(result).toEqual({ id: "re_FACTICE_FACTICE" });
+    expect(result).toMatchObject({ id: "re_FACTICE_FACTICE" });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(mocks.rpc).toHaveBeenCalledWith("record_email_send", {
       p_resend_email_id: "re_FACTICE_FACTICE",
@@ -84,7 +84,7 @@ describe("sendTrackedEmail", () => {
       category: "billing",
       templateKey: "payment_failed",
     });
-    expect(result).toEqual({ id: "re_FACTICE_2" });
+    expect(result).toMatchObject({ id: "re_FACTICE_2" });
     const logged = JSON.stringify(vi.mocked(console.warn).mock.calls);
     expect(logged).toContain("write_failed");
     expect(logged.toLowerCase()).not.toContain("alice");
@@ -101,7 +101,7 @@ describe("sendTrackedEmail", () => {
         category: "alert",
         templateKey: "alert",
       }),
-    ).resolves.toEqual({ id: "re_FACTICE_3" });
+    ).resolves.toMatchObject({ id: "re_FACTICE_3" });
   });
 
   it("enregistre un objet générique pour les gabarits personnalisés avec des données de tiers", async () => {

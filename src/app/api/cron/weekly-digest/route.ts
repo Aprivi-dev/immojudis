@@ -1,4 +1,5 @@
 import { runMonitoredCron } from "@/lib/cron-jobs";
+import { syncDeferredEmailAlert } from "@/lib/deferred-email-alert";
 import { assertWeeklyDigestComplete, runWeeklyDigest } from "@/lib/weekly-digest";
 import { createSupabaseWeeklyDigestStore } from "@/lib/weekly-digest-store";
 
@@ -21,6 +22,7 @@ export const maxDuration = 60;
 export async function GET(request: Request) {
   return runMonitoredCron(request, "weekly-digest", async () => {
     const summary = await runWeeklyDigest({ store: createSupabaseWeeklyDigestStore() });
+    await syncDeferredEmailAlert("weekly-digest", summary.deferredAccountCount);
     assertWeeklyDigestComplete(summary);
     return { ...summary };
   });

@@ -2,6 +2,7 @@ import "server-only";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { sendResendEmail } from "@/lib/email-alerts";
 import { GENERIC_LOG_SUBJECTS, type SentTemplateKey } from "@/lib/email-templates/keys";
+import type { ResendReceipt } from "@/lib/resend-limits";
 
 /**
  * Envoi d'un email par Resend ET écriture de sa ligne au journal central (`email_send_log`).
@@ -44,9 +45,7 @@ async function writeSendLog(
   if (error) throw error;
 }
 
-export async function sendTrackedEmail(
-  input: SendTrackedEmailInput,
-): Promise<{ id: string | null }> {
+export async function sendTrackedEmail(input: SendTrackedEmailInput): Promise<ResendReceipt> {
   const { apiKey, message, idempotencyKey, fetchImpl, category } = input;
   const result = await sendResendEmail({ apiKey, message, idempotencyKey, fetchImpl, category });
   try {
