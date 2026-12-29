@@ -46,7 +46,7 @@ import {
   SALE_UNLOCK_OFFER_CODE,
   VAT_EXEMPTION_INVOICE_MENTION,
 } from "@/lib/analysis-offer";
-import { escapeHtml, numberValue, stringValue } from "@/lib/guards";
+import { asRecord, escapeHtml, numberValue, stringValue } from "@/lib/guards";
 import {
   emailBreakable,
   emailHeading,
@@ -54,7 +54,6 @@ import {
   emailLink,
   emailParagraph,
 } from "@/lib/email-layout";
-import { asRecord as jsonRecord } from "@/lib/guards";
 import { normalizeEmail } from "@/lib/account";
 
 export const checkoutConsentSchema = z.object({
@@ -242,7 +241,7 @@ export async function recordSaleUnlockAcceptance({
  * Lu dans la preuve d'acceptation écrite par `recordSaleUnlockAcceptance`.
  */
 export function withdrawalWaiverAcknowledged(evidence: unknown): boolean {
-  return jsonRecord(evidence).withdrawal_waiver_acknowledged === true;
+  return asRecord(evidence).withdrawal_waiver_acknowledged === true;
 }
 
 const SALE_UNLOCK_OFFER_LABEL = "Déblocage d’une vente à l’unité";
@@ -334,7 +333,7 @@ async function confirmationContent(
     };
     return saleUnlockConfirmationContent({
       appUrl,
-      evidence: jsonRecord(acceptance.evidence),
+      evidence: asRecord(acceptance.evidence),
       amountCents: acceptance.amount_cents,
       currency: acceptance.currency,
       accepted,
@@ -363,7 +362,7 @@ async function confirmationContent(
     !acceptance?.offer_code ||
     acceptance.offer_code === ANALYSIS_TRIAL_OFFER_CODE ||
     acceptance.offer_code === ANALYSIS_SUBSCRIPTION_OFFER_CODE;
-  const evidence = jsonRecord(acceptance?.evidence);
+  const evidence = asRecord(acceptance?.evidence);
   const trialDays = numberValue(evidence.trial_days) ?? 0;
   const offerLabel =
     typeof evidence.offer_label === "string"
@@ -371,7 +370,7 @@ async function confirmationContent(
       : isRecurringOffer
         ? resolveAnalysisOfferLabel()
         : "Immojudis Analyse — 30 jours";
-  const subscriptionEvidence = jsonRecord(subscription?.metadata);
+  const subscriptionEvidence = asRecord(subscription?.metadata);
   const amountCents =
     acceptance?.amount_cents ?? numberValue(subscriptionEvidence.stripe_price_amount_cents);
   const currency =

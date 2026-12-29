@@ -489,8 +489,6 @@ it("issue inconnue, paiement illisible juste avant 23 heures : plus rien ne part
 });
 
 describe("relance de plusieurs confirmations, quand Resend refuse la première", () => {
-  const ATTEMPTS_BEFORE = 1;
-
   beforeEach(async () => {
     placeOrder(UNIT_PURCHASE);
     resend = () => new Response("", { status: 422 });
@@ -509,9 +507,6 @@ describe("relance de plusieurs confirmations, quand Resend refuse la première",
     vi.mocked(fetch).mockClear();
   });
 
-  const attempts = () =>
-    tables.commercial_confirmation_deliveries!.map(({ attempt_count }) => attempt_count);
-
   it("quota atteint : plus rien n'est essayé, aucun essai compté, tout part au passage suivant", async () => {
     resend = () => Response.json({ name: "daily_quota_exceeded" }, { status: 429 });
     await expect(retryAfter(21)).resolves.toMatchObject({
@@ -521,7 +516,10 @@ describe("relance de plusieurs confirmations, quand Resend refuse la première",
       deferredCount: 3,
     });
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(attempts()).toEqual([ATTEMPTS_BEFORE, ATTEMPTS_BEFORE, ATTEMPTS_BEFORE]);
+    // Un essai chacune : celui du premier envoi, refusé avant la relance.
+    expect(
+      tables.commercial_confirmation_deliveries!.map(({ attempt_count }) => attempt_count),
+    ).toEqual([1, 1, 1]);
 
     resend = () => null;
     await expect(retryAfter(45)).resolves.toMatchObject({ sentCount: 3, deferredCount: 0 });

@@ -99,10 +99,8 @@ export async function fetchDataGouvParkingCommune(input: {
   return value;
 }
 
-export function officialRowsToCandidates(
-  rows: OfficialDvfRow[],
-  segment: Exclude<MarketPropertySegment, "unsupported">,
-): MarketEngineCandidate[] {
+/** Les lignes de chaque vente : une mutation tient sur une ligne par local ou parcelle. */
+function salesByMutation(rows: OfficialDvfRow[]): Map<string, OfficialDvfRow[]> {
   const byMutation = new Map<string, OfficialDvfRow[]>();
   for (const row of rows) {
     if (row.nature_mutation !== "Vente") continue;
@@ -112,9 +110,15 @@ export function officialRowsToCandidates(
     current.push(row);
     byMutation.set(id, current);
   }
+  return byMutation;
+}
 
+export function officialRowsToCandidates(
+  rows: OfficialDvfRow[],
+  segment: Exclude<MarketPropertySegment, "unsupported">,
+): MarketEngineCandidate[] {
   const candidates: MarketEngineCandidate[] = [];
-  for (const [mutationId, mutationRows] of byMutation) {
+  for (const [mutationId, mutationRows] of salesByMutation(rows)) {
     const candidate = mutationToCandidate(mutationId, mutationRows, segment);
     if (candidate) candidates.push(candidate);
   }
@@ -122,18 +126,8 @@ export function officialRowsToCandidates(
 }
 
 export function officialRowsToParkingSales(rows: OfficialDvfRow[]): DataGouvParkingSale[] {
-  const byMutation = new Map<string, OfficialDvfRow[]>();
-  for (const row of rows) {
-    if (row.nature_mutation !== "Vente") continue;
-    const id = clean(row.id_mutation);
-    if (!id) continue;
-    const current = byMutation.get(id) ?? [];
-    current.push(row);
-    byMutation.set(id, current);
-  }
-
   const sales: DataGouvParkingSale[] = [];
-  for (const [mutationId, mutationRows] of byMutation) {
+  for (const [mutationId, mutationRows] of salesByMutation(rows)) {
     const typedRows = mutationRows.filter((row) =>
       ["1", "2", "3", "4"].includes(row.code_type_local),
     );
