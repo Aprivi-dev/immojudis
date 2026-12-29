@@ -23,12 +23,21 @@ export type CommuneLabel = {
   unknownArrondissement: boolean;
 };
 
-/** Le libellé sans code postal, avec les écritures que lit la collecte : « 2nd » y devient « 2e », « Arrdt » en sort. */
 function withoutPostalCode(label: string): string {
-  return label
-    .replace(/\(?\b\d{2} ?\d{3}\b\)?/g, " ")
+  return label.replace(/\(?\b\d{2} ?\d{3}\b\)?/g, " ");
+}
+
+/** Les écritures que lit la collecte : « 2nd » devient « 2e », « Arrdt » disparaît, les espaces se réduisent. */
+function collectedSpelling(text: string): string {
+  return text
     .replace(/(\d)\s?nde?\b/gi, "$1e")
-    .replace(/\b(?:arrdt|ardt|arrond|arrondissement|arr)\b\.?/gi, " ");
+    .replace(/\b(?:arrdt|ardt|arrond|arrondissement|arr)\b\.?/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function communeName(label: string): string {
+  return communeLookupName(collectedSpelling(withoutPostalCode(label)));
 }
 
 /**
@@ -36,19 +45,24 @@ function withoutPostalCode(label: string): string {
  * (« Marseille (13) ») y reste, et n'est donc pas pris pour un numéro.
  */
 function arrondissementText(label: string): string {
-  const opened = splitWrittenDepartment(label).department
-    ? label
-    : label.replace(/\(([^()]*)\)\s*$/, " $1");
-  return withoutPostalCode(opened);
+  const text = withoutPostalCode(label);
+  return collectedSpelling(
+    splitWrittenDepartment(text).department ? text : text.replace(/\(([^()]*)\)\s*$/, " $1"),
+  );
 }
 
-/** « Paris (12e) » : la ville et le code postal de cet arrondissement ; `null` pour tout autre texte. */
+/**
+ * « Paris (12e) » : la ville et le code postal de cet arrondissement ; `null` pour tout autre texte, dont ceux
+ * qui en nomment plusieurs (« Paris (16e et 17e) ») ou disent autre chose (« Paris (2e étage) »).
+ */
 export function splitWrittenArrondissement(
   text: string,
 ): { city: string; postalCode: string } | null {
   const name = /^(.*)\([^()]*\)\s*$/.exec(text)?.[1].trim() ?? "";
-  const city = ARRONDISSEMENT_CITIES[labelFingerprint(name)];
-  const number = city ? arrondissementNumber(arrondissementText(text)) : null;
+  const key = labelFingerprint(name);
+  const city = ARRONDISSEMENT_CITIES[key];
+  if (!city || communeName(text) !== key || (text.match(/\d+/g) ?? []).length > 1) return null;
+  const number = arrondissementNumber(arrondissementText(text));
   const postalCode = number === null ? null : arrondissementPostalCode(city, number);
   return postalCode ? { city: name, postalCode } : null;
 }
@@ -62,7 +76,7 @@ export function readCommuneLabel(
   salePostalCode?: string | null,
 ): CommuneLabel {
   const written = normalizePostalCode(/\b\d{2} ?\d{3}\b/.exec(label ?? "")?.[0]) || null;
-  const name = communeLookupName(withoutPostalCode(label ?? ""));
+  const name = communeName(label ?? "");
   const city = ARRONDISSEMENT_CITIES[name];
   if (!city) {
     return { name, postalCode: written, arrondissements: [], unknownArrondissement: false };
