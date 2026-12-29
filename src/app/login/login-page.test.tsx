@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   search: {} as { mode?: "investor" | "professional"; redirect?: string; reason?: string },
-  launch: { active: false, pending: false },
   checkoutOpen: false as boolean | null,
   replace: vi.fn(),
   push: vi.fn(),
@@ -20,7 +19,6 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
 
-vi.mock("@/hooks/use-launch-offer", () => ({ useLaunchOffer: () => mocks.launch }));
 vi.mock("@/hooks/use-analysis-checkout-open", () => ({
   useAnalysisCheckoutOpen: () => mocks.checkoutOpen,
 }));
@@ -46,11 +44,6 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 
-import {
-  LAUNCH_OFFER_DURATION_TEXT,
-  LAUNCH_OFFER_SIGNUP_LINE,
-  LAUNCH_OFFER_VISITOR_TEXT,
-} from "@/lib/launch-offer";
 import { SUPABASE_AUTH_STORAGE_KEY } from "@/integrations/supabase/lazy";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { rememberedSaleForSignup, rememberSaleForSignup } from "@/lib/signup-return-sale";
@@ -64,7 +57,6 @@ function fillName(first = "Claire", last = "Martin") {
 
 beforeEach(() => {
   mocks.search = {};
-  mocks.launch = { active: false, pending: false };
   mocks.checkoutOpen = false;
   mocks.user = null;
   mocks.auth = {};
@@ -338,22 +330,6 @@ describe("login page", () => {
     expect(promise.className).toContain("lg:hidden");
     expect(description.querySelector("span")?.className).toContain("hidden lg:inline");
     expect(formText).toContain("sans carte bancaire");
-  });
-
-  it("dit ce qui reste après les 7 jours d'essai : le déblocage de la première fiche ouverte, 1 alerte, 10 favoris", () => {
-    mocks.search = { mode: "investor" };
-    mocks.launch = { active: true, pending: false };
-    render(<LoginPage />);
-    expect(screen.getByTestId("login-after-trial").textContent).toBe(
-      "Après les 7 jours, votre compte reste gratuit en Découverte : le déblocage de la première fiche que vous ouvrez une fois connecté, 1 alerte et 10 favoris.",
-    );
-  });
-
-  it("n'ajoute pas de ligne sur l'après-essai quand l'essai est fermé", () => {
-    mocks.search = { mode: "investor" };
-    render(<LoginPage />);
-    expect(screen.queryByTestId("login-after-trial")).toBeNull();
-    expect(screen.queryByTestId("login-trial-conditions")).toBeNull();
   });
 
   it("informe de l'usage du prénom et du nom à l'inscription seulement", () => {
@@ -841,7 +817,7 @@ describe("login page", () => {
     );
   });
 
-  it("explique le détour depuis le simulateur de frais, sans promettre l'essai quand il est fermé", () => {
+  it("explique le détour depuis le simulateur de frais", () => {
     mocks.search = { mode: "investor", reason: "simulateur" };
     const { unmount } = render(<LoginPage />);
     expect(screen.getByTestId("login-reason").textContent).toBe(
@@ -856,29 +832,18 @@ describe("login page", () => {
     );
   });
 
-  it("l'export n'est promis au compte gratuit que si c'est vrai : exact dans les deux états", () => {
+  it("l'export n'est pas promis au compte gratuit", () => {
     mocks.search = { mode: "investor", reason: "export" };
     const { unmount } = render(<LoginPage />);
-    // Offre de lancement coupée : l'export est réservé à Analyse.
     expect(screen.getByTestId("login-reason").textContent).toBe(
       "Créez votre compte gratuit, sans carte bancaire. L’export des résultats est réservé à l’offre Analyse.",
     );
     unmount();
 
-    mocks.launch = { active: true, pending: false };
-    const active = render(<LoginPage />);
-    expect(screen.getByTestId("login-reason").textContent).toContain(
-      "Créez votre compte gratuit pour exporter ces résultats",
-    );
-    expect(screen.getByTestId("login-reason").textContent).toContain(
-      "offerte pendant 7 jours à l’inscription",
-    );
-    active.unmount();
-
     mocks.search = { reason: "export" };
     render(<LoginPage />);
     expect(screen.getByTestId("login-reason").textContent).toBe(
-      "Connectez-vous pour exporter ces résultats.",
+      "Connectez-vous. L’export des résultats est réservé à l’offre Analyse.",
     );
   });
 
@@ -899,54 +864,6 @@ describe("login page", () => {
     render(<LoginPage />);
     expect(screen.getByTestId("login-reason").textContent).toBe(
       "Connectez-vous pour être prévenu de l’ouverture de l’offre Analyse.",
-    );
-  });
-
-  it("essai gratuit : la mention du visiteur remplace la promesse des 3 ventes", () => {
-    mocks.search = { mode: "investor" };
-    mocks.launch = { active: true, pending: false };
-    render(<LoginPage />);
-
-    // Mobile : une ligne visible, les conditions dans un repli (le texte complet précédait le champ).
-    const promise = screen.getByTestId("login-free-promise");
-    expect(LAUNCH_OFFER_SIGNUP_LINE).toBe(
-      "Inscription gratuite : 7 jours d’accès à l’offre Analyse, sans carte bancaire ni prélèvement ensuite.",
-    );
-    expect(promise.querySelector("p")?.textContent).toBe(LAUNCH_OFFER_SIGNUP_LINE);
-    const conditions = screen.getByTestId("login-trial-conditions") as HTMLDetailsElement;
-    expect(conditions?.open).toBe(false);
-    expect(conditions?.querySelector("summary")?.textContent).toBe("Conditions de l’essai gratuit");
-    expect(conditions?.textContent).toContain(LAUNCH_OFFER_DURATION_TEXT);
-    expect(promise.textContent).not.toBe(LAUNCH_OFFER_VISITOR_TEXT);
-    // Bureau : le texte complet reste inchangé.
-    expect(screen.getByTestId("login-launch-offer").textContent).toBe(LAUNCH_OFFER_VISITOR_TEXT);
-    expect(screen.getByTestId("login-launch-offer-column").textContent).toBe(
-      LAUNCH_OFFER_VISITOR_TEXT,
-    );
-  });
-
-  it("essai gratuit : motifs « offre » et « fiche » sans promesse de quota", () => {
-    mocks.launch = { active: true, pending: false };
-    mocks.search = { mode: "investor", reason: "fiche" };
-    const { unmount } = render(<LoginPage />);
-    expect(screen.getByTestId("login-reason").textContent).toContain("pendant les 7 jours d’essai");
-    expect(screen.getByTestId("login-reason").textContent).toContain(
-      "votre plafond pour cette vente (enchère ou offre), frais estimés compris",
-    );
-    expect(screen.getByTestId("login-reason").textContent).not.toContain("3 en détail");
-    unmount();
-
-    mocks.search = { mode: "investor", reason: "offre" };
-    render(<LoginPage />);
-    expect(screen.getByTestId("login-reason").textContent).toBe(
-      "Créez votre compte gratuit : il bénéficie de l’offre Analyse pendant 7 jours, sans carte bancaire.",
-    );
-    // La connexion ne promet rien : l'essai d'un compte existant peut être fini.
-    cleanup();
-    mocks.search = { reason: "offre" };
-    render(<LoginPage />);
-    expect(screen.getByTestId("login-reason").textContent).toBe(
-      "Connectez-vous pour voir votre offre.",
     );
   });
 
@@ -989,23 +906,6 @@ describe("login page", () => {
       "tarif prévu : 59\u00a0€\u00a0TTC / mois, pas encore souscriptible",
     );
     expect(closed.container.textContent).not.toContain("sur abonnement résiliable");
-    closed.unmount();
-
-    mocks.launch = { active: true, pending: false };
-    const active = render(<LoginPage />);
-    expect(active.container.textContent).toContain(
-      "À l’inscription, l’offre Analyse est offerte pendant 7 jours",
-    );
-    // Pendant l'essai à l'inscription, la page d'inscription ne met pas le tarif en avant.
-    expect(active.container.textContent).not.toMatch(/59[ \u00a0]€/);
-    expect(active.container.textContent).not.toContain("sur abonnement résiliable");
-  });
-
-  it("sans offre de lancement, aucune mention de l'offre n'apparaît", () => {
-    mocks.search = { mode: "investor" };
-    render(<LoginPage />);
-    expect(screen.queryByTestId("login-launch-offer")).toBeNull();
-    expect(screen.queryByTestId("login-launch-offer-column")).toBeNull();
   });
 
   it("n'affiche aucun bandeau pour un motif inconnu", () => {

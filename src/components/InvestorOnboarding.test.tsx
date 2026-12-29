@@ -250,11 +250,10 @@ describe("investor welcome flow", () => {
     }
   });
 
-  it("n’annonce pas les outils Analyse à un compte sans essai, avec un essai terminé ou refusé", () => {
+  it("n’annonce pas les outils Analyse à un compte sans essai ou avec un essai terminé", () => {
     for (const plan of [
       { plan: "decouverte", hasAnalysisAccess: false },
       { plan: "decouverte", hasAnalysisAccess: false, trialEndedAt: "2026-10-01T10:00:00Z" },
-      { plan: "decouverte", hasAnalysisAccess: false, trialDenied: true },
     ]) {
       alerts.plan = plan;
       const text = lastStepText();
@@ -264,17 +263,13 @@ describe("investor welcome flow", () => {
     }
   });
 
-  it("dit l’essai terminé et le refus d’essai avec leur texte exact", () => {
+  it("dit l’essai terminé, avec sa date", () => {
     alerts.plan = {
       plan: "decouverte",
       hasAnalysisAccess: false,
       trialEndedAt: "2026-10-01T10:00:00Z",
     };
     expect(lastStepText()).toContain("Votre essai gratuit s’est terminé le 1er octobre 2026");
-    cleanup();
-
-    alerts.plan = { plan: "decouverte", hasAnalysisAccess: false, trialDenied: true };
-    expect(lastStepText()).toContain("L’essai gratuit n’a pas été accordé à ce compte");
   });
 
   it("n’annonce rien sur l’accès tant que les droits du compte ne sont pas lus", () => {

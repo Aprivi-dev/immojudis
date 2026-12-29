@@ -4,42 +4,21 @@ import { describe, expect, it } from "vitest";
 import {
   HOME_TRIAL_NOTE,
   LAUNCH_OFFER_ACCOUNT_TEXT,
-  LAUNCH_OFFER_LABEL,
   LAUNCH_OFFER_DATA_TEXT,
   LAUNCH_OFFER_DURATION_TEXT,
-  LAUNCH_OFFER_SHORT_TEXT,
   LAUNCH_OFFER_VISITOR_TEXT,
   launchOfferText,
-  SIGNUP_TRIAL_DENIED_TEXT,
   signupTrialDateLabel,
   signupTrialStatusText,
 } from "@/lib/launch-offer";
 import { formatDateTime } from "@/lib/format/dates";
 import { parseLaunchOfferResponse } from "@/lib/launch-offer-response";
-import { FREE_ACCESS_LINE, freeAccessLine } from "@/lib/sale-unlocks";
-import * as launchOfferLabels from "@/lib/launch-offer-labels";
 import { PLAN_LIMITS } from "@/lib/plans";
 
 const END_RULES =
   "À son terme, votre compte revient à l’offre Découverte, gratuite et sans limite de durée : rien ne devient payant automatiquement. L’offre Analyse est ensuite proposée sur abonnement payant ; son tarif figure sur la page Offres. L’essai peut être retiré plus tôt, sans préavis, en cas d’abus ou d’impératif technique ou juridique.";
 
 describe("textes de l'essai gratuit à l'inscription", () => {
-  it("écrivent les deux libellés courts dans un module à part, le seul que la fiche d'une vente charge", () => {
-    // `launch-offer.ts` reprend ces libellés tels quels : un seul endroit les écrit.
-    expect(LAUNCH_OFFER_LABEL).toBe(launchOfferLabels.LAUNCH_OFFER_LABEL);
-    expect(LAUNCH_OFFER_SHORT_TEXT).toBe(launchOfferLabels.LAUNCH_OFFER_SHORT_TEXT);
-    expect(LAUNCH_OFFER_LABEL).toBe("Essai gratuit de 7 jours");
-    // La fiche publique d'une vente les lit sans les autres textes de l'essai (budget de JavaScript
-    // client de la fiche, `scripts/check-build-budgets.mjs`).
-    const labels = readFileSync(resolve("src/lib/launch-offer-labels.ts"), "utf8");
-    expect([...labels.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1])).toEqual([
-      "@/lib/analysis-offer",
-    ]);
-    const preview = readFileSync(resolve("src/components/SalePublicPreview.tsx"), "utf8");
-    expect(preview).toContain('from "@/lib/launch-offer-labels"');
-    expect(preview).not.toContain('from "@/lib/launch-offer"');
-  });
-
   it("disent les règles : début à la confirmation, 7 jours, une fois par personne, retour à Découverte", () => {
     expect(LAUNCH_OFFER_DURATION_TEXT).toBe(
       `L’essai commence à la confirmation de votre adresse email, dure 7 jours et n’est proposé qu’une fois par personne. ${END_RULES}`,
@@ -58,9 +37,6 @@ describe("textes de l'essai gratuit à l'inscription", () => {
   it("disent au visiteur l'inscription gratuite et ses conditions dans la même phrase", () => {
     expect(LAUNCH_OFFER_VISITOR_TEXT).toBe(
       `Inscrivez-vous gratuitement : une fois votre adresse email confirmée, votre compte bénéficie de l’offre Analyse pendant 7 jours (un essai par personne), sans carte bancaire. ${END_RULES}`,
-    );
-    expect(LAUNCH_OFFER_SHORT_TEXT).toBe(
-      "Inscription gratuite : 7 jours d’accès à l’offre Analyse, sans carte bancaire",
     );
   });
 
@@ -86,14 +62,13 @@ describe("textes de l'essai gratuit à l'inscription", () => {
     expect(launchOfferText("visitor")).toBe(LAUNCH_OFFER_VISITOR_TEXT);
   });
 
-  it("dit à un compte l'état de son essai : en cours, terminé ou refusé", () => {
+  it("dit à un compte l'état de son essai : en cours, terminé ou prolongé", () => {
     expect(signupTrialStatusText({ trialEndsAt: "2026-11-01T13:05:00.000Z" })).toBe(
       "Essai gratuit de l’offre Analyse jusqu’au 1er novembre 2026 à 14 h 05. À son terme, votre compte revient à l’offre Découverte, gratuite : rien ne devient payant automatiquement.",
     );
     expect(signupTrialStatusText({ trialEndedAt: "2026-10-30T09:00:00.000Z" })).toBe(
       "Votre essai gratuit de l’offre Analyse s’est terminé le 30 octobre 2026 à 10 h 00 : votre compte est revenu à l’offre Découverte. Pour continuer avec l’offre Analyse, il faudra y souscrire ; l’état de l’abonnement est indiqué ci-dessous.",
     );
-    expect(signupTrialStatusText({ trialDenied: true })).toBe(SIGNUP_TRIAL_DENIED_TEXT);
     expect(
       signupTrialStatusText({ trialEndsAt: "2026-12-01T13:05:00.000Z", trialExtension: true }),
     ).toBe(
@@ -113,21 +88,6 @@ describe("textes de l'essai gratuit à l'inscription", () => {
     }
     expect(signupTrialDateLabel("2026-12-01T13:05:00.000Z")).toBe("1er décembre 2026 à 14 h 05");
     expect(signupTrialDateLabel("illisible")).toBe("illisible");
-  });
-});
-
-describe("ligne d'accès commune (FREE_ACCESS_LINE)", () => {
-  it("garde la promesse du compte gratuit quand l'offre est coupée", () => {
-    expect(freeAccessLine()).toBe(FREE_ACCESS_LINE);
-    expect(freeAccessLine({ launchOffer: false, signedIn: true })).toBe(FREE_ACCESS_LINE);
-  });
-
-  it("bascule sur les textes de l'offre quand elle est active", () => {
-    expect(freeAccessLine({ launchOffer: true })).toBe(LAUNCH_OFFER_VISITOR_TEXT);
-    expect(freeAccessLine({ launchOffer: true, signedIn: true })).toBe(LAUNCH_OFFER_ACCOUNT_TEXT);
-    expect(freeAccessLine({ launchOffer: true })).not.toContain(
-      "la première fiche que vous ouvrez",
-    );
   });
 });
 

@@ -6,7 +6,6 @@ import { formatScaleDate } from "@/components/fees-simulator/scale-date";
 import { Card, PageShell, buttonClasses } from "@/components/ui/primitives";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
 import { DepartmentAlertProposal } from "@/components/DepartmentAlertProposalLazy";
-import { LaunchOfferNote } from "@/components/LaunchOfferNote";
 import { ceilingAccessTextFromEnv } from "@/lib/fee-regime.server";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -77,7 +76,6 @@ function PageContent() {
           vente : il part de la valeur estimée du bien et calcule, selon vos hypothèses, l’enchère à
           ne pas dépasser. {ceilingAccessTextFromEnv()}
         </p>
-        <LaunchOfferNote className="mt-3 max-w-2xl" />
         <div className="mt-4 flex flex-wrap gap-2">
           <Link href="/sales" className={buttonClasses({ variant: "primary", size: "md" })}>
             Trouver une vente

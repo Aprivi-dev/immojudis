@@ -28,7 +28,6 @@ export function buildPlanEntitlements(
     launchOffer?: boolean;
     trialEndsAt?: string | null;
     trialEndedAt?: string | null;
-    trialDenied?: boolean;
     trialExtension?: boolean;
   } = {},
 ): PlanEntitlements {
@@ -38,13 +37,12 @@ export function buildPlanEntitlements(
     hasAnalysisAccess: plan === "analyse",
     currentPeriodEnd,
     ...(billing ? { billing } : {}),
-    // Marqueurs d'affichage : le plan est Analyse pendant l'essai gratuit à l'inscription (pas
-    // parce que le compte est abonné ou premium), ou l'essai est fini ou refusé.
+    // Marqueurs d'affichage : le plan est Analyse pendant un essai gratuit (pas parce que le compte
+    // est abonné ou premium), ou l'essai est fini.
     ...(options.launchOffer ? { launchOffer: true as const } : {}),
     ...(options.launchOffer && options.trialEndsAt ? { trialEndsAt: options.trialEndsAt } : {}),
     ...(options.launchOffer && options.trialExtension ? { trialExtension: true as const } : {}),
     ...(!options.launchOffer && options.trialEndedAt ? { trialEndedAt: options.trialEndedAt } : {}),
-    ...(!options.launchOffer && options.trialDenied ? { trialDenied: true as const } : {}),
     limits,
     features: planFeatures((feature) => featureAccess(plan, feature)),
   };

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { responseError } from "@/lib/client-api-core";
-import { LAUNCH_OFFER_ACCOUNT_TEXT, LAUNCH_OFFER_VISITOR_TEXT } from "@/lib/launch-offer";
+import { LAUNCH_OFFER_ACCOUNT_TEXT } from "@/lib/launch-offer";
 import { BillingActions } from "./BillingActions";
 
 const mocks = vi.hoisted(() => ({
@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   fetchOfferOpeningNotification: vi.fn(),
   updateOfferOpeningNotification: vi.fn(),
   updateOfferOpeningSurvey: vi.fn(),
-  launch: { active: false, pending: false },
   startAnalyseCheckout: vi.fn(),
   openBillingPortal: vi.fn(),
   openSubscriptionCancellation: vi.fn(),
@@ -29,8 +28,6 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 vi.mock("@/lib/product-events", () => ({ trackProductEvent: mocks.track }));
-
-vi.mock("@/hooks/use-launch-offer", () => ({ useLaunchOffer: () => mocks.launch }));
 
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: mocks.user, loading: mocks.loading }),
@@ -74,7 +71,6 @@ afterEach(() => {
 beforeEach(() => {
   mocks.user = { id: "investor" };
   mocks.loading = false;
-  mocks.launch = { active: false, pending: false };
   mocks.fetchAccessPlan.mockResolvedValue({
     plan: { plan: "decouverte", currentPeriodEnd: null },
   });
@@ -1005,9 +1001,8 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
   });
 });
 
-describe("BillingActions : offre de lancement", () => {
-  it("ne propose ni achat ni portail à un compte gratuit surclassé, et rappelle la mention", async () => {
-    mocks.launch = { active: true, pending: false };
+describe("BillingActions : compte en essai gratuit", () => {
+  it("ne propose ni achat ni portail à un compte en essai, et rappelle la règle", async () => {
     mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
     mocks.fetchAccessPlan.mockResolvedValue({
       plan: { plan: "analyse", currentPeriodEnd: null, launchOffer: true },
@@ -1023,7 +1018,6 @@ describe("BillingActions : offre de lancement", () => {
   });
 
   it("propose « Me prévenir de l'ouverture » pendant l'essai tant que la souscription est fermée, sans achat", async () => {
-    mocks.launch = { active: true, pending: false };
     mocks.fetchBillingOffer.mockResolvedValue({
       configured: false,
       trialDays: 7,
@@ -1041,7 +1035,6 @@ describe("BillingActions : offre de lancement", () => {
   });
 
   it("ne propose pas la demande d'ouverture à un compte en essai une fois la souscription ouverte", async () => {
-    mocks.launch = { active: true, pending: false };
     mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
     mocks.fetchAccessPlan.mockResolvedValue({
       plan: { plan: "analyse", currentPeriodEnd: null, launchOffer: true },
@@ -1053,7 +1046,6 @@ describe("BillingActions : offre de lancement", () => {
   });
 
   it("ne propose ni portail ni résiliation à un essai prolongé par l'administrateur", async () => {
-    mocks.launch = { active: true, pending: false };
     mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
     mocks.fetchAccessPlan.mockResolvedValue({
       plan: {
@@ -1078,7 +1070,7 @@ describe("BillingActions : offre de lancement", () => {
     expect(mocks.openSubscriptionCancellation).not.toHaveBeenCalled();
   });
 
-  it("laisse le portail à un ancien abonné dont le paiement a échoué, même pendant l'offre", async () => {
+  it("laisse le portail à un ancien abonné dont le paiement a échoué, même pendant un essai", async () => {
     mocks.fetchAccessPlan.mockResolvedValue({
       plan: {
         plan: "analyse",
@@ -1095,29 +1087,6 @@ describe("BillingActions : offre de lancement", () => {
     renderActions();
     expect(await screen.findByRole("button", { name: "Gérer mon abonnement" })).toBeTruthy();
     expect(screen.queryByTestId("launch-offer-notice")).toBeNull();
-  });
-
-  it("montre au visiteur la mention de l'offre avec un lien de création de compte, sans achat", async () => {
-    mocks.user = null;
-    mocks.launch = { active: true, pending: false };
-    mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
-    renderActions();
-
-    const notice = await screen.findByTestId("launch-offer-notice");
-    expect(notice.textContent).toContain(LAUNCH_OFFER_VISITOR_TEXT);
-    expect(
-      screen.getByRole("link", { name: "Créer mon compte gratuit" }).getAttribute("href"),
-    ).toMatch(/^\/login\?redirect=%2Fsales&mode=investor&reason=offre$/);
-    expect(screen.queryByRole("button", { name: /Démarrer l’essai|Souscrire/ })).toBeNull();
-  });
-
-  it("attend l'état de l'offre avant de montrer le moindre bouton à un visiteur", async () => {
-    mocks.user = null;
-    mocks.launch = { active: false, pending: true };
-    renderActions();
-    expect(await screen.findByRole("status", { name: "Chargement de l’offre" })).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.queryByText(/Pas encore souscriptible/)).toBeNull();
   });
 });
 

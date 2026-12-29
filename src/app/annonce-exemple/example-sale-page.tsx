@@ -8,11 +8,6 @@ import Link from "next/link";
 import { SaleDetailSkeleton } from "@/components/SaleDetailFallbacks";
 import { Card, Notice, buttonClasses } from "@/components/ui/primitives";
 import { useAuth } from "@/hooks/use-auth";
-import { useLaunchOffer } from "@/hooks/use-launch-offer";
-import { ANALYSIS_TRIAL_DAYS } from "@/lib/analysis-offer";
-import { ceilingVenueScopeText } from "@/lib/fee-regime-labels";
-import type { FeeRegimeKey } from "@/lib/fee-regime-open";
-import { HOME_TRIAL_NOTE } from "@/lib/launch-offer";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { FIRST_OPENED_SALE_TEXT, FREE_ACCESS_LINE } from "@/lib/sale-unlocks";
 import type { MarketEstimate } from "@/lib/market.server";
@@ -27,13 +22,11 @@ const AnalysisSaleDetailView = dynamic(
 );
 
 /**
- * Sous la synthèse de l'exemple, à portée du visiteur convaincu : l'inscription, avec la même
- * phrase que sous le bouton de l'accueil (l'essai quand il est ouvert, sinon la ligne du compte
- * gratuit). Rien pour une personne connectée.
+ * Sous la synthèse de l'exemple, à portée du visiteur convaincu : l'inscription, avec la
+ * ligne du compte gratuit. Rien pour une personne connectée.
  */
 function ExampleSummarySignup() {
   const { user } = useAuth();
-  const trialOpen = useLaunchOffer().active;
   if (user) return null;
   return (
     <div
@@ -46,7 +39,7 @@ function ExampleSummarySignup() {
       >
         Créer mon compte gratuit
       </Link>
-      <p className="text-sm text-ink-soft">{trialOpen ? HOME_TRIAL_NOTE : FREE_ACCESS_LINE}</p>
+      <p className="text-sm text-ink-soft">{FREE_ACCESS_LINE}</p>
     </div>
   );
 }
@@ -68,16 +61,10 @@ function ExampleFictionNotice() {
 }
 
 /**
- * Fin de l'exemple, pour un visiteur : le même calcul sur les ventes réelles. Avec l'essai, sur toutes
- * les ventes qui ont un plafond (`open` : les régimes de frais ouverts ; jamais les ventes domaniales)
- * pendant l'essai, puis sur la première fiche ouverte ensuite ; sans l'essai (ou état non lu), la
- * première fiche ouverte seule (déblocage automatique, `FIRST_OPENED_SALE_TEXT`).
+ * Fin de l'exemple, pour un visiteur : le même calcul sur la première fiche ouverte (déblocage
+ * automatique, `FIRST_OPENED_SALE_TEXT`).
  */
-function exampleNextStepsText(trialOpen: boolean, open?: readonly FeeRegimeKey[]): string {
-  return trialOpen
-    ? `Avec un compte gratuit, ce calcul sur les ventes réelles (${ceilingVenueScopeText(open)}) : sur toutes pendant ${ANALYSIS_TRIAL_DAYS} jours, puis sur ${FIRST_OPENED_SALE_TEXT}. Sans carte bancaire.`
-    : `Avec un compte gratuit, ce calcul sur une vente réelle : ${FIRST_OPENED_SALE_TEXT}. Sans carte bancaire.`;
-}
+const EXAMPLE_NEXT_STEPS_TEXT = `Avec un compte gratuit, ce calcul sur une vente réelle : ${FIRST_OPENED_SALE_TEXT}. Sans carte bancaire.`;
 
 /**
  * The example is chosen on the server (`?bien=`), so the page content is part of
@@ -87,18 +74,14 @@ export function ExampleSalePage({
   example,
   ceilingChoices,
   adjudicationStatisticsEnabled = false,
-  openFeeRegimes,
 }: {
   example: { sale: AuctionSale; marketEstimate: MarketEstimate };
   /** Choix de départ de l'enchère plafond, les mêmes que les chiffres de l'accueil. */
   ceilingChoices?: CeilingUserChoices;
   /** Lu côté serveur (`ADJUDICATION_PRICE_STATISTICS_ENABLED`) : la démo montre l'onglet quand le drapeau est ouvert. */
   adjudicationStatisticsEnabled?: boolean;
-  /** Régimes de frais ouverts (`openFeeRegimesFromEnv`) ; absent : tous ceux dont les règles sont définies. */
-  openFeeRegimes?: readonly FeeRegimeKey[];
 }) {
   const { user } = useAuth();
-  const trialOpen = useLaunchOffer().active;
   useEffect(() => {
     trackProductEvent("sample_report_viewed");
   }, []);
@@ -131,7 +114,7 @@ export function ExampleSalePage({
           <p className="text-sm text-ink-soft">
             {user
               ? "Cette analyse est un exemple fictif. Parcourez le catalogue pour ouvrir la fiche d’une vente réelle."
-              : exampleNextStepsText(trialOpen, openFeeRegimes)}
+              : EXAMPLE_NEXT_STEPS_TEXT}
           </p>
           <div className="flex flex-wrap gap-3">
             {user ? null : (

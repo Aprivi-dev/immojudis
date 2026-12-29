@@ -103,10 +103,6 @@ test("inscription → recherche → paiement", async ({ page }) => {
       },
     });
   });
-  // L'essai gratuit à l'inscription n'est plus proposé : son interrupteur est coupé.
-  await page.route("**/api/launch-offer*", (route) =>
-    route.fulfill({ status: 200, json: { active: false } }),
-  );
   await page.route("**/api/billing/checkout", async (route) => {
     journey.push("payment");
     await route.fulfill({ status: 200, json: { url: "/offres?checkout=success" } });

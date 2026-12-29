@@ -1,6 +1,5 @@
 import LockKeyhole from "lucide-react/dist/esm/icons/lock-keyhole.js";
 import Link from "next/link";
-import { useLaunchOffer } from "@/hooks/use-launch-offer";
 import {
   BUDGET_STEP_LABEL,
   feesStepLabelFor,
@@ -10,7 +9,6 @@ import {
 import { ceilingTermsFor } from "@/lib/fee-regime-labels";
 import type { FeeRegimeKey } from "@/lib/fee-regime-open";
 import { formatPrice } from "@/lib/format";
-import { LAUNCH_OFFER_LABEL } from "@/lib/launch-offer-labels";
 import type { PublicStartingPriceFees } from "@/lib/public-starting-price-fees";
 import styles from "./SalePublicPreview.module.css";
 
@@ -107,25 +105,6 @@ export function publicCeilingCascadeLines({
 }
 
 /**
- * Ce qui ouvre une ligne réservée. Pendant l'essai à l'inscription, ce que l'offre Analyse ouvre l'est aussi
- * pendant les 7 jours d'essai ; tant que l'état n'est pas lu, une mention qui ne promet rien.
- */
-function ReservedTier() {
-  const { active, pending } = useLaunchOffer();
-  const text = pending
-    ? "Selon votre compte"
-    : active
-      ? LAUNCH_OFFER_LABEL
-      : "Offre Analyse, ou une vente débloquée";
-  // Décor : le texte masqué de la ligne dit déjà ce qui débloque la valeur.
-  return (
-    <span className={styles.teaserTier} aria-hidden>
-      {text}
-    </span>
-  );
-}
-
-/**
  * Le calcul en cascade de la fiche publique : les lignes publiques avec leur valeur, les lignes réservées
  * nommées, sans barre ni chiffre inventé. Seul lien : le simulateur de frais, sous les hypothèses des frais ;
  * l'invitation au compte est celle de la fiche de vente (panneau collant sur ordinateur, barre du bas sur
@@ -156,7 +135,10 @@ export function SalePublicCeilingCascade({ lines }: { lines: readonly PublicCasc
                 <span className="sr-only">
                   Valeur masquée, visible avec l’offre Analyse, ou avec un déblocage
                 </span>
-                <ReservedTier />
+                {/* Décor : le texte masqué dit déjà ce qui débloque la valeur. */}
+                <span className={styles.teaserTier} aria-hidden>
+                  Offre Analyse, ou une vente débloquée
+                </span>
               </>
             )}
           </dd>

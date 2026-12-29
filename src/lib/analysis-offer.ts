@@ -142,7 +142,7 @@ export function analysisOfferLabelMatchesPrice(
 /**
  * Libellé de la période d'essai du checkout Stripe, avec carte bancaire. Inactif tant que
  * `STRIPE_CHECKOUT_TRIAL_OFFERED` est faux ; il ne doit pas être confondu avec l'essai gratuit sans
- * carte de l'inscription (`LAUNCH_OFFER_LABEL`).
+ * carte de l'inscription (`src/lib/launch-offer.ts`).
  */
 export const ANALYSIS_TRIAL_LABEL = "Période d’essai Stripe (avec carte)";
 export const ANALYSIS_RECURRING_LABEL =

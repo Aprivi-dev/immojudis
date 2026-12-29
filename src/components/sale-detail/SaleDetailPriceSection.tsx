@@ -2,7 +2,6 @@
 
 import { useMemo, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { LaunchOfferIncludedTag } from "@/components/LaunchOfferIncludedTag";
 import { CeilingPlanner } from "@/components/ceiling/CeilingPlanner";
 import { Terme } from "@/components/ceiling/Terme";
 import type { useCeilingChoices } from "@/components/ceiling/use-ceiling-choices";
@@ -189,7 +188,6 @@ export function SaleDetailPriceSection({
           }
         </p>
       ) : null}
-      <LaunchOfferIncludedTag className="mb-2" />
       <CeilingPlanner
         hypotheses={ceilingHypotheses}
         plan={ceilingPlan}

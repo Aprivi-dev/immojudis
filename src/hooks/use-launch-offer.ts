@@ -6,13 +6,11 @@ import { fetchLaunchOffer } from "@/lib/client-billing";
  * au plus une fois par minute quand un nouveau composant en a besoin. Aucun composant ne lit de
  * variable d'environnement : la base est l'unique source (voir `src/lib/launch-offer.ts`).
  *
- * `pending` : la lecture n'est pas revenue. Une page dont le bouton principal change avec l'offre
- * (Offres, aperçus payants) affiche alors un emplacement neutre plutôt que la version « offre
- * fermée », qui clignoterait avant d'être remplacée. Sans fournisseur (composant testé seul), l'offre
- * est considérée comme absente et aucune requête n'est faite.
+ * `pending` : la lecture n'est pas revenue. Sans fournisseur, l'offre est considérée comme absente
+ * et aucune requête n'est faite.
  *
- * Une page rendue côté serveur (accueil, /offres, /sales) lit l'état dans la base et le donne en valeur
- * initiale au fournisseur (`initialActive`) : le HTML serveur et l'hydratation partent alors de
+ * L'accueil lit l'état dans la base et le donne en valeur initiale au fournisseur
+ * (`initialActive`) : le HTML serveur et l'hydratation partent alors de
  * l'état réel, non de « pas encore lu ». La lecture du navigateur le corrige ensuite si la page est
  * plus ancienne que l'état.
  */

@@ -6,7 +6,6 @@ import Search from "lucide-react/dist/esm/icons/search.js";
 import UserPlus from "lucide-react/dist/esm/icons/user-plus.js";
 import { Card, PageShell, buttonClasses } from "@/components/ui/primitives";
 import { BreadcrumbJsonLd } from "@/components/BreadcrumbJsonLd";
-import { LaunchOfferNote } from "@/components/LaunchOfferNote";
 import { ceilingAccessTextFromEnv } from "@/lib/fee-regime.server";
 import { loginPathWithRedirect } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -100,7 +99,6 @@ function PageContent() {
       description="Immojudis rassemble les ventes immobilières aux enchères, les explique et vous aide à préparer votre limite."
       width="narrow"
     >
-      <LaunchOfferNote className="mb-5" />
       <ol className="grid gap-5" aria-label="Les trois étapes">
         {STEPS.map((step, index) => (
           <li key={step.title}>

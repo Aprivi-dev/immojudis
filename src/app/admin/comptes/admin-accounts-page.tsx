@@ -1,10 +1,6 @@
 "use client";
 
 import {
-  AdminLaunchOfferPanel,
-  LAUNCH_OFFER_QUERY_KEY,
-} from "@/components/admin/AdminLaunchOfferPanel";
-import {
   AdminOfferOpeningPanel,
   OFFER_OPENING_AUDIENCE_QUERY_KEY,
 } from "@/components/admin/AdminOfferOpeningPanel";
@@ -31,7 +27,6 @@ export function AdminAccountsPage() {
   const { isRefreshing, refresh } = useAdminRefresh([
     SIGNUPS_QUERY_KEY[0],
     SUBSCRIPTIONS_QUERY_KEY[0],
-    LAUNCH_OFFER_QUERY_KEY[0],
     OFFER_OPENING_AUDIENCE_QUERY_KEY[0],
   ]);
   // État de l'offre Analyse, lu sur l'onglet Clients seulement. Hors React Query : « Actualiser » le
@@ -65,7 +60,6 @@ function ClientsTab({ billing: { offer, reload } }: { billing: BillingOfferSourc
   // est lu à l'ouverture de l'onglet et par « Actualiser » : le panneau apparaît alors.
   return (
     <>
-      <AdminLaunchOfferPanel />
       {offer.status === "ready" && offer.open ? <AdminOfferOpeningPanel /> : null}
       {offer.status === "error" ? (
         <AdminQueryErrorNotice

@@ -109,11 +109,6 @@ describe("page Comment ça marche", () => {
     }
   });
 
-  it("ne montre pas la mention de l'offre de lancement tant que son état n'est pas lu", () => {
-    render(<Page />);
-    expect(screen.queryByTestId("launch-offer-note")).toBeNull();
-  });
-
   it("ne mentionne plus les limites internes du produit", () => {
     const { container } = render(<Page />);
     expect(container.textContent).not.toMatch(
