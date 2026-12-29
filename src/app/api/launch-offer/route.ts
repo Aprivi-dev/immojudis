@@ -8,8 +8,7 @@ import { RATE_LIMIT_POLICIES } from "@/lib/rate-limit-policies";
 /**
  * État public de l'offre de lancement (`app_private.launch_offer`, lu par le RPC
  * `get_launch_offer_status`). Identique pour tout le monde et sans donnée personnelle : mis en cache
- * au CDN 30 s (`no-store` si la lecture a échoué), en plus des 30 s du cache du serveur (`launch-offer.server.ts`). Une coupure de
- * l'offre se voit donc en une minute au plus.
+ * au CDN (`no-store` si la lecture a échoué), voir `LAUNCH_OFFER_CACHE_SECONDS`.
  */
 export const GET = apiRoute(
   {
