@@ -190,11 +190,14 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("aperçu obligatoire avant tout envoi manuel", () => {
   it("une panne d'un contrôle bloque l'envoi sans recopier le texte de la base", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     db.failing = "information_agent_identity_oppositions";
     const result = await previewAdminInformationAgentMission({ auth: ADMIN, input: content });
     expect(result.blockers).toContain("Contrôle impossible pour le moment : réessayez l’aperçu.");
     expect(result.blockers.join(" ")).not.toMatch(/canceling statement|cabinet@/);
+    // Le journal n'en a que le code.
+    expect(JSON.stringify(log.mock.calls)).toContain("57014");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("canceling statement");
   });
 
   it("plafond de validations du jour : bloque l'aperçu d'un administrateur, pas celui du pilote", async () => {

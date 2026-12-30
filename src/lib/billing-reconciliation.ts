@@ -25,12 +25,12 @@ import {
   KNOWN_OPEN_DISPUTE_STATUSES,
   PAYMENT_READ_OPTIONS,
   stripeDisputeStatusToPaymentState,
+  stripeErrorFields,
   stripeObjectId,
   stripeSubscriptionTerminated,
 } from "@/lib/billing-stripe";
 import { listOverdueConfirmations } from "@/lib/commercial-confirmation-delivery";
 import { serverEnv } from "@/lib/env";
-import { asRecordOrNull, numberValue, stringValue } from "@/lib/guards";
 import {
   MANUAL_GRANT_COLUMNS,
   manualGrantInEffectSince,
@@ -567,19 +567,6 @@ const MAX_DISPUTE_READS = 50;
  * paiement n'est pas relu et l'écart de sa suspension alerte.
  */
 const DISPUTE_READ_TIMEOUT_MS = 10_000;
-
-/**
- * Champs d'une erreur Stripe qui disent sa cause sans recopier le message : type, statut HTTP, code
- * (`name` vaut toujours « Error »).
- */
-function stripeErrorFields(error: unknown) {
-  const record = asRecordOrNull(error);
-  return {
-    type: stringValue(record?.type),
-    statusCode: numberValue(record?.statusCode),
-    code: stringValue(record?.code),
-  };
-}
 
 /**
  * Relit chez Stripe les litiges de ces paiements. Seuls comptent les litiges du paiement demandé.

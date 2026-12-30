@@ -75,7 +75,7 @@ function tables(rows: Record<string, Row[]>) {
 function trialRpc(
   trials: Record<string, { endsAt: string | null; gateOpen?: boolean }> = {},
   /** Réponse de `extend_trial_with_note` (par défaut : écrite). */
-  extend: { data: unknown; error: { code?: string; message: string } | null } = {
+  extend: { data: unknown; error: { code?: string; message: string } | null; status?: number } = {
     data: "written",
     error: null,
   },
@@ -483,6 +483,32 @@ describe("listAdminSignups", () => {
     expect(line).not.toContain("@");
   });
 
+  it("lectures d'essai et d'usage en échec : le journal dit le code, jamais le message", async () => {
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    errorLog.mockClear();
+    mocks.listUsers.mockResolvedValue({ data: { users: [authUser(1, 5)] }, error: null });
+    tables({ user_profiles: [], user_subscriptions: [] });
+    const message = "échec pour personne@example.test";
+    const logged = () => errorLog.mock.calls.map(([line]) => JSON.parse(String(line)));
+
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: "57014", message }, status: 500 });
+    await listAdminSignups("token", adminSignupListQuerySchema.parse({}), NOW);
+    expect(logged()).toEqual(
+      expect.arrayContaining([
+        { scope: "admin.signups.usage", code: "57014", status: 500 },
+        { scope: "admin.signups.trial", userId: id(1), code: "57014", status: 500 },
+      ]),
+    );
+
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_signup_usage") throw new TypeError(message);
+      return { data: [], error: null, status: 200 };
+    });
+    await listAdminSignups("token", adminSignupListQuerySchema.parse({}), NOW);
+    expect(logged()).toContainEqual({ scope: "admin.signups.usage", code: "TypeError" });
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain("example.test");
+  });
+
   it("garde en essai un compte confirmé avant la coupure de l'essai, comme la base", async () => {
     mocks.launchOffer.mockResolvedValue({ active: false, degraded: false });
     mocks.listUsers.mockResolvedValue({
@@ -849,6 +875,36 @@ describe("extendAdminSignupTrials", () => {
     expect(writes.insert).not.toHaveBeenCalled();
     expect(writes.update).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      "refus de la base",
+      {
+        data: null,
+        error: { code: "23514", message: "refus pour personne@example.test" },
+        status: 400,
+      },
+      { code: "23514", status: 400 },
+    ],
+    ["réponse inattendue", { data: "autre", error: null }, { code: "unexpected_response" }],
+  ])(
+    "écriture en échec (%s) : le journal dit le code, jamais le message",
+    async (_l, extend, fields) => {
+      const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      errorLog.mockClear();
+      tables({ user_profiles: [confirmedProfile(1)], user_subscriptions: [] });
+      usersById();
+      trialRpc({}, extend);
+
+      await run();
+
+      expect(
+        errorLog.mock.calls
+          .map(([line]) => JSON.parse(String(line)))
+          .filter(({ scope }) => scope === "admin.trial-extension"),
+      ).toEqual([{ scope: "admin.trial-extension", userId: id(1), step: "extend", ...fields }]);
+    },
+  );
 
   it("journalise chaque prolongation sans adresse ni motif", async () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => undefined);

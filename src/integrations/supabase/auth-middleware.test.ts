@@ -54,7 +54,11 @@ it("does not leak the database detail when the access profile cannot be read", a
   const eq = vi.fn().mockReturnValue({
     maybeSingle: vi.fn().mockResolvedValue({
       data: null,
-      error: { message: 'relation "public.user_profiles" does not exist' },
+      error: {
+        code: "42P01",
+        message: 'relation "public.user_profiles" does not exist (personne@example.test)',
+      },
+      status: 404,
     }),
   });
   mocks.from.mockReturnValue({ select: vi.fn().mockReturnValue({ eq }) });
@@ -64,7 +68,10 @@ it("does not leak the database detail when the access profile cannot be read", a
   expect((failure as PublicApiError).status).toBe(503);
   expect((failure as Error).message).not.toMatch(/^Unauthorized/);
   expect((failure as Error).message).not.toContain("user_profiles");
-  expect(String(errorLog.mock.calls[0]?.[0])).toContain("user_profiles");
+  // Journal du serveur : le code et le statut, jamais le message.
+  expect(errorLog.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
+    { scope: "auth.profile", code: "42P01", status: 404 },
+  ]);
   errorLog.mockRestore();
 });
 it("answers a profile read outage with a 503 through the API error mapping, not a 401", async () => {

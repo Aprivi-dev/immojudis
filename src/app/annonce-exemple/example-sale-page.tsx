@@ -65,8 +65,40 @@ function ExampleFictionNotice() {
 const EXAMPLE_NEXT_STEPS_TEXT = `Avec un compte gratuit, ce calcul sur une vente réelle : ${FIRST_OPENED_SALE_TEXT}. Sans carte bancaire.`;
 
 /**
+ * Fin de l'exemple : la suite est le catalogue, pas /offres (l'offre Analyse n'est pas encore
+ * souscriptible). L'inscription est déjà proposée sous la synthèse.
+ */
+function ExampleNextSteps() {
+  const { user } = useAuth();
+  return (
+    <section
+      aria-labelledby="example-next-title"
+      className="on-dark bg-brand-navy-soft px-(--page-gutter) py-12 lg:py-16"
+      data-testid="example-next-steps"
+    >
+      <h2 id="example-next-title" className="title-section">
+        Essayez sur une vraie vente
+      </h2>
+      <p className="mt-4 max-w-[62ch] leading-relaxed text-ink-soft">
+        {user
+          ? "Ouvrez la fiche d’une vente réelle pour faire ce calcul."
+          : EXAMPLE_NEXT_STEPS_TEXT}
+      </p>
+      <Link
+        href="/sales"
+        className={buttonClasses({ variant: "primary", size: "lg", className: "mt-6" })}
+      >
+        Voir les ventes
+      </Link>
+    </section>
+  );
+}
+
+/**
  * The example is chosen on the server (`?bien=`), so the page content is part of
- * the HTML sent to crawlers; nothing here reads the URL.
+ * the HTML sent to crawlers, except the blocks loaded on approach (`WhenNear`); nothing here reads the URL.
+ * Ne pas lire le compte ici : un nouveau rendu avant l'hydratation de la fiche (`dynamic`) ferait jeter son HTML
+ * serveur (voir `createAuthStore`). Un composant enfant le lit.
  */
 export function ExampleSalePage({
   example,
@@ -79,7 +111,6 @@ export function ExampleSalePage({
   /** Lu côté serveur (`ADJUDICATION_PRICE_STATISTICS_ENABLED`) : la démo montre l'onglet quand le drapeau est ouvert. */
   adjudicationStatisticsEnabled?: boolean;
 }) {
-  const { user } = useAuth();
   useEffect(() => {
     trackProductEvent("sample_report_viewed");
   }, []);
@@ -98,28 +129,7 @@ export function ExampleSalePage({
         defaultCeilingChoices={ceilingChoices}
         adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
       />
-      {/* Fin de l'exemple : la suite est le catalogue, pas /offres (l'offre Analyse n'est pas encore
-          souscriptible). L'inscription est déjà proposée sous la synthèse. */}
-      <section
-        aria-labelledby="example-next-title"
-        className="on-dark bg-brand-navy-soft px-(--page-gutter) py-12 lg:py-16"
-        data-testid="example-next-steps"
-      >
-        <h2 id="example-next-title" className="title-section">
-          Essayez sur une vraie vente
-        </h2>
-        <p className="mt-4 max-w-[62ch] leading-relaxed text-ink-soft">
-          {user
-            ? "Ouvrez la fiche d’une vente réelle pour faire ce calcul."
-            : EXAMPLE_NEXT_STEPS_TEXT}
-        </p>
-        <Link
-          href="/sales"
-          className={buttonClasses({ variant: "primary", size: "lg", className: "mt-6" })}
-        >
-          Voir les ventes
-        </Link>
-      </section>
+      <ExampleNextSteps />
       {/* Pour un vrai département : l'exemple est fictif, l'alerte porte sur le catalogue réel. */}
       <DepartmentAlertProposal className="px-(--page-gutter) py-12 lg:py-16" />
     </>

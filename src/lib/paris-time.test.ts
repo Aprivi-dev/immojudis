@@ -1,5 +1,6 @@
 import {
   isPastParisDay,
+  localMidnightUtc,
   parisDateKey,
   parisDateKeyOrNull,
   parisMidnightUtc,
@@ -79,6 +80,18 @@ describe("minuit de Paris en UTC", () => {
     expect(startOfParisDay(new Date("2026-10-25T23:00:00Z")).toISOString()).toBe(
       "2026-10-25T23:00:00.000Z",
     );
+  });
+});
+
+describe("minuit du lieu d'une vente en UTC", () => {
+  it.each([
+    ["Pacific/Wallis", "2027-01-14T12:00:00.000Z"],
+    ["Pacific/Noumea", "2027-01-14T13:00:00.000Z"],
+    ["Indian/Reunion", "2027-01-14T20:00:00.000Z"],
+    ["America/Martinique", "2027-01-15T04:00:00.000Z"],
+    ["Pacific/Tahiti", "2027-01-15T10:00:00.000Z"],
+  ])("%s", (timeZone, instant) => {
+    expect(localMidnightUtc("2027-01-15", timeZone).toISOString()).toBe(instant);
   });
 });
 

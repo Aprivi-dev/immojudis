@@ -25,6 +25,12 @@ export async function GET(request: Request) {
     if (alerts.emailDeferredAccountCount > 0 || alerts.emailLeftInQueueCount === 0) {
       await syncDeferredEmailAlert("alert-notifications", alerts.emailDeferredAccountCount);
     }
+    if (commercialConfirmations.deferredCount > 0 || commercialConfirmations.allSent) {
+      await syncDeferredEmailAlert(
+        "commercial-confirmations",
+        commercialConfirmations.deferredCount,
+      );
+    }
     // Les notifications dans l'application et les confirmations sont déjà parties : un e-mail
     // manquant ou en échec fait échouer le passage (le rattrapage reprend les envois en file).
     assertAlertNotificationDispatchComplete(alerts);

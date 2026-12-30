@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { errorDetailForLog } from "@/lib/error-detail-for-log";
 import { EMAIL_BRAND_NAME, EMAIL_COLORS, EMAIL_FONT_STACK } from "@/lib/email-brand";
 import {
   deactivateAlertForUser,
@@ -19,6 +18,7 @@ import {
   type UnsubscribeScope,
 } from "@/lib/email-unsubscribe-token";
 import { escapeHtml } from "@/lib/guards";
+import { errorCode } from "@/lib/log-error-code";
 import { isUuid } from "@/lib/uuid";
 
 /** La question et le bouton de la page de confirmation, selon ce que le lien désactive. */
@@ -220,7 +220,7 @@ export async function POST(request: Request) {
     console.error(
       JSON.stringify({
         scope: "notification-preferences.unsubscribe",
-        error: errorDetailForLog(error),
+        code: errorCode(error),
       }),
     );
     return htmlResponse(

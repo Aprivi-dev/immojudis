@@ -8,3 +8,11 @@ export function errorCode(error: unknown): string {
   const word = [code, name].find((value) => typeof value === "string" && /^\w{1,40}$/.test(value));
   return typeof word === "string" ? word : "unknown";
 }
+
+/**
+ * Champs de journal d'une réponse Supabase en erreur. Le statut HTTP dit la cause quand l'erreur n'a pas de code :
+ * 0 pour une base injoignable, 5xx pour une passerelle.
+ */
+export function databaseErrorFields({ error, status }: { error: unknown; status: number }) {
+  return { code: errorCode(error), status };
+}

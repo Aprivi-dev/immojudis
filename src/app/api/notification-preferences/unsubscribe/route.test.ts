@@ -90,6 +90,25 @@ describe("unsubscribe route", () => {
     expect(revokeEmailAlertConsent).not.toHaveBeenCalled();
   });
 
+  it("journalise le code d'un échec, jamais son texte", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    revokeEmailAlertConsent.mockRejectedValueOnce(
+      Object.assign(new Error("alice@example.test illisible"), { code: "57014" }),
+    );
+    const token = createUnsubscribeToken({ userId });
+    const response = await POST(
+      new Request(
+        `https://immojudis.test/api/notification-preferences/unsubscribe?token=${token}`,
+        { method: "POST" },
+      ),
+    );
+    expect(response.status).toBe(500);
+    const logged = JSON.stringify(log.mock.calls);
+    log.mockRestore();
+    expect(logged).toContain("57014");
+    expect(logged).not.toContain("alice");
+  });
+
   it("refuse un jeton invalide ou falsifié", async () => {
     const response = await POST(
       new Request("https://immojudis.test/api/notification-preferences/unsubscribe?token=abc.def", {

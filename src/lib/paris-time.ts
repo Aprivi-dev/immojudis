@@ -70,13 +70,13 @@ export function parisMidnightUtc(day: string): Date {
 
 /**
  * Le même calcul sur le lieu d'une vente. À l'ouest de Greenwich, 00 h 00 UTC s'y lit la veille au soir
- * (20 h pour UTC-4) : une heure de l'après-midi est un décalage négatif.
+ * (20 h pour UTC-4) : une heure après midi est un décalage négatif, et midi est UTC+12 (Wallis-et-Futuna).
  */
 export function localMidnightUtc(day: string, timeZone: string | undefined): Date {
   const [year, month, date] = day.split("-").map(Number);
   const utcMidnight = Date.UTC(year, month - 1, date);
   const hour = Number(wallParts(utcMidnight, timeZone).hour);
-  return new Date(utcMidnight - (hour < 12 ? hour : hour - 24) * 3_600_000);
+  return new Date(utcMidnight - (hour < 13 ? hour : hour - 24) * 3_600_000);
 }
 
 /** Début (00 h 00 à Paris) du jour civil qui contient `now`. */

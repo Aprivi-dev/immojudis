@@ -93,6 +93,25 @@ describe("alert notifications cron route", () => {
     expect(report).not.toContain("Claire");
   });
 
+  it.each([
+    [
+      "des confirmations reportées ouvrent leur alerte",
+      2,
+      false,
+      [["commercial-confirmations", 2]],
+    ],
+    ["la dernière confirmation partie la referme", 0, true, [["commercial-confirmations", 0]]],
+    ["une confirmation toujours pas envoyée ne la referme pas", 0, false, []],
+  ])("alerte des emails reportés : %s", async (_label, deferredCount, allSent, calls) => {
+    mocks.dispatch.mockResolvedValueOnce({
+      emailDeferredAccountCount: 0,
+      emailLeftInQueueCount: 1,
+    });
+    mocks.confirmations.mockResolvedValueOnce({ deferredCount, allSent });
+    await runHandler();
+    expect(mocks.syncAlert.mock.calls).toEqual(calls);
+  });
+
   it("fait échouer le passage quand la vérification refuse (e-mails non partis)", async () => {
     mocks.dispatch.mockResolvedValueOnce({ emailCandidateCount: 3 });
     mocks.confirmations.mockResolvedValueOnce({});

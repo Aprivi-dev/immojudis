@@ -304,186 +304,191 @@ export const ListingCard = memo(function ListingCard({
       data-active={active || undefined}
       className={`${styles.lot} group [contain-intrinsic-size:none_auto_22rem] lg:[contain-intrinsic-size:none_auto_10.5rem] [content-visibility:auto]`}
     >
-      <Link
-        id={`sale-card-${sale.id}`}
-        href={detailLink.href}
-        {...detailLink.armProps}
-        prefetch={false}
-        onClick={() => onSelect(sale.id)}
-        aria-label={listingLinkLabel(sale, { ...listingReview, pepite, pepiteFloodExposed })}
-        className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft"
-      />
-      <div className={styles.row}>
-        <div className={styles.visual} data-testid={`sale-media-frame-${sale.id}`}>
-          <ListingMediaCarousel
-            sale={sale}
-            eager={eagerImage}
-            title={title}
-            returnTo={returnTo}
-            onSelect={onSelect}
-          />
-          {(pepite || unlocked || viewed) && (
-            <div className="absolute bottom-2 left-2 z-20 flex flex-wrap items-start gap-1">
-              {pepite && <PepiteInfoBadge floodExposed={pepiteFloodExposed} />}
-              {unlocked && (
-                <Badge tone="gold" className="border-gold bg-gold font-semibold text-brand-navy">
-                  Débloquée
-                </Badge>
-              )}
-              {/* Deux pastilles au plus sur la photo (docs/design/fondations.md) : « Vu », la moins utile, cède la
-                  place quand « Pépite » et « Débloquée » s'appliquent ensemble. */}
-              {viewed && !(pepite && unlocked) && (
-                <Badge tone="neutral" className="bg-white/95 font-semibold">
-                  Vu
-                </Badge>
-              )}
-            </div>
-          )}
-        </div>
-        <div className={styles.facts}>
-          <h3 className="title-row">{heading}</h3>
-          {pepite && pepiteFloodExposed ? <FloodExposedNote className="mt-1" /> : null}
-          {excludedNote ? (
-            <p className="mt-1 text-sm leading-5 text-ink-strong" data-testid="card-excluded-note">
-              {excludedNote}
-            </p>
-          ) : null}
-          <p className="mt-1.5 text-sm text-ink-soft">
-            {withSeparators([
-              blocked.city || (!cardHeading.city && !departmentLine) ? (
-                <span>Localisation à préciser</span>
-              ) : null,
-              departmentLine,
-              saleTypeBadgeLabel(sale),
-              surfaceFact,
-              roomsFact,
-              bedroomsFact,
-            ])}
-          </p>
-          <dl className={styles.terms} data-testid="card-facts">
-            <div>
-              <dt className={dayShown || blocked.date ? undefined : "sr-only"}>{dateLead}</dt>
-              <dd>
-                {dayShown ? (
-                  <AiReviewField fieldKey="sale.sale_date" {...review}>
-                    <span aria-hidden>{date.narrowDay}</span>
-                    <span className="sr-only">{date.text}</span>
-                  </AiReviewField>
-                ) : (
-                  dateFact
+      <div className={styles.frame}>
+        <Link
+          id={`sale-card-${sale.id}`}
+          href={detailLink.href}
+          {...detailLink.armProps}
+          prefetch={false}
+          onClick={() => onSelect(sale.id)}
+          aria-label={listingLinkLabel(sale, { ...listingReview, pepite, pepiteFloodExposed })}
+          className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold-soft"
+        />
+        <div className={styles.row}>
+          <div className={styles.visual} data-testid={`sale-media-frame-${sale.id}`}>
+            <ListingMediaCarousel
+              sale={sale}
+              eager={eagerImage}
+              title={title}
+              returnTo={returnTo}
+              onSelect={onSelect}
+            />
+            {(pepite || unlocked || viewed) && (
+              <div className="absolute bottom-2 left-2 z-20 flex flex-wrap items-start gap-1">
+                {pepite && <PepiteInfoBadge floodExposed={pepiteFloodExposed} />}
+                {unlocked && (
+                  <Badge tone="gold" className="border-gold bg-gold font-semibold text-brand-navy">
+                    Débloquée
+                  </Badge>
                 )}
-                {/* Le compte à rebours ne s'écrit qu'après l'hydratation (il lit l'heure du navigateur) :
-                    sa place est réservée, il ne déplace rien en arrivant (CLS). */}
-                <span
-                  className={`${styles.countdown} ${locked ? styles.countdownLong : ""}`}
-                  data-testid="card-countdown"
-                >
-                  <SaleCountdown
-                    sale={reviewed}
-                    precisionUnknown={locked}
-                    omitPast={!stateListing && date.past}
-                  />
-                </span>
-              </dd>
-            </div>
-            {premiumLocked ? null : (
-              <div>
-                <dt>Occupation</dt>
-                <dd className={occupancyTone}>{occupancyFact}</dd>
+                {/* Deux pastilles au plus sur la photo (docs/design/fondations.md) : « Vu », la moins utile, cède la
+                  place quand « Pépite » et « Débloquée » s'appliquent ensemble. */}
+                {viewed && !(pepite && unlocked) && (
+                  <Badge tone="neutral" className="bg-white/95 font-semibold">
+                    Vu
+                  </Badge>
+                )}
               </div>
             )}
-          </dl>
-        </div>
-        <div className={styles.price}>
-          <p className={`figure ${styles.amount}`}>
-            <AiReviewField fieldKey="sale.starting_price_eur" {...review}>
-              {listingPriceText(sale)}
-            </AiReviewField>
-          </p>
-          <p className="mt-1 text-caption text-ink-soft tabular-nums">
-            {withSeparators([
-              stateSaleWithoutPrice(sale) ? null : explainPrice ? (
-                <Terme terme="mise-a-prix" placement="top">
-                  mise à prix
-                </Terme>
-              ) : (
-                "mise à prix"
-              ),
-              startingPricePerM2 != null
-                ? keepUnitsTogether(formatPricePerM2(startingPricePerM2))
-                : null,
-            ])}
-          </p>
-        </div>
-        <div className={styles.more}>
-          {accessLine ? <p className="text-caption text-ink-soft">{accessLine}</p> : null}
-          {lastChange ? (
-            <p
-              className="flex items-start gap-1.5 text-caption font-semibold text-warning"
-              data-testid="card-last-change"
-            >
-              <Bell className="mt-0.5 size-4 shrink-0" aria-hidden />
-              <span>
-                {lastChange.label}
-                {lastChange.detail ? (
-                  <span className="font-medium tabular-nums"> · {lastChange.detail}</span>
-                ) : null}
-              </span>
+          </div>
+          <div className={styles.facts}>
+            <h3 className="title-row">{heading}</h3>
+            {pepite && pepiteFloodExposed ? <FloodExposedNote className="mt-1" /> : null}
+            {excludedNote ? (
+              <p
+                className="mt-1 text-sm leading-5 text-ink-strong"
+                data-testid="card-excluded-note"
+              >
+                {excludedNote}
+              </p>
+            ) : null}
+            <p className="mt-1.5 text-sm text-ink-soft">
+              {withSeparators([
+                blocked.city || (!cardHeading.city && !departmentLine) ? (
+                  <span>Localisation à préciser</span>
+                ) : null,
+                departmentLine,
+                saleTypeBadgeLabel(sale),
+                surfaceFact,
+                roomsFact,
+                bedroomsFact,
+              ])}
             </p>
-          ) : null}
-          {dossier ? (
-            <p
-              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-ink-strong"
-              data-testid="card-dossier"
-            >
-              <span className="inline-flex items-center gap-1.5 font-semibold text-brand-navy">
-                <span aria-hidden="true" className="size-2 bg-gold" />
-                {dossier.statusLabel ?? "Vente suivie"}
-              </span>
-              <span>
-                Mon plafond :{" "}
-                <b className="font-semibold text-brand-navy tabular-nums">
-                  {dossier.bidCeilingEur != null
-                    ? formatPrice(dossier.bidCeilingEur)
-                    : "à calculer"}
-                </b>
-              </span>
+            <dl className={styles.terms} data-testid="card-facts">
+              <div>
+                <dt className={dayShown || blocked.date ? undefined : "sr-only"}>{dateLead}</dt>
+                <dd>
+                  {dayShown ? (
+                    <AiReviewField fieldKey="sale.sale_date" {...review}>
+                      <span aria-hidden>{date.narrowDay}</span>
+                      <span className="sr-only">{date.text}</span>
+                    </AiReviewField>
+                  ) : (
+                    dateFact
+                  )}
+                  {/* Le compte à rebours ne s'écrit qu'après l'hydratation (il lit l'heure du navigateur) :
+                    sa place est réservée, il ne déplace rien en arrivant (CLS). */}
+                  <span
+                    className={`${styles.countdown} ${locked ? styles.countdownLong : ""}`}
+                    data-testid="card-countdown"
+                  >
+                    <SaleCountdown
+                      sale={reviewed}
+                      precisionUnknown={locked}
+                      omitPast={!stateListing && date.past}
+                    />
+                  </span>
+                </dd>
+              </div>
+              {premiumLocked ? null : (
+                <div>
+                  <dt>Occupation</dt>
+                  <dd className={occupancyTone}>{occupancyFact}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+          <div className={styles.price}>
+            <p className={`figure ${styles.amount}`}>
+              <AiReviewField fieldKey="sale.starting_price_eur" {...review}>
+                {listingPriceText(sale)}
+              </AiReviewField>
             </p>
-          ) : null}
-          <div className={styles.actions}>
-            {/* Toute la ligne mène à la fiche (lien qui la couvre, seul arrêt du clavier) : ce
+            <p className="mt-1 text-caption text-ink-soft tabular-nums">
+              {withSeparators([
+                stateSaleWithoutPrice(sale) ? null : explainPrice ? (
+                  <Terme terme="mise-a-prix" placement="top">
+                    mise à prix
+                  </Terme>
+                ) : (
+                  "mise à prix"
+                ),
+                startingPricePerM2 != null
+                  ? keepUnitsTogether(formatPricePerM2(startingPricePerM2))
+                  : null,
+              ])}
+            </p>
+          </div>
+          <div className={styles.more}>
+            {accessLine ? <p className="text-caption text-ink-soft">{accessLine}</p> : null}
+            {lastChange ? (
+              <p
+                className="flex items-start gap-1.5 text-caption font-semibold text-warning"
+                data-testid="card-last-change"
+              >
+                <Bell className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  {lastChange.label}
+                  {lastChange.detail ? (
+                    <span className="font-medium tabular-nums"> · {lastChange.detail}</span>
+                  ) : null}
+                </span>
+              </p>
+            ) : null}
+            {dossier ? (
+              <p
+                className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption text-ink-strong"
+                data-testid="card-dossier"
+              >
+                <span className="inline-flex items-center gap-1.5 font-semibold text-brand-navy">
+                  <span aria-hidden="true" className="size-2 bg-gold" />
+                  {dossier.statusLabel ?? "Vente suivie"}
+                </span>
+                <span>
+                  Mon plafond :{" "}
+                  <b className="font-semibold text-brand-navy tabular-nums">
+                    {dossier.bidCeilingEur != null
+                      ? formatPrice(dossier.bidCeilingEur)
+                      : "à calculer"}
+                  </b>
+                </span>
+              </p>
+            ) : null}
+            <div className={styles.actions}>
+              {/* Toute la ligne mène à la fiche (lien qui la couvre, seul arrêt du clavier) : ce
                 libellé n'en est que le repère visible. */}
-            <span aria-hidden="true" className="text-action">
-              Voir la fiche
-            </span>
-            {onToggleComparison && (
-              <CompareButton
-                title={title}
-                selected={comparisonSelected}
-                disabled={comparisonDisabled}
-                onToggle={() => onToggleComparison(reviewed)}
-              />
-            )}
-            <span className="-mx-1 flex">
-              <span className="hidden sm:contents">
-                <ShareButton sale={sale} title={title} />
+              <span aria-hidden="true" className="text-action">
+                Voir la fiche
               </span>
-              <CompactFavoriteButton
-                key={`${sale.id}:${favoriteScope ?? "anonymous"}`}
-                saleId={sale.id}
-                // Discovery can save a limited number of favourites (PLAN_LIMITS.decouverte.favoriteSales).
-                // Keep the favourite control available while the rest of the card stays analysis-gated.
-                locked={locked}
-                favoriteScope={favoriteScope}
-                initialFavorite={initialFavorite}
-                onChange={onFavoriteChange}
-              />
-            </span>
-            {/* Repère « Annonce bien renseignée » (palier haut du classement par complétude) : sa réserve
+              {onToggleComparison && (
+                <CompareButton
+                  title={title}
+                  selected={comparisonSelected}
+                  disabled={comparisonDisabled}
+                  onToggle={() => onToggleComparison(reviewed)}
+                />
+              )}
+              <span className="-mx-1 flex">
+                <span className="hidden sm:contents">
+                  <ShareButton sale={sale} title={title} />
+                </span>
+                <CompactFavoriteButton
+                  key={`${sale.id}:${favoriteScope ?? "anonymous"}`}
+                  saleId={sale.id}
+                  // Discovery can save a limited number of favourites (PLAN_LIMITS.decouverte.favoriteSales).
+                  // Keep the favourite control available while the rest of the card stays analysis-gated.
+                  locked={locked}
+                  favoriteScope={favoriteScope}
+                  initialFavorite={initialFavorite}
+                  onChange={onFavoriteChange}
+                />
+              </span>
+              {/* Repère « Annonce bien renseignée » (palier haut du classement par complétude) : sa réserve
                 et le lien vers /classement-des-annonces s'ouvrent avec le bouton « i ». */}
-            <span className={styles.badge}>
-              <WellInformedBadge sale={sale} />
-            </span>
+              <span className={styles.badge}>
+                <WellInformedBadge sale={sale} />
+              </span>
+            </div>
           </div>
         </div>
       </div>

@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
-import { ContactForm } from "@/components/ContactForm";
 import { ContactPrefilledForm } from "@/components/ContactPrefilledForm";
 import { PageShell } from "@/components/PageShell";
 import { publicLegalPublisher } from "@/lib/legal-documents";
@@ -35,10 +33,7 @@ function PageContent() {
             Envoyer un message
           </h2>
           <div className="mt-8">
-            {/* `useSearchParams` demande une frontière Suspense ; le formulaire habituel sert de repli. */}
-            <Suspense fallback={<ContactForm />}>
-              <ContactPrefilledForm />
-            </Suspense>
+            <ContactPrefilledForm />
           </div>
         </section>
 
