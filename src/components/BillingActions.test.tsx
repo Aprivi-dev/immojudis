@@ -98,7 +98,7 @@ beforeEach(() => {
 });
 
 /** Le prix vient d'`Intl` : l'espace avant « € » est insécable. */
-const SUBSCRIBE = /^Souscrire à Analyse, 59\s€\sTTC par mois$/;
+const SUBSCRIBE = /^Souscrire à Analyse, 18\s€\sTTC par mois$/;
 const SALE_PATH = "/sales/11111111-1111-4111-8111-111111111111";
 const plain = (text: string | null | undefined) => text?.replace(/[\u00a0\u202f]/g, " ");
 
@@ -462,7 +462,7 @@ describe("BillingActions", () => {
 });
 
 describe("BillingActions : échéance de l'abonnement", () => {
-  it.each([[{ kind: "renews", amountCents: 5_900 }], [{ kind: "ends" }], [undefined]])(
+  it.each([[{ kind: "renews", amountCents: 1_800 }], [{ kind: "ends" }], [undefined]])(
     "%o : la résiliation se propose tant qu'elle n'est pas faite",
     async (renewal) => {
       mocks.fetchAccessPlan.mockResolvedValue({
@@ -491,7 +491,7 @@ describe("BillingActions : échéance de l'abonnement", () => {
 describe("BillingActions : récapitulatif avant paiement", () => {
   const subscription = (firstMonthDeductionCents?: number | null) => ({
     configured: true,
-    label: "59 € TTC / mois",
+    label: "18 € TTC / mois",
     firstMonthDeductionCents,
   });
   const openReview = async () => {
@@ -510,12 +510,12 @@ describe("BillingActions : récapitulatif avant paiement", () => {
   });
 
   it("dit le montant du jour, la déduction, le prélèvement suivant et comment arrêter", async () => {
-    mocks.fetchBillingOffer.mockResolvedValue(subscription(1_900));
+    mocks.fetchBillingOffer.mockResolvedValue(subscription(900));
     renderActions();
 
     expect(await openReview()).toEqual([
-      "Aujourd’hui, 23 décembre 2026 : 40 € TTC (59 € moins 19 € d’achats déjà payés)",
-      "Le 23 janvier 2027, puis chaque mois : 59 € TTC, jusqu’à résiliation",
+      "Aujourd’hui, 23 décembre 2026 : 9 € TTC (18 € moins 9 € d’achats déjà payés)",
+      "Le 23 janvier 2027, puis chaque mois : 18 € TTC, jusqu’à résiliation",
       "Pour arrêter : Mon compte, « Résilier mon abonnement ». Vous gardez l’accès jusqu’à la fin de la période mensuelle en cours.",
     ]);
     expect(screen.getByRole("dialog").textContent).toContain(
@@ -524,19 +524,19 @@ describe("BillingActions : récapitulatif avant paiement", () => {
   });
 
   it("premier mois entièrement déduit : 0 € aujourd'hui, la suite inchangée", async () => {
-    mocks.fetchBillingOffer.mockResolvedValue(subscription(5_900));
+    mocks.fetchBillingOffer.mockResolvedValue(subscription(1_800));
     renderActions();
 
     expect((await openReview()).slice(0, 2)).toEqual([
-      "Aujourd’hui, 23 décembre 2026 : 0 € TTC (59 € moins 59 € d’achats déjà payés)",
-      "Le 23 janvier 2027, puis chaque mois : 59 € TTC, jusqu’à résiliation",
+      "Aujourd’hui, 23 décembre 2026 : 0 € TTC (18 € moins 18 € d’achats déjà payés)",
+      "Le 23 janvier 2027, puis chaque mois : 18 € TTC, jusqu’à résiliation",
     ]);
   });
 
-  it("sans achat à déduire : 59 € aujourd'hui, sans parenthèse", async () => {
+  it("sans achat à déduire : 18 € aujourd'hui, sans parenthèse", async () => {
     mocks.fetchBillingOffer.mockResolvedValue(subscription(0));
     renderActions();
-    expect((await openReview())[0]).toBe("Aujourd’hui, 23 décembre 2026 : 59 € TTC");
+    expect((await openReview())[0]).toBe("Aujourd’hui, 23 décembre 2026 : 18 € TTC");
   });
 
   it("déduction inconnue : aucun montant du jour, et rien d'annoncé au serveur", async () => {
@@ -546,7 +546,7 @@ describe("BillingActions : récapitulatif avant paiement", () => {
     expect(today).toBe(
       "Aujourd’hui, 23 décembre 2026 : premier mois. Vos achats à l’unité récents peuvent en être déduits : Stripe affiche le montant exact avant confirmation.",
     );
-    expect(next).toContain("59 € TTC");
+    expect(next).toContain("18 € TTC");
     order();
     await waitFor(() =>
       expect(mocks.startAnalyseCheckout).toHaveBeenCalledWith(
@@ -557,7 +557,7 @@ describe("BillingActions : récapitulatif avant paiement", () => {
 
   it("montant changé entre l'affichage et la commande : relu, et les deux accords redemandés", async () => {
     mocks.fetchBillingOffer
-      .mockResolvedValueOnce(subscription(1_900))
+      .mockResolvedValueOnce(subscription(900))
       .mockResolvedValue(subscription(0));
     mocks.startAnalyseCheckout.mockRejectedValue(
       Object.assign(new Error("Le montant a changé."), { code: "FIRST_MONTH_AMOUNT_CHANGED" }),
@@ -568,11 +568,11 @@ describe("BillingActions : récapitulatif avant paiement", () => {
 
     await waitFor(() => expect(mocks.fetchBillingOffer).toHaveBeenCalledTimes(2));
     expect(mocks.startAnalyseCheckout).toHaveBeenCalledWith(
-      expect.objectContaining({ announcedDeductionCents: 1_900 }),
+      expect.objectContaining({ announcedDeductionCents: 900 }),
     );
     await waitFor(() =>
       expect(plain(screen.getByTestId("checkout-schedule").textContent)).toContain(
-        "Aujourd’hui, 23 décembre 2026 : 59 € TTC",
+        "Aujourd’hui, 23 décembre 2026 : 18 € TTC",
       ),
     );
     for (const box of screen.getAllByRole("checkbox")) {
@@ -582,7 +582,7 @@ describe("BillingActions : récapitulatif avant paiement", () => {
   });
 
   it("montant relu identique au montant refusé : le dit et arrête là, sans redemander d'accord", async () => {
-    mocks.fetchBillingOffer.mockResolvedValue(subscription(1_900));
+    mocks.fetchBillingOffer.mockResolvedValue(subscription(900));
     mocks.startAnalyseCheckout.mockRejectedValue(
       Object.assign(new Error("Le montant a changé."), { code: "FIRST_MONTH_AMOUNT_CHANGED" }),
     );
@@ -664,13 +664,13 @@ describe("BillingActions : offre en chargement, en erreur ou fermée", () => {
     mocks.legalPublisherConfigurationStatus.mockReturnValue({ ready: true, missing: [] });
     mocks.fetchBillingOffer.mockResolvedValue({
       configured: false,
-      label: "59 € TTC / mois",
+      label: "18 € TTC / mois",
     });
     renderActions();
 
     expect(await screen.findByRole("button", { name: "Me prévenir de l’ouverture" })).toBeTruthy();
     expect(
-      screen.getByText("Tarif prévu : 59 € TTC / mois. Pas encore souscriptible."),
+      screen.getByText("Tarif prévu : 18 € TTC / mois. Pas encore souscriptible."),
     ).toBeTruthy();
     // Plus de bouton grisé « Ouverture prochaine » : aucun achat n'est proposé.
     expect(screen.queryByRole("button", { name: "Ouverture prochaine" })).toBeNull();
@@ -968,7 +968,7 @@ describe("BillingActions : compte en essai gratuit", () => {
   it("propose « Me prévenir de l'ouverture » pendant l'essai tant que la souscription est fermée, sans achat", async () => {
     mocks.fetchBillingOffer.mockResolvedValue({
       configured: false,
-      label: "59 € TTC / mois",
+      label: "18 € TTC / mois",
     });
     mocks.fetchAccessPlan.mockResolvedValue({
       plan: { plan: "analyse", currentPeriodEnd: null, launchOffer: true },

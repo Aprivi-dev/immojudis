@@ -111,7 +111,7 @@ describe("createPlanCheckoutSession customer reservation", () => {
       active: true,
       type: "recurring",
       currency: "eur",
-      unit_amount: 5_900,
+      unit_amount: 1_800,
       tax_behavior: "inclusive",
       recurring: { interval: "month", interval_count: 1 },
     });
@@ -241,7 +241,7 @@ describe("createPlanCheckoutSession customer reservation", () => {
       billing_model: "subscription_recurring",
       trial_days: "0",
       offer_code: "analyse_subscription_recurring",
-      offer_label: "59 € TTC / mois",
+      offer_label: "18 € TTC / mois",
       checkout_reservation_token: expect.stringMatching(/^[0-9a-f-]{36}$/),
       commercial_acceptance_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
     };
@@ -416,7 +416,7 @@ describe("createPlanCheckoutSession customer reservation", () => {
     });
   });
 
-  it("refuse un Price Stripe qui ne correspond pas aux 59 EUR mensuels validés", async () => {
+  it("refuse un Price Stripe qui ne correspond pas aux 18 EUR mensuels validés", async () => {
     mocks.pricesRetrieve.mockResolvedValue({
       active: true,
       type: "recurring",
@@ -432,7 +432,7 @@ describe("createPlanCheckoutSession customer reservation", () => {
         plan: "analyse",
         consent,
       }),
-    ).rejects.toThrow(/59 € \/ mois/);
+    ).rejects.toThrow(/18 € TTC \/ mois/);
     await expect(
       createPlanCheckoutSession({
         auth: buildAuthContext(),
@@ -444,7 +444,7 @@ describe("createPlanCheckoutSession customer reservation", () => {
     expect(mocks.adminRpc).not.toHaveBeenCalled();
   });
 
-  // n° 45 : le tarif de 59 € est TTC ; un Price « exclusive » ou sans comportement fiscal est refusé.
+  // n° 45 : le tarif de 18 € est TTC ; un Price « exclusive » ou sans comportement fiscal est refusé.
   it.each(["exclusive", "unspecified", undefined])(
     "refuse un Price Stripe dont le comportement fiscal est %s (le prix doit être TTC)",
     async (taxBehavior) => {
@@ -452,7 +452,7 @@ describe("createPlanCheckoutSession customer reservation", () => {
         active: true,
         type: "recurring",
         currency: "eur",
-        unit_amount: 5_900,
+        unit_amount: 1_800,
         tax_behavior: taxBehavior,
         recurring: { interval: "month", interval_count: 1 },
       });
@@ -490,13 +490,13 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
     vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_billing");
     vi.stubEnv("STRIPE_ANALYSIS_PRICE_ID", "price_analysis");
     vi.stubEnv("STRIPE_ANALYSIS_PRODUCT_ID", "");
-    deductionCents = 1_900;
-    settledCents = 1_900;
+    deductionCents = 900;
+    settledCents = 900;
     mocks.pricesRetrieve.mockResolvedValue({
       active: true,
       type: "recurring",
       currency: "eur",
-      unit_amount: 5_900,
+      unit_amount: 1_800,
       tax_behavior: "inclusive",
       recurring: { interval: "month", interval_count: 1 },
     });
@@ -560,7 +560,7 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
     expect(rpcCalls("reserve_analyse_checkout")[0]![1]).toMatchObject({ p_checkout_token: token });
     const [couponParams, couponOptions] = mocks.couponsCreate.mock.calls[0]!;
     expect(couponParams).toEqual({
-      amount_off: 1_900,
+      amount_off: 900,
       currency: "eur",
       duration: "once",
       max_redemptions: 1,
@@ -576,29 +576,29 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
     expect(sessionParams().allow_promotion_codes).toBeUndefined();
     expect(sessionParams().metadata).toMatchObject({
       unit_purchase_deduction_coupon: "coupon_unit",
-      unit_purchase_deduction_cents: "1900",
+      unit_purchase_deduction_cents: "900",
     });
   });
 
-  it("plafonne la déduction au prix du premier mois (5 900 centimes)", async () => {
+  it("plafonne la déduction au prix du premier mois (1 800 centimes)", async () => {
     deductionCents = 7_600;
 
     await checkout();
 
-    expect(mocks.couponsCreate.mock.calls[0]![0]).toMatchObject({ amount_off: 5_900 });
-    expect(sessionParams().metadata.unit_purchase_deduction_cents).toBe("5900");
+    expect(mocks.couponsCreate.mock.calls[0]![0]).toMatchObject({ amount_off: 1_800 });
+    expect(sessionParams().metadata.unit_purchase_deduction_cents).toBe("1800");
   });
 
   it("montant annoncé et montant réservé identiques : le checkout s'ouvre", async () => {
-    await expect(checkout({ announcedDeductionCents: 1_900 })).resolves.toMatchObject({
+    await expect(checkout({ announcedDeductionCents: 900 })).resolves.toMatchObject({
       url: expect.any(String),
     });
   });
 
   it.each([
-    [0, 1_900],
-    [1_900, 0],
-    [3_800, 1_900],
+    [0, 900],
+    [900, 0],
+    [1_800, 900],
   ])("annoncé %i, réservé %i : refusé, rien n'est ouvert ni gardé", async (announced, reserved) => {
     deductionCents = reserved;
     await expect(checkout({ announcedDeductionCents: announced })).rejects.toMatchObject({
@@ -664,9 +664,9 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
       has_more: false,
     });
 
-    await checkout({ announcedDeductionCents: 1_900 });
+    await checkout({ announcedDeductionCents: 900 });
 
-    expect(mocks.couponsCreate.mock.calls[0]![0]).toMatchObject({ amount_off: 1_900 });
+    expect(mocks.couponsCreate.mock.calls[0]![0]).toMatchObject({ amount_off: 900 });
     expect(sessionParams().discounts).toEqual([{ coupon: "coupon_unit" }]);
   });
 
@@ -682,12 +682,12 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
   });
 
   it("premier mois entièrement déduit : la carte est demandée", async () => {
-    deductionCents = 5_900;
+    deductionCents = 1_800;
 
-    await checkout({ announcedDeductionCents: 5_900 });
+    await checkout({ announcedDeductionCents: 1_800 });
 
     expect(mocks.couponsCreate.mock.calls[0]![0]).toMatchObject({
-      amount_off: 5_900,
+      amount_off: 1_800,
       duration: "once",
     });
     expect(mocks.checkoutCreate.mock.calls[0]![0]).toMatchObject({
@@ -725,7 +725,7 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
       user_id: USER_ID,
       checkout_reservation_token: "token-of-the-checkout-0001",
       unit_purchase_deduction_coupon: "coupon_unit",
-      unit_purchase_deduction_cents: "1900",
+      unit_purchase_deduction_cents: "900",
     },
   };
 
@@ -741,7 +741,7 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
   });
 
   it("premier mois à 0 € : la session sans paiement ouvre l'accès et envoie la confirmation", async () => {
-    settledCents = 5_900;
+    settledCents = 1_800;
     const alert = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const subscription = {
       id: "sub_free_month",
@@ -757,7 +757,7 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
             current_period_end: 1_802_600_000,
             price: {
               id: "price_analysis",
-              unit_amount: 5_900,
+              unit_amount: 1_800,
               currency: "eur",
               recurring: { interval: "month", interval_count: 1 },
             },
@@ -781,7 +781,7 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
       subscription: "sub_free_month",
       metadata: {
         ...deductionSession.metadata,
-        unit_purchase_deduction_cents: "5900",
+        unit_purchase_deduction_cents: "1800",
         commercial_acceptance_id: "acceptance-1",
       },
     });
@@ -819,7 +819,7 @@ describe("déduction des achats à l'unité sur le premier mois d'abonnement", (
       stripeSubscriptionId: null,
       stripeCheckoutSessionId: "cs_analysis",
       userId: USER_ID,
-      detail: expect.stringMatching(/1900 centimes.*0 centimes/),
+      detail: expect.stringMatching(/900 centimes.*0 centimes/),
     });
     // L'écart n'empêche pas le traitement de l'abonnement ni ne fait rejouer l'événement.
     expect(result.eventId).toBe("evt_checkout.session.completed");

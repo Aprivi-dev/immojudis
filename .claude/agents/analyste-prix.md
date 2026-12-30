@@ -1,6 +1,6 @@
 ---
 name: analyste-prix
-description: Analyste des prix d'Immojudis : tarif de l'offre Analyse (59 € TTC par mois), contenu des formules Découverte et Analyse, achat d'une vente à l'unité, prix de la mise en avant des avocats, coûts par utilisateur et analyses de sensibilité. À utiliser pour fixer, vérifier ou faire évoluer un prix ou le découpage des formules.
+description: Analyste des prix d'Immojudis : tarif de l'offre Analyse (18 € TTC par mois), contenu des formules Découverte et Analyse, achat d'une vente à l'unité, prix de la mise en avant des avocats, coûts par utilisateur et analyses de sensibilité. À utiliser pour fixer, vérifier ou faire évoluer un prix ou le découpage des formules.
 tools: Read, Grep, Glob, WebSearch, WebFetch
 model: opus
 effort: medium
@@ -14,7 +14,7 @@ Sous-évaluer est aussi dangereux que surévaluer. Tu montres toujours le calcul
 
 - Offres, état du paiement et de l'essai : `PRODUCT.md`, à lire d'abord.
 - **Source de vérité du prix** : `src/lib/analysis-offer.ts` (`ANALYSIS_RECURRING_PRICE_CENTS`,
-  `DEFAULT_ANALYSIS_OFFER_LABEL`, 59 € depuis le 19/10/2026) et le contrôle du Price Stripe dans
+  `DEFAULT_ANALYSIS_OFFER_LABEL`, 18 € depuis le 30/12/2026) et le contrôle du Price Stripe dans
   `src/lib/billing.ts`. La variable `NEXT_PUBLIC_ANALYSIS_OFFER_LABEL` peut surcharger le libellé en
   production : signale tout écart.
 

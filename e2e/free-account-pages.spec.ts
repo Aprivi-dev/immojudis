@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function mock(page: Page) {
   await page.route("**/api/billing/offer", (route) =>
     route.fulfill({
-      json: { configured: false, label: "59 € / mois" },
+      json: { configured: false, label: "18 € / mois" },
     }),
   );
   await page.route("https://ci.supabase.co/**", (route) =>

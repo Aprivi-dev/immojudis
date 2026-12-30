@@ -57,7 +57,7 @@ function purchase(id: string, overrides: FakeRow = {}): FakeRow {
     user_id: USER,
     state: "paid",
     paid_at: daysAgo(2),
-    amount_cents: 1900,
+    amount_cents: 900,
     currency: "eur",
     sale_id: null,
     commercial_acceptance_id: null,
@@ -129,7 +129,7 @@ function subscriptionRow(overrides: FakeRow = {}, days = 2): FakeRow {
     stripe_subscription_id: "sub_1",
     metadata: {
       stripe_subscription_created_at: daysAgo(days),
-      stripe_price_amount_cents: 5900,
+      stripe_price_amount_cents: 1800,
       stripe_price_interval: "month",
       stripe_price_interval_count: 1,
     },
@@ -221,7 +221,7 @@ describe("/api/privacy/withdrawal", () => {
         id: PURCHASE,
         target: {
           kind: "sale_unlock_purchase",
-          purchase: { paidAt: expect.any(String), amountCents: 1900 },
+          purchase: { paidAt: expect.any(String), amountCents: 900 },
           saleLine: "Appartement, Marseille 8e · audience du 15 janvier 2027",
         },
         waiverReminder: false,
@@ -262,7 +262,7 @@ describe("/api/privacy/withdrawal", () => {
             stripe_subscription_id: "sub_1",
             metadata: {
               stripe_subscription_created_at: created,
-              stripe_price_amount_cents: 5900,
+              stripe_price_amount_cents: 1800,
               stripe_price_interval: "month",
               stripe_price_interval_count: 1,
             },
@@ -282,7 +282,7 @@ describe("/api/privacy/withdrawal", () => {
       expect(body.contracts).toEqual([
         {
           id: "subscription",
-          target: { kind: "subscription", subscribedAt: paid, priceLabel: "59 € TTC / mois" },
+          target: { kind: "subscription", subscribedAt: paid, priceLabel: "18 € TTC / mois" },
           waiverReminder: false,
           openWithdrawal: null,
         },
@@ -338,7 +338,7 @@ describe("/api/privacy/withdrawal", () => {
       });
       const body = await (await GET(request("GET"))).json();
       expect(body.contracts.map((contract: { target: unknown }) => contract.target)).toEqual([
-        { kind: "subscription", subscribedAt: latest, priceLabel: "59 € TTC / mois" },
+        { kind: "subscription", subscribedAt: latest, priceLabel: "18 € TTC / mois" },
       ]);
     });
 
@@ -347,7 +347,7 @@ describe("/api/privacy/withdrawal", () => {
         user_subscriptions: [
           subscriptionRow({
             metadata: {
-              stripe_price_amount_cents: 5900,
+              stripe_price_amount_cents: 1800,
               stripe_price_interval: "month",
               stripe_price_interval_count: 1,
             },
@@ -363,7 +363,7 @@ describe("/api/privacy/withdrawal", () => {
       expect(body.contracts[0].target).toEqual({
         kind: "subscription",
         subscribedAt: null,
-        priceLabel: "59 € TTC / mois",
+        priceLabel: "18 € TTC / mois",
       });
     });
 
@@ -377,7 +377,7 @@ describe("/api/privacy/withdrawal", () => {
             subscriptionRow({
               metadata: {
                 stripe_subscription_created_at: daysAgo(2),
-                stripe_price_amount_cents: 5900,
+                stripe_price_amount_cents: 1800,
                 stripe_price_interval: interval,
                 stripe_price_interval_count: count,
               },
@@ -573,7 +573,7 @@ describe("/api/privacy/withdrawal", () => {
           withdrawal_target: {
             kind: "sale_unlock_purchase",
             purchase_id: PURCHASE,
-            amount_cents: 1900,
+            amount_cents: 900,
             sale_line: "Appartement, Marseille 8e · audience du 15 janvier 2027",
           },
           withdrawal_declarant: { first_name: "Camille", last_name: "Martin" },

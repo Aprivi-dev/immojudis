@@ -30,6 +30,7 @@ import {
   PRIVACY_UNROUTED_MESSAGES_EFFECTIVE_DATE,
   PRIVACY_VISIT_CHECKS_EFFECTIVE_DATE,
   SALE_PURCHASE_TERMS_EFFECTIVE_DATE,
+  TERMS_PRICES_EFFECTIVE_DATE,
 } from "@/lib/legal-documents";
 
 // Module à part de `legal-documents.ts` : ces versions n'intéressent que les pages de textes
@@ -43,12 +44,12 @@ import {
  */
 export const PREVIOUS_LEGAL_DOCUMENTS = {
   terms: {
-    version: "2026-10-25.1",
-    sha256: "45b05a29108fc2c9b7637d92f9b5e8169971f6d4170ed09cfe3af9f7ae1de39c",
-    effectiveDate: "25 octobre 2026",
-    applicableUntil: PEPITE_TERMS_EFFECTIVE_DATE,
-    archive: "docs/legal-archives/conditions-generales-2026-10-25.1.tsx.txt",
-    /** Versions plus récentes que la précédente mais déjà remplacées, archivées elles aussi. */
+    version: "2026-12-04.1",
+    sha256: "c07045d71c9909bbc05ca8dc7a9b55e998466eb9a6c45a3f81571485f53dae14",
+    effectiveDate: AUTO_UNLOCK_TERMS_EFFECTIVE_DATE,
+    applicableUntil: TERMS_PRICES_EFFECTIVE_DATE,
+    archive: "docs/legal-archives/conditions-generales-2026-12-04.1.tsx.txt",
+    /** Versions plus anciennes, archivées elles aussi. */
     earlier: [
       {
         version: "2026-11-15.3",
@@ -84,6 +85,13 @@ export const PREVIOUS_LEGAL_DOCUMENTS = {
         effectiveDate: PEPITE_LEGAL_EFFECTIVE_DATE,
         applicableUntil: PEPITE_TERMS_EFFECTIVE_DATE,
         archive: "docs/legal-archives/conditions-generales-2026-10-26.1.tsx.txt",
+      },
+      {
+        version: "2026-10-25.1",
+        sha256: "45b05a29108fc2c9b7637d92f9b5e8169971f6d4170ed09cfe3af9f7ae1de39c",
+        effectiveDate: "25 octobre 2026",
+        applicableUntil: PEPITE_TERMS_EFFECTIVE_DATE,
+        archive: "docs/legal-archives/conditions-generales-2026-10-25.1.tsx.txt",
       },
     ],
   },

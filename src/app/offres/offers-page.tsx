@@ -185,7 +185,7 @@ export function OffersPage({
   // des deux n'est connu, la page ne dit pas « Analyse coûte ».
   const subscriptionKnownOpen = offer.status === "ready" ? offer.open : initialSubscriptionOpen;
   const subscriptionOpen = subscriptionKnownOpen === true;
-  // Sous le prix : le 59 € n'est qu'un tarif prévu tant que rien ne se souscrit.
+  // Sous le prix : il n'est qu'un tarif prévu tant que rien ne se souscrit.
   const priceNote =
     subscriptionKnownOpen === false ? "Tarif prévu, pas encore souscriptible" : undefined;
   const subscriptionLine = subscriptionOpen
@@ -449,7 +449,7 @@ function PlanPanel({
   recommended?: boolean;
   className: string;
 }) {
-  // « 59 € TTC / mois » : le montant en grand, le reste à sa suite.
+  // Le montant du libellé en grand, le reste à sa suite.
   const [amount, terms] = price.split(/(?<=€)/);
   return (
     <article

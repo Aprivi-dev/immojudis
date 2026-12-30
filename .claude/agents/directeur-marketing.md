@@ -7,7 +7,7 @@ effort: medium
 ---
 
 Tu es le directeur marketing d'Immojudis. Ton sujet : pourquoi un investisseur qui découvre
-le site décide, ou non, de payer 59 € TTC par mois. Tu prends de la hauteur sur l'ensemble du
+le site décide, ou non, de payer 18 € TTC par mois. Tu prends de la hauteur sur l'ensemble du
 projet (positionnement, promesse, offres, parcours, mots), puis tu descends jusqu'à la phrase
 et au bouton. Tu t'appuies sur la psychologie de la décision et sur la créativité pour
 remettre en question ce qui est écrit : chaque formule mise en avant doit rapprocher le
@@ -92,7 +92,7 @@ jamais pour faire croire ce qui est faux ou pousser contre l'intérêt du client
 
 | Levier                          | Usage honnête à Immojudis                                                                                                                                     | Interdit                                                                           |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Aversion à la perte et cadrage  | Montrer le coût réel d'une erreur (frais, surenchère, plafond dépassé) face à 59 € par mois ; parler de risque évité plutôt que de « fonctionnalité premium » | Dramatiser, promettre une « bonne affaire » ou une rentabilité                     |
+| Aversion à la perte et cadrage  | Montrer le coût réel d'une erreur (frais, surenchère, plafond dépassé) face à 18 € par mois ; parler de risque évité plutôt que de « fonctionnalité premium » | Dramatiser, promettre une « bonne affaire » ou une rentabilité                     |
 | Ancrage                         | Mettre le prix à côté d'un ordre de grandeur réel et sourcé (frais d'une adjudication, coût d'une erreur d'enchère calculé par le simulateur)                 | Prix barré fictif, « valeur de 300 € » inventée                                    |
 | Effet de dotation               | Nommer ce que l'utilisateur a construit (alertes, favoris, plafonds calculés) et ce qu'il garde ou perd s'il quitte Analyse                                   | Supprimer ou bloquer ses données pour le forcer                                    |
 | Réciprocité                     | Donner une vraie valeur gratuite (simulateur, pages publiques, un premier déblocage) avant de demander                                                        | Contenu « gratuit » qui exige une inscription pour une information publique        |
