@@ -736,7 +736,7 @@ function SaleDetailWorkspace({
   // Action principale du haut de page : créer un compte (visiteur), sinon préparer l'enchère. Ouvrir
   // une vente fermée se dit à un seul endroit, la carte du déblocage en tête de fiche.
   const heroAction: OverviewAction = signupHref
-    ? { href: signupHref, label: "Créer un compte gratuit" }
+    ? { href: signupHref, label: "Créer un compte" }
     : preparation;
   const ceilingSummaryLabel =
     ceilingTerms?.ceilingSimulationLabel ?? "Enchère plafond (simulation)";

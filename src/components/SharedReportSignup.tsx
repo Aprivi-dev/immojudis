@@ -35,7 +35,7 @@ export function SharedReportSignup({ state }: { state: SharedReportState }) {
         prefetch={false}
         className={buttonClasses({ variant: "primary", size: "lg", className: "mt-6" })}
       >
-        Créer mon compte gratuit
+        Créer un compte
       </Link>
     </section>
   );

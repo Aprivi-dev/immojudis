@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import screenSlider from "@/components/ui/ScreenSlider.module.css";
 import { formatPrice } from "@/lib/format";
 import type { HomeExample } from "./home-example";
@@ -66,6 +66,11 @@ export function HomeBalance({ example }: { example: HomeExample }) {
       },
     };
   });
+
+  // Un curseur déplacé avant l'hydratation garde sa place, et n'envoie plus rien s'il est déjà en bout de course.
+  useLayoutEffect(() => {
+    if (slider.current) setPosition(slider.current.valueAsNumber);
+  }, []);
 
   useEffect(() => wake(), [position, wake]);
 

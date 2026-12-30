@@ -242,7 +242,7 @@ export function OffersPage({
                   className: "max-sm:w-full",
                 })}
               >
-                Créer mon compte gratuit
+                Créer un compte
               </Link>
             )}
           </PlanPanel>

@@ -256,7 +256,7 @@ test("visiteur : la fiche publique propose de créer un compte, avec le motif de
 }) => {
   await page.goto(`/sales/${SALE_ID}`);
 
-  const create = page.getByRole("link", { name: "Créer mon compte gratuit" }).first();
+  const create = page.getByRole("main").getByRole("link", { name: "Créer un compte" }).first();
   await expect(create).toBeVisible();
   const href = new URL((await create.getAttribute("href")) ?? "", "https://example.test");
   expect(href.pathname).toBe("/login");

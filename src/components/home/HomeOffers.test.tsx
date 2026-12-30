@@ -19,7 +19,7 @@ describe("HomeOffers free offer card", () => {
         "L’analyse complète d’une vente : la première que vous ouvrez une fois connecté",
       ),
     ).toBeTruthy();
-    const cta = screen.getByRole("link", { name: /Créer mon compte gratuit/ });
+    const cta = screen.getByRole("link", { name: /Créer un compte/ });
     expect(cta.getAttribute("href")).toBe("/login?mode=investor");
     expect(card.contains(cta)).toBe(true);
   });

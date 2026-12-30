@@ -140,11 +140,9 @@ test("inscription → recherche → paiement", async ({ page }) => {
   await page.goto("/offres");
   // Le déblocage d'une vente est annoncé avec l'offre gratuite, et le comparatif ne dit pas
   // « Non inclus » pour ce qu'un déblocage ouvre.
-  // Les régimes de frais sont tous ouverts par défaut : le déblocage ouvre « l’enchère plafond ou
-  // l’offre plafond » (ventes notariales interactives).
   await expect(
     page.getByText(
-      /^Le déblocage de la première fiche que vous ouvrez une fois connecté : l[’']analyse complète de la vente \(l[’']enchère plafond ou l[’']offre plafond/,
+      "L’analyse complète d’une vente : la première que vous ouvrez une fois connecté",
     ),
   ).toBeVisible();
   // Tableau au-delà de 640 px, liste en dessous : seule la forme visible est trouvée.

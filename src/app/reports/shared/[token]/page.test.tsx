@@ -179,7 +179,7 @@ describe("shared report footer and dead link", () => {
   it("ends an open report on a single call: the free account", async () => {
     const html = await markupOf();
     expect(html.match(/<ahref=|<a[^>]*href=/g)).toHaveLength(1);
-    expect(html).toContain("Créermoncomptegratuit");
+    expect(html).toContain("Créeruncompte");
   });
 
   it("explains a link that no longer opens instead of a 404", async () => {
@@ -215,7 +215,7 @@ describe("shared report footer and dead link", () => {
     );
     const open = await markupOf();
     for (const html of [closed, open].map((markup) => markup.replace(/\s/g, ""))) {
-      expect(html).toContain("Créermoncomptegratuit");
+      expect(html).toContain("Créeruncompte");
       expect(html).toContain('href="/login?mode=investor&amp;reason=rapport"');
     }
   });

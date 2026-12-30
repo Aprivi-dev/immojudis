@@ -72,7 +72,7 @@ export function HomeOffers({
           <h3>Découverte</h3>
           <p className={styles.offerPrice}>0&nbsp;€, sans limite de durée.</p>
           <Features items={DISCOVERY_FEATURES} />
-          <HomeSignupLink className={styles.button}>Créer mon compte gratuit</HomeSignupLink>
+          <HomeSignupLink className={styles.button}>Créer un compte</HomeSignupLink>
           {trialOpen && !user ? (
             <p className={styles.note}>Rien n’est prélevé à la fin de l’essai.</p>
           ) : null}

@@ -440,7 +440,7 @@ describe("page Offres", () => {
     const discovery = screen.getByRole("article", { name: "Découverte" });
     expect(
       within(discovery)
-        .getByRole("link", { name: "Créer mon compte gratuit" })
+        .getByRole("link", { name: "Créer un compte" })
         .getAttribute("href"),
     ).toBe("/login?mode=investor&redirect=%2Fsales&reason=offre");
   });
