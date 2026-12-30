@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ query: "" }));
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(mocks.query) }));
+vi.mock("next/navigation", async () => {
+  const { useMemo } = await import("react");
+  // Comme Next : le même objet tant que l'adresse ne change pas.
+  return {
+    useSearchParams: () => {
+      const { query } = mocks;
+      return useMemo(() => new URLSearchParams(query), [query]);
+    },
+  };
+});
 vi.mock("@/app/contact/actions", () => ({ sendContactMessage: vi.fn() }));
 
 import { ContactPrefilledForm } from "./ContactPrefilledForm";
@@ -29,5 +38,36 @@ describe("ContactPrefilledForm", () => {
     render(<ContactPrefilledForm />);
     expect((screen.getByLabelText("Sujet") as HTMLSelectElement).value).toBe("");
     expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("");
+  });
+
+  describe("adresse connue après l'affichage du formulaire", () => {
+    const subject = () => screen.getByLabelText("Sujet") as HTMLSelectElement;
+    const message = () => screen.getByLabelText("Message") as HTMLTextAreaElement;
+    /** Affiche /contact, laisse la personne agir, puis passe à l'adresse d'un signalement. */
+    function reportAfter(act: () => void) {
+      mocks.query = "";
+      const { rerender } = render(<ContactPrefilledForm key="contact" />);
+      act();
+      mocks.query = contactReportPath(SALE, "prix").split("?")[1];
+      rerender(<ContactPrefilledForm key="contact" />);
+    }
+
+    it("remplit le sujet et le message encore vides", () => {
+      reportAfter(() => {});
+      expect(subject().value).toBe("erreur");
+      expect(message().value).toContain(`Vente concernée : ${SALE}`);
+    });
+
+    it("garde un message déjà saisi", () => {
+      reportAfter(() => fireEvent.change(message(), { target: { value: "Mon texte" } }));
+      expect(message().value).toBe("Mon texte");
+      expect(subject().value).toBe("erreur");
+    });
+
+    it("garde un sujet déjà choisi", () => {
+      reportAfter(() => fireEvent.change(subject(), { target: { value: "professionnel" } }));
+      expect(subject().value).toBe("professionnel");
+      expect(message().value).toContain(`Vente concernée : ${SALE}`);
+    });
   });
 });

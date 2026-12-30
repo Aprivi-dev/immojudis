@@ -96,6 +96,23 @@ describe("ContactForm", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Message")));
   });
 
+  it("garde le sujet choisi après un envoi refusé, même sur un formulaire prérempli", async () => {
+    const action = vi.fn(
+      async (): Promise<ContactState> => ({
+        status: "error",
+        message: "Vérifiez les champs signalés.",
+        values: { subject: "professionnel", message: "Mon texte" },
+      }),
+    );
+    render(<ContactForm action={action} prefill={{ subject: "erreur", message: "Départ" }} />);
+    const subject = screen.getByLabelText("Sujet") as HTMLSelectElement;
+    fireEvent.change(subject, { target: { value: "professionnel" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Formulaire de contact" }));
+    await screen.findByRole("alert");
+    await waitFor(() => expect(subject.value).toBe("professionnel"));
+    expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Mon texte");
+  });
+
   it("confirme l'envoi", async () => {
     const action = vi.fn(
       async (): Promise<ContactState> => ({ status: "sent", message: "Merci, c’est envoyé." }),

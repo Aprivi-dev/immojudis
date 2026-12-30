@@ -3,7 +3,6 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Le formulaire (lecture de l'adresse, envoi) n'est pas l'objet de ces tests.
-vi.mock("@/components/ContactForm", () => ({ ContactForm: () => null }));
 vi.mock("@/components/ContactPrefilledForm", () => ({ ContactPrefilledForm: () => null }));
 
 import Page from "./page";
