@@ -726,3 +726,77 @@ describe("shared report market gap", () => {
     expect(html).not.toMatch(/décote/i);
   });
 });
+
+describe("confidence and reserves of the shared analyses", () => {
+  async function analysisMarkup(
+    analysis: Record<string, unknown>,
+    report: Record<string, unknown> = {},
+  ) {
+    mocks.report.mockResolvedValue({
+      title: "Rapport",
+      updatedAt: "2026-10-26",
+      sharedAt: null,
+      sale: {},
+      analysis,
+      sourceTrace: [],
+      limitations: [],
+      ceiling: {},
+      ...report,
+    });
+    const page = await SharedReportPage({ params: Promise.resolve({ token: "test" }) });
+    return renderToStaticMarkup(page).replace(/<[^>]*>/g, " ");
+  }
+
+  const ANALYSES = [
+    "activeComparablesAnalysis",
+    "cadastralAnalysis",
+    "dpe",
+    "renovationAnalysis",
+    "urbanPlanningAnalysis",
+    "streetFacadeAnalysis",
+    "neighborhoodAnalysis",
+    "demographicAnalysis",
+    "nearbyServices",
+    "occupancyAnalysis",
+    "auctionCostAnalysis",
+  ];
+
+  it.each(ANALYSES)("gives the confidence of %s only when it was saved", async (name) => {
+    const analysis = { available: true, status: "documented", summary: "Synthèse" };
+    const known = await analysisMarkup({
+      [name]: { ...analysis, confidenceLabel: "Indice à confirmer" },
+    });
+    expect(known).toContain("Confiance : Indice à confirmer");
+    expect(await analysisMarkup({ [name]: analysis })).not.toContain("Confiance :");
+  });
+
+  it("closes « À vérifier » with the reserve of the review, saved or default", async () => {
+    const saved = await analysisMarkup({
+      legalAttentionAnalysis: {
+        available: true,
+        confidenceLabel: "Revue à compléter",
+        disclaimer: "Ne constitue pas un avis juridique.",
+      },
+    });
+    expect(saved).toContain("Niveau de revue : Revue à compléter");
+    expect(saved).toContain("Ne constitue pas un avis juridique.");
+    expect(await analysisMarkup({ legalAttentionAnalysis: { available: true } })).toContain(
+      "Revue opérationnelle, sans avis juridique.",
+    );
+    // Un rapport ancien, avec ses seuls points, n'a pas eu cette revue.
+    const old = await analysisMarkup({ legalAttentionPoints: ["Lire le cahier"] });
+    expect(old).toContain("Lire le cahier");
+    expect(old).not.toContain("Revue opérationnelle");
+  });
+
+  it("gives the sharing date when it is known", async () => {
+    const shared = {
+      generatedAt: "2026-10-20T10:00:00.000Z",
+      sharedAt: "2026-12-01T10:00:00.000Z",
+    };
+    expect(await analysisMarkup({}, shared)).toMatch(
+      /Rapport partagé Immojudis, partagé le 1(er)? décembre 2026/,
+    );
+    expect(await analysisMarkup({})).not.toContain("partagé le");
+  });
+});

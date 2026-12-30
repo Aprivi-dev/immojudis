@@ -597,6 +597,7 @@ function SaleDetailWorkspace({
     valueGuarded,
     occupancyGapWithheld,
     marketGapBand,
+    notEstimated,
     valuePreview,
     marketRange,
     priceSummaryValue,
@@ -633,6 +634,12 @@ function SaleDetailWorkspace({
   // vente (qui attend le recalcul de l'estimation), dit le droit partiel.
   const listingSaysPartialRights =
     serverPartialRights === true || marketGapBand === PARTIAL_RIGHTS_BAND;
+  // Ni une vente passée ou annulée, ni un droit partiel ne seront estimés plus tard.
+  const missingEstimate = !notEstimated
+    ? null
+    : nothingToPrepare || listingSaysPartialRights
+      ? "Pas d’estimation"
+      : "Pas encore d’estimation";
   // Mention illisible côté serveur, et estimation (qui la relit) pas encore reçue.
   const partialRightsUnknown = serverPartialRights === null && marketQuery.data == null;
   // Ce qui empêchera (avant le déblocage) ou empêche (après) le plafond d'être chiffré : la carte du
@@ -958,6 +965,7 @@ function SaleDetailWorkspace({
                   startingPrice={startingPrice}
                   preview={valuePreview}
                   band={marketGapBand}
+                  missing={missingEstimate}
                   loading={Boolean(user) && !publicDemo && valuePreviewLoading}
                   signupHref={signupHref}
                   sale={displaySale}

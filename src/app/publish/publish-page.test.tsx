@@ -160,3 +160,39 @@ describe("mise à prix refusée", () => {
     expect(submitPublicationRequestClient).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("date de vente envoyée avec Entrée, sans sortir du champ", () => {
+  /** jsdom ne connaît pas la saisie partielle d'une date : `badInput` est posé à la main. */
+  function setBadInput(field: HTMLElement, badInput: boolean) {
+    Object.defineProperty(field, "validity", { configurable: true, value: { badInput } });
+  }
+
+  it("refuse une date incomplète, puis envoie la date corrigée", async () => {
+    vi.mocked(submitPublicationRequestClient)
+      .mockReset()
+      .mockResolvedValue({} as never);
+    renderPage();
+    const type = (label: string | RegExp, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    type(/^Titre de l'annonce/, "Maison");
+    type(/^Adresse ou secteur/, "Nantes");
+    type(/^Description détaillée/, "Maison de ville");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cahier des conditions de vente" }));
+    const date = screen.getByLabelText("Date de vente");
+    const form = date.closest("form")!;
+
+    setBadInput(date, true);
+    fireEvent.submit(form);
+    expect(submitPublicationRequestClient).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("Date incomplète : jour, mois et année.");
+    expect(document.activeElement).toBe(date);
+
+    setBadInput(date, false);
+    type("Date de vente", "2027-03-12");
+    fireEvent.submit(form);
+    await waitFor(() => expect(submitPublicationRequestClient).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(submitPublicationRequestClient).mock.calls[0]![0]).toMatchObject({
+      hearingDate: "2027-03-12",
+    });
+  });
+});

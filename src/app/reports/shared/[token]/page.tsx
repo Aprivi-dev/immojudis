@@ -249,11 +249,13 @@ export default async function SharedReportPage({ params }: PageParams) {
       title={report.title}
       // Le destinataire du lien n'a pas accepté les CGU : l'avertissement vient avant les chiffres.
       description={<p>{reportIndicativeNotice(report.generatedAt)}</p>}
-      meta={
-        report.generatedAt
-          ? "Rapport partagé Immojudis"
-          : `Rapport partagé Immojudis, mis à jour le ${formatDate(report.updatedAt)}`
-      }
+      meta={[
+        "Rapport partagé Immojudis",
+        report.generatedAt ? null : `mis à jour le ${formatDate(report.updatedAt)}`,
+        report.sharedAt ? `partagé le ${formatDate(report.sharedAt)}` : null,
+      ]
+        .filter(Boolean)
+        .join(", ")}
     >
       <article>
         {/* Ce que le destinataire vient chercher : quel bien, quand, à partir de combien, jusqu'où. */}
@@ -444,6 +446,7 @@ export default async function SharedReportPage({ params }: PageParams) {
         {activeComparablesAnalysis.available ? (
           <ReportSection title="Biens comparables en vente">
             <SharedSummary text={activeComparablesAnalysis.summary} />
+            <SharedConfidence value={activeComparablesAnalysis.confidenceLabel} />
             <SharedMetrics>
               <SharedMetric
                 label="Périmètre"
@@ -476,6 +479,7 @@ export default async function SharedReportPage({ params }: PageParams) {
         {cadastral.available ? (
           <ReportSection title="Analyse cadastrale">
             <SharedSummary text={cadastral.summary} />
+            <SharedConfidence value={cadastral.confidenceLabel} />
             <SharedMetrics>
               <SharedMetric
                 label="Surface terrain"
@@ -495,6 +499,7 @@ export default async function SharedReportPage({ params }: PageParams) {
         {dpe.available ? (
           <ReportSection title="DPE et diagnostics">
             <SharedSummary text={dpe.label} />
+            <SharedConfidence value={dpe.confidenceLabel} />
             <SharedMetrics>
               <SharedMetric label="Impact" value={textOrNull(dpe.impactLabel)} />
               <SharedMetric
@@ -515,6 +520,7 @@ export default async function SharedReportPage({ params }: PageParams) {
         {renovationAnalysis.available ? (
           <ReportSection title="Travaux et état">
             <SharedSummary text={renovationAnalysis.summary} />
+            <SharedConfidence value={renovationAnalysis.confidenceLabel} />
             <SharedMetrics>
               <SharedMetric
                 label="Priorité"
@@ -530,6 +536,7 @@ export default async function SharedReportPage({ params }: PageParams) {
         {urbanPlanningAnalysis.status || urbanPlanningMissingChecks.length ? (
           <ReportSection title="Urbanisme, permis et servitudes">
             <SharedSummary text={urbanPlanningAnalysis.summary} />
+            <SharedConfidence value={urbanPlanningAnalysis.confidenceLabel} />
             <SharedList items={urbanPlanningItems} limit={6} />
             <SharedList items={urbanPlanningMissingChecks} limit={4} muted />
             <SharedList items={urbanPlanningActions} limit={4} muted />
@@ -544,6 +551,7 @@ export default async function SharedReportPage({ params }: PageParams) {
         {streetFacadeAnalysis.available ? (
           <ReportSection title="Façade et rue">
             <SharedSummary text={streetFacadeAnalysis.summary} />
+            <SharedConfidence value={streetFacadeAnalysis.confidenceLabel} />
             <SharedMetrics>
               <SharedMetric label="Adresse" value={textOrNull(streetFacadeAnalysis.addressLabel)} />
             </SharedMetrics>
@@ -570,6 +578,7 @@ export default async function SharedReportPage({ params }: PageParams) {
         {neighborhoodAnalysis.available ? (
           <ReportSection title="Analyse du quartier">
             <SharedSummary text={neighborhoodAnalysis.summary} />
+            <SharedConfidence value={neighborhoodAnalysis.confidenceLabel} />
             <SharedMetrics>
               <SharedMetric
                 label="Marché local"
@@ -597,6 +606,7 @@ export default async function SharedReportPage({ params }: PageParams) {
         {demographicAnalysis.status || demographicMissingData.length ? (
           <ReportSection title="Analyse démographique">
             <SharedSummary text={demographicAnalysis.summary} />
+            <SharedConfidence value={demographicAnalysis.confidenceLabel} />
             <SharedMetrics>
               <SharedMetric
                 label="Profil local"
@@ -618,6 +628,7 @@ export default async function SharedReportPage({ params }: PageParams) {
         {nearbyServices.available ? (
           <ReportSection title="Services de proximité">
             <SharedSummary text={nearbyServices.summary} />
+            <SharedConfidence value={nearbyServices.confidenceLabel} />
             <SharedMetrics>
               <SharedMetric
                 label="Localisation"
@@ -629,8 +640,12 @@ export default async function SharedReportPage({ params }: PageParams) {
           </ReportSection>
         ) : null}
 
-        {occupancyAnalysis.available && (occupancyEvidence.length || occupancyActions.length) ? (
+        {occupancyAnalysis.available &&
+        (occupancyAnalysis.confidenceLabel ||
+          occupancyEvidence.length ||
+          occupancyActions.length) ? (
           <ReportSection title="Occupation">
+            <SharedConfidence value={occupancyAnalysis.confidenceLabel} />
             <SharedList items={occupancyEvidence} limit={4} />
             <SharedList items={occupancyActions} limit={3} muted />
           </ReportSection>
@@ -639,6 +654,7 @@ export default async function SharedReportPage({ params }: PageParams) {
         {auctionCostAnalysis.available ? (
           <ReportSection title="Frais et garantie">
             <SharedSummary text={auctionCostAnalysis.summary} />
+            <SharedConfidence value={auctionCostAnalysis.confidenceLabel} />
             <SharedMetrics>
               <SharedMetric
                 label="Garantie"
@@ -661,6 +677,10 @@ export default async function SharedReportPage({ params }: PageParams) {
         {legalAttentionAnalysis.available || legalAttentionPoints.length ? (
           <ReportSection title="À vérifier">
             <SharedSummary text={legalAttentionAnalysis.summary} />
+            <SharedConfidence
+              label="Niveau de revue"
+              value={legalAttentionAnalysis.confidenceLabel}
+            />
             {/* Un rapport ancien n'a que les points, sans leur détail. */}
             {legalAttentionItems.length ? (
               <SharedList items={legalAttentionItems} limit={6} />
@@ -668,6 +688,14 @@ export default async function SharedReportPage({ params }: PageParams) {
               <SharedList items={legalAttentionPoints} />
             )}
             <SharedList items={legalAttentionActions} limit={4} muted />
+            {legalAttentionAnalysis.available ? (
+              <p className="mt-5 text-sm leading-relaxed text-ink-soft">
+                {stringOrNumberValue(
+                  legalAttentionAnalysis.disclaimer,
+                  "Revue opérationnelle, sans avis juridique.",
+                )}
+              </p>
+            ) : null}
           </ReportSection>
         ) : null}
 
@@ -745,6 +773,16 @@ function SharedMetric({ label, value }: { label: string; value: string | null })
 function SharedSummary({ text }: { text: unknown }) {
   const summary = textOrNull(text);
   return summary ? <p className="mb-6 leading-relaxed">{summary}</p> : null;
+}
+
+/** La confiance d'une analyse, sous sa phrase ; sans valeur enregistrée, rien. */
+function SharedConfidence({ label = "Confiance", value }: { label?: string; value: unknown }) {
+  const confidence = textOrNull(value);
+  return confidence ? (
+    <p className="mb-6 text-sm text-ink-soft [p+&]:-mt-4">
+      {label} : {confidence}
+    </p>
+  ) : null;
 }
 
 function SharedList({

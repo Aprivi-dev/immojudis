@@ -1256,6 +1256,24 @@ describe("integrated listing", () => {
   });
 
   it.each([
+    [
+      "une lecture en échec",
+      { isPending: false, isError: true },
+      "La perspective d’adjudication n’a pas pu être chargée.",
+    ],
+    [
+      "une vente sans perspective",
+      { isPending: false, isError: false, data: { forecast: { status: "unavailable" } } },
+      "Pas de perspective d’adjudication pour cette vente.",
+    ],
+  ])("distingue %s dans la perspective d'adjudication", (_, query, text) => {
+    mocks.forecast.mockReturnValue(query);
+    window.history.replaceState(null, "", "#tribunal-perspective");
+    renderDetail("analysis", undefined, false);
+    expect(document.getElementById("tribunal-perspective")?.textContent).toBe(text);
+  });
+
+  it.each([
     {
       anchor: "budget",
       target: "budget",
@@ -2015,11 +2033,52 @@ describe("integrated listing", () => {
     mocks.fetchValuePreview.mockResolvedValue({ access: "teaser", band: null, comparables: null });
     renderDetail("discovery");
     openSection("prix");
-    await waitFor(() =>
-      expect(decisionPanel().textContent).not.toMatch(/Valeur|Repère marché|Calcul…/),
-    );
+    expect(await screen.findByText("Pas encore d’estimation")).toBeTruthy();
+    expect(decisionPanel().textContent).not.toMatch(/Valeur|Repère marché|Calcul…/);
     expect(screen.queryByTestId("comparables-teaser")).toBeNull();
     expect(screen.queryByTestId("market-reference")).toBeNull();
+  });
+
+  it.each([
+    [
+      "ne promet pas d'estimation à une vente annulée",
+      { access: "teaser", band: null, comparables: null },
+      { status: "cancelled" },
+      "Pas d’estimation",
+    ],
+    [
+      "ne dit rien d'un niveau absent quand des ventes comparables existent",
+      { access: "teaser", band: null, comparables: { count: 12, radiusM: 500 } },
+      {},
+      null,
+    ],
+    [
+      "ne dit rien à la place d'un niveau connu",
+      { access: "teaser", band: "insufficient_surface", comparables: null },
+      {},
+      null,
+    ],
+  ])("%s", async (_, answer, fields, shown) => {
+    mocks.authUser = { id: "free-account" };
+    mocks.fetchValuePreview.mockResolvedValue(answer);
+    renderDetail("discovery", {
+      ...EXAMPLE_SALE_RECORDS.bordeaux.sale,
+      ...fields,
+    } as AuctionSale);
+    await waitFor(() =>
+      expect(screen.queryByText("Calcul de la fourchette de valeur…")).toBeNull(),
+    );
+    expect(screen.queryByText(/^Pas (encore )?d’estimation$/)?.textContent ?? null).toBe(shown);
+  });
+
+  it("ne dit pas qu'une estimation manque quand sa lecture échoue", async () => {
+    mocks.authUser = { id: "free-account" };
+    mocks.fetchValuePreview.mockRejectedValue(new Error("indisponible"));
+    renderDetail("discovery");
+    await waitFor(() =>
+      expect(screen.queryByText("Calcul de la fourchette de valeur…")).toBeNull(),
+    );
+    expect(screen.queryByText(/d’estimation$/)).toBeNull();
   });
 
   it.each(["notary", "state", "unknown"] as const)(

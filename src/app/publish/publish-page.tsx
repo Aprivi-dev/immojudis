@@ -110,7 +110,9 @@ export function PublishPage() {
   const { typing, track } = useTypingField<"startingPrice">();
   /** Un envoi a été refusé : ce qui manque se lit sous chaque champ, jusqu'à ce qu'il soit rempli. */
   const [refused, setRefused] = useState(false);
-  const missing = missingFields(draft, files.length, startingPriceError, hearingDateIncomplete);
+  const missingWith = (dateIncomplete: boolean) =>
+    missingFields(draft, files.length, startingPriceError, dateIncomplete);
+  const missing = missingWith(hearingDateIncomplete);
   const shownErrors = refused ? missing : { startingPrice: missing.startingPrice };
   const errorId = (field: CheckedField) => `${formId}-${field}-error`;
   const errorOf = (field: CheckedField) =>
@@ -159,7 +161,12 @@ export function PublishPage() {
       return;
     }
 
-    const [firstMissing] = Object.keys(missing);
+    // Envoi avec Entrée depuis le champ : la date n'a pas été relue à sa sortie.
+    const dateIncomplete =
+      event.currentTarget.querySelector<HTMLInputElement>('[data-field="hearingDate"]')?.validity
+        .badInput ?? false;
+    setHearingDateIncomplete(dateIncomplete);
+    const [firstMissing] = Object.keys(missingWith(dateIncomplete));
     if (firstMissing) {
       setRefused(true);
       event.currentTarget.querySelector<HTMLElement>(`[data-field="${firstMissing}"]`)?.focus();

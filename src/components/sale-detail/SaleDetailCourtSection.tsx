@@ -109,7 +109,9 @@ function AuctionForecast({ sale, onlyBlock }: { sale: AuctionSale; onlyBlock: bo
         <p role="status" className="text-ink-soft">
           {forecastQuery.isPending
             ? "Chargement de la perspective d’adjudication…"
-            : "Pas de perspective d’adjudication pour cette vente."}
+            : forecastQuery.isError
+              ? "La perspective d’adjudication n’a pas pu être chargée."
+              : "Pas de perspective d’adjudication pour cette vente."}
         </p>
       )}
     </div>
