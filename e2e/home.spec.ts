@@ -28,28 +28,28 @@ test.describe("premier écran", () => {
     const hero = heroOf(page);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Jusqu’où\s*enchérir\s*\?/);
     await expect(hero.getByRole("img", { name: /^Peinture\s: la Justice/ })).toBeVisible();
-    await expect(hero.getByRole("link", { name: "Voir les ventes" })).toHaveAttribute(
+    await expect(hero.getByRole("link", { name: "Explorer les ventes" })).toHaveAttribute(
       "href",
       "/sales",
     );
-    await expect(hero.getByRole("link", { name: "Créer un compte" })).toBeVisible();
+    await expect(hero.getByRole("link", { name: "Créer mon compte" })).toBeVisible();
   });
 
   test("répond en quatre temps, au fil du défilement", async ({ page }) => {
     await page.goto("/");
     for (const [index, title] of [
-      "Les ventes, sur une carte",
-      "Les pièces, page citée",
-      "Le calcul du plafond",
-      "Votre enchère plafond",
+      "Elle cherche.",
+      "Elle lit.",
+      "Elle calcule.",
+      "Vous décidez.",
     ].entries()) {
       await scrollToBeat(page, index + 1);
       await expect(beatOf(page, title)).toHaveCSS("opacity", "1");
       await expect(heroOf(page).locator('[data-hero="opening"]')).toHaveCSS("opacity", "0");
     }
-    await expect(beatOf(page, "Votre enchère plafond")).toContainText(/136\s000\s€/);
+    await expect(beatOf(page, "Vous décidez.")).toContainText(/136\s000\s€/);
     await expect(
-      heroOf(page).getByRole("link", { name: "Voir une fiche exemple" }),
+      heroOf(page).getByRole("link", { name: "Voir l’exemple complet" }),
     ).toHaveAttribute("href", "/annonce-exemple");
   });
 });
@@ -60,25 +60,20 @@ test("le premier écran garde ses textes quand la hauteur de la fenêtre change"
   await page.setViewportSize({ width: 1200, height: 640 });
   await page.goto("/");
   await scrollToBeat(page, 1);
-  await expect(beatOf(page, "Les ventes, sur une carte")).toHaveCSS("opacity", "1");
+  await expect(beatOf(page, "Elle cherche.")).toHaveCSS("opacity", "1");
   // Fenêtre basse : la scène n'est plus épinglée, les quatre temps se lisent d'un coup.
   await page.setViewportSize({ width: 1200, height: 540 });
-  for (const title of [
-    "Les ventes, sur une carte",
-    "Les pièces, page citée",
-    "Le calcul du plafond",
-    "Votre enchère plafond",
-  ])
+  for (const title of ["Elle cherche.", "Elle lit.", "Elle calcule.", "Vous décidez."])
     await expect(beatOf(page, title)).toHaveCSS("opacity", "1");
   await page.setViewportSize({ width: 1200, height: 640 });
   await scrollToBeat(page, 2);
-  await expect(beatOf(page, "Les pièces, page citée")).toHaveCSS("opacity", "1");
-  await expect(beatOf(page, "Les ventes, sur une carte")).toHaveCSS("opacity", "0");
+  await expect(beatOf(page, "Elle lit.")).toHaveCSS("opacity", "1");
+  await expect(beatOf(page, "Elle cherche.")).toHaveCSS("opacity", "0");
 });
 
 test("le retable s'ouvre quand la page défile", async ({ page }) => {
   await page.goto("/");
-  const retable = page.getByRole("region", { name: "Ce qu’Immojudis ajoute à l’annonce" });
+  const retable = page.getByRole("region", { name: "Derrière l’annonce, tout un tableau." });
   const opening = () =>
     retable.evaluate((element) => parseFloat(getComputedStyle(element).getPropertyValue("--open")));
   // La section juste sous l'écran : ses portes sont posées fermées.
@@ -96,7 +91,7 @@ test("le retable s'ouvre quand la page défile", async ({ page }) => {
 
 test("la balance suit l'enchère choisie au clavier", async ({ page }) => {
   await page.goto("/");
-  const balance = page.getByRole("region", { name: "Testez une enchère" });
+  const balance = page.getByRole("region", { name: /^Et si vous montiez/ });
   const slider = balance.getByRole("slider", { name: "Votre enchère" });
   // Avant l'hydratation, la touche ne change rien : on réessaie.
   await expect(async () => {
@@ -112,14 +107,9 @@ test("la balance suit l'enchère choisie au clavier", async ({ page }) => {
 async function expectStillScenes(page: Page) {
   const hero = heroOf(page);
   await expect(hero.locator('[data-hero="stage"]')).toHaveCSS("position", "relative");
-  for (const title of [
-    "Les ventes, sur une carte",
-    "Les pièces, page citée",
-    "Le calcul du plafond",
-    "Votre enchère plafond",
-  ])
+  for (const title of ["Elle cherche.", "Elle lit.", "Elle calcule.", "Vous décidez."])
     await expect(beatOf(page, title)).toHaveCSS("opacity", "1");
-  await expect(page.getByText("Les pièces du dossier")).toBeVisible();
+  await expect(page.getByText("Ce que dit le dossier")).toBeVisible();
 }
 
 test.describe("mouvement réduit", () => {

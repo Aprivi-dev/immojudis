@@ -323,7 +323,7 @@ const ALLOWED: Record<string, { patterns: string[]; reason: string }> = {
     reason: "Guide éditorial des ventes judiciaires (hors périmètre).",
   },
   "src/components/home/HomeRules.tsx": {
-    patterns: ["deux mois … adjudication"],
+    patterns: ["R. 322-50, 51 ou 56", "deux mois … adjudication"],
     reason: "Page d'accueil (hors périmètre).",
   },
   "src/components/home/HomeSections.tsx": {

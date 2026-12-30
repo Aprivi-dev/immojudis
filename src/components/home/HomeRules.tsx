@@ -7,7 +7,7 @@ import scenes from "./HomeScenes.module.css";
 import { HOME_SHEETS, HomeSheet, sheetPlayer } from "./HomeSheet";
 import { useScene } from "./use-scene";
 
-/** Les règles d'une vente au tribunal ; la FAQ de la page les détaille et cite leurs articles. */
+/** Les règles d'une vente au tribunal, telles que la FAQ de la page les détaille (mêmes articles). */
 const RULES = [
   {
     value: "1 avocat",
@@ -15,19 +15,19 @@ const RULES = [
   },
   {
     value: "10 %",
-    text: "de la mise à prix à lui remettre en garantie avant l’audience, avec un minimum de 3 000 €.",
+    text: "de la mise à prix à lui remettre en garantie avant l’audience, avec un minimum de 3 000 € (art. R. 322-41).",
   },
   {
     value: "10 jours",
-    text: "pendant lesquels une surenchère du dixième peut rouvrir la vente.",
+    text: "pendant lesquels une surenchère du dixième peut rouvrir la vente (art. R. 322-50 et R. 322-51).",
   },
   {
     value: "2 mois",
     text: "pour payer après l’adjudication définitive, sinon le bien est remis en vente.",
   },
   {
-    value: "Pas de clause",
-    text: "suspensive de prêt, en principe : le financement se prépare avant l’audience.",
+    value: "0 clause",
+    text: "de prêt, en principe : le financement se prépare avant l’audience.",
   },
 ];
 
@@ -64,7 +64,7 @@ export function HomeRules() {
         </div>
       </div>
       <div className={scenes.rulesText}>
-        <h2 id="rules-title">Les règles d’une vente au tribunal</h2>
+        <h2 id="rules-title">Les règles du tribunal ne se négocient pas.</h2>
         <dl ref={rules} className={scenes.rulesList} onPointerEnter={wake} onPointerLeave={wake}>
           {RULES.map(({ value, text }) => (
             <div key={value}>

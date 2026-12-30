@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/hooks/use-analysis-checkout-open", () => ({ useAnalysisCheckoutOpen: () => true }));
 
 import { analysisOfferDescription } from "@/lib/offer-comparison";
+import { unlockHighlightsText } from "@/lib/sale-unlocks";
 import { DEFAULT_HOME_CEILING_FEATURE, HomeOffers } from "./HomeOffers";
 
 afterEach(cleanup);
@@ -16,16 +17,24 @@ describe("HomeOffers free offer card", () => {
     const card = screen.getByRole("heading", { name: "Découverte" }).closest("article")!;
     expect(
       within(card).getByText(
-        "L’analyse complète d’une vente : la première que vous ouvrez une fois connecté",
+        "Le déblocage de la première fiche que vous ouvrez une fois connecté, qui ouvre l’analyse complète de la vente : enchère plafond (ventes au tribunal et ventes notariales à la bougie) ou offre plafond (ventes notariales interactives), estimation détaillée et ventes comparables, lecture des pièces, historique, urbanisme et rapport PDF, selon la vente",
       ),
     ).toBeTruthy();
-    const cta = screen.getByRole("link", { name: /Créer un compte/ });
+    const cta = screen.getByRole("link", { name: /Créer mon compte gratuit/ });
     expect(cta.getAttribute("href")).toBe("/login?mode=investor");
     expect(card.contains(cta)).toBe(true);
   });
 
   it("says what the server read of the fee regime switch: tribunal only, no « offre plafond »", () => {
-    render(<HomeOffers ceilingFeature={analysisOfferDescription(["tribunal"])} />);
+    render(
+      <HomeOffers
+        unlockHighlights={unlockHighlightsText(["tribunal"])}
+        ceilingFeature={analysisOfferDescription(["tribunal"])}
+      />,
+    );
+    expect(document.body.textContent).toContain(
+      "Le déblocage de la première fiche que vous ouvrez une fois connecté, qui ouvre l’analyse complète de la vente : enchère plafond (ventes au tribunal), estimation détaillée et ventes comparables, lecture des pièces, historique, urbanisme et rapport PDF, selon la vente",
+    );
     expect(document.body.textContent).toContain(
       "Le plafond des ventes au tribunal, avant de choisir celles qui méritent une visite.",
     );
@@ -45,7 +54,7 @@ describe("HomeOffers free offer card", () => {
   it("keeps the other promises of the free account", () => {
     render(<HomeOffers />);
     const card = screen.getByRole("heading", { name: "Découverte" }).closest("article")!;
-    expect(card.textContent).toContain("Les ventes, sur la carte et en liste");
+    expect(card.textContent).toContain("Accès aux annonces");
     expect(card.textContent).toContain("Jusqu’à 10 favoris");
     expect(card.textContent).toContain("0\u00a0€, sans limite de durée.");
   });

@@ -84,7 +84,7 @@ export function HomeGuides() {
   return (
     <section id="comprendre" className={styles.section} aria-labelledby="guides-title">
       <div className={styles.split}>
-        <h2 id="guides-title">Guides et outils</h2>
+        <h2 id="guides-title">Les guides, les outils et les méthodes.</h2>
         <ul className={styles.ruledList}>
           {GUIDE_LINKS.map((link) => (
             <li key={link.href} className={styles.guideLink}>
@@ -104,7 +104,7 @@ export function HomeGuides() {
           </p>
           <p className={styles.links}>
             <Link href={OBSERVATORY_PATH} className={styles.textLink}>
-              Lire l’observatoire des adjudications
+              Lire l’observatoire des enchères
             </Link>
             <a href={OBSERVATORY_PDF_PATH} className={styles.textLink}>
               Télécharger l’étude (PDF)
@@ -118,7 +118,7 @@ export function HomeGuides() {
           </p>
           <p className={styles.links}>
             <Link href="/methode-pepites" className={styles.textLink}>
-              Méthode du repère Pépite
+              Comment il est calculé
             </Link>
             <Link href="/sales?pepite=true" prefetch={false} className={styles.textLink}>
               Voir les pépites
@@ -160,8 +160,8 @@ export function homeFaqItems({
     {
       question: "D’où viennent les ventes ?",
       answer: notaryAndStatePilotsEnabled()
-        ? "Des annonces publiées pour les ventes des tribunaux judiciaires, des notaires et de l’État. La date de la dernière collecte est affichée en haut de cette page."
-        : "Des annonces publiées pour les ventes des tribunaux judiciaires. La date de la dernière collecte est affichée en haut de cette page.",
+        ? "Des annonces publiées pour les ventes des tribunaux judiciaires, des notaires et de l’État. La date de la dernière collecte est affichée sur cette page, sous « Elle cherche »."
+        : "Des annonces publiées pour les ventes des tribunaux judiciaires. La date de la dernière collecte est affichée sur cette page, sous « Elle cherche ».",
     },
     {
       question: `Comment est calculée ${ceilingTermWithArticleText(openFeeRegimes)}\u00a0?`,
@@ -233,11 +233,13 @@ export function HomeFaq({
     <section id="questions" className={styles.section} aria-labelledby="faq-title">
       <div className={styles.split}>
         <div>
-          <h2 id="faq-title">Questions fréquentes</h2>
+          <h2 id="faq-title">Avant de vous inscrire.</h2>
           <p className={styles.faqContact}>
-            <Link href="/contact" className={styles.textLink}>
-              Poser une autre question
-            </Link>
+            Une autre question&nbsp;?{" "}
+            <Link href="/contact" className={styles.inlineLink}>
+              La page Contact
+            </Link>{" "}
+            est faite pour ça.
           </p>
         </div>
         <div className={styles.faq}>

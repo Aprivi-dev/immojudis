@@ -17,7 +17,10 @@ export const FIRST_OPENED_SALE_TEXT = "la première fiche que vous ouvrez une fo
 /** Ce que le compte gratuit permet de débloquer, en quelques mots. */
 export const FREE_UNLOCK_TEXT = `le déblocage de ${FIRST_OPENED_SALE_TEXT}`;
 
-/** La même chose dans une liste de ce que l'offre gratuite comprend (accueil, /offres). */
+/** La même chose en tête d'une liste (« Le déblocage de la première fiche que vous ouvrez une fois connecté : … »). */
+export const FREE_UNLOCK_LABEL = `${FREE_UNLOCK_TEXT.charAt(0).toUpperCase()}${FREE_UNLOCK_TEXT.slice(1)}`;
+
+/** Ce que l'offre gratuite comprend, dans la liste de /offres. */
 export const FREE_ANALYSIS_FEATURE =
   "L’analyse complète d’une vente : la première que vous ouvrez une fois connecté";
 

@@ -76,8 +76,8 @@ function DotList({
 
 /**
  * Premier écran : « Jusqu'où enchérir ? ». La Justice travaille sur son
- * ordinateur ; les points de son écran forment la question, puis la réponse, en quatre temps : les
- * ventes, les pièces, le calcul, le plafond. L'exemple est celui de `/annonce-exemple`.
+ * ordinateur ; les points de son écran forment la question, puis la réponse, en quatre temps : elle
+ * cherche, elle lit, elle calcule, vous décidez. L'exemple est celui de `/annonce-exemple`.
  */
 export function HomeHero({
   example,
@@ -124,17 +124,17 @@ export function HomeHero({
         />
         <JusticeAtWork />
       </div>
-      <Beat title="Les ventes, sur une carte" figure="france">
+      <Beat title="Elle cherche." figure="france">
         <p>
           {allSellers
-            ? "Tribunaux judiciaires, notaires et État, dans une seule recherche."
-            : "Toutes les ventes des tribunaux judiciaires, dans une seule recherche."}
+            ? "Les ventes des tribunaux judiciaires, des notaires et de l’État, réunies sur une seule carte."
+            : "Les ventes des tribunaux judiciaires, réunies sur une seule carte."}
         </p>
         {summary ? (
           <p className={styles.note}>{catalogueSummaryLine(summary, departments)}</p>
         ) : null}
       </Beat>
-      <Beat title="Les pièces, page citée" figure="page">
+      <Beat title="Elle lit." figure="page">
         <p>
           Cahier des conditions de vente, procès-verbal, diagnostics&nbsp;: chaque information garde
           sa pièce et sa page.
@@ -142,7 +142,7 @@ export function HomeHero({
         <DotList items={exampleReadings(example)} />
         <p className={styles.note}>Exemple fictif à {example.city}.</p>
       </Beat>
-      <Beat title="Le calcul du plafond" figure="value">
+      <Beat title="Elle calcule." figure="value">
         <p>
           Un point vaut {formatPrice(notch)}. Le bien en vaut {points.length}. Travaux, charges,
           frais et marge en retirent {points.filter((tone) => tone !== "ink").length}.
@@ -159,13 +159,16 @@ export function HomeHero({
           Exemple fictif, points arrondis au millier d’euros. Chaque hypothèse se modifie.
         </p>
       </Beat>
-      <Beat title="Votre enchère plafond" figure="ceiling">
+      <Beat title="Vous décidez." figure="ceiling">
         <p>Dans cet exemple, l’enchère s’arrête à</p>
         <strong className={`${styles.display} ${scenes.bigAmount}`}>{formatPrice(ceiling)}</strong>
-        <p>Immojudis n’est ni un tribunal ni un avocat&nbsp;: ce calcul est une simulation.</p>
+        <p>
+          Immojudis n’est ni un tribunal ni un avocat. Le calcul vous éclaire, la décision reste la
+          vôtre.
+        </p>
         <div className={styles.actions}>
-          <Link href="/annonce-exemple" prefetch={false} className={styles.buttonOutline}>
-            Voir une fiche exemple
+          <Link href="/annonce-exemple" prefetch={false} className={styles.button}>
+            Voir l’exemple complet
           </Link>
         </div>
       </Beat>

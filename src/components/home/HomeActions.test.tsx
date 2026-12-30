@@ -30,8 +30,8 @@ afterEach(() => {
 describe("actions du premier écran", () => {
   it("mesure le clic sur l'inscription et sur le catalogue", () => {
     render(<HomeHeroActions />);
-    fireEvent.click(screen.getByRole("link", { name: "Créer un compte" }));
-    fireEvent.click(screen.getByRole("link", { name: "Voir les ventes" }));
+    fireEvent.click(screen.getByRole("link", { name: "Créer mon compte" }));
+    fireEvent.click(screen.getByRole("link", { name: "Explorer les ventes" }));
     expect(mocks.track.mock.calls).toEqual([
       ["home_cta_clicked", { target: "signup" }],
       ["home_cta_clicked", { target: "browse" }],
@@ -42,7 +42,7 @@ describe("actions du premier écran", () => {
     mocks.auth = { user: { id: "user-1" }, loading: false };
     render(<HomeHeroActions />);
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Voir les ventes",
+      "Explorer les ventes",
     ]);
   });
 });

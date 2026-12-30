@@ -22,6 +22,7 @@ import { openFeeRegimesFromEnv } from "@/lib/fee-regime.server";
 import { jsonLdString } from "@/lib/json-ld";
 import { readLaunchOfferState } from "@/lib/launch-offer.server";
 import { analysisOfferDescription } from "@/lib/offer-comparison";
+import { unlockHighlightsText } from "@/lib/sale-unlocks";
 
 // Titre et description propres à l'accueil (voir `home-seo.ts`) ; calculés au rendu, comme la page,
 // pour que les notaires et l'État ne soient cités que lorsque ces ventes sont au catalogue.
@@ -96,7 +97,10 @@ export default async function Page() {
           <HomeBalance example={example} />
           {notaryAndStatePilotsEnabled() ? <HomeSaleKinds /> : null}
           <HomeRules />
-          <HomeOffers ceilingFeature={analysisOfferDescription(openFeeRegimes)} />
+          <HomeOffers
+            unlockHighlights={unlockHighlightsText(openFeeRegimes)}
+            ceilingFeature={analysisOfferDescription(openFeeRegimes)}
+          />
           <HomeFaq trialOpen={trialOpen} openFeeRegimes={openFeeRegimes} />
           <HomeGuides />
           <HomeClosing />

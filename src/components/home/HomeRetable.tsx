@@ -11,15 +11,15 @@ import { useScene, type Scene } from "./use-scene";
 
 const PANELS = [
   {
-    title: "Les pièces du dossier",
-    text: "Occupation, travaux, charges et servitudes, quand les pièces sont publiées.",
+    title: "Ce que dit le dossier",
+    text: "Occupation, travaux, charges, servitudes : ce que les pièces révèlent quand elles sont publiées.",
   },
   {
-    title: "La valeur estimée",
-    text: "Calculée sur les ventes déjà enregistrées autour du bien, avec sa fourchette.",
+    title: "Ce que valent les voisins",
+    text: "Une valeur estimée à partir des ventes déjà enregistrées autour du bien, avec sa fourchette.",
   },
   {
-    title: "Les alertes",
+    title: "Quand une vente arrive",
     text: "Une alerte vous signale par email les ventes que nous collectons dans votre secteur.",
   },
 ];
@@ -59,7 +59,7 @@ function createRetableScene(root: HTMLElement): Scene {
 
 /**
  * Le retable : l'annonce, écrite en points sur deux portes fermées, s'ouvre sur les trois peintures
- * de ce qu'Immojudis y ajoute.
+ * de ce qu'elle ne dit pas.
  */
 export function HomeRetable({ example }: { example: HomeExample }) {
   const { city, surfaceM2, startingPrice } = example;
@@ -68,7 +68,7 @@ export function HomeRetable({ example }: { example: HomeExample }) {
   return (
     <section ref={root} className={scenes.retable} aria-labelledby="retable-title">
       <div className={scenes.retableStage} data-retable-stage="">
-        <h2 id="retable-title">Ce qu’Immojudis ajoute à l’annonce</h2>
+        <h2 id="retable-title">Derrière l’annonce, tout un tableau.</h2>
         <div className={scenes.panels} data-retable="">
           <div className={scenes.centrePanel}>
             <HomePainting

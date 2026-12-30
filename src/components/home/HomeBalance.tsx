@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import screenSlider from "@/components/ui/ScreenSlider.module.css";
 import { formatPrice } from "@/lib/format";
 import type { HomeExample } from "./home-example";
 import styles from "./HomePage.module.css";
 import scenes from "./HomeScenes.module.css";
 import { HOME_SHEETS, HomeSheet, sheetPlayer } from "./HomeSheet";
-import { mix } from "./scene-motion";
+import { clamp, mix, smooth } from "./scene-motion";
 import { useScene } from "./use-scene";
 
 /** La vue de la planche où la balance est à l'équilibre : l'enchère vaut le plafond. */
 const LEVEL_VIEW = 7;
+/** À l'arrivée sur la balance, l'enchère monte seule de quelques crans, pour montrer le geste. */
+const DEMO = { notches: 25, ms: 1_700 };
 
 /** La phrase sous l'enchère : ce qu'elle laisse, ou ce qu'elle coûte. */
 export function bidVerdict(
@@ -47,12 +49,22 @@ export function HomeBalance({ example }: { example: HomeExample }) {
   const sheet = useRef<HTMLImageElement>(null);
   const slider = useRef<HTMLInputElement>(null);
 
-  const wake = useScene(root, (_section, reducedMotion) => {
+  const wake = useScene(root, (section, reducedMotion) => {
     const tilt = sheetPlayer("balance", reducedMotion ? 0 : 111);
+    // `undefined` : la démonstration attend que la balance soit à l'écran.
+    let demoStart: number | undefined;
+    let demoDone = reducedMotion;
     return {
-      draw: (_now, elapsed) => {
+      draw: (now, elapsed) => {
         const input = slider.current;
         if (!input) return false;
+        if (input.dataset.touched) demoDone = true;
+        if (!demoDone && section.getBoundingClientRect().top < window.innerHeight * 0.45) {
+          demoStart ??= now;
+          const share = clamp((now - demoStart) / DEMO.ms);
+          setPosition(Math.round(DEMO.notches * smooth(share)));
+          demoDone = share === 1;
+        }
         const at = input.valueAsNumber;
         const target =
           at <= ceilingNotch
@@ -62,15 +74,11 @@ export function HomeBalance({ example }: { example: HomeExample }) {
                 HOME_SHEETS.balance.views - 1,
                 (at - ceilingNotch) / (lastNotch - ceilingNotch),
               );
-        return tilt(sheet.current, target, elapsed);
+        const tilting = tilt(sheet.current, target, elapsed);
+        return tilting || (demoStart !== undefined && !demoDone);
       },
     };
   });
-
-  // L'enchère choisie avant l'hydratation est dans le champ, pas encore dans l'état.
-  useLayoutEffect(() => {
-    if (slider.current) setPosition(slider.current.valueAsNumber);
-  }, []);
 
   useEffect(() => wake(), [position, wake]);
 
@@ -79,7 +87,7 @@ export function HomeBalance({ example }: { example: HomeExample }) {
   return (
     <section ref={root} className={scenes.balance} aria-labelledby="balance-title">
       <div className={scenes.balanceText}>
-        <h2 id="balance-title">Testez une enchère</h2>
+        <h2 id="balance-title">Et si vous montiez un peu plus haut&nbsp;?</h2>
         <label className={scenes.bidLabel} htmlFor="home-bid">
           Votre enchère
         </label>
@@ -100,13 +108,12 @@ export function HomeBalance({ example }: { example: HomeExample }) {
             min={0}
             max={lastNotch}
             step={1}
-            // Le champ garde sa valeur : contrôlé par React, un geste fait avant l'hydratation lui ferait
-            // ignorer le suivant.
-            defaultValue={0}
+            value={position}
             aria-valuetext={formatPrice(bid)}
-            onInput={(event) => {
+            data-touched={touched || undefined}
+            onChange={(event) => {
               setTouched(true);
-              setPosition(event.currentTarget.valueAsNumber);
+              setPosition(event.target.valueAsNumber);
             }}
           />
           <span
