@@ -560,7 +560,7 @@ export function getListingPublicInformation(
   const fieldMap = new Map(completeness.fields.map((field) => [field.id, field]));
   const documents = collectSaleDocuments(sale);
   const built = PUBLIC_FIELD_DEFINITIONS.flatMap((definition) => {
-    const selectedFieldIds = selectFieldIds(definition, sale, completeness, fieldMap);
+    const selectedFieldIds = selectFieldIds(definition, sale, fieldMap);
     const fields = selectedFieldIds
       .map((id) => fieldMap.get(id) ?? null)
       .filter((field): field is CompletenessFieldResult => Boolean(field));
@@ -681,34 +681,10 @@ export function getListingPublicInformation(
 function selectFieldIds(
   definition: PublicField,
   sale: AuctionSale,
-  completeness: ListingCompletenessResult,
   fieldMap: Map<string, CompletenessFieldResult>,
 ): string[] {
   if (definition.id === "surface") return [surfaceFieldId(sale, fieldMap)];
   if (definition.documentMatcher) return definition.fieldIds;
-  if (definition.id === "location") {
-    return definition.fieldIds.filter(
-      (id) => (fieldMap.get(id)?.applicable ?? false) && isPublicFieldApplicable(id, sale),
-    );
-  }
-  if (definition.id === "bathrooms_count") {
-    return definition.fieldIds.filter(
-      (id) => (fieldMap.get(id)?.applicable ?? false) && isPublicFieldApplicable(id, sale),
-    );
-  }
-  if (definition.id === "condition") {
-    return definition.fieldIds.filter(
-      (id) => (fieldMap.get(id)?.applicable ?? false) && isPublicFieldApplicable(id, sale),
-    );
-  }
-  if (definition.id === "heating_mode") {
-    return definition.fieldIds.filter(
-      (id) => (fieldMap.get(id)?.applicable ?? false) && isPublicFieldApplicable(id, sale),
-    );
-  }
-  // Keep the argument visible here: applicability comes from the internal
-  // catalogue, while the public list itself remains deliberately allowlisted.
-  void completeness;
   return definition.fieldIds.filter(
     (id) => (fieldMap.get(id)?.applicable ?? false) && isPublicFieldApplicable(id, sale),
   );
@@ -774,7 +750,6 @@ function readDefinitionValue(
     const read = DIRECT_PUBLIC_FIELD_VALUES[definition.directField];
     if (read) return read(sale);
   }
-  if (definition.id === "surface") return getDisplaySurface(sale).value;
   if (!field) return null;
   // Canonical fields are authoritative for the visible object. This guard is
   // intentional: completeness also reads private/raw observations, which can
