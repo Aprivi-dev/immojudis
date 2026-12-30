@@ -62,7 +62,7 @@ limit 10;
   suspendue), la carte affiche un message d'erreur ; la liste et les filtres restent utilisables. La carte ne
   démarre qu'au premier geste de l'utilisateur ou après un survol prolongé, ce qui limite les chargements.
 - **Mini-cartes statiques** : l'image attendue ne s'affiche pas (comportement attendu, non testé) ; le texte de la fiche reste.
-- **Recherche « autour d'une adresse »** : le géocodage bascule sur l'API adresse française (`src/lib/geo.ts`).
+- **Recherche « autour d'une adresse »** : le géocodage bascule sur l'API adresse française (`src/lib/geocoding.ts`).
 - Mapbox facture en général le dépassement plutôt que de couper : le risque est une **facture**, pas seulement
   une panne. Restreindre le jeton public aux adresses du site (compte Mapbox) et poser une alerte de dépense.
 - Leviers : garder le chargement de la carte à la demande, éviter les rechargements inutiles du style, ne pas

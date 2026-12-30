@@ -26,8 +26,8 @@ const state = vi.hoisted(() => ({
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ ...state.auth, session: null, authError: null }),
 }));
-vi.mock("@/lib/geo", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/geo")>()),
+vi.mock("@/lib/geocoding", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/geocoding")>()),
   geocodeAddress: state.geocode,
 }));
 vi.mock("./MapPanel", () => ({ MapPanel: () => <div data-testid="map-panel" /> }));

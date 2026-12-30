@@ -38,8 +38,8 @@ vi.mock("@/lib/rate-limit", async (importOriginal) => ({
   enforceDailyOperationLimits: mocks.daily,
 }));
 vi.mock("@/lib/queries", () => ({ getSales: mocks.getSales }));
-vi.mock("@/lib/geo", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/geo")>()),
+vi.mock("@/lib/geocoding", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/geocoding")>()),
   geocodeAddress: vi.fn(),
 }));
 vi.mock("@/lib/sale-publication-guard", () => ({
