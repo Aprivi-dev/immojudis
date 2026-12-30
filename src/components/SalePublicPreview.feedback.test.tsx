@@ -48,8 +48,7 @@ describe("retour en un clic sur la fiche publique", () => {
     renderPreview();
 
     expect(screen.getByTestId("market-gap-band")).toBeTruthy();
-    // La section « Pièces et vérifications » est chargée à part (rendue par le serveur).
-    expect(await screen.findByRole("region", { name: "1 point à vérifier" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "1 point à vérifier" })).toBeTruthy();
     expect(screen.queryByTestId("sale-signal-feedback")).toBeNull();
     expect(screen.queryByRole("button", { name: "Utile" })).toBeNull();
   });
@@ -60,9 +59,9 @@ describe("retour en un clic sur la fiche publique", () => {
 
     const band = within(screen.getByTestId("market-gap-band")).getByTestId("sale-signal-feedback");
     expect(band.getAttribute("data-signal")).toBe("market_gap_band");
-    const points = within(
-      await screen.findByRole("region", { name: "1 point à vérifier" }),
-    ).getByTestId("sale-signal-feedback");
+    const points = within(screen.getByRole("region", { name: "1 point à vérifier" })).getByTestId(
+      "sale-signal-feedback",
+    );
     expect(points.getAttribute("data-signal")).toBe("points_to_verify");
     expect(screen.getAllByRole("button", { name: "Utile" })).toHaveLength(2);
   });

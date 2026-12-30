@@ -22,7 +22,7 @@ const FURTHER_READING_LINKS = [
 
 const COMMON_HREFS: readonly string[] = FURTHER_READING_LINKS.map((link) => link.href);
 
-/** Bas de la fiche publique : les guides, puis la suite de la recherche. Chargé à part, rendu par le serveur. */
+/** Bas de la fiche publique : les guides, puis la suite de la recherche. */
 export function SalePublicFurther({
   returnTo,
   links = [],

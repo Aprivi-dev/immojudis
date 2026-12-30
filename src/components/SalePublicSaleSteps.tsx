@@ -57,8 +57,7 @@ function withTerm(text: string, word: string, terme: "adjudication" | "surencher
 
 /**
  * Section « La vente » de la fiche publique : la frise en trois étapes (avant, jour de la vente mis
- * en avant, après), puis le déroulement propre au type de vente. Chargée à part (`SalePublicPreview`),
- * rendue par le serveur.
+ * en avant, après), puis le déroulement propre au type de vente.
  */
 export function SalePublicSaleSteps({
   procedure,

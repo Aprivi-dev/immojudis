@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { clickUntilVisible } from "./support/hydration";
+import { clickUntilVisible, holdDeferredScripts } from "./support/hydration";
 
 /**
  * Barre de navigation en pilule : bascule entre le menu (1023 px) et la navigation du bureau
@@ -283,25 +283,15 @@ test.describe("à 390 px : la page servie, sans JavaScript", () => {
 test.describe("à 390 px : le menu sur un réseau lent", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("s'ouvre avant l'arrivée des fichiers chargés à part", async ({ page }) => {
-    const initialScripts = new Set<string>();
-    let held = 0;
-    await page.route("**/offres", async (route) => {
-      const response = await route.fetch();
-      for (const [, src] of (await response.text()).matchAll(/<script[^>]* src="([^"?]+)/g)) {
-        initialScripts.add(src);
-      }
-      await route.fulfill({ response });
+  // La fiche d'une vente affiche plus de blocs que les autres pages : chacun peut retenir la page.
+  for (const path of ["/offres", "/sales/11111111-1111-4111-8111-111111111111"]) {
+    test(`s'ouvre sur ${path} avant l'arrivée des fichiers chargés à part`, async ({ page }) => {
+      const held = await holdDeferredScripts(page, path);
+      await page.goto(path, { waitUntil: "commit" });
+      await clickUntilVisible(menuButton(page), page.getByRole("dialog"));
+      expect(held.length).toBeGreaterThan(0);
     });
-    // Seuls les scripts écrits dans la page arrivent ; les autres restent en attente.
-    await page.route("**/_next/static/chunks/**/*.js", async (route) => {
-      if (initialScripts.has(new URL(route.request().url()).pathname)) return route.continue();
-      held += 1;
-    });
-    await page.goto("/offres", { waitUntil: "commit" });
-    await clickUntilVisible(menuButton(page), page.getByRole("dialog"));
-    expect(held).toBeGreaterThan(0);
-  });
+  }
 });
 
 test.describe("à 390 px : la barre d'onglets", () => {

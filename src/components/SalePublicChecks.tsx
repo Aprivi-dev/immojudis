@@ -16,7 +16,7 @@ import styles from "./SalePublicPreview.module.css";
  * Contenu de la section « Pièces et vérifications » de la fiche publique : le type de vente
  * quand il reste à vérifier, les points à vérifier (cible de `#points-a-verifier`, sans l'occupation, que
  * l'aperçu public ne lit pas), les pièces du dossier (verrouillées, comptées) et la source officielle
- * des risques. Chargé à part (`SalePublicPreview`), rendu par le serveur.
+ * des risques.
  */
 export function SalePublicChecks({
   preview,
