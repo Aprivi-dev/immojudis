@@ -533,6 +533,7 @@ export function SaveSearchButton({
   onClick: (options?: SaveSearchOptions) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const titleId = useId();
   // Jamais pré-cochée : l'email part seulement si la personne le demande.
   const [emailRecap, setEmailRecap] = useState(false);
   // The free alert sends one weekly email; the daily digest belongs to Analyse.
@@ -571,10 +572,13 @@ export function SaveSearchButton({
           align="end"
           sideOffset={8}
           collisionPadding={8}
+          aria-labelledby={titleId}
           // Plus haut que la place restante sur un petit écran : le panneau défile, sans en sortir.
           className="z-[70] max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-white p-4 text-sm text-foreground shadow-xl outline-none"
         >
-          <p className="font-display text-xl font-semibold">Créer une alerte</p>
+          <p id={titleId} className="font-display text-xl font-semibold">
+            Créer une alerte
+          </p>
           <p className="mt-1 text-ink-soft">{emailConsentText.intro}</p>
           {freeAlertUsage ? (
             <p className="mt-2 font-semibold text-brand-navy" data-testid="free-alert-usage">

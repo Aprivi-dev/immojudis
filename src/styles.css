@@ -68,8 +68,7 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
-  /* Bordure d'un champ de saisie : celle de .form-input (marine à 55 %, 3:1 minimum sur fond clair). */
-  --color-field-border: rgb(69 32 26 / 55%);
+  --color-field-border: var(--field-border);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
   --color-chart-1: var(--chart-1);
@@ -174,7 +173,7 @@
   --info-tint: #e6dcc4;
   --cream: #f8efdc;
   /* Olive des peintures (fonds de scène) et presque noir des boutons pleins et des objets tramés. */
-  --olive: #8e7954;
+  --olive: #907b56;
   /* Vert olive foncé des verdicts favorables et des points confirmés (6,3:1 sur l'ivoire), et sa teinte. */
   --olive-deep: #4f6b3a;
   --olive-tint: #e3e4cc;
@@ -201,6 +200,8 @@
 
   --border: rgb(69 32 26 / 10%);
   --input: rgb(69 32 26 / 12%);
+  /* Bordure d'un champ de saisie : celle de .form-input (marine à 55 %, 3:1 minimum sur fond clair). */
+  --field-border: rgb(69 32 26 / 55%);
   --ring: var(--gold-soft);
 
   --chart-1: var(--gold);
@@ -362,6 +363,11 @@ html:has([data-sale-tabs]) [data-site-header] {
     background-color: Highlight;
     color: HighlightText;
   }
+
+  /* Les deux traits du bouton de menu sont des fonds. */
+  .menu-bar {
+    background: ButtonText;
+  }
 }
 
 /* Un titre passé en police de texte (`font-sans`) garde la taille de Manrope, sans l'ajustement
@@ -449,7 +455,7 @@ html:has([data-sale-tabs]) [data-site-header] {
       [aria-checked="true"],
       [aria-current]
     )::before {
-    border-color: var(--gold);
+    border-color: var(--gold-text);
     background: var(--gold);
   }
 
@@ -475,7 +481,7 @@ html:has([data-sale-tabs]) [data-site-header] {
     width: 100%;
     min-width: 0;
     min-height: 44px;
-    border-bottom: 1px solid var(--color-field-border);
+    border-bottom: 1px solid var(--field-border);
     background: transparent;
     font-size: 1.125rem;
   }
@@ -608,7 +614,7 @@ html:has([data-sale-tabs]) [data-site-header] {
     min-width: min(18rem, 100%);
     align-items: center;
     gap: 0.65rem;
-    border: 1px solid var(--color-field-border);
+    border: 1px solid var(--field-border);
     border-radius: var(--radius);
     background: var(--surface);
     padding-inline: 0.85rem;
@@ -701,7 +707,7 @@ html:has([data-sale-tabs]) [data-site-header] {
 
   .admin-template-input {
     width: 100%;
-    border: 1px solid var(--color-field-border);
+    border: 1px solid var(--field-border);
     border-radius: var(--radius);
     background: var(--surface);
     padding: 0.7rem 0.8rem;
@@ -1125,7 +1131,8 @@ html:has([data-sale-tabs]) [data-site-header] {
  * posées sur le bandeau : les hauteurs s'ajoutent. La barre d'onglets et celle d'une fiche ne sont
  * jamais ensemble (`showsTabBar`).
  *
- * - L'élément qui reçoit le focus n'est jamais caché dessous (WCAG 2.4.11).
+ * - L'élément qui reçoit le focus n'est jamais caché dessous (WCAG 2.4.11). Sur `/sales`, le bouton
+ *   « Voir sur la carte » compte aussi : `--map-toggle-height`, sa hauteur, sa marge et l'anneau.
  * - La fin de page passe au-dessus du bandeau et de la barre d'onglets. C'est la marge de `body`, et
  *   non un élément avant la barre : le bandeau, dernier élément de `body` quand il reste dans le flux
  *   (écran peu haut), passe ainsi au-dessus de la barre. Les fiches de vente réservent leur barre
@@ -1134,8 +1141,14 @@ html:has([data-sale-tabs]) [data-site-header] {
 :root {
   scroll-padding-bottom: calc(
     var(--cookie-banner-height, 0px) + var(--site-tab-bar-height) +
-      var(--sale-mobile-bar-height, 0px)
+      var(--sale-mobile-bar-height, 0px) + var(--map-toggle-height, 0px)
   );
+}
+
+@media (width < 64rem) {
+  :root:has([data-map-toggle]) {
+    --map-toggle-height: 5rem;
+  }
 }
 
 body {
@@ -1167,6 +1180,9 @@ body {
   --ink-strong: var(--band-dark-fg);
   --ink-soft: var(--band-dark-soft);
   --gold-text: var(--gold-light);
+  /* L'anneau de focus : ivoire, l'or foncé ne se voit pas sur un aplat sombre. */
+  --gold-soft: var(--band-dark-fg);
+  --field-border: rgb(245 241 230 / 55%);
   --muted-foreground: var(--band-dark-soft);
   --rule: rgb(245 241 230 / 26%);
   --line: var(--rule);

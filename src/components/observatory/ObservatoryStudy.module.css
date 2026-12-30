@@ -252,6 +252,11 @@
     background: var(--olive);
   }
 
+  /* Ivoire sur olive : 3,5:1, le contraste d'un grand texte (24 px au moins). */
+  .citation > h3 {
+    font-size: clamp(24px, 1.7vw, 26px);
+  }
+
   .citation .quote > p {
     max-width: 34em;
     color: var(--foreground);
@@ -275,6 +280,11 @@
 
   .part > h2 {
     font-size: clamp(2rem, 2.7vw, 2.75rem);
+  }
+
+  /* Un tableau large défile dans sa région, sans élargir la page. */
+  .text {
+    min-width: 0;
   }
 
   .text > :first-child,

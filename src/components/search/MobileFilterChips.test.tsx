@@ -76,9 +76,7 @@ describe("MobileFilterChips : noms et liens accessibles", () => {
 describe("MobileFilterChips : « sous la fourchette » et « sans point à vérifier »", () => {
   it("les propose à un compte, à bascule, avec leur état dit en mot", () => {
     render(<Harness />);
-    const below = screen.getByRole("button", {
-      name: "Mise à prix sous la fourchette des ventes comparables",
-    });
+    const below = screen.getByRole("button", { name: "Mise à prix sous le marché" });
     const noPoints = screen.getByRole("button", { name: "Sans point à vérifier" });
     expect(below.getAttribute("aria-pressed")).toBe("false");
     expect(below.textContent).toBe("Mise à prix sous le marché");
@@ -98,7 +96,7 @@ describe("MobileFilterChips : « sous la fourchette » et « sans point à véri
 
     expect(
       screen
-        .getByRole("button", { name: "Mise à prix sous la fourchette des ventes comparables" })
+        .getByRole("button", { name: "Mise à prix sous le marché" })
         .getAttribute("aria-pressed"),
     ).toBe("true");
   });
@@ -143,13 +141,17 @@ describe("MobileFilterChips : « sous la fourchette » et « sans point à véri
     const noPoints = screen.getByRole("button", { name: "Sans point à vérifier" });
     const description = document.getElementById(noPoints.getAttribute("aria-describedby")!)!;
     expect(description.textContent).toBe("Ce filtre n’est pas inclus dans l’alerte.");
+    // Le nom est le texte affiché ; ce que couvre le filtre se lit dans la description.
+    const below = screen.getByRole("button", { name: "Mise à prix sous le marché" });
     expect(
-      screen
-        .getByRole("button", {
-          name: "Mise à prix sous la fourchette des ventes comparables",
-        })
-        .getAttribute("aria-describedby"),
-    ).toBe(noPoints.getAttribute("aria-describedby"));
+      below
+        .getAttribute("aria-describedby")!
+        .split(" ")
+        .map((id) => document.getElementById(id)!.textContent),
+    ).toEqual([
+      "Mise à prix sous la fourchette des ventes comparables.",
+      "Ce filtre n’est pas inclus dans l’alerte.",
+    ]);
     expect(
       screen.queryByText("Ce filtre n’est pas inclus dans l’alerte.", { selector: "p" }),
     ).toBeNull();
@@ -158,7 +160,7 @@ describe("MobileFilterChips : « sous la fourchette » et « sans point à véri
     expect(
       screen.getByText("Ce filtre n’est pas inclus dans l’alerte.", { selector: "p" }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /sous la fourchette/ }));
+    fireEvent.click(screen.getByRole("button", { name: /sous le marché/ }));
     expect(screen.getByText("Ces deux filtres ne sont pas inclus dans l’alerte.")).toBeTruthy();
   });
 
@@ -174,7 +176,7 @@ describe("MobileFilterChips : « sous la fourchette » et « sans point à véri
   it("garde chaque pastille à 44 px de haut", () => {
     render(<Harness />);
 
-    for (const name of ["Sans point à vérifier", /sous la fourchette/]) {
+    for (const name of ["Sans point à vérifier", /sous le marché/]) {
       expect(screen.getByRole("button", { name }).className).toContain("h-11");
     }
   });

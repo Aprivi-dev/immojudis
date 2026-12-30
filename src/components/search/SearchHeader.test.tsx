@@ -82,6 +82,7 @@ describe("SaveSearchButton : alerte gratuite", () => {
     expect(onOpen).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Créer une alerte" }));
     expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("dialog", { name: "Créer une alerte" })).toBeTruthy();
     expect(screen.queryByTestId("free-alert-usage")).toBeNull();
   });
 });

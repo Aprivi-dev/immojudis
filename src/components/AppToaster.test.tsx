@@ -54,6 +54,17 @@ describe("AppToaster", () => {
     expect(captured.props.position).toBe("top-right");
   });
 
+  it("écrit chaque type de notification dans la couleur d'état du site", () => {
+    mockViewport(false);
+    render(<AppToaster />);
+    expect(captured.props.style).toEqual({
+      "--success-text": "var(--success)",
+      "--error-text": "var(--danger)",
+      "--warning-text": "var(--warning)",
+      "--info-text": "var(--info)",
+    });
+  });
+
   it("affiche les notifications émises avant son chargement, puis les suivantes directement", () => {
     mockViewport(false);
     const success = captured.success as ReturnType<typeof vi.fn>;

@@ -58,6 +58,7 @@ export function MobileMapToggle({
         transform:
           "translateY(calc((var(--cookie-banner-height, 0px) + var(--site-tab-bar-height, 0px)) * -1))",
       }}
+      data-map-toggle=""
       className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center gap-2 px-4 pb-4 lg:hidden"
     >
       <button

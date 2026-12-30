@@ -179,7 +179,9 @@ describe("useful public discovery", () => {
         />
       </QueryClientProvider>,
     );
-    const selected = screen.getByRole("button", { name: "Comparer Appartement à a" });
+    // Le nom commence par le texte affiché (WCAG 2.5.3).
+    const selected = screen.getByRole("button", { name: "Sélectionné Appartement à a" });
+    expect(selected.textContent).toMatch(/^Sélectionné/);
     expect(selected.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(selected);
     expect(onToggleComparison).toHaveBeenCalledWith(expect.objectContaining(sales[0]));

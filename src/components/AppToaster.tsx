@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { Toaster, toast } from "sonner";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { registerToaster } from "@/lib/toast";
@@ -11,6 +11,14 @@ const MOBILE_OFFSET = {
   left: "1rem",
   right: "1rem",
 };
+
+/** Les textes de sonner (3,1 à 4,4:1 sur leur teinte) prennent les couleurs d'état du site (6:1 et plus). */
+const TEXT_COLORS = {
+  "--success-text": "var(--success)",
+  "--error-text": "var(--danger)",
+  "--warning-text": "var(--warning)",
+  "--info-text": "var(--info)",
+} as CSSProperties;
 
 /**
  * Sur téléphone, les notifications s'affichent en bas et au centre, au-dessus de
@@ -33,6 +41,7 @@ export function AppToaster() {
   return (
     <Toaster
       richColors
+      style={TEXT_COLORS}
       position={compact ? "bottom-center" : "top-right"}
       offset={compact ? MOBILE_OFFSET : undefined}
       mobileOffset={MOBILE_OFFSET}

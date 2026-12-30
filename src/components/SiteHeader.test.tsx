@@ -289,7 +289,7 @@ describe("SiteHeader", () => {
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.click(trigger);
     // Le raccourci de l'en-tête porte le même nom : on lit celui du menu.
-    const menu = within(await screen.findByRole("dialog"));
+    const menu = within(await screen.findByRole("dialog", { name: "Mon compte" }));
     const link = await menu.findByRole("link", { name: "Mes ventes" });
     expect(link.getAttribute("href")).toBe("/favoris");
 

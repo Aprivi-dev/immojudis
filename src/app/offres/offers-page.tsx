@@ -457,9 +457,9 @@ function PlanPanel({
       className={cn("flex flex-col px-(--page-gutter) py-10 lg:py-14", className)}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-4">
-        <h3 id={`offre-${name}`} className="title-section">
+        <h2 id={`offre-${name}`} className="title-section">
           {name}
-        </h3>
+        </h2>
         {recommended ? <span className="font-semibold text-(--gilt)">Recommandée</span> : null}
       </div>
       <strong className="figure mt-5 block text-[clamp(56px,6vw,88px)] leading-[0.8]">
