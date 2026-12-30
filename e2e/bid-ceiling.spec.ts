@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Parcours du calcul de l'enchère plafond sur l'annonce exemple : elle est rendue sans compte ni
 // appel réseau (annonce fictive, estimation DVF d'exemple), donc stable en CI.
@@ -17,6 +17,17 @@ async function openCalculation(page: Page) {
   return calculation;
 }
 
+/**
+ * Clique jusqu'à voir l'effet : un clic qui précède l'hydratation est perdu, ou tombe à côté quand la page
+ * revient à l'ancre. Pas de second clic quand l'effet est là : il refermerait un volet.
+ */
+async function clickUntilVisible(control: Locator, effect: Locator) {
+  await expect(async () => {
+    if (!(await effect.isVisible())) await control.click({ timeout: 1000 });
+    await expect(effect).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
+
 test("l'enchère plafond de l'exemple est chiffrée, avec ses lignes dépliables et ses définitions", async ({
   page,
 }) => {
@@ -30,13 +41,16 @@ test("l'enchère plafond de l'exemple est chiffrée, avec ses lignes dépliables
   const steps = calculation.locator("#why-this-ceiling");
   await expect(steps.getByRole("heading", { name: "Le calcul, étape par étape" })).toBeVisible();
   const firstStep = steps.locator("ol summary").first();
-  await firstStep.click();
-  await expect(firstStep.locator("xpath=..")).toHaveJSProperty("open", true);
+  await clickUntilVisible(firstStep, steps.locator("ol > li:first-child details[open]"));
 
   // Un terme du métier s'explique et renvoie vers le guide (simulation « Si vous l'emportez à… »).
-  await calculation.getByRole("heading", { name: "Si vous l’emportez à…" }).click();
-  await calculation.getByRole("button", { name: "Définition : adjudication" }).click();
+  const term = calculation.getByRole("button", { name: "Définition : adjudication" });
+  await clickUntilVisible(
+    calculation.getByRole("heading", { name: "Si vous l’emportez à…" }),
+    term,
+  );
   const definition = calculation.getByRole("note");
+  await clickUntilVisible(term, definition);
   await expect(definition).toContainText("Attribution du bien au dernier enchérisseur");
   await expect(definition.getByRole("link", { name: "En savoir plus" })).toHaveAttribute(
     "href",
@@ -46,14 +60,41 @@ test("l'enchère plafond de l'exemple est chiffrée, avec ses lignes dépliables
   await expect(definition).toHaveCount(0);
 });
 
+test("la fiche déjà affichée reste en place quand la page se met à répondre", async ({ page }) => {
+  // Scripts retenus : la page ne montre que le HTML du serveur.
+  let releaseScripts = () => {};
+  const scriptsReleased = new Promise<void>((resolve) => {
+    releaseScripts = resolve;
+  });
+  await page.route("**/_next/static/chunks/**/*.js*", async (route) => {
+    await scriptsReleased;
+    await route.continue();
+  });
+  await page.goto("/annonce-exemple#calculation", { waitUntil: "commit" });
+  // Le titre visible : la fiche a remplacé son gabarit de chargement. Sur téléphone, le calcul est encore replié.
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const calculation = page.locator("#calculation");
+  const served = await calculation.elementHandle();
+
+  releaseScripts();
+  // Le volet ne s'ouvre qu'une fois la fiche prête, compte déjà vérifié.
+  await clickUntilVisible(
+    calculation.getByRole("button", { name: "Modifier les hypothèses" }),
+    page.getByLabel(/^Frais préalables \(/),
+  );
+  expect(await served?.evaluate((section) => section.isConnected)).toBe(true);
+});
+
 test("vider « Frais préalables » ne réinjecte pas le défaut, on peut ressaisir", async ({
   page,
 }) => {
   const calculation = await openCalculation(page);
-  await calculation.getByRole("button", { name: "Modifier les hypothèses" }).click();
-
   // Ancré sur le début du nom : les définitions du glossaire (« Définition : frais préalables ») ont aussi ce libellé.
   const fees = page.getByLabel(/^Frais préalables \(/);
+  await clickUntilVisible(
+    calculation.getByRole("button", { name: "Modifier les hypothèses" }),
+    fees,
+  );
   const defaultFees = await fees.inputValue();
   expect(Number(defaultFees)).toBeGreaterThan(0);
 
@@ -74,10 +115,16 @@ test("vider « Frais préalables » ne réinjecte pas le défaut, on peut ressai
 
 test("un prix au m² ou un loyer à 0 compte pour « non saisi »", async ({ page }) => {
   const calculation = await openCalculation(page);
-  await calculation.getByRole("radio", { name: /Louer/ }).click();
-  await calculation.getByRole("button", { name: "Modifier les hypothèses" }).click();
-
+  await clickUntilVisible(
+    calculation.getByRole("radio", { name: /Louer/ }),
+    calculation.getByRole("radio", { name: /Louer/, checked: true }),
+  );
   const price = page.getByLabel("Prix au m² du bien");
+  await clickUntilVisible(
+    calculation.getByRole("button", { name: "Modifier les hypothèses" }),
+    price,
+  );
+
   const estimatedPrice = await price.inputValue();
   await price.fill("9999");
   await expect(calculation.getByText(/Votre prix remplace l’estimation/)).toBeVisible();

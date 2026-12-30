@@ -64,9 +64,48 @@ function ExampleFictionNotice() {
  */
 const EXAMPLE_NEXT_STEPS_TEXT = `Avec un compte gratuit, ce calcul sur une vente réelle : ${FIRST_OPENED_SALE_TEXT}. Sans carte bancaire.`;
 
+/** Fin de l'exemple : la suite est un compte gratuit et le catalogue. */
+function ExampleNextSteps() {
+  const { user } = useAuth();
+  return (
+    <section
+      aria-labelledby="example-next-title"
+      className="on-dark bg-brand-navy-soft px-(--page-gutter) py-16 lg:py-24"
+      data-testid="example-next-steps"
+    >
+      <h2 id="example-next-title" className="title-section">
+        Essayez sur une vraie vente
+      </h2>
+      <p className="mt-5 max-w-[62ch] text-lg leading-relaxed text-ink-soft">
+        {user
+          ? "Cette analyse est un exemple fictif. Parcourez le catalogue pour ouvrir la fiche d’une vente réelle."
+          : EXAMPLE_NEXT_STEPS_TEXT}
+      </p>
+      <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3">
+        {user ? null : (
+          <Link
+            href={loginPathWithRedirect("/sales", { reason: "exemple" })}
+            className={buttonClasses({ variant: "primary", size: "lg" })}
+          >
+            Créer mon compte gratuit
+          </Link>
+        )}
+        <Link
+          href="/sales"
+          className={user ? buttonClasses({ variant: "primary", size: "lg" }) : "text-action"}
+        >
+          Explorer les ventes
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 /**
  * The example is chosen on the server (`?bien=`), so the page content is part of
- * the HTML sent to crawlers; nothing here reads the URL.
+ * the HTML sent to crawlers, except the blocks loaded on approach (`WhenNear`); nothing here reads the URL.
+ * Ne pas lire le compte ici : un nouveau rendu avant l'hydratation de la fiche (`dynamic`) ferait jeter son HTML
+ * serveur (voir `createAuthStore`). Un composant enfant le lit.
  */
 export function ExampleSalePage({
   example,
@@ -79,7 +118,6 @@ export function ExampleSalePage({
   /** Lu côté serveur (`ADJUDICATION_PRICE_STATISTICS_ENABLED`) : la démo montre l'onglet quand le drapeau est ouvert. */
   adjudicationStatisticsEnabled?: boolean;
 }) {
-  const { user } = useAuth();
   useEffect(() => {
     trackProductEvent("sample_report_viewed");
   }, []);
@@ -98,38 +136,7 @@ export function ExampleSalePage({
         defaultCeilingChoices={ceilingChoices}
         adjudicationStatisticsEnabled={adjudicationStatisticsEnabled}
       />
-      {/* Fin de l'exemple : la suite est un compte gratuit et le catalogue, pas /offres (l'offre
-          Analyse n'est pas encore souscriptible). */}
-      <section
-        aria-labelledby="example-next-title"
-        className="on-dark bg-brand-navy-soft px-(--page-gutter) py-16 lg:py-24"
-        data-testid="example-next-steps"
-      >
-        <h2 id="example-next-title" className="title-section">
-          Essayez sur une vraie vente
-        </h2>
-        <p className="mt-5 max-w-[62ch] text-lg leading-relaxed text-ink-soft">
-          {user
-            ? "Cette analyse est un exemple fictif. Parcourez le catalogue pour ouvrir la fiche d’une vente réelle."
-            : EXAMPLE_NEXT_STEPS_TEXT}
-        </p>
-        <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-3">
-          {user ? null : (
-            <Link
-              href={loginPathWithRedirect("/sales", { reason: "exemple" })}
-              className={buttonClasses({ variant: "primary", size: "lg" })}
-            >
-              Créer mon compte gratuit
-            </Link>
-          )}
-          <Link
-            href="/sales"
-            className={user ? buttonClasses({ variant: "primary", size: "lg" }) : "text-action"}
-          >
-            Explorer les ventes
-          </Link>
-        </div>
-      </section>
+      <ExampleNextSteps />
       {/* Pour un vrai département : l'exemple est fictif, l'alerte porte sur le catalogue réel. */}
       <DepartmentAlertProposal className="px-(--page-gutter) py-16 lg:py-24" />
     </>

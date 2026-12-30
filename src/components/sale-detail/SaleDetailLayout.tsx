@@ -142,11 +142,16 @@ export function WhenNear({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
+  // Le premier rendu du navigateur réserve la place, comme le serveur : un écart ferait jeter le HTML de la fiche.
+  const [near, setNear] = useState(false);
   // Une fois demandé par une ancre, le bloc reste monté.
   if (force && !near) setNear(true);
   useEffect(() => {
     if (near) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNear(true);
+      return;
+    }
     const element = ref.current;
     if (!element) return;
     const observer = new IntersectionObserver(
